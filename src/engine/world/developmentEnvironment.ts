@@ -127,20 +127,93 @@ export interface DevelopmentEnvironmentIndex {
   currentSeason: number;
   currentWeek: number;
   playedRatingsByClub: ReadonlyMap<string, readonly (Record<string, PlayerMatchRating> | undefined)[]>;
+  appearancesByClub: Map<string, ClubAppearanceLookup>;
   academyPlayerIdsByClub: ReadonlyMap<string, ReadonlySet<string>>;
   fitPositionCountByClub: ReadonlyMap<string, ReadonlyMap<Position, number>>;
   fitPlayerOccurrencesByClub: ReadonlyMap<string, ReadonlyMap<string, number>>;
   activeLoanByPlayerAndClub: ReadonlyMap<string, LoanDeal>;
-  recruitmentDoctrineByClub: ReadonlyMap<
-    string,
-    ReturnType<typeof deriveClubRecruitmentDoctrine>
-  >;
+  philosophyByClub: Map<string, ClubDevelopmentPhilosophy>;
   activePathwayInterventionByPlayer: ReadonlyMap<string, ActivePathwayIntervention>;
   worldContextByCountry: Map<string, CachedWorldConditionContext>;
 }
 
 interface FactorDraft extends DevelopmentEnvironmentFactor {
   points: number;
+}
+
+interface ClubDevelopmentPhilosophy {
+  preferredAgeLimit: number;
+  developing: FactorDraft;
+  senior: FactorDraft;
+}
+
+type MatchRatings = Record<string, PlayerMatchRating>;
+
+interface AppearanceBlock {
+  matches: readonly (WeakRef<MatchRatings> | undefined)[];
+  counts: ReadonlyMap<string, number>;
+}
+
+interface ClubAppearanceLookup {
+  blocks: readonly AppearanceBlock[];
+  remaining: readonly (MatchRatings | undefined)[];
+}
+
+const APPEARANCE_BLOCK_SIZE = 8;
+// A completed fixture's ratings are immutable. Index completed groups once,
+// leaving at most seven recent matches to check individually for each player.
+const appearanceBlocks = new WeakMap<MatchRatings, Map<string, AppearanceBlock>>();
+
+function indexClubAppearances(clubId: string, matches: readonly (MatchRatings | undefined)[]): ClubAppearanceLookup {
+  const blocks: AppearanceBlock[] = [];
+  let start = 0;
+  while (start + APPEARANCE_BLOCK_SIZE <= matches.length) {
+    const group = matches.slice(start, start + APPEARANCE_BLOCK_SIZE);
+    start += APPEARANCE_BLOCK_SIZE;
+    const anchor = group.find(match => match !== undefined);
+    if (!anchor) continue;
+    let byClub = appearanceBlocks.get(anchor);
+    if (!byClub) {
+      byClub = new Map();
+      appearanceBlocks.set(anchor, byClub);
+    }
+    const existing = byClub.get(clubId);
+    if (existing && group.every((match, index) => (
+      match ? existing.matches[index]?.deref() === match : existing.matches[index] === undefined
+    ))) {
+      blocks.push(existing);
+    } else {
+      const counts = new Map<string, number>();
+      for (const match of group) {
+        if (!match) continue;
+        for (const [id, rating] of Object.entries(match)) {
+          if (rating?.started === true || (rating?.minutesPlayed ?? 0) > 0) {
+            counts.set(id, (counts.get(id) ?? 0) + 1);
+          }
+        }
+      }
+      // Keeping a single historical fixture must not pin its neighbours' full ratings.
+      const block = { matches: group.map(match => match && new WeakRef(match)), counts };
+      byClub.set(clubId, block);
+      blocks.push(block);
+    }
+  }
+  return { blocks, remaining: matches.slice(start) };
+}
+
+function countIndexedAppearances(index: DevelopmentEnvironmentIndex, clubId: string, playerId: string): number {
+  let lookup = index.appearancesByClub.get(clubId);
+  if (!lookup) {
+    lookup = indexClubAppearances(clubId, index.playedRatingsByClub.get(clubId) ?? []);
+    index.appearancesByClub.set(clubId, lookup);
+  }
+  let count = 0;
+  for (const block of lookup.blocks) count += block.counts.get(playerId) ?? 0;
+  for (const match of lookup.remaining) {
+    const rating = match?.[playerId];
+    if (rating?.started === true || (rating?.minutesPlayed ?? 0) > 0) count++;
+  }
+  return count;
 }
 
 interface CachedWorldConditionContext {
@@ -365,11 +438,12 @@ export function createDevelopmentEnvironmentIndex(
       const squadPlayer = state.players[playerId];
       if (!squadPlayer || squadPlayer.injured) continue;
       playerOccurrences.set(playerId, (playerOccurrences.get(playerId) ?? 0) + 1);
-      const coveredPositions = new Set<Position>([
-        squadPlayer.position,
-        ...(squadPlayer.secondaryPositions ?? []),
-      ]);
-      for (const position of coveredPositions) {
+      const primary = squadPlayer.position;
+      positionCounts.set(primary, (positionCounts.get(primary) ?? 0) + 1);
+      const secondary = squadPlayer.secondaryPositions ?? [];
+      for (let i = 0; i < secondary.length; i++) {
+        const position = secondary[i];
+        if (position === primary || secondary.indexOf(position) !== i) continue;
         positionCounts.set(position, (positionCounts.get(position) ?? 0) + 1);
       }
     }
@@ -387,29 +461,16 @@ export function createDevelopmentEnvironmentIndex(
     }
   }
 
-  const recruitmentDoctrineByClub = new Map<
-    string,
-    ReturnType<typeof deriveClubRecruitmentDoctrine>
-  >();
-  for (const club of Object.values(state.clubs)) {
-    recruitmentDoctrineByClub.set(club.id, deriveClubRecruitmentDoctrine({
-      club,
-      seed: state.seed ?? `development:${club.id}`,
-      season: state.currentSeason,
-      manager: state.managerProfiles[club.id],
-      runManifest: state.runManifest,
-    }));
-  }
-
   return {
     currentSeason: state.currentSeason,
     currentWeek: state.currentWeek,
     playedRatingsByClub,
+    appearancesByClub: new Map(),
     academyPlayerIdsByClub,
     fitPositionCountByClub,
     fitPlayerOccurrencesByClub,
     activeLoanByPlayerAndClub,
-    recruitmentDoctrineByClub,
+    philosophyByClub: new Map(),
     activePathwayInterventionByPlayer: selectLatestActivePathwayInterventions(state),
     worldContextByCountry: new Map<string, CachedWorldConditionContext>(),
   };
@@ -554,25 +615,33 @@ function philosophyFactor(
     );
   }
 
-  const doctrine = index?.recruitmentDoctrineByClub.get(club.id)
-    ?? deriveClubRecruitmentDoctrine({
+  let philosophy = index?.philosophyByClub.get(club.id);
+  if (!philosophy) {
+    const doctrine = deriveClubRecruitmentDoctrine({
       club,
       seed: state.seed ?? `development:${club.id}`,
       season: state.currentSeason,
       manager,
       runManifest: state.runManifest,
     });
-  const developing = player.age <= doctrine.preferredSeniorAgeRange[1];
-  const patienceContribution = developing
-    ? Math.round((doctrine.pathwayPatience - 50) * 0.32)
-    : Math.round((doctrine.pathwayPatience - 50) * 0.1);
-  const points = clamp(patienceContribution, -14, 14);
-  return makeFactor(
-    "club-philosophy",
-    "Recruitment doctrine",
-    points,
-    `${club.name}'s ${doctrine.pathwayPatience >= 70 ? "patient" : doctrine.pathwayPatience <= 35 ? "immediate-results" : "balanced"} pathway (${doctrine.pathwayPatience}/100) ${points >= 0 ? "supports" : "restricts"} this career stage; the club currently prioritises ${doctrine.seasonalObjective.replace(/([A-Z])/g, " $1").toLowerCase()}.`,
-  );
+    const patience = doctrine.pathwayPatience;
+    const style = patience >= 70 ? "patient" : patience <= 35 ? "immediate-results" : "balanced";
+    const objective = doctrine.seasonalObjective.replace(/([A-Z])/g, " $1").toLowerCase();
+    const stageFactor = (weight: number) => {
+      const points = clamp(Math.round((patience - 50) * weight), -14, 14);
+      return makeFactor(
+        "club-philosophy", "Recruitment doctrine", points,
+        `${club.name}'s ${style} pathway (${patience}/100) ${points >= 0 ? "supports" : "restricts"} this career stage; the club currently prioritises ${objective}.`,
+      );
+    };
+    philosophy = {
+      preferredAgeLimit: doctrine.preferredSeniorAgeRange[1],
+      developing: stageFactor(0.32),
+      senior: stageFactor(0.1),
+    };
+    index?.philosophyByClub.set(club.id, philosophy);
+  }
+  return player.age <= philosophy.preferredAgeLimit ? philosophy.developing : philosophy.senior;
 }
 
 function playingPathwayFactor(
@@ -636,11 +705,8 @@ function playingPathwayFactor(
   const playedRatings = index?.playedRatingsByClub.get(club.id);
   const playedFixtureCount = playedRatings?.length ?? clubFixtures?.length ?? 0;
   if (!prospective && playedFixtureCount >= 3) {
-    const appearances = playedRatings
-      ? playedRatings.reduce((count, ratings) => {
-          const rating = ratings?.[player.id];
-          return count + Number(rating?.started === true || (rating?.minutesPlayed ?? 0) > 0);
-        }, 0)
+    const appearances = index
+      ? countIndexedAppearances(index, club.id, player.id)
       : clubFixtures?.filter((fixture) => explicitAppearance(state.matchRatings, fixture.id, player.id)).length ?? 0;
     const appearanceRate = appearances / playedFixtureCount;
     const points = appearanceRate >= 0.7 ? 15 : appearanceRate >= 0.4 ? 6 : appearanceRate < 0.2 ? -16 : -6;
