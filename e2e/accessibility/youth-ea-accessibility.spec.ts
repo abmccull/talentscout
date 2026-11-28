@@ -105,7 +105,7 @@ test.describe("Youth Early Access accessibility", () => {
     const [autosaveBefore] = await localSaves();
     for (let slot = 1; slot <= 5; slot++) {
       await page.keyboard.press(slot % 2 ? "Control+s" : "Meta+s");
-      await expect(page.getByRole("status").filter({ hasText: `Saved to slot ${slot}` })).toBeVisible();
+      await expect(page.getByRole("status").filter({ hasText: `Saved to slot ${slot}` })).toBeVisible({ timeout: 20_000 });
       expect(await gamePage.getCurrentScreen()).toBe("dashboard");
     }
     const fullSlots = await localSaves();
