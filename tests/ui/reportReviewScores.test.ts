@@ -11,4 +11,12 @@ describe("individual report review", () => {
     expect(markup).toContain("Validated accuracy: 95/100");
     expect(markup).toContain("Career outcome: 12/100");
   });
+  it("keeps a completed accuracy grade visible while the career evidence is pending", () => {
+    const markup = renderToStaticMarkup(createElement(ReportReviewScores, {
+      report: { attributeAccuracyRating: 100 },
+    }));
+    expect(markup).toContain("Validated accuracy: 100/100");
+    expect(markup).toContain("Career outcome pending competitive evidence");
+    expect(markup).not.toContain("Career outcome:");
+  });
 });

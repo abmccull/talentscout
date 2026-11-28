@@ -780,43 +780,19 @@ export function finalizeReport(
   };
 }
 
-/**
- * Calculate a retrospective accuracy rating after a transfer has completed
- * and the player has had time to perform.
- *
- * seasonsSinceSigning 1 = early, still adjusting; 3+ = settled data.
- * Returns 0–100.
- */
-export function trackAttributeAccuracy(
-  report: ScoutReport,
-  player: Player,
-  seasonsSinceSigning: number,
-): number {
-  if (report.attributeAssessments.length === 0) return 0;
-
-  const trueAttrs = player.attributes;
+/** Compare every assessed attribute to its filing-time truth once the report matures. */
+export function trackAttributeAccuracy(report: ScoutReport): number | undefined {
+  if (!report.attributeAssessments.length) return undefined;
   let totalError = 0;
-  let count = 0;
-
   for (const assessment of report.attributeAssessments) {
-    const valueAtSubmission =
-      report.validationSnapshot?.[assessment.attribute]
-      ?? trueAttrs[assessment.attribute];
-    const error = Math.abs(assessment.estimatedValue - valueAtSubmission);
-    totalError += error;
-    count++;
+    const original = report.validationSnapshot?.[assessment.attribute];
+    // A missing filing-time observation cannot be reconstructed from a player who has since developed.
+    if (original === undefined || !Number.isFinite(original) || !Number.isFinite(assessment.estimatedValue)) {
+      return undefined;
+    }
+    totalError += Math.abs(assessment.estimatedValue - original);
   }
-
-  const avgError = count > 0 ? totalError / count : 10;
-
-  const rawAccuracy = Math.max(0, 100 - avgError * 12);
-  // The normal career validator waits two seasons. Keep direct early calls
-  // explicitly provisional, but do not permanently cap a report validated at
-  // the intended evidence threshold.
-  const evidenceMaturity = Math.min(1, Math.max(0, seasonsSinceSigning) / 2);
-  const accuracy = rawAccuracy * evidenceMaturity;
-
-  return Math.round(accuracy);
+  return Math.round(Math.max(0, 100 - totalError * 12 / report.attributeAssessments.length));
 }
 
 // ---------------------------------------------------------------------------

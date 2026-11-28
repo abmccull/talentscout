@@ -292,34 +292,22 @@ export function calculateReportAccountabilityMetrics(
   reports: Iterable<ScoutReport>,
   scoutId: string,
 ): ReportAccountabilityMetrics {
-  const validatedReports = selectLatestReportsByCase(reports)
-    .filter((report) =>
-      report.scoutId === scoutId
-      && report.attributeAccuracyRating !== undefined
-      && report.postTransferRating !== undefined
-    );
-  if (validatedReports.length === 0) return { validatedCases: 0 };
-
-  const accuracy = validatedReports.map(
-    (report) => report.attributeAccuracyRating as number,
-  );
-  const calibration = validatedReports.map((report) =>
-    Math.max(
-      0,
-      100 - Math.abs(
-        CONVICTION_EXPECTATION[report.conviction]
-          - (report.postTransferRating as number),
-      ),
-    )
-  );
-  const decisionValue = accuracy.map(
-    (rating, index) => rating * 0.65 + calibration[index] * 0.35,
-  );
-
+  const accuracy: number[] = [];
+  const calibration: number[] = [];
+  const decisionValue: number[] = [];
+  for (const report of selectLatestReportsByCase(reports)) {
+    if (report.scoutId !== scoutId || report.attributeAccuracyRating === undefined) continue;
+    accuracy.push(report.attributeAccuracyRating);
+    if (report.postTransferRating === undefined) continue;
+    const calibrated = 100 - Math.abs(CONVICTION_EXPECTATION[report.conviction] - report.postTransferRating);
+    calibration.push(calibrated);
+    decisionValue.push(report.attributeAccuracyRating * 0.65 + calibrated * 0.35);
+  }
+  if (!accuracy.length) return { validatedCases: 0 };
   return {
-    validatedCases: validatedReports.length,
+    validatedCases: accuracy.length,
     averageAccuracy: round(average(accuracy)),
-    averageCalibration: round(average(calibration)),
-    averageDecisionValue: round(average(decisionValue)),
+    averageCalibration: calibration.length ? round(average(calibration)) : undefined,
+    averageDecisionValue: decisionValue.length ? round(average(decisionValue)) : undefined,
   };
 }

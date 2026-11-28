@@ -76,7 +76,7 @@ import { generateSeasonTournaments } from "@/engine/youth";
 import { evaluateMatureGutFeelings } from "@/engine/youth/gutFeeling";
 import { getCountryDataSync, getSecondaryCountries } from "@/data";
 import { normalizeCountryKey } from "@/lib/country";
-import { resolvePlayerEntity } from "@/lib/playerResolution";
+import { resolvePlayerDisplayName, resolvePlayerEntity } from "@/lib/playerResolution";
 import { starsToAbility } from "@/engine/scout/starRating";
 import {
   createCareerChronologyState,
@@ -224,6 +224,30 @@ function originalAbilityComparison(report: ScoutReport) {
   };
 }
 
+function getMatureCareerOutcome(
+  state: GameState,
+  report: ScoutReport,
+  player: Player,
+  signing: ReportSigning | undefined,
+  completedSeason: number,
+): number | undefined {
+  const startSeason = signing?.season ?? report.submittedSeason;
+  const ageOfEvidence = completedSeason - startSeason;
+  if (ageOfEvidence < REPORT_VALIDATION_HORIZON_SEASONS) return undefined;
+  const performance = getReportCareerPerformance(state, player, startSeason, completedSeason, signing?.transfer);
+  // Explicit zero minutes on a documented destination fixture slate is usable
+  // evidence. An absent or unsimulated competition ledger is not.
+  if (!performance.some((row) => row.appearances > 0 || row.minutesPlayed !== undefined)) return undefined;
+  const playerClub = state.clubs?.[player.clubId];
+  const destinationAtSigning = signing && state.worldHistory?.seasons
+    .find((season) => season.season === signing.season)?.clubs.find((club) => club.clubId === signing.clubId);
+  const targetRep = destinationAtSigning?.reputation
+    ?? (signing ? state.clubs?.[signing.clubId]?.reputation : undefined)
+    ?? report.clubReputationAtSubmission ?? 50;
+  return trackPostTransfer(report, player, targetRep, ageOfEvidence, performance,
+    playerClub ? state.leagues[playerClub.leagueId]?.tier : undefined);
+}
+
 export interface MatureReportValidationResult {
   state: GameState;
   messages: InboxMessage[];
@@ -254,41 +278,27 @@ export function validateMatureReportCasesAtSeasonEnd(
 
   for (const reportCase of reportCases) {
     const accountableReport = reportCase.latestReport;
-    const player = resolvePlayerEntity(state, accountableReport.playerId)?.player;
-    if (!player) continue;
-
+    const entity = resolvePlayerEntity(state, accountableReport.playerId);
     for (const report of reportCase.revisions) {
-      if (
-        (report.postTransferRating !== undefined && report.attributeAccuracyRating !== undefined)
-        || completedSeason - report.submittedSeason < REPORT_VALIDATION_HORIZON_SEASONS
-        || !isReportOutcomeValidatable(report)
-      ) {
-        continue;
-      }
-      const signing = signings.get(report.id);
-      const startSeason = signing?.season ?? report.submittedSeason;
-      const seasonsSinceSigning = completedSeason - startSeason;
-      if (seasonsSinceSigning < REPORT_VALIDATION_HORIZON_SEASONS) continue;
-      const playerClub = state.clubs?.[player.clubId];
-      const destinationAtSigning = signing && state.worldHistory?.seasons
-        .find((season) => season.season === signing.season)?.clubs
-        .find((club) => club.clubId === signing.clubId);
-      const targetRep = destinationAtSigning?.reputation
-        ?? (signing ? state.clubs?.[signing.clubId]?.reputation : undefined)
-        ?? report.clubReputationAtSubmission ?? 50;
-      updatedReports[report.id] = {
-        ...report,
-        attributeAccuracyRating: trackAttributeAccuracy(report, player, completedSeason - report.submittedSeason),
-        postTransferRating: trackPostTransfer(
-          report, player, targetRep, seasonsSinceSigning,
-          getReportCareerPerformance(state, player, startSeason, completedSeason, signing?.transfer),
-          playerClub ? state.leagues[playerClub.leagueId]?.tier : undefined,
-        ),
-      };
+      if (completedSeason - report.submittedSeason < REPORT_VALIDATION_HORIZON_SEASONS
+        || !isReportOutcomeValidatable(report)) continue;
+      // Before the split the lone retrospective field stored attribute accuracy.
+      const legacyAccuracy = report.attributeAccuracyRating === undefined ? report.postTransferRating : undefined;
+      const accuracy = report.attributeAccuracyRating ?? legacyAccuracy ?? trackAttributeAccuracy(report);
+      if (accuracy === undefined) continue;
+      const existingOutcome = legacyAccuracy === undefined ? report.postTransferRating : undefined;
+      const outcome = existingOutcome ?? (entity && !entity.isUnsignedYouth
+        ? getMatureCareerOutcome(state, report, entity.player, signings.get(report.id), completedSeason)
+        : undefined);
+      if (accuracy === report.attributeAccuracyRating && outcome === report.postTransferRating) continue;
+      updatedReports[report.id] = { ...report, attributeAccuracyRating: accuracy, postTransferRating: outcome };
       changed = true;
     }
     const reviewed = updatedReports[accountableReport.id];
-    if (reviewed === accountableReport || reviewed.attributeAccuracyRating === undefined) continue;
+    // Only a newly earned accuracy grade changes reputation, history or the inbox.
+    // A later career outcome is persisted independently on the original revision.
+    if (accountableReport.attributeAccuracyRating !== undefined || reviewed.attributeAccuracyRating === undefined) continue;
+    const displayName = resolvePlayerDisplayName(state, accountableReport.playerId);
     const accountableAccuracy = reviewed.attributeAccuracyRating;
     const seasonsSinceReport = completedSeason - accountableReport.submittedSeason;
     const before = validationScout.reputation;
@@ -299,20 +309,19 @@ export function validateMatureReportCasesAtSeasonEnd(
     }
     const accuracyReputationDelta = +(validationScout.reputation - before).toFixed(1);
     updatedReports[reviewed.id] = { ...reviewed, accuracyReputationDelta };
-    const hadRecordedRecruitmentAction = signings.has(accountableReport.id) || accountableReport.clubResponse === "signed";
-    const outcomeContext = hadRecordedRecruitmentAction
-      ? "The recorded recruitment outcome and subsequent career evidence informed the review."
-      : "No signing or transfer was required; the original judgment was reviewed against the player's subsequent career evidence.";
+    const reviewContext = reviewed.postTransferRating === undefined
+      ? "The filing-time assessment is complete. The career outcome is still pending competitive evidence."
+      : `Career outcome: ${reviewed.postTransferRating}/100.`;
     messages.push({
       id: `retro-${accountableReport.id}-s${completedSeason}`,
       week: state.currentWeek,
       season: state.currentSeason,
-      title: `Report Validated: ${player.firstName} ${player.lastName}`,
-      body: `Your active judgment on ${player.firstName} ${player.lastName} from season ${accountableReport.submittedSeason} has been validated after ${seasonsSinceReport} seasons. Accuracy: ${accountableAccuracy}/100. ${outcomeContext} This scouting case changed reputation ${accuracyReputationDelta >= 0 ? "+" : ""}${accuracyReputationDelta}; earlier revisions were reviewed without multiplying the reward.`,
+      title: `Report Validated: ${displayName}`,
+      body: `Your active judgment on ${displayName} from season ${accountableReport.submittedSeason} has been validated after ${seasonsSinceReport} seasons. Accuracy: ${accountableAccuracy}/100. ${reviewContext} This scouting case changed reputation ${accuracyReputationDelta >= 0 ? "+" : ""}${accuracyReputationDelta}.`,
       type: "feedback",
       read: false,
       actionRequired: false,
-      relatedId: player.id,
+      relatedId: accountableReport.playerId,
       relatedEntityType: "player",
     });
   }
@@ -681,7 +690,7 @@ export function processWeeklySeasonRollover(
           `Reports submitted: ${review.reportsSubmitted} | Avg craft: ${review.averageQuality}/100`,
           `Successful recommendations: ${review.successfulRecommendations}`,
           reportAccountability.validatedCases > 0
-            ? `Validated cases: ${reportAccountability.validatedCases} | Accuracy: ${reportAccountability.averageAccuracy}/100 | Decision value: ${reportAccountability.averageDecisionValue}/100`
+            ? `Validated cases: ${reportAccountability.validatedCases} | Accuracy: ${reportAccountability.averageAccuracy}/100 | Decision value: ${reportAccountability.averageDecisionValue === undefined ? "pending" : `${reportAccountability.averageDecisionValue}/100`}`
             : "Validated cases: awaiting mature outcomes",
           `Reputation change: ${effectiveReview.reputationChange >= 0 ? "+" : ""}${effectiveReview.reputationChange}`,
           reviewOutcomeText,

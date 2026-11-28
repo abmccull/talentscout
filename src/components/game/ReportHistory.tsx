@@ -87,10 +87,12 @@ export function ReportReviewScores({ report }: { report: Pick<ScoutReport, "attr
       <span className={`text-sm font-semibold ${qualityColor(report.attributeAccuracyRating)}`}>
         Validated accuracy: {report.attributeAccuracyRating}/100
       </span>
-      {report.postTransferRating !== undefined && (
+      {report.postTransferRating !== undefined ? (
         <span className={`text-sm font-semibold ${qualityColor(report.postTransferRating)}`}>
           Career outcome: {report.postTransferRating}/100
         </span>
+      ) : (
+        <span className="text-xs text-zinc-500">Career outcome pending competitive evidence</span>
       )}
     </>
   );
