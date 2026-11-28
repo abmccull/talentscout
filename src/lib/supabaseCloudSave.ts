@@ -24,6 +24,7 @@
  */
 
 import { supabase } from "./supabase";
+import { packRatingState } from "../../electron/save-rating-codec";
 import type { GameState } from "@/engine/core/types";
 import { migrateSaveState } from "./db";
 import {
@@ -126,7 +127,7 @@ export class SupabaseCloudSaveProvider implements CloudSaveProvider {
         specialization: state.scout.primarySpecialization,
         reputation: state.scout.reputation,
         saved_at: savedAt,
-        state: createSaveEnvelope(state, savedAt) as unknown as Record<string, unknown>,
+        state: createSaveEnvelope(packRatingState(state), savedAt) as unknown as Record<string, unknown>,
       },
       { onConflict: "user_id,slot" },
     );

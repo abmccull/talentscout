@@ -2,6 +2,7 @@
 
 const { createHash } = require("node:crypto");
 const { gzipSync, gunzipSync } = require("node:zlib");
+const { packSaveRecord } = require("./save-rating-codec");
 const { MAX_SAVE_PAYLOAD_BYTES, decodeUtf8SavePayload } = require("./save-transfer");
 
 const STEAM_USER_QUOTA_BYTES = 12 * 1024 * 1024;
@@ -215,8 +216,10 @@ function commitSlot(cloud, slot, binary, encoding, expectedDigest) {
     const record = JSON.parse(json);
     const metadata = slotMetadata(record, slot);
     if (!record.state || typeof record.state !== "object" || Array.isArray(record.state)) throw new Error("Missing Steam Cloud save state.");
-    wire = PREFIX + gzipSync(json, { level: 6 }).toString("base64");
-    next = { ...metadata, bytes: Buffer.byteLength(wire), digest: digest(wire), contentDigest: contentDigest(record) };
+    const packed = packSaveRecord(record);
+    const wireJson = packed === record ? json : JSON.stringify(packed);
+    wire = PREFIX + gzipSync(wireJson, { level: 6 }).toString("base64");
+    next = { ...metadata, bytes: Buffer.byteLength(wire), digest: digest(wire), contentDigest: contentDigest(packed) };
     if (expectedDigest !== undefined && before?.digest !== next.digest && before?.digest !== expectedDigest) {
       throw revisionConflict("The Steam Cloud copy changed after the conflict was reviewed. Its existing copy was preserved.");
     }

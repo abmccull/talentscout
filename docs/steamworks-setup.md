@@ -162,6 +162,8 @@ Schema v5 writes the autosave to `talentscout_0.json` and the five manual slots 
 
 Configure 12,582,912 bytes (12 MiB) and 10 files per user in Steamworks Cloud settings. All saves share that byte allowance. Before uploading, the game counts the encoded slot, the index, and other files in the account's app storage. If an upload exceeds the budget, the local save remains available and its sync request stays queued.
 
+The six local slots can hold independent careers. Two measured late-season careers occupied 5,403,390 and 6,245,414 bytes on the wire. Together they fit under 12 MiB. Six careers of similar size would exceed it. The installed Steamworks binding can list file sizes and check whether cloud storage is enabled. The game enforces a fixed 12 MiB budget. Verify the configured byte and file limits in the Partner portal, and record a live two-device save and reload before release.
+
 ### Steamworks Dashboard Setup
 
 1. Navigate to **Technical Tools → Edit Steamworks Settings → Cloud → Steam Cloud**.

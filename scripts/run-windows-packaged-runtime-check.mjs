@@ -86,7 +86,7 @@ async function safeRemoveTransient(parentPath, childPath) {
   ) {
     throw new Error(`Refusing to remove unexpected transient path: ${childPath}`);
   }
-  await rm(childPath, { recursive: true, force: true, maxRetries: 3 });
+  await rm(childPath, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 
 async function inspectManifestBinding(head, installerArtifact) {
@@ -237,7 +237,7 @@ async function waitForProcessExit(child, timeoutMs = 12_000) {
   });
 }
 
-async function connectToPackagedApp({ executable, profileDirectory, entryPath = null }) {
+async function connectToPackagedApp({ executable, profileDirectory, entryPath = null, sdkFilesRemoved = false }) {
   const port = await freeTcpPort();
   const launchArgs = [
     ...(entryPath ? [entryPath] : []),
@@ -254,7 +254,7 @@ async function connectToPackagedApp({ executable, profileDirectory, entryPath = 
     env: {
       ...process.env,
       ELECTRON_DEV: "0",
-      TALENTSCOUT_DISABLE_STEAM: "1",
+      TALENTSCOUT_DISABLE_STEAM: sdkFilesRemoved ? undefined : "1",
       ELECTRON_RUN_AS_NODE: undefined,
       NODE_OPTIONS: "",
     },
@@ -262,6 +262,17 @@ async function connectToPackagedApp({ executable, profileDirectory, entryPath = 
     windowsHide: true,
   });
 
+  try {
+    return await attachPackagedApp(child, port, launchArgs);
+  } catch (error) {
+    if (child.pid && child.exitCode === null && child.signalCode === null) {
+      await terminateProcessTree(child.pid);
+    }
+    throw error;
+  }
+}
+
+async function attachPackagedApp(child, port, launchArgs) {
   let stdout = "";
   let stderr = "";
   child.stdout?.on("data", (chunk) => {
@@ -284,7 +295,6 @@ async function connectToPackagedApp({ executable, profileDirectory, entryPath = 
     }
   }
   if (!browser) {
-    await terminateProcessTree(child.pid);
     throw new Error("Timed out connecting to the packaged Chromium runtime");
   }
 
@@ -323,7 +333,6 @@ async function connectToPackagedApp({ executable, profileDirectory, entryPath = 
   // isolated profile may proceed only when Steam cannot write externally.
   const steam = await steamUnavailableProbe(page);
   if (!steam.bridgePresent || steam.available !== false) {
-    await terminateProcessTree(child.pid);
     throw new Error("Offline runtime verification requires an unavailable Steam bridge before creating or loading a career");
   }
 
@@ -474,8 +483,8 @@ async function overwriteFirstSlot(page) {
   await page.keyboard.press("Escape");
 }
 
-async function inspectPersistence(page) {
-  return page.evaluate(async () => {
+async function inspectPersistence(page, knownDamagedHead = null) {
+  return page.evaluate(async (expectedDamage) => {
     const database = await new Promise((resolvePromise, reject) => {
       const request = indexedDB.open("TalentScoutDB");
       request.onerror = () => reject(request.error);
@@ -487,10 +496,11 @@ async function inspectPersistence(page) {
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolvePromise(request.result);
     });
-    const [saves, archives, queue] = await Promise.all([
+    const [saves, archives, queue, metadata] = await Promise.all([
       readAll("saves"),
       readAll("saveArchives"),
       readAll("saveSyncIntents"),
+      readAll("saveMetadata"),
     ]);
     database.close();
 
@@ -512,7 +522,11 @@ async function inspectPersistence(page) {
       return { ...metadata, state: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) };
     };
     const manual = saves.find((record) => record.slot === 1);
-    const head = manual ? await decodeRecord(manual) : null;
+    const retainedDamagedHead = Boolean(expectedDamage && manual?.schemaVersion === 5
+      && manual.savedAt === expectedDamage.savedAt && manual.storageRevision === expectedDamage.storageRevision
+      && manual.scoutName === expectedDamage.scoutName && manual.compressedState instanceof Uint8Array
+      && manual.compressedState.length === 1 && manual.compressedState[0] === 0);
+    const head = manual && !retainedDamagedHead ? await decodeRecord(manual) : null;
     const state = head?.state;
     const snapshotForState = (candidateState) => {
       if (!candidateState) return null;
@@ -553,6 +567,8 @@ async function inspectPersistence(page) {
         stateHash: await digest(head.state),
       } : null,
       keySnapshot,
+      retainedDamagedHead,
+      selectedRecoveryId: metadata.find((entry) => entry.slot === 1)?.recovery?.archiveId ?? null,
       archiveCount: archives.length,
       archives: await Promise.all(archives.map(async (archive) => {
         const record = await decodeRecord(archive.record);
@@ -560,6 +576,7 @@ async function inspectPersistence(page) {
         id: archive.id,
         slot: archive.slot,
         kind: archive.kind,
+        name: record.name,
         recordRevision: archive.recordRevision ?? null,
         verified: archive.verified ?? null,
         recordHash: await digest(record),
@@ -577,7 +594,7 @@ async function inspectPersistence(page) {
         lastError: entry.lastError ?? null,
       })),
     };
-  });
+  }, knownDamagedHead);
 }
 
 async function corruptNewestHead(page) {
@@ -665,18 +682,10 @@ async function restoreLoadFromMainMenu(page) {
   await page.getByText("Offline Verifier", { exact: true }).waitFor({ timeout: 30_000 });
 }
 
-async function mainMenuRecoveryDisclosure(page) {
+async function openSavePicker(page) {
   await skipSplash(page);
   await page.getByRole("button", { name: "Load Career", exact: true }).click();
   await page.getByRole("heading", { name: "Load Career", exact: true }).waitFor({ timeout: 10_000 });
-  const body = await page.locator("body").innerText();
-  return {
-    disclosed: /verified backup|recovered|damaged|earlier version/i.test(body),
-    matchingText: body
-      .split(/\r?\n/)
-      .filter((line) => /verified backup|recovered|damaged|earlier version/i.test(line))
-      .slice(0, 8),
-  };
 }
 
 function control(status, evidence, risk = null) {
@@ -1128,24 +1137,30 @@ async function main() {
 
     const recoveryRun = await connectToPackagedApp({ executable: APP_EXE, profileDirectory });
     activeRuns.add(recoveryRun);
-    const recoveryDisclosure = await mainMenuRecoveryDisclosure(recoveryRun.page);
-    await recoveryRun.page.getByRole("button", { name: "Back", exact: true }).click();
-    await restoreLoadFromMainMenu(recoveryRun.page);
-    const recoveredState = await inspectPersistence(recoveryRun.page);
+    await openSavePicker(recoveryRun.page);
+    const originalName = persistedBeforeRestart.head.name;
+    await recoveryRun.page.getByRole("button", { name: `Load ${originalName}`, exact: true }).click();
+    await recoveryRun.page.getByText("Offline Verifier", { exact: true }).waitFor({ timeout: 30_000 });
+    const recoveryNotice = recoveryRun.page.getByRole("status").filter({ hasText: "Career loaded from a verified backup" });
+    const firstLoadNotice = await recoveryNotice.innerText({ timeout: 5_000 }).catch(() => "");
+    const recoveredState = await inspectPersistence(recoveryRun.page, corruptionTarget);
     const loadedRecoveredCareer = await recoveryRun.page
       .getByText("Offline Verifier", { exact: true })
       .isVisible({ timeout: 5_000 })
       .catch(() => false);
-    const archiveMatchesOriginal = recoveredState.archives.some((archive) => {
-      const snapshot = archive.keySnapshot;
-      const original = persistedBeforeRestart.keySnapshot;
-      return snapshot
-        && original
-        && snapshot.scoutName === original.scoutName
-        && snapshot.season === original.season
-        && snapshot.week === original.week
-        && snapshot.runId === original.runId;
+    const archiveMatchesOriginal = recoveredState.archives.some((archive) =>
+      archive.slot === 1 && archive.id === recoveredState.selectedRecoveryId
+      && persistedBeforeRestart.archives.some((original) => original.id === archive.id
+        && original.stateHash === archive.stateHash && original.recordHash === archive.recordHash));
+    await recoveryRun.page.reload();
+    await openSavePicker(recoveryRun.page);
+    const backupName = recoveredState.archives.find((archive) => archive.id === recoveredState.selectedRecoveryId)?.name;
+    const knownBackup = recoveryRun.page.getByRole("button", {
+      name: `Load ${backupName} from verified backup`,
+      exact: true,
     });
+    const backupCard = await knownBackup.innerText({ timeout: 5_000 }).catch(() => "");
+    const recoveryDisclosure = { firstLoadNotice, backupCard };
     const recoveryLog = await recoveryRun.closeGracefully();
     activeRuns.delete(recoveryRun);
     evidence.runs.push({
@@ -1162,19 +1177,18 @@ async function main() {
       },
     });
     evidence.controls.corruptNewestGenerationRecovery = control(
-      loadedRecoveredCareer && archiveMatchesOriginal ? "Passed" : "Failed",
+      loadedRecoveredCareer && archiveMatchesOriginal && recoveredState.retainedDamagedHead ? "Passed" : "Failed",
       {
         loadedRecoveredCareer,
         archiveMatchesOriginal,
+        retainedDamagedHead: recoveredState.retainedDamagedHead,
         archiveCount: recoveredState.archiveCount,
       },
     );
     evidence.controls.recoveryDisclosureAtEntry = control(
-      recoveryDisclosure.disclosed ? "Passed" : "Failed",
+      firstLoadNotice.includes("damaged") && backupCard.includes("Verified backup") ? "Passed" : "Failed",
       recoveryDisclosure,
-      recoveryDisclosure.disclosed
-        ? null
-        : "The verified fallback loads, but the main-menu save card does not tell the player that recovery occurred.",
+      firstLoadNotice && backupCard ? null : "Recovery must be disclosed on first load and in the subsequent save picker.",
     );
 
     await cp(APP_DIR, noSteamPackage, { recursive: true, force: false });
@@ -1208,6 +1222,7 @@ async function main() {
     const noSteamRun = await connectToPackagedApp({
       executable: path.resolve(noSteamPackage, "TalentScout.exe"),
       profileDirectory: noSteamProfile,
+      sdkFilesRemoved: true,
     });
     activeRuns.add(noSteamRun);
     const noSteamOffline = await offlineProbe(noSteamRun.page);
@@ -1294,9 +1309,9 @@ async function main() {
     "Unverified",
     "The run began offline but did not remove a live network connection during an in-progress packaged save.",
   );
-  evidence.controls.legacyGoldenSaveMigration = control(
+  evidence.controls.saveSchemaV5Compatibility = control(
     "Unverified",
-    "The packaged runtime did not load every supported legacy golden save and verify idempotent migration plus backup creation.",
+    "The packaged check requires a v5 golden career to round-trip and a pre-v5 import to be rejected while preserving the active v5 slot.",
   );
   evidence.controls.offlineReconnectNoDuplicateEffects = control(
     "Unverified",

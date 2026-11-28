@@ -7,6 +7,7 @@
  */
 
 import { RUN_RULES_VERSION } from "@/engine/run";
+import { packSaveRecord } from "../../electron/save-rating-codec";
 import {
   migratePlayerExperience,
   readPlayerExperience,
@@ -147,4 +148,9 @@ export function extractSavePlayerExperience(raw: unknown): PlayerExperienceRecor
 
 export function extractSaveStatePayload(raw: unknown): unknown {
   return migrateSaveEnvelope(raw).state;
+}
+
+/** Produce portable v5 JSON before enforcing file or IPC byte limits. */
+export function serializeSaveEnvelope(record: SaveEnvelope<unknown>): string {
+  return JSON.stringify(packSaveRecord(record));
 }

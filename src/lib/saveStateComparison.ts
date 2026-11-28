@@ -27,7 +27,7 @@ function valuesEquivalent(
   left: unknown,
   right: unknown,
   ignoreRootLastSaved: boolean,
-  seen: WeakMap<object, object>,
+  seen: WeakMap<object, object | WeakSet<object>>,
   keepUndefined = false,
 ): boolean {
   if (Object.is(left, right)) return true;
@@ -41,8 +41,15 @@ function valuesEquivalent(
   }
 
   const previousRight = seen.get(left);
-  if (previousRight) return previousRight === right;
-  seen.set(left, right);
+  if (previousRight === right) return true;
+  if (previousRight instanceof WeakSet) {
+    if (previousRight.has(right)) return true;
+    previousRight.add(right);
+  } else {
+    // JSON represents shared tables and equal independent copies identically.
+    // Remember additional pairs only when their reference topology differs.
+    seen.set(left, previousRight ? new WeakSet([previousRight, right]) : right);
+  }
 
   if (Array.isArray(left) || Array.isArray(right)) {
     if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) {
