@@ -393,6 +393,8 @@ Click **Publish**.
 
 The game writes six compressed slot files, `talentscout_0.json` through `talentscout_5.json`, and a `talentscout_meta_index.json` sidecar. The byte quota applies to their combined size and any other files in the account's app storage.
 
+Two measured late-season careers used about 11.65 MB combined on the wire. Six independent careers of similar size exceed the 12 MiB account allowance. Record the configured portal quota and the two-device verification result with the release evidence. An over-budget sync remains queued and preserves its local and existing cloud copies.
+
 ---
 
 ## 10. Code Signing <a id="10-code-signing"></a>

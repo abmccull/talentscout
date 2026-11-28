@@ -2,6 +2,7 @@
 
 const { app, BrowserWindow, crashReporter, ipcMain, dialog, screen, session, protocol, shell } = require("electron");
 const { recordCrash } = require("./crash-log");
+const { packSaveFileText } = require("./save-rating-codec");
 const path = require("path");
 const fs = require("fs");
 const {
@@ -888,7 +889,7 @@ handleTrustedIpc("dialog:commitSaveFileTransfer", async (event, transferId) => {
       transferId,
     });
     const payload = decodeUtf8SavePayload(binaryPayload);
-    await atomicWriteUtf8File(destination.filePath, payload, MAX_FILE_BYTES);
+    await atomicWriteUtf8File(destination.filePath, packSaveFileText(payload), MAX_FILE_BYTES);
     rememberDialogDirectory(destination.filePath);
     console.log("[IPC] dialog save export wrote:", destination.filePath);
     return true;

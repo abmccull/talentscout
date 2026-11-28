@@ -6,6 +6,7 @@
  */
 
 import Dexie, { type EntityTable } from "dexie";
+import { packRatingState, unpackRatingState } from "../../electron/save-rating-codec";
 import { gzipBytes, gunzipBytes } from "./saveCompression";
 import type { GameState, LeaderboardEntry } from "@/engine/core/types";
 import { getSeasonLength } from "@/engine/core/gameDate";
@@ -328,7 +329,7 @@ function waitForCodec<T>(work: Promise<T>): PromiseLike<T> {
 
 async function packSave(record: SaveRecord): Promise<StoredSaveRecord> {
   const { state, ...metadata } = record;
-  const bytes = new TextEncoder().encode(JSON.stringify(state));
+  const bytes = new TextEncoder().encode(JSON.stringify(packRatingState(state)));
   return { ...metadata, compressedState: await waitForCodec(gzipBytes(bytes)), logicalBytes: bytes.length };
 }
 
@@ -579,7 +580,7 @@ export async function loadGameWithRecovery(
             reason: "newest-corrupt",
             recoveredSavedAt: record.savedAt,
             message:
-              "The newest local save was damaged. A verified earlier generation is available and was selected for this load.",
+              `The newest local save was damaged. The backup is from season ${record.season}, week ${record.week}.`,
         };
         const { state, ...metadata } = record;
         await updateReadStatus(rawRecord, { ...metadata, recovery });
@@ -1171,6 +1172,11 @@ function invalidState(reason: string): never {
 
 /** Validate an already-decoded v5 state and give the caller a private copy. */
 export function migrateSaveState(raw: unknown): GameState {
+  try {
+    raw = unpackRatingState(raw);
+  } catch {
+    return invalidState("invalid compressed match ratings");
+  }
   if (!isObjectRecord(raw)) return invalidState("expected an object game state");
   if (!Number.isInteger(raw.currentSeason) || (raw.currentSeason as number) < 1
     || !Number.isInteger(raw.currentWeek) || (raw.currentWeek as number) < 1) {

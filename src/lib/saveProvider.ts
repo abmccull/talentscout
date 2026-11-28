@@ -33,6 +33,7 @@ import {
   isSteamRuntimeConfigured,
 } from "@/lib/steam/steamInterface";
 import { SUPABASE_CONFIGURED } from "@/lib/supabaseConfiguration";
+import { packRatingState } from "../../electron/save-rating-codec";
 import {
   saveGameWithResult,
   loadGameWithRecovery,
@@ -59,7 +60,7 @@ import type { GameState } from "@/engine/core/types";
 import { reportRendererError as captureException } from "@/lib/reportRendererError";
 import { mergePersistedPlayerExperience } from "@/lib/playerExperience";
 import { SaveMigrationError } from "@/lib/saveEnvelope";
-import { createSaveEnvelope } from "@/lib/saveEnvelope";
+import { createSaveEnvelope, serializeSaveEnvelope } from "@/lib/saveEnvelope";
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -388,11 +389,17 @@ function parseSteamSaveRecord(raw: string | null): SaveRecord | null {
   }
 }
 
-async function saveContentDigest(record: SaveRecord): Promise<string> {
-  // Match Steam's logical fingerprint, independent of gzip and local journal metadata.
-  const bytes = new TextEncoder().encode(JSON.stringify([record.name, record.state, record.playerExperience ?? null]));
+async function saveContentDigest(record: SaveRecord, state: unknown): Promise<string> {
+  const bytes = new TextEncoder().encode(JSON.stringify([record.name, state, record.playerExperience ?? null]));
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   return Array.from(hash, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function matchesCloudContent(record: SaveRecord, expected: string): Promise<boolean> {
+  const packed = packRatingState(record.state);
+  if (await saveContentDigest(record, packed) === expected) return true;
+  // Earlier v5 sidecars fingerprinted the expanded ledger.
+  return packed !== record.state && await saveContentDigest(record, record.state) === expected;
 }
 
 interface RecordCandidate {
@@ -511,7 +518,7 @@ class SaveProviderImpl implements SaveProvider {
       if (!this.includeSteam || !steam.isAvailable()) {
         throw new Error("Steam Cloud is unavailable. The local save remains queued.");
       }
-      await steam.setCloudSave(record.slot, JSON.stringify(record), expectedSteamDigest);
+      await steam.setCloudSave(record.slot, serializeSaveEnvelope(record), expectedSteamDigest);
       return;
     }
 
@@ -931,7 +938,7 @@ class SaveProviderImpl implements SaveProvider {
       const cloud = source.value.find(row => row.slot === slot);
       if (!cloud) continue;
       if (!cloud.requiresReview && Math.abs(cloud.savedAt - local.record.savedAt) <= CONFLICT_THRESHOLD_MS &&
-          (!cloud.contentDigest || cloud.contentDigest === await saveContentDigest(local.record))) continue;
+          (!cloud.contentDigest || await matchesCloudContent(local.record, cloud.contentDigest))) continue;
       return {
         slotName,
         local: { timestamp: local.record.savedAt, preview: buildPreview(local.record), storageRevision: local.record.storageRevision },
