@@ -905,11 +905,11 @@ function strongestFactors(factors: readonly FactorDraft[]): {
  * Evaluate a player's current or proposed development setting. All public
  * explanations are based on facts already visible elsewhere in the game.
  */
-export function evaluatePlayerDevelopmentEnvironment(
+export function preparePlayerDevelopmentEnvironment(
   state: DevelopmentEnvironmentState,
   player: Player,
   options: EvaluationOptions = {},
-): PlayerDevelopmentEnvironmentEvaluation {
+) {
   const clubId = options.prospectiveClubId ?? player.clubId;
   const club = clubId ? state.clubs[clubId] : undefined;
   const manager = club ? state.managerProfiles[club.id] : undefined;
@@ -951,22 +951,6 @@ export function evaluatePlayerDevelopmentEnvironment(
     0,
     100,
   );
-  const band = bandFor(score);
-  const { strongestPositive, strongestRisk } = strongestFactors(factors);
-  const clubName = club?.name ?? "Unattached football";
-  const headline = BAND_LABELS[band];
-  const structuralSummary = strongestRisk
-    ? `${strongestPositive?.summary ?? "There is some support in place"} The main constraint is clear: ${strongestRisk.summary}`
-    : `${strongestPositive?.summary ?? "The setting is stable."} No major visible pathway constraint stands out right now.`;
-  const summary = seasonalFactor && !structuralSummary.includes(seasonalFactor.summary)
-    ? `${structuralSummary} ${seasonalFactor.summary}`
-    : structuralSummary;
-  const reviewPrompt = strongestRisk?.id === "playing-pathway"
-    ? "Review after the next run of fixtures or consider a less congested pathway."
-    : strongestRisk?.id === "health"
-      ? "Review after medical clearance and a sustained training block."
-      : "Review when the manager, club, loan role, or run of appearances changes.";
-
   const baseMechanics: DevelopmentEnvironmentMechanics = {
     growthChanceMultiplier: round(
       (0.72 + (structuralScore / 100) * 0.62)
@@ -986,15 +970,32 @@ export function evaluatePlayerDevelopmentEnvironment(
   const interventionMechanics = pathwayIntervention?.mechanics;
 
   return {
-    projection: {
-      ...(club ? { clubId: club.id } : {}),
-      clubName,
-      score,
-      band,
-      headline,
-      summary,
-      factors: factors.map(({ points: _points, ...factor }) => factor),
-      reviewPrompt,
+    project(): PlayerDevelopmentEnvironmentProjection {
+      const band = bandFor(score);
+      const { strongestPositive, strongestRisk } = strongestFactors(factors);
+      const structuralSummary = strongestRisk
+        ? `${strongestPositive?.summary ?? "There is some support in place"} The main constraint is clear: ${strongestRisk.summary}`
+        : `${strongestPositive?.summary ?? "The setting is stable."} No major visible pathway constraint stands out right now.`;
+      const summary = seasonalFactor && !structuralSummary.includes(seasonalFactor.summary)
+        ? `${structuralSummary} ${seasonalFactor.summary}`
+        : structuralSummary;
+      const reviewPrompt = strongestRisk?.id === "playing-pathway"
+        ? "Review after the next run of fixtures or consider a less congested pathway."
+        : strongestRisk?.id === "health"
+          ? "Review after medical clearance and a sustained training block."
+          : "Review when the manager, club, loan role, or run of appearances changes.";
+      return {
+        ...(club ? { clubId: club.id } : {}),
+        clubName: club?.name ?? "Unattached football",
+        score,
+        band,
+        headline: BAND_LABELS[band],
+        summary,
+        factors: factors.map(({ id, label, impact, summary: explanation }) => ({
+          id, label, impact, summary: explanation,
+        })),
+        reviewPrompt,
+      };
     },
     mechanics: interventionMechanics
       ? {
@@ -1018,6 +1019,15 @@ export function evaluatePlayerDevelopmentEnvironment(
         }
       : baseMechanics,
   };
+}
+
+export function evaluatePlayerDevelopmentEnvironment(
+  state: DevelopmentEnvironmentState,
+  player: Player,
+  options: EvaluationOptions = {},
+): PlayerDevelopmentEnvironmentEvaluation {
+  const environment = preparePlayerDevelopmentEnvironment(state, player, options);
+  return { projection: environment.project(), mechanics: environment.mechanics };
 }
 
 export function projectPlayerDevelopmentEnvironment(

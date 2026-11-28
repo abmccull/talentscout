@@ -1,11 +1,10 @@
 import type { RNG } from "../../rng/index";
 import {
-  applySemanticPlayerDevelopment,
   computeSemanticBreakthrough,
   computeSemanticPlayerDevelopment,
 } from "../../players/development";
 import { getDifficultyModifiers } from "../difficulty";
-import { evaluatePlayerDevelopmentEnvironment } from "../../world/developmentEnvironment";
+import { preparePlayerDevelopmentEnvironment } from "../../world/developmentEnvironment";
 import type { DevelopmentEnvironmentIndex } from "../../world/developmentEnvironment";
 import type {
   AttributeDeltas,
@@ -255,6 +254,11 @@ function generateBreakthroughMessage(
   };
 }
 
+function weeklyDevelopmentEnvironment(state: GameState, player: Player, index: DevelopmentEnvironmentIndex) {
+  let prepared: ReturnType<typeof preparePlayerDevelopmentEnvironment> | undefined;
+  return () => prepared ??= preparePlayerDevelopmentEnvironment(state, player, { index });
+}
+
 export function processPlayerDevelopment(
   state: GameState,
   rng: RNG,
@@ -280,35 +284,27 @@ export function processPlayerDevelopment(
   for (const player of Object.values(state.players)) {
     if (player.injured || player.injuryWeeksRemaining > 0) continue;
 
-    const environment = evaluatePlayerDevelopmentEnvironment(state, player, {
-      index: environmentIndex,
-    });
-    const result: PlayerDevelopmentResult = {
-      ...computeSemanticPlayerDevelopment(
-        player,
-        rng,
-        devRateMod,
-        environment.mechanics,
-      ),
-      environment: environment.projection,
-    };
+    const getEnvironment = weeklyDevelopmentEnvironment(state, player, environmentIndex);
+    const result = computeSemanticPlayerDevelopment(
+      player, rng, devRateMod, () => getEnvironment().mechanics,
+    );
 
     const hasChanges =
       Object.keys(result.changes).length > 0 || result.abilityChange !== 0;
 
-    if (hasChanges) {
-      development.push(result);
-    }
+    const projection = hasChanges ? getEnvironment().project() : undefined;
+    if (projection) development.push({ ...result, environment: projection });
 
     const semanticBreakthrough = computeSemanticBreakthrough(
-      hasChanges ? applySemanticPlayerDevelopment(player, result).player : player,
+      player,
       rng,
-      environment.mechanics.breakthroughMultiplier,
+      () => getEnvironment().mechanics.breakthroughMultiplier,
+      hasChanges ? result : undefined,
     );
     if (semanticBreakthrough) {
       const breakthrough: BreakthroughResult = {
         ...semanticBreakthrough,
-        environment: environment.projection,
+        environment: projection ?? getEnvironment().project(),
       };
       breakthroughs.push(breakthrough);
       if (breakthroughMessages.length < 3 && (followed.has(player.id) || player.clubId === state.scout.currentClubId)) {
@@ -320,20 +316,12 @@ export function processPlayerDevelopment(
   for (const youth of Object.values(state.unsignedYouth)) {
     if (youth.placed || youth.retired) continue;
     if (youth.player.injured || youth.player.injuryWeeksRemaining > 0) continue;
-    const environment = evaluatePlayerDevelopmentEnvironment(state, youth.player, {
-      index: environmentIndex,
-    });
-    const result: PlayerDevelopmentResult = {
-      ...computeSemanticPlayerDevelopment(
-        youth.player,
-        rng,
-        devRateMod * 0.75,
-        environment.mechanics,
-      ),
-      environment: environment.projection,
-    };
+    const getEnvironment = weeklyDevelopmentEnvironment(state, youth.player, environmentIndex);
+    const result = computeSemanticPlayerDevelopment(
+      youth.player, rng, devRateMod * 0.75, () => getEnvironment().mechanics,
+    );
     if (Object.keys(result.changes).length > 0 || result.abilityChange !== 0) {
-      unsignedYouthDevelopment.push(result);
+      unsignedYouthDevelopment.push({ ...result, environment: getEnvironment().project() });
     }
   }
 

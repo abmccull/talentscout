@@ -41,6 +41,8 @@ export interface SemanticBreakthroughResult extends SemanticDevelopmentResult {
 }
 
 const BREAKTHROUGH_CHANCE = 0.015;
+const MAX_DEVELOPMENT_CHANCE = 0.4;
+const MAX_BREAKTHROUGH_CHANCE = 0.04;
 const INVERSE_ATTRIBUTES = new Set<PlayerAttribute>(["injuryProneness"]);
 const PHYSICAL_ATTRIBUTE_SET = new Set<PlayerAttribute>(PHYSICAL_ATTRIBUTES);
 
@@ -184,7 +186,7 @@ function selectDevelopmentAttributes(
   rng: RNG,
   includeHidden: boolean,
 ): PlayerAttribute[] {
-  const available = getDevelopmentAttributeWeights(player, direction)
+  const available = cachedDevelopmentAttributeWeights(player, direction)
     .filter(({ item }) => includeHidden || ATTRIBUTE_DOMAINS[item] !== "hidden")
     .filter(({ item }) => canApplyDevelopmentChange(player, item, direction));
   const selected: PlayerAttribute[] = [];
@@ -196,6 +198,24 @@ function selectDevelopmentAttributes(
   }
 
   return selected;
+}
+
+// The template depends on positional role and the two physical decline age
+// thresholds. Individual attribute limits are applied to a fresh list on each draw.
+const developmentWeightTemplates = new Map<string, ReturnType<typeof getDevelopmentAttributeWeights>>();
+
+function cachedDevelopmentAttributeWeights(player: Player, direction: DevelopmentDirection) {
+  const declineAge = direction === "decline" && player.age >= 30
+    ? (player.age >= 33 ? 33 : 30)
+    : 0;
+  const key = `${player.position}:${player.naturalRole ?? ""}:${declineAge}`;
+  let template = developmentWeightTemplates.get(key);
+  if (!template) {
+    template = getDevelopmentAttributeWeights(player, direction);
+    // Bound the cache even for caller-provided custom positions or roles.
+    if (developmentWeightTemplates.size < 512) developmentWeightTemplates.set(key, template);
+  }
+  return template;
 }
 
 /**
@@ -335,7 +355,7 @@ export function computeSemanticPlayerDevelopment(
   player: Player,
   rng: RNG,
   developmentRateModifier = 1,
-  environment?: PlayerDevelopmentMechanics,
+  environment?: PlayerDevelopmentMechanics | (() => PlayerDevelopmentMechanics),
 ): SemanticDevelopmentResult {
   let baseMultiplier = getAgeDevelopmentMultiplier(
     player.age,
@@ -348,37 +368,34 @@ export function computeSemanticPlayerDevelopment(
       ? Math.min(0, baseMultiplier + variation)
       : baseMultiplier + variation;
   }
+  // The volatile-profile draw must precede the opportunity draw, even on an
+  // uneventful week. No environment can turn a roll above the cap into growth.
   const direction: DevelopmentDirection = baseMultiplier > 0 ? "growth" : "decline";
-  const mindset = getDevelopmentMindsetMultiplier(player);
-  const mindsetModifier = direction === "growth"
-    ? mindset
-    : clamp(2 - mindset, 0.7, 1.3);
-  const multiplier = direction === "growth"
-    ? baseMultiplier
-      * developmentRateModifier
-      * (environment?.growthQualityMultiplier ?? 1)
-      * mindsetModifier
-    : baseMultiplier
-      * (environment?.declineRiskMultiplier ?? 1)
-      * mindsetModifier;
-
-  const formBonus = player.form * 0.017;
-  let developmentChance = clamp(0.15 + formBonus, 0.05, 0.25);
-  const momentum = player.formMomentum ?? 0;
-  const trend = player.formTrend ?? "stable";
-  if (trend === "rising" && momentum > 0) {
-    developmentChance += Math.min(0.15, momentum * 0.03);
-  } else if (trend === "falling" && momentum > 0) {
-    developmentChance -= momentum * 0.02;
-  }
-  developmentChance *= direction === "growth"
-    ? (environment?.growthChanceMultiplier ?? 1)
-    : (environment?.declineRiskMultiplier ?? 1);
-  developmentChance = clamp(developmentChance, 0.01, 0.4);
-  if (!rng.chance(developmentChance)) {
+  const getMechanics = typeof environment === "function" ? environment : () => environment;
+  const opportunity = rng.chance(MAX_DEVELOPMENT_CHANCE, () => {
+    const formBonus = player.form * 0.017;
+    let chance = clamp(0.15 + formBonus, 0.05, 0.25);
+    const momentum = player.formMomentum ?? 0;
+    const trend = player.formTrend ?? "stable";
+    if (trend === "rising" && momentum > 0) {
+      chance += Math.min(0.15, momentum * 0.03);
+    } else if (trend === "falling" && momentum > 0) {
+      chance -= momentum * 0.02;
+    }
+    chance *= direction === "growth"
+      ? (getMechanics()?.growthChanceMultiplier ?? 1)
+      : (getMechanics()?.declineRiskMultiplier ?? 1);
+    return clamp(chance, 0.01, MAX_DEVELOPMENT_CHANCE);
+  });
+  if (!opportunity) {
     return { playerId: player.id, changes: {}, abilityChange: 0 };
   }
 
+  const opportunityMechanics = getMechanics();
+  const mindset = getDevelopmentMindsetMultiplier(player);
+  const multiplier = direction === "growth"
+    ? baseMultiplier * developmentRateModifier * (opportunityMechanics?.growthQualityMultiplier ?? 1) * mindset
+    : baseMultiplier * (opportunityMechanics?.declineRiskMultiplier ?? 1) * clamp(2 - mindset, 0.7, 1.3);
   const changes: AttributeDeltas = {};
   const selected = selectDevelopmentAttributes(
     player,
@@ -408,14 +425,18 @@ export function computeSemanticPlayerDevelopment(
 export function computeSemanticBreakthrough(
   player: Player,
   rng: RNG,
-  environmentMultiplier = 1,
+  environmentMultiplier: number | (() => number) = 1,
+  routineDevelopment?: SemanticDevelopmentResult,
 ): SemanticBreakthroughResult | null {
   if (player.age < 17 || player.age > 25) return null;
   if (player.form < 1) return null;
+  if (routineDevelopment) player = applySemanticPlayerDevelopment(player, routineDevelopment).player;
   if (player.currentAbility >= player.potentialAbility) return null;
-  if (!rng.chance(clamp(BREAKTHROUGH_CHANCE * environmentMultiplier, 0, 0.04))) {
-    return null;
-  }
+  const opportunity = rng.chance(MAX_BREAKTHROUGH_CHANCE, () => {
+    const multiplier = typeof environmentMultiplier === "function" ? environmentMultiplier() : environmentMultiplier;
+    return clamp(BREAKTHROUGH_CHANCE * multiplier, 0, MAX_BREAKTHROUGH_CHANCE);
+  });
+  if (!opportunity) return null;
 
   const selected = selectDevelopmentAttributes(
     player,

@@ -38,6 +38,24 @@ function makePlayer(overrides: Partial<Player> = {}): Player {
 }
 
 describe("semantic player development", () => {
+  it("defers bounded environment rolls and preserves the next seeded decision", () => {
+    const eager = new RNG("development-opportunity");
+    const deferred = new RNG("development-opportunity");
+    let evaluations = 0;
+    for (let week = 0; week < 1000; week++) {
+      const probability = (week % 40) / 100;
+      const expected = eager.chance(probability);
+      const actual = deferred.chance(0.4, () => {
+        evaluations++;
+        return probability;
+      });
+      expect(actual).toBe(expected);
+    }
+    expect(deferred.next()).toBe(eager.next());
+    expect(evaluations).toBeGreaterThan(0);
+    expect(evaluations).toBeLessThan(500);
+  });
+
   it("treats injury proneness as inverse-valued in both directions", () => {
     expect(getSemanticDevelopmentDelta("injuryProneness", "growth")).toBe(-1);
     expect(getSemanticDevelopmentDelta("injuryProneness", "decline")).toBe(1);

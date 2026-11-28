@@ -153,15 +153,18 @@ export class RNG {
   }
 
   /**
-   * Return true with the given probability in [0, 1].
+   * Return true with the given probability in [0, 1]. Supply an upper bound
+   * and a pure probability calculation to skip expensive work on a clear miss.
+   * Both paths use exactly one draw.
    */
-  chance(probability: number): boolean {
+  chance(probability: number, refineProbability?: () => number): boolean {
     if (probability < 0 || probability > 1) {
       throw new RangeError(
         `chance: probability must be in [0, 1], got ${probability}`,
       );
     }
-    return this.next() < probability;
+    const roll = this.next();
+    return roll < probability && (!refineProbability || roll < refineProbability());
   }
 }
 
