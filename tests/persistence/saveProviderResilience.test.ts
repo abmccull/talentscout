@@ -7,6 +7,8 @@ import Dexie from "dexie";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { GameState } from "@/engine/core/types";
+import { generatePlayer } from "@/engine/players/generation";
+import { RNG } from "@/engine/rng";
 import { deleteSave, migrateSaveRecord, migrateSaveState } from "@/lib/db";
 import { createSaveEnvelope } from "@/lib/saveEnvelope";
 
@@ -366,12 +368,15 @@ describe.sequential("save provider resilience", () => {
   it("compares the original v5 player discipline mirror before normalizing a loaded career", async () => {
     const provider = createSaveProvider({ includeSteam: true });
     const original = stateAt(3);
-    const id = "old-v5-player";
+    const player = generatePlayer(new RNG("old-v5-player"), {
+      position: "CM", ageRange: [18, 18], abilityRange: [90, 90], nationality: "English", clubId: "",
+    });
+    const id = player.id;
     const record = {
       playerId: id, season: original.currentSeason, yellowCards: 2, redCards: 0,
       suspensionWeeksRemaining: 0, cardHistory: [],
     };
-    original.players[id] = { id, disciplinaryRecord: record } as GameState["players"][string];
+    original.players[id] = { ...player, disciplinaryRecord: record };
     original.disciplinaryRecords[id] = record;
     await provider.saveState("slot_3", original, "Prior v5 career", { waitForCloud: true });
     const remote = JSON.parse(steamState.blobs.get(3)!);
