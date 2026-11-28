@@ -402,12 +402,12 @@ function normalise(country: string): string {
   return normalizeCountryKey(country) ?? country.trim().toLowerCase();
 }
 
-function getCountryReputationByIdentity(
+export function getCountryReputationByIdentity(
   reputations: Record<string, CountryReputation>,
   country: string,
 ): CountryReputation | undefined {
   const normalizedCountry = normalise(country);
-  return Object.entries(reputations).find(
+  return reputations[normalizedCountry] ?? Object.entries(reputations).find(
     ([key]) => normalise(key) === normalizedCountry,
   )?.[1];
 }

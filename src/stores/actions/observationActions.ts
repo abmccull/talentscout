@@ -96,11 +96,14 @@ import { buildObservationExperienceSnapshot } from "@/engine/observation/questio
 import { applyScoutSkillXp } from "@/engine/scout/progression";
 import {
   applyRegionalPresenceToObservation,
+  getObservationVenueCountry,
   getPlayerScoutingCountry,
 } from "@/engine/world/regionalPresence";
 import { getResolvedPlayerIds, resolvePlayerEntity } from "@/lib/playerResolution";
 import { synchronizeInternationalAssignmentProgress } from "@/engine/world/internationalDeliverables";
-import { isScoutAbroad } from "@/engine/world/travel";
+import { getScoutHomeCountry, isScoutAbroad } from "@/engine/world/travel";
+import { resolveObservationActivity } from "@/engine/observation/backgroundSituation";
+import { getObservationRegionalAccuracy, getObservationRegionalKnowledge } from "@/engine/world/regions";
 import { resolveStateCountrySeasonCalendar } from "@/engine/world/culturalCalendarState";
 import { resolvePersistedCountryCalendarEffects } from "@/engine/world/footballCultureCalendar";
 import { countryKeyFromNationality, normalizeCountryKey } from "@/lib/country";
@@ -344,6 +347,8 @@ function buildInteractiveObservationBatch(
   const players = { ...gameState.players };
   const unsignedYouth = { ...gameState.unsignedYouth };
   const nextSimulatedYouth = simulatedYouth ? { ...simulatedYouth } : undefined;
+  const venueCountry = session.situation?.countryId ?? session.countryId;
+  const regionalAccuracy = getObservationRegionalAccuracy(gameState.scout, venueCountry, gameState.regionalKnowledge);
 
   if (!context) {
     return { observations, contactIntel, observationIds, players, unsignedYouth, simulatedYouth: nextSimulatedYouth };
@@ -427,6 +432,7 @@ function buildInteractiveObservationBatch(
         evidencePasses,
         flaggedMoments,
         sourceSessionId: session.id,
+        regionalAccuracy,
         activityInstanceId: session.activityInstanceId,
         situation: session.situation,
         difficulty: gameState.difficulty,
@@ -582,13 +588,7 @@ function sessionRegionalKnowledgeLevel(
   gameState: GameState,
   session: ObservationSession,
 ): number {
-  if (!session.countryId) return 0;
-  const countryId = normalizeCountryKey(session.countryId);
-  return gameState.regionalKnowledge[countryId ?? session.countryId]?.knowledgeLevel
-    ?? Object.values(gameState.regionalKnowledge).find(
-      (knowledge) => normalizeCountryKey(knowledge.countryId) === countryId,
-    )?.knowledgeLevel
-    ?? 0;
+  return getObservationRegionalKnowledge(gameState.regionalKnowledge, session.situation?.countryId ?? session.countryId)?.knowledgeLevel ?? 0;
 }
 
 function resolveCuesForSession(
@@ -834,26 +834,21 @@ export function createObservationActions(get: GetState, set: SetState) {
         targetId,
         options?.contactId,
       );
-      const countryId = targetId
-        ? getPlayerScoutingCountry(gameState, canonicalTargetId ?? targetId)
-        : undefined;
       const scheduledActivity = activityInstanceId
-        ? gameState.schedule?.activities.find(
-            (activity) => activity?.instanceId === activityInstanceId.replace(/:d\d+$/, ""),
-          ) ?? undefined
+        ? resolveObservationActivity(gameState, activityType as ActivityType, targetId, activityInstanceId)?.activity
         : undefined;
+      const countryId = getObservationVenueCountry(gameState, scheduledActivity?.targetId)
+        ?? (targetId ? getPlayerScoutingCountry(gameState, canonicalTargetId ?? targetId) : undefined)
+        ?? (isScoutAbroad(gameState.scout, gameState.currentWeek)
+          ? normalizeCountryKey(gameState.scout.travelBooking?.destinationCountry)
+          : getScoutHomeCountry(gameState.scout));
       const caseFocus = canonicalTargetId
         ? deriveScoutingCaseObservationFocus(gameState, {
             playerId: canonicalTargetId,
             briefId: scheduledActivity?.briefId,
           })
         : null;
-      const regionalKnowledge = countryId
-        ? gameState.regionalKnowledge[countryId]
-          ?? Object.values(gameState.regionalKnowledge).find(
-            (knowledge) => knowledge.countryId === countryId,
-          )
-        : undefined;
+      const regionalKnowledge = getObservationRegionalKnowledge(gameState.regionalKnowledge, countryId);
       const culturalCalendar = resolveStateCountrySeasonCalendar(
         gameState,
         countryId,

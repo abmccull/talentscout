@@ -50,6 +50,7 @@ export function processFocusedObservations(
   focus: FocusSelection,
   context: ObservationContext,
   existingObservations: Observation[],
+  regionalAccuracy = 1,
 ): Observation {
   // Build boosted skills
   const boostedSkills = { ...scout.skills };
@@ -69,7 +70,8 @@ export function processFocusedObservations(
     focus.phases,
     context,
     existingObservations,
-    focus.lens, // Pass the lens through so breakthrough bonus and focusLens are tracked
+    focus.lens,
+    regionalAccuracy,
   );
 
   // Apply domain accuracy bonus: tighten confidence for attributes in the lens domain

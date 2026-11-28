@@ -470,6 +470,20 @@ function rivalMarketContext(
   };
 }
 
+/** A scheduled competition, ground or host club identifies the venue for every participant. */
+export function getObservationVenueCountry(state: GameState, targetId?: string): string | undefined {
+  if (!targetId) return undefined;
+  const tournament = state.youthTournaments?.[targetId];
+  const fixture = state.fixtures?.[targetId];
+  const club = state.clubs?.[fixture?.homeClubId ?? targetId];
+  const region = state.subRegions?.[targetId];
+  return canonicalCountry(tournament?.countryKey ?? tournament?.country
+    ?? region?.countryKey ?? region?.country
+    ?? (club && state.leagues?.[club.leagueId]?.country)
+    ?? (fixture && state.leagues?.[fixture.leagueId]?.country)
+    ?? state.leagues?.[targetId]?.country);
+}
+
 /** Resolve the football environment in which a player is currently observed. */
 export function getPlayerScoutingCountry(
   state: Pick<GameState, "players" | "unsignedYouth" | "clubs" | "leagues">,
@@ -1121,7 +1135,9 @@ export function applyRegionalPresenceToObservation(
   resolvePresence?: RegionalPresenceResolver,
 ): Observation {
   if (observation.regionalContext) return observation;
-  const countryId = getPlayerScoutingCountry(state, observation.playerId);
+  const countryId = canonicalCountry(observation.situation?.countryId)
+    ?? getObservationVenueCountry(state, observation.matchId)
+    ?? getPlayerScoutingCountry(state, observation.playerId);
   if (!countryId) return observation;
   const presence = resolvePresence
     ? resolvePresence(countryId)
@@ -1148,20 +1164,12 @@ export function applyRegionalPresenceToObservation(
   }
 
   const rangeReduction = roundedBonus >= 0.1 ? 2 : roundedBonus >= 0.045 ? 1 : 0;
-  const player = state.players[observation.playerId]
-    ?? Object.values(state.unsignedYouth).find(
-      (candidate) => candidate.player.id === observation.playerId,
-    )?.player;
+  // Local access can narrow uncertainty around the recorded reading. Accuracy was
+  // determined when the scout saw the event, including for cue-only live sessions.
   const attributeReadings = observation.attributeReadings.map((reading) => {
-    const trueValue = player?.attributes?.[reading.attribute];
-    const correction = typeof trueValue === "number" && rangeReduction > 0
-      ? Math.sign(trueValue - reading.perceivedValue)
-        * Math.min(rangeReduction, Math.abs(trueValue - reading.perceivedValue))
-      : 0;
-    const perceivedValue = clamp(reading.perceivedValue + correction, 1, 20);
+    const { perceivedValue } = reading;
     return {
       ...reading,
-      perceivedValue,
       confidence: Math.min(1, reading.confidence + roundedBonus),
       rangeLow: reading.rangeLow === undefined
         ? undefined

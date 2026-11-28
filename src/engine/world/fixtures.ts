@@ -188,11 +188,11 @@ const SPRING_WEATHER: { item: Weather; weight: number }[] = [
   { item: 'windy', weight: 10 },
 ];
 
-const SOUTHERN_SEASONS = new Set(['argentina', 'australia', 'brazil', 'new zealand', 'south africa']);
-const MILD_WINTERS = new Set(['brazil', 'cameroon', 'egypt', 'ghana', 'ivory coast', 'mexico', 'nigeria', 'saudi arabia', 'senegal', 'south africa']);
+const SOUTHERN_SEASONS = new Set(['argentina', 'australia', 'brazil', 'newzealand', 'southafrica']);
+const MILD_WINTERS = new Set(['brazil', 'cameroon', 'egypt', 'ghana', 'ivorycoast', 'mexico', 'nigeria', 'saudiarabia', 'senegal', 'southafrica']);
 
-export function fixtureWeather(rng: RNG, week: number, season: number, country: string): Weather {
-  const region = country.toLowerCase().replaceAll('-', ' ');
+export function fixtureWeather(rng: RNG, week: number, season: number, country = ''): Weather {
+  const region = country.toLowerCase().replace(/[\s-]+/g, '');
   const calendarMonth = Number(getSeasonWeekDate(week, season).slice(5, 7));
   const month = SOUTHERN_SEASONS.has(region) ? (calendarMonth + 5) % 12 + 1 : calendarMonth;
   if (month >= 6 && month <= 8) return rng.pickWeighted(SUMMER_WEATHER);

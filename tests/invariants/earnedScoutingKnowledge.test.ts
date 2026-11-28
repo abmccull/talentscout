@@ -101,6 +101,24 @@ describe("earned scouting knowledge", () => {
     expect(first.attributeReadings.map((reading) => reading.attribute)).toEqual(["passing"]);
   });
 
+  it("reduces cue-reading noise with regional accuracy while retaining only visible evidence", () => {
+    const subject = player();
+    const cue = evidence(subject.id, 6);
+    const expectedCueValue = 1 + (cue.moment.quality - 1) / 9 * 19;
+    const averageError = (regionalAccuracy: number) => {
+      let total = 0;
+      for (let seed = 0; seed < 96; seed++) {
+        const observation = observePlayerLight(createRNG(`regional-cue-${seed}`), subject, scout, "schoolMatch", [], 0, {
+          sourceSessionId: "regional-watch", observedCues: [cue], regionalAccuracy,
+        });
+        expect(observation.attributeReadings.map((reading) => reading.attribute)).toEqual(["passing"]);
+        total += Math.abs(observation.attributeReadings[0].perceivedValue - expectedCueValue);
+      }
+      return total / 96;
+    };
+    expect(averageError(1.25)).toBeLessThan(averageError(0.5) * 0.7);
+  });
+
   it("improves the provisional reading for a better observed action without changing hidden truth", () => {
     const subject = player();
     const low = buildObservedAttributeReadings(createRNG("performance"), subject.id, [evidence(subject.id, 2)], []);
