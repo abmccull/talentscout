@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { GameLayout } from "../GameLayout";
 import { collectKnownScoutedPlayers, type KnownScoutedPlayer } from "../queries/playerDatabaseQuery";
 import { ProspectWorkspaceTabs } from "./ProspectWorkspaceTabs";
+import { ShadowSquadBoard } from "./ShadowSquadBoard";
 
 const TAGS: Record<WatchlistTag, string> = {
   track: "Track", readyToPitch: "Ready to pitch", tooRisky: "Too risky", longTerm: "Long term",
@@ -103,6 +104,7 @@ export function ProspectLedger({ view }: { view: "watchlist" | "scoutedArchive" 
           </div>
           <Button variant="outline" disabled={selected.length < 2} onClick={() => setScreen("playerComparison")}>Compare selected ({selected.length}/3)<ArrowRight size={16} aria-hidden="true" /></Button>
         </header>
+        {watchlist && scoped.length > 0 && <ShadowSquadBoard players={scoped} />}
         {scoped.length === 0 ? <div className="border-y border-[var(--border)] py-8">
           <p className="text-[var(--muted-foreground)]">{watchlist ? "Star a prospect to follow their career and keep notes here." : "Players appear here when you discover, follow or record evidence about them."}</p>
           {watchlist && <Button variant="outline" className="mt-4" onClick={() => setScreen("scoutedArchive")}>Browse scouted archive</Button>}

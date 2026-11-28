@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import type { Observation } from "../../src/engine/core/types";
 import { expect, test } from "../fixtures";
 
 test("three known prospects can be tagged, filtered and compared before a report exists", async ({ gamePage, page }, testInfo) => {
@@ -6,26 +7,28 @@ test("three known prospects can be tagged, filtered and compared before a report
   await page.setViewportSize({ width: 1280, height: 800 });
   await gamePage.goto();
   await gamePage.injectMidGameState("youth");
-  const names = await page.evaluate(() => {
+  const { names, position, firstId } = await page.evaluate(() => {
     const store = (window as any).__GAME_STORE__;
     const state = store.getState().gameState;
-    const players = Object.values(state.players).slice(0, 5) as { id: string; firstName: string; lastName: string }[];
+    const players = Object.values(state.players).slice(0, 5) as { id: string; firstName: string; lastName: string; position: string }[];
     const observations = Object.fromEntries(players.slice(0, 4).map((p, i) => {
       const id = `prospect-ledger-${i}`;
-      return [id, { id, playerId: p.id, scoutId: state.scout.id, season: 1, week: 4 + i, context: "match", notes: [`Watch ${i + 1} field note`],
-        attributeReadings: [{ attribute: i === 2 ? "shooting" : "passing", perceivedValue: 12 + i, confidence: 0.65, observationCount: 1, rangeLow: 10 + i, rangeHigh: 14 + i }] }];
+      const observation: Observation = { id, playerId: p.id, scoutId: state.scout.id, season: 1, week: 4 + i,
+        context: "liveMatch", notes: [`Watch ${i + 1} field note`], flaggedMoments: [],
+        attributeReadings: [{ attribute: i === 2 ? "shooting" : "passing", perceivedValue: 12 + i, confidence: 0.65, observationCount: 1, rangeLow: 10 + i, rangeHigh: 14 + i }] };
+      return [id, observation];
     }));
     store.setState({ gameState: { ...state, observations, reports: {}, watchlist: [], watchlistTags: {}, watchlistNotes: {} }, comparisonPlayerIds: [] });
-    return players.map((p) => `${p.firstName} ${p.lastName}`);
+    return { names: players.map((p) => `${p.firstName} ${p.lastName}`), position: players[0].position, firstId: players[0].id };
   });
   await gamePage.navigateTo("youthScouting");
   const nav = page.getByRole("navigation", { name: "Prospect workspaces" });
   await nav.getByRole("button", { name: "Scouted archive" }).click();
   const archive = page.getByRole("region", { name: "Scouted archive workspace" });
   const search = archive.getByRole("searchbox", { name: "Search prospects" });
-  await archive.getByLabel("Status", { exact: true }).selectOption("Signed");
-  await archive.getByLabel("Sort by", { exact: true }).selectOption("age");
-  await archive.getByLabel("Then by", { exact: true }).selectOption("name");
+  await archive.getByRole("combobox", { name: "Status", exact: true }).selectOption("Signed");
+  await archive.getByRole("combobox", { name: "Sort by", exact: true }).selectOption("age");
+  await archive.getByRole("combobox", { name: "Then by", exact: true }).selectOption("name");
   await search.fill(names[4]);
   await expect(archive.getByRole("button", { name: names[4], exact: true })).toHaveCount(0);
   for (const name of names.slice(0, 3)) {
@@ -36,18 +39,24 @@ test("three known prospects can be tagged, filtered and compared before a report
   await expect(archive.getByRole("checkbox", { name: `Compare ${names[3]}`, exact: true })).toBeDisabled();
   await search.fill(names[0]);
   await archive.getByRole("button", { name: names[0], exact: true }).click();
+  await expect(page.getByRole("heading", { name: names[0], exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Add to watchlist", exact: true }).click();
   await page.getByRole("button", { name: "View watchlist", exact: true }).click();
   const board = page.getByRole("region", { name: "Watchlist workspace" });
   await board.getByRole("button", { name: `Edit watchlist entry for ${names[0]}` }).click();
   const editor = board.getByRole("form", { name: `Edit watchlist entry for ${names[0]}` });
-  await editor.getByLabel("Watchlist tag").selectOption("readyToPitch");
+  await editor.getByRole("combobox", { name: "Watchlist tag", exact: true }).selectOption("readyToPitch");
   await editor.getByLabel("Scouting note").fill("Check the first touch under pressure.");
   await editor.getByRole("button", { name: "Save entry" }).click();
   await expect(board.getByText("Check the first touch under pressure.")).toBeVisible();
-  await board.getByLabel("Tag", { exact: true }).selectOption("tooRisky");
+  await board.locator("summary").filter({ hasText: "Shadow squad" }).click();
+  const firstChoice = board.getByRole("combobox", { name: `${position} first choice`, exact: true });
+  await firstChoice.selectOption(firstId);
+  await expect(firstChoice).toHaveValue(firstId);
+  await board.locator("summary").filter({ hasText: "Shadow squad" }).click();
+  await board.getByRole("combobox", { name: "Tag", exact: true }).selectOption("tooRisky");
   await expect(board.getByText("No prospects match these filters.")).toBeVisible();
-  await board.getByLabel("Tag", { exact: true }).selectOption("readyToPitch");
+  await board.getByRole("combobox", { name: "Tag", exact: true }).selectOption("readyToPitch");
   await expect(board.getByRole("button", { name: names[0], exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("watchlist-desktop.png") });
   const boardScan = await new AxeBuilder({ page }).include('[data-tutorial-id="prospect-ledger"]').analyze();
@@ -72,10 +81,13 @@ test("three known prospects can be tagged, filtered and compared before a report
   await page.keyboard.press("Escape");
   await expect(nav.getByRole("button", { name: "Working cases" })).toHaveAttribute("aria-current", "page");
   await nav.getByRole("button", { name: "Scouted archive" }).click();
-  await archive.getByLabel("Tag", { exact: true }).selectOption("readyToPitch");
+  await archive.getByRole("combobox", { name: "Tag", exact: true }).selectOption("readyToPitch");
   await expect(archive.getByRole("button", { name: names[0], exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("archive-phone.png") });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const archiveScan = await new AxeBuilder({ page }).include('[data-tutorial-id="prospect-ledger"]').analyze();
   expect(archiveScan.violations.map((v) => v.id)).toEqual([]);
+  await nav.getByRole("button", { name: "Watchlist", exact: true }).click();
+  await board.locator("summary").filter({ hasText: "Shadow squad" }).click();
+  await expect(firstChoice).toHaveValue(firstId);
 });

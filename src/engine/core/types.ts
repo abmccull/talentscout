@@ -1799,7 +1799,10 @@ export interface InvalidScenarioArchiveEntry {
   archivedSeason: number;
 }
 
-export type WatchlistTag = "track" | "readyToPitch" | "tooRisky" | "longTerm";
+export const WATCHLIST_TAGS = ["track", "readyToPitch", "tooRisky", "longTerm"] as const;
+export type WatchlistTag = (typeof WATCHLIST_TAGS)[number];
+export type ShadowSquadRole = "firstChoice" | "cover";
+export type ShadowSquad = Partial<Record<Position, Partial<Record<ShadowSquadRole, string>>>>;
 
 export interface GameState {
   /** First-assignment guide choice. Missing in legacy saves; false keeps navigation open. */
@@ -1955,6 +1958,7 @@ export interface GameState {
   watchlist: string[];
   watchlistTags?: Record<string, WatchlistTag>;
   watchlistNotes?: Record<string, string>;
+  shadowSquad?: ShadowSquad;
 
   /** Hidden intel gathered from contacts, keyed by playerId. */
   contactIntel: Record<string, HiddenIntel[]>;

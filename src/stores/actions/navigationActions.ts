@@ -8,7 +8,8 @@ import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration"
 import { queueGameplayAutosave, snapshotPersistedGameState } from "./persistGameplayAutosave";
 import type { GetState, SetState } from "./types";
 import type { GameScreen, PendingCalendarActivity } from "../gameStoreTypes";
-import type { InboxMessage, Contact, HiddenIntel, GameState, WatchlistTag } from "@/engine/core/types";
+import type { InboxMessage, Contact, HiddenIntel, GameState, WatchlistTag, Position, ShadowSquadRole } from "@/engine/core/types";
+import { WATCHLIST_TAGS } from "@/engine/core/types";
 import type { DashboardActionTarget } from "@/engine/dashboard/types";
 import { createRNG } from "@/engine/rng";
 import { getScoutHomeCountry } from "@/engine/world/travel";
@@ -343,7 +344,7 @@ export function createNavigationActions(get: GetState, set: SetState) {
     },
     setWatchlistTag: (id: string, tag: WatchlistTag | null) => {
       const tracked = trackedPlayer(id);
-      if (!tracked || (tag !== null && !["track", "readyToPitch", "tooRisky", "longTerm"].includes(tag))) return;
+      if (!tracked || (tag !== null && !WATCHLIST_TAGS.includes(tag))) return;
       const tags = { ...tracked.state.watchlistTags };
       if ((tags[tracked.id] ?? null) === tag) return;
       if (tag) tags[tracked.id] = tag;
@@ -359,6 +360,26 @@ export function createNavigationActions(get: GetState, set: SetState) {
       if (note) notes[tracked.id] = note;
       else delete notes[tracked.id];
       saveWatchlistEdit({ ...tracked.state, watchlistNotes: notes });
+    },
+    setShadowSquadPlayer: (position: Position, role: ShadowSquadRole, id: string | null) => {
+      const state = get().gameState;
+      if (!state) return;
+      const player = id ? resolvePlayerEntity(state, id) : null;
+      if (id && (!player || !trackedPlayer(id) || player.player.position !== position
+        || player.isRetired || player.unsignedYouth?.retired)) return;
+      const choices = { ...state.shadowSquad?.[position] };
+      if ((choices[role] ?? null) === (player?.playerId ?? null)) return;
+      if (player) {
+        const otherRole = role === "cover" ? "firstChoice" : "cover";
+        if (choices[otherRole] === player.playerId) delete choices[otherRole];
+        choices[role] = player.playerId;
+      } else {
+        delete choices[role];
+      }
+      const shadowSquad = { ...state.shadowSquad };
+      if (choices.firstChoice || choices.cover) shadowSquad[position] = choices;
+      else delete shadowSquad[position];
+      saveWatchlistEdit({ ...state, shadowSquad });
     },
     toggleWatchlist: (playerId: string) => {
       const { gameState } = get();
@@ -378,8 +399,19 @@ export function createNavigationActions(get: GetState, set: SetState) {
         idx >= 0
           ? gameState.watchlist.filter((id) => !matches(id))
           : [...gameState.watchlist, canonicalPlayerId];
+      let shadowSquad = gameState.shadowSquad;
+      if (idx >= 0 && shadowSquad) {
+        shadowSquad = { ...shadowSquad };
+        for (const position of Object.keys(shadowSquad) as Position[]) {
+          const choices = { ...shadowSquad[position] };
+          if (choices.firstChoice === canonicalPlayerId) delete choices.firstChoice;
+          if (choices.cover === canonicalPlayerId) delete choices.cover;
+          if (choices.firstChoice || choices.cover) shadowSquad[position] = choices;
+          else delete shadowSquad[position];
+        }
+      }
       const nextState = revealGamePortraits(
-        { ...gameState, watchlist: next },
+        { ...gameState, watchlist: next, shadowSquad },
         idx < 0 ? [canonicalPlayerId] : [],
         "tracked",
       );

@@ -45,6 +45,14 @@ function world() {
 }
 
 describe("scouted player workspace", () => {
+  it("loads v5 careers without a shortlist board and rejects malformed imported board entries", () => {
+    expect(migrateSaveState(golden.state).shadowSquad).toBeUndefined();
+    for (const invalid of [{ shadowSquad: { CM: { cover: 8 } } }, { watchlistTags: { player: "unknown" } },
+      { watchlistNotes: { player: { nested: "content" } } }]) {
+      expect(() => migrateSaveState({ ...golden.state, ...invalid })).toThrow(/invalid watchlist|invalid shadow squad/);
+    }
+  });
+
   it("unifies all four career statuses and exposes only evidence the scout has collected", () => {
     const state = world();
     const rows = collectKnownScoutedPlayers(state);
@@ -90,6 +98,11 @@ describe("scouted player workspace", () => {
     expect(store.comparisonPlayerIds).toEqual(["known", "placed", "signed"]);
     actions.setWatchlistTag("venue-known", "readyToPitch");
     actions.setWatchlistNote("known", "  Watch the return match.  ");
+    actions.setShadowSquadPlayer("CM", "cover", "signed");
+    actions.setShadowSquadPlayer("CM", "firstChoice", "venue-known");
+    actions.setShadowSquadPlayer("CM", "cover", "retired");
+    actions.setShadowSquadPlayer("ST", "firstChoice", "known");
+    expect(store.gameState!.shadowSquad).toEqual({ CM: { cover: "signed", firstChoice: "known" } });
     try {
       await saveGame(2, "Watchlist", store.gameState);
       const saved = await loadGame(2);
@@ -97,9 +110,13 @@ describe("scouted player workspace", () => {
         watched: true, tag: "readyToPitch", note: "Watch the return match.",
       });
       expect(saved).not.toHaveProperty("comparisonPlayerIds");
+      expect(saved?.shadowSquad).toEqual(store.gameState!.shadowSquad);
+      actions.setShadowSquadPlayer("CM", "cover", "known");
+      expect(store.gameState!.shadowSquad).toEqual({ CM: { cover: "known" } });
       actions.toggleWatchlist("known");
       expect(store.gameState!.watchlist).not.toContain("venue-known");
       expect(store.gameState!.watchlist).not.toContain("known");
+      expect(store.gameState!.shadowSquad).toEqual({});
       actions.clearPlayerComparison();
       expect(store.comparisonPlayerIds).toEqual([]);
     } finally { await deleteSave(2); }

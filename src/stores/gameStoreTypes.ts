@@ -16,6 +16,8 @@ import type {
   FocusSelection,
   GameState,
   WatchlistTag,
+  Position,
+  ShadowSquadRole,
   InitialAssessmentInput,
   GossipAction,
   LeaderboardEntry,
@@ -510,6 +512,7 @@ export interface GameStoreState {
   clearPlayerComparison: () => void;
   setWatchlistTag: (id: string, tag: WatchlistTag | null) => void;
   setWatchlistNote: (id: string, note: string) => void;
+  setShadowSquadPlayer: (position: Position, role: ShadowSquadRole, id: string | null) => void;
   toggleWatchlist: (playerId: string) => void;
 
   comparisonReportIds: string[];

@@ -696,6 +696,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       watchlist: [],
       watchlistTags: {},
       watchlistNotes: {},
+      shadowSquad: {},
       contactIntel: {},
       unsignedYouth: initialUnsignedYouth,
       placementReports: {},
