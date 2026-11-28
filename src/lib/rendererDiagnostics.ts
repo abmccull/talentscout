@@ -1,4 +1,4 @@
-import { YOUTH_EARLY_ACCESS_SCREEN_SCOPE } from "@/stores/gameScreenScope";
+import { isDiagnosticTag } from "./rendererDiagnosticRules.mjs";
 
 type DiagnosticContext = {
   screen?: string;
@@ -16,12 +16,9 @@ export function setRendererDiagnosticContext(context: DiagnosticContext): void {
 
 export function rendererDiagnosticTags(code?: unknown): Record<string, string> {
   const tags: Record<string, string> = { runtime: "renderer" };
-  const { screen, week, season, specialization, workerRoute } = current;
-  if (screen && Object.hasOwn(YOUTH_EARLY_ACCESS_SCREEN_SCOPE, screen)) tags.screen = screen;
-  if (week && Number.isSafeInteger(week) && week > 0 && week <= 60) tags.week = String(week);
-  if (season && Number.isSafeInteger(season) && season > 0 && season <= 9999) tags.season = String(season);
-  if (specialization && ["youth", "firstTeam", "regional", "data"].includes(specialization)) tags.specialization = specialization;
-  if (workerRoute === "worker" || workerRoute === "main-thread-fallback") tags.workerRoute = workerRoute;
-  if (code === "QuotaExceededError" || code === "DataCloneError" || code === "InvalidStateError" || code === "SaveMigrationError") tags.errorCode = code;
+  for (const [key, value] of Object.entries({ ...current, errorCode: code })) {
+    const text = typeof value === "number" ? String(value) : value;
+    if (typeof text === "string" && isDiagnosticTag(key, text)) tags[key] = text;
+  }
   return tags;
 }

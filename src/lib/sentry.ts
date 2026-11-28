@@ -1,4 +1,5 @@
 import { rendererDiagnosticTags } from "./rendererDiagnostics";
+import { isSourceMapId } from "./rendererDiagnosticRules.mjs";
 import * as Sentry from "@sentry/nextjs";
 
 const standardErrorTypes = new Set([
@@ -10,14 +11,18 @@ const errorIntegrations = new Set([
 ]);
 const privateMessage = "Renderer exception (message omitted for privacy)";
 
+function applicationChunk(location?: string): string | undefined {
+  const file = location?.split(/[?#]/, 1)[0];
+  const assetOffset = file?.indexOf("/_next/static/") ?? -1;
+  if (!file || assetOffset < 0) return undefined;
+  const filename = file.slice(assetOffset);
+  if (/^\/_next\/static\/[a-zA-Z0-9_./-]+\.js$/.test(filename) && !filename.split("/").includes("..")) return filename;
+}
+
 /** Keep useful compiled locations without sending local paths or source data. */
 function applicationFrame(frame: Sentry.StackFrame): Sentry.StackFrame[] {
-  const file = frame.filename?.split(/[?#]/, 1)[0];
-  const assetOffset = file?.indexOf("/_next/static/") ?? -1;
-  if (!file || assetOffset < 0) return [];
-  const filename = file.slice(assetOffset);
-  if (!/^\/_next\/static\/[a-zA-Z0-9_./-]+\.js$/.test(filename)) return [];
-
+  const filename = applicationChunk(frame.filename);
+  if (!filename) return [];
   return [{
     filename,
     function: frame.function && /^[\w.$<>\[\]-]{1,160}$/.test(frame.function)
@@ -32,6 +37,20 @@ function applicationFrame(frame: Sentry.StackFrame): Sentry.StackFrame[] {
 /** Allowlist the event payload: error messages can contain saves or account data. */
 export function sanitizeRendererError(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
   const exceptions = event.exception?.values ?? [{ type: "Error" }];
+  const values = exceptions.slice(-5).map((exception) => ({
+    type: standardErrorTypes.has(exception.type ?? "") ? exception.type : "Error",
+    value: privateMessage,
+    stacktrace: exception.stacktrace ? {
+      frames: exception.stacktrace.frames?.flatMap(applicationFrame).slice(-50),
+    } : undefined,
+  }));
+  const files = new Set(values.flatMap((exception) => exception.stacktrace?.frames?.map((frame) => frame.filename) ?? []));
+  const images = (event.debug_meta?.images ?? []).flatMap((image) => {
+    const code_file = applicationChunk(image.code_file);
+    if (image.type !== "sourcemap" || !code_file || !files.has(code_file)
+        || !isSourceMapId(image.debug_id)) return [];
+    return [{ type: "sourcemap" as const, code_file, debug_id: image.debug_id }];
+  }).slice(0, 250);
   return {
     type: undefined,
     event_id: event.event_id,
@@ -41,15 +60,8 @@ export function sanitizeRendererError(event: Sentry.ErrorEvent): Sentry.ErrorEve
     release: process.env.NEXT_PUBLIC_BUILD_VERSION || "development",
     environment: process.env.NODE_ENV,
     tags: rendererDiagnosticTags(event.exception?.values?.at(-1)?.type),
-    exception: {
-      values: exceptions.slice(-5).map((exception) => ({
-        type: standardErrorTypes.has(exception.type ?? "") ? exception.type : "Error",
-        value: privateMessage,
-        stacktrace: exception.stacktrace ? {
-          frames: exception.stacktrace.frames?.flatMap(applicationFrame).slice(-50),
-        } : undefined,
-      })),
-    },
+    exception: { values },
+    ...(images.length > 0 ? { debug_meta: { images } } : {}),
   };
 }
 

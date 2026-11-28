@@ -9,17 +9,25 @@ const viewport = { width: 1920, height: 1080 };
 
 async function scheduleVisits(gamePage: GamePage) {
   await gamePage.page.evaluate(() => {
-    const api = (window as GameWindow).__GAME_STORE__.getState();
+    const api = (window as unknown as GameWindow).__GAME_STORE__.getState();
     api.scheduleActivity({ type: "schoolMatch", slots: 1, description: "Watch a school match" }, 0);
     api.scheduleActivity({ type: "academyTrialDay", slots: 1, description: "Assess academy trialists" }, 3);
   });
 }
 
 async function discoverProspects(gamePage: GamePage) {
+  await gamePage.navigateTo("calendar");
   await scheduleVisits(gamePage);
-  await gamePage.advanceWeek();
+  await gamePage.page.evaluate(async () => {
+    const store = (window as unknown as GameWindow).__GAME_STORE__;
+    store.getState().startWeekSimulation();
+    await store.getState().fastForwardWeek();
+  });
+  const retry = gamePage.page.getByRole("button", { name: "Retry Week" });
+  if (await retry.isVisible()) await retry.click();
+  await expect.poll(() => gamePage.getGameStateValue("currentWeek"), { timeout: 45_000 }).toBe(2);
   const known = await gamePage.page.evaluate(() => {
-    const state = (window as GameWindow).__GAME_STORE__.getState().gameState!;
+    const state = (window as unknown as GameWindow).__GAME_STORE__.getState().gameState!;
     return Object.values(state.unsignedYouth)
       .filter(youth => youth.discoveredBy.includes(state.scout.id))
       .map(youth => ({ id: youth.player.id, name: youth.player.firstName + " " + youth.player.lastName }));
@@ -32,16 +40,21 @@ async function discoverProspects(gamePage: GamePage) {
 async function capture(gamePage: GamePage, fileName: string) {
   const page = gamePage.page;
   await dismissCareerMomentOverlays(page);
-  const dismiss = page.getByRole("button", { name: "Dismiss achievement notification" }).first();
-  while (await dismiss.isVisible()) await dismiss.click();
+  // Toasts can expire between a visibility check and a click. Wait for the
+  // actual notification queue to drain before recording this viewport.
+  await expect(page.getByRole("button", { name: "Dismiss achievement notification" }))
+    .toHaveCount(0, { timeout: 30_000 });
   await page.evaluate(async () => {
     await document.fonts.ready;
-    await Promise.all([...document.images].filter(image => image.getClientRects().length).map(image => image.decode().catch(() => {})));
     const active = document.activeElement;
     if (active instanceof HTMLElement) active.blur();
-    window.scrollTo(0, 0);
-    document.querySelector("#game-main")?.scrollTo(0, 0);
   });
+  await expect.poll(() => page.evaluate(() => [...document.images].every(image => {
+    const rect = image.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0 || rect.bottom <= 0 || rect.top >= innerHeight
+      || rect.right <= 0 || rect.left >= innerWidth) return true;
+    return image.complete && image.naturalWidth > 0;
+  })), { message: "Visible images must finish loading before capture" }).toBe(true);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(page.viewportSize()).toEqual(viewport);
   gamePage.expectNoConsoleErrors();
@@ -75,7 +88,7 @@ test.describe("Steam store screenshot capture", () => {
 
   test("02 Live Observation", async ({ gamePage }) => {
     await gamePage.page.evaluate(() => {
-      const api = (window as GameWindow).__GAME_STORE__.getState();
+      const api = (window as unknown as GameWindow).__GAME_STORE__.getState();
       const prospects = Object.values(api.gameState!.unsignedYouth).filter(youth => youth.player.nationality === "English").slice(0, 5);
       if (prospects.length < 2) throw new Error("This school match needs a local youth squad");
       const pool = prospects.map(({ player }) => ({
@@ -94,7 +107,7 @@ test.describe("Steam store screenshot capture", () => {
   test("03 Report Writer", async ({ gamePage }) => {
     const known = await discoverProspects(gamePage);
     const playerId = await gamePage.page.evaluate((ids) => {
-      const api = (window as GameWindow).__GAME_STORE__.getState();
+      const api = (window as unknown as GameWindow).__GAME_STORE__.getState();
       const observation = Object.values(api.gameState!.observations).find(item => ids.includes(item.playerId));
       if (!observation) throw new Error("A report needs a genuine field observation");
       api.selectPlayer(observation.playerId);
@@ -119,6 +132,7 @@ test.describe("Steam store screenshot capture", () => {
   test("05 World Map", async ({ gamePage }) => {
     await gamePage.setScreen("internationalView");
     await expect(gamePage.page.getByTestId("open-world-outlook")).toBeVisible();
+    await gamePage.page.getByText("Map key & local knowledge", { exact: true }).click();
     await capture(gamePage, "05-world-map.png");
   });
 
@@ -135,6 +149,10 @@ test.describe("Steam store screenshot capture", () => {
     const page = gamePage.page;
     await expect(page.getByTestId("career-command-bridge").getByRole("heading", { level: 1, name: "Maya Reed" })).toBeVisible();
     await page.getByRole("tab", { name: "Development" }).click();
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      document.querySelector("#game-main")?.scrollTo(0, 0);
+    });
     await capture(gamePage, "07-career-progression.png");
   });
 
