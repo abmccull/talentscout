@@ -41,7 +41,7 @@ test.describe("Career Screen", () => {
 
     await expect(gamePage.page.getByTestId("career-command-bridge")).toBeVisible();
     await expect(
-      gamePage.page.getByRole("heading", { name: "Command bridge" }),
+      gamePage.page.getByTestId("career-command-bridge").getByRole("heading", { level: 1, name: "Test Scout" }),
     ).toBeVisible();
 
     for (const [label, screen] of [["Discoveries", "discoveries"], ["Hall of Fame", "hallOfFame"]]) {

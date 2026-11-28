@@ -69,7 +69,7 @@ test.describe("Main menu settings", () => {
 
     await gamePage.page.getByRole("tab", { name: "Accessibility" }).click();
     await expect(gamePage.page.getByLabel("Toggle reduced motion")).toBeVisible();
-    await expect(gamePage.page.getByLabel("Colorblind mode")).toBeVisible();
+    await expect(gamePage.page.getByRole("combobox", { name: "Safer colors" })).toBeVisible();
 
     await gamePage.page.getByRole("button", { name: "Back to main menu" }).click();
     await gamePage.waitForScreen("mainMenu");
