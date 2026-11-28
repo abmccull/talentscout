@@ -8,6 +8,7 @@ import type {
   Weather,
 } from "@/engine/core/types";
 import { fixtureWeather } from "./fixtures";
+import { getWeekFixtureIds } from "@/engine/core/gameDate";
 import { RNG, samplePoisson } from "@/engine/rng";
 import { getEligibleMatchRoster } from "@/engine/match/eligibleRoster";
 
@@ -239,14 +240,16 @@ function findExistingFixture(
 
 function buildFixtureLookupIndex(
   fixtures: Record<string, Fixture> | undefined,
+  season: number,
+  week: number,
 ): FixtureLookupIndex | undefined {
   if (!fixtures) return undefined;
 
   const byPairKey = new Map<string, Fixture>();
-  for (const fixture of Object.values(fixtures)) {
+  for (const id of getWeekFixtureIds(fixtures, season, week)) {
+    const fixture = fixtures[id];
     if (!fixture.leagueId || !fixture.homeClubId || !fixture.awayClubId || !fixture.week) continue;
-    const season = fixture.season;
-    if (typeof season !== "number") continue;
+    if (fixture.season !== season) continue;
     byPairKey.set(
       fixtureLookupKey(
         fixture.leagueId,
@@ -663,7 +666,7 @@ export function simulateAbstractCompetitionWeek(
   let fixtureLookupBuilt = false;
   const resolveFixtureLookup = (): FixtureLookupIndex | undefined => {
     if (!fixtureLookupBuilt) {
-      fixtureLookup = buildFixtureLookupIndex(input.fixtures);
+      fixtureLookup = buildFixtureLookupIndex(input.fixtures, input.season, input.week);
       fixtureLookupBuilt = true;
     }
     return fixtureLookup;

@@ -44,6 +44,19 @@ describe("indexed match weeks", () => {
     expect(getSeasonLength(fixtures)).toBe(38);
     expect(getWeekFixtureIds(fixtures, 1, 1)).toEqual([]);
   });
+
+  it("appends simulated fixtures to their week without changing prior snapshots", () => {
+    const previous = { match: fixture("match", 40, 2) };
+    const extra = fixture("abstract-away", 47, 2);
+    const updated = applyFixtureResults(previous, [extra, extra, fixture("abstract-home", 47, 2)], 2);
+    expect(getWeekFixtureIds(updated, 2, 47)).toEqual(["abstract-away", "abstract-home"]);
+    expect(getWeekFixtureIds(updated, 2, 40)).toEqual(["match"]);
+    expect(getWeekFixtureIds(previous, 2, 47)).toEqual([]);
+    expect(getSeasonLength(updated, 2)).toBe(47);
+    expect(getSeasonLength(previous, 2)).toBe(40);
+    const numericId = applyFixtureResults(updated, [fixture("5", 47, 2)], 2);
+    expect(getWeekFixtureIds(numericId, 2, 47)).toEqual(["5", "abstract-away", "abstract-home"]);
+  });
 });
 
 describe("indexed squad depth", () => {

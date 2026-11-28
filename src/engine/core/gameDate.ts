@@ -85,6 +85,26 @@ export function getWeekFixtureIds(fixtures: Record<string, Fixture>, season: num
   return calendar.idsBySeasonAndWeek.get(season)?.get(week) ?? [];
 }
 
+function calendarWithPlayedAdditions(
+  calendar: IndexedFixtureCalendar,
+  added: readonly Fixture[],
+  season: number,
+): IndexedFixtureCalendar | undefined {
+  if (added.length === 0) return calendar;
+  const week = added[0].week;
+  // Weekly simulation can materialize new abstract fixtures. Those IDs append
+  // in encounter order. Unusual dates or numeric object keys need a fresh scan.
+  if (!Number.isFinite(week) || added.some(f => f.week !== week || f.season !== season || /^\d+$/.test(f.id))) return undefined;
+  const currentSeason = calendar.idsBySeasonAndWeek.get(season);
+  const nextSeason = new Map(currentSeason);
+  nextSeason.set(week, [...(nextSeason.get(week) ?? []), ...added.map(f => f.id)]);
+  const idsBySeasonAndWeek = new Map(calendar.idsBySeasonAndWeek);
+  idsBySeasonAndWeek.set(season, nextSeason);
+  const seasonLengths = new Map(calendar.seasonLengths);
+  seasonLengths.set(season, Math.max(seasonLengths.get(season) ?? LEGACY_SEASON_LENGTH_WEEKS, week));
+  return { ...calendar, idsBySeasonAndWeek, seasonLengths, maxSeasonLength: Math.max(calendar.maxSeasonLength, week) };
+}
+
 export function applyFixtureResults(
   fixtures: Record<string, Fixture>,
   played: readonly Fixture[],
@@ -94,13 +114,18 @@ export function applyFixtureResults(
   const normalized = calendar.needsNormalization ? normalizeFixtureSeasons(fixtures, season) : fixtures;
   if (played.length === 0) return normalized;
   const next = { ...normalized };
-  let sameSchedule = normalized === fixtures;
+  let canExtend = normalized === fixtures;
+  const additions: Fixture[] = [];
   for (const result of played) {
-    const previous = fixtures[result.id];
-    if (!previous || previous.week !== result.week || previous.season !== result.season) sameSchedule = false;
+    const previous = next[result.id];
+    if (!previous) additions.push(result);
+    else if (previous.week !== result.week || previous.season !== result.season) canExtend = false;
     next[result.id] = result;
   }
-  if (sameSchedule) fixtureCalendars.set(next, calendar);
+  if (canExtend) {
+    const updatedCalendar = calendarWithPlayedAdditions(calendar, additions, season);
+    if (updatedCalendar) fixtureCalendars.set(next, updatedCalendar);
+  }
   return next;
 }
 
