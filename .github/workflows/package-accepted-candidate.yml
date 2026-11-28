@@ -46,7 +46,7 @@ env:
 jobs:
   quality:
     name: Accepted candidate quality gate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - name: Validate dispatch inputs and control-plane guardrails
