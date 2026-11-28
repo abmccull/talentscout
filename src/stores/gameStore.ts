@@ -376,6 +376,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   saveConflict: null,
   isResolvingSaveConflict: false,
   autosaveError: null,
+  saveRecoveryNotice: null,
 
   // Scenario transient state
   selectedScenarioId: null,
@@ -980,6 +981,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       comparisonPlayerIds: [],
       gameState: finalGameState,
       isLoaded: true,
+      saveRecoveryNotice: null,
       currentScreen: "dashboard",
       selectedPlayerId: openingCase?.playerId ?? null,
       playerProfileOrigin: null,
@@ -1051,7 +1053,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
   },
 
-  loadGame: (rawState) => {
+  loadGame: (rawState, recoveryNotice) => {
     terminateWeeklySimulationWorker();
     // Every runtime entrypoint, including direct test/import loads, passes
     // through the same pure and idempotent migration used by save providers.
@@ -1076,6 +1078,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({
       comparisonPlayerIds: [],
       gameState: scenarioSafeState,
+      saveRecoveryNotice: recoveryNotice ?? null,
       isLoaded: true,
       currentScreen: resolveGameScreenForBuild(restoreScreen, true),
       selectedPlayerId: scenarioSafeState.openingCase?.playerId ?? null,
@@ -1192,7 +1195,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const loaded = await provider.load(slotName);
       if (!isCurrent() || !loaded) return;
 
-      get().loadGame(loadResultGameState(loaded));
+      get().loadGame(loadResultGameState(loaded), loaded.recovery?.message);
     });
   },
 

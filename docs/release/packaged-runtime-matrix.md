@@ -58,7 +58,7 @@ Run on a clean standard user account with no development server or repository de
 2. Lose network during a save; local committed envelope remains valid and retry is explicit.
 3. Kill the process during temp-file/envelope write; restart loads the last valid generation, not a partial state.
 4. Corrupt the newest envelope; recovery identifies the backup and never silently starts a new career.
-5. Load every supported legacy golden save; migration is idempotent and a pre-migration backup exists.
+5. Load a version 5 golden save and verify its career identity and progress after reopening the package. Attempt to load a pre-v5 save and verify the incompatible-format message and preservation of the active v5 slot.
 6. Create divergent local and cloud edits; show timestamps/career identity and require an explicit choice. Preserve the losing copy as recoverable conflict evidence.
 7. Reconnect after offline advancement; no duplicate money, report, transfer, achievement, obligation, or season reward.
 8. Remove or deny the Steam SDK; the game remains fully playable and reports unavailable integration without blocking saves.
@@ -81,7 +81,7 @@ specialized Windows harness when they are not part of the Windows required list.
 
 The Windows list includes the installed signed-package journey plus clean
 standard-user execution, network loss during save, confirmed transaction kill,
-legacy-save migration, cloud conflict/reconnect exact-once behavior,
+v5 save acceptance and pre-v5 refusal, cloud conflict/reconnect exact-once behavior,
 permission/disk-full failure, suspend/reboot recovery, corrupt-generation
 disclosure, and Steam-unavailable fallback. The macOS and Linux lists cover the
 same ten mandatory fault scenarios, package install/removal, standard-user and

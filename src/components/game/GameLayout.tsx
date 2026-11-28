@@ -286,6 +286,7 @@ export function GameLayout({
     currentScreen,
     setScreen,
     autosaveError,
+    saveRecoveryNotice,
     hasGame,
     currentWeek,
     currentSeason,
@@ -312,6 +313,7 @@ export function GameLayout({
       currentScreen: state.currentScreen,
       setScreen: state.setScreen,
       autosaveError: state.autosaveError,
+      saveRecoveryNotice: state.saveRecoveryNotice,
       hasGame: gameState !== null,
       currentWeek: gameState?.currentWeek ?? 0,
       currentSeason: gameState?.currentSeason ?? 0,
@@ -830,6 +832,21 @@ export function GameLayout({
             : `game-mobile-safe-scroll pt-14 md:pt-0 ${useYouthEarlyAccessNav ? "pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0" : ""}`
         }`}
       >
+        {saveRecoveryNotice && (
+          <div className="flex items-center justify-between gap-3 bg-amber-950 px-4 py-2.5 text-sm text-amber-100">
+            <p role="status">
+              <strong>Career loaded from a verified backup.</strong> {saveRecoveryNotice}
+            </p>
+            <button
+              type="button"
+              onClick={() => useGameStore.setState({ saveRecoveryNotice: null })}
+              aria-label="Dismiss recovery notice"
+              className="min-h-11 shrink-0 rounded px-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+        )}
         {autosaveError !== null && (
           <div
             role="alert"

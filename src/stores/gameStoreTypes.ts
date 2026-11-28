@@ -241,6 +241,7 @@ export interface GameStoreState {
   saveConflict: SaveConflictState | null;
   isResolvingSaveConflict: boolean;
   autosaveError: string | null;
+  saveRecoveryNotice: string | null;
 
   selectedScenarioId: string | null;
   setSelectedScenario: (id: string | null) => void;
@@ -261,7 +262,7 @@ export interface GameStoreState {
   dismissSeasonAwards: () => void;
 
   startNewGame: (config: NewGameConfig) => Promise<void>;
-  loadGame: (state: unknown) => void;
+  loadGame: (state: unknown, recoveryNotice?: string) => void;
   saveGame: () => GameState | null;
   flushGameplaySave: () => Promise<void>;
 

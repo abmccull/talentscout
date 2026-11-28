@@ -35,9 +35,12 @@ afterSign: scripts/notarize.js
 afterPack: scripts/package-steam-runtime.cjs
 
 files:
-  - electron/{main,preload,crash-log,file-io,quit-save-controller,save-transfer,security,static-response,steam-cloud}.js
+  - electron/{main,preload,crash-log,file-io,quit-save-controller,save-rating-codec,save-transfer,security,static-response,steam-cloud}.js
   - electron/steam-build.json
+  - electron/renderer-csp.cjs
+  - electron/production-csp.json
   - out/{404,index,play}.html
+  - out/renderer-script-hashes.json
   - out/{index,play}.txt
   - out/favicon.{ico,png}
   - out/_next/**/*
