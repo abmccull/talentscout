@@ -36,6 +36,18 @@ afterEach(() => {
 });
 
 describe("save load ownership", () => {
+  it("discloses the selected backup on first recovery and clears the notice on a healthy load", async () => {
+    const recovery = { archiveId: "last-good", slot: 1, recoveredSavedAt: 2, reason: "newest-corrupt" as const, message: "The newest local save was damaged." };
+    provider.load.mockResolvedValueOnce({ ...result(2), recovery });
+    await useGameStore.getState().loadFromSlot(1);
+    expect(useGameStore.getState().gameState?.currentWeek).toBe(2);
+    expect(useGameStore.getState().saveRecoveryNotice).toBe(recovery.message);
+
+    provider.load.mockResolvedValueOnce(result(3));
+    await useGameStore.getState().loadFromSlot(1);
+    expect(useGameStore.getState().saveRecoveryNotice).toBeNull();
+  });
+
   it.each(["load", "recovery", "conflict"] as const)("discards an obsolete %s response after a direct career load", async (kind) => {
     const pending = deferred<LoadResult>();
     const method = kind === "load" ? provider.load : kind === "recovery" ? provider.restoreRecoveryCopy : provider.resolveConflict;

@@ -579,7 +579,7 @@ export async function loadGameWithRecovery(
             reason: "newest-corrupt",
             recoveredSavedAt: record.savedAt,
             message:
-              "The newest local save was damaged. A verified earlier generation is available and was selected for this load.",
+              `The newest local save was damaged. The backup is from season ${record.season}, week ${record.week}.`,
         };
         const { state, ...metadata } = record;
         await updateReadStatus(rawRecord, { ...metadata, recovery });
