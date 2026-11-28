@@ -61,7 +61,6 @@ export function initializeClientErrorReporting(): boolean {
     dsn,
     release: process.env.NEXT_PUBLIC_BUILD_VERSION || "development",
     environment: process.env.NODE_ENV,
-    sendDefaultPii: false,
     dataCollection: {
       userInfo: false,
       cookies: false,
@@ -69,6 +68,10 @@ export function initializeClientErrorReporting(): boolean {
       httpBodies: [],
       urlQueryParams: false,
       genAI: { inputs: false, outputs: false },
+      graphQL: { document: false, variables: false },
+      mcp: { inputs: false, outputs: false },
+      databaseQueryData: false,
+      queues: false,
       stackFrameVariables: false,
       frameContextLines: 0,
     },
@@ -77,8 +80,8 @@ export function initializeClientErrorReporting(): boolean {
     tracesSampleRate: 0,
     replaysSessionSampleRate: 0,
     replaysOnErrorSampleRate: 0,
-    enableLogs: false,
-    enableMetrics: false,
+    beforeSendLog: () => null,
+    beforeSendMetric: () => null,
     integrations: (defaults) => defaults.filter(({ name }) => errorIntegrations.has(name)),
     beforeSend: (event, hint) => {
       // Scope attachments bypass event fields unless removed from the send hint.

@@ -84,6 +84,8 @@ describe("renderer error reporting", () => {
     expect(Sentry.getClient()?.getOptions().integrations.map(({ name }) => name).sort())
       .toEqual(["BrowserApiErrors", "Dedupe", "EventFilters", "GlobalHandlers"]);
     captureException(new Error("ResizeObserver loop completed with undelivered notifications."));
+    Sentry.logger.info("private-test-log");
+    Sentry.metrics.count("private-test-metric", 1);
     await Sentry.flush(1000);
     expect(transport.envelopes).toHaveLength(0);
   });
@@ -124,12 +126,16 @@ describe("renderer error reporting", () => {
     expect(JSON.stringify(transport.envelopes)).not.toContain("private-");
     expect(JSON.stringify(transport.envelopes)).not.toContain("private@example.com");
     expect(Sentry.getClient()?.getOptions()).toMatchObject({
-      sendDefaultPii: false,
-      dataCollection: { urlQueryParams: false },
+      dataCollection: {
+        userInfo: false, cookies: false, urlQueryParams: false, httpBodies: [],
+        httpHeaders: { request: false, response: false },
+        genAI: { inputs: false, outputs: false }, graphQL: { document: false, variables: false },
+        mcp: { inputs: false, outputs: false }, databaseQueryData: false, queues: false,
+        stackFrameVariables: false, frameContextLines: 0,
+      },
       maxBreadcrumbs: 0,
       sendClientReports: false,
       tracesSampleRate: 0,
-      enableLogs: false,
     });
   });
 });
