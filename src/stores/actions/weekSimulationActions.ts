@@ -67,6 +67,7 @@ interface WeekSimulationDependencies {
     scout: Scout,
     regionalKnowledge: GameState["regionalKnowledge"],
     currentWeek: number,
+    currentSeason?: number,
   ) => string;
   buildScoutQualityDataForState: (
     state: GameState,
@@ -338,6 +339,7 @@ export function createWeekSimulationActions(
       currentScout,
       gameState.regionalKnowledge,
       gameState.currentWeek,
+      gameState.currentSeason,
     );
     const equipBonuses = gameState.finances?.equipment
       ? getActiveEquipmentBonuses(gameState.finances.equipment.loadout)

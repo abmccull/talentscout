@@ -1,3 +1,4 @@
+import { rendererDiagnosticTags } from "./rendererDiagnostics";
 import * as Sentry from "@sentry/nextjs";
 
 const standardErrorTypes = new Set([
@@ -39,7 +40,7 @@ export function sanitizeRendererError(event: Sentry.ErrorEvent): Sentry.ErrorEve
     level: "error",
     release: process.env.NEXT_PUBLIC_BUILD_VERSION || "development",
     environment: process.env.NODE_ENV,
-    tags: { runtime: "renderer" },
+    tags: rendererDiagnosticTags(event.exception?.values?.at(-1)?.type),
     exception: {
       values: exceptions.slice(-5).map((exception) => ({
         type: standardErrorTypes.has(exception.type ?? "") ? exception.type : "Error",

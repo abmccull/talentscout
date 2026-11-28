@@ -722,6 +722,7 @@ function SubRegionsTab({ subRegions }: SubRegionsTabProps) {
                   Familiarity
                 </div>
                 <Progress
+                  aria-label="Familiarity"
                   value={sr.familiarity}
                   className="h-1.5"
                   indicatorClassName={familiarityColor(sr.familiarity)}
@@ -978,18 +979,18 @@ export function YouthScoutingScreen() {
   return (
     <GameLayout>
       <div className="min-h-full bg-[var(--background)] p-4 sm:p-6 lg:p-8">
-        <header className="mb-5 border-b border-[var(--border)] pb-5">
+        <header className="mb-5 border-b border-[var(--border)] pb-5" data-tutorial-id="youth-career-summary">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="dossier-eyebrow text-zinc-400">{IS_YOUTH_EARLY_ACCESS ? "Your working cases" : "Recruitment notebook"}</p>
               <h1 className="mt-2 font-editorial text-3xl leading-tight text-[var(--foreground)] sm:text-4xl">{IS_YOUTH_EARLY_ACCESS ? "Prospects" : "Youth Scouting"}</h1>
-              {totalYouth > 0 && <p className="mt-2 text-sm leading-6 text-zinc-400">{totalYouth} known names · {discoveredByScout} found by you</p>}
+              {totalYouth > 0 && <p className="mt-2 text-sm leading-6 text-zinc-400">{totalYouth} known {totalYouth === 1 ? "name" : "names"} · {discoveredByScout} found by you</p>}
             </div>
             {totalYouth > 0 && <Button className="min-h-11 gap-2" onClick={() => setScreen("calendar")}><CalendarPlus size={16} aria-hidden="true" />Plan discovery work<ArrowRight size={15} aria-hidden="true" /></Button>}
           </div>
           <dl hidden={totalYouth === 0} className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-            <div className="flex flex-row-reverse items-baseline gap-2"><dt className="text-zinc-400">repeat looks</dt><dd className="font-semibold tabular-nums text-[var(--foreground)]">{repeatLookCount}</dd></div>
-            <div className="flex flex-row-reverse items-baseline gap-2"><dt className="text-zinc-400">decisions ready</dt><dd className="font-semibold tabular-nums text-[var(--foreground)]">{decisionReadyCount}</dd></div>
+            <div className="flex flex-row-reverse items-baseline gap-2"><dt className="text-zinc-400">{repeatLookCount === 1 ? "repeat look" : "repeat looks"}</dt><dd className="font-semibold tabular-nums text-[var(--foreground)]">{repeatLookCount}</dd></div>
+            <div className="flex flex-row-reverse items-baseline gap-2"><dt className="text-zinc-400">{decisionReadyCount === 1 ? "decision ready" : "decisions ready"}</dt><dd className="font-semibold tabular-nums text-[var(--foreground)]">{decisionReadyCount}</dd></div>
             <div className="flex flex-row-reverse items-baseline gap-2"><dt className="text-zinc-400">placed</dt><dd className="font-semibold tabular-nums text-[var(--foreground)]">{placedCount}</dd></div>
             {!IS_YOUTH_EARLY_ACCESS && <div className="flex flex-row-reverse items-baseline gap-2" data-tutorial-id="youth-legacy-score"><dt className="text-zinc-400">legacy score</dt><dd className="font-semibold tabular-nums text-[var(--foreground)]">{legacyScore.totalScore}</dd></div>}
           </dl>

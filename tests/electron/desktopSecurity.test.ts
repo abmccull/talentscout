@@ -148,6 +148,7 @@ describe("Electron desktop trust boundary", () => {
       "steam:finishCloudLoadTransfer",
       "steam:getPlayerName",
       "steam:isAvailable",
+      "steam:listCloudSaveMetadata",
       "steam:readCloudLoadChunk",
       "steam:resetAllAchievements",
       "steam:setRichPresence",

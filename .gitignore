@@ -31,6 +31,7 @@ next-env.d.ts
 # Electron
 dist/
 steam_appid.txt
+electron/steam-build.json
 
 # Steamworks SDK redistribution binaries (proprietary)
 steam_api64.dll

@@ -775,9 +775,10 @@ export function WeekSimulationScreen() {
   const startObservationSession = useGameStore((s) => s.startObservationSession);
   const setScreen = useGameStore((s) => s.setScreen);
   const { playSFX } = useAudio();
-  const prefersReducedMotion = useReducedMotion();
+  const systemReducedMotion = useReducedMotion();
   const autoPlayWeekSimulation = useSettingsStore((s) => s.autoPlayWeekSimulation);
   const reducedMotionSetting = useSettingsStore((s) => s.reducedMotion);
+  const shouldReduceMotion = Boolean(systemReducedMotion) || reducedMotionSetting;
 
   // All hooks must be called before any early return
   const currentDay = weekSimulation?.currentDay ?? 0;
@@ -853,7 +854,7 @@ export function WeekSimulationScreen() {
   }, [advanceDay, playSFX]);
 
   useEffect(() => {
-    if (!autoPlayWeekSimulation || prefersReducedMotion || reducedMotionSetting) return;
+    if (!autoPlayWeekSimulation || shouldReduceMotion) return;
     if (interactionPending || isComplete || isAdvancingWeek || canLaunchInteractiveSession) {
       return;
     }
@@ -862,8 +863,7 @@ export function WeekSimulationScreen() {
   }, [
     advanceDayWithFeedback,
     autoPlayWeekSimulation,
-    prefersReducedMotion,
-    reducedMotionSetting,
+    shouldReduceMotion,
     interactionPending,
     isComplete,
     isAdvancingWeek,
@@ -886,7 +886,7 @@ export function WeekSimulationScreen() {
     <GameLayout>
       <div
         data-testid="week-journey-screen"
-        data-reduced-motion={prefersReducedMotion ? "true" : "false"}
+        data-reduced-motion={shouldReduceMotion ? "true" : "false"}
         className="relative min-h-[calc(100dvh-7.5rem)] min-w-0 overflow-x-clip bg-[var(--background)] px-4 py-5 sm:p-6 lg:h-screen lg:min-h-0 lg:overflow-hidden"
       >
         <ScreenBackground src={currentBg} opacity={0.4} />
@@ -898,7 +898,7 @@ export function WeekSimulationScreen() {
             <div className="w-full sm:max-w-xs">
               <p className="mb-2 text-xs text-zinc-400">{isComplete ? "All seven days complete" : "Day " + Math.max(1, Math.min(7, currentDay + 1)) + " of 7"}</p>
               <div className="h-1.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label="Weekly journey progress" aria-valuemin={0} aria-valuemax={7} aria-valuenow={isComplete ? 7 : Math.max(1, Math.min(7, currentDay + 1))} aria-valuetext={isComplete ? "All 7 days complete" : `Viewing day ${Math.max(1, Math.min(7, currentDay + 1))} of 7`}>
-                <div data-testid="weekly-progress-fill" data-reduced-motion={prefersReducedMotion ? "true" : "false"} className="h-full bg-[var(--accent)] transition-[width] duration-200 motion-reduce:transition-none" style={{ width: (isComplete ? 100 : (Math.max(1, Math.min(7, currentDay + 1)) / 7) * 100) + "%" }} />
+                <div data-testid="weekly-progress-fill" data-reduced-motion={shouldReduceMotion ? "true" : "false"} className="h-full bg-[var(--accent)] transition-[width] duration-200 motion-reduce:transition-none" style={{ width: (isComplete ? 100 : (Math.max(1, Math.min(7, currentDay + 1)) / 7) * 100) + "%" }} />
               </div>
             </div>
           </header>
@@ -973,10 +973,10 @@ export function WeekSimulationScreen() {
                 ) : isComplete ? (
                   <motion.div
                     key="complete"
-                    initial={prefersReducedMotion ? false : { opacity: 0, x: 16 }}
+                    initial={shouldReduceMotion ? false : { opacity: 0, x: 16 }}
                     animate={{ opacity: 1, x: 0 }}
-                    exit={prefersReducedMotion ? undefined : { opacity: 0, x: -16 }}
-                    transition={{ duration: prefersReducedMotion ? 0 : 0.2 }}
+                    exit={shouldReduceMotion ? undefined : { opacity: 0, x: -16 }}
+                    transition={{ duration: shouldReduceMotion ? 0 : 0.2 }}
                   >
                     <Card className="flex flex-col items-center justify-center border-emerald-400/20 bg-zinc-900/90 p-8 text-center shadow-2xl sm:p-10">
                       <p className="text-xl font-bold text-white">Week Complete</p>
@@ -988,10 +988,10 @@ export function WeekSimulationScreen() {
                 ) : (
                   <motion.div
                     key={currentDay}
-                    initial={prefersReducedMotion ? false : { opacity: 0, x: 16 }}
+                    initial={shouldReduceMotion ? false : { opacity: 0, x: 16 }}
                     animate={{ opacity: 1, x: 0 }}
-                    exit={prefersReducedMotion ? undefined : { opacity: 0, x: -16 }}
-                    transition={{ duration: prefersReducedMotion ? 0 : 0.2 }}
+                    exit={shouldReduceMotion ? undefined : { opacity: 0, x: -16 }}
+                    transition={{ duration: shouldReduceMotion ? 0 : 0.2 }}
                     className="min-w-0"
                   >
                     {currentDayResult ? (

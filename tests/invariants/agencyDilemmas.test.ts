@@ -10,6 +10,7 @@ import {
 } from "@/engine/finance";
 import { recordRetainerDelivery } from "@/engine/finance/retainers";
 import { isValidYouthRetainerBrief } from "@/engine/finance/retainerBriefs";
+import { createRunManifest } from "@/engine/run";
 import { migrateSaveState } from "@/lib/db";
 import {
   applyDirectedWeeklyScoutingEcology,
@@ -184,7 +185,7 @@ describe("agency dilemmas", () => {
     { choice: "exclusiveAnchor", context: "clientConcentration", balance: 6_500, secondStatus: "active" as const },
     { choice: "signatureRetainer", context: "capitalCrossroads", balance: 900, secondStatus: "prospect" as const },
   ])("creates a deliverable $choice contract with the same terms before and after reload", ({ choice, context, balance, secondStatus }) => {
-    const fixture = JSON.parse(readFileSync(fileURLToPath(new URL("../fixtures/saves/v0-save-record.json", import.meta.url)), "utf8"));
+    const fixture = JSON.parse(readFileSync(fileURLToPath(new URL("../fixtures/saves/v5-save-record.json", import.meta.url)), "utf8"));
     const initial = migrateSaveState({
       ...fixture.state,
       ...baseState({
@@ -198,6 +199,8 @@ describe("agency dilemmas", () => {
           clientRelationship("beta", 6_000, 61, secondStatus),
         ] }),
       }),
+      seed: "agency-dilemma-test-seed",
+      runManifest: createRunManifest({ ...fixture.state.runManifest, rootSeed: "agency-dilemma-test-seed" }),
       fixtures: { final: { id: "final", week: 46, season: 1, homeClubId: "alpha", awayClubId: "beta", played: false } },
       clubs: Object.fromEntries(["alpha", "beta"].map((id) => [id, {
         id, name: `${id} FC`, shortName: id, managerId: `manager-${id}`, leagueId: "league-1",

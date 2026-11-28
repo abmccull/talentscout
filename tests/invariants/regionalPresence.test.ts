@@ -195,7 +195,6 @@ function state(overrides: Partial<GameState> = {}): GameState {
       },
     },
     finances: finances(),
-    assistantScouts: [],
     npcScouts: {},
     ...overrides,
   } as unknown as GameState;

@@ -174,7 +174,6 @@ function regionalState(): GameState {
     },
     contacts: {},
     finances: undefined,
-    assistantScouts: [],
     npcScouts: {},
     consequenceState: createConsequenceEngineState(),
     inbox: [],

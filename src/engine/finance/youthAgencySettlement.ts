@@ -23,7 +23,7 @@ const YOUTH_PLACEMENT_BASIS_BY_REPUTATION = [
 
 export interface YouthAgencySettlementInput {
   finances: FinancialRecord;
-  scout: Pick<Scout, "careerPath" | "careerTier" | "reputation">;
+  scout: Pick<Scout, "careerPath" | "careerTier" | "independentTier" | "reputation" | "primarySpecialization">;
   report: Pick<ScoutReport, "conviction">;
   placementReport: Pick<PlacementReport, "placementType">;
   club: Pick<Club, "id" | "reputation">;
@@ -65,6 +65,26 @@ function getYouthAgencySettlementReferenceId(
 export function settleYouthAgencyPlacement(
   input: YouthAgencySettlementInput,
 ): YouthAgencySettlementResult {
+  const placementReference = getYouthAgencySettlementReferenceId(input.movementId, "placementFee");
+  const discoveryReference = getYouthAgencySettlementReferenceId(input.movementId, "discoveryBonus");
+  const settled = input.finances.transactions.find(tx =>
+    tx.referenceId === placementReference || tx.referenceId === discoveryReference);
+  if (settled) {
+    const wasPlacement = settled.referenceId === placementReference;
+    const placementFee = wasPlacement
+      ? input.finances.placementFeeRecords.find(record => record.id === `pf_${placementReference}`)
+      : undefined;
+    const label = wasPlacement ? "placement fee" : "club discovery bonus";
+    return {
+      finances: input.finances,
+      referenceId: wasPlacement ? placementReference : discoveryReference,
+      rewardKind: wasPlacement ? "placementFee" : "discoveryBonus",
+      amount: settled.amount,
+      sellOnPercentage: placementFee?.sellOnPercentage ?? 0,
+      commercialOutcome: `Commercial outcome: £${settled.amount.toLocaleString()} ${label} already settled.`,
+    };
+  }
+
   if (input.scout.careerPath === "independent") {
     const commercialBasis = getYouthPlacementCommercialBasis(
       input.club.reputation,
@@ -72,8 +92,8 @@ export function settleYouthAgencyPlacement(
     );
     const amount = calculatePlacementFee(
       commercialBasis,
-      input.report as ScoutReport,
-      input.scout as Scout,
+      input.report,
+      input.scout,
       0,
       true,
     );
@@ -81,21 +101,7 @@ export function settleYouthAgencyPlacement(
       input.playerAge,
       input.report.conviction,
     );
-    const referenceId = getYouthAgencySettlementReferenceId(
-      input.movementId,
-      "placementFee",
-    );
-    if (input.finances.transactions.some((transaction) => transaction.referenceId === referenceId)) {
-      return {
-        finances: input.finances,
-        referenceId,
-        rewardKind: "placementFee",
-        amount,
-        sellOnPercentage,
-        commercialOutcome: `Commercial outcome: £${amount.toLocaleString()} placement fee${sellOnPercentage > 0 ? ` and ${(sellOnPercentage * 100).toFixed(1)}% sell-on clause already settled.` : " already settled."}`,
-      };
-    }
-
+    const referenceId = placementReference;
     const firstPlacementBonusAvailable = !input.finances.starterBonus?.firstPlacementBonusUsed;
     let finances = triggerPlacementFee(
       input.finances,
@@ -141,30 +147,12 @@ export function settleYouthAgencyPlacement(
 
   if (input.scout.careerPath === "club") {
     const baseBonus = calculateDiscoveryBonus(
-      getYouthPlacementCommercialBasis(
-        input.club.reputation,
-        input.placementReport.placementType,
-      ),
       input.scout.careerTier,
       input.report.conviction,
+      input.scout.primarySpecialization,
     );
     const amount = baseBonus > 0 ? Math.max(100, Math.round(baseBonus * 0.6)) : 0;
-    const referenceId = getYouthAgencySettlementReferenceId(
-      input.movementId,
-      amount > 0 ? "discoveryBonus" : "none",
-    );
-    if (input.finances.transactions.some((transaction) => transaction.referenceId === referenceId)) {
-      return {
-        finances: input.finances,
-        referenceId,
-        rewardKind: amount > 0 ? "discoveryBonus" : "none",
-        amount,
-        sellOnPercentage: 0,
-        commercialOutcome: amount > 0
-          ? `Commercial outcome: £${amount.toLocaleString()} club discovery bonus already settled.`
-          : "Commercial outcome: no direct youth placement bonus at your current club tier.",
-      };
-    }
+    const referenceId = amount > 0 ? discoveryReference : getYouthAgencySettlementReferenceId(input.movementId, "none");
     if (amount <= 0) {
       return {
         finances: input.finances,

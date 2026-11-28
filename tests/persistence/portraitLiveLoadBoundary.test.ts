@@ -30,12 +30,11 @@ function player(id: string): Player {
 }
 
 function legacyCareer(): Record<string, unknown> {
-  const fixture = JSON.parse(readFileSync(new URL("../fixtures/saves/v0-save-record.json", import.meta.url), "utf8")) as {
+  const fixture = JSON.parse(readFileSync(new URL("../fixtures/saves/v5-save-record.json", import.meta.url), "utf8")) as {
     state: Record<string, unknown>;
   };
   return {
     ...fixture.state,
-    seed: "portrait-live-load-boundary",
     players: { known: player("known"), unseen: player("unseen") },
     unsignedYouth: {}, retiredPlayers: {}, watchlist: ["known"],
   };

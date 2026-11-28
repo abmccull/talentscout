@@ -16,7 +16,8 @@ const CREDIT_SCORE_DEFAULT = 50;
 /** Points awarded/deducted for various financial events. */
 const CREDIT_EVENTS = {
   positiveBalanceMonth: 2,
-  onTimeLoanRepayment: 3,
+  onTimeLoanRepayment: 1,
+  loanCompleted: 3,
   missedPayment: -5,
   loanDefault: -10,
   negativeBalanceMonth: -3,
@@ -99,10 +100,15 @@ export function processMonthlyCredit(
 }
 
 /**
- * Credit score change when a loan payment is made on time.
+ * Award installment or completion credit only after a scheduled payment was made.
  */
-export function creditForLoanRepayment(finances: FinancialRecord): FinancialRecord {
-  return adjustCreditScore(finances, CREDIT_EVENTS.onTimeLoanRepayment);
+export function creditForLoanRepayment(
+  finances: FinancialRecord,
+  paymentsMade: number,
+  event: "installment" | "completion",
+): FinancialRecord {
+  if (paymentsMade < 1) return finances;
+  return adjustCreditScore(finances, event === "completion" ? CREDIT_EVENTS.loanCompleted : CREDIT_EVENTS.onTimeLoanRepayment);
 }
 
 /**

@@ -5,6 +5,7 @@
 
 import type {
   CareerTier,
+  Specialization,
   ConvictionLevel,
   PerformanceReview,
   GameState,
@@ -12,6 +13,7 @@ import type {
   JobOffer,
   ScoutEmploymentContract,
 } from "../core/types";
+import { applySpecBonus } from "./specializationIncome";
 import {
   deriveRecruitmentOpportunities,
   findCausalRecruitmentOpportunityIn,
@@ -105,13 +107,12 @@ export function calculateSigningBonus(offer: JobOffer): number {
 
 /**
  * Calculate the discovery bonus when a scout's report matches a transferred
- * player. The scout earns a bonus based on the conviction level used and
- * the transfer fee.
+ * player. The scout's tier, conviction and specialization determine the bonus.
  */
 export function calculateDiscoveryBonus(
-  transferFee: number,
   careerTier: CareerTier,
   conviction: ConvictionLevel,
+  specialization: Specialization,
 ): number {
   if (careerTier < 2) return 0;
 
@@ -135,7 +136,7 @@ export function calculateDiscoveryBonus(
   const base = baseBonuses[careerTier];
   const mult = convictionMultipliers[conviction];
 
-  return Math.round(base * mult);
+  return applySpecBonus(specialization, "transferBonuses", base * mult);
 }
 
 // ---------------------------------------------------------------------------

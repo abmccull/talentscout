@@ -1,5 +1,7 @@
 "use client";
 
+import { GuidedChecklist } from "@/components/game/tutorial/GuidedChecklist";
+
 import { useEffect, useState } from "react";
 import { Clock3, LockKeyhole, Phone, Users } from "lucide-react";
 import { ChoiceCard } from "@/components/ui/ChoiceCard";
@@ -81,6 +83,7 @@ export function OpeningDiscoveryScreen() {
             <p className="dossier-eyebrow">{projection.eyebrow}</p>
             <p className="mt-1 text-sm text-[color:var(--muted-foreground)]">{projection.venueLabel} · Week {gameState.currentWeek}, Season {gameState.currentSeason}</p>
           </div>
+          <div className="ml-auto"><GuidedChecklist /></div>
           <button
             type="button"
             onClick={() => {

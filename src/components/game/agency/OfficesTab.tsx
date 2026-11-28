@@ -7,16 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Globe, Building2, X, Plus } from "lucide-react";
 import type { SatelliteOffice, Office, AgencyEmployee, Scout } from "@/engine/core/types";
 import type { RegionalPresenceSnapshot } from "@/engine/world/regionalPresence";
+import { getSatelliteSetupCost, SATELLITE_MONTHLY_COST } from "@/engine/finance/internationalExpansion";
 import { getCountryDisplayName } from "@/lib/country";
 import {
   getHomeBaseRelocationQuote,
   SATELLITE_OFFICE_CLOSURE_BASE_COST,
 } from "@/engine/finance";
-
-// ─── Constants ────────────────────────────────────────────────────────────────
-
-const SETUP_COST = 8000;
-const MONTHLY_COST = 1200;
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
@@ -48,6 +44,7 @@ export function OfficesTab({
   const openAgencySatelliteOffice = useGameStore((s) => s.openAgencySatelliteOffice);
   const closeAgencySatelliteOffice = useGameStore((s) => s.closeAgencySatelliteOffice);
   const assignEmployeeToAgencySatellite = useGameStore((s) => s.assignEmployeeToAgencySatellite);
+  const unassignEmployee = useGameStore((s) => s.unassignEmployeeFromAgencySatellite);
   const relocateAgencyHomeBase = useGameStore((s) => s.relocateAgencyHomeBase);
 
   const [newRegion, setNewRegion] = useState<string>("");
@@ -57,7 +54,8 @@ export function OfficesTab({
 
   const existingRegions = new Set(satelliteOffices.map((o) => o.region));
   const availableRegions = countries.filter((c) => !existingRegions.has(c));
-  const canAffordSetup = balance >= SETUP_COST;
+  const setupCost = newRegion ? getSatelliteSetupCost(newRegion) : undefined;
+  const canAffordSetup = setupCost !== undefined && balance >= setupCost;
   const relocationQuote = relocationTarget
     ? getHomeBaseRelocationQuote(
         { office: mainOffice, satelliteOffices, balance },
@@ -232,7 +230,7 @@ export function OfficesTab({
                   <div key={office.id} className="rounded-lg border border-zinc-800 p-3 space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <span className="text-sm font-medium text-white">{office.region}</span>
+                        <span className="text-sm font-medium text-white">{getCountryDisplayName(office.region)}</span>
                         <div className="flex gap-3 mt-0.5 text-xs text-zinc-500">
                           <span>£{office.monthlyCost.toLocaleString()}/mo</span>
                           <span>
@@ -290,12 +288,15 @@ export function OfficesTab({
                     {assignedEmps.length > 0 && (
                       <div className="flex flex-wrap gap-1">
                         {assignedEmps.map((e) => (
-                          <span
+                          <Button
                             key={e.id}
-                            className="rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-400"
+                            size="sm"
+                            variant="outline"
+                            aria-label={`Return ${e.name} to the main office`}
+                            onClick={() => unassignEmployee(e.id)}
                           >
-                            {e.name}
-                          </span>
+                            {e.name} · Return to base
+                          </Button>
                         ))}
                       </div>
                     )}
@@ -369,13 +370,13 @@ export function OfficesTab({
         <CardContent className="space-y-3">
           <div className="rounded-lg border border-zinc-800 p-2 text-xs text-zinc-500 flex justify-between">
             <span>Setup cost</span>
-            <span className={balance >= SETUP_COST ? "text-zinc-300" : "text-red-400"}>
-              £{SETUP_COST.toLocaleString()}
+            <span className={setupCost === undefined || canAffordSetup ? "text-zinc-300" : "text-red-400"}>
+              {setupCost === undefined ? "Select a country" : `£${setupCost.toLocaleString()}`}
             </span>
           </div>
           <div className="rounded-lg border border-zinc-800 p-2 text-xs text-zinc-500 flex justify-between">
             <span>Monthly cost</span>
-            <span className="text-zinc-300">£{MONTHLY_COST.toLocaleString()}/mo</span>
+            <span className="text-zinc-300">£{SATELLITE_MONTHLY_COST.toLocaleString()}/mo</span>
           </div>
 
           {availableRegions.length === 0 ? (
@@ -397,15 +398,15 @@ export function OfficesTab({
                   <option value="">— Choose a country —</option>
                   {availableRegions.map((region) => (
                     <option key={region} value={region}>
-                      {region}
+                      {getCountryDisplayName(region)}
                     </option>
                   ))}
                 </select>
               </div>
 
-              {!canAffordSetup && (
+              {setupCost !== undefined && !canAffordSetup && (
                 <p className="text-xs text-red-400">
-                  You need at least £{SETUP_COST.toLocaleString()} to open a new office.
+                  You need at least £{setupCost.toLocaleString()} to open a new office.
                 </p>
               )}
 

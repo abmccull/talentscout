@@ -152,15 +152,19 @@ async function uploadSaveTransfer({
   commitChannel,
   abortChannel,
   allowCancel = false,
+  encoding = "utf8",
+  commitArgs = [],
 }) {
-  const text = assertFilePayload(data);
-  const payload = Buffer.from(text, "utf8");
+  if (encoding !== "utf8" && encoding !== "gzip") throw new TypeError("Invalid save transfer encoding");
+  const payload = encoding === "gzip" ? normalizeTransferChunk(data) : Buffer.from(assertFilePayload(data), "utf8");
+  if (!payload.byteLength || payload.byteLength > MAX_FILE_BYTES) throw new RangeError("Invalid save payload size");
   const chunkCount = expectedSaveChunkCount(payload.byteLength);
   const rawTransferId = await invoke(
     beginChannel,
     ...beginArgs,
     payload.byteLength,
     chunkCount,
+    ...(encoding === "gzip" ? [encoding] : []),
   );
   if (rawTransferId === null && allowCancel) return false;
   const transferId = assertTransferId(rawTransferId);
@@ -176,14 +180,14 @@ async function uploadSaveTransfer({
         payload.subarray(start, end),
       );
     }
-    return await invoke(commitChannel, transferId);
+    return await invoke(commitChannel, transferId, ...commitArgs);
   } catch (error) {
     await invoke(abortChannel, transferId).catch(() => {});
     throw error;
   }
 }
 
-async function downloadSaveTransfer(rawMetadata, readChannel, finishChannel) {
+async function downloadSaveTransfer(rawMetadata, readChannel, finishChannel, encoding = "utf8") {
   if (rawMetadata === null) return null;
 
   let transferId = rawMetadata && typeof rawMetadata === "object"
@@ -218,8 +222,8 @@ async function downloadSaveTransfer(rawMetadata, readChannel, finishChannel) {
       throw new RangeError("Save transfer ended at the wrong byte length");
     }
     const payload = Buffer.concat(chunks, metadata.totalBytes);
-    const decoded = payload.toString("utf8");
-    if (!Buffer.from(decoded, "utf8").equals(payload)) {
+    const decoded = encoding === "gzip" ? new Uint8Array(payload) : payload.toString("utf8");
+    if (typeof decoded === "string" && !Buffer.from(decoded, "utf8").equals(payload)) {
       throw new TypeError("Save payload is not valid UTF-8");
     }
 
@@ -233,9 +237,10 @@ async function downloadSaveTransfer(rawMetadata, readChannel, finishChannel) {
   }
 }
 
-async function setSteamCloudSave(slot, data) {
+async function setSteamCloudSave(slot, data, encoding = "utf8", expectedDigest) {
   await uploadSaveTransfer({
-    data,
+    data, encoding,
+    commitArgs: expectedDigest === undefined ? [] : [expectedDigest],
     beginChannel: "steam:beginCloudSaveTransfer",
     beginArgs: [assertSteamSlot(slot)],
     appendChannel: "steam:appendCloudSaveChunk",
@@ -244,11 +249,13 @@ async function setSteamCloudSave(slot, data) {
   });
 }
 
-async function getSteamCloudSave(slot) {
+async function getSteamCloudSave(slot, encoding = "utf8", expectedDigest) {
+  if (encoding !== "utf8" && encoding !== "gzip") throw new TypeError("Invalid save transfer encoding");
   return downloadSaveTransfer(
-    await invoke("steam:beginCloudLoadTransfer", assertSteamSlot(slot)),
+    await invoke("steam:beginCloudLoadTransfer", assertSteamSlot(slot), encoding, expectedDigest),
     "steam:readCloudLoadChunk",
     "steam:finishCloudLoadTransfer",
+    encoding,
   );
 }
 
@@ -277,8 +284,9 @@ const electronAPI = Object.freeze({
     isAvailable: () => invoke("steam:isAvailable"),
     unlockAchievement: (name) =>
       invoke("steam:unlockAchievement", assertAchievementName(name)),
-    setCloudSave: (slot, data) => setSteamCloudSave(slot, data),
-    getCloudSave: (slot) => getSteamCloudSave(slot),
+    setCloudSave: setSteamCloudSave,
+    getCloudSave: getSteamCloudSave,
+    listCloudSaveMetadata: () => invoke("steam:listCloudSaveMetadata"),
     deleteCloudSave: (slot) =>
       invoke("steam:deleteCloudSave", assertSteamSlot(slot)),
     getPlayerName: () => invoke("steam:getPlayerName"),

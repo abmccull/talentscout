@@ -1,11 +1,14 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { runInNewContext } from "node:vm";
+import { gzipSync, gunzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 
 interface PreloadSteamApi {
   setCloudSave(slot: string, data: string): Promise<void>;
+  setCloudSave(slot: string, data: Uint8Array, encoding: "gzip"): Promise<void>;
   getCloudSave(slot: string): Promise<string | null>;
+  getCloudSave(slot: string, encoding: "gzip"): Promise<Uint8Array | null>;
 }
 
 interface ExposedElectronApi {
@@ -96,6 +99,32 @@ describe("sandboxed preload save transfer", () => {
     expect(
       invoke.mock.calls.filter(([channel]) => channel === "steam:appendCloudSaveChunk"),
     ).toHaveLength(3);
+  });
+
+  it("transfers a compressed multi-megabyte save in one IPC chunk in each direction", async () => {
+    const json = Buffer.from(JSON.stringify({ state: "x".repeat(3 * 1024 * 1024), player: "Zoë" }));
+    const gzip = gzipSync(json);
+    const invoke = vi.fn<IpcInvoke>(async (channel, ...args) => {
+      switch (channel) {
+        case "steam:beginCloudSaveTransfer":
+          expect(args).toEqual(["1", gzip.byteLength, 1, "gzip"]);
+          return "up";
+        case "steam:appendCloudSaveChunk":
+          expect(Buffer.from(args[2] as Uint8Array)).toEqual(gzip);
+          return gzip.length;
+        case "steam:commitCloudSaveTransfer":
+        case "steam:finishCloudLoadTransfer": return true;
+        case "steam:beginCloudLoadTransfer":
+          expect(args).toEqual(["1", "gzip", undefined]);
+          return { transferId: "down", totalBytes: gzip.length, chunkCount: 1 };
+        case "steam:readCloudLoadChunk": return gzip;
+        default: throw Error(channel);
+      }
+    });
+    const api = executePreload(invoke);
+    await api.steam.setCloudSave("1", gzip, "gzip");
+    expect(gunzipSync((await api.steam.getCloudSave("1", "gzip"))!).equals(json)).toBe(true);
+    expect(invoke.mock.calls.filter(([name]) => name === "steam:appendCloudSaveChunk")).toHaveLength(1);
   });
 
   it("rejects impossible download metadata and explicitly releases the transfer", async () => {

@@ -32,6 +32,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { YouthPortrait } from "@/components/game/YouthPortrait";
 import { PlayerAgeTimeline } from "./PlayerAgeTimeline";
 import { ClubCrest } from "@/components/game/ClubCrest";
+import { isGameScreenAllowedForBuild } from "@/stores/gameScreenScope";
 import { isTransferWindowOpen } from "@/engine/core/transferWindow";
 import { ACTIVITY_SLOT_COSTS } from "@/engine/core/calendar";
 import { canAddActivity } from "@/engine/core/calendar";
@@ -211,6 +212,7 @@ export function PlayerProfile() {
   const club = getClub(player.clubId);
   const league = club ? getLeague(club.leagueId) : undefined;
   const observations = getPlayerObservations(canonicalPlayerId);
+  const canBrowseFixtures = isGameScreenAllowedForBuild("fixtureBrowser");
   const trendHistoryDepth = getActiveToolBonuses(
     gameState.unlockedTools,
   ).trendHistoryDepth;
@@ -516,6 +518,15 @@ export function PlayerProfile() {
       }, activeScoutingCase.id)
     : null;
   const activeCaseQuestion = caseQuestionSnapshot?.activeQuestions[0] ?? null;
+  const planPlayerFollowUp = () => {
+    setPendingCalendarActivity({
+      type: "followUpSession", targetId: canonicalPlayerId,
+      scoutingQuestionId: activeCaseQuestion?.questionId,
+      scoutingQuestionIds: definedQuestionIds(caseQuestionSnapshot?.activeQuestions),
+      label: `Follow-up with ${player.firstName} ${player.lastName}`,
+    });
+    setScreen("calendar");
+  };
   const recommendedCaseContexts = activeCaseQuestion?.recommendedContexts ?? [];
   const trackingYouthRivals = unsignedYouthRecord
     ? Object.values(gameState.rivalScouts)
@@ -682,7 +693,8 @@ export function PlayerProfile() {
               <p className="mt-2 max-w-2xl text-sm leading-6 text-quiet">{nextDecisionReason}</p>
               <p className="mt-3 text-meta text-quiet">{observations.length} live {observations.length === 1 ? "view" : "views"} · {reportableEvidenceCount} saved {reportableEvidenceCount === 1 ? "cue" : "cues"} · {reports.length} filed {reports.length === 1 ? "report" : "reports"}{aggregatedAbility ? ` · ${confidenceLabel(aggregatedAbility.caConfidence)} confidence` : " · Still unknown"}</p>
             </div>
-            {!isRetired && <Button onClick={() => canStartReport && reports.length === 0 ? startReport(canonicalPlayerId) : setScreen("calendar")}>
+            {!isRetired && <Button onClick={() => canStartReport && reports.length === 0 ? startReport(canonicalPlayerId)
+              : !canBrowseFixtures && (club || observations.length > 0) ? planPlayerFollowUp() : setScreen("calendar")}>
               {canStartReport && reports.length === 0 ? "Write the report" : observations.length === 0 ? "Plan first observation" : "Plan next observation"}
               <ChevronRight size={16} aria-hidden="true" />
             </Button>}
@@ -699,7 +711,7 @@ export function PlayerProfile() {
               <FileText size={14} className="mr-2" />
               {needsReportableYouthEvidence ? "Build report evidence first" : "Write Report"}
             </Button>
-            {club && (
+            {club && canBrowseFixtures && (
               <Button
                 variant="outline"
                 onClick={() => {
@@ -709,6 +721,12 @@ export function PlayerProfile() {
               >
                 <Eye size={14} className="mr-2" />
                 Find Match
+              </Button>
+            )}
+            {!canBrowseFixtures && !isRetired && (club || observations.length > 0) && (
+              <Button variant="outline" onClick={planPlayerFollowUp}>
+                <CalendarPlus size={14} className="mr-2" />
+                Schedule Follow-Up
               </Button>
             )}
             {/* Tap Network — available for any player with contacts */}
@@ -775,7 +793,7 @@ export function PlayerProfile() {
             {/* Youth-specific quick actions */}
             {unsignedYouthRecord && observations.length > 0 && (
               <>
-                <Button
+                {canBrowseFixtures && <Button
                   variant="outline"
                   onClick={() => {
                     const activity = {
@@ -809,7 +827,7 @@ export function PlayerProfile() {
                 >
                   <CalendarPlus size={14} className="mr-2" />
                   Schedule Follow-Up
-                </Button>
+                </Button>}
                 <Button
                   variant="outline"
                   onClick={() => {

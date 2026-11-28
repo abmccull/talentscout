@@ -1,23 +1,10 @@
+import { readNativeSave } from "../helpers/native-save";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 
 async function readAutosave(page: Page) {
-  return page.evaluate(async () => new Promise<any>((resolve, reject) => {
-    const opening = indexedDB.open("TalentScoutDB");
-    opening.onerror = () => reject(opening.error);
-    opening.onsuccess = () => {
-      const database = opening.result;
-      const read = database.transaction("saves", "readonly").objectStore("saves").get(0);
-      read.onerror = () => { database.close(); reject(read.error); };
-      read.onsuccess = () => {
-        const state = read.result?.state;
-        database.close();
-        // Use the same JSON boundary as the expected snapshot: IndexedDB can
-        // retain -0, while the save's portable representation normalizes it.
-        resolve(JSON.parse(JSON.stringify({ session: state?.activeObservationSession, openingCase: state?.openingCase })));
-      };
-    };
-  }));
+  const row = await readNativeSave(page, 0, ["activeObservationSession", "openingCase"]);
+  return { session: row?.state.activeObservationSession, openingCase: row?.state.openingCase };
 }
 
 async function checkpointAndReload(page: Page) {

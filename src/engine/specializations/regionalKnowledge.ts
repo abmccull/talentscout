@@ -221,7 +221,7 @@ function resolveScoutHomeCountry(
 }
 
 function resolveScoutEffectiveCountry(state: GameState): string | undefined {
-  const abroadCountry = isScoutAbroad(state.scout, state.currentWeek)
+  const abroadCountry = isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
     ? canonicalizeCountry(state.scout.travelBooking?.destinationCountry)
     : undefined;
 
@@ -238,7 +238,7 @@ function travelPostureForCountry(state: GameState, countryId: string) {
   const booking = state.scout.travelBooking;
   if (
     !booking
-    || !isScoutAbroad(state.scout, state.currentWeek)
+    || !isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
     || canonicalizeCountry(booking.destinationCountry) !== countryId
   ) {
     return getTravelPostureEffects(undefined);
@@ -292,7 +292,7 @@ function getScheduledKnowledgeEntries(
 ): RegionalKnowledgeLedgerEntry[] {
   if (!state.schedule) return [];
   const activePosture = state.scout.travelBooking
-    && isScoutAbroad(state.scout, state.currentWeek)
+    && isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
     && canonicalizeCountry(state.scout.travelBooking.destinationCountry) === countryId
     ? state.scout.travelBooking.posture
     : undefined;

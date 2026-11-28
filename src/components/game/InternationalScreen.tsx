@@ -10,9 +10,11 @@ import { getCountryOptions, getSecondaryCountryOptions } from "@/data/index";
 import type { CountryReputation, InternationalAssignment, TravelBooking, TravelPosture } from "@/engine/core/types";
 import {
   getScoutHomeCountry,
+  getEmployerTravelBudget,
   getContinentId,
   TRAVEL_POSTURE_DEFINITIONS,
 } from "@/engine/world/travel";
+import { getSeasonLength } from "@/engine/core/gameDate";
 import { deriveRegionalPresence, getRegionalTravelQuote } from "@/engine/world/regionalPresence";
 import { getAvailableAssignments } from "@/engine/world/international";
 import { WorldMap } from "@/components/game/WorldMap";
@@ -395,14 +397,16 @@ function CountryBrowser({
 function BookingBanner({ booking, homeName }: { booking: TravelBooking; homeName: string }) {
   const destName = getCountryMeta(booking.destinationCountry).name;
   const isAbroad = booking.isAbroad;
+  const departure = `${booking.departureSeason ? `S${booking.departureSeason} ` : ""}Wk ${booking.departureWeek}`;
+  const arrivalHome = `${booking.returnSeason ? `S${booking.returnSeason} ` : ""}Wk ${booking.returnWeek}`;
   return (
     <div className="absolute inset-x-3 bottom-16 z-20 flex flex-wrap items-center gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-4 py-3 md:inset-x-auto md:bottom-3 md:left-1/2 md:-translate-x-1/2">
       <Plane size={14} className="text-blue-400" />
       <span className="text-xs text-zinc-300">
         {isAbroad ? (
-          <>Scouting in <span className="font-semibold text-white">{destName}</span> · Returns Wk {booking.returnWeek}</>
+          <>Scouting in <span className="font-semibold text-white">{destName}</span> · Returns {arrivalHome}</>
         ) : (
-          <>Travel to <span className="font-semibold text-white">{destName}</span> · {booking.posture ? TRAVEL_POSTURE_DEFINITIONS[booking.posture].label : "Legacy itinerary"} · Dep: Wk {booking.departureWeek} · Ret: Wk {booking.returnWeek}</>
+          <>Travel to <span className="font-semibold text-white">{destName}</span> · {booking.posture ? TRAVEL_POSTURE_DEFINITIONS[booking.posture].label : "Legacy itinerary"} · Departs {departure} · Returns {arrivalHome}</>
         )}
       </span>
       <span className="text-xs text-zinc-500">· £{booking.cost.toLocaleString()}</span>
@@ -730,20 +734,6 @@ export function InternationalScreen() {
   const handleBookTravel = useCallback(() => {
     if (!gameState || !selectedCountry) return;
     if (gameState.scout.travelBooking) return;
-    const equipmentBonuses = gameState.finances?.equipment
-      ? getContextualEquipmentBonuses(
-          gameState.finances.equipment.loadout,
-          {
-            scoutHomeCountry: getScoutHomeCountry(gameState.scout),
-            country: selectedCountry,
-          },
-        )
-      : undefined;
-    const travelCost = Math.round(
-      getRegionalTravelQuote(gameState, selectedCountry, travelPosture).cost
-        * (1 - (equipmentBonuses?.travelCostReduction ?? 0)),
-    );
-    if ((gameState.finances?.balance ?? Infinity) < travelCost) return;
 
     const selectedAssignment = getAvailableAssignments(
       gameState.scout,
@@ -903,6 +893,7 @@ export function InternationalScreen() {
 
   // Scout balance (from finances)
   const scoutBalance = gameState.finances?.balance ?? 0;
+  const employerTravelBudget = getEmployerTravelBudget(scout);
 
   // ── Popup data ────────────────────────────────────────────────────────────
 
@@ -1091,7 +1082,7 @@ export function InternationalScreen() {
           assignments={availableAssignments}
           activeAssignment={activeAssignment}
           canAcceptAssignments={canAcceptAssignments}
-          scoutBalance={scoutBalance}
+          scoutBalance={Math.max(0, scoutBalance) + employerTravelBudget}
           travelCostFor={(country) => effectiveTravelQuoteFor(country, "assignmentFirst").cost}
           canFitTravel={canFitTravel}
           onOpenAssignment={(country) => {
@@ -1122,6 +1113,9 @@ export function InternationalScreen() {
             scheduleHasCapacity={scheduleHasTravelCapacity}
             currentWeek={currentWeek}
             scoutBalance={scoutBalance}
+            employerTravelBudget={employerTravelBudget}
+            currentSeason={gameState.currentSeason}
+            seasonLength={getSeasonLength(gameState.fixtures, gameState.currentSeason)}
             position={popupPos}
             containerRect={cRect}
             justBooked={justBooked}

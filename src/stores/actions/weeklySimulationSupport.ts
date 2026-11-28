@@ -26,7 +26,9 @@ import { rollActivityQuality } from "@/engine/core/activityQuality";
 import { createRNG } from "@/engine/rng";
 import { checkScenarioObjectives } from "@/engine/scenarios";
 import { getScenarioById } from "@/engine/scenarios/scenarioSetup";
-import { resolveInternationalAssignment } from "@/engine/world/internationalDeliverables";
+import { ensureInternationalAssignmentLiaison, resolveInternationalAssignment } from "@/engine/world/internationalDeliverables";
+import { gameDateOrdinal } from "@/engine/core/gameDate";
+import { cancelPendingTravel } from "./cancelPendingTravel";
 import {
   deriveRegionalPresence,
   getForeignScoutingPenalty,
@@ -132,20 +134,26 @@ export function buildDaySpanInfo(
   return info;
 }
 
-export function processInternationalTravelLifecycle(state: GameState): GameState {
+export function processInternationalTravelLifecycle(state: GameState, bookedTravelExecuted = false): GameState {
   const booking = state.scout.travelBooking;
   if (!booking) return state;
 
-  const currentlyAbroad = isScoutAbroad(state.scout, state.currentWeek);
-
-  if (!currentlyAbroad && !booking.isAbroad) {
-    return state;
-  }
-
-  if (currentlyAbroad) {
-    if (booking.isAbroad) return state;
+  if (!booking.isAbroad) {
+    const departureDue = booking.departureSeason === undefined
+      ? state.currentWeek === booking.departureWeek
+      : gameDateOrdinal({ season: state.currentSeason, week: state.currentWeek })
+        >= gameDateOrdinal({ season: booking.departureSeason, week: booking.departureWeek });
+    if (!departureDue) return state;
+    if (!bookedTravelExecuted || state.currentWeek !== booking.departureWeek
+      || (booking.departureSeason !== undefined && state.currentSeason !== booking.departureSeason)) {
+      return cancelPendingTravel(state);
+    }
+    const assignment = state.activeInternationalAssignment;
     return {
       ...state,
+      contacts: assignment && (booking.assignmentId === assignment.id || !booking.assignmentId)
+        ? ensureInternationalAssignmentLiaison(state.contacts, assignment)
+        : state.contacts,
       scout: {
         ...state.scout,
         travelBooking: {
@@ -156,6 +164,7 @@ export function processInternationalTravelLifecycle(state: GameState): GameState
     };
   }
 
+  if (isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)) return state;
   const updatedState: GameState = {
     ...state,
     scout: {
@@ -380,8 +389,9 @@ export function resolveScoutEffectiveCountry(
   scout: Scout,
   regionalKnowledge: GameState["regionalKnowledge"],
   currentWeek: number,
+  currentSeason?: number,
 ): string {
-  const abroadCountry = isScoutAbroad(scout, currentWeek)
+  const abroadCountry = isScoutAbroad(scout, currentWeek, currentSeason)
     ? canonicalizeCountry(scout.travelBooking?.destinationCountry)
     : undefined;
 

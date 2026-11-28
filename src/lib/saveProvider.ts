@@ -85,6 +85,9 @@ export interface SaveEntry {
   specialization: string;
   reputation: number;
   savedAt: number; // Unix ms
+  digest?: string; // Steam wire revision used when a conflict decision is committed.
+  contentDigest?: string;
+  requiresReview?: boolean;
   /** Present when the newest local generation is corrupt and this row is a verified fallback. */
   recovery?: SaveRecoveryNotice;
   unavailable?: SaveUnavailableNotice;
@@ -140,8 +143,8 @@ export type SaveWriteResult = SaveGameCommit;
  */
 export interface SaveConflict {
   slotName: string;
-  local: { timestamp: number; preview: string };
-  cloud: { timestamp: number; preview: string; source: "steam" | "supabase" };
+  local: { timestamp: number; preview: string; storageRevision?: number };
+  cloud: { timestamp: number; preview: string; source: "steam" | "supabase"; digest?: string };
 }
 
 /** Canonical mirrors share an exact timestamp; any difference is a branch. */
@@ -220,6 +223,7 @@ export interface SaveProvider {
   resolveConflict(
     slotName: string,
     preferredSource: SaveSource,
+    reviewed?: SaveConflict,
   ): Promise<ConflictResolutionResult>;
 
   /** Player-visible immutable recovery copies, newest first. */
@@ -384,6 +388,13 @@ function parseSteamSaveRecord(raw: string | null): SaveRecord | null {
   }
 }
 
+async function saveContentDigest(record: SaveRecord): Promise<string> {
+  // Match Steam's logical fingerprint, independent of gzip and local journal metadata.
+  const bytes = new TextEncoder().encode(JSON.stringify([record.name, record.state, record.playerExperience ?? null]));
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(hash, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 interface RecordCandidate {
   record: SaveRecord;
   source: SaveSource;
@@ -412,14 +423,17 @@ function conflictIdFor(
   slot: number,
   local: SaveRecord,
   cloud: RecordCandidate,
+  cloudDigest?: string,
 ): string {
   return [
     "slot",
     slot,
     "local",
     local.savedAt,
+    local.storageRevision ?? 0,
     cloud.source,
     cloud.record.savedAt,
+    cloudDigest ?? "",
   ].join(":");
 }
 
@@ -489,6 +503,7 @@ class SaveProviderImpl implements SaveProvider {
   private async uploadQueuedRecord(
     target: SaveSyncTarget,
     record: SaveRecord,
+    expectedSteamDigest?: string,
   ): Promise<void> {
     if (target === "steam") {
       const steam = getSteam();
@@ -496,7 +511,7 @@ class SaveProviderImpl implements SaveProvider {
       if (!this.includeSteam || !steam.isAvailable()) {
         throw new Error("Steam Cloud is unavailable. The local save remains queued.");
       }
-      await steam.setCloudSave(record.slot, JSON.stringify(record));
+      await steam.setCloudSave(record.slot, JSON.stringify(record), expectedSteamDigest);
       return;
     }
 
@@ -536,7 +551,7 @@ class SaveProviderImpl implements SaveProvider {
     return serializeSyncTask(task.id, async () => {
       const outcome = await processSaveSyncTask(task.id, (current) =>
         current.operation === "upload"
-          ? this.uploadQueuedRecord(current.target, current.record)
+          ? this.uploadQueuedRecord(current.target, current.record, current.expectedSteamDigest)
           : this.deleteQueuedRemote(current.target, current.slot),
       );
       if (outcome === "failed") {
@@ -564,6 +579,7 @@ class SaveProviderImpl implements SaveProvider {
     waitForCloud: boolean,
     requestedTargets?: readonly SaveSyncTarget[],
     awaitCloudBestEffort = false,
+    expectedSteamDigest?: string,
   ): Promise<void> {
     const configured = new Set(this.configuredSyncTargets());
     const targets = requestedTargets
@@ -573,7 +589,7 @@ class SaveProviderImpl implements SaveProvider {
 
     const tasks: SaveSyncQueueRecord[] = [];
     for (const target of targets) {
-      tasks.push(await enqueueSaveSync(record, target));
+      tasks.push(await enqueueSaveSync(record, target, target === "steam" ? expectedSteamDigest : undefined));
     }
     markCloudSyncPending();
 
@@ -722,12 +738,13 @@ class SaveProviderImpl implements SaveProvider {
   private _loadRecordFromSource(
     slot: number,
     source: SaveSource,
+    expectedSteamDigest?: string,
   ): Promise<RecordCandidate | null> {
     switch (source) {
       case "local":
         return this._loadLocalRecord(slot);
       case "steam":
-        return this._loadSteamRecord(slot);
+        return this._loadSteamRecord(slot, expectedSteamDigest);
       case "supabase":
         return this._loadSupabaseRecord(slot);
     }
@@ -749,7 +766,7 @@ class SaveProviderImpl implements SaveProvider {
     }
   }
 
-  private async _loadSteamRecord(slot: number): Promise<RecordCandidate | null> {
+  private async _loadSteamRecord(slot: number, expectedDigest?: string): Promise<RecordCandidate | null> {
     if (!this.includeSteam) return null;
     if (await this.hasPendingDelete("steam", slot)) return null;
     const steam = getSteam();
@@ -757,7 +774,7 @@ class SaveProviderImpl implements SaveProvider {
     if (!steam.isAvailable()) return null;
 
     try {
-      const raw = await steam.getCloudSave(slot);
+      const raw = await steam.getCloudSave(slot, expectedDigest);
       const record = parseSteamSaveRecord(raw);
       if (!record) return null;
       return {
@@ -767,6 +784,7 @@ class SaveProviderImpl implements SaveProvider {
     } catch (err) {
       console.warn("SaveProvider: Steam Cloud load error:", err);
       captureException(err);
+      if (expectedDigest !== undefined) throw err;
       return null;
     }
   }
@@ -855,35 +873,16 @@ class SaveProviderImpl implements SaveProvider {
     await steam.waitUntilReady?.();
     if (!steam.isAvailable()) return [];
 
-    // Steam save reads are intentionally sequential. Each read owns a bounded
-    // main-process transfer; parallel probing can exceed that capacity and make
-    // valid cloud slots disappear from the list.
-    const KNOWN_SLOTS = [0, 1, 2, 3, 4, 5] as const;
-    const entries: SaveEntry[] = [];
-    for (const slot of KNOWN_SLOTS) {
-      try {
-        if (await this.hasPendingDelete("steam", slot)) continue;
-        const raw = await steam.getCloudSave(slot);
-        const record = parseSteamSaveRecord(raw);
-        if (!record) continue;
-        entries.push({
-          slotName: slotNumberToName(slot),
-          slot: record.slot,
-          source: "steam" as const,
-          name: record.name,
-          scoutName: record.scoutName,
-          season: record.season,
-          week: record.week,
-          specialization: record.specialization,
-          reputation: record.reputation,
-          savedAt: record.savedAt,
-        });
-      } catch (error) {
-        console.warn(`SaveProvider: Steam Cloud slot ${slot} list error:`, error);
-        captureException(error);
-      }
-    }
-    return entries;
+    if (!steam.listCloudSaveMetadata) return [];
+    const rows = await steam.listCloudSaveMetadata().catch((error: unknown) => {
+      markCloudSyncFailed(error);
+      throw error;
+    });
+    const entries = await Promise.all(rows.map(async row => {
+      if (await this.hasPendingDelete("steam", row.slot)) return null;
+      return { ...row, slotName: slotNumberToName(row.slot), source: "steam" as const };
+    }));
+    return entries.filter((row): row is NonNullable<typeof row> => row !== null);
   }
 
   private async _listFromSupabase(): Promise<SaveEntry[]> {
@@ -923,43 +922,43 @@ class SaveProviderImpl implements SaveProvider {
     const local = await this._loadLocalRecord(slot);
     if (!local) return null;
 
-    const cloudCandidates = await Promise.all([
-      this._loadSteamRecord(slot),
-      this._loadSupabaseRecord(slot),
-    ]);
-    for (const cloud of cloudCandidates) {
-      if (!cloud) continue;
-      if (
-        Math.abs(cloud.record.savedAt - local.record.savedAt)
-        <= CONFLICT_THRESHOLD_MS
-      ) {
+    const sources = await Promise.allSettled([this._listFromSteam(), this._listFromSupabase()]);
+    for (const source of sources) {
+      if (source.status === "rejected") {
+        if (String(source.reason).includes("STEAM_CLOUD_CONFLICT:")) throw source.reason;
         continue;
       }
+      const cloud = source.value.find(row => row.slot === slot);
+      if (!cloud) continue;
+      if (!cloud.requiresReview && Math.abs(cloud.savedAt - local.record.savedAt) <= CONFLICT_THRESHOLD_MS &&
+          (!cloud.contentDigest || cloud.contentDigest === await saveContentDigest(local.record))) continue;
       return {
         slotName,
-        local: {
-          timestamp: local.record.savedAt,
-          preview: buildPreview(local.record.state),
-        },
+        local: { timestamp: local.record.savedAt, preview: buildPreview(local.record), storageRevision: local.record.storageRevision },
         cloud: {
-          timestamp: cloud.record.savedAt,
-          preview: buildPreview(cloud.record.state),
-          source: cloud.source as "steam" | "supabase",
+          timestamp: cloud.savedAt, preview: buildPreview(cloud),
+          source: cloud.source as "steam" | "supabase", digest: cloud.digest,
         },
       };
     }
     return null;
-
   }
 
   async resolveConflict(
     slotName: string,
     preferredSource: SaveSource,
+    reviewed?: SaveConflict,
   ): Promise<ConflictResolutionResult> {
     const slot = slotNameToNumber(slotName);
     const conflict = await this.checkConflict(slotName);
     if (!conflict) {
       throw new Error("This save no longer has a conflict. Refresh the save list.");
+    }
+    if (reviewed && (reviewed.slotName !== slotName || reviewed.local.timestamp !== conflict.local.timestamp ||
+      reviewed.local.storageRevision !== conflict.local.storageRevision ||
+      reviewed.cloud.source !== conflict.cloud.source || reviewed.cloud.timestamp !== conflict.cloud.timestamp ||
+      reviewed.cloud.digest !== conflict.cloud.digest)) {
+      throw new Error("The conflict changed after the prompt opened. Review the updated copies.");
     }
     if (preferredSource !== "local" && preferredSource !== conflict.cloud.source) {
       throw new Error("The selected cloud copy is no longer part of this conflict.");
@@ -967,13 +966,14 @@ class SaveProviderImpl implements SaveProvider {
 
     let [local, cloud] = await Promise.all([
       this._loadLocalRecord(slot),
-      this._loadRecordFromSource(slot, conflict.cloud.source),
+      this._loadRecordFromSource(slot, conflict.cloud.source, conflict.cloud.digest),
     ]);
     if (!local || !cloud) {
       throw new Error("One side of the save conflict disappeared. Refresh before choosing.");
     }
     if (
       local.record.savedAt !== conflict.local.timestamp
+      || local.record.storageRevision !== conflict.local.storageRevision
       || cloud.record.savedAt !== conflict.cloud.timestamp
     ) {
       throw new Error("This conflict changed while it was open. Review the updated copies.");
@@ -987,6 +987,7 @@ class SaveProviderImpl implements SaveProvider {
       const refreshedCloud = await this._loadRecordFromSource(
         slot,
         conflict.cloud.source,
+        conflict.cloud.digest,
       );
       if (
         !refreshedCloud
@@ -1003,7 +1004,7 @@ class SaveProviderImpl implements SaveProvider {
     const selected = preferredSource === "local" ? local : cloud;
     const losing = preferredSource === "local" ? cloud : local;
     const commit = await commitConflictResolution({
-      conflictId: conflictIdFor(slot, local.record, cloud),
+      conflictId: conflictIdFor(slot, local.record, cloud, conflict.cloud.digest),
       slot,
       expectedLocalTimestamp: local.record.savedAt,
       selectedSource: selected.source,
@@ -1014,7 +1015,7 @@ class SaveProviderImpl implements SaveProvider {
 
     // Resolve only the branch the player reviewed. A second divergent remote
     // remains untouched and will receive its own conflict prompt.
-    await this.mirrorRecord(commit.selected, true, [conflict.cloud.source]);
+    await this.mirrorRecord(commit.selected, true, [conflict.cloud.source], false, conflict.cloud.digest);
     mergePersistedPlayerExperience(commit.selected.playerExperience);
     return Object.assign(
       candidateToLoadResult({ source: "local", record: commit.selected }),

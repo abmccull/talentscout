@@ -256,7 +256,7 @@ export function generateWeekPreview(state: GameState): WeekPreview {
   // 4. Calculate congestion and fatigue warning
   const congestion = calculateCongestion(weekFixtures.length);
   const fatigueWarning = scout.fatigue >= FATIGUE_WARNING_THRESHOLD;
-  const abroad = isScoutAbroad(scout, currentWeek);
+  const abroad = isScoutAbroad(scout, currentWeek, state.currentSeason);
 
   // 5. Generate schedule suggestions
   const suggestions = suggestOptimalSchedule(state, DEFAULT_PRIORITIES);

@@ -83,4 +83,12 @@ describe("first-month mentor respects career guide preference", () => {
     useTutorialStore.getState().closeScreenGuide();
     expect(useTutorialStore.getState().activeScreenGuide).toBeNull();
   });
+
+  it("opens explicitly requested help after a player dismisses automatic tutorials", () => {
+    useTutorialStore.getState().dismissForever();
+    useTutorialStore.getState().openScreenGuide("internationalView", "automatic");
+    expect(useTutorialStore.getState().activeScreenGuide).toBeNull();
+    useTutorialStore.getState().openScreenGuide("internationalView");
+    expect(useTutorialStore.getState().activeScreenGuide).toBe("internationalView");
+  });
 });

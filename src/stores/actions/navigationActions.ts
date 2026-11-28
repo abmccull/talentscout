@@ -7,7 +7,7 @@
 import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import { queueGameplayAutosave, snapshotPersistedGameState } from "./persistGameplayAutosave";
 import type { GetState, SetState } from "./types";
-import type { GameScreen } from "../gameStoreTypes";
+import type { GameScreen, PendingCalendarActivity } from "../gameStoreTypes";
 import type { InboxMessage, Contact, HiddenIntel } from "@/engine/core/types";
 import type { DashboardActionTarget } from "@/engine/dashboard/types";
 import { createRNG } from "@/engine/rng";
@@ -172,7 +172,7 @@ export function createNavigationActions(get: GetState, set: SetState) {
     },
 
     setPendingFixtureClubFilter: (filter: string | null) => set({ pendingFixtureClubFilter: filter }),
-    setPendingCalendarActivity: (pending: { type: string; targetId: string; label: string } | null) => set({ pendingCalendarActivity: pending }),
+    setPendingCalendarActivity: (pending: PendingCalendarActivity | null) => set({ pendingCalendarActivity: pending }),
     setPendingNetworkContactId: (contactId: string | null) => set({ pendingNetworkContactId: contactId }),
     setPendingRivalOpportunityId: (opportunityId: string | null) => set({ pendingRivalOpportunityId: opportunityId }),
     setPendingInternationalCountry: (country: string | null) => set({ pendingInternationalCountry: country }),

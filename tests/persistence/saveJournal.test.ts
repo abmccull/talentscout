@@ -25,18 +25,18 @@ import {
   setPersistenceFaultInjectorForTests,
   type SaveRecord,
 } from "@/lib/db";
-import { createSaveEnvelope } from "@/lib/saveEnvelope";
+import { createSaveEnvelope, CURRENT_SAVE_SCHEMA_VERSION } from "@/lib/saveEnvelope";
 import {
   clearSavePersistenceTelemetryForTests,
   getRecentSavePersistenceTelemetry,
 } from "@/lib/saveTelemetry";
 
-const goldenV0Path = fileURLToPath(
-  new URL("../fixtures/saves/v0-save-record.json", import.meta.url),
+const goldenPath = fileURLToPath(
+  new URL("../fixtures/saves/v5-save-record.json", import.meta.url),
 );
 
 function stateAt(week: number): GameState {
-  const legacy = JSON.parse(readFileSync(goldenV0Path, "utf8")) as {
+  const legacy = JSON.parse(readFileSync(goldenPath, "utf8")) as {
     state: Record<string, unknown>;
   };
   return migrateSaveState({ ...legacy.state, currentWeek: week });
@@ -72,9 +72,10 @@ async function overwriteHeadWithCorruptRecord(slot: number): Promise<void> {
     transaction.oncomplete = () => resolve();
     transaction.objectStore("saves").put({
       slot,
-      schemaVersion: 999,
+      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
       savedAt: Date.now(),
-      state: null,
+      compressedState: Uint8Array.of(0),
+      logicalBytes: 20,
     });
   });
   database.close();
@@ -202,37 +203,27 @@ describe.sequential("transactional save journal", () => {
     expect(loaded?.recovery?.message).toContain("damaged");
   });
 
-  it("rolls back lazy head revision assignment when queue insertion is interrupted", async () => {
+  it("rolls back an interrupted queue insertion without altering the head", async () => {
     await deleteSave(1);
-    const legacy = remoteRecord(1, stateAt(6), 6_000, "Legacy head");
-    const { storageRevision: _storageRevision, ...withoutRevision } = legacy;
-    await putRawStoreValue("saves", withoutRevision);
+    const head = await saveGame(1, "Committed", stateAt(6));
+    const before = await readRawStoreValue("saves", 1);
     setPersistenceFaultInjectorForTests((stage) => {
-      if (stage === "after-sync-head-normalization-before-intent") {
-        throw new Error("simulated queue interruption");
-      }
+      if (stage === "after-sync-head-normalization-before-intent") throw new Error("simulated queue interruption");
     });
-
     try {
-      await expect(enqueueSaveSync(legacy, "steam")).rejects.toThrow(
-        "simulated queue interruption",
-      );
+      await expect(enqueueSaveSync(head, "steam")).rejects.toThrow("simulated queue interruption");
     } finally {
       setPersistenceFaultInjectorForTests(null);
     }
-
-    expect(await readRawStoreValue("saves", 1)).not.toHaveProperty(
-      "storageRevision",
-    );
-    expect(
-      await readRawStoreValue("saveSyncQueue", "sync:steam:1"),
-    ).toBeUndefined();
+    expect(await readRawStoreValue("saves", 1)).toEqual(before);
+    expect(await readRawStoreValue("saveSyncIntents", "sync:steam:1")).toBeUndefined();
   });
 
   it("keeps an unrecoverable corrupt slot visible for an explicit delete or overwrite", async () => {
     await saveGame(0, "Only generation", stateAt(7));
     await overwriteHeadWithCorruptRecord(0);
 
+    await expect(loadGameWithRecovery(0)).rejects.toThrow("no valid local recovery");
     const entry = (await listSaves()).find((save) => save.slot === 0);
     expect(entry?.unavailable).toMatchObject({
       reason: "unrecoverable-corruption",
@@ -328,7 +319,7 @@ describe.sequential("transactional save journal", () => {
     }
     expect(queue[0].sourceStorageRevision).toBe(newer.storageRevision);
     const rawQueueRow = await readRawStoreValue(
-      "saveSyncQueue",
+      "saveSyncIntents",
       firstTask.id,
     );
     expect(rawQueueRow).not.toHaveProperty("record");

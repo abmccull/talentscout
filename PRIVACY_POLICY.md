@@ -20,6 +20,8 @@ Steam Cloud synchronizes whole career saves between devices when available. A sy
 
 Builds configured with Sentry automatically send technical reports when the game interface encounters an error. We use them to diagnose crashes and fix faults. The report contains an event identifier, time, error type, game build, runtime environment and, where available, the location of the error in the game's compiled code.
 
+Desktop builds keep local crash dumps and a rotating diagnostic log on your device. The log records the time, process category and, when available, a standard exit reason and numeric exit code. Automatic upload of native crash dumps is disabled. Renderer reports can include the current game screen, season, week, specialization, simulation route and a recognized technical error code.
+
 The game filters out raw error messages, local file paths, save contents, account identifiers and attachments. Session replay and performance tracing are disabled. Like any online service receiving a connection, Sentry can receive the connection's IP address and may identify the browser or operating system handling the request. The Sentry project's retention setting determines when reports expire. Contact us for the retention period that applies to your build.
 
 ## Optional feedback and account features

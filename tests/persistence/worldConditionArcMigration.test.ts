@@ -17,8 +17,8 @@ import type {
 } from "@/engine/world/worldConditions";
 import { migrateSaveRecord, migrateSaveState } from "@/lib/db";
 
-const goldenV0Path = fileURLToPath(
-  new URL("../fixtures/saves/v0-save-record.json", import.meta.url),
+const goldenV5Path = fileURLToPath(
+  new URL("../fixtures/saves/v5-save-record.json", import.meta.url),
 );
 
 const NEUTRAL: WorldConditionModifiers = {
@@ -37,7 +37,7 @@ const NEUTRAL: WorldConditionModifiers = {
 };
 
 function baseline() {
-  const legacy = JSON.parse(readFileSync(goldenV0Path, "utf8")) as unknown;
+  const legacy = JSON.parse(readFileSync(goldenV5Path, "utf8")) as unknown;
   return migrateSaveRecord(legacy).state;
 }
 

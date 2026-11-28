@@ -13,6 +13,11 @@ import { useGameStore } from "@/stores/gameStore";
 import { processWeeklySeasonRollover } from "@/stores/actions/weeklySeasonRollover";
 import { processWeeklySpecializationSystems } from "@/stores/actions/weeklySpecializationSystems";
 
+vi.mock("@/lib/demo", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/demo")>(),
+  IS_YOUTH_EARLY_ACCESS: false,
+}));
+
 vi.mock("@/lib/activeSaveProvider", () => ({
   getActiveSaveProvider: async () => ({ save: async () => undefined }),
   isSupabaseCloudSaveActive: async () => false,
@@ -86,7 +91,8 @@ describe("season-end case review, staffing, and deterministic career events", ()
     expect(rolled.inbox.find(message => message.id === "review-s1")?.body).toContain(line.line);
   });
 
-  it("replays explicit-seed prologues and career events independently of the profile and wall clock", async () => {
+  // This replay builds and hashes two complete careers under different clocks.
+  it("replays explicit-seed prologues and career events independently of the profile and wall clock", { timeout: 20_000 }, async () => {
     const seeded = { ...config, specialization: "youth", openingMode: "dynamic" } as const;
     await useGameStore.getState().startNewGame(seeded);
     const first = useGameStore.getState().gameState!;

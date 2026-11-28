@@ -14,10 +14,6 @@ import type {
   Scout,
 } from "../core/types";
 import { calculateMonthlyExpenses } from "../finance/expenses";
-import {
-  calculateSpecMonthlyBonus,
-  calculateSpecUniqueIncome,
-} from "../finance/specializationIncome";
 import { acceptJobOffer, endClubEmployment } from "./progression";
 import { monthlyEquivalentOfWeeklyAmount } from "../core/annualization";
 
@@ -77,8 +73,7 @@ function finalizeFinancesForScout(
   return {
     ...withIncome,
     expenses: calculateMonthlyExpenses(scout, withIncome),
-    specBonusApplied: calculateSpecMonthlyBonus(scout),
-    specUniqueIncome: calculateSpecUniqueIncome(scout, withIncome),
+    specUniqueIncome: 0,
   };
 }
 
@@ -195,8 +190,7 @@ export function applyCareerPathTransition(
     ...state,
     scout: committedScout,
     finances: committedFinances,
-    // Agency assistants cannot be carried into full-time club employment.
-    assistantScouts: path === "club" ? [] : state.assistantScouts,
+
     // Club staff and responsibilities belong to the employer being left, not
     // to the scout personally. Clear them on either explicit path transition.
     npcScouts: {},
@@ -247,7 +241,6 @@ export function applyClubEmploymentTransition(
     ...state,
     scout: transition.scout,
     finances: transition.finances,
-    assistantScouts: [],
     npcScouts: {},
     npcReports: {},
     npcDelegations: {},

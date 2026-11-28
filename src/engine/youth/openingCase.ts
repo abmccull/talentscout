@@ -179,7 +179,11 @@ export function shapeOpeningObservationSession(
       // Source and fallback events use different phase indices. Bind every
       // retained passage to this watch so compressed phases cannot alias IDs.
       moments: [leadMoment, ...source.moments.filter((moment) => moment.playerId !== lead.id).slice(0, 1)]
-        .map((moment, slot) => ({ ...moment, id: session.id + ":opening:" + index + ":" + slot + ":" + moment.playerId })),
+        .map((moment, slot) => ({
+          ...moment,
+          id: session.id + ":opening:" + index + ":" + slot + ":" + moment.playerId,
+          clearSightline: index < 2 && slot === 0,
+        })),
     };
   });
   return {

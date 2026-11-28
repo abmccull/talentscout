@@ -10,7 +10,10 @@
  * All functions are pure — no mutation, no I/O.
  */
 
-import type { Scout, FinancialRecord, Specialization } from "../core/types";
+import { getFreshReportObservationIds } from "../reports/reportAccountability";
+import { normalizeCountryKey } from "@/lib/country";
+import { isFinancialPeriodClose } from "../core/annualization";
+import type { Scout, FinancialRecord, GameState, Specialization } from "../core/types";
 
 // =============================================================================
 // INCOME SOURCE TYPES
@@ -100,10 +103,10 @@ const DATA_CONSULTING_BASE = 400;
  * scout's primary specialization.
  */
 export function getIncomeMultiplier(
-  specialization: Specialization,
+  specialization: Specialization | undefined,
   source: IncomeSource,
 ): number {
-  return SPEC_INCOME_MULTIPLIERS[specialization][source];
+  return specialization === undefined ? 1 : SPEC_INCOME_MULTIPLIERS[specialization][source];
 }
 
 /**
@@ -111,7 +114,7 @@ export function getIncomeMultiplier(
  * Returns the adjusted amount.
  */
 export function applySpecBonus(
-  specialization: Specialization,
+  specialization: Specialization | undefined,
   source: IncomeSource,
   rawAmount: number,
 ): number {
@@ -119,83 +122,59 @@ export function applySpecBonus(
   return Math.round(rawAmount * multiplier);
 }
 
-/**
- * Calculate the total specialization bonus/penalty for a monthly salary cycle.
- *
- * The base salary itself is NOT modified (salary multiplier = 1.0).
- * However, the system generates "bonus income" that represents the scout's
- * specialization-driven side income: placement fees, report marketplace
- * revenue, transfer bonuses, and consulting fees.
- *
- * This function computes a flat monthly bonus/penalty amount based on the
- * scout's tier, reputation, and specialization.
- */
-export function calculateSpecMonthlyBonus(scout: Scout): number {
-  const spec = scout.primarySpecialization;
-  const tier = scout.careerTier;
-  const rep = scout.reputation;
-
-  // Base side-income scales with tier and reputation.
-  // Tier 1: ~200/month, Tier 5: ~2000/month, modulated by reputation.
-  const baseSideIncome = tier * 100 * (0.5 + rep / 200);
-
-  // The spec bonus is the delta between the native multiplier and 1.0
-  // applied to the base side income. Each spec has one native source.
-  const nativeSource = getNativeSource(spec);
-  const nativeMultiplier = SPEC_INCOME_MULTIPLIERS[spec][nativeSource];
-  const penaltySources = getPenaltySources(spec);
-
-  // Bonus from native source
-  const nativeBonus = Math.round(baseSideIncome * (nativeMultiplier - 1.0));
-
-  // Penalty from non-native sources (averaged across penalty sources)
-  let penaltyTotal = 0;
-  for (const src of penaltySources) {
-    const mult = SPEC_INCOME_MULTIPLIERS[spec][src];
-    penaltyTotal += Math.round(baseSideIncome * 0.5 * (mult - 1.0));
-  }
-
-  return nativeBonus + penaltyTotal;
-}
-
-/**
- * Calculate tier 3+ unique specialization income per month.
- * Returns 0 if the scout is below tier 3.
- */
-export function calculateSpecUniqueIncome(
+/** Tier-three advisory fees require new specialist work during the pay period. */
+export function calculateSpecMonthlyBonus(
   scout: Scout,
   finances: FinancialRecord,
+  work: Pick<GameState, "reports" | "observations"> | undefined,
+  week: number,
+  season: number,
+  seasonLength: number,
 ): number {
-  if (scout.careerTier < 3) return 0;
+  if (scout.careerTier < 3 || scout.primarySpecialization === "firstTeam") return 0;
+  let firstWeek = week;
+  while (firstWeek > 1 && !isFinancialPeriodClose(firstWeek - 1, seasonLength)) firstWeek--;
 
-  switch (scout.primarySpecialization) {
-    case "youth": {
-      // Academy Advisory: 500/month per partnership (max 3)
-      const partnerships = finances.academyPartnerships ?? 0;
-      return partnerships * ACADEMY_ADVISORY_INCOME_PER_PARTNER;
+  if (scout.primarySpecialization === "youth") {
+    const partnerships = finances.academyPartnerships ?? 0;
+    if (partnerships <= 0) return 0;
+    const servedClubs = new Set<string>();
+    // A placement can settle after payroll on its closing week. Read ledger
+    // order back to the previous payroll, including those late settlements.
+    const lastPayroll = finances.transactions.findLastIndex(tx => tx.referenceId?.endsWith(":scout-income") === true);
+    for (let i = finances.transactions.length - 1; i > lastPayroll; i--) {
+      const tx = finances.transactions[i];
+      if (lastPayroll < 0 && (tx.season !== season || tx.week < firstWeek)) continue;
+      if (tx.amount > 0 && tx.counterpartyId && tx.referenceId?.startsWith("youth-placement:")) {
+        servedClubs.add(tx.counterpartyId);
+      }
     }
-
-    case "firstTeam": {
-      // Transfer Window Bonus is applied per-transfer, not monthly.
-      // This returns 0 here; the bonus is applied in processWeeklyFinances
-      // when transfers are detected.
-      return 0;
-    }
-
-    case "regional": {
-      // Regional Expertise Fee: 300/month if the scout has a region
-      const hasRegion = !!finances.regionalExpertiseRegion;
-      return hasRegion ? REGIONAL_EXPERTISE_FEE : 0;
-    }
-
-    case "data": {
-      // Predictive Reports + consulting contracts base income
-      return DATA_CONSULTING_BASE;
-    }
-
-    default:
-      return 0;
+    return Math.min(partnerships, MAX_ACADEMY_PARTNERSHIPS, servedClubs.size)
+      * ACADEMY_ADVISORY_INCOME_PER_PARTNER;
   }
+
+  if (!work) return 0;
+  const region = normalizeCountryKey(finances.regionalExpertiseRegion);
+  const qualified = Object.values(work.reports).some(report => {
+    if (report.scoutId !== scout.id || report.submittedSeason !== season
+      || report.submittedWeek < firstWeek || report.submittedWeek > week) return false;
+
+    const observations = (report.evidenceObservationIds ?? []).map(id => work.observations[id])
+      .filter(observation => observation && observation.scoutId === scout.id
+        && observation.playerId === report.playerId
+        && (observation.season < season || (observation.season === season && observation.week <= report.submittedWeek)));
+    const previous = report.supersedesReportId ? work.reports[report.supersedesReportId] : undefined;
+    return getFreshReportObservationIds(observations, previous).some(id => {
+      const observation = work.observations[id];
+      if (scout.primarySpecialization === "regional") {
+        return !!region && normalizeCountryKey(observation.regionalContext?.countryId) === region;
+      }
+      return observation.context === "databaseQuery" || observation.context === "statsBriefing"
+        || observation.context === "deepVideoAnalysis";
+    });
+  });
+  if (!qualified) return 0;
+  return scout.primarySpecialization === "regional" ? REGIONAL_EXPERTISE_FEE : DATA_CONSULTING_BASE;
 }
 
 /**
@@ -227,11 +206,11 @@ export function getSpecIncomeDescription(spec: Specialization): string {
     case "youth":
       return "Bonus on placement fees. Academy advisory income at Tier 3.";
     case "firstTeam":
-      return "Bonus on transfer bonuses and signing fees. Transfer window bonuses at Tier 3.";
+      return "Earn higher discovery bonuses when a club signs your recommendation.";
     case "regional":
       return "Bonus on marketplace report sales. Regional expertise fees at Tier 3.";
     case "data":
-      return "Bonus on consulting fees. Predictive reports at 2x price at Tier 3.";
+      return "Earn higher consulting fees. Evidence-backed data reports earn advisory fees at Tier 3.";
   }
 }
 
@@ -257,34 +236,12 @@ export function getSpecIncomeLabel(spec: Specialization): string {
 export function getSpecTier3Label(spec: Specialization): string {
   switch (spec) {
     case "youth":
-      return "Academy Advisory (500/mo per partner)";
+      return "Academy advisory (£500 per partner served this period)";
     case "firstTeam":
-      return "Transfer Window Bonus (2% of fees)";
+      return "Higher discovery bonuses on club signings";
     case "regional":
-      return "Regional Expertise Fee (300/mo)";
+      return "Regional intelligence (£300 for a qualifying report this period)";
     case "data":
-      return "Predictive Reports (2x price + consulting)";
-  }
-}
-
-// =============================================================================
-// INTERNAL HELPERS
-// =============================================================================
-
-function getNativeSource(spec: Specialization): IncomeSource {
-  switch (spec) {
-    case "youth":     return "placementFees";
-    case "firstTeam": return "transferBonuses";
-    case "regional":  return "reportSales";
-    case "data":      return "consultingFees";
-  }
-}
-
-function getPenaltySources(spec: Specialization): IncomeSource[] {
-  switch (spec) {
-    case "youth":     return ["reportSales"];
-    case "firstTeam": return ["placementFees"];
-    case "regional":  return ["transferBonuses"];
-    case "data":      return ["placementFees"];
+      return "Data advisory (£400 for a qualifying report this period)";
   }
 }

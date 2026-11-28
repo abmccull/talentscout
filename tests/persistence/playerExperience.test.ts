@@ -115,27 +115,13 @@ describe("player experience persistence", () => {
     expect(migrateSaveEnvelope(envelope)).toEqual(envelope);
   });
 
-  it("adds a safe default while migrating schema-three saves", () => {
-    const migrated = migrateSaveEnvelope({
-      schemaVersion: 3,
-      rulesVersion: "youth-ea.3",
-      buildVersion: "1.0.0",
-      savedAt: 123,
-      state: { currentSeason: 1 },
-    });
-
-    expect(migrated.schemaVersion).toBe(4);
-    expect(migrated.playerExperience).toEqual({
-      version: 2,
-      tutorial: { completed: false, dismissed: false },
-      recentVeteranPrologueTemplateIds: [],
-      updatedAt: 0,
-    });
+  it("rejects profile metadata from a pre-v5 save", () => {
+    expect(() => migrateSaveEnvelope({ schemaVersion: 3 })).toThrow(/earlier development build/);
   });
 
   it("upgrades experience v1 inside an already-current save envelope", () => {
     const migrated = migrateSaveEnvelope({
-      schemaVersion: 4,
+      schemaVersion: 5,
       rulesVersion: "youth-ea.3",
       buildVersion: "1.0.0",
       savedAt: 123,

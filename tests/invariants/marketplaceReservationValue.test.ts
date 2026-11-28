@@ -3,7 +3,7 @@ import type { Club, FinancialRecord, NewGameConfig, Player, ScoutReport } from "
 import { RNG } from "@/engine/rng";
 import { createScout } from "@/engine/scout/creation";
 import { initializeFinances } from "@/engine/finance/expenses";
-import { calculateReportPrice, listReport, processMarketplaceBids } from "@/engine/finance/reportMarketplace";
+import { calculateReportPrice, estimateReportPriceRange, listReport, processMarketplaceBids } from "@/engine/finance/reportMarketplace";
 import { createFinanceActions } from "@/stores/actions/financeActions";
 import type { GameStoreState, GetState, SetState } from "@/stores/actions/types";
 
@@ -34,10 +34,10 @@ function offered(ask: number, options: { exclusive?: boolean; ordinary?: boolean
   if (options.ordinary || options.upgrade) listed = { ...listed, reportSalesRevenue: 50 };
   if (options.upgrade) {
     const listing = listed.reportListings[0];
-    listed = { ...listed, reportListings: [{ ...listing, bids: [{
-      id: "earlier-buyer", listingId: listing.id, clubId: "earlier-club", amount: 100,
-      placedWeek: 1, placedSeason: 1, expiryWeek: 3, expirySeason: 1, status: "accepted", needMatchScore: 80,
-    }] }] };
+    listed = { ...listed, reportListings: [{ ...listing, bids: ["club-a", "club-b"].map(clubId => ({
+      id: `offer-${clubId}`, listingId: listing.id, clubId, amount: 100,
+      placedWeek: 1, placedSeason: 1, expiryWeek: 3, expirySeason: 1, status: "pending", needMatchScore: 80,
+    })) }] };
   }
   const rng = new RNG("same-report-buyer-week");
   if (options.ordinary) rng.chance = () => true;
@@ -52,6 +52,15 @@ function offered(ask: number, options: { exclusive?: boolean; ordinary?: boolean
 }
 
 describe("club report reservation values", () => {
+  it("quotes regional report expertise in both the writing preview and buyers' assessed value", () => {
+    const { report, scout } = market();
+    const youthPrice = calculateReportPrice(report, scout, undefined, false, "normal");
+    const regionalPrice = calculateReportPrice(report, { ...scout, primarySpecialization: "regional" }, undefined, false, "normal");
+    expect(regionalPrice).toBeGreaterThan(youthPrice);
+    expect(estimateReportPriceRange(report.conviction, report.qualityScore, scout.reputation, "normal", "regional").nonExclusive)
+      .toBe(regionalPrice);
+  });
+
   it("guarantees a sensible counteroffer even when the ask exceeds every club budget", () => {
     const normal = offered(market().suggested);
     const excessive = offered(10_000);

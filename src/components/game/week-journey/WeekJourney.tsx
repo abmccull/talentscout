@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Binoculars, CalendarClock, Sparkles } from "lucide-react";
+import { useSettingsStore } from "@/stores/settingsStore";
 import { motion, useReducedMotion } from "framer-motion";
 
 type JourneyTone = "plan" | "context" | "outcome";
@@ -57,17 +58,19 @@ export function WeekJourneyBeat({
   tone: JourneyTone;
   children: ReactNode;
 }) {
-  const prefersReducedMotion = useReducedMotion();
+  const systemReducedMotion = useReducedMotion();
+  const reduceMotionSetting = useSettingsStore((s) => s.reducedMotion);
+  const shouldReduceMotion = Boolean(systemReducedMotion) || reduceMotionSetting;
   const style = TONE_STYLES[tone];
   const Icon = style.icon;
 
   return (
     <motion.li
       data-testid={`week-journey-beat-${step}`}
-      initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+      initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={
-        prefersReducedMotion
+        shouldReduceMotion
           ? { duration: 0 }
           : { duration: 0.22, delay: (step - 1) * 0.06, ease: "easeOut" }
       }
@@ -101,7 +104,9 @@ export function WeekProgressMeter({
   currentDay: number;
   isComplete: boolean;
 }) {
-  const prefersReducedMotion = useReducedMotion();
+  const systemReducedMotion = useReducedMotion();
+  const reduceMotionSetting = useSettingsStore((s) => s.reducedMotion);
+  const shouldReduceMotion = Boolean(systemReducedMotion) || reduceMotionSetting;
   const completedDays = isComplete ? 7 : Math.max(0, Math.min(7, currentDay));
   const visibleDay = isComplete ? 7 : Math.max(1, Math.min(7, currentDay + 1));
   const percentage = isComplete ? 100 : (visibleDay / 7) * 100;
@@ -125,11 +130,11 @@ export function WeekProgressMeter({
       >
         <motion.div
           data-testid="weekly-progress-fill"
-          data-reduced-motion={prefersReducedMotion ? "true" : "false"}
+          data-reduced-motion={shouldReduceMotion ? "true" : "false"}
           className="h-full rounded-full bg-gradient-to-r from-emerald-600 via-emerald-400 to-amber-300"
           initial={false}
           animate={{ width: `${percentage}%` }}
-          transition={{ duration: prefersReducedMotion ? 0 : 0.2, ease: "easeOut" }}
+          transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: "easeOut" }}
         />
       </div>
     </div>

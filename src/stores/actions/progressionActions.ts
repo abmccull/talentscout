@@ -6,6 +6,7 @@
  * NPC scout territory assignment, manager/board meetings,
  * specialization unlocks, international travel, and narrative events.
  */
+import { isSpecializationAvailableForBuild } from "../gameScreenScope";
 import type { GetState, SetState } from "./types";
 import { clearTerminalNarrativeInboxActions } from "./narrativeInboxState";
 import type {
@@ -54,6 +55,8 @@ import {
   createWorldConditionArcState,
   reconcileWorldConditionArcDecisions,
 } from "@/engine/world/index";
+import { getEmployerTravelBudget } from "@/engine/world/travel";
+import { isBankruptcyRecoveryActive } from "@/engine/finance/distress";
 import {
   addActivity,
   canScheduleActivity,
@@ -89,10 +92,7 @@ import {
   applyGossipAction,
   getActionableGossipItems,
 } from "@/engine/network/gossip";
-import {
-  activateInternationalAssignment,
-  ensureInternationalAssignmentLiaison,
-} from "@/engine/world/internationalDeliverables";
+import { activateInternationalAssignment } from "@/engine/world/internationalDeliverables";
 import { normalizeCountryKey } from "@/lib/country";
 import { reconcileRivalCampaignDecisions } from "./weeklyRivalCampaigns";
 
@@ -842,7 +842,8 @@ export function createProgressionActions(get: GetState, set: SetState) {
       const { gameState } = get();
       if (!gameState) return;
 
-      if (!canUnlockSecondarySpec(gameState.scout)) return;
+      if (!canUnlockSecondarySpec(gameState.scout) || spec === gameState.scout.primarySpecialization
+        || !isSpecializationAvailableForBuild(spec)) return;
 
       const updatedScout = unlockSecondarySpecialization(gameState.scout, spec);
 
@@ -863,12 +864,14 @@ export function createProgressionActions(get: GetState, set: SetState) {
       const { gameState } = get();
       if (!gameState) return false;
       if (gameState.scout.travelBooking) return false;
+      if (gameState.schedule.completed || isBankruptcyRecoveryActive(gameState.finances)) return false;
       // A country name in a static catalogue or stale legacy save is not
       // enough: travel is permitted only when the current world actually
       // contains a usable generated destination.
       if (!isTravelEligibleCountry(gameState, country)) return false;
 
       const homeCountry = getScoutHome(gameState.scout);
+      if (normalizeCountryKey(homeCountry) === normalizeCountryKey(country)) return false;
       const posture = options?.posture ?? "assignmentFirst";
       const regionalQuote = getRegionalTravelQuote(gameState, country, posture);
       const duration = Math.max(
@@ -876,6 +879,7 @@ export function createProgressionActions(get: GetState, set: SetState) {
         options?.duration ?? regionalQuote.duration ?? getTravelDuration(homeCountry, country),
       );
       const departureWeek = gameState.currentWeek + 1;
+      if (!Number.isSafeInteger(duration)) return false;
 
         const equipmentBonuses = gameState.finances?.equipment
           ? getContextualEquipmentBonuses(
@@ -923,9 +927,13 @@ export function createProgressionActions(get: GetState, set: SetState) {
         getSeasonLength(gameState.fixtures, gameState.currentSeason),
         quotedTravelCost,
         posture,
+        gameState.currentSeason,
       );
-      const travelCost = updatedScout.travelBooking?.cost ?? 0;
-      if ((gameState.finances?.balance ?? Infinity) < travelCost) return false;
+      const booking = updatedScout.travelBooking!;
+      const budget = getEmployerTravelBudget(gameState.scout);
+      const employerPaid = Math.min(budget, booking.cost);
+      const personalPaid = booking.cost - employerPaid;
+      if (personalPaid > Math.max(0, gameState.finances?.balance ?? 0)) return false;
 
       const acceptedAssignment = options?.assignmentId
         ? gameState.internationalAssignments.find(
@@ -953,24 +961,25 @@ export function createProgressionActions(get: GetState, set: SetState) {
       set({
         gameState: {
           ...gameState,
-          scout: updatedScout,
+          scout: {
+            ...updatedScout,
+            travelBooking: {
+              ...booking,
+              activityInstanceId: updatedSchedule.activities[travelStartIndex]?.instanceId,
+              employerPaid,
+              employerContractId: employerPaid ? updatedScout.employmentContract?.id : undefined,
+              assignmentId: acceptedAssignment?.id,
+            },
+            employmentContract: employerPaid > 0 && updatedScout.employmentContract
+              ? { ...updatedScout.employmentContract, travelBudget: budget - employerPaid }
+              : updatedScout.employmentContract,
+          },
           schedule: updatedSchedule,
           finances: gameState.finances
-            ? {
-                ...gameState.finances,
-                balance: gameState.finances.balance - travelCost,
-                transactions: [
-                  ...gameState.finances.transactions,
-                  {
-                    week: gameState.currentWeek,
-                    season: gameState.currentSeason,
-                    amount: -travelCost,
-                    description: acceptedAssignment
-                      ? `Accepted international assignment in ${country}`
-                      : `International travel to ${country}`,
-                  },
-                ],
-              }
+            ? applyBalanceTransaction(
+                gameState.finances, -personalPaid, gameState.currentWeek, gameState.currentSeason,
+                acceptedAssignment ? `Accepted international assignment in ${country}` : `International travel to ${country}`,
+              )
             : gameState.finances,
           internationalAssignments: acceptedAssignment
             ? gameState.internationalAssignments.filter(
@@ -978,9 +987,6 @@ export function createProgressionActions(get: GetState, set: SetState) {
               )
             : gameState.internationalAssignments,
           activeInternationalAssignment: activatedAssignment,
-          contacts: activatedAssignment
-            ? ensureInternationalAssignmentLiaison(gameState.contacts, activatedAssignment)
-            : gameState.contacts,
         },
         weekSimulation: null,
       });

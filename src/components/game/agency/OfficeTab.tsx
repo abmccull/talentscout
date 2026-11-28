@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   Building2,
   Users,
+  ArrowDown,
   ArrowUp,
   UserPlus,
   Search,
@@ -25,6 +26,7 @@ import type {
   AgencyEmployeeRole,
   AgencyEmployee,
 } from "@/engine/core/types";
+import { getOfficeChangeBlockReason } from "@/engine/finance/agency";
 import { EmployeeCard } from "./EmployeeCard";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -58,6 +60,7 @@ const ROLE_ICONS: Record<AgencyEmployeeRole, React.ElementType> = {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function OfficeTab() {
+  const setScreen = useGameStore((s) => s.setScreen);
   const gameState = useGameStore((s) => s.gameState);
   const upgradeAgencyOffice = useGameStore((s) => s.upgradeAgencyOffice);
   const hireAgencyEmployee = useGameStore((s) => s.hireAgencyEmployee);
@@ -69,7 +72,16 @@ export function OfficeTab() {
   if (!gameState?.finances) return null;
 
   const { finances } = gameState;
-  const { office, employees, balance } = finances;
+  const { office, employees } = finances;
+  const targetIds = new Set(gameState.watchlist);
+  for (const employee of employees) {
+    if (employee.currentAssignment?.targetPlayerId) targetIds.add(employee.currentAssignment.targetPlayerId);
+  }
+  const watchedPlayers = [...targetIds].flatMap((id) => {
+    const player = gameState.players[id];
+    return player ? [{ id, name: `${player.firstName} ${player.lastName}` }] : [];
+  });
+  const awaitingReview = finances.staffWorkProducts.filter((product) => product.status === "awaitingReview").length;
   const currentTierIndex = TIER_ORDER.indexOf(office.tier);
   const countries = gameState.countries ?? [];
 
@@ -90,7 +102,7 @@ export function OfficeTab() {
             const isPast = index < currentTierIndex;
             const isNext = index === currentTierIndex + 1;
             const isFuture = index > currentTierIndex + 1;
-            const canAfford = balance >= config.monthlyCost;
+            const reason = getOfficeChangeBlockReason(finances, tier);
 
             return (
               <div
@@ -114,16 +126,16 @@ export function OfficeTab() {
                       </Badge>
                     )}
                   </div>
-                  {isNext && (
+                  {(isNext || isPast) && (
                     <Button
                       size="sm"
-                      variant={canAfford ? "default" : "ghost"}
-                      disabled={!canAfford}
+                      variant={isNext ? "default" : "outline"}
+                      disabled={Boolean(reason)}
                       onClick={() => upgradeAgencyOffice(tier)}
                       className="h-7 text-xs"
                     >
-                      <ArrowUp size={12} className="mr-1" aria-hidden="true" />
-                      Upgrade
+                      {isNext ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" />}
+                      {isNext ? "Upgrade" : "Downsize"}
                     </Button>
                   )}
                   {isFuture && !isCurrent && (
@@ -137,6 +149,8 @@ export function OfficeTab() {
                   <span>+{Math.round(config.qualityBonus * 100)}% quality</span>
                   <span>{config.maxEmployees} staff max</span>
                 </div>
+                {isNext && <p className="mt-1 text-xs text-zinc-400">Deposit due now £{config.monthlyCost.toLocaleString()}.</p>}
+                {(isNext || isPast) && reason && <p className="mt-1 text-xs text-amber-300">{reason}</p>}
               </div>
             );
           })}
@@ -144,7 +158,7 @@ export function OfficeTab() {
       </Card>
 
       {/* Right: Employee cards + hire */}
-      <div className="space-y-4">
+      <div className="space-y-4" data-tutorial-id="agency-employees">
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm flex items-center justify-between">
@@ -158,6 +172,11 @@ export function OfficeTab() {
             </CardTitle>
           </CardHeader>
           <CardContent>
+            {awaitingReview > 0 && (
+              <Button variant="outline" className="mb-3" onClick={() => setScreen("reportHistory")}>
+                Review staff work ({awaitingReview})
+              </Button>
+            )}
             {employees.length === 0 ? (
               <p className="text-sm text-zinc-500 text-center py-6">
                 {office.maxEmployees === 0
@@ -173,6 +192,7 @@ export function OfficeTab() {
                     currentWeek={gameState.currentWeek}
                     currentSeason={gameState.currentSeason}
                     countries={countries}
+                    watchedPlayers={watchedPlayers}
                     onFire={fireAgencyEmployee}
                     confirmFireId={confirmFire}
                     onConfirmFire={setConfirmFire}

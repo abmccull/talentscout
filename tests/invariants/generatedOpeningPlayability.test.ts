@@ -21,7 +21,6 @@ vi.mock("@/lib/activeSaveProvider", () => ({
 vi.mock("@/lib/db", () => ({
   AUTOSAVE_SLOT: 0,
   migrateSaveState: (state: unknown) => state,
-  migrateFreeAgentGeography: () => undefined,
   db: {
     mods: { toArray: async () => [] },
     leaderboard: { put: async () => undefined, clear: async () => undefined },
@@ -34,9 +33,7 @@ afterEach(() => {
 });
 
 describe("generated opening playability", () => {
-  it("lets a focused glimpse become a tentative private pass when halftime attention is not renewed", async () => {
-    // This generated fixture begins with a genuine glimpse after squad generation.
-    // Keep the precondition explicit: usable evidence exercises a different path.
+  it("can resume an ordinary-sightline opening and file a private pass from a focused glimpse", async () => {
     await useGameStore.getState().startNewGame({
       scoutFirstName: "Opening", scoutLastName: "Scout", scoutAge: 24,
       specialization: "youth", difficulty: "normal", worldSeed: "opening-identity-0",
@@ -47,6 +44,14 @@ describe("generated opening playability", () => {
     });
     const opening = useGameStore.getState().gameState!.openingCase!;
     const setup = useGameStore.getState().activeSession!;
+    // A watch already in progress keeps its original passages when resumed.
+    useGameStore.setState({ activeSession: {
+      ...setup,
+      phases: setup.phases.map((phase) => ({
+        ...phase,
+        moments: phase.moments.map((moment) => ({ ...moment, clearSightline: false })),
+      })),
+    } });
     const question = SCOUTING_QUESTIONS.find((entry) => entry.id === setup.scoutingQuestionId)!;
     useGameStore.getState().beginSession();
     for (let step = 0; step < setup.phases.length; step += 1) {
@@ -151,6 +156,9 @@ describe("generated opening playability", () => {
           halftimeRefocused = true;
         }
         if (!session.players.find((entry) => entry.playerId === opening.playerId)?.isFocused) {
+          const peripheral = session.cueReadings?.find((entry) =>
+            entry.playerId === opening.playerId && entry.phaseIndex === phase.index);
+          expect(["glimpse", "missed"]).toContain(peripheral?.clarity);
           useGameStore.getState().allocateSessionFocus(opening.playerId, question.lens);
         }
         session = useGameStore.getState().activeSession!;
@@ -158,6 +166,10 @@ describe("generated opening playability", () => {
         expect(moment).toBeDefined();
         const cue = session.cueReadings?.find((entry) => entry.momentId === moment.id)!;
         expect(cue).toBeDefined();
+        if (step < 2) {
+          expect(["usable", "strong", "exceptional"]).toContain(cue.clarity);
+          expect(cue.attributesHinted.length).toBeGreaterThan(0);
+        }
         trace.push({ phase: phase.index, type: moment.momentType, quality: moment.quality, clarity: cue.clarity, direction: cue.direction });
         useGameStore.getState().flagSessionMoment(moment.id,
           cue.direction === "negative" ? "concerning" : cue.direction === "positive" ? "promising" : "needs_more_data");

@@ -139,6 +139,7 @@ export function processWeeklyObservationActivities(
       currentScout,
       stateWithScheduleApplied.regionalKnowledge,
       stateWithScheduleApplied.currentWeek,
+      stateWithScheduleApplied.currentSeason,
     );
 
     // Equipment attributesPerSession bonus: extra attributes revealed per observation

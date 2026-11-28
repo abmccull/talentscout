@@ -602,7 +602,7 @@ export function checkGutFeelingTrigger(
     domain = "technical";
   }
 
-  // Reliability scales with scout intuition, capped at 0.85.
+  // Intuition and potential assessment both improve reliability, up to 0.85.
   const reliability = Math.min(0.85, 0.2 + Math.min(20, scoutIntuition) / 45 + Math.min(20, potentialAssessment) / 65);
 
   const evidence = describeFlaggedEvidence(session, targetMoments);

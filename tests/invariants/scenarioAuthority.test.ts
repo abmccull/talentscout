@@ -256,7 +256,7 @@ describe("scenario content authority", () => {
   });
 
   it("runs the same fail-closed reconciliation through the canonical save migration", () => {
-    const goldenPath = fileURLToPath(new URL("../fixtures/saves/v0-save-record.json", import.meta.url));
+    const goldenPath = fileURLToPath(new URL("../fixtures/saves/v5-save-record.json", import.meta.url));
     const legacy = JSON.parse(readFileSync(goldenPath, "utf8")) as { state: Record<string, unknown> };
     const rawState = {
       ...legacy.state,

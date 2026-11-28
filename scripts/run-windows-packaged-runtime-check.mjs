@@ -489,7 +489,7 @@ async function inspectPersistence(page) {
     const [saves, archives, queue] = await Promise.all([
       readAll("saves"),
       readAll("saveArchives"),
-      readAll("saveSyncQueue"),
+      readAll("saveSyncIntents"),
     ]);
     database.close();
 
@@ -500,10 +500,19 @@ async function inspectPersistence(page) {
         .join("")
         .toUpperCase();
     };
-    const head = saves.find((record) => record.slot === 1) ?? null;
-    const state = head?.state ?? null;
-    const scout = state?.scout ?? {};
-    const finances = state?.finances ?? {};
+    const decodeRecord = async (row) => {
+      if (!row || row.schemaVersion !== 5 || !(row.compressedState instanceof Uint8Array)) {
+        throw new Error("Expected a v5 save journal row");
+      }
+      const { compressedState, headToken: _headToken, ...metadata } = row;
+      const stream = new Blob([compressedState]).stream().pipeThrough(new DecompressionStream("gzip"));
+      const bytes = await new Response(stream).arrayBuffer();
+      if (bytes.byteLength !== row.logicalBytes) throw new Error("Invalid compressed save length");
+      return { ...metadata, state: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) };
+    };
+    const manual = saves.find((record) => record.slot === 1);
+    const head = manual ? await decodeRecord(manual) : null;
+    const state = head?.state;
     const snapshotForState = (candidateState) => {
       if (!candidateState) return null;
       const candidateScout = candidateState.scout ?? {};
@@ -524,19 +533,7 @@ async function inspectPersistence(page) {
         runId: candidateState.runManifest?.runId ?? null,
       };
     };
-    const keySnapshot = state ? {
-      season: state.currentSeason,
-      week: state.currentWeek,
-      scoutName: `${scout.firstName ?? ""} ${scout.lastName ?? ""}`.trim(),
-      reputation: scout.reputation,
-      balance: finances.balance ?? finances.cash ?? null,
-      reportCount: state.reports ? Object.keys(state.reports).length : 0,
-      transferCount: Array.isArray(state.transferRecords) ? state.transferRecords.length : 0,
-      obligationCount: state.consequenceState?.obligations
-        ? Object.keys(state.consequenceState.obligations).length
-        : 0,
-      runId: state.runManifest?.runId ?? null,
-    } : null;
+    const keySnapshot = snapshotForState(state);
 
     return {
       databaseVersion: database.version,
@@ -556,16 +553,19 @@ async function inspectPersistence(page) {
       } : null,
       keySnapshot,
       archiveCount: archives.length,
-      archives: await Promise.all(archives.map(async (archive) => ({
+      archives: await Promise.all(archives.map(async (archive) => {
+        const record = await decodeRecord(archive.record);
+        return {
         id: archive.id,
         slot: archive.slot,
         kind: archive.kind,
         recordRevision: archive.recordRevision ?? null,
         verified: archive.verified ?? null,
-        recordHash: await digest(archive.record),
-        stateHash: await digest(archive.record?.state),
-        keySnapshot: snapshotForState(archive.record?.state),
-      }))),
+        recordHash: await digest(record),
+        stateHash: await digest(record.state),
+        keySnapshot: snapshotForState(record.state),
+        };
+      })),
       queue: queue.map((entry) => ({
         id: entry.id,
         slot: entry.slot,
@@ -602,7 +602,7 @@ async function corruptNewestHead(page) {
           storageRevision: record.storageRevision ?? null,
           scoutName: record.scoutName,
         };
-        record.state = null;
+        record.compressedState = new Uint8Array([0]);
         const write = store.put(record);
         write.onerror = () => reject(write.error);
         transaction.oncomplete = () => resolvePromise(previous);

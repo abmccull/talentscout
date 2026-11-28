@@ -20,6 +20,7 @@ import type {
   BoardDirective,
 } from "@/engine/core/types";
 import { RNG } from "@/engine/rng";
+import { getContractTravelAllowance } from "@/engine/world/travel";
 import {
   getSeasonEndWindow,
   LEGACY_SEASON_LENGTH_WEEKS,
@@ -836,6 +837,7 @@ function buildJobOffer(
     performanceBonusRate: 0.05 + tier * 0.02,
     severanceWeeks: tier >= 5 ? 16 : tier >= 4 ? 10 : 4,
     educationBudget: tier * 750,
+    travelBudget: getContractTravelAllowance(tier),
     expiresWeek,
   };
 }
@@ -906,6 +908,7 @@ export function generateContractRenewalOffer(
     ),
     renewalOfContractId: scout.employmentContract?.id
       ?? `legacy-contract:${club.id}:s${scout.contractEndSeason ?? season}`,
+    travelBudget: getContractTravelAllowance(scout.careerTier),
     expiresWeek,
   };
 }
@@ -995,6 +998,7 @@ export function acceptJobOffer(scout: Scout, offer: JobOffer, currentSeason: num
       performanceBonusRate: offer.performanceBonusRate ?? 0.05,
       severanceWeeks: offer.severanceWeeks ?? 4,
       educationBudget: offer.educationBudget ?? 0,
+      travelBudget: offer.travelBudget ?? getContractTravelAllowance(offer.tier),
       territory: offer.territory,
     },
     clubTrust: 50, // Start with neutral trust at a new employer

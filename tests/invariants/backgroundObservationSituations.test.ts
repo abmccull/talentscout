@@ -14,6 +14,11 @@ import { produceWeeklyVenueObservation, produceWeeklyPlayerObservation } from "@
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { useGameStore } from "@/stores/gameStore";
 
+vi.mock("@/lib/demo", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/demo")>(),
+  IS_YOUTH_EARLY_ACCESS: false,
+}));
+
 vi.mock("@/lib/activeSaveProvider", () => ({
   getActiveSaveProvider: async () => ({ save: async () => undefined }),
   isSupabaseCloudSaveActive: async () => false,
@@ -22,7 +27,6 @@ vi.mock("@/lib/activeSaveProvider", () => ({
 vi.mock("@/lib/db", () => ({
   AUTOSAVE_SLOT: 0,
   migrateSaveState: (state: unknown) => state,
-  migrateFreeAgentGeography: () => undefined,
   db: {
     mods: { toArray: async () => [] },
     leaderboard: { put: async () => undefined, clear: async () => undefined },

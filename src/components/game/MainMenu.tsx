@@ -20,7 +20,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { ScreenBackground } from "@/components/ui/screen-background";
-import { APP_VERSION } from "@/config/version";
+import { APP_VERSION_LABEL } from "@/config/version";
 import { AuthModal } from "./AuthModal";
 import { SUPABASE_CONFIGURED } from "@/lib/supabaseConfiguration";
 import { getScenarioById } from "@/engine/scenarios/scenarioSetup";
@@ -552,7 +552,7 @@ export function MainMenu() {
       )}
 
       <p className="relative z-10 mt-10 text-xs text-zinc-400">
-        v{APP_VERSION} — The scout&apos;s eye sees what others miss
+        {APP_VERSION_LABEL} — The scout&apos;s eye sees what others miss
       </p>
 
       <AuthModal
