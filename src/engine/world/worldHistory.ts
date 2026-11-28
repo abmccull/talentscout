@@ -197,6 +197,8 @@ function collectPlayerRatings(
     for (const [playerId, rating] of Object.entries(
       snapshot.matchRatings[fixtureId] ?? {},
     ).sort(([a], [b]) => a.localeCompare(b))) {
+      if (!rating || !Number.isFinite(rating.rating) || !rating.stats) continue;
+      if (rating.playerId !== playerId || rating.fixtureId !== fixtureId) continue;
       // Participation is explicit by contract. A rating without either fact is
       // not enough evidence to invent an appearance.
       if (rating.started !== true && !(rating.minutesPlayed && rating.minutesPlayed > 0)) {
@@ -286,6 +288,7 @@ function cloneTacticalStyle(style: TacticalStyle): TacticalStyle {
 function buildSeasonRecord(
   snapshot: WorldHistorySnapshot,
   completedSeason: number,
+  performances: ReadonlyMap<string, PlayerSeasonPerformance>,
   relegationResult?: RelegationResult,
 ): WorldSeasonHistory {
   const movementIsAuthoritative = relegationResult?.season === completedSeason;
@@ -294,7 +297,6 @@ function buildSeasonRecord(
       ? relegationResult.events.map((event) => [event.clubId, event] as const)
       : [],
   );
-  const playerRatings = collectPlayerRatings(snapshot, completedSeason);
   const retiredPlayerIds = new Set(snapshot.retiredPlayerIds);
   const movementsByPlayer = new Map<string, PlayerMovementEvent[]>();
 
@@ -425,14 +427,14 @@ function buildSeasonRecord(
       const movements = movementsByPlayer.get(player.id) ?? [];
       return (
         movements.length > 0
-        || playerRatings.has(player.id)
+        || performances.has(player.id)
         || retiredPlayerIds.has(player.id)
         || historicallyRelevantPlayerIds.has(player.id)
       );
     })
     .map((player) => {
       const movements = movementsByPlayer.get(player.id) ?? [];
-      const performance = summarizePerformance(playerRatings.get(player.id));
+      const performance = performances.get(player.id);
       return {
         playerId: player.id,
         firstName: player.firstName,
@@ -494,20 +496,60 @@ function buildSeasonRecord(
  * `latestRecordedSeason` remains monotonic even after old detailed records are
  * trimmed, so a replayed/loaded rollover cannot resurrect an expired season.
  */
+export function recordCompletedSeason(
+  current: WorldHistoryState | undefined,
+  snapshot: WorldHistorySnapshot,
+  completedSeason: number,
+  relegationResult?: RelegationResult,
+): { worldHistory: WorldHistoryState; performances: ReadonlyMap<string, PlayerSeasonPerformance> } {
+  const history = current ?? createEmptyWorldHistory();
+  const performances = new Map<string, PlayerSeasonPerformance>();
+  if (!Number.isInteger(completedSeason) || completedSeason <= 0 || completedSeason <= history.latestRecordedSeason) {
+    return { worldHistory: history, performances };
+  }
+  for (const [playerId, ratings] of collectPlayerRatings(snapshot, completedSeason)) {
+    const performance = summarizePerformance(ratings);
+    if (performance) performances.set(playerId, performance);
+  }
+  const nextSeason = buildSeasonRecord(snapshot, completedSeason, performances, relegationResult);
+  return {
+    worldHistory: {
+      version: WORLD_HISTORY_VERSION,
+      latestRecordedSeason: completedSeason,
+      seasons: [...history.seasons, nextSeason].slice(-WORLD_HISTORY_MAX_SEASONS),
+    },
+    performances,
+  };
+}
+
 export function recordCompletedSeasonWorldHistory(
   current: WorldHistoryState | undefined,
   snapshot: WorldHistorySnapshot,
   completedSeason: number,
   relegationResult?: RelegationResult,
 ): WorldHistoryState {
-  const history = current ?? createEmptyWorldHistory();
-  if (!Number.isInteger(completedSeason) || completedSeason <= 0) return history;
-  if (completedSeason <= history.latestRecordedSeason) return history;
+  return recordCompletedSeason(current, snapshot, completedSeason, relegationResult).worldHistory;
+}
 
-  const nextSeason = buildSeasonRecord(snapshot, completedSeason, relegationResult);
-  return {
-    version: WORLD_HISTORY_VERSION,
-    latestRecordedSeason: completedSeason,
-    seasons: [...history.seasons, nextSeason].slice(-WORLD_HISTORY_MAX_SEASONS),
-  };
+/** Record each player's season even when they fall outside the bounded public archive. */
+export function recordPlayerSeasonRatings(
+  players: Record<string, Player>,
+  performances: ReadonlyMap<string, PlayerSeasonPerformance>,
+  season: number,
+): Record<string, Player> {
+  let updated = players;
+  for (const [playerId, performance] of performances) {
+    const player = players[playerId];
+    if (!player) continue;
+    if (updated === players) updated = { ...players };
+    const prior = (player.seasonRatings ?? []).filter((record) => record.season !== season);
+    updated[playerId] = {
+      ...player,
+      seasonRatings: [...prior, {
+        season, avgRating: performance.averageRating, appearances: performance.appearances,
+        goals: performance.goals, assists: performance.assists, cleanSheets: performance.cleanSheets,
+      }],
+    };
+  }
+  return updated;
 }
