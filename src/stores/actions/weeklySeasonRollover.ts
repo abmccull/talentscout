@@ -1207,56 +1207,10 @@ export function processWeeklySeasonRollover(
         };
       }
 
-      // ── Season consolidation: matchRatings → player.seasonRatings, then wipe ──
+      // The engine has already recorded the complete season before fixture retention.
+      // Retained match details were available to transfer reviews above.
       if (Object.keys(newState.matchRatings).length > 0) {
-        const consolidatedPlayers = { ...newState.players };
-
-        // Accumulate in fixture order so the rounded average matches the match ledger.
-        const playerSeasonRatings = new Map<string, {
-          ratingTotal: number;
-          appearances: number;
-          goals: number;
-          assists: number;
-          cleanSheets: number;
-        }>();
-        for (const fixtureRatings of Object.values(newState.matchRatings)) {
-          for (const playerId of Object.keys(fixtureRatings)) {
-            const rating = fixtureRatings[playerId];
-            let totals = playerSeasonRatings.get(playerId);
-            if (!totals) {
-              totals = { ratingTotal: 0, appearances: 0, goals: 0, assists: 0, cleanSheets: 0 };
-              playerSeasonRatings.set(playerId, totals);
-            }
-            totals.ratingTotal += rating.rating;
-            totals.appearances++;
-            totals.goals += rating.stats.goals ?? 0;
-            totals.assists += rating.stats.assists ?? 0;
-            if (rating.stats.cleanSheet) totals.cleanSheets++;
-          }
-        }
-
-        // Build SeasonRatingRecord for each player
-        for (const [pid, totals] of playerSeasonRatings) {
-          const player = consolidatedPlayers[pid];
-          if (!player) continue;
-
-          const seasonRecord = {
-            season: completedSeason,
-            avgRating: Math.round((totals.ratingTotal / totals.appearances) * 10) / 10,
-            appearances: totals.appearances,
-            goals: totals.goals,
-            assists: totals.assists,
-            cleanSheets: totals.cleanSheets,
-          };
-
-          consolidatedPlayers[pid] = {
-            ...player,
-            seasonRatings: [...(player.seasonRatings ?? []), seasonRecord],
-          };
-        }
-
-        // Wipe per-fixture match ratings, keep recentMatchRatings on players (carries form)
-        newState = { ...newState, players: consolidatedPlayers, matchRatings: {} };
+        newState = { ...newState, matchRatings: {} };
       }
 
       // ── Data scout season-end: resolve predictions and generate new analyst candidates ──

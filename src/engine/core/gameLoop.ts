@@ -164,7 +164,7 @@ import { processLoanOutcomeReputation } from "../firstTeam/loanIntegration";
 import { applyScoutSkillXp } from "../scout/progression";
 import { applyFixtureResults, getSeasonLength, getWeekFixtureIds, isGameDateAtOrAfter } from "./gameDate";
 import { selectLatestReportsByCaseOpenedInRange } from "../reports/reportAccountability";
-import { recordCompletedSeasonWorldHistory } from "../world/worldHistory";
+import { recordCompletedSeason, recordPlayerSeasonRatings } from "../world/worldHistory";
 import {
   collectCausallyReferencedPlayerIds,
   retainMatchRatingsForFixtures,
@@ -3150,7 +3150,7 @@ export function advanceWeek(
   updatedClubs = lifecycleResolution.state.clubs;
   const updatedActiveLoans = lifecycleResolution.state.activeLoans;
   const updatedLoanHistory = lifecycleResolution.state.loanHistory;
-  const updatedRetiredPlayers = lifecycleResolution.state.retiredPlayers;
+  let updatedRetiredPlayers = lifecycleResolution.state.retiredPlayers;
   let updatedRetiredPlayerIds = lifecycleResolution.state.retiredPlayerIds;
   const updatedPlayerMovementHistory = lifecycleResolution.state.playerMovementHistory;
   let lifecycleFreeAgentPool = lifecycleResolution.state.freeAgentPool;
@@ -3382,7 +3382,7 @@ export function advanceWeek(
     // Preserve final-season facts before age, pricing, and league membership
     // mutate for the new season. The writer is idempotent, bounded, and uses
     // only played fixtures, explicit participation, and applied movement data.
-    const updatedWorldHistory = recordCompletedSeasonWorldHistory(
+    const { worldHistory: updatedWorldHistory, performances } = recordCompletedSeason(
       state.worldHistory,
       {
         totalWeeksPlayed: state.totalWeeksPlayed,
@@ -3401,6 +3401,8 @@ export function advanceWeek(
       state.currentSeason,
       tickResult.relegationResult,
     );
+    updatedPlayers = recordPlayerSeasonRatings(updatedPlayers, performances, state.currentSeason);
+    updatedRetiredPlayers = recordPlayerSeasonRatings(updatedRetiredPlayers, performances, state.currentSeason);
 
     // Age unsigned youth +1 year at season end
     // (youthAgingResult pool updates and retirements were already applied above)

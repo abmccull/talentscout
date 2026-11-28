@@ -12,7 +12,9 @@ import type { RelegationResult } from "@/engine/world/relegation";
 import {
   WORLD_HISTORY_MAX_SEASONS,
   createEmptyWorldHistory,
+  recordCompletedSeason,
   recordCompletedSeasonWorldHistory,
+  recordPlayerSeasonRatings,
   type WorldHistorySnapshot,
 } from "@/engine/world/worldHistory";
 
@@ -233,6 +235,35 @@ function relegationResult(): RelegationResult {
 }
 
 describe("authoritative world history", () => {
+  it("keeps a season for background and retired players even outside the public archive", () => {
+    const snapshot = baseSnapshot();
+    const fixtureId = "first";
+    for (let i = 0; i < 410; i++) {
+      const id = `background-${i}`;
+      snapshot.players[id] = player(id);
+      snapshot.matchRatings.first[id] = rating(fixtureId, id, { started: true, stats: { assists: 1 } });
+    }
+    snapshot.matchRatings.first.veteran = rating(fixtureId, "veteran", { minutesPlayed: 20, stats: { goals: 1 } });
+    snapshot.matchRatings.second.unsupported = rating("wrong-fixture", "unsupported", { started: true });
+    const closed = recordCompletedSeason(undefined, snapshot, 1);
+    const publicIds = new Set(closed.worldHistory.seasons[0].players.map((p) => p.playerId));
+    const omitted = Object.keys(snapshot.players).find((id) => id.startsWith("background-") && !publicIds.has(id));
+    expect(omitted).toBeDefined();
+    const active = recordPlayerSeasonRatings(snapshot.players, closed.performances, 1);
+    expect(active[omitted!].seasonRatings).toEqual([
+      { season: 1, appearances: 1, goals: 0, assists: 1, cleanSheets: 0, avgRating: 7 },
+    ]);
+    expect(active.unsupported.seasonRatings).toEqual([]);
+    const retired = recordPlayerSeasonRatings(snapshot.retiredPlayers, closed.performances, 1);
+    expect(retired.veteran.seasonRatings).toEqual([
+      { season: 1, appearances: 1, goals: 1, assists: 0, cleanSheets: 0, avgRating: 7 },
+    ]);
+    const replay = recordCompletedSeason(closed.worldHistory, { ...snapshot, matchRatings: {} }, 1);
+    expect(recordPlayerSeasonRatings(active, replay.performances, 1)).toBe(active);
+    expect(recordPlayerSeasonRatings(retired, replay.performances, 1)).toBe(retired);
+    expect(snapshot.retiredPlayers.veteran.seasonRatings).toEqual([]);
+  });
+
   it("records standings, identities, explicit performance, movement, and retirement facts", () => {
     const snapshot = baseSnapshot();
     const history = recordCompletedSeasonWorldHistory(
