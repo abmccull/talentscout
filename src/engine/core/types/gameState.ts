@@ -25,7 +25,7 @@ import type { FinancialRecord } from "./finance";
 import type { ScoutingInfrastructure } from "./infrastructure";
 import type { SeasonAwardsData } from "./match";
 import type { EventChain, TransferNegotiation } from "./negotiation";
-import type { DisciplinaryRecord, Player, PlayerMatchRating } from "./player";
+import type { DisciplinaryRecord, Player, PlayerMatchRating, Position } from "./player";
 import type {
   ClubDecision,
   RecommendationReview,
@@ -81,6 +81,11 @@ import type {
   SubRegion,
   UnsignedYouth,
 } from "./youth";
+
+export const WATCHLIST_TAGS = ["track", "readyToPitch", "tooRisky", "longTerm"] as const;
+export type WatchlistTag = (typeof WATCHLIST_TAGS)[number];
+export type ShadowSquadRole = "firstChoice" | "cover";
+export type ShadowSquad = Partial<Record<Position, Partial<Record<ShadowSquadRole, string>>>>;
 
 export interface GameState {
   /** First-assignment guide choice. Missing in legacy saves; false keeps navigation open. */
@@ -234,6 +239,9 @@ export interface GameState {
 
   /** Player IDs bookmarked by the scout for quick access. */
   watchlist: string[];
+  watchlistTags?: Record<string, WatchlistTag>;
+  watchlistNotes?: Record<string, string>;
+  shadowSquad?: ShadowSquad;
 
   /** Hidden intel gathered from contacts, keyed by playerId. */
   contactIntel: Record<string, HiddenIntel[]>;

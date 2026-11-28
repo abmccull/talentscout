@@ -9,6 +9,8 @@ import Dexie, { type EntityTable } from "dexie";
 import { packRatingState, unpackRatingState } from "../../electron/save-rating-codec";
 import { gzipBytes, gunzipBytes } from "./saveCompression";
 import type { GameState, LeaderboardEntry } from "@/engine/core/types";
+import { WATCHLIST_TAGS } from "@/engine/core/types";
+import { ALL_POSITIONS } from "@/engine/core/types/player";
 import { getSeasonLength } from "@/engine/core/gameDate";
 import { reconcileScenarioAuthority } from "@/engine/scenarios/scenarioAuthority";
 import { closeOrphanedWorldConditionArcDecisions, reconcileWorldConditionArcDecisions } from "@/engine/world/worldConditionArcs";
@@ -1203,6 +1205,20 @@ export function migrateSaveState(raw: unknown): GameState {
     return invalidState("invalid scout identity or skills");
   }
   if ("assistantScouts" in raw) return invalidState("obsolete staff roster in schema 5");
+  if (raw.watchlistNotes !== undefined && (!isObjectRecord(raw.watchlistNotes)
+    || Object.values(raw.watchlistNotes).some((note) => typeof note !== "string" || note.length > 2000))) {
+    return invalidState("invalid watchlist note");
+  }
+  if (raw.watchlistTags !== undefined && (!isObjectRecord(raw.watchlistTags)
+    || Object.values(raw.watchlistTags).some((tag) => !WATCHLIST_TAGS.some((allowed) => allowed === tag)))) {
+    return invalidState("invalid watchlist tag");
+  }
+  if (raw.shadowSquad !== undefined && (!isObjectRecord(raw.shadowSquad)
+    || Object.entries(raw.shadowSquad).some(([position, choices]) => !ALL_POSITIONS.some((p) => p === position)
+      || !isObjectRecord(choices) || Object.entries(choices).some(([slot, id]) =>
+        (slot !== "firstChoice" && slot !== "cover") || typeof id !== "string" || !id)))) {
+    return invalidState("invalid shadow squad");
+  }
   if (state.careerEraDirectorState !== undefined && (!isObjectRecord(state.careerEraDirectorState) || state.careerEraDirectorState.version !== 1)) {
     return invalidState("unsupported career era state");
   }

@@ -24,6 +24,7 @@ import { processMonthlyCredit } from "@/engine/finance/creditScore";
 import { createDefaultInfrastructure, purchaseDataSubscription, upgradeTravelBudget } from "@/engine/finance/scoutingInvestment";
 import { processDistress } from "@/engine/finance/distress";
 import { projectWeeklyProspectFollowUps } from "@/engine/youth/prospectFollowUps";
+import { projectWatchlistAlerts } from "./watchlistAlerts";
 
 export interface WeeklyPostTickSystemsInput {
   beforeWeek: GameState;
@@ -38,12 +39,14 @@ export function processWeeklyPostTickSystems(
   let state = input.state;
 
   const prospectFollowUps = projectWeeklyProspectFollowUps(state);
-  if (prospectFollowUps.length > 0) {
+  const watchlistAlerts = projectWatchlistAlerts(input.beforeWeek, state);
+  if (prospectFollowUps.length > 0 || watchlistAlerts.length > 0) {
     state = {
       ...state,
       inbox: [
         ...state.inbox,
         ...prospectFollowUps.map((beat) => beat.message),
+        ...watchlistAlerts,
       ],
     };
   }

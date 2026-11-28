@@ -6,7 +6,7 @@ export type * from "./types/career";
 export type * from "./types/careerProfile";
 export type * from "./types/discovery";
 export type * from "./types/finance";
-export type * from "./types/gameState";
+export * from "./types/gameState";
 export type * from "./types/infrastructure";
 export type * from "./types/match";
 export type * from "./types/negotiation";

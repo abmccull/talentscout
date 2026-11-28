@@ -1,4 +1,10 @@
+import { knownScoutingIds, resolvePlayerEntity } from "@/lib/playerResolution";
 import type {
+  AttributeReading,
+  GameState,
+  PlayerRole,
+  ReflectionJournalEntry,
+  WatchlistTag,
   Club,
   League,
   Observation,
@@ -268,4 +274,111 @@ function averagePerceivedAbility(perceived: PerceivedAbility | null): number {
   }
 
   return (perceived.caLow + perceived.caHigh) / 2;
+}
+
+/** This projection deliberately contains only public identity and the scout's accumulated evidence. */
+export interface KnownScoutedPlayer {
+  id: string;
+  name: string;
+  age: number;
+  nationality: string;
+  position: Position;
+  clubName: string;
+  status: "Unsigned" | "Placed" | "Signed" | "Retired";
+  watched: boolean;
+  tag: WatchlistTag | null;
+  note: string;
+  observationCount: number;
+  reportCount: number;
+  perceived: PerceivedAbility | null;
+  readings: AttributeReading[];
+  roles: Array<{ role: PlayerRole; suitability: number }>;
+  latestNote: string | null;
+  lastSeen: { season: number; week: number } | null;
+  evidenceCount: number;
+}
+
+function byGameDate(a: { season: number; week: number }, b: { season: number; week: number }): number {
+  return a.season - b.season || a.week - b.week;
+}
+
+export function collectKnownScoutedPlayers(state: GameState): KnownScoutedPlayer[] {
+  const youthByPlayer = new Map(Object.values(state.unsignedYouth).map((youth) => [youth.player.id, youth]));
+  const canonical = (id: string) => state.unsignedYouth[id]?.player.id ?? id;
+  const known = new Set([...knownScoutingIds(state)].map(canonical));
+  const watched = new Set((state.watchlist ?? []).map(canonical));
+  const alumni = new Map((state.alumniRecords ?? []).map((entry) => [canonical(entry.playerId), entry]));
+  const observations = new Map<string, Observation[]>();
+  const reports = new Map<string, number>();
+  const journal = new Map<string, ReflectionJournalEntry[]>();
+
+  for (const obs of Object.values(state.observations)) {
+    const id = canonical(obs.playerId);
+    const list = observations.get(id) ?? [];
+    list.push(obs.playerId === id ? obs : { ...obs, playerId: id });
+    observations.set(id, list);
+  }
+  for (const report of Object.values(state.reports)) {
+    const id = canonical(report.playerId);
+    reports.set(id, (reports.get(id) ?? 0) + 1);
+  }
+  for (const entry of Object.values(state.reflectionJournal ?? {})) {
+    for (const id of new Set((entry.playerIds ?? []).map(canonical))) {
+      const list = journal.get(id) ?? [];
+      list.push(entry);
+      journal.set(id, list);
+    }
+  }
+
+  const rows: KnownScoutedPlayer[] = [];
+  for (const id of known) {
+    const youth = youthByPlayer.get(id);
+    const lookup = state.players[id] || state.retiredPlayers?.[id] ? id : youth?.id;
+    if (!lookup) continue;
+    const resolved = resolvePlayerEntity(state, lookup);
+    if (!resolved) continue;
+    const { player } = resolved;
+    const placement = alumni.get(id);
+    const released = !resolved.isUnsignedYouth && !player.clubId && !player.contractClubId;
+    const status = resolved.isRetired ? "Retired" : released ? "Unsigned"
+      : placement || youth?.placed ? "Placed" : resolved.isUnsignedYouth ? "Unsigned" : "Signed";
+    const clubId = released ? undefined : player.clubId || placement?.currentClubId || youth?.placedClubId;
+    const obs = (observations.get(id) ?? []).sort(byGameDate);
+    const entries = (journal.get(id) ?? []).sort(byGameDate);
+    const readings = new Map<AttributeReading["attribute"], AttributeReading>();
+    const roles = new Map<PlayerRole, number>();
+    for (const sighting of obs) {
+      for (const reading of sighting.attributeReadings) {
+        const previous = readings.get(reading.attribute);
+        if (!previous || reading.observationCount >= previous.observationCount) {
+          readings.set(reading.attribute, reading);
+        }
+      }
+      for (const fit of sighting.inferredRoleFit ?? []) roles.set(fit.role, fit.suitability);
+    }
+    const cards = new Set<string>();
+    for (const entry of entries) {
+      for (const card of entry.evidenceCards ?? []) {
+        if (canonical(card.playerId) === id) cards.add(card.id);
+      }
+    }
+    const lastSeen = [...obs.slice(-1), ...entries.slice(-1)].sort(byGameDate).at(-1);
+    const notes = [
+      ...obs.filter((item) => item.notes?.length).map((item) => ({ season: item.season, week: item.week, text: item.notes.at(-1)! })),
+      ...entries.filter((entry) => entry.playerIds.length === 1 && (entry.notes.length || entry.summary))
+        .map((entry) => ({ season: entry.season, week: entry.week, text: entry.notes.at(-1) || entry.summary! })),
+    ].sort(byGameDate);
+    rows.push({
+      id, name: [player.firstName, player.lastName].filter(Boolean).join(" "),
+      age: player.age, position: player.position, nationality: player.nationality,
+      clubName: clubId ? (state.clubs[clubId]?.name ?? "") : "",
+      status, watched: watched.has(id), tag: state.watchlistTags?.[id] ?? null,
+      note: state.watchlistNotes?.[id] ?? "", observationCount: obs.length, reportCount: reports.get(id) ?? 0,
+      perceived: getPerceivedAbility(obs, id), readings: [...readings.values()],
+      roles: [...roles].map(([role, suitability]) => ({ role, suitability })).sort((a, b) => b.suitability - a.suitability),
+      lastSeen: lastSeen ? { season: lastSeen.season, week: lastSeen.week } : null,
+      latestNote: notes.at(-1)?.text ?? null, evidenceCount: cards.size,
+    });
+  }
+  return rows.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }

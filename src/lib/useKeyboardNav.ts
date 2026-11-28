@@ -155,6 +155,11 @@ export function useKeyboardNav(): void {
       const key = e.key;
 
       if (key === "Escape") {
+        if (currentScreen === "watchlist" || currentScreen === "scoutedArchive" || currentScreen === "playerComparison") {
+          e.preventDefault();
+          navigate(useGameStore.getState().gameState?.scout.primarySpecialization === "youth" ? "youthScouting" : "playerDatabase");
+          return;
+        }
         if (currentScreen === "reportWriter" && onEscapeGuard) {
           e.preventDefault();
           onEscapeGuard("dashboard");
@@ -168,6 +173,12 @@ export function useKeyboardNav(): void {
         if (currentScreen === "settings" && !useGameStore.getState().gameState) {
           e.preventDefault();
           setScreen("mainMenu");
+          return;
+        }
+        const profileOrigin = useGameStore.getState().playerProfileOrigin;
+        if (currentScreen === "playerProfile" && profileOrigin) {
+          e.preventDefault();
+          navigate(profileOrigin);
           return;
         }
         if (ESCAPE_TO_DASHBOARD_SCREENS.has(currentScreen)) {

@@ -107,6 +107,7 @@ export function createReportActions(get: GetState, set: SetState) {
   return {
     startReport: (playerId: string) => {
       const current = get();
+      if (current.gameState && resolvePlayerEntity(current.gameState, playerId)?.isRetired) return;
       const nextState = current.gameState
         ? revealGamePortraits(current.gameState, [playerId], "report")
         : null;
@@ -130,7 +131,7 @@ export function createReportActions(get: GetState, set: SetState) {
       if (!gameState || !selectedPlayerId) return;
 
       const resolvedPlayer = resolvePlayerEntity(gameState, selectedPlayerId);
-      if (!resolvedPlayer) return;
+      if (!resolvedPlayer || resolvedPlayer.isRetired) return;
 
       const player = resolvedPlayer.player;
       const canonicalPlayerId = resolvedPlayer.playerId;

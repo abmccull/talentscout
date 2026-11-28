@@ -15,6 +15,9 @@ import type {
   Fixture,
   FocusSelection,
   GameState,
+  WatchlistTag,
+  Position,
+  ShadowSquadRole,
   InitialAssessmentInput,
   GossipAction,
   LeaderboardEntry,
@@ -97,6 +100,9 @@ export type GameScreen =
   | "observation"
   | "openingDiscovery"
   | "matchSummary"
+  | "watchlist"
+  | "playerComparison"
+  | "scoutedArchive"
   | "playerProfile"
   | "playerDatabase"
   | "reportWriter"
@@ -223,6 +229,7 @@ export interface GameStoreState {
   } | null;
 
   selectedPlayerId: string | null;
+  playerProfileOrigin: "watchlist" | "scoutedArchive" | "playerComparison" | null;
   selectedFixtureId: string | null;
   saveSlots: SaveSlotSummary[];
   saveRecoveryCopies: SaveArchiveSummary[];
@@ -502,6 +509,12 @@ export interface GameStoreState {
   tapNetworkForPlayer: (
     playerId: string,
   ) => { title: string; body: string; contactName?: string } | null;
+  comparisonPlayerIds: string[];
+  toggleComparisonPlayer: (id: string) => void;
+  clearPlayerComparison: () => void;
+  setWatchlistTag: (id: string, tag: WatchlistTag | null) => void;
+  setWatchlistNote: (id: string, note: string) => void;
+  setShadowSquadPlayer: (position: Position, role: ShadowSquadRole, id: string | null) => void;
   toggleWatchlist: (playerId: string) => void;
 
   comparisonReportIds: string[];

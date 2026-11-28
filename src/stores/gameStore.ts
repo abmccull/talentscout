@@ -360,6 +360,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   weeklyTransactionError: null,
   lastMatchResult: null,
   selectedPlayerId: null,
+  playerProfileOrigin: null,
   selectedFixtureId: null,
   saveSlots: [],
   saveRecoveryCopies: [],
@@ -407,6 +408,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   // Report comparison (F11) — transient UI state
   comparisonReportIds: [],
+  comparisonPlayerIds: [],
 
   // Day-by-day simulation state
   weekSimulation: null,
@@ -694,6 +696,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       transferRecords: [],
       playedFixtures: [],
       watchlist: [],
+      watchlistTags: {},
+      watchlistNotes: {},
+      shadowSquad: {},
       contactIntel: {},
       unsignedYouth: initialUnsignedYouth,
       placementReports: {},
@@ -973,11 +978,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
 
     set({
+      comparisonPlayerIds: [],
       gameState: finalGameState,
       isLoaded: true,
       saveRecoveryNotice: null,
       currentScreen: "dashboard",
       selectedPlayerId: openingCase?.playerId ?? null,
+      playerProfileOrigin: null,
       selectedScenarioId: null,
       scenarioProgress: null,
       scenarioOutcome: null,
@@ -1069,11 +1076,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
           ? "reportWriter"
           : "dashboard";
     set({
+      comparisonPlayerIds: [],
       gameState: scenarioSafeState,
       saveRecoveryNotice: recoveryNotice ?? null,
       isLoaded: true,
       currentScreen: resolveGameScreenForBuild(restoreScreen, true),
       selectedPlayerId: scenarioSafeState.openingCase?.playerId ?? null,
+      playerProfileOrigin: null,
       scenarioProgress: null,
       scenarioOutcome: null,
       scenarioOutcomeScenarioId: null,

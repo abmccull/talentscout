@@ -465,7 +465,9 @@ export function GameLayout({
     ? null
     : useYouthEarlyAccessNav
       ? getYouthEarlyAccessWorkspaceParent(currentScreen)
-      : currentScreen;
+      : ["watchlist", "scoutedArchive", "playerComparison"].includes(currentScreen)
+        ? specialization === "youth" ? "youthScouting" : "playerDatabase"
+        : currentScreen;
   const activeWorkspaceLabel = liveLookActive
     ? "Watch"
     : useYouthEarlyAccessNav
