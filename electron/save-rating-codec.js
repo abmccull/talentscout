@@ -1,0 +1,171 @@
+"use strict";
+
+// Pure JSON codec shared by the renderer and Electron. Per-match property order is
+// retained so restoring a save reproduces its original JSON, including custom stats.
+const FORMAT = "TSMR1";
+const PLAYER = -1;
+const FIXTURE = -2;
+const STATS = -3;
+const MAX_RECONSTRUCTED_FIELDS = 8_000_000;
+const MAX_REUSED_CHARACTERS = 128 * 1024 * 1024;
+const isObject = value => value !== null && typeof value === "object" && !Array.isArray(value);
+
+function equalTable(left, right) {
+  if (left === right) return true;
+  if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
+  const keys = Object.keys(left);
+  const other = Object.keys(right);
+  return keys.length === other.length && keys.every((key, i) => key === other[i] && equalTable(left[key], right[key]));
+}
+
+function packRatingState(state) {
+  if (!isObject(state) || !isObject(state.matchRatings) || !isObject(state.fixtures)) return state;
+  const tables = Object.entries(state.matchRatings);
+  if (!tables.length || !tables.every(([, table]) => isObject(table))) return state;
+  const players = new Map();
+  const schemas = [];
+  const schemaIds = new Map();
+  function schemaId(keys) {
+    const signature = JSON.stringify(keys);
+    if (!schemaIds.has(signature)) {
+      schemaIds.set(signature, schemas.length);
+      schemas.push(keys);
+    }
+    return schemaIds.get(signature);
+  }
+  const packedTables = Object.fromEntries(tables.map(([fixtureId, table]) => {
+    const rows = Object.entries(table).map(([playerId, rating]) => {
+      if (!players.has(playerId)) players.set(playerId, players.size);
+      const player = players.get(playerId);
+      if (!isObject(rating)) return [player, -1, rating];
+      const keys = [];
+      const values = [];
+      for (const [key, value] of Object.entries(rating)) {
+        if (value === undefined) continue;
+        if (key === "playerId" && value === playerId) keys.push(PLAYER);
+        else if (key === "fixtureId" && value === fixtureId) keys.push(FIXTURE);
+        else if (key === "stats" && isObject(value)) {
+          keys.push(STATS);
+          const stats = Object.keys(value).filter(stat => value[stat] !== undefined);
+          values.push([schemaId(stats), ...stats.map(stat => value[stat])]);
+        } else {
+          keys.push(key);
+          values.push(value);
+        }
+      }
+      return [player, schemaId(keys), ...values];
+    });
+    return [fixtureId, rows];
+  }));
+  let fixtures = state.fixtures;
+  for (const [id, table] of tables) {
+    const fixture = fixtures[id];
+    if (fixture && equalTable(fixture.playerRatings, table)) {
+      if (fixtures === state.fixtures) fixtures = { ...fixtures };
+      fixtures[id] = { ...fixture, playerRatings: FORMAT };
+    }
+  }
+  return { ...state, fixtures, matchRatings: [FORMAT, [...players.keys()], schemas, packedTables] };
+}
+
+function invalid() {
+  throw new Error("Invalid compressed match ratings.");
+}
+
+function packSaveRecord(record) {
+  if (!isObject(record) || record.schemaVersion !== 5) return record;
+  const state = packRatingState(record.state);
+  return state === record.state ? record : { ...record, state };
+}
+
+// The native file dialog also accepts arbitrary user JSON. Preserve those files verbatim.
+function packSaveFileText(text) {
+  let original;
+  try {
+    original = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  const packed = packSaveRecord(original);
+  return packed === original ? text : JSON.stringify(packed);
+}
+
+function unpackRatingState(state) {
+  if (!isObject(state) || !Array.isArray(state.matchRatings) || state.matchRatings[0] !== FORMAT) return state;
+  const [, players, schemas, tables] = state.matchRatings;
+  if (!Array.isArray(players) || !players.every(id => typeof id === "string")
+    || !Array.isArray(schemas) || !isObject(tables) || !isObject(state.fixtures)) invalid();
+  // The encoded byte ceiling also applies to raw values. Dictionary strings can
+  // recur many times in a tiny file, so charge each reconstructed use separately.
+  let fieldsRemaining = MAX_RECONSTRUCTED_FIELDS;
+  let charactersRemaining = MAX_REUSED_CHARACTERS;
+  const charge = (fields, characters) => {
+    fieldsRemaining -= fields;
+    charactersRemaining -= characters;
+    if (fieldsRemaining < 0 || charactersRemaining < 0) invalid();
+  };
+  const schemaCosts = schemas.map(keys => {
+    if (!Array.isArray(keys)) invalid();
+    charge(keys.length, 0);
+    const names = keys.map(key => {
+      if (key === PLAYER) return "playerId";
+      if (key === FIXTURE) return "fixtureId";
+      if (key === STATS) return "stats";
+      if (typeof key !== "string") invalid();
+      return key;
+    });
+    if (new Set(names).size !== names.length) invalid();
+    const chars = names.reduce((total, key) => total + key.length, 0);
+    charge(0, chars);
+    return { chars, usesPlayer: keys.includes(PLAYER), usesFixture: keys.includes(FIXTURE) };
+  });
+  const schema = (id) => {
+    if (!Number.isSafeInteger(id) || !Array.isArray(schemas[id])) invalid();
+    return schemas[id];
+  };
+  const ratings = Object.fromEntries(Object.entries(tables).map(([fixtureId, rows]) => {
+    if (!Array.isArray(rows)) invalid();
+    const copies = state.fixtures[fixtureId]?.playerRatings === FORMAT ? 2 : 1;
+    charge(rows.length * copies, fixtureId.length);
+    const pairs = rows.map(row => {
+      if (!Array.isArray(row) || !Number.isSafeInteger(row[0]) || typeof players[row[0]] !== "string") invalid();
+      const id = players[row[0]];
+      charge(1, id.length * copies);
+      if (row[1] === -1 && row.length === 3) return [id, row[2]];
+      let next = 2;
+      const keys = schema(row[1]);
+      // At most two ID values can be reconstructed without consuming row cells.
+      if (keys.length > row.length || keys.length + 2 < row.length) invalid();
+      const cost = schemaCosts[row[1]];
+      charge(keys.length * copies, (cost.chars + (cost.usesPlayer ? id.length : 0)
+        + (cost.usesFixture ? fixtureId.length : 0)) * copies);
+      const fields = keys.map(key => {
+        if (key === PLAYER) return ["playerId", id];
+        if (key === FIXTURE) return ["fixtureId", fixtureId];
+        const value = row[next++];
+        if (key === STATS) {
+          if (!Array.isArray(value)) invalid();
+          const stats = schema(value[0]);
+          charge(stats.length * copies, schemaCosts[value[0]].chars * copies);
+          if (stats.length + 1 !== value.length || !stats.every(name => typeof name === "string")) invalid();
+          return ["stats", Object.fromEntries(stats.map((name, i) => [name, value[i + 1]]))];
+        }
+        if (typeof key !== "string") invalid();
+        return [key, value];
+      });
+      if (next !== row.length) invalid();
+      return [id, Object.fromEntries(fields)];
+    });
+    const table = Object.fromEntries(pairs);
+    if (Object.keys(table).length !== rows.length) invalid();
+    return [fixtureId, table];
+  }));
+  const fixtures = Object.fromEntries(Object.entries(state.fixtures).map(([id, fixture]) => {
+    if (fixture?.playerRatings !== FORMAT) return [id, fixture];
+    if (!Object.hasOwn(ratings, id)) invalid();
+    return [id, { ...fixture, playerRatings: ratings[id] }];
+  }));
+  return { ...state, fixtures, matchRatings: ratings };
+}
+
+module.exports = { packRatingState, unpackRatingState, packSaveRecord, packSaveFileText };
