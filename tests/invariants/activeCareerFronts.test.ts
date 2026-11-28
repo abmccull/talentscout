@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AlumniRecord, GameState, Player } from "@/engine/core/types";
+import { ALL_ATTRIBUTES } from "@/engine/core/types";
 import {
   applyPreparedActiveCareerFront,
   prepareWeeklyActiveCareerFrontCandidate,
@@ -29,8 +30,8 @@ import { RNG } from "@/engine/rng";
 class RecordingRNG extends RNG {
   readonly chanceProbabilities: number[] = [];
 
-  override chance(probability: number): boolean {
-    this.chanceProbabilities.push(probability);
+  override chance(upperBound: number, refineProbability?: () => number): boolean {
+    this.chanceProbabilities.push(refineProbability ? Math.min(upperBound, refineProbability()) : upperBound);
     return false;
   }
 }
@@ -359,6 +360,20 @@ describe("active career fronts", () => {
       .toBeGreaterThan(simulationProbabilities.stability[1]);
     expect(simulationProbabilities.recalibration[0])
       .toBeLessThan(simulationProbabilities.stability[0]);
+
+    // The same first draw falls between the two route probabilities. Keep
+    // subsequent draws low so an admitted opportunity yields an observable change.
+    const opportunityDraw = (simulationProbabilities.recalibration[0] + simulationProbabilities.stability[0]) / 2;
+    const developWithSameDraws = (selected: GameState) => {
+      const player = selected.players["player-front"];
+      const attributes = Object.fromEntries(ALL_ATTRIBUTES.map(key => [key, 10])) as Player["attributes"];
+      const game = { ...selected, players: { ...selected.players, [player.id]: { ...player, attributes } } };
+      const rng = new RNG("route-growth");
+      vi.spyOn(rng, "next").mockReturnValueOnce(opportunityDraw).mockReturnValue(0);
+      return processPlayerDevelopment(game, rng, createDevelopmentEnvironmentIndex(game)).development;
+    };
+    expect(developWithSameDraws(states.stability)).toMatchObject([{ playerId: "player-front", abilityChange: 1 }]);
+    expect(developWithSameDraws(states.recalibration)).toEqual([]);
 
     const expiredMobility = {
       ...states.mobility,

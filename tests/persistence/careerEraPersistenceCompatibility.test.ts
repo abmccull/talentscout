@@ -57,12 +57,18 @@ function workerInput(gameState: GameState): WeeklyWorkerInput {
 
 describe("career era persistence compatibility", () => {
   it("keeps career-era state equivalent through worker sync patches and compacted commits", () => {
-    const source = migratedCareerEraState();
+    const baseline = migratedCareerEraState();
+    const previousMessage: GameState["inbox"][number] = {
+      id: "career-era-previous-message", type: "news", title: "Previous week",
+      body: "Received before the latest career update.", read: true, actionRequired: false,
+      week: baseline.currentWeek - 1, season: baseline.currentSeason,
+    };
+    const source = { ...baseline, inbox: [...baseline.inbox, previousMessage] };
     const current = source.careerEraDirectorState?.current;
     expect(current).toBeDefined();
     if (!current) return;
 
-    const next = structuredClone(source);
+    const next = { ...source };
     next.careerEraDirectorState = {
       ...next.careerEraDirectorState!,
       current: {
@@ -109,17 +115,19 @@ describe("career era persistence compatibility", () => {
     ];
 
     const wire = createWeeklyWorkerWireState(source, workerInput(next));
-    expect(wire).toMatchObject({
-      kind: "patch",
-      gameState: {
-        changedFields: {
-          careerEraDirectorState: next.careerEraDirectorState,
-          inbox: next.inbox,
-        },
-        removedFields: [],
-      },
+    expect(wire.kind).toBe("patch");
+    if (wire.kind !== "patch") throw new Error("Expected a sparse between-week update");
+    const newMessage = next.inbox[next.inbox.length - 1];
+    expect(wire.gameState.changedFields).toStrictEqual({ careerEraDirectorState: next.careerEraDirectorState });
+    expect(wire.gameState.inbox).toEqual({
+      changed: { [newMessage.id]: newMessage },
+      inserted: [{ id: newMessage.id, index: source.inbox.length }],
+      removed: [],
     });
-    expect(materializeWeeklyWorkerWireState(source, wire).gameState).toEqual(next);
+    const cached = structuredClone(source);
+    const reconstructed = materializeWeeklyWorkerWireState(cached, structuredClone(wire)).gameState;
+    expect(reconstructed).toStrictEqual(next);
+    expect(reconstructed.inbox[source.inbox.length - 1]).toBe(cached.inbox[source.inbox.length - 1]);
 
     const compact = compactWeeklyWorkerCommit(source, {
       patch: { gameState: next },
@@ -135,7 +143,7 @@ describe("career era persistence compatibility", () => {
       compact.gameState.arrayDeltas.inbox
       ?? compact.gameState.changedFields.inbox,
     ).toBeDefined();
-    expect(materializeWeeklyWorkerCommit(source, compact).patch.gameState).toEqual(next);
+    expect(materializeWeeklyWorkerCommit(source, compact).patch.gameState).toStrictEqual(next);
     expect(findUnpartitionedGameStateKeys(next)).toEqual([]);
   });
 });
