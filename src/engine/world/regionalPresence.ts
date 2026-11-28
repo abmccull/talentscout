@@ -521,7 +521,7 @@ export function deriveRegionalPresence(
   const countryId = canonicalCountry(country) ?? country.toLowerCase();
   const generatedWorldEligible = generatedCountriesFor(state).has(countryId);
   const homeCountry = canonicalCountry(getScoutHomeCountry(state.scout));
-  const activeCountry = isScoutAbroad(state.scout, state.currentWeek)
+  const activeCountry = isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
     ? canonicalCountry(state.scout.travelBooking?.destinationCountry)
     : homeCountry;
   const isHomeBase = homeCountry === countryId;
@@ -540,9 +540,6 @@ export function deriveRegionalPresence(
   const delegatedEmployees = employees.filter((employee) =>
     !assignedEmployeeIds.includes(employee.id)
     && assignmentCountryMatches(employee.currentAssignment?.targetRegion, countryId),
-  );
-  const delegatedAssistants = (state.assistantScouts ?? []).filter((assistant) =>
-    assignmentCountryMatches(assistant.assignedRegion, countryId),
   );
   const delegatedNpcScouts = Object.values(state.npcScouts ?? {}).filter((npc) => {
     const territory = npc.territoryId ? state.territories[npc.territoryId] : undefined;
@@ -634,7 +631,7 @@ export function deriveRegionalPresence(
       },
     });
   }
-  const delegatedCount = delegatedEmployees.length + delegatedAssistants.length + delegatedNpcScouts.length;
+  const delegatedCount = delegatedEmployees.length + delegatedNpcScouts.length;
   if (delegatedCount > 0) {
     sources.push({
       kind: "delegatedCoverage",
@@ -816,7 +813,7 @@ export function deriveRegionalPresence(
   const conditionModifiers = getWorldConditionModifiers(state, countryId);
   const activeTravelPosture = state.scout.travelBooking
     && canonicalCountry(state.scout.travelBooking.destinationCountry) === countryId
-    && isScoutAbroad(state.scout, state.currentWeek)
+    && isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
     ? getTravelPostureEffects(state.scout.travelBooking.posture)
     : getTravelPostureEffects(undefined);
   const worldConditionNames = (state.worldConditionState?.active ?? [])
@@ -972,7 +969,6 @@ export function deriveTerritorialStrategy(
     1,
     1
       + fieldEmployees
-      + (state.assistantScouts?.length ?? 0)
       + Object.keys(state.npcScouts ?? {}).length,
   );
   const capacityStrain = Math.round((committed.length / operatingCapacity) * 100) / 100;
@@ -1086,7 +1082,7 @@ export function getRegionalTravelQuote(
   const postureEffects = getTravelPostureEffects(posture);
   const activeBookingPosture = state.scout.travelBooking
     && canonicalCountry(state.scout.travelBooking.destinationCountry) === toCountry
-    && isScoutAbroad(state.scout, state.currentWeek)
+    && isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
       ? getTravelPostureEffects(state.scout.travelBooking.posture)
       : getTravelPostureEffects(undefined);
   // Presence exposes the effects of the trip currently being worked. A new

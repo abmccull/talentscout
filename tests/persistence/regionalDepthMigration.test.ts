@@ -8,8 +8,8 @@ import { processRegionalKnowledgeGrowth } from "@/engine/specializations/regiona
 import { deriveRegionalPresence } from "@/engine/world/regionalPresence";
 import { migrateSaveRecord, migrateSaveState } from "@/lib/db";
 
-const goldenV0Path = fileURLToPath(
-  new URL("../fixtures/saves/v0-save-record.json", import.meta.url),
+const goldenV5Path = fileURLToPath(
+  new URL("../fixtures/saves/v5-save-record.json", import.meta.url),
 );
 
 function legacyKnowledge(): RegionalKnowledge {
@@ -25,7 +25,7 @@ function legacyKnowledge(): RegionalKnowledge {
 
 describe("regional depth save migration", () => {
   it("derives current presence dimensions and seeds ledger watermarks without back-paying history", () => {
-    const legacyRecord = JSON.parse(readFileSync(goldenV0Path, "utf8")) as unknown;
+    const legacyRecord = JSON.parse(readFileSync(goldenV5Path, "utf8")) as unknown;
     const baseline = migrateSaveRecord(legacyRecord).state;
     const legacyState = structuredClone(baseline);
     legacyState.regionalKnowledge = { england: legacyKnowledge() };

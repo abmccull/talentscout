@@ -8,4 +8,6 @@
 		"DepotPath"	"TalentScout.app/"
 		"recursive"	"1"
 	}
+	"FileExclusion"	"steam_appid.txt"
+	"FileExclusion"	"*/steam_appid.txt"
 }

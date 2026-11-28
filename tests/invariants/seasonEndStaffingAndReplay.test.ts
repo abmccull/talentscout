@@ -91,7 +91,8 @@ describe("season-end case review, staffing, and deterministic career events", ()
     expect(rolled.inbox.find(message => message.id === "review-s1")?.body).toContain(line.line);
   });
 
-  it("replays explicit-seed prologues and career events independently of the profile and wall clock", async () => {
+  // This replay builds and hashes two complete careers under different clocks.
+  it("replays explicit-seed prologues and career events independently of the profile and wall clock", { timeout: 20_000 }, async () => {
     const seeded = { ...config, specialization: "youth", openingMode: "dynamic" } as const;
     await useGameStore.getState().startNewGame(seeded);
     const first = useGameStore.getState().gameState!;

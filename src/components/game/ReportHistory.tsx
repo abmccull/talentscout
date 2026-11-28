@@ -643,6 +643,12 @@ function ListForSaleModal({ reportId: _reportId, playerName, onConfirm, onClose 
               Exclusive listing (sold to one club only)
             </label>
           </div>
+          {!isExclusive && (
+            <p className="text-xs text-zinc-400">
+              Up to three clubs can buy this report. The second pays 65% of its original offer and the third pays 40%.
+              Once a copy sells, closing the listing ends sales for this version.
+            </p>
+          )}
 
           <div className="flex gap-2 pt-1">
             <Button

@@ -1,5 +1,6 @@
 "use client";
 
+import { getSpecTier3Label } from "@/engine/finance/specializationIncome";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { useGameStore } from "@/stores/gameStore";
@@ -150,22 +151,18 @@ const SPECIALIZATIONS: {
 ];
 
 /** Income focus descriptions per spec, shown during specialization selection. */
-const SPEC_INCOME_INFO: Record<Specialization, { focus: string; tier3: string }> = {
+const SPEC_INCOME_INFO: Record<Specialization, { focus: string }> = {
   youth: {
     focus: "Placement Fees +50% | Report Sales -25%",
-    tier3: "Academy Advisory partnerships (500/mo each)",
   },
   firstTeam: {
     focus: "Transfer Bonuses +50% | Placement Fees -25%",
-    tier3: "Transfer Window Bonus (2% of transfer fees)",
   },
   regional: {
     focus: "Report Sales +50% | Transfer Bonuses -25%",
-    tier3: "Regional Expertise Fee (300/mo)",
   },
   data: {
     focus: "Consulting Fees +50% | Placement Fees -25%",
-    tier3: "Predictive Reports (2x price + consulting)",
   },
 };
 
@@ -1211,7 +1208,7 @@ export function NewGameScreen() {
                                   Income Focus
                                 </p>
                                 <p className="text-xs text-emerald-400">{SPEC_INCOME_INFO[spec.id].focus}</p>
-                                <p className="text-[10px] text-blue-400 mt-0.5">Tier 3: {SPEC_INCOME_INFO[spec.id].tier3}</p>
+                                <p className="text-[10px] text-blue-400 mt-0.5">Tier 3: {getSpecTier3Label(spec.id)}</p>
                               </div>
                             </div>
                           )}

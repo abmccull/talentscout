@@ -237,19 +237,9 @@ export {
 } from "./scoutingInvestment";
 
 export {
-  hireAssistantScout,
-  fireAssistantScout,
-  assignAssistantScout,
-  unassignAssistantScout,
-  processAssistantScoutWeek,
-  MAX_ASSISTANT_SCOUTS,
-} from "./assistantScouts";
-
-export {
   getIncomeMultiplier,
   applySpecBonus,
   calculateSpecMonthlyBonus,
-  calculateSpecUniqueIncome,
   canAddAcademyPartnership,
   getMaxAcademyPartnerships,
   calculateTransferBonus,

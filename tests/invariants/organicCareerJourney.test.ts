@@ -175,7 +175,6 @@ function careerState(scout: Scout, finances: FinancialRecord): GameState {
     fixtures: {},
     territories: { [TERRITORY.id]: TERRITORY },
     countries: ["england"],
-    assistantScouts: [],
     npcScouts: {},
     npcReports: {},
     npcDelegations: {},

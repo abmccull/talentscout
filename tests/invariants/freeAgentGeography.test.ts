@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Contact, FreeAgent, GameState, Territory } from "@/engine/core/types";
 import { discoverFreeAgents } from "@/engine/freeAgents/discovery";
-import { migrateFreeAgentGeography } from "@/lib/db";
 
 function makeFreeAgent(overrides: Partial<FreeAgent> = {}): FreeAgent {
   return {
@@ -191,30 +190,6 @@ function makeState(overrides: Partial<GameState> = {}): GameState {
 }
 
 describe("free-agent geography invariants", () => {
-  it("migrates legacy nationality/display values into a canonical country key", () => {
-    const state = makeState();
-
-    migrateFreeAgentGeography(state);
-
-    expect(state.freeAgentPool.agents[0].country).toBe("southkorea");
-    expect(state.freeAgentPool.agents[0].nationality).toBe("South Korean");
-  });
-
-  it("removes legacy pool entries for players who already own contracts", () => {
-    const state = makeState();
-    state.players.p1 = {
-      ...state.players.p1,
-      clubId: "club-2",
-      contractClubId: "club-2",
-      contractExpiry: 3,
-      wage: 2_000,
-    };
-
-    migrateFreeAgentGeography(state);
-
-    expect(state.freeAgentPool.agents).toEqual([]);
-  });
-
   it("uses canonical keys for familiarity and territory discovery even on legacy geography labels", () => {
     const state = makeState({
       contacts: {},

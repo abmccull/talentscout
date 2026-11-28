@@ -107,7 +107,6 @@ function buildState(): GameState {
     youthTournaments: {},
     subRegions: {},
     finances: { satelliteOffices: [], employees: [] },
-    assistantScouts: [],
     npcScouts: {},
     retiredPlayers: {},
   } as unknown as GameState;

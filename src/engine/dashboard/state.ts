@@ -184,7 +184,7 @@ function normalizeActionTarget(value: unknown): DashboardActionTarget | undefine
         screen: targetScreen,
         ...(candidate.focus === "overview"
           || candidate.focus === "infrastructure"
-          || candidate.focus === "assistants"
+          || candidate.focus === "staff"
           || candidate.focus === "clients"
           || candidate.focus === "events"
           || candidate.focus === "offices"

@@ -59,7 +59,6 @@ import type {
   LeaderboardEntry,
 } from "./types/discovery";
 import type {
-  AssistantScout,
   DataSubscriptionTier,
   InfrastructureEffects,
   OfficeEquipmentTier,
@@ -951,6 +950,8 @@ export interface ScoutEmploymentContract {
   performanceBonusRate: number;
   severanceWeeks: number;
   educationBudget: number;
+  /** Remaining club-funded allowance for travel during this contract. */
+  travelBudget?: number;
   territory?: string;
 }
 
@@ -971,6 +972,7 @@ export interface JobOffer {
   performanceBonusRate?: number;
   severanceWeeks?: number;
   educationBudget?: number;
+  travelBudget?: number;
   /** Marks a renewal offer from the scout's current employer. */
   renewalOfContractId?: string;
   /** Offer expires at end of this week; must accept/reject before then. */
@@ -2049,8 +2051,6 @@ export interface GameState {
 
   /** Scouting infrastructure investment state. */
   scoutingInfrastructure?: ScoutingInfrastructure;
-  /** Assistant scouts hired by the player. */
-  assistantScouts?: AssistantScout[];
 
   // --- Event Chains (F2) ---
 
@@ -2452,8 +2452,15 @@ export interface TravelBooking {
   destinationCountry: string;
   /** Week the travel departs. */
   departureWeek: number;
+  departureSeason?: number;
   /** Week the scout returns. */
   returnWeek: number;
+  returnSeason?: number;
+  /** Identity of the calendar block that must execute before departure. */
+  activityInstanceId?: string;
+  employerPaid?: number;
+  employerContractId?: string;
+  assignmentId?: string;
   /** Cost in game currency. */
   cost: number;
   /** Whether the scout is currently abroad. */
@@ -2538,6 +2545,8 @@ export interface MarketplaceBid {
   listingId: string;
   clubId: string;
   amount: number;
+  /** The club's first-copy price, before discounts for prior buyers. */
+  firstCopyAmount?: number;
   placedWeek: number;
   placedSeason: number;
   expiryWeek: number;
@@ -3160,6 +3169,8 @@ export interface FinancialRecord {
   // Contracts & records
   retainerContracts: RetainerContract[];
   activeLoan?: Loan;
+  /** Earliest date another loan may originate, including after a full payoff. */
+  nextLoanEligibleAt?: GameDate;
   placementFeeRecords: PlacementFeeRecord[];
   reportListings: ReportListing[];
   consultingContracts: ConsultingContract[];
@@ -3173,6 +3184,8 @@ export interface FinancialRecord {
   analystReviews: AnalystReviewArtifact[];
   /** Last employee lifecycle tick, preventing duplicate manual/batch processing. */
   lastEmployeeEconomicsWeek?: { week: number; season: number };
+  /** Last period whose staff assignments and review queue were resolved together. */
+  lastEmployeeWorkWeek?: { week: number; season: number };
   lifestyle: LifestyleConfig;
   completedCourses: string[];
   activeEnrollment?: CourseEnrollment;
@@ -3180,6 +3193,8 @@ export interface FinancialRecord {
 
   // Pending offers (generated weekly, accepted/declined by player)
   pendingRetainerOffers: RetainerContract[];
+  /** Recent paid pitches, retained until their six-week cooldown expires. */
+  clientPitchHistory?: { clubId: string; pitchedAt: GameDate; eligibleAt: GameDate }[];
   pendingConsultingOffers: ConsultingContract[];
 
   // Market state
@@ -3199,24 +3214,16 @@ export interface FinancialRecord {
   starterBonus: StarterBonus;
 
   // --- B9: Specialization Income ---
-  /**
-   * Specialization income bonus/penalty applied to the last monthly income cycle.
-   * Positive = bonus, negative = penalty. Purely informational for the UI.
-   */
-  specBonusApplied?: number;
-  /**
-   * Tier 3+ specialization unique income earned per month.
-   * Tracks academy advisory, transfer window bonuses, regional expertise fees, etc.
-   */
+  /** Advisory income earned for completed work in the last financial period. */
   specUniqueIncome?: number;
   /**
    * Youth Scout tier 3+: number of active academy partnerships (max 3).
-   * Each pays 500/month.
+   * Each pays 500 for a placed prospect at a distinct club during the period.
    */
   academyPartnerships?: number;
   /**
    * Regional Scout tier 3+: region the scout is paid to provide intelligence on.
-   * Clubs pay 300/month for regional expertise.
+   * Clubs pay 300 for a report backed by new observations in the assigned region.
    */
   regionalExpertiseRegion?: string;
 
@@ -3647,6 +3654,17 @@ export interface AlumniMilestone {
   season: number;
   description: string;
   notified: boolean;
+  /** Selection receipt saved when a senior national squad is named. */
+  nationalSelection?: AlumniNationalSelection;
+}
+
+export interface AlumniNationalSelection {
+  country: string;
+  position: Position;
+  squadPlaceInGroup: number;
+  appearances: number;
+  minutes: number;
+  averageRating: number;
 }
 
 // --- F12: Youth Pipeline Tracking types ---

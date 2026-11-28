@@ -18,6 +18,7 @@ export interface WeeklyWorldProgressionInput {
   sourceWeek: number;
   sourceSeason: number;
   dayResults: readonly DayResult[];
+  bookedTravelExecuted?: boolean;
   rng: RNG;
 }
 
@@ -37,7 +38,7 @@ export function processWeeklyWorldProgression(
   // (loan returns, rejected claims, season-end settlement interactions).
   state = repairCompetitiveRosterGaps(state, input.rng);
   state = processNPCDelegations(state, input.rng).state;
-  state = processInternationalTravelLifecycle(state);
+  state = processInternationalTravelLifecycle(state, input.bookedTravelExecuted);
   state = {
     ...state,
     weeklyStrategy: recordWeeklyStrategyOutcome(

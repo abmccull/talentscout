@@ -8,7 +8,10 @@
     <!-- Chromium renderer requires writable + executable memory pages. -->
     <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
     <true/>
-    <!-- Outbound network: feedback and opt-in error telemetry. -->
+    <!-- Permit the separately signed Valve runtime and Steam overlay. -->
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+    <!-- Outbound network for online features. -->
     <key>com.apple.security.network.client</key>
     <true/>
     <!-- Save / load file dialogs initiated by the user. -->

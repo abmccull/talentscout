@@ -65,14 +65,14 @@ describe("retained native storage boundary contract", () => {
     expect(() => assertCompleteCheckpoint(reorderedRecord, expected, "record property order")).not.toThrow();
   });
 
-  it("admits only exact reviewed missing metadata while preserving existing values", () => {
+  it("preserves missing optional metadata and existing values", () => {
     const source = input();
     const original = JSON.stringify(source);
     const migrated = approvedCheckpointMigration(source);
-    expect(migrated.fixtures.old.simulationDetail).toBe("full");
+    expect(migrated.fixtures.old.simulationDetail).toBeUndefined();
     expect(migrated.fixtures.abstract.simulationDetail).toBe("abstract");
-    expect(migrated.scout.accuracyHistory).toEqual([]);
-    expect(migrated.clubs.club.loanedInPlayerIds).toEqual([]);
+    expect(migrated.scout.accuracyHistory).toBeUndefined();
+    expect(migrated.clubs.club.loanedInPlayerIds).toBeUndefined();
     expect(migrated.scoutingCases.case.activeReportId).toBe("latest");
     expect(migrated.players.player.injuryHistory).toEqual(source.players.player.injuryHistory);
     expect(JSON.stringify(source)).toBe(original);
@@ -91,7 +91,7 @@ describe("retained native storage boundary contract", () => {
     expect(() => approvedCheckpointMigration(missingActiveInjury)).toThrow("omitted active injury");
   });
 
-  it("preserves an existing historical snapshot and links only absent decision/review leaves", () => {
+  it("preserves historical snapshots and missing decision or review context exactly", () => {
     const source = input();
     const snapshot = { marker: "historical context at signing" };
     source.placementReports = { placement: { id: "placement", targetClubId: "club", reportId: "report",
@@ -101,8 +101,8 @@ describe("retained native storage boundary contract", () => {
     source.recommendationReviews = { review: { id: "review", clubId: "club", reportId: "report", caseId: "case" } } as never;
     const expected = approvedCheckpointMigration(source);
     expect(expected.placementReports.placement.recruitmentSnapshot).toEqual(snapshot);
-    expect(expected.clubDecisions.decision.recruitmentSnapshot).toEqual(snapshot);
-    expect(expected.recommendationReviews.review.recruitmentSnapshot).toEqual(snapshot);
+    expect(expected.clubDecisions.decision.recruitmentSnapshot).toBeUndefined();
+    expect(expected.recommendationReviews.review.recruitmentSnapshot).toBeUndefined();
     expect(source.clubDecisions.decision.recruitmentSnapshot).toBeUndefined();
     expect(expected.scoutingCases.case.activeReportId).toBe("latest");
   });

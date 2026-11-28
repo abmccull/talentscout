@@ -279,9 +279,8 @@ export interface GutFeelingPerkModifiers {
  *   × context multiplier  (followUpSession = 2×, streetFootball = 1.5×, else 1×)
  *   × perkModifiers.gutFeelingMultiplier if youth.player.age < gutFeelingMaxAge
  *
- * Reliability:
- *   Math.min(0.85, (intuition + youthSpecLevel) / 40)
- *   where youthSpecLevel = specializationLevel if primarySpecialization === "youth", else 0
+ * Reliability weights intuition and potential assessment equally (40% each),
+ * with up to 20% from youth specialization. Even an expert remains fallible.
  */
 export function rollGutFeeling(
   rng: RNG,

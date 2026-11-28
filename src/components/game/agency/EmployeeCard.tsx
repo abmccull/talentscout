@@ -14,6 +14,7 @@ import {
   BedDouble,
 } from "lucide-react";
 import type { AgencyEmployee, AgencyEmployeeRole } from "@/engine/core/types";
+import { getCountryDisplayName } from "@/lib/country";
 import {
   getEmployeePayEffects,
   getEmployeeSalaryBand,
@@ -59,12 +60,16 @@ function getMoraleLabel(morale: number): string {
 function getAssignmentOptions(
   role: AgencyEmployeeRole,
   countries: string[],
-): Array<{ label: string; value: string; region?: string }> {
-  const options: Array<{ label: string; value: string; region?: string }> = [];
+  watchedPlayers: Array<{ id: string; name: string }>,
+): Array<{ label: string; value: string }> {
+  const options: Array<{ label: string; value: string }> = [];
 
-  if (role === "scout") {
-    for (const country of countries.slice(0, 20)) {
-      options.push({ label: `Scout: ${country}`, value: `scoutRegion:${country}`, region: country });
+  if (role === "scout" || role === "mentee") {
+    for (const player of watchedPlayers) {
+      options.push({ label: `Watch ${player.name}`, value: `scoutPlayer:${player.id}` });
+    }
+    for (const country of countries) {
+      options.push({ label: `Cover ${getCountryDisplayName(country)}`, value: `scoutRegion:${country}` });
     }
     options.push({ label: "Idle", value: "idle" });
   } else if (role === "analyst") {
@@ -83,15 +88,17 @@ function getAssignmentOptions(
   return options;
 }
 
-function parseAssignmentValue(value: string): { type: string; region?: string } {
+function parseAssignmentValue(value: string): { type: string; region?: string; playerId?: string } {
   if (value.startsWith("scoutRegion:")) {
-    return { type: "scoutRegion", region: value.split(":")[1] };
+    return { type: "scoutRegion", region: value.slice("scoutRegion:".length) };
   }
+  if (value.startsWith("scoutPlayer:")) return { type: "scoutPlayer", playerId: value.slice("scoutPlayer:".length) };
   return { type: value };
 }
 
 function currentAssignmentValue(emp: AgencyEmployee): string {
   if (!emp.currentAssignment || emp.currentAssignment.type === "idle") return "idle";
+  if (emp.currentAssignment.type === "scoutPlayer") return `scoutPlayer:${emp.currentAssignment.targetPlayerId}`;
   if (emp.currentAssignment.type === "scoutRegion" && emp.currentAssignment.targetRegion) {
     return `scoutRegion:${emp.currentAssignment.targetRegion}`;
   }
@@ -105,6 +112,7 @@ interface EmployeeCardProps {
   currentWeek: number;
   currentSeason: number;
   countries: string[];
+  watchedPlayers: Array<{ id: string; name: string }>;
   onFire: (id: string) => void;
   confirmFireId: string | null;
   onConfirmFire: (id: string | null) => void;
@@ -116,6 +124,7 @@ export function EmployeeCard({
   currentWeek,
   currentSeason,
   countries,
+  watchedPlayers,
   onFire,
   confirmFireId,
   onConfirmFire,
@@ -134,7 +143,7 @@ export function EmployeeCard({
   const [salaryInput, setSalaryInput] = useState(String(emp.salary));
   const [salaryError, setSalaryError] = useState<string | null>(null);
 
-  const assignmentOpts = getAssignmentOptions(emp.role, countries);
+  const assignmentOpts = getAssignmentOptions(emp.role, countries, watchedPlayers);
   const assignVal = currentAssignmentValue(emp);
   const salaryBand = getEmployeeSalaryBand(emp, employerReputation);
   const payEffects = getEmployeePayEffects(emp, employerReputation);
@@ -156,10 +165,11 @@ export function EmployeeCard({
   ));
 
   function handleAssignmentChange(value: string) {
-    const { type, region } = parseAssignmentValue(value);
+    const { type, region, playerId } = parseAssignmentValue(value);
     assignAgencyEmployee(emp.id, {
       type: type as "scoutRegion" | "scoutPlayer" | "analyzeReports" | "manageClients" | "adminDuties" | "idle",
       targetRegion: region,
+      targetPlayerId: playerId,
       assignedWeek: currentWeek,
       assignedSeason: currentSeason,
     });

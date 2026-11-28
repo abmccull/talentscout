@@ -520,7 +520,7 @@ export function CareerYouthWorkspace({
                         <span className="mt-1 block text-xs text-zinc-400">
                           {finances?.satelliteOffices.length
                             ? `${finances.satelliteOffices.length} regional office${finances.satelliteOffices.length === 1 ? "" : "s"} active`
-                            : "Infrastructure, assistants, clients, and offices"}
+                            : "Infrastructure, staff, clients, and offices"}
                         </span>
                       </span>
                     </span>

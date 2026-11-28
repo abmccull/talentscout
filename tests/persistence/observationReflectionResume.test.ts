@@ -3,6 +3,7 @@ import type { GameState } from "@/engine/core/types";
 import type { ObservationSession, PlayerMoment } from "@/engine/observation/types";
 import { allocateFocus, createSession } from "@/engine/observation/session";
 import { createRNG } from "@/engine/rng";
+import golden from "../fixtures/saves/v5-save-record.json";
 import { migrateSaveState } from "@/lib/db";
 import { useGameStore } from "@/stores/gameStore";
 import { createSessionReflectionResult } from "@/stores/actions/createSessionReflectionResult";
@@ -10,10 +11,11 @@ import { resetGameplayAutosaveWatermark } from "@/stores/actions/persistGameplay
 
 function career(): GameState {
   return migrateSaveState({
-    seed: "reflection-resume",
+    ...golden.state,
     currentSeason: 2,
     currentWeek: 7,
     scout: {
+      ...golden.state.scout,
       firstName: "Alex", lastName: "Morgan", primarySpecialization: "youth",
       specializationLevel: 1, reputation: 18, skills: {}, unlockedPerks: [],
       attributes: { intuition: 8 },
@@ -69,11 +71,10 @@ describe("observation reflection resume", () => {
     expect(useGameStore.getState().activeSession?.state).toBe("reflection");
   });
 
-  it("recovers legacy reflection checkpoints without stored cue or classification fields", () => {
+  it("preserves a reflection with no recorded cues or evidence decisions", () => {
     const session = { ...activeSession(), state: "reflection" as const };
-    delete session.scoutingQuestionId;
-    delete session.cueReadings;
-    delete session.evidenceDecisions;
+    session.cueReadings = [];
+    session.evidenceDecisions = {};
     const saved = { ...career(), activeObservationSession: session };
     const original = structuredClone(saved);
 
@@ -82,7 +83,7 @@ describe("observation reflection resume", () => {
     const restored = useGameStore.getState();
     expect(saved).toEqual(original);
     expect(restored.lastReflectionResult?.reflectionPrompts.length).toBeGreaterThan(0);
-    expect(restored.activeSession?.cueReadings?.length).toBeGreaterThan(0);
+    expect(restored.activeSession?.cueReadings).toEqual([]);
     expect(restored.activeSession?.evidenceDecisions).toEqual({});
     expect(restored.lastReflectionResult).toEqual(
       createSessionReflectionResult(restored.gameState!, restored.activeSession!),

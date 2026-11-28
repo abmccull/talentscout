@@ -1,4 +1,5 @@
 "use client";
+import { getEmployerTravelBudget } from "@/engine/world/travel";
 
 import { useState } from "react";
 import { useGameStore } from "@/stores/gameStore";
@@ -300,6 +301,7 @@ function JobOfferCard({ offer, clubName, onAccept, onDecline }: JobOfferCardProp
             {(offer.signingBonus ?? 0) > 0 && <span>{formatBalance(offer.signingBonus ?? 0)} signing bonus</span>}
             <span>{Math.round((offer.performanceBonusRate ?? 0) * 100)}% performance upside</span>
             <span>{offer.educationBudget ? `${formatBalance(offer.educationBudget)} education` : "No education budget"}</span>
+            {offer.travelBudget !== undefined && <span>{formatBalance(offer.travelBudget)} travel allowance</span>}
             <span>{offer.severanceWeeks ?? 0} weeks severance</span>
           </div>
         </div>
@@ -930,6 +932,10 @@ export function CareerScreen() {
                       <span className="text-emerald-300">
                         {formatBalance(scout.employmentContract.educationBudget)}
                       </span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-zinc-500">Remaining travel allowance</span>
+                      <span className="text-emerald-300">{formatBalance(getEmployerTravelBudget(scout))}</span>
                     </div>
                   </div>
                 )}

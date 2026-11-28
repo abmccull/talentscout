@@ -735,7 +735,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
         officeEquipment: "basic" as const,
         investmentCosts: { weekly: 0, oneTime: 0 },
       },
-      assistantScouts: [],
       // Data Scouting System
       predictions: [],
       dataAnalysts: [],
@@ -783,7 +782,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const managerProfiles = generateManagerProfiles(managerRng, clubs);
 
     // 4. Check for any starting tools the scout might already qualify for
-    const startingTools = checkToolUnlocks(scout, []);
+    const startingTools = checkToolUnlocks(scout, [], 0);
 
     // 5. Generate initial manager directives for first-team scouts
     let initialDirectives: ManagerDirective[] = [];
@@ -1269,7 +1268,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const provider = await getActiveSaveProvider();
       if (!isCurrent()) return;
       const slotName = slotNumberToSaveName(slot);
-      const resolved = await provider.resolveConflict(slotName, preferredSource);
+      const prompt = get().saveConflict;
+      const resolved = await provider.resolveConflict(slotName, preferredSource, prompt?.slot === slot ? prompt.conflict : undefined);
       if (!isCurrent()) return;
       get().loadGame(loadResultGameState(resolved));
       set({ saveConflict: null });

@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import Dexie from "dexie";
@@ -23,6 +24,11 @@ const steamMock = vi.hoisted(() => ({
     if (steamState.failWrites) throw new Error("steam offline");
     steamState.blobs.set(slot, data);
   }),
+  listCloudSaveMetadata: vi.fn(async () => [...steamState.blobs.values()].map(raw => {
+    const { slot, name, scoutName, season, week, specialization, reputation, savedAt, state, playerExperience } = JSON.parse(raw);
+    const contentDigest = createHash("sha256").update(JSON.stringify([name, state, playerExperience ?? null])).digest("hex");
+    return { slot, name, scoutName, season, week, specialization, reputation, savedAt, digest: createHash("sha256").update(raw).digest("hex"), contentDigest };
+  })),
   getCloudSave: vi.fn(async (slot: number) => steamState.blobs.get(slot) ?? null),
   deleteCloudSave: vi.fn(async (slot: number) => {
     if (steamState.failDeletes) throw new Error("steam delete offline");
@@ -41,12 +47,12 @@ vi.mock("@/lib/steam/steamInterface", () => ({
 
 import { createSaveProvider } from "@/lib/saveProvider";
 
-const goldenV0Path = fileURLToPath(
-  new URL("../fixtures/saves/v0-save-record.json", import.meta.url),
+const goldenV5Path = fileURLToPath(
+  new URL("../fixtures/saves/v5-save-record.json", import.meta.url),
 );
 
 function stateAt(week: number): GameState {
-  const legacy = JSON.parse(readFileSync(goldenV0Path, "utf8")) as {
+  const legacy = JSON.parse(readFileSync(goldenV5Path, "utf8")) as {
     state: Record<string, unknown>;
   };
   return migrateSaveState({ ...legacy.state, currentWeek: week });
@@ -79,12 +85,9 @@ async function overwriteHeadWithCorruptRecord(slot: number): Promise<void> {
     const transaction = database.transaction("saves", "readwrite");
     transaction.onerror = () => reject(transaction.error);
     transaction.oncomplete = () => resolve();
-    transaction.objectStore("saves").put({
-      slot,
-      schemaVersion: 999,
-      savedAt: Date.now(),
-      state: null,
-    });
+    const saves = transaction.objectStore("saves");
+    const request = saves.get(slot);
+    request.onsuccess = () => saves.put({ ...request.result, compressedState: Uint8Array.of(0xff) });
   });
   database.close();
 }
@@ -318,6 +321,48 @@ describe.sequential("save provider resilience", () => {
     expect(steamState.blobs.has(1)).toBe(false);
   });
 
+  it("keeps the local save and remote generation when the account quota refuses an upload", async () => {
+    const provider = createSaveProvider({ includeSteam: true });
+    await provider.saveState("slot_2", stateAt(6), "Cloud generation", { waitForCloud: true });
+    const remote = steamState.blobs.get(2);
+    steamMock.setCloudSave.mockRejectedValueOnce(new Error("Steam Cloud's 12 MiB per-user quota is full."));
+    await provider.saveState("slot_2", stateAt(7), "New local generation", { awaitCloudBestEffort: true });
+    expect((await provider.loadFromSource("slot_2", "local"))?.state.currentWeek).toBe(7);
+    expect(steamState.blobs.get(2)).toBe(remote);
+    expect(await provider.getSyncStatus()).toMatchObject({ failedCount: 1, lastError: expect.stringContaining("per-user quota") });
+    await provider.retryPendingSync();
+    expect((await provider.loadFromSource("slot_2", "steam"))?.state.currentWeek).toBe(7);
+    await provider.delete("slot_2");
+  });
+
+  it("uses indexed previews to check for conflicts and honors the exact prompt the player saw", async () => {
+    const provider = createSaveProvider({ includeSteam: true });
+    await provider.saveState("slot_3", stateAt(3), "Same generation", { waitForCloud: true });
+    steamMock.listCloudSaveMetadata.mockClear();
+    steamMock.getCloudSave.mockClear();
+    expect(await provider.checkConflict("slot_3")).toBeNull();
+    expect(steamMock.listCloudSaveMetadata).toHaveBeenCalledTimes(1);
+    expect(steamMock.getCloudSave).not.toHaveBeenCalled();
+    steamMock.listCloudSaveMetadata.mockRejectedValueOnce(new Error("STEAM_CLOUD_CONFLICT: Another device changed the save."));
+    await expect(provider.checkConflict("slot_3")).rejects.toThrow(/Another device/);
+    const sameTime = JSON.parse(steamState.blobs.get(3)!);
+    sameTime.state.scout.firstName = "Different";
+    steamState.blobs.set(3, JSON.stringify(sameTime));
+    expect(await provider.checkConflict("slot_3")).toMatchObject({
+      local: { timestamp: sameTime.savedAt }, cloud: { timestamp: sameTime.savedAt },
+    });
+    expect(steamMock.getCloudSave).not.toHaveBeenCalled();
+    const savedAt = Date.now() + 1000;
+    steamState.blobs.set(3, JSON.stringify(asRemoteRecord(3, stateAt(5), savedAt)));
+    const conflict = (await provider.checkConflict("slot_3"))!;
+    expect(conflict.cloud.timestamp).toBe(savedAt);
+    expect(steamMock.getCloudSave).not.toHaveBeenCalled();
+    steamState.blobs.set(3, JSON.stringify(asRemoteRecord(3, stateAt(8), savedAt + 1000)));
+    await expect(provider.resolveConflict("slot_3", "local", conflict)).rejects.toThrow(/prompt opened/);
+    expect((await provider.loadFromSource("slot_3", "steam"))?.state.currentWeek).toBe(8);
+    await provider.delete("slot_3");
+  });
+
   it("lists every occupied Steam slot without exceeding transfer capacity", async () => {
     const provider = createSaveProvider({ includeSteam: true });
     steamState.blobs.clear();
@@ -328,32 +373,12 @@ describe.sequential("save provider resilience", () => {
       );
     }
 
-    let activeReads = 0;
-    let peakReads = 0;
-    steamMock.getCloudSave.mockImplementation(async (slot: number) => {
-      activeReads += 1;
-      peakReads = Math.max(peakReads, activeReads);
-      if (activeReads > 2) {
-        activeReads -= 1;
-        throw new Error("transfer capacity exceeded");
-      }
-      await new Promise((resolve) => setTimeout(resolve, 1));
-      const payload = steamState.blobs.get(slot) ?? null;
-      activeReads -= 1;
-      return payload;
-    });
-
-    try {
-      const steamEntries = (await provider.listSaves()).filter(
-        (entry) => entry.source === "steam",
-      );
-      expect(steamEntries.map((entry) => entry.slot).sort()).toEqual([0, 1, 2, 3]);
-      expect(peakReads).toBe(1);
-    } finally {
-      steamMock.getCloudSave.mockImplementation(
-        async (slot: number) => steamState.blobs.get(slot) ?? null,
-      );
-    }
+    steamMock.listCloudSaveMetadata.mockClear();
+    steamMock.getCloudSave.mockClear();
+    const steamEntries = (await provider.listSaves()).filter(entry => entry.source === "steam");
+    expect(steamEntries.map(entry => entry.slot).sort()).toEqual([0, 1, 2, 3]);
+    expect(steamMock.listCloudSaveMetadata).toHaveBeenCalledTimes(1);
+    expect(steamMock.getCloudSave).not.toHaveBeenCalled();
   });
 
   it("restores a verified local generation before resolving its divergent cloud branch", async () => {

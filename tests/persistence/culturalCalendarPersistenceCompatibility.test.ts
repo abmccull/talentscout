@@ -5,17 +5,17 @@ import { describe, expect, it } from "vitest";
 import { findUnpartitionedGameStateKeys } from "@/engine/core/gameStatePartitions";
 import type { GameState } from "@/engine/core/types";
 import type { WorldConditionInstance } from "@/engine/world/worldConditions";
-import { buildCulturalCalendarKey } from "@/engine/world/culturalCalendarState";
+import { buildCulturalCalendarKey, refreshCulturalCalendarState } from "@/engine/world/culturalCalendarState";
 import { createCountrySeasonCalendar } from "@/engine/world/footballCultureCalendar";
 import { getShippedCountryKeys } from "@/lib/country";
 import { migrateSaveState } from "@/lib/db";
 
-const goldenV0Path = fileURLToPath(
-  new URL("../fixtures/saves/v0-save-record.json", import.meta.url),
+const goldenV5Path = fileURLToPath(
+  new URL("../fixtures/saves/v5-save-record.json", import.meta.url),
 );
 
 function migratedState(): GameState {
-  const record = JSON.parse(readFileSync(goldenV0Path, "utf8")) as {
+  const record = JSON.parse(readFileSync(goldenV5Path, "utf8")) as {
     state: Record<string, unknown>;
   };
   return migrateSaveState(record.state);
@@ -48,7 +48,7 @@ function condition(
 }
 
 describe("cultural calendar persistence compatibility", () => {
-  it("keeps stored current-season calendars, backfills retained seasons, and prunes stale history during save migration", () => {
+  it("keeps stored current-season calendars, backfills retained seasons, and prunes stale history before saving", () => {
     const baseline = migratedState();
     const existingCurrent = createCountrySeasonCalendar("england", 5, {
       weeksPerSeason: 38,
@@ -77,6 +77,7 @@ describe("cultural calendar persistence compatibility", () => {
       },
     };
 
+    source.culturalCalendarState = refreshCulturalCalendarState(source);
     const first = migrateSaveState(source);
     const replay = migrateSaveState(first);
 

@@ -95,6 +95,7 @@ describe("Youth Early Access content scope", () => {
         "matches-100",
         "against-all-odds",
         "blind-faith",
+        "survived-firing",
       ]),
     );
   });

@@ -105,7 +105,7 @@ test.describe("Youth geography and travel", () => {
     await expect(dossier).toContainText("Regional knowledge");
     await expect(dossier).toContainText("Operational presence");
     await expect(dossier).toContainText("38/100");
-    await expect(dossier).toContainText("Nigeria National League");
+    await expect(dossier).toContainText("Delta Towns Football Circuit");
     const dossierAxe = await new AxeBuilder({ page: gamePage.page })
       .include('[role="dialog"]')
       .analyze();

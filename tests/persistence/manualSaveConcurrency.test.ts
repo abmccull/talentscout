@@ -15,7 +15,7 @@ import { migrateSaveState } from "@/lib/db";
 import { useGameStore } from "@/stores/gameStore";
 import { queueGameplayAutosave, resetGameplayAutosaveWatermark } from "@/stores/actions/persistGameplayAutosave";
 
-const goldenPath = fileURLToPath(new URL("../fixtures/saves/v0-save-record.json", import.meta.url));
+const goldenPath = fileURLToPath(new URL("../fixtures/saves/v5-save-record.json", import.meta.url));
 function career(week = 1): GameState {
   const fixture = JSON.parse(readFileSync(goldenPath, "utf8")) as { state: Record<string, unknown> };
   return migrateSaveState({ ...fixture.state, currentWeek: week });

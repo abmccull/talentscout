@@ -3,6 +3,7 @@
  * to clubs for one-off advisory fees.
  */
 
+import { applySpecBonus } from "./specializationIncome";
 import type { RNG } from "../rng/index";
 import type {
   FinancialRecord,
@@ -98,7 +99,8 @@ export function generateConsultingOffers(
 
   const config = CONSULTING_CONFIGS[type];
   const repMult = 0.5 + (scout.reputation / 100) * 0.5;
-  const fee = Math.round(rng.nextInt(config.feeRange[0], config.feeRange[1]) * repMult);
+  const baseFee = rng.nextInt(config.feeRange[0], config.feeRange[1]) * repMult;
+  const fee = applySpecBonus(scout.primarySpecialization, "consultingFees", baseFee);
   const deadline = addGameWeeksWithSeasonLength(
     { season, week },
     config.durationWeeks,

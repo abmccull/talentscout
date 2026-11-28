@@ -20,6 +20,7 @@ import {
   findCausalRecruitmentOpportunity,
   findCausalRecruitmentOpportunityIn,
 } from "../recruitment";
+import { applySpecBonus } from "./specializationIncome";
 import { applyFirstPlacementBonus } from "./expenses";
 
 // ---------------------------------------------------------------------------
@@ -67,8 +68,8 @@ const PLACEMENT_FEE_CAP_BY_TIER: Record<1 | 2 | 3 | 4 | 5, number> = {
  */
 export function calculatePlacementFee(
   transferFee: number,
-  report: ScoutReport,
-  scout: Scout,
+  report: Pick<ScoutReport, "conviction">,
+  scout: Pick<Scout, "reputation" | "careerTier" | "independentTier" | "primarySpecialization">,
   weeksAgoReported: number,
   isExclusive: boolean,
 ): number {
@@ -84,7 +85,7 @@ export function calculatePlacementFee(
   ) as 1 | 2 | 3 | 4 | 5;
   return Math.min(
     PLACEMENT_FEE_CAP_BY_TIER[effectiveTier],
-    Math.round(Math.max(100, fee)),
+    Math.max(100, applySpecBonus(scout.primarySpecialization, "placementFees", fee)),
   );
 }
 

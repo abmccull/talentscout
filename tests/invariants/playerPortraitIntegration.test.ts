@@ -71,9 +71,9 @@ describe("persistent portraits integrated with football domains", () => {
     expect(retirement.state.retiredPlayers[p.id]!.visualIdentity).toEqual(p.visualIdentity);
   });
 
-  it("the real portable save migration restores identities and serializes reservations", () => {
-    const fixture = JSON.parse(readFileSync(new URL("../fixtures/saves/v0-save-record.json", import.meta.url), "utf8"));
-    const legacyPlayer = player(); delete legacyPlayer.visualIdentity;
+  it("portable v5 saves preserve identities and serialize revealed reservations", () => {
+    const fixture = JSON.parse(readFileSync(new URL("../fixtures/saves/v5-save-record.json", import.meta.url), "utf8"));
+    const legacyPlayer = player();
     const legacy = { ...fixture.state, players: { [legacyPlayer.id]: legacyPlayer },
       unsignedYouth: { [legacyPlayer.id]: youth(legacyPlayer) }, watchlist: [legacyPlayer.id] };
     const original = structuredClone(legacy);

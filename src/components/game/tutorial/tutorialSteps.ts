@@ -715,7 +715,7 @@ const npcManagementGuide: TutorialSequence = {
       id: "npc-1",
       screen: "npcManagement",
       targetSelector: "npc-roster",
-      title: "Your Assistant Scouts",
+      title: "Your Club Scouting Team",
       description:
         "[[npc-scout]]s work territories you assign. They generate reports automatically, freeing you to focus on priority targets.",
       position: "bottom",

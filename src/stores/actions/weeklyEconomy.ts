@@ -276,6 +276,7 @@ export function processWeeklyEconomy(
       nextState.reports,
       nextState.currentWeek,
       nextState.currentSeason,
+      nextState.leagues,
     );
     econFinances = workResult.finances;
 

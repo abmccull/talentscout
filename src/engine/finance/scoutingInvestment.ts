@@ -148,11 +148,10 @@ export function purchaseDataSubscription(
   const currentIndex = DATA_TIER_ORDER.indexOf(infra.dataSubscription);
   const targetIndex = DATA_TIER_ORDER.indexOf(tier);
 
-  // Must be an upgrade, not a downgrade or same tier
-  if (targetIndex <= currentIndex) return null;
+  if (targetIndex < 0 || targetIndex === currentIndex) return null;
 
-  const cost = DATA_SUBSCRIPTION_COSTS[tier];
-  if (state.finances.balance < cost) return null;
+  const cost = targetIndex > currentIndex ? DATA_SUBSCRIPTION_COSTS[tier] : 0;
+  if (cost > 0 && state.finances.balance < cost) return null;
 
   const newInfra: ScoutingInfrastructure = {
     ...infra,
@@ -169,7 +168,7 @@ export function purchaseDataSubscription(
     week: state.currentWeek,
     season: state.currentSeason,
     amount: -cost,
-    description: `Data subscription upgrade: ${tier}`,
+    description: `Data subscription changed to ${tier}`,
   };
 
   return {
@@ -197,10 +196,10 @@ export function upgradeTravelBudget(
   const currentIndex = TRAVEL_TIER_ORDER.indexOf(infra.travelBudget);
   const targetIndex = TRAVEL_TIER_ORDER.indexOf(tier);
 
-  if (targetIndex <= currentIndex) return null;
+  if (targetIndex < 0 || targetIndex === currentIndex) return null;
 
-  const cost = TRAVEL_BUDGET_COSTS[tier];
-  if (state.finances.balance < cost) return null;
+  const cost = targetIndex > currentIndex ? TRAVEL_BUDGET_COSTS[tier] : 0;
+  if (cost > 0 && state.finances.balance < cost) return null;
 
   const newInfra: ScoutingInfrastructure = {
     ...infra,
@@ -217,7 +216,7 @@ export function upgradeTravelBudget(
     week: state.currentWeek,
     season: state.currentSeason,
     amount: -cost,
-    description: `Travel budget upgrade: ${tier}`,
+    description: `Travel budget changed to ${tier}`,
   };
 
   return {
@@ -245,10 +244,10 @@ export function upgradeOfficeEquipment(
   const currentIndex = EQUIPMENT_TIER_ORDER.indexOf(infra.officeEquipment);
   const targetIndex = EQUIPMENT_TIER_ORDER.indexOf(tier);
 
-  if (targetIndex <= currentIndex) return null;
+  if (targetIndex < 0 || targetIndex === currentIndex) return null;
 
-  const cost = OFFICE_EQUIPMENT_COSTS[tier];
-  if (state.finances.balance < cost) return null;
+  const cost = targetIndex > currentIndex ? OFFICE_EQUIPMENT_COSTS[tier] : 0;
+  if (cost > 0 && state.finances.balance < cost) return null;
 
   const newInfra: ScoutingInfrastructure = {
     ...infra,
@@ -265,7 +264,7 @@ export function upgradeOfficeEquipment(
     week: state.currentWeek,
     season: state.currentSeason,
     amount: -cost,
-    description: `Office equipment upgrade: ${tier}`,
+    description: `Office equipment changed to ${tier}`,
   };
 
   return {
@@ -318,6 +317,7 @@ export function calculateInfrastructureEffects(
 export function processWeeklyInfrastructureCosts(
   state: GameState,
 ): GameState {
+  if ((state.finances?.bankruptcyRecoveryCooldown ?? 0) > 0) return state;
   const infra = state.scoutingInfrastructure;
   if (!infra || !state.finances) return state;
 

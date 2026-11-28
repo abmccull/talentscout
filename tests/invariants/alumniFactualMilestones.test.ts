@@ -4,6 +4,9 @@ import { createRNG } from "@/engine/rng";
 import { calculateLegacyScore, processAlumniWeek } from "@/engine/youth/alumni";
 import { processWeeklyPostTickSystems } from "@/stores/actions/weeklyPostTickSystems";
 import { processWeeklyTick } from "@/engine/core/gameLoop";
+import { getSteam } from "@/lib/steam/steamInterface";
+import { useAchievementStore } from "@/stores/achievementStore";
+import { selectSeniorSquads } from "@/engine/youth/nationalSelections";
 
 vi.mock("@/lib/activeSaveProvider", () => ({
   getActiveSaveProvider: async () => ({ save: async () => undefined }),
@@ -11,7 +14,6 @@ vi.mock("@/lib/activeSaveProvider", () => ({
 }));
 vi.mock("@/lib/db", () => ({
   AUTOSAVE_SLOT: 0, migrateSaveState: (state: unknown) => state,
-  migrateFreeAgentGeography: () => undefined,
   db: { mods: { toArray: async () => [] }, leaderboard: { put: async () => undefined, clear: async () => undefined } },
 }));
 
@@ -101,7 +103,7 @@ describe("factual alumni milestones", () => {
     expect(tick(alumnus(), ledger(20), { ...low, age: 22 }).newMilestones.some((m) => m.type === "wonderkidStatus")).toBe(false);
   });
 
-  it("does not turn actual match results into national selection, captaincy or team-of-week claims", () => {
+  it("does not generate selection or appointment claims outside a senior squad window", () => {
     for (let seed = 0; seed < 30; seed++) {
       const result = processAlumniWeek(createRNG(`alumni-${seed}`), [alumnus()], { player: player() }, clubs,
         30, 1, [], ledger(20));
@@ -109,6 +111,62 @@ describe("factual alumni milestones", () => {
       expect(result.updatedAlumni[0].careerUpdates.some((u) => u.type === "captaincy" || u.type === "teamOfWeek")).toBe(false);
     }
   });
+
+  it("selects on senior minutes, form and competitive places, without consulting player potential", () => {
+    const keeper: Player = { ...player(), nationality: "English", position: "GK", currentAbility: 158, potentialAbility: 160 };
+    const season = ledger(9, 7.3);
+    const eligible = (subject: Player, week = 16) => tick(alumnus(), season, subject, week).newMilestones.find((m) => m.type === "internationalCallUp");
+    expect(eligible(keeper)?.nationalSelection).toMatchObject({ country: "england", position: "GK", minutes: 810, averageRating: 7.3 });
+    expect(eligible({ ...keeper, potentialAbility: 200 })).toEqual(eligible(keeper));
+    expect(eligible({ ...keeper, injured: true })).toBeUndefined();
+    expect(eligible({ ...keeper, currentAbility: 140 })).toBeUndefined();
+    expect(eligible(keeper, 15)).toBeUndefined();
+    expect(tick(alumnus(), ledger(5), keeper, 16).newMilestones.some((m) => m.type === "internationalCallUp")).toBe(false);
+    expect(tick(alumnus(), ledger(9, 6.7), keeper, 16).newMilestones.some((m) => m.type === "internationalCallUp")).toBe(false);
+    const rivals = Array.from({ length: 3 }, (_, i) => ({ ...keeper, id: "rival-" + i, currentAbility: 175 }));
+    for (const matches of Object.values(season.matchRatings)) {
+      for (const rival of rivals) matches[rival.id] = { ...matches.player, playerId: rival.id };
+    }
+    const players = Object.fromEntries([keeper, ...rivals].map((p) => [p.id, p]));
+    const squad = selectSeniorSquads(players, new Set(), new Set([keeper.id]), season.fixtures, season.matchRatings, 16, 1);
+    expect([...squad.keys()].sort()).toEqual(rivals.map((rival) => rival.id));
+    expect(selectSeniorSquads(players, new Set([rivals[0].id]), new Set([keeper.id]), season.fixtures, season.matchRatings, 16, 1)
+      .get(keeper.id)?.squadPlaceInGroup).toBe(3);
+  });
+
+  it("retains the senior selection in the career and sends the earned Steam unlock exactly once", async () => {
+    const { useGameStore } = await import("@/stores/gameStore");
+    await useGameStore.getState().startNewGame({
+      scoutFirstName: "Alumni", scoutLastName: "Selection", scoutAge: 25,
+      specialization: "youth", difficulty: "normal", worldSeed: "international-selection",
+      selectedCountries: ["england"], startingCountry: "england",
+      skillAllocations: { technicalEye: 2, psychologicalRead: 2, playerJudgment: 2, potentialAssessment: 2 },
+    });
+    const state = useGameStore.getState().gameState!;
+    const subject = { ...player(), nationality: "English", position: "CM" as const, currentAbility: 158 };
+    const result = tick(alumnus(), ledger(9, 7.3), subject, 16);
+    const saved: AlumniRecord = JSON.parse(JSON.stringify(result.updatedAlumni[0]));
+    expect(saved.careerUpdates.filter((row) => row.type === "internationalCall")).toHaveLength(1);
+    expect(saved.milestones.find((row) => row.type === "internationalCallUp")).toMatchObject({
+      week: 16, season: 1, nationalSelection: { appearances: 9, minutes: 810, country: "england", squadPlaceInGroup: 1 },
+    });
+    expect(tick(saved, ledger(9, 7.3), subject, 16).newMilestones).toEqual([]);
+    const unlock = vi.spyOn(getSteam(), "unlockAchievement");
+    try {
+      useAchievementStore.setState({ unlockedAchievements: new Set(), unlockRecords: {}, pendingToasts: [], progressCache: {} });
+      const restored = { ...state, currentWeek: 16, currentSeason: 2, alumniRecords: [saved],
+        performanceReviews: [{ season: 1, outcome: "fired" as const, reportsSubmitted: 0, averageQuality: 0,
+          successfulRecommendations: 0, tablePoundsUsed: 0, tablePoundsSuccessful: 0, reputationChange: 0 }] };
+      useAchievementStore.getState().checkAndUnlock(restored);
+      useAchievementStore.getState().checkAndUnlock(restored);
+      expect(useAchievementStore.getState().unlockRecords["alumni-international"]).toBeDefined();
+      expect(useAchievementStore.getState().unlockRecords["survived-firing"]).toBeUndefined();
+      expect(unlock.mock.calls.filter(([name]) => name === "ALUMNI_INTERNATIONAL")).toHaveLength(1);
+      expect(unlock).not.toHaveBeenCalledWith("SURVIVED_FIRING");
+    } finally {
+      unlock.mockRestore();
+    }
+  }, 20_000);
 
   it("preserves historical awards/contacts and does not duplicate earned records after a reload/repeated tick", () => {
     const first = tick(alumnus(), ledger(20));

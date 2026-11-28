@@ -25,7 +25,7 @@ import {
   isBankruptcyRecoveryActive,
   processDistress,
 } from "@/engine/finance/distress";
-import { initializeFinances } from "@/engine/finance/expenses";
+import { calculateMonthlyExpenses, initializeFinances } from "@/engine/finance/expenses";
 import { addActivity, createWeekSchedule } from "@/engine/core/calendar";
 import { monthlyEquivalentOfWeeklyAmount } from "@/engine/core/annualization";
 import { createScout } from "@/engine/scout/creation";
@@ -229,7 +229,6 @@ describe("career state integrity", () => {
         careerPath: "club",
         monthlyIncome: 16_000,
       },
-      assistantScouts: [],
       npcScouts: { "club-scout": { id: "club-scout" } },
       npcReports: { "club-report": { id: "club-report" } },
       npcDelegations: { "club-delegation": { id: "club-delegation" } },
@@ -370,8 +369,13 @@ describe("career state integrity", () => {
       careerPath: "independent",
       independentTier: 1,
       monthlyIncome: 0,
-      bankruptcyRecoveryCooldown: 10,
+      bankruptcyRecoveryCooldown: 3,
+      weeksInDistress: 0,
+      balance: 250,
+      lifestyle: { level: 1 },
     });
+    expect(bankrupt.finances.activeLoan).toBeUndefined();
+    expect(Object.values(calculateMonthlyExpenses(bankrupt.scout, bankrupt.finances)).every((cost) => cost === 0)).toBe(true);
     expect(bankrupt.finances.employees).toEqual([]);
     expect(bankrupt.finances.office.tier).toBe("home");
     expect(isBankruptcyRecoveryActive(bankrupt.finances)).toBe(true);
@@ -393,7 +397,7 @@ describe("career state integrity", () => {
       2,
     );
     expect(recoveryWeek.forcedRest).toBe(true);
-    expect(recoveryWeek.finances.bankruptcyRecoveryCooldown).toBe(9);
+    expect(recoveryWeek.finances.bankruptcyRecoveryCooldown).toBe(2);
 
     const replayedRecovery = processDistress(
       recoveryWeek.finances,
@@ -402,7 +406,14 @@ describe("career state integrity", () => {
       2,
     );
     expect(replayedRecovery.finances).toEqual(recoveryWeek.finances);
-    expect(replayedRecovery.finances.bankruptcyRecoveryCooldown).toBe(9);
+    expect(replayedRecovery.finances.bankruptcyRecoveryCooldown).toBe(2);
+    const finalRest = processDistress(replayedRecovery.finances, replayedRecovery.scout, 22, 2);
+    const recovered = processDistress(finalRest.finances, finalRest.scout, 23, 2);
+    expect(recovered.finances).toMatchObject({ balance: 250, distressLevel: "warning", weeksInDistress: 0 });
+    expect(recovered.forcedRest).toBe(false);
+    expect(isBankruptcyRecoveryActive(recovered.finances)).toBe(false);
+    expect(processDistress({ ...recovered.finances, balance: 0 }, recovered.scout, 24, 2).finances.distressLevel)
+      .toBe("healthy");
   });
 
   it("blocks scheduling and clears injected work throughout bankruptcy recovery", () => {

@@ -14,7 +14,7 @@ import { migrateSaveState } from "@/lib/db";
 import { useGameStore } from "@/stores/gameStore";
 import { resetGameplayAutosaveWatermark } from "@/stores/actions/persistGameplayAutosave";
 
-const fixture = JSON.parse(readFileSync(fileURLToPath(new URL("../fixtures/saves/v0-save-record.json", import.meta.url)), "utf8"));
+const fixture = JSON.parse(readFileSync(fileURLToPath(new URL("../fixtures/saves/v5-save-record.json", import.meta.url)), "utf8"));
 function result(week: number): LoadResult {
   return { state: migrateSaveState({ ...fixture.state, currentWeek: week }), data: "", source: "local", name: `Week ${week}`, timestamp: week };
 }

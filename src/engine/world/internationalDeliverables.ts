@@ -226,7 +226,7 @@ function canCreditCurrentWeek(state: GameState, assignment: InternationalAssignm
   return Boolean(
     assignment.acceptedSeason
     && booking
-    && isScoutAbroad(state.scout, state.currentWeek)
+    && isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
     && isDestination(booking.destinationCountry, assignment),
   );
 }

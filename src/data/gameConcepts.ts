@@ -399,7 +399,7 @@ export const GAME_CONCEPTS: GameConcept[] = [
     key: "npc-scout",
     label: "NPC Scout",
     definition:
-      "An assistant scout you hire at Tier 4+. Assign them territories and they generate reports automatically. Their skills affect report quality — manage them like staff.",
+      "A member of your club's scouting department at Tier 4 and above. Assign a territory or a player, then review the scout's reports.",
     category: "career",
     related: ["career-tier"],
     handbookChapter: "career",

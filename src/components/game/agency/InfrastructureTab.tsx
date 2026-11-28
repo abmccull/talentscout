@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
+  calculateMonthlyExpenses,
   calculateInfrastructureEffects,
   buildAgencyModifierLedger,
   getDataSubscriptionCost,
@@ -47,7 +48,7 @@ export function InfrastructureTab() {
   const { finances } = gameState;
   const infrastructure = gameState.scoutingInfrastructure;
   const infraEffects = calculateInfrastructureEffects(infrastructure);
-  const assistantScouts = gameState.assistantScouts ?? [];
+  const payroll = calculateMonthlyExpenses(gameState.scout, finances).employeeSalaries;
   const dataSubscriptionSystems = getDataSubscriptionSystems();
   const modifierLedger = buildAgencyModifierLedger({
     scoutingInfrastructure: infrastructure,
@@ -77,21 +78,21 @@ export function InfrastructureTab() {
             <p className="mt-1 leading-5">{dataSubscriptionSystems.join(" • ")}.</p>
           </details>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            {(["basic", "premium", "elite"] as DataSubscriptionTier[]).map((tier) => {
+            {(["none", "basic", "premium", "elite"] as DataSubscriptionTier[]).map((tier) => {
               const current = infrastructure?.dataSubscription ?? "none";
               const tierOrder = ["none", "basic", "premium", "elite"];
               const isOwned = tierOrder.indexOf(current) >= tierOrder.indexOf(tier);
               const cost = getDataSubscriptionCost(tier);
               const weekly = getDataSubscriptionWeekly(tier);
               const bonus = getDataSubscriptionBonus(tier);
-              const canBuy = !isOwned && finances.balance >= cost;
+              const canBuy = isOwned || finances.balance >= cost;
               return (
                 <div key={tier} className={`rounded-lg border p-3 ${isOwned ? "border-[var(--accent)]/40 bg-white/[0.03]" : "border-zinc-700"}`}>
                   <p className="text-sm font-medium text-white capitalize">{tier}</p>
-                  <p className="text-sm text-zinc-300 mt-2">{formatCurrency(cost)} upfront · {formatCurrency(weekly)}/week</p>
+                  <p className="text-sm text-zinc-300 mt-2">{formatCurrency(isOwned ? 0 : cost)} upfront · {formatCurrency(weekly)}/week</p>
                   <p className="text-xs text-[var(--accent)]">+{(bonus * 100).toFixed(0)}% data quality</p>
-                  {isOwned ? (
-                    <Badge className="mt-2 bg-white/10 text-zinc-200 text-[10px]">{current === tier ? "Current" : "Included"}</Badge>
+                  {current === tier ? (
+                    <Badge className="mt-2 bg-white/10 text-zinc-200 text-[10px]">Current</Badge>
                   ) : (
                     <Button
                       size="sm"
@@ -100,7 +101,7 @@ export function InfrastructureTab() {
                       disabled={!canBuy}
                       onClick={() => purchaseDataSubscriptionAction(tier)}
                     >
-                      {canBuy ? `Upgrade to ${tier}` : `Need ${formatCurrency(cost - finances.balance)} more`}
+                      {isOwned ? `Switch to ${tier}` : canBuy ? `Upgrade to ${tier}` : `Need ${formatCurrency(cost - finances.balance)} more`}
                     </Button>
                   )}
                 </div>
@@ -121,21 +122,21 @@ export function InfrastructureTab() {
             )}
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {(["standard", "business"] as TravelBudgetTier[]).map((tier) => {
+            {(["economy", "standard", "business"] as TravelBudgetTier[]).map((tier) => {
               const current = infrastructure?.travelBudget ?? "economy";
               const tierOrder = ["economy", "standard", "business"];
               const isOwned = tierOrder.indexOf(current) >= tierOrder.indexOf(tier);
               const cost = getTravelBudgetCost(tier);
               const weekly = getTravelBudgetWeekly(tier);
               const fatigue = getTravelBudgetFatigue(tier);
-              const canBuy = !isOwned && finances.balance >= cost;
+              const canBuy = isOwned || finances.balance >= cost;
               return (
                 <div key={tier} className={`rounded-lg border p-3 ${isOwned ? "border-[var(--accent)]/40 bg-white/[0.03]" : "border-zinc-700"}`}>
                   <p className="text-sm font-medium text-white capitalize">{tier}</p>
-                  <p className="text-sm text-zinc-300 mt-2">{formatCurrency(cost)} upfront · {formatCurrency(weekly)}/week</p>
+                  <p className="text-sm text-zinc-300 mt-2">{formatCurrency(isOwned ? 0 : cost)} upfront · {formatCurrency(weekly)}/week</p>
                   <p className="text-xs text-[var(--accent)]">Fatigue: {(fatigue * 100).toFixed(0)}% of normal</p>
-                  {isOwned ? (
-                    <Badge className="mt-2 bg-white/10 text-zinc-200 text-[10px]">{current === tier ? "Current" : "Included"}</Badge>
+                  {current === tier ? (
+                    <Badge className="mt-2 bg-white/10 text-zinc-200 text-[10px]">Current</Badge>
                   ) : (
                     <Button
                       size="sm"
@@ -144,7 +145,7 @@ export function InfrastructureTab() {
                       disabled={!canBuy}
                       onClick={() => upgradeTravelBudgetAction(tier)}
                     >
-                      {canBuy ? `Upgrade to ${tier}` : `Need ${formatCurrency(cost - finances.balance)} more`}
+                      {isOwned ? `Switch to ${tier}` : canBuy ? `Upgrade to ${tier}` : `Need ${formatCurrency(cost - finances.balance)} more`}
                     </Button>
                   )}
                 </div>
@@ -165,21 +166,21 @@ export function InfrastructureTab() {
             )}
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {(["upgraded", "professional"] as OfficeEquipmentTier[]).map((tier) => {
+            {(["basic", "upgraded", "professional"] as OfficeEquipmentTier[]).map((tier) => {
               const current = infrastructure?.officeEquipment ?? "basic";
               const tierOrder = ["basic", "upgraded", "professional"];
               const isOwned = tierOrder.indexOf(current) >= tierOrder.indexOf(tier);
               const cost = getOfficeEquipmentCost(tier);
               const weekly = getOfficeEquipmentWeekly(tier);
               const bonus = getOfficeEquipmentBonus(tier);
-              const canBuy = !isOwned && finances.balance >= cost;
+              const canBuy = isOwned || finances.balance >= cost;
               return (
                 <div key={tier} className={`rounded-lg border p-3 ${isOwned ? "border-[var(--accent)]/40 bg-white/[0.03]" : "border-zinc-700"}`}>
                   <p className="text-sm font-medium text-white capitalize">{tier}</p>
-                  <p className="text-sm text-zinc-300 mt-2">{formatCurrency(cost)} upfront · {formatCurrency(weekly)}/week</p>
+                  <p className="text-sm text-zinc-300 mt-2">{formatCurrency(isOwned ? 0 : cost)} upfront · {formatCurrency(weekly)}/week</p>
                   <p className="text-xs text-[var(--accent)]">+{(bonus * 100).toFixed(0)}% report quality</p>
-                  {isOwned ? (
-                    <Badge className="mt-2 bg-white/10 text-zinc-200 text-[10px]">{current === tier ? "Current" : "Included"}</Badge>
+                  {current === tier ? (
+                    <Badge className="mt-2 bg-white/10 text-zinc-200 text-[10px]">Current</Badge>
                   ) : (
                     <Button
                       size="sm"
@@ -188,7 +189,7 @@ export function InfrastructureTab() {
                       disabled={!canBuy}
                       onClick={() => upgradeOfficeEquipmentAction(tier)}
                     >
-                      {canBuy ? `Upgrade to ${tier}` : `Need ${formatCurrency(cost - finances.balance)} more`}
+                      {isOwned ? `Switch to ${tier}` : canBuy ? `Upgrade to ${tier}` : `Need ${formatCurrency(cost - finances.balance)} more`}
                     </Button>
                   )}
                 </div>
@@ -239,12 +240,8 @@ export function InfrastructureTab() {
             <span className="text-zinc-300 font-semibold">{formatCurrency(infraEffects.weeklyCost)}/wk</span>
           </div>
           <div className="flex items-center justify-between text-xs">
-            <span className="text-zinc-400">Assistant scout salaries</span>
-            <span className="text-zinc-300 font-semibold">{formatCurrency(assistantScouts.reduce((s: number, a: { salary: number }) => s + a.salary, 0))}/wk</span>
-          </div>
-          <div className="border-t border-zinc-800 pt-2 flex items-center justify-between text-xs">
-            <span className="text-zinc-400">Total weekly cost</span>
-            <span className="text-zinc-300 font-bold">{formatCurrency(infraEffects.weeklyCost + assistantScouts.reduce((s: number, a: { salary: number }) => s + a.salary, 0))}/wk</span>
+            <span className="text-zinc-400">Agency payroll</span>
+            <span className="text-zinc-300 font-semibold">{formatCurrency(payroll)}/mo</span>
           </div>
           <div className="flex items-center justify-between text-xs">
             <span className="text-zinc-400">Travel fatigue reduction</span>

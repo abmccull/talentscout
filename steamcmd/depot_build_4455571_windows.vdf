@@ -10,4 +10,6 @@
 	}
 	"FileExclusion"	"*.pdb"
 	"FileExclusion"	"*.log"
+	"FileExclusion"	"steam_appid.txt"
+	"FileExclusion"	"*/steam_appid.txt"
 }

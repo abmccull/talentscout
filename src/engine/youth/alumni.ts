@@ -16,6 +16,8 @@
  */
 
 import type { RNG } from "@/engine/rng";
+import { getCountryDisplayName } from "@/lib/country";
+import { selectSeniorSquads } from "./nationalSelections";
 import type {
   AlumniRecord,
   AlumniMilestone,
@@ -223,8 +225,8 @@ export function createAlumniRecord(
  * history remains unknown. The legacy wonderkidStatus key now records sustained
  * young-player performance (20 appearances averaging 7.5 in one season), never
  * hidden future potential. Existing historical milestones/contacts are retained.
- * National selection, captaincy and Team of the Week have no authoritative
- * selection/appointment record here, so this function does not invent them.
+ * National call-ups follow the senior squad selection windows. A selection
+ * receipt records the country, position and senior sample that earned the place.
  *
  * Returns updated records, the new milestones only (for the caller to persist
  * or inspect), and the inbox messages that should be appended to the inbox.
@@ -251,6 +253,10 @@ export function processAlumniWeek(
   const retired = retiredPlayerIds ?? [];
   const trackedIds = new Set(alumniRecords.map((record) => record.playerId));
   if (trackedIds.size === 0) return { updatedAlumni, newMilestones, newMessages, contactPromotions };
+  const awaitingSelection = new Set(alumniRecords.filter((record) => !hasMilestone(record, "internationalCallUp")).map((record) => record.playerId));
+  const nationalSelections = evidence && awaitingSelection.size
+    ? selectSeniorSquads(players, new Set(retired), awaitingSelection, evidence.fixtures, evidence.matchRatings, week, season)
+    : undefined;
   const matchesByPlayer = new Map<string, Array<{
     fixture: import("@/engine/core/types").Fixture;
     rating: import("@/engine/core/types").PlayerMatchRating;
@@ -377,8 +383,13 @@ export function processAlumniWeek(
       }
     }
 
-    // International call-ups, captaincy and Team of the Week require an actual
-    // selection/appointment authority. Preserve old records; generate none here.
+    const nationalSelection = nationalSelections?.get(player.id);
+    if (nationalSelection && performances.length && !hasMilestone(record, "internationalCallUp")) {
+      const country = getCountryDisplayName(nationalSelection.country);
+      const description = `${country} selected ${player.firstName} ${player.lastName} for its senior squad after ${nationalSelection.appearances} rated appearances and ${nationalSelection.minutes} minutes this season.`;
+      tickMilestones.push({ type: "internationalCallUp", week, season, description, notified: false, nationalSelection });
+      tickCareerUpdates.push({ type: "internationalCall", week, season, description });
+    }
 
     // Injury update — if player is currently injured and we haven't noted it
     // this season

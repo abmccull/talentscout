@@ -126,9 +126,9 @@ export function processWeeklyTransferAccountability(
           continue;
         }
         const bonus = calculateDiscoveryBonus(
-          transfer.fee,
           state.scout.careerTier,
           report.conviction,
+          state.scout.primarySpecialization,
         );
         if (bonus > 0) {
           finances = {

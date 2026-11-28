@@ -18,9 +18,16 @@ import { normalizeCountryKey } from "@/lib/country";
  * Override setup costs for specific regions (keyed by region name).
  * Any region not listed uses the default cost.
  */
-const SETUP_COSTS: Record<string, number> = {};
+const SETUP_COSTS: Record<string, number> = {
+  england: 12_000, spain: 9_000, germany: 10_000, france: 10_000,
+  brazil: 6_000, argentina: 5_000, usa: 12_000, mexico: 6_500, canada: 9_000,
+  nigeria: 5_000, ghana: 4_500, ivorycoast: 4_500, egypt: 5_000,
+  southafrica: 6_000, senegal: 4_500, cameroon: 4_500,
+  japan: 11_000, southkorea: 9_500, saudiarabia: 9_000, china: 8_500,
+  australia: 9_000, newzealand: 7_500,
+};
 const DEFAULT_SETUP_COST = 8000;
-const DEFAULT_MONTHLY_COST = 1200;
+export const SATELLITE_MONTHLY_COST = 1200;
 export const SATELLITE_OFFICE_CLOSURE_BASE_COST = 1000;
 
 const HOME_BASE_RELOCATION_COSTS: Record<OfficeTier, number> = {
@@ -57,6 +64,12 @@ type HomeBaseRelocationScout = Pick<
 
 function canonicalCountry(country: string): string {
   return normalizeCountryKey(country) ?? country.trim().toLowerCase();
+}
+
+/** One-time regional setup fee, also used for the quote before the player commits. */
+export function getSatelliteSetupCost(region: string): number {
+  const key = canonicalCountry(region);
+  return Object.hasOwn(SETUP_COSTS, key) ? SETUP_COSTS[key] : DEFAULT_SETUP_COST;
 }
 
 export function getSatelliteOfficeMonthlyCostTotal(
@@ -144,7 +157,7 @@ export function relocateHomeBase(
   const oldBaseOffice: SatelliteOffice = {
     id: `sat_${oldCountry}_s${season}w${week}_a${actionSequence}`,
     region: oldCountry,
-    monthlyCost: DEFAULT_MONTHLY_COST,
+    monthlyCost: SATELLITE_MONTHLY_COST,
     qualityBonus: 0.10,
     maxEmployees: 3,
     employeeIds: [],
@@ -227,22 +240,22 @@ export function openSatelliteOffice(
   season: number,
   actionSequence = (finances.actionSequence ?? 0) + 1,
 ): FinancialRecord | null {
-  const normalizedRegion = region.trim().toLowerCase();
+  const normalizedRegion = canonicalCountry(region);
   if (
     !normalizedRegion
     || finances.satelliteOffices.some(
-      (office) => office.region.trim().toLowerCase() === normalizedRegion,
+      (office) => canonicalCountry(office.region) === normalizedRegion,
     )
   ) {
     return null;
   }
-  const setupCost = SETUP_COSTS[region] ?? DEFAULT_SETUP_COST;
+  const setupCost = getSatelliteSetupCost(normalizedRegion);
   if (finances.balance < setupCost) return null;
 
   const office: SatelliteOffice = {
     id: `sat_${region}_s${season}w${week}_a${actionSequence}`,
     region: normalizedRegion,
-    monthlyCost: DEFAULT_MONTHLY_COST,
+    monthlyCost: SATELLITE_MONTHLY_COST,
     qualityBonus: 0.10,
     maxEmployees: 3,
     employeeIds: [],
@@ -357,12 +370,12 @@ export function unassignEmployeeFromSatellite(
   finances: FinancialRecord,
   employeeId: string,
 ): FinancialRecord {
+  if (!finances.satelliteOffices.some(office => office.employeeIds.includes(employeeId))) return finances;
   return {
     ...finances,
-    satelliteOffices: finances.satelliteOffices.map((o) => ({
-      ...o,
-      employeeIds: o.employeeIds.filter((id) => id !== employeeId),
-    })),
+    satelliteOffices: finances.satelliteOffices.map(office => office.employeeIds.includes(employeeId)
+      ? { ...office, employeeIds: office.employeeIds.filter(id => id !== employeeId) }
+      : office),
   };
 }
 

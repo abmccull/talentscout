@@ -33,6 +33,7 @@ import type {
   GameState,
 } from "@/engine/core/types";
 import { RNG } from "@/engine/rng";
+import { matchesBookedTravel } from "@/engine/world/travel";
 import {
   rollActivityQuality,
   type ActivityQualityResult,
@@ -55,6 +56,8 @@ import { indexLatestPlayerReports } from "@/engine/reports/reportAccountability"
 // ---------------------------------------------------------------------------
 
 export interface WeekProcessingResult {
+  /** True only when the whole calendar block for the pending booking ran. */
+  bookedTravelExecuted?: boolean;
   /** Net fatigue change for the week (can be negative — rest reduces fatigue) */
   fatigueChange: number;
   /** XP gains per scout skill from activities performed */
@@ -1411,6 +1414,7 @@ export function processCompletedWeek(
   }
 
   let fatigueChange = 0;
+  let bookedTravelExecuted = false;
   for (const slot of schedule.activities) {
     if (slot === null) fatigueChange += EMPTY_DAY_FATIGUE_RECOVERY;
   }
@@ -1469,7 +1473,7 @@ export function processCompletedWeek(
 
   const endurance = scout.attributes.endurance; // 1–20
 
-  for (const { activity } of instances) {
+  for (const { activity, slotIndexes } of instances) {
     // Fatigue cost, modulated by endurance
     const rawFatigueCost = ACTIVITY_FATIGUE_COSTS[activity.type];
     let actualFatigueCost: number;
@@ -1542,11 +1546,11 @@ export function processCompletedWeek(
         break;
 
       case "assignTerritory":
+        break;
       case "internationalTravel":
-        // These activities are handled entirely through store actions that
-        // mutate state directly (territory assignment, travel booking).
-        // The calendar records their slot and fatigue costs only; no additional
-        // processing is needed here.
+        if (slotIndexes.length === activity.slots && matchesBookedTravel(scout.travelBooking, activity)) {
+          bookedTravelExecuted = true;
+        }
         break;
 
       // ---- First-team exclusive activities ----
@@ -1651,6 +1655,7 @@ export function processCompletedWeek(
 
   return {
     fatigueChange,
+    bookedTravelExecuted,
     skillXpGained,
     attributeXpGained,
     matchesAttended,

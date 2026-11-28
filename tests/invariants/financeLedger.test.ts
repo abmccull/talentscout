@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { GameState, NewGameConfig } from "@/engine/core/types";
+import type { NewGameConfig } from "@/engine/core/types";
 import {
   applyBalanceTransaction,
   applyDifficultyFinancialAdjustments,
@@ -17,7 +17,6 @@ import { RNG } from "@/engine/rng";
 import { createScout } from "@/engine/scout/creation";
 import { reconcileFinancialLedger } from "@/engine/finance/saveMigration";
 import { hireEmployee } from "@/engine/finance/agency";
-import { hireAssistantScout } from "@/engine/finance/assistantScouts";
 import {
   annualizeWeeklyAmount,
   monthlyEquivalentOfWeeklyAmount,
@@ -386,28 +385,17 @@ describe("financial ledger invariants", () => {
     expect(getHomeBaseRelocationQuote(anotherOffice, relocated.scout, "france", 20, 2).eligible).toBe(false);
   });
 
-  it("keeps assistant hire identity unique across a save/reload boundary", () => {
-    const scout = createScout(CONFIG, new RNG("ledger-assistants"));
-    const finances = {
-      ...initializeFinances(scout, "independent", "normal"),
-      balance: 30_000,
-    };
-    const base = {
-      scout,
-      finances,
-      currentSeason: 1,
-      currentWeek: 8,
-      assistantScouts: [],
-    } as unknown as GameState;
-    const first = hireAssistantScout(new RNG("assistant-1"), base, 1);
-    expect(first).not.toBeNull();
-    const reloaded = structuredClone(first!);
-    const second = hireAssistantScout(new RNG("assistant-2"), reloaded, 2);
-
-    expect(second?.assistantScouts?.map((assistant) => assistant.id)).toEqual([
-      "asst_s1w8_a1",
-      "asst_s1w8_a2",
-    ]);
-    expect(second?.finances?.actionSequence).toBe(2);
+  it("keeps a replayed hire and its monthly payroll unique after reloading", () => {
+    const scout = createScout(CONFIG, new RNG("reloaded-agency"));
+    const base = initializeFinances(scout, "independent", "normal");
+    const office = { ...base.office, tier: "small" as const, maxEmployees: 3 };
+    const loaded = structuredClone(hireEmployee(new RNG("staff-hire"), { ...base, office }, "scout", 1, 1, ["england"], 1)!);
+    const replay = hireEmployee(new RNG("retried-hire"), loaded, "scout", 1, 1, ["england"], 1);
+    expect(replay).toBe(loaded);
+    expect(hireEmployee(new RNG("wrong-employer"), { ...loaded, careerPath: "club" }, "scout", 1, 1)).toBeNull();
+    const paid = processWeeklyFinances(loaded, scout, 4, 1, 48);
+    const payroll = paid.transactions.filter((transaction) => transaction.referenceId?.endsWith(`:employee:${loaded.employees[0].id}`));
+    expect(payroll.map((tx) => tx.amount)).toEqual([-loaded.employees[0].salary]);
+    expect(processWeeklyFinances(paid, scout, 4, 1, 48).transactions).toEqual(paid.transactions);
   });
 });

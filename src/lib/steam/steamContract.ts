@@ -1,3 +1,17 @@
+export interface SteamCloudSlotMeta {
+  slot: number;
+  name: string;
+  scoutName: string;
+  season: number;
+  week: number;
+  specialization: string;
+  reputation: number;
+  savedAt: number;
+  digest: string;
+  contentDigest: string;
+  requiresReview?: boolean;
+}
+
 /** Stable contract shared by platform adapters and the runtime factory. */
 export interface SteamInterface {
   /** Returns true if the Steam client is available and initialized. */
@@ -10,10 +24,13 @@ export interface SteamInterface {
   unlockAchievement(apiName: string): void;
 
   /** Save data to a Steam Cloud save slot. */
-  setCloudSave(slot: number, data: string): Promise<void>;
+  setCloudSave(slot: number, data: string, expectedDigest?: string): Promise<void>;
 
   /** Load data from a Steam Cloud save slot. Returns null if no data. */
-  getCloudSave(slot: number): Promise<string | null>;
+  getCloudSave(slot: number, expectedDigest?: string): Promise<string | null>;
+
+  /** List cloud slot previews without downloading the saved worlds. */
+  listCloudSaveMetadata?(): Promise<SteamCloudSlotMeta[]>;
 
   /** Delete data from a Steam Cloud save slot. Missing slots are a no-op. */
   deleteCloudSave(slot: number): Promise<void>;
