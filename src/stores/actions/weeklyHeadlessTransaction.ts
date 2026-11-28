@@ -1,3 +1,4 @@
+import { areEquivalentWorkerValues, canPatchWorkerRecordOrder } from "@/lib/saveStateComparison";
 import type { TutorialState } from "@/stores/tutorialStore";
 import { observeWeeklySimulationTelemetry } from "@/engine/core/weeklySimulationPipeline";
 import type { GameStoreState } from "../gameStoreTypes";
@@ -119,48 +120,7 @@ export function runHeadlessWeeklyTransaction(
 }
 
 function estimateResponseBytes(value: unknown): number {
-  return estimateResponseBytesWithCache(value);
-}
-
-function estimateSerializedBytes(serialized: string): number {
-  return typeof TextEncoder === "function"
-    ? new TextEncoder().encode(serialized).byteLength
-    : serialized.length;
-}
-
-type JsonMetricsCache = {
-  serializedObjects: WeakMap<object, string>;
-  serializedByteLengths: Map<string, number>;
-};
-
-function createJsonMetricsCache(): JsonMetricsCache {
-  return {
-    serializedObjects: new WeakMap<object, string>(),
-    serializedByteLengths: new Map<string, number>(),
-  };
-}
-
-function serializeJsonValue(value: unknown, cache?: JsonMetricsCache): string {
-  if (value !== null && typeof value === "object") {
-    const cached = cache?.serializedObjects.get(value as object);
-    if (cached !== undefined) return cached;
-    const serialized = JSON.stringify(value) ?? "undefined";
-    cache?.serializedObjects.set(value as object, serialized);
-    return serialized;
-  }
-  return JSON.stringify(value) ?? "undefined";
-}
-
-function estimateResponseBytesWithCache(
-  value: unknown,
-  cache?: JsonMetricsCache,
-): number {
-  const serialized = serializeJsonValue(value, cache);
-  const cachedBytes = cache?.serializedByteLengths.get(serialized);
-  if (cachedBytes !== undefined) return cachedBytes;
-  const bytes = estimateSerializedBytes(serialized);
-  cache?.serializedByteLengths.set(serialized, bytes);
-  return bytes;
+  return new TextEncoder().encode(JSON.stringify(value)).byteLength;
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -169,30 +129,16 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null;
 }
 
-function areJsonValuesEqual(
-  source: unknown,
-  next: unknown,
-  cache?: JsonMetricsCache,
-): boolean {
-  if (Object.is(source, next)) return true;
-  if (
-    source === null
-    || next === null
-    || typeof source !== "object"
-    || typeof next !== "object"
-  ) return false;
-  return serializeJsonValue(source, cache) === serializeJsonValue(next, cache);
-}
-
 function createRecordDelta(
   source: Record<string, unknown>,
   next: Record<string, unknown>,
   depth: number,
-  cache: JsonMetricsCache,
 ): WeeklyRecordDelta {
-  const changedEntries: Record<string, WeeklyValueDelta> = {};
+  const changedEntries: Record<string, WeeklyValueDelta> = Object.create(null);
   for (const key of Object.keys(next)) {
-    const delta = createValueDelta(source[key], next[key], depth + 1, cache);
+    const delta = Object.hasOwn(source, key)
+      ? createValueDelta(source[key], next[key], depth + 1)
+      : { kind: "replace" as const, value: next[key] };
     if (delta) changedEntries[key] = delta;
   }
   const removedEntries = Object.keys(source)
@@ -203,11 +149,10 @@ function createRecordDelta(
 function createArrayDelta(
   source: unknown[],
   next: unknown[],
-  cache: JsonMetricsCache,
 ): WeeklyArrayDelta {
-  const changedEntries: Record<string, WeeklyValueDelta> = {};
+  const changedEntries: Record<string, WeeklyValueDelta> = Object.create(null);
   for (let index = 0; index < next.length; index += 1) {
-    if (!areJsonValuesEqual(source[index], next[index], cache)) {
+    if (!areEquivalentWorkerValues(source[index], next[index])) {
       changedEntries[index] = { kind: "replace", value: next[index] };
     }
   }
@@ -225,7 +170,6 @@ const MAX_WEEKLY_DELTA_DEPTH = 2;
 function createArrayWindowDelta(
   source: unknown[],
   next: unknown[],
-  cache: JsonMetricsCache,
 ): WeeklyValueDelta | null {
   // Rolling histories are deliberately small. Bounding this optimization
   // avoids quadratic overlap searches on large presentation arrays.
@@ -235,7 +179,7 @@ function createArrayWindowDelta(
     const sourceStart = source.length - overlap;
     let matches = true;
     for (let index = 0; index < overlap; index += 1) {
-      if (!areJsonValuesEqual(source[sourceStart + index], next[index], cache)) {
+      if (!areEquivalentWorkerValues(source[sourceStart + index], next[index])) {
         matches = false;
         break;
       }
@@ -249,10 +193,7 @@ function createArrayWindowDelta(
       dropFirst,
       append,
     };
-    return estimateResponseBytesWithCache(delta, cache)
-      < estimateResponseBytesWithCache(next, cache)
-      ? delta
-      : null;
+    return overlap >= 2 || (overlap === 1 && isPlainRecord(source[sourceStart])) ? delta : null;
   }
   return null;
 }
@@ -261,36 +202,38 @@ function createValueDelta(
   source: unknown,
   next: unknown,
   depth = 0,
-  cache = createJsonMetricsCache(),
 ): WeeklyValueDelta | null {
   if (Object.is(source, next)) return null;
   if (Array.isArray(source) && Array.isArray(next)) {
-    const windowDelta = createArrayWindowDelta(source, next, cache);
+    const windowDelta = createArrayWindowDelta(source, next);
     if (windowDelta) return windowDelta;
   }
   if (depth >= MAX_WEEKLY_DELTA_DEPTH) {
-    return areJsonValuesEqual(source, next, cache)
+    return areEquivalentWorkerValues(source, next)
       ? null
       : { kind: "replace", value: next };
   }
   if (Array.isArray(source) && Array.isArray(next)) {
-    const delta = createArrayDelta(source, next, cache);
+    const delta = createArrayDelta(source, next);
     if (
       source.length === next.length
       && Object.keys(delta.changedEntries).length === 0
     ) return null;
     const nested: WeeklyValueDelta = { kind: "array", delta };
-    if (estimateResponseBytesWithCache(nested, cache) < estimateResponseBytesWithCache(next, cache)) {
+    if (Object.keys(delta.changedEntries).length < next.length) {
       return nested;
     }
   } else if (isPlainRecord(source) && isPlainRecord(next)) {
-    const delta = createRecordDelta(source, next, depth, cache);
+    if (!canPatchWorkerRecordOrder(source, next)) return { kind: "replace", value: next };
+    const delta = createRecordDelta(source, next, depth);
     if (
       Object.keys(delta.changedEntries).length === 0
       && delta.removedEntries.length === 0
     ) return null;
     const nested: WeeklyValueDelta = { kind: "record", delta };
-    if (estimateResponseBytesWithCache(nested, cache) < estimateResponseBytesWithCache(next, cache)) {
+    const changes = Object.values(delta.changedEntries);
+    if (changes.length + delta.removedEntries.length < Object.keys(next).length
+      || changes.some(change => change.kind !== "replace")) {
       return nested;
     }
   }
@@ -307,7 +250,7 @@ function materializeValueDelta(source: unknown, delta: WeeklyValueDelta): unknow
     if (!isPlainRecord(source)) throw new Error("Cannot materialize nested record delta.");
     const next = { ...source };
     for (const [key, entryDelta] of Object.entries(delta.delta.changedEntries)) {
-      next[key] = materializeValueDelta(source[key], entryDelta);
+      Object.defineProperty(next, key, { value: materializeValueDelta(source[key], entryDelta), enumerable: true, configurable: true, writable: true });
     }
     for (const key of delta.delta.removedEntries) delete next[key];
     return next;
@@ -326,6 +269,7 @@ export function compactWeeklyWorkerCommit(
   sourceState: WeeklyWorkerInput["gameState"],
   commit: WeeklyHeadlessCommit,
   computeMs: number,
+  collectPayloadMetrics = false,
 ): WeeklyWorkerCommit {
   const { gameState: nextState, ...patch } = commit.patch;
   if (nextState === undefined) {
@@ -343,7 +287,6 @@ export function compactWeeklyWorkerCommit(
     changedFieldCount = 1;
     changedEntryCount = 1;
   } else {
-    const jsonMetricsCache = createJsonMetricsCache();
     const changedFields: Partial<typeof nextState> = {};
     const recordDeltas: Partial<Record<keyof typeof nextState, WeeklyRecordDelta>> = {};
     const arrayDeltas: Partial<Record<keyof typeof nextState, WeeklyArrayDelta>> = {};
@@ -351,35 +294,35 @@ export function compactWeeklyWorkerCommit(
     for (const key of nextKeys) {
       const sourceValue = sourceState[key];
       const nextValue = nextState[key];
-      if (Object.is(sourceValue, nextValue)) continue;
+      if (Object.hasOwn(sourceState, key) && Object.is(sourceValue, nextValue)) continue;
 
       if (Array.isArray(sourceValue) && Array.isArray(nextValue)) {
-        const valueDelta = createValueDelta(sourceValue, nextValue, 0, jsonMetricsCache);
+        const valueDelta = createValueDelta(sourceValue, nextValue);
         if (!valueDelta) continue;
         if (valueDelta?.kind === "array") {
           const delta = valueDelta.delta;
           Object.assign(arrayDeltas, { [key]: delta });
           changedEntryCount += Object.keys(delta.changedEntries).length;
-          payloadHotspots.push({
+          if (collectPayloadMetrics) payloadHotspots.push({
             field: String(key),
             strategy: "array-delta",
-            bytes: estimateResponseBytesWithCache(delta, jsonMetricsCache),
+            bytes: estimateResponseBytes(delta),
           });
           continue;
         }
       }
 
       if (isPlainRecord(sourceValue) && isPlainRecord(nextValue)) {
-        const valueDelta = createValueDelta(sourceValue, nextValue, 0, jsonMetricsCache);
+        const valueDelta = createValueDelta(sourceValue, nextValue);
         if (!valueDelta) continue;
         const delta = valueDelta?.kind === "record" ? valueDelta.delta : null;
         if (!delta) {
           Object.assign(changedFields, { [key]: nextValue });
           changedEntryCount += 1;
-          payloadHotspots.push({
+          if (collectPayloadMetrics) payloadHotspots.push({
             field: String(key),
             strategy: "replace",
-            bytes: estimateResponseBytesWithCache(nextValue, jsonMetricsCache),
+            bytes: estimateResponseBytes(nextValue),
           });
           continue;
         }
@@ -387,25 +330,25 @@ export function compactWeeklyWorkerCommit(
           + delta.removedEntries.length;
         Object.assign(recordDeltas, { [key]: delta });
         changedEntryCount += deltaEntryCount;
-        payloadHotspots.push({
+        if (collectPayloadMetrics) payloadHotspots.push({
           field: String(key),
           strategy: "record-delta",
-          bytes: estimateResponseBytesWithCache(delta, jsonMetricsCache),
+          bytes: estimateResponseBytes(delta),
         });
         continue;
       }
 
       Object.assign(changedFields, { [key]: nextValue });
       changedEntryCount += 1;
-      payloadHotspots.push({
+      if (collectPayloadMetrics) payloadHotspots.push({
         field: String(key),
         strategy: "replace",
-        bytes: estimateResponseBytesWithCache(nextValue, jsonMetricsCache),
+        bytes: estimateResponseBytes(nextValue),
       });
     }
     const removedFields = (Object.keys(sourceState) as Array<keyof typeof sourceState>)
       .filter((key) => !Object.prototype.hasOwnProperty.call(nextState, key));
-    payloadHotspots.push(...removedFields.map((key) => ({
+    if (collectPayloadMetrics) payloadHotspots.push(...removedFields.map((key) => ({
       field: String(key),
       strategy: "remove" as const,
       bytes: 0,
@@ -442,7 +385,7 @@ export function compactWeeklyWorkerCommit(
       ...(payloadHotspots.length > 0 ? { payloadHotspots } : {}),
     },
   } satisfies WeeklyWorkerCommit;
-  compact.metrics.responseBytes = estimateResponseBytes(compact);
+  if (collectPayloadMetrics) compact.metrics.responseBytes = estimateResponseBytes(compact);
   return compact;
 }
 
@@ -467,7 +410,7 @@ export function materializeWeeklyWorkerCommit(
       }
       const nextRecord: Record<string, unknown> = { ...sourceRecord };
       for (const [entryKey, entryDelta] of Object.entries(delta.changedEntries)) {
-        nextRecord[entryKey] = materializeValueDelta(sourceRecord[entryKey], entryDelta);
+        Object.defineProperty(nextRecord, entryKey, { value: materializeValueDelta(sourceRecord[entryKey], entryDelta), enumerable: true, configurable: true, writable: true });
       }
       for (const removedKey of delta.removedEntries) delete nextRecord[removedKey];
       Object.assign(materialized, { [key]: nextRecord });

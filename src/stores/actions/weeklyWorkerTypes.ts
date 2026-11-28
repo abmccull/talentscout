@@ -45,6 +45,15 @@ export interface WeeklyWorkerInput {
 export interface WeeklyWorkerGameStatePatch {
   changedFields: Partial<GameState>;
   removedFields: Array<keyof GameState>;
+  entities?: Partial<Record<"players" | "observations" | "reports", {
+    changed: Record<string, unknown>;
+    removed: string[];
+  }>>;
+  inbox?: {
+    changed: Record<string, GameState["inbox"][number]>;
+    removed: string[];
+    inserted: Array<{ index: number; id: string }>;
+  };
 }
 
 export type WeeklyWorkerWireState =
@@ -53,6 +62,7 @@ export type WeeklyWorkerWireState =
       kind: "patch";
       base: {
         seed: string;
+        scoutId: string;
         season: number;
         week: number;
         mode: GameState["scout"]["primarySpecialization"];
