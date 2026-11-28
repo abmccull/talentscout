@@ -2,7 +2,7 @@ import path from "node:path";
 
 const electronModules = new Set([
   "main.js", "preload.js", "crash-log.js", "file-io.js", "quit-save-controller.js",
-  "save-transfer.js", "security.js", "static-response.js", "steam-cloud.js", "steam-build.json",
+  "save-rating-codec.js", "save-transfer.js", "security.js", "static-response.js", "steam-cloud.js", "steam-build.json",
   "renderer-csp.cjs", "production-csp.json",
 ]);
 const imageDirectories = new Set(["avatars", "backgrounds", "branding", "portraits"]);

@@ -26,7 +26,7 @@ describe("packaged runtime dependency boundary", () => {
     type Filter = (name: string, stat: typeof file) => boolean;
     const filters: Filter[] = matchers.map((matcher: { createFilter(): Filter }) => matcher.createFilter());
     const includes = (relative: string) => filters.some(filter => filter(path.resolve(root, relative), file));
-    for (const name of ["package.json", "electron/main.js", "electron/steam-build.json", "electron/renderer-csp.cjs",
+    for (const name of ["package.json", "electron/main.js", "electron/steam-build.json", "electron/save-rating-codec.js", "electron/renderer-csp.cjs",
       "electron/production-csp.json", "out/renderer-script-hashes.json", "out/404.html", "out/play.html", "out/_next/static/chunks/game.js"]) {
       expect(includes(name), name).toBe(true);
     }
