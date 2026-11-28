@@ -20,6 +20,7 @@ import type {
   EventChain,
 } from "@/engine/core/types";
 import type { RNG } from "@/engine/rng";
+import { FOOTBALL_MEDIA_OUTLETS } from "@/data/footballOrganizations";
 import { resolveCareerPathText } from "@/engine/utils/textResolution";
 import { getSeasonLength } from "@/engine/core/gameLoop";
 import { selectLatestReportsByCase } from "@/engine/reports/reportAccountability";
@@ -777,11 +778,7 @@ const scoutingScandal: ChainTemplate = {
   canTrigger: (state) =>
     state.scout.reputation >= 25 &&
     selectLatestReportsByCase(Object.values(state.reports)).length >= 3,
-  initContext: (state, rng) => {
-    const names = ["The Athletic", "The Guardian", "Sky Sports", "BBC Sport", "L'Equipe"];
-    const outlet = names[rng.nextInt(0, names.length - 1)];
-    return { outlet };
-  },
+  initContext: (_state, rng) => ({ outlet: rng.pick(FOOTBALL_MEDIA_OUTLETS) }),
   steps: [
     {
       weekDelay: 0,

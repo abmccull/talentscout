@@ -4,6 +4,8 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { ScoutAwards } from "@/components/game/SeasonAwardsScreen";
+import { ScenarioProgressPanel } from "@/components/game/ScenarioProgressPanel";
 import { GameTerm } from "@/components/ui/GameTerm";
 import { InsightPayoff } from "@/components/game/InsightPayoff";
 import { isInteractiveControl } from "@/lib/useKeyboardNav";
@@ -30,6 +32,23 @@ afterEach(() => {
 });
 
 describe("audit P0 UI, keyboard, and accessibility regressions", () => {
+  it("renders current labels for saved award records and scenario keys", () => {
+    const awards = renderToStaticMarkup(React.createElement(ScoutAwards, {
+      awards: [{
+        id: "moneyball-master", name: "Moneyball Master", tier: "silver",
+        description: "Old description", criteria: "Old criteria",
+      }],
+    }));
+    const scenario = renderToStaticMarkup(React.createElement(ScenarioProgressPanel, {
+      scenarioId: "moneyball", progress: null,
+    }));
+
+    expect(awards).toContain("Bargain Hunter");
+    expect(awards).not.toMatch(/moneyball/i);
+    expect(scenario).toContain("Under the Asking Price");
+    expect(scenario).not.toMatch(/moneyball/i);
+  });
+
   it("guards Spacebar shortcut against focused interactive controls", () => {
     expect(isInteractiveControl(makeElement("BUTTON"))).toBe(true);
     expect(isInteractiveControl(makeElement("A"))).toBe(true);

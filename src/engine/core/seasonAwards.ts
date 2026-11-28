@@ -25,6 +25,10 @@ import { selectLatestReportsByCaseOpenedInRange } from "../reports/reportAccount
 
 const YOUTH_MAX_AGE = 21;
 
+// The award ID is persisted with season reviews, including those opened after a reload.
+export const VALUE_SCOUT_AWARD_ID = "moneyball-master";
+export const VALUE_SCOUT_AWARD_NAME = "Bargain Hunter";
+
 // =============================================================================
 // HELPERS
 // =============================================================================
@@ -218,7 +222,7 @@ function generateScoutAwards(
     });
   }
 
-  // "Moneyball Master" — recommended 2+ players signed for below market value
+  // "Bargain Hunter" — recommended 2+ players signed for below market value
   const seasonReports = getSeasonReports(state, season);
   const belowMarketSigns = seasonReports.filter((r) => {
     if (r.clubResponse !== "signed") return false;
@@ -228,8 +232,8 @@ function generateScoutAwards(
   });
   if (belowMarketSigns.length >= 2) {
     awards.push({
-      id: "moneyball-master",
-      name: "Moneyball Master",
+      id: VALUE_SCOUT_AWARD_ID,
+      name: VALUE_SCOUT_AWARD_NAME,
       description:
         "Recommended 2 or more players who were signed below market value",
       criteria: `${belowMarketSigns.length} players signed below market value`,
@@ -291,7 +295,7 @@ function generateLeagueAwards(
   const awards: LeagueAward[] = [];
   const allPlayers = Object.values(state.players);
 
-  // "Golden Boot" — highest goals scored (simulated from fixtures)
+  // "Season Scoring Leader" — highest goals scored (simulated from fixtures)
   // Pick a random high-CA striker from the world as the top scorer
   const strikers = allPlayers
     .filter((p) => p.position === "ST" && !p.injured)
@@ -311,7 +315,7 @@ function generateLeagueAwards(
     );
     awards.push({
       id: "golden-boot",
-      name: "Golden Boot",
+      name: "Season Scoring Leader",
       description: `Top scorer of the season with ${estimatedGoals} goals`,
       relatedPlayerId: topScorer.id,
       stat: `${topScorer.firstName} ${topScorer.lastName} — ${estimatedGoals} goals`,

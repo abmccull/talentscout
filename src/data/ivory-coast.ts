@@ -4,7 +4,7 @@
  * All club names are clearly fictional but inspired by Ivorian football
  * geography and naming conventions. No real club names are used.
  *
- * Reputation scale: 1–100. Ligue 1 Ivoirienne clubs are 10-30.
+ * Reputation scale: 1–100. First division clubs are 10-30.
  * Secondary country: generates clubs and players but does not simulate
  * fixtures or offer career positions.
  */
@@ -12,14 +12,14 @@
 import type { ClubData, LeagueData, CountryData } from '@/data/types';
 
 // ---------------------------------------------------------------------------
-// Ligue 1 Ivoirienne (10 clubs, reputation 10-30)
+// Division des Lagunes (10 clubs, reputation 10-30)
 // ---------------------------------------------------------------------------
 
-const LIGUE1_IVOIRE_CLUBS: ClubData[] = [
+const FIRST_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-asec-mimosas',
-    name: 'ASEC Mimosas',
-    shortName: 'ASM',
+    name: 'Abidjan des Palmes',
+    shortName: 'APA',
     reputation: 30,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -27,8 +27,8 @@ const LIGUE1_IVOIRE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-africa-sports',
-    name: 'Africa Sports',
-    shortName: 'AFS',
+    name: 'Treichville des Quais',
+    shortName: 'TQU',
     reputation: 28,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 7,
@@ -36,8 +36,8 @@ const LIGUE1_IVOIRE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-stade-dabidjan',
-    name: "Stade d'Abidjan",
-    shortName: 'SDA',
+    name: 'Banco des Sources',
+    shortName: 'BSO',
     reputation: 25,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -45,8 +45,8 @@ const LIGUE1_IVOIRE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-soa-bouake',
-    name: 'SOA Bouaké',
-    shortName: 'SOB',
+    name: 'Bouaké des Vergers',
+    shortName: 'BVE',
     reputation: 23,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 6,
@@ -54,8 +54,8 @@ const LIGUE1_IVOIRE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-sporting-club-gagnoa',
-    name: 'Sporting Club Gagnoa',
-    shortName: 'SCG',
+    name: 'Gagnoa des Collines',
+    shortName: 'GCO',
     reputation: 21,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -63,8 +63,8 @@ const LIGUE1_IVOIRE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-racing-club-abidjan',
-    name: 'Racing Club Abidjan',
-    shortName: 'RCA',
+    name: 'Cocody des Rives',
+    shortName: 'CRI',
     reputation: 19,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 5,
@@ -72,8 +72,8 @@ const LIGUE1_IVOIRE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-stella-dadjame',
-    name: "Stella d'Adjamé",
-    shortName: 'STD',
+    name: 'Adjamé des Ateliers',
+    shortName: 'AAT',
     reputation: 17,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 4,
@@ -81,8 +81,8 @@ const LIGUE1_IVOIRE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-issia-wazi',
-    name: 'Issia Wazi',
-    shortName: 'ISW',
+    name: 'Issia des Hauts',
+    shortName: 'IHA',
     reputation: 15,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 4,
@@ -90,8 +90,8 @@ const LIGUE1_IVOIRE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-san-pedro-fc',
-    name: 'San Pedro FC',
-    shortName: 'SPF',
+    name: 'San-Pédro des Dunes',
+    shortName: 'SDU',
     reputation: 13,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -99,8 +99,8 @@ const LIGUE1_IVOIRE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-moossou-fc',
-    name: 'Moossou FC',
-    shortName: 'MOS',
+    name: 'Grand-Bassam du Phare',
+    shortName: 'GPH',
     reputation: 10,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -115,10 +115,10 @@ const LIGUE1_IVOIRE_CLUBS: ClubData[] = [
 export const IVORY_COAST_LEAGUES: LeagueData[] = [
   {
     id: 'league-ligue1-ivoire',
-    name: 'Ligue 1 Ivoirienne',
-    shortName: 'L1I',
+    name: 'Division des Lagunes',
+    shortName: 'DLG',
     tier: 1,
-    clubs: LIGUE1_IVOIRE_CLUBS,
+    clubs: FIRST_DIVISION_CLUBS,
   },
 ];
 
@@ -127,27 +127,23 @@ export const IVORY_COAST_LEAGUES: LeagueData[] = [
 // ---------------------------------------------------------------------------
 
 export const IVORIAN_FIRST_NAMES: string[] = [
-  'Didier', 'Yaya', 'Kolo', 'Salomon', 'Gervinho', 'Serge', 'Wilfried',
-  'Maxwel', 'Nicolas', 'Franck', 'Jean-Philippe', 'Emmanuel', 'Lacina',
-  'Sébastien', 'Cheick', 'Gnegneri', 'Arouna', 'Siaka', 'Ismaël', 'Romaric',
-  'Willy', 'Oumar', 'Abdoul', 'Souleymane', 'Mamadou', 'Aboubacar',
-  'Ibrahima', 'Seydou', 'Lassana', 'Bakary', 'Adama', 'Moussa', 'Fofana',
-  'Amara', 'Ousmane', 'Tiémoué', 'Pape', 'Habib', 'Karim', 'Nassim',
-  'Jean-Jacques', 'Arsène', 'Ghislain', 'Constant', 'Martial', 'Hervé',
-  'Patrick', 'Stéphane', 'Pierre', 'Jean', 'Éric', 'André', 'Joël',
-  'Boris', 'Dieumerci', 'Christ', 'Landry', 'Parfait', 'Roger', 'Sylvain',
+  'Abel', 'Abdoul', 'Abraham', 'Adama', 'Alban', 'Amara', 'Ange', 'Aristide', 'Armand',
+  'Arnaud', 'Arsène', 'Bakary', 'Basile', 'Benoît', 'Boris', 'Brice', 'Charles', 'Clément',
+  'Clovis', 'Constant', 'Cyrille', 'Daouda', 'Davy', 'Désiré', 'Élie', 'Emmanuel', 'Fabrice',
+  'Fernand', 'Firmin', 'Flavien', 'Gaston', 'Ghislain', 'Hervé', 'Hubert', 'Idriss', 'Ismaël',
+  'Jean-Baptiste', 'Jules', 'Landry', 'Lazare', 'Léon', 'Loïc', 'Marcel', 'Martial',
+  'Mathurin', 'Noé', 'Oumar', 'Pascal', 'Placide', 'Roland', 'Serge', 'Silvère', 'Souleymane',
+  'Théodore', 'Valéry', 'Vincent', 'Wilfrid', 'Yves',
 ];
 
 export const IVORIAN_LAST_NAMES: string[] = [
-  'Drogba', 'Touré', 'Kalou', 'Zaha', 'Koné', 'Bamba', 'Traoré',
-  'Bailly', 'Cornet', 'Haller', 'Diomandé', 'Seri', 'Gradel', 'Gervais',
-  'Coulibaly', 'Camara', 'Diallo', 'Kouyaté', 'Fofana', 'Sanogo',
-  'Gbamin', 'Cissé', 'Doumbia', 'Cissoko', 'Dembélé', 'Baldé', 'Barry',
-  'Keïta', 'Diatta', 'Kourouma', 'Sylla', 'Condé', 'Soumah', 'Bangoura',
-  'N\'Diaye', 'Konaté', 'Sissoko', 'Diabaté', 'Kouyaté', 'Lamine',
-  'Ouattara', 'Dosso', 'Silué', 'Gbagbo', 'Wattara', 'Pégatienan',
-  'Tiéhi', 'Sagna', 'Boka', 'Zokora', 'Lolo', 'Aké', 'N\'Dri', 'Dao',
-  'Gbakouah', 'Béké', 'Touré', 'Gneri', 'Yapo', 'Brou',
+  'Abié', 'Adahi', 'Adiko', 'Adon', 'Ahoua', 'Ahoussou', 'Aka', 'Akassou', 'Aké', 'Akissi',
+  'Akouan', 'Akpa', 'Allangba', 'Aman', 'Amichia', 'Anan', 'Andé', 'Ano', 'Assalé', 'Assi',
+  'Atté', 'Amani', 'Ayao', 'Bahi', 'Bakassa', 'Bédié', 'Béké', 'Bohoussou', 'Bolou', 'Brou',
+  'Dagbo', 'Dago', 'Dakouri', 'Diby', 'Djaha', 'Djedje', 'Djiho', 'Djouka', 'Doffou', 'Doua',
+  'Gbakoua', 'Gnahoré', 'Gondo', 'Gooré', 'Kadjo', 'Kakou', 'Kassi', 'Kéhi', 'Koffi-Konan',
+  'Kouadio', 'Kouamé', 'Koula', 'Kpan', 'Kpassé', 'Lidji', 'Nango', 'Niamien', 'Nguessan',
+  'Seka', 'Soukou', 'Tano', 'Yadi', 'Yao-Kouassi', 'Zadi',
 ];
 
 // ---------------------------------------------------------------------------
@@ -155,24 +151,47 @@ export const IVORIAN_LAST_NAMES: string[] = [
 // ---------------------------------------------------------------------------
 
 export const IVORIAN_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
-  Ghanaian: [
-    'Kwame', 'Kofi', 'Kwesi', 'Yaw', 'Kojo', 'Asamoah', 'Gyan',
-    'Essien', 'Ayew', 'Partey', 'Wakaso', 'Atsu', 'Baba', 'Amartey', 'Schlupp',
-  ],
   Malian: [
-    'Moussa', 'Seydou', 'Cheick', 'Fousseni', 'Adama', 'Kalilou', 'Hamari',
-    'Mahamadou', 'Aliou', 'Bakary', 'Lassana', 'Mamadou', 'Ibrahima', 'Souleymane', 'Abdoul',
+    'Boubacar', 'Cheick', 'Daouda', 'Habib', 'Ibrahima', 'Kalifa', 'Mamadou', 'Modibo',
+    'Oumar', 'Salif', 'Seydou', 'Tidiane', 'Abdoulaye', 'Aboubacar', 'Adama', 'Aly', 'Amadou',
+    'Bakary',
+  ],
+  Burkinabe: [
+    'Daouda', 'Idrissa', 'Issa', 'Kader', 'Lassané', 'Mahamadi', 'Mathias', 'Moussa', 'Oumar',
+    'Salif', 'Seydou', 'Yacouba', 'Abdramane', 'Adama', 'Alain', 'Assane', 'Boubacar',
+    'Clément',
+  ],
+  Ghanaian: [
+    'Nana', 'Nathan', 'Nii', 'Ntim', 'Nuhu', 'Philip', 'Prince', 'Prosper', 'Richmond',
+    'Selorm', 'Sena', 'Solomon', 'Tetteh', 'Wisdom', 'Yao', 'Yaw', 'Ato', 'Akwasi',
+  ],
+  Guinean: [
+    'Daouda', 'Fodé', 'Ibrahima', 'Kandia', 'Lansana', 'Mamadou', 'Mohamed', 'Naby', 'Ousmane',
+    'Sékou', 'Sidiki', 'Souleymane', 'Abdoul', 'Aboubacar', 'Aly', 'Amadou', 'Ansoumane',
+    'Boubacar',
   ],
 };
 
 export const IVORIAN_FOREIGN_LAST_NAMES: Record<string, string[]> = {
-  Ghanaian: [
-    'Mensah', 'Boateng', 'Appiah', 'Asante', 'Owusu', 'Acheampong', 'Amoah',
-    'Gyasi', 'Sarfo', 'Annan', 'Quaye', 'Nkrumah', 'Ofori', 'Badu', 'Dauda',
-  ],
   Malian: [
-    'Keïta', 'Sissoko', 'Coulibaly', 'Diarra', 'Traoré', 'Diallo', 'Kouyaté',
-    'Cissé', 'Camara', 'Sanogo', 'Maïga', 'Diabaté', 'Touré', 'Konaté', 'Dembélé',
+    'Dagnoko', 'Diabate', 'Diakité', 'Fane', 'Fofana', 'Kassogué', 'Kéïta', 'Maiga', 'Sangaré',
+    'Soumaoro', 'Tangara', 'Traoré', 'Ballo', 'Bathily', 'Bengaly', 'Berthe', 'Cissé',
+    'Cissouma',
+  ],
+  Burkinabe: [
+    'Gansonré', 'Kaboré', 'Kafando', 'Kambiré', 'Kiemdé', 'Kinda', 'Nikièma', 'Ouédraogo',
+    'Sawadogo', 'Sombié', 'Thiombiano', 'Zabré', 'Bazié', 'Bationo', 'Bayala', 'Béré',
+    'Compaoré', 'Dabiré',
+  ],
+  Ghanaian: [
+    'Eghan', 'Ewusi', 'Fiadzo', 'Ghartey', 'Hagan', 'Kankam', 'Koomson', 'Kpodo', 'Larbi',
+    'Lartey', 'Ntiamoah', 'Nyalemegbe', 'Odamtten', 'Odartey', 'Osafo', 'Owusu-Ankomah',
+    'Sakyi', 'Tsikata',
+  ],
+  Guinean: [
+    'Doumbouya', 'Fadiga', 'Kaba', 'Kébé', 'Kéïra', 'Kourouma', 'Magassouba', 'Sangban',
+    'Sidibé', 'Soumah', 'Sylla', 'Yansané', 'Bangoura', 'Camara', 'Conté', 'Daffé', 'Danfakha',
+    'Diawara',
   ],
 };
 

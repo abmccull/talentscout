@@ -3,6 +3,7 @@
 import { useGameStore } from "@/stores/gameStore";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, Award, ChevronDown } from "lucide-react";
+import { VALUE_SCOUT_AWARD_ID, VALUE_SCOUT_AWARD_NAME } from "@/engine/core/seasonAwards";
 import type { LeagueAward, SeasonAward, SeasonStats } from "@/engine/core/types";
 import { resolvePlayerDisplayName, resolvePlayerEntity } from "@/lib/playerResolution";
 
@@ -19,17 +20,19 @@ function scoutAwardCopy(award: SeasonAward) {
   // respectively. Neither establishes a season average or a paid transfer fee.
   if (award.id === "iron-scout") {
     return {
+      name: award.name,
       description: "Finished this season with low fatigue.",
       criteria: "Season-end fatigue below 20%.",
     };
   }
-  if (award.id === "moneyball-master") {
+  if (award.id === VALUE_SCOUT_AWARD_ID) {
     return {
+      name: VALUE_SCOUT_AWARD_NAME,
       description: "Two or more signed recommendations carried estimates below market value.",
       criteria: "Recognition for the estimates in your submitted reports.",
     };
   }
-  return { description: award.description, criteria: award.criteria };
+  return award;
 }
 
 function leagueAwardCopy(award: LeagueAward, playerName: string) {
@@ -51,7 +54,7 @@ function leagueAwardCopy(award: LeagueAward, playerName: string) {
     case "golden-boot": {
       const estimatedGoals = award.stat.match(/\u2014 (\d+) goals$/u)?.[1];
       return {
-        name: "Golden Boot · scoring estimate",
+        name: "Season Scoring Leader · scoring estimate",
         record: estimatedGoals
           ? `${playerName} — estimated ${estimatedGoals} goals`
           : playerName,
@@ -69,7 +72,7 @@ function leagueAwardCopy(award: LeagueAward, playerName: string) {
   }
 }
 
-function ScoutAwards({ awards }: { awards: SeasonAward[] }) {
+export function ScoutAwards({ awards }: { awards: SeasonAward[] }) {
   return (
     <section aria-labelledby="scout-awards-heading" className="border-t border-[var(--border)] py-6 sm:py-8">
       <h2 id="scout-awards-heading" className="font-editorial text-2xl">
@@ -88,7 +91,7 @@ function ScoutAwards({ awards }: { awards: SeasonAward[] }) {
                 <Award aria-hidden="true" size={20} className="mt-1 shrink-0 text-[var(--accent)]" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <h3 className="text-base font-semibold">{award.name}</h3>
+                    <h3 className="text-base font-semibold">{copy.name}</h3>
                     <span className="text-xs capitalize text-[var(--muted-foreground)]">
                       {award.tier} award
                     </span>

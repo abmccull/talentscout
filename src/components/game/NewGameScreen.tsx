@@ -13,7 +13,7 @@ import {
 import { GuidedHourChoice } from "@/components/game/new-game/GuidedHourChoice";
 import type { Specialization, NewGameConfig, ScoutSkill, DifficultyLevel } from "@/engine/core/types";
 import { DIFFICULTY_DESCRIPTIONS } from "@/engine/core/difficulty";
-import { getCountryOptions, getSecondaryCountryOptions } from "@/data/index";
+import { getCountryData, getCountryOptions, getSecondaryCountryOptions } from "@/data/index";
 import {
   IS_DEMO,
   IS_YOUTH_EARLY_ACCESS,
@@ -199,144 +199,21 @@ const NATIONALITY_OPTIONS: string[] = [
   "New Zealander",
 ];
 
-/**
- * Top-league clubs per country key, matching the static data IDs exactly.
- * Used to populate the "Starting Club" dropdown before the world is generated.
- * We only list the first-tier clubs since a starting club scout would realistically
- * begin at a top-flight club.
- */
-const TOP_LEAGUE_CLUBS: Record<string, { id: string; name: string }[]> = {
-  england: [
-    { id: "club-northford-city",     name: "Northford City" },
-    { id: "club-red-vale-united",    name: "Red Vale United" },
-    { id: "club-westbridge-fc",      name: "Westbridge FC" },
-    { id: "club-merseyton-fc",       name: "Merseyton FC" },
-    { id: "club-southern-arsenal",   name: "Southern Arsenal" },
-    { id: "club-spire-hotspur",      name: "Spire Hotspur" },
-    { id: "club-london-wanderers",   name: "London Wanderers" },
-    { id: "club-midfield-villa",     name: "Midfield Villa" },
-    { id: "club-newcastle-blues",    name: "Newcastle Blues" },
-    { id: "club-eastham-city",       name: "Eastham City" },
-    { id: "club-westgate-united",    name: "Westgate United" },
-    { id: "club-brighton-rovers",    name: "Brighton Rovers" },
-    { id: "club-fulton-town",        name: "Fulton Town" },
-    { id: "club-brentfield-fc",      name: "Brentfield FC" },
-    { id: "club-crystalwood-palace", name: "Crystalwood Palace" },
-    { id: "club-everton-cross",      name: "Everton Cross" },
-    { id: "club-wolves-run",         name: "Wolves Run" },
-    { id: "club-nottham-forest",     name: "Nottham Forest" },
-    { id: "club-burnton-fc",         name: "Burnton FC" },
-    { id: "club-lesterham-city",     name: "Lesterham City" },
-  ],
-  spain: [
-    { id: "club-royal-madrid-fc",           name: "Royal Madrid FC" },
-    { id: "club-barcelona-eagles",          name: "Barcelona Eagles" },
-    { id: "club-atletico-reds",             name: "Atletico Reds" },
-    { id: "club-sevilla-toreros",           name: "Sevilla Toreros" },
-    { id: "club-valencia-bats",             name: "Valencia Bats" },
-    { id: "club-real-sociedad-north",       name: "Real Sociedad North" },
-    { id: "club-bilbao-lions",              name: "Bilbao Lions" },
-    { id: "club-betis-greens",              name: "Betis Greens" },
-    { id: "club-villarreal-yellows",        name: "Villarreal Yellows" },
-    { id: "club-osasuna-reds",             name: "Osasuna Reds" },
-    { id: "club-celta-vigo-blues",          name: "Celta Vigo Blues" },
-    { id: "club-granada-pomegranates",      name: "Granada Pomegranates" },
-    { id: "club-getafe-blues",              name: "Getafe Blues" },
-    { id: "club-mallorca-islands",          name: "Mallorca Islands" },
-    { id: "club-alaves-cats",               name: "Alaves Cats" },
-    { id: "club-rayo-vallecano-rays",       name: "Rayo Vallecano Rays" },
-    { id: "club-almeria-reds",              name: "Almeria Reds" },
-    { id: "club-cadiz-yellows",             name: "Cadiz Yellows" },
-    { id: "club-girona-reds",               name: "Girona Reds" },
-    { id: "club-las-palmas-canaries",       name: "Las Palmas Canaries" },
-  ],
-  germany: [
-    { id: "club-munich-bayern-fc",           name: "Munich Bayern FC" },
-    { id: "club-dortmund-bees",              name: "Dortmund Bees" },
-    { id: "club-leipzig-bulls",              name: "Leipzig Bulls" },
-    { id: "club-bayer-leverkusen-giants",    name: "Bayer Leverkusen Giants" },
-    { id: "club-frankfurt-eagles",           name: "Frankfurt Eagles" },
-    { id: "club-wolfsburg-wolves",           name: "Wolfsburg Wolves" },
-    { id: "club-gladbach-foals",             name: "Gladbach Foals" },
-    { id: "club-berlin-irons",               name: "Berlin Irons" },
-    { id: "club-berlin-old-town",            name: "Berlin Old Town" },
-    { id: "club-freiburg-blacks",            name: "Freiburg Blacks" },
-    { id: "club-mainz-carnies",              name: "Mainz Carnies" },
-    { id: "club-hoffenheim-hopes",           name: "Hoffenheim Hopes" },
-    { id: "club-bremen-anchors",             name: "Bremen Anchors" },
-    { id: "club-augsburg-fuggars",           name: "Augsburg Fuggars" },
-    { id: "club-koln-goats",                 name: "Koln Goats" },
-    { id: "club-stuttgart-swans",            name: "Stuttgart Swans" },
-    { id: "club-heidenheim-cannons",         name: "Heidenheim Cannons" },
-    { id: "club-darmstadt-lilies",           name: "Darmstadt Lilies" },
-  ],
-  france: [
-    { id: "club-paris-sg-fc",              name: "Paris Saint-Germain FC" },
-    { id: "club-marseille-blues",          name: "Marseille Blues" },
-    { id: "club-lyon-lions",               name: "Lyon Lions" },
-    { id: "club-monaco-princes",           name: "Monaco Princes" },
-    { id: "club-lille-dogues",             name: "Lille Dogues" },
-    { id: "club-nice-eagles",              name: "Nice Eagles" },
-    { id: "club-lens-miners",              name: "Lens Miners" },
-    { id: "club-rennes-bretons",           name: "Rennes Bretons" },
-    { id: "club-strasbourg-storks",        name: "Strasbourg Storks" },
-    { id: "club-nantes-canaries",          name: "Nantes Canaries" },
-    { id: "club-bordeaux-girondins",       name: "Bordeaux Girondins" },
-    { id: "club-montpellier-paillade",     name: "Montpellier Paillade" },
-    { id: "club-toulouse-violets",         name: "Toulouse Violets" },
-    { id: "club-brest-pirates",            name: "Brest Pirates" },
-    { id: "club-reims-champagne",          name: "Reims Champagne" },
-    { id: "club-lorient-merlus",           name: "Lorient Merlus" },
-    { id: "club-troyes-cotton",            name: "Troyes Cotton" },
-    { id: "club-clermont-volcanoes",       name: "Clermont Volcanoes" },
-    { id: "club-metz-moselle",             name: "Metz Moselle" },
-    { id: "club-auxerre-abbey",            name: "Auxerre Abbey" },
-  ],
-  brazil: [
-    { id: "club-flamengo-reds",                      name: "Flamengo Reds" },
-    { id: "club-palmeiras-greens",                   name: "Palmeiras Greens" },
-    { id: "club-atletico-mineiro-roosters",          name: "Atletico Mineiro Roosters" },
-    { id: "club-sao-paulo-tricolor",                 name: "São Paulo Tricolor" },
-    { id: "club-corinthians-faithful",               name: "Corinthians Faithful" },
-    { id: "club-santos-fish",                        name: "Santos Fish" },
-    { id: "club-fluminense-tricolor",                name: "Fluminense Tricolor" },
-    { id: "club-internacional-colorados",            name: "Internacional Colorados" },
-    { id: "club-gremio-grizzlies",                   name: "Grêmio Grizzlies" },
-    { id: "club-botafogo-star",                      name: "Botafogo Star" },
-    { id: "club-vasco-crosses",                      name: "Vasco Crosses" },
-    { id: "club-cruzeiro-foxes",                     name: "Cruzeiro Foxes" },
-    { id: "club-athletico-paranaense-hurricane",     name: "Athletico Paranaense Hurricane" },
-    { id: "club-fortaleza-lions",                    name: "Fortaleza Lions" },
-    { id: "club-bahia-sailors",                      name: "Bahia Sailors" },
-    { id: "club-goias-esmeraldino",                  name: "Goias Esmeraldino" },
-    { id: "club-sport-recife-lions",                 name: "Sport Recife Lions" },
-    { id: "club-cuiaba-golden",                      name: "Cuiabá Golden" },
-    { id: "club-ceara-sharks",                       name: "Ceará Sharks" },
-    { id: "club-america-mineiro-rabbits",            name: "América Mineiro Rabbits" },
-  ],
-  argentina: [
-    { id: "club-river-plate-reds",                    name: "River Plate Reds" },
-    { id: "club-boca-blues",                          name: "Boca Blues" },
-    { id: "club-racing-whites",                       name: "Racing Whites" },
-    { id: "club-independiente-reds",                  name: "Independiente Reds" },
-    { id: "club-san-lorenzo-crows",                   name: "San Lorenzo Crows" },
-    { id: "club-huracan-balloon",                     name: "Huracán Balloon" },
-    { id: "club-lanus-pomegranates",                  name: "Lanús Pomegranates" },
-    { id: "club-estudiantes-pinchas",                 name: "Estudiantes Pinchas" },
-    { id: "club-banfield-greens",                     name: "Banfield Greens" },
-    { id: "club-arsenal-sarandi-reds",                name: "Arsenal Sarandí Reds" },
-    { id: "club-godoy-cruz-tombinos",                 name: "Godoy Cruz Tombinos" },
-    { id: "club-talleres-cordoba-talleres",           name: "Talleres Córdoba" },
-    { id: "club-atletico-tucuman-decano",             name: "Atlético Tucumán Decano" },
-    { id: "club-belgrano-pirates",                    name: "Belgrano Pirates" },
-    { id: "club-velez-sarsfield-whites",              name: "Vélez Sarsfield Whites" },
-    { id: "club-colon-santa-fe-sabaleros",            name: "Colón Santa Fé Sabaleros" },
-    { id: "club-union-santa-fe-tatengues",            name: "Unión Santa Fé Tatengues" },
-    { id: "club-central-cordoba-ferroviarios",        name: "Central Córdoba Ferroviarios" },
-    { id: "club-platense-calamares",                  name: "Platense Calamares" },
-    { id: "club-tigre-matadores",                     name: "Tigre Matadores" },
-  ],
-};
+interface StartingClub {
+  id: string;
+  name: string;
+}
+
+/** Read exactly the top-flight clubs the world generator will create, including local mods. */
+export async function loadStartingClubGroups(keys: string[]): Promise<Record<string, StartingClub[]>> {
+  const groups = await Promise.all(keys.map(async (key) => {
+    const country = await getCountryData(key);
+    const clubs = country.secondary ? [] : country.leagues.filter((league) => league.tier === 1)
+      .flatMap((league) => league.clubs.map(({ id, name }) => ({ id, name })));
+    return [key, clubs] as const;
+  }));
+  return Object.fromEntries(groups);
+}
 
 const COUNTRY_OPTIONS = getCountryOptions();
 const SECONDARY_OPTIONS = getSecondaryCountryOptions();
@@ -534,6 +411,28 @@ export function NewGameScreen() {
   const [selectedCountries, setSelectedCountries] = useState<string[]>(["england"]);
   const [startingCountry, setStartingCountry] = useState<string>("england");
 
+  const [startingClubGroups, setStartingClubGroups] = useState<Record<string, StartingClub[]>>({});
+  const [clubLoadState, setClubLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [clubLoadAttempt, setClubLoadAttempt] = useState(0);
+  useEffect(() => {
+    if (IS_YOUTH_EARLY_ACCESS || startingPosition !== "club") return;
+    let current = true;
+    setClubLoadState("loading");
+    loadStartingClubGroups(selectedCountries).then((groups) => {
+      if (!current) return;
+      setStartingClubGroups(groups);
+      const available = Object.values(groups).flat();
+      setStartingClubId(previous => available.some(club => club.id === previous) ? previous : "");
+      setClubLoadState("ready");
+    }).catch(() => {
+      if (!current) return;
+      setStartingClubGroups({});
+      setStartingClubId("");
+      setClubLoadState("error");
+    });
+    return () => { current = false; };
+  }, [selectedCountries, startingPosition, clubLoadAttempt]);
+
   // World settings
   const [seed, setSeed] = useState(() => Math.random().toString(36).substring(2, 10));
   const [seedWasEdited, setSeedWasEdited] = useState(false);
@@ -564,25 +463,13 @@ export function NewGameScreen() {
 
   const handleToggleCountry = (key: string) => {
     if (key === "england") return;
-
-    setSelectedCountries((prev) => {
-      const isSelected = prev.includes(key);
-      if (isSelected && prev.length === 1) return prev;
-      const next = isSelected ? prev.filter((k) => k !== key) : [...prev, key];
-
-      if (!next.includes(startingCountry)) {
-        setStartingCountry("england");
-      }
-
-      // If the currently-chosen starting club is no longer in any selected country,
-      // clear the selection so the player must re-choose.
-      const stillValid = next.flatMap((k) => TOP_LEAGUE_CLUBS[k] ?? []).some(
-        (c) => c.id === startingClubId,
-      );
-      if (!stillValid) setStartingClubId("");
-
-      return next;
-    });
+    if (startingCountry === key) setStartingCountry("england");
+    if (startingClubGroups[key]?.some(club => club.id === startingClubId)) {
+      setStartingClubId("");
+    }
+    setSelectedCountries(previous => previous.includes(key)
+      ? previous.filter(country => country !== key)
+      : [...previous, key]);
   };
 
   const SKILL_DESCRIPTIONS: Record<ScoutSkill, string> = {
@@ -629,7 +516,7 @@ export function NewGameScreen() {
   if (IS_YOUTH_EARLY_ACCESS && startingClubId !== "") {
     startRequirements.push("Club starts are disabled in Youth Early Access.");
   }
-  if (effectiveStartingPosition === "club" && startingClubId === "") {
+  if (effectiveStartingPosition === "club" && (startingClubId === "" || clubLoadState !== "ready")) {
     startRequirements.push("Choose a starting club or switch back to Freelance Scout.");
   }
 
@@ -701,7 +588,7 @@ export function NewGameScreen() {
         && SCOUT_ORIGINS.some((definition) => definition.id === originId)
         && SCOUT_FLAWS.some((definition) => definition.id === flawId)
         && SCOUT_DOCTRINES.some((definition) => definition.id === doctrineId);
-      case 4: return effectiveStartingPosition === "freelance" || startingClubId !== "";
+      case 4: return effectiveStartingPosition === "freelance" || (startingClubId !== "" && clubLoadState === "ready");
       case 5: return true;
       case 6: return canStart;
       default: return false;
@@ -742,10 +629,8 @@ export function NewGameScreen() {
   const selectedYouthPreset = YOUTH_SKILL_PRESETS.find(
     (preset) => preset.id === selectedSkillPreset,
   );
-  const startingClubName =
-    startingClubId
-      ? Object.values(TOP_LEAGUE_CLUBS).flat().find((c) => c.id === startingClubId)?.name ?? startingClubId
-      : null;
+  const startingClubName = Object.values(startingClubGroups).flat()
+    .find(club => club.id === startingClubId)?.name;
   const roleSummary =
     effectiveStartingPosition === "freelance"
       ? "Freelance Youth Scout"
@@ -1742,14 +1627,15 @@ export function NewGameScreen() {
                         <span className="ml-1 text-zinc-500 text-xs">(from your selected countries)</span>
                       </label>
                       <select
+                        disabled={clubLoadState !== "ready"}
                         id="starting-club"
                         value={startingClubId}
                         onChange={(e) => setStartingClubId(e.target.value)}
                         className="w-full rounded-md border border-[var(--border)] bg-[var(--muted)] px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-[var(--ring)]"
                       >
-                        <option value="">-- Select a club --</option>
+                        <option value="">{clubLoadState === "loading" ? "Loading clubs..." : "Select a club"}</option>
                         {selectedCountries.map((countryKey) => {
-                          const clubs = TOP_LEAGUE_CLUBS[countryKey];
+                          const clubs = startingClubGroups[countryKey];
                           const countryLabel = COUNTRY_OPTIONS.find((c) => c.key === countryKey)?.name ?? countryKey;
                           if (!clubs || clubs.length === 0) return null;
                           return (
@@ -1761,7 +1647,13 @@ export function NewGameScreen() {
                           );
                         })}
                       </select>
-                      {startingClubId === "" && (
+                      {clubLoadState === "error" && (
+                        <p role="alert" className="mt-1 text-sm">
+                          Starting clubs could not be loaded.{" "}
+                          <button type="button" className="underline" onClick={() => setClubLoadAttempt((attempt) => attempt + 1)}>Try again</button>
+                        </p>
+                      )}
+                      {clubLoadState === "ready" && startingClubId === "" && (
                         <p className="mt-1 text-xs text-amber-400" role="alert">
                           You must select a club to begin as a Club Scout.
                         </p>

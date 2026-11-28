@@ -447,6 +447,7 @@ export function generateRegionalYouth(
       idNamespace: `unsigned_${generationNamespace}_${country.key}_s${season}_w${week}`,
       firstName,
       lastName,
+      namePool: nativePool,
     });
 
     // Assign to a random sub-region (fall back to country name if no sub-regions)
@@ -546,6 +547,7 @@ export function generateAcademyIntake(
       idNamespace: `academy_${club.id}_s${season}`,
       firstName,
       lastName,
+      namePool: nativePool,
     });
 
     players.push(player);
