@@ -211,6 +211,7 @@ import {
 import {
   addToInjuryHistory,
   computeInjurySetback,
+  createWeeklyPlayerSimulationInputs,
   processFormMomentum,
   processInjuries,
   processPlayerDevelopment,
@@ -892,8 +893,9 @@ export function simulateHistoricalWorldMatchWeeks(
       state.currentSeason,
     ).updatedRecords;
 
-    const formMomentumUpdates = processFormMomentum(weekState, fixturesPlayed);
-    const injuries = processInjuries(weekState, rng, fixturesPlayed);
+    const playerInputs = createWeeklyPlayerSimulationInputs(weekState.players, fixturesPlayed);
+    const formMomentumUpdates = processFormMomentum(weekState, fixturesPlayed, playerInputs);
+    const injuries = processInjuries(weekState, rng, fixturesPlayed, playerInputs);
     const updatedPlayers = { ...players };
 
     // Match the canonical advancement order: momentum, availability, then the
@@ -2197,13 +2199,14 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
   );
 
   // 3. Player development (normal growth + rare breakthroughs)
+  const playerInputs = createWeeklyPlayerSimulationInputs(state.players, fixturesPlayed);
   const developmentEnvironmentIndex = createDevelopmentEnvironmentIndex(state);
   const {
     development: playerDevelopment,
     unsignedYouthDevelopment,
     breakthroughs,
     breakthroughMessages,
-  } = processPlayerDevelopment(state, rng, developmentEnvironmentIndex);
+  } = processPlayerDevelopment(state, rng, developmentEnvironmentIndex, playerInputs.players);
 
   // 4. AI transfers only occur inside an active registration window.
   const transferWindowOpen = state.transferWindow
@@ -2219,7 +2222,7 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
   );
 
   // 5. Injuries
-  const injuries = processInjuries(state, rng, fixturesPlayed);
+  const injuries = processInjuries(state, rng, fixturesPlayed, playerInputs);
 
   const injurySetbacks = buildWeeklyInjurySetbacks(
     state,
@@ -2523,7 +2526,7 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
   const f3UpdatedContacts = contactNetworkPhase.updatedContacts;
 
   // 19. Form momentum updates for all players.
-  const formMomentumUpdates = processFormMomentum(state, fixturesPlayed);
+  const formMomentumUpdates = processFormMomentum(state, fixturesPlayed, playerInputs);
 
   // 20. Relegation/promotion processing (season-end only).
   let relegationResult: RelegationResult | undefined;

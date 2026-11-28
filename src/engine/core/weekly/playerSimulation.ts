@@ -85,51 +85,25 @@ function computeFormMomentum(
     };
   }
 
-  const clampedRating = currentRating;
-  const recentRatings = [
-    ...(player.recentMatchRatings ?? []).map((entry) => entry.rating),
-    currentRating,
-  ].slice(-6);
-  const countTrailing = (predicate: (rating: number) => boolean): number => {
-    let count = 0;
-    for (let index = recentRatings.length - 1; index >= 0; index -= 1) {
-      if (!predicate(recentRatings[index])) break;
-      count += 1;
-    }
-    return count;
-  };
-
-  const isHotMatch = clampedRating >= 7.0;
-  const isColdMatch = clampedRating < 5.0;
+  const ratingTrend = currentRating >= 7 ? "rising" : currentRating < 5 ? "falling" : undefined;
 
   let newMomentum: number;
   let newTrend: "rising" | "stable" | "falling";
   let newLock: number;
   let newForm: number;
 
-  if (isHotMatch && (currentTrend === "rising" || currentTrend === "stable")) {
-    const consecutiveHot = countTrailing((rating) => rating >= 7);
-    if (consecutiveHot >= 4) {
-      newMomentum = Math.min(10, consecutiveHot - 3);
-      newTrend = "rising";
-      newLock = newMomentum >= 1 && currentTrend !== "rising" ? 2 : Math.max(0, currentLock - 1);
-      if (currentTrend !== "rising" && newMomentum >= 1) {
-        newLock = 2;
-      }
-    } else {
-      newMomentum = 0;
-      newTrend = "stable";
-      newLock = Math.max(0, currentLock - 1);
+  if (ratingTrend && (currentTrend === ratingTrend || currentTrend === "stable")) {
+    let streak = 1;
+    const history = player.recentMatchRatings;
+    for (let i = (history?.length ?? 0) - 1; i >= 0 && streak < 6; i--) {
+      const prior = history[i].rating;
+      if (!(ratingTrend === "rising" ? prior >= 7 : prior < 5)) break;
+      streak++;
     }
-  } else if (isColdMatch && (currentTrend === "falling" || currentTrend === "stable")) {
-    const consecutiveCold = countTrailing((rating) => rating < 5);
-    if (consecutiveCold >= 4) {
-      newMomentum = Math.min(10, consecutiveCold - 3);
-      newTrend = "falling";
-      newLock = newMomentum >= 1 && currentTrend !== "falling" ? 2 : Math.max(0, currentLock - 1);
-      if (currentTrend !== "falling" && newMomentum >= 1) {
-        newLock = 2;
-      }
+    if (streak >= 4) {
+      newMomentum = streak - 3;
+      newTrend = ratingTrend;
+      newLock = currentTrend === ratingTrend ? Math.max(0, currentLock - 1) : 2;
     } else {
       newMomentum = 0;
       newTrend = "stable";
@@ -145,7 +119,7 @@ function computeFormMomentum(
     newLock = 0;
   }
 
-  const rawForm = ((clampedRating - 5.5) / 4.5) * 3;
+  const rawForm = ((currentRating - 5.5) / 4.5) * 3;
 
   if (newLock > 0 || currentLock > 0) {
     newForm = player.form;
@@ -174,28 +148,57 @@ export function isFormMomentumUpdateNoOp(
     && player.formLockWeeks === update.formLockWeeks;
 }
 
-export function createWeeklyPlayerRatingIndex(
-  weekFixtures: SimulatedFixture[],
-): ReadonlyMap<string, number> {
-  const ratingsByPlayerId = new Map<string, number>();
+interface WeeklyPlayerSimulationInputs {
+  players: readonly Player[];
+  ratingsByPlayerId: ReadonlyMap<string, number>;
+  participants: ReadonlySet<string>;
+}
+
+function indexWeeklyFixturePlayers(
+  weekFixtures: readonly SimulatedFixture[],
+  ratingsByPlayerId?: Map<string, number>,
+  participants?: Set<string>,
+): void {
   for (const fixture of weekFixtures) {
-    for (const [playerId, rating] of Object.entries(fixture.playerRatings ?? {})) {
-      if (!ratingsByPlayerId.has(playerId)) {
+    const ratings = fixture.playerRatings;
+    if (!ratings) continue;
+    for (const playerId of Object.keys(ratings)) {
+      const rating = ratings[playerId];
+      if (ratingsByPlayerId && !ratingsByPlayerId.has(playerId)) {
         ratingsByPlayerId.set(playerId, rating.rating);
+      }
+      if (participants && (rating.minutesPlayed ?? (rating.started ? 90 : 0)) > 0) {
+        participants.add(rating.playerId);
       }
     }
   }
+}
+
+export function createWeeklyPlayerRatingIndex(weekFixtures: readonly SimulatedFixture[]): ReadonlyMap<string, number> {
+  const ratingsByPlayerId = new Map<string, number>();
+  indexWeeklyFixturePlayers(weekFixtures, ratingsByPlayerId);
   return ratingsByPlayerId;
+}
+
+export function createWeeklyPlayerSimulationInputs(
+  roster: GameState["players"],
+  fixtures: readonly SimulatedFixture[],
+): WeeklyPlayerSimulationInputs {
+  const ratingsByPlayerId = new Map<string, number>();
+  const participants = new Set<string>();
+  indexWeeklyFixturePlayers(fixtures, ratingsByPlayerId, participants);
+  return { players: Object.values(roster), ratingsByPlayerId, participants };
 }
 
 export function processFormMomentum(
   state: GameState,
   weekFixtures: SimulatedFixture[],
+  inputs?: WeeklyPlayerSimulationInputs,
 ): FormMomentumUpdate[] {
   const results: FormMomentumUpdate[] = [];
-  const ratingsByPlayerId = createWeeklyPlayerRatingIndex(weekFixtures);
+  const ratingsByPlayerId = inputs?.ratingsByPlayerId ?? createWeeklyPlayerRatingIndex(weekFixtures);
 
-  for (const player of Object.values(state.players)) {
+  for (const player of inputs?.players ?? Object.values(state.players)) {
     const update = computeFormMomentum(
       player,
       ratingsByPlayerId.get(player.id),
@@ -263,6 +266,7 @@ export function processPlayerDevelopment(
   state: GameState,
   rng: RNG,
   environmentIndex: DevelopmentEnvironmentIndex,
+  players: readonly Player[] = Object.values(state.players),
 ): {
   development: PlayerDevelopmentResult[];
   unsignedYouthDevelopment: PlayerDevelopmentResult[];
@@ -281,7 +285,7 @@ export function processPlayerDevelopment(
   ]);
   const devRateMod = getDifficultyModifiers(state.difficulty).developmentRate;
 
-  for (const player of Object.values(state.players)) {
+  for (const player of players) {
     if (player.injured || player.injuryWeeksRemaining > 0) continue;
 
     const getEnvironment = weeklyDevelopmentEnvironment(state, player, environmentIndex);
@@ -406,16 +410,17 @@ export function processInjuries(
   state: GameState,
   rng: RNG,
   fixtures: readonly SimulatedFixture[] = [],
+  inputs?: WeeklyPlayerSimulationInputs,
 ): InjuryResult[] {
   const newInjuries: InjuryResult[] = [];
-  const participants = new Set<string>();
-  for (const fixture of fixtures) {
-    for (const rating of Object.values(fixture.playerRatings ?? {})) {
-      if ((rating.minutesPlayed ?? (rating.started ? 90 : 0)) > 0) participants.add(rating.playerId);
-    }
+  let participants = inputs?.participants;
+  if (!participants) {
+    const played = new Set<string>();
+    indexWeeklyFixturePlayers(fixtures, undefined, played);
+    participants = played;
   }
 
-  for (const player of Object.values(state.players)) {
+  for (const player of inputs?.players ?? Object.values(state.players)) {
     const prob = computeInjuryProbability(player, participants.has(player.id));
     if (prob > 0 && rng.chance(prob)) {
       const injury = generateInjuryObject(rng, player, state);
