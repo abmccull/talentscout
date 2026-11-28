@@ -37,6 +37,12 @@ The source prompts above are normalized records of the generation intent. Final 
 
 ## Review record
 
+The eight gallery images were captured in Chromium on November 28, 2026, using the clean Youth Early Access export of commit `9a10b853152c907e99cf183183d5257f97403c4b`. The E2E bridge receipt records compiled runtime SHA-256 `707dc46f55ec709da3c5f6ef988536ad340bdb8fbb9de29f4464a27353f132b1`. The viewport was 1920 × 1080 throughout. The independent scout's visits, prospects, and rival organizations came from the seeded simulation. The report scenario adds interpreted cue cards to a field observation of the same prospect.
+
+The observation capture shows the school touchline and selected player lens. The report capture shows the generated academy brief and recommendation options. The other six images show the scouting desk, known prospects, world map, rivals, career development and weekly planner. The gallery was visually reviewed in slot order. Individual image hashes are recorded in `docs/steam-store-assets.json`.
+
+To recapture, run `npm run build:e2e` in the candidate checkout, set `STEAM_SCREENSHOT_DIR` to a staging directory, and run `npx playwright test e2e/visual/steam-store-screenshots.spec.ts --workers=1 --retries=0`. Review the rendered output before replacing the published gallery files and their manifest hashes.
+
 - The people and venue are fictional and non-identifiable.
 - No real club crest, sponsor mark, player likeness, third-party character, or visible trademark was found in the final outputs.
 - The project title and subtitle overlays are project-authored.
