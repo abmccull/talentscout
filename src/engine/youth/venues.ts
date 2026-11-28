@@ -27,7 +27,7 @@ import {
   type LightObservationEvidenceOptions,
 } from "@/engine/scout/perception";
 import { isScoutAbroad } from "@/engine/world/travel";
-import { checkPersonalityReveal } from "@/engine/players/personalityReveal";
+import { checkPersonalityReveal, recordPersonalityReveal } from "@/engine/players/personalityReveal";
 import { countryKeyFromNationality, normalizeCountryKey } from "@/lib/country";
 
 // =============================================================================
@@ -467,7 +467,8 @@ export function processVenueObservation(
   else if (context === "youthFestival") visibilityIncrease += 2;
   visibilityIncrease += Math.floor((tournament?.observationBonus ?? 0) * 0.5);
 
-  const updatedYouth = applyYouthVenueVisit(youth, scout.id, context, buzzIncrease, visibilityIncrease);
+  const updatedYouth = applyYouthVenueVisit(youth, scout.id, context, buzzIncrease, visibilityIncrease,
+    observation.revealedPersonalityTrait);
 
   return {
     observation: stampedObservation,
@@ -481,6 +482,7 @@ export function processVenueObservation(
 export function applyYouthVenueVisit(
   youth: UnsignedYouth, scoutId: string, context: ObservationContext,
   buzzIncrease: number, visibilityIncrease: number,
+  revealedTrait?: PersonalityTrait,
 ): UnsignedYouth {
   // Build updated youth — no mutation
   const alreadyDiscovered = youth.discoveredBy.includes(scoutId);
@@ -490,6 +492,7 @@ export function applyYouthVenueVisit(
 
   return {
     ...youth,
+    player: recordPersonalityReveal(youth.player, revealedTrait),
     buzzLevel: Math.min(100, youth.buzzLevel + buzzIncrease),
     visibility: Math.min(100, youth.visibility + visibilityIncrease),
     discoveredBy: alreadyDiscovered
@@ -566,9 +569,7 @@ export function processParentCoachMeeting(
   const characterNote = characterPool[rng.nextInt(0, characterPool.length - 1)];
 
   const trait = checkPersonalityReveal(rng, scout, youth.player, { activityType: "parentCoachMeeting" });
-  const updatedYouth = trait ? {
-    ...youth, player: { ...youth.player, personalityRevealed: [...youth.player.personalityRevealed, trait] },
-  } : youth;
+  const updatedYouth = trait ? { ...youth, player: recordPersonalityReveal(youth.player, trait) } : youth;
   return {
     hiddenIntel: contactIntel.map((item) => item.hint),
     contactIntel,

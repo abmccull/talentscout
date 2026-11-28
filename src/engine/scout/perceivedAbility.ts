@@ -36,18 +36,18 @@ export interface PerceivedAbility {
 
 /**
  * Aggregate ability readings from a player's observations into a single
- * perceived-ability summary. Uses the 3 most recent observations that
- * contain an `abilityReading`.
+ * perceived-ability summary. Each upside projection already includes the
+ * scout's earlier evidence. Current ability is smoothed over three watches.
  *
  * Returns `null` if the player has no ability readings.
  */
 export function getPerceivedAbility(
   observations: Observation[],
-  playerId: string,
+  playerId?: string,
 ): PerceivedAbility | null {
   const playerObs = observations.filter(
-    (o) => o.playerId === playerId && o.abilityReading,
-  );
+    (o) => (playerId === undefined || o.playerId === playerId) && o.abilityReading,
+  ).sort((left, right) => left.season - right.season || left.week - right.week);
 
   if (playerObs.length === 0) return null;
 
@@ -59,20 +59,12 @@ export function getPerceivedAbility(
   const avgCAConf =
     recent.reduce((s, o) => s + o.abilityReading!.caConfidence, 0) /
     recent.length;
-  const avgPALow =
-    recent.reduce((s, o) => s + o.abilityReading!.perceivedPALow, 0) /
-    recent.length;
-  const avgPAHigh =
-    recent.reduce((s, o) => s + o.abilityReading!.perceivedPAHigh, 0) /
-    recent.length;
-  const avgPAConf =
-    recent.reduce((s, o) => s + o.abilityReading!.paConfidence, 0) /
-    recent.length;
+  const latest = recent[recent.length - 1].abilityReading!;
 
   // Snap to nearest 0.5
   const ca = Math.round(avgCA * 2) / 2;
-  const paLow = Math.round(avgPALow * 2) / 2;
-  const paHigh = Math.min(5.0, Math.round(avgPAHigh * 2) / 2);
+  const paLow = Math.round(latest.perceivedPALow * 2) / 2;
+  const paHigh = Math.min(5.0, Math.round(latest.perceivedPAHigh * 2) / 2);
 
   // Derive CA range from actual observation variance, not just confidence.
   // If readings disagree widely, the range should reflect that uncertainty.
@@ -90,7 +82,7 @@ export function getPerceivedAbility(
     caConfidence: avgCAConf,
     paLow,
     paHigh,
-    paConfidence: avgPAConf,
+    paConfidence: latest.paConfidence,
     observationCount: playerObs.length,
   };
 }

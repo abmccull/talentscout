@@ -362,7 +362,8 @@ export function processWeeklyYouthObservationActivities(
         const reusePreview = preview && visit && visit.priorEvidenceCount === existingObservations.length
           && visit.priorPreviewIds.every((id) => existingObservations.some((row) => row.id === id));
         const result = reusePreview
-          ? { observation: preview, updatedYouth: applyYouthVenueVisit(youth, currentScout.id, context, visit.buzzIncrease, visit.visibilityIncrease) }
+          ? { observation: preview, updatedYouth: applyYouthVenueVisit(youth, currentScout.id, context,
+              visit.buzzIncrease, visit.visibilityIncrease, preview.revealedPersonalityTrait) }
           : produceWeeklyVenueObservation({
               state: stateWithScheduleApplied, rng: actObsRng, scout: currentScout, youth, context, tournament,
               activityType: type, activityInstanceId: key, existingObservations,

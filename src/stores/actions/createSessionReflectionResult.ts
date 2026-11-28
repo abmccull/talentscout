@@ -4,13 +4,14 @@ import { generateReflection, type ReflectionResult } from "@/engine/observation/
 import { getActiveEquipmentBonuses } from "@/engine/finance";
 import { createRNG } from "@/engine/rng";
 import { resolveScoutPerkModifiers } from "@/engine/specializations/perks";
+import { resolvePlayerEntity } from "@/lib/playerResolution";
 
 /** Reconstruct the same reflection after either a phase transition or save load. */
 export function createSessionReflectionResult(
   gameState: GameState,
   session: ObservationSession,
 ): ReflectionResult {
-  const rng = createRNG(`${gameState.seed}-reflection-${gameState.currentWeek}`);
+  const rng = createRNG(`${gameState.seed}-reflection-${session.id}`);
   const equipmentBonuses = gameState.finances?.equipment
     ? getActiveEquipmentBonuses(gameState.finances.equipment.loadout)
     : undefined;
@@ -29,6 +30,10 @@ export function createSessionReflectionResult(
       paEstimateMargin: perkModifiers.paEstimateMargin,
     },
     paAccuracyBonus,
-    gameState.players,
+    Object.fromEntries(session.players.flatMap(({ playerId }) => {
+      const player = resolvePlayerEntity(gameState, playerId)?.player;
+      return player ? [[playerId, player]] : [];
+    })),
+    gameState.scout.skills.potentialAssessment,
   );
 }

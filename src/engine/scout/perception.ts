@@ -537,8 +537,11 @@ export function observePlayerLight(
 ): Observation {
   const playerObservations = getPlayerObservations(existingObservations, player.id);
   if (evidenceOptions?.observedCues !== undefined || evidenceOptions?.sourceSessionId !== undefined) {
+    const priorWatches = playerObservations.filter((observation) => observation.scoutId === scout.id
+      && (!evidenceOptions.sourceSessionId || observation.sourceSessionId !== evidenceOptions.sourceSessionId)
+      && (!evidenceOptions.activityInstanceId || observation.activityInstanceId !== evidenceOptions.activityInstanceId));
     const attributeReadings = buildObservedAttributeReadings(
-      rng, player.id, evidenceOptions.observedCues ?? [], playerObservations,
+      rng, player.id, evidenceOptions.observedCues ?? [], priorWatches,
       { ...evidenceOptions, fatigue: scout.fatigue, extraAttributes },
     );
     const supportedTraits = (evidenceOptions.observedCues ?? []).flatMap(({ cue, moment }): PersonalityTrait[] => {
@@ -569,7 +572,7 @@ export function observePlayerLight(
         ? [`${attributeReadings.length} provisional attribute readings retained from noticed football actions. One session is not a repeatable pattern.`]
         : ["No usable first-hand cue was retained; this sighting does not establish player ability or personality."],
       abilityReading: attributeReadings.length > 0
-        ? generateAbilityReading(rng, player, scout, existingObservations, context, playerObservations, attributeReadings)
+        ? generateAbilityReading(rng, player, scout, existingObservations, context, priorWatches, attributeReadings, evidenceOptions)
         : undefined,
     };
   }
@@ -777,6 +780,7 @@ export function observePlayerLight(
     context,
     playerObservations,
     attributeReadings,
+    evidenceOptions,
   );
 
   // Personality reveal check — uses scout skills as raw numbers (Record<ScoutSkill, number>)

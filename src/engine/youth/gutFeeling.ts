@@ -10,6 +10,7 @@
  */
 
 import type { RNG } from "@/engine/rng";
+import { readUpsideHunch } from "@/engine/scout/upsideHunch";
 import type {
   GameState,
   GutFeeling,
@@ -335,24 +336,13 @@ export function rollGutFeeling(
   const youthSpecLevel = isYouthSpec ? scout.specializationLevel : 0;
   const reliability = Math.min(
     0.85,
-    (scout.attributes.intuition + youthSpecLevel) / 40,
+    0.4 * Math.min(20, scout.attributes.intuition) / 20
+      + 0.4 * Math.min(20, scout.skills.potentialAssessment) / 20
+      + 0.2 * Math.min(20, youthSpecLevel) / 20,
   );
 
-  // --- Pick a deliberately fallible upside signal from visible market context ---
-  const tierOrder: WonderkidTier[] = [
-    "journeyman",
-    "qualityPro",
-    "worldClass",
-    "generational",
-  ];
   const visibleSignal = youth.buzzLevel * 0.6 + youth.visibility * 0.4;
-  const uncertainty = (1 - reliability) * 34;
-  const noisySignal = Math.max(
-    0,
-    Math.min(100, visibleSignal + rng.nextFloat(-uncertainty, uncertainty)),
-  );
-  const perceivedTierIndex = noisySignal >= 78 ? 3 : noisySignal >= 58 ? 2 : noisySignal >= 34 ? 1 : 0;
-  const perceivedTier = tierOrder[perceivedTierIndex];
+  const perceivedTier = readUpsideHunch(rng, youth.player, reliability, visibleSignal);
   const templates = GUT_FEELING_TEMPLATES[perceivedTier][triggerDomain];
   const instinctCaveat = reliability >= 0.65
     ? "It is still an instinct, and it needs repeat evidence."

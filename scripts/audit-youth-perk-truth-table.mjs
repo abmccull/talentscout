@@ -74,9 +74,9 @@ const authorities = [
     perkId: "youth_generational_eye",
     consumer: "src/stores/actions/createSessionReflectionResult.ts",
     consumerToken: "paEstimateMargin",
-    formula: "Attach a gut-feeling PA estimate with a base ±5 canonical-point margin, further bounded by existing equipment logic.",
+    formula: "Show a broad rounded range for perceived upside; intuition, assessment skill, and equipment affect uncertainty.",
     uiExplanation: "The reflection narrative labels the estimate as a gut feeling rather than verified truth.",
-    testName: "[youth_generational_eye] makes Generational Eye reveal a broad cue-derived projection signal",
+    testName: "[youth_generational_eye] makes Generational Eye reveal a broad range for the perceived tier",
   },
 ];
 
