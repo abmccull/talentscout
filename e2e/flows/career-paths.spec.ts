@@ -348,7 +348,8 @@ test.describe("Career Paths", () => {
     expect(result.finances.independentTier).toBeNull();
     expect(result.finances.monthlyIncome).toBe(10400);
     expect(result.finances.academyPartnerships).toBe(1);
-    expect(result.finances.specUniqueIncome).toBe(500);
+    // A new employer grants a partnership. Its income is earned through work in the month.
+    expect(result.finances.specUniqueIncome).toBe(0);
     expect(result.finances.officeTier).toBe("home");
     expect(result.finances.employeeCount).toBe(0);
     expect(result.finances.pendingRetainerOffers).toBe(0);
