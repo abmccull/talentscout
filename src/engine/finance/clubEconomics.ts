@@ -332,12 +332,18 @@ export function normalizeClubEconomicsMap(
     currentSeason?: number;
   } = {},
 ): Record<string, Club> {
-  const normalized: Record<string, Club> = {};
-  const rosterEconomics = buildClubRosterEconomicsIndex(players);
+  let normalized = clubs;
+  let rosterEconomics: ReturnType<typeof buildClubRosterEconomicsIndex> | undefined;
   for (const [clubId, club] of Object.entries(clubs)) {
+    const hasBudgets = Number.isFinite(club.weeklyWageBudget) && (club.weeklyWageBudget ?? 0) > 0
+      && Number.isFinite(club.scoutingBudget);
+    if (hasBudgets && Number.isInteger(club.weeklyWageBudget) && Number.isInteger(club.scoutingBudget)
+      && (club.scoutingBudget ?? -1) >= 0 && club.financialObligations?.length === 0) continue;
+    if (!hasBudgets) rosterEconomics ??= buildClubRosterEconomicsIndex(players);
+    if (normalized === clubs) normalized = { ...clubs };
     normalized[clubId] = normalizeClubEconomicsFromRoster(
       club,
-      rosterEconomics.get(clubId) ?? EMPTY_ROSTER_ECONOMICS,
+      rosterEconomics?.get(clubId) ?? EMPTY_ROSTER_ECONOMICS,
       options,
     );
   }
@@ -563,19 +569,14 @@ export function settleWeeklyClubObligations(
   currentWeek: number,
   currentSeason: number,
 ): WeeklyObligationSettlementResult {
-  const nextClubs: Record<string, Club> = {};
-  for (const [clubId, club] of Object.entries(clubs)) {
-    nextClubs[clubId] = {
-      ...club,
-      financialObligations: [...(club.financialObligations ?? [])],
-    };
-  }
+  const nextClubs = { ...clubs };
 
   const processedObligationIds: string[] = [];
   const settledObligationIds: string[] = [];
 
   for (const clubId of Object.keys(nextClubs)) {
     const club = nextClubs[clubId];
+    if (club.financialObligations?.length === 0) continue;
     let budget = club.budget;
     const nextObligations: ClubFinancialObligation[] = [];
 
@@ -679,17 +680,13 @@ export function settleTriggeredClubObligations(
   currentWeek: number,
   currentSeason: number,
 ): WeeklyObligationSettlementResult {
-  const nextClubs = Object.fromEntries(
-    Object.entries(clubs).map(([clubId, club]) => [
-      clubId,
-      { ...club, financialObligations: [...(club.financialObligations ?? [])] },
-    ]),
-  );
+  const nextClubs = { ...clubs };
   const processedObligationIds: string[] = [];
   const settledObligationIds: string[] = [];
 
   for (const clubId of Object.keys(nextClubs)) {
     const club = nextClubs[clubId];
+    if (club.financialObligations?.length === 0) continue;
     let budget = club.budget;
     const relevantFixtures = fixtures.filter((fixture) =>
       fixture.homeClubId === clubId || fixture.awayClubId === clubId

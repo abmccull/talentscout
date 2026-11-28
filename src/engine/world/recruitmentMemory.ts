@@ -43,13 +43,46 @@ function isRecordedAppearance(rating: PlayerMatchRating): boolean {
   return rating.started ?? true;
 }
 
+/** Read-only, tick-scoped lookups. Keep the movement and rating ledgers authoritative. */
+export function createRecruitmentHistoryIndex(state: GameState) {
+  const arrivalsByClub = new Map<string, PlayerMovementEvent[]>();
+  const movesByPlayer = new Map<string, PlayerMovementEvent[]>();
+  const ratedFixturesByClub = new Map<string, string[]>();
+  const movements = [...(state.playerMovementHistory ?? [])].sort((left, right) =>
+    left.season - right.season || left.week - right.week || left.id.localeCompare(right.id)
+  );
+  for (const movement of movements) {
+    const moves = movesByPlayer.get(movement.playerId) ?? [];
+    moves.push(movement);
+    movesByPlayer.set(movement.playerId, moves);
+    if (!movement.toClubId || !RECRUITMENT_TYPES.has(movement.type)) continue;
+    const arrivals = arrivalsByClub.get(movement.toClubId) ?? [];
+    arrivals.push(movement);
+    arrivalsByClub.set(movement.toClubId, arrivals);
+  }
+  if (arrivalsByClub.size > 0) {
+    for (const fixtureId of Object.keys(state.matchRatings ?? {})) {
+      const fixture = state.fixtures[fixtureId];
+      if (!fixture?.played) continue;
+      for (const clubId of [fixture.homeClubId, fixture.awayClubId]) {
+        if (!arrivalsByClub.has(clubId)) continue;
+        const ids = ratedFixturesByClub.get(clubId) ?? [];
+        ids.push(fixtureId);
+        ratedFixturesByClub.set(clubId, ids);
+      }
+    }
+  }
+  return { arrivalsByClub, movesByPlayer, ratedFixturesByClub };
+}
+
 function ratingsAfterArrival(
   state: GameState,
   playerId: string,
   movement: PlayerMovementEvent,
   clubId: string,
+  fixtureIds: readonly string[],
 ): PlayerMatchRating[] {
-  return Object.entries(state.matchRatings ?? {}).flatMap(([fixtureId, ratings]) => {
+  return fixtureIds.flatMap((fixtureId) => {
     const fixture = state.fixtures[fixtureId];
     if (!fixture?.played) return [];
     if (fixture.homeClubId !== clubId && fixture.awayClubId !== clubId) return [];
@@ -58,7 +91,7 @@ function ratingsAfterArrival(
       fixtureSeason < movement.season
       || (fixtureSeason === movement.season && fixture.week < movement.week)
     ) return [];
-    const rating = ratings[playerId];
+    const rating = state.matchRatings[fixtureId][playerId];
     return rating && isRecordedAppearance(rating) ? [rating] : [];
   });
 }
@@ -121,26 +154,22 @@ export function deriveClubRecruitmentMemory(
   state: GameState,
   clubId: string,
   lookbackSeasons = 5,
+  history = createRecruitmentHistoryIndex(state),
 ): ClubRecruitmentMemory {
   const cutoffSeason = Math.max(1, state.currentSeason - lookbackSeasons);
-  const movements = [...(state.playerMovementHistory ?? [])].sort((left, right) =>
-    left.season - right.season || left.week - right.week || left.id.localeCompare(right.id)
-  );
-  const arrivals = movements.filter((movement) =>
-    RECRUITMENT_TYPES.has(movement.type)
-    && movement.toClubId === clubId
-    && movement.season >= cutoffSeason
+  const arrivals = (history.arrivalsByClub.get(clubId) ?? []).filter((movement) =>
+    movement.season >= cutoffSeason
   );
 
   const outcomes = arrivals.flatMap((movement): RecruitmentCohortOutcome[] => {
     const player: Player | undefined = state.players[movement.playerId]
       ?? state.retiredPlayers[movement.playerId];
     if (!player) return [];
-    const ratings = ratingsAfterArrival(state, player.id, movement, clubId);
+    const ratings = ratingsAfterArrival(state, player.id, movement, clubId, history.ratedFixturesByClub.get(clubId) ?? []);
     const averageRating = ratings.length > 0
       ? Math.round(ratings.reduce((total, rating) => total + rating.rating, 0) / ratings.length * 10) / 10
       : undefined;
-    const exit = laterExit(movements, movement, clubId);
+    const exit = laterExit(history.movesByPlayer.get(player.id) ?? [], movement, clubId);
     const exitSeason = exit?.season ?? state.currentSeason;
     const retainedSeasons = Math.max(0, exitSeason - movement.season);
     const sourceCountry = countryForClub(state, movement.fromClubId);

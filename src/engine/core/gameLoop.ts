@@ -91,6 +91,7 @@ import {
   type ClubRecruitmentDoctrine,
 } from "../world/recruitmentIdentity";
 import {
+  createRecruitmentHistoryIndex,
   deriveClubRecruitmentMemory,
   scoreRecruitmentMemoryFit,
   type ClubRecruitmentMemory,
@@ -160,11 +161,7 @@ import {
 } from "../recruitment";
 import { processLoanOutcomeReputation } from "../firstTeam/loanIntegration";
 import { applyScoutSkillXp } from "../scout/progression";
-import {
-  isFixtureInSeason,
-  normalizeFixtureSeasons,
-} from "../world/fixtures";
-import { getSeasonLength, isGameDateAtOrAfter } from "./gameDate";
+import { applyFixtureResults, getSeasonLength, getWeekFixtureIds, isGameDateAtOrAfter } from "./gameDate";
 import { selectLatestReportsByCaseOpenedInRange } from "../reports/reportAccountability";
 import { recordCompletedSeasonWorldHistory } from "../world/worldHistory";
 import {
@@ -193,7 +190,7 @@ import {
   buildStandingsByLeague,
   type StandingsByLeague,
 } from "./standings";
-import { ADJACENT_POSITIONS, calculateSystemFit, getFormationSlots } from "../firstTeam/systemFit";
+import { ADJACENT_POSITIONS, getFormationSlots, scoreTacticalFit } from "../firstTeam/systemFit";
 import { getCompatibleRoles } from "../players/roles";
 import { simulateAbstractCompetitionWeek } from "../world/abstractCompetition";
 import {
@@ -364,6 +361,7 @@ export function selectStartingXI(
   }
 
   const tacticalFitCache = new Map<string, number>();
+  const slotScores = new Map<Position, Map<Player, number>>();
   const positionFit = (player: Player, target: Position): number => {
     if (player.position === target) return SLOT_POSITION_FIT_SCORES.PRIMARY;
     if (player.secondaryPositions.includes(target)) return SLOT_POSITION_FIT_SCORES.SECONDARY;
@@ -378,21 +376,11 @@ export function selectStartingXI(
   const tacticalFit = (player: Player): number => {
     const cached = tacticalFitCache.get(player.id);
     if (cached !== undefined) return cached;
-    // Lineup selection only consumes the numeric tactical-fit score. It never
-    // reads player-facing weakness copy, so legacy doctrine-expression wording
-    // cannot change the XI chosen by this path.
-    const score = calculateSystemFit(
-      player,
-      club,
-      managerProfile,
-      players,
-      undefined,
-      0,
-    ).tacticalFit;
+    const score = scoreTacticalFit(player, club);
     tacticalFitCache.set(player.id, score);
     return score;
   };
-  const slotScore = (player: Player, target: Position): number => {
+  const calculateSlotScore = (player: Player, target: Position): number => {
     const fit = positionFit(player, target);
     if (fit === SLOT_POSITION_FIT_SCORES.NONE) return Number.NEGATIVE_INFINITY;
     const roleFit = getCompatibleRoles(player, target)[0]?.suitability ?? 25;
@@ -429,11 +417,20 @@ export function selectStartingXI(
   const selectedIds = new Set<string>();
   for (const slot of formationSlots) {
     if (selected.length >= 11) break;
+    let scores = slotScores.get(slot.position);
+    if (!scores) {
+      scores = new Map();
+      slotScores.set(slot.position, scores);
+    }
     let bestPlayer: Player | undefined;
     let bestScore = Number.NEGATIVE_INFINITY;
     for (const player of eligible) {
       if (selectedIds.has(player.id)) continue;
-      const score = slotScore(player, slot.position);
+      let score = scores.get(player);
+      if (score === undefined) {
+        score = calculateSlotScore(player, slot.position);
+        scores.set(player, score);
+      }
       if (
         score > bestScore
         || (score === bestScore && bestPlayer && player.id.localeCompare(bestPlayer.id) < 0)
@@ -630,12 +627,9 @@ function simulateWeekFixtures(
     state.activeLoans ?? [],
   );
 
-  for (const fixture of Object.values(state.fixtures)) {
-    if (
-      isFixtureInSeason(fixture, state.currentSeason) &&
-      fixture.week === state.currentWeek &&
-      !fixture.played
-    ) {
+  for (const id of getWeekFixtureIds(state.fixtures, state.currentSeason, state.currentWeek)) {
+    const fixture = state.fixtures[id];
+    if (!fixture.played) {
       results.push(
         simulateFixture(
           fixture,
@@ -994,6 +988,7 @@ export function createTransferDestinationIndex(state: GameState): TransferDestin
   const primaryPositionCountByClub = new Map<string, ReadonlyMap<Position, number>>();
   const doctrineByClub = new Map<string, ClubRecruitmentDoctrine>();
   const recruitmentMemoryByClub = new Map<string, ClubRecruitmentMemory>();
+  const history = createRecruitmentHistoryIndex(state);
   for (const club of clubs) {
     const positionCounts = new Map<Position, number>();
     for (const playerId of club.playerIds) {
@@ -1011,7 +1006,7 @@ export function createTransferDestinationIndex(state: GameState): TransferDestin
     }));
     recruitmentMemoryByClub.set(
       club.id,
-      deriveClubRecruitmentMemory(state, club.id),
+      deriveClubRecruitmentMemory(state, club.id, undefined, history),
     );
   }
   return {
@@ -2384,11 +2379,11 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
   }
 
   // Alumni and season summaries consume the same actual fixture/rating ledger.
-  const canonicalSeasonFixtures = {
+  const canonicalSeasonFixtures = state.alumniRecords.length === 0 ? state.fixtures : {
     ...state.fixtures,
     ...Object.fromEntries(fixturesPlayed.map((fixture) => [fixture.id, fixture])),
   };
-  const canonicalSeasonRatings = {
+  const canonicalSeasonRatings = state.alumniRecords.length === 0 ? state.matchRatings : {
     ...state.matchRatings,
     ...Object.fromEntries(
       fixturesPlayed
@@ -2668,37 +2663,45 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
 // STATE ADVANCEMENT
 // =============================================================================
 
+// A newly loaded or externally replaced player map gets one integrity pass.
+// An ordinary tick can reuse the previous validation for untouched rosters.
+const checkedRosters = new WeakMap<GameState["players"], GameState["clubs"]>();
+
+function sameRoster(left: readonly string[] | undefined, right: readonly string[]): boolean {
+  return left?.length === right.length && right.every((id, index) => left[index] === id);
+}
+
 function reconcileClubRosters(
   clubs: Record<string, Club>,
   players: Record<string, Player>,
+  previous?: Pick<GameState, "clubs" | "players">,
 ): Record<string, Club> {
-  return Object.fromEntries(
-    Object.entries(clubs).map(([clubId, club]) => {
-      const academyIds = [...new Set(club.academyPlayerIds ?? [])].filter(
-        (playerId) => players[playerId]?.clubId === clubId,
-      );
-      const graduatingIds = academyIds.filter(
-        (playerId) => (players[playerId]?.age ?? 0) >= 18,
-      );
-      const graduatingSet = new Set(graduatingIds);
-      const remainingAcademyIds = academyIds.filter(
-        (playerId) => !graduatingSet.has(playerId),
-      );
-      const academySet = new Set(remainingAcademyIds);
-      const seniorIds = [...new Set([...club.playerIds, ...graduatingIds])].filter(
-        (playerId) => players[playerId]?.clubId === clubId && !academySet.has(playerId),
-      );
+  let reconciled = clubs;
+  const checked = previous && checkedRosters.get(previous.players) === previous.clubs ? previous.clubs : undefined;
+  for (const [clubId, club] of Object.entries(clubs)) {
+    const prior = checked?.[clubId];
+    if (prior && prior.playerIds === club.playerIds && prior.academyPlayerIds === club.academyPlayerIds) continue;
+    const academyIds = [...new Set(club.academyPlayerIds ?? [])].filter(
+      (playerId) => players[playerId]?.clubId === clubId,
+    );
+    const graduatingIds = academyIds.filter(
+      (playerId) => (players[playerId]?.age ?? 0) >= 18,
+    );
+    const graduatingSet = new Set(graduatingIds);
+    const remainingAcademyIds = academyIds.filter(
+      (playerId) => !graduatingSet.has(playerId),
+    );
+    const academySet = new Set(remainingAcademyIds);
+    const seniorIds = [...new Set([...club.playerIds, ...graduatingIds])].filter(
+      (playerId) => players[playerId]?.clubId === clubId && !academySet.has(playerId),
+    );
 
-      return [
-        clubId,
-        {
-          ...club,
-          playerIds: seniorIds,
-          academyPlayerIds: remainingAcademyIds,
-        },
-      ];
-    }),
-  );
+    if (sameRoster(club.playerIds, seniorIds) && sameRoster(club.academyPlayerIds, remainingAcademyIds)) continue;
+    if (reconciled === clubs) reconciled = { ...clubs };
+    reconciled[clubId] = { ...club, playerIds: seniorIds, academyPlayerIds: remainingAcademyIds };
+  }
+  checkedRosters.set(players, reconciled);
+  return reconciled;
 }
 
 /**
@@ -2725,12 +2728,7 @@ export function advanceWeek(
   tickResult: TickResult,
 ): GameState {
   // ---- Fixtures ----
-  const updatedFixtures = {
-    ...normalizeFixtureSeasons(state.fixtures, state.currentSeason),
-  };
-  for (const played of tickResult.fixturesPlayed) {
-    updatedFixtures[played.id] = played;
-  }
+  const updatedFixtures = applyFixtureResults(state.fixtures, tickResult.fixturesPlayed, state.currentSeason);
 
   let updatedPlayers = applyWeeklyPlayerProgression(state, tickResult, clamp);
   const availabilityResult = applyWeeklyFormAndAvailability(
@@ -3283,7 +3281,7 @@ export function advanceWeek(
   // Sync disciplinary records onto players for quick access
   for (const [playerId, record] of Object.entries(updatedDisciplinaryRecords)) {
     const player = updatedPlayers[playerId];
-    if (player) {
+    if (player && player.disciplinaryRecord !== record) {
       updatedPlayers[playerId] = { ...player, disciplinaryRecord: record };
     }
   }
@@ -3573,7 +3571,7 @@ export function advanceWeek(
       culturalCalendarState: refreshCulturalCalendarState(seasonOpenedState),
     };
   }
-  const reconciledClubs = reconcileClubRosters(updatedClubs, updatedPlayers);
+  const reconciledClubs = reconcileClubRosters(updatedClubs, updatedPlayers, state);
 
   return {
     ...state,

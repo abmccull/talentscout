@@ -523,6 +523,20 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
 // SUITABILITY CALCULATION
 // =============================================================================
 
+const definitionsByPosition = new Map<Position, RoleDefinition[]>();
+const roleFacts = new Map(ROLE_DEFINITIONS.map(definition => {
+  for (const position of definition.positions) {
+    const definitions = definitionsByPosition.get(position) ?? [];
+    definitions.push(definition);
+    definitionsByPosition.set(position, definitions);
+  }
+  return [definition.role, {
+    definition,
+    keyWeight: definition.keyAttributes.reduce((sum, entry) => sum + entry.weight, 0),
+    secondaryWeight: definition.secondaryAttributes.reduce((sum, entry) => sum + entry.weight, 0),
+  }] as const;
+}));
+
 /**
  * Calculate how suitable a player is for a specific role.
  *
@@ -537,24 +551,23 @@ export function calculateRoleSuitability(
   role: PlayerRole,
   duty?: RoleDuty,
 ): number {
-  const def = ROLE_DEFINITIONS.find((d) => d.role === role);
-  if (!def) return 0;
+  const facts = roleFacts.get(role);
+  if (!facts) return 0;
+  const { definition: def, keyWeight, secondaryWeight } = facts;
 
   // Weighted average of key attributes
   const keySum = def.keyAttributes.reduce(
     (acc, { attr, weight }) => acc + (player.attributes[attr] ?? 10) * weight,
     0,
   );
-  const keyWeightSum = def.keyAttributes.reduce((acc, { weight }) => acc + weight, 0);
-  const keyAvg = keyWeightSum > 0 ? keySum / keyWeightSum : 10;
+  const keyAvg = keyWeight > 0 ? keySum / keyWeight : 10;
 
   // Weighted average of secondary attributes
   const secSum = def.secondaryAttributes.reduce(
     (acc, { attr, weight }) => acc + (player.attributes[attr] ?? 10) * weight,
     0,
   );
-  const secWeightSum = def.secondaryAttributes.reduce((acc, { weight }) => acc + weight, 0);
-  const secAvg = secWeightSum > 0 ? secSum / secWeightSum : 10;
+  const secAvg = secondaryWeight > 0 ? secSum / secondaryWeight : 10;
 
   const score = keyAvg * 0.65 + secAvg * 0.35;
   let suitability = (score / 20) * 100;
@@ -584,7 +597,7 @@ export function getBestRole(
   position?: Position,
 ): { role: PlayerRole; suitability: number } {
   const pos = position ?? player.position;
-  const compatibleRoles = ROLE_DEFINITIONS.filter((d) => d.positions.includes(pos));
+  const compatibleRoles = definitionsByPosition.get(pos) ?? [];
 
   let best: { role: PlayerRole; suitability: number } = {
     role: compatibleRoles[0]?.role ?? "boxToBox",
@@ -610,7 +623,7 @@ export function getCompatibleRoles(
   position?: Position,
 ): Array<{ role: PlayerRole; suitability: number }> {
   const pos = position ?? player.position;
-  const compatibleRoles = ROLE_DEFINITIONS.filter((d) => d.positions.includes(pos));
+  const compatibleRoles = definitionsByPosition.get(pos) ?? [];
 
   return compatibleRoles
     .map((def) => ({
@@ -624,5 +637,5 @@ export function getCompatibleRoles(
  * Get a role definition by role name.
  */
 export function getRoleDefinition(role: PlayerRole): RoleDefinition | undefined {
-  return ROLE_DEFINITIONS.find((d) => d.role === role);
+  return roleFacts.get(role)?.definition;
 }

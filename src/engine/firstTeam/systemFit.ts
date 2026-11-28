@@ -274,7 +274,7 @@ function scoreRoleFit(
  * Evaluates player attributes against the club's tactical identity.
  * Also factors in behavioral trait compatibility.
  */
-function scoreTacticalFit(player: Player, club: Club): number {
+export function scoreTacticalFit(player: Player, club: Club): number {
   const style = club.tacticalStyle;
   if (!style) {
     // No tactical style → neutral score based on philosophy

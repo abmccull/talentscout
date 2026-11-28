@@ -1,5 +1,5 @@
 import type { Fixture, GameDate } from "./types";
-import { getFixtureSeason, isFixtureInSeason } from "../world/fixtures";
+import { getFixtureSeason, isFixtureInSeason, normalizeFixtureSeasons } from "../world/fixtures";
 
 export type { GameDate } from "./types";
 export type SeasonWeek = GameDate;
@@ -25,19 +25,39 @@ export interface GameCalendarIndex {
   readonly maxSeasonLength: number;
 }
 
-export function createGameCalendarIndex(
-  fixtures: Record<string, Fixture>,
-): GameCalendarIndex {
+interface IndexedFixtureCalendar extends GameCalendarIndex {
+  idsBySeasonAndWeek: Map<number, Map<number, string[]>>;
+  legacyIdsByWeek: Map<number, string[]>;
+  needsNormalization: boolean;
+}
+
+const fixtureCalendars = new WeakMap<Record<string, Fixture>, IndexedFixtureCalendar>();
+
+function getFixtureCalendar(fixtures: Record<string, Fixture>): IndexedFixtureCalendar {
+  const cached = fixtureCalendars.get(fixtures);
+  if (cached) return cached;
   const seasonLengths = new Map<number, number>();
+  const idsBySeasonAndWeek = new Map<number, Map<number, string[]>>();
+  const legacyIdsByWeek = new Map<number, string[]>();
+  let needsNormalization = false;
   let unscopedSeasonLength = LEGACY_SEASON_LENGTH_WEEKS;
   let maxSeasonLength = LEGACY_SEASON_LENGTH_WEEKS;
 
-  for (const fixture of Object.values(fixtures)) {
+  for (const [id, fixture] of Object.entries(fixtures)) {
     const fixtureWeek = Math.max(LEGACY_SEASON_LENGTH_WEEKS, fixture.week);
     const fixtureSeason = getFixtureSeason(fixture);
+    if (fixtureSeason === undefined || fixture.season !== fixtureSeason) needsNormalization = true;
     if (fixtureSeason === undefined) {
       unscopedSeasonLength = Math.max(unscopedSeasonLength, fixtureWeek);
+      const bucket = legacyIdsByWeek.get(fixture.week) ?? [];
+      bucket.push(id);
+      legacyIdsByWeek.set(fixture.week, bucket);
     } else {
+      const season = idsBySeasonAndWeek.get(fixtureSeason) ?? new Map<number, string[]>();
+      const bucket = season.get(fixture.week) ?? [];
+      bucket.push(id);
+      season.set(fixture.week, bucket);
+      idsBySeasonAndWeek.set(fixtureSeason, season);
       seasonLengths.set(
         fixtureSeason,
         Math.max(seasonLengths.get(fixtureSeason) ?? LEGACY_SEASON_LENGTH_WEEKS, fixtureWeek),
@@ -46,7 +66,41 @@ export function createGameCalendarIndex(
     maxSeasonLength = Math.max(maxSeasonLength, fixtureWeek);
   }
 
-  return { seasonLengths, unscopedSeasonLength, maxSeasonLength };
+  const calendar = { seasonLengths, unscopedSeasonLength, maxSeasonLength, idsBySeasonAndWeek, legacyIdsByWeek, needsNormalization };
+  fixtureCalendars.set(fixtures, calendar);
+  return calendar;
+}
+
+export function createGameCalendarIndex(fixtures: Record<string, Fixture>): GameCalendarIndex {
+  return getFixtureCalendar(fixtures);
+}
+
+export function getWeekFixtureIds(fixtures: Record<string, Fixture>, season: number, week: number): readonly string[] {
+  const calendar = getFixtureCalendar(fixtures);
+  if (calendar.legacyIdsByWeek.has(week)) {
+    // Preserve RNG iteration order when unscoped and dated fixtures interleave.
+    return Object.keys(fixtures).filter(id => fixtures[id].week === week && isFixtureInSeason(fixtures[id], season));
+  }
+  return calendar.idsBySeasonAndWeek.get(season)?.get(week) ?? [];
+}
+
+export function applyFixtureResults(
+  fixtures: Record<string, Fixture>,
+  played: readonly Fixture[],
+  season: number,
+): Record<string, Fixture> {
+  const calendar = getFixtureCalendar(fixtures);
+  const normalized = calendar.needsNormalization ? normalizeFixtureSeasons(fixtures, season) : fixtures;
+  if (played.length === 0) return normalized;
+  const next = { ...normalized };
+  let sameSchedule = normalized === fixtures;
+  for (const result of played) {
+    const previous = fixtures[result.id];
+    if (!previous || previous.week !== result.week || previous.season !== result.season) sameSchedule = false;
+    next[result.id] = result;
+  }
+  if (sameSchedule) fixtureCalendars.set(next, calendar);
+  return next;
 }
 
 export function getSeasonLengthFromCalendar(
@@ -65,12 +119,7 @@ export function getSeasonLength(
   fixtures: Record<string, Fixture>,
   season?: number,
 ): number {
-  let maxWeek = LEGACY_SEASON_LENGTH_WEEKS;
-  for (const fixture of Object.values(fixtures)) {
-    if (season !== undefined && !isFixtureInSeason(fixture, season)) continue;
-    if (fixture.week > maxWeek) maxWeek = fixture.week;
-  }
-  return maxWeek;
+  return getSeasonLengthFromCalendar(getFixtureCalendar(fixtures), season);
 }
 
 /** True once the active fixture-derived final week has been reached. */
