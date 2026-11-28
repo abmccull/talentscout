@@ -68,12 +68,14 @@ function buildClubRosterEconomicsIndex(
     if (!player) continue;
     const clubId = contractOwner(player);
     if (!clubId) continue;
-    const current = index.get(clubId) ?? EMPTY_ROSTER_ECONOMICS;
-    index.set(clubId, {
-      weeklyWageCommitment:
-        current.weeklyWageCommitment + Math.max(0, Math.round(player.wage ?? 0)),
-      squadSize: current.squadSize + 1,
-    });
+    const wage = Math.max(0, Math.round(player.wage ?? 0));
+    const current = index.get(clubId);
+    if (current) {
+      current.weeklyWageCommitment += wage;
+      current.squadSize += 1;
+    } else {
+      index.set(clubId, { weeklyWageCommitment: wage, squadSize: 1 });
+    }
   }
   return index;
 }
@@ -457,8 +459,9 @@ export function assessClubAffordabilityFromContext(
 export function assessClubAffordability(
   request: ClubAffordabilityRequest,
 ): ClubAffordabilityResult {
-  const normalizedClub = normalizeClubEconomics(request.club, request.players);
-  const currentWeeklyCommitment = getClubWeeklyCommitmentTotal(normalizedClub, request.players);
+  const roster = getClubRosterEconomics(request.club.id, request.players);
+  const normalizedClub = normalizeClubEconomicsFromRoster(request.club, roster);
+  const currentWeeklyCommitment = roster.weeklyWageCommitment + getClubWeeklyObligationCommitment(normalizedClub);
   return assessNormalizedClubAffordability(
     normalizedClub,
     currentWeeklyCommitment,

@@ -2950,35 +2950,26 @@ export function advanceWeek(
 
   for (const deal of tickResult.loanReturns ?? []) {
     const loanClub = updatedClubs[deal.loanClubId];
-    const releasedLoanContribution = (loanClub?.financialObligations ?? []).reduce((sum, obligation) => {
-      if (
-        obligation.status !== "active"
-        || obligation.type !== "loanWageContribution"
-        || obligation.playerId !== deal.playerId
-      ) {
-        return sum;
-      }
-      return sum + Math.max(0, obligation.weeklyAmount ?? 0);
-    }, 0);
     const evaluatedOutcome = deal.outcome ?? evaluateLoanOutcome(
       deal,
       getSeasonLength(state.fixtures, deal.startSeason),
     );
-    const loanee = updatedPlayers[deal.playerId];
-    const projectedBuyWage = loanee && loanClub ? getContractWageBaseline(loanee, loanClub.reputation) : 100;
-    const buyOptionAffordability = loanClub
-      ? assessClubAffordability({
-          club: loanClub,
-          players: updatedPlayers,
-          upfrontCost: deal.buyOptionFee ?? 0,
-          weeklyWageCommitment: projectedBuyWage,
-          releasedWeeklyCommitment: releasedLoanContribution,
-        })
-      : null;
-    const exerciseBuyOption =
-      evaluatedOutcome === "buy-option-exercised" &&
-      deal.buyOptionFee !== undefined &&
-      Boolean(buyOptionAffordability?.affordable);
+    let exerciseBuyOption = false;
+    if (loanClub && evaluatedOutcome === "buy-option-exercised" && deal.buyOptionFee !== undefined) {
+      const loanee = updatedPlayers[deal.playerId];
+      const releasedWeeklyCommitment = (loanClub.financialObligations ?? []).reduce((sum, obligation) => {
+        if (obligation.status === "active" && obligation.type === "loanWageContribution"
+          && obligation.playerId === deal.playerId) return sum + Math.max(0, obligation.weeklyAmount ?? 0);
+        return sum;
+      }, 0);
+      exerciseBuyOption = assessClubAffordability({
+        club: loanClub,
+        players: updatedPlayers,
+        upfrontCost: deal.buyOptionFee,
+        weeklyWageCommitment: loanee ? getContractWageBaseline(loanee, loanClub.reputation) : 100,
+        releasedWeeklyCommitment,
+      }).affordable;
+    }
     movementIntents.push({
       type: "loanEnd",
       playerId: deal.playerId,
