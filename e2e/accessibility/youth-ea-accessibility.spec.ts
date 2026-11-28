@@ -162,6 +162,8 @@ test.describe("Youth Early Access accessibility", () => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await gamePage.goto();
     await gamePage.injectState({ currentWeek: 12 });
+    const settingsButton = page.getByRole("button", { name: "Settings", exact: true });
+    await expect(settingsButton).toBeVisible();
     await page.keyboard.press("Control+,");
     await gamePage.waitForScreen("settings");
     await page.getByRole("tab", { name: "Accessibility" }).click();
@@ -173,6 +175,7 @@ test.describe("Youth Early Access accessibility", () => {
 
     await page.keyboard.press("Escape");
     await gamePage.waitForScreen("dashboard");
+    await expect(page.getByRole("heading", { name: "The scouting desk" })).toBeVisible();
     await page.keyboard.press("Meta+,");
     await gamePage.waitForScreen("settings");
     await page.getByRole("tab", { name: "Accessibility" }).click();
