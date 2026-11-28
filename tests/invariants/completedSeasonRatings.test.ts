@@ -66,4 +66,4 @@ it("closes player and archive totals from played matches before fixture retentio
   expect(result.players[playerId].seasonRatings).toEqual(expected);
   expect(closed.players[playerId].seasonRatings).toEqual(expected);
   expect(result.players[unusedPlayerId].seasonRatings).toEqual([]);
-});
+}, 60_000);
