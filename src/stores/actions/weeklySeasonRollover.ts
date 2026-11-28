@@ -1211,38 +1211,42 @@ export function processWeeklySeasonRollover(
       if (Object.keys(newState.matchRatings).length > 0) {
         const consolidatedPlayers = { ...newState.players };
 
-        // Gather all ratings per player from all fixtures this season
-        const playerSeasonRatings = new Map<string, import("@/engine/core/types").PlayerMatchRating[]>();
+        // Accumulate in fixture order so the rounded average matches the match ledger.
+        const playerSeasonRatings = new Map<string, {
+          ratingTotal: number;
+          appearances: number;
+          goals: number;
+          assists: number;
+          cleanSheets: number;
+        }>();
         for (const fixtureRatings of Object.values(newState.matchRatings)) {
-          for (const [pid, rating] of Object.entries(fixtureRatings)) {
-            if (!playerSeasonRatings.has(pid)) playerSeasonRatings.set(pid, []);
-            playerSeasonRatings.get(pid)!.push(rating);
+          for (const playerId of Object.keys(fixtureRatings)) {
+            const rating = fixtureRatings[playerId];
+            let totals = playerSeasonRatings.get(playerId);
+            if (!totals) {
+              totals = { ratingTotal: 0, appearances: 0, goals: 0, assists: 0, cleanSheets: 0 };
+              playerSeasonRatings.set(playerId, totals);
+            }
+            totals.ratingTotal += rating.rating;
+            totals.appearances++;
+            totals.goals += rating.stats.goals ?? 0;
+            totals.assists += rating.stats.assists ?? 0;
+            if (rating.stats.cleanSheet) totals.cleanSheets++;
           }
         }
 
         // Build SeasonRatingRecord for each player
-        for (const [pid, ratings] of playerSeasonRatings) {
+        for (const [pid, totals] of playerSeasonRatings) {
           const player = consolidatedPlayers[pid];
           if (!player) continue;
 
-          const avgRating = ratings.reduce((s, r) => s + r.rating, 0) / ratings.length;
-          const appearances = ratings.length;
-          let goals = 0;
-          let assists = 0;
-          let cleanSheets = 0;
-          for (const r of ratings) {
-            goals += r.stats.goals ?? 0;
-            assists += r.stats.assists ?? 0;
-            if (r.stats.cleanSheet) cleanSheets++;
-          }
-
           const seasonRecord = {
             season: completedSeason,
-            avgRating: Math.round(avgRating * 10) / 10,
-            appearances,
-            goals,
-            assists,
-            cleanSheets,
+            avgRating: Math.round((totals.ratingTotal / totals.appearances) * 10) / 10,
+            appearances: totals.appearances,
+            goals: totals.goals,
+            assists: totals.assists,
+            cleanSheets: totals.cleanSheets,
           };
 
           consolidatedPlayers[pid] = {

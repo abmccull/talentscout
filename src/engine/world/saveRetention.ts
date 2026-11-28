@@ -261,14 +261,12 @@ function compactPlayerRecord(
   currentSeason: number,
   preserveFullDossierHistory = false,
 ): Player {
-  const compactedDevelopmentHistory = player.developmentHistory
-    ? compactPlayerDevelopmentHistory(player.developmentHistory)
+  const developmentHistory = player.developmentHistory
+    ? compactPlayerDevelopmentHistory(
+      player.developmentHistory,
+      preserveFullDossierHistory ? undefined : BACKGROUND_PLAYER_DEVELOPMENT_HISTORY_LIMIT,
+    )
     : undefined;
-  const developmentHistory = compactedDevelopmentHistory
-    && !preserveFullDossierHistory
-    && compactedDevelopmentHistory.length > BACKGROUND_PLAYER_DEVELOPMENT_HISTORY_LIMIT
-    ? compactedDevelopmentHistory.slice(-BACKGROUND_PLAYER_DEVELOPMENT_HISTORY_LIMIT)
-    : compactedDevelopmentHistory;
   const injuryHistory = player.injuryHistory;
   const injuryCutoff = Math.max(
     1,
@@ -899,9 +897,9 @@ export function retainMatchRatingsForFixtures(
   fixtures: Record<string, Fixture>,
   matchRatings: GameState["matchRatings"] | undefined,
 ): GameState["matchRatings"] {
-  const retainedIds = new Set(Object.keys(fixtures ?? {}));
   return Object.fromEntries(
-    Object.entries(matchRatings ?? {}).filter(([fixtureId]) => retainedIds.has(fixtureId)),
+    Object.entries(matchRatings ?? {}).filter(([fixtureId]) =>
+      fixtures != null && Object.hasOwn(fixtures, fixtureId)),
   );
 }
 

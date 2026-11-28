@@ -308,6 +308,14 @@ describe("player development environment", () => {
     expect(compacted).toEqual([visibleTurn]);
     expect(compactPlayerDevelopmentHistory(compacted)).toEqual(compacted);
     expect(JSON.stringify(compacted).length).toBeLessThan(JSON.stringify(legacyVerboseTurn).length);
+    const turns = ["a", "b", "c", "d", "c", "d"].map((id, index) => ({
+      ...legacyVerboseTurn, id, summary: `revision ${index}`,
+    }));
+    const retained = compactPlayerDevelopmentHistory(turns, 3);
+    expect(retained.map(({ id, summary }) => [id, summary])).toEqual([
+      ["b", "revision 1"], ["c", "revision 4"], ["d", "revision 5"],
+    ]);
+    expect(retained[1]).not.toHaveProperty("factors");
   });
 
   it("makes a seeded seasonal development wave visible and mechanical", () => {

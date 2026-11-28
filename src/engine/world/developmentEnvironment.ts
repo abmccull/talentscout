@@ -1103,25 +1103,24 @@ export function createPlayerDevelopmentHistoryEntry(
  */
 export function compactPlayerDevelopmentHistory(
   current: readonly PlayerDevelopmentHistoryEntry[] | undefined,
+  limit = PLAYER_DEVELOPMENT_HISTORY_LIMIT,
 ): PlayerDevelopmentHistoryEntry[] {
-  const canonicalById = new Map<string, PlayerDevelopmentHistoryEntry>();
-  for (const entry of current ?? []) {
-    const canonical: PlayerDevelopmentHistoryEntry = {
-      id: entry.id,
-      season: entry.season,
-      week: entry.week,
-      ...(entry.clubId ? { clubId: entry.clubId } : {}),
-      event: entry.event,
-      outcome: entry.outcome,
-      environmentBand: entry.environmentBand,
-      summary: entry.summary,
-    };
-    // A retry of the same deterministic event replaces the prior copy and
-    // takes its actual chronological position.
-    canonicalById.delete(canonical.id);
-    canonicalById.set(canonical.id, canonical);
+  if (!current?.length) return [];
+  const retained: PlayerDevelopmentHistoryEntry[] = [];
+  const seen = new Set<string>();
+  const capacity = Math.min(limit, PLAYER_DEVELOPMENT_HISTORY_LIMIT);
+  // The most recent retry owns both the content and position of a turn.
+  // Once the retained timeline is full, earlier entries cannot affect it.
+  for (let i = current.length - 1; i >= 0 && retained.length < capacity; i--) {
+    const entry = current[i];
+    if (seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    const { id, season, week, clubId, event, outcome, environmentBand, summary } = entry;
+    retained.push(clubId
+      ? { id, season, week, clubId, event, outcome, environmentBand, summary }
+      : { id, season, week, event, outcome, environmentBand, summary });
   }
-  return [...canonicalById.values()].slice(-PLAYER_DEVELOPMENT_HISTORY_LIMIT);
+  return retained.reverse();
 }
 
 export function appendPlayerDevelopmentHistory(
