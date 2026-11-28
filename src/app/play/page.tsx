@@ -168,6 +168,18 @@ const PlayerDatabase = dynamic(
   () => import("@/components/game/PlayerDatabase").then((module) => module.PlayerDatabase),
   { ssr: false, loading: GameScreenLoading },
 );
+const WatchlistScreen = dynamic(
+  () => import("@/components/game/WatchlistScreen").then((module) => module.WatchlistScreen),
+  { ssr: false, loading: GameScreenLoading },
+);
+const ScoutedArchiveScreen = dynamic(
+  () => import("@/components/game/ScoutedArchiveScreen").then((module) => module.ScoutedArchiveScreen),
+  { ssr: false, loading: GameScreenLoading },
+);
+const PlayerComparisonScreen = dynamic(
+  () => import("@/components/game/PlayerComparisonScreen").then((module) => module.PlayerComparisonScreen),
+  { ssr: false, loading: GameScreenLoading },
+);
 const NetworkScreen = dynamic(
   () => import("@/components/game/NetworkScreen").then((module) => module.NetworkScreen),
   { ssr: false, loading: GameScreenLoading },
@@ -304,6 +316,12 @@ function ScreenContent({ currentScreen }: { currentScreen: GameScreen }) {
       return <PlayerProfile />;
     case "playerDatabase":
       return <PlayerDatabase />;
+    case "watchlist":
+      return <WatchlistScreen />;
+    case "scoutedArchive":
+      return <ScoutedArchiveScreen />;
+    case "playerComparison":
+      return <PlayerComparisonScreen />;
     case "reportWriter":
       return <ReportWriter />;
     case "reportHistory":

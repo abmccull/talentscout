@@ -406,6 +406,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   // Report comparison (F11) — transient UI state
   comparisonReportIds: [],
+  comparisonPlayerIds: [],
 
   // Day-by-day simulation state
   weekSimulation: null,
@@ -693,6 +694,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       transferRecords: [],
       playedFixtures: [],
       watchlist: [],
+      watchlistTags: {},
+      watchlistNotes: {},
       contactIntel: {},
       unsignedYouth: initialUnsignedYouth,
       placementReports: {},
@@ -972,6 +975,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
 
     set({
+      comparisonPlayerIds: [],
       gameState: finalGameState,
       isLoaded: true,
       currentScreen: "dashboard",
@@ -1067,6 +1071,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
           ? "reportWriter"
           : "dashboard";
     set({
+      comparisonPlayerIds: [],
       gameState: scenarioSafeState,
       isLoaded: true,
       currentScreen: resolveGameScreenForBuild(restoreScreen, true),

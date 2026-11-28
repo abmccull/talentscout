@@ -90,6 +90,9 @@ function resolveDisplayToken(screen: string): string {
   switch (screen) {
     case "dashboard":
     case "calendar":
+    case "watchlist":
+    case "scoutedArchive":
+    case "playerComparison":
       return "#StatusScouting";
     case "match":
       return "#StatusWatching";

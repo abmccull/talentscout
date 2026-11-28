@@ -95,6 +95,8 @@ export const SHARED_CAREER_STATE_KEYS = [
   "completedInteractiveSessions",
   "activeObservationSession",
   "watchlist",
+  "watchlistTags",
+  "watchlistNotes",
   "contactIntel",
   "scoutingInfrastructure",
   "eventChains",

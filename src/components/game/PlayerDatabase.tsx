@@ -1,5 +1,7 @@
 "use client";
 
+import { ProspectWorkspaceTabs } from "./prospects/ProspectWorkspaceTabs";
+
 import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useGameStore } from "@/stores/gameStore";
@@ -267,6 +269,7 @@ export function PlayerDatabase() {
   return (
     <GameLayout>
       <div className="p-6">
+        <ProspectWorkspaceTabs active="playerDatabase" />
         <div className="mb-6 flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold">Player Database</h1>
@@ -528,17 +531,7 @@ export function PlayerDatabase() {
                     {visibleRows.map((row) => (
                       <tr
                         key={row.player.id}
-                        onClick={() => handleRowClick(row.player.id)}
-                        className="cursor-pointer border-b border-[#27272a] bg-[#0a0a0a] transition hover:bg-[#141414]"
-                        tabIndex={0}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter" || event.key === " ") {
-                            event.preventDefault();
-                            handleRowClick(row.player.id);
-                          }
-                        }}
-                        role="button"
-                        aria-label={`View profile for ${row.player.firstName} ${row.player.lastName}`}
+                        className="border-b border-[#27272a] bg-[#0a0a0a] transition hover:bg-[#141414]"
                       >
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1.5">
@@ -564,9 +557,9 @@ export function PlayerDatabase() {
                               nationality={row.player.nationality}
                               size={48}
                             />
-                            <span className="font-medium text-white">
+                            <button type="button" onClick={() => handleRowClick(row.player.id)} aria-label={`View profile for ${row.player.firstName} ${row.player.lastName}`} className="min-h-11 text-left font-medium text-white underline-offset-4 hover:underline">
                               {row.player.firstName} {row.player.lastName}
-                            </span>
+                            </button>
                           </div>
                         </td>
                         <td className="px-4 py-3 text-zinc-400">{row.player.age}</td>

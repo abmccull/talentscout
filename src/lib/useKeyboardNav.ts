@@ -155,6 +155,11 @@ export function useKeyboardNav(): void {
       const key = e.key;
 
       if (key === "Escape") {
+        if (currentScreen === "watchlist" || currentScreen === "scoutedArchive" || currentScreen === "playerComparison") {
+          e.preventDefault();
+          navigate(useGameStore.getState().gameState?.scout.primarySpecialization === "youth" ? "youthScouting" : "playerDatabase");
+          return;
+        }
         if (currentScreen === "reportWriter" && onEscapeGuard) {
           e.preventDefault();
           onEscapeGuard("dashboard");

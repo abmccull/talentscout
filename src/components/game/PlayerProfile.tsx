@@ -618,6 +618,7 @@ export function PlayerProfile() {
                 </h1>
                 <button
                   onClick={() => toggleWatchlist(canonicalPlayerId)}
+                  aria-pressed={watchlisted}
                   className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition hover:bg-zinc-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"
                   aria-label={gameState.watchlist.includes(canonicalPlayerId) ? "Remove from watchlist" : "Add to watchlist"}
                 >
@@ -631,6 +632,7 @@ export function PlayerProfile() {
                   />
                 </button>
               </div>
+              {watchlisted && <button type="button" onClick={() => setScreen("watchlist")} className="min-h-11 text-xs font-medium text-[var(--primary)] underline-offset-4 hover:underline">View watchlist</button>}
               <div className="mt-1 flex items-center gap-2 flex-wrap">
                 <Badge variant="secondary">{player.position}</Badge>
                 {player.injured && player.currentInjury && (

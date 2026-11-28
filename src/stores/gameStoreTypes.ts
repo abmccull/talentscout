@@ -15,6 +15,7 @@ import type {
   Fixture,
   FocusSelection,
   GameState,
+  WatchlistTag,
   InitialAssessmentInput,
   GossipAction,
   LeaderboardEntry,
@@ -97,6 +98,9 @@ export type GameScreen =
   | "observation"
   | "openingDiscovery"
   | "matchSummary"
+  | "watchlist"
+  | "playerComparison"
+  | "scoutedArchive"
   | "playerProfile"
   | "playerDatabase"
   | "reportWriter"
@@ -501,6 +505,11 @@ export interface GameStoreState {
   tapNetworkForPlayer: (
     playerId: string,
   ) => { title: string; body: string; contactName?: string } | null;
+  comparisonPlayerIds: string[];
+  toggleComparisonPlayer: (id: string) => void;
+  clearPlayerComparison: () => void;
+  setWatchlistTag: (id: string, tag: WatchlistTag | null) => void;
+  setWatchlistNote: (id: string, note: string) => void;
   toggleWatchlist: (playerId: string) => void;
 
   comparisonReportIds: string[];

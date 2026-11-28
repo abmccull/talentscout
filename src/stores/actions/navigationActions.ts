@@ -8,17 +8,19 @@ import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration"
 import { queueGameplayAutosave, snapshotPersistedGameState } from "./persistGameplayAutosave";
 import type { GetState, SetState } from "./types";
 import type { GameScreen, PendingCalendarActivity } from "../gameStoreTypes";
-import type { InboxMessage, Contact, HiddenIntel } from "@/engine/core/types";
+import type { InboxMessage, Contact, HiddenIntel, GameState, WatchlistTag } from "@/engine/core/types";
 import type { DashboardActionTarget } from "@/engine/dashboard/types";
 import { createRNG } from "@/engine/rng";
+import { getScoutHomeCountry } from "@/engine/world/travel";
 import { getHiddenAttributeIntel } from "@/engine/network/contacts";
 import { updateRichPresence } from "@/lib/steam/richPresence";
 import {
   getResolvedContactIntel,
+  knownScoutingIds,
   resolvePlayerEntity,
 } from "@/lib/playerResolution";
 import { useTutorialStore } from "@/stores/tutorialStore";
-import { resolveGameScreenForBuild } from "../gameScreenScope";
+import { isGameScreenAllowedForBuild, resolveGameScreenForBuild } from "../gameScreenScope";
 import {
   acknowledgeCareerMoment,
   suppressCareerMoment,
@@ -93,6 +95,19 @@ export function createNavigationActions(get: GetState, set: SetState) {
     }
 
     openScreen(target.screen);
+  };
+
+  const saveWatchlistEdit = (state: GameState) => {
+    set({ gameState: state });
+    queueGameplayAutosave(snapshotPersistedGameState(state, get().activeSession), set);
+  };
+  const trackedPlayer = (id: string) => {
+    const state = get().gameState;
+    if (!state) return null;
+    const entity = resolvePlayerEntity(state, id);
+    if (!entity || !state.watchlist.some((stored) =>
+      stored === entity.playerId || stored === entity.unsignedYouth?.id)) return null;
+    return { state, id: entity.playerId };
   };
 
   return {
@@ -311,14 +326,57 @@ export function createNavigationActions(get: GetState, set: SetState) {
       return { title: resultTitle, body: resultBody, contactName: usedContactName };
     },
 
+    clearPlayerComparison: () => set({ comparisonPlayerIds: [] }),
+    toggleComparisonPlayer: (id: string) => {
+      const { gameState, comparisonPlayerIds } = get();
+      if (!gameState) return;
+      const entity = resolvePlayerEntity(gameState, id);
+      if (!entity) return;
+      if (comparisonPlayerIds.includes(entity.playerId)) {
+        set({ comparisonPlayerIds: comparisonPlayerIds.filter((item) => item !== entity.playerId) });
+        return;
+      }
+      const known = knownScoutingIds(gameState);
+      if (comparisonPlayerIds.length < 3 && (known.has(entity.playerId) || known.has(entity.unsignedYouth?.id ?? ""))) {
+        set({ comparisonPlayerIds: [...comparisonPlayerIds, entity.playerId] });
+      }
+    },
+    setWatchlistTag: (id: string, tag: WatchlistTag | null) => {
+      const tracked = trackedPlayer(id);
+      if (!tracked || (tag !== null && !["track", "readyToPitch", "tooRisky", "longTerm"].includes(tag))) return;
+      const tags = { ...tracked.state.watchlistTags };
+      if ((tags[tracked.id] ?? null) === tag) return;
+      if (tag) tags[tracked.id] = tag;
+      else delete tags[tracked.id];
+      saveWatchlistEdit({ ...tracked.state, watchlistTags: tags });
+    },
+    setWatchlistNote: (id: string, text: string) => {
+      const tracked = trackedPlayer(id);
+      if (!tracked) return;
+      const note = text.trim().slice(0, 2000);
+      const notes = { ...tracked.state.watchlistNotes };
+      if ((notes[tracked.id] ?? "") === note) return;
+      if (note) notes[tracked.id] = note;
+      else delete notes[tracked.id];
+      saveWatchlistEdit({ ...tracked.state, watchlistNotes: notes });
+    },
     toggleWatchlist: (playerId: string) => {
       const { gameState } = get();
       if (!gameState) return;
-      const canonicalPlayerId = resolvePlayerEntity(gameState, playerId)?.playerId ?? playerId;
-      const idx = gameState.watchlist.indexOf(canonicalPlayerId);
+      const entity = resolvePlayerEntity(gameState, playerId);
+      if (!entity) return;
+      const canonicalPlayerId = entity.playerId;
+      const matches = (id: string) => id === canonicalPlayerId || id === entity.unsignedYouth?.id;
+      const idx = gameState.watchlist.findIndex(matches);
+      if (idx < 0 && !isGameScreenAllowedForBuild("playerDatabase")) {
+        const known = knownScoutingIds(gameState);
+        const youth = entity.unsignedYouth;
+        const localLead = youth && youth.country === getScoutHomeCountry(gameState.scout) && youth.visibility >= 30;
+        if (!known.has(canonicalPlayerId) && !known.has(youth?.id ?? "") && !localLead) return;
+      }
       const next =
         idx >= 0
-          ? gameState.watchlist.filter((id) => id !== canonicalPlayerId)
+          ? gameState.watchlist.filter((id) => !matches(id))
           : [...gameState.watchlist, canonicalPlayerId];
       const nextState = revealGamePortraits(
         { ...gameState, watchlist: next },

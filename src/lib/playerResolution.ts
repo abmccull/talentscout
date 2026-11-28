@@ -66,6 +66,27 @@ export function resolvePlayerEntity(
   };
 }
 
+/** Entity IDs the scout can already identify from their own career. World rosters alone reveal nobody. */
+export function knownScoutingIds(state: GameState): Set<string> {
+  const ids = new Set(state.watchlist ?? []);
+  if (state.openingCase?.playerId) ids.add(state.openingCase.playerId);
+  for (const youth of Object.values(state.unsignedYouth)) {
+    if (youth.discoveredBy?.includes(state.scout.id)) ids.add(youth.id);
+  }
+  for (const obs of Object.values(state.observations)) ids.add(obs.playerId);
+  for (const report of Object.values(state.reports)) ids.add(report.playerId);
+  for (const record of state.discoveryRecords ?? []) ids.add(record.playerId);
+  for (const [id, intel] of Object.entries(state.contactIntel ?? {})) {
+    if (intel.length) ids.add(id);
+  }
+  for (const entry of Object.values(state.scoutingCases ?? {})) ids.add(entry.playerId);
+  for (const entry of state.alumniRecords ?? []) ids.add(entry.playerId);
+  for (const entry of Object.values(state.reflectionJournal ?? {})) {
+    for (const id of entry.playerIds ?? []) ids.add(id);
+  }
+  return ids;
+}
+
 export function getResolvedPlayerIds(
   state: Pick<GameState, "players" | "unsignedYouth"> & {
     retiredPlayers?: Record<string, Player>;

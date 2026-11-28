@@ -1,5 +1,7 @@
 "use client";
 
+import { ProspectWorkspaceTabs } from "./prospects/ProspectWorkspaceTabs";
+
 import { useState, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useGameStore } from "@/stores/gameStore";
@@ -979,6 +981,7 @@ export function YouthScoutingScreen() {
   return (
     <GameLayout>
       <div className="min-h-full bg-[var(--background)] p-4 sm:p-6 lg:p-8">
+        <ProspectWorkspaceTabs active="youthScouting" />
         <header className="mb-5 border-b border-[var(--border)] pb-5" data-tutorial-id="youth-career-summary">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>

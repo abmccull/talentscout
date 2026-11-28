@@ -1799,6 +1799,8 @@ export interface InvalidScenarioArchiveEntry {
   archivedSeason: number;
 }
 
+export type WatchlistTag = "track" | "readyToPitch" | "tooRisky" | "longTerm";
+
 export interface GameState {
   /** First-assignment guide choice. Missing in legacy saves; false keeps navigation open. */
   guidedSessionRequested?: boolean;
@@ -1951,6 +1953,8 @@ export interface GameState {
 
   /** Player IDs bookmarked by the scout for quick access. */
   watchlist: string[];
+  watchlistTags?: Record<string, WatchlistTag>;
+  watchlistNotes?: Record<string, string>;
 
   /** Hidden intel gathered from contacts, keyed by playerId. */
   contactIntel: Record<string, HiddenIntel[]>;
