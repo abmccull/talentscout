@@ -15,6 +15,22 @@ type AddToInjuryHistory = (
   injury: TickResult["injuries"][number]["injury"],
 ) => Player["injuryHistory"];
 
+// Form, injuries and match ratings can all change the same player on one tick.
+// Copy the player on its first edit and keep the prior week's record untouched.
+class WeeklyPlayerDraft {
+  constructor(
+    private readonly source: Record<string, Player>,
+    readonly players = { ...source },
+  ) {}
+
+  edit(id: string): Player {
+    if (this.players[id] === this.source[id]) {
+      this.players[id] = { ...this.players[id] };
+    }
+    return this.players[id];
+  }
+}
+
 export function applyWeeklyPlayerProgression(
   state: GameState,
   tickResult: Pick<TickResult, "playerDevelopment" | "breakthroughs" | "injurySetbacks">,
@@ -108,11 +124,19 @@ export function applyWeeklyFormAndAvailability(
   tickResult: Pick<TickResult, "formMomentumUpdates" | "injuries">,
   clamp: Clamp,
   addToInjuryHistory: AddToInjuryHistory,
-): {
-  updatedPlayers: Record<string, Player>;
-  newlyInjuredPlayerIds: Set<string>;
-} {
-  const nextPlayers = { ...updatedPlayers };
+) {
+  const draft = new WeeklyPlayerDraft(updatedPlayers);
+  const newlyInjuredPlayerIds = applyAvailability(draft, tickResult, clamp, addToInjuryHistory);
+  return { updatedPlayers: draft.players, newlyInjuredPlayerIds };
+}
+
+function applyAvailability(
+  draft: WeeklyPlayerDraft,
+  tickResult: Pick<TickResult, "formMomentumUpdates" | "injuries">,
+  clamp: Clamp,
+  addToInjuryHistory: AddToInjuryHistory,
+): Set<string> {
+  const nextPlayers = draft.players;
 
   for (const fmUpdate of tickResult.formMomentumUpdates) {
     const player = nextPlayers[fmUpdate.playerId];
@@ -120,16 +144,15 @@ export function applyWeeklyFormAndAvailability(
     const form = clamp(Math.round(fmUpdate.form * 10) / 10, -3, 3);
     if (player.form === form && player.formMomentum === fmUpdate.formMomentum
       && player.formTrend === fmUpdate.formTrend && player.formLockWeeks === fmUpdate.formLockWeeks) continue;
-    nextPlayers[fmUpdate.playerId] = {
-      ...player,
-      form,
-      formMomentum: fmUpdate.formMomentum,
-      formTrend: fmUpdate.formTrend,
-      formLockWeeks: fmUpdate.formLockWeeks,
-    };
+    const target = draft.edit(fmUpdate.playerId);
+    target.form = form;
+    target.formMomentum = fmUpdate.formMomentum;
+    target.formTrend = fmUpdate.formTrend;
+    target.formLockWeeks = fmUpdate.formLockWeeks;
   }
 
-  for (const [id, player] of Object.entries(nextPlayers)) {
+  for (const id of Object.keys(nextPlayers)) {
+    const player = nextPlayers[id];
     if (player.injured && player.injuryWeeksRemaining > 0) {
       const newRemaining = player.injuryWeeksRemaining - 1;
       const justRecovered = newRemaining === 0;
@@ -140,20 +163,15 @@ export function applyWeeklyFormAndAvailability(
         ? { ...player.injuryHistory, reinjuryWindowWeeksLeft: 4 }
         : player.injuryHistory;
 
-      nextPlayers[id] = {
-        ...player,
-        injuryWeeksRemaining: newRemaining,
-        injured: !justRecovered,
-        currentInjury: justRecovered ? undefined : updatedCurrentInjury,
-        injuryHistory: updatedHistory,
-      };
+      const target = draft.edit(id);
+      target.injuryWeeksRemaining = newRemaining;
+      target.injured = !justRecovered;
+      target.currentInjury = justRecovered ? undefined : updatedCurrentInjury;
+      target.injuryHistory = updatedHistory;
     } else if (!player.injured && player.injuryHistory && player.injuryHistory.reinjuryWindowWeeksLeft > 0) {
-      nextPlayers[id] = {
-        ...player,
-        injuryHistory: {
-          ...player.injuryHistory,
-          reinjuryWindowWeeksLeft: player.injuryHistory.reinjuryWindowWeeksLeft - 1,
-        },
+      draft.edit(id).injuryHistory = {
+        ...player.injuryHistory,
+        reinjuryWindowWeeksLeft: player.injuryHistory.reinjuryWindowWeeksLeft - 1,
       };
     }
   }
@@ -163,38 +181,41 @@ export function applyWeeklyFormAndAvailability(
     const player = nextPlayers[injuryResult.playerId];
     if (!player) continue;
     newlyInjuredPlayerIds.add(injuryResult.playerId);
-    nextPlayers[injuryResult.playerId] = {
-      ...player,
-      injured: true,
-      injuryWeeksRemaining: injuryResult.weeksOut,
-      currentInjury: injuryResult.injury,
-      injuryHistory: addToInjuryHistory(player, injuryResult.injury),
-    };
+    const history = addToInjuryHistory(player, injuryResult.injury);
+    const target = draft.edit(injuryResult.playerId);
+    target.injured = true;
+    target.injuryWeeksRemaining = injuryResult.weeksOut;
+    target.currentInjury = injuryResult.injury;
+    target.injuryHistory = history;
   }
 
-  return {
-    updatedPlayers: nextPlayers,
-    newlyInjuredPlayerIds,
-  };
+  return newlyInjuredPlayerIds;
 }
 
 export function applyWeeklyFixtureRatings(
   state: GameState,
   updatedPlayers: Record<string, Player>,
   fixturesPlayed: TickResult["fixturesPlayed"],
-): {
-  updatedPlayers: Record<string, Player>;
-  updatedMatchRatings: GameState["matchRatings"];
-} {
-  const nextPlayers = { ...updatedPlayers };
-  const updatedMatchRatings = { ...state.matchRatings };
+) {
+  const draft = new WeeklyPlayerDraft(updatedPlayers);
+  const updatedMatchRatings = applyRatings(draft, state, fixturesPlayed);
+  return { updatedPlayers: draft.players, updatedMatchRatings };
+}
+
+function applyRatings(
+  draft: WeeklyPlayerDraft,
+  state: GameState,
+  fixturesPlayed: TickResult["fixturesPlayed"],
+): GameState["matchRatings"] {
+  let updatedMatchRatings = state.matchRatings;
 
   for (const played of fixturesPlayed) {
     if (!played.playerRatings) continue;
+    if (updatedMatchRatings === state.matchRatings) updatedMatchRatings = { ...state.matchRatings };
     updatedMatchRatings[played.id] = played.playerRatings;
 
     for (const [playerId, rating] of Object.entries(played.playerRatings)) {
-      const player = nextPlayers[playerId];
+      const player = draft.players[playerId];
       if (!player) continue;
 
       const newEntry = {
@@ -203,13 +224,24 @@ export function applyWeeklyFixtureRatings(
         season: state.currentSeason,
         rating: rating.rating,
       };
-      const recent = [...(player.recentMatchRatings ?? []), newEntry].slice(-6);
-      nextPlayers[playerId] = {
-        ...player,
-        recentMatchRatings: recent,
-      };
+      const recent = player.recentMatchRatings?.slice(-5) ?? [];
+      recent.push(newEntry);
+      draft.edit(playerId).recentMatchRatings = recent;
     }
   }
 
-  return { updatedPlayers: nextPlayers, updatedMatchRatings };
+  return updatedMatchRatings;
+}
+
+export function applyWeeklyPlayerResults(
+  state: GameState,
+  tickResult: Pick<TickResult, "playerDevelopment" | "breakthroughs" | "injurySetbacks" | "formMomentumUpdates" | "injuries" | "fixturesPlayed">,
+  clamp: Clamp,
+  addToInjuryHistory: AddToInjuryHistory,
+) {
+  const players = applyWeeklyPlayerProgression(state, tickResult, clamp);
+  const draft = new WeeklyPlayerDraft(state.players, players);
+  const newlyInjuredPlayerIds = applyAvailability(draft, tickResult, clamp, addToInjuryHistory);
+  const updatedMatchRatings = applyRatings(draft, state, tickResult.fixturesPlayed);
+  return { players, newlyInjuredPlayerIds, updatedMatchRatings };
 }

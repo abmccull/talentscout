@@ -6,6 +6,7 @@ import {
   applyWeeklyFixtureRatings,
   applyWeeklyFormAndAvailability,
   applyWeeklyPlayerProgression,
+  applyWeeklyPlayerResults,
 } from "@/engine/core/weekly/stateApplication";
 import type { GameState, Player } from "@/engine/core/types";
 
@@ -23,6 +24,29 @@ function state(player: Player): GameState {
 }
 
 describe("weekly state application helpers", () => {
+  it("applies overlapping development, momentum and appearances without changing the previous week", () => {
+    const player = generatePlayer(new RNG("overlapping-updates"), {
+      position: "CM", ageRange: [19, 19], abilityRange: [90, 90], nationality: "English", clubId: "club",
+    });
+    const source = state(player);
+    const prior = structuredClone(source);
+    const result = applyWeeklyPlayerResults(source, {
+      playerDevelopment: [{ playerId: player.id, changes: { vision: 1 }, abilityChange: 1 }],
+      breakthroughs: [], injurySetbacks: [], injuries: [],
+      formMomentumUpdates: [{ playerId: player.id, form: 1, formMomentum: 2, formTrend: "rising", formLockWeeks: 1 }],
+      fixturesPlayed: ["early", "late"].map((id) => ({
+        id, leagueId: "league", homeClubId: "club", awayClubId: "away", season: 3, week: 11,
+        played: true, homeGoals: 1, awayGoals: 0, attendance: 2000, weather: "clear",
+        playerRatings: { [player.id]: { playerId: player.id, fixtureId: id, rating: 7, eventCount: 0, stats: {}, source: "simulated" } },
+      })),
+    }, clamp, () => undefined);
+    expect(source).toEqual(prior);
+    expect(result.players[player.id].attributes.vision).toBe(player.attributes.vision + 1);
+    expect(result.players[player.id].formMomentum).toBe(2);
+    expect(result.players[player.id].recentMatchRatings?.map(rating => rating.fixtureId)).toEqual(["early", "late"]);
+    expect(Object.keys(result.updatedMatchRatings)).toEqual(["early", "late"]);
+  });
+
   it("retains a healthy player's identity when their rounded form and momentum stay unchanged", () => {
     const player: Player = {
       ...generatePlayer(new RNG("steady-form"), {

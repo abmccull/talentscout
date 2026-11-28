@@ -202,11 +202,7 @@ import { calculatePlayerWeeklyWage, getContractWageBaseline } from "../finance/w
 import { proposeTransferAgreement, type TransferAgreementProposal } from "../transfers/transferAgreement";
 import { formatTransferNewsBody } from "../transfers";
 import { assessRetirementIntent } from "../transfers/retirementPlanning";
-import {
-  applyWeeklyFixtureRatings,
-  applyWeeklyFormAndAvailability,
-  applyWeeklyPlayerProgression,
-} from "./weekly/stateApplication";
+import { applyWeeklyPlayerResults } from "./weekly/stateApplication";
 import {
   buildWeeklyInjurySetbacks,
   runWeeklyContactNetworkPhase,
@@ -2735,15 +2731,10 @@ export function advanceWeek(
   // ---- Fixtures ----
   const updatedFixtures = applyFixtureResults(state.fixtures, tickResult.fixturesPlayed, state.currentSeason);
 
-  let updatedPlayers = applyWeeklyPlayerProgression(state, tickResult, clamp);
-  const availabilityResult = applyWeeklyFormAndAvailability(
-    updatedPlayers,
-    tickResult,
-    clamp,
-    addToInjuryHistory,
-  );
-  updatedPlayers = availabilityResult.updatedPlayers;
-  const newlyInjuredPlayerIds = availabilityResult.newlyInjuredPlayerIds;
+  const playerResults = applyWeeklyPlayerResults(state, tickResult, clamp, addToInjuryHistory);
+  let updatedPlayers = playerResults.players;
+  const updatedMatchRatings = playerResults.updatedMatchRatings;
+  const newlyInjuredPlayerIds = playerResults.newlyInjuredPlayerIds;
 
   // ---- Transfers: update club rosters and player clubId ----
   let updatedClubs = { ...state.clubs };
@@ -2759,14 +2750,6 @@ export function advanceWeek(
       updatedNPCReports[report.id] = report;
     }
   }
-
-  const fixtureRatingsResult = applyWeeklyFixtureRatings(
-    state,
-    updatedPlayers,
-    tickResult.fixturesPlayed,
-  );
-  updatedPlayers = fixtureRatingsResult.updatedPlayers;
-  let updatedMatchRatings = fixtureRatingsResult.updatedMatchRatings;
 
   // ---- Youth aging: auto-signed youth become regular players ----
   const youthSigningIdentityCollisions = new Set<string>();
