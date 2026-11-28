@@ -5,7 +5,7 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
-    branches: [main]
+    branches: [main, fix/audit-critical-blockers, 'pr[1-9]/**', 'pr1[0-4]/**']
   workflow_dispatch:
     inputs:
       skip_signing:
@@ -77,6 +77,9 @@ jobs:
 
       - name: Architecture dependency gate
         run: npm run test:architecture
+
+      - name: Youth perk truth table
+        run: npm run test:youth-perks
 
       - name: Asset provenance and commercial-rights gate
         env:
