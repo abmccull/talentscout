@@ -166,9 +166,11 @@ function questionDefinition(questionId: ScoutingQuestionId): ScoutingQuestionDef
     ?? SCOUTING_QUESTIONS[0];
 }
 
+const USABLE_CUE_THRESHOLD = 0.44;
+
 function cueClarity(score: number): ScoutCueReading["clarity"] {
   if (score < 0.28) return "missed";
-  if (score < 0.44) return "glimpse";
+  if (score < USABLE_CUE_THRESHOLD) return "glimpse";
   if (score < 0.62) return "usable";
   if (score < 0.78) return "strong";
   return "exceptional";
@@ -317,7 +319,7 @@ export function resolveSessionCueReadings(input: ResolveSessionCueInput): ScoutC
         + halftime
         + uncertainty
         + intuitionSpark,
-        0,
+        focused && moment.clearSightline ? USABLE_CUE_THRESHOLD : 0,
         focused ? 1 : 0.43,
       );
       const clarity = cueClarity(score);

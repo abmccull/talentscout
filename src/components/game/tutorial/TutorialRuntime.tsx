@@ -1,6 +1,5 @@
 "use client";
 
-import { GuidedChecklist } from "@/components/game/tutorial/GuidedChecklist";
 import { HintToast } from "@/components/game/tutorial/HintToast";
 import { MentorOverlay } from "@/components/game/tutorial/MentorOverlay";
 import { ScreenGuidePanel } from "@/components/game/tutorial/ScreenGuidePanel";
@@ -23,15 +22,12 @@ export function TutorialRuntime() {
   );
   const showScreenGuidePanel = !showMentorOverlay && activeScreenGuide != null;
   const showHintToast = !showMentorOverlay && !showScreenGuidePanel && activeHint != null;
-  const showGuidedChecklist =
-    guidedSessionActive && !showMentorOverlay && !showScreenGuidePanel && !showHintToast;
 
   return (
     <>
       {showMentorOverlay && <MentorOverlay />}
       {showScreenGuidePanel && <ScreenGuidePanel />}
       {showHintToast && <HintToast />}
-      {showGuidedChecklist && <GuidedChecklist />}
     </>
   );
 }

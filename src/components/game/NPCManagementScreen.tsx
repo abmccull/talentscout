@@ -132,6 +132,7 @@ function NPCScoutCard({
           <span className="text-zinc-400">{scout.fatigue}/100</span>
         </div>
         <Progress
+          aria-label="Fatigue"
           value={scout.fatigue}
           max={100}
           className="h-1.5"
@@ -276,6 +277,7 @@ function NPCScoutDetail({
             <span className="text-white font-medium">{scout.fatigue}/100</span>
           </div>
           <Progress
+            aria-label="Fatigue"
             value={scout.fatigue}
             max={100}
             indicatorClassName={fatigueColor(scout.fatigue)}

@@ -16,14 +16,13 @@ import { getScreenGuide } from "./screenGuides";
  * - Club path → Margaret Chen
  * - Independent path → Tommy Reyes
  *
- * Positioned absolutely in the top-right corner of its nearest positioned
- * ancestor. Only renders when the current screen has a defined guide.
+ * Lives with the navigation utilities for screens with an available guide.
  */
 interface ScreenHelpButtonProps {
-  placement?: "content" | "mobileHeader";
+  placement?: "sidebar" | "mobileHeader";
 }
 
-export function ScreenHelpButton({ placement = "content" }: ScreenHelpButtonProps) {
+export function ScreenHelpButton({ placement = "sidebar" }: ScreenHelpButtonProps) {
   const openScreenGuide = useTutorialStore((s) => s.openScreenGuide);
   const tutorialActive = useTutorialStore((s) => s.tutorialActive);
   const currentSequence = useTutorialStore((s) => s.currentSequence);
@@ -36,12 +35,11 @@ export function ScreenHelpButton({ placement = "content" }: ScreenHelpButtonProp
   // Only render when a guide exists for the current screen.
   const guide = getScreenGuide(currentScreen);
   if (!guide) return null;
-  const inObservationReportContext = new Set(["observation", "reportWriter", "reportHistory"]).has(currentScreen);
   const guidanceSurfaceActive = (tutorialActive && currentSequence)
     || guidedSessionActive
     || activeScreenGuide != null
     || activeHint != null;
-  if (inObservationReportContext && guidanceSurfaceActive) return null;
+  if (guidanceSurfaceActive) return null;
 
   const mentorName = careerPath === "independent" ? "Tommy" : "Margaret";
   const isMobileHeader = placement === "mobileHeader";
@@ -53,7 +51,7 @@ export function ScreenHelpButton({ placement = "content" }: ScreenHelpButtonProp
       title={`Ask ${mentorName}`}
       className={isMobileHeader
         ? "flex h-11 w-11 items-center justify-center rounded-lg text-zinc-300 transition hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 md:hidden"
-        : "absolute right-3 top-3 z-40 hidden min-h-11 items-center gap-1.5 rounded-full bg-zinc-700/90 px-4 text-xs font-medium text-zinc-200 backdrop-blur-sm transition hover:bg-zinc-600 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500 md:flex"}
+        : "hidden min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm text-zinc-300 transition hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--ring)] md:flex"}
     >
       <span className="text-base font-semibold" aria-hidden="true">?</span>
       {!isMobileHeader && <span>Ask {mentorName}</span>}

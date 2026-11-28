@@ -41,7 +41,7 @@ import {
 import { recordDiscovery } from "@/engine/career";
 import { buildScoutQualityDataForState } from "./weeklySimulationSupport";
 import type { ActivityQualityResult } from "@/engine/core/activityQuality";
-import { produceWeeklyVenueObservation } from "./weeklyObservationProducer";
+import { produceWeeklyPlayerObservation, produceWeeklyVenueObservation } from "./weeklyObservationProducer";
 import { getActiveToolBonuses } from "@/engine/tools/unlockables";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { resolveUnsignedYouth } from "@/lib/playerResolution";
@@ -411,7 +411,17 @@ export function processWeeklyYouthObservationActivities(
     const key = getInteractiveActivityCompletionKey(activity, dayIndex);
     if (!activity.targetId || completedInteractiveIds.has(key)) continue;
     const youth = resolveTargetYouth(activity.targetId);
-    if (!youth || youth.placed || youth.retired) continue;
+    if (!youth || youth.placed || youth.retired) {
+      const player = stateWithScheduleApplied.players[activity.targetId];
+      if (player && activity.type === "followUpSession" && weekResult.followUpSessionsExecuted > 0) {
+        recordObservation(produceWeeklyPlayerObservation({
+          state: stateWithScheduleApplied, rng: actObsRng, scout: currentScout, player,
+          context: "followUpSession", activityInstanceId: key, existingObservations: playerEvidence(player.id),
+        }));
+        weekObservationsGenerated++;
+      }
+      continue;
+    }
     const name = [youth.player.firstName, youth.player.lastName].join(" ");
     if (activity.type === "followUpSession" && weekResult.followUpSessionsExecuted > 0) {
       const result = produceWeeklyVenueObservation({

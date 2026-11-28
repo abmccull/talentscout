@@ -155,7 +155,11 @@ export function CalendarScreen() {
   const [previewCollapsed, setPreviewCollapsed] = useState(true);
 
   // Click-to-place: selected activity + pending day for targetPool activities
-  const [selectedActivity, setSelectedActivity] = useState<Activity | null>(null);
+  const [selectedActivity, setSelectedActivity] = useState<Activity | null>(() =>
+    pendingCalendarActivity?.type === "followUpSession"
+      ? resolvePendingFeaturedActivity(getAvailableCalendarActivities(), pendingCalendarActivity, gameState?.players)
+      : null,
+  );
   const [selectedPendingDay, setSelectedPendingDay] = useState<number | null>(null);
   const [placementYouthId, setPlacementYouthId] = useState<string | null>(null);
   const [placementPitchPosture, setPlacementPitchPosture] = useState<PlacementPitchPosture>("evidenceLed");
@@ -506,21 +510,6 @@ export function CalendarScreen() {
 
   const openDayCount = countOpenScheduleDays(gameState.schedule);
   const weeklyIntent = WEEKLY_INTENTS.find((entry) => entry.id === weeklyStrategy.intentId);
-  const pendingFeaturedActivity = resolvePendingFeaturedActivity(engineActivities, pendingCalendarActivity);
-  const featuredPlannerActivity = selectedActivity ?? pendingFeaturedActivity ?? engineActivities[0] ?? null;
-  const featuredPlannerActivityLabel = selectedActivity
-    ? ACTIVITY_DISPLAY[selectedActivity.type]?.label ?? "Live opportunity"
-    : pendingCalendarActivity?.label
-      ?? (featuredPlannerActivity
-        ? ACTIVITY_DISPLAY[featuredPlannerActivity.type]?.label ?? "Live opportunity"
-        : "No live opportunity");
-  const featuredPlannerActivitySummary = selectedActivity
-    ? "Selected and ready to place on the seven-day strip."
-    : pendingCalendarActivity
-      ? "Highlighted from another workspace. Either commit it now or compare it against the rest of the board."
-      : featuredPlannerActivity?.description
-        ?? "Open the opportunity board to choose where the week should actually move.";
-
   const handleOpenOpportunityBoard = () => {
     if (typeof window !== "undefined" && window.innerWidth < 1024) {
       setShowMobileOpportunitySheet(true);
@@ -1163,6 +1152,7 @@ export function CalendarScreen() {
             </span>
           </div>
           <Progress
+            aria-label="Fatigue"
             value={scout.fatigue}
             max={100}
             indicatorClassName={

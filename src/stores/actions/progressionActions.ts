@@ -6,6 +6,7 @@
  * NPC scout territory assignment, manager/board meetings,
  * specialization unlocks, international travel, and narrative events.
  */
+import { isSpecializationAvailableForBuild } from "../gameScreenScope";
 import type { GetState, SetState } from "./types";
 import { clearTerminalNarrativeInboxActions } from "./narrativeInboxState";
 import type {
@@ -842,7 +843,8 @@ export function createProgressionActions(get: GetState, set: SetState) {
       const { gameState } = get();
       if (!gameState) return;
 
-      if (!canUnlockSecondarySpec(gameState.scout)) return;
+      if (!canUnlockSecondarySpec(gameState.scout) || spec === gameState.scout.primarySpecialization
+        || !isSpecializationAvailableForBuild(spec)) return;
 
       const updatedScout = unlockSecondarySpecialization(gameState.scout, spec);
 

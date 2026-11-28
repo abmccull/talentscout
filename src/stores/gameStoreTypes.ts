@@ -82,6 +82,12 @@ import type {
  * Action factories depend on this type-only module instead of importing the
  * store implementation that composes them, preventing an implementation cycle.
  */
+export interface PendingCalendarActivity extends Pick<Activity, "scoutingQuestionId" | "scoutingQuestionIds"> {
+  type: string;
+  targetId: string;
+  label: string;
+}
+
 export type GameScreen =
   | "mainMenu"
   | "newGame"
@@ -488,14 +494,8 @@ export interface GameStoreState {
 
   pendingFixtureClubFilter: string | null;
   setPendingFixtureClubFilter: (filter: string | null) => void;
-  pendingCalendarActivity: {
-    type: string;
-    targetId: string;
-    label: string;
-  } | null;
-  setPendingCalendarActivity: (
-    pending: { type: string; targetId: string; label: string } | null,
-  ) => void;
+  pendingCalendarActivity: PendingCalendarActivity | null;
+  setPendingCalendarActivity: (pending: PendingCalendarActivity | null) => void;
   pendingNetworkContactId: string | null;
   setPendingNetworkContactId: (contactId: string | null) => void;
   pendingRivalOpportunityId: string | null;

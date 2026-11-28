@@ -1,6 +1,8 @@
 "use client";
-import { useState, useMemo, useEffect, useRef } from "react";
-import { useGameStore } from "@/stores/gameStore";
+import { useState, useMemo, useEffect, useRef, useCallback } from "react";
+import { setEscapeGuardHandler } from "@/lib/useKeyboardNav";
+import { useDialogFocusTrap } from "@/lib/a11y/useDialogFocusTrap";
+import { useGameStore, type GameScreen } from "@/stores/gameStore";
 import { GameLayout } from "./GameLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -645,6 +647,17 @@ export function ReportWriter() {
     playSFX,
   ]);
 
+  const [discardDestination, setDiscardDestination] = useState<GameScreen | null>(null);
+  const discardRef = useRef<HTMLDivElement>(null);
+  const keepDraft = useCallback(() => setDiscardDestination(null), []);
+  useDialogFocusTrap(discardRef, discardDestination !== null, { onClose: keepDraft });
+
+  useEffect(() => {
+    if (!isDirty) return;
+    setEscapeGuardHandler(setDiscardDestination);
+    return () => setEscapeGuardHandler(null);
+  }, [isDirty]);
+
   // Warn the user if they try to close/reload the tab while the form is dirty
   useEffect(() => {
     if (!isDirty) return;
@@ -777,10 +790,8 @@ export function ReportWriter() {
   };
 
   const handleBack = () => {
-    if (isDirty && !window.confirm(t("unsavedWarning"))) {
-      return;
-    }
-    setScreen("playerProfile");
+    if (isDirty) setDiscardDestination("playerProfile");
+    else setScreen("playerProfile");
   };
 
   const handleSubmit = () => {
@@ -841,6 +852,19 @@ export function ReportWriter() {
 
   return (
     <GameLayout>
+      {discardDestination && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4">
+          <div ref={discardRef} role="dialog" aria-modal="true" aria-labelledby="discard-report-title"
+            className="max-w-md rounded-lg border border-[var(--border)] bg-[var(--background)] p-6 shadow-xl">
+            <h2 id="discard-report-title" className="text-lg font-semibold">Discard this report draft?</h2>
+            <p className="my-3 text-sm text-[var(--muted-foreground)]">Leaving will clear your unfiled edits.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={keepDraft}>Keep writing</Button>
+              <Button variant="destructive" onClick={() => { setIsDirty(false); setScreen(discardDestination); }}>Discard draft</Button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="relative min-h-full p-4 sm:p-6 lg:p-8 [&_.text-zinc-500]:text-zinc-400 [&_.text-zinc-600]:text-zinc-400">
         <div className="relative z-10 mx-auto max-w-6xl">
         <button

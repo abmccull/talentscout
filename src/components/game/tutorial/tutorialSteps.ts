@@ -13,6 +13,7 @@
  */
 
 import type { Specialization } from "@/engine/core/types";
+import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -113,7 +114,7 @@ const freelanceFork: TutorialStep[] = [
     targetSelector: "dashboard-finances",
     title: "Your Finances",
     description:
-      "\u00A35,000 in savings, no salary. Your monthly costs start around \u00A3235 \u2014 rent, travel, and equipment. Your first few reports will cover them.",
+      "Freelance scouts start with £2,000 on Normal or £4,000 on Casual. Keep enough aside for monthly expenses while you find buyers for your reports.",
     position: "bottom",
   },
   {
@@ -163,10 +164,10 @@ const youthMission: TutorialStep[] = [
   {
     id: "youth-4",
     screen: "youthScouting",
-    targetSelector: "youth-legacy-score",
+    targetSelector: IS_YOUTH_EARLY_ACCESS ? "youth-career-summary" : "youth-legacy-score",
     title: "The Long Game",
     description:
-      "Your [[legacy-score]] grows as placed youth make debuts, score goals, and earn international caps. This is what separates you.",
+      "Track your discoveries after placement. A debut or a first senior goal tells you how a prospect you backed is progressing.",
     position: "bottom",
   },
 ];

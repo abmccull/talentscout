@@ -5,7 +5,7 @@
  * Catches errors in the root layout itself — renders outside the <html> tag.
  */
 
-import { APP_VERSION } from "@/config/version";
+import { APP_VERSION_LABEL } from "@/config/version";
 
 export default function GlobalError({
   error,
@@ -65,7 +65,7 @@ export default function GlobalError({
           </div>
 
           <p className="mt-16 text-xs text-zinc-600">
-            TalentScout v{APP_VERSION}
+            TalentScout {APP_VERSION_LABEL}
           </p>
         </div>
       </body>

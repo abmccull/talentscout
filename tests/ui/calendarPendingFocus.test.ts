@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resolvePendingFeaturedActivity } from "@/components/game/calendar/pendingFocus";
-import type { Activity } from "@/engine/core/types";
+import type { Activity, Player } from "@/engine/core/types";
 
 describe("calendar pending focus", () => {
   it("requires an exact type and target match for dashboard planner focus", () => {
@@ -30,5 +30,19 @@ describe("calendar pending focus", () => {
       targetId: "player-1",
       label: "Review planner",
     })).toBeNull();
+  });
+  it("prefills the requested youth from the pool and follows a signed player from their dossier", () => {
+    const pending = { type: "followUpSession", targetId: "p2", label: "Follow-up with Jae" };
+    const pooled: Activity = { type: "followUpSession", slots: 1, description: "Follow up",
+      targetPool: [{ id: "p1", name: "Ben" }, { id: "p2", name: "Jae" }] };
+    expect(resolvePendingFeaturedActivity([pooled], pending)).toMatchObject({
+      targetId: "p2", targetPool: undefined, description: pending.label,
+    });
+    const players = { p2: { id: "p2" } as Player };
+    const rest: Activity = { type: "rest", slots: 1, description: "Rest" };
+    const study: Activity = { type: "study", slots: 1, description: "Study" };
+    expect(resolvePendingFeaturedActivity([study, rest], pending, players)?.targetId).toBe("p2");
+    expect(resolvePendingFeaturedActivity([study], pending, {})).toBeNull();
+    expect(resolvePendingFeaturedActivity([rest], pending, players)).toBeNull();
   });
 });

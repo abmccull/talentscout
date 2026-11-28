@@ -157,7 +157,14 @@ export function MentorOverlay() {
     return { kind: "none" };
   })();
 
-  const trapFocus = activeMode.kind === "tutorial"
+  const stepScreen = activeMode.kind === "tutorial" ? activeMode.step.screen : null;
+  const screenScoped = currentSequence?.startsWith("first") || currentSequence?.startsWith("contextual:");
+  const leftTutorialScreen = screenScoped && stepScreen !== null && stepScreen !== currentGameScreen;
+  useEffect(() => {
+    if (leftTutorialScreen) skipTutorial();
+  }, [leftTutorialScreen, skipTutorial]);
+
+  const trapFocus = (activeMode.kind === "tutorial" && !leftTutorialScreen)
     || (activeMode.kind === "guided" && !activeMode.milestone.interactive);
   const canCollapse = activeMode.kind === "guided" && activeMode.milestone.interactive;
   const isOffGuidedScreen = activeMode.kind === "guided"
@@ -336,7 +343,7 @@ export function MentorOverlay() {
   // Early exit
   // ---------------------------------------------------------------------------
 
-  if (activeMode.kind === "none") return null;
+  if (activeMode.kind === "none" || leftTutorialScreen) return null;
   if (!gameState || NON_GAME_SCREENS.has(currentGameScreen)) return null;
   if (activeMode.kind === "guided") {
     const targets = Array.isArray(activeMode.milestone.target)

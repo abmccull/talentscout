@@ -34,7 +34,7 @@ export function ScreenBackground({
       />
       <div
         className="absolute inset-0 bg-[var(--background)]"
-        style={{ opacity: `max(var(--screen-bg-overlay, ${opacity}), ${opacity})` }}
+        style={{ opacity: `var(--screen-bg-overlay, ${opacity})` }}
       />
     </div>
   );

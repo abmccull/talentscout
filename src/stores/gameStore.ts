@@ -231,7 +231,7 @@ import type {
   GameStoreState,
   SaveSlotSummary,
 } from "./gameStoreTypes";
-import { resolveGameScreenForBuild } from "./gameScreenScope";
+import { isSpecializationAvailableForBuild, resolveGameScreenForBuild } from "./gameScreenScope";
 
 export type {
   ClubStanding,
@@ -248,8 +248,8 @@ function slotNumberToSaveName(slot: number): string {
 
 function assertEarlyAccessSaveCompatibility(state: GameState): void {
   if (
-    IS_YOUTH_EARLY_ACCESS &&
-    state.scout.primarySpecialization !== "youth"
+    !isSpecializationAvailableForBuild(state.scout.primarySpecialization)
+    || (state.scout.secondarySpecialization && !isSpecializationAvailableForBuild(state.scout.secondarySpecialization))
   ) {
     throw new Error(
       "This save uses a specialization that is not available in Youth Scout Early Access. The save remains safely stored for a future full-game build.",
@@ -412,6 +412,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   // Start new game
   startNewGame: async (config) => {
+    if (!isSpecializationAvailableForBuild(config.specialization)) {
+      throw new Error("Choose Youth Scout to start a career in this Early Access build.");
+    }
     if (newGameStartInFlight) return;
     resetGameplayAutosaveWatermark();
     terminateWeeklySimulationWorker();
@@ -824,7 +827,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
           season: 1,
           type: "event",
           title: "Welcome to TalentScout",
-          body: [
+          body: IS_YOUTH_EARLY_ACCESS ? [
+            `Welcome, ${scout.firstName}. Your Youth Scout career starts here.`,
+            employmentIntro,
+            "Open the Youth Watch from Desk. Focus on one prospect and flag a moment worth following up.",
+            "In Reflection, save a readable cue. Use it in the prospect’s report to state a claim, an uncertainty and the next test.",
+            "Planner has seven day slots each week. Book a second watch, meet a coach, or set aside time for reports and rest.",
+            "Follow your cases in Prospects and your filings in Reports. Career tracks placement fees in pounds (£) and the players you helped place.",
+            "The game supports 22 scouting countries. World shows the countries in this career and what it costs to travel there.",
+          ].join("\n\n") : [
             `Welcome, ${scout.firstName} ${scout.lastName}. Your career as a ${specializationLabel} begins now.`,
             "",
             employmentIntro,

@@ -231,6 +231,20 @@ function resolveProfessionalVideoWeek(
 }
 
 describe("weekly observation transaction", () => {
+  it("files a background follow-up for the signed player selected in Planner, once", async () => {
+    const state = await createObservationState("signed-planner-follow-up");
+    const player = Object.values(state.players).find(candidate => state.clubs[candidate.clubId])!;
+    const scheduled = scheduleFollowUpSession(state, player.id);
+    const key = getInteractiveActivityCompletionKey(scheduled.schedule.activities[0]!, 0);
+    const result = resolveObservationWeek(scheduled);
+    const readings = Object.values(result.state.observations).filter(observation => observation.activityInstanceId === key);
+    expect(readings).toHaveLength(1);
+    expect(readings[0]).toMatchObject({ playerId: player.id, context: "followUpSession" });
+    expect(readings[0].attributeReadings.length).toBeGreaterThan(0);
+    const alreadyWatched = resolveObservationWeek(scheduled, { completedInteractiveIds: new Set([key]) });
+    expect(alreadyWatched.observationsGenerated).toBe(0);
+  }, 30_000);
+
   it("settles previewed tournaments and co-scheduled showcases once, including weekly discoveries and scout signals", async () => {
     const initial = await createObservationState("previewed-venue-settlement");
     const tournament: TournamentEvent = {

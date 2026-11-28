@@ -67,6 +67,7 @@ export function PoliticalMeetingCards({
                 </span>
               </div>
               <Progress
+                aria-label="Manager trust"
                 value={scout.managerRelationship.trust}
                 max={100}
                 indicatorClassName="bg-blue-500"
@@ -80,6 +81,7 @@ export function PoliticalMeetingCards({
                 </span>
               </div>
               <Progress
+                aria-label="Manager influence"
                 value={scout.managerRelationship.influence}
                 max={100}
                 indicatorClassName="bg-purple-500"
@@ -186,6 +188,7 @@ export function PoliticalMeetingCards({
                   </span>
                 </div>
                 <Progress
+                  aria-label="Board satisfaction"
                   value={boardProfile.satisfactionLevel}
                   max={100}
                   indicatorClassName={

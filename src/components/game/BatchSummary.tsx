@@ -96,6 +96,7 @@ export function BatchSummary({ result, onDismiss }: BatchSummaryProps) {
               </span>
             </div>
             <Progress
+              aria-label="Final fatigue"
               value={result.endingFatigue}
               max={100}
               indicatorClassName={

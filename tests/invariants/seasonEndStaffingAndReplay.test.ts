@@ -13,6 +13,11 @@ import { useGameStore } from "@/stores/gameStore";
 import { processWeeklySeasonRollover } from "@/stores/actions/weeklySeasonRollover";
 import { processWeeklySpecializationSystems } from "@/stores/actions/weeklySpecializationSystems";
 
+vi.mock("@/lib/demo", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/demo")>(),
+  IS_YOUTH_EARLY_ACCESS: false,
+}));
+
 vi.mock("@/lib/activeSaveProvider", () => ({
   getActiveSaveProvider: async () => ({ save: async () => undefined }),
   isSupabaseCloudSaveActive: async () => false,

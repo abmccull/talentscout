@@ -167,6 +167,8 @@ export interface PlayerMoment {
   actionId?: string;
   /** The player this moment belongs to. */
   playerId: string;
+  /** The opening watch gives this action a clear sightline when its player is in focus. */
+  clearSightline?: boolean;
   /** Category of action this moment represents. */
   momentType:
     | "technicalAction"

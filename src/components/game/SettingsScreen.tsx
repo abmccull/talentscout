@@ -20,6 +20,7 @@ import {
   AlertTriangle,
   MessageSquarePlus,
 } from "lucide-react";
+import { availableQuickSaveSlot } from "@/lib/quickSave";
 import { MAX_MANUAL_SLOTS } from "@/lib/db";
 import { SettingsPreferences } from "./settings/SettingsPreferences";
 import {
@@ -129,7 +130,6 @@ export function SettingsScreen() {
   const manualSaves = IS_YOUTH_EARLY_ACCESS
     ? allManualSaves.filter((save) => save.specialization === "youth")
     : allManualSaves;
-  const usedSlots = new Set(allManualSaves.map((save) => save.slot));
   const reservedSlots = new Set(
     allManualSaves
       .filter(
@@ -165,24 +165,13 @@ export function SettingsScreen() {
   };
 
   const handleQuickSave = async () => {
-    let slot: number | null = null;
-    for (let i = 1; i <= MAX_MANUAL_SLOTS; i++) {
-      if (!usedSlots.has(i)) {
-        slot = i;
-        break;
-      }
+    try {
+      const slot = await availableQuickSaveSlot();
+      if (slot === null) setShowSaveLoadModal(true);
+      else await handleSave(slot);
+    } catch {
+      setSaveStatus("Could not check available save slots. Please try again.");
     }
-    if (slot === null) {
-      const oldest = [...manualSaves].sort((a, b) => a.savedAt - b.savedAt)[0];
-      if (oldest) slot = oldest.slot;
-    }
-    if (slot === null) {
-      setSaveStatus(
-        "Error: No Youth save slot is available. Other-specialization saves remain preserved.",
-      );
-      return;
-    }
-    await handleSave(slot);
   };
 
   const content = (
@@ -206,8 +195,7 @@ export function SettingsScreen() {
 
         <SettingsPreferences />
 
-        {hasActiveCareer ? (
-        <>
+        {hasActiveCareer && (
         <Card className="dossier-panel rounded-none">
           <CardHeader>
             <h2 className="flex items-center gap-2 text-lg font-semibold leading-none tracking-tight">
@@ -341,7 +329,7 @@ export function SettingsScreen() {
             )}
           </CardContent>
         </Card>
-
+        )}
 
         <Card className="dossier-panel rounded-none">
           <CardHeader>
@@ -456,6 +444,8 @@ export function SettingsScreen() {
           </CardContent>
         </Card>
 
+        {hasActiveCareer ? (
+          <>
         <Card className="dossier-panel rounded-none">
           <CardHeader>
             <h2 className="flex items-center gap-2 text-lg font-semibold leading-none tracking-tight">

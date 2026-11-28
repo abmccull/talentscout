@@ -180,7 +180,7 @@ test.describe("guided opening discovery hook", () => {
     const evidence = page.locator('[data-tutorial-id="observation-evidence-feed"]');
     await expect(evidence.getByRole("heading", { name: "What you noticed" })).toBeVisible();
     const flagMoment = page.locator('[data-tutorial-id="observation-flag-moment"]:visible');
-    await expect(flagMoment).toContainText("Flag moment");
+    await expect(flagMoment).toContainText(/flag moment/i);
     await page.waitForTimeout(150);
     await page.screenshot({
       path: testInfo.outputPath("tutorial-flag-moment-desktop.png"),

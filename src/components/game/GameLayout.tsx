@@ -6,6 +6,7 @@ import { useGameStore, type GameScreen } from "@/stores/gameStore";
 import { useTutorialStore, type TutorialSequenceId } from "@/stores/tutorialStore";
 import { shouldLockGuidedNavigation } from "@/components/game/tutorial/guidedSession";
 import { ScreenHelpButton } from "@/components/game/tutorial/ScreenHelpButton";
+import { GuidedChecklist } from "@/components/game/tutorial/GuidedChecklist";
 import { ScoutAvatar } from "@/components/game/ScoutAvatar";
 import { useAudio } from "@/lib/audio/useAudio";
 import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
@@ -544,6 +545,7 @@ export function GameLayout({
           <p className="ml-3 text-xs font-medium uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
             Week {currentWeek} · Season {currentSeason}
           </p>
+          {guidedSessionActive && <div className="ml-auto"><GuidedChecklist /></div>}
         </header>
       )}
 
@@ -732,8 +734,10 @@ export function GameLayout({
                   </button>
                 );
               })}
+              {section.label === "Support" && <ScreenHelpButton />}
             </div>
           ))}
+          {!visibleSections.some((section) => section.label === "Support") && <ScreenHelpButton />}
         </nav>
 
         {/* Scout Info */}
@@ -767,7 +771,8 @@ export function GameLayout({
             <span className="text-zinc-400">Reputation</span>
             <span className="text-[color:var(--success)]">{Math.round(scoutReputation)}</span>
           </div>
-          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+          <div role="progressbar" aria-label="Reputation" aria-valuemin={0} aria-valuemax={100}
+            aria-valuenow={Math.round(scoutReputation)} className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
             <div
               className="h-full rounded-full bg-[color:var(--success)] transition-all"
               style={{ width: `${scoutReputation}%` }}
@@ -841,7 +846,7 @@ export function GameLayout({
             </button>
           </div>
         )}
-        {!guidedSessionActive && <ScreenHelpButton />}
+        {!watchChrome && guidedSessionActive && <div className="relative z-20 flex justify-end px-3"><GuidedChecklist /></div>}
         {children}
       </main>
     </div>

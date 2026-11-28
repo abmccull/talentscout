@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { test, expect } from "../fixtures";
 
 async function openMainMenu(gamePage: import("../fixtures").GamePage) {
@@ -10,6 +11,28 @@ async function openMainMenu(gamePage: import("../fixtures").GamePage) {
 }
 
 test.describe("Main menu settings", () => {
+  test("can import and reset a country pack before starting a career", async ({ gamePage }) => {
+    await openMainMenu(gamePage);
+    const page = gamePage.page;
+    await page.getByTestId("main-menu-settings").click();
+    await expect(page.getByRole("heading", { name: "Data Mods" })).toBeVisible();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "Export Game Data" }).click(),
+    ]);
+    const path = await download.path();
+    if (!path) throw new Error("Game data export did not produce a file");
+    const exported = JSON.parse(await readFile(path, "utf8"));
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"), page.getByRole("button", { name: "Import Custom Data" }).click(),
+    ]);
+    await chooser.setFiles({ name: "england.json", mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({ england: exported.england })) });
+    await expect(page.getByRole("status").filter({ hasText: "Imported 1 country" })).toBeVisible();
+    await page.getByRole("button", { name: "Reset to Default" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Reset to default data" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reset to Default" })).toHaveCount(0);
+  });
+
   test("opens a real settings menu before a career starts", async ({ gamePage }) => {
     await openMainMenu(gamePage);
 

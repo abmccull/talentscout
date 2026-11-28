@@ -175,6 +175,7 @@ export function CareerRecoveryPanel({ state, onChoose }: CareerRecoveryPanelProp
                 </span>
               </div>
               <Progress
+                aria-label="Recovery progress"
                 value={episode.progress}
                 max={Math.max(1, episode.target)}
                 indicatorClassName="bg-amber-400"

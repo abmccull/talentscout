@@ -36,7 +36,8 @@ export function useDialogFocusTrap(
     const frame = window.requestAnimationFrame(focusStart);
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!isElementVisible(root)) return;
+      // A document shortcut can mount the dialog before its Escape reaches window.
+      if (event.defaultPrevented || !isElementVisible(root)) return;
       if (event.key === "Escape") {
         if (!onClose) return;
         event.preventDefault();

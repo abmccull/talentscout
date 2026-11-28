@@ -1,17 +1,23 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
+import { MotionConfig } from "framer-motion";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { useGameStore, type GameScreen } from "@/stores/gameStore";
 import { resolveGameScreenForBuild } from "@/stores/gameScreenScope";
 import { SettingsApplier } from "@/components/game/SettingsApplier";
-import { useKeyboardNav, setFeedbackOpenHandler } from "@/lib/useKeyboardNav";
+import { useKeyboardNav, setFeedbackOpenHandler, setQuickSaveHandler } from "@/lib/useKeyboardNav";
 import { ScreenErrorBoundary } from "@/components/game/ScreenErrorBoundary";
 import { warmWeeklySimulationWorker } from "@/lib/weeklySimulationWorkerClient";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { selectNextCareerMoment } from "@/engine/career/careerMoments";
 
+
+const QuickSaveManager = dynamic(
+  () => import("@/components/game/SaveLoadModal").then((mod) => mod.SaveLoadModal),
+  { ssr: false },
+);
 
 function GameScreenLoading() {
   return (
@@ -404,6 +410,40 @@ export default function Home() {
   const hasScenarioOutcome = useGameStore(
     (s) => s.scenarioOutcome !== null && s.scenarioOutcomeScenarioId !== null,
   );
+  const reducedMotion = useSettingsStore((s) => s.reducedMotion);
+  const [saveMessage, setSaveMessage] = useState("");
+  const saving = useRef(false);
+  const [chooseSaveSlot, setChooseSaveSlot] = useState(false);
+  useEffect(() => {
+    const save = async () => {
+      const store = useGameStore.getState();
+      if (!store.gameState || saving.current || store.isSaving) return;
+      saving.current = true;
+      setSaveMessage("Saving career…");
+      try {
+        const { availableQuickSaveSlot } = await import("@/lib/quickSave");
+        const slot = await availableQuickSaveSlot();
+        if (slot === null) {
+          setSaveMessage("");
+          setChooseSaveSlot(true);
+          return;
+        }
+        await store.saveToSlot(slot, `Save ${slot}`);
+        setSaveMessage(`Saved to slot ${slot}`);
+      } catch {
+        setSaveMessage("Could not save your career. Please try again.");
+      } finally {
+        saving.current = false;
+      }
+    };
+    setQuickSaveHandler(() => void save());
+    return () => setQuickSaveHandler(null);
+  }, []);
+  useEffect(() => {
+    if (!saveMessage || saving.current) return;
+    const timeout = window.setTimeout(() => setSaveMessage(""), 4500);
+    return () => window.clearTimeout(timeout);
+  }, [saveMessage]);
   const cinematicMoments = useSettingsStore((s) => s.cinematicMoments);
   const autoOpenCareerDefiningMoments = useSettingsStore(
     (s) => s.autoOpenCareerDefiningMoments,
@@ -505,9 +545,13 @@ export default function Home() {
   );
 
   return (
-    <>
+    <MotionConfig reducedMotion={reducedMotion ? "always" : "user"}>
+      <div role="status" className={saveMessage ? "fixed bottom-4 right-4 z-50 rounded-md bg-[var(--background)] px-4 py-2 text-sm shadow-lg" : "sr-only"}>
+        {saveMessage}
+      </div>
       {/* Auth is optional gameplay infrastructure. Initialize it after the
           route shell so Supabase does not block the first workspace render. */}
+      {chooseSaveSlot && <QuickSaveManager isOpen onClose={() => setChooseSaveSlot(false)} />}
       <AuthRuntime />
       <PersistenceRuntime />
       <ScreenMusicRuntime />
@@ -565,6 +609,6 @@ export default function Home() {
             }}
           />
         )}
-    </>
+    </MotionConfig>
   );
 }

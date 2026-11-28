@@ -108,6 +108,17 @@ function getShortcutTarget(key: string): GameScreen | null {
 
 let onFeedbackOpen: (() => void) | null = null;
 
+let onEscapeGuard: ((destination: GameScreen) => void) | null = null;
+let onQuickSave: (() => void) | null = null;
+
+export function setEscapeGuardHandler(handler: typeof onEscapeGuard): void {
+  onEscapeGuard = handler;
+}
+
+export function setQuickSaveHandler(handler: typeof onQuickSave): void {
+  onQuickSave = handler;
+}
+
 export function setFeedbackOpenHandler(handler: (() => void) | null): void {
   onFeedbackOpen = handler;
 }
@@ -119,18 +130,24 @@ export function useKeyboardNav(): void {
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent): void {
-      if (isTypingTarget(document.activeElement)) return;
-      if (hasOpenModal()) return;
+      if (e.defaultPrevented || e.isComposing || hasOpenModal()) return;
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-        if (
-          !NON_GAME_SCREENS.has(currentScreen) &&
-          isVisibleShortcutTarget("settings")
-        ) {
+      function navigate(destination: GameScreen) {
+        if (currentScreen === "reportWriter" && onEscapeGuard) onEscapeGuard(destination);
+        else setScreen(destination);
+      }
+
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+        if (e.key.toLowerCase() === "s" && onQuickSave && useGameStore.getState().gameState) {
           e.preventDefault();
-          setScreen("settings");
+          if (!e.repeat) onQuickSave();
+          return;
         }
-        return;
+        if (e.key === "," && (currentScreen === "mainMenu" || isVisibleShortcutTarget("settings"))) {
+          e.preventDefault();
+          navigate("settings");
+          return;
+        }
       }
 
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -138,6 +155,12 @@ export function useKeyboardNav(): void {
       const key = e.key;
 
       if (key === "Escape") {
+        if (currentScreen === "reportWriter" && onEscapeGuard) {
+          e.preventDefault();
+          onEscapeGuard("dashboard");
+          return;
+        }
+        if (isTypingTarget(document.activeElement)) return;
         if (useTutorialStore.getState().guidedSessionActive) {
           e.preventDefault();
           return;
@@ -149,16 +172,17 @@ export function useKeyboardNav(): void {
         }
         if (ESCAPE_TO_DASHBOARD_SCREENS.has(currentScreen)) {
           e.preventDefault();
-          setScreen("dashboard");
+          navigate("dashboard");
         }
         return;
       }
 
+      if (isTypingTarget(document.activeElement)) return;
       const targetScreen = getShortcutTarget(key);
       if (targetScreen) {
         if (!NON_GAME_SCREENS.has(currentScreen)) {
           e.preventDefault();
-          setScreen(targetScreen);
+          navigate(targetScreen);
         }
         return;
       }
@@ -183,7 +207,7 @@ export function useKeyboardNav(): void {
       if (key === "?") {
         if (currentScreen === "mainMenu") {
           e.preventDefault();
-          setScreen("settings");
+          navigate("settings");
           return;
         }
         if (
@@ -191,7 +215,7 @@ export function useKeyboardNav(): void {
           isVisibleShortcutTarget("settings")
         ) {
           e.preventDefault();
-          setScreen("settings");
+          navigate("settings");
         }
         return;
       }

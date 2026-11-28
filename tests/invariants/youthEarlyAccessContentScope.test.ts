@@ -1,3 +1,5 @@
+import { useGameStore } from "@/stores/gameStore";
+import type { NewGameConfig } from "@/engine/core/types";
 import { describe, expect, it } from "vitest";
 import { ACHIEVEMENTS } from "@/lib/achievements";
 import {
@@ -59,6 +61,23 @@ function hintContext(
 }
 
 describe("Youth Early Access content scope", () => {
+  it("rejects unavailable primary and secondary specializations before changing a career", async () => {
+    const store = useGameStore;
+    const before = store.getState().gameState;
+    await expect(store.getState().startNewGame({ specialization: "regional" } as NewGameConfig))
+      .rejects.toThrow("Choose Youth Scout");
+    expect(store.getState().gameState).toBe(before);
+    const scout = { primarySpecialization: "youth", careerTier: 4, specializationLevel: 10 } as const;
+    store.setState({ gameState: { scout } as NonNullable<typeof before> });
+    try {
+      store.getState().unlockSecondarySpecialization("data");
+      store.getState().unlockSecondarySpecialization("youth");
+      expect(store.getState().gameState?.scout).toBe(scout);
+    } finally {
+      store.setState({ gameState: before });
+    }
+  });
+
   it("keeps achievement evaluation and totals on the same catalog", () => {
     const available = ACHIEVEMENTS.filter((achievement) =>
       isAchievementAvailableForBuild(achievement.id),
@@ -145,6 +164,8 @@ describe("Youth Early Access content scope", () => {
       "alumniDashboard",
       "performance",
       "achievements",
+      "discoveries",
+      "hallOfFame",
     ]);
     for (const item of drilldowns) {
       expect(isGameScreenAllowedForBuild(item.screen)).toBe(true);

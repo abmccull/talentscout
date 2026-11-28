@@ -69,7 +69,8 @@ import {
   useAchievementStore,
 } from "@/stores/achievementStore";
 import { ACHIEVEMENTS } from "@/lib/achievements";
-import { isAchievementAvailableForBuild } from "@/stores/gameScreenScope";
+import { canUnlockSecondarySpec } from "@/engine/career/management";
+import { isAchievementAvailableForBuild, isSpecializationAvailableForBuild } from "@/stores/gameScreenScope";
 import {
   CAREER_FINANCE_DRILLDOWN,
   CAREER_RECORD_DRILLDOWNS,
@@ -439,6 +440,9 @@ export function CareerScreen() {
     : null;
 
   if (!gameState || !scout) return null;
+  const availableSecondarySpecs = (Object.keys(SPEC_LABELS) as Specialization[]).filter(
+    spec => spec !== scout.primarySpecialization && isSpecializationAvailableForBuild(spec),
+  );
 
   const roleProfile = deriveCareerRoleProfile({
     scout,
@@ -845,6 +849,7 @@ export function CareerScreen() {
                     </span>
                   </div>
                   <Progress
+                    aria-label="Reputation"
                     value={scout.reputation}
                     max={100}
                     indicatorClassName="bg-emerald-500"
@@ -864,6 +869,7 @@ export function CareerScreen() {
                       </span>
                     </div>
                     <Progress
+                      aria-label="Club trust"
                       value={scout.clubTrust}
                       max={100}
                       indicatorClassName="bg-blue-500"
@@ -1065,6 +1071,7 @@ export function CareerScreen() {
                       </span>
                     </div>
                     <Progress
+                      aria-label="Manager alignment"
                       value={managerAlignment}
                       max={100}
                       indicatorClassName={
@@ -1112,6 +1119,7 @@ export function CareerScreen() {
                         </span>
                       </div>
                       <Progress
+                        aria-label={SKILL_LABELS[skill] ?? skill}
                         value={value}
                         max={20}
                         indicatorClassName={
@@ -1163,6 +1171,7 @@ export function CareerScreen() {
                         </span>
                       </div>
                       <Progress
+                        aria-label={ATTRIBUTE_LABELS[attr] ?? attr}
                         value={value}
                         max={20}
                         indicatorClassName="bg-purple-500"
@@ -1353,6 +1362,7 @@ export function CareerScreen() {
                     <span className="text-amber-400">{scout.specializationLevel}/20</span>
                   </div>
                   <Progress
+                    aria-label="Specialization mastery"
                     value={scout.specializationLevel}
                     max={20}
                     indicatorClassName="bg-amber-500"
@@ -1379,8 +1389,9 @@ export function CareerScreen() {
               </CardContent>
             </Card>
 
-            {/* Secondary specialization — tier 3+ */}
-            {scout.careerTier >= 3 && (
+            {/* Secondary specialization */}
+            {((scout.secondarySpecialization && isSpecializationAvailableForBuild(scout.secondarySpecialization))
+              || (canUnlockSecondarySpec(scout) && availableSecondarySpecs.length > 0)) && (
               <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-sm flex items-center gap-2">
@@ -1405,9 +1416,7 @@ export function CareerScreen() {
                         Secondary Spec Available
                       </Badge>
                       <div className="grid grid-cols-2 gap-1">
-                        {(Object.keys(SPEC_LABELS) as Specialization[])
-                          .filter((s) => s !== scout.primarySpecialization)
-                          .map((spec) => (
+                        {availableSecondarySpecs.map((spec) => (
                             <Button
                               key={spec}
                               size="sm"

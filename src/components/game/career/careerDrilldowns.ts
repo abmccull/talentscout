@@ -28,6 +28,16 @@ export const CAREER_RECORD_DRILLDOWNS = [
     label: "Achievements",
     description: "Current-build milestones and progress",
   },
+  {
+    screen: "discoveries",
+    label: "Discoveries",
+    description: "Revisit the prospects and outcomes credited to your scouting",
+  },
+  {
+    screen: "hallOfFame",
+    label: "Hall of Fame",
+    description: "Review your career landmarks and legacy",
+  },
 ] as const satisfies readonly CareerDrilldownDefinition[];
 
 /** The Career tab owns finances; this drill-down retains its distinct contract and credit actions. */
