@@ -2,13 +2,14 @@ import "fake-indexeddb/auto";
 import { describe, expect, it, vi } from "vitest";
 import type { GameState, Observation, Player, UnsignedYouth } from "@/engine/core/types";
 import { generatePlayer } from "@/engine/players/generation";
-import { resolvePlayerMovements } from "@/engine/world/playerLifecycle";
+import { getLifecycleWorld, resolvePlayerMovements } from "@/engine/world/playerLifecycle";
 import { createRNG } from "@/engine/rng";
 import { collectKnownScoutedPlayers } from "@/components/game/queries/playerDatabaseQuery";
 import { deleteSave, loadGame, migrateSaveState, saveGame } from "@/lib/db";
 import { createNavigationActions } from "@/stores/actions/navigationActions";
 import { createReportActions } from "@/stores/actions/reportActions";
 import type { GameStoreState, SetState } from "@/stores/actions/types";
+import { useGameStore } from "@/stores/gameStore";
 import { projectWatchlistAlerts } from "@/stores/actions/watchlistAlerts";
 import golden from "../fixtures/saves/v5-save-record.json";
 
@@ -90,7 +91,7 @@ describe("scouted player workspace", () => {
 
   it("keeps a released senior in the archive as unsigned and drops the old club", () => {
     const state = world();
-    const release = resolvePlayerMovements(state, [{ type: "release", playerId: "signed", fromClubId: "club" }], 8, 2);
+    const release = resolvePlayerMovements(getLifecycleWorld(state), [{ type: "release", playerId: "signed", fromClubId: "club" }], 8, 2);
     expect(release.applied).toHaveLength(1);
     expect(collectKnownScoutedPlayers({ ...state, ...release.state }).find((p) => p.id === "signed"))
       .toMatchObject({ status: "Unsigned", clubName: "" });
@@ -99,11 +100,11 @@ describe("scouted player workspace", () => {
   it("preserves the game state on network or report actions for a retiree or retired youth alias", () => {
     const state = world();
     state.unsignedYouth["venue-known"].retired = true;
-    const retired = resolvePlayerMovements(state, [{ type: "retirement", playerId: "signed" }], 8, 2);
+    const retired = resolvePlayerMovements(getLifecycleWorld(state), [{ type: "retirement", playerId: "signed" }], 8, 2);
     expect(retired.state.retiredPlayers.signed.clubId).toBe("club");
     const gameState = { ...state, ...retired.state, contacts: { contact: { id: "contact", name: "Academy coach",
       relationship: 80, knownPlayerIds: ["signed", "known"] } as GameState["contacts"][string] } };
-    const store = { gameState, selectedPlayerId: "signed" } as GameStoreState;
+    const store = { ...useGameStore.getState(), gameState, selectedPlayerId: "signed" };
     const set = vi.fn<SetState>();
     const actions = createNavigationActions(() => store, set);
     const reports = createReportActions(() => store, set);
@@ -119,7 +120,7 @@ describe("scouted player workspace", () => {
   });
 
   it("persists tags and notes in v5 and limits pre-report comparison to three known players", async () => {
-    let store = { gameState: world(), comparisonPlayerIds: [], activeSession: null } as unknown as GameStoreState;
+    let store: GameStoreState = { ...useGameStore.getState(), gameState: world(), comparisonPlayerIds: [], activeSession: null };
     const set: SetState = (change) => { store = { ...store, ...(typeof change === "function" ? change(store) : change) }; };
     const actions = createNavigationActions(() => store, set);
     actions.toggleComparisonPlayer("unknown");
