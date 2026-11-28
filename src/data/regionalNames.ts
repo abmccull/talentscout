@@ -111,7 +111,7 @@ export const REGIONAL_NAME_POOLS = {
       'Tavares', 'Valença', 'Xavier', 'Abreu', 'Batista', 'Cabral', 'Dantas', 'Espinheira',
       'Fialho', 'Gama', 'Horta', 'Jardim', 'Lacerda', 'Meireles', 'Noronha', 'Pacheco',
       'Rangel', 'Seabra', 'Teixeira', 'Valadão', 'Abranches', 'Barroso', 'Coelho', 'Damasceno',
-      'Escudeiro', 'Ferreira', 'Guimarães', 'Lins', 'Mendonça', 'Novaes', 'Oliveira', 'Peixoto',
+      'Escudeiro', 'Furtado', 'Guimarães', 'Lins', 'Mendonça', 'Novaes', 'Oliveira', 'Peixoto',
       'Queirós', 'Rebelo', 'Siqueira', 'Trindade', 'Vasconcelos', 'Alvarenga', 'Belmonte', 'Cordeiro',
       'Fontoura', 'Marçal', 'Sampaio',
     ],
@@ -135,7 +135,7 @@ export const REGIONAL_NAME_POOLS = {
       'Larralde', 'Mainardi', 'Novillo', 'Ormaechea', 'Pizarro', 'Robledo', 'Santillán', 'Tissera',
       'Vignolo', 'Acedo', 'Brizuela', 'Ceballos', 'Decoud', 'Etcheverry', 'Ferreyra', 'Giraldi',
       'Iturriaga', 'Luján', 'Maidana', 'Ocampo', 'Peralta', 'Quiroga', 'Rosales', 'Soria',
-      'Tapalqué', 'Videla', 'Zabaleta',
+      'Tapalqué', 'Videla', 'Zubillaga',
     ],
   },
   Irish: {
