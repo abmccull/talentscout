@@ -28,6 +28,7 @@ const output = process.env.WEEKLY_PERFORMANCE_OUTPUT;
 function measuredWeek(before: GameState) {
   const { currentSeason, currentWeek } = before;
   const rng = createRNG(`${seed}-s${currentSeason}-w${currentWeek}`);
+  const cpuStart = process.cpuUsage();
   const start = performance.now();
   const result = processWeeklyTick(before, rng);
   const advanced = advanceWeek(before, result);
@@ -47,12 +48,13 @@ function measuredWeek(before: GameState) {
     });
     maintenanceMs = performance.now() - maintenanceStart;
   }
+  const cpu = process.cpuUsage(cpuStart);
   // Serialization, storage and all test observations remain outside both clocks.
   const rawRolloverBytes = result.endOfSeasonTriggered
     ? Buffer.byteLength(JSON.stringify(advanced))
     : undefined;
   return {
-    state, coreMs, maintenanceMs, rawRolloverBytes,
+    state, coreMs, maintenanceMs, rawRolloverBytes, cpuMs: (cpu.user + cpu.system) / 1_000,
     endOfSeason: result.endOfSeasonTriggered,
     matchesPlayed: result.fixturesPlayed.length,
   };
@@ -69,7 +71,7 @@ async function measureStoredSave(state: GameState) {
   } catch (error) {
     // Complete all five seasons and report every unsupported real save size.
     if (error instanceof Error && error.message.includes("exceeds the supported byte limit")) {
-      return { rawBytes, logicalBytes: rawBytes, gzipBytes: null };
+      return { rawBytes, logicalBytes: null, gzipBytes: null };
     }
     throw error;
   } finally {
@@ -88,6 +90,7 @@ type SeasonBoundary = StoredSize & {
   rawRolloverBytes: number;
   coreMs: number;
   maintenanceMs: number;
+  cpuMs: number;
 };
 
 describe("weekly simulation performance budget", () => {
@@ -102,6 +105,7 @@ describe("weekly simulation performance budget", () => {
     useGameStore.setState({ gameState: null });
     const initial = { players: Object.keys(state.players).length, clubs: Object.keys(state.clubs).length };
     const ordinary: number[] = [];
+    let ordinaryCpuMs = 0;
     const rolloversMs: number[] = [];
     const boundaries: SeasonBoundary[] = [];
     const monthly: (StoredSize & { season: number; week: number })[] = [];
@@ -114,6 +118,7 @@ describe("weekly simulation performance budget", () => {
       return {
         seed, countries, initial, playerWeeks, fixturesPlayed, ordinaryWeeks: ordinary.length,
         meanOrdinaryMs: ordinary.reduce((sum, ms) => sum + ms, 0) / ordinary.length,
+        meanOrdinaryCpuMs: ordinaryCpuMs / ordinary.length,
         rolloversMs, boundaries, monthly,
         heapMeasurement: typeof globalThis.gc === "function" ? "after-gc" : "uncollected",
       };
@@ -138,7 +143,7 @@ describe("weekly simulation performance budget", () => {
           fixtures: Object.keys(state.fixtures).length, ratingFixtures: Object.keys(state.matchRatings).length,
           heapUsed: process.memoryUsage().heapUsed,
           rawRolloverBytes: measured.rawRolloverBytes!,
-          coreMs: measured.coreMs, maintenanceMs: measured.maintenanceMs,
+          coreMs: measured.coreMs, maintenanceMs: measured.maintenanceMs, cpuMs: measured.cpuMs,
         });
         reportProgress();
         expect(matchesThisSeason).toBeGreaterThanOrEqual(scheduledMatches);
@@ -151,6 +156,7 @@ describe("weekly simulation performance budget", () => {
         matchesThisSeason = 0;
       } else {
         ordinary.push(measured.coreMs);
+        ordinaryCpuMs += measured.cpuMs;
         expect(state.currentSeason).toBe(season);
         expect(state.currentWeek).toBe(week + 1);
         if (week % 4 === 0) {
@@ -165,18 +171,18 @@ describe("weekly simulation performance budget", () => {
     console.info(JSON.stringify({
       initial, playerWeeks, fixturesPlayed, meanOrdinaryMs: totals.meanOrdinaryMs, rolloversMs, boundaries,
     }));
-    expect(totals.meanOrdinaryMs).toBeLessThan(250);
-    expect(Math.max(...rolloversMs)).toBeLessThan(1_500);
-    for (const save of [...monthly, ...boundaries]) {
-      expect(save.logicalBytes).toBeLessThan(MAX_SAVE_LOGICAL_BYTES);
-      expect(save.gzipBytes).not.toBeNull();
-    }
+    expect.soft(totals.meanOrdinaryMs, "mean ordinary tick in milliseconds").toBeLessThan(250);
+    expect.soft(Math.max(...rolloversMs), "slowest full rollover in milliseconds").toBeLessThan(1_500);
+    const unsupported = [...monthly, ...boundaries]
+      .filter(save => save.gzipBytes === null || (save.logicalBytes ?? Infinity) >= MAX_SAVE_LOGICAL_BYTES)
+      .map(save => ({ season: save.season, week: "week" in save ? save.week : "rollover", rawBytes: save.rawBytes }));
+    expect.soft(unsupported, "v5 saves that could not fit").toEqual([]);
     // Five years of fixed-size competition must not retain another complete
     // world's worth of data beyond the established first-year career.
     const first = boundaries[0];
-    expect(Math.max(...boundaries.map(row => row.logicalBytes))).toBeLessThan(first.logicalBytes * 2);
+    expect.soft(Math.max(...boundaries.map(row => row.logicalBytes ?? Infinity))).toBeLessThan((first.logicalBytes ?? 0) * 2);
     if (globalThis.gc) {
-      expect(Math.max(...boundaries.map(row => row.heapUsed))).toBeLessThan(first.heapUsed * 2);
+      expect.soft(Math.max(...boundaries.map(row => row.heapUsed))).toBeLessThan(first.heapUsed * 2);
     }
   }, 1_800_000);
 });
