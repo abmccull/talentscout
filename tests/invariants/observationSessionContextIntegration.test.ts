@@ -42,7 +42,7 @@ describe("observation session context integration", () => {
       xpGained: {}, fatigueChange: 0, narrative: "", inboxMessages: [],
     };
     const fogState = {
-      ...state, observations: {}, reports: {}, watchlist: [player.id],
+      ...state, observations: {}, reports: {}, discoveryRecords: [], watchlist: [player.id],
       unsignedYouth: { [target.id]: { ...target, discoveredBy: [] }, [peripheral.id]: { ...peripheral, discoveredBy: [] } },
     };
     const knownPool = buildInteractivePlayerPool(day, fogState);

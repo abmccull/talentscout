@@ -104,7 +104,7 @@ export function InvestigationContent({
                   )}
                   {resolution?.reputationCost ? (
                     <p className="mt-1 text-xs font-medium text-red-400">
-                      The approach cost reputation. Further inquiries with this source will be harder this week.
+                      The approach cost reputation. Further inquiries will be harder this week.
                     </p>
                   ) : null}
                   {(resolution?.insightPointsAwarded ?? 0) > 0 && (

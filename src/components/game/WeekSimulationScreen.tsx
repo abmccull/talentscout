@@ -217,6 +217,7 @@ export function buildInteractivePlayerPool(
   if (poolById.size === 0) {
     const knownIds = new Set([
       ...gameState.watchlist,
+      ...gameState.discoveryRecords.map((entry) => entry.playerId),
       ...Object.values(gameState.observations).map((entry) => entry.playerId),
       ...Object.values(gameState.reports).map((entry) => entry.playerId),
       ...Object.values(gameState.unsignedYouth)
