@@ -18,7 +18,9 @@ test("archive and comparison retain their origin when reviewing a retired prospe
     }, comparisonPlayerIds: [retired.id, active.id] });
     return [retired.firstName, retired.lastName].join(" ");
   });
-  await gamePage.navigateTo("scoutedArchive");
+  await gamePage.navigateTo("youthScouting");
+  await page.getByRole("navigation", { name: "Prospect workspaces" })
+    .getByRole("button", { name: "Scouted archive" }).click();
   const archive = page.getByRole("region", { name: "Scouted archive workspace" });
   await archive.getByRole("combobox", { name: "Status", exact: true }).selectOption("Retired");
   await archive.getByRole("button", { name, exact: true }).click();
