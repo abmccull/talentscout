@@ -4,20 +4,20 @@
  * All club names are clearly fictional but inspired by Saudi Arabian football
  * geography and naming conventions. No real club names are used.
  *
- * Reputation scale: 1–100. Saudi Pro League clubs are 25-60.
+ * Reputation scale: 1–100. First division clubs are 25-60.
  */
 
 import type { ClubData, LeagueData, CountryData } from '@/data/types';
 
 // ---------------------------------------------------------------------------
-// Saudi Pro League (14 clubs, reputation 25-60)
+// Saudi National Division (14 clubs, reputation 25-60)
 // ---------------------------------------------------------------------------
 
-const SAUDI_PRO_LEAGUE_CLUBS: ClubData[] = [
+const FIRST_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-al-hilal-crescent',
-    name: 'Al-Hilal Crescent',
-    shortName: 'AHC',
+    name: 'Wadi Hanifa Athletic',
+    shortName: 'WHA',
     reputation: 60,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 15,
@@ -25,8 +25,8 @@ const SAUDI_PRO_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-al-nassr-victory',
-    name: 'Al-Nassr Victory',
-    shortName: 'ANV',
+    name: 'Najd Terrace',
+    shortName: 'NTE',
     reputation: 57,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 14,
@@ -34,8 +34,8 @@ const SAUDI_PRO_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-al-ittihad-tigers',
-    name: 'Al-Ittihad Tigers',
-    shortName: 'AIT',
+    name: 'Jeddah West Quay',
+    shortName: 'JWQ',
     reputation: 55,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 14,
@@ -43,8 +43,8 @@ const SAUDI_PRO_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-al-ahli-green',
-    name: 'Al-Ahli Green',
-    shortName: 'AAG',
+    name: 'Jeddah Coral Gate',
+    shortName: 'JCG',
     reputation: 53,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 13,
@@ -52,8 +52,8 @@ const SAUDI_PRO_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-al-shabab-youth',
-    name: 'Al-Shabab Youth',
-    shortName: 'ASY',
+    name: 'Diriyah Gardens',
+    shortName: 'DGA',
     reputation: 48,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 12,
@@ -61,8 +61,8 @@ const SAUDI_PRO_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-al-taawoun-stars',
-    name: 'Al-Taawoun Stars',
-    shortName: 'ATS',
+    name: 'Qassim Palm Grove',
+    shortName: 'QPG',
     reputation: 43,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 11,
@@ -70,8 +70,8 @@ const SAUDI_PRO_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-al-faisaly-harmony',
-    name: 'Al-Faisaly Harmony',
-    shortName: 'AFH',
+    name: 'Sudair Heights',
+    shortName: 'SHE',
     reputation: 40,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 11,
@@ -79,8 +79,8 @@ const SAUDI_PRO_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-al-raed-lightning',
-    name: 'Al-Raed Lightning',
-    shortName: 'ARL',
+    name: 'Buraidah Wells',
+    shortName: 'BWE',
     reputation: 37,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 10,
@@ -88,8 +88,8 @@ const SAUDI_PRO_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-al-ettifaq-greens',
-    name: 'Al-Ettifaq Greens',
-    shortName: 'AEG',
+    name: 'Dammam Tideway',
+    shortName: 'DTI',
     reputation: 38,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 10,
@@ -97,8 +97,8 @@ const SAUDI_PRO_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-abha-fc',
-    name: 'Abha FC',
-    shortName: 'ABH',
+    name: 'Asir Ridge',
+    shortName: 'ARI',
     reputation: 33,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 9,
@@ -106,8 +106,8 @@ const SAUDI_PRO_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-al-fateh-stars',
-    name: 'Al-Fateh Stars',
-    shortName: 'AFS',
+    name: 'Al-Ahsa Springs',
+    shortName: 'ASP',
     reputation: 35,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 10,
@@ -115,8 +115,8 @@ const SAUDI_PRO_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-damac-fc',
-    name: 'Damac FC',
-    shortName: 'DAM',
+    name: 'Khamis Highland',
+    shortName: 'KHI',
     reputation: 30,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 8,
@@ -124,8 +124,8 @@ const SAUDI_PRO_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-al-khaleej-dolphins',
-    name: 'Al-Khaleej Dolphins',
-    shortName: 'AKD',
+    name: 'Qatif Foreshore',
+    shortName: 'QFO',
     reputation: 28,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -133,8 +133,8 @@ const SAUDI_PRO_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-al-riyadh-fc',
-    name: 'Al-Riyadh FC',
-    shortName: 'ARF',
+    name: 'Riyadh East Gate',
+    shortName: 'REG',
     reputation: 25,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -149,10 +149,10 @@ const SAUDI_PRO_LEAGUE_CLUBS: ClubData[] = [
 export const SAUDI_ARABIA_LEAGUES: LeagueData[] = [
   {
     id: 'league-saudi-pro',
-    name: 'Saudi Pro League',
-    shortName: 'SPL',
+    name: 'Saudi National Division',
+    shortName: 'SND',
     tier: 1,
-    clubs: SAUDI_PRO_LEAGUE_CLUBS,
+    clubs: FIRST_DIVISION_CLUBS,
   },
 ];
 
@@ -161,30 +161,24 @@ export const SAUDI_ARABIA_LEAGUES: LeagueData[] = [
 // ---------------------------------------------------------------------------
 
 export const SAUDI_FIRST_NAMES: string[] = [
-  'Salem', 'Fahad', 'Yasser', 'Nawaf', 'Sami', 'Abdullah', 'Khalid',
-  'Sultan', 'Talal', 'Faisal', 'Saad', 'Abdulrahman', 'Hattan', 'Saleh',
-  'Turki', 'Bandar', 'Hamad', 'Mishaal', 'Nasser', 'Osama', 'Mohammed',
-  'Ahmed', 'Ali', 'Omar', 'Ibrahim', 'Hassan', 'Majed', 'Waleed',
-  'Ziyad', 'Yasir', 'Taisir', 'Raed', 'Rayan', 'Saif', 'Waled',
-  'Adnan', 'Hasan', 'Jaber', 'Abdulaziz', 'Abdulmalik', 'Muhannad',
-  'Khaled', 'Mansour', 'Marwan', 'Fahid', 'Ayman', 'Badr', 'Hatim',
-  'Mazen', 'Yazeed', 'Aqeel', 'Motaz', 'Zaid', 'Tariq', 'Fouad',
-  'Emad', 'Adel', 'Hussain', 'Monif', 'Daoud', 'Rashid',
+  'Adel', 'Adnan', 'Ahad', 'Ahmad', 'Akram', 'Ali', 'Ammar', 'Anas', 'Aqil', 'Aref', 'Ayman',
+  'Ayyad', 'Badr', 'Bandar', 'Basim', 'Bassam', 'Dawud', 'Fadhil', 'Fahmi', 'Faris', 'Fawwaz',
+  'Firas', 'Hamdan', 'Hamza', 'Harith', 'Hashim', 'Hazim', 'Hilal', 'Imad', 'Iyad', 'Jamil',
+  'Khaldun', 'Khalil', 'Laith', 'Maher', 'Marwan', 'Mazen', 'Misbah', 'Murad', 'Nabeel',
+  'Nader', 'Nadim', 'Nawfal', 'Qasim', 'Rafi', 'Rakan', 'Rashad', 'Rayan', 'Safwan', 'Saif',
+  'Samih', 'Tariq', 'Thamer', 'Wafi', 'Wahib', 'Walid', 'Zaki', 'Ziyad',
 ];
 
 export const SAUDI_LAST_NAMES: string[] = [
-  'Al-Dawsari', 'Al-Shahrani', 'Al-Bishi', 'Al-Faraj', 'Al-Muwallad',
-  'Al-Abed', 'Al-Shehri', 'Al-Malki', 'Al-Ghannam', 'Al-Tambakti',
-  'Al-Nemer', 'Al-Zahrani', 'Al-Dosari', 'Al-Harbi', 'Al-Otaibi',
-  'Al-Qahtani', 'Al-Buainain', 'Al-Khaldi', 'Al-Habsi', 'Al-Jalal',
-  'Al-Khaibari', 'Al-Mousa', 'Al-Dossary', 'Al-Obaid', 'Al-Bulayhi',
-  'Al-Hamdan', 'Al-Salim', 'Al-Rashidi', 'Al-Mutairi', 'Al-Jadaan',
-  'Al-Assiri', 'Al-Jassam', 'Al-Yahya', 'Al-Mayouf', 'Al-Rashid',
-  'Al-Shalhoub', 'Al-Amri', 'Al-Shamrani', 'Al-Balhmar', 'Al-Rubei',
-  'Al-Ghareeb', 'Al-Zaid', 'Al-Breik', 'Al-Thiyabi', 'Al-Omari',
-  'Al-Khairi', 'Al-Saqer', 'Al-Karbi', 'Al-Sultani', 'Al-Ghamdi',
-  'Al-Muammar', 'Al-Kuwari', 'Al-Shammari', 'Khojah', 'Sulimani',
-  'Khashoggi', 'Shoura', 'Mishal', 'Beidas', 'Tashan', 'Shuaibi',
+  'Al-Abbadi', 'Al-Adwani', 'Al-Ahmadi', 'Al-Ajmi', 'Al-Alami', 'Al-Anbari', 'Al-Asadi',
+  'Al-Ashqar', 'Al-Attari', 'Al-Awadi', 'Al-Badawi', 'Al-Bassam', 'Al-Baz', 'Al-Bishri',
+  'Al-Bukhari', 'Al-Dabbagh', 'Al-Daghri', 'Al-Duhaim', 'Al-Fadl', 'Al-Fayyad', 'Al-Ghanim',
+  'Al-Ghazzawi', 'Al-Haddad', 'Al-Hakami', 'Al-Harithy', 'Al-Haydar', 'Al-Hilali', 'Al-Humaid',
+  'Al-Humaydi', 'Al-Idreesi', 'Al-Isawi', 'Al-Jabri', 'Al-Jammaz', 'Al-Jazmi', 'Al-Kamil',
+  'Al-Kinani', 'Al-Kurdi', 'Al-Labban', 'Al-Luhaidan', 'Al-Madani', 'Al-Mahdi', 'Al-Mani',
+  'Al-Mansour', 'Al-Mazrou', 'Al-Mihdar', 'Al-Najjar', 'Al-Nassir', 'Al-Qabani', 'Al-Qasim',
+  'Al-Qattan', 'Al-Rabiah', 'Al-Rawi', 'Al-Sabban', 'Al-Saigh', 'Al-Sakran', 'Al-Sarhan',
+  'Al-Sharqi', 'Al-Sindi', 'Al-Tamimi', 'Al-Wadhin',
 ];
 
 // ---------------------------------------------------------------------------
@@ -193,31 +187,72 @@ export const SAUDI_LAST_NAMES: string[] = [
 
 export const SAUDI_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
   Egyptian: [
-    'Mohamed', 'Ahmed', 'Mahmoud', 'Omar', 'Hassan', 'Ali', 'Ibrahim', 'Amr',
-    'Tarek', 'Mostafa', 'Salah', 'Essam', 'Wael', 'Karim', 'Sherif',
+    'Gamal', 'Hady', 'Hatem', 'Hazem', 'Helmy', 'Karim', 'Khaled', 'Khalil', 'Louay', 'Maher',
+    'Marwan', 'Mazen', 'Mina', 'Moataz', 'Mohab', 'Moheb', 'Morad', 'Mostafa',
   ],
   Moroccan: [
-    'Hakim', 'Achraf', 'Youssef', 'Sofiane', 'Noureddine', 'Amine', 'Zakaria',
-    'Ayoub', 'Abdelhamid', 'Mehdi', 'Munir', 'Noussair', 'Azzedine', 'Fayçal', 'Jawad',
+    'Driss', 'Hicham', 'Ilyas', 'Imad', 'Jalal', 'Karim', 'Mehdi', 'Mourad', 'Nabil', 'Rachid',
+    'Redouane', 'Samir', 'Ziyad', 'Adil', 'Amine', 'Anas', 'Badr', 'Bilal',
+  ],
+  Brazilian: [
+    'Ciro', 'Dário', 'Davi', 'Edson', 'Evaristo', 'Felício', 'Inácio', 'Lauro', 'Lúcio',
+    'Mauro', 'Odair', 'Raul', 'Tadeu', 'Afonso', 'Antônio', 'Bento', 'Caetano', 'Cássio',
+  ],
+  Argentine: [
+    'Benicio', 'Damián', 'Ezequiel', 'Facundo', 'Fermín', 'Isidro', 'Joaquín', 'Lautaro',
+    'Lisandro', 'Nicanor', 'Octavio', 'Ramiro', 'Simón', 'Adrián', 'Agustín', 'Amadeo',
+    'Augusto', 'Bautista',
   ],
   Jordanian: [
-    'Ahmad', 'Baha', 'Khalil', 'Nour', 'Yazan', 'Rami', 'Tariq',
-    'Zaid', 'Bilal', 'Muath', 'Samer', 'Khaled', 'Firas', 'Nidal', 'Mousa',
+    'Basil', 'Bilal', 'Faris', 'Ghassan', 'Hazem', 'Iyad', 'Laith', 'Maher', 'Majdi', 'Nader',
+    'Omar', 'Rami', 'Zaid', 'Adnan', 'Ahmad', 'Anas', 'Aref', 'Ayman',
+  ],
+  Tunisian: [
+    'Fares', 'Foued', 'Ghazi', 'Hatem', 'Helmi', 'Kaïs', 'Maher', 'Marouane', 'Nader',
+    'Nidhal', 'Riadh', 'Wael', 'Yassine', 'Adel', 'Anis', 'Aymen', 'Badis', 'Bilel',
+  ],
+  French: [
+    'Aurélien', 'Baptiste', 'Bastien', 'Célestin', 'Damien', 'Émile', 'Florian', 'Gabin',
+    'Léandre', 'Maxence', 'Rémi', 'Sylvain', 'Théodore', 'Adrien', 'Alban', 'Amaury',
+    'Anatole', 'Armand',
   ],
 };
 
 export const SAUDI_FOREIGN_LAST_NAMES: Record<string, string[]> = {
   Egyptian: [
-    'Salah', 'Aboutrika', 'Mido', 'Zidan', 'Ghaly', 'Hegazi', 'Elneny',
-    'Hamdy', 'Mosallem', 'Sobhi', 'Trezeguet', 'Shikabala', 'Kahraba', 'Afsha', 'Hassan',
+    'Aboulmagd', 'Abulhassan', 'Aref', 'Attalla', 'Azzouni', 'Bahgat', 'Bishay', 'Dabbour',
+    'Darwish', 'Dessouky', 'El-Akkad', 'El-Attar', 'El-Badawy', 'El-Bahrawy', 'El-Banna',
+    'El-Feky', 'El-Gendy', 'El-Hakim',
   ],
   Moroccan: [
-    'Ziyech', 'Hakimi', 'En-Nesyri', 'Boufal', 'Amrabat', 'Ounahi', 'Bono',
-    'Saïss', 'Mazraoui', 'Aguerd', 'Jabrane', 'Attiat-Allah', 'Sabiri', 'Zaïdouni', 'Cheddira',
+    'Bennaji', 'Bensalem', 'Berrada', 'Boulkheir', 'Chafai', 'El-Kharraz', 'Fadili', 'Haddani',
+    'Jebli', 'Kadiri', 'Lahlou', 'Saidi', 'Tazi', 'Alaoui', 'Amrani', 'Bahri', 'Baroudi',
+    'Belkadi',
+  ],
+  Brazilian: [
+    'Lacerda', 'Meireles', 'Monteiro', 'Peixoto', 'Sampaio', 'Tavares', 'Valverde', 'Vilela',
+    'Alvarenga', 'Barreto', 'Belmonte', 'Bragança', 'Caldeira', 'Candeias', 'Fagundes',
+    'Figueiral', 'Gouveia',
+  ],
+  Argentine: [
+    'Casal', 'Cattaneo', 'Ferreyra', 'Ledesma', 'Llorente', 'Luján', 'Mansilla', 'Melgarejo',
+    'Palavecino', 'Pereyra', 'Porcel', 'Rivarola', 'Soriano', 'Acosta', 'Aldecoa', 'Armentano',
+    'Avellaneda', 'Bonetto',
   ],
   Jordanian: [
-    'Bani Yaseen', 'Al-Rawabdeh', 'Al-Shagran', 'Hamdan', 'Al-Dardour',
-    'Mustafa', 'Al-Shalabi', 'Khrisat', 'Hyasat', 'Saleh',
+    'Al-Husseini', 'Al-Karmi', 'Al-Khatib', 'Al-Majali', 'Al-Najjar', 'Al-Qadi', 'Al-Rimawi',
+    'Al-Sabbagh', 'Al-Zoubi', 'Haddad', 'Masri', 'Qasem', 'Tarawneh', 'Abu-Jaber', 'Al-Abadi',
+    'Al-Ajlouni', 'Al-Bakir', 'Al-Hadidi',
+  ],
+  Tunisian: [
+    'Ben-Abid', 'Ben-Ayad', 'Ben-Salem', 'Bouaziz', 'Chaabane', 'Darragi', 'Gharbi', 'Guesmi',
+    'Karray', 'Mellouli', 'Mestiri', 'Slama', 'Trabelsi', 'Amari', 'Ayadi', 'Baccar', 'Bahri',
+    'Belhaj',
+  ],
+  French: [
+    'Chabrol', 'Delorme', 'Desroches', 'Dufrénois', 'Ferrand', 'Giraud', 'Jacquet', 'Lavigne',
+    'Merceron', 'Morel', 'Perrault', 'Rolland', 'Valette', 'Aubanel', 'Beaulieu', 'Bernier',
+    'Blanchot', 'Bourdais',
   ],
 };
 

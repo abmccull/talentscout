@@ -470,6 +470,20 @@ function rivalMarketContext(
   };
 }
 
+/** A scheduled competition, ground or host club identifies the venue for every participant. */
+export function getObservationVenueCountry(state: GameState, targetId?: string): string | undefined {
+  if (!targetId) return undefined;
+  const tournament = state.youthTournaments?.[targetId];
+  const fixture = state.fixtures?.[targetId];
+  const club = state.clubs?.[fixture?.homeClubId ?? targetId];
+  const region = state.subRegions?.[targetId];
+  return canonicalCountry(tournament?.countryKey ?? tournament?.country
+    ?? region?.countryKey ?? region?.country
+    ?? (club && state.leagues?.[club.leagueId]?.country)
+    ?? (fixture && state.leagues?.[fixture.leagueId]?.country)
+    ?? state.leagues?.[targetId]?.country);
+}
+
 /** Resolve the football environment in which a player is currently observed. */
 export function getPlayerScoutingCountry(
   state: Pick<GameState, "players" | "unsignedYouth" | "clubs" | "leagues">,
@@ -507,7 +521,7 @@ export function deriveRegionalPresence(
   const countryId = canonicalCountry(country) ?? country.toLowerCase();
   const generatedWorldEligible = generatedCountriesFor(state).has(countryId);
   const homeCountry = canonicalCountry(getScoutHomeCountry(state.scout));
-  const activeCountry = isScoutAbroad(state.scout, state.currentWeek)
+  const activeCountry = isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
     ? canonicalCountry(state.scout.travelBooking?.destinationCountry)
     : homeCountry;
   const isHomeBase = homeCountry === countryId;
@@ -526,9 +540,6 @@ export function deriveRegionalPresence(
   const delegatedEmployees = employees.filter((employee) =>
     !assignedEmployeeIds.includes(employee.id)
     && assignmentCountryMatches(employee.currentAssignment?.targetRegion, countryId),
-  );
-  const delegatedAssistants = (state.assistantScouts ?? []).filter((assistant) =>
-    assignmentCountryMatches(assistant.assignedRegion, countryId),
   );
   const delegatedNpcScouts = Object.values(state.npcScouts ?? {}).filter((npc) => {
     const territory = npc.territoryId ? state.territories[npc.territoryId] : undefined;
@@ -620,7 +631,7 @@ export function deriveRegionalPresence(
       },
     });
   }
-  const delegatedCount = delegatedEmployees.length + delegatedAssistants.length + delegatedNpcScouts.length;
+  const delegatedCount = delegatedEmployees.length + delegatedNpcScouts.length;
   if (delegatedCount > 0) {
     sources.push({
       kind: "delegatedCoverage",
@@ -802,7 +813,7 @@ export function deriveRegionalPresence(
   const conditionModifiers = getWorldConditionModifiers(state, countryId);
   const activeTravelPosture = state.scout.travelBooking
     && canonicalCountry(state.scout.travelBooking.destinationCountry) === countryId
-    && isScoutAbroad(state.scout, state.currentWeek)
+    && isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
     ? getTravelPostureEffects(state.scout.travelBooking.posture)
     : getTravelPostureEffects(undefined);
   const worldConditionNames = (state.worldConditionState?.active ?? [])
@@ -958,7 +969,6 @@ export function deriveTerritorialStrategy(
     1,
     1
       + fieldEmployees
-      + (state.assistantScouts?.length ?? 0)
       + Object.keys(state.npcScouts ?? {}).length,
   );
   const capacityStrain = Math.round((committed.length / operatingCapacity) * 100) / 100;
@@ -1072,7 +1082,7 @@ export function getRegionalTravelQuote(
   const postureEffects = getTravelPostureEffects(posture);
   const activeBookingPosture = state.scout.travelBooking
     && canonicalCountry(state.scout.travelBooking.destinationCountry) === toCountry
-    && isScoutAbroad(state.scout, state.currentWeek)
+    && isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
       ? getTravelPostureEffects(state.scout.travelBooking.posture)
       : getTravelPostureEffects(undefined);
   // Presence exposes the effects of the trip currently being worked. A new
@@ -1121,7 +1131,9 @@ export function applyRegionalPresenceToObservation(
   resolvePresence?: RegionalPresenceResolver,
 ): Observation {
   if (observation.regionalContext) return observation;
-  const countryId = getPlayerScoutingCountry(state, observation.playerId);
+  const countryId = canonicalCountry(observation.situation?.countryId)
+    ?? getObservationVenueCountry(state, observation.matchId)
+    ?? getPlayerScoutingCountry(state, observation.playerId);
   if (!countryId) return observation;
   const presence = resolvePresence
     ? resolvePresence(countryId)
@@ -1148,27 +1160,28 @@ export function applyRegionalPresenceToObservation(
   }
 
   const rangeReduction = roundedBonus >= 0.1 ? 2 : roundedBonus >= 0.045 ? 1 : 0;
-  const player = state.players[observation.playerId]
-    ?? Object.values(state.unsignedYouth).find(
-      (candidate) => candidate.player.id === observation.playerId,
-    )?.player;
+  // Local access can narrow uncertainty around the recorded reading. Accuracy was
+  // determined when the scout saw the event, including for cue-only live sessions.
   const attributeReadings = observation.attributeReadings.map((reading) => {
-    const trueValue = player?.attributes?.[reading.attribute];
-    const correction = typeof trueValue === "number" && rangeReduction > 0
-      ? Math.sign(trueValue - reading.perceivedValue)
-        * Math.min(rangeReduction, Math.abs(trueValue - reading.perceivedValue))
-      : 0;
-    const perceivedValue = clamp(reading.perceivedValue + correction, 1, 20);
+    const perceivedValue = clamp(reading.perceivedValue, 1, 20);
+    let rangeLow = reading.rangeLow === undefined ? undefined
+      : clamp(reading.rangeLow + rangeReduction, 1, perceivedValue);
+    let rangeHigh = reading.rangeHigh === undefined ? undefined
+      : clamp(reading.rangeHigh - rangeReduction, perceivedValue, 20);
+    // Keep a neighbouring value from the original interval when local knowledge
+    // narrows a bounded estimate down to its midpoint or a scale endpoint.
+    if (rangeLow !== undefined && rangeLow === rangeHigh
+      && reading.rangeLow !== undefined && reading.rangeHigh !== undefined
+      && reading.rangeLow < reading.rangeHigh) {
+      if (perceivedValue > reading.rangeLow && perceivedValue > 1) rangeLow = perceivedValue - 1;
+      else if (perceivedValue < reading.rangeHigh && perceivedValue < 20) rangeHigh = perceivedValue + 1;
+    }
     return {
       ...reading,
       perceivedValue,
-      confidence: Math.min(1, reading.confidence + roundedBonus),
-      rangeLow: reading.rangeLow === undefined
-        ? undefined
-        : Math.min(perceivedValue, reading.rangeLow + rangeReduction),
-      rangeHigh: reading.rangeHigh === undefined
-        ? undefined
-        : Math.max(perceivedValue, reading.rangeHigh - rangeReduction),
+      confidence: Math.max(reading.confidence, Math.min(0.99, reading.confidence + roundedBonus)),
+      rangeLow,
+      rangeHigh,
     };
   });
 

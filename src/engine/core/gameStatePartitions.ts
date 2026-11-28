@@ -97,7 +97,6 @@ export const SHARED_CAREER_STATE_KEYS = [
   "watchlist",
   "contactIntel",
   "scoutingInfrastructure",
-  "assistantScouts",
   "eventChains",
   "rivalActivities",
   "boardProfile",

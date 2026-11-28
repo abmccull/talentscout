@@ -12,6 +12,7 @@ import {
   shouldGeneratePulse,
 } from "@/engine/career/performancePulse";
 import {
+  createWeekSchedule,
   CONSECUTIVE_REST_WEEKS_METRIC,
   evaluateFatigueConsequences,
   getNextConsecutiveRestWeeks,
@@ -20,6 +21,7 @@ import {
 } from "@/engine/core/calendar";
 import { createConsequenceEngineState } from "@/engine/consequences";
 import { processMonthlyCredit } from "@/engine/finance/creditScore";
+import { createDefaultInfrastructure, purchaseDataSubscription, upgradeTravelBudget } from "@/engine/finance/scoutingInvestment";
 import { processDistress } from "@/engine/finance/distress";
 import { projectWeeklyProspectFollowUps } from "@/engine/youth/prospectFollowUps";
 
@@ -153,6 +155,8 @@ export function processWeeklyPostTickSystems(
     );
   }
 
+  const previousBalance = finances.balance;
+  const previousStaff = finances.employees ?? [];
   const previousDistress = finances.distressLevel ?? "healthy";
   const previousTier = scout.careerTier;
   const previousClubId = scout.currentClubId;
@@ -217,10 +221,17 @@ export function processWeeklyPostTickSystems(
     ...state,
     finances,
     scout,
+    schedule: distress.forcedRest || fatigue.forcedRest
+      ? createWeekSchedule(state.currentWeek, state.currentSeason) : state.schedule,
     inbox: [...state.inbox, ...messages],
   };
+  if (previousDistress !== "distressed" && finances.distressLevel === "distressed") {
+    state = purchaseDataSubscription(state, "none") ?? state;
+    state = upgradeTravelBudget(state, "economy") ?? state;
+  }
   if (previousDistress !== "bankruptcy" && finances.distressLevel === "bankruptcy") {
-    const affectedStakeholders = (finances.employees ?? [])
+    state = { ...state, scoutingInfrastructure: createDefaultInfrastructure() };
+    const affectedStakeholders = previousStaff
       .slice()
       .sort((left, right) => left.id.localeCompare(right.id))
       .slice(0, 4)
@@ -234,7 +245,7 @@ export function processWeeklyPostTickSystems(
       kind: "bankruptcy",
       previousTier,
       previousClubId,
-      triggerSummary: `the agency entering bankruptcy at a £${Math.abs(finances.balance).toLocaleString()} deficit${latestFinancialTrigger ? ` after ${latestFinancialTrigger.description.toLowerCase()}` : ""}`,
+      triggerSummary: `the agency entering bankruptcy at a £${Math.abs(previousBalance).toLocaleString()} deficit${latestFinancialTrigger ? ` after ${latestFinancialTrigger.description.toLowerCase()}` : ""}`,
       affectedStakeholders,
     });
   }

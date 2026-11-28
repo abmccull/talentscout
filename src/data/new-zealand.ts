@@ -4,7 +4,7 @@
  * All club names are clearly fictional but inspired by New Zealand soccer
  * geography and naming conventions. No real club names are used.
  *
- * Reputation scale: 1–100. New Zealand Football Championship clubs are 10-25.
+ * Reputation scale: 1–100. First division clubs are 10-25.
  * Secondary country: generates clubs and players but does NOT simulate
  * fixtures or offer career positions.
  */
@@ -12,14 +12,14 @@
 import type { ClubData, LeagueData, CountryData } from '@/data/types';
 
 // ---------------------------------------------------------------------------
-// New Zealand Football Championship (8 clubs, reputation 10-25)
+// New Zealand Strait Division (8 clubs, reputation 10-25)
 // ---------------------------------------------------------------------------
 
-const NZFC_CLUBS: ClubData[] = [
+const FIRST_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-auckland-united-fc',
-    name: 'Auckland United FC',
-    shortName: 'AUF',
+    name: 'Waitematā Tide',
+    shortName: 'WTI',
     reputation: 25,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 6,
@@ -27,8 +27,8 @@ const NZFC_CLUBS: ClubData[] = [
   },
   {
     id: 'club-wellington-olympic',
-    name: 'Wellington Olympic',
-    shortName: 'WOL',
+    name: 'Cook Strait Terrace',
+    shortName: 'CST',
     reputation: 22,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -36,8 +36,8 @@ const NZFC_CLUBS: ClubData[] = [
   },
   {
     id: 'club-canterbury-united',
-    name: 'Canterbury United',
-    shortName: 'CAU',
+    name: 'Canterbury River Flats',
+    shortName: 'CRF',
     reputation: 20,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -45,8 +45,8 @@ const NZFC_CLUBS: ClubData[] = [
   },
   {
     id: 'club-christchurch-dragons',
-    name: 'Christchurch Dragons',
-    shortName: 'CDR',
+    name: 'Port Hills Eleven',
+    shortName: 'PHE',
     reputation: 18,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 4,
@@ -54,8 +54,8 @@ const NZFC_CLUBS: ClubData[] = [
   },
   {
     id: 'club-hawkes-bay-united',
-    name: "Hawke's Bay United",
-    shortName: 'HBU',
+    name: 'Hawke Bay Orchard',
+    shortName: 'HBO',
     reputation: 16,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 4,
@@ -63,8 +63,8 @@ const NZFC_CLUBS: ClubData[] = [
   },
   {
     id: 'club-tasman-united',
-    name: 'Tasman United',
-    shortName: 'TSU',
+    name: 'Tasman Inlet',
+    shortName: 'TIN',
     reputation: 14,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -72,8 +72,8 @@ const NZFC_CLUBS: ClubData[] = [
   },
   {
     id: 'club-waikato-fc',
-    name: 'Waikato FC',
-    shortName: 'WKT',
+    name: 'Waikato Landing',
+    shortName: 'WLA',
     reputation: 12,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -81,8 +81,8 @@ const NZFC_CLUBS: ClubData[] = [
   },
   {
     id: 'club-southern-united-dunedin',
-    name: 'Southern United Dunedin',
-    shortName: 'SUD',
+    name: 'Otago Harbour Bank',
+    shortName: 'OHB',
     reputation: 10,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 2,
@@ -97,10 +97,10 @@ const NZFC_CLUBS: ClubData[] = [
 export const NEW_ZEALAND_LEAGUES: LeagueData[] = [
   {
     id: 'league-nzfc',
-    name: 'New Zealand Football Championship',
-    shortName: 'NZC',
+    name: 'New Zealand Strait Division',
+    shortName: 'NZS',
     tier: 1,
-    clubs: NZFC_CLUBS,
+    clubs: FIRST_DIVISION_CLUBS,
   },
 ];
 
@@ -109,30 +109,23 @@ export const NEW_ZEALAND_LEAGUES: LeagueData[] = [
 // ---------------------------------------------------------------------------
 
 export const NEW_ZEALAND_FIRST_NAMES: string[] = [
-  // English / Anglo NZ
-  'Chris', 'Winston', 'Ryan', 'Marco', 'Liberato', 'Kosta', 'Michael', 'Joe',
-  'Shane', 'Tommy', 'Ben', 'Sam', 'Alex', 'Jordan', 'Liam',
-  'James', 'Oliver', 'Noah', 'William', 'Daniel', 'Thomas', 'Luke', 'Nathan',
-  'Cameron', 'Dylan', 'Ethan', 'Logan', 'Mason', 'Connor', 'Tyler',
-  // Maori names
-  'Tane', 'Rangi', 'Hemi', 'Te Koha', 'Paora', 'Mere', 'Wiremu', 'Tipene',
-  'Reuben', 'Matiu', 'Piripi', 'Tamati', 'Korey', 'Maia', 'Eru',
-  // Pacific Islander NZ
-  'Sione', 'Tevita', 'Isaia', 'Filipo', 'Manu', 'Tama', 'Vea', 'Josaia',
-  'Salesi', 'Sefa', 'Ioane', 'Peni', 'Lima', 'Apo', 'Fiti',
+  'Adrian', 'Aidan', 'Anaru', 'Ariki', 'Baxter', 'Ben', 'Calvin', 'Caleb', 'Callum', 'Cameron',
+  'Cole', 'Daniel', 'Declan', 'Eru', 'Ethan', 'Finlay', 'Fraser', 'George', 'Hemi', 'Hēnare',
+  'Hoani', 'Hudson', 'Hugo', 'Iraia', 'Isaac', 'Iwi', 'Jethro', 'Jonah', 'Kahu', 'Keanu',
+  'Kereama', 'Lachlan', 'Leo', 'Levi', 'Malcolm', 'Manaaki', 'Matiu', 'Mikaere', 'Niko',
+  'Noah', 'Nolan', 'Oliver', 'Paora', 'Pita', 'Quinn', 'Rawiri', 'Reuben', 'Rhys', 'Riley',
+  'Ropata', 'Rowan', 'Tama', 'Tane', 'Tāwhiri', 'Teina', 'Tipene', 'Toby', 'Wiremu', 'Xander',
 ];
 
 export const NEW_ZEALAND_LAST_NAMES: string[] = [
-  'Wood', 'Singh', 'Reid', 'Thomas', 'Cacace', 'Stamenic', 'Just', 'Bell',
-  'Payne', 'James', 'Walker', 'Murphy', 'Martin', 'Lewis', 'Hill',
-  'Smith', 'Jones', 'Brown', 'Taylor', 'Williams', 'Johnson', 'Wilson',
-  'Anderson', 'Moore', 'Davis', 'Miller', 'White', 'Harris', 'Clark', 'Young',
-  // Maori surnames
-  'Tuilagi', 'Ngatai', 'Hapi', 'Parata', 'Ngata', 'Tane', 'Rangi', 'Waititi',
-  'Takarangi', 'Puketapu', 'Ngarimu', 'Tūhoe', 'Heke', 'Tūhoe', 'Rewiti',
-  // Pacific Islander surnames
-  'Faleolo', 'Tofilau', 'Mafi', 'Taufa', 'Fifita', 'Latu', 'Vasilagi',
-  'Sopoaga', 'Lomu', 'Umaga', 'Tuilagi', 'Naseri', 'Fono', 'Tama', 'Vaea',
+  'Aitken', 'Aranui', 'Ashcroft', 'Ashurst', 'Bellfield', 'Braithwaite', 'Calder', 'Cawston',
+  'Corfield', 'Crawley', 'Crichton', 'Dallimore', 'Dalzell', 'Drummond', 'Eastwick',
+  'Fairweather', 'Fenwick', 'Forsyth', 'Glenbrook', 'Golding', 'Greaves', 'Hadfield', 'Hāpuku',
+  'Harakeke', 'Heke', 'Hetaraka', 'Hohepa', 'Kauri', 'Keremeta', 'Kereru', 'Kiriona',
+  'Larkins', 'Macaulay', 'MacLennan', 'Mahuta', 'Manuera', 'Marsters', 'McCorkindale',
+  'Ngataki', 'Nikora', 'Ormsby', 'Paewai', 'Paora', 'Piripi', 'Rangihuna', 'Reihana', 'Renata',
+  'Ropata', 'Selwyn', 'Somerfield', 'Sutcliffe', 'Taipari', 'Tevita', 'Tuhakaraina', 'Upton',
+  'Warbrick', 'Whaitiri', 'Woodfield',
 ];
 
 // ---------------------------------------------------------------------------
@@ -141,23 +134,52 @@ export const NEW_ZEALAND_LAST_NAMES: string[] = [
 
 export const NEW_ZEALAND_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
   Australian: [
-    'Ryan', 'Aaron', 'Mat', 'Jackson', 'Harry', 'Mathew', 'Thomas', 'Bailey',
-    'Adam', 'Martin', 'Mitchell', 'Joel', 'Brandon', 'Jamie', 'Chris',
+    'Angus', 'Archer', 'Ashton', 'Bailey', 'Beau', 'Blair', 'Blake', 'Brennan', 'Byron',
+    'Caleb', 'Cameron', 'Campbell', 'Callum', 'Carter', 'Casey', 'Declan', 'Dominic',
   ],
   Fijian: [
-    'Roy', 'Simione', 'Setareki', 'Epeli', 'Waisea', 'Josua', 'Napolioni',
-    'Jale', 'Radike', 'Leone',
+    'Laisiasa', 'Mosese', 'Peniasi', 'Peni', 'Ratu', 'Semisi', 'Semi', 'Tevita', 'Viliame',
+    'Aisea', 'Apenisa', 'Epeli', 'Inoke', 'Jale', 'Jone', 'Josateki', 'Josaia', 'Kitione',
+  ],
+  Samoan: [
+    'Manu', 'Mikaele', 'Mose', 'Peni', 'Pita', 'Siaosi', 'Taito', 'Toma', 'Tui', 'Afa',
+    'Aisea', 'Amosa', 'Eteuati', 'Faalogo', 'Fiavaai', 'Iosefa', 'Isaia', 'Lafaele',
+  ],
+  English: [
+    'Jasper', 'Leon', 'Linus', 'Nathan', 'Oscar', 'Ralph', 'Reuben', 'Tobias', 'Wilfred',
+    'Alec', 'Ambrose', 'Benedict', 'Callum', 'Edward', 'Ellis', 'Felix', 'Freddie', 'Isaac',
+  ],
+  Tongan: [
+    'Manu', 'Meleane', 'Ofa', 'Pita', 'Semisi', 'Siaosi', 'Sione', 'Tevita', 'Viliami',
+    'Akauola', 'Akilisi', 'Alatini', 'Eliesa', 'Finau', 'Halaifonua', 'Ika', 'Iosua', 'Latu',
   ],
 };
 
 export const NEW_ZEALAND_FOREIGN_LAST_NAMES: Record<string, string[]> = {
   Australian: [
-    'Ryan', 'Mooy', 'Rogic', 'Leckie', 'Mabil', 'Souttar', 'Irvine', 'Wright',
-    'Sainsbury', 'Degenek', 'Karacic', 'Smith', 'Jones', 'Brown', 'Taylor',
+    'Boulter', 'Bradfield', 'Bucknell', 'Burwood', 'Caldow', 'Carwardine', 'Cawthorn',
+    'Clunes', 'Corfield', 'Cresswell', 'Dales', 'Darnley', 'Denholm', 'Eardley', 'Ellard',
+    'Fairbrother', 'Fenwick', 'Fenton',
   ],
   Fijian: [
-    'Krishna', 'Rokoduguni', 'Radrodro', 'Naseri', 'Kolinisau', 'Tailevu',
-    'Donu', 'Goneva', 'Kunatani', 'Nakarawa',
+    'Naqica', 'Rabale', 'Ravudi', 'Rokobiau', 'Senibua', 'Tawake', 'Tikoisuva', 'Vakalala',
+    'Vulaono', 'Bainivalu', 'Bolabola', 'Daucakacaka', 'Delai', 'Katonibau', 'Koroi',
+    'Lagilagi', 'Ledua', 'Naliva',
+  ],
+  Samoan: [
+    'Manu', 'Matavao', 'Moala', 'Petaia', 'Saena', 'Tafu', 'Taito', 'Tanuvasa', 'Tulia',
+    'Alofa', 'Faalogologo', 'Falealii', 'Faleono', 'Fepuleai', 'Iosefo', 'Lealofi', 'Leota',
+    'Lotoa',
+  ],
+  English: [
+    'Hadleigh', 'Ketteridge', 'Larkwell', 'Marchant', 'Norcott', 'Rosling', 'Staniforth',
+    'Wainford', 'Whitcombe', 'Alderwick', 'Batchelor', 'Beecham', 'Berridge', 'Bradnam',
+    'Coldwell', 'Darnley', 'Elmcroft', 'Fenwick',
+  ],
+  Tongan: [
+    'Latu', 'Maile', 'Nuku', 'Pule', 'Talamahu', 'Tanginoa', 'Tauatevalu', 'Vailea', 'Vatuvei',
+    'Aholelei', 'Fakaosi', 'Faleafa', 'Falevai', 'Fotu', 'Halafihi', 'Haunga', 'Kafoa',
+    'Kaufusi',
   ],
 };
 

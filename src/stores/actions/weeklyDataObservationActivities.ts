@@ -327,7 +327,6 @@ export function processWeeklyDataObservationActivities(
           context: "deepVideoAnalysis",
           activityType: "deepVideoAnalysis",
           activityInstanceId,
-          countryId: playerCountry,
           existingObservations: playerEvidence(player.id),
           extraAttributes: extraAttrsPerSession,
         });

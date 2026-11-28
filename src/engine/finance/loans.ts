@@ -4,6 +4,7 @@
 
 import type {
   FinancialRecord,
+  GameDate,
   Loan,
   LoanType,
 } from "../core/types";
@@ -22,6 +23,7 @@ import {
 } from "../core/gameDate";
 
 interface LoanConfig {
+  minAmount: number;
   maxAmount: number;
   monthlyInterestRate: number;
   termMonths: number;
@@ -36,6 +38,7 @@ export interface LoanOffer {
   type: LoanType;
   eligible: boolean;
   reason?: string;
+  minAmount: number;
   maxAmount: number;
   interestRate: number;
   monthlyPayment: number;
@@ -55,6 +58,7 @@ export interface LoanEligibilitySummary {
 
 const LOAN_CONFIGS: Record<LoanType, LoanConfig> = {
   business: {
+    minAmount: 1_000,
     maxAmount: 20000,
     monthlyInterestRate: 0.05,
     termMonths: 12,
@@ -64,6 +68,7 @@ const LOAN_CONFIGS: Record<LoanType, LoanConfig> = {
     tierCaps: { 1: 5000, 2: 8000, 3: 12000, 4: 16000, 5: 20000 },
   },
   equipment: {
+    minAmount: 500,
     maxAmount: 10000,
     monthlyInterestRate: 0.10,
     termMonths: 6,
@@ -73,6 +78,7 @@ const LOAN_CONFIGS: Record<LoanType, LoanConfig> = {
     tierCaps: { 1: 1000, 2: 2500, 3: 5000, 4: 7500, 5: 10000 },
   },
   emergency: {
+    minAmount: 250,
     maxAmount: 2000,
     monthlyInterestRate: 0.08,
     termMonths: 4,
@@ -115,14 +121,21 @@ function getEffectiveRate(
   return Number((config.monthlyInterestRate * creditModifier).toFixed(6));
 }
 
+function totalLoanInterest(principal: number, termMonths: number, monthlyInterestRate: number): number {
+  // Offered monthly rates have at most six decimal places. Round the interest
+  // once, in whole pounds, without charging a spurious pound of floating-point dust.
+  const millionths = Math.round(monthlyInterestRate * 1_000_000);
+  return Math.max(1, Math.ceil(principal * millionths * termMonths / 1_000_000));
+}
+
 export function calculateLoanMonthlyPayment(
   principal: number,
   termMonths: number,
   monthlyInterestRate: number,
 ): number {
   if (principal <= 0 || termMonths <= 0) return 0;
-  const totalInterest = principal * monthlyInterestRate * termMonths;
-  return Math.max(1, Math.round((principal + totalInterest) / termMonths));
+  const totalInterest = totalLoanInterest(principal, termMonths, monthlyInterestRate);
+  return Math.ceil((principal + totalInterest) / termMonths);
 }
 
 function appendLoanAuditEvent(
@@ -155,6 +168,7 @@ function buildLoanOffer(
   finances: FinancialRecord,
   type: LoanType,
   careerTier?: number,
+  date?: GameDate,
 ): LoanOffer {
   const normalizedFinances = normalizeCanonicalLoanState(finances);
   const config = LOAN_CONFIGS[type];
@@ -191,93 +205,33 @@ function buildLoanOffer(
     ),
   );
 
-  if (normalizedFinances.activeLoan) {
-    return {
-      type,
-      eligible: false,
-      reason: "An existing loan must be resolved before taking another.",
-      maxAmount: 0,
-      interestRate,
-      monthlyPayment: 0,
-      termMonths: config.termMonths,
-      effectiveCareerTier,
-      creditScore,
-    };
+  const rejection = (reason: string): LoanOffer => ({
+    type, eligible: false, reason, minAmount: config.minAmount, maxAmount: 0,
+    interestRate, monthlyPayment: 0, termMonths: config.termMonths, effectiveCareerTier, creditScore,
+  });
+  if (normalizedFinances.activeLoan) return rejection("An existing loan must be resolved before taking another.");
+  const nextDate = normalizedFinances.nextLoanEligibleAt;
+  if (nextDate && (!date || !isGameDateAtOrAfter(date, nextDate))) {
+    return rejection(`You can apply again in season ${nextDate.season}, week ${nextDate.week}.`);
   }
-
-  if (effectiveCareerTier < config.minTier) {
-    return {
-      type,
-      eligible: false,
-      reason: `This facility unlocks at tier ${config.minTier}.`,
-      maxAmount: 0,
-      interestRate,
-      monthlyPayment: 0,
-      termMonths: config.termMonths,
-      effectiveCareerTier,
-      creditScore,
-    };
-  }
-
+  if (effectiveCareerTier < config.minTier) return rejection(`This facility unlocks at tier ${config.minTier}.`);
   if (creditScore < config.minCreditScore) {
-    return {
-      type,
-      eligible: false,
-      reason: `Credit score ${creditScore} is below the ${config.minCreditScore} required for this loan.`,
-      maxAmount: 0,
-      interestRate,
-      monthlyPayment: 0,
-      termMonths: config.termMonths,
-      effectiveCareerTier,
-      creditScore,
-    };
+    return rejection(`Credit score ${creditScore} is below the ${config.minCreditScore} required for this loan.`);
   }
-
   if (config.reserveLowCash && normalizedFinances.balance >= 1000) {
-    return {
-      type,
-      eligible: false,
-      reason: "Emergency lending is reserved for low-cash situations.",
-      maxAmount: 0,
-      interestRate,
-      monthlyPayment: 0,
-      termMonths: config.termMonths,
-      effectiveCareerTier,
-      creditScore,
-    };
+    return rejection("Emergency lending is reserved for low-cash situations.");
   }
-
   if (monthlyIncome <= 0 && type !== "emergency") {
-    return {
-      type,
-      eligible: false,
-      reason: "Stable monthly income, contracted retainers, or a cash reserve is required for this loan type.",
-      maxAmount: 0,
-      interestRate,
-      monthlyPayment: 0,
-      termMonths: config.termMonths,
-      effectiveCareerTier,
-      creditScore,
-    };
+    return rejection("Stable monthly income, contracted retainers, or a cash reserve is required for this loan type.");
   }
-
-  if (maxAmount <= 0) {
-    return {
-      type,
-      eligible: false,
-      reason: "Current income and tier do not support any safe offer for this loan type.",
-      maxAmount: 0,
-      interestRate,
-      monthlyPayment: 0,
-      termMonths: config.termMonths,
-      effectiveCareerTier,
-      creditScore,
-    };
+  if (maxAmount < config.minAmount) {
+    return rejection(`The amount supported by your income and tier is below the £${config.minAmount.toLocaleString("en-GB")} minimum.`);
   }
 
   return {
     type,
     eligible: true,
+    minAmount: config.minAmount,
     maxAmount,
     interestRate,
     monthlyPayment: calculateLoanMonthlyPayment(maxAmount, config.termMonths, interestRate),
@@ -291,24 +245,27 @@ export function getLoanOfferForType(
   finances: FinancialRecord,
   type: LoanType,
   careerTier?: number,
+  date?: GameDate,
 ): LoanOffer {
-  return buildLoanOffer(finances, type, careerTier);
+  return buildLoanOffer(finances, type, careerTier, date);
 }
 
 export function getEffectiveLoanOffers(
   finances: FinancialRecord,
   careerTier?: number,
+  date?: GameDate,
 ): LoanOffer[] {
   return (Object.keys(LOAN_CONFIGS) as LoanType[]).map((type) =>
-    buildLoanOffer(finances, type, careerTier),
+    buildLoanOffer(finances, type, careerTier, date),
   );
 }
 
 export function getLoanEligibility(
   finances: FinancialRecord,
   careerTier?: number,
+  date?: GameDate,
 ): LoanEligibilitySummary {
-  const offers = getEffectiveLoanOffers(finances, careerTier);
+  const offers = getEffectiveLoanOffers(finances, careerTier, date);
   const eligibleOffers = offers.filter((offer) => offer.eligible);
   const effectiveCareerTier = offers[0]?.effectiveCareerTier ?? resolveCareerTier(finances, careerTier);
   return {
@@ -331,11 +288,11 @@ export function takeLoan(
   seasonLength = LEGACY_SEASON_LENGTH_WEEKS,
 ): FinancialRecord | null {
   const normalizedFinances = normalizeCanonicalLoanState(finances);
-  const offer = getLoanOfferForType(normalizedFinances, type, careerTier);
-  const principal = Math.round(amount);
-  if (!offer.eligible || principal <= 0 || principal > offer.maxAmount) {
+  const offer = getLoanOfferForType(normalizedFinances, type, careerTier, { week, season });
+  if (!offer.eligible || !Number.isFinite(amount) || amount < offer.minAmount || amount > offer.maxAmount) {
     return null;
   }
+  const principal = Math.round(amount);
 
   const actionSequence = (normalizedFinances.actionSequence ?? 0) + 1;
   const monthlyPayment = calculateLoanMonthlyPayment(
@@ -343,7 +300,7 @@ export function takeLoan(
     offer.termMonths,
     offer.interestRate,
   );
-  const totalRepayment = principal + Math.round(principal * offer.interestRate * offer.termMonths);
+  const totalRepayment = principal + totalLoanInterest(principal, offer.termMonths, offer.interestRate);
   const firstPayment = addGameWeeksWithSeasonLength(
     { week, season },
     4,
@@ -378,6 +335,7 @@ export function takeLoan(
   return {
     ...funded,
     activeLoan: loan,
+    nextLoanEligibleAt: addGameWeeksWithSeasonLength({ week, season }, 8, seasonLength),
     actionSequence,
     loans: [],
   };
@@ -426,7 +384,7 @@ export function processLoanPayment(
   const currentCycleShortfall = Math.max(0, scheduledPayment - payment);
   const newArrears = Math.max(0, arrearsBefore + scheduledPayment - payment);
   const missedPayments = (loan.missedPayments ?? 0) + (currentCycleShortfall > 0 ? 1 : 0);
-  const paymentsMade = (loan.paymentsMade ?? 0) + (payment > 0 ? 1 : 0);
+  const paymentsMade = (loan.paymentsMade ?? 0) + (payment >= scheduledPayment && payment > 0 ? 1 : 0);
   const onTime = currentCycleShortfall === 0 && arrearsBefore === 0 && payment > 0;
   const defaultedNow = currentCycleShortfall > 0 && missedPayments >= DEFAULT_DEFAULT_THRESHOLD;
   const finalPayment = remainingBalance <= 0;
@@ -462,12 +420,12 @@ export function processLoanPayment(
       updated = creditForLoanDefault(updated);
     }
   } else if (onTime) {
-    updated = creditForLoanRepayment(updated);
+    updated = creditForLoanRepayment(updated, paymentsMade, "installment");
   }
 
   if (finalPayment) {
     return {
-      ...updated,
+      ...creditForLoanRepayment(updated, paymentsMade, "completion"),
       activeLoan: undefined,
       loans: [],
     };
@@ -521,7 +479,7 @@ export function repayLoanEarly(
   );
 
   return {
-    ...paid,
+    ...creditForLoanRepayment(paid, normalizedFinances.activeLoan.paymentsMade ?? 0, "completion"),
     activeLoan: undefined,
     loans: [],
   };

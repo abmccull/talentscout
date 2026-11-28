@@ -10,6 +10,8 @@
  */
 
 import type {
+  Activity,
+  CareerTier,
   Scout,
   TravelBooking,
   TravelPosture,
@@ -21,8 +23,10 @@ import type {
 import { normalizeCountryKey } from "@/lib/country";
 import {
   LEGACY_SEASON_LENGTH_WEEKS,
-  normalizeGameWeek,
+  addGameWeeksWithSeasonLength,
+  gameDateOrdinal,
 } from "@/engine/core/gameDate";
+import { isFixtureInSeason } from "@/engine/world/fixtures";
 
 // =============================================================================
 // TRIP POSTURE
@@ -402,12 +406,12 @@ function normalise(country: string): string {
   return normalizeCountryKey(country) ?? country.trim().toLowerCase();
 }
 
-function getCountryReputationByIdentity(
+export function getCountryReputationByIdentity(
   reputations: Record<string, CountryReputation>,
   country: string,
 ): CountryReputation | undefined {
   const normalizedCountry = normalise(country);
-  return Object.entries(reputations).find(
+  return reputations[normalizedCountry] ?? Object.entries(reputations).find(
     ([key]) => normalise(key) === normalizedCountry,
   )?.[1];
 }
@@ -640,19 +644,18 @@ export function bookTravel(
   seasonLength = LEGACY_SEASON_LENGTH_WEEKS,
   quotedCost?: number,
   posture: TravelPosture = "assignmentFirst",
+  season?: number,
 ): Scout {
   const homeCountry = getScoutHomeCountry(scout);
-  const normalisedDepartureWeek = normalizeGameWeek(departureWeek, seasonLength);
-  const normalisedReturnWeek = normalizeGameWeek(
-    departureWeek + duration,
-    seasonLength,
-  );
+  const departure = addGameWeeksWithSeasonLength({ season: season ?? 1, week: 1 }, departureWeek - 1, seasonLength);
+  const arrivalHome = addGameWeeksWithSeasonLength(departure, duration, seasonLength);
 
   const postureEffects = getTravelPostureEffects(posture);
   const booking: TravelBooking = {
     destinationCountry,
-    departureWeek: normalisedDepartureWeek,
-    returnWeek: normalisedReturnWeek,
+    departureWeek: departure.week,
+    returnWeek: arrivalHome.week,
+    ...(season !== undefined && { departureSeason: departure.season, returnSeason: arrivalHome.season }),
     cost: quotedCost === undefined
       ? Math.round(getTravelCost(homeCountry, destinationCountry) * postureEffects.costMultiplier)
       : Math.max(0, Math.round(quotedCost)),
@@ -671,19 +674,42 @@ export function bookTravel(
  * Return true if the scout is currently abroad during the given week.
  *
  * The scout is abroad when:
- *   - They have an active travel booking, AND
- *   - currentWeek >= departureWeek AND currentWeek < returnWeek
+ *   - The booked calendar activity has executed, AND
+ *   - The game date lies between departure (inclusive) and return (exclusive).
  *
  * At returnWeek the scout is back home, so that week is NOT counted as abroad.
  */
-export function isScoutAbroad(scout: Scout, currentWeek: number): boolean {
-  if (!scout.travelBooking) return false;
-  const { departureWeek, returnWeek } = scout.travelBooking;
+export function isScoutAbroad(scout: Scout, currentWeek: number, currentSeason?: number): boolean {
+  const booking = scout.travelBooking;
+  if (!booking?.isAbroad) return false;
+  const { departureWeek, returnWeek, departureSeason, returnSeason } = booking;
+  if (currentSeason !== undefined && departureSeason !== undefined && returnSeason !== undefined) {
+    const now = gameDateOrdinal({ week: currentWeek, season: currentSeason });
+    return now >= gameDateOrdinal({ week: departureWeek, season: departureSeason })
+      && now < gameDateOrdinal({ week: returnWeek, season: returnSeason });
+  }
   if (departureWeek === returnWeek) return false;
   if (departureWeek < returnWeek) {
     return currentWeek >= departureWeek && currentWeek < returnWeek;
   }
   return currentWeek >= departureWeek || currentWeek < returnWeek;
+}
+
+export function matchesBookedTravel(booking: TravelBooking | undefined, activity: Activity | null | undefined): boolean {
+  return Boolean(booking && activity?.type === "internationalTravel" && activity.targetId
+    && normalise(activity.targetId) === normalise(booking.destinationCountry)
+    && (!booking.activityInstanceId || activity.instanceId === booking.activityInstanceId));
+}
+
+export function getEmployerTravelBudget(scout: Scout): number {
+  const contract = scout.employmentContract;
+  if (scout.careerPath !== "club" || !contract || contract.clubId !== scout.currentClubId
+    || (contract.status !== "active" && contract.status !== "expiring")) return 0;
+  return Math.max(0, contract.travelBudget ?? getContractTravelAllowance(contract.tier));
+}
+
+export function getContractTravelAllowance(tier: CareerTier): number {
+  return tier * 1_000;
 }
 
 /**
@@ -706,9 +732,10 @@ export function getAccessibleFixtures(
   currentWeek: number,
   fixtures: Record<string, Fixture>,
   territories: Record<string, Territory>,
+  currentSeason?: number,
 ): string[] {
   // Determine the effective location country
-  const abroad = isScoutAbroad(scout, currentWeek);
+  const abroad = isScoutAbroad(scout, currentWeek, currentSeason);
   const locationCountry = abroad
     ? normalise(scout.travelBooking!.destinationCountry)
     : normalise(getScoutHomeCountry(scout));
@@ -729,6 +756,7 @@ export function getAccessibleFixtures(
 
   for (const [id, fixture] of Object.entries(fixtures)) {
     if (fixture.week !== currentWeek) continue;
+    if (currentSeason !== undefined && !isFixtureInSeason(fixture, currentSeason)) continue;
     if (fixture.played) continue;
     if (accessibleLeagueIds.has(fixture.leagueId)) {
       result.push(id);

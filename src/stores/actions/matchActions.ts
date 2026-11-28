@@ -34,7 +34,8 @@ import { computeScoutingBreakthroughBonus } from "@/engine/scout/perception";
 import { getActiveToolBonuses } from "@/engine/tools/unlockables";
 import { getActiveEquipmentBonuses } from "@/engine/finance";
 import { checkTraitReveal } from "@/engine/players/traitReveal";
-import { applyRegionalPresenceToObservation } from "@/engine/world/index";
+import { applyRegionalPresenceToObservation, getObservationVenueCountry } from "@/engine/world/regionalPresence";
+import { getObservationRegionalAccuracy } from "@/engine/world/regions";
 import { validateAnomalyFromObservation } from "@/engine/data";
 import { useTutorialStore } from "@/stores/tutorialStore";
 
@@ -209,6 +210,8 @@ export function createMatchActions(get: GetState, set: SetState) {
       : undefined;
     const equipBonus = equipBonuses?.observationConfidence ?? 0;
 
+    const venueCountry = getObservationVenueCountry(gameState, activeMatch.fixtureId);
+    const regionalAccuracy = getObservationRegionalAccuracy(gameState.scout, venueCountry, gameState.regionalKnowledge);
     for (const focus of activeMatch.focusSelections) {
       const player = updatedPlayers[focus.playerId];
       if (!player) continue;
@@ -231,7 +234,8 @@ export function createMatchActions(get: GetState, set: SetState) {
         activeMatch.phases,
         focus,
         "liveMatch",
-        existingObs
+        existingObs,
+        regionalAccuracy,
       );
       observation.week = gameState.currentWeek;
       observation.season = gameState.currentSeason;

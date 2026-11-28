@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Users, Send } from "lucide-react";
 import type { ClientRelationship, Club } from "@/engine/core/types";
+import { CLIENT_PITCH_COST, CLIENT_PITCH_FATIGUE } from "@/engine/finance/clientRelationships";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -30,7 +31,7 @@ const STATUS_LABELS: Record<ClientRelationship["status"], string> = {
 
 const PITCH_OPTIONS: Array<{ value: PitchType; label: string; desc: string; rate: string }> = [
   { value: "coldCall", label: "Cold Call", desc: "Reach out to a club with no prior relationship.", rate: "~12% base" },
-  { value: "referral", label: "Referral", desc: "Leverage your network — someone vouches for you.", rate: "~35% base" },
+  { value: "referral", label: "Referral", desc: "Ask an active contact at this club to vouch for you.", rate: "~35% base" },
   { value: "showcase", label: "Showcase", desc: "Present your best reports as proof of quality.", rate: "~25% base" },
 ];
 
@@ -63,17 +64,7 @@ export function ClientsTab({ clientRelationships, clubs }: ClientsTabProps) {
 
   function handlePitch() {
     if (!pitchClubId) return;
-    const club = clubs[pitchClubId];
-    const pendingBefore = pendingRetainerOffers.length;
-    pitchToClient(pitchClubId, pitchType);
-    const pendingAfter =
-      useGameStore.getState().gameState?.finances?.pendingRetainerOffers?.length ?? pendingBefore;
-    setLastPitchResult(
-      pendingAfter > pendingBefore
-        ? `${club?.name ?? pitchClubId} made a retainer offer. Review it from your agency finances.`
-        : `Pitch logged with ${club?.name ?? pitchClubId}. Successful responses show up as pending retainer offers, not inbox messages.`,
-    );
-    setPitchClubId("");
+    setLastPitchResult(pitchToClient(pitchClubId, pitchType));
   }
 
   const activeClients = clientRelationships.filter((cr) => cr.status !== "lost");
@@ -173,7 +164,7 @@ export function ClientsTab({ clientRelationships, clubs }: ClientsTabProps) {
             </div>
           )}
           {lastPitchResult && (
-            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-2 text-xs text-emerald-400">
+            <div role="status" className="rounded-lg border border-[var(--border)] p-2 text-sm">
               {lastPitchResult}
             </div>
           )}
@@ -241,7 +232,7 @@ export function ClientsTab({ clientRelationships, clubs }: ClientsTabProps) {
                 disabled={!pitchClubId}
                 className="w-full"
               >
-                Make Pitch
+                Pitch · £{CLIENT_PITCH_COST} · +{CLIENT_PITCH_FATIGUE} fatigue
               </Button>
             </>
           )}

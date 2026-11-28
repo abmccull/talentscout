@@ -4,7 +4,7 @@
  * All club names are clearly fictional but inspired by Japanese football
  * geography and naming conventions. No real club names are used.
  *
- * Reputation scale: 1–100. J1 League clubs are 25-55.
+ * Reputation scale: 1–100. First division clubs are 25-55.
  * Secondary country: generates clubs and players but does NOT simulate
  * fixtures or offer career positions.
  */
@@ -12,14 +12,14 @@
 import type { ClubData, LeagueData, CountryData } from '@/data/types';
 
 // ---------------------------------------------------------------------------
-// J1 League (14 clubs, reputation 25-55)
+// Japanese First Division (14 clubs, reputation 25-55)
 // ---------------------------------------------------------------------------
 
-const J1_CLUBS: ClubData[] = [
+const FIRST_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-vissel-kobe',
-    name: 'Vissel Kobe',
-    shortName: 'VKB',
+    name: 'Kobe Port Terrace',
+    shortName: 'KPT',
     reputation: 55,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 13,
@@ -27,8 +27,8 @@ const J1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-yokohama-marinos',
-    name: 'Yokohama Marinos',
-    shortName: 'YMR',
+    name: 'Yokohama Bluffs',
+    shortName: 'YBL',
     reputation: 52,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 13,
@@ -36,8 +36,8 @@ const J1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-kawasaki-frontale',
-    name: 'Kawasaki Frontale',
-    shortName: 'KWF',
+    name: 'Tama Riverside',
+    shortName: 'TRI',
     reputation: 50,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 14,
@@ -45,8 +45,8 @@ const J1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-kashima-antlers',
-    name: 'Kashima Antlers',
-    shortName: 'KSA',
+    name: 'Kashima Pine Coast',
+    shortName: 'KPC',
     reputation: 48,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 12,
@@ -54,8 +54,8 @@ const J1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-urawa-red-diamonds',
-    name: 'Urawa Red Diamonds',
-    shortName: 'URD',
+    name: 'Saitama Reedbank',
+    shortName: 'SRE',
     reputation: 46,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 12,
@@ -63,8 +63,8 @@ const J1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-fc-tokyo-eagles',
-    name: 'FC Tokyo Eagles',
-    shortName: 'FTE',
+    name: 'Musashino Grove',
+    shortName: 'MGR',
     reputation: 44,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 11,
@@ -72,8 +72,8 @@ const J1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-nagoya-grampus',
-    name: 'Nagoya Grampus',
-    shortName: 'NGG',
+    name: 'Nagoya Canal Eleven',
+    shortName: 'NCE',
     reputation: 42,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 11,
@@ -81,8 +81,8 @@ const J1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-sanfrecce-hiroshima',
-    name: 'Sanfrecce Hiroshima',
-    shortName: 'SFH',
+    name: 'Hiroshima River Isles',
+    shortName: 'HRI',
     reputation: 40,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 11,
@@ -90,8 +90,8 @@ const J1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-gamba-osaka',
-    name: 'Gamba Osaka',
-    shortName: 'GMB',
+    name: 'Senri Hills',
+    shortName: 'SHI',
     reputation: 38,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 10,
@@ -99,8 +99,8 @@ const J1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-sagan-tosu',
-    name: 'Sagan Tosu',
-    shortName: 'SGT',
+    name: 'Tosu Rail Junction',
+    shortName: 'TRJ',
     reputation: 34,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 8,
@@ -108,8 +108,8 @@ const J1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-cerezo-osaka',
-    name: 'Cerezo Osaka',
-    shortName: 'CRZ',
+    name: 'Osaka Wharfside',
+    shortName: 'OWH',
     reputation: 36,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 9,
@@ -117,8 +117,8 @@ const J1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-consadole-sapporo',
-    name: 'Consadole Sapporo',
-    shortName: 'CSP',
+    name: 'Sapporo Snowfield',
+    shortName: 'SSN',
     reputation: 30,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -126,8 +126,8 @@ const J1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-kashiwa-reysol',
-    name: 'Kashiwa Reysol',
-    shortName: 'KSR',
+    name: 'Kashiwa Oak Vale',
+    shortName: 'KOV',
     reputation: 28,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 7,
@@ -135,8 +135,8 @@ const J1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-jubilo-iwata',
-    name: 'Jubilo Iwata',
-    shortName: 'JBI',
+    name: 'Iwata Teafield',
+    shortName: 'ITE',
     reputation: 25,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -151,10 +151,10 @@ const J1_CLUBS: ClubData[] = [
 export const JAPAN_LEAGUES: LeagueData[] = [
   {
     id: 'league-j1',
-    name: 'J1 League',
-    shortName: 'J1L',
+    name: 'Japanese First Division',
+    shortName: 'JFD',
     tier: 1,
-    clubs: J1_CLUBS,
+    clubs: FIRST_DIVISION_CLUBS,
   },
 ];
 
@@ -163,26 +163,24 @@ export const JAPAN_LEAGUES: LeagueData[] = [
 // ---------------------------------------------------------------------------
 
 export const JAPANESE_FIRST_NAMES: string[] = [
-  'Takumi', 'Kaoru', 'Daichi', 'Wataru', 'Ritsu', 'Takehiro', 'Yuto',
-  'Keisuke', 'Shinji', 'Makoto', 'Shuichi', 'Genki', 'Takefusa', 'Ao',
-  'Junya', 'Hiroki', 'Ayase', 'Ko', 'Maya', 'Eiji', 'Gaku', 'Atsuto',
-  'Nagatomo', 'Koji', 'Yuki', 'Ryo', 'Hotaru', 'Manabu', 'Kengo', 'Shoya',
-  'Ryota', 'Koki', 'Sota', 'Yuma', 'Haruki', 'Kenta', 'Shun', 'Taichi',
-  'Naoki', 'Sho', 'Yuya', 'Kei', 'Masato', 'Hayato', 'Kohei', 'Tatsuya',
-  'Toshihiro', 'Ryusei', 'Kaito', 'Keita', 'Jumpei', 'Shintaro', 'Yusuke',
-  'Daisuke', 'Hidetoshi', 'Kazuyoshi', 'Shunsuke', 'Junichi', 'Yasuhito', 'Shinya',
+  'Aki', 'Akinori', 'Atsuhiko', 'Ayumu', 'Chihiro', 'Daigo', 'Daisaku', 'Eita', 'Fumihiko',
+  'Fumito', 'Gen', 'Haruhiko', 'Haruma', 'Haruto', 'Hideaki', 'Hiroaki', 'Hirohisa',
+  'Hirotada', 'Hisashi', 'Itsuki', 'Junpei', 'Kaname', 'Kazuhisa', 'Kazuma', 'Kazuto', 'Keigo',
+  'Kensaku', 'Kiyoharu', 'Kosei', 'Kotaro', 'Masaharu', 'Masanao', 'Minori', 'Mizuki',
+  'Naofumi', 'Naomichi', 'Natsuki', 'Norihisa', 'Reito', 'Rihito', 'Rin', 'Rintaro', 'Ryohei',
+  'Ryunosuke', 'Seiji', 'Shigeto', 'Shinnosuke', 'Sosuke', 'Taigo', 'Taisei', 'Takahisa',
+  'Taketoshi', 'Teruki', 'Tomoharu', 'Yoshifumi', 'Yukiharu', 'Yuto', 'Zen',
 ];
 
 export const JAPANESE_LAST_NAMES: string[] = [
-  'Mitoma', 'Kubo', 'Kamada', 'Endo', 'Doan', 'Tomiyasu', 'Minamino',
-  'Nakata', 'Kagawa', 'Honda', 'Iniesta', 'Suzuki', 'Tanaka', 'Nakamura',
-  'Watanabe', 'Ito', 'Yamamoto', 'Kobayashi', 'Sato', 'Kato', 'Yoshida',
-  'Hasebe', 'Saito', 'Iwata', 'Matsui', 'Ogura', 'Furuhashi', 'Ueda',
-  'Abe', 'Hayashi', 'Imai', 'Nishino', 'Morishima', 'Kawabe', 'Zenga',
-  'Maeda', 'Osako', 'Asano', 'Onaiwu', 'Hatanaka', 'Iwasaki', 'Machida',
-  'Fujio', 'Sugimoto', 'Kinoshita', 'Muto', 'Usami', 'Higashiguchi', 'Gonda',
-  'Ogawa', 'Shimizu', 'Tsunoda', 'Harakawa', 'Nishi', 'Nonaka', 'Okano',
-  'Furuya', 'Shibasaki', 'Otsu', 'Sakai',
+  'Aizawa', 'Akamatsu', 'Akiyoshi', 'Amano', 'Araki', 'Arihara', 'Asakura', 'Chiba',
+  'Fujikura', 'Fujinaga', 'Fujisawa', 'Furuichi', 'Hagiwara', 'Hamada', 'Hanabusa', 'Harada',
+  'Hatanaka', 'Hayakawa', 'Higashino', 'Hirano', 'Hirosawa', 'Ichikawa', 'Igarashi', 'Ikenaga',
+  'Imagawa', 'Inamori', 'Ishibashi', 'Isogai', 'Iwakiri', 'Kageura', 'Kamei', 'Kawanishi',
+  'Kijima', 'Kitabayashi', 'Komatsu', 'Konishi', 'Kurimoto', 'Makino', 'Maruta', 'Masunaga',
+  'Matsunaga', 'Minagawa', 'Mitsuishi', 'Miyazawa', 'Morikawa', 'Nakagiri', 'Nishikawa',
+  'Nomura', 'Sakakibara', 'Sasahara', 'Shibatani', 'Shigematsu', 'Sugiyama', 'Takabatake',
+  'Takenaka', 'Tanimura', 'Tsukahara', 'Uehara', 'Yokokawa',
 ];
 
 // ---------------------------------------------------------------------------
@@ -190,27 +188,54 @@ export const JAPANESE_LAST_NAMES: string[] = [
 // ---------------------------------------------------------------------------
 
 export const JAPAN_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
-  'South Korean': [
-    'Heung-min', 'Ji-sung', 'Young-gwon', 'Min-jae', 'Jae-sung', 'Woo-young',
-    'In-beom', 'Gue-sung', 'Sang-ho', 'Ui-jo', 'Dong-hyeon', 'Hwang', 'Hyun-soo',
-    'Seung-ho', 'Chang-hoon',
-  ],
   Brazilian: [
-    'Gabriel', 'Lucas', 'Thiago', 'Felipe', 'Rodrigo', 'Matheus', 'Bruno',
-    'Vinicius', 'Leandro', 'Fabinho', 'Everton', 'Antony', 'Raphinha', 'Fred',
-    'Ederson',
+    'Lúcio', 'Mauro', 'Odair', 'Raul', 'Tadeu', 'Afonso', 'Antônio', 'Bento', 'Caetano',
+    'Cássio', 'Ciro', 'Dário', 'Davi', 'Edson', 'Evaristo', 'Felício', 'Inácio', 'Lauro',
+  ],
+  'South Korean': [
+    'Si-hyeon', 'Su-bin', 'Tae-bin', 'Tae-ha', 'Tae-hun', 'U-chan', 'U-jin', 'Ye-chan',
+    'Ye-jun', 'Yeol-bin', 'Yu-dam', 'Ah-reum', 'Chan-bin', 'Chan-gil', 'Chan-il', 'Dae-bin',
+    'Dae-chan', 'Dae-ha',
+  ],
+  Australian: [
+    'Patrick', 'Quinn', 'Riley', 'Rowan', 'Russell', 'Spencer', 'Tobias', 'Toby', 'Tristan',
+    'Wesley', 'Xavier', 'Aaron', 'Aidan', 'Alec', 'Angus', 'Archer', 'Ashton', 'Bailey',
+  ],
+  Thai: [
+    'Pichai', 'Somchai', 'Thana', 'Thitipong', 'Wichai', 'Anan', 'Anon', 'Anurak', 'Arnon',
+    'Chaiwat', 'Chanin', 'Ekkarat', 'Kavin', 'Kittisak', 'Narong', 'Niran', 'Pakorn',
+    'Panupong',
+  ],
+  Spanish: [
+    'Isidro', 'Leandro', 'Mauro', 'Pascual', 'Teo', 'Abel', 'Adán', 'Adrián', 'Alonso',
+    'Anselmo', 'Benito', 'Borja', 'Camilo', 'Darío', 'Eloy', 'Fabián', 'Ferran', 'Iñaki',
   ],
 };
 
 export const JAPAN_FOREIGN_LAST_NAMES: Record<string, string[]> = {
-  'South Korean': [
-    'Son', 'Park', 'Kim', 'Lee', 'Cho', 'Jung', 'Hwang', 'Kwon', 'Hong',
-    'Kang', 'Lim', 'Shin', 'Oh', 'Yoon', 'Bae',
-  ],
   Brazilian: [
-    'Silva', 'Santos', 'Oliveira', 'Costa', 'Souza', 'Pereira', 'Lima',
-    'Ferreira', 'Rodrigues', 'Alves', 'Militão', 'Marquinhos', 'Paquetá',
-    'Arthur', 'Barbosa',
+    'Valverde', 'Vilela', 'Alvarenga', 'Barreto', 'Belmonte', 'Bragança', 'Caldeira',
+    'Candeias', 'Fagundes', 'Figueiral', 'Gouveia', 'Lacerda', 'Meireles', 'Monteiro',
+    'Peixoto', 'Sampaio', 'Tavares',
+  ],
+  'South Korean': [
+    'Min', 'Mun', 'Myung', 'Na', 'Nam', 'No', 'Oh', 'Ong', 'Paeng', 'Park', 'Pyo', 'Ra', 'Ryu',
+    'Seo', 'Seok', 'Seol', 'Shin', 'Sim',
+  ],
+  Australian: [
+    'Trevorrow', 'Warfield', 'Westbrook', 'Wetherby', 'Whitcombe', 'Winton', 'Woollard',
+    'Anstead', 'Ashford', 'Bardsley', 'Bellamy', 'Bickford', 'Birrell', 'Blythe', 'Boulter',
+    'Bradfield', 'Bucknell', 'Burwood',
+  ],
+  Thai: [
+    'Srisut', 'Surat', 'Wattanakul', 'Wiriyatham', 'Wongkham', 'Booncharoen', 'Chaisiri',
+    'Chansawang', 'Inthanon', 'Kamsai', 'Kanjana', 'Kasemsuk', 'Khamsiri', 'Klangdee',
+    'Phansuwan', 'Raksakul', 'Saengchai', 'Saenmuang',
+  ],
+  Spanish: [
+    'Lozoya', 'Miralles', 'Peral', 'Ribera', 'Urralde', 'Alberdi', 'Alcántara', 'Arce',
+    'Argüello', 'Belmonte', 'Calvillo', 'Cebrián', 'Cervera', 'Escudé', 'Ferrero', 'Gadea',
+    'Hontoria', 'Lloret',
   ],
 };
 

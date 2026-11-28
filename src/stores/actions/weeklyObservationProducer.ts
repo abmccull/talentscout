@@ -4,6 +4,7 @@
  * automatic producer routes through these helpers before perception runs.
  */
 
+import { getObservationRegionalAccuracy } from "@/engine/world/regions";
 import type {
   ActivityType,
   GameState,
@@ -108,6 +109,7 @@ export function produceWeeklyPlayerObservation(
     (input.extraAttributes ?? 0) + memoryDetailBonus + masteryEffect.extraAttributes,
     {
       situation: evidence.situation,
+      regionalAccuracy: getObservationRegionalAccuracy(input.scout, evidence.situation.countryId, input.state.regionalKnowledge),
       activityInstanceId: evidence.activityInstanceId,
       difficulty: input.state.difficulty,
     },
@@ -144,7 +146,7 @@ export function produceWeeklyVenueObservation(
     player: input.youth.player,
     existingObservations: input.existingObservations,
     playerObservationCount: playerObservations.length,
-    countryId: input.countryId ?? input.tournament?.country ?? input.youth.country,
+    countryId: input.tournament?.countryKey ?? input.tournament?.country ?? input.countryId,
     venueType: input.venueType ?? input.tournament?.id ?? input.context,
     activityInstanceId: input.activityInstanceId,
     occurrenceKey: input.occurrenceKey,
@@ -161,6 +163,7 @@ export function produceWeeklyVenueObservation(
     input.tournament,
     {
       situation: evidence.situation,
+      regionalAccuracy: getObservationRegionalAccuracy(input.scout, evidence.situation.countryId, input.state.regionalKnowledge),
       activityInstanceId: evidence.activityInstanceId,
       difficulty: input.state.difficulty,
     },

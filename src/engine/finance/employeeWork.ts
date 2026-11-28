@@ -4,12 +4,14 @@
  */
 
 import type { RNG } from "../rng/index";
+import { countryKeyFromNationality, normalizeCountryKey } from "@/lib/country";
 import type {
   FinancialRecord,
   AgencyEmployee,
   EmployeeLogEntry,
   Player,
   Club,
+  League,
   Scout,
   ScoutReport,
   StaffScoutingSignal,
@@ -79,14 +81,12 @@ function processScoutWork(
   efficiency: number,
   players: Record<string, Player>,
   clubs: Record<string, Club>,
+  leagues: Record<string, League>,
   result: EmployeeWorkResult,
   week: number,
   season: number,
 ): void {
-  // Determine which players are in the target region (approximate via nationality / club location).
-  // We use nationality as a proxy for region since Player has no explicit region field.
   const assignment = emp.currentAssignment;
-  const targetRegion = assignment?.targetRegion ?? emp.regionSpecialization;
   const activeClient = assignment?.targetClubId
     ? result.finances.retainerContracts.find((contract) =>
         contract.clubId === assignment.targetClubId && contract.status === "active"
@@ -103,23 +103,21 @@ function processScoutWork(
         )[0];
 
   // Pick a candidate player
-  const playerList = Object.values(players);
-  if (playerList.length === 0) {
-    result.logEntries.push({ week, season, action: `${emp.name} found no players to scout this week.` });
-    return;
-  }
-
   let candidates: Player[];
-  if (targetRegion) {
-    // Filter by nationality matching the region string (case-insensitive partial match)
-    const regionLower = targetRegion.toLowerCase();
-    const regional = playerList.filter((p) => p.nationality.toLowerCase().includes(regionLower));
-    candidates = regional.length > 0 ? regional : playerList;
-  } else if (assignment?.targetPlayerId) {
-    const specific = players[assignment.targetPlayerId];
-    candidates = specific ? [specific] : playerList;
+  if (assignment?.type === "scoutPlayer") {
+    const target = assignment.targetPlayerId && players[assignment.targetPlayerId];
+    candidates = target ? [target] : [];
   } else {
-    candidates = playerList;
+    const region = normalizeCountryKey(assignment?.targetRegion ?? emp.regionSpecialization);
+    candidates = Object.values(players).filter((player) => {
+      const club = clubs[player.clubId];
+      const country = club && leagues[club.leagueId]?.country;
+      return region !== undefined && region === (normalizeCountryKey(country) ?? countryKeyFromNationality(player.nationality));
+    });
+  }
+  if (candidates.length === 0) {
+    result.logEntries.push({ week, season, action: `${emp.name} found no available players for this assignment.` });
+    return;
   }
 
   if (activeClient) {
@@ -477,10 +475,15 @@ export function processEmployeeWork(
   reports: Record<string, ScoutReport>,
   week: number,
   season: number,
+  leagues: Record<string, League> = {},
 ): EmployeeWorkResult {
+  if (finances.lastEmployeeWorkWeek?.week === week && finances.lastEmployeeWorkWeek.season === season) {
+    return { finances, generatedWorkProducts: [], logEntries: [], inboxMessages: [] };
+  }
   const result: EmployeeWorkResult = {
     finances: {
       ...finances,
+      lastEmployeeWorkWeek: { week, season },
       analystReviews: finances.analystReviews ?? [],
       staffWorkProducts: finances.staffWorkProducts ?? [],
     },
@@ -489,10 +492,7 @@ export function processEmployeeWork(
     inboxMessages: [],
   };
 
-  const updatedEmployees = [...result.finances.employees];
-
-  for (let i = 0; i < updatedEmployees.length; i++) {
-    const emp = updatedEmployees[i];
+  for (const emp of finances.employees) {
 
     if (emp.onLeave) {
       result.logEntries.push({ week, season, action: `${emp.name} is on leave.` });
@@ -504,12 +504,13 @@ export function processEmployeeWork(
       continue;
     }
 
+    const priorLogCount = result.logEntries.length;
     const efficiency = getEmployeeEfficiency(emp);
 
     switch (emp.role) {
       case "scout":
       case "mentee":
-        processScoutWork(rng, emp, efficiency, players, clubs, result, week, season);
+        processScoutWork(rng, emp, efficiency, players, clubs, leagues, result, week, season);
         break;
       case "analyst":
         processAnalystWork(
@@ -541,10 +542,8 @@ export function processEmployeeWork(
     }
 
     // Update the employee's weekly log (keep last 8 entries)
-    const empLogEntries = result.logEntries.filter((l) => l.action.startsWith(emp.name));
-    const latestEntry = empLogEntries[empLogEntries.length - 1];
-    if (latestEntry) {
-      // Find the current version of this employee in updatedEmployees (may have been updated above)
+    if (result.logEntries.length > priorLogCount) {
+      const latestEntry = result.logEntries[result.logEntries.length - 1];
       const currentEmpInUpdated = result.finances.employees.find((e) => e.id === emp.id);
       if (currentEmpInUpdated) {
         const newLog = [...currentEmpInUpdated.weeklyLog, latestEntry].slice(-8);

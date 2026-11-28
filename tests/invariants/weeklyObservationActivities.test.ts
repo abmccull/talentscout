@@ -260,7 +260,10 @@ describe("weekly observation transaction", () => {
     expect(sim.youthVenueResults?.totalObservations).toBeGreaterThan(0);
     const first = Object.values(sim.youthVenueResults!.newObservations)[0];
     const record = Object.values(state.unsignedYouth).find((y) => y.player.id === first.playerId)!;
-    state.unsignedYouth = { ...state.unsignedYouth, [record.id]: { ...record, player: { ...record.player, age: 16 } } };
+    state.unsignedYouth = { ...state.unsignedYouth, [record.id]: { ...record, player: {
+      ...record.player, age: 16, personalityTraits: ["leader", "flair"], personalityRevealed: ["leader"],
+    } } };
+    first.revealedPersonalityTrait = "flair";
     first.abilityReading = { perceivedCA: 2, caConfidence: 0.6, perceivedPALow: 3, perceivedPAHigh: 5, paConfidence: 0.6 };
     const controls = { weekSimulation: sim };
     const result = resolveObservationWeek(state, controls);
@@ -275,9 +278,11 @@ describe("weekly observation transaction", () => {
     expect(result.state.gutFeelings.length).toBeGreaterThan(state.gutFeelings.length);
     expect(result.state.observations[first.id]).toBeDefined();
     expect(result.state.unsignedYouth[record.id].player.age).toBe(16);
+    expect(result.state.unsignedYouth[record.id].player.personalityRevealed).toEqual(["leader", "flair"]);
     expect(result.state.finances!.balance).toBe(state.finances!.balance + fees.reduce((sum, fee) => sum + fee.amount, 0));
     const replay = resolveObservationWeek(result.state, controls);
     expect(replay.state.finances!.balance).toBe(result.state.finances!.balance);
+    expect(replay.state.unsignedYouth[record.id].player.personalityRevealed).toEqual(["leader", "flair"]);
   }, 30_000);
 
   it("applies discovery decisions to their preview day and only commits preview effects for accepted evidence", async () => {

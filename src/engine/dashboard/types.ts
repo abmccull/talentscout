@@ -104,7 +104,7 @@ export type DashboardActionTarget =
       focus?:
         | "overview"
         | "infrastructure"
-        | "assistants"
+        | "staff"
         | "clients"
         | "events"
         | "offices"

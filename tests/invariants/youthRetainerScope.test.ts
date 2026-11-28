@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type {
   Club,
+  Contact,
   NewGameConfig,
   Player,
   RetainerContract,
@@ -17,7 +18,9 @@ import {
   isValidYouthRetainerBrief,
   normalizeYouthRetainerContracts,
 } from "@/engine/finance/retainerBriefs";
-import { pitchToClub } from "@/engine/finance/clientRelationships";
+import { CLIENT_PITCH_COST, CLIENT_PITCH_FATIGUE, pitchToClub } from "@/engine/finance/clientRelationships";
+import { createFinanceActions } from "@/stores/actions/financeActions";
+import type { GameStoreState, SetState } from "@/stores/actions/types";
 import { RNG } from "@/engine/rng";
 import { createScout } from "@/engine/scout/creation";
 
@@ -84,6 +87,67 @@ function contract(overrides: Partial<RetainerContract> = {}): RetainerContract {
 }
 
 describe("Youth Early Access retainer scope", () => {
+  it("rejects ineligible pitches without charging, and limits the tier and expiry of a genuine referral", () => {
+    const scout = { ...independentScout(), independentTier: 2 as const };
+    const finances = initializeFinances(scout, "independent", "normal");
+    const target = { ...club("target", "academyFirst"), reputation: 99 };
+    const context = { date: { week: 45, season: 1 }, seasonLength: 46, contacts: {}, players: {} };
+    const rng = new RNG("referral");
+    rng.chance = () => true;
+    expect(pitchToClub(rng, scout, finances, target, "referral", context).finances).toBe(finances);
+    expect(pitchToClub(rng, { ...scout, careerPath: "club" }, finances, target, "coldCall", context).finances).toBe(finances);
+    const blacklisted = { ...finances, blacklistedClubs: [target.id] };
+    expect(pitchToClub(rng, scout, blacklisted, target, "coldCall", context).finances).toBe(blacklisted);
+    const referral = { ...context, contacts: { source: { organization: target.name } as Contact } };
+    const offer = pitchToClub(rng, scout, finances, target, "referral", referral);
+    expect(offer.offeredContract).toMatchObject({ tier: 2, offerExpiresWeek: 2, offerExpiresSeason: 2 });
+    expect(offer.finances.balance).toBe(finances.balance - CLIENT_PITCH_COST);
+    expect(offer.finances.pendingRetainerOffers).toEqual([offer.offeredContract]);
+    expect(pitchToClub(rng, scout, offer.finances, club("other", "marketSmart"), "coldCall", context).finances).toBe(offer.finances);
+  });
+
+  it("persists a failed pitch and enforces weekly and per-club limits across a season boundary", () => {
+    const scout = independentScout();
+    const finances = initializeFinances(scout, "independent", "normal");
+    const date = { week: 45, season: 1 };
+    const context = { date, seasonLength: 46, players: {}, contacts: {} };
+    const rng = new RNG("declined-pitch");
+    rng.chance = () => false;
+    const one = club("one", "academyFirst");
+    const two = club("two", "marketSmart");
+    const three = club("three", "globalRecruiter");
+    const first = pitchToClub(rng, scout, finances, one, "coldCall", context);
+    expect(first.success).toBe(false);
+    const loaded = JSON.parse(JSON.stringify(first.finances)) as typeof finances;
+    expect(pitchToClub(rng, scout, loaded, one, "showcase", context).finances).toBe(loaded);
+    const second = pitchToClub(rng, scout, loaded, two, "coldCall", context).finances;
+    expect(second.balance).toBe(finances.balance - 2 * CLIENT_PITCH_COST);
+    expect(pitchToClub(rng, scout, second, three, "coldCall", context).finances).toBe(second);
+    const nextSeason = { ...context, date: { season: 2, week: 4 } };
+    expect(pitchToClub(rng, scout, second, one, "coldCall", nextSeason).finances).toBe(second);
+    const eligible = pitchToClub(rng, scout, second, one, "coldCall", { ...nextSeason, date: { season: 2, week: 5 } });
+    expect(eligible.finances.balance).toBe(second.balance - CLIENT_PITCH_COST);
+    expect(eligible.finances.clientPitchHistory).toHaveLength(1);
+  });
+
+  it("charges fatigue and logs the paid outreach exactly once through the real finance action", () => {
+    const scout = independentScout();
+    const finances = initializeFinances(scout, "independent", "normal");
+    const target = club("one", "academyFirst");
+    let store = { gameState: { scout, finances, clubs: { one: target }, fixtures: {}, players: {}, contacts: {},
+      runManifest: { rootSeed: "pitch-store" }, currentWeek: 1, currentSeason: 1 } } as unknown as GameStoreState;
+    const set: SetState = partial => { store = { ...store, ...(typeof partial === "function" ? partial(store) : partial) }; };
+    const actions = createFinanceActions(() => store, set);
+    actions.pitchToClient(target.id, "referral");
+    expect(store.gameState?.finances).toBe(finances);
+    actions.pitchToClient(target.id, "showcase");
+    expect(store.gameState?.scout.fatigue).toBe(scout.fatigue + CLIENT_PITCH_FATIGUE);
+    expect(store.gameState?.finances?.transactions.at(-1)).toMatchObject({ category: "operatingCost", amount: -CLIENT_PITCH_COST, counterpartyId: target.id });
+    const paid = store.gameState;
+    actions.pitchToClient(target.id, "coldCall");
+    expect(store.gameState).toBe(paid);
+  });
+
   it("builds academy-only briefs regardless of club philosophy", () => {
     for (const philosophy of [
       "academyFirst",
@@ -132,9 +196,8 @@ describe("Youth Early Access retainer scope", () => {
       scout,
       finances,
       clubs.global,
-      "referral",
-      1,
-      players,
+      "coldCall",
+      { date: { week: 1, season: 1 }, seasonLength: 38, players, contacts: {} },
     );
     expect(pitched.offeredContract?.brief).toMatchObject({
       focus: "academy",

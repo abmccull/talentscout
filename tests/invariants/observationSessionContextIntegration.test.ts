@@ -5,7 +5,9 @@ import { collectIndirectSessionNotes } from "@/engine/observation/sessionDossier
 import { createSession } from "@/engine/observation/session";
 import type { PlayerMoment } from "@/engine/observation/types";
 import { createRNG } from "@/engine/rng";
-import { collectAnalysisSubjects, readAnalysisMetric } from "@/engine/observation/analysis";
+import { WORLD_HISTORY_VERSION } from "@/engine/world/worldHistory";
+import { collectAnalysisSubjects, generateDataPoints, readAnalysisMetric } from "@/engine/observation/analysis";
+import { resolveDataPointSelection } from "@/engine/observation/interactionSelection";
 import { populateInvestigationPhases } from "@/engine/observation/investigation";
 import { useGameStore } from "@/stores/gameStore";
 
@@ -48,15 +50,53 @@ describe("observation session context integration", () => {
     expect(knownPool.map((entry) => entry.playerId)).toEqual([player.id]);
     expect(resolveSessionTargetId(day, knownPool, fogState)).toBeUndefined();
     const fixture = Object.values(state.fixtures)[0];
-    const subject = collectAnalysisSubjects({
-      currentSeason: state.currentSeason, fixtures: { [fixture.id]: { ...fixture, season: state.currentSeason } },
+    const club = state.clubs[fixture.homeClubId];
+    const league = state.leagues[fixture.leagueId];
+    const sources = collectAnalysisSubjects({
+      currentSeason: state.currentSeason,
+      fixtures: { [fixture.id]: { ...fixture, season: state.currentSeason, played: true, homeGoals: 3, awayGoals: 1 } },
+      clubs: { [club.id]: club }, leagues: { [league.id]: league },
+      playerMovementHistory: [{ id: "transfer", type: "permanentTransfer", playerId: player.id, week: 12,
+        season: state.currentSeason - 1, fee: 12000 }],
+      worldHistory: { version: WORLD_HISTORY_VERSION, latestRecordedSeason: state.currentSeason - 1, seasons: [{
+        season: state.currentSeason - 1, recordedAfterTotalWeeks: 52,
+        leagues: [{ leagueId: "prior", country: "England", tier: 3, clubCount: 16, playedFixtures: 30 }],
+        clubs: [{ clubId: club.id, leagueId: "prior", reputation: 50, budget: 500, scoutingPhilosophy: club.scoutingPhilosophy }],
+        players: [{ playerId: player.id, age: player.age - 1, position: player.position, currentAbility: 40, marketValue: 500,
+          registeredClubId: club.id, status: "contracted", movementEventIds: [] }],
+      }] },
       matchRatings: { [fixture.id]: { [player.id]: { fixtureId: fixture.id, playerId: player.id, rating: 8.2,
-        eventCount: 5, minutesPlayed: 45, stats: { goals: 1, assists: 2 }, source: "simulated" } } },
-    }, { [target.id]: player })[target.id];
+        eventCount: 5, minutesPlayed: 45, stats: { goals: 1, assists: 2, keyPasses: 3, shots: 2 }, source: "simulated" } } },
+    }, { [target.id]: { ...player, clubId: club.id } });
+    const subject = sources[target.id];
     expect(readAnalysisMetric("goals", subject, createRNG("goals"))).toBe(2);
     expect(readAnalysisMetric("assists", subject, createRNG("assists"))).toBe(4);
     expect(readAnalysisMetric("rating", subject, createRNG("rating"))).toBe(8.2);
     expect(readAnalysisMetric("goals", { ...subject, ratings: [] }, createRNG("empty"))).toBe("No recorded minutes");
+    expect(readAnalysisMetric("keyPasses", subject)).toBe(6);
+    expect(readAnalysisMetric("shots", subject)).toBe(4);
+    expect(readAnalysisMetric("interceptions", subject)).toBe("No event coverage");
+    expect(readAnalysisMetric("leagueTrajectory", subject)).toBe(
+      `S${state.currentSeason - 1} England tier 3 → S${state.currentSeason} ${league.country} tier ${league.tier}`,
+    );
+    expect(readAnalysisMetric("minutesByTier", subject)).toBe(`Tier ${league.tier} · 45 min`);
+    expect(readAnalysisMetric("clubGoalsFor", subject)).toBe(3);
+    expect(readAnalysisMetric("clubGoalsAgainst", subject)).toBe(1);
+    expect(readAnalysisMetric("lastFee", subject)).toBe("£12,000");
+    expect(readAnalysisMetric("passing", subject, createRNG("open"))).toEqual(readAnalysisMetric("passing", subject, createRNG("reopen")));
+    expect(readAnalysisMetric("xG", subject)).toMatch(/unavailable/i);
+    expect(readAnalysisMetric("progressivePasses", subject)).toMatch(/unavailable/i);
+    const watch = createSession({ activityType: "deepVideoAnalysis", specialization: "data", seed: "records",
+      week: 1, season: 1, playerPool: [{ playerId: target.id, name: player.firstName, position: player.position }],
+    }, createRNG("records"));
+    const cards = Array.from({ length: 24 }, (_, index) => generateDataPoints(createRNG(String(index)), "deepVideoAnalysis", 0, watch.players, sources)).flat();
+    const gap = cards.find((point) => point.label === "Expected goals per 90")!;
+    expect(gap).toMatchObject({ playerId: target.id, hasEvidence: false, isHighlighted: false });
+    expect(cards.find((point) => point.label === "Recorded shots per 90")).toMatchObject({ value: 4, hasEvidence: true, playerName: player.firstName });
+    const available = { ...watch, state: "active" as const, phases: [{ ...watch.phases[0], dataPoints: [gap] }] };
+    expect(resolveDataPointSelection(available, gap.id).applied).toBe(false);
+    available.phases[0].dataPointResolution = { phaseIndex: 0, pointId: gap.id, pointLabel: gap.label, insightPointsAwarded: 1 };
+    expect(collectIndirectSessionNotes(available, target.id)).toEqual([]);
 
     for (const activityType of ["databaseQuery", "parentCoachMeeting", "statsBriefing"] as const) {
       const session = createSession({

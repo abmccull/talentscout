@@ -8,7 +8,6 @@ import {
   acceptExclusiveUpgrade,
   getClubScoutingBudget,
   listReport,
-  processMarketplaceBids,
   withdrawListing,
 } from "@/engine/finance/reportMarketplace";
 import { triggerPlacementFee } from "@/engine/finance/placementFees";
@@ -99,52 +98,66 @@ describe("marketplace and placement commercial integrity", () => {
     expect(store.gameState?.finances?.reportListings[1].bids[0].status).toBe("pending");
   });
 
-  it("keeps prior report buyers excluded across withdrawal and relisting, while allowing new buyers and versions", () => {
-    const scout = createScout(CONFIG, new RNG("relisting-scout"));
+  it("allows three discounted copies on the original listing and an independent sale for a revised report", () => {
+    const scout = createScout(CONFIG, new RNG("commercial-copies"));
     const opened = initializeFinances(scout, "independent", "normal");
-    const first = listReport(opened, "report-1", 500, false, undefined, 1, 1);
-    const firstId = first.reportListings[0].id;
-    const sold = acceptBid({
-      ...first, reportListings: [{ ...first.reportListings[0], bids: [bid(firstId, "first-sale", "club-1", 500)] }],
-    }, firstId, "first-sale", 2, 1);
-    const relisted = listReport(withdrawListing(sold, firstId), "report-1", 500, false, undefined, 2, 1);
-    const newId = relisted.reportListings[1].id;
-    expect(newId).not.toBe(firstId);
-    const clubs = Object.fromEntries(["club-1", "club-2"].map((id) => [id, {
-      id, name: id, budget: 1_000_000, scoutingBudget: 10_000, reputation: 60,
-      shortName: id, leagueId: "league-1", managerId: `${id}-manager`, youthAcademyRating: 60,
-      playerIds: [], scoutingPhilosophy: "academyFirst",
-    } satisfies Club]));
-    const report = { id: "report-1", playerId: "player-1", qualityScore: 100, conviction: "tablePound" } as ScoutReport;
-    const eagerRng = new RNG("relisting-bids");
-    eagerRng.chance = () => true;
-    const generated = processMarketplaceBids(eagerRng, relisted, clubs, { "report-1": report }, {}, scout, 3, 1);
-    const newBids = generated.finances.reportListings[1].bids;
-    expect(newBids.some((candidate) => candidate.clubId === "club-1")).toBe(false);
-    expect(newBids.some((candidate) => candidate.clubId === "club-2")).toBe(true);
+    const listed = listReport(opened, "report-1", 500, false, undefined, 1, 1);
+    const listing = listed.reportListings[0];
+    const bids = ["one", "two", "three", "four"].map(id => bid(listing.id, id, id, 500));
+    const upgrade = { ...bid(listing.id, "upgrade", "upgrade-buyer", 1500), isExclusiveUpgrade: true };
+    const offered = { ...listed, reportListings: [{ ...listing, bids: [...bids, upgrade] }] };
+    const exclusive = acceptExclusiveUpgrade(offered, listing.id, upgrade.id, 2, 1);
+    expect(exclusive.reportListings[0]).toMatchObject({ isExclusive: true, status: "sold" });
+    expect(exclusive.reportSalesRevenue).toBe(1500);
 
-    const staleBuyerBid = { ...bid(newId, "repeat-buyer", "club-1", 800), isExclusiveUpgrade: true };
-    const withStaleBid = {
-      ...generated.finances,
-      reportListings: generated.finances.reportListings.map((listing) => listing.id === newId
-        ? { ...listing, bids: [...listing.bids, staleBuyerBid] } : listing),
-    };
-    expect(acceptBid(withStaleBid, newId, staleBuyerBid.id, 3, 1)).toBe(withStaleBid);
-    expect(acceptExclusiveUpgrade(withStaleBid, newId, staleBuyerBid.id, 3, 1)).toBe(withStaleBid);
+    const first = acceptBid(offered, listing.id, "one", 2, 1);
+    expect(first.reportListings[0].bids[1].amount).toBe(325);
+    expect(first.reportListings[0].bids.at(-1)?.status).toBe("declined");
+    const stale = { ...first, reportListings: [{ ...first.reportListings[0], bids: [...first.reportListings[0].bids, { ...upgrade, id: "stale" }] }] };
+    expect(acceptExclusiveUpgrade(stale, listing.id, "stale", 2, 1)).toBe(stale);
+    expect(acceptBid(stale, listing.id, "stale", 2, 1)).toBe(stale);
+    const second = acceptBid(first, listing.id, "two", 2, 1);
+    expect(second.reportListings[0].bids[2].amount).toBe(200);
+    const third = acceptBid(second, listing.id, "three", 2, 1);
+    expect(third.reportSalesRevenue).toBe(500 + 325 + 200);
+    expect(third.reportListings[0]).toMatchObject({ status: "sold", isExclusive: false });
+    expect(third.reportListings[0].bids[3].status).toBe("declined");
+    expect(acceptBid(third, listing.id, "four", 2, 1)).toBe(third);
+    expect(listReport(third, "report-1", 500, true, undefined, 2, 1)).toBe(third);
+    const withdrawn = withdrawListing(first, listing.id);
+    expect(listReport(withdrawn, "report-1", 500, false, undefined, 2, 1)).toBe(withdrawn);
 
-    const newBuyerBid = newBids.find((candidate) => candidate.clubId === "club-2")!;
-    const secondSale = acceptBid(withStaleBid, newId, newBuyerBid.id, 3, 1);
-    expect(secondSale.reportSalesRevenue).toBe(500 + newBuyerBid.amount);
-    const revised = listReport(secondSale, "report-1-revision-2", 500, false, undefined, 3, 1);
-    const revisionListing = revised.reportListings.at(-1)!;
-    const revisedBid = bid(revisionListing.id, "revision-buyer", "club-1", 600);
-    const withRevisionBid = {
-      ...revised,
-      reportListings: revised.reportListings.map((listing) => listing.id === revisionListing.id
-        ? { ...listing, bids: [revisedBid] } : listing),
-    };
-    expect(acceptBid(withRevisionBid, revisionListing.id, revisedBid.id, 3, 1).reportSalesRevenue)
-      .toBe(secondSale.reportSalesRevenue + 600);
+    const revised = listReport(third, "report-1-revision-2", 500, false, undefined, 3, 1);
+    const revision = revised.reportListings.at(-1)!;
+    const withRevisionBid = { ...revised, reportListings: revised.reportListings.map(item => item === revision
+      ? { ...item, bids: [bid(item.id, "revision-buyer", "one", 600)] } : item) };
+    expect(acceptBid(withRevisionBid, revision.id, "revision-buyer", 3, 1).reportSalesRevenue)
+      .toBe(third.reportSalesRevenue + 600);
+  });
+
+  it("debits each buyer the actual copy price, reprices pending inbox offers and records matching delivery receipts", () => {
+    const scout = createScout(CONFIG, new RNG("store-copy-prices"));
+    const first = listReport(initializeFinances(scout, "independent", "normal"), "report-1", 1_000, false, undefined, 1, 1);
+    const listing = first.reportListings[0];
+    const bids = ["one", "two", "three", "four"].map(clubId => bid(listing.id, clubId, clubId, 1_000));
+    let store = { gameState: {
+      scout, finances: { ...first, reportListings: [{ ...listing, bids }] },
+      clubs: Object.fromEntries(bids.map(bid => [bid.clubId, { id: bid.clubId, name: bid.clubId, scoutingBudget: 1_000 }])),
+      reports: { "report-1": { id: "report-1", scoutId: scout.id, playerId: "one-player", submittedWeek: 1, submittedSeason: 1 } },
+      inbox: bids.map(bid => ({ type: "marketplaceBid", relatedId: bid.id, actionRequired: true })),
+      currentWeek: 2, currentSeason: 1,
+    } } as unknown as GameStoreState;
+    const set: SetState = partial => { store = { ...store, ...(typeof partial === "function" ? partial(store) : partial) }; };
+    const actions = createFinanceActions(() => store, set);
+    actions.acceptMarketplaceBid("one");
+    expect(store.gameState?.inbox.find(message => message.relatedId === "two")?.body).toContain("£650");
+    actions.acceptMarketplaceBid("two");
+    actions.acceptMarketplaceBid("three");
+    actions.acceptMarketplaceBid("four");
+    expect(Object.values(store.gameState!.clubs).map(club => club.scoutingBudget)).toEqual([0, 350, 600, 1_000]);
+    expect(Object.values(store.gameState!.reportDeliveries!).map(delivery => delivery.price)).toEqual([1_000, 650, 400]);
+    expect(store.gameState!.finances!.reportSalesRevenue).toBe(2_050);
+    expect(store.gameState!.inbox.find(message => message.relatedId === "four")?.actionRequired).toBe(false);
   });
 
   it("pays each buyer once and connects the first-report welcome bonus", () => {

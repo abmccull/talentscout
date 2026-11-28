@@ -70,7 +70,7 @@ import {
   expireJobOffersAtWeekEnd,
 } from "@/engine/career/progression";
 import { collectCareerInterventionEvidence } from "@/engine/career/careerInterventionPortfolio";
-import { generateContactForType } from "@/engine/network/contacts";
+import { generateContactForType, pickContactOrganization } from "@/engine/network/contacts";
 import {
   createWeekSchedule,
   addActivity,
@@ -91,6 +91,8 @@ import {
   writeLegacyProfile,
 } from "@/engine/career/legacy";
 import { isBankruptcyRecoveryActive } from "@/engine/finance/distress";
+import { matchesBookedTravel } from "@/engine/world/travel";
+import { cancelPendingTravel } from "./cancelPendingTravel";
 import {
   createLeaderboardEntry,
   submitLeaderboardEntry,
@@ -117,7 +119,6 @@ import {
   migrateEquipmentLevel,
   negotiateRetainerTerms,
   calculateSigningBonus,
-  processAssistantScoutWeek,
   processWeeklyInfrastructureCosts,
   processStarterStipend,
 } from "@/engine/finance";
@@ -350,7 +351,10 @@ export function createWeeklyActions(
     const { gameState } = get();
     if (!gameState) return;
     const schedule = removeActivity(gameState.schedule, dayIndex);
-    const nextState = { ...gameState, schedule };
+    const reduced = matchesBookedTravel(gameState.scout.travelBooking, gameState.schedule.activities[dayIndex])
+      ? cancelPendingTravel(gameState)
+      : gameState;
+    const nextState = { ...reduced, schedule };
     set({
       gameState: nextState,
       weekSimulation: null,
@@ -1093,8 +1097,7 @@ export function createWeeklyActions(
           "agent", "scout", "clubStaff", "journalist", "academyCoach", "sportingDirector",
         ];
         const type = contactRng.pick(contactTypes);
-        const orgs = ["Base Soccer", "Elite Scouting", "Global Football Network", "Football Insights"];
-        const org = contactRng.pick(orgs);
+        const org = pickContactOrganization(type, contactRng);
         const newContact = generateContactForType(
           contactRng,
           type,
@@ -1185,6 +1188,7 @@ export function createWeeklyActions(
         stateWithPhase2.currentWeek,
         stateWithPhase2.currentSeason,
         getSeasonLength(stateWithPhase2.fixtures, stateWithPhase2.currentSeason),
+        stateWithPhase2,
       );
 
       // Apply starter stipend (guaranteed income for first 4 weeks)
@@ -1224,14 +1228,7 @@ export function createWeeklyActions(
     // 1a. Economics, marketplace, agency, and career-business processing
     stateWithPhase2 = processWeeklyEconomy(stateWithPhase2, gameState);
 
-    // 1aa. F14: Process weekly infrastructure costs and assistant scout work
-    {
-      stateWithPhase2 = processWeeklyInfrastructureCosts(stateWithPhase2);
-      const asstRng = createRNG(
-        `${gameState.seed}-asst-${gameState.currentWeek}-${gameState.currentSeason}`,
-      );
-      stateWithPhase2 = processAssistantScoutWeek(stateWithPhase2, asstRng);
-    }
+    stateWithPhase2 = processWeeklyInfrastructureCosts(stateWithPhase2);
 
     // 1b. Transfer window urgency — generate urgent assessments during open windows
     // Youth scouts discover talent organically; they don't receive club-driven
@@ -1306,7 +1303,11 @@ export function createWeeklyActions(
       `${gameState.seed}-tools-${gameState.currentWeek}-${gameState.currentSeason}`,
     );
     void toolRng; // deterministic seed; unlock check is pure
-    const newlyUnlocked = checkToolUnlocks(stateWithPhase2.scout, stateWithPhase2.unlockedTools);
+    const newlyUnlocked = checkToolUnlocks(
+      stateWithPhase2.scout,
+      stateWithPhase2.unlockedTools,
+      stateWithPhase2.careerChronology?.completedSeasons ?? stateWithPhase2.legacyScore?.totalSeasons ?? 0,
+    );
     if (newlyUnlocked.length > 0) {
       const toolMessages: InboxMessage[] = newlyUnlocked.map((toolId) => ({
         id: `tool-unlocked-${toolId}-w${stateWithPhase2.currentWeek}`,
@@ -1340,6 +1341,7 @@ export function createWeeklyActions(
     weeklyPipeline.enter("core-world-tick");
     const worldProgression = processWeeklyWorldProgression({
       state: stateWithPhase2,
+      bookedTravelExecuted: weekResult.bookedTravelExecuted,
       sourceWeek: gameState.currentWeek,
       sourceSeason: gameState.currentSeason,
       dayResults: simChoices?.dayResults ?? [],

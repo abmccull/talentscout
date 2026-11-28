@@ -176,7 +176,6 @@ describe("career employment integrity", () => {
       clubs: { [club.id]: club },
       jobOffers: [renewal, { ...initialOffer, id: "rival", clubId: "club-b" }],
       inbox: [],
-      assistantScouts: [],
       npcScouts: { staff: { id: "staff" } },
       npcReports: { report: { id: "report" } },
       npcDelegations: { staff: { scoutId: "staff" } },

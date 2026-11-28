@@ -16,11 +16,11 @@ function buildState(): GameState {
     },
     territories: {
       te: { id: "te", country: "england", countryKey: "england", leagueIds: ["prem"] },
-      ts: { id: "ts", country: "spain", countryKey: "spain", leagueIds: ["laliga"] },
+      ts: { id: "ts", country: "spain", countryKey: "spain", leagueIds: ["iberian"] },
     },
     leagues: {
-      prem: { id: "prem", name: "Premier League", shortName: "EPL", country: "england", tier: 1, clubIds: ["club-england"], season: 6 },
-      laliga: { id: "laliga", name: "La Liga", shortName: "LAL", country: "spain", tier: 1, clubIds: ["club-spain"], season: 6 },
+      prem: { id: "prem", name: "English Premier Division", shortName: "EPD", country: "england", tier: 1, clubIds: ["club-england"], season: 6 },
+      iberian: { id: "iberian", name: "Iberian Primera", shortName: "IBP", country: "spain", tier: 1, clubIds: ["club-spain"], season: 6 },
     },
     clubs: {
       "club-england": {
@@ -39,7 +39,7 @@ function buildState(): GameState {
         id: "club-spain",
         name: "Cantera Azul",
         shortName: "CAZ",
-        leagueId: "laliga",
+        leagueId: "iberian",
         reputation: 64,
         budget: 2800000,
         scoutingPhilosophy: "academyFirst",
@@ -58,8 +58,8 @@ function buildState(): GameState {
       sourceB: { id: "sourceB", clubId: "club-source-b", contractClubId: "club-source-b", age: 22, position: "CM", currentAbility: 104, potentialAbility: 120 },
     },
     fixtures: {
-      fx1: { id: "fx1", homeClubId: "club-spain", awayClubId: "club-spain", leagueId: "laliga", season: 4, week: 5, played: true },
-      fx2: { id: "fx2", homeClubId: "club-spain", awayClubId: "club-spain", leagueId: "laliga", season: 5, week: 7, played: true },
+      fx1: { id: "fx1", homeClubId: "club-spain", awayClubId: "club-spain", leagueId: "iberian", season: 4, week: 5, played: true },
+      fx2: { id: "fx2", homeClubId: "club-spain", awayClubId: "club-spain", leagueId: "iberian", season: 5, week: 7, played: true },
     },
     matchRatings: {
       fx1: {
@@ -107,7 +107,6 @@ function buildState(): GameState {
     youthTournaments: {},
     subRegions: {},
     finances: { satelliteOffices: [], employees: [] },
-    assistantScouts: [],
     npcScouts: {},
     retiredPlayers: {},
   } as unknown as GameState;

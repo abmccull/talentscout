@@ -7,6 +7,7 @@
  * is always identical.
  */
 
+import { getContractTravelAllowance } from "@/engine/world/travel";
 import type {
   Scout,
   ScoutSkill,
@@ -273,6 +274,7 @@ export function createScout(config: NewGameConfig, rng: RNG): Scout {
           performanceBonusRate: 0.09,
           severanceWeeks: 4,
           educationBudget: 1_500,
+          travelBudget: getContractTravelAllowance(careerTier),
         }
       : undefined,
     savings: 0,

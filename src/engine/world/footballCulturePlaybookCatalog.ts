@@ -121,7 +121,7 @@ export const EXPLICIT_FOOTBALL_CULTURE_PLAYBOOKS_BY_COUNTRY: Readonly<Record<str
   england: definePlaybook({
     countryId: "england",
     notes: {
-      institutions: ["EPPP academy structure sits alongside a dense lower-league pyramid and school football."],
+      institutions: ["The academy system sits alongside a dense lower-league pyramid and school football."],
       pathways: ["Academy minutes, school fixtures, and lower-tier loans all create different evidence quality."],
       accessPoints: ["Academy festivals, youth cup rounds, and regional grassroots circuits surface talent."],
       evidenceTraps: ["Direct lower-tier football can overstate duel value and understate combination play."],
@@ -173,8 +173,8 @@ export const EXPLICIT_FOOTBALL_CULTURE_PLAYBOOKS_BY_COUNTRY: Readonly<Record<str
       insight("physicalTrait", "Sports-science-heavy development can make physical curves look smoother, but some players are still protected from open chaos until later competition jumps.", "Physical projection is clearer, but chaos translation still needs checking.", { signalByDomain: { physical: 0.07 }, uncertaintyMultiplier: 0.96, contextTags: ["managed-physical-load"] }),
     ],
     calendarWindows: [
-      window("junioren-pokal-band", "Junior cup phase", 6, 9, { signalByDomain: { tactical: 0.03, mental: 0.02 }, uncertaintyMultiplier: 0.96, contextTags: ["junior-cup"], reasons: ["Cup rounds create clear role-discipline evidence under result pressure."] }),
-      window("bundesliga-youth-band", "Bundesliga youth program band", 14, 22, { signalByDomain: { technical: 0.02, tactical: 0.04 }, uncertaintyMultiplier: 0.95, contextTags: ["academy-league-band"], reasons: ["League-format academy football gives strong like-for-like comparability."] }),
+      window("junior-cup-band", "Junior cup phase", 6, 9, { signalByDomain: { tactical: 0.03, mental: 0.02 }, uncertaintyMultiplier: 0.96, contextTags: ["junior-cup"], reasons: ["Cup rounds create clear role-discipline evidence under result pressure."] }),
+      window("academy-league-band", "Academy league fixtures", 14, 22, { signalByDomain: { technical: 0.02, tactical: 0.04 }, uncertaintyMultiplier: 0.95, contextTags: ["academy-league-band"], reasons: ["League-format academy football gives strong like-for-like comparability."] }),
       window("state-finals-band", "State and regional finals band", 28, 36, { signalByDomain: { physical: 0.02, mental: 0.03 }, uncertaintyMultiplier: 0.98, contextTags: ["state-finals"], reasons: ["Regional finals add pressure without fully losing structural clarity."] }),
     ],
   }),
@@ -193,7 +193,7 @@ export const EXPLICIT_FOOTBALL_CULTURE_PLAYBOOKS_BY_COUNTRY: Readonly<Record<str
       insight("physicalTrait", "Explosive profiles show early, but a scout still needs context on body control, repeat sprinting, and how the player functions when opponents match the pace.", "Physical samples are strong, but repeatability matters more than first-glance burst.", { signalByDomain: { physical: 0.08 }, uncertaintyMultiplier: 0.97, contextTags: ["repeat-sprint-check"] }),
     ],
     calendarWindows: [
-      window("gambardella-band", "National youth cup band", 10, 14, { signalByDomain: { tactical: 0.03, mental: 0.03 }, uncertaintyMultiplier: 0.96, contextTags: ["gambardella-band"], reasons: ["National cup rounds provide pressure against mixed pathway opposition."] }),
+      window("national-youth-cup-band", "National youth cup band", 10, 14, { signalByDomain: { tactical: 0.03, mental: 0.03 }, uncertaintyMultiplier: 0.96, contextTags: ["national-youth-cup-band"], reasons: ["National cup rounds provide pressure against mixed pathway opposition."] }),
       window("regional-evaluation-band", "Regional evaluation tournament band", 16, 18, { signalByDomain: { hidden: 0.02, technical: 0.02 }, uncertaintyMultiplier: 0.98, contextTags: ["regional-evaluation"], reasons: ["Regional events put academy and non-academy backgrounds into the same viewing frame."] }),
       window("late-national-u17-band", "Late national U17 band", 24, 32, { signalByDomain: { physical: 0.02, mental: 0.02 }, uncertaintyMultiplier: 0.97, contextTags: ["u17-finals-band"], reasons: ["Late elite-youth rounds tighten the physical and pressure comparison set."] }),
     ],
@@ -213,7 +213,7 @@ export const EXPLICIT_FOOTBALL_CULTURE_PLAYBOOKS_BY_COUNTRY: Readonly<Record<str
       insight("physicalTrait", "Physical trajectories can look uneven because workloads, surfaces, and training resources vary widely across routes.", "Physical projection needs repeat samples across competition levels and support contexts.", { signalByDomain: { physical: 0.08 }, uncertaintyMultiplier: 1.03, contextTags: ["uneven-load-history"], biasWarnings: ["One elite tournament may not represent the player's week-to-week physical environment."] }),
     ],
     calendarWindows: [
-      window("copinha-band", "National junior cup band", 2, 5, { signalByDomain: { technical: 0.04, mental: 0.03 }, uncertaintyMultiplier: 0.97, contextTags: ["copinha"], reasons: ["The early national junior cup creates intense exposure against varied pathways."] }),
+      window("national-junior-cup-band", "National junior cup band", 2, 5, { signalByDomain: { technical: 0.04, mental: 0.03 }, uncertaintyMultiplier: 0.97, contextTags: ["national-junior-cup"], reasons: ["The early national junior cup creates intense exposure against varied pathways."] }),
       window("regional-state-band", "State and regional youth circuit", 10, 20, { signalByDomain: { technical: 0.03, physical: 0.02 }, uncertaintyMultiplier: 1.01, contextTags: ["state-circuit"], biasWarnings: ["Quality can swing sharply between clubs and local event bands."], reasons: ["Regional tournaments broaden the sample but increase pathway variance."] }),
       window("late-showcase-cups", "Late showcase cup band", 24, 36, { signalByDomain: { hidden: 0.02, mental: 0.02 }, uncertaintyMultiplier: 1.02, misleadingSignalRiskDelta: 0.02, contextTags: ["showcase-cup-band"], reasons: ["Late showcase events surface upside but can amplify highlight bias and fatigue."] }),
     ],
@@ -223,7 +223,7 @@ export const EXPLICIT_FOOTBALL_CULTURE_PLAYBOOKS_BY_COUNTRY: Readonly<Record<str
     notes: {
       institutions: ["Major-club academies coexist with hard competitive regional football and strong informal roots."],
       pathways: ["Street and neighborhood competition often precede formal academy polishing."],
-      accessPoints: ["AFA youth competitions and interior tournaments produce different sample pressures."],
+      accessPoints: ["National youth competitions and interior tournaments produce different sample pressures."],
       evidenceTraps: ["Emotionally intense matches can make one game feel more decisive than it really is."],
     },
     insights: [
@@ -233,7 +233,7 @@ export const EXPLICIT_FOOTBALL_CULTURE_PLAYBOOKS_BY_COUNTRY: Readonly<Record<str
       insight("physicalTrait", "Physical samples vary because role craft can hide average raw tools, while emotional tempo can make average athletes look faster than they are.", "Physical judgment is strongest when the scout separates tempo from true movement ceiling.", { signalByDomain: { physical: 0.06 }, uncertaintyMultiplier: 1.01, contextTags: ["tempo-vs-tools"], biasWarnings: ["Chaotic match tempo can exaggerate perceived speed and duel influence."] }),
     ],
     calendarWindows: [
-      window("afa-youth-band", "AFA youth season launch", 3, 7, { signalByDomain: { technical: 0.03, tactical: 0.02 }, uncertaintyMultiplier: 0.98, contextTags: ["afa-youth-band"], reasons: ["Early national youth rounds quickly separate polished academy groups from raw competitive routes."] }),
+      window("national-academy-rounds", "National academy season opening", 3, 7, { signalByDomain: { technical: 0.03, tactical: 0.02 }, uncertaintyMultiplier: 0.98, contextTags: ["national-academy-rounds"], reasons: ["Early national youth rounds quickly separate polished academy groups from raw competitive routes."] }),
       window("interior-cup-band", "Interior and provincial cup band", 10, 16, { signalByDomain: { mental: 0.02, hidden: 0.02 }, uncertaintyMultiplier: 1.01, contextTags: ["interior-cup-band"], reasons: ["Provincial competition broadens the sample and reveals adaptation outside major-club structure."] }),
       window("late-buenos-aires-band", "Late showcase and city finals band", 22, 32, { signalByDomain: { mental: 0.03, technical: 0.02 }, uncertaintyMultiplier: 0.99, contextTags: ["showcase-finals-band"], reasons: ["Late finals put reputation, crowd pressure, and execution into the same sample."] }),
     ],
@@ -241,7 +241,7 @@ export const EXPLICIT_FOOTBALL_CULTURE_PLAYBOOKS_BY_COUNTRY: Readonly<Record<str
   usa: definePlaybook({
     countryId: "usa",
     notes: {
-      institutions: ["MLS academies, school soccer, pay-to-play clubs, and showcase circuits overlap."],
+      institutions: ["Professional club academies, school soccer, pay-to-play clubs, and showcase circuits overlap."],
       pathways: ["The route to exposure matters because competition quality can vary sharply between events."],
       accessPoints: ["National showcases and elite club playoffs concentrate cross-market comparison."],
       evidenceTraps: ["Showcase settings can reward athletic self-presentation more than repeatable football decisions."],
@@ -253,7 +253,7 @@ export const EXPLICIT_FOOTBALL_CULTURE_PLAYBOOKS_BY_COUNTRY: Readonly<Record<str
       insight("physicalTrait", "Elite event samples can over-reward players who look ready early, even when their football adaptation still lags.", "Physical dominance needs context from role craft and event quality.", { signalByDomain: { physical: 0.08 }, uncertaintyMultiplier: 1.01, contextTags: ["early-readiness-bias"], biasWarnings: ["Showcase athletics can hide processing and off-ball gaps."] }),
     ],
     calendarWindows: [
-      window("ga-cup-band", "National academy showcase band", 10, 12, { signalByDomain: { technical: 0.03, mental: 0.02 }, uncertaintyMultiplier: 0.97, contextTags: ["academy-showcase"], reasons: ["National academy showcases create strong cross-market comparison in a compressed window."] }),
+      window("interstate-academy-band", "National academy showcase band", 10, 12, { signalByDomain: { technical: 0.03, mental: 0.02 }, uncertaintyMultiplier: 0.97, contextTags: ["academy-showcase"], reasons: ["National academy showcases create strong cross-market comparison in a compressed window."] }),
       window("travel-circuit-band", "Travel and tournament circuit", 16, 20, { signalByDomain: { physical: 0.03, hidden: 0.02 }, uncertaintyMultiplier: 1.01, contextTags: ["travel-circuit"], reasons: ["Travel-heavy tournament play reveals stamina, adaptation, and support-context differences."] }),
       window("playoff-showcase-band", "Elite club playoff band", 28, 36, { signalByDomain: { mental: 0.03, tactical: 0.02 }, uncertaintyMultiplier: 0.99, contextTags: ["playoff-showcase"], reasons: ["Late-season playoff events produce higher stakes than routine club showcase games."] }),
     ],
@@ -275,7 +275,7 @@ export const EXPLICIT_FOOTBALL_CULTURE_PLAYBOOKS_BY_COUNTRY: Readonly<Record<str
     calendarWindows: [
       window("promesas-band", "National youth promises band", 8, 10, { signalByDomain: { technical: 0.03, tactical: 0.02 }, uncertaintyMultiplier: 0.97, contextTags: ["promesas-band"], reasons: ["Early national youth events provide clean technical comparison points."] }),
       window("regional-club-band", "Regional club youth band", 16, 18, { signalByDomain: { hidden: 0.02, mental: 0.02 }, uncertaintyMultiplier: 0.99, contextTags: ["regional-club-band"], reasons: ["Regional youth matches add pathway contrast and stress adaptation."] }),
-      window("liga-mx-youth-finals", "Youth league finals band", 24, 34, { signalByDomain: { mental: 0.03, tactical: 0.03 }, uncertaintyMultiplier: 0.98, contextTags: ["youth-finals-band"], reasons: ["Late youth league finals sharpen decision reads under result pressure."] }),
+      window("mexican-academy-finals", "Youth league finals band", 24, 34, { signalByDomain: { mental: 0.03, tactical: 0.03 }, uncertaintyMultiplier: 0.98, contextTags: ["youth-finals-band"], reasons: ["Late youth league finals sharpen decision reads under result pressure."] }),
     ],
   }),
   canada: definePlaybook({
@@ -379,7 +379,7 @@ export const EXPLICIT_FOOTBALL_CULTURE_PLAYBOOKS_BY_COUNTRY: Readonly<Record<str
     notes: {
       institutions: ["School football, club pathways, and regional showcase events overlap."],
       pathways: ["Travel and regional inequality can shape who reaches major events and how prepared they look."],
-      accessPoints: ["National U17 and COSAFA-linked showcase windows provide the best comparison opportunities."],
+      accessPoints: ["National U17 and regional showcase windows provide the best comparison opportunities."],
       evidenceTraps: ["Travel-heavy events can reward adaptation and athletic freshness as much as pure football quality."],
     },
     insights: [
@@ -389,7 +389,7 @@ export const EXPLICIT_FOOTBALL_CULTURE_PLAYBOOKS_BY_COUNTRY: Readonly<Record<str
       insight("physicalTrait", "Athletic actions show clearly, but sustained decision quality in repeated transition phases matters more than one explosive carry or chase.", "Repeat-transition context improves physical interpretation.", { signalByDomain: { physical: 0.08 }, uncertaintyMultiplier: 1.01, contextTags: ["repeat-transition-check"] }),
     ],
     calendarWindows: [
-      window("u17-showcase-band", "National and COSAFA U17 band", 14, 16, { signalByDomain: { physical: 0.03, mental: 0.02 }, uncertaintyMultiplier: 1.0, contextTags: ["u17-showcase-band"], reasons: ["National U17 windows combine exposure, travel, and stronger peer-level comparison."] }),
+      window("u17-showcase-band", "Highveld U17 showcase", 14, 16, { signalByDomain: { physical: 0.03, mental: 0.02 }, uncertaintyMultiplier: 1.0, contextTags: ["u17-showcase-band"], reasons: ["National U17 windows combine exposure, travel, and stronger peer-level comparison."] }),
       window("late-regional-showcase", "Late regional showcase band", 24, 32, { signalByDomain: { hidden: 0.02 }, uncertaintyMultiplier: 1.02, contextTags: ["late-regional-showcase"], reasons: ["Later showcase windows reveal adaptation and support-context differences more clearly."] }),
     ],
   }),
@@ -448,7 +448,7 @@ export const EXPLICIT_FOOTBALL_CULTURE_PLAYBOOKS_BY_COUNTRY: Readonly<Record<str
     calendarWindows: [
       window("kanto-school-band", "Regional school and youth band", 6, 8, { signalByDomain: { tactical: 0.03, technical: 0.02 }, uncertaintyMultiplier: 0.96, contextTags: ["school-youth-band"], reasons: ["Early school and regional youth windows reveal route differences within strong structure."] }),
       window("national-youth-band", "National youth championship band", 14, 16, { signalByDomain: { technical: 0.03, mental: 0.02 }, uncertaintyMultiplier: 0.95, contextTags: ["national-youth-band"], reasons: ["National youth championships create clean, highly coached comparison samples."] }),
-      window("j-youth-cup-band", "J-Youth and late cup band", 28, 30, { signalByDomain: { mental: 0.02, hidden: 0.02 }, uncertaintyMultiplier: 0.97, contextTags: ["j-youth-cup-band"], reasons: ["Late youth cup pressure helps reveal adaptation beyond routine structure."] }),
+      window("inland-sea-cup-band", "Inland Sea junior cup rounds", 28, 30, { signalByDomain: { mental: 0.02, hidden: 0.02 }, uncertaintyMultiplier: 0.97, contextTags: ["inland-sea-cup-band"], reasons: ["Late youth cup pressure helps reveal adaptation beyond routine structure."] }),
     ],
   }),
   southkorea: definePlaybook({
@@ -466,7 +466,7 @@ export const EXPLICIT_FOOTBALL_CULTURE_PLAYBOOKS_BY_COUNTRY: Readonly<Record<str
       insight("physicalTrait", "High running output is common, so physical projection is strongest when the scout separates engine, recovery, and duel utility from simple effort volume.", "Running volume alone is not the same as physical ceiling.", { signalByDomain: { physical: 0.07 }, uncertaintyMultiplier: 0.99, contextTags: ["engine-vs-ceiling"] }),
     ],
     calendarWindows: [
-      window("k-league-youth-band", "National youth championship band", 16, 18, { signalByDomain: { tactical: 0.03, mental: 0.02 }, uncertaintyMultiplier: 0.97, contextTags: ["national-youth-championship"], reasons: ["National youth championship windows provide disciplined, high-intensity comparison."] }),
+      window("korean-academy-band", "National youth championship band", 16, 18, { signalByDomain: { tactical: 0.03, mental: 0.02 }, uncertaintyMultiplier: 0.97, contextTags: ["national-youth-championship"], reasons: ["National youth championship windows provide disciplined, high-intensity comparison."] }),
       window("seoul-cup-band", "Seoul and metropolitan youth band", 30, 32, { signalByDomain: { hidden: 0.02 }, uncertaintyMultiplier: 0.99, contextTags: ["metropolitan-youth-band"], reasons: ["Late metropolitan cups add local pressure and denser competition."] }),
     ],
   }),

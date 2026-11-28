@@ -4,7 +4,7 @@
  * All club names are clearly fictional but inspired by Nigerian football
  * geography and naming conventions. No real club names are used.
  *
- * Reputation scale: 1–100. NPFL clubs are 15-40.
+ * Reputation scale: 1–100. First division clubs are 15-40.
  * Secondary country: generates clubs and players but does not simulate
  * fixtures or offer career positions.
  */
@@ -12,14 +12,14 @@
 import type { ClubData, LeagueData, CountryData } from '@/data/types';
 
 // ---------------------------------------------------------------------------
-// Nigerian Professional Football League (12 clubs, reputation 15-40)
+// Nigerian National Division (12 clubs, reputation 15-40)
 // ---------------------------------------------------------------------------
 
-const NPFL_CLUBS: ClubData[] = [
+const FIRST_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-enyimba-warriors',
-    name: 'Enyimba Warriors',
-    shortName: 'ENW',
+    name: 'Aba Weavers Athletic',
+    shortName: 'AWA',
     reputation: 40,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 10,
@@ -27,8 +27,8 @@ const NPFL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-kano-pillars',
-    name: 'Kano Pillars',
-    shortName: 'KNP',
+    name: 'Kano Lanterns',
+    shortName: 'KLA',
     reputation: 38,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 9,
@@ -36,8 +36,8 @@ const NPFL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-rangers-international',
-    name: 'Rangers International',
-    shortName: 'RGI',
+    name: 'Enugu Hill Railway',
+    shortName: 'EHR',
     reputation: 36,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 9,
@@ -45,8 +45,8 @@ const NPFL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-plateau-united-fc',
-    name: 'Plateau United FC',
-    shortName: 'PLU',
+    name: 'Jos Ridge Athletic',
+    shortName: 'JRA',
     reputation: 33,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 8,
@@ -54,8 +54,8 @@ const NPFL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-rivers-dolphins',
-    name: 'Rivers Dolphins',
-    shortName: 'RVD',
+    name: 'Port Harcourt Creekside',
+    shortName: 'PHC',
     reputation: 32,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -63,8 +63,8 @@ const NPFL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-shooting-stars',
-    name: 'Shooting Stars',
-    shortName: 'SHS',
+    name: 'Ibadan Courtyard',
+    shortName: 'ICO',
     reputation: 30,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 7,
@@ -72,8 +72,8 @@ const NPFL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-heartland-fc',
-    name: 'Heartland FC',
-    shortName: 'HTL',
+    name: 'Owerri Palmgrove',
+    shortName: 'OPA',
     reputation: 28,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -81,8 +81,8 @@ const NPFL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-sunshine-stars',
-    name: 'Sunshine Stars',
-    shortName: 'SST',
+    name: 'Akure Rockside',
+    shortName: 'ARO',
     reputation: 26,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 6,
@@ -90,8 +90,8 @@ const NPFL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-kwara-united',
-    name: 'Kwara United',
-    shortName: 'KWU',
+    name: 'Ilorin West Bank',
+    shortName: 'IWB',
     reputation: 24,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -99,8 +99,8 @@ const NPFL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-akwa-starlets',
-    name: 'Akwa Starlets',
-    shortName: 'AKS',
+    name: 'Uyo Orchard Athletic',
+    shortName: 'UOA',
     reputation: 21,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -108,8 +108,8 @@ const NPFL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-lobi-stars',
-    name: 'Lobi Stars',
-    shortName: 'LBS',
+    name: 'Makurdi Ferry',
+    shortName: 'MFE',
     reputation: 18,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 4,
@@ -117,8 +117,8 @@ const NPFL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-abia-warriors',
-    name: 'Abia Warriors',
-    shortName: 'ABW',
+    name: 'Umuahia Market Road',
+    shortName: 'UMR',
     reputation: 15,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -133,10 +133,10 @@ const NPFL_CLUBS: ClubData[] = [
 export const NIGERIA_LEAGUES: LeagueData[] = [
   {
     id: 'league-npfl',
-    name: 'Nigerian Professional Football League',
-    shortName: 'NPF',
+    name: 'Nigerian National Division',
+    shortName: 'NND',
     tier: 1,
-    clubs: NPFL_CLUBS,
+    clubs: FIRST_DIVISION_CLUBS,
   },
 ];
 
@@ -145,27 +145,24 @@ export const NIGERIA_LEAGUES: LeagueData[] = [
 // ---------------------------------------------------------------------------
 
 export const NIGERIAN_FIRST_NAMES: string[] = [
-  'Adebayo', 'Chukwueze', 'Musa', 'Oluwaseun', 'Iheanacho', 'Osimhen',
-  'Ndidi', 'Onyeka', 'Bassey', 'Awoniyi', 'Chidozie', 'Sadiq', 'Shehu',
-  'Etebo', 'Okocha', 'Babangida', 'Finidi', 'Amokachi', 'Babayaro',
-  'Aghahowa', 'Obinna', 'Kanu', 'Yobo', 'Mikel', 'Emenike', 'Ideye',
-  'Ighalo', 'Iwobi', 'Ejuke', 'Simon', 'Asisat', 'Chiamaka', 'Rasheedat',
-  'Tochukwu', 'Chisom', 'Emeka', 'Nnamdi', 'Ikechukwu', 'Uche', 'Kelechi',
-  'Taiwo', 'Tunde', 'Segun', 'Gbenga', 'Biodun', 'Kunle', 'Dayo',
-  'Femi', 'Lekan', 'Tobi', 'Kayode', 'Rilwan', 'Sani', 'Aliyu',
-  'Ibrahim', 'Abubakar', 'Garba', 'Lawal', 'Umar', 'Yakubu',
+  'Adebimpe', 'Adebisi', 'Adebola', 'Adeboye', 'Adefemi', 'Adegoke', 'Adekola', 'Adelaja',
+  'Ademide', 'Adetola', 'Ajibola', 'Akintayo', 'Ayobami', 'Ayodele', 'Ayomide', 'Babajide',
+  'Babatunde', 'Bolaji', 'Chibuzo', 'Chidubem', 'Chiemeka', 'Chigozie', 'Chijioke', 'Chinedu',
+  'Chinonso', 'Chukwuka', 'Damilare', 'Damola', 'Dapo', 'Dayo', 'Ebuka', 'Ejike', 'Emeka',
+  'Folarin', 'Foluso', 'Gbenga', 'Ifedayo', 'Ifeoluwa', 'Ikenna', 'Kayode', 'Kehinde',
+  'Kenechi', 'Lanre', 'Nduka', 'Nkem', 'Obioma', 'Obinna', 'Okechukwu', 'Olabode', 'Oladipo',
+  'Olumide', 'Omotayo', 'Rasaki', 'Rilwan', 'Seun', 'Seyi', 'Temidayo', 'Tunde',
 ];
 
 export const NIGERIAN_LAST_NAMES: string[] = [
-  'Okonkwo', 'Adeyemi', 'Musa', 'Ibrahim', 'Eze', 'Nwosu', 'Okafor',
-  'Adesanya', 'Balogun', 'Chukwu', 'Obi', 'Nwachukwu', 'Adeleke',
-  'Oladele', 'Taiwo', 'Bakare', 'Salami', 'Badmus', 'Lawal', 'Sani',
-  'Yusuf', 'Garba', 'Aliyu', 'Abubakar', 'Usman', 'Mohammed', 'Hassan',
-  'Abdullahi', 'Shehu', 'Danjuma', 'Idowu', 'Akindele', 'Olawale',
-  'Fashola', 'Sanwo', 'Amaechi', 'Wike', 'Obaseki', 'Makinde', 'Fayemi',
-  'Onyema', 'Udeze', 'Uchenna', 'Obiora', 'Chinedu', 'Ifeanyi', 'Ugwu',
-  'Agu', 'Ogbu', 'Nkemdirim', 'Ajibo', 'Oghenekaro', 'Efeobe', 'Otele',
-  'Okereke', 'Awuah', 'Azubuike', 'Chigozie', 'Ekwueme', 'Obasi',
+  'Abayomi', 'Abidoye', 'Adebisi', 'Adegbola', 'Adekola', 'Adelabu', 'Adelaja', 'Adelodun',
+  'Adeniji', 'Adeoye', 'Adepegba', 'Adetunji', 'Adewole', 'Ajayi', 'Akindapo', 'Akintade',
+  'Akintayo', 'Akinsipe', 'Akinwumi', 'Alabi', 'Arowolo', 'Awolowo', 'Balewa', 'Chukwudi',
+  'Daramola', 'Dike', 'Edeh', 'Ekwutosi', 'Ekwunife', 'Ekwueme', 'Eniola', 'Falade',
+  'Fapohunda', 'Gbadamosi', 'Ibekwe', 'Ibeziako', 'Igbokwe', 'Ikegbunam', 'Ikenwa',
+  'Iloabachie', 'Maduka', 'Ndefo', 'Nnadi', 'Nwabufo', 'Nwachidebe', 'Nwachinemere', 'Nwagwu',
+  'Nwankiti', 'Obanla', 'Obot', 'Odelusi', 'Odeyemi', 'Ogunbiyi', 'Ogunlade', 'Ojediran',
+  'Okeowo', 'Oladokun', 'Olatunde', 'Onuoha', 'Oredein', 'Oyebode', 'Suleiman',
 ];
 
 // ---------------------------------------------------------------------------
@@ -174,23 +171,44 @@ export const NIGERIAN_LAST_NAMES: string[] = [
 
 export const NIGERIAN_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
   Ghanaian: [
-    'Kwame', 'Kofi', 'Kwesi', 'Yaw', 'Kojo', 'Asamoah', 'Gyan',
-    'Essien', 'Ayew', 'Partey', 'Wakaso', 'Atsu', 'Baba', 'Amartey', 'Schlupp',
+    'Ebo', 'Ebow', 'Ekow', 'Emmanuel', 'Enoch', 'Ernest', 'Evans', 'Felix', 'Fiifi', 'Francis',
+    'Gideon', 'Gilbert', 'Godfred', 'Isaac', 'Joseph', 'Joshua', 'Kobby', 'Kobina',
   ],
   Cameroonian: [
-    'Samuel', 'Roger', 'Patrick', 'Karl', 'Vincent', 'André', 'Clinton',
-    'Stéphane', 'Pierre', 'Jean', 'Collins', 'Éric', 'Alexandre', 'Nicolas', 'Franck',
+    'Cédric', 'Célestin', 'Clément', 'Constant', 'Cyrille', 'Denis', 'Désiré', 'Dieudonné',
+    'Donatien', 'Émile', 'Emmanuel', 'Fabien', 'Fernand', 'Firmin', 'Florent', 'Gaëtan',
+    'Gérard', 'Ghislain',
+  ],
+  Ivorian: [
+    'Basile', 'Benoît', 'Boris', 'Brice', 'Charles', 'Clément', 'Clovis', 'Constant',
+    'Cyrille', 'Daouda', 'Davy', 'Désiré', 'Élie', 'Emmanuel', 'Fabrice', 'Fernand', 'Firmin',
+    'Flavien',
+  ],
+  Beninese: [
+    'Rodrigue', 'Romuald', 'Adé', 'Adolphe', 'Aimé', 'Armel', 'Arsène', 'Augustin', 'Benoît',
+    'Célestin', 'Désiré', 'Éric', 'Fabrice', 'Fiacre', 'Firmin', 'Honoré', 'Lucien', 'Martial',
   ],
 };
 
 export const NIGERIAN_FOREIGN_LAST_NAMES: Record<string, string[]> = {
   Ghanaian: [
-    'Mensah', 'Boateng', 'Appiah', 'Asante', 'Owusu', 'Acheampong',
-    'Amoah', 'Gyasi', 'Sarfo', 'Annan', 'Quaye', 'Nkrumah', 'Ofori', 'Badu', 'Dauda',
+    'Adusei', 'Adu-Tutu', 'Afiadenyo', 'Agbemava', 'Agbozo', 'Agyei-Darko', 'Ahorlu', 'Akakpo',
+    'Akoto', 'Akrofi', 'Amankwah', 'Amanor', 'Amegashie', 'Ametor', 'Ampah', 'Anane', 'Ansong',
+    'Antobam',
   ],
   Cameroonian: [
-    "Eto'o", 'Mboma', 'Song', 'Milla', "N'Koulou", 'Matip', 'Choupo-Moting',
-    'Onana', 'Toko Ekambi', 'Ngamaleu', 'Aboubakar', 'Bassogog', 'Moumi', 'Oum', 'Fai',
+    'Awana', 'Ayinda', 'Banadzem', 'Bebey', 'Belinga', 'Biloa', 'Bitang', 'Diboundje',
+    'Djoumessi', 'Ebanda', 'Ebéné', 'Ekani', 'Ekobo', 'Ekoua', 'Essama', 'Essomba', 'Eyango',
+    'Fobasso',
+  ],
+  Ivorian: [
+    'Aka', 'Akassou', 'Aké', 'Akissi', 'Akouan', 'Akpa', 'Allangba', 'Aman', 'Amichia', 'Anan',
+    'Andé', 'Ano', 'Assalé', 'Assi', 'Atté', 'Amani', 'Ayao', 'Bahi',
+  ],
+  Beninese: [
+    'Tognon', 'Zossou', 'Adékambi', 'Ahouansou', 'Aïssi', 'Akindélé', 'Akplogan', 'Alapini',
+    'Amoussou', 'Assogba', 'Azon', 'Dossou', 'Gbaguidi', 'Gnonlonfoun', 'Houngbo',
+    'Hounkpatin', 'Kiki', 'Tchibozo',
   ],
 };
 

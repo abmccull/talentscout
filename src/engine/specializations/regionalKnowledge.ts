@@ -55,7 +55,7 @@ const CULTURAL_INSIGHT_POOLS: Record<string, CulturalInsight[]> = {
   ],
   spain: [
     { type: "playingStyle", description: "Spanish youth development prioritizes positional play and technical control over physicality.", gameplayEffect: "Technical and tactical attributes are clearer in Spanish observations." },
-    { type: "developmentCulture", description: "La Masia and similar academies produce players with extraordinary first touch and spatial awareness.", gameplayEffect: "First touch and vision readings are more precise for Spanish academy graduates." },
+    { type: "developmentCulture", description: "Spanish academy drills emphasize receiving on the turn and checking space before the ball arrives.", gameplayEffect: "First touch and vision readings are more precise for Spanish academy graduates." },
     { type: "mentalityPattern", description: "Spanish football values patience on the ball — players comfortable under pressure thrive.", gameplayEffect: "Composure is easier to assess in Spanish league matches." },
     { type: "physicalTrait", description: "Spanish players often compensate for lower physical profiles with superior technique and game intelligence.", gameplayEffect: "Mental attributes may be underrated if only physical stats are scouted." },
   ],
@@ -67,13 +67,13 @@ const CULTURAL_INSIGHT_POOLS: Record<string, CulturalInsight[]> = {
   ],
   germany: [
     { type: "playingStyle", description: "German football emphasizes structure, pressing, and collective intensity over individual brilliance.", gameplayEffect: "Pressing and work rate readings are particularly reliable in German leagues." },
-    { type: "developmentCulture", description: "The DFB reform of 2000 created a systematic academy network — technically gifted yet physically robust players.", gameplayEffect: "German youth show balanced development across physical and technical domains." },
+    { type: "developmentCulture", description: "German training centres combine small-sided technical sessions with conditioning and regional competition.", gameplayEffect: "German youth show balanced development across physical and technical domains." },
     { type: "mentalityPattern", description: "German football culture values reliability and consistency — flashy but inconsistent players struggle.", gameplayEffect: "Consistency is less hidden for German players than in other nations." },
     { type: "physicalTrait", description: "German academies invest heavily in sports science — physical development follows predictable curves.", gameplayEffect: "Physical projections for German youth are more accurate than average." },
   ],
   france: [
     { type: "playingStyle", description: "French football blends African diaspora athleticism with structured tactical training — explosive and organized.", gameplayEffect: "Physical and tactical readings are both high-fidelity in French observations." },
-    { type: "developmentCulture", description: "Clairefontaine and Ligue 1 academies are world-class talent factories with holistic development programs.", gameplayEffect: "French academy products tend to have fewer hidden weaknesses." },
+    { type: "developmentCulture", description: "French regional training centres combine technical work, schooling and regular matches against other academies.", gameplayEffect: "French academy products tend to have fewer hidden weaknesses." },
     { type: "mentalityPattern", description: "French football culture tolerates creative freedom in attack but demands defensive discipline.", gameplayEffect: "Mental resilience is easier to judge in French attacking players." },
     { type: "physicalTrait", description: "The diversity of the French talent pool produces extraordinary athleticism — pace and power are common.", gameplayEffect: "Pace and strength readings for French players tend to be accurate early." },
   ],
@@ -97,7 +97,7 @@ const CULTURAL_INSIGHT_POOLS: Record<string, CulturalInsight[]> = {
   ],
   portugal: [
     { type: "playingStyle", description: "Portuguese football blends technical finesse with growing tactical maturity — a breeding ground for versatile wingers.", gameplayEffect: "Technical readings on Portuguese wingers and forwards are highly reliable." },
-    { type: "developmentCulture", description: "Benfica, Sporting, and Porto academies are world-class export machines for emerging talent.", gameplayEffect: "Portuguese academy products are reliable — fewer hidden character flaws." },
+    { type: "developmentCulture", description: "Academies along the Portuguese coast develop players for clubs across Europe.", gameplayEffect: "Portuguese academy products are reliable — fewer hidden character flaws." },
     { type: "mentalityPattern", description: "Portuguese players carry intense emotional investment — passion drives performance but can affect discipline.", gameplayEffect: "Composure readings in high-pressure Portuguese matches are very telling." },
     { type: "physicalTrait", description: "Portuguese players are generally lean and agile rather than powerful — quick feet over raw strength.", gameplayEffect: "Agility and balance readings are more meaningful than strength for Portuguese talent." },
   ],
@@ -221,7 +221,7 @@ function resolveScoutHomeCountry(
 }
 
 function resolveScoutEffectiveCountry(state: GameState): string | undefined {
-  const abroadCountry = isScoutAbroad(state.scout, state.currentWeek)
+  const abroadCountry = isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
     ? canonicalizeCountry(state.scout.travelBooking?.destinationCountry)
     : undefined;
 
@@ -238,7 +238,7 @@ function travelPostureForCountry(state: GameState, countryId: string) {
   const booking = state.scout.travelBooking;
   if (
     !booking
-    || !isScoutAbroad(state.scout, state.currentWeek)
+    || !isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
     || canonicalizeCountry(booking.destinationCountry) !== countryId
   ) {
     return getTravelPostureEffects(undefined);
@@ -292,7 +292,7 @@ function getScheduledKnowledgeEntries(
 ): RegionalKnowledgeLedgerEntry[] {
   if (!state.schedule) return [];
   const activePosture = state.scout.travelBooking
-    && isScoutAbroad(state.scout, state.currentWeek)
+    && isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
     && canonicalizeCountry(state.scout.travelBooking.destinationCountry) === countryId
     ? state.scout.travelBooking.posture
     : undefined;

@@ -12,7 +12,21 @@
  * modelling how different scouting scenarios expose different behavioural cues.
  */
 
-import type { PersonalityTrait } from "../core/types";
+import type { PersonalityTrait, Player } from "../core/types";
+
+/** Merge a single witnessed trait into the latest dossier, including a restored preview. */
+export function recordPersonalityReveal(player: Player, trait?: PersonalityTrait): Player {
+  if (!trait || !player.personalityTraits.includes(trait)) return player;
+  const profile = player.personalityProfile;
+  const addToProfile = profile !== undefined && profile.traits.includes(trait) && !profile.revealedTraits.includes(trait);
+  const addToPlayer = !player.personalityRevealed.includes(trait);
+  if (!addToPlayer && !addToProfile) return player;
+  return {
+    ...player,
+    personalityRevealed: addToPlayer ? [...player.personalityRevealed, trait] : player.personalityRevealed,
+    personalityProfile: addToProfile ? { ...profile, revealedTraits: [...profile.revealedTraits, trait] } : profile,
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Context trait affinity

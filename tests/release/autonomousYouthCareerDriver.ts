@@ -1090,7 +1090,7 @@ function countUnresolvedActionBacklog(state: GameState): number {
 export function collectAutonomousCareerPresentationSignals(
   state: Pick<
     GameState,
-    | "assistantScouts"
+
     | "careerEraDirectorState"
     | "careerRecovery"
     | "consequenceState"

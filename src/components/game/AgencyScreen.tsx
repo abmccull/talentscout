@@ -6,7 +6,6 @@ import { GameLayout } from "./GameLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Wrench,
-  Users,
   Building2,
   DollarSign,
   Bell,
@@ -15,12 +14,8 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
-import {
-  calculateInfrastructureEffects,
-  MAX_ASSISTANT_SCOUTS,
-} from "@/engine/finance";
+import { calculateInfrastructureEffects } from "@/engine/finance";
 import { InfrastructureTab } from "./agency/InfrastructureTab";
-import { AssistantScoutsTab } from "./agency/AssistantScoutsTab";
 import { OfficeTab } from "./agency/OfficeTab";
 import { ClientsTab } from "./agency/ClientsTab";
 import { EventsTab } from "./agency/EventsTab";
@@ -33,7 +28,7 @@ import { canChangeAgencyOperatingPolicy } from "@/engine/finance/agencyStrategy"
 
 // ─── Tab system ──────────────────────────────────────────────────────────────
 
-type TabId = "infrastructure" | "assistants" | "office" | "clients" | "events" | "satellites" | "legacy";
+type TabId = "infrastructure" | "office" | "clients" | "events" | "satellites" | "legacy";
 
 interface TabDef {
   id: TabId;
@@ -56,10 +51,10 @@ const ROADMAP_TIERS = [
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
-export function AgencyScreen() {
+export function AgencyScreen({ initialTab = "infrastructure" }: { initialTab?: TabId } = {}) {
   const gameState = useGameStore((s) => s.gameState);
   const setAgencyOperatingPolicy = useGameStore((s) => s.setAgencyOperatingPolicy);
-  const [activeTab, setActiveTab] = useState<TabId>("infrastructure");
+  const [activeTab, setActiveTab] = useState<TabId>(initialTab);
   const [roadmapOpen, setRoadmapOpen] = useState(false);
 
   const pendingEvents = gameState?.finances?.pendingEmployeeEvents ?? [];
@@ -78,7 +73,6 @@ export function AgencyScreen() {
 
   const infrastructure = gameState.scoutingInfrastructure;
   const infraEffects = calculateInfrastructureEffects(infrastructure);
-  const assistantScouts = gameState.assistantScouts ?? [];
   const satellitePresence = Object.fromEntries(
     satelliteOffices.map((office) => [
       office.id,
@@ -89,7 +83,6 @@ export function AgencyScreen() {
   // ── Tab definitions ────────────────────────────────────────────────────────
   const tabs: TabDef[] = [
     { id: "infrastructure", label: "Infrastructure", icon: Wrench, minTier: 1, independentOnly: false },
-    { id: "assistants", label: "Assistants", icon: Users, minTier: 1, independentOnly: false },
     { id: "office", label: "Office & Staff", icon: Building2, minTier: 3, independentOnly: true },
     { id: "clients", label: "Clients", icon: DollarSign, minTier: 3, independentOnly: true },
     {
@@ -239,7 +232,6 @@ export function AgencyScreen() {
           <dl className="mb-6 flex flex-wrap gap-x-8 gap-y-4 border-y border-[var(--border)] py-4 text-sm" data-tutorial-id="agency-overview">
             <div><dt className="text-quiet">Weekly costs</dt><dd className="mt-1 tabular-nums">£{infraEffects.weeklyCost.toLocaleString()}</dd></div>
             <div><dt className="text-quiet">Report quality</dt><dd className="mt-1 tabular-nums">+{(infraEffects.reportQualityBonus * 100).toFixed(0)}%</dd></div>
-            <div><dt className="text-quiet">Assistant scouts</dt><dd className="mt-1 tabular-nums">{assistantScouts.length} / {MAX_ASSISTANT_SCOUTS}</dd></div>
           </dl>
         )}
 
@@ -285,8 +277,6 @@ export function AgencyScreen() {
           aria-labelledby={`tab-${resolvedTab}`}
         >
           {resolvedTab === "infrastructure" && <InfrastructureTab />}
-
-          {resolvedTab === "assistants" && <div data-tutorial-id="agency-employees"><AssistantScoutsTab /></div>}
 
           {resolvedTab === "office" && <OfficeTab />}
 

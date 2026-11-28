@@ -35,7 +35,7 @@ function buildState(): GameState {
         id: "club-b",
         name: "Cantera Azul",
         shortName: "CAZ",
-        leagueId: "laliga",
+        leagueId: "iberian",
         reputation: 62,
         budget: 2800000,
         scoutingPhilosophy: "academyFirst",
@@ -45,8 +45,8 @@ function buildState(): GameState {
       },
     },
     leagues: {
-      prem: { id: "prem", name: "Premier League", shortName: "EPL", country: "england", tier: 1, clubIds: ["club-a"], season: 5 },
-      laliga: { id: "laliga", name: "La Liga", shortName: "LAL", country: "spain", tier: 1, clubIds: ["club-b"], season: 5 },
+      prem: { id: "prem", name: "English Premier Division", shortName: "EPD", country: "england", tier: 1, clubIds: ["club-a"], season: 5 },
+      iberian: { id: "iberian", name: "Iberian Primera", shortName: "IBP", country: "spain", tier: 1, clubIds: ["club-b"], season: 5 },
     },
     managerProfiles: {
       "club-a": { clubId: "club-a", managerName: "Urgent Boss", preference: "eyeTest", reportInfluence: 0.8, preferredFormation: "4-2-3-1" },

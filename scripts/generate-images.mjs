@@ -104,14 +104,6 @@ const ASSETS = [
 
   // ── SCOUTING / REPORTS ───────────────────────────────────────────────────
   {
-    id: "reports-desk",
-    filename: "reports-desk.png",
-    subdir: "backgrounds",
-    aspect: "16:9",
-    model: "nano-banana-pro",
-    prompt: `Overhead view of a football scout's organized desk late at night, printed photos of soccer players in jerseys spread out, handwritten scouting reports with player ratings and tactical formation diagrams, a leather-bound notebook open with notes, pen and reading glasses, coffee mug, emerald desk lamp casting warm light, dark moody atmosphere, no basketball, ${BRAND}`,
-  },
-  {
     id: "report-writer",
     filename: "report-writer.png",
     subdir: "backgrounds",
@@ -338,14 +330,6 @@ const ASSETS = [
     aspect: "16:9",
     model: "nano-banana-pro",
     prompt: `View across a rainy football training ground from behind a chain-link fence at twilight, distant floodlights creating halos in mist, cold blue-grey tones, tense surveillance feel, no people visible, very dark overall exposure, cinematic wide-angle, muted atmospheric color palette, ${BRAND}`,
-  },
-  {
-    id: "negotiation-boardroom",
-    filename: "negotiation-boardroom.png",
-    subdir: "backgrounds",
-    aspect: "16:9",
-    model: "nano-banana-pro",
-    prompt: `Sleek corporate boardroom with long dark table and leather chairs, glass windows showing nighttime city skyline, subtle club badges and football memorabilia on wall, cool blue and grey tones, no people visible, very dark overall exposure, cinematic wide-angle, muted atmospheric color palette, ${BRAND}`,
   },
   {
     id: "training-classroom",

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-09-04T22:41:34.509Z",
+  "generatedAt": "2026-11-28T18:01:40.404Z",
   "manifestPath": "docs/asset-provenance.json",
   "manifestStatus": "legacy-owner-attestation-plus-documented-original-generation",
   "status": "pass",
@@ -9,14 +9,20 @@
     "trackedCount": 582,
     "untrackedCount": 0,
     "blockerCount": 0,
-    "totalBytes": 95478116
+    "totalBytes": 99166062
   },
   "groups": [
+    {
+      "id": "openai-scouting-interiors",
+      "rightsStatus": "approved",
+      "evidenceCount": 1,
+      "assetCount": 2
+    },
     {
       "id": "meshy-generated-images",
       "rightsStatus": "approved",
       "evidenceCount": 1,
-      "assetCount": 53
+      "assetCount": 51
     },
     {
       "id": "openai-steam-store-art",
@@ -1173,9 +1179,9 @@
     },
     {
       "path": "public/images/backgrounds/negotiation-boardroom.png",
-      "bytes": 630875,
-      "sha256": "dbf22c5eee5b72ba7058889e5bb655dd54ac31fdc0f57ecdaef98cf8ef892a28",
-      "groupId": "meshy-generated-images",
+      "bytes": 2598899,
+      "sha256": "ae920d7722f6b5c6b5d58f0db1932fd044d6bbe746c7bcdf77837c292a4e167f",
+      "groupId": "openai-scouting-interiors",
       "rightsStatus": "approved",
       "evidenceCount": 1
     },
@@ -1189,9 +1195,9 @@
     },
     {
       "path": "public/images/backgrounds/reports-desk.png",
-      "bytes": 770992,
-      "sha256": "2fec92bc9a3b72a93ce2e1ed87c4dc4c4e3eb0c8526263771da6f7bdedd06d8f",
-      "groupId": "meshy-generated-images",
+      "bytes": 2490914,
+      "sha256": "d6d75b6e9cc09918ca44eb916715d4636c50c0bf74c7ceec55dfd048b94cd757",
+      "groupId": "openai-scouting-interiors",
       "rightsStatus": "approved",
       "evidenceCount": 1
     },

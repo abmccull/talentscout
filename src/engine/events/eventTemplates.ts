@@ -1060,7 +1060,7 @@ const scoutingAwardNominationTemplate: EventTemplate = {
 
 const financialFairPlayImpactTemplate: EventTemplate = {
   type: "financialFairPlayImpact",
-  titleTemplate: "Financial Fair Play Reshapes Transfer Market",
+  titleTemplate: "Spending Rules Reshape the Transfer Market",
   descriptionTemplate: (_ctx) =>
     "Executives and trade reporters are increasingly framing the market around " +
     "tougher financial sustainability enforcement. No universal freeze has been " +

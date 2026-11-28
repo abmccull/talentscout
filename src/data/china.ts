@@ -4,7 +4,7 @@
  * All club names are clearly fictional but inspired by Chinese football
  * geography and naming conventions. No real club names are used.
  *
- * Reputation scale: 1–100. Chinese Super League clubs are 20-45.
+ * Reputation scale: 1–100. First division clubs are 20-45.
  * Secondary country: generates clubs and players but does NOT simulate
  * fixtures or offer career positions.
  */
@@ -12,14 +12,14 @@
 import type { ClubData, LeagueData, CountryData } from '@/data/types';
 
 // ---------------------------------------------------------------------------
-// Chinese Super League (12 clubs, reputation 20-45)
+// Chinese National Division (12 clubs, reputation 20-45)
 // ---------------------------------------------------------------------------
 
-const CSL_CLUBS: ClubData[] = [
+const FIRST_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-shanghai-port-fc',
-    name: 'Shanghai Port FC',
-    shortName: 'SHP',
+    name: 'Shanghai Tidegate',
+    shortName: 'SHT',
     reputation: 45,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 11,
@@ -27,8 +27,8 @@ const CSL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-beijing-guoan',
-    name: 'Beijing Guoan',
-    shortName: 'BJG',
+    name: 'Beijing Western Hills',
+    shortName: 'BWH',
     reputation: 43,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 11,
@@ -36,8 +36,8 @@ const CSL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-guangzhou-fc',
-    name: 'Guangzhou FC',
-    shortName: 'GZF',
+    name: 'Pearl River Terraces',
+    shortName: 'PRT',
     reputation: 40,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 10,
@@ -45,8 +45,8 @@ const CSL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-shandong-taishan',
-    name: 'Shandong Taishan',
-    shortName: 'SDT',
+    name: 'Jinan Spring City',
+    shortName: 'JSC',
     reputation: 38,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 9,
@@ -54,8 +54,8 @@ const CSL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-wuhan-three-towns',
-    name: 'Wuhan Three Towns',
-    shortName: 'WHT',
+    name: 'Wuhan Riverbend',
+    shortName: 'WRI',
     reputation: 36,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 9,
@@ -63,8 +63,8 @@ const CSL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-chengdu-rongcheng',
-    name: 'Chengdu Rongcheng',
-    shortName: 'CDR',
+    name: 'Chengdu Bamboo Grove',
+    shortName: 'CBG',
     reputation: 33,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -72,8 +72,8 @@ const CSL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-zhejiang-fc',
-    name: 'Zhejiang FC',
-    shortName: 'ZJF',
+    name: 'Qiantang Tides',
+    shortName: 'QTI',
     reputation: 31,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 7,
@@ -81,8 +81,8 @@ const CSL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-changchun-yatai',
-    name: 'Changchun Yatai',
-    shortName: 'CCY',
+    name: 'Changchun Birch Grove',
+    shortName: 'CBGR',
     reputation: 28,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -90,8 +90,8 @@ const CSL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-tianjin-jinmen-tiger',
-    name: 'Tianjin Jinmen Tiger',
-    shortName: 'TJT',
+    name: 'Haihe Quays',
+    shortName: 'HQU',
     reputation: 26,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 6,
@@ -99,8 +99,8 @@ const CSL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-dalian-pro-fc',
-    name: 'Dalian Pro FC',
-    shortName: 'DLP',
+    name: 'Dalian Stone Pier',
+    shortName: 'DSP',
     reputation: 24,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -108,8 +108,8 @@ const CSL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-shenzhen-fc',
-    name: 'Shenzhen FC',
-    shortName: 'SZF',
+    name: 'Shenzhen Mangrove',
+    shortName: 'SMA',
     reputation: 22,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 5,
@@ -117,8 +117,8 @@ const CSL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-henan-songshan',
-    name: 'Henan Songshan',
-    shortName: 'HNS',
+    name: 'Luoyang River Gate',
+    shortName: 'LRG',
     reputation: 20,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -133,10 +133,10 @@ const CSL_CLUBS: ClubData[] = [
 export const CHINA_LEAGUES: LeagueData[] = [
   {
     id: 'league-csl',
-    name: 'Chinese Super League',
-    shortName: 'CSL',
+    name: 'Chinese National Division',
+    shortName: 'CND',
     tier: 1,
-    clubs: CSL_CLUBS,
+    clubs: FIRST_DIVISION_CLUBS,
   },
 ];
 
@@ -145,21 +145,23 @@ export const CHINA_LEAGUES: LeagueData[] = [
 // ---------------------------------------------------------------------------
 
 export const CHINESE_FIRST_NAMES: string[] = [
-  'Wei', 'Jun', 'Hao', 'Lei', 'Tao', 'Lin', 'Peng', 'Long', 'Yang', 'Ming',
-  'Bo', 'Jian', 'Kai', 'Fei', 'Gang', 'Jie', 'Liang', 'Rui', 'Shan', 'Tian',
-  'Bin', 'Chao', 'Dong', 'Feng', 'Guang', 'Hao', 'Jing', 'Kun', 'Li', 'Nan',
-  'Qiang', 'Sheng', 'Teng', 'Wen', 'Xiang', 'Yong', 'Zhen', 'Hui', 'Cheng', 'Da',
-  'Haoran', 'Junhao', 'Wenhao', 'Ziyang', 'Xudong', 'Yifan', 'Zijun', 'Haoyu', 'Lexun', 'Zekai',
-  'Junning', 'Guanyu', 'Tianao', 'Pengfei', 'Jianlong', 'Bolin', 'Chengjie', 'Shuhao', 'Mingzhi', 'Yuchen',
+  'An', 'Chenrui', 'Chenyuan', 'Chenglin', 'Chengyu', 'Chihang', 'Chongwen', 'Chunbo',
+  'Chunlei', 'Dawei', 'Dinghao', 'Donglin', 'Feiyu', 'Guangwen', 'Guoliang', 'Haisheng',
+  'Haoran', 'Haotian', 'Hongtao', 'Hongwen', 'Huaiyuan', 'Huiming', 'Jianchen', 'Jianhong',
+  'Jianyu', 'Jinghao', 'Junbo', 'Junhao', 'Junwen', 'Kaichen', 'Kecheng', 'Liangyu', 'Linfeng',
+  'Mingchen', 'Mingwei', 'Ningyuan', 'Peilin', 'Qichen', 'Qinghe', 'Qiming', 'Ruilin',
+  'Ruiwen', 'Shaohua', 'Shunwen', 'Tianchen', 'Wenkai', 'Wenlin', 'Xinhe', 'Xingyuan',
+  'Yichen', 'Yiming', 'Yonglin', 'Yuanhang', 'Yucheng', 'Yulin', 'Zexin', 'Zhihao', 'Zhiyuan',
 ];
 
 export const CHINESE_LAST_NAMES: string[] = [
-  'Wu', 'Zhang', 'Li', 'Wang', 'Liu', 'Chen', 'Zhao', 'Huang', 'Zhou', 'Xu',
-  'Lin', 'He', 'Guo', 'Ma', 'Luo', 'Liang', 'Song', 'Zheng', 'Xie', 'Han',
-  'Tang', 'Feng', 'Yu', 'Dong', 'Cao', 'Cheng', 'Yuan', 'Deng', 'Xu', 'Fu',
-  'Shen', 'Zeng', 'Peng', 'Xiao', 'Cai', 'Pan', 'Du', 'Jiang', 'Dai', 'Fang',
-  'Shao', 'Gu', 'Meng', 'Ding', 'Wei', 'Shi', 'Mo', 'Qiu', 'Qin', 'Yin',
-  'Yi', 'Yan', 'Tian', 'Ren', 'Jia', 'Lv', 'Su', 'Ye', 'Hua', 'Xia',
+  'Ai', 'An', 'Bai', 'Bao', 'Bi', 'Bian', 'Cai', 'Cen', 'Chang', 'Chai', 'Chen', 'Cheng',
+  'Chi', 'Cong', 'Cui', 'Dai', 'Deng', 'Ding', 'Dong', 'Du', 'Duan', 'Fan', 'Fang', 'Fei',
+  'Feng', 'Gan', 'Gao', 'Ge', 'Gong', 'Gu', 'Guan', 'Gui', 'Guo', 'Hao', 'He', 'Hong', 'Hou',
+  'Hu', 'Huang', 'Jiang', 'Jiao', 'Jin', 'Ke', 'Kong', 'Lan', 'Lei', 'Lian', 'Liao', 'Liu',
+  'Lu', 'Meng', 'Miao', 'Ni', 'Ning', 'Pan', 'Peng', 'Qian', 'Qin', 'Qiu', 'Shao', 'Shi',
+  'Song', 'Su', 'Tang', 'Tian', 'Wan', 'Wei', 'Wu', 'Xiang', 'Xie', 'Xiong', 'Xu', 'Yan',
+  'Yao', 'Yin', 'Yu', 'Yuan', 'Zeng', 'Zhang', 'Zhao', 'Zhong', 'Zhou', 'Zhu',
 ];
 
 // ---------------------------------------------------------------------------
@@ -168,24 +170,52 @@ export const CHINESE_LAST_NAMES: string[] = [
 
 export const CHINA_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
   'South Korean': [
-    'Heung-min', 'Ji-sung', 'Young-gwon', 'Min-jae', 'Jae-sung', 'Woo-young',
-    'In-beom', 'Gue-sung', 'Sang-ho', 'Ui-jo', 'Dong-hyeon', 'Chang-hoon',
-    'Hyun-soo', 'Seung-ho', 'Jun-ho',
+    'Ha-jin', 'Han-gyeol', 'Han-sol', 'Hee-chan', 'Hyeon-bin', 'Hyeon-gil', 'Hyun-gyu',
+    'I-han', 'Jae-bin', 'Jae-hun', 'Jae-yul', 'Ji-an', 'Ji-bin', 'Ji-hwan', 'Jin-gyeom',
+    'Jin-uk', 'Jun-bin', 'Jun-gyeom',
+  ],
+  Brazilian: [
+    'Caetano', 'Cássio', 'Ciro', 'Dário', 'Davi', 'Edson', 'Evaristo', 'Felício', 'Inácio',
+    'Lauro', 'Lúcio', 'Mauro', 'Odair', 'Raul', 'Tadeu', 'Afonso', 'Antônio', 'Bento',
   ],
   Japanese: [
-    'Takumi', 'Daichi', 'Wataru', 'Ritsu', 'Takehiro', 'Yuto', 'Keisuke',
-    'Shinji', 'Genki', 'Takefusa',
+    'Kaname', 'Kazuhisa', 'Kazuma', 'Kazuto', 'Keigo', 'Kensaku', 'Kiyoharu', 'Kosei',
+    'Kotaro', 'Masaharu', 'Masanao', 'Minori', 'Mizuki', 'Naofumi', 'Naomichi', 'Natsuki',
+    'Norihisa', 'Reito',
+  ],
+  Serbian: [
+    'Dušan', 'Filip', 'Ivan', 'Lazar', 'Marko', 'Milan', 'Miloje', 'Nenad', 'Pavle', 'Petar',
+    'Radomir', 'Stevan', 'Uroš', 'Veljko', 'Žarko', 'Bogdan', 'Boris', 'Danilo',
+  ],
+  Australian: [
+    'Drew', 'Duncan', 'Dylan', 'Ellis', 'Ethan', 'Finn', 'Flynn', 'Francis', 'Fraser',
+    'Gareth', 'Hamish', 'Heath', 'Hayden', 'Hugh', 'Isaac', 'Jasper', 'Jesse', 'Jonah',
   ],
 };
 
 export const CHINA_FOREIGN_LAST_NAMES: Record<string, string[]> = {
   'South Korean': [
-    'Son', 'Park', 'Kim', 'Lee', 'Cho', 'Jung', 'Hwang', 'Kwon', 'Hong',
-    'Kang', 'Lim', 'Shin', 'Oh', 'Yoon', 'Bae',
+    'Gong', 'Gu', 'Gwak', 'Gwon', 'Ha', 'Hahm', 'Han', 'Heo', 'Hong', 'Hyeon', 'Im', 'In',
+    'Jang', 'Je', 'Jeon', 'Jeong', 'Ji', 'Jin',
+  ],
+  Brazilian: [
+    'Caldeira', 'Candeias', 'Fagundes', 'Figueiral', 'Gouveia', 'Lacerda', 'Meireles',
+    'Monteiro', 'Peixoto', 'Sampaio', 'Tavares', 'Valverde', 'Vilela', 'Alvarenga', 'Barreto',
+    'Belmonte', 'Bragança',
   ],
   Japanese: [
-    'Mitoma', 'Kubo', 'Kamada', 'Endo', 'Doan', 'Tomiyasu', 'Minamino',
-    'Nakata', 'Kagawa', 'Honda',
+    'Ichikawa', 'Igarashi', 'Ikenaga', 'Imagawa', 'Inamori', 'Ishibashi', 'Isogai', 'Iwakiri',
+    'Kageura', 'Kamei', 'Kawanishi', 'Kijima', 'Kitabayashi', 'Komatsu', 'Konishi', 'Kurimoto',
+    'Makino', 'Maruta',
+  ],
+  Serbian: [
+    'Grbić', 'Ilić', 'Jeličić', 'Marković', 'Mihaljević', 'Obradović', 'Petrić', 'Radojević',
+    'Slavnić', 'Trbić', 'Vasić', 'Bošković', 'Čolić', 'Dabić', 'Đurišić', 'Gajić',
+  ],
+  Australian: [
+    'Ellard', 'Fairbrother', 'Fenwick', 'Fenton', 'Gellibrand', 'Gresham', 'Hadlow', 'Harlowe',
+    'Heathcote', 'Hemmings', 'Hensleigh', 'Kerford', 'Kilminster', 'Kingswell', 'Kinnard',
+    'Langford', 'Loxley', 'Merricks',
   ],
 };
 

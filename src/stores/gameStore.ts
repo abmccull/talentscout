@@ -732,7 +732,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
         officeEquipment: "basic" as const,
         investmentCosts: { weekly: 0, oneTime: 0 },
       },
-      assistantScouts: [],
       // Data Scouting System
       predictions: [],
       dataAnalysts: [],
@@ -780,7 +779,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const managerProfiles = generateManagerProfiles(managerRng, clubs);
 
     // 4. Check for any starting tools the scout might already qualify for
-    const startingTools = checkToolUnlocks(scout, []);
+    const startingTools = checkToolUnlocks(scout, [], 0);
 
     // 5. Generate initial manager directives for first-team scouts
     let initialDirectives: ManagerDirective[] = [];

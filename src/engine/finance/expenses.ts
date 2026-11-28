@@ -18,14 +18,12 @@ import type {
   LifestyleConfig,
   Office,
   DifficultyLevel,
+  GameState,
 } from "../core/types";
 import { getEquipmentMonthlyTotal } from "./equipmentBonuses";
 import { DEFAULT_LOADOUT, DEFAULT_OWNED_ITEMS } from "./equipmentCatalog";
 import type { EquipmentInventory } from "./equipmentCatalog";
-import {
-  calculateSpecMonthlyBonus,
-  calculateSpecUniqueIncome,
-} from "./specializationIncome";
+import { calculateSpecMonthlyBonus } from "./specializationIncome";
 import {
   normalizeEmployeeContract,
   normalizeEmployeeContractsInRecord,
@@ -168,8 +166,8 @@ const NPC_SALARY_PER_SCOUT: Record<4 | 5, number> = {
 const STARTING_CASH: Record<DifficultyLevel, number> = {
   casual: 4000,
   normal: 2000,
-  hard: 2000,
-  ironman: 2000,
+  hard: 1500,
+  ironman: 1000,
 };
 
 const STARTER_STIPEND: Record<DifficultyLevel, number> = {
@@ -246,7 +244,6 @@ export function initializeFinances(scout: Scout, careerPath?: CareerPath, diffic
     loans: [],
     starterBonus: { firstReportBonusUsed: false, firstPlacementBonusUsed: false, starterStipendWeeksRemaining: 4 },
     // B9: Specialization income tracking fields
-    specBonusApplied: 0,
     specUniqueIncome: 0,
     academyPartnerships: 0,
     regionalExpertiseRegion: undefined,
@@ -360,6 +357,7 @@ export function calculateMonthlyExpenses(
   scout: Scout,
   finances: FinancialRecord,
 ): Record<ExpenseType, number> {
+  if ((finances.bankruptcyRecoveryCooldown ?? 0) > 0) return emptyExpenses();
   const tier = scout.careerTier;
 
   // --- Rent ---
@@ -411,9 +409,6 @@ export function calculateMonthlyExpenses(
     )
     : 0;
 
-  // --- Marketing spend (agency) ---
-  const marketing = 0; // Set via setMarketingSpend action
-
   // --- Loan payment ---
   const loanPayment = finances.activeLoan ? finances.activeLoan.monthlyPayment : 0;
 
@@ -435,7 +430,7 @@ export function calculateMonthlyExpenses(
     lifestyle,
     officeCost,
     employeeSalaries,
-    marketing,
+    marketing: 0,
     loanPayment,
     courseFees,
     insurance,
@@ -458,6 +453,7 @@ export function processWeeklyFinances(
   currentWeek: number,
   currentSeason: number,
   seasonLength = LEGACY_SEASON_LENGTH_WEEKS,
+  work?: Pick<GameState, "reports" | "observations">,
 ): FinancialRecord {
   const canonicalFinances = normalizeCanonicalLoanState(finances);
 
@@ -507,10 +503,9 @@ export function processWeeklyFinances(
     - alreadyChargedSatelliteCost;
   const monthlyIncome = monthlyEquivalentOfWeeklyAmount(scout.salary);
 
-  // Specialization income bonus/penalty (B9: lock income sources by spec)
-  const specBonus = calculateSpecMonthlyBonus(scout);
-  const specUniqueIncome = calculateSpecUniqueIncome(scout, canonicalFinances);
-  const totalSpecIncome = specBonus + specUniqueIncome;
+  const advisoryIncome = calculateSpecMonthlyBonus(
+    scout, canonicalFinances, work, currentWeek, currentSeason, seasonLength,
+  );
 
   const transactions: FinancialRecord["transactions"] = [];
 
@@ -522,14 +517,12 @@ export function processWeeklyFinances(
     referenceId: `${payrollReference}:scout-income`,
   });
 
-  if (totalSpecIncome !== 0) {
+  if (advisoryIncome > 0) {
     transactions.push({
       week: currentWeek,
       season: currentSeason,
-      amount: totalSpecIncome,
-      description: totalSpecIncome >= 0
-        ? "Specialization income bonus"
-        : "Specialization income penalty",
+      amount: advisoryIncome,
+      description: "Specialist advisory work",
       referenceId: `${payrollReference}:specialization-income`,
     });
   }
@@ -556,13 +549,12 @@ export function processWeeklyFinances(
     ...normalizedFinances,
     balance: normalizedFinances.balance
       + monthlyIncome
-      + totalSpecIncome
+      + advisoryIncome
       - operatingExpenses
       - currentExpenses.employeeSalaries,
     monthlyIncome,
     expenses: currentExpenses,
-    specBonusApplied: specBonus,
-    specUniqueIncome,
+    specUniqueIncome: advisoryIncome,
     transactions: [...normalizedFinances.transactions, ...transactions],
   };
 }

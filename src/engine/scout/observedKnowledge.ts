@@ -25,6 +25,7 @@ export function buildObservedAttributeReadings(
     situation?: ObservationSituationSnapshot;
     confidenceBonus?: number;
     extraAttributes?: number;
+    regionalAccuracy?: number;
   },
 ): AttributeReading[] {
   const buckets = new Map<PlayerAttribute, Array<{ value: number; confidence: number; contextKey?: string }>>();
@@ -44,7 +45,8 @@ export function buildObservedAttributeReadings(
       const fatigue = Math.max(0, Math.min(1, ((conditions?.fatigue ?? 0) - 50) / 50));
       const confidence = Math.max(0.1, Math.min(0.75,
         cue.confidence + modifier.confidenceDelta - fatigue * 0.12 + Math.min(0.1, Math.max(0, conditions?.confidenceBonus ?? 0))));
-      const noise = (0.6 + (1 - confidence) * 1.5) * modifier.noiseMultiplier * (1 + fatigue * 0.5);
+      const noise = (0.6 + (1 - confidence) * 1.5) * modifier.noiseMultiplier * (1 + fatigue * 0.5)
+        / (conditions?.regionalAccuracy ?? 1);
       const value = Math.max(1, Math.min(20, rng.gaussian(eventValue, noise)));
       buckets.set(attribute, [...(buckets.get(attribute) ?? []), { value, confidence, contextKey: cue.contextKey }]);
     }

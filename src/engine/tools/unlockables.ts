@@ -29,7 +29,7 @@ export interface ToolRequirement {
   minSkillLevel?: { skill: ScoutSkill | ScoutAttribute; level: number };
   /** Minimum lifetime reports submitted. */
   minReportsSubmitted?: number;
-  /** Minimum seasons played (derived from seasonsPlayed on Scout). */
+  /** Minimum completed seasons in this career. */
   minSeasonsPlayed?: number;
 }
 
@@ -214,7 +214,8 @@ export const TOOL_DEFINITIONS: UnlockableTool[] = [
  */
 export function checkToolUnlocks(
   scout: Scout,
-  currentTools: ToolId[]
+  currentTools: ToolId[],
+  completedSeasons: number,
 ): ToolId[] {
   const newlyUnlocked: ToolId[] = [];
 
@@ -224,7 +225,7 @@ export function checkToolUnlocks(
       continue;
     }
 
-    if (meetsRequirements(scout, tool.requirements)) {
+    if (meetsRequirements(scout, tool.requirements, completedSeasons)) {
       newlyUnlocked.push(tool.id);
     }
   }
@@ -238,7 +239,7 @@ export function checkToolUnlocks(
  *
  * Pure helper — not exported as part of the public API.
  */
-function meetsRequirements(scout: Scout, req: ToolRequirement): boolean {
+function meetsRequirements(scout: Scout, req: ToolRequirement, completedSeasons: number): boolean {
   if (req.minTier !== undefined && scout.careerTier < req.minTier) {
     return false;
   }
@@ -267,17 +268,7 @@ function meetsRequirements(scout: Scout, req: ToolRequirement): boolean {
     return false;
   }
 
-  if (req.minSeasonsPlayed !== undefined) {
-    // Seasons played is not a direct Scout field; derive it from the scout's
-    // attributes if the caller has stored it, otherwise treat as unsatisfied.
-    // GameState callers should pass a scout whose seasonsPlayed has been set.
-    // For now we check a duck-typed extension field if present.
-    const seasonsPlayed = (scout as Scout & { seasonsPlayed?: number })
-      .seasonsPlayed;
-    if (seasonsPlayed === undefined || seasonsPlayed < req.minSeasonsPlayed) {
-      return false;
-    }
-  }
+  if (req.minSeasonsPlayed !== undefined && completedSeasons < req.minSeasonsPlayed) return false;
 
   return true;
 }

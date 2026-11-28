@@ -17,6 +17,7 @@ import type {
   MarketTemperature,
   MarketplaceBid,
   InboxMessage,
+  Specialization,
   Player,
   Position,
   UnsignedYouth,
@@ -26,6 +27,7 @@ import {
   recordClientDelivery,
 } from "./clientRelationships";
 import { applyFirstReportBonus } from "./expenses";
+import { applySpecBonus } from "./specializationIncome";
 import {
   addGameWeeksWithSeasonLength,
   gameWeeksBetweenWithSeasonLength,
@@ -48,6 +50,11 @@ const BASE_PRICES: Record<ConvictionLevel, [number, number]> = {
 
 /** Maximum fallback age for legacy listings without an explicit deadline. */
 const MAX_LISTING_AGE_WEEKS = 4;
+const COPY_PRICE_FACTORS = [1, 0.65, 0.4] as const;
+
+function copyPrice(firstCopyAmount: number, previousBuyers: number): number {
+  return Math.round(firstCopyAmount * (COPY_PRICE_FACTORS[previousBuyers] ?? 0));
+}
 
 /** Base probability per club per listing of generating a bid */
 const BASE_BID_PROBABILITY = 0.20;
@@ -169,7 +176,7 @@ export function calculateReportPrice(
   const repMult = 0.8 + (scout.reputation / 100) * 0.6;
 
   const price = Math.round(base * qualityMult * clubTierMult * exclusivityMult * marketMult * repMult);
-  return Math.max(50, price);
+  return Math.max(50, applySpecBonus(scout.primarySpecialization, "reportSales", price));
 }
 
 /**
@@ -182,6 +189,7 @@ export function estimateReportPriceRange(
   qualityPreviewScore: number,
   scoutReputation: number,
   marketTemperature: MarketTemperature,
+  specialization?: Specialization,
 ): {
   nonExclusive: number;
   exclusive: number;
@@ -207,7 +215,8 @@ export function estimateReportPriceRange(
   // Reputation multiplier (0.8x to 1.4x)
   const repMult = 0.8 + (scoutReputation / 100) * 0.6;
 
-  const nonExclusive = Math.max(50, Math.round(base * qualityMult * marketMult * repMult));
+  const rawPrice = Math.round(base * qualityMult * marketMult * repMult);
+  const nonExclusive = Math.max(50, specialization ? applySpecBonus(specialization, "reportSales", rawPrice) : rawPrice);
   const exclusive = Math.max(50, Math.round(nonExclusive * 2.0));
 
   // Range: ±20% to show variance from actual bids
@@ -330,7 +339,9 @@ export function listReport(
   const wasSoldExclusively = finances.reportListings.some((listing) =>
     listing.reportId === reportId && listing.isExclusive && listing.status === "sold"
   );
-  if (hasOpenListing || wasSoldExclusively) return finances;
+  if (hasOpenListing || wasSoldExclusively || getPreviousReportBuyerIds(finances, reportId).size > 0) {
+    return finances;
+  }
 
   const biddingEnds = addGameWeeksWithSeasonLength(
     { week, season },
@@ -374,7 +385,7 @@ export function withdrawListing(
       l.id === listingId && l.status === "active"
         ? {
             ...l,
-            status: "withdrawn" as const,
+            status: l.buyerClubId || l.bids.some(bid => bid.status === "accepted") ? "sold" as const : "withdrawn" as const,
             bids: l.bids.map((b) =>
               b.status === "pending" ? { ...b, status: "withdrawn" as const } : b,
             ),
@@ -414,7 +425,7 @@ export function expireOldListings(
     if (reachedDeadline || age >= MAX_LISTING_AGE_WEEKS) {
       return {
         ...listing,
-        status: "expired" as const,
+        status: listing.buyerClubId || listing.bids.some(bid => bid.status === "accepted") ? "sold" as const : "expired" as const,
         bids: listing.bids.map((b) =>
           b.status === "pending" ? { ...b, status: "expired" as const } : b,
         ),
@@ -555,6 +566,9 @@ function generateBidsForListing(
     );
     amount = Math.min(reservationValue, isGuaranteedFirstBid ? Math.max(50, amount) : amount);
     if (amount < 50) continue;
+    const firstCopyAmount = amount;
+    amount = copyPrice(firstCopyAmount, previousBuyerIds.size);
+    if (amount <= 0) continue;
 
     const bidDurationWeeks = rng.nextInt(2, 3);
     const bidExpiry = addGameWeeksWithSeasonLength(
@@ -585,6 +599,7 @@ function generateBidsForListing(
       listingId: listing.id,
       clubId: club.id,
       amount,
+      firstCopyAmount,
       placedWeek: week,
       placedSeason: season,
       expiryWeek: bidExpiry.week,
@@ -618,7 +633,7 @@ function generateBidsForListing(
   if (!listing.isExclusive) {
     const acceptedBids = listing.bids.filter((b) => b.status === "accepted").length;
     const pendingBids = listing.bids.filter((b) => b.status === "pending").length + newBids.length;
-    const hasCompetition = acceptedBids >= 1 || pendingBids >= 2;
+    const hasCompetition = acceptedBids === 0 && previousBuyerIds.size === 0 && pendingBids >= 2;
 
     if (hasCompetition) {
       for (const club of candidateClubs) {
@@ -811,21 +826,27 @@ export function acceptBid(
   season: number,
 ): FinancialRecord {
   const listing = finances.reportListings.find((l) => l.id === listingId);
-  if (!listing) return finances;
+  if (!listing || listing.status !== "active") return finances;
 
   const bid = listing.bids.find((b) => b.id === bidId);
   if (!bid || bid.status !== "pending") return finances;
-  if (finances.transactions.some((transaction) =>
-    transaction.referenceId === `marketplace:${listingId}:buyer:${bid.clubId}`
-  )) return finances;
-  if (getPreviousReportBuyerIds(finances, listing.reportId).has(bid.clubId)) return finances;
+  const today = { week, season };
+  if (isGameDateAtOrAfter(today, { week: bid.expiryWeek, season: bid.expirySeason })
+    || isGameDateAtOrAfter(today, { week: listing.biddingEndsWeek, season: listing.biddingEndsSeason })) return finances;
+  const buyers = getPreviousReportBuyerIds(finances, listing.reportId);
+  const exclusive = listing.isExclusive || !!bid.isExclusiveUpgrade;
+  if (buyers.has(bid.clubId) || buyers.size >= COPY_PRICE_FACTORS.length || (exclusive && buyers.size > 0)) {
+    return finances;
+  }
+  const amount = copyPrice(bid.firstCopyAmount ?? bid.amount, buyers.size);
+  if (!Number.isSafeInteger(amount) || amount <= 0) return finances;
+  const closed = exclusive || buyers.size + 1 === COPY_PRICE_FACTORS.length;
 
-  // Complete the sale with the bid amount
-  let updated = completeSale(finances, listingId, bid.clubId, bid.amount, week, season);
+  let updated = completeSale(finances, listingId, bid.clubId, amount, week, season);
 
   // Wire to client relationship system
   updated = ensureClientRelationship(updated, bid.clubId, week, season);
-  updated = recordClientDelivery(updated, bid.clubId, bid.amount, week, season);
+  updated = recordClientDelivery(updated, bid.clubId, amount, week, season);
 
   // Update bid statuses
   updated = {
@@ -834,14 +855,14 @@ export function acceptBid(
       if (l.id !== listingId) return l;
       return {
         ...l,
-        // If exclusive, mark listing as sold and decline other bids
-        status: listing.isExclusive ? ("sold" as const) : l.status,
+        isExclusive: exclusive,
+        status: closed ? "sold" as const : l.status,
         bids: l.bids.map((b) => {
-          if (b.id === bidId) return { ...b, status: "accepted" as const };
-          if (listing.isExclusive && b.status === "pending") {
-            return { ...b, status: "declined" as const };
-          }
-          return b;
+          if (b.id === bidId) return { ...b, amount, status: "accepted" as const };
+          if (b.status !== "pending") return b;
+          if (closed || b.isExclusiveUpgrade || b.clubId === bid.clubId) return { ...b, status: "declined" as const };
+          const firstCopyAmount = b.firstCopyAmount ?? b.amount;
+          return { ...b, firstCopyAmount, amount: copyPrice(firstCopyAmount, buyers.size + 1) };
         }),
       };
     }),
@@ -878,8 +899,7 @@ export function declineBid(
 /**
  * Accept an exclusive upgrade bid. Records the sale revenue, converts
  * the listing to exclusive, marks it as sold, and declines all other
- * pending bids. Only pending bids are declined — previous non-exclusive
- * sales already happened.
+ * pending bids. The first sale ends eligibility for an exclusive offer.
  */
 export function acceptExclusiveUpgrade(
   finances: FinancialRecord,
@@ -889,41 +909,8 @@ export function acceptExclusiveUpgrade(
   season: number,
 ): FinancialRecord {
   const listing = finances.reportListings.find((l) => l.id === listingId);
-  if (!listing) return finances;
-
-  const bid = listing.bids.find((b) => b.id === bidId);
-  if (!bid || bid.status !== "pending" || !bid.isExclusiveUpgrade) return finances;
-  if (getPreviousReportBuyerIds(finances, listing.reportId).has(bid.clubId)) return finances;
-  if (finances.transactions.some((transaction) =>
-    transaction.referenceId === `marketplace:${listingId}:buyer:${bid.clubId}`
-  )) return finances;
-
-  // Record the sale revenue
-  let updated = completeSale(finances, listingId, bid.clubId, bid.amount, week, season);
-
-  // Wire to client relationship system
-  updated = ensureClientRelationship(updated, bid.clubId, week, season);
-  updated = recordClientDelivery(updated, bid.clubId, bid.amount, week, season);
-
-  // Convert to exclusive, mark sold, accept this bid, decline all other pending bids
-  updated = {
-    ...updated,
-    reportListings: updated.reportListings.map((l) => {
-      if (l.id !== listingId) return l;
-      return {
-        ...l,
-        isExclusive: true,
-        status: "sold" as const,
-        bids: l.bids.map((b) => {
-          if (b.id === bidId) return { ...b, status: "accepted" as const };
-          if (b.status === "pending") return { ...b, status: "declined" as const };
-          return b;
-        }),
-      };
-    }),
-  };
-
-  return updated;
+  if (!listing?.bids.some(bid => bid.id === bidId && bid.isExclusiveUpgrade)) return finances;
+  return acceptBid(finances, listingId, bidId, week, season);
 }
 
 // ---------------------------------------------------------------------------
