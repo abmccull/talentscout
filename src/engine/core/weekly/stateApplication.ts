@@ -117,9 +117,12 @@ export function applyWeeklyFormAndAvailability(
   for (const fmUpdate of tickResult.formMomentumUpdates) {
     const player = nextPlayers[fmUpdate.playerId];
     if (!player) continue;
+    const form = clamp(Math.round(fmUpdate.form * 10) / 10, -3, 3);
+    if (player.form === form && player.formMomentum === fmUpdate.formMomentum
+      && player.formTrend === fmUpdate.formTrend && player.formLockWeeks === fmUpdate.formLockWeeks) continue;
     nextPlayers[fmUpdate.playerId] = {
       ...player,
-      form: clamp(Math.round(fmUpdate.form * 10) / 10, -3, 3),
+      form,
       formMomentum: fmUpdate.formMomentum,
       formTrend: fmUpdate.formTrend,
       formLockWeeks: fmUpdate.formLockWeeks,

@@ -82,6 +82,20 @@ function world(
 }
 
 describe("authoritative player lifecycle", () => {
+  it("charges concurrent renewals against the live owning-club payroll, including loaned-out players", () => {
+    const input = world();
+    input.players.second = player({ id: "second", wage: 1000 });
+    input.players.away = player({ id: "away", contractClubId: "a", clubId: "b", onLoan: true, wage: 500 });
+    input.clubs.a.weeklyWageBudget = 3900;
+    const result = resolvePlayerMovements(input, ["p1", "second"].map((playerId) => ({
+      type: "contractRenewal", clubId: "a", contractLength: 2, playerId, wage: 1850,
+    })), 46, 1);
+    expect(result.applied.map((move) => move.playerId)).toEqual(["p1"]);
+    expect(result.rejected.map(({ intent }) => intent.playerId)).toEqual(["second"]);
+    expect(result.state.players.second.wage).toBe(1000);
+    expect(input.players.p1.wage).toBe(1000);
+  });
+
   it("applies a permanent transfer once with contract, roster, and budget integrity", () => {
     const input = world();
     input.clubs.b.academyPlayerIds = ["p1"]; // corrupt duplicate membership is repaired

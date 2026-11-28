@@ -23,6 +23,25 @@ function state(player: Player): GameState {
 }
 
 describe("weekly state application helpers", () => {
+  it("retains a healthy player's identity when their rounded form and momentum stay unchanged", () => {
+    const player: Player = {
+      ...generatePlayer(new RNG("steady-form"), {
+        position: "CM", ageRange: [25, 25], abilityRange: [110, 110], nationality: "English", clubId: "club",
+      }),
+      form: 1.3, formMomentum: 2, formTrend: "rising", formLockWeeks: 0,
+    };
+    const changes = { playerId: player.id, form: 1.29, formMomentum: 2, formTrend: "rising" as const, formLockWeeks: 0 };
+    const result = applyWeeklyFormAndAvailability({ [player.id]: player }, {
+      formMomentumUpdates: [changes], injuries: [],
+    }, clamp, () => undefined);
+    expect(result.updatedPlayers[player.id]).toBe(player);
+    const next = applyWeeklyFormAndAvailability(result.updatedPlayers, {
+      formMomentumUpdates: [{ ...changes, formLockWeeks: 1 }], injuries: [],
+    }, clamp, () => undefined);
+    expect(next.updatedPlayers[player.id]).not.toBe(player);
+    expect(next.updatedPlayers[player.id].formLockWeeks).toBe(1);
+  });
+
   it("applies development, breakthroughs, and injury setbacks without mutating source state", () => {
     const player = generatePlayer(new RNG("weekly-progress"), {
       position: "CM",
