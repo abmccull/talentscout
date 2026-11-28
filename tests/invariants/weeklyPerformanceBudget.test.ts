@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { describe, expect, it, vi } from "vitest";
+import { getCountryDataSync } from "@/data";
 import { advanceWeek, processWeeklyTick } from "@/engine/core/gameLoop";
 import type { GameState } from "@/engine/core/types";
 import { compactCompletedSeasonHistory } from "@/engine/core/weeklySimulationPipeline";
@@ -53,8 +54,12 @@ function measuredWeek(before: GameState) {
   const rawRolloverBytes = result.endOfSeasonTriggered
     ? Buffer.byteLength(JSON.stringify(advanced))
     : undefined;
+  const intake = result.endOfSeasonTriggered ? {
+    academy: Object.keys(state.players).filter(id => !advanced.players[id]).length,
+    regional: Object.keys(state.unsignedYouth).filter(id => !advanced.unsignedYouth[id]).length,
+  } : undefined;
   return {
-    state, coreMs, maintenanceMs, rawRolloverBytes, cpuMs: (cpu.user + cpu.system) / 1_000,
+    state, coreMs, maintenanceMs, rawRolloverBytes, intake, cpuMs: (cpu.user + cpu.system) / 1_000,
     endOfSeason: result.endOfSeasonTriggered,
     matchesPlayed: result.fixturesPlayed.length,
   };
@@ -91,6 +96,8 @@ type SeasonBoundary = StoredSize & {
   coreMs: number;
   maintenanceMs: number;
   cpuMs: number;
+  academyIntake: number;
+  regionalIntake: number;
 };
 
 describe("weekly simulation performance budget", () => {
@@ -102,6 +109,7 @@ describe("weekly simulation performance budget", () => {
       skillAllocations: { technicalEye: 2, psychologicalRead: 2, playerJudgment: 2, potentialAssessment: 2 },
     });
     let state = useGameStore.getState().gameState!;
+    expect(state.countries.filter(country => !getCountryDataSync(country))).toEqual([]);
     useGameStore.setState({ gameState: null });
     const initial = { players: Object.keys(state.players).length, clubs: Object.keys(state.clubs).length };
     const ordinary: number[] = [];
@@ -144,11 +152,14 @@ describe("weekly simulation performance budget", () => {
           heapUsed: process.memoryUsage().heapUsed,
           rawRolloverBytes: measured.rawRolloverBytes!,
           coreMs: measured.coreMs, maintenanceMs: measured.maintenanceMs, cpuMs: measured.cpuMs,
+          academyIntake: measured.intake!.academy, regionalIntake: measured.intake!.regional,
         });
         reportProgress();
         expect(matchesThisSeason).toBeGreaterThanOrEqual(scheduledMatches);
         expect(state.currentSeason).toBe(season + 1);
         expect(state.currentWeek).toBe(1);
+        expect(measured.intake!.academy).toBeGreaterThan(0);
+        expect(measured.intake!.regional).toBeGreaterThan(0);
         expect(Object.keys(state.matchRatings)).toHaveLength(0);
         expect(Object.values(state.players).every(player => (player.recentMatchRatings?.length ?? 0) <= 6)).toBe(true);
         scheduledMatches = Object.values(state.fixtures).filter(fixture => fixture.season === state.currentSeason).length;
