@@ -40,7 +40,7 @@ export function transferFormationPositions(manager?: ManagerProfile): ReadonlySe
 
 /** Each buyer and seller sees the same senior squad, excluding the player being assessed. */
 export function transferPositionCoverage(
-  player: Player,
+  player: Pick<Player, "id" | "position">,
   club: Club | undefined,
   players: Record<string, Player>,
 ): number {

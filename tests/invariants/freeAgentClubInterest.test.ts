@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { RNG } from "@/engine/rng";
 import type { Club, FreeAgent, GameState, Player } from "@/engine/core/types";
 import {
   scoreFreeAgentClubInterest,
@@ -21,6 +22,23 @@ function club(id: string, playerIds: string[]): Club {
 }
 
 describe("NPC free-agent club interest", () => {
+  it("skips the world payroll scan when a healthy league has no free-agent business", () => {
+    const ids = Array.from({ length: 14 }, (_, index) => `player-${index}`);
+    const roster = Object.fromEntries(ids.map((id, index) => [id, {
+      id, clubId: "home", position: index === 0 ? "GK" : "CM",
+    }]));
+    const state = {
+      currentWeek: 4,
+      currentSeason: 1,
+      players: new Proxy(roster, { ownKeys: () => { throw new Error("unexpected world payroll scan"); } }),
+      clubs: { home: club("home", ids) },
+      freeAgentPool: { agents: [], lastRefreshSeason: 1, totalReleasedThisSeason: 0, totalSignedThisSeason: 0, totalRetiredThisSeason: 0 },
+    } as unknown as GameState;
+    const result = tickFreeAgentPool(state, new RNG("idle-market"), { allowMidSeasonReleases: false });
+    expect(result.npcSignedPlayerIds).toEqual([]);
+    expect(result.spawnedPlayers).toEqual([]);
+  });
+
   it("prioritizes a genuine positional need over an already crowded squad lane", () => {
     const striker = { age: 25, position: "ST", currentAbility: 110 } as Player;
     const players = {
