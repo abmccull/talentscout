@@ -36,11 +36,11 @@ export interface InsightPersistedEffects {
   pendingQueryAccuracy: PendingInsightQueryAccuracyEffect[];
 }
 
-/** Insight Points state â€” tracks the scout's eureka-moment resource. */
+/** Insight Points state — tracks the scout's eureka-moment resource. */
 export interface InsightState {
   /** Current insight points. */
   points: number;
-  /** Maximum storable IP (40 base + intuition Ã— 2). */
+  /** Maximum storable IP (40 base + intuition × 2). */
   capacity: number;
   /** Weeks remaining before next insight use is allowed. */
   cooldownWeeksRemaining: number;
@@ -94,14 +94,14 @@ export interface Scout {
   /** Selected portrait avatar (1-6). */
   avatarId?: number;
 
-  /** Scout skill ratings on 1â€“20 scale. */
+  /** Scout skill ratings on 1–20 scale. */
   skills: Record<ScoutSkill, number>;
-  /** Scout personal attribute ratings on 1â€“20 scale. */
+  /** Scout personal attribute ratings on 1–20 scale. */
   attributes: Record<ScoutAttribute, number>;
 
   primarySpecialization: Specialization;
   secondarySpecialization?: Specialization;
-  /** Depth of mastery within the primary specialization, 1â€“20. */
+  /** Depth of mastery within the primary specialization, 1–20. */
   specializationLevel: number;
   /** Progress toward the next specialization level. */
   specializationXp: number;
@@ -124,13 +124,13 @@ export interface Scout {
   careerPathChosen?: boolean;
   /** Independent path tier (only used when careerPath === "independent"). */
   independentTier?: IndependentTier;
-  /** Global scouting reputation, 0â€“100. Determines job offer quality. */
+  /** Global scouting reputation, 0–100. Determines job offer quality. */
   reputation: number;
   /** Current-week responses to sources outside the contact book, including access costs. */
   unconnectedInquiries?: Contact["inquiryDecisions"];
-  /** Trust level with current employer club, 0â€“100. Affects report weight. */
+  /** Trust level with current employer club, 0–100. Affects report weight. */
   clubTrust: number;
-  /** Reputation within the scout's specialization community, 0â€“100. */
+  /** Reputation within the scout's specialization community, 0–100. */
   specializationReputation: number;
 
   currentClubId?: string;
@@ -149,7 +149,7 @@ export interface Scout {
   discoveryCredits: string[];
 
   /**
-   * Fatigue level 0â€“100.
+   * Fatigue level 0–100.
    * High fatigue reduces observation accuracy and report quality.
    * Recovered via rest activities or natural end-of-week recovery.
    */
@@ -339,13 +339,13 @@ export type BoardPersonality =
  * patience, budget willingness, and ultimatum state.
  */
 export interface BoardProfile {
-  /** Board archetype â€” affects thresholds and reaction severity. */
+  /** Board archetype — affects thresholds and reaction severity. */
   personality: BoardPersonality;
-  /** Patience counter 0â€“100. Decreases when directives fail or scout underperforms. */
+  /** Patience counter 0–100. Decreases when directives fail or scout underperforms. */
   patience: number;
-  /** Overall satisfaction with the scouting department 0â€“100. */
+  /** Overall satisfaction with the scouting department 0–100. */
   satisfactionLevel: number;
-  /** Budget multiplier applied to directive allocations, range 0.5â€“2.0. */
+  /** Budget multiplier applied to directive allocations, range 0.5–2.0. */
   budgetMultiplier: number;
   /** Whether the board has issued a formal ultimatum. */
   ultimatumIssued: boolean;

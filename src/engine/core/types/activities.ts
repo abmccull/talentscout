@@ -79,7 +79,7 @@ export interface Activity {
    */
   instanceId?: string;
   type: ActivityType;
-  /** Time cost in day-slots (1 slot = 1 day; 7 slots per week Monâ€“Sun). */
+  /** Time cost in day-slots (1 slot = 1 day; 7 slots per week Mon–Sun). */
   slots: number;
   /** ID of the target entity: match, player, contact, etc. */
   targetId?: string;

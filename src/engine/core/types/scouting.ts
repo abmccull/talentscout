@@ -52,15 +52,15 @@ export interface FlaggedMoment {
  */
 export interface AttributeReading {
   attribute: PlayerAttribute;
-  /** Scout's estimate on 1â€“20 scale (may differ from true value). */
+  /** Scout's estimate on 1–20 scale (may differ from true value). */
   perceivedValue: number;
-  /** Certainty in this reading, 0â€“1. */
+  /** Certainty in this reading, 0–1. */
   confidence: number;
   /** Number of separate sessions contributing to this reading. */
   observationCount: number;
-  /** Lower bound of estimated range (1â€“20). Undefined in old saves. */
+  /** Lower bound of estimated range (1–20). Undefined in old saves. */
   rangeLow?: number;
-  /** Upper bound of estimated range (1â€“20). Undefined in old saves. */
+  /** Upper bound of estimated range (1–20). Undefined in old saves. */
   rangeHigh?: number;
 }
 
@@ -148,10 +148,10 @@ export interface Contact {
   name: string;
   type: ContactType;
   organization: string;
-  /** Quality of relationship, 0â€“100. Higher = more willing to share info. */
+  /** Quality of relationship, 0–100. Higher = more willing to share info. */
   relationship: number;
   /**
-   * How reliable the contact's tips are, 0â€“100.
+   * How reliable the contact's tips are, 0–100.
    * Hidden from player initially; revealed through repeated interactions.
    */
   reliability: number;
@@ -210,10 +210,10 @@ export interface Contact {
 export interface HiddenIntel {
   playerId: string;
   attribute: HiddenAttribute;
-  /** Human-readable hint â€” worded as a scout's note, not a raw number. */
+  /** Human-readable hint — worded as a scout's note, not a raw number. */
   hint: string;
   /**
-   * 0â€“1: how reliable this intel is.
+   * 0–1: how reliable this intel is.
    * Determined by the contact's own reliability stat, not shown directly.
    */
   reliability: number;
@@ -455,7 +455,7 @@ export interface FocusSelection {
   playerId: string;
   /** Phase indices (0-based) during which this player was actively focused. */
   phases: number[];
-  /** The observational lens applied â€” narrows which attributes are revealed. */
+  /** The observational lens applied — narrows which attributes are revealed. */
   lens: "technical" | "physical" | "mental" | "tactical" | "general";
 }
 
@@ -467,7 +467,7 @@ export interface NPCScout {
   id: string;
   firstName: string;
   lastName: string;
-  /** NPC quality tier, 1â€“5. Higher = better reports. */
+  /** NPC quality tier, 1–5. Higher = better reports. */
   quality: number;
   /** Which country/region this NPC is assigned to. */
   territoryId?: string;
@@ -475,11 +475,11 @@ export interface NPCScout {
   specialization: Specialization;
   /** Weekly salary cost. */
   salary: number;
-  /** Fatigue 0â€“100. High fatigue degrades report quality. */
+  /** Fatigue 0–100. High fatigue degrades report quality. */
   fatigue: number;
   /** Number of reports submitted this season. */
   reportsSubmitted: number;
-  /** Morale 1â€“10. Low morale â†’ less productive. */
+  /** Morale 1–10. Low morale → less productive. */
   morale: number;
   /** Stable interpretation profile. Optional for migration-safe legacy saves. */
   evidencePerspective?: ScoutSourcePerspective;
@@ -494,7 +494,7 @@ export interface NPCScoutReport {
   playerId: string;
   week: number;
   season: number;
-  /** Quality of the report, 0â€“100. Driven by NPC quality and fatigue. */
+  /** Quality of the report, 0–100. Driven by NPC quality and fatigue. */
   quality: number;
   /** Brief text summary of the player. */
   summary: string;
@@ -527,7 +527,7 @@ export interface Territory {
 }
 
 /**
- * A scouting directive from the manager â€” what the club wants scouted.
+ * A scouting directive from the manager — what the club wants scouted.
  */
 export interface ScoutingDirective {
   id: string;
@@ -539,7 +539,7 @@ export interface ScoutingDirective {
   ageRange?: [number, number];
   /** Budget ceiling for the target. */
   maxBudget?: number;
-  /** Urgency level 1â€“5. Higher = more impactful on review. */
+  /** Urgency level 1–5. Higher = more impactful on review. */
   urgency: number;
   /** Description of what the manager wants. */
   description: string;
@@ -563,7 +563,7 @@ export type ScoutingPriority =
 export interface ManagerRelationship {
   /** Manager's name. */
   managerName: string;
-  /** Relationship quality 0â€“100. */
+  /** Relationship quality 0–100. */
   trust: number;
   /** How often the manager listens to recommendations. */
   influence: number;
@@ -650,7 +650,7 @@ export interface ManagerProfile {
   managerId?: string;
   managerName: string;
   preference: ScoutingPreference;
-  /** How much weight the manager gives to scouting reports, 0â€“1. */
+  /** How much weight the manager gives to scouting reports, 0–1. */
   reportInfluence: number;
   /** Tactical system preference. */
   preferredFormation: string;

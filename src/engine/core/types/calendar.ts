@@ -43,14 +43,14 @@ export interface InboxMessage {
 
 /**
  * A multi-week narrative storyline instance.
- * Defined in full in engine/events/storylines.ts â€” this minimal interface
+ * Defined in full in engine/events/storylines.ts — this minimal interface
  * is embedded here so GameState can reference it without a circular dep.
  */
 export interface StorylineState {
   id: string;
   templateId: string;
   name: string;
-  /** Opaque stage array â€” typed as unknown[] to avoid pulling in engine deps. */
+  /** Opaque stage array — typed as unknown[] to avoid pulling in engine deps. */
   stages: unknown[];
   currentStage: number;
   nextStageWeek: number;
@@ -352,7 +352,7 @@ export interface WeekSimulationState {
   focusedYouthPlayerId?: string;
   /** Focus-pinned youth targets selected during simulation (if any). */
   focusedYouthPlayerIds?: string[];
-  /** Pre-computed youth venue results â€” applied during advanceWeek to avoid double-processing. */
+  /** Pre-computed youth venue results — applied during advanceWeek to avoid double-processing. */
   youthVenueResults?: {
     visitEffects?: Record<string, {
       buzzIncrease: number;

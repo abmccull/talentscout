@@ -183,7 +183,7 @@ export interface FreeAgentNPCInterest {
  */
 export interface FreeAgent {
   playerId: string;
-  /** Country key (e.g. "england", "brazil") â€” used for visibility gating. */
+  /** Country key (e.g. "england", "brazil") — used for visibility gating. */
   country: string;
   /** Nationality/demonym preserved separately for UI display and legacy fallback. */
   nationality?: string;
@@ -223,7 +223,7 @@ export interface FreeAgentPool {
 /**
  * An active negotiation between the scout (representing their club) and
  * a free agent. Simpler than club-to-club transfers: no selling club,
- * no transfer fee â€” only salary and signing bonus.
+ * no transfer fee — only salary and signing bonus.
  */
 export interface FreeAgentNegotiation {
   /** The free agent's playerId. */
@@ -290,7 +290,7 @@ export interface TravelBooking {
  */
 export interface CountryReputation {
   country: string;
-  /** Familiarity 0â€“100. Higher = better accuracy in this country. */
+  /** Familiarity 0–100. Higher = better accuracy in this country. */
   familiarity: number;
   /** Number of reports submitted from this country. */
   reportsSubmitted: number;
@@ -362,7 +362,7 @@ export interface RivalPlayerEvidence {
 export interface RivalScout {
   id: string;
   name: string;
-  /** Quality 1â€“5. Higher = more competitive. */
+  /** Quality 1–5. Higher = more competitive. */
   quality: number;
   /** Specialization. */
   specialization: Specialization;
@@ -370,7 +370,7 @@ export interface RivalScout {
   clubId: string;
   /** Players the rival is currently tracking. */
   targetPlayerIds: string[];
-  /** Reputation 0â€“100. */
+  /** Reputation 0–100. */
   reputation: number;
   /** Personality archetype affecting how the rival behaves. */
   personality: RivalPersonality;
@@ -380,7 +380,7 @@ export interface RivalScout {
   competingForPlayers: string[];
   /** The playerId being actively scouted this week. */
   currentTarget?: string;
-  /** Scouting progress per player: playerId â†’ observation count (0â€“5). */
+  /** Scouting progress per player: playerId → observation count (0–5). */
   scoutingProgress: Record<string, number>;
   /** Week when the rival will submit their scouting report. */
   reportDeadline?: number;
@@ -390,9 +390,9 @@ export interface RivalScout {
   evidenceByPlayer?: Record<string, RivalPlayerEvidence>;
   /** The fixtureId where this rival was last spotted. */
   lastSeenAtFixture?: string;
-  /** How quickly the rival moves on targets, 0â€“1. */
+  /** How quickly the rival moves on targets, 0–1. */
   aggressiveness: number;
-  /** Budget tier of the rival's employer club â€” affects which players they target. */
+  /** Budget tier of the rival's employer club — affects which players they target. */
   budgetTier: "low" | "medium" | "high";
   /** Times this rival successfully poached a player from the scout. */
   winsAgainstPlayer: number;
@@ -416,7 +416,7 @@ export interface RegionalKnowledge {
   culturalInsights: CulturalInsight[];
   /** Auto-generated local contact IDs unlocked at knowledge thresholds. */
   localContacts: string[];
-  /** Scouting efficiency multiplier derived from knowledge level (0.5â€“1.5). */
+  /** Scouting efficiency multiplier derived from knowledge level (0.5–1.5). */
   scoutingEfficiency: number;
   /** Bounded, player-auditable record of why knowledge changed. */
   knowledgeLedger?: RegionalKnowledgeLedgerEntry[];
@@ -498,13 +498,13 @@ export interface HiddenLeague {
   countryId: string;
   /** Display name of the league. */
   name: string;
-  /** League tier (3+ â€” these are below the main scoutable leagues). */
+  /** League tier (3+ — these are below the main scoutable leagues). */
   tier: number;
   /** Minimum knowledgeLevel required to discover this league. */
   discoveryThreshold: number;
   /** Current ability range of players in this league [min, max] on 1-200 scale. */
   playerQualityRange: [number, number];
-  /** Probability (0â€“1) that a player in this league has high potential ability. */
+  /** Probability (0–1) that a player in this league has high potential ability. */
   talentDensity: number;
 }
 

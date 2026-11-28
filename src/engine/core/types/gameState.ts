@@ -165,7 +165,7 @@ export interface GameState {
 
   // --- Phase 2 extensions (stubbed for forward-compatibility) ---
 
-  /** Financial tracking â€” income, expenses, equipment. */
+  /** Financial tracking — income, expenses, equipment. */
   finances?: FinancialRecord;
   /** Narrative events that have occurred. */
   narrativeEvents: NarrativeEvent[];
@@ -313,8 +313,8 @@ export interface GameState {
   // --- Match Rating System ---
 
   /**
-   * Per-fixture, per-player match ratings. Keyed fixtureId â†’ playerId.
-   * Ephemeral â€” wiped at season end after consolidation into player.seasonRatings.
+   * Per-fixture, per-player match ratings. Keyed fixtureId → playerId.
+   * Ephemeral — wiped at season end after consolidation into player.seasonRatings.
    */
   matchRatings: Record<string, Record<string, PlayerMatchRating>>;
 
@@ -352,7 +352,7 @@ export interface GameState {
 
   // --- Dynamic Board Expectations (F10) ---
 
-  /** Board of directors profile â€” personality, satisfaction, patience. */
+  /** Board of directors profile — personality, satisfaction, patience. */
   boardProfile?: BoardProfile;
   /** History of board reactions (praise, warnings, budget changes, ultimatums). */
   boardReactions: BoardReaction[];

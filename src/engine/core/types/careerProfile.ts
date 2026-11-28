@@ -10,7 +10,7 @@
 export type Specialization = "youth" | "firstTeam" | "regional" | "data";
 
 /**
- * Scout skills â€” determine accuracy and depth of attribute assessments.
+ * Scout skills — determine accuracy and depth of attribute assessments.
  *  - technicalEye:          reading technical attributes
  *  - physicalAssessment:    reading physical attributes
  *  - psychologicalRead:     reading mental and hidden attributes
@@ -170,12 +170,12 @@ export interface NewGameConfig {
 /**
  * The type of bonus a legacy perk provides to a New Game+ career.
  *
- * - `startingContact`   â€” begin with extra contacts from prior career knowledge
- * - `reputationBoost`   â€” flat bonus to starting reputation
- * - `skillBonus`        â€” bonus points to a scout skill
- * - `budgetBonus`       â€” percentage increase to starting financial balance
- * - `knowledgeRetain`   â€” retain a fraction of regional knowledge
- * - `fatigueReduction`  â€” lower starting fatigue ceiling / faster recovery
+ * - `startingContact`   — begin with extra contacts from prior career knowledge
+ * - `reputationBoost`   — flat bonus to starting reputation
+ * - `skillBonus`        — bonus points to a scout skill
+ * - `budgetBonus`       — percentage increase to starting financial balance
+ * - `knowledgeRetain`   — retain a fraction of regional knowledge
+ * - `fatigueReduction`  — lower starting fatigue ceiling / faster recovery
  */
 export type LegacyPerkType =
   | "startingContact"

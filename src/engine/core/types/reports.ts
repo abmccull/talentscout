@@ -17,7 +17,7 @@ import type {
  *  - note:             "worth monitoring in future"
  *  - recommend:        "we should consider this player"
  *  - strongRecommend:  "sign this player soon"
- *  - tablePound:       "I stake my reputation â€” sign now"
+ *  - tablePound:       "I stake my reputation — sign now"
  *                      (tablePounds are a limited career resource per season)
  */
 export type ConvictionLevel =
@@ -28,7 +28,7 @@ export type ConvictionLevel =
 
 export interface AttributeAssessment {
   attribute: PlayerAttribute;
-  /** Scout's best point estimate of the true attribute value (1â€“20). */
+  /** Scout's best point estimate of the true attribute value (1–20). */
   estimatedValue: number;
   /**
    * Confidence interval, e.g. [13, 16].
@@ -96,7 +96,7 @@ export interface ScoutReport {
   alternativePlayerIds?: string[];
 
   /**
-   * Composite quality score 0â€“100.
+   * Composite quality score 0–100.
    * Driven by scout skill, observation count, and confidence range widths.
    */
   qualityScore: number;
@@ -108,9 +108,9 @@ export interface ScoutReport {
 
   /** Club's subsequent decision on the scouted player. */
   clubResponse?: "ignored" | "shortlisted" | "signed";
-  /** Retrospective precision of the scout's attribute estimates at submission, 0â€“100. */
+  /** Retrospective precision of the scout's attribute estimates at submission, 0–100. */
   attributeAccuracyRating?: number;
-  /** Realized career performance relative to the target club after two seasons, 0â€“100. */
+  /** Realized career performance relative to the target club after two seasons, 0–100. */
   postTransferRating?: number;
   /** Actual valuation at filing, used only to measure later market progression. */
   marketValueAtSubmission?: number;
