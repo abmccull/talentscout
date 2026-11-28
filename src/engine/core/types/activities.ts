@@ -1,0 +1,116 @@
+/** Scouting activities, scheduling targets, and the decisions attached to a visit. */
+
+/** The question the scout deliberately carries into an observation. */
+export type ScoutingQuestionId =
+  | "execution"
+  | "decisions"
+  | "movement"
+  | "pressure"
+  | "repeatability"
+  | "projection";
+
+export type ActivityType =
+  | "attendMatch"
+  | "watchVideo"
+  | "writeReport"
+  | "networkMeeting"
+  | "trainingVisit"
+  | "travel"
+  | "study"
+  | "rest"
+  | "academyVisit"
+  | "youthTournament"
+  | "reviewNPCReport"
+  | "managerMeeting"
+  | "boardPresentation"
+  | "assignTerritory"
+  | "internationalTravel"
+  | "schoolMatch"
+  | "grassrootsTournament"
+  | "streetFootball"
+  | "academyTrialDay"
+  | "youthFestival"
+  | "followUpSession"
+  | "parentCoachMeeting"
+  | "writePlacementReport"
+  | "agencyShowcase"
+  // First-team exclusive activities
+  | "reserveMatch"
+  | "scoutingMission"
+  | "oppositionAnalysis"
+  | "agentShowcase"
+  | "trialMatch"
+  | "contractNegotiation"
+  // Data-exclusive activities
+  | "databaseQuery"
+  | "deepVideoAnalysis"
+  | "statsBriefing"
+  | "dataConference"
+  | "algorithmCalibration"
+  | "marketInefficiency"
+  | "analyticsTeamMeeting"
+  // Free agent activities
+  | "freeAgentOutreach"
+  // Loan activities
+  | "loanMonitoring"
+  | "loanRecommendation";
+
+export interface TargetOption {
+  id: string;
+  name: string;
+  /** Generic description for non-player/non-contact options (e.g. video sources) */
+  description?: string;
+  /** Player metadata (for player-targeted activities) */
+  age?: number;
+  position?: string;
+  caStars?: number;
+  paStars?: [number, number];
+  observations?: number;
+  /** Contact metadata (for network meetings) */
+  contactType?: string;
+  relationship?: number;
+  organization?: string;
+}
+
+export interface Activity {
+  /**
+   * Unique schedule instance identifier.
+   * Multi-slot activities share the same instanceId across occupied slots.
+   */
+  instanceId?: string;
+  type: ActivityType;
+  /** Time cost in day-slots (1 slot = 1 day; 7 slots per week Monâ€“Sun). */
+  slots: number;
+  /** ID of the target entity: match, player, contact, etc. */
+  targetId?: string;
+  /** Explicit destination club for placement/loan activities. */
+  destinationClubId?: string;
+  /** How the scout frames a youth placement pitch to the destination club. */
+  placementPitchPosture?: PlacementPitchPosture;
+  /** Safeguard or pathway commitment attached to a youth placement pitch. */
+  placementSupportCondition?: PlacementSupportCondition;
+  /** Recruitment brief this scheduled work advances. */
+  briefId?: string;
+  /** Planned primary scouting question for observation work created from case guidance. */
+  scoutingQuestionId?: ScoutingQuestionId;
+  /** Active case questions preserved on the schedule for later observation setup. */
+  scoutingQuestionIds?: ScoutingQuestionId[];
+  description: string;
+  /** Available targets for player/contact-targeted activities (deduplicated cards). */
+  targetPool?: TargetOption[];
+}
+
+export interface WeekSchedule {
+  week: number;
+  season: number;
+  /**
+   * 7 slots representing Monday through Sunday.
+   * null = the slot is free / unscheduled.
+   */
+  activities: (Activity | null)[];
+  completed: boolean;
+}
+
+export type PlacementPitchPosture = "evidenceLed" | "pathwayLed" | "relationshipLed";
+
+export type PlacementSupportCondition = "none" | "educationPlan" | "playingPathway" | "familySupport";
