@@ -225,18 +225,20 @@ function withoutPlayer(ids: string[] | undefined, playerId: string): string[] {
 
 function buildClubMembershipIndex(
   clubs: Record<string, Club>,
+  intents: readonly PlayerMovementIntent[],
 ): Map<string, Set<string>> {
   const memberships = new Map<string, Set<string>>();
+  const candidates = new Set(intents.map(intent => intent.playerId));
+  if (candidates.size === 0) return memberships;
   for (const [clubId, club] of Object.entries(clubs)) {
-    for (const playerId of [
-      ...club.playerIds,
-      ...(club.academyPlayerIds ?? []),
-      ...(club.loanedOutPlayerIds ?? []),
-      ...(club.loanedInPlayerIds ?? []),
-    ]) {
-      const existing = memberships.get(playerId);
-      if (existing) existing.add(clubId);
-      else memberships.set(playerId, new Set([clubId]));
+    for (const roster of [club.playerIds, club.academyPlayerIds, club.loanedOutPlayerIds, club.loanedInPlayerIds]) {
+      if (!roster) continue;
+      for (const playerId of roster) {
+        if (!candidates.has(playerId)) continue;
+        const existing = memberships.get(playerId);
+        if (existing) existing.add(clubId);
+        else memberships.set(playerId, new Set([clubId]));
+      }
     }
   }
   return memberships;
@@ -408,7 +410,7 @@ export function resolvePlayerMovements(
   const applied: PlayerMovementEvent[] = [];
   const rejected: RejectedPlayerMovement[] = [];
   const reserved = new Set<string>();
-  const clubMemberships = buildClubMembershipIndex(state.clubs);
+  const clubMemberships = buildClubMembershipIndex(state.clubs, intents);
   // The registration roster can differ from the payroll (for example on loan).
   // Index contract owners on the first financial decision in this transaction.
   let payroll: Map<string, Record<string, Player>> | undefined;
