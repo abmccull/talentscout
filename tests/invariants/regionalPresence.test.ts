@@ -484,6 +484,19 @@ describe("regional presence invariants", () => {
     };
     expect(applyRegionalPresenceToObservation(changedTruth, observation).attributeReadings)
       .toEqual(applied.attributeReadings);
+    const edgeReadings = [[1, 1, 2], [11, 10, 12], [20, 19, 20]];
+    for (const [value, low, high] of edgeReadings) {
+      const bounded = {
+        ...observation,
+        attributeReadings: [{ ...observation.attributeReadings[0], perceivedValue: value,
+          rangeLow: low, rangeHigh: high, confidence: 0.98 }],
+      };
+      const [reading] = applyRegionalPresenceToObservation(state(), bounded).attributeReadings;
+      expect(reading.confidence).toBeLessThan(1);
+      expect(reading.rangeLow).toBeGreaterThanOrEqual(low);
+      expect(reading.rangeHigh).toBeLessThanOrEqual(high);
+      expect(reading.rangeLow).toBeLessThan(reading.rangeHigh!);
+    }
     expect(applied.regionalContext).toMatchObject({ countryId: "brazil" });
     expect(applied.notes.join(" ")).toContain("Regional context");
     expect(replayed).toEqual(applied);

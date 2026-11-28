@@ -1167,16 +1167,25 @@ export function applyRegionalPresenceToObservation(
   // Local access can narrow uncertainty around the recorded reading. Accuracy was
   // determined when the scout saw the event, including for cue-only live sessions.
   const attributeReadings = observation.attributeReadings.map((reading) => {
-    const { perceivedValue } = reading;
+    const perceivedValue = clamp(reading.perceivedValue, 1, 20);
+    let rangeLow = reading.rangeLow === undefined ? undefined
+      : clamp(reading.rangeLow + rangeReduction, 1, perceivedValue);
+    let rangeHigh = reading.rangeHigh === undefined ? undefined
+      : clamp(reading.rangeHigh - rangeReduction, perceivedValue, 20);
+    // Keep a neighbouring value from the original interval when local knowledge
+    // narrows a bounded estimate down to its midpoint or a scale endpoint.
+    if (rangeLow !== undefined && rangeLow === rangeHigh
+      && reading.rangeLow !== undefined && reading.rangeHigh !== undefined
+      && reading.rangeLow < reading.rangeHigh) {
+      if (perceivedValue > reading.rangeLow && perceivedValue > 1) rangeLow = perceivedValue - 1;
+      else if (perceivedValue < reading.rangeHigh && perceivedValue < 20) rangeHigh = perceivedValue + 1;
+    }
     return {
       ...reading,
-      confidence: Math.min(1, reading.confidence + roundedBonus),
-      rangeLow: reading.rangeLow === undefined
-        ? undefined
-        : Math.min(perceivedValue, reading.rangeLow + rangeReduction),
-      rangeHigh: reading.rangeHigh === undefined
-        ? undefined
-        : Math.max(perceivedValue, reading.rangeHigh - rangeReduction),
+      perceivedValue,
+      confidence: Math.max(reading.confidence, Math.min(0.99, reading.confidence + roundedBonus)),
+      rangeLow,
+      rangeHigh,
     };
   });
 

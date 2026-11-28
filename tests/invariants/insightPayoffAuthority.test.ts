@@ -470,7 +470,11 @@ describe("Insight payoff authority", () => {
     const secondLookReading = Object.values(afterSecondLook.observations)
       .find((observation) => observation.playerId === peripheral.id);
     expect(secondLookReading).toBeDefined();
-    expect(secondLookReading!.attributeReadings.every((reading) => (reading.rangeLow ?? 0) < (reading.rangeHigh ?? 0))).toBe(true);
+    for (const reading of secondLookReading!.attributeReadings) {
+      expect(reading.rangeLow, JSON.stringify(reading)).toBeGreaterThanOrEqual(1);
+      expect(reading.rangeHigh).toBeLessThanOrEqual(20);
+      expect(reading.rangeLow, JSON.stringify(reading)).toBeLessThan(reading.rangeHigh!);
+    }
   });
 
   it("ranks youth insight leads from visible evidence instead of hidden potential ability", () => {
