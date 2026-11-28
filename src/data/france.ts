@@ -4,20 +4,21 @@
  * All club names are clearly fictional but inspired by French football
  * geography and naming conventions. No real club names are used.
  *
- * Reputation scale: 1–100. Ligue 1 clubs are 45-90; Ligue 2 20-42.
+ * Reputation scale: 1–100. Division Nationale Française clubs are 45-90; Division Fédérale Française 20-42.
  */
 
 import type { ClubData, LeagueData, CountryData } from '@/data/types';
+import { REGIONAL_NAME_POOLS, regionalNameColumns } from '@/data/regionalNames';
 
 // ---------------------------------------------------------------------------
-// Ligue 1 (20 clubs, reputation 45-90)
+// Division Nationale Française (20 clubs, reputation 45-90)
 // ---------------------------------------------------------------------------
 
-const LIGUE_1_CLUBS: ClubData[] = [
+const FIRST_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-paris-sg-fc',
-    name: 'Paris Saint-Germain FC',
-    shortName: 'PSG',
+    name: 'Cercle du Canal Saint-Martin',
+    shortName: 'CSM',
     reputation: 90,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 18,
@@ -25,8 +26,8 @@ const LIGUE_1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-marseille-blues',
-    name: 'Marseille Blues',
-    shortName: 'MSB',
+    name: 'Union de la Pointe-Rouge',
+    shortName: 'POI',
     reputation: 82,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 14,
@@ -34,8 +35,8 @@ const LIGUE_1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-lyon-lions',
-    name: 'Lyon Lions',
-    shortName: 'LYL',
+    name: 'Rhône Confluence',
+    shortName: 'RHO',
     reputation: 80,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 18,
@@ -43,8 +44,8 @@ const LIGUE_1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-monaco-princes',
-    name: 'Monaco Princes',
-    shortName: 'MNP',
+    name: 'Cercle du Rocher Blanc',
+    shortName: 'ROC',
     reputation: 78,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 16,
@@ -52,8 +53,8 @@ const LIGUE_1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-lille-dogues',
-    name: 'Lille Dogues',
-    shortName: 'LLD',
+    name: 'Entente des Flandres',
+    shortName: 'ENT',
     reputation: 76,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 15,
@@ -61,8 +62,8 @@ const LIGUE_1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-nice-eagles',
-    name: 'Nice Eagles',
-    shortName: 'NCE',
+    name: 'AS du Paillon',
+    shortName: 'PAI',
     reputation: 72,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 13,
@@ -70,8 +71,8 @@ const LIGUE_1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-lens-miners',
-    name: 'Lens Miners',
-    shortName: 'LNM',
+    name: 'Union du Bassin Noir',
+    shortName: 'BAS',
     reputation: 70,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 13,
@@ -79,8 +80,8 @@ const LIGUE_1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-rennes-bretons',
-    name: 'Rennes Bretons',
-    shortName: 'RNB',
+    name: 'Armorique des Landes',
+    shortName: 'ARM',
     reputation: 71,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 14,
@@ -88,8 +89,8 @@ const LIGUE_1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-strasbourg-storks',
-    name: 'Strasbourg Storks',
-    shortName: 'STS',
+    name: 'Cercle du Rhin Vert',
+    shortName: 'RHI',
     reputation: 63,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 11,
@@ -97,8 +98,8 @@ const LIGUE_1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-nantes-canaries',
-    name: 'Nantes Canaries',
-    shortName: 'NTC',
+    name: 'Sporting des Deux Rives',
+    shortName: 'DEU',
     reputation: 62,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 12,
@@ -106,8 +107,8 @@ const LIGUE_1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-bordeaux-girondins',
-    name: 'Bordeaux Girondins',
-    shortName: 'BDG',
+    name: 'Gironde des Coteaux',
+    shortName: 'GIR',
     reputation: 65,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 12,
@@ -115,8 +116,8 @@ const LIGUE_1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-montpellier-paillade',
-    name: 'Montpellier Paillade',
-    shortName: 'MPP',
+    name: 'Union des Garrigues',
+    shortName: 'GAR',
     reputation: 60,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 11,
@@ -124,8 +125,8 @@ const LIGUE_1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-toulouse-violets',
-    name: 'Toulouse Violets',
-    shortName: 'TLV',
+    name: 'Cercle de la Garonnette',
+    shortName: 'GAO',
     reputation: 58,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 10,
@@ -133,8 +134,8 @@ const LIGUE_1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-brest-pirates',
-    name: 'Brest Pirates',
-    shortName: 'BRP',
+    name: 'AS de la Rade Ouest',
+    shortName: 'RAD',
     reputation: 61,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 11,
@@ -142,8 +143,8 @@ const LIGUE_1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-reims-champagne',
-    name: 'Reims Champagne',
-    shortName: 'RCH',
+    name: 'Marne des Vignes',
+    shortName: 'MAR',
     reputation: 59,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 11,
@@ -151,8 +152,8 @@ const LIGUE_1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-lorient-merlus',
-    name: 'Lorient Merlus',
-    shortName: 'LRM',
+    name: 'Entente des Courreaux',
+    shortName: 'ENC',
     reputation: 55,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 9,
@@ -160,8 +161,8 @@ const LIGUE_1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-troyes-cotton',
-    name: 'Troyes Cotton',
-    shortName: 'TYC',
+    name: 'Union du Fil Bleu',
+    shortName: 'FIL',
     reputation: 50,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 8,
@@ -169,8 +170,8 @@ const LIGUE_1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-clermont-volcanoes',
-    name: 'Clermont Volcanoes',
-    shortName: 'CLV',
+    name: 'Cercle du Puy Clair',
+    shortName: 'PUY',
     reputation: 48,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -178,8 +179,8 @@ const LIGUE_1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-metz-moselle',
-    name: 'Metz Moselle',
-    shortName: 'MTM',
+    name: 'Moselle des Écluses',
+    shortName: 'MOS',
     reputation: 52,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 9,
@@ -187,8 +188,8 @@ const LIGUE_1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-auxerre-abbey',
-    name: 'Auxerre Abbey',
-    shortName: 'AXA',
+    name: 'AS des Quais Bas',
+    shortName: 'QUA',
     reputation: 45,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 9,
@@ -197,14 +198,14 @@ const LIGUE_1_CLUBS: ClubData[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Ligue 2 (20 clubs, reputation 20-42)
+// Division Fédérale Française (20 clubs, reputation 20-42)
 // ---------------------------------------------------------------------------
 
-const LIGUE_2_CLUBS: ClubData[] = [
+const SECOND_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-saint-etienne-greens',
-    name: 'Saint-Etienne Greens',
-    shortName: 'SEG',
+    name: 'Forez des Ateliers',
+    shortName: 'FOR',
     reputation: 42,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 9,
@@ -212,8 +213,8 @@ const LIGUE_2_CLUBS: ClubData[] = [
   },
   {
     id: 'club-guingamp-bretons',
-    name: 'Guingamp Bretons',
-    shortName: 'GGB',
+    name: 'Cercle du Trieux',
+    shortName: 'TRI',
     reputation: 36,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -221,8 +222,8 @@ const LIGUE_2_CLUBS: ClubData[] = [
   },
   {
     id: 'club-caen-normans',
-    name: 'Caen Normans',
-    shortName: 'CAN',
+    name: 'Union du Bocage Nord',
+    shortName: 'BOC',
     reputation: 38,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -230,8 +231,8 @@ const LIGUE_2_CLUBS: ClubData[] = [
   },
   {
     id: 'club-grenoble-mountains',
-    name: 'Grenoble Mountains',
-    shortName: 'GRM',
+    name: 'Belledonne Vallée',
+    shortName: 'BEL',
     reputation: 32,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -239,8 +240,8 @@ const LIGUE_2_CLUBS: ClubData[] = [
   },
   {
     id: 'club-angers-black-whites',
-    name: 'Angers Black-Whites',
-    shortName: 'ABW',
+    name: 'Entente des Ardoisières',
+    shortName: 'ENA',
     reputation: 40,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 8,
@@ -248,8 +249,8 @@ const LIGUE_2_CLUBS: ClubData[] = [
   },
   {
     id: 'club-dijon-mustards',
-    name: 'Dijon Mustards',
-    shortName: 'DJM',
+    name: 'Cercle des Clos Rouges',
+    shortName: 'CLO',
     reputation: 34,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -257,8 +258,8 @@ const LIGUE_2_CLUBS: ClubData[] = [
   },
   {
     id: 'club-pau-bears',
-    name: 'Pau Bears',
-    shortName: 'PBR',
+    name: 'Pau des Gaves',
+    shortName: 'PAU',
     reputation: 22,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -266,8 +267,8 @@ const LIGUE_2_CLUBS: ClubData[] = [
   },
   {
     id: 'club-bastia-islanders',
-    name: 'Bastia Islanders',
-    shortName: 'BSI',
+    name: 'Union des Hauts-Maquis',
+    shortName: 'HAU',
     reputation: 35,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 7,
@@ -275,8 +276,8 @@ const LIGUE_2_CLUBS: ClubData[] = [
   },
   {
     id: 'club-quevilly-rouen-shore',
-    name: 'Quevilly Rouen Shore',
-    shortName: 'QRS',
+    name: 'Estuaire de la Bouille',
+    shortName: 'EST',
     reputation: 25,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -284,8 +285,8 @@ const LIGUE_2_CLUBS: ClubData[] = [
   },
   {
     id: 'club-valenciennes-miners',
-    name: 'Valenciennes Miners',
-    shortName: 'VNM',
+    name: 'Hainaut des Forges',
+    shortName: 'HAI',
     reputation: 33,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -293,8 +294,8 @@ const LIGUE_2_CLUBS: ClubData[] = [
   },
   {
     id: 'club-laval-rouge',
-    name: 'Laval Rouge',
-    shortName: 'LVR',
+    name: 'Mayenne des Moulins',
+    shortName: 'MAY',
     reputation: 28,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -302,8 +303,8 @@ const LIGUE_2_CLUBS: ClubData[] = [
   },
   {
     id: 'club-amiens-white-black',
-    name: 'Amiens White-Black',
-    shortName: 'AWB',
+    name: 'Somme du Belvédère',
+    shortName: 'SOM',
     reputation: 37,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 8,
@@ -311,8 +312,8 @@ const LIGUE_2_CLUBS: ClubData[] = [
   },
   {
     id: 'club-ajaccio-corsicans',
-    name: 'Ajaccio Corsicans',
-    shortName: 'AJC',
+    name: 'Cercle du Golfe Sud',
+    shortName: 'GOL',
     reputation: 30,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -320,8 +321,8 @@ const LIGUE_2_CLUBS: ClubData[] = [
   },
   {
     id: 'club-niort-champagne',
-    name: 'Niort Champagne',
-    shortName: 'NRC',
+    name: 'AS du Marais Clair',
+    shortName: 'MAC',
     reputation: 23,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -329,8 +330,8 @@ const LIGUE_2_CLUBS: ClubData[] = [
   },
   {
     id: 'club-dunkerque-harbour',
-    name: 'Dunkerque Harbour',
-    shortName: 'DKH',
+    name: 'Côte des Dunes Grises',
+    shortName: 'CDG',
     reputation: 26,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -338,8 +339,8 @@ const LIGUE_2_CLUBS: ClubData[] = [
   },
   {
     id: 'club-concarneau-sardines',
-    name: 'Concarneau Sardines',
-    shortName: 'CCS',
+    name: 'Cornouaille des Ports',
+    shortName: 'COR',
     reputation: 20,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -347,8 +348,8 @@ const LIGUE_2_CLUBS: ClubData[] = [
   },
   {
     id: 'club-rodez-aveyron',
-    name: 'Rodez Aveyron',
-    shortName: 'RAV',
+    name: 'Rouergue des Plateaux',
+    shortName: 'ROU',
     reputation: 24,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -356,8 +357,8 @@ const LIGUE_2_CLUBS: ClubData[] = [
   },
   {
     id: 'club-paris-fc-reds',
-    name: 'Paris FC Reds',
-    shortName: 'PFR',
+    name: 'Union de la Villette',
+    shortName: 'VIL',
     reputation: 40,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 8,
@@ -365,8 +366,8 @@ const LIGUE_2_CLUBS: ClubData[] = [
   },
   {
     id: 'club-lyon-b-stars',
-    name: 'Lyon B Stars',
-    shortName: 'LBS',
+    name: 'Saône des Tanneurs',
+    shortName: 'SAO',
     reputation: 29,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -374,8 +375,8 @@ const LIGUE_2_CLUBS: ClubData[] = [
   },
   {
     id: 'club-sochaux-lions',
-    name: 'Sochaux Lions',
-    shortName: 'SXL',
+    name: 'Cercle du Pays des Étangs',
+    shortName: 'PAY',
     reputation: 38,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -390,17 +391,17 @@ const LIGUE_2_CLUBS: ClubData[] = [
 export const FRANCE_LEAGUES: LeagueData[] = [
   {
     id: 'league-ligue-1',
-    name: 'Ligue 1',
-    shortName: 'L1',
+    name: 'Division Nationale Française',
+    shortName: 'DNF',
     tier: 1,
-    clubs: LIGUE_1_CLUBS,
+    clubs: FIRST_DIVISION_CLUBS,
   },
   {
     id: 'league-ligue-2',
-    name: 'Ligue 2',
-    shortName: 'L2',
+    name: 'Division Fédérale Française',
+    shortName: 'DFF',
     tier: 2,
-    clubs: LIGUE_2_CLUBS,
+    clubs: SECOND_DIVISION_CLUBS,
   },
 ];
 
@@ -408,93 +409,20 @@ export const FRANCE_LEAGUES: LeagueData[] = [
 // Name pools
 // ---------------------------------------------------------------------------
 
-export const FRENCH_FIRST_NAMES: string[] = [
-  'Lucas', 'Hugo', 'Louis', 'Antoine', 'Théo', 'Alexandre', 'Nicolas',
-  'Kylian', 'Karim', 'Ousmane', 'Kingsley', 'Blaise', 'Paul', 'Raphael',
-  'Benjamin', 'Jules', 'Mattéo', 'Timoué', 'Moussa', 'Corentin',
-  'Rayan', 'Youssouf', 'Axel', 'Clément', 'Maxime', 'Léo', 'Tom',
-  'Mathieu', 'Mathis', 'Enzo', 'Lorenzo', 'Julien', 'Sébastien', 'Baptiste',
-  'Guillaume', 'Pierre', 'Florian', 'Rémi', 'Adrien', 'Quentin', 'François',
-  'Jean', 'Marc', 'Philippe', 'Thierry', 'Laurent', 'Christophe', 'Patrick',
-  'Michel', 'Gilles', 'Eric', 'David', 'Thomas', 'Arnaud', 'Cédric',
-  'Dimitri', 'Jonathan', 'Kevin', 'Dylan', 'Yann', 'Killian', 'Loïc',
-  'Wissam', 'Nabil', 'Bilal', 'Sofiane', 'Samir', 'Layvin', 'Presnel',
-  'Ibrahima', 'Mamadou', 'Ferland', 'Samuel', 'Wendie', 'Amara', 'Cheick',
-];
+export const FRENCH_FIRST_NAMES = REGIONAL_NAME_POOLS.French.firstNames;
 
-export const FRENCH_LAST_NAMES: string[] = [
-  'Dupont', 'Martin', 'Bernard', 'Thomas', 'Petit', 'Leroy', 'Girard',
-  'Mbappé', 'Benzema', 'Dembélé', 'Coman', 'Pogba', 'Lloris', 'Hernandez',
-  'Pavard', 'Varane', 'Kimpembe', 'Upamecano', 'Camavinga', 'Tchouaméni',
-  'Guendouzi', 'Maignan', 'Saliba', 'Konaté', 'Diallo', 'Caqueret',
-  'Dubois', 'Laborde', 'Clauss', 'Fofana', 'Diaby', 'Mukiele', 'Thiaw',
-  'Simon', 'Terrier', 'Bourigeaud', 'Truffert', 'Doue', 'Blas', 'Ganago',
-  'Delort', 'Laborde', 'Thuram', 'Zidane', 'Henry', 'Desailly', 'Vieira',
-  'Petit', 'Pires', 'Wiltord', 'Trezeguet', 'Anelka', 'Ribery', 'Nasri',
-  'Evra', 'Abidal', 'Sagnol', 'Gallas', 'Makelele', 'Diarra', 'Sissoko',
-  'Martial', 'Griezmann', 'Giroud', 'Benzema', 'Lacazette', 'Fekir', 'Aouar',
-  'Nzonzi', 'Mandanda', 'Mitroglou', 'Benedetto', 'Thauvin', 'Payet', 'Sanson',
-];
+export const FRENCH_LAST_NAMES = REGIONAL_NAME_POOLS.French.lastNames;
 
 // ---------------------------------------------------------------------------
 // Foreign name pools
 // ---------------------------------------------------------------------------
 
-export const FRENCH_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
-  African: [
-    'Sadio', 'Riyad', 'Wilfried', 'Victor', 'Hakim', 'Youssef', 'Mohamed',
-    'Naby', 'Sékou', 'Ismaïla', 'Sébastien', 'Amara', 'Ibrahim', 'Cheikhou',
-    'Idrissa', 'Bamba', 'Ché', 'Samuel', 'Demba', 'Papiss',
-  ],
-  Brazilian: [
-    'Gabriel', 'Lucas', 'Thiago', 'Felipe', 'Rodrigo', 'Matheus', 'Bruno',
-    'Vinicius', 'Richarlison', 'Casemiro', 'Fabinho', 'Everton', 'Antony',
-    'Raphinha', 'Fred', 'Ederson', 'Endrick', 'Igor', 'Guilherme', 'Renan',
-  ],
-  Argentine: [
-    'Lionel', 'Angel', 'Gonzalo', 'Ezequiel', 'Lautaro', 'Joaquin', 'Nicolas',
-    'Paulo', 'Franco', 'Facundo', 'Germán', 'Diego', 'Valentín', 'Julián',
-    'Leandro', 'Cristian', 'Guido', 'Santiago', 'Enzo', 'Maxi',
-  ],
-  Spanish: [
-    'Pablo', 'Álvaro', 'Sergio', 'Fernando', 'David', 'Diego', 'Marcos',
-    'Carlos', 'Koke', 'Jordi', 'Mikel', 'Dani', 'Rodrigo', 'Ferran',
-    'Pedri', 'Gavi', 'Ansu', 'Juan', 'José', 'Miguel',
-  ],
-  Portuguese: [
-    'Cristiano', 'Rúben', 'João', 'Bernardo', 'Diogo', 'Rafa', 'André',
-    'Bruno', 'William', 'Gonçalo', 'Ricardo', 'Vitinha', 'Neto', 'Gedson',
-    'Renato', 'Nuno', 'Pepe', 'Nelson', 'Sérgio', 'Pizzi',
-  ],
-};
-
-export const FRENCH_FOREIGN_LAST_NAMES: Record<string, string[]> = {
-  African: [
-    'Mané', 'Mahrez', 'Zaha', 'Osimhen', 'Ziyech', 'En-Nesyri', 'Salah',
-    'Keïta', 'Kouyaté', 'Sarr', 'Haller', 'Diallo', 'Sangaré', 'Gueye',
-    'Mbaye', 'Cissé', 'Traoré', 'Diatta', 'Ndiaye', 'Diouf',
-  ],
-  Brazilian: [
-    'Silva', 'Santos', 'Oliveira', 'Costa', 'Souza', 'Pereira', 'Lima',
-    'Ferreira', 'Rodrigues', 'Alves', 'Júnior', 'Neres', 'Militão',
-    'Marquinhos', 'Paquetá', 'Arthur', 'Barbosa', 'Araújo', 'Nascimento', 'Luiz',
-  ],
-  Argentine: [
-    'Messi', 'Agüero', 'Higuaín', 'Di María', 'Dybala', 'Paredes',
-    'Otamendi', 'Tagliafico', 'Acuña', 'Molina', 'Martínez', 'Mac Allister',
-    'Fernández', 'de Paul', 'Palacios', 'Correa', 'Romero', 'Soulé', 'Garnacho', 'Beltrán',
-  ],
-  Spanish: [
-    'García', 'Martínez', 'López', 'Sánchez', 'González', 'Fernández',
-    'Pérez', 'Rodríguez', 'Torres', 'Ramos', 'Alba', 'Morata', 'Busquets',
-    'Navas', 'Carvajal', 'Moreno', 'Oyarzabal', 'Merino', 'Sarabia', 'Canales',
-  ],
-  Portuguese: [
-    'Ronaldo', 'Neves', 'Fernandes', 'Cancelo', 'Pepe', 'Dias', 'Mendes',
-    'Moutinho', 'Guerreiro', 'Palhinha', 'Vitinha', 'Horta', 'Leão',
-    'Semedo', 'Danilo', 'Gonçalves', 'Jota', 'Silva', 'Costa', 'Soares',
-  ],
-};
+export const {
+  firstNames: FRENCH_FOREIGN_FIRST_NAMES,
+  lastNames: FRENCH_FOREIGN_LAST_NAMES,
+} = regionalNameColumns([
+  'Senegalese', 'Ivorian', 'Cameroonian', 'Brazilian', 'Argentine', 'Spanish', 'Portuguese', 'English', 'German', 'Dutch',
+]);
 
 // ---------------------------------------------------------------------------
 // Nationality weights per league tier
@@ -506,7 +434,9 @@ export const FRANCE_NATIONALITIES_BY_TIER: Record<
 > = {
   1: [
     { nationality: 'French', weight: 50 },
-    { nationality: 'African', weight: 15 },
+    { nationality: 'Senegalese', weight: 7 },
+    { nationality: 'Ivorian', weight: 4 },
+    { nationality: 'Cameroonian', weight: 4 },
     { nationality: 'Brazilian', weight: 8 },
     { nationality: 'Argentine', weight: 6 },
     { nationality: 'Spanish', weight: 6 },
@@ -517,7 +447,9 @@ export const FRANCE_NATIONALITIES_BY_TIER: Record<
   ],
   2: [
     { nationality: 'French', weight: 68 },
-    { nationality: 'African', weight: 12 },
+    { nationality: 'Senegalese', weight: 5 },
+    { nationality: 'Ivorian', weight: 4 },
+    { nationality: 'Cameroonian', weight: 3 },
     { nationality: 'Brazilian', weight: 5 },
     { nationality: 'Spanish', weight: 5 },
     { nationality: 'Portuguese', weight: 4 },

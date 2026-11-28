@@ -7,10 +7,10 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "TalentScout — Football Scout Career Simulator",
   description:
-    "Football Manager, but you're the scout. Build your career from non-league to Champions League. Watch players, form opinions, stake your reputation. $29.99 on Steam.",
+    "Follow young footballers from their first touch at a local match to their first contract. Watch them play, write your report and stake your reputation on the call.",
   openGraph: {
     title: "TalentScout — Football Scout Career Simulator",
-    description: "Football Manager, but you're the scout.",
+    description: "Build a football scouting career. Watch prospects, follow up on hunches and make your case to clubs.",
     type: "website",
   },
 };

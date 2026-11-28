@@ -61,6 +61,10 @@ TalentScout is for the person who watches the player away from the ball, keeps t
 
 Sports, Simulation, Management, Singleplayer, Strategy, Football, Indie, Career, Text-Based, Procedural Generation, Replay Value
 
+## AI-Generated Content Disclosure
+
+During development we used Meshy and OpenAI image tools to create scout avatars, fictional player portraits, backgrounds, branding and Steam store illustrations. We used ElevenLabs to create music, ambient audio and sound effects. AI tools also helped us write names for teams and competitions in the fictional football world. These assets and names were prepared before release. During play, the simulation uses its own rules and the content included with the game.
+
 ## Early Access
 
 ### Why Early Access?

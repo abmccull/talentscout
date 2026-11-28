@@ -260,6 +260,7 @@ export function perceiveAttribute(
   /** Small explainable confidence adjustment from those conditions. */
   situationConfidenceDelta = 0,
   playerJudgment = scoutSkill,
+  regionalAccuracy = 1,
 ): { perceivedValue: number; confidence: number } {
   const skill = Math.max(1, Math.min(20, scoutSkill));
   const obsCount = Math.max(1, observationCount);
@@ -278,7 +279,7 @@ export function perceiveAttribute(
     * diversityFactor
     * methodMultiplier
     * (1 + fatigueError)
-    * boundedSituationNoise;
+    * boundedSituationNoise / regionalAccuracy;
 
   // Form shifts perception
   const formBias = playerForm * 1.5 * (1 - Math.min(0.7, Math.max(0, playerJudgment / 25))) / observationReduction;
@@ -453,6 +454,8 @@ export interface LightObservationEvidenceOptions {
   situation?: ObservationSituationSnapshot;
   /** Changes evidence clarity only; canonical player truth is never altered. */
   difficulty?: DifficultyLevel;
+  /** Venue familiarity multiplier for observation accuracy (one is neutral). */
+  regionalAccuracy?: number;
 }
 
 interface PlayerObservationHistorySummary {
@@ -534,8 +537,11 @@ export function observePlayerLight(
 ): Observation {
   const playerObservations = getPlayerObservations(existingObservations, player.id);
   if (evidenceOptions?.observedCues !== undefined || evidenceOptions?.sourceSessionId !== undefined) {
+    const priorWatches = playerObservations.filter((observation) => observation.scoutId === scout.id
+      && (!evidenceOptions.sourceSessionId || observation.sourceSessionId !== evidenceOptions.sourceSessionId)
+      && (!evidenceOptions.activityInstanceId || observation.activityInstanceId !== evidenceOptions.activityInstanceId));
     const attributeReadings = buildObservedAttributeReadings(
-      rng, player.id, evidenceOptions.observedCues ?? [], playerObservations,
+      rng, player.id, evidenceOptions.observedCues ?? [], priorWatches,
       { ...evidenceOptions, fatigue: scout.fatigue, extraAttributes },
     );
     const supportedTraits = (evidenceOptions.observedCues ?? []).flatMap(({ cue, moment }): PersonalityTrait[] => {
@@ -566,7 +572,7 @@ export function observePlayerLight(
         ? [`${attributeReadings.length} provisional attribute readings retained from noticed football actions. One session is not a repeatable pattern.`]
         : ["No usable first-hand cue was retained; this sighting does not establish player ability or personality."],
       abilityReading: attributeReadings.length > 0
-        ? generateAbilityReading(rng, player, scout, existingObservations, context, playerObservations, attributeReadings)
+        ? generateAbilityReading(rng, player, scout, existingObservations, context, priorWatches, attributeReadings, evidenceOptions)
         : undefined,
     };
   }
@@ -700,6 +706,7 @@ export function observePlayerLight(
         context,
         1.0,
         0,
+        evidenceOptions?.regionalAccuracy,
         combinedNoiseMultiplier,
         combinedConfidenceDelta,
       );
@@ -773,6 +780,7 @@ export function observePlayerLight(
     context,
     playerObservations,
     attributeReadings,
+    evidenceOptions,
   );
 
   // Personality reveal check — uses scout skills as raw numbers (Record<ScoutSkill, number>)
@@ -839,6 +847,7 @@ export function observePlayer(
   existingObservations: Observation[],
   /** The focus lens used for this observation, if any. Pass undefined for general/unfocused. */
   focusLens?: string,
+  regionalAccuracy = 1,
 ): Observation {
   // Count distinct prior evidence records, never cumulative display values.
   const playerObservations = getPlayerObservations(existingObservations, player.id);
@@ -873,14 +882,14 @@ export function observePlayer(
       // Passive observation: only off-ball attributes
       for (const attr of ["positioning", "workRate", "offTheBall"] as PlayerAttribute[]) {
         if (HIDDEN_SET.has(attr)) continue;
-        addReading(rng, sessionReadings, attr, player.attributes[attr], scout, priorCounts.get(attr) ?? 0, contextDiversity, player.form, context, 1.5, breakthroughBonus);
+        addReading(rng, sessionReadings, attr, player.attributes[attr], scout, priorCounts.get(attr) ?? 0, contextDiversity, player.form, context, 1.5, breakthroughBonus, regionalAccuracy);
       }
       continue;
     }
 
     const visibleAttrs = getVisibleAttributes(phase, context, scout.skills);
     for (const attr of visibleAttrs) {
-      addReading(rng, sessionReadings, attr, player.attributes[attr], scout, priorCounts.get(attr) ?? 0, contextDiversity, player.form, context, 1.0, breakthroughBonus);
+      addReading(rng, sessionReadings, attr, player.attributes[attr], scout, priorCounts.get(attr) ?? 0, contextDiversity, player.form, context, 1.0, breakthroughBonus, regionalAccuracy);
     }
 
     // Flag notable events
@@ -1006,6 +1015,7 @@ function addReading(
   context: ObservationContext,
   extraNoise: number,
   breakthroughBonus = 0,
+  regionalAccuracy = 1,
   situationNoiseMultiplier = 1,
   situationConfidenceDelta = 0,
 ): void {
@@ -1027,6 +1037,7 @@ function addReading(
     situationNoiseMultiplier,
     situationConfidenceDelta,
     scout.skills.playerJudgment,
+    regionalAccuracy,
   );
 
   const bucket = readings.get(attr) ?? { values: [], confidences: [] };

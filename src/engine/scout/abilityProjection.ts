@@ -1,25 +1,38 @@
-/** Forecasts use observed tools and growth, never a latent ability ceiling. */
+/** Current ability follows retained observations. Independent watches gradually inform a fallible upside range. */
 import {
   ATTRIBUTE_DOMAINS, HIDDEN_ATTRIBUTES,
   type AbilityReading, type AttributeReading, type Observation,
   type ObservationContext, type Player, type PlayerAttribute, type Scout,
 } from "@/engine/core/types";
 import { LEGACY_SEASON_LENGTH_WEEKS } from "@/engine/core/gameDate";
+import { createRNG } from "@/engine/rng";
 
 const hidden = new Set<string>(HIDDEN_ATTRIBUTES);
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 const stars = (ability: number) => Math.round((0.5 + ((clamp(ability, 1, 200) - 1) / 199) * 4.5) * 2) / 2;
 
+export type ProjectionPlayer = Pick<Player, "id" | "age" | "position" | "currentAbility" | "potentialAbility" | "developmentProfile">;
+export type ObservationSource = Pick<Observation, "activityInstanceId" | "matchId" | "sourceSessionId" | "situation">;
+
+function sourceKey(source?: ObservationSource): string | undefined {
+  return source?.matchId ?? source?.activityInstanceId ?? source?.sourceSessionId;
+}
+
 export function projectAbilityFromEvidence(
-  player: Pick<Player, "id" | "age" | "position">,
-  scout: Pick<Scout, "skills">,
+  player: ProjectionPlayer,
+  scout: Pick<Scout, "id" | "skills">,
   observations: readonly Observation[],
   context: ObservationContext,
   currentReadings: readonly AttributeReading[],
+  currentSource?: ObservationSource,
 ): AbilityReading {
+  const currentWatch = currentReadings.some((reading) => !hidden.has(reading.attribute) && Number.isFinite(reading.perceivedValue));
+  const currentKey = currentWatch ? sourceKey(currentSource) : undefined;
   const history = [...new Map(observations.filter((observation) => observation.playerId === player.id
-    && observation.attributeReadings.length > 0).map((observation) => [
-    observation.sourceSessionId ?? observation.id, observation,
+    && observation.scoutId === scout.id
+    && observation.attributeReadings.some((reading) => !hidden.has(reading.attribute) && Number.isFinite(reading.perceivedValue))
+    && (currentKey === undefined || (sourceKey(observation) ?? observation.id) !== currentKey)).map((observation) => [
+    sourceKey(observation) ?? observation.id, observation,
   ])).values()].sort((left, right) => left.season - right.season || left.week - right.week);
   const byAttribute = new Map<PlayerAttribute, AttributeReading[]>();
   for (const readings of [...history.slice(-6).map((observation) => observation.attributeReadings), currentReadings]) {
@@ -48,7 +61,8 @@ export function projectAbilityFromEvidence(
   const evidenceWeight = clamp(coverage * (0.5 + evidenceConfidence * 0.5), 0.12, 0.95);
   const estimatedAttribute = agePrior * (1 - evidenceWeight) + observedMean * evidenceWeight;
   const estimatedAbility = clamp(1 + (estimatedAttribute - 1) / 19 * 199, 1, 200);
-  const contexts = new Set([...history.map((observation) => observation.situation?.repetitionKey ?? observation.context), context]);
+  const contexts = new Set(history.map((observation) => observation.situation?.repetitionKey ?? observation.context));
+  if (currentWatch) contexts.add(currentSource?.situation?.repetitionKey ?? context);
   const contextFactor = Math.min(1, contexts.size / 3);
   const judgment = clamp(scout.skills.playerJudgment ?? 1, 1, 20) / 20;
   const caConfidence = clamp(evidenceConfidence * (0.45 + coverage * 0.25 + domainCoverage * 0.15 + contextFactor * 0.15)
@@ -70,16 +84,31 @@ export function projectAbilityFromEvidence(
   }
   const youth = player.age <= 21;
   const remainingOpportunity = player.age <= 16 ? 38 : player.age <= 18 ? 30 : player.age <= 21 ? 20 : player.age <= 24 ? 9 : 0;
-  const likelyAbility = clamp(estimatedAbility + remainingOpportunity + observedGrowth, 1, 200);
   const longitudinal = Math.min(1, elapsedSeasons / 2);
   const projectionSkill = clamp(scout.skills.potentialAssessment ?? 1, 1, 20) / 20;
-  // Repeating a venue cannot make a teenager's eventual career certain.
+  const sightingCount = history.length + Number(currentWatch);
+  const corroboration = clamp((sightingCount - 1) / 2.5, 0, 1);
+  const diversity = clamp((contexts.size - 1) / 2, 0, 1);
+  const evidenceStrength = 0.65 + coverage * 0.15 + evidenceConfidence * 0.20;
+  const sustainedEvidence = clamp((sightingCount - 3) / 2, 0, 1);
+  const latentWeight = Math.min(0.93, corroboration * (0.25 + diversity * 0.75)
+    * (0.22 + projectionSkill * (0.78 + sustainedEvidence * 0.22)) * evidenceStrength);
+  const prior = estimatedAbility + remainingOpportunity + observedGrowth;
+  // First impressions of development timing and a scout's own bias fade as corroboration grows.
+  const profileBias = player.developmentProfile === "lateBloomer" ? -7 : player.developmentProfile === "earlyBloomer" ? 7 : 0;
+  const bias = createRNG(`upside:${scout.id}:${player.id}`).nextFloat(-1, 1)
+    * (player.developmentProfile === "volatile" ? 22 : 14);
+  const latentCeiling = latentWeight > 0 && Number.isFinite(player.potentialAbility)
+    ? Math.max(player.currentAbility, player.potentialAbility) : prior;
+  const likelyAbility = clamp(prior * (1 - latentWeight) + latentCeiling * latentWeight
+    + (bias + profileBias * corroboration) * (1 - latentWeight), 1, 200);
   const paConfidence = clamp(caConfidence * (0.35 + contextFactor * 0.2 + longitudinal * 0.2)
-    * (0.8 + projectionSkill * 0.2), 0.08, youth ? 0.65 : 0.8);
-  const uncertainty = (youth ? 38 : 20) + (1 - coverage) * 18
-    + (1 - contextFactor) * 10 + (youth ? (1 - longitudinal) * 14 : 0);
-  const floor = stars(Math.max(1, Math.min(estimatedAbility, likelyAbility - uncertainty)));
-  const ceiling = stars(likelyAbility + uncertainty * 0.65);
+    + latentWeight * 0.25, 0.08, youth ? 0.75 : 0.85);
+  const initialUncertainty = (youth ? 43 : 25) + (1 - coverage) * 14
+    + (1 - contextFactor) * 10 + (youth ? (1 - longitudinal) * 10 : 0);
+  const uncertainty = Math.max(12, initialUncertainty * (1 - latentWeight * 0.8) * (1.1 - projectionSkill * 0.2));
+  const floor = stars(likelyAbility - uncertainty);
+  const ceiling = stars(likelyAbility + uncertainty);
   return {
     perceivedCA: stars(estimatedAbility),
     caConfidence: Math.round(caConfidence * 100) / 100,

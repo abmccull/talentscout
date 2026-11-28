@@ -23,7 +23,8 @@
  */
 
 import type { Scout, CountryReputation, RegionalKnowledge } from "@/engine/core/types";
-import { getScoutHomeCountry } from "@/engine/world/travel";
+import { normalizeCountryKey } from "@/lib/country";
+import { getCountryReputationByIdentity, getScoutHomeCountry } from "@/engine/world/travel";
 import { getGraduatedRegionalBonus } from "@/engine/specializations/regionalKnowledge";
 
 // ---------------------------------------------------------------------------
@@ -88,7 +89,7 @@ export function getRegionalExpertiseModifier(
   scout: Scout,
   country: string,
 ): number {
-  const rep = scout.countryReputations[country];
+  const rep = getCountryReputationByIdentity(scout.countryReputations ?? {}, country);
   if (rep === undefined) return 0.5;
 
   return 0.5 + rep.familiarity / 200;
@@ -128,7 +129,7 @@ export function getRegionalPerkBonus(
   if (scout.primarySpecialization !== "regional") return 0.0;
 
   const homeCountry = getScoutHomeCountry(scout);
-  if (homeCountry !== country) return 0.0;
+  if (homeCountry !== (normalizeCountryKey(country) ?? country.trim().toLowerCase())) return 0.0;
 
   // F13: Use graduated curve when knowledge data is available
   if (knowledge) {
@@ -190,4 +191,26 @@ export function calculateRegionalAccuracyBonus(
   const perkBonus = getRegionalPerkBonus(scout, country, knowledge);
   const total = expertiseModifier * (1 + perkBonus);
   return clamp(total, 0.5, 1.5);
+}
+
+/** Find knowledge recorded under the canonical key or an older country display name. */
+export function getObservationRegionalKnowledge(
+  ledger: Record<string, RegionalKnowledge> | undefined,
+  country: string | undefined,
+): RegionalKnowledge | undefined {
+  if (!country || !ledger) return undefined;
+  const key = normalizeCountryKey(country) ?? country.trim().toLowerCase();
+  return ledger[key] ?? Object.entries(ledger).find(([id, entry]) =>
+    (normalizeCountryKey(id) ?? id.toLowerCase()) === key
+    || (normalizeCountryKey(entry.countryId) ?? entry.countryId?.toLowerCase()) === key,
+  )?.[1];
+}
+
+/** Without a recorded venue the observation uses its ordinary skill and context noise. */
+export function getObservationRegionalAccuracy(
+  scout: Scout,
+  country: string | undefined,
+  ledger: Record<string, RegionalKnowledge> | undefined,
+): number {
+  return country ? calculateRegionalAccuracyBonus(scout, country, getObservationRegionalKnowledge(ledger, country)) : 1;
 }

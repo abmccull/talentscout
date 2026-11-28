@@ -328,10 +328,10 @@ const SCENARIO_DEFINITIONS: readonly ScenarioDef[] = [
     ],
   },
 
-  // ── 6. Moneyball ──────────────────────────────────────────────────────────
+  // ── 6. Under the Asking Price ──────────────────────────────────────────────────────────
   {
     id: "moneyball",
-    name: "Moneyball",
+    name: "Under the Asking Price",
     description:
       "A cash-strapped club has given you an impossible brief: find players who punch above their market value. " +
       "Every report you submit needs to justify the cost with data and insight. " +

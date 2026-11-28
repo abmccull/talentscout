@@ -50,7 +50,7 @@ function setup(unknownKind: "pressure" | "level" = "level", corroborate = false)
       reports: {}, scoutingCases: {}, recommendationReviews: {}, playerMovementHistory: [], clubDecisions: {},
       discoveryRecords: [], clubResponses: [], systemFitCache: {}, predictions: [], inbox: [], clubs: {},
       fixtures: {}, contacts: {}, subRegions: {}, youthTournaments: {}, youthRecruitmentBriefs: {},
-      regionalKnowledge: {}, leagues: {}, countries: {},
+      regionalKnowledge: {}, leagues: {}, countries: ["england"], runManifest: { rootSeed: "followup-choice" },
       reflectionJournal: { "session-1": { sessionId: "session-1", scoutId: scout.id, playerIds: [player.id], week: 1, season: 1, hypotheses: [], evidenceCards: [card] } },
       openingCase: { id: "opening-1", playerId: player.id, youthId: "youth-1", stage: "report" },
       scoutingInfrastructure: { dataSubscription: "none", travelBudget: "economy", officeEquipment: "professional", investmentCosts: { weekly: 0, oneTime: 0 } },

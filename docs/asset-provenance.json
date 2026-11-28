@@ -1,9 +1,26 @@
 {
   "schemaVersion": 1,
   "status": "legacy-owner-attestation-plus-documented-original-generation",
-  "lastReviewed": "2026-09-04",
+  "lastReviewed": "2026-11-28",
   "reviewInstructions": "The release owner attested commercial ownership on 2026-07-13. Re-review any replaced or newly added asset and attach its source evidence before release.",
   "assetGroups": [
+    {
+      "id": "openai-scouting-interiors",
+      "paths": [
+        "public/images/backgrounds/reports-desk.png",
+        "public/images/backgrounds/negotiation-boardroom.png"
+      ],
+      "source": "docs/release/scouting-interiors.md",
+      "generator": "OpenAI built-in image generation",
+      "rightsStatus": "approved",
+      "evidence": [
+        "docs/release/scouting-interiors.md"
+      ],
+      "sha256": {
+        "public/images/backgrounds/reports-desk.png": "d6d75b6e9cc09918ca44eb916715d4636c50c0bf74c7ceec55dfd048b94cd757",
+        "public/images/backgrounds/negotiation-boardroom.png": "ae920d7722f6b5c6b5d58f0db1932fd044d6bbe746c7bcdf77837c292a4e167f"
+      }
+    },
     {
       "id": "meshy-generated-images",
       "paths": [
@@ -18,8 +35,7 @@
         "docs/release/asset-rights-attestation.md"
       ],
       "notes": [
-        "Archive prompts, generation dates, provider plan, and applicable terms before release.",
-        "public/images/backgrounds/reports-desk.png requires a specific fictional-brand and third-party-IP visual review."
+        "Archive prompts, generation dates, provider plan, and applicable terms before release."
       ]
     },
     {

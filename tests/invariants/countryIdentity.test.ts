@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { getAvailableCountries } from "@/data";
+import { getHiddenLeaguesForCountry, HIDDEN_LEAGUE_DEFINITIONS } from "@/engine/world/hiddenLeagues";
 import type {
   CountryReputation,
   Club,
@@ -85,6 +87,35 @@ describe("country identity invariants", () => {
     ]);
   });
 
+  it("keeps the full competition calendar and regional discovery reachable in the playable world", () => {
+    const countries = getAvailableCountries();
+    const competitions = [1, 2].flatMap((season) =>
+      Object.values(generateSeasonTournaments(new RNG(`calendar-${season}`), season, countries, scout("england", 2))),
+    );
+    const domestic = competitions.filter((event) => event.category === "named");
+    const international = competitions.filter((event) => event.category === "international");
+    expect(new Set(domestic.map((event) => event.name)).size).toBe(65);
+    expect(new Set(domestic.map((event) => event.country))).toEqual(new Set(countries));
+    expect(new Set(international.map((event) => event.name)).size).toBe(10);
+    for (const event of international) {
+      expect(countries).toContain(event.country);
+      expect(event.participantCountries).toContain(event.country);
+      expect(event.participantCountries?.every((key) => countries.includes(key))).toBe(true);
+    }
+    const european = international.find((event) => event.name === "European U-17 Youth Trophy");
+    expect(european?.participantCountries).toContain("england");
+    expect(european?.participantCountries).not.toContain("brazil");
+    expect(european?.discovered).toBe(true);
+    expect(international.find((event) => event.name === "World U-17 Cup")?.discovered).toBe(false);
+
+    const reachableLeagues = countries.flatMap(getHiddenLeaguesForCountry);
+    expect(reachableLeagues).toHaveLength(18);
+    expect(new Set(reachableLeagues.map((league) => league.id))).toEqual(
+      new Set(HIDDEN_LEAGUE_DEFINITIONS.map((league) => league.id)),
+    );
+    expect(new Set(reachableLeagues.map((league) => league.name)).size).toBe(18);
+  });
+
   it("matches display-name territories and subregions to canonical tournament and travel records", () => {
     const fixtures: Record<string, Fixture> = {
       seoul: { id: "seoul", homeClubId: "a", awayClubId: "b", leagueId: "k-league", week: 4, played: false },
@@ -114,7 +145,7 @@ describe("country identity invariants", () => {
     const tournaments: Record<string, TournamentEvent> = {
       seoulCup: {
         id: "seoulCup",
-        name: "Seoul Youth Cup",
+        name: "Han River Youth Trophy",
         country: "southkorea",
         participantCountries: ["southkorea"],
         category: "named",

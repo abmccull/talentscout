@@ -7,7 +7,7 @@ export function collectIndirectSessionNotes(session: ObservationSession, session
   return session.phases.flatMap((phase) => {
     if (session.mode === "analysis") {
       const point = phase.dataPoints?.find((candidate) => candidate.id === phase.dataPointResolution?.pointId);
-      if (!point || point.playerId !== sessionPlayerId) return [];
+      if (!point || point.hasEvidence === false || point.playerId !== sessionPlayerId) return [];
       return [`${point.label}: ${point.value}`];
     }
     if (!isSubject) return [];

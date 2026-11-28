@@ -285,7 +285,7 @@ export const GAME_CONCEPTS: GameConcept[] = [
     key: "star-rating",
     label: "Star Rating",
     definition:
-      "A quick-glance quality indicator for players, similar to Football Manager. Based on your scout's perception — a better scout sees more accurate star ratings.",
+      "Stars summarize your scout's assessment of a player. A better scout can give a more accurate rating.",
     category: "match",
     related: ["perceived-ability", "accuracy"],
     handbookChapter: "scouting-reports",

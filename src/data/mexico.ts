@@ -4,21 +4,21 @@
  * All club names are clearly fictional but inspired by Mexican football
  * geography and naming conventions. No real club names are used.
  *
- * Reputation scale: 1–100. Liga MX clubs are 30-65.
+ * Reputation scale: 1–100. First division clubs are 30-65.
  * secondary: true — generates clubs and players but does NOT simulate fixtures.
  */
 
 import type { ClubData, LeagueData, CountryData } from '@/data/types';
 
 // ---------------------------------------------------------------------------
-// Liga MX (18 clubs, reputation 30-65)
+// División Nacional de México (18 clubs, reputation 30-65)
 // ---------------------------------------------------------------------------
 
-const LIGA_MX_CLUBS: ClubData[] = [
+const FIRST_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-azteca-fc',
-    name: 'Azteca FC',
-    shortName: 'AZT',
+    name: 'Club del Canal Sur',
+    shortName: 'CSU',
     reputation: 65,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 14,
@@ -26,8 +26,8 @@ const LIGA_MX_CLUBS: ClubData[] = [
   },
   {
     id: 'club-monterrey-rayados',
-    name: 'Monterrey Rayados',
-    shortName: 'MNR',
+    name: 'Deportivo Sierra Regia',
+    shortName: 'SIR',
     reputation: 63,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 13,
@@ -35,8 +35,8 @@ const LIGA_MX_CLUBS: ClubData[] = [
   },
   {
     id: 'club-guadalajara-flames',
-    name: 'Guadalajara Flames',
-    shortName: 'GDF',
+    name: 'Talleres del Valle de Atemajac',
+    shortName: 'TVA',
     reputation: 62,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 15,
@@ -44,8 +44,8 @@ const LIGA_MX_CLUBS: ClubData[] = [
   },
   {
     id: 'club-cdmx-pumas',
-    name: 'CDMX Pumas',
-    shortName: 'CDP',
+    name: 'Deportivo Pedregal Alto',
+    shortName: 'PAL',
     reputation: 60,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 14,
@@ -53,8 +53,8 @@ const LIGA_MX_CLUBS: ClubData[] = [
   },
   {
     id: 'club-tigres-del-norte',
-    name: 'Tigres del Norte',
-    shortName: 'TGN',
+    name: 'Unión Cerro de la Loma',
+    shortName: 'CLO',
     reputation: 62,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 13,
@@ -62,8 +62,8 @@ const LIGA_MX_CLUBS: ClubData[] = [
   },
   {
     id: 'club-santos-laguna-verde',
-    name: 'Santos Laguna Verde',
-    shortName: 'SLV',
+    name: 'Deportivo Acequia Laguna',
+    shortName: 'ALA',
     reputation: 58,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 12,
@@ -71,8 +71,8 @@ const LIGA_MX_CLUBS: ClubData[] = [
   },
   {
     id: 'club-toluca-reds',
-    name: 'Club Toluca Reds',
-    shortName: 'CTR',
+    name: 'Atlético del Nevado',
+    shortName: 'NEN',
     reputation: 56,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 12,
@@ -80,8 +80,8 @@ const LIGA_MX_CLUBS: ClubData[] = [
   },
   {
     id: 'club-pachuca-tuzos',
-    name: 'Pachuca Tuzos',
-    shortName: 'PCT',
+    name: 'Club de la Plata Alta',
+    shortName: 'PLA',
     reputation: 55,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 13,
@@ -89,8 +89,8 @@ const LIGA_MX_CLUBS: ClubData[] = [
   },
   {
     id: 'club-cruz-azul-stars',
-    name: 'Cruz Azul Stars',
-    shortName: 'CZS',
+    name: 'Deportivo Patio Central',
+    shortName: 'PCE',
     reputation: 58,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 12,
@@ -98,8 +98,8 @@ const LIGA_MX_CLUBS: ClubData[] = [
   },
   {
     id: 'club-leon-emeralds',
-    name: 'Leon Emeralds',
-    shortName: 'LNE',
+    name: 'Curtidores del Bajío Alto',
+    shortName: 'CBA',
     reputation: 52,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 11,
@@ -107,8 +107,8 @@ const LIGA_MX_CLUBS: ClubData[] = [
   },
   {
     id: 'club-atlas-rojinegro',
-    name: 'Atlas Rojinegro',
-    shortName: 'ATR',
+    name: 'Club Barranca Tapatía',
+    shortName: 'BTA',
     reputation: 50,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 11,
@@ -116,8 +116,8 @@ const LIGA_MX_CLUBS: ClubData[] = [
   },
   {
     id: 'club-puebla-stripe',
-    name: 'Puebla Stripe',
-    shortName: 'PBS',
+    name: 'Unión de la Ribera Poblana',
+    shortName: 'RPO',
     reputation: 48,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 10,
@@ -125,8 +125,8 @@ const LIGA_MX_CLUBS: ClubData[] = [
   },
   {
     id: 'club-tijuana-xolos',
-    name: 'Tijuana Xolos',
-    shortName: 'TJX',
+    name: 'Atlético de la Mesa Norte',
+    shortName: 'MNO',
     reputation: 46,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 9,
@@ -134,8 +134,8 @@ const LIGA_MX_CLUBS: ClubData[] = [
   },
   {
     id: 'club-necaxa-lightning',
-    name: 'Necaxa Lightning',
-    shortName: 'NXL',
+    name: 'Ferrocarriles del Encino',
+    shortName: 'FEN',
     reputation: 44,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 9,
@@ -143,8 +143,8 @@ const LIGA_MX_CLUBS: ClubData[] = [
   },
   {
     id: 'club-queretaro-whites',
-    name: 'Queretaro Whites',
-    shortName: 'QTW',
+    name: 'Club Arcos de la Cañada',
+    shortName: 'ACA',
     reputation: 40,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -152,8 +152,8 @@ const LIGA_MX_CLUBS: ClubData[] = [
   },
   {
     id: 'club-mazatlan-cannoneers',
-    name: 'Mazatlan Cannoneers',
-    shortName: 'MZC',
+    name: 'Deportivo Estero Pacífico',
+    shortName: 'EPA',
     reputation: 36,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 7,
@@ -161,8 +161,8 @@ const LIGA_MX_CLUBS: ClubData[] = [
   },
   {
     id: 'club-juarez-bravos',
-    name: 'Juarez Bravos',
-    shortName: 'JZB',
+    name: 'Unión Dunas del Bravo',
+    shortName: 'DBR',
     reputation: 33,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -170,8 +170,8 @@ const LIGA_MX_CLUBS: ClubData[] = [
   },
   {
     id: 'club-san-luis-tuneros',
-    name: 'San Luis Tuneros',
-    shortName: 'SLT',
+    name: 'Atlético Cantera Potosina',
+    shortName: 'CPO',
     reputation: 30,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -186,10 +186,10 @@ const LIGA_MX_CLUBS: ClubData[] = [
 export const MEXICO_LEAGUES: LeagueData[] = [
   {
     id: 'league-liga-mx',
-    name: 'Liga MX',
-    shortName: 'LMX',
+    name: 'División Nacional de México',
+    shortName: 'DNM',
     tier: 1,
-    clubs: LIGA_MX_CLUBS,
+    clubs: FIRST_DIVISION_CLUBS,
   },
 ];
 
@@ -198,32 +198,26 @@ export const MEXICO_LEAGUES: LeagueData[] = [
 // ---------------------------------------------------------------------------
 
 export const MEXICAN_FIRST_NAMES: string[] = [
-  // Common Mexican given names
-  'Carlos', 'Luis', 'Miguel', 'Jorge', 'José', 'Alejandro', 'Fernando',
-  'Rafael', 'Diego', 'Erick', 'Eduardo', 'Ricardo', 'Marco', 'Víctor',
-  'Guillermo', 'Héctor', 'Andrés', 'Roberto', 'Javier', 'Raúl',
-  'Hirving', 'Rodolfo', 'Alan', 'Jesús', 'Uriel', 'Sebastián', 'Emilio',
-  'Ernesto', 'Gilberto', 'Gerardo', 'Alfredo', 'Arturo', 'Enrique', 'Iván',
-  'César', 'Daniel', 'Manuel', 'Pablo', 'Gustavo', 'Rolando',
-  'Adrián', 'Santiago', 'Jesús', 'Mario', 'Armando', 'Jaime', 'Hugo',
-  'Oscar', 'Pedro', 'Alberto', 'Rubén', 'Alejandro', 'Francisco', 'Cristian',
-  'Jonathan', 'Efraín', 'Ronaldo', 'Brandon', 'Yahir', 'Óscar', 'Ulises',
-  'Benigno', 'Lozano', 'Alvarado', 'Pizarro', 'Romo', 'Reyes', 'Jiménez',
-  'Morales', 'Vega', 'Zavala', 'Quiroga', 'Barreto', 'Espinoza', 'Trejo',
+  'Abel', 'Adán', 'Adrián', 'Agustín', 'Alan', 'Alonso', 'Amador', 'Amaro', 'Andrés',
+  'Anselmo', 'Armando', 'Arturo', 'Augusto', 'Baltasar', 'Basilio', 'Camilo', 'Cándido',
+  'Celso', 'Ciro', 'Damián', 'Darío', 'David', 'Demetrio', 'Domingo', 'Edmundo', 'Emiliano',
+  'Emilio', 'Enoc', 'Esteban', 'Eusebio', 'Fabián', 'Fabio', 'Fausto', 'Felipe', 'Fermín',
+  'Fidel', 'Francisco', 'Gael', 'Gaspar', 'Gerardo', 'Gilberto', 'Gonzalo', 'Hilario',
+  'Ignacio', 'Ismael', 'Isidro', 'Jacinto', 'Joaquín', 'Julián', 'Leonardo', 'Lorenzo',
+  'Lucio', 'Matías', 'Mauricio', 'Néstor', 'Nicolás', 'Noel', 'Octavio', 'Patricio', 'Renato',
+  'Salvador', 'Silvio', 'Tomás', 'Ulises', 'Valentín', 'Vicente',
 ];
 
 export const MEXICAN_LAST_NAMES: string[] = [
-  'García', 'Martínez', 'López', 'González', 'Pérez', 'Sánchez', 'Ramírez',
-  'Torres', 'Flores', 'Rivera', 'Gómez', 'Díaz', 'Reyes', 'Cruz', 'Morales',
-  'Ortiz', 'Hernández', 'Rojas', 'Jiménez', 'Lozano',
-  'Vela', 'Guardado', 'Salcedo', 'Araujo', 'Ochoa', 'Corona', 'Álvarez',
-  'Ramos', 'Domínguez', 'Vargas', 'Aguilar', 'Castillo', 'Ríos', 'Medina',
-  'Miranda', 'Mendoza', 'Navarro', 'Ibáñez', 'Delgado', 'Fuentes',
-  'Vásquez', 'Herrera', 'Ruiz', 'Acosta', 'Pacheco', 'Nuñez', 'Cabrera',
-  'Campos', 'Espinosa', 'Gutiérrez', 'Avila', 'Montes', 'Serrano', 'Castro',
-  'Mora', 'Maldonado', 'Luna', 'Peña', 'Trujillo', 'Ávila', 'Cisneros',
-  'Osorio', 'Villanueva', 'Méndez', 'Ponce', 'Guerrero', 'Rentería', 'Nava',
-  'Muñoz', 'Padilla', 'Contreras', 'Valdez', 'Carrillo', 'Zúñiga', 'Becerra',
+  'Abascal', 'Aceituno', 'Alarcón', 'Alatorre', 'Alcántar', 'Almendariz', 'Anda', 'Aréchiga',
+  'Armenta', 'Arteaga', 'Avelar', 'Bañuelos', 'Barragán', 'Belmonte', 'Briseño', 'Bustamante',
+  'Caballero', 'Castañeda', 'Ceballos', 'Cerda', 'Chavarría', 'Cienfuegos', 'Covarrubias',
+  'Curiel', 'Dávalos', 'Delgadillo', 'Elizondo', 'Escalante', 'Esquivel', 'Figueroa',
+  'Galindo', 'Gallardo', 'Garibay', 'Godínez', 'Granados', 'Gudiño', 'Hinojosa', 'Jáuregui',
+  'Ledesma', 'Lezama', 'Lomelí', 'Madrigal', 'Manjarrez', 'Mayorga', 'Meza', 'Mondragón',
+  'Murillo', 'Najera', 'Ocampo', 'Olguín', 'Ontiveros', 'Orendáin', 'Palomar', 'Peralta',
+  'Peñalosa', 'Portillo', 'Preciado', 'Quezada', 'Rebolledo', 'Sandoval', 'Santibáñez',
+  'Sotelo', 'Tejeda', 'Tinoco', 'Ugalde', 'Valadez', 'Villalvazo', 'Zamudio',
 ];
 
 // ---------------------------------------------------------------------------
@@ -232,37 +226,62 @@ export const MEXICAN_LAST_NAMES: string[] = [
 
 export const MEXICO_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
   Argentine: [
-    'Lionel', 'Angel', 'Gonzalo', 'Ezequiel', 'Lautaro', 'Joaquin', 'Nicolas',
-    'Paulo', 'Franco', 'Facundo', 'Germán', 'Diego', 'Valentín', 'Julián',
-    'Leandro', 'Cristian', 'Guido', 'Santiago', 'Enzo', 'Maxi',
-  ],
-  Colombian: [
-    'James', 'Falcao', 'Juan', 'Carlos', 'Luis', 'Miguel', 'Yerry',
-    'Davinson', 'Cucho', 'Rafael', 'Juan Fernando', 'Wilmar', 'Camilo',
-    'Jorge', 'Jhon', 'Bernardo', 'Mateus', 'Andres', 'Sebastian', 'Freddy',
+    'Amadeo', 'Augusto', 'Bautista', 'Benicio', 'Damián', 'Ezequiel', 'Facundo', 'Fermín',
+    'Isidro', 'Joaquín', 'Lautaro', 'Lisandro', 'Nicanor', 'Octavio', 'Ramiro', 'Simón',
+    'Adrián', 'Agustín',
   ],
   Brazilian: [
-    'Gabriel', 'Lucas', 'Thiago', 'Felipe', 'Rodrigo', 'Matheus', 'Bruno',
-    'Vinicius', 'Casemiro', 'Fabinho', 'Everton', 'Antony', 'Raphinha', 'Fred',
-    'Ederson', 'Igor', 'Guilherme', 'Renan', 'Danilo', 'André',
+    'Bento', 'Caetano', 'Cássio', 'Ciro', 'Dário', 'Davi', 'Edson', 'Evaristo', 'Felício',
+    'Inácio', 'Lauro', 'Lúcio', 'Mauro', 'Odair', 'Raul', 'Tadeu', 'Afonso', 'Antônio',
+  ],
+  Colombian: [
+    'Camilo', 'Cristian', 'Darío', 'Efraín', 'Elkin', 'Esteban', 'Fabio', 'Fabián', 'Hernán',
+    'Ismael', 'Jairo', 'Julián', 'Mateo', 'Néstor', 'Renán', 'Wilson', 'Albeiro', 'Andrés',
+  ],
+  Uruguayan: [
+    'Américo', 'Aníbal', 'Baltasar', 'Bruno', 'Camilo', 'Darío', 'Elías', 'Ernesto', 'Félix',
+    'Gastón', 'Ignacio', 'Joaquín', 'Leandro', 'Mauro', 'Ramiro', 'Valentín', 'Adrián',
+    'Álvaro',
+  ],
+  American: [
+    'Roman', 'Rowan', 'Santiago', 'Silas', 'Spencer', 'Tobias', 'Victor', 'Wesley', 'Xavier',
+    'Adrian', 'Alec', 'Amari', 'Andres', 'Antonio', 'August', 'Avery', 'Barrett', 'Beau',
+  ],
+  Spanish: [
+    'Adrián', 'Alonso', 'Anselmo', 'Benito', 'Borja', 'Camilo', 'Darío', 'Eloy', 'Fabián',
+    'Ferran', 'Iñaki', 'Isidro', 'Leandro', 'Mauro', 'Pascual', 'Teo', 'Abel', 'Adán',
   ],
 };
 
 export const MEXICO_FOREIGN_LAST_NAMES: Record<string, string[]> = {
   Argentine: [
-    'Messi', 'Agüero', 'Higuaín', 'Di María', 'Dybala', 'Paredes',
-    'Otamendi', 'Tagliafico', 'Acuña', 'Molina', 'Martínez', 'Mac Allister',
-    'Fernández', 'de Paul', 'Palacios', 'Correa', 'Romero', 'Soulé', 'Garnacho', 'Beltrán',
-  ],
-  Colombian: [
-    'Rodríguez', 'Falcao', 'Cuadrado', 'Zapata', 'Mina', 'Sánchez', 'Lerma',
-    'Quintero', 'Arias', 'Córdoba', 'Díaz', 'Borre', 'Cárdenas', 'Mojica',
-    'Muñoz', 'Peñaloza', 'Ramos', 'Torres', 'Uribe', 'Valencia',
+    'Armentano', 'Avellaneda', 'Bonetto', 'Casal', 'Cattaneo', 'Ferreyra', 'Ledesma',
+    'Llorente', 'Luján', 'Mansilla', 'Melgarejo', 'Palavecino', 'Pereyra', 'Porcel',
+    'Rivarola', 'Soriano', 'Acosta', 'Aldecoa',
   ],
   Brazilian: [
-    'Silva', 'Santos', 'Oliveira', 'Costa', 'Souza', 'Pereira', 'Lima',
-    'Ferreira', 'Rodrigues', 'Alves', 'Militão', 'Marquinhos', 'Paquetá',
-    'Arthur', 'Barbosa', 'Araújo', 'Nascimento', 'Luiz', 'Moura', 'Gomes',
+    'Candeias', 'Fagundes', 'Figueiral', 'Gouveia', 'Lacerda', 'Meireles', 'Monteiro',
+    'Peixoto', 'Sampaio', 'Tavares', 'Valverde', 'Vilela', 'Alvarenga', 'Barreto', 'Belmonte',
+    'Bragança', 'Caldeira',
+  ],
+  Colombian: [
+    'Benavides', 'Burbano', 'Cárdenas', 'Cifuentes', 'Córdoba', 'Cuéllar', 'Fajardo', 'Forero',
+    'Galindo', 'Hurtado', 'Londoño', 'Mina', 'Mosquera', 'Obando', 'Palacios', 'Zuluaga',
+    'Angulo', 'Arango',
+  ],
+  Uruguayan: [
+    'Correa', 'Fraga', 'Galván', 'Larrosa', 'Lizaso', 'Mederos', 'Moreira', 'Píriz', 'Abreu',
+    'Acuña', 'Albín', 'Barreiro', 'Bonilla', 'Brum', 'Cardozo', 'Casco',
+  ],
+  American: [
+    'Teague', 'Templeton', 'Underhill', 'Whitcomb', 'Winslow', 'Woodfield', 'Aldridge',
+    'Alvarado', 'Arnett', 'Atwood', 'Aviles', 'Bannon', 'Barfield', 'Beckner', 'Bellwood',
+    'Berryman', 'Blackwell', 'Blevins',
+  ],
+  Spanish: [
+    'Arce', 'Argüello', 'Belmonte', 'Calvillo', 'Cebrián', 'Cervera', 'Escudé', 'Ferrero',
+    'Gadea', 'Hontoria', 'Lloret', 'Lozoya', 'Miralles', 'Peral', 'Ribera', 'Urralde',
+    'Alberdi', 'Alcántara',
   ],
 };
 

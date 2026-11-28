@@ -23,6 +23,7 @@ import type {
 import { ATTRIBUTE_DOMAINS as ATTR_DOMAINS } from "@/engine/core/types";
 import { getClubAbilityMidpoint } from "@/engine/players/clubAbility";
 import { starsToAbility } from "@/engine/scout/starRating";
+import { getPerceivedAbility } from "@/engine/scout/perceivedAbility";
 import { calculateMarketValue } from "@/engine/players/generation";
 import { resolveScoutPerkModifiers } from "@/engine/specializations/perks";
 
@@ -311,38 +312,16 @@ export function generateReportContent(
     (a) => positionAverages[a.attribute] !== undefined,
   );
 
-  // Aggregate ability readings from the 3 most recent observations
-  const recentWithAbility = observations
-    .filter((o) => o.abilityReading)
-    .slice(-3);
+  const perceived = getPerceivedAbility(observations);
   const perkModifiers = resolveScoutPerkModifiers(scout);
   const canShowYouthProjection =
     scout.primarySpecialization !== "youth"
     || player.age > 20
     || perkModifiers.canSeeYouthProjection;
 
-  let perceivedCAStars: number | undefined;
-  let perceivedPARange: [number, number] | undefined;
-
-  if (recentWithAbility.length > 0) {
-    const avgCA =
-      recentWithAbility.reduce((s, o) => s + o.abilityReading!.perceivedCA, 0) /
-      recentWithAbility.length;
-    perceivedCAStars = Math.round(avgCA * 2) / 2;
-
-    const avgPALow =
-      recentWithAbility.reduce((s, o) => s + o.abilityReading!.perceivedPALow, 0) /
-      recentWithAbility.length;
-    const avgPAHigh =
-      recentWithAbility.reduce((s, o) => s + o.abilityReading!.perceivedPAHigh, 0) /
-      recentWithAbility.length;
-    if (canShowYouthProjection) {
-      perceivedPARange = [
-        Math.round(avgPALow * 2) / 2,
-        Math.min(5.0, Math.round(avgPAHigh * 2) / 2),
-      ];
-    }
-  }
+  const perceivedCAStars = perceived?.ca;
+  const perceivedPARange: [number, number] | undefined = canShowYouthProjection && perceived
+    ? [perceived.paLow, perceived.paHigh] : undefined;
 
   const suggestedStrengthClaims = identifyStrengthClaims(player, attributeAssessments, positionAverages);
   const suggestedWeaknessClaims = identifyWeaknessClaims(player, attributeAssessments, positionAverages);

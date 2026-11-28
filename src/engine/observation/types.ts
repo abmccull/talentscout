@@ -270,6 +270,10 @@ export interface DataPoint {
   id: string;
   /** Player this data point relates to. Undefined for team/league-level data. */
   playerId?: string;
+  /** Display identity captured when the session is opened. */
+  playerName?: string;
+  /** False when the match ledger cannot support a measurement. */
+  hasEvidence?: boolean;
   /** Human-readable label for the data point (e.g. "Progressive Passes / 90"). */
   label: string;
   /** The data value — numeric or categorical. */

@@ -137,7 +137,7 @@ describe("development pressure loop", () => {
         week: 2,
         season: 1,
         amount: 0,
-        description: "Enrolled in FA Level 1 Scouting Badge (employer funded £500)",
+        description: "Enrolled in Foundation Scouting Badge (employer funded £500)",
         referenceId: "course-enrollment:fa_level_1:s1w2",
         category: "operatingCost" as const,
       }],
@@ -241,7 +241,7 @@ describe("development pressure loop", () => {
       week: 2,
       season: 1,
       amount: 0,
-      description: "Enrolled in FA Level 1 Scouting Badge (employer funded £500)",
+      description: "Enrolled in Foundation Scouting Badge (employer funded £500)",
       referenceId: "course-enrollment:fa_level_1:s1w2",
       category: "operatingCost" as const,
     };

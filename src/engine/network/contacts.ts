@@ -25,6 +25,7 @@ import type {
   InboxMessage,
 } from "@/engine/core/types";
 import { RNG } from "@/engine/rng";
+import { FOOTBALL_MEDIA_OUTLETS } from "@/data/footballOrganizations";
 import {
   addGameWeeks,
   gameWeeksBetween,
@@ -181,13 +182,13 @@ export function getContactSpecializationBonus(
 // ---------------------------------------------------------------------------
 
 const AGENT_FIRST_NAMES = [
-  "Jonathan", "Marco", "Vincenzo", "Aleksandr", "Jorge", "Mino",
-  "Pini", "Ibrahim", "Giuseppe", "Patrick", "Sébastien", "Raimundo",
+  "Nádia", "Mateo", "Tiziana", "Davor", "Isaura", "Danilo",
+  "Nura", "Samir", "Silvana", "Cormac", "Aline", "Ademar",
 ];
 
 const AGENT_LAST_NAMES = [
-  "Williams", "Raiola", "De Luca", "Zahavi", "Mendes", "Vieira",
-  "Costa", "Barnett", "Bosman", "Nicholson", "Dupont", "Silva",
+  "Carrabine", "Vettori", "Brignasca", "Mizrahi", "Sequeira", "Barreiro",
+  "Alvarenga", "Whitelock", "Van Rens", "Reddish", "Montclar", "Saldanha",
 ];
 
 const CLUB_STAFF_FIRST_NAMES = [
@@ -400,19 +401,16 @@ export function getContactCoverageCountry(
   );
 }
 
-const ORGANIZATIONS: Record<ContactType, string[]> = {
+const ORGANIZATIONS: Record<ContactType, readonly string[]> = {
   agent: [
-    "Independent", "Base Soccer", "Stellar Group", "CAA Sport", "Unique Sports Group",
-    "Triple S Sports", "Wasserman Football", "S2N Group",
+    "Independent", "Mill Gate Representation", "North Quay Players", "Three Arches Sport",
+    "Vento Player Office", "Linden Court Representation", "Ponte Alta Sports Office", "Harbour Lane Agents",
   ],
   clubStaff: [
     "Academy staff", "First-team coaching staff", "Reserve team coach",
     "Club physiotherapy department", "Technical department",
   ],
-  journalist: [
-    "The Athletic", "Sky Sports", "L'Equipe", "Kicker", "Gazzetta",
-    "Guardian Sport", "Marca", "BBC Sport", "ESPN", "Independent",
-  ],
+  journalist: [...FOOTBALL_MEDIA_OUTLETS, "Independent"],
   scout: [
     "Independent network", "Former academy scout", "Partner agency",
     "Ex-professional", "Retired coach",
@@ -427,7 +425,7 @@ const ORGANIZATIONS: Record<ContactType, string[]> = {
   ],
   grassrootsOrganizer: [
     "Local football association", "Community football trust",
-    "Grassroots development programme", "Regional FA",
+    "Grassroots development programme", "Regional football office",
   ],
   schoolCoach: [
     "Secondary school PE department", "College football programme",
@@ -447,6 +445,10 @@ const ORGANIZATIONS: Record<ContactType, string[]> = {
   ],
 };
 
+export function pickContactOrganization(type: ContactType, rng: RNG): string {
+  return rng.pick(ORGANIZATIONS[type]);
+}
+
 function generateContactName(type: ContactType, rng: RNG): string {
   const pool = NAME_POOLS[type];
   return `${rng.pick(pool.first)} ${rng.pick(pool.last)}`;
@@ -460,7 +462,7 @@ function generateContact(
 ): Contact {
   const id = `contact_${type}_${rng.nextInt(100000, 999999)}`;
   const name = generateContactName(type, rng);
-  const organization = rng.pick(ORGANIZATIONS[type]);
+  const organization = pickContactOrganization(type, rng);
   const location = resolveContactLocation(country);
   const region = location.region ?? rng.pick(REGIONS);
 

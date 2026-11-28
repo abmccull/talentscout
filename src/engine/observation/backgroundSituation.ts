@@ -14,9 +14,10 @@ import type {
   Observation,
   ObservationContext,
   Player,
-  RegionalKnowledge,
 } from "@/engine/core/types";
-import { getPlayerScoutingCountry } from "@/engine/world/regionalPresence";
+import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
+import { getObservationRegionalKnowledge } from "@/engine/world/regions";
+import { getObservationVenueCountry, getPlayerScoutingCountry } from "@/engine/world/regionalPresence";
 import {
   getScoutHomeCountry,
   isScoutAbroad,
@@ -83,30 +84,21 @@ function canonicalCountry(value?: string): string | undefined {
   return fallback || undefined;
 }
 
-function findRegionalKnowledge(
-  state: GameState,
-  countryId: string | undefined,
-): RegionalKnowledge | undefined {
-  if (!countryId) return undefined;
-  return Object.entries(state.regionalKnowledge ?? {}).find(([key, knowledge]) =>
-    canonicalCountry(key) === countryId
-    || canonicalCountry(knowledge.countryId) === countryId,
-  )?.[1];
-}
-
-function resolveActivityInstanceId(
+/** Day-specific, instance-backed and legacy schedule keys all refer to the same venue. */
+export function resolveObservationActivity(
   state: GameState,
   activityType: ActivityType,
-  playerId: string,
+  playerId?: string,
   explicitId?: string,
-): string | undefined {
-  if (explicitId) return explicitId;
+) {
+  if (!state.schedule) return undefined;
   const instances = getScheduledActivityInstances(state.schedule)
     .filter((instance) => instance.activity.type === activityType);
-  const targeted = instances.find((instance) =>
-    instance.activity.targetId === playerId,
+  if (explicitId) return instances.find(({ activity, key, slotIndexes }) =>
+    key === explicitId || activity.instanceId === explicitId
+    || slotIndexes.some((day) => getInteractiveActivityCompletionKey(activity, day) === explicitId),
   );
-  return (targeted ?? instances[0])?.key;
+  return instances.find((instance) => playerId && instance.activity.targetId === playerId) ?? instances[0];
 }
 
 /**
@@ -117,15 +109,16 @@ function resolveActivityInstanceId(
 export function createBackgroundObservationSituation(
   input: BackgroundObservationSituationInput,
 ): BackgroundObservationEvidenceContext {
-  const playerCountry = getPlayerScoutingCountry(input.state, input.player);
+  const scheduled = resolveObservationActivity(input.state, input.activityType, input.player.id, input.activityInstanceId);
   const countryId = canonicalCountry(input.countryId)
-    ?? canonicalCountry(playerCountry)
+    ?? getObservationVenueCountry(input.state, scheduled?.activity.targetId)
+    ?? getPlayerScoutingCountry(input.state, input.player)
     ?? canonicalCountry(
       isScoutAbroad(input.state.scout, input.state.currentWeek, input.state.currentSeason)
         ? input.state.scout.travelBooking?.destinationCountry
         : getScoutHomeCountry(input.state.scout),
     );
-  const regionalKnowledge = findRegionalKnowledge(input.state, countryId);
+  const regionalKnowledge = getObservationRegionalKnowledge(input.state.regionalKnowledge, countryId);
   const culturalCalendar = resolveStateCountrySeasonCalendar(
     input.state,
     countryId,
@@ -145,12 +138,7 @@ export function createBackgroundObservationSituation(
     ?? input.existingObservations.filter(
       (observation) => observation.playerId === input.player.id,
     ).length;
-  const activityInstanceId = resolveActivityInstanceId(
-    input.state,
-    input.activityType,
-    input.player.id,
-    input.activityInstanceId,
-  );
+  const activityInstanceId = input.activityInstanceId ?? scheduled?.key;
   const occurrenceKey = input.occurrenceKey ?? observationOrdinal;
   const seed = [
     input.state.seed,

@@ -70,7 +70,7 @@ import {
   expireJobOffersAtWeekEnd,
 } from "@/engine/career/progression";
 import { collectCareerInterventionEvidence } from "@/engine/career/careerInterventionPortfolio";
-import { generateContactForType } from "@/engine/network/contacts";
+import { generateContactForType, pickContactOrganization } from "@/engine/network/contacts";
 import {
   createWeekSchedule,
   addActivity,
@@ -1097,8 +1097,7 @@ export function createWeeklyActions(
           "agent", "scout", "clubStaff", "journalist", "academyCoach", "sportingDirector",
         ];
         const type = contactRng.pick(contactTypes);
-        const orgs = ["Base Soccer", "Elite Scouting", "Global Football Network", "Football Insights"];
-        const org = contactRng.pick(orgs);
+        const org = pickContactOrganization(type, contactRng);
         const newContact = generateContactForType(
           contactRng,
           type,
