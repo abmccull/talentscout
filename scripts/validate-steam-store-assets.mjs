@@ -19,9 +19,10 @@ const outputPath = resolve(
 );
 
 const assetRequirements = {
-  headerCapsule: { width: 460, height: 215, required: true },
-  smallCapsule: { width: 231, height: 87, required: true },
-  mainCapsule: { width: 616, height: 353, required: true },
+  headerCapsule: { width: 920, height: 430, required: true },
+  smallCapsule: { width: 462, height: 174, required: true },
+  mainCapsule: { width: 1232, height: 706, required: true },
+  verticalCapsule: { width: 748, height: 896, required: true },
   heroGraphic: { width: 3840, height: 1240, required: true },
   pageBackground: { width: 1438, height: 810, required: false },
   libraryCapsule: { width: 600, height: 900, required: true },

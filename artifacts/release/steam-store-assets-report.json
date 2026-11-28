@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-09-04T20:41:47.134Z",
+  "generatedAt": "2026-11-28T18:37:51.916Z",
   "mode": "strict",
   "manifestPath": "docs/steam-store-assets.json",
   "provenancePath": "docs/asset-provenance.json",
   "status": "Passed",
   "summary": {
-    "requiredAssetCount": 7,
-    "presentRequiredAssetCount": 7,
+    "requiredAssetCount": 8,
+    "presentRequiredAssetCount": 8,
     "optionalAssetCount": 1,
     "presentOptionalAssetCount": 1,
     "screenshotDefinitionCount": 8,
@@ -42,18 +42,18 @@
       "expectedName": null,
       "required": true,
       "expectedDimensions": {
-        "width": 460,
-        "height": 215
+        "width": 920,
+        "height": 430
       },
       "exists": true,
       "provenanceCovered": true,
       "status": "Passed",
       "failures": [],
-      "expectedSha256": "da4d5b8748b3ae7a829d9160b3d766e2251902a2d446fa403a95052b251a47c9",
-      "sha256": "da4d5b8748b3ae7a829d9160b3d766e2251902a2d446fa403a95052b251a47c9",
+      "expectedSha256": "a4b65634354864755a97412b283206ead4254e84179c41b709404bed2c60b7df",
+      "sha256": "a4b65634354864755a97412b283206ead4254e84179c41b709404bed2c60b7df",
       "png": {
-        "width": 460,
-        "height": 215,
+        "width": 920,
+        "height": 430,
         "bitDepth": 8,
         "colorType": 6,
         "hasTransparencyChunk": false
@@ -65,18 +65,18 @@
       "expectedName": null,
       "required": true,
       "expectedDimensions": {
-        "width": 231,
-        "height": 87
+        "width": 462,
+        "height": 174
       },
       "exists": true,
       "provenanceCovered": true,
       "status": "Passed",
       "failures": [],
-      "expectedSha256": "278b776f5eb775a42512840d04b6c4b0cd5afeb73bea333b5d79e77b02430f01",
-      "sha256": "278b776f5eb775a42512840d04b6c4b0cd5afeb73bea333b5d79e77b02430f01",
+      "expectedSha256": "225bcd37415e6c3f62e13394668402560c8950787ccca3da244f331281fe1cff",
+      "sha256": "225bcd37415e6c3f62e13394668402560c8950787ccca3da244f331281fe1cff",
       "png": {
-        "width": 231,
-        "height": 87,
+        "width": 462,
+        "height": 174,
         "bitDepth": 8,
         "colorType": 6,
         "hasTransparencyChunk": false
@@ -88,18 +88,41 @@
       "expectedName": null,
       "required": true,
       "expectedDimensions": {
-        "width": 616,
-        "height": 353
+        "width": 1232,
+        "height": 706
       },
       "exists": true,
       "provenanceCovered": true,
       "status": "Passed",
       "failures": [],
-      "expectedSha256": "d5e680537beca9927dc5eff2b19003b793f0e65be90bd9f4d15bab973d86d774",
-      "sha256": "d5e680537beca9927dc5eff2b19003b793f0e65be90bd9f4d15bab973d86d774",
+      "expectedSha256": "b71dbfc5b3b014c09ea37cbe4bb05ed02c933d00b9ac3aea616c144ce0a9066d",
+      "sha256": "b71dbfc5b3b014c09ea37cbe4bb05ed02c933d00b9ac3aea616c144ce0a9066d",
       "png": {
-        "width": 616,
-        "height": 353,
+        "width": 1232,
+        "height": 706,
+        "bitDepth": 8,
+        "colorType": 6,
+        "hasTransparencyChunk": false
+      }
+    },
+    {
+      "id": "verticalCapsule",
+      "path": "public/images/steam/steam-vertical-capsule.png",
+      "expectedName": null,
+      "required": true,
+      "expectedDimensions": {
+        "width": 748,
+        "height": 896
+      },
+      "exists": true,
+      "provenanceCovered": true,
+      "status": "Passed",
+      "failures": [],
+      "expectedSha256": "d434cf7f0a2239abcf3081f2a7cd3f9c7e7d897562188f59dd84445c5ffc25ff",
+      "sha256": "d434cf7f0a2239abcf3081f2a7cd3f9c7e7d897562188f59dd84445c5ffc25ff",
+      "png": {
+        "width": 748,
+        "height": 896,
         "bitDepth": 8,
         "colorType": 6,
         "hasTransparencyChunk": false

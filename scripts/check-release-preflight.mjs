@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { isRendererDsn } from "./check-renderer-reporting.mjs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
 const root = resolve(process.cwd());
@@ -454,8 +455,8 @@ async function main() {
         report,
         "sentry.clientDsn",
         ["NEXT_PUBLIC_SENTRY_DSN"],
-        (value) => urlPattern.test(value),
-        "an HTTPS URL",
+        isRendererDsn,
+        "a public HTTPS DSN on a supported Sentry ingest host",
       );
       requireField(report, "signing.windows.link", ["WIN_CSC_LINK"], null, "present");
       requireField(report, "signing.windows.password", ["WIN_CSC_KEY_PASSWORD"], null, "present");
@@ -481,8 +482,8 @@ async function main() {
         report,
         "sentry.clientDsn",
         ["NEXT_PUBLIC_SENTRY_DSN"],
-        (value) => urlPattern.test(value),
-        "an HTTPS URL",
+        isRendererDsn,
+        "a public HTTPS DSN on a supported Sentry ingest host",
       );
       optionalField(
         report,

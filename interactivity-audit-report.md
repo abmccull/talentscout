@@ -80,7 +80,7 @@ The product correctly keeps the player in the scout role. There is no tactical o
 
 ## Rendered and automated evidence
 
-Rendered evidence lives in `design-audit-evidence/interactivity-2026-07-12`, `design-audit-evidence/world-history-2026-07-12`, and `design-audit-evidence/academy-case`.
+The original interactivity, world-history, and academy captures remain available in the [archived audit evidence](https://github.com/abmccull/talentscout/tree/8c4b56b490c41ddcff83391866d917d555584552/design-audit-evidence).
 
 - **64** refreshed core screenshots: 32 desktop and 32 mobile.
 - **2** additional World Archive renders: desktop and mobile.

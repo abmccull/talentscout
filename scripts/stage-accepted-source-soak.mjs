@@ -9,16 +9,9 @@ const generated = "artifacts/release/generated";
 const certifications = `${generated}/certifications`;
 const aggregateName = "long-career-release-summary.json";
 const receiptName = "source-soak-transport.json";
-const historicalSha = "6fa7297c13ad6058a2e1c157fb9541677d0195c4";
-const historicalRun = "30902995422";
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const json = async (path) => JSON.parse(await readFile(path, "utf8"));
 const required = (condition, message) => { if (!condition) throw new Error(message); };
-
-function historical(metadata) {
-  return metadata.candidateCommitSha === historicalSha
-    && String(metadata.acceptedSourceRunId) === historicalRun;
-}
 
 async function readSource(root) {
   const metadata = await json(resolve(root, generated, "accepted-candidate.json"));
@@ -32,21 +25,17 @@ async function readSource(root) {
   required(run.head_sha === metadata.candidateCommitSha, "Wrong source candidate SHA");
   required(run.path === ".github/workflows/build.yml", "Source evidence must come from build.yml");
   required(run.status === "completed", "Source workflow has not completed");
-  // This preserves transport only. The strict checker still requires the exact
-  // existing signed exception and all of its independent evidence.
-  required(run.conclusion === "success" || historical(metadata), "Source workflow did not pass");
-  if (!historical(metadata)) {
-    const jobs = (await json(resolve(root, certifications, "source-workflow-jobs.json"))).jobs;
-    required(Array.isArray(jobs), "Source workflow jobs are missing");
-    const expectedNames = ["Aggregate exact candidate 20x30 soak",
-      ...Array.from({ length: 20 }, (_, i) => `Exact candidate seed ${i + 1} x 30 seasons`)];
-    for (const name of expectedNames) {
-      const matches = jobs.filter((job) => job.name === name);
-      required(matches.length === 1 && matches[0].status === "completed" && matches[0].conclusion === "success"
-        && String(matches[0].run_id) === String(metadata.acceptedSourceRunId)
-        && matches[0].head_sha === metadata.candidateCommitSha,
-      `Source job is missing, duplicated, failed, or mismatched: ${name}`);
-    }
+  required(run.conclusion === "success", "Source workflow did not pass");
+  const jobs = (await json(resolve(root, certifications, "source-workflow-jobs.json"))).jobs;
+  required(Array.isArray(jobs), "Source workflow jobs are missing");
+  const expectedNames = ["Aggregate exact candidate 20x30 soak",
+    ...Array.from({ length: 20 }, (_, i) => `Exact candidate seed ${i + 1} x 30 seasons`)];
+  for (const name of expectedNames) {
+    const matches = jobs.filter((job) => job.name === name);
+    required(matches.length === 1 && matches[0].status === "completed" && matches[0].conclusion === "success"
+      && String(matches[0].run_id) === String(metadata.acceptedSourceRunId)
+      && matches[0].head_sha === metadata.candidateCommitSha,
+    `Source job is missing, duplicated, failed, or mismatched: ${name}`);
   }
   return metadata;
 }
@@ -68,14 +57,9 @@ export async function selectSourceSoakArtifacts(root, artifactListing) {
     ids.add(artifact.id);
     names.add(artifact.name);
   }
-  if (!historical(metadata)) {
-    const expected = ["release-soak-evidence", ...Array.from({ length: 20 }, (_, i) => `release-soak-shard-${i + 1}`)];
-    required(artifacts.length === expected.length && expected.every((name) => names.has(name)),
-      "Ordinary source acceptance requires the aggregate and all 20 unique shard artifacts");
-  } else {
-    required(artifacts.some((artifact) => /^release-soak-shard-/.test(artifact.name)),
-      "Historical source shard evidence is missing");
-  }
+  const expected = ["release-soak-evidence", ...Array.from({ length: 20 }, (_, i) => `release-soak-shard-${i + 1}`)];
+  required(artifacts.length === expected.length && expected.every((name) => names.has(name)),
+    "Ordinary source acceptance requires the aggregate and all 20 unique shard artifacts");
   return artifacts.sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -138,7 +122,7 @@ export async function stageAcceptedSourceSoak({ root, candidateRoot, downloadRoo
     required(paths.length > 0, `Empty source artifact: ${artifact.name}`);
     if (artifact.name === "release-soak-evidence") {
       required(paths.length === 1 && paths[0].split("/").at(-1) === aggregateName, "Malformed source aggregate artifact");
-    } else if (!historical(metadata)) {
+    } else {
       const index = Number(artifact.name.slice("release-soak-shard-".length));
       required(paths.length === 1 && paths[0].split("/").at(-1) === `long-career-release-summary-seed-${index}.json`,
         `Source shard artifact has missing, extra, or misnamed evidence: ${artifact.name}`);
@@ -166,7 +150,7 @@ export async function stageAcceptedSourceSoak({ root, candidateRoot, downloadRoo
     await mkdir(dirname(resolve(root, copy.path)), { recursive: true });
     await copyFile(copy.source, resolve(root, copy.path));
   }
-  if (!historical(metadata)) await compareAggregate(root, candidateRoot);
+  await compareAggregate(root, candidateRoot);
   const boundFiles = [...copies.map(({ path }) => path),
     `${certifications}/source-workflow-run.json`, `${certifications}/source-workflow-jobs.json`,
     `${certifications}/source-workflow-artifacts.json`];
@@ -177,7 +161,7 @@ export async function stageAcceptedSourceSoak({ root, candidateRoot, downloadRoo
   await writeFile(resolve(root, certifications, receiptName), `${JSON.stringify({
     schemaVersion: 1, candidateCommitSha: metadata.candidateCommitSha, candidateTreeSha: metadata.candidateTreeSha,
     acceptedSourceRunId: String(metadata.acceptedSourceRunId), controlWorkflowSha: metadata.controlWorkflowSha,
-    mode: historical(metadata) ? "historical-exception-evidence-only" : "ordinary-20x30", files,
+    mode: "ordinary-20x30", files,
   }, null, 2)}\n`);
 }
 
@@ -191,7 +175,7 @@ export async function verifyAcceptedSourceSoak({ root, candidateRoot, controlWor
     && receipt.candidateTreeSha === metadata.candidateTreeSha
     && receipt.acceptedSourceRunId === String(metadata.acceptedSourceRunId)
     && receipt.controlWorkflowSha === metadata.controlWorkflowSha
-    && receipt.mode === (historical(metadata) ? "historical-exception-evidence-only" : "ordinary-20x30"),
+    && receipt.mode === "ordinary-20x30",
   "Source soak transport binding does not match accepted candidate");
   const paths = new Set();
   for (const entry of receipt.files ?? []) {
@@ -213,10 +197,8 @@ export async function verifyAcceptedSourceSoak({ root, candidateRoot, controlWor
     && [...paths].filter((path) => path.startsWith(`${certifications}/source-long-career-shards/`)).length === shardPaths.length,
   "Source shard inventory does not match transport receipt");
   await selectSourceSoakArtifacts(root, await json(resolve(root, certifications, "source-workflow-artifacts.json")));
-  if (!historical(metadata)) {
-    required(paths.has(`${generated}/${aggregateName}`), "Missing source aggregate receipt entry");
-    await compareAggregate(root, candidateRoot);
-  }
+  required(paths.has(`${generated}/${aggregateName}`), "Missing source aggregate receipt entry");
+  await compareAggregate(root, candidateRoot);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -48,7 +48,8 @@
         "public/images/steam/steam-main-capsule.png",
         "public/images/steam/steam-page-background.png",
         "public/images/steam/steam-small-capsule.png",
-        "public/images/steam/steam-store-hero-v2.png"
+        "public/images/steam/steam-store-hero-v2.png",
+        "public/images/steam/steam-vertical-capsule.png"
       ],
       "source": "scripts/generate-steam-store-art.mjs",
       "generator": "OpenAI built-in image generation with project-authored Sharp composition",
@@ -59,7 +60,13 @@
       "notes": [
         "Source-master and final-output SHA-256 hashes are recorded in the evidence document.",
         "Visual review found no real club marks, sponsor marks, identifiable people, or third-party characters."
-      ]
+      ],
+      "sha256": {
+        "public/images/steam/steam-main-capsule.png": "b71dbfc5b3b014c09ea37cbe4bb05ed02c933d00b9ac3aea616c144ce0a9066d",
+        "public/images/steam/steam-header-capsule.png": "a4b65634354864755a97412b283206ead4254e84179c41b709404bed2c60b7df",
+        "public/images/steam/steam-small-capsule.png": "225bcd37415e6c3f62e13394668402560c8950787ccca3da244f331281fe1cff",
+        "public/images/steam/steam-vertical-capsule.png": "d434cf7f0a2239abcf3081f2a7cd3f9c7e7d897562188f59dd84445c5ffc25ff"
+      }
     },
     {
       "id": "project-rendered-steam-screenshots",

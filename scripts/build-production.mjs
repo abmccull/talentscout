@@ -54,6 +54,7 @@ function runNode(script, args = []) {
 runNode(resolve(repositoryRoot, "scripts/prepare-portrait-runtime.cjs"), ["--check"]);
 runNode(resolve(repositoryRoot, "scripts/clean-build-output.mjs"));
 runNode(resolve(repositoryRoot, "node_modules/next/dist/bin/next"), ["build"]);
+runNode(resolve(repositoryRoot, "scripts/seal-renderer-csp.mjs"));
 runNode(resolve(repositoryRoot, "scripts/assert-shipping-provenance.mjs"), [
   `--expected=${configuredBuildVersion}`,
 ]);

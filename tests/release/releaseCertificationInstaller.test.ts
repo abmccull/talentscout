@@ -36,13 +36,13 @@ afterEach(() => {
 describe("release certification installer", () => {
   it("adds new independent evidence without touching accepted workflow evidence", async () => {
     const setup = fixture();
-    write(join(setup.workspaceRoot, setup.sourceDirectory, "long-career-timing-exception.json"), "exception");
+    write(join(setup.workspaceRoot, setup.sourceDirectory, "hardware-evidence.json"), "hardware");
     write(join(setup.workspaceRoot, setup.sourceDirectory, "sessions", "nvda.json"), "nvda");
 
     const installed = await installReleaseCertification(setup);
 
     expect(installed).toEqual([
-      "long-career-timing-exception.json",
+      "hardware-evidence.json",
       "sessions/nvda.json",
     ]);
     expect(readFileSync(

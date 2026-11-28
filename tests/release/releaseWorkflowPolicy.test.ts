@@ -23,6 +23,8 @@ describe("release workflow policy", () => {
 
     expect(build).toContain("candidate-bundle:");
     expect(build).toContain("name: candidate-build-evidence");
+    expect(build.match(/TALENTSCOUT_UPLOAD_SOURCEMAPS:/g)).toHaveLength(3);
+    expect(build.match(/node scripts\/check-renderer-reporting.mjs --check-export/g)).toHaveLength(3);
     expect(build.match(/run: npm run electron:prepare/g)).toHaveLength(3);
     expect(build).toContain("run: npm run test:e2e:opening");
     expect(build).toContain("run: npm run test:e2e:performance");
@@ -51,7 +53,10 @@ describe("release workflow policy", () => {
       "./node_modules/.bin/eslint src --ext .js,.jsx,.ts,.tsx --no-eslintrc --config .eslintrc.json",
     );
     expect(acceptedCandidate).toContain("path: candidate");
-    expect(acceptedCandidate).toContain("release/youth-ea-rc2");
+    expect(acceptedCandidate).toContain("main|release/?*)");
+    expect(acceptedCandidate).toMatch(/control_branch:[\s\S]*?default: main/);
+    expect(acceptedCandidate).toContain("steam-depot.py pack steam-stage/macos/TalentScout.app");
+    expect(acceptedCandidate).toContain("steam-depot.py unpack ../macos-transport/steam-macos.tar.gz");
     expect(acceptedCandidate).toContain("Pushing any v* tag still triggers legacy build.yml");
     expect(acceptedCandidate).toContain("run: node scripts/validate-steam-store-assets.mjs");
     expect(acceptedCandidate).toContain("name: release-control-store-readiness");
@@ -96,7 +101,8 @@ describe("release workflow policy", () => {
 
     expect(certification).toMatch(/^on:\s*\r?\n\s+workflow_dispatch:/m);
     expect(certification).not.toMatch(/^\s+push:/m);
-    expect(certification).toContain("release/youth-ea-rc2");
+    expect(certification).toContain("main|release/?*)");
+    expect(certification).toContain("steam-depot.py verify candidate bundle/artifacts/release/generated/steam-depot-inventories.json");
     expect(certification).toContain("run-id: ${{ inputs.candidate_run_id }}");
     expect(certification).toContain("environment: release-certification");
     expect(certification).toContain("environment: production-release");

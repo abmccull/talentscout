@@ -265,22 +265,14 @@ const DEV_CSP =
   "worker-src 'self' http://localhost:3000 blob:; " +
   "object-src 'none'; frame-src 'none'; child-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self';";
 
-const PROD_CSP =
-  "default-src 'self' app: data: blob:; " +
-  "script-src 'self' 'unsafe-inline' app:; " +
-  "style-src 'self' 'unsafe-inline' app:; " +
-  "img-src 'self' app: data: blob:; " +
-  "font-src 'self' app: data:; " +
-  "connect-src 'self' app: https://*.supabase.co wss://*.supabase.co https://*.ingest.sentry.io https://*.ingest.us.sentry.io; " +
-  "media-src 'self' app: data: blob:; " +
-  "worker-src 'self' app: blob:; " +
-  "object-src 'none'; frame-src 'none'; child-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self';";
+const { rendererCsp } = require("./renderer-csp.cjs");
 
 let cspInstalled = false;
 
 function installContentSecurityPolicy() {
   if (cspInstalled) return;
   cspInstalled = true;
+  const routeHashes = isDev ? {} : JSON.parse(fs.readFileSync(path.join(STATIC_EXPORT_ROOT, "renderer-script-hashes.json"), "utf8"));
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     const url = details.url || "";
@@ -296,10 +288,12 @@ function installContentSecurityPolicy() {
       return;
     }
 
+    const file = isDev ? null : resolveStaticFile(new URL(url).pathname);
+    const route = file ? path.relative(STATIC_EXPORT_ROOT, file).split(path.sep).join("/") : "";
     callback({
       responseHeaders: {
         ...details.responseHeaders,
-        "Content-Security-Policy": [isDev ? DEV_CSP : PROD_CSP],
+        "Content-Security-Policy": [isDev ? DEV_CSP : rendererCsp(routeHashes[route] ?? [], true)],
       },
     });
   });

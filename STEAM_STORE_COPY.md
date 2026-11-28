@@ -96,8 +96,8 @@ These requirements are provisional until final physical-hardware certification i
 ### Minimum
 
 - **OS:** Windows 10 64-bit, macOS 12, or Ubuntu 22.04 64-bit
-- **Processor:** Modern dual-core processor
-- **Memory:** 4 GB RAM
+- **Processor:** Quad-core processor
+- **Memory:** 8 GB RAM
 - **Graphics:** Integrated graphics with current drivers
 - **Storage:** 1 GB available space
 - **Additional:** Keyboard and mouse; internet is optional for online platform features and feedback

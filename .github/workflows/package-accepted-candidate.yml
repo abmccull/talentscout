@@ -3,6 +3,11 @@ name: Package Accepted Candidate
 on:
   workflow_dispatch:
     inputs:
+      control_branch:
+        description: "Control branch for this dispatch (main or release/*)"
+        required: true
+        default: main
+        type: string
       candidate_sha:
         description: "Exact accepted candidate commit SHA"
         required: true
@@ -34,7 +39,7 @@ permissions:
   contents: read
 
 env:
-  CANONICAL_CONTROL_BRANCH: release/youth-ea-rc2
+  CANONICAL_CONTROL_BRANCH: ${{ inputs.control_branch }}
   NODE_VERSION: "22"
   RELEASE_CANDIDATE_SHA: ${{ inputs.candidate_sha }}
   RELEASE_CANDIDATE_TREE_SHA: ${{ inputs.candidate_tree_sha }}
@@ -60,6 +65,13 @@ jobs:
           if [ "${GITHUB_REF_TYPE}" != "branch" ]; then
             echo "::error::package-accepted-candidate must run from the canonical control branch"
             exit 1
+          fi
+          case "$CANONICAL_CONTROL_BRANCH" in
+            main|release/?*) ;;
+            *) echo "::error::Select main or a release/* control branch"; exit 1 ;;
+          esac
+          if ! git check-ref-format "refs/heads/$CANONICAL_CONTROL_BRANCH"; then
+            echo "::error::Invalid control branch"; exit 1
           fi
           if [ "${GITHUB_REF_NAME}" != "${CANONICAL_CONTROL_BRANCH}" ]; then
             echo "::error::package-accepted-candidate only runs from ${CANONICAL_CONTROL_BRANCH}, not ${GITHUB_REF_NAME}"
@@ -347,11 +359,19 @@ jobs:
         working-directory: candidate
         run: npm run electron:prepare
 
-      - name: Build Next.js (static export)
+      - name: Build accepted renderer and upload private source maps for the intended tag
         working-directory: candidate
         env:
           NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}
+          TALENTSCOUT_UPLOAD_SOURCEMAPS: "true"
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: npm run build
+
+      - name: Verify source maps are excluded from the accepted renderer
+        working-directory: candidate
+        run: node ../scripts/check-renderer-reporting.mjs --check-export
 
       - name: Build Electron (Windows, signed)
         working-directory: candidate
@@ -458,11 +478,19 @@ jobs:
         working-directory: candidate
         run: npm run electron:prepare
 
-      - name: Build Next.js (static export)
+      - name: Build accepted renderer and upload private source maps for the intended tag
         working-directory: candidate
         env:
           NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}
+          TALENTSCOUT_UPLOAD_SOURCEMAPS: "true"
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: npm run build
+
+      - name: Verify source maps are excluded from the accepted renderer
+        working-directory: candidate
+        run: node ../scripts/check-renderer-reporting.mjs --check-export
 
       - name: Build Electron (macOS, signed)
         working-directory: candidate
@@ -507,11 +535,25 @@ jobs:
             candidate/dist/*.zip
           retention-days: 90
 
+      - name: Archive signed macOS bundle with framework links and executable permissions
+        working-directory: candidate
+        run: python3 ../scripts/steam-depot.py pack steam-stage/macos/TalentScout.app steam-stage/steam-macos.tar.gz
+
+      - name: Verify signature and notarization after bundle archive transport
+        working-directory: candidate
+        run: |
+          restored="$(mktemp -d)"
+          python3 ../scripts/steam-depot.py unpack steam-stage/steam-macos.tar.gz "$restored"
+          codesign --verify --deep --strict --verbose=2 "$restored/TalentScout.app"
+          xcrun stapler validate "$restored/TalentScout.app"
+          spctl --assess --type execute --verbose=2 "$restored/TalentScout.app"
+
       - name: Upload macOS unpacked (for Steam)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: steam-macos
-          path: candidate/steam-stage/macos/
+          path: candidate/steam-stage/steam-macos.tar.gz
+          if-no-files-found: error
           retention-days: 90
 
   build-linux:
@@ -566,11 +608,19 @@ jobs:
         working-directory: candidate
         run: npm run electron:prepare
 
-      - name: Build Next.js (static export)
+      - name: Build accepted renderer and upload private source maps for the intended tag
         working-directory: candidate
         env:
           NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}
+          TALENTSCOUT_UPLOAD_SOURCEMAPS: "true"
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: npm run build
+
+      - name: Verify source maps are excluded from the accepted renderer
+        working-directory: candidate
+        run: node ../scripts/check-renderer-reporting.mjs --check-export
 
       - name: Build Electron (Linux)
         working-directory: candidate
@@ -591,11 +641,16 @@ jobs:
             candidate/dist/*.deb
           retention-days: 90
 
+      - name: Archive Linux depot with executable permissions
+        working-directory: candidate
+        run: python3 ../scripts/steam-depot.py pack-linux dist/linux-unpacked dist/steam-linux.tar.gz
+
       - name: Upload Linux unpacked (for Steam)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: steam-linux
-          path: candidate/dist/linux-unpacked/
+          path: candidate/dist/steam-linux.tar.gz
+          if-no-files-found: error
           retention-days: 90
 
   candidate-bundle:
@@ -676,14 +731,14 @@ jobs:
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: steam-macos
-          path: candidate/steam-stage/macos
+          path: macos-transport
 
       - name: Download exact Linux depot
         if: inputs.verification_only != true
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: steam-linux
-          path: candidate/dist/linux-unpacked
+          path: linux-transport
 
       - name: Validate release package artifacts
         if: inputs.verification_only != true
@@ -728,69 +783,9 @@ jobs:
         env:
           RELEASE_CANDIDATE_SHA: ${{ inputs.candidate_sha }}
         run: |
-          node <<'NODE'
-          const crypto = require("node:crypto");
-          const fs = require("node:fs");
-          const path = require("node:path");
-
-          const root = process.cwd();
-          const outputPath = path.resolve(root, "artifacts", "release", "generated", "steam-depot-inventories.json");
-          const depots = [
-            { artifactName: "steam-windows", rootPath: "dist/win-unpacked" },
-            { artifactName: "steam-macos", rootPath: "steam-stage/macos" },
-            { artifactName: "steam-linux", rootPath: "dist/linux-unpacked" },
-          ];
-
-          function normalize(value) {
-            return value.replaceAll("\\", "/");
-          }
-
-          function walk(relativeRoot) {
-            const absoluteRoot = path.resolve(root, relativeRoot);
-            const results = [];
-
-            function visit(currentRelative) {
-              const absoluteCurrent = path.resolve(root, currentRelative);
-              const stat = fs.lstatSync(absoluteCurrent);
-              if (stat.isSymbolicLink()) {
-                throw new Error(`Steam depot inventory does not allow symlinks: ${normalize(currentRelative)}`);
-              }
-              if (stat.isDirectory()) {
-                const entries = fs.readdirSync(absoluteCurrent).sort((left, right) => left.localeCompare(right));
-                for (const entry of entries) {
-                  visit(path.join(currentRelative, entry));
-                }
-                return;
-              }
-              if (!stat.isFile()) {
-                throw new Error(`Steam depot inventory found an unsupported entry: ${normalize(currentRelative)}`);
-              }
-              const bytes = fs.readFileSync(absoluteCurrent);
-              results.push({
-                path: normalize(currentRelative),
-                bytes: bytes.length,
-                sha256: crypto.createHash("sha256").update(bytes).digest("hex"),
-              });
-            }
-
-            visit(relativeRoot);
-            return results;
-          }
-
-          const report = {
-            schemaVersion: 1,
-            generatedAt: new Date().toISOString(),
-            candidateCommitSha: process.env.RELEASE_CANDIDATE_SHA,
-            depots: depots.map((depot) => ({
-              artifactName: depot.artifactName,
-              rootPath: depot.rootPath,
-              files: walk(depot.rootPath),
-            })),
-          };
-
-          fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-          fs.writeFileSync(outputPath, `${JSON.stringify(report, null, 2)}\n`, "utf8");
-          NODE
+          python3 ../scripts/steam-depot.py unpack ../macos-transport/steam-macos.tar.gz steam-stage/macos
+          python3 ../scripts/steam-depot.py unpack-linux ../linux-transport/steam-linux.tar.gz dist
+          python3 ../scripts/steam-depot.py inventory . artifacts/release/generated/steam-depot-inventories.json "$RELEASE_CANDIDATE_SHA"
 
       - name: Stage accepted candidate evidence
         shell: bash

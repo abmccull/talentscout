@@ -9,11 +9,13 @@ byte-for-byte.
 
 ## Stage 1: Construct an immutable candidate
 
+Tagged and accepted-candidate desktop builds upload each platform's renderer source maps to the Sentry release named by the candidate commit SHA. Configure Actions variables `SENTRY_ORG` and `SENTRY_PROJECT` and secrets `SENTRY_AUTH_TOKEN` and `NEXT_PUBLIC_SENTRY_DSN`. Packaging checks the exported renderer for leftover map files.
+
 1. Record the accepted gameplay candidate's full commit SHA, tree SHA, and the
    source workflow run that already carries its long-career evidence. Do not
    push a `v*` tag; the accepted candidate still contains a legacy tag trigger.
 2. Dispatch `Package Accepted Candidate` from the protected
-   `release/youth-ea-rc2` control branch. Supply the exact SHA, tree SHA,
+   `main` or the selected `release/*` control branch. Supply the exact SHA, tree SHA,
    intended semver label, accepted source run ID, and whether the run is
    verification-only.
 3. The workflow re-proves the SHA and tree, runs the bounded core suites, and,

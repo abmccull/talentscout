@@ -41,7 +41,6 @@
     "steam:generate-store-art": "node scripts/generate-steam-store-art.mjs",
     "release:validate-artifacts": "node scripts/validate-release-artifacts.mjs",
     "release:preflight": "node scripts/check-release-preflight.mjs",
-    "release:create-timing-exception": "node scripts/create-long-career-timing-exception.mjs",
     "release:package-manifest": "node scripts/create-release-package-manifest.mjs",
     "release:validate-candidate": "node scripts/validate-release-candidate.mjs",
     "test:release-evidence": "node scripts/check-release-evidence.mjs",
