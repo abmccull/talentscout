@@ -437,7 +437,7 @@ describe("academy recruitment briefs", () => {
 
 describe("academy recommendation reviews", () => {
   const goldenSave = JSON.parse(readFileSync(
-    new URL("../fixtures/saves/v0-save-record.json", import.meta.url),
+    new URL("../fixtures/saves/v5-save-record.json", import.meta.url),
     "utf8",
   )) as { state: unknown };
 

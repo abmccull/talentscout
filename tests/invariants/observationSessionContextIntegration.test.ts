@@ -17,7 +17,6 @@ vi.mock("@/lib/activeSaveProvider", () => ({
 vi.mock("@/lib/db", () => ({
   AUTOSAVE_SLOT: 0,
   migrateSaveState: (state: unknown) => state,
-  migrateFreeAgentGeography: () => undefined,
   db: {
     mods: { toArray: async () => [] },
     leaderboard: { put: async () => undefined, clear: async () => undefined },

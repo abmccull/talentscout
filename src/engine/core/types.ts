@@ -3647,6 +3647,17 @@ export interface AlumniMilestone {
   season: number;
   description: string;
   notified: boolean;
+  /** Selection receipt saved when a senior national squad is named. */
+  nationalSelection?: AlumniNationalSelection;
+}
+
+export interface AlumniNationalSelection {
+  country: string;
+  position: Position;
+  squadPlaceInGroup: number;
+  appearances: number;
+  minutes: number;
+  averageRating: number;
 }
 
 // --- F12: Youth Pipeline Tracking types ---

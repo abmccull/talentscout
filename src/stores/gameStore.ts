@@ -1258,7 +1258,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const provider = await getActiveSaveProvider();
       if (!isCurrent()) return;
       const slotName = slotNumberToSaveName(slot);
-      const resolved = await provider.resolveConflict(slotName, preferredSource);
+      const prompt = get().saveConflict;
+      const resolved = await provider.resolveConflict(slotName, preferredSource, prompt?.slot === slot ? prompt.conflict : undefined);
       if (!isCurrent()) return;
       get().loadGame(loadResultGameState(resolved));
       set({ saveConflict: null });

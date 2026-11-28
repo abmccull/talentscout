@@ -32,6 +32,7 @@ compression: maximum
 # Run notarization after signing on macOS. The script skips automatically
 # when APPLE_ID / APPLE_TEAM_ID are not set (local / non-Apple builds).
 afterSign: scripts/notarize.js
+afterPack: scripts/package-steam-runtime.cjs
 
 files:
   - electron/**/*
@@ -48,14 +49,6 @@ files:
 asarUnpack:
   - node_modules/steamworks.js/dist/**/*
 
-# steam_appid.txt is required on every platform so Steamworks can locate the
-# app. Keep it in extraResources (bundled inside the app package).
-extraResources:
-  - from: .
-    to: .
-    filter:
-      - steam_appid.txt
-
 # ---------------------------------------------------------------------------
 # Release repository metadata used by electron-builder when publication is
 # explicitly requested. The current client has no in-app updater; Steam owns
@@ -70,14 +63,12 @@ publish:
 # Windows
 # ---------------------------------------------------------------------------
 win:
+  files:
+    - "!**/node_modules/steamworks.js/dist/osx/**/*"
+    - "!**/node_modules/steamworks.js/dist/linux64/**/*"
+    - "!**/node_modules/steamworks.js/dist/**/*.lib"
   icon: build/icon.ico
   target: nsis
-  # Platform-specific Steamworks redistributable (64-bit Windows DLL).
-  extraFiles:
-    - from: .
-      to: .
-      filter:
-        - steam_api64.dll
 
 nsis:
   oneClick: false
@@ -93,6 +84,10 @@ nsis:
 # macOS
 # ---------------------------------------------------------------------------
 mac:
+  files:
+    - "!**/node_modules/steamworks.js/dist/win64/**/*"
+    - "!**/node_modules/steamworks.js/dist/linux64/**/*"
+    - "!**/node_modules/steamworks.js/dist/**/*.lib"
   icon: build/icon.icns
   category: public.app-category.games
   # Both DMG and ZIP are retained as independently hashed release artifacts.
@@ -110,12 +105,6 @@ mac:
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   artifactName: "TalentScout-${version}-${arch}.${ext}"
-  # Platform-specific Steamworks redistributable (macOS dylib).
-  extraFiles:
-    - from: .
-      to: .
-      filter:
-        - libsteam_api.dylib
 
 dmg:
   # No additional dmg-specific overrides needed beyond mac-level settings.
@@ -124,6 +113,10 @@ dmg:
 # Linux
 # ---------------------------------------------------------------------------
 linux:
+  files:
+    - "!**/node_modules/steamworks.js/dist/win64/**/*"
+    - "!**/node_modules/steamworks.js/dist/osx/**/*"
+    - "!**/node_modules/steamworks.js/dist/**/*.lib"
   icon: build/icon.png
   category: Game
   target:
@@ -132,9 +125,3 @@ linux:
   synopsis: "Football Scouting Simulation"
   description: "Build your career as a football talent scout"
   artifactName: "TalentScout-${version}-${arch}.${ext}"
-  # Platform-specific Steamworks redistributable (Linux shared object).
-  extraFiles:
-    - from: .
-      to: .
-      filter:
-        - libsteam_api.so

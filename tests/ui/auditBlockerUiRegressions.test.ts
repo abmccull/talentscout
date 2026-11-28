@@ -11,7 +11,7 @@ import { migrateSaveState } from "@/lib/db";
 import { useGameStore } from "@/stores/gameStore";
 
 const fixture = JSON.parse(
-  readFileSync(resolve(process.cwd(), "tests/fixtures/saves/v0-save-record.json"), "utf8"),
+  readFileSync(resolve(process.cwd(), "tests/fixtures/saves/v5-save-record.json"), "utf8"),
 ) as { state: Record<string, unknown> };
 
 function makeElement(tagName: string, role?: string): Element {

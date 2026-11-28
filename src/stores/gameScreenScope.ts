@@ -207,6 +207,7 @@ export const YOUTH_EARLY_ACCESS_UNAVAILABLE_ACHIEVEMENT_IDS: ReadonlySet<string>
     "matches-100",
     "against-all-odds",
     "blind-faith",
+    "survived-firing",
   ]);
 
 export function isAchievementAvailableForBuild(achievementId: string): boolean {

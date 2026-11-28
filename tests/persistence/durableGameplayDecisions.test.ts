@@ -20,10 +20,10 @@ const config: NewGameConfig = {
   worldSeed: "durable-decisions", startingCountry: "england", selectedCountries: ["england"],
   skillAllocations: { technicalEye: 2, physicalAssessment: 1, psychologicalRead: 1, tacticalUnderstanding: 1, dataLiteracy: 1, playerJudgment: 1, potentialAssessment: 1 },
 };
-const fixture = JSON.parse(readFileSync(fileURLToPath(new URL("../fixtures/saves/v0-save-record.json", import.meta.url)), "utf8"));
+const fixture = JSON.parse(readFileSync(fileURLToPath(new URL("../fixtures/saves/v5-save-record.json", import.meta.url)), "utf8"));
 function career(): GameState {
   const scout = createScout(config, new RNG("durable-decisions"));
-  return migrateSaveState({ ...fixture.state, seed: config.worldSeed, scout, finances: initializeFinances(scout, "independent", "normal") });
+  return migrateSaveState({ ...fixture.state, scout, finances: initializeFinances(scout, "independent", "normal") });
 }
 const waitForSave = async () => {
   await vi.waitFor(async () => expect(await loadGameWithRecovery(0)).not.toBeNull(), { timeout: 5_000 });
@@ -52,7 +52,7 @@ describe("durable gameplay decision commits", () => {
     expect(saved.finances!.balance).toBe(before - 300);
     expect(saved.finances!.equipment!.ownedItems).toContain("notebook_t2");
     expect(Object.values(saved.finances!.equipment!.loadout)).toContain("notebook_t2");
-    expect(saved.activeObservationSession).toMatchObject(session);
+    expect(saved.activeObservationSession).toEqual(JSON.parse(JSON.stringify(session)));
     expect(provider.saveState).toHaveBeenCalledTimes(1);
   });
 

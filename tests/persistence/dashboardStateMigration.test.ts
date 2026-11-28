@@ -9,8 +9,8 @@ import {
 } from "@/engine/dashboard/state";
 import { migrateSaveState } from "@/lib/db";
 
-const goldenV0Path = fileURLToPath(
-  new URL("../fixtures/saves/v0-save-record.json", import.meta.url),
+const goldenV5Path = fileURLToPath(
+  new URL("../fixtures/saves/v5-save-record.json", import.meta.url),
 );
 
 describe("dashboard state migration", () => {
@@ -120,17 +120,17 @@ describe("dashboard state migration", () => {
     expect(cleanupDashboardState(migrated)).toEqual(migrated);
   });
 
-  it("adds and preserves dashboard state at the canonical save boundary", () => {
-    const legacy = JSON.parse(readFileSync(goldenV0Path, "utf8")) as {
+  it("preserves canonical dashboard state across v5 saves", () => {
+    const legacy = JSON.parse(readFileSync(goldenV5Path, "utf8")) as {
       state: Record<string, unknown>;
     };
 
     const migrated = migrateSaveState({
       ...legacy.state,
-      dashboardState: {
+      dashboardState: migrateDashboardState({
         focusedItemId: " item-1 ",
         recentItemIds: ["item-1", "item-1", ""],
-      },
+      }),
     });
     const reloaded = migrateSaveState(migrated);
 

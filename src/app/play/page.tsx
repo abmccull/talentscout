@@ -1,5 +1,6 @@
 "use client";
 
+import { setRendererDiagnosticContext } from "@/lib/rendererDiagnostics";
 import { useEffect, useState, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
@@ -390,6 +391,17 @@ function ActiveScreen() {
 }
 
 export default function Home() {
+  const diagnostics = useGameStore(useShallow((state) => ({
+    screen: state.currentScreen,
+    week: state.gameState?.currentWeek,
+    season: state.gameState?.currentSeason,
+    specialization: state.gameState?.scout.primarySpecialization,
+    workerRoute: state.lastWeeklyExecutionRoute,
+  })));
+  useEffect(() => {
+    setRendererDiagnosticContext(diagnostics);
+    return () => setRendererDiagnosticContext({});
+  }, [diagnostics]);
   const activeCareerId = useGameStore((s) => s.gameState?.scout.id);
   const setScreen = useGameStore((s) => s.setScreen);
   const pendingCelebration = useGameStore((s) => s.pendingCelebration);

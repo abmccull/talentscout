@@ -1,3 +1,4 @@
+import { readNativeSave } from "../helpers/native-save";
 import AxeBuilder from "@axe-core/playwright";
 import { dismissCareerMomentOverlays, expect, test, type GamePage } from "../fixtures";
 import { firstLoopTelemetry } from "../helpers/firstLoopTelemetry";
@@ -386,27 +387,10 @@ test.describe("guided opening discovery hook", () => {
 });
 
 async function readUnguidedCheckpoint(page: GamePage['page']) {
-  return page.evaluate(() => new Promise<any>((resolve, reject) => {
-    const opening = indexedDB.open('TalentScoutDB');
-    opening.onerror = () => reject(opening.error);
-    opening.onsuccess = () => {
-      const db = opening.result;
-      const read = db.transaction('saves', 'readonly').objectStore('saves').get(0);
-      read.onerror = () => { db.close(); reject(read.error); };
-      read.onsuccess = () => {
-        const state = read.result?.state;
-        db.close();
-        resolve(JSON.parse(JSON.stringify({
-          requested: state?.guidedSessionRequested,
-          week: state?.currentWeek,
-          season: state?.currentSeason,
-          schedule: state?.schedule,
-          reports: state?.reports,
-          session: state?.activeObservationSession,
-        })));
-      };
-    };
-  }));
+  const row = await readNativeSave(page, 0, ["guidedSessionRequested", "currentWeek", "currentSeason", "schedule", "reports", "activeObservationSession"]);
+  const state = row?.state;
+  return { requested: state?.guidedSessionRequested, week: state?.currentWeek, season: state?.currentSeason,
+    schedule: state?.schedule, reports: state?.reports, session: state?.activeObservationSession };
 }
 
 async function expectUnguidedNavigation(page: GamePage['page']) {

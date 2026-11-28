@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import type { Page } from "@playwright/test";
 import type { GameState } from "@/engine/core/types";
 import { migrateSaveState } from "@/lib/db";
-import { migrateHistoricalRecruitmentSnapshots } from "@/engine/world/recruitmentIdentity";
 import { isValidYouthRetainerBrief } from "@/engine/finance/retainerBriefs";
 import { createDashboardActions } from "@/stores/actions/dashboardActions";
 import type { GameStoreState, SetState } from "@/stores/actions/types";
@@ -10,12 +9,7 @@ import { persistentStateDigest } from "../../tests/release/portraitRetentionDiag
 
 const jsonCopy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
-/** This contract is for newly produced, exact-candidate career checkpoints.
- * Existing legacy histories may remain unknown in the product. This new-source
- * producer checkpoint lane must already contain tracking; legacy compatibility
- * requires its own fixtures and cannot substitute for this storage pass.
- * It deliberately does not call the general migration to construct its oracle.
- */
+/** A checkpoint from the current producer must survive a v5 reload exactly. */
 export function approvedCheckpointMigration(input: GameState): GameState {
   const expected = jsonCopy(input);
   for (const player of [
@@ -32,44 +26,10 @@ export function approvedCheckpointMigration(input: GameState): GameState {
   ]) {
     assert.ok(isValidYouthRetainerBrief(contract.brief),
       `Current producer omitted a usable retainer brief: ${contract.id}`);
-    if (contract.averageDeliveredQuality === undefined) contract.averageDeliveredQuality = 0;
   }
-  for (const fixture of Object.values(expected.fixtures)) {
-    if (fixture.simulationDetail === undefined) fixture.simulationDetail = "full";
-  }
-  for (const club of Object.values(expected.clubs)) {
-    if (club.loanedInPlayerIds === undefined) club.loanedInPlayerIds = [];
-    if (club.loanedOutPlayerIds === undefined) club.loanedOutPlayerIds = [];
-  }
-  if (expected.scout.accuracyHistory === undefined) expected.scout.accuracyHistory = [];
-  if (expected.finances?.bankruptcyRecoveryCooldown === undefined && expected.finances) {
-    expected.finances.bankruptcyRecoveryCooldown = 0;
-  }
-  if (expected.invalidScenarioArchives === undefined) expected.invalidScenarioArchives = [];
-  expected.activeObservationSession ??= null;
-
-  // Historical snapshots are the only derived objects admitted here. Use the
-  // independently invoked domain reconstruction, then copy ONLY absent leaves.
-  // Operational brief snapshots and all authored report/case pointers survive
-  // byte-for-byte; changes anywhere else will fail the full-state comparison.
   for (const brief of Object.values(expected.youthRecruitmentBriefs ?? {})) {
     assert.ok(brief.recruitmentSnapshot, `Current producer omitted brief identity: ${brief.id}`);
   }
-  const historical = jsonCopy(expected);
-  migrateHistoricalRecruitmentSnapshots(historical);
-  for (const key of ["placementReports", "clubDecisions", "recommendationReviews"] as const) {
-    for (const [id, original] of Object.entries(expected[key] ?? {})) {
-      const rebuilt = historical[key]?.[id];
-      assert.ok(rebuilt, `Historical migration removed ${key}.${id}`);
-      if (original.recruitmentSnapshot !== undefined) {
-        assert.deepEqual(rebuilt.recruitmentSnapshot, original.recruitmentSnapshot,
-          `Historical snapshot was overwritten: ${key}.${id}`);
-      } else if (rebuilt.recruitmentSnapshot) {
-        original.recruitmentSnapshot = jsonCopy(rebuilt.recruitmentSnapshot);
-      }
-    }
-  }
-  assertCompleteCheckpoint(historical, expected, "historical reconstruction changed an unapproved field");
   return expected;
 }
 

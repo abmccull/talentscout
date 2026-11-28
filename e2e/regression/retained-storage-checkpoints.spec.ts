@@ -1,3 +1,4 @@
+import { readNativeSave } from "../helpers/native-save";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -125,25 +126,14 @@ test.describe("retained career checkpoints through the real browser save provide
           const startedAt = Date.now();
           await store.getState().saveToSlot(1, "Retained release checkpoint");
           const completedAt = Date.now();
-          const record = await new Promise<any>((resolveRecord, reject) => {
-            const request = indexedDB.open("TalentScoutDB");
-            request.onerror = () => reject(request.error);
-            request.onsuccess = () => {
-              const database = request.result;
-              const transaction = database.transaction("saves", "readonly");
-              const read = transaction.objectStore("saves").get(1);
-              read.onerror = () => { database.close(); reject(read.error); };
-              read.onsuccess = () => { const row = read.result; database.close(); resolveRecord(row); };
-            };
-          });
-          return { snapshot, record, startedAt, completedAt, presentation: await recorder.collect() };
+          return { snapshot, startedAt, completedAt, presentation: await recorder.collect() };
         });
         presentationEvidence.beforeSave = saved.presentation as PresentationReceipt[];
         lastObserved = saved.snapshot;
         const preSaveExpected = replayPresentation(expectedHydrated, saved.presentation as PresentationReceipt[]);
         expectedAtBoundary = preSaveExpected;
         assertCompleteCheckpoint(saved.snapshot, preSaveExpected, "post-render state at save invocation");
-        const committed = saved.record;
+        const committed = await readNativeSave(gamePage.page, 1);
         expect(committed, "A fulfilled save must have an authoritative persisted row").toBeTruthy();
         lastObserved = committed.state;
         expectedAtBoundary = saved.snapshot;
@@ -193,24 +183,13 @@ test.describe("retained career checkpoints through the real browser save provide
           const recorder = (window as any).__RETAINED_STORAGE_TRACE__;
           recorder.stop();
           const state = JSON.parse(JSON.stringify((window as any).__GAME_STORE__.getState().gameState));
-          const record = await new Promise<any>((resolveRecord, reject) => {
-            const request = indexedDB.open("TalentScoutDB");
-            request.onerror = () => reject(request.error);
-            request.onsuccess = () => {
-              const database = request.result;
-              const transaction = database.transaction("saves", "readonly");
-              const read = transaction.objectStore("saves").get(1);
-              read.onerror = () => { database.close(); reject(read.error); };
-              read.onsuccess = () => { const row = read.result; database.close(); resolveRecord(row); };
-            };
-          });
-          return { state, record, presentation: await recorder.collect() };
+          return { state, presentation: await recorder.collect() };
         });
         presentationEvidence.afterRestart = afterRestart.presentation as PresentationReceipt[];
         lastObserved = afterRestart.state;
         expectedAtBoundary = replayPresentation(expectedRestored, afterRestart.presentation as PresentationReceipt[]);
         assertCompleteCheckpoint(afterRestart.state, expectedAtBoundary, "fresh-process post-render state");
-        expect(afterRestart.record).toEqual(committed);
+        expect(await readNativeSave(gamePage.page, 1)).toEqual(committed);
         await removePresentationRecorder(gamePage.page);
         await testInfo.attach(`season-${completedSeason}-storage-receipt`, {
           body: JSON.stringify({

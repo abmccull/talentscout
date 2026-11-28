@@ -28,6 +28,7 @@ function createQuitSaveController({
   let state = "idle";
   let requestId = 0;
   let timer = null;
+  let loadFailed = false;
 
   function clearTimer() {
     if (timer !== null) cancel(timer);
@@ -66,6 +67,7 @@ function createQuitSaveController({
 
   function request() {
     if (state !== "idle") return;
+    if (loadFailed) return finish();
     state = "waiting";
     requestId += 1;
     timer = schedule(() => recover("slow"), timeoutMs);
@@ -88,6 +90,10 @@ function createQuitSaveController({
     getState: () => state,
     request,
     receive,
+    setLoadFailed: (value) => {
+      loadFailed = value === true;
+      if (loadFailed && state === "waiting") finish();
+    },
     rendererUnavailable: () => recover("unavailable"),
   };
 }

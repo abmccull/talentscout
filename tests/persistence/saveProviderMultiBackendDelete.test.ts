@@ -26,6 +26,10 @@ const steamMock = vi.hoisted(() => ({
   setCloudSave: vi.fn(async (slot: number, data: string) => {
     steamState.blobs.set(slot, data);
   }),
+  listCloudSaveMetadata: vi.fn(async () => [...steamState.blobs.values()].map(raw => {
+    const { slot, name, scoutName, season, week, specialization, reputation, savedAt } = JSON.parse(raw);
+    return { slot, name, scoutName, season, week, specialization, reputation, savedAt, digest: String(savedAt) };
+  })),
   getCloudSave: vi.fn(async (slot: number) => steamState.blobs.get(slot) ?? null),
   deleteCloudSave: vi.fn(async (slot: number) => {
     steamState.blobs.delete(slot);
@@ -89,12 +93,12 @@ vi.mock("@/lib/supabaseCloudSave", () => ({
 
 import { createSaveProvider } from "@/lib/saveProvider";
 
-const goldenV0Path = fileURLToPath(
-  new URL("../fixtures/saves/v0-save-record.json", import.meta.url),
+const goldenV5Path = fileURLToPath(
+  new URL("../fixtures/saves/v5-save-record.json", import.meta.url),
 );
 
 function stateAt(week: number): GameState {
-  const legacy = JSON.parse(readFileSync(goldenV0Path, "utf8")) as {
+  const legacy = JSON.parse(readFileSync(goldenV5Path, "utf8")) as {
     state: Record<string, unknown>;
   };
   return migrateSaveState({ ...legacy.state, currentWeek: week });

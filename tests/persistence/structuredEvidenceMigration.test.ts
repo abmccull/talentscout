@@ -9,8 +9,8 @@ import { migrateStructuredScoutingEvidence } from "@/engine/scout/evidenceMigrat
 import type { ScoutReport } from "@/engine/core/types";
 import { migrateSaveRecord } from "@/lib/db";
 
-const goldenV0Path = fileURLToPath(
-  new URL("../fixtures/saves/v0-save-record.json", import.meta.url),
+const goldenV5Path = fileURLToPath(
+  new URL("../fixtures/saves/v5-save-record.json", import.meta.url),
 );
 
 function legacyActiveSession(): ObservationSession {
@@ -81,7 +81,7 @@ function legacyReport(scoutId: string): ScoutReport {
 
 describe("structured evidence save migration", () => {
   it("reconstructs only deterministic in-progress cues and is idempotent", () => {
-    const legacyRecord = JSON.parse(readFileSync(goldenV0Path, "utf8")) as unknown;
+    const legacyRecord = JSON.parse(readFileSync(goldenV5Path, "utf8")) as unknown;
     const baseline = migrateSaveRecord(legacyRecord).state;
     const source = {
       ...baseline,

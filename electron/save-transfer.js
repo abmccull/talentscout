@@ -211,7 +211,7 @@ class TransferRegistryBase {
 }
 
 class SaveUploadTransferRegistry extends TransferRegistryBase {
-  begin({ ownerId, slot, totalBytes, chunkCount }) {
+  begin({ ownerId, slot, totalBytes, chunkCount, encoding = "utf8" }) {
     assertOwnerId(ownerId);
     assertSafePositiveInteger(totalBytes, "totalBytes");
     if (totalBytes > this.maxPayloadBytes) {
@@ -219,6 +219,7 @@ class SaveUploadTransferRegistry extends TransferRegistryBase {
         `save payload exceeds the ${this.maxPayloadBytes}-byte transfer limit`,
       );
     }
+    if (encoding !== "utf8" && encoding !== "gzip") throw new TypeError("Invalid save transfer encoding");
     const expectedChunks = expectedSaveChunkCount(totalBytes, this.chunkBytes);
     if (chunkCount !== expectedChunks) {
       throw new TypeError(`chunkCount must equal ${expectedChunks}`);
@@ -226,6 +227,7 @@ class SaveUploadTransferRegistry extends TransferRegistryBase {
 
     return this.beginTransfer({
       direction: "upload",
+      encoding,
       ownerId,
       slot,
       totalBytes,
@@ -277,7 +279,7 @@ class SaveUploadTransferRegistry extends TransferRegistryBase {
 
     const payload = Buffer.concat(transfer.chunks, transfer.totalBytes);
     this.deleteTransfer(transfer.id);
-    return { slot: transfer.slot, payload };
+    return { slot: transfer.slot, payload, encoding: transfer.encoding };
   }
 }
 

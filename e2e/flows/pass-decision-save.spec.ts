@@ -1,61 +1,34 @@
+import { readNativeSave } from "../helpers/native-save";
 import type { Page } from "@playwright/test";
 import type { GameState } from "../../src/engine/core/types";
 import { expect, test } from "../fixtures";
 
 /** Read only: no save flush, injected evidence, or store action can satisfy this test. */
 async function readDecisionCheckpoint(page: Page, source: "live" | "autosave") {
-  return page.evaluate(async (source) => {
-    const project = (state: GameState | undefined) => state ? JSON.parse(JSON.stringify({
-      playerId: state.openingCase?.playerId,
-      openingStage: state.openingCase?.stage,
-      week: state.currentWeek,
-      season: state.currentSeason,
-      reports: state.reports,
-      cases: state.scoutingCases,
-      reviews: state.recommendationReviews,
-      reputation: state.scout.reputation,
-      skillXp: state.scout.skillXp,
-      skills: state.scout.skills,
-      reportsSubmitted: state.scout.reportsSubmitted,
-      discoveries: state.discoveryRecords,
-      finances: state.finances,
-      schedule: state.schedule,
-      placementReports: state.placementReports,
-    })) : null;
-    if (source === "live") return project((window as any).__GAME_STORE__?.getState()?.gameState);
-    return new Promise<any>((resolve, reject) => {
-      const open = indexedDB.open("TalentScoutDB");
-      open.onerror = () => reject(open.error);
-      open.onsuccess = () => {
-        const database = open.result;
-        const read = database.transaction("saves", "readonly").objectStore("saves").get(0);
-        read.onerror = () => { database.close(); reject(read.error); };
-        read.onsuccess = () => { const saved = project(read.result?.state); database.close(); resolve(saved); };
-      };
-    });
-  }, source);
-}
-
-/**
- * Saves materialize these six optional finance defaults in
- * gameStateGameplayMigration. Keep every field and every non-default value;
- * only absence and its documented persisted default are equivalent here.
- * The before/after filing check below still compares the raw live snapshot.
- */
-function checkpointWithSaveDefaults(checkpoint: Awaited<ReturnType<typeof readDecisionCheckpoint>>) {
-  if (!checkpoint?.finances) return checkpoint;
-  return {
-    ...checkpoint,
-    finances: {
-      ...checkpoint.finances,
-      creditScore: checkpoint.finances.creditScore ?? 50,
-      distressLevel: checkpoint.finances.distressLevel ?? "healthy",
-      weeksInDistress: checkpoint.finances.weeksInDistress ?? 0,
-      failedContractCount: checkpoint.finances.failedContractCount ?? 0,
-      blacklistedClubs: checkpoint.finances.blacklistedClubs ?? [],
-      bankruptcyRecoveryCooldown: checkpoint.finances.bankruptcyRecoveryCooldown ?? 0,
-    },
-  };
+  const fields = ["openingCase", "currentWeek", "currentSeason", "reports", "scoutingCases", "recommendationReviews",
+    "scout", "discoveryRecords", "finances", "schedule", "placementReports"] satisfies (keyof GameState)[];
+  const state = source === "autosave" ? (await readNativeSave(page, 0, fields))?.state
+    : await page.evaluate(keys => {
+      const live = (window as any).__GAME_STORE__?.getState()?.gameState;
+      return live && Object.fromEntries(keys.map(key => [key, live[key]]));
+    }, fields);
+  return state ? JSON.parse(JSON.stringify({
+    playerId: state.openingCase?.playerId,
+    openingStage: state.openingCase?.stage,
+    week: state.currentWeek,
+    season: state.currentSeason,
+    reports: state.reports,
+    cases: state.scoutingCases,
+    reviews: state.recommendationReviews,
+    reputation: state.scout.reputation,
+    skillXp: state.scout.skillXp,
+    skills: state.scout.skills,
+    reportsSubmitted: state.scout.reportsSubmitted,
+    discoveries: state.discoveryRecords,
+    finances: state.finances,
+    schedule: state.schedule,
+    placementReports: state.placementReports,
+  })) : null;
 }
 
 async function openAssessmentStep(page: Page, step: string) {
@@ -128,18 +101,17 @@ test("a real observed Pass for now survives autosave and reload without recruitm
   expect(filed.openingStage).toBe("complete");
   expect(await page.evaluate(() => (window as any).__GAME_STORE__.getState().pendingListingReportId)).toBeNull();
 
-  // IndexedDB must contain the committed decision before unload. Only the
-  // documented optional finance defaults may differ from the live object.
-  const persistedCheckpoint = checkpointWithSaveDefaults(filed);
-  await expect.poll(async () => checkpointWithSaveDefaults(await readDecisionCheckpoint(page, "autosave")), { timeout: 20_000 }).toEqual(persistedCheckpoint);
+  // Verify the physical commit before the pagehide handler runs.
+  const persistedCheckpoint = filed;
+  await expect.poll(async () => readDecisionCheckpoint(page, "autosave"), { timeout: 20_000 }).toEqual(persistedCheckpoint);
   await page.screenshot({ path: testInfo.outputPath("pass-filed-report-history.png"), fullPage: true });
   await page.reload({ waitUntil: "domcontentloaded" });
   const continueCareer = page.getByRole("button", { name: "Continue Career", exact: true });
   await expect(continueCareer).toBeEnabled();
   await continueCareer.click();
   await gamePage.waitForScreen("dashboard", 60_000);
-  await expect.poll(async () => checkpointWithSaveDefaults(await readDecisionCheckpoint(page, "live")), { timeout: 15_000 }).toEqual(persistedCheckpoint);
-  await expect.poll(async () => checkpointWithSaveDefaults(await readDecisionCheckpoint(page, "autosave")), { timeout: 15_000 }).toEqual(persistedCheckpoint);
+  await expect.poll(async () => readDecisionCheckpoint(page, "live"), { timeout: 15_000 }).toEqual(persistedCheckpoint);
+  await expect.poll(async () => readDecisionCheckpoint(page, "autosave"), { timeout: 15_000 }).toEqual(persistedCheckpoint);
   await gamePage.navigateTo("youthScouting");
   await expect(page.getByText("No next look planned; spend attention elsewhere.").first()).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("pass-retained-after-reload.png"), fullPage: true });

@@ -16,6 +16,7 @@ const { createQuitSaveController, assertSaveFlushResult } = require("../../elect
     request: () => void;
     receive: (result: unknown) => boolean;
     rendererUnavailable: () => void;
+    setLoadFailed: (failed: boolean) => void;
   };
 };
 
@@ -32,6 +33,21 @@ function setup() {
 describe("career save before desktop quit", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
+
+  it("closes a failed load immediately and resumes ordinary quit-save after a successful reload", () => {
+    const failed = setup();
+    failed.controller.setLoadFailed(true);
+    failed.controller.request();
+    expect(failed.finishQuit).toHaveBeenCalledOnce();
+    expect(failed.sendFlush).not.toHaveBeenCalled();
+
+    const reloaded = setup();
+    reloaded.controller.setLoadFailed(true);
+    reloaded.controller.setLoadFailed(false);
+    reloaded.controller.request();
+    expect(reloaded.sendFlush).toHaveBeenCalledOnce();
+    expect(reloaded.finishQuit).not.toHaveBeenCalled();
+  });
 
   it("waits for a matching successful save and quits only once", async () => {
     const h = setup();
