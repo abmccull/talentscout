@@ -339,9 +339,10 @@ export function collectKnownScoutedPlayers(state: GameState): KnownScoutedPlayer
     if (!resolved) continue;
     const { player } = resolved;
     const placement = alumni.get(id);
-    const status = resolved.isRetired || (resolved.isUnsignedYouth && youth?.retired) ? "Retired"
+    const released = !resolved.isUnsignedYouth && !player.clubId && !player.contractClubId;
+    const status = resolved.isRetired ? "Retired" : released ? "Unsigned"
       : placement || youth?.placed ? "Placed" : resolved.isUnsignedYouth ? "Unsigned" : "Signed";
-    const clubId = player.clubId || placement?.currentClubId || youth?.placedClubId;
+    const clubId = released ? undefined : player.clubId || placement?.currentClubId || youth?.placedClubId;
     const obs = (observations.get(id) ?? []).sort(byGameDate);
     const entries = (journal.get(id) ?? []).sort(byGameDate);
     const readings = new Map<AttributeReading["attribute"], AttributeReading>();

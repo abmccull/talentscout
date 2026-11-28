@@ -229,6 +229,7 @@ export interface GameStoreState {
   } | null;
 
   selectedPlayerId: string | null;
+  playerProfileOrigin: "watchlist" | "scoutedArchive" | "playerComparison" | null;
   selectedFixtureId: string | null;
   saveSlots: SaveSlotSummary[];
   saveRecoveryCopies: SaveArchiveSummary[];

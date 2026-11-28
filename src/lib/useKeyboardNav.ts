@@ -175,6 +175,12 @@ export function useKeyboardNav(): void {
           setScreen("mainMenu");
           return;
         }
+        const profileOrigin = useGameStore.getState().playerProfileOrigin;
+        if (currentScreen === "playerProfile" && profileOrigin) {
+          e.preventDefault();
+          navigate(profileOrigin);
+          return;
+        }
         if (ESCAPE_TO_DASHBOARD_SCREENS.has(currentScreen)) {
           e.preventDefault();
           navigate("dashboard");

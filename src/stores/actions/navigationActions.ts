@@ -30,9 +30,14 @@ import {
 
 export function createNavigationActions(get: GetState, set: SetState) {
   const openScreen = (screen: GameScreen) => {
-    const gs = get().gameState;
+    const { gameState: gs, currentScreen, playerProfileOrigin } = get();
     const resolvedScreen = resolveGameScreenForBuild(screen, Boolean(gs));
-    set({ currentScreen: resolvedScreen });
+    const prospectWorkspace = currentScreen === "watchlist" || currentScreen === "scoutedArchive" || currentScreen === "playerComparison";
+    set({
+      currentScreen: resolvedScreen,
+      playerProfileOrigin: resolvedScreen !== "playerProfile" ? null
+        : currentScreen === "playerProfile" ? playerProfileOrigin : prospectWorkspace ? currentScreen : null,
+    });
     const activeMatch = get().activeMatch;
     let matchFixture: string | undefined;
     if (resolvedScreen === "match" && activeMatch && gs) {
@@ -221,7 +226,7 @@ export function createNavigationActions(get: GetState, set: SetState) {
       const state = get();
       if (!state.gameState) return null;
       const resolvedPlayer = resolvePlayerEntity(state.gameState, playerId);
-      if (!resolvedPlayer) return null;
+      if (!resolvedPlayer || resolvedPlayer.isRetired) return null;
 
       const player = resolvedPlayer.player;
       const canonicalPlayerId = resolvedPlayer.playerId;
@@ -366,7 +371,7 @@ export function createNavigationActions(get: GetState, set: SetState) {
       if (!state) return;
       const player = id ? resolvePlayerEntity(state, id) : null;
       if (id && (!player || !trackedPlayer(id) || player.player.position !== position
-        || player.isRetired || player.unsignedYouth?.retired)) return;
+        || player.isRetired)) return;
       const choices = { ...state.shadowSquad?.[position] };
       if ((choices[role] ?? null) === (player?.playerId ?? null)) return;
       if (player) {

@@ -2,6 +2,42 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Observation } from "../../src/engine/core/types";
 import { expect, test } from "../fixtures";
 
+test("archive and comparison retain their origin when reviewing a retired prospect", async ({ gamePage, page }) => {
+  await gamePage.goto();
+  await gamePage.injectMidGameState("youth");
+  const name = await page.evaluate(() => {
+    const store = (window as any).__GAME_STORE__;
+    const state = store.getState().gameState;
+    const players = { ...state.players };
+    const [retired, active] = Object.values(players).filter((p: any) => p.clubId).slice(0, 2) as
+      { id: string; firstName: string; lastName: string; clubId: string }[];
+    delete players[retired.id];
+    store.setState({ gameState: {
+      ...state, players, retiredPlayers: { ...state.retiredPlayers, [retired.id]: retired },
+      retiredPlayerIds: [...state.retiredPlayerIds, retired.id], watchlist: [retired.id, active.id],
+    }, comparisonPlayerIds: [retired.id, active.id] });
+    return [retired.firstName, retired.lastName].join(" ");
+  });
+  await gamePage.navigateTo("scoutedArchive");
+  const archive = page.getByRole("region", { name: "Scouted archive workspace" });
+  await archive.getByRole("combobox", { name: "Status", exact: true }).selectOption("Retired");
+  await archive.getByRole("button", { name, exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Career record" })).toBeVisible();
+  await expect(page.getByText("Player actions & contacts", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Find Match|Tap Network|Plan next action|Write Report/i, includeHidden: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Review saved evidence" }).click();
+  await expect(page.getByRole("tabpanel", { name: "Evidence" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to Scouted Archive" }).click();
+  await expect(archive).toBeVisible();
+  await archive.getByRole("button", { name: "Compare selected (2/3)", exact: true }).click();
+  const comparison = page.getByRole("region", { name: "Player comparison workspace" });
+  await comparison.getByRole("button", { name, exact: true }).click();
+  await expect(page.getByRole("button", { name: "Back to Player Comparison" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(comparison.getByRole("button", { name, exact: true })).toBeVisible();
+  await expect(comparison.getByText("2 of 3 prospects selected")).toBeVisible();
+});
+
 test("three known prospects can be tagged, filtered and compared before a report exists", async ({ gamePage, page }, testInfo) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 800 });

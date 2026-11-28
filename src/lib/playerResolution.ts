@@ -62,7 +62,7 @@ export function resolvePlayerEntity(
     playerId: youth.player.id,
     sourceId: entityId,
     isUnsignedYouth: true,
-    isRetired: false,
+    isRetired: youth.retired || Boolean(state.retiredPlayers?.[youth.player.id]),
   };
 }
 
