@@ -13,7 +13,7 @@ import type {
   Player,
   TravelPosture,
 } from "@/engine/core/types";
-import { gameWeeksBetween } from "@/engine/core/gameDate";
+import { gameWeeksBetween, getWeekFixtureIds } from "@/engine/core/gameDate";
 import {
   deriveRivalMarketPressure,
   type RivalInformationExposureBand,
@@ -33,7 +33,6 @@ import {
   getWorldConditionDefinition,
   getWorldConditionModifiers,
 } from "./worldConditions";
-import { isFixtureInSeason } from "./fixtures";
 import { isAccessAgreementActive } from "@/engine/consequences/accessAgreements";
 import {
   getAgencyPolicyWeeklyModifiers,
@@ -333,19 +332,34 @@ function latestRegionalIntelAge(input: {
   return { freshness: "stale", ageWeeks, multiplier: 0.82 };
 }
 
+const nearbyFixtureCounts = new WeakMap<GameState["fixtures"], {
+  season: number;
+  week: number;
+  countsByLeague: Map<string, number>;
+}>();
+
+function fixtureWindowsByLeague(state: GameState): ReadonlyMap<string, number> {
+  const fixtures = state.fixtures ?? {};
+  const cached = nearbyFixtureCounts.get(fixtures);
+  if (cached && cached.season === state.currentSeason && cached.week === state.currentWeek) return cached.countsByLeague;
+  const countsByLeague = new Map<string, number>();
+  for (let week = state.currentWeek - 2; week <= state.currentWeek + 2; week++) {
+    for (const id of getWeekFixtureIds(fixtures, state.currentSeason, week)) {
+      const league = fixtures[id].leagueId;
+      countsByLeague.set(league, (countsByLeague.get(league) ?? 0) + 1);
+    }
+  }
+  nearbyFixtureCounts.set(fixtures, { season: state.currentSeason, week: state.currentWeek, countsByLeague });
+  return countsByLeague;
+}
+
 function calendarContext(
   state: GameState,
   countryId: string,
 ): RegionalTerritorialContext["calendar"] {
-  const leagueIds = new Set(Object.values(state.leagues ?? {})
-    .filter((league) => canonicalCountry(league.country) === countryId)
-    .map((league) => league.id));
-  const visibleFixtureWindows = Object.values(state.fixtures ?? {}).filter((fixture) =>
-    leagueIds.has(fixture.leagueId)
-    && Number.isFinite(fixture.week)
-    && isFixtureInSeason(fixture, state.currentSeason)
-    && Math.abs(fixture.week - state.currentWeek) <= 2
-  ).length;
+  const countsByLeague = fixtureWindowsByLeague(state);
+  const visibleFixtureWindows = Object.values(state.leagues ?? {}).reduce((count, league) =>
+    canonicalCountry(league.country) === countryId ? count + (countsByLeague.get(league.id) ?? 0) : count, 0);
   const visibleTournamentWindows = Object.values(state.youthTournaments ?? {}).filter((event) =>
     event.discovered
     && canonicalCountry(event.countryKey ?? event.country) === countryId

@@ -1,5 +1,5 @@
-import type { GameState, Player, Position } from "@/engine/core/types";
-import { formationPositions, parseFormation } from "@/engine/firstTeam/systemFit";
+import type { GameState, Player } from "@/engine/core/types";
+import { transferFormationPositions, transferPositionCoverage } from "@/engine/transfers/squadContext";
 import { getCurrentSeasonAppearances } from "@/engine/transfers/appearanceLedger";
 
 export interface TransferMotivation {
@@ -19,6 +19,8 @@ export interface TransferMotivation {
   reasons: string[];
 }
 
+export type TransferMarketDecision = Pick<TransferMotivation, "score" | "willingToMove" | "weeklyMoveProbability">;
+
 function clamp(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)));
 }
@@ -26,31 +28,6 @@ function clamp(value: number): number {
 export type TransferMotivationWorldContext =
   Pick<GameState, "currentSeason" | "players" | "clubs">
   & Partial<Pick<GameState, "currentWeek" | "fixtures" | "matchRatings" | "managerProfiles">>;
-
-function tacticalPositions(formation?: string): ReadonlySet<Position> {
-  if (!formation) return new Set<Position>();
-  const parsed = parseFormation(formation);
-  return parsed
-    ? formationPositions(parsed.defenders, parsed.midfielders, parsed.forwards)
-    : new Set<Position>();
-}
-
-function positionCoverage(
-  clubId: string,
-  player: Player,
-  state: TransferMotivationWorldContext,
-): number {
-  const club = state.clubs[clubId];
-  if (!club) return 0;
-  return club.playerIds.reduce((coverage, playerId) => {
-    if (playerId === player.id) return coverage;
-    const teammate = state.players[playerId];
-    if (!teammate) return coverage;
-    if (teammate.position === player.position) return coverage + 1;
-    if (teammate.secondaryPositions?.includes(player.position)) return coverage + 0.35;
-    return coverage;
-  }, 0);
-}
 
 function careerStagePressure(player: Player, contractYears: number): number {
   if (player.age <= 20) return 34;
@@ -65,10 +42,10 @@ function careerStagePressure(player: Player, contractYears: number): number {
  * It decides whether a player enters the market; destination selection and the
  * authoritative movement lifecycle remain separate concerns.
  */
-export function calculateTransferMotivation(
+export function assessTransferMotivation(
   player: Player,
   state: TransferMotivationWorldContext,
-): TransferMotivation {
+): Omit<TransferMotivation, "reasons"> & { available: boolean } {
   const ownerClubId = player.contractClubId ?? player.loanParentClubId ?? player.clubId;
   const club = ownerClubId ? state.clubs[ownerClubId] : undefined;
   if (!club || player.onLoan || player.injured || player.age < 16) {
@@ -86,7 +63,7 @@ export function calculateTransferMotivation(
         personalityPressure: 0,
         agePressure: 0,
       },
-      reasons: ["The player is not currently available for a permanent move."],
+      available: false,
     };
   }
 
@@ -100,7 +77,7 @@ export function calculateTransferMotivation(
   const playingTimePressure = player.age <= 20 && appearances === 0
     ? 45
     : clamp((0.65 - Math.min(1, appearanceShare)) * 120 + agePressure * 0.25);
-  const coverage = positionCoverage(club.id, player, state);
+  const coverage = transferPositionCoverage(player, club, state.players);
   const squadSurplusPressure = coverage >= 4 ? 85
     : coverage >= 3 ? 60
       : coverage >= 2 ? 25
@@ -115,9 +92,7 @@ export function calculateTransferMotivation(
     + agePressure * 0.45,
   );
   const manager = state.managerProfiles?.[club.id];
-  const requiredPositions = manager
-    ? tacticalPositions(manager.preferredFormation)
-    : new Set<Position>();
+  const requiredPositions = transferFormationPositions(manager);
   const primaryManagerFit = requiredPositions.has(player.position);
   const secondaryManagerFit = (player.secondaryPositions ?? []).some((position) => requiredPositions.has(position));
   const tacticalPressure = !manager ? 8
@@ -139,19 +114,6 @@ export function calculateTransferMotivation(
   const weeklyMoveProbability = willingToMove
     ? Math.min(0.14, Math.max(0.015, 0.015 + (score - 42) / 100 * 0.22))
     : 0;
-  const reasons = [
-    ...(contractPressure >= 70 ? ["The contract is close to expiry."] : []),
-    ...(moralePressure >= 50 ? ["Low morale is pushing the player toward a change."] : []),
-    ...(playingTimePressure >= 50 ? ["The player is not receiving enough first-team football."] : []),
-    ...(squadSurplusPressure >= 60 ? ["The club has significant depth in this position."] : []),
-    ...(ambitionPressure >= 50 ? ["The player's level is beginning to outgrow the club's standing."] : []),
-    ...(tacticalPressure >= 50 ? ["The current manager has no natural role for the player."] : []),
-    ...(personalityPressure >= 55 ? ["The player's temperament makes a move more likely."] : []),
-    ...(agePressure >= 25 && playingTimePressure >= 40
-      ? ["The player's career stage increases the urgency of finding the right pathway."]
-      : []),
-  ];
-
   return {
     score,
     willingToMove,
@@ -166,6 +128,34 @@ export function calculateTransferMotivation(
       personalityPressure,
       agePressure,
     },
-    reasons: reasons.length > 0 ? reasons : ["The player remains broadly settled at the club."],
+    available: true,
   };
+}
+
+/** Build the player-facing explanation only when a caller needs its reasons. */
+export function calculateTransferMotivation(
+  player: Player,
+  state: TransferMotivationWorldContext,
+): TransferMotivation {
+  const { available, ...assessment } = assessTransferMotivation(player, state);
+  if (!available) {
+    return { ...assessment, reasons: ["The player is not currently available for a permanent move."] };
+  }
+  const {
+    contractPressure, moralePressure, playingTimePressure, squadSurplusPressure,
+    ambitionPressure, tacticalPressure, personalityPressure, agePressure,
+  } = assessment.components;
+  const reasons = [
+    ...(contractPressure >= 70 ? ["The contract is close to expiry."] : []),
+    ...(moralePressure >= 50 ? ["Low morale is pushing the player toward a change."] : []),
+    ...(playingTimePressure >= 50 ? ["The player is not receiving enough first-team football."] : []),
+    ...(squadSurplusPressure >= 60 ? ["The club has significant depth in this position."] : []),
+    ...(ambitionPressure >= 50 ? ["The player's level is beginning to outgrow the club's standing."] : []),
+    ...(tacticalPressure >= 50 ? ["The current manager has no natural role for the player."] : []),
+    ...(personalityPressure >= 55 ? ["The player's temperament makes a move more likely."] : []),
+    ...(agePressure >= 25 && playingTimePressure >= 40
+      ? ["The player's career stage increases the urgency of finding the right pathway."]
+      : []),
+  ];
+  return { ...assessment, reasons: reasons.length > 0 ? reasons : ["The player remains broadly settled at the club."] };
 }

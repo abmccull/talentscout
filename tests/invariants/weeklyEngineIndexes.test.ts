@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyFixtureResults, createGameCalendarIndex, getSeasonLength, getWeekFixtureIds } from "@/engine/core/gameDate";
-import type { Fixture } from "@/engine/core/types";
+import type { Club, Fixture, Player, Position } from "@/engine/core/types";
+import { transferPositionCoverage } from "@/engine/transfers/squadContext";
 
 function fixture(id: string, week: number, season?: number): Fixture {
   return { id, season, week, leagueId: "league", homeClubId: "home", awayClubId: "away", played: false };
@@ -35,5 +36,32 @@ describe("indexed match weeks", () => {
     expect(getWeekFixtureIds(changed, 2, 41)).toEqual(["extra"]);
     expect(getSeasonLength(changed, 2)).toBe(41);
     expect(getWeekFixtureIds(played, 2, 4)).toEqual(["match"]);
+  });
+
+  it("ignores unscheduled legacy matches when calculating season length", () => {
+    const fixtures = { pending: fixture("pending", Number.NaN) };
+    expect(getSeasonLength(fixtures, 1)).toBe(38);
+    expect(getSeasonLength(fixtures)).toBe(38);
+    expect(getWeekFixtureIds(fixtures, 1, 1)).toEqual([]);
+  });
+});
+
+describe("indexed squad depth", () => {
+  const member = (id: string, position: Position, secondaryPositions: Position[] = []) =>
+    ({ id, position, secondaryPositions }) as Player;
+
+  it("excludes every occurrence of the assessed player and preserves roster order when adding partial positions", () => {
+    const players = {
+      one: member("one", "CAM", ["CM", "CM"]),
+      two: member("two", "CM", ["CAM"]),
+      three: member("three", "CM", ["CM"]),
+    };
+    const club = { playerIds: ["one", "two", "one", "missing", "three"] } as Club;
+    expect(transferPositionCoverage(players.three, club, players)).toBe(0.35 + 1 + 0.35);
+    expect(transferPositionCoverage(players.one, club, players)).toBe(0.35);
+    expect(transferPositionCoverage(member("other", "CM"), club, players)).toBe(0.35 + 1 + 0.35 + 1);
+    const changed = { ...players, one: member("one", "CAM") };
+    expect(transferPositionCoverage(players.three, club, changed)).toBe(1);
+    expect(transferPositionCoverage(players.three, { ...club, playerIds: ["one", "three"] }, players)).toBe(0.35);
   });
 });

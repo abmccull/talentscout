@@ -44,9 +44,10 @@ function getFixtureCalendar(fixtures: Record<string, Fixture>): IndexedFixtureCa
   let maxSeasonLength = LEGACY_SEASON_LENGTH_WEEKS;
 
   for (const [id, fixture] of Object.entries(fixtures)) {
-    const fixtureWeek = Math.max(LEGACY_SEASON_LENGTH_WEEKS, fixture.week);
     const fixtureSeason = getFixtureSeason(fixture);
     if (fixtureSeason === undefined || fixture.season !== fixtureSeason) needsNormalization = true;
+    if (!Number.isFinite(fixture.week)) continue;
+    const fixtureWeek = Math.max(LEGACY_SEASON_LENGTH_WEEKS, fixture.week);
     if (fixtureSeason === undefined) {
       unscopedSeasonLength = Math.max(unscopedSeasonLength, fixtureWeek);
       const bucket = legacyIdsByWeek.get(fixture.week) ?? [];

@@ -96,7 +96,7 @@ import {
   scoreRecruitmentMemoryFit,
   type ClubRecruitmentMemory,
 } from "../world/recruitmentMemory";
-import { calculateTransferMotivation, type TransferMotivation } from "../world/transferMotivation";
+import { assessTransferMotivation, type TransferMarketDecision } from "../world/transferMotivation";
 import {
   decrementSuspensions,
   clearSeasonCards,
@@ -191,7 +191,7 @@ import {
   type StandingsByLeague,
 } from "./standings";
 import { ADJACENT_POSITIONS, getFormationSlots, scoreTacticalFit } from "../firstTeam/systemFit";
-import { getCompatibleRoles } from "../players/roles";
+import { getBestRole } from "../players/roles";
 import { simulateAbstractCompetitionWeek } from "../world/abstractCompetition";
 import {
   getEligibleMatchRoster,
@@ -383,7 +383,7 @@ export function selectStartingXI(
   const calculateSlotScore = (player: Player, target: Position): number => {
     const fit = positionFit(player, target);
     if (fit === SLOT_POSITION_FIT_SCORES.NONE) return Number.NEGATIVE_INFINITY;
-    const roleFit = getCompatibleRoles(player, target)[0]?.suitability ?? 25;
+    const roleFit = getBestRole(player, target).suitability;
     const stamina = player.attributes.stamina ?? 10;
     const fitAdjustment = fit === SLOT_POSITION_FIT_SCORES.PRIMARY
       ? 24
@@ -401,12 +401,17 @@ export function selectStartingXI(
         : 0);
   };
 
+  const candidatesByPosition = new Map<Position, number>();
+  for (const player of eligible) {
+    for (const position of new Set([player.position, ...player.secondaryPositions])) {
+      candidatesByPosition.set(position, (candidatesByPosition.get(position) ?? 0) + 1);
+    }
+  }
   const formationSlots = getFormationSlots(managerProfile.preferredFormation)
     .map((position, index) => ({
       index,
       position,
-      candidateCount: eligible.filter((player) =>
-        positionFit(player, position) >= SLOT_POSITION_FIT_SCORES.SECONDARY).length,
+      candidateCount: candidatesByPosition.get(position) ?? 0,
     }))
     .sort((left, right) =>
       left.candidateCount - right.candidateCount
@@ -1107,11 +1112,11 @@ export function selectViableAITransferDestination(
   options: {
     index?: TransferDestinationIndex;
     spentBudget?: ReadonlyMap<string, number>;
-    motivation?: TransferMotivation;
+    motivation?: TransferMarketDecision;
   } = {},
 ): { destination: Club; agreement: TransferAgreementProposal } | null {
   const index = options.index ?? createTransferDestinationIndex(state);
-  const motivation = options.motivation ?? calculateTransferMotivation(player, state);
+  const motivation = options.motivation ?? assessTransferMotivation(player, state);
   if (!motivation.willingToMove) return null;
   const agreements = new Map<string, TransferAgreementProposal>();
   const destination = findTransferDestination(player, fromClub, state, rng, index, (club) => {
@@ -1346,7 +1351,7 @@ function processAITransfers(state: GameState, rng: RNG): Transfer[] {
 
   for (const player of Object.values(state.players)) {
     if (reservedPlayerIds.has(player.id)) continue;
-    const motivation = calculateTransferMotivation(player, state);
+    const motivation = assessTransferMotivation(player, state);
     if (!motivation.willingToMove) continue;
     if (!rng.chance(motivation.weeklyMoveProbability)) continue;
 

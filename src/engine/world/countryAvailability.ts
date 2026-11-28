@@ -179,6 +179,13 @@ function toAvailability(
 export function getWorldCountryAvailability(
   state: WorldCountryAvailabilitySource,
 ): WorldCountryAvailability[] {
+  return collectAvailability(state, "full");
+}
+
+function collectAvailability(
+  state: WorldCountryAvailabilitySource,
+  detail: "full" | "travelEligibility",
+): WorldCountryAvailability[] {
   const aggregates = new Map<string, CountryAggregate>();
   const territoryCountryByLeagueId = new Map<string, string>();
   const leagueCountryById = new Map<string, string>();
@@ -212,17 +219,21 @@ export function getWorldCountryAvailability(
     aggregateFor(aggregates, countryKey).clubIds.add(club.id);
   }
 
-  for (const player of Object.values(state.players ?? {})) {
-    const countryKey = clubCountryById.get(player.clubId);
-    if (!countryKey) continue;
-    aggregateFor(aggregates, countryKey).playerIds.add(player.id);
-  }
+  // A player can only be attributed via an already counted club. Fixtures
+  // distinguish senior-friendly assignments but do not confer travel access.
+  if (detail === "full") {
+    for (const player of Object.values(state.players ?? {})) {
+      const countryKey = clubCountryById.get(player.clubId);
+      if (!countryKey) continue;
+      aggregateFor(aggregates, countryKey).playerIds.add(player.id);
+    }
 
-  for (const fixture of Object.values(state.fixtures ?? {})) {
-    const countryKey = leagueCountryById.get(fixture.leagueId)
-      ?? territoryCountryByLeagueId.get(fixture.leagueId);
-    if (!countryKey) continue;
-    aggregateFor(aggregates, countryKey).fixtureIds.add(fixture.id);
+    for (const fixture of Object.values(state.fixtures ?? {})) {
+      const countryKey = leagueCountryById.get(fixture.leagueId)
+        ?? territoryCountryByLeagueId.get(fixture.leagueId);
+      if (!countryKey) continue;
+      aggregateFor(aggregates, countryKey).fixtureIds.add(fixture.id);
+    }
   }
 
   for (const subRegion of Object.values(state.subRegions ?? {})) {
@@ -266,7 +277,7 @@ export function getWorldCountryAvailability(
 export function getTravelEligibleCountryKeys(
   state: WorldCountryAvailabilitySource,
 ): string[] {
-  return getWorldCountryAvailability(state)
+  return collectAvailability(state, "travelEligibility")
     .filter((availability) => availability.travelEligible)
     .map((availability) => availability.countryKey);
 }

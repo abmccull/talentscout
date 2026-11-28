@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Club, GameState, League, Player, Position } from "@/engine/core/types";
 
-const { calculateTransferMotivationMock } = vi.hoisted(() => ({
-  calculateTransferMotivationMock: vi.fn(() => ({
+const { assessTransferMotivationMock } = vi.hoisted(() => ({
+  assessTransferMotivationMock: vi.fn(() => ({
     score: 58,
     willingToMove: true,
     weeklyMoveProbability: 0.06,
@@ -26,7 +26,7 @@ vi.mock("@/engine/world/transferMotivation", async () => {
   );
   return {
     ...actual,
-    calculateTransferMotivation: calculateTransferMotivationMock,
+    assessTransferMotivation: assessTransferMotivationMock,
   };
 });
 
@@ -132,7 +132,7 @@ function stateFor(playerRecord: Player, clubs: Record<string, Club>, leagues: Re
 
 describe("transfer agreement evaluation reuse", () => {
   it("evaluates transfer motivation once per proposal", () => {
-    calculateTransferMotivationMock.mockClear();
+    assessTransferMotivationMock.mockClear();
 
     const target = player("target", "seller", "CM");
     const leagues = {
@@ -151,6 +151,6 @@ describe("transfer agreement evaluation reuse", () => {
       state: stateFor(target, clubs, leagues),
     });
 
-    expect(calculateTransferMotivationMock).toHaveBeenCalledTimes(1);
+    expect(assessTransferMotivationMock).toHaveBeenCalledTimes(1);
   });
 });
