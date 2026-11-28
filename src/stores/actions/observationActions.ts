@@ -60,6 +60,7 @@ import { populateFullObservationPhases } from "@/engine/observation/fullObservat
 import { collectAnalysisSubjects, populateAnalysisPhases } from "@/engine/observation/analysis";
 import { collectIndirectSessionNotes, indirectSessionObservation } from "@/engine/observation/sessionDossier";
 import { processParentCoachMeeting } from "@/engine/youth/venues";
+import { recordPersonalityReveal } from "@/engine/players/personalityReveal";
 import { gameDateOrdinal } from "@/engine/core/gameDate";
 import { getCountryDataSync } from "@/data/countryRegistry";
 import { populateInvestigationPhases } from "@/engine/observation/investigation";
@@ -299,29 +300,6 @@ function resolveSessionPlayerProfile(
   )?.player ?? null;
 }
 
-function applyObservationReveals(player: Player, observation: Observation): Player {
-  let updated = player;
-  if (
-    observation.revealedPersonalityTrait
-    && !player.personalityRevealed.includes(observation.revealedPersonalityTrait)
-  ) {
-    updated = {
-      ...updated,
-      personalityRevealed: [
-        ...updated.personalityRevealed,
-        observation.revealedPersonalityTrait,
-      ],
-    };
-  }
-  if (observation.updatedPersonalityProfile) {
-    updated = {
-      ...updated,
-      personalityProfile: observation.updatedPersonalityProfile,
-    };
-  }
-  return updated;
-}
-
 function buildInteractiveObservationBatch(
   gameState: GameState,
   session: ObservationSession,
@@ -442,7 +420,7 @@ function buildInteractiveObservationBatch(
     observationIds.push(observation.id);
     existingObservations.push(observation);
 
-    const revealedPlayer = applyObservationReveals(player, observation);
+    const revealedPlayer = recordPersonalityReveal(player, observation.revealedPersonalityTrait);
     if (players[player.id]) players[player.id] = revealedPlayer;
     for (const [youthId, youth] of Object.entries(unsignedYouth)) {
       if (youth.player.id === player.id) {
@@ -510,6 +488,7 @@ function persistGutFeeling(
   const persistedGutFeeling: GutFeeling = {
     id: `gut_${session.id}_${candidate.playerId}_${candidate.domain}`,
     playerId: candidate.playerId,
+    perceivedTier: candidate.perceivedTier,
     narrative: candidate.narrative,
     triggerDomain: candidate.domain,
     reliability: candidate.reliability,

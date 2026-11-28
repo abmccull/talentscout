@@ -6,10 +6,9 @@
  * Pure engine module — no React or framework imports.
  */
 
-import { projectAbilityFromEvidence } from "@/engine/scout/abilityProjection";
+import { projectAbilityFromEvidence, type ObservationSource, type ProjectionPlayer } from "@/engine/scout/abilityProjection";
 import type { RNG } from "@/engine/rng";
 import type {
-  Player,
   Scout,
   Observation,
   ObservationContext,
@@ -47,17 +46,18 @@ export function starsToAbility(stars: number): number {
   return Math.round(raw);
 }
 
-/** Project from public age and retained scouting evidence; never from true CA/PA. */
+/** Returns broad display bands from the scout's retained evidence and masked perception. */
 export function generateAbilityReading(
   _rng: RNG,
-  player: Pick<Player, "id" | "age" | "position">,
+  player: ProjectionPlayer,
   scout: Scout,
   existingObservations: Observation[],
   context: ObservationContext,
   playerObservations?: readonly Observation[],
   currentReadings: readonly import("@/engine/core/types").AttributeReading[] = [],
+  currentSource?: ObservationSource,
 ): AbilityReading {
   return projectAbilityFromEvidence(
-    player, scout, playerObservations ?? existingObservations, context, currentReadings,
+    player, scout, playerObservations ?? existingObservations, context, currentReadings, currentSource,
   );
 }

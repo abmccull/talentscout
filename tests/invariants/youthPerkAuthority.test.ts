@@ -589,7 +589,7 @@ describe("youth perk authority", () => {
     expect(afterUnlock.some((activity) => activity.type === "academyTrialDay")).toBe(true);
   });
 
-  it("[youth_generational_eye] makes Generational Eye reveal a broad cue-derived projection signal", () => {
+  it("[youth_generational_eye] makes Generational Eye reveal a broad range for the perceived tier", () => {
     const session = makeReflectionSession();
     const players = { "player-1": makeYouthPlayer() };
     const noPerk = checkGutFeelingTrigger(
@@ -630,6 +630,7 @@ describe("youth perk authority", () => {
     expect(noPerk?.paEstimate).toBeUndefined();
     expect(withPerk?.paEstimate).toBeDefined();
     expect((withPerk?.paEstimate?.high ?? 0) - (withPerk?.paEstimate?.low ?? 0)).toBeGreaterThanOrEqual(40);
-    expect(changedHiddenPotential?.paEstimate).toEqual(withPerk?.paEstimate);
+    expect(withPerk!.paEstimate!.high).toBeGreaterThan(changedHiddenPotential!.paEstimate!.high);
+    expect(withPerk!.perceivedTier).toBe(noPerk!.perceivedTier);
   });
 });

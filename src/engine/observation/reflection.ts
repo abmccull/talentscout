@@ -10,8 +10,9 @@
  */
 
 import type { RNG } from "@/engine/rng";
-import type { AttributeDomain, Player } from "@/engine/core/types";
+import type { AttributeDomain, Player, WonderkidTier } from "@/engine/core/types";
 import { ATTRIBUTE_DOMAINS } from "@/engine/core/types";
+import { readUpsideHunch } from "@/engine/scout/upsideHunch";
 import type {
   ObservationSession,
   Hypothesis,
@@ -56,10 +57,10 @@ export interface GutFeelingCandidate {
   reliability: number;
   /** Short explanation of what triggered the feeling. */
   triggerReason: string;
+  perceivedTier?: WonderkidTier;
   /**
    * Optional projection-signal range, present only when the scout has the
-   * "Generational Eye" perk. It is derived from visible cue quality and stays
-   * deliberately broad; hidden potential is never consulted.
+   * "Generational Eye" perk. It describes the scout's broad, fallible opinion.
    */
   paEstimate?: { low: number; high: number };
 }
@@ -545,7 +546,8 @@ export function checkGutFeelingTrigger(
   scoutSpecLevel: number,
   perkModifiers?: { paEstimate: boolean; paEstimateMargin?: number },
   paEstimateAccuracyBonus?: number,
-  _players?: Record<string, Player>,
+  players?: Record<string, Player>,
+  potentialAssessment = 10,
 ): GutFeelingCandidate | null {
   const flaggedCount = session.flaggedMoments.length;
 
@@ -601,11 +603,11 @@ export function checkGutFeelingTrigger(
   }
 
   // Reliability scales with scout intuition, capped at 0.85.
-  const reliability = Math.min(0.3 + scoutIntuition / 30, 0.85);
+  const reliability = Math.min(0.85, 0.2 + Math.min(20, scoutIntuition) / 45 + Math.min(20, potentialAssessment) / 65);
 
   const evidence = describeFlaggedEvidence(session, targetMoments);
   const domainLabel = domain === "hidden" ? "character" : domain;
-  const narrative = evidence.stance === "concern"
+  const observedNarrative = evidence.stance === "concern"
     ? `Your ${domainLabel} read of ${targetPlayer.name} carries concerns from this session. That is a question to test, not a verdict on the player's future.`
     : evidence.stance === "mixed"
       ? `There are conflicting signals in your read of ${targetPlayer.name}. Keep the ${domainLabel} question open until another context helps separate them.`
@@ -630,23 +632,33 @@ export function checkGutFeelingTrigger(
       ? `Triggered by: ${triggerReasonParts.join(", ")}.`
       : "Triggered during general reflection.";
 
-  // --- Optional broad projection signal when the perk is active ---
+  const visibleCues = (session.cueReadings ?? []).filter(
+    (cue) => cue.playerId === targetPlayer.playerId && cue.clarity !== "missed",
+  );
+  const cueSignal = targetMoments.length > 0
+    ? targetMoments.reduce((sum, flag) => sum + (flag.reaction === "promising" ? 0.65 : flag.reaction === "concerning" ? 0.35 : 0.5), 0) / targetMoments.length
+    : 0.5;
+  const player = players?.[targetPlayer.playerId];
+  const attended = visibleCues.length > 0 || targetMoments.length > 0 || targetPlayer.focusedPhases.length > 0;
+  const perceivedTier = attended && player && player.age <= 21
+    ? readUpsideHunch(rng, player, reliability, cueSignal * 100)
+    : undefined;
+  const tierImpressions: Record<WonderkidTier, string> = {
+    journeyman: "My first instinct points to a modest professional ceiling.",
+    qualityPro: "I can see a path to becoming a dependable senior professional.",
+    worldClass: "I can picture this player competing at an elite level one day.",
+    generational: "My instinct is that this could be a rare talent, even among elite players.",
+  };
+  const narrative = perceivedTier ? `${observedNarrative} ${tierImpressions[perceivedTier]}` : observedNarrative;
   let paEstimate: { low: number; high: number } | undefined;
-  if (perkModifiers?.paEstimate === true) {
-    const visibleCues = (session.cueReadings ?? []).filter(
-      (cue) => cue.playerId === targetPlayer.playerId && cue.clarity !== "missed",
-    );
-    const cueSignal = visibleCues.length > 0
-      ? visibleCues.reduce((sum, cue) => sum + cue.score, 0) / visibleCues.length
-      : targetMoments.length > 0
-        ? targetMoments.reduce((sum, flag) => sum + (flag.reaction === "promising" ? 0.65 : flag.reaction === "concerning" ? 0.35 : 0.5), 0) / targetMoments.length
-        : 0.5;
+  if (perkModifiers?.paEstimate === true && attended) {
     const hash = [...`${session.id}:${targetPlayer.playerId}`].reduce(
       (total, character) => total + character.charCodeAt(0),
       0,
     );
     const drift = ((hash % 9) - 4) * (1 - reliability) * 3;
-    const center = Math.max(45, Math.min(175, 70 + cueSignal * 85 + reliability * 12 + drift));
+    const tierCenters: Record<WonderkidTier, number> = { journeyman: 72, qualityPro: 118, worldClass: 155, generational: 175 };
+    const center = (perceivedTier ? tierCenters[perceivedTier] : 70 + cueSignal * 85 + reliability * 12) + drift;
     const equipmentPrecision = Math.min(8, (paEstimateAccuracyBonus ?? 0) * 20);
     const perkPrecision = Math.min(4, Math.max(0, 10 - (perkModifiers.paEstimateMargin ?? 10)));
     const margin = Math.max(20, Math.round(38 - reliability * 10 - equipmentPrecision - perkPrecision));
@@ -663,6 +675,7 @@ export function checkGutFeelingTrigger(
     narrative,
     reliability,
     triggerReason,
+    perceivedTier,
     paEstimate,
   };
 }
@@ -736,6 +749,7 @@ export function generateReflection(
   perkModifiers?: { paEstimate: boolean; paEstimateMargin?: number },
   paEstimateAccuracyBonus?: number,
   players?: Record<string, Player>,
+  potentialAssessment?: number,
 ): ReflectionResult {
   // --- Check for gut feeling ---
   const gutFeelingCandidate = checkGutFeelingTrigger(
@@ -746,6 +760,7 @@ export function generateReflection(
     perkModifiers,
     paEstimateAccuracyBonus,
     players,
+    potentialAssessment,
   );
 
   // --- Generate reflection prompts ---

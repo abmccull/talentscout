@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AttributeReading, Observation, Player, Scout, ScoutCueReading } from "@/engine/core/types";
+import type { AttributeReading, Observation, Player, Scout, ScoutCueReading, UnsignedYouth } from "@/engine/core/types";
 import type { PlayerMoment } from "@/engine/observation/types";
 import { generatePlayer } from "@/engine/players/generation";
 import { checkPersonalityReveal } from "@/engine/players/personalityReveal";
@@ -8,6 +8,7 @@ import { createRNG } from "@/engine/rng";
 import { observePlayerLight, perceiveAttribute } from "@/engine/scout/perception";
 import { buildObservedAttributeReadings } from "@/engine/scout/observedKnowledge";
 import { generateAbilityReading } from "@/engine/scout/starRating";
+import { processVenueObservation } from "@/engine/youth/venues";
 
 const scout = {
   id: "scout", primarySpecialization: "youth", fatigue: 0,
@@ -51,6 +52,22 @@ function observation(playerId: string, index: number, context: Observation["cont
 }
 
 describe("earned scouting knowledge", () => {
+  it("carries an automatic venue trait into the dossier and future observations", () => {
+    const prospect = player();
+    const profile = generatePersonalityProfile(createRNG("venue-personality"), prospect);
+    const youth = { player: { ...prospect, personalityTraits: ["flair"], personalityRevealed: [],
+      personalityProfile: { ...profile, traits: ["flair"], revealedTraits: [] } },
+      buzzLevel: 0, visibility: 0, discoveredBy: [], venueAppearances: [] } as unknown as UnsignedYouth;
+    const rng = createRNG("venue-reveal");
+    rng.next = () => 0;
+    const first = processVenueObservation(rng, scout, youth, "schoolMatch", [], 1, 1);
+    expect(first.observation.revealedPersonalityTrait).toBe("flair");
+    expect(first.updatedYouth.player.personalityRevealed).toEqual(["flair"]);
+    expect(first.updatedYouth.player.personalityProfile?.revealedTraits).toEqual(["flair"]);
+    const next = processVenueObservation(rng, scout, first.updatedYouth, "schoolMatch", [first.observation], 2, 1);
+    expect(next.observation.revealedPersonalityTrait).toBeUndefined();
+    expect(youth.player.personalityRevealed).toEqual([]);
+  });
   it("retains equipment, fatigue, difficulty and focus effects inside the evidence boundary", () => {
     const subject = player();
     const sample = evidence(subject.id, 6);
@@ -120,6 +137,15 @@ describe("earned scouting knowledge", () => {
     expect(one[0].rangeHigh! - one[0].rangeLow!).toBeGreaterThanOrEqual(6);
   });
 
+  it("replays an interactive source without corroborating its own evidence", () => {
+    const subject = player();
+    const read = (history: Observation[]) => observePlayerLight(createRNG("replayed-watch"),
+      subject, scout, "schoolMatch", history, undefined,
+      { sourceSessionId: "session", observedCues: [evidence(subject.id, 7)] });
+    const original = read([]);
+    expect(read([original])).toEqual(original);
+  });
+
   it("narrows corroborated independent evidence but widens a contradicted read", () => {
     const subject = player();
     const cue = evidence(subject.id, 7);
@@ -136,14 +162,16 @@ describe("earned scouting knowledge", () => {
     expect(contradicted.rangeHigh! - contradicted.rangeLow!).toBeGreaterThan(corroborated.rangeHigh! - corroborated.rangeLow!);
   });
 
-  it("keeps youth forecasts independent of true PA and broad after repeated same-context sightings", () => {
+  it("keeps current ability evidence-based and repeat watches in one context provisional", () => {
     const subject = player();
     const history = Array.from({ length: 20 }, (_, index) => observation(subject.id, index));
     const lowTruth = { ...subject, potentialAbility: 70 };
     const highTruth = { ...subject, potentialAbility: 200 };
     const low = generateAbilityReading(createRNG("forecast-a"), lowTruth, scout, history, "schoolMatch", undefined, readings(10));
     const high = generateAbilityReading(createRNG("forecast-b"), highTruth, scout, history, "schoolMatch", undefined, readings(10));
-    expect(high).toEqual(low);
+    expect(high.perceivedCA).toBe(low.perceivedCA);
+    expect(high.caConfidence).toBe(low.caConfidence);
+    expect(high.perceivedPALow).toBeLessThanOrEqual(low.perceivedPAHigh);
     expect(low.perceivedPAHigh - low.perceivedPALow).toBeGreaterThanOrEqual(1.5);
     expect(low.paConfidence).toBeLessThan(0.65);
   });
