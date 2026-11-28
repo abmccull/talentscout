@@ -148,6 +148,7 @@ describe("Electron desktop trust boundary", () => {
       "steam:finishCloudLoadTransfer",
       "steam:getPlayerName",
       "steam:isAvailable",
+      "steam:listCloudSaveMetadata",
       "steam:readCloudLoadChunk",
       "steam:resetAllAchievements",
       "steam:setRichPresence",
@@ -163,9 +164,10 @@ describe("Electron desktop trust boundary", () => {
     expect(mainSource).toContain("setPermissionCheckHandler(() => false)");
     expect(mainSource).toContain("setPermissionRequestHandler(");
     expect(mainSource).toContain('contents.on("will-attach-webview"');
-    expect(mainSource).toContain("frame-src 'none'");
-    expect(mainSource).toContain("child-src 'none'");
-    expect(mainSource).toContain("worker-src 'self' app: blob:");
+    const desktopPolicy = require("../../electron/renderer-csp.cjs").rendererCsp([], true).split("; ");
+    expect(desktopPolicy).toEqual(expect.arrayContaining([
+      "frame-src 'none'", "child-src 'none'", "worker-src 'self' app: blob:", "frame-ancestors 'none'",
+    ]));
     expect(mainSource).toContain("await atomicWriteUtf8File(");
     expect(mainSource).toContain("await readBoundedUtf8Buffer(");
     expect(mainSource).toContain("await createStaticFileResponse(");

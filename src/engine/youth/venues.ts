@@ -17,6 +17,8 @@ import type {
   Observation,
   ObservationContext,
   PersonalityTrait,
+  HiddenIntel,
+  GameDate,
   YouthVenueType,
   TournamentEvent,
 } from "@/engine/core/types";
@@ -25,6 +27,7 @@ import {
   type LightObservationEvidenceOptions,
 } from "@/engine/scout/perception";
 import { isScoutAbroad } from "@/engine/world/travel";
+import { checkPersonalityReveal, recordPersonalityReveal } from "@/engine/players/personalityReveal";
 import { countryKeyFromNationality, normalizeCountryKey } from "@/lib/country";
 
 // =============================================================================
@@ -297,6 +300,7 @@ export function getYouthVenuePool(
   tournament?: TournamentEvent,
   /** Scout quality data for quality-weighted pool selection. */
   scoutQualityData?: ScoutQualityData,
+  extraCandidates = 0,
 ): UnsignedYouth[] {
   // Step 1: base pool — active (not placed, not retired) youth
   const activeYouth = Object.values(unsignedYouth).filter(
@@ -385,12 +389,12 @@ export function getYouthVenuePool(
     0.75,
     Math.min(1.35, scoutQualityData?.presenceDiscoveryMultiplier ?? 1),
   );
-  const poolSize = Math.round(
+  const poolSize = Math.max(0, extraCandidates + Math.round(
     rng.nextInt(config.minPoolSize, config.maxPoolSize)
       * bonusMultiplier
       * tournamentMultiplier
       * presenceMultiplier,
-  );
+  ));
 
   // Weighted shuffle uses public buzz, visibility, and prior contact — never hidden ability.
   const sorted = scoutQualityData
@@ -463,29 +467,40 @@ export function processVenueObservation(
   else if (context === "youthFestival") visibilityIncrease += 2;
   visibilityIncrease += Math.floor((tournament?.observationBonus ?? 0) * 0.5);
 
-  // Build updated youth — no mutation
-  const alreadyDiscovered = youth.discoveredBy.includes(scout.id);
-  const alreadyHasVenue = youth.venueAppearances.includes(
-    context as YouthVenueType,
-  );
-
-  const updatedYouth: UnsignedYouth = {
-    ...youth,
-    buzzLevel: Math.min(100, youth.buzzLevel + buzzIncrease),
-    visibility: Math.min(100, youth.visibility + visibilityIncrease),
-    discoveredBy: alreadyDiscovered
-      ? youth.discoveredBy
-      : [...youth.discoveredBy, scout.id],
-    venueAppearances: alreadyHasVenue
-      ? youth.venueAppearances
-      : [...youth.venueAppearances, context as YouthVenueType],
-  };
+  const updatedYouth = applyYouthVenueVisit(youth, scout.id, context, buzzIncrease, visibilityIncrease,
+    observation.revealedPersonalityTrait);
 
   return {
     observation: stampedObservation,
     buzzIncrease,
     visibilityIncrease,
     updatedYouth,
+  };
+}
+
+/** Apply only this visit to the current record, preserving concurrent live discoveries. */
+export function applyYouthVenueVisit(
+  youth: UnsignedYouth, scoutId: string, context: ObservationContext,
+  buzzIncrease: number, visibilityIncrease: number,
+  revealedTrait?: PersonalityTrait,
+): UnsignedYouth {
+  // Build updated youth — no mutation
+  const alreadyDiscovered = youth.discoveredBy.includes(scoutId);
+  const alreadyHasVenue = youth.venueAppearances.includes(
+    context as YouthVenueType,
+  );
+
+  return {
+    ...youth,
+    player: recordPersonalityReveal(youth.player, revealedTrait),
+    buzzLevel: Math.min(100, youth.buzzLevel + buzzIncrease),
+    visibility: Math.min(100, youth.visibility + visibilityIncrease),
+    discoveredBy: alreadyDiscovered
+      ? youth.discoveredBy
+      : [...youth.discoveredBy, scoutId],
+    venueAppearances: alreadyHasVenue
+      ? youth.venueAppearances
+      : [...youth.venueAppearances, context as YouthVenueType],
   };
 }
 
@@ -501,7 +516,9 @@ export function processParentCoachMeeting(
   rng: RNG,
   scout: Scout,
   youth: UnsignedYouth,
-): { hiddenIntel: string[]; characterNotes: string[] } {
+  date?: GameDate,
+  source?: { id?: string; name: string },
+) {
   // Pick 1-2 hidden attributes to reveal
   const attributeCount = rng.nextInt(1, 2);
   const availableKeys = rng.shuffle(HIDDEN_ATTRIBUTE_KEYS);
@@ -518,7 +535,7 @@ export function processParentCoachMeeting(
 
   // Each statement is grounded in the hidden value, with an adjacent-band
   // misread still possible for inexperienced scouts.
-  const hiddenIntel: string[] = selectedKeys.map((key) => {
+  const contactIntel: HiddenIntel[] = selectedKeys.map((key) => {
     const value = youth.player.attributes[key];
     let bandIndex = value <= 7 ? 0 : value >= 14 ? 2 : 1;
     if (rng.chance(0.3 * (1 - reliability))) {
@@ -526,7 +543,16 @@ export function processParentCoachMeeting(
     }
     const pool = HIDDEN_INTEL_POOLS[key];
     const bandPool = pool[bands[bandIndex]];
-    return bandPool[rng.nextInt(0, bandPool.length - 1)];
+    return {
+      playerId: youth.player.id,
+      attribute: key,
+      hint: bandPool[rng.nextInt(0, bandPool.length - 1)],
+      reliability,
+      sourceName: source?.name ?? `${youth.player.lastName} family and coaching staff`,
+      sourceContactId: source?.id,
+      recordedWeek: date?.week,
+      recordedSeason: date?.season,
+    };
   });
 
   const groundedCharacterNotes = youth.player.personalityTraits
@@ -542,8 +568,12 @@ export function processParentCoachMeeting(
     : [...CHARACTER_NOTE_POOL];
   const characterNote = characterPool[rng.nextInt(0, characterPool.length - 1)];
 
+  const trait = checkPersonalityReveal(rng, scout, youth.player, { activityType: "parentCoachMeeting" });
+  const updatedYouth = trait ? { ...youth, player: recordPersonalityReveal(youth.player, trait) } : youth;
   return {
-    hiddenIntel,
+    hiddenIntel: contactIntel.map((item) => item.hint),
+    contactIntel,
+    updatedYouth,
     characterNotes: [characterNote],
   };
 }

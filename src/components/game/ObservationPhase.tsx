@@ -102,6 +102,11 @@ export function InvestigationContent({
                       {resolution?.relationshipDeltaApplied ?? 0}
                     </p>
                   )}
+                  {resolution?.reputationCost ? (
+                    <p className="mt-1 text-xs font-medium text-red-400">
+                      The approach cost reputation. Further inquiries will be harder this week.
+                    </p>
+                  ) : null}
                   {(resolution?.insightPointsAwarded ?? 0) > 0 && (
                     <p className="mt-1 text-xs font-medium text-amber-300">
                       Insight +{resolution?.insightPointsAwarded ?? 0}
@@ -195,7 +200,7 @@ export function AnalysisContent({
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="group" aria-label="Data points">
         {dataPoints.map((point) => {
           const isSelected = selectedPointId === point.id;
-          const isLocked = Boolean(selectedPointId || resolution);
+          const isLocked = Boolean(selectedPointId || resolution || point.hasEvidence === false);
           return (
         <button
           key={point.id}
@@ -211,7 +216,7 @@ export function AnalysisContent({
             isLocked && !isSelected && "cursor-not-allowed opacity-45",
           )}
           aria-pressed={isSelected}
-          aria-label={`${point.label}: ${point.value}`}
+          aria-label={`${point.playerName ? point.playerName + ", " : ""}${point.label}: ${point.value}`}
           data-testid={`analysis-data-point-${point.id}`}
         >
           {/* Golden left border for highlighted points */}
@@ -221,7 +226,7 @@ export function AnalysisContent({
 
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-zinc-400 truncate">
-              {point.playerId ? `Player · ` : "Team · "}
+              {point.playerName ?? (point.playerId ? "Player" : "Session")} · {" "}
               <span className={cn("rounded px-1.5 py-0.5 font-medium", DATA_CATEGORY_COLORS[point.category])}>
                 {point.category}
               </span>

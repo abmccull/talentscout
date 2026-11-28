@@ -1,3 +1,4 @@
+import type { VenueDayModifiers } from "./weeklyActivityModifiers";
 import type {
   Activity,
   GameState,
@@ -13,7 +14,9 @@ import type { ActivityQualityResult } from "@/engine/core/activityQuality";
 import type { WeeklySimulationDiagnosticValue } from "@/engine/core/weeklySimulationTelemetry";
 import { getActiveEquipmentBonuses } from "@/engine/finance";
 import { createRNG, type RNG } from "@/engine/rng";
-import { getScheduledActivityInstances, processCompletedWeek } from "@/engine/core/calendar";
+import { processCompletedWeek } from "@/engine/core/calendar";
+import { getScheduledObservationDays } from "@/lib/activityCompletion";
+import { getActiveToolBonuses } from "@/engine/tools/unlockables";
 import { getYouthVenuePool } from "@/engine/youth/venues";
 import { processTrialOutcome } from "@/engine/firstTeam";
 import { recordDiscovery } from "@/engine/career";
@@ -33,6 +36,7 @@ function readDiagnosticNow(): number {
 }
 
 export interface WeeklyProfessionalObservationInput {
+  venueDays?: ReadonlyMap<number, VenueDayModifiers>;
   sourceState: GameState;
   state: GameState;
   weekResult: CompletedWeekResult;
@@ -46,6 +50,7 @@ export interface WeeklyProfessionalObservationInput {
   playersDiscovered: number;
   observationsGenerated: number;
   allPlayers: readonly Player[];
+  completedInteractiveIds?: ReadonlySet<string>;
   extraAttributesPerSession: number;
   playerEvidence: (playerId: string) => Observation[];
   recordObservation: (observation: Observation) => void;
@@ -115,6 +120,7 @@ export function processWeeklyProfessionalObservationActivities(
     context: ObservationContext,
     existingObservations: Observation[],
     extraAttributes?: number,
+    activityInstanceId?: string,
   ): Observation => produceWeeklyPlayerObservation({
     state: stateWithScheduleApplied,
     rng: observationRng,
@@ -123,6 +129,7 @@ export function processWeeklyProfessionalObservationActivities(
     context,
     existingObservations,
     extraAttributes,
+    activityInstanceId,
   });
   const processVenueObservation = (
     observationRng: RNG,
@@ -134,6 +141,7 @@ export function processWeeklyProfessionalObservationActivities(
     _season: number,
     extraAttributes?: number,
     tournament?: TournamentEvent,
+    activityInstanceId?: string,
   ) => produceWeeklyVenueObservation({
     state: stateWithScheduleApplied,
     rng: observationRng,
@@ -143,13 +151,21 @@ export function processWeeklyProfessionalObservationActivities(
     existingObservations,
     extraAttributes,
     tournament,
+    activityInstanceId,
   });
 
+  const completedIds = input.completedInteractiveIds ?? new Set(gameState.completedInteractiveSessions ?? []);
+  const unobservedDays = (type: Activity["type"]) =>
+    getScheduledObservationDays(stateWithScheduleApplied.schedule, type)
+      .filter(({ activityInstanceId }) => !completedIds.has(activityInstanceId));
+
+  const extraCandidates = getActiveToolBonuses(gameState.unlockedTools).extraYouthCandidates ?? 0;
   // --- Academy Visit: base 2-3, modified by quality ---
   // Youth scouts use the proper youth venue system to draw from unsignedYouth.
-  if (weekResult.academyVisitsExecuted > 0) {
+  for (const { activityInstanceId, day } of weekResult.academyVisitsExecuted > 0 ? unobservedDays("academyVisit") : []) {
     const qr = qualityMap.get("academyVisit");
-    const discMod = (qr?.discoveryModifier ?? 0) + choiceDiscoveryMod("academyVisit");
+    const decision = input.venueDays?.get(day);
+    const discMod = (qr?.discoveryModifier ?? 0) + (input.venueDays ? decision?.discovery ?? 0 : choiceDiscoveryMod("academyVisit"));
     const [rangeMin, rangeMax] = adjustedRange(2, 3, discMod);
     const tierLabel = qr ? TIER_LABELS[qr.tier] ?? qr.tier : "";
 
@@ -162,23 +178,26 @@ export function processWeeklyProfessionalObservationActivities(
         currentScout,
         undefined,
         undefined,
-        undefined,
+        weekEquipBonuses?.youthDiscoveryBonus,
         stateWithScheduleApplied.currentWeek,
         undefined,
         buildScoutQualityDataForState(
           stateWithScheduleApplied,
           effectiveScoutCountry,
         ),
+        extraCandidates,
       );
+      const updatedYouth = { ...stateWithScheduleApplied.unsignedYouth };
       const prioritizedPool = prioritizeFocusedYouth([...venuePool], "academyVisit");
-      const count = Math.min(prioritizedPool.length, actObsRng.nextInt(rangeMin, rangeMax));
+      const count = Math.min(prioritizedPool.length, actObsRng.nextInt(rangeMin, rangeMax) + extraCandidates);
       for (let i = 0; i < count; i++) {
         const youth = prioritizedPool[i];
         const existingObsForYouth = playerEvidence(youth.player.id);
-        const result = processVenueObservation(
-          actObsRng, currentScout, youth, "academyVisit",
-          existingObsForYouth, stateWithScheduleApplied.currentWeek, stateWithScheduleApplied.currentSeason,
-        );
+        const result = produceWeeklyVenueObservation({
+          state: stateWithScheduleApplied, rng: actObsRng, scout: currentScout, youth,
+          context: "academyVisit", activityInstanceId, existingObservations: existingObsForYouth,
+        });
+        updatedYouth[youth.id] = result.updatedYouth;
         recordObservation(result.observation);
         weekObservationsGenerated++;
         const alreadyDiscovered = actDiscoveries.some((r) => r.playerId === youth.player.id);
@@ -193,7 +212,7 @@ export function processWeeklyProfessionalObservationActivities(
           .join(", ");
         const narrativePrefix = qr && i === 0 ? `${qr.narrative}\n\n` : "";
         actObsMessages.push({
-          id: `obs-academy-${youth.player.id}-w${stateWithScheduleApplied.currentWeek}`,
+          id: `obs-academy-${activityInstanceId}-${youth.player.id}-w${stateWithScheduleApplied.currentWeek}`,
           week: stateWithScheduleApplied.currentWeek,
           season: stateWithScheduleApplied.currentSeason,
           type: "feedback" as const,
@@ -206,8 +225,8 @@ export function processWeeklyProfessionalObservationActivities(
         });
       }
 
-      const focusTargetIds = focusPlayers("academyVisit");
-      const focusRepeats = focusDepth("academyVisit");
+      const focusTargetIds = input.venueDays ? decision?.focusedPlayers ?? [] : focusPlayers("academyVisit");
+      const focusRepeats = input.venueDays ? decision?.focusDepth ?? 0 : focusDepth("academyVisit");
       if (focusTargetIds.length > 0 && focusRepeats > 0) {
         const focusedYouthList = focusTargetIds
           .map((id) =>
@@ -218,7 +237,7 @@ export function processWeeklyProfessionalObservationActivities(
 
         if (focusedYouthList.length > 0) {
           for (let repeat = 0; repeat < focusRepeats; repeat++) {
-            const focusedYouth = focusedYouthList[repeat % focusedYouthList.length];
+            const focusedYouth = updatedYouth[focusedYouthList[repeat % focusedYouthList.length].id];
             const focusObsForYouth = playerEvidence(focusedYouth.player.id);
             const focusResult = processVenueObservation(
               actObsRng,
@@ -228,12 +247,15 @@ export function processWeeklyProfessionalObservationActivities(
               focusObsForYouth,
               stateWithScheduleApplied.currentWeek,
               stateWithScheduleApplied.currentSeason,
+              undefined, undefined, activityInstanceId,
             );
+            updatedYouth[focusedYouth.id] = focusResult.updatedYouth;
             recordObservation(focusResult.observation);
             weekObservationsGenerated++;
           }
         }
       }
+      stateWithScheduleApplied = { ...stateWithScheduleApplied, unsignedYouth: updatedYouth };
     } else {
       // Non-youth scouts: existing behaviour using signed players
       const youthPool = allPlayers.filter(
@@ -248,7 +270,7 @@ export function processWeeklyProfessionalObservationActivities(
       for (let i = 0; i < count; i++) {
         const player = prioritizedPlayers[i];
 
-        const obs = observePlayerLight(actObsRng, player, currentScout, "academyVisit", playerEvidence(player.id), extraAttrsPerSession);
+        const obs = observePlayerLight(actObsRng, player, currentScout, "academyVisit", playerEvidence(player.id), extraAttrsPerSession, activityInstanceId);
         obs.week = stateWithScheduleApplied.currentWeek;
         obs.season = stateWithScheduleApplied.currentSeason;
         recordObservation(obs);
@@ -269,7 +291,7 @@ export function processWeeklyProfessionalObservationActivities(
         const club = player.clubId ? stateWithScheduleApplied.clubs[player.clubId] : undefined;
         const narrativePrefix = qr && i === 0 ? `${qr.narrative}\n\n` : "";
         actObsMessages.push({
-          id: `obs-academy-${player.id}-w${stateWithScheduleApplied.currentWeek}`,
+          id: `obs-academy-${activityInstanceId}-${player.id}-w${stateWithScheduleApplied.currentWeek}`,
           week: stateWithScheduleApplied.currentWeek,
           season: stateWithScheduleApplied.currentSeason,
           type: "feedback" as const,
@@ -282,8 +304,8 @@ export function processWeeklyProfessionalObservationActivities(
         });
       }
 
-      const focusTargetIds = focusPlayers("academyVisit");
-      const focusRepeats = focusDepth("academyVisit");
+      const focusTargetIds = input.venueDays ? decision?.focusedPlayers ?? [] : focusPlayers("academyVisit");
+      const focusRepeats = input.venueDays ? decision?.focusDepth ?? 0 : focusDepth("academyVisit");
       if (focusTargetIds.length > 0 && focusRepeats > 0) {
         const focusedPlayers = focusTargetIds
           .map((id) => prioritizedPlayers.find((p) => p.id === id) ?? stateWithScheduleApplied.players[id])
@@ -298,6 +320,7 @@ export function processWeeklyProfessionalObservationActivities(
             "academyVisit",
             playerEvidence(focusedPlayer.id),
             extraAttrsPerSession,
+            activityInstanceId,
           );
           focusObs.week = stateWithScheduleApplied.currentWeek;
           focusObs.season = stateWithScheduleApplied.currentSeason;
@@ -311,9 +334,10 @@ export function processWeeklyProfessionalObservationActivities(
 
   // --- Youth Tournament: base 3-5, modified by quality ---
   // Youth scouts use the proper youth venue system to draw from unsignedYouth.
-  if (weekResult.youthTournamentsExecuted > 0) {
+  for (const { activityInstanceId, day } of weekResult.youthTournamentsExecuted > 0 ? unobservedDays("youthTournament") : []) {
     const qr = qualityMap.get("youthTournament");
-    const discMod = (qr?.discoveryModifier ?? 0) + choiceDiscoveryMod("youthTournament");
+    const decision = input.venueDays?.get(day);
+    const discMod = (qr?.discoveryModifier ?? 0) + (input.venueDays ? decision?.discovery ?? 0 : choiceDiscoveryMod("youthTournament"));
     const [rangeMin, rangeMax] = adjustedRange(3, 5, discMod);
     const tierLabel = qr ? TIER_LABELS[qr.tier] ?? qr.tier : "";
 
@@ -326,23 +350,26 @@ export function processWeeklyProfessionalObservationActivities(
         currentScout,
         undefined,
         undefined,
-        undefined,
+        weekEquipBonuses?.youthDiscoveryBonus,
         stateWithScheduleApplied.currentWeek,
         undefined,
         buildScoutQualityDataForState(
           stateWithScheduleApplied,
           effectiveScoutCountry,
         ),
+        extraCandidates,
       );
+      const updatedYouth = { ...stateWithScheduleApplied.unsignedYouth };
       const prioritizedPool = prioritizeFocusedYouth([...venuePool], "youthTournament");
-      const count = Math.min(prioritizedPool.length, actObsRng.nextInt(rangeMin, rangeMax));
+      const count = Math.min(prioritizedPool.length, actObsRng.nextInt(rangeMin, rangeMax) + extraCandidates);
       for (let i = 0; i < count; i++) {
         const youth = prioritizedPool[i];
         const existingObsForYouth = playerEvidence(youth.player.id);
-        const result = processVenueObservation(
-          actObsRng, currentScout, youth, "youthTournament",
-          existingObsForYouth, stateWithScheduleApplied.currentWeek, stateWithScheduleApplied.currentSeason,
-        );
+        const result = produceWeeklyVenueObservation({
+          state: stateWithScheduleApplied, rng: actObsRng, scout: currentScout, youth,
+          context: "youthTournament", activityInstanceId, existingObservations: existingObsForYouth,
+        });
+        updatedYouth[youth.id] = result.updatedYouth;
         recordObservation(result.observation);
         weekObservationsGenerated++;
         const alreadyDiscovered = actDiscoveries.some((r) => r.playerId === youth.player.id);
@@ -357,7 +384,7 @@ export function processWeeklyProfessionalObservationActivities(
           .join(", ");
         const narrativePrefix = qr && i === 0 ? `${qr.narrative}\n\n` : "";
         actObsMessages.push({
-          id: `obs-tournament-${youth.player.id}-w${stateWithScheduleApplied.currentWeek}`,
+          id: `obs-tournament-${activityInstanceId}-${youth.player.id}-w${stateWithScheduleApplied.currentWeek}`,
           week: stateWithScheduleApplied.currentWeek,
           season: stateWithScheduleApplied.currentSeason,
           type: "feedback" as const,
@@ -370,8 +397,8 @@ export function processWeeklyProfessionalObservationActivities(
         });
       }
 
-      const focusTargetIds = focusPlayers("youthTournament");
-      const focusRepeats = focusDepth("youthTournament");
+      const focusTargetIds = input.venueDays ? decision?.focusedPlayers ?? [] : focusPlayers("youthTournament");
+      const focusRepeats = input.venueDays ? decision?.focusDepth ?? 0 : focusDepth("youthTournament");
       if (focusTargetIds.length > 0 && focusRepeats > 0) {
         const focusedYouthList = focusTargetIds
           .map((id) =>
@@ -382,7 +409,7 @@ export function processWeeklyProfessionalObservationActivities(
 
         if (focusedYouthList.length > 0) {
           for (let repeat = 0; repeat < focusRepeats; repeat++) {
-            const focusedYouth = focusedYouthList[repeat % focusedYouthList.length];
+            const focusedYouth = updatedYouth[focusedYouthList[repeat % focusedYouthList.length].id];
             const focusObsForYouth = playerEvidence(focusedYouth.player.id);
             const focusResult = processVenueObservation(
               actObsRng,
@@ -392,12 +419,15 @@ export function processWeeklyProfessionalObservationActivities(
               focusObsForYouth,
               stateWithScheduleApplied.currentWeek,
               stateWithScheduleApplied.currentSeason,
+              undefined, undefined, activityInstanceId,
             );
+            updatedYouth[focusedYouth.id] = focusResult.updatedYouth;
             recordObservation(focusResult.observation);
             weekObservationsGenerated++;
           }
         }
       }
+      stateWithScheduleApplied = { ...stateWithScheduleApplied, unsignedYouth: updatedYouth };
     } else {
       // Non-youth scouts: existing behaviour using signed players
       const youthPool = allPlayers.filter(
@@ -412,7 +442,7 @@ export function processWeeklyProfessionalObservationActivities(
       for (let i = 0; i < count; i++) {
         const player = prioritizedPlayers[i];
 
-        const obs = observePlayerLight(actObsRng, player, currentScout, "youthTournament", playerEvidence(player.id), extraAttrsPerSession);
+        const obs = observePlayerLight(actObsRng, player, currentScout, "youthTournament", playerEvidence(player.id), extraAttrsPerSession, activityInstanceId);
         obs.week = stateWithScheduleApplied.currentWeek;
         obs.season = stateWithScheduleApplied.currentSeason;
         recordObservation(obs);
@@ -433,7 +463,7 @@ export function processWeeklyProfessionalObservationActivities(
         const club = player.clubId ? stateWithScheduleApplied.clubs[player.clubId] : undefined;
         const narrativePrefix = qr && i === 0 ? `${qr.narrative}\n\n` : "";
         actObsMessages.push({
-          id: `obs-tournament-${player.id}-w${stateWithScheduleApplied.currentWeek}`,
+          id: `obs-tournament-${activityInstanceId}-${player.id}-w${stateWithScheduleApplied.currentWeek}`,
           week: stateWithScheduleApplied.currentWeek,
           season: stateWithScheduleApplied.currentSeason,
           type: "feedback" as const,
@@ -446,8 +476,8 @@ export function processWeeklyProfessionalObservationActivities(
         });
       }
 
-      const focusTargetIds = focusPlayers("youthTournament");
-      const focusRepeats = focusDepth("youthTournament");
+      const focusTargetIds = input.venueDays ? decision?.focusedPlayers ?? [] : focusPlayers("youthTournament");
+      const focusRepeats = input.venueDays ? decision?.focusDepth ?? 0 : focusDepth("youthTournament");
       if (focusTargetIds.length > 0 && focusRepeats > 0) {
         const focusedPlayers = focusTargetIds
           .map((id) => prioritizedPlayers.find((p) => p.id === id) ?? stateWithScheduleApplied.players[id])
@@ -462,6 +492,7 @@ export function processWeeklyProfessionalObservationActivities(
             "youthTournament",
             playerEvidence(focusedPlayer.id),
             extraAttrsPerSession,
+            activityInstanceId,
           );
           focusObs.week = stateWithScheduleApplied.currentWeek;
           focusObs.season = stateWithScheduleApplied.currentSeason;
@@ -561,9 +592,12 @@ export function processWeeklyProfessionalObservationActivities(
     const discMod = (qr?.discoveryModifier ?? 0) + choiceDiscoveryMod("watchVideo");
     const [rangeMin, rangeMax] = adjustedRange(1, 2, discMod);
     const tierLabel = qr ? TIER_LABELS[qr.tier] ?? qr.tier : "";
-    const scheduledVideoActivities = getScheduledActivityInstances(stateWithScheduleApplied.schedule)
-      .filter((entry) => entry.activity.type === "watchVideo")
-      .map((entry) => entry.activity);
+    const scheduledVideoActivities = unobservedDays("watchVideo");
+    const videoFocus = (day: number, index: number) => {
+      const decision = input.venueDays?.get(day);
+      if (input.venueDays) return { targets: decision?.focusedPlayers ?? [], repeats: decision?.focusDepth ?? 0 };
+      return index === 0 ? { targets: focusPlayers("watchVideo"), repeats: focusDepth("watchVideo") } : { targets: [], repeats: 0 };
+    };
 
     if (currentScout.primarySpecialization === "youth") {
       // Youth scouts: each scheduled video choice maps to its own youth venue pool
@@ -593,7 +627,7 @@ export function processWeeklyProfessionalObservationActivities(
         "professionalObservation.watchVideoYouth.scheduledActivities",
         scheduledVideoActivities.length,
       );
-      scheduledVideoActivities.forEach((videoActivity, videoIdx) => {
+      scheduledVideoActivities.forEach(({ activity: videoActivity, activityInstanceId, day }, videoIdx) => {
         const venueType = (venueMapping[videoActivity.targetId ?? ""] ?? "youthFestival") as
           "academyTrialDay" | "grassrootsTournament" | "schoolMatch" | "youthFestival";
         const poolSelectionStartedAt = readDiagnosticNow();
@@ -604,13 +638,14 @@ export function processWeeklyProfessionalObservationActivities(
           currentScout,
           undefined,
           undefined,
-          undefined,
+          weekEquipBonuses?.youthDiscoveryBonus,
           stateWithScheduleApplied.currentWeek,
           undefined,
           scoutQualityData,
+          extraCandidates,
         );
         const prioritizedPool = prioritizeFocusedYouth([...venuePool], "watchVideo");
-        const count = Math.min(prioritizedPool.length, actObsRng.nextInt(rangeMin, rangeMax));
+        const count = Math.min(prioritizedPool.length, actObsRng.nextInt(rangeMin, rangeMax) + extraCandidates);
         poolSelectionMs += Math.max(0, readDiagnosticNow() - poolSelectionStartedAt);
         selectedYouthCount += count;
 
@@ -621,6 +656,7 @@ export function processWeeklyProfessionalObservationActivities(
           const result = processVenueObservation(
             actObsRng, currentScout, youth, "videoAnalysis",
             existingObsForYouth, stateWithScheduleApplied.currentWeek, stateWithScheduleApplied.currentSeason,
+            undefined, undefined, activityInstanceId,
           );
           // Apply equipment videoConfidence boost
           if (videoConfBoost > 0) {
@@ -675,34 +711,33 @@ export function processWeeklyProfessionalObservationActivities(
           });
           updateMessageMs += Math.max(0, readDiagnosticNow() - updateMessageStartedAt);
         }
-      });
+        const { targets: focusTargetIds, repeats: focusRepeats } = videoFocus(day, videoIdx);
+        if (focusTargetIds.length > 0 && focusRepeats > 0) {
+          const focusedYouthList = focusTargetIds
+            .map((id) => unsignedYouthByPlayerId.get(id))
+            .filter((y): y is UnsignedYouth => !!y);
 
-      const focusTargetIds = focusPlayers("watchVideo");
-      const focusRepeats = focusDepth("watchVideo");
-      if (focusTargetIds.length > 0 && focusRepeats > 0) {
-        const focusedYouthList = focusTargetIds
-          .map((id) => unsignedYouthByPlayerId.get(id))
-          .filter((y): y is UnsignedYouth => !!y);
-
-        if (focusedYouthList.length > 0) {
-          for (let repeat = 0; repeat < focusRepeats; repeat++) {
-            const focusedYouth = focusedYouthList[repeat % focusedYouthList.length];
-            const focusObsForYouth = playerEvidence(focusedYouth.player.id);
-            const focusResult = processVenueObservation(
-              actObsRng,
-              currentScout,
-              focusedYouth,
-              "followUpSession",
-              focusObsForYouth,
-              stateWithScheduleApplied.currentWeek,
-              stateWithScheduleApplied.currentSeason,
-            );
-            recordObservation(focusResult.observation);
-            weekObservationsGenerated++;
-            focusObservationCount++;
+          if (focusedYouthList.length > 0) {
+            for (let repeat = 0; repeat < focusRepeats; repeat++) {
+              const focusedYouth = focusedYouthList[repeat % focusedYouthList.length];
+              const focusObsForYouth = playerEvidence(focusedYouth.player.id);
+              const focusResult = processVenueObservation(
+                actObsRng,
+                currentScout,
+                focusedYouth,
+                "followUpSession",
+                focusObsForYouth,
+                stateWithScheduleApplied.currentWeek,
+                stateWithScheduleApplied.currentSeason,
+                undefined, undefined, activityInstanceId,
+              );
+              recordObservation(focusResult.observation);
+              weekObservationsGenerated++;
+              focusObservationCount++;
+            }
           }
         }
-      }
+      });
       noteDiagnostic?.("professionalObservation.watchVideoYouth.poolSelectionMs", poolSelectionMs);
       noteDiagnostic?.("professionalObservation.watchVideoYouth.venueObservationMs", venueObservationMs);
       noteDiagnostic?.("professionalObservation.watchVideoYouth.updateMessageMs", updateMessageMs);
@@ -715,76 +750,78 @@ export function processWeeklyProfessionalObservationActivities(
         unsignedYouth: updatedUnsignedYouthVideo,
       };
     } else {
-      // Non-youth scouts: existing senior player video analysis
-      const previouslyObserved = allPlayers.filter((p) => observedPlayerIds.has(p.id));
-      const pool = previouslyObserved.length > 0 ? [...previouslyObserved] : [...allPlayers];
-      const prioritizedPlayers = prioritizeFocusedPlayers(
-        actObsRng.shuffle(pool),
-        "watchVideo",
-      );
-      const count = Math.min(prioritizedPlayers.length, actObsRng.nextInt(rangeMin, rangeMax));
+      scheduledVideoActivities.forEach(({ day, activityInstanceId }, videoIdx) => {
+        // Non-youth scouts: existing senior player video analysis
+        const previouslyObserved = allPlayers.filter((p) => observedPlayerIds.has(p.id));
+        const pool = previouslyObserved.length > 0 ? [...previouslyObserved] : [...allPlayers];
+        const prioritizedPlayers = prioritizeFocusedPlayers(
+          actObsRng.shuffle(pool),
+          "watchVideo",
+        );
+        const count = Math.min(prioritizedPlayers.length, actObsRng.nextInt(rangeMin, rangeMax));
 
-      for (let i = 0; i < count; i++) {
-        const player = prioritizedPlayers[i];
+        for (let i = 0; i < count; i++) {
+          const player = prioritizedPlayers[i];
 
-        const obs = observePlayerLight(actObsRng, player, currentScout, "videoAnalysis", playerEvidence(player.id), extraAttrsPerSession);
-        obs.week = stateWithScheduleApplied.currentWeek;
-        obs.season = stateWithScheduleApplied.currentSeason;
-        // Apply equipment videoConfidence boost
-        if (videoConfBoost > 0) {
-          obs.attributeReadings = obs.attributeReadings.map((r) => ({
-            ...r,
-            confidence: Math.min(1, r.confidence + videoConfBoost),
-          }));
-        }
-        recordObservation(obs);
-        observedPlayerIds.add(player.id);
-        weekObservationsGenerated++;
-
-        const topAttrs = obs.attributeReadings
-          .sort((a, b) => b.perceivedValue - a.perceivedValue)
-          .slice(0, 3)
-          .map((r) => `${r.attribute} ${r.perceivedValue}`)
-          .join(", ");
-        const narrativePrefix = qr && i === 0 ? `${qr.narrative}\n\n` : "";
-        actObsMessages.push({
-          id: `obs-video-${player.id}-w${stateWithScheduleApplied.currentWeek}`,
-          week: stateWithScheduleApplied.currentWeek,
-          season: stateWithScheduleApplied.currentSeason,
-          type: "feedback" as const,
-          title: `Video Analysis${tierLabel ? ` (${tierLabel})` : ""}: ${player.firstName} ${player.lastName}`,
-          body: `${narrativePrefix}You reviewed video footage of ${player.firstName} ${player.lastName} (${player.position}). ${obs.attributeReadings.length} attributes assessed. Notable: ${topAttrs}. This supplements your existing observations.`,
-          read: false,
-          actionRequired: false,
-          relatedId: player.id,
-          relatedEntityType: "player" as const,
-        });
-      }
-
-      const focusTargetIds = focusPlayers("watchVideo");
-      const focusRepeats = focusDepth("watchVideo");
-      if (focusTargetIds.length > 0 && focusRepeats > 0) {
-        const focusedPlayers = focusTargetIds
-          .map((id) => prioritizedPlayers.find((p) => p.id === id) ?? stateWithScheduleApplied.players[id])
-          .filter((p): p is Player => !!p);
-
-        for (let repeat = 0; repeat < focusRepeats && focusedPlayers.length > 0; repeat++) {
-          const focusedPlayer = focusedPlayers[repeat % focusedPlayers.length];
-          const focusObs = observePlayerLight(
-            actObsRng,
-            focusedPlayer,
-            currentScout,
-            "videoAnalysis",
-            playerEvidence(focusedPlayer.id),
-            extraAttrsPerSession,
-          );
-          focusObs.week = stateWithScheduleApplied.currentWeek;
-          focusObs.season = stateWithScheduleApplied.currentSeason;
-          recordObservation(focusObs);
-          observedPlayerIds.add(focusedPlayer.id);
+          const obs = observePlayerLight(actObsRng, player, currentScout, "videoAnalysis", playerEvidence(player.id), extraAttrsPerSession, activityInstanceId);
+          obs.week = stateWithScheduleApplied.currentWeek;
+          obs.season = stateWithScheduleApplied.currentSeason;
+          // Apply equipment videoConfidence boost
+          if (videoConfBoost > 0) {
+            obs.attributeReadings = obs.attributeReadings.map((r) => ({
+              ...r,
+              confidence: Math.min(1, r.confidence + videoConfBoost),
+            }));
+          }
+          recordObservation(obs);
+          observedPlayerIds.add(player.id);
           weekObservationsGenerated++;
+
+          const topAttrs = obs.attributeReadings
+            .sort((a, b) => b.perceivedValue - a.perceivedValue)
+            .slice(0, 3)
+            .map((r) => `${r.attribute} ${r.perceivedValue}`)
+            .join(", ");
+          const narrativePrefix = qr && i === 0 ? `${qr.narrative}\n\n` : "";
+          actObsMessages.push({
+            id: `obs-video-${activityInstanceId}-${player.id}-w${stateWithScheduleApplied.currentWeek}`,
+            week: stateWithScheduleApplied.currentWeek,
+            season: stateWithScheduleApplied.currentSeason,
+            type: "feedback" as const,
+            title: `Video Analysis${tierLabel ? ` (${tierLabel})` : ""}: ${player.firstName} ${player.lastName}`,
+            body: `${narrativePrefix}You reviewed video footage of ${player.firstName} ${player.lastName} (${player.position}). ${obs.attributeReadings.length} attributes assessed. Notable: ${topAttrs}. This supplements your existing observations.`,
+            read: false,
+            actionRequired: false,
+            relatedId: player.id,
+            relatedEntityType: "player" as const,
+          });
         }
-      }
+
+        const { targets: focusTargetIds, repeats: focusRepeats } = videoFocus(day, videoIdx);
+        if (focusTargetIds.length > 0 && focusRepeats > 0) {
+          const focusedPlayers = focusTargetIds
+            .map((id) => prioritizedPlayers.find((p) => p.id === id) ?? stateWithScheduleApplied.players[id])
+            .filter((p): p is Player => !!p);
+
+          for (let repeat = 0; repeat < focusRepeats && focusedPlayers.length > 0; repeat++) {
+            const focusedPlayer = focusedPlayers[repeat % focusedPlayers.length];
+            const focusObs = observePlayerLight(
+              actObsRng,
+              focusedPlayer,
+              currentScout,
+              "videoAnalysis",
+              playerEvidence(focusedPlayer.id),
+              extraAttrsPerSession,
+              activityInstanceId,
+            );
+            focusObs.week = stateWithScheduleApplied.currentWeek;
+            focusObs.season = stateWithScheduleApplied.currentSeason;
+            recordObservation(focusObs);
+            observedPlayerIds.add(focusedPlayer.id);
+            weekObservationsGenerated++;
+          }
+        }
+      });
     }
   }
 
@@ -953,9 +990,10 @@ export function processWeeklyProfessionalObservationActivities(
   }
 
   // --- Opposition Analysis: observe 2-3 players from an opposing team ---
-  if (weekResult.oppositionAnalysesExecuted > 0) {
+  for (const { day, activityInstanceId } of weekResult.oppositionAnalysesExecuted > 0 ? unobservedDays("oppositionAnalysis") : []) {
+    const decision = input.venueDays?.get(day);
     const qr = qualityMap.get("oppositionAnalysis");
-    const discMod = (qr?.discoveryModifier ?? 0) + choiceDiscoveryMod("oppositionAnalysis");
+    const discMod = (qr?.discoveryModifier ?? 0) + (input.venueDays ? decision?.discovery ?? 0 : choiceDiscoveryMod("oppositionAnalysis"));
     const [rangeMin, rangeMax] = adjustedRange(2, 3, discMod);
     // Pick a random opposing club (any club that is not the scout's own)
     const clubIds = Object.keys(stateWithScheduleApplied.clubs).filter(
@@ -978,7 +1016,7 @@ export function processWeeklyProfessionalObservationActivities(
     for (let i = 0; i < count; i++) {
       const player = prioritizedPlayers[i];
 
-      const obs = observePlayerLight(actObsRng, player, currentScout, "oppositionAnalysis", playerEvidence(player.id), extraAttrsPerSession);
+      const obs = observePlayerLight(actObsRng, player, currentScout, "oppositionAnalysis", playerEvidence(player.id), extraAttrsPerSession, activityInstanceId);
       obs.week = stateWithScheduleApplied.currentWeek;
       obs.season = stateWithScheduleApplied.currentSeason;
       recordObservation(obs);
@@ -999,7 +1037,7 @@ export function processWeeklyProfessionalObservationActivities(
       const club = player.clubId ? stateWithScheduleApplied.clubs[player.clubId] : undefined;
       const narrativePrefix = qr && i === 0 ? `${qr.narrative}\n\n` : "";
       actObsMessages.push({
-        id: `obs-opposition-${player.id}-w${stateWithScheduleApplied.currentWeek}`,
+        id: `obs-${activityInstanceId}-opposition-${player.id}-w${stateWithScheduleApplied.currentWeek}`,
         week: stateWithScheduleApplied.currentWeek,
         season: stateWithScheduleApplied.currentSeason,
         type: "feedback" as const,
@@ -1012,8 +1050,8 @@ export function processWeeklyProfessionalObservationActivities(
       });
     }
 
-    const focusTargetIds = focusPlayers("oppositionAnalysis");
-    const focusRepeats = focusDepth("oppositionAnalysis");
+    const focusTargetIds = input.venueDays ? decision?.focusedPlayers ?? [] : focusPlayers("oppositionAnalysis");
+    const focusRepeats = input.venueDays ? decision?.focusDepth ?? 0 : focusDepth("oppositionAnalysis");
     if (focusTargetIds.length > 0 && focusRepeats > 0) {
       const focusedPlayers = focusTargetIds
         .map((id) => prioritizedPlayers.find((p) => p.id === id) ?? stateWithScheduleApplied.players[id])
@@ -1027,6 +1065,7 @@ export function processWeeklyProfessionalObservationActivities(
           "oppositionAnalysis",
           playerEvidence(focusedPlayer.id),
           extraAttrsPerSession,
+          activityInstanceId,
         );
         focusObs.week = stateWithScheduleApplied.currentWeek;
         focusObs.season = stateWithScheduleApplied.currentSeason;
@@ -1038,9 +1077,10 @@ export function processWeeklyProfessionalObservationActivities(
   }
 
   // --- Agent Showcase: observe 2-3 players presented by agents ---
-  if (weekResult.agentShowcasesExecuted > 0) {
+  for (const { day, activityInstanceId } of weekResult.agentShowcasesExecuted > 0 ? unobservedDays("agentShowcase") : []) {
+    const decision = input.venueDays?.get(day);
     const qr = qualityMap.get("agentShowcase");
-    const discMod = (qr?.discoveryModifier ?? 0) + choiceDiscoveryMod("agentShowcase");
+    const discMod = (qr?.discoveryModifier ?? 0) + (input.venueDays ? decision?.discovery ?? 0 : choiceDiscoveryMod("agentShowcase"));
     const [rangeMin, rangeMax] = adjustedRange(2, 3, discMod);
     const pool = allPlayers.filter((p) => !observedPlayerIds.has(p.id)).slice();
     const prioritizedPlayers = prioritizeFocusedPlayers(
@@ -1053,7 +1093,7 @@ export function processWeeklyProfessionalObservationActivities(
     for (let i = 0; i < count; i++) {
       const player = prioritizedPlayers[i];
 
-      const obs = observePlayerLight(actObsRng, player, currentScout, "agentShowcase", playerEvidence(player.id), extraAttrsPerSession);
+      const obs = observePlayerLight(actObsRng, player, currentScout, "agentShowcase", playerEvidence(player.id), extraAttrsPerSession, activityInstanceId);
       obs.week = stateWithScheduleApplied.currentWeek;
       obs.season = stateWithScheduleApplied.currentSeason;
       recordObservation(obs);
@@ -1074,7 +1114,7 @@ export function processWeeklyProfessionalObservationActivities(
       const club = player.clubId ? stateWithScheduleApplied.clubs[player.clubId] : undefined;
       const narrativePrefix = qr && i === 0 ? `${qr.narrative}\n\n` : "";
       actObsMessages.push({
-        id: `obs-showcase-${player.id}-w${stateWithScheduleApplied.currentWeek}`,
+        id: `obs-${activityInstanceId}-showcase-${player.id}-w${stateWithScheduleApplied.currentWeek}`,
         week: stateWithScheduleApplied.currentWeek,
         season: stateWithScheduleApplied.currentSeason,
         type: "feedback" as const,
@@ -1087,8 +1127,8 @@ export function processWeeklyProfessionalObservationActivities(
       });
     }
 
-    const focusTargetIds = focusPlayers("agentShowcase");
-    const focusRepeats = focusDepth("agentShowcase");
+    const focusTargetIds = input.venueDays ? decision?.focusedPlayers ?? [] : focusPlayers("agentShowcase");
+    const focusRepeats = input.venueDays ? decision?.focusDepth ?? 0 : focusDepth("agentShowcase");
     if (focusTargetIds.length > 0 && focusRepeats > 0) {
       const focusedPlayers = focusTargetIds
         .map((id) => prioritizedPlayers.find((p) => p.id === id) ?? stateWithScheduleApplied.players[id])
@@ -1102,6 +1142,7 @@ export function processWeeklyProfessionalObservationActivities(
           "agentShowcase",
           playerEvidence(focusedPlayer.id),
           extraAttrsPerSession,
+          activityInstanceId,
         );
         focusObs.week = stateWithScheduleApplied.currentWeek;
         focusObs.season = stateWithScheduleApplied.currentSeason;

@@ -113,7 +113,7 @@ never crashes.
 
 For the current Youth Scout Early Access branch:
 
-- `docs/achievements_import.vdf` is the audited 45-achievement full-game
+- `docs/achievements_import.vdf` is the audited 69-achievement full-game
   import file.
 - Import `docs/achievements_import_youth_early_access.vdf` into Steamworks.
 - Regenerate and validate both import files with:
@@ -142,90 +142,9 @@ For each achievement below:
 > `src/lib/steam/achievementMap.ts` exactly. A mismatch silently fails —
 > `steamworks.js` will not throw; the achievement simply will not unlock.
 
-### Achievement Reference Table
+### Achievement reference
 
-All 45 achievements, grouped by category.
-
-#### Getting Started
-
-| Steam API Name | In-Game ID | In-Game Name | Description |
-|---|---|---|---|
-| `FIRST_OBSERVATION` | `first-observation` | First Glance | Submit your first observation. |
-| `FIRST_REPORT` | `first-report` | Ink on Paper | Write your first scouting report. |
-| `FIRST_WEEK` | `first-week` | The Journey Begins | Advance your first week. |
-| `FIRST_MATCH` | `first-match` | Matchday | Attend your first live match. |
-| `FIRST_CONTACT` | `first-contact` | Networking | Meet your first contact. |
-| `FIRST_PERK` | `first-perk` | Specializing | Unlock your first perk. |
-| `FIRST_EQUIPMENT` | `first-equipment` | Tools of the Trade | Purchase your first piece of equipment. |
-| `FIRST_YOUTH` | `first-youth` | Future Stars | Scout your first youth player. |
-
-#### Career Milestones
-
-| Steam API Name | In-Game ID | In-Game Name | Description |
-|---|---|---|---|
-| `REACH_TIER_2` | `reach-tier-2` | Rising Scout | Reach Career Tier 2. |
-| `REACH_TIER_3` | `reach-tier-3` | Established | Reach Career Tier 3. |
-| `REACH_TIER_4` | `reach-tier-4` | Elite Scout | Reach Career Tier 4. |
-| `REACH_TIER_5` | `reach-tier-5` | Legend | Reach Career Tier 5. |
-| `SEASON_1` | `season-1` | Survived | Complete your first season. |
-| `SEASON_3` | `season-3` | Veteran | Complete 3 seasons. |
-| `SEASON_5` | `season-5` | Dedicated | Complete 5 seasons. |
-| `SEASON_10` | `season-10` | Lifer | Complete 10 seasons. |
-
-#### Scouting Excellence
-
-| Steam API Name | In-Game ID | In-Game Name | Description |
-|---|---|---|---|
-| `REPORTS_10` | `reports-10` | Prolific Reporter | Submit 10 scouting reports. |
-| `REPORTS_25` | `reports-25` | Seasoned Analyst | Submit 25 scouting reports. |
-| `REPORTS_50` | `reports-50` | Report Machine | Submit 50 scouting reports. |
-| `REPORTS_100` | `reports-100` | The Archive | Submit 100 scouting reports. |
-| `TABLE_POUND` | `table-pound` | Table Pounder | Submit a report with a Table Pound conviction. |
-| `WONDERKID_FOUND` | `wonderkid-found` | Diamond in the Rough | Discover a wonderkid. |
-| `ALUMNI_5` | `alumni-5` | Talent Pipeline | Have 5 alumni debuts. |
-| `ALUMNI_INTERNATIONAL` | `alumni-international` | International Talent | Have an alumni earn an international call-up. |
-| `HIGH_ACCURACY` | `high-accuracy` | Eagle Eye | Achieve a report quality score above 85. |
-| `GENERATIONAL_TALENT` | `generational-talent` | Once in a Generation | Discover a generational talent. |
-
-#### Specialization Mastery
-
-| Steam API Name | In-Game ID | In-Game Name | Description |
-|---|---|---|---|
-| `MAX_SPEC` | `max-spec` | Master of One | Max out any specialization. |
-| `ALL_PERKS_TREE` | `all-perks-tree` | Complete Tree | Unlock all perks in one specialization tree. |
-| `MASTERY_PERK` | `mastery-perk` | True Mastery | Unlock a mastery-tier perk. |
-| `DUAL_MASTERY` | `dual-mastery` | Renaissance Scout | Earn mastery in 2 different skills. |
-| `EQUIPMENT_MAXED` | `equipment-maxed` | Fully Equipped | Have all equipment slots at maximum tier. |
-| `SECONDARY_SPEC` | `secondary-spec` | Dual Threat | Unlock a secondary specialization. |
-| `ALL_ACTIVITIES` | `all-activities` | Jack of All Trades | Perform every activity type at least once. |
-| `REP_50` | `rep-50` | Well Known | Reach 50 reputation. |
-
-#### World Explorer
-
-| Steam API Name | In-Game ID | In-Game Name | Description |
-|---|---|---|---|
-| `COUNTRIES_3` | `countries-3` | Frequent Flyer | Scout in 3 countries. |
-| `COUNTRIES_6` | `countries-6` | Globetrotter | Scout in 6 countries. |
-| `COUNTRIES_10` | `countries-10` | World Scout | Scout in 10 countries. |
-| `COUNTRIES_15` | `countries-15` | Global Network | Scout in 15 countries. |
-| `HOME_MASTERY` | `home-mastery` | Home Turf | Achieve full familiarity in your home country. |
-| `ALL_CONTINENTS` | `all-continents` | Continental | Submit a report on a player from every continent. |
-
-#### Hidden Achievements
-
-Hidden achievements must be marked as **Hidden** in the Steamworks dashboard so
-that Steam shows "Hidden Achievement" to players before they unlock them —
-matching the in-game behaviour.
-
-| Steam API Name | In-Game ID | In-Game Name | Description |
-|---|---|---|---|
-| `BLIND_FAITH` | `blind-faith` | Blind Faith | Submit a report on a player with 0 observations. |
-| `TRIPLE_STORYLINE` | `triple-storyline` | Drama Magnet | Have 3 active narrative events in the same season. |
-| `SURVIVED_FIRING` | `survived-firing` | Comeback Kid | Continue playing after being fired. |
-| `WATCHLIST_10` | `watchlist-10` | The Shortlist | Have 10 players on your watchlist. |
-| `MARATHON` | `marathon` | Marathon Scout | Play for 50 or more weeks total. |
-
----
+The [Youth Early Access scope manifest](./steam_achievement_scope_youth_early_access.json) identifies the achievements included in the current release and those reserved for later editions. The generated full-game import lists the display names and descriptions for all 69 entries. Youth Early Access exposes 59 entries, including the senior international call-up.
 
 ## 4. Cloud Save Configuration
 
@@ -237,26 +156,13 @@ handle writing and reading serialised game state for each slot.
 
 ### File Naming Convention
 
-Steam Cloud operates on named file paths. The following names are used:
+Schema v5 writes the autosave to `talentscout_0.json` and the five manual slots to `talentscout_1.json` through `talentscout_5.json`. Each file contains a `TSGZ1:` prefix followed by base64-encoded gzip data. The shared `talentscout_meta_index.json` holds previews and records pending two-file updates for recovery.
 
-| Slot | File name |
-|---|---|
-| Auto-save | `talentscout_autosave.json` |
-| Slot 1 | `talentscout_slot_1.json` |
-| Slot 2 | `talentscout_slot_2.json` |
-| Slot 3 | `talentscout_slot_3.json` |
-| Slot 4 | `talentscout_slot_4.json` |
-| Slot 5 | `talentscout_slot_5.json` |
+### Per-user quota
 
-### Quota Recommendation
+Configure 12,582,912 bytes (12 MiB) and 10 files per user in Steamworks Cloud settings. All saves share that byte allowance. Before uploading, the game counts the encoded slot, the index, and other files in the account's app storage. If an upload exceeds the budget, the local save remains available and its sync request stays queued.
 
-Valve requires you to declare a per-user quota in the Steamworks dashboard.
-
-- 6 files × 2 MB each = **12 MB total** recommended quota.
-- Navigate to **Technical Tools → Edit Steamworks Settings → Cloud → Steam Cloud** and
-  set the quota to at least 12 MB.
-- This leaves headroom for future save-format expansion without requiring a
-  quota change submission.
+The six local slots can hold independent careers. Two measured late-season careers occupied 5,403,390 and 6,245,414 bytes on the wire. Together they fit under 12 MiB. Six careers of similar size would exceed it. The installed Steamworks binding can list file sizes and check whether cloud storage is enabled. The game enforces a fixed 12 MiB budget. Verify the configured byte and file limits in the Partner portal, and record a live two-device save and reload before release.
 
 ### Steamworks Dashboard Setup
 
@@ -445,7 +351,7 @@ After generating a production build:
 ### Checklist Before Submitting a Steam Build
 
 - [ ] `steam_appid.txt` contains your real App ID (not `480`).
-- [ ] For Youth Scout Early Access, all 36 scoped achievements from `docs/achievements_import_youth_early_access.vdf` are created in the Steamworks dashboard with matching API names.
+- [ ] For Youth Scout Early Access, all 59 scoped achievements from `docs/achievements_import_youth_early_access.vdf` are created in the Steamworks dashboard with matching API names.
 - [ ] The 9 future-build-only achievements remain reserved until a later full-build import.
 - [ ] Cloud save quota is set to at least 12 MB.
 - [ ] `electron/rich_presence.vdf` has been uploaded to the dashboard.

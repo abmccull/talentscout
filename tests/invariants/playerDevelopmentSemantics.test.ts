@@ -4,6 +4,7 @@ import {
   applyDevelopmentAbilityChange,
   computeSemanticBreakthrough,
   computeSemanticPlayerDevelopment,
+  getAgeDevelopmentMultiplier,
   getDevelopmentAttributeWeights,
   getDevelopmentMindsetMultiplier,
   getSemanticDevelopmentDelta,
@@ -38,6 +39,35 @@ function makePlayer(overrides: Partial<Player> = {}): Player {
 }
 
 describe("semantic player development", () => {
+  it("preserves interpolated age curves including goalkeeper delay and exceptional ages", () => {
+    expect(getAgeDevelopmentMultiplier(24, "lateBloomer", "ST")).toBe(1);
+    expect(getAgeDevelopmentMultiplier(24, "lateBloomer", "GK")).toBe(0.875);
+    expect(getAgeDevelopmentMultiplier(22.5, "lateBloomer", "ST")).toBe(0.875);
+    expect(getAgeDevelopmentMultiplier(51, "steadyGrower", "GK")).toBe(-0.6);
+    expect(getAgeDevelopmentMultiplier(11, "earlyBloomer", "ST")).toBe(1.3);
+    // Preserve operation order at the volatile profile’s zero crossing. The
+    // sign of the interpolated value chooses growth versus decline.
+    expect(getAgeDevelopmentMultiplier(28, "volatile", "CB")).toBe(0.2 + (0 - 0.2) * 3 / 3);
+  });
+
+  it("defers bounded environment rolls and preserves the next seeded decision", () => {
+    const eager = new RNG("development-opportunity");
+    const deferred = new RNG("development-opportunity");
+    let evaluations = 0;
+    for (let week = 0; week < 1000; week++) {
+      const probability = (week % 40) / 100;
+      const expected = eager.chance(probability);
+      const actual = deferred.chance(0.4, () => {
+        evaluations++;
+        return probability;
+      });
+      expect(actual).toBe(expected);
+    }
+    expect(deferred.next()).toBe(eager.next());
+    expect(evaluations).toBeGreaterThan(0);
+    expect(evaluations).toBeLessThan(500);
+  });
+
   it("treats injury proneness as inverse-valued in both directions", () => {
     expect(getSemanticDevelopmentDelta("injuryProneness", "growth")).toBe(-1);
     expect(getSemanticDevelopmentDelta("injuryProneness", "decline")).toBe(1);

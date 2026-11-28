@@ -12,6 +12,9 @@ import {
   type LegacyAgencyStrategicPosture,
 } from "./agencyStrategyState";
 
+/** Concurrent retainers a scout can service at each independent career tier. */
+export const MAX_RETAINERS_BY_TIER: Record<IndependentTier, number> = { 1: 0, 2: 1, 3: 3, 4: 6, 5: 99 };
+
 const BASE_REPORT_CAPACITY: Record<IndependentTier, number> = {
   1: 2,
   2: 5,

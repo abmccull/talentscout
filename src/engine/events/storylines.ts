@@ -20,6 +20,7 @@
  */
 
 import type { GameState, NarrativeEvent, NarrativeEventType, StorylineState } from "../core/types";
+import { countryKeyFromNationality, getCountryDisplayName } from "@/lib/country";
 import { resolveCareerPathText } from "@/engine/utils/textResolution";
 import { getSeasonLength } from "@/engine/core/gameLoop";
 import { getScoutHomeCountry } from "@/engine/world/travel";
@@ -110,7 +111,7 @@ function absoluteWeek(state: GameState, season: number, week: number): number {
 }
 
 function normalizeCountryKey(value: string | undefined): string {
-  return (value ?? "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+  return countryKeyFromNationality(value) ?? (value ?? "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
 /**
@@ -697,7 +698,7 @@ const internationalDiscoveryTemplate: StorylineTemplate = {
     const rawCountry = representedCountries.length > 0
       ? representedCountries[Math.floor(rng.next() * representedCountries.length)]
       : normalizeCountryKey(homeCountry);
-    const country = rawCountry.charAt(0).toUpperCase() + rawCountry.slice(1);
+    const country = getCountryDisplayName(rawCountry);
 
     const countryPlayers = youngPlayers.filter((player) =>
       normalizeCountryKey(player.nationality) === rawCountry

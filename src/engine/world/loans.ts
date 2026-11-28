@@ -117,6 +117,7 @@ export function isLoanEligible(
   club: Club,
   allPlayers: Record<string, Player>,
   currentSeason: number,
+  fifthAbility?: number,
 ): boolean {
   if (player.age < 16 || player.age >= 26) return false;
   if (player.onLoan) return false;
@@ -124,11 +125,10 @@ export function isLoanEligible(
   if (player.contractExpiry <= currentSeason + 1) return false;
 
   // Check if player is a key player (top 5 CA at the club)
-  const squadCAs = club.playerIds
+  const top5Threshold = fifthAbility ?? club.playerIds
     .map((id) => allPlayers[id]?.currentAbility ?? 0)
-    .sort((a, b) => b - a);
-  const top5Threshold = squadCAs[4] ?? 0;
-  if (player.currentAbility >= top5Threshold && squadCAs.length >= 5) return false;
+    .sort((a, b) => b - a)[4] ?? 0;
+  if (club.playerIds.length >= 5 && player.currentAbility >= top5Threshold) return false;
 
   // Do not loan out the last competitive buffer body or the last registered GK.
   if (wouldBreachCompetitiveOutflowGuard(club, allPlayers, player.id)) return false;
@@ -136,10 +136,25 @@ export function isLoanEligible(
   return true;
 }
 
-/**
- * Find a suitable loan destination for a player.
- * Prefers clubs 1-3 tiers below in reputation that need the player's position.
- */
+function indexLoanClubs(clubs: Record<string, Club>, players: Record<string, Player>, leagues?: GameState["leagues"]) {
+  const profiles = new Map<string, {
+    club: Club; country: ReturnType<typeof normalizeCountryKey>; fifthAbility: number;
+    depth: Partial<Record<Player["position"], number>>;
+  }>();
+  for (const club of Object.values(clubs)) {
+    const depth: Partial<Record<Player["position"], number>> = {};
+    const abilities = club.playerIds.map((id) => {
+      const player = players[id];
+      if (player) depth[player.position] = (depth[player.position] ?? 0) + 1;
+      return player?.currentAbility ?? 0;
+    });
+    profiles.set(club.id, { club, country: normalizeCountryKey(leagues?.[club.leagueId]?.country),
+      fifthAbility: abilities.sort((a, b) => b - a)[4] ?? 0, depth });
+  }
+  return profiles;
+}
+
+/** Choose a funded destination with room for the player's position. */
 export function findLoanDestination(
   player: Player,
   parentClub: Club,
@@ -147,11 +162,12 @@ export function findLoanDestination(
   allPlayers: Record<string, Player>,
   rng: RNG,
   leagues?: GameState["leagues"],
+  profiles = indexLoanClubs(clubs, allPlayers, leagues),
 ): Club | null {
   const candidates: Array<{ item: Club; weight: number }> = [];
-  const parentCountry = normalizeCountryKey(leagues?.[parentClub.leagueId]?.country);
+  const parentCountry = profiles.get(parentClub.id)?.country ?? normalizeCountryKey(leagues?.[parentClub.leagueId]?.country);
 
-  for (const club of Object.values(clubs)) {
+  for (const { club, country: destinationCountry, depth } of profiles.values()) {
     if (club.id === parentClub.id) continue;
     const repGap = parentClub.reputation - club.reputation;
     if (repGap < MIN_REP_GAP || repGap > MAX_REP_GAP) continue;
@@ -159,7 +175,6 @@ export function findLoanDestination(
     // Check budget — club must be able to afford at least 30% wage contribution
     if (club.budget < player.wage * 0.3 * 20) continue; // ~20 weeks of partial wages
 
-    const destinationCountry = normalizeCountryKey(leagues?.[club.leagueId]?.country);
     const isForeign = !!parentCountry && !!destinationCountry && parentCountry !== destinationCountry;
     const transferFlow = parentCountry && destinationCountry
       ? getTransferFlowProbability(parentCountry, destinationCountry)
@@ -169,14 +184,12 @@ export function findLoanDestination(
     if (isForeign && (player.age < 18 || transferFlow < 0.05)) continue;
 
     // Prefer clubs that need the player's position
-    const squadAtPosition = club.playerIds
-      .map((id) => allPlayers[id])
-      .filter((p): p is Player => !!p && p.position === player.position);
+    const squadAtPosition = depth[player.position] ?? 0;
 
     // Fewer than 2 players in that position = strong need
-    if (squadAtPosition.length < 3) {
+    if (squadAtPosition < 3) {
       const geographyWeight = isForeign ? 0.5 + transferFlow * 2 : 4;
-      const needWeight = squadAtPosition.length === 0 ? 2 : squadAtPosition.length === 1 ? 1.5 : 1;
+      const needWeight = squadAtPosition === 0 ? 2 : squadAtPosition === 1 ? 1.5 : 1;
       candidates.push({ item: club, weight: geographyWeight * needWeight });
     }
   }
@@ -382,6 +395,7 @@ export function processAILoanDeals(
   const deals: LoanDeal[] = [];
   const messages: InboxMessage[] = [];
   const reservedPlayerIds = new Set<string>();
+  const profiles = indexLoanClubs(state.clubs, state.players, state.leagues);
   let reputationDelta = 0;
   let xpAward = 0;
 
@@ -425,7 +439,7 @@ export function processAILoanDeals(
     }
     if (
       reservedPlayerIds.has(player.id) ||
-      !isLoanEligible(player, parentClub, state.players, season) ||
+      !isLoanEligible(player, parentClub, state.players, season, profiles.get(parentClub.id)?.fifthAbility) ||
       targetClub.id === parentClub.id
     ) {
       return rejectRecommendation("The player is not currently eligible for this loan.");
@@ -562,7 +576,7 @@ export function processAILoanDeals(
     if (reservedPlayerIds.has(player.id)) continue;
     const ownerClubId = player.contractClubId ?? player.loanParentClubId ?? player.clubId;
     const club = state.clubs[ownerClubId];
-    if (!club || !isLoanEligible(player, club, state.players, season)) continue;
+    if (!club || !isLoanEligible(player, club, state.players, season, profiles.get(club.id)?.fifthAbility)) continue;
     if (!rng.chance(AI_LOAN_PROBABILITY)) continue;
     if ((club.loanedOutPlayerIds ?? []).includes(player.id)) continue;
 
@@ -573,6 +587,7 @@ export function processAILoanDeals(
       state.players,
       rng,
       state.leagues,
+      profiles,
     );
     if (!destination) continue;
     const terms = calculateLoanTerms(

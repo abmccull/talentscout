@@ -12,6 +12,15 @@ import {
 
 // ─── World & Travel ─────────────────────────────────────────────────────────
 
+const COUNTRY_ROWS = [
+  ["Europe", "England, Spain, Germany, France", "4"],
+  ["South America", "Brazil, Argentina", "2"],
+  ["North America", "Mexico, United States, Canada", "3"],
+  ["Africa", "Nigeria, Ghana, Ivory Coast, Cameroon, Senegal, Egypt, South Africa", "7"],
+  ["Asia", "Japan, South Korea, China, Saudi Arabia", "4"],
+  ["Oceania", "Australia, New Zealand", "2"],
+];
+
 export const worldTravelArticles: WikiArticle[] = [
   // ── Countries & Leagues ─────────────────────────────────────────────────
   {
@@ -20,57 +29,17 @@ export const worldTravelArticles: WikiArticle[] = [
     category: "world-travel",
     order: 0,
     summary:
-      "The game world spans 50 countries across 6 continents, each with its own league, talent profile, and scouting opportunities.",
+      "Scout clubs and prospects in 22 countries across six continents.",
     searchText:
-      "The game world spans 50 countries across 6 continents. Europe has 24 countries including England, Spain, Germany, France, Italy, Portugal, Netherlands, Belgium, Turkey, Russia, Ukraine, Scotland, Austria, Switzerland, Czech Republic, Poland, Denmark, Sweden, Norway, Croatia, Serbia, Greece, Romania, and Hungary. South America has 10 countries: Brazil, Argentina, Colombia, Uruguay, Chile, Paraguay, Ecuador, Peru, Bolivia, and Venezuela. North America has 3 countries: Mexico, United States, and Canada. Africa has 7 countries: Nigeria, Ghana, Ivory Coast, Cameroon, Senegal, Egypt, and South Africa. Asia has 4 countries: Japan, South Korea, China, and Saudi Arabia. Oceania has 2 countries: Australia and New Zealand. Each country has a league system with clubs that generate and develop players. Stronger leagues produce more high-ability players and attract transfers from weaker leagues. Your home country starts with 50 familiarity while all other countries start at 0. Scouting in unfamiliar countries is less effective due to the foreign scouting penalty. Building familiarity through visits, reports, and contacts improves your effectiveness in each country over time.",
+      `The scouting world covers 22 countries across six continents. ${COUNTRY_ROWS.map(([continent, countries]) => `${continent}: ${countries}`).join(". ")}. The leagues selected at career creation have full fixture schedules. Other countries are talent pools with clubs and prospects. Visits, reports and local contacts build familiarity.`,
     content: (
       <SectionBlock>
         <Para>
-          The game world spans <Tag color="emerald">50 countries</Tag> across 6
-          continents. Each country has a league system with clubs that generate
-          and develop players.
+          The scouting world covers <Tag color="emerald">22 countries</Tag> across six continents.
+          The leagues you select at career creation have full fixture schedules. Other countries
+          have clubs and prospects you can scout.
         </Para>
-        <Table
-          headers={["Continent", "Countries", "Count"]}
-          rows={[
-            [
-              "Europe",
-              "England, Spain, Germany, France, Italy, Portugal, Netherlands, Belgium, Turkey, and 15 more",
-              "24",
-            ],
-            [
-              "South America",
-              "Brazil, Argentina, Colombia, Uruguay, Chile, Paraguay, Ecuador, Peru, Bolivia, Venezuela",
-              "10",
-            ],
-            [
-              "North America",
-              "Mexico, United States, Canada",
-              "3",
-            ],
-            [
-              "Africa",
-              "Nigeria, Ghana, Ivory Coast, Cameroon, Senegal, Egypt, South Africa",
-              "7",
-            ],
-            [
-              "Asia",
-              "Japan, South Korea, China, Saudi Arabia",
-              "4",
-            ],
-            [
-              "Oceania",
-              "Australia, New Zealand",
-              "2",
-            ],
-          ]}
-        />
-        <Para>
-          Stronger leagues produce more high-ability players and attract
-          transfers from weaker leagues. Your home country starts with{" "}
-          <Tag color="blue">50 familiarity</Tag> while all other countries
-          start at 0.
-        </Para>
+        <Table headers={["Continent", "Countries", "Count"]} rows={COUNTRY_ROWS} />
         <InfoCard title="Foreign Scouting Penalty" color="amber">
           Scouting in unfamiliar countries is less effective. Build familiarity
           through visits, reports, and contacts to improve your effectiveness
@@ -116,9 +85,9 @@ export const worldTravelArticles: WikiArticle[] = [
           headers={["Distance", "Cost", "Slots Used", "Duration"]}
           rows={[
             ["Same country", "Free", "0", "Instant"],
-            ["Same continent", "$300 – $600", "1 slot", "1 week"],
-            ["Adjacent continent", "$800 – $1,500", "1 slot", "2 weeks"],
-            ["Distant continent", "$1,500 – $3,000", "2 slots", "3 weeks"],
+            ["Same continent", "£300 – £600", "1 slot", "1 week"],
+            ["Adjacent continent", "£800 – £1,500", "1 slot", "2 weeks"],
+            ["Distant continent", "£1,500 – £3,000", "2 slots", "3 weeks"],
           ]}
         />
         <InfoCard title="Regional Routes" color="blue">

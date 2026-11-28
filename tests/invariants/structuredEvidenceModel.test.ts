@@ -32,6 +32,7 @@ import {
   resolveSessionCueReadings,
 } from "@/engine/scout/evidenceModel";
 import { validateStructuredReportInput } from "@/engine/reports/structuredYouthReport";
+import { reportSubmissionQuality } from "@/engine/reports/reportQuality";
 
 function scout(skill: number, fatigue = 0): Pick<Scout, "skills" | "attributes" | "fatigue"> {
   return {
@@ -119,6 +120,12 @@ function firstCue(
 }
 
 describe("structured scouting evidence model", () => {
+  it("reserves three quarters of final report quality for defensible evidence", () => {
+    expect(reportSubmissionQuality(100, 0)).toBe(25);
+    expect(reportSubmissionQuality(100, 80)).toBe(85);
+    expect(reportSubmissionQuality(100, 100)).toBe(100);
+    expect(reportSubmissionQuality(60)).toBe(60);
+  });
   it("gives equally visible success and failure equal clarity without changing their direction", () => {
     const success = firstCue(liveSession({ quality: 9, isStandout: true }), scout(15));
     const failure = firstCue(liveSession({ quality: 2, isStandout: false }), scout(15));
@@ -306,6 +313,12 @@ describe("structured scouting evidence model", () => {
     expect(first.assessment?.generatedSummary).not.toMatch(/\bthe game\b/i);
     expect(first.assessment?.claims[0].evidenceIds).toEqual([card.id]);
     expect(first.assessment?.nextTest.id).toBe(nextTest.id);
+    const withhold = { ...input, claimOptionId: `claim:${card.id}:withhold` };
+    const weak = buildInitialAssessment(withhold, [{ ...card, clarity: "glimpse" }]).assessment!;
+    const strong = buildInitialAssessment(withhold, [{ ...card, clarity: "strong" }]).assessment!;
+    expect(weak.score.claimEvidenceFit).toBe(16);
+    expect(strong.score.claimEvidenceFit).toBe(8);
+    expect(strong.score.briefFit).toBe(0);
   });
 
   it("builds a formal report from provenance while allowing honest unassessed categories", () => {
@@ -376,6 +389,10 @@ describe("structured scouting evidence model", () => {
       id: "brief-1",
       clubId: "club-1",
       status: "open",
+      requiredPositions: ["CM"],
+      maxAge: 18,
+      developmentPriority: "earlyReadiness",
+      riskTolerance: "medium",
     } as YouthRecruitmentBrief;
 
     expect(validateStructuredReportInput(input, brief, new Set([card.id]))).toEqual({
@@ -389,6 +406,15 @@ describe("structured scouting evidence model", () => {
     expect(first.assessment?.unknowns).toHaveLength(3);
     expect(first.assessment?.generatedSummary).toContain("Northbridge Academy");
     expect(first.assessment?.generatedSummary).not.toMatch(/\bthe game\b/i);
+
+    const player = { position: "CB" as const, secondaryPositions: ["CM" as const], age: 17 };
+    const scoreFor = (changedBrief: YouthRecruitmentBrief, recommendation = input.recommendedAction) =>
+      buildFormalAssessment({ ...input, recommendedAction: recommendation }, [card], "Milo Vale",
+        "Northbridge Academy", { brief: changedBrief, player }).assessment!.score.briefFit;
+    expect(scoreFor(brief)).toBe(10);
+    expect(scoreFor({ ...brief, maxAge: 16, requiredPositions: ["ST"] })).toBe(3);
+    expect(scoreFor({ ...brief, developmentPriority: "character" })).toBe(7);
+    expect(scoreFor(brief, "offerAcademyPlace")).toBe(8);
 
     const contradictory = buildFormalAssessment(input, [{ ...card, direction: "negative" }]);
     expect(contradictory.assessment?.score.claimEvidenceFit).toBe(0);

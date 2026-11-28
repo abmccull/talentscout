@@ -319,6 +319,7 @@ function ContactDetail({ contact, accessAgreement, position, identity, knownPlay
             <span className="text-white font-medium">{relationshipLabel(contact.relationship)}</span>
           </div>
           <Progress
+            aria-label="Relationship"
             value={contact.relationship}
             max={100}
             indicatorClassName={relationshipColor(contact.relationship)}
@@ -336,6 +337,7 @@ function ContactDetail({ contact, accessAgreement, position, identity, knownPlay
             <span className="text-white font-medium">{trustLabel(trustLevel)}</span>
           </div>
           <Progress
+            aria-label="Trust"
             value={trustLevel}
             max={100}
             indicatorClassName={trustColor(trustLevel)}
@@ -352,6 +354,7 @@ function ContactDetail({ contact, accessAgreement, position, identity, knownPlay
             </span>
           </div>
           <Progress
+            aria-label="Intel reliability"
             value={contact.reliability}
             max={100}
             indicatorClassName="bg-[var(--signal-focus)]"

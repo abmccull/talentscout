@@ -55,31 +55,37 @@ export function processWeeklyTransferAccountability(
       `${record.playerId}:${record.fromClubId}:${record.toClubId}:${record.transferSeason}:${record.transferWeek}`,
     ),
   );
-  const newTransferRecords = linkReportsToTransfers(
-    rng,
-    appliedTransfers,
-    state.reports,
-    state.players,
-    state.scout.id,
-    input.beforeTick.currentWeek,
-    input.beforeTick.currentSeason,
-    existingTransferKeys,
+  // Deferred settlements can arrive one week later or across a season boundary.
+  // Only recommendations that existed on the actual signing date are eligible.
+  const bySigningDate = new Map<string, typeof appliedTransfers>();
+  const eligibilityBySigning = new Map<string, NonNullable<ReturnType<typeof checkPlacementFeeEligibility>>>();
+  const signingKey = (playerId: string, clubId: string, season: number, week: number) =>
+    `${playerId}:${clubId}:s${season}w${week}`;
+  for (const transfer of appliedTransfers) {
+    const key = `${transfer.season}:${transfer.week}`;
+    const group = bySigningDate.get(key);
+    if (group) group.push(transfer);
+    else bySigningDate.set(key, [transfer]);
+    const eligibility = checkPlacementFeeEligibility(state, transfer, state.scout.id, recruitmentOpportunities);
+    if (eligibility) {
+      eligibilityBySigning.set(signingKey(transfer.playerId, transfer.toClubId, transfer.season, transfer.week), eligibility);
+    }
+  }
+  const newTransferRecords = [...bySigningDate.values()].flatMap(group =>
+    linkReportsToTransfers(
+      rng, group, state.reports, state.players, state.scout.id,
+      group[0].week, group[0].season, existingTransferKeys,
+    ),
   );
   if (newTransferRecords.length > 0) {
     // Transfer records evaluate prior judgment against later observable
     // outcomes. Only destination-matching delivered opportunities can claim
     // the stronger player-facing "signed from this report" state.
-    const causallySignedReportIds = new Set(
-      appliedTransfers
-        .map((transfer) => checkPlacementFeeEligibility(
-          state,
-          transfer,
-          state.scout.id,
-          recruitmentOpportunities,
-        ))
-        .filter((eligibility) => Boolean(eligibility))
-        .map((eligibility) => eligibility!.report.id),
-    );
+    const causallySignedReportIds = new Set([...eligibilityBySigning.values()].map(({ report }) => report.id));
+    for (const record of newTransferRecords) {
+      const eligibility = eligibilityBySigning.get(signingKey(record.playerId, record.toClubId, record.transferSeason, record.transferWeek));
+      if (eligibility) record.recruitmentOpportunityId = eligibility.opportunity.id;
+    }
     state = {
       ...state,
       reports: Object.fromEntries(
@@ -102,11 +108,8 @@ export function processWeeklyTransferAccountability(
       // the following week, so replacing this date would sever the movement
       // ledger link and make manual/batch attribution diverge at rollover.
       const datedTransfer = transfer;
-      const eligibility = checkPlacementFeeEligibility(
-        state,
-        datedTransfer,
-        state.scout.id,
-        recruitmentOpportunities,
+      const eligibility = eligibilityBySigning.get(
+        signingKey(transfer.playerId, transfer.toClubId, transfer.season, transfer.week),
       );
       if (!eligibility) continue;
       const { report, opportunity } = eligibility;
@@ -123,9 +126,9 @@ export function processWeeklyTransferAccountability(
           continue;
         }
         const bonus = calculateDiscoveryBonus(
-          transfer.fee,
           state.scout.careerTier,
           report.conviction,
+          state.scout.primarySpecialization,
         );
         if (bonus > 0) {
           finances = {

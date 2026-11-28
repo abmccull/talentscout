@@ -1,3 +1,4 @@
+import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
 import type { WikiArticle } from "@/components/game/wiki/wikiTypes";
 import {
   SectionBlock,
@@ -156,9 +157,16 @@ export const gettingStartedArticles: WikiArticle[] = [
     order: 3,
     summary:
       "How to plan your 7 day-slots, balancing scouting versus rest versus admin tasks.",
-    searchText:
-      "Each week gives you 7 day-slots to fill with activities. The scheduling screen shows a row of slots for each day. Activities consume one or more slots depending on their type. Most scouting and admin activities cost 1 slot. Travel costs 1 slot for domestic and 2 slots for international. You must schedule travel before an away match — it occupies its own slot(s) the day before. Balance is critical. Loading every slot with matches burns through your fatigue fast, degrading observation quality by mid-week. A sustainable pattern for an active scouting week might look like: travel, match, rest, match, video session, write report, study. Rest slots recover fatigue and keep your readings sharp. Admin activities like writing reports and study sessions are low-fatigue and can fill gaps without wearing you down. Network meetings are also light but essential for building contacts. Tip: schedule your highest-priority match early in the week when fatigue is lowest, then use the tail end for lighter tasks. If you are scouting two matches in the same week, slot a rest day between them.",
-    content: (
+    searchText: IS_YOUTH_EARLY_ACCESS
+      ? "Open Planner to choose a youth venue, a follow-up session, a parent or coach meeting, report preparation, or rest. Pick an open day on the seven-day schedule. Reflection preserves evidence from a Youth Watch. Check the quoted cost, travel days and duration before booking an international trip."
+      : "Each week gives you 7 day-slots to fill with activities. The scheduling screen shows a row of slots for each day. Activities consume one or more slots depending on their type. Most scouting and admin activities cost 1 slot. Travel costs 1 slot for domestic and 2 slots for international. You must schedule travel before an away match — it occupies its own slot(s) the day before. Balance is critical. Loading every slot with matches burns through your fatigue fast, degrading observation quality by mid-week. A sustainable pattern for an active scouting week might look like: travel, match, rest, match, video session, write report, study. Rest slots recover fatigue and keep your readings sharp. Admin activities like writing reports and study sessions are low-fatigue and can fill gaps without wearing you down. Network meetings are also light but essential for building contacts. Tip: schedule your highest-priority match early in the week when fatigue is lowest, then use the tail end for lighter tasks. If you are scouting two matches in the same week, slot a rest day between them.",
+    content: IS_YOUTH_EARLY_ACCESS ? (
+      <SectionBlock>
+        <Para>Open Planner and choose an activity, then an open day on the seven-day strip. Youth venues help you find prospects. A follow-up session lets you look at a known player again.</Para>
+        <Para>Leave time for report preparation and rest. Fatigue makes your reads less reliable. World shows the cost and duration of travel before you book it.</Para>
+        <Para>Advance the week once the schedule is ready. In a Youth Watch, flag a moment and review it in Reflection to keep evidence for the dossier.</Para>
+      </SectionBlock>
+    ) : (
       <SectionBlock>
         <Para>
           Each week gives you 7 day-slots to fill with activities. The
@@ -218,9 +226,21 @@ export const gettingStartedArticles: WikiArticle[] = [
     order: 4,
     summary:
       "Step-by-step walkthrough of observing a player and writing your first scouting report.",
-    searchText:
-      "Writing your first scouting report is TalentScout's core milestone. Observe a player, review uncertain readings, choose conviction, and file one accountable case. Club scouts deliver it internally; independent scouts may list it on the marketplace. The first filing receives modest craft credit, but the meaningful reputation comes from delivery, decisions, and later outcomes. A revision requires new evidence.",
-    content: (
+    searchText: IS_YOUTH_EARLY_ACCESS
+      ? "Start the opening youth watch from Desk or plan a youth venue in Planner. Focus on the prospect, flag a readable moment and save a cue in Reflection. Choose a claim, an unknown and a next test. Submit the report, then follow up from Prospects or review the decision in Reports."
+      : "Writing your first scouting report is TalentScout's core milestone. Observe a player, review uncertain readings, choose conviction, and file one accountable case. Club scouts deliver it internally; independent scouts may list it on the marketplace. The first filing receives modest craft credit, but the meaningful reputation comes from delivery, decisions, and later outcomes. A revision requires new evidence.",
+    content: IS_YOUTH_EARLY_ACCESS ? (
+      <SectionBlock>
+        <Subheading>Watch the prospect</Subheading>
+        <Para>Open the first youth watch from Desk, or book a youth venue in Planner. Focus on the player and flag a moment you can explain.</Para>
+        <Subheading>Save the evidence</Subheading>
+        <Para>In Reflection, save a readable cue. Record what it supports and what remains uncertain. Another watch can test a moment you missed.</Para>
+        <Subheading>File your first report</Subheading>
+        <Para>Open the prospect’s dossier and choose Write Report. Use a saved cue to make a claim, identify an unknown, and choose a next test. Set your conviction before you submit.</Para>
+        <Subheading>Return to the case</Subheading>
+        <Para>Revisit the filing in Reports. Use Prospects and Planner to arrange a second look or take the case to an academy.</Para>
+      </SectionBlock>
+    ) : (
       <SectionBlock>
         <Para>
           Writing your first scouting report is the core milestone of

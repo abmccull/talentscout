@@ -20,6 +20,7 @@ import {
   normalizeEmployeeContractsInRecord,
   processEmployeePaySatisfaction,
 } from "./employeeEconomics";
+import { applyBalanceTransaction } from "./expenses";
 import { calculateAgencyHealth } from "./dashboard";
 import {
   getAgencyClientConcentration,
@@ -348,31 +349,37 @@ export const OFFICE_TIERS = OFFICE_CONFIGS;
 // Office management
 // ---------------------------------------------------------------------------
 
-/**
- * Upgrade to a new office tier. Returns null if can't afford first month.
- */
+/** Explain the same lease limits in the office screen and at the mutation boundary. */
+export function getOfficeChangeBlockReason(finances: FinancialRecord, tier: OfficeTier): string | undefined {
+  const office = OFFICE_CONFIGS[tier];
+  if (finances.careerPath !== "independent") return "Office leases require an independent agency.";
+  if (finances.employees.length > office.maxEmployees) {
+    return `This office holds ${office.maxEmployees} staff. Your agency employs ${finances.employees.length}.`;
+  }
+  if (office.monthlyCost <= finances.office.monthlyCost) return;
+  const policy = normalizeAgencyStrategyState(finances.agencyStrategyState)?.policy;
+  if (policy && getAgencyOperatingPolicyDefinition(policy).blocksFixedCostGrowth) {
+    return "Your cash defence policy prevents a higher rent.";
+  }
+  if (finances.balance < office.monthlyCost) return "Your cash balance does not cover the lease deposit.";
+}
+
+/** A larger lease requires a deposit equal to one month's rent. Downsizing has no deposit. */
 export function upgradeOffice(
   finances: FinancialRecord,
   newTier: OfficeTier,
+  week: number,
+  season: number,
 ): FinancialRecord | null {
+  if (getOfficeChangeBlockReason(finances, newTier)) return null;
+  if (newTier === finances.office.tier) return finances;
   const newOffice = OFFICE_CONFIGS[newTier];
-
-  // Cash defence is a real operating constraint: the player can reduce fixed
-  // costs, but cannot quietly add them while that posture is active.
-  const currentPolicy = normalizeAgencyStrategyState(finances.agencyStrategyState)?.policy;
-  const currentPolicyDefinition = currentPolicy
-    ? getAgencyOperatingPolicyDefinition(currentPolicy)
-    : undefined;
-  if (currentPolicyDefinition?.blocksFixedCostGrowth && newOffice.monthlyCost > finances.office.monthlyCost) {
-    return null;
-  }
-
-  if (finances.balance < newOffice.monthlyCost) return null;
-
-  return {
-    ...finances,
-    office: newOffice,
-  };
+  const actionSequence = (finances.actionSequence ?? 0) + 1;
+  const charged = newOffice.monthlyCost > finances.office.monthlyCost
+    ? applyBalanceTransaction(finances, -newOffice.monthlyCost, week, season,
+        `Lease deposit for ${newTier} office`, `office:${newTier}:deposit:s${season}w${week}:a${actionSequence}`)
+    : finances;
+  return { ...charged, actionSequence, office: newOffice };
 }
 
 // ---------------------------------------------------------------------------
@@ -413,7 +420,10 @@ export function hireEmployee(
   actionSequence = (finances.actionSequence ?? 0) + 1,
   employerReputation = 50,
 ): FinancialRecord | null {
-  // Check office capacity
+  if (finances.careerPath !== "independent") return null;
+  const employeeId = `emp_s${season ?? 1}w${week ?? 1}_a${actionSequence}`;
+  const hireReference = `employee-hired:${employeeId}`;
+  if (finances.transactions.some((transaction) => transaction.referenceId === hireReference)) return finances;
   if (finances.employees.length >= finances.office.maxEmployees) return null;
   const currentPolicy = normalizeAgencyStrategyState(finances.agencyStrategyState)?.policy;
   if (currentPolicy && getAgencyOperatingPolicyDefinition(currentPolicy).blocksFixedCostGrowth) return null;
@@ -426,7 +436,7 @@ export function hireEmployee(
   const lastName = rng.pick(LAST_NAMES);
 
   const employeeDraft: AgencyEmployee = {
-    id: `emp_s${season ?? 1}w${week ?? 1}_a${actionSequence}`,
+    id: employeeId,
     name: `${firstName} ${lastName}`,
     role,
     quality,
@@ -459,7 +469,7 @@ export function hireEmployee(
         season: season ?? 1,
         amount: 0,
         description: `Employee hired: ${employee.name}, ${employee.role}, £${employee.salary}/mo`,
-        referenceId: `employee-hired:${employee.id}`,
+        referenceId: hireReference,
       },
     ],
   };

@@ -720,4 +720,388 @@
 		}
 		"hidden"		"1"
 	}
+	"46"
+	{
+		"name"		"DISCOVERIES_5"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Eye for Talent"
+			}
+			"desc"
+			{
+				"english"		"Back 5 discoveries who later produce successful performances."
+			}
+		}
+		"hidden"		"0"
+	}
+	"47"
+	{
+		"name"		"DISCOVERIES_15"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Talent Factory"
+			}
+			"desc"
+			{
+				"english"		"Back 15 discoveries who later produce successful performances."
+			}
+		}
+		"hidden"		"0"
+	}
+	"48"
+	{
+		"name"		"FULL_HOUSE"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Full House"
+			}
+			"desc"
+			{
+				"english"		"Submit a report for every position."
+			}
+		}
+		"hidden"		"0"
+	}
+	"49"
+	{
+		"name"		"PERFECT_RECORD"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Perfect Record"
+			}
+			"desc"
+			{
+				"english"		"Have 10+ reports with all receiving positive club responses."
+			}
+		}
+		"hidden"		"0"
+	}
+	"50"
+	{
+		"name"		"ALUMNI_15"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Youth Whisperer"
+			}
+			"desc"
+			{
+				"english"		"Have 15 alumni debuts."
+			}
+		}
+		"hidden"		"0"
+	}
+	"51"
+	{
+		"name"		"ACADEMY_GOLD"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Academy Gold"
+			}
+			"desc"
+			{
+				"english"		"Place 5+ youth who average 7+ in match ratings."
+			}
+		}
+		"hidden"		"0"
+	}
+	"52"
+	{
+		"name"		"OBSERVATIONS_50"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Keen Observer"
+			}
+			"desc"
+			{
+				"english"		"Make 50 observations."
+			}
+		}
+		"hidden"		"0"
+	}
+	"53"
+	{
+		"name"		"OBSERVATIONS_200"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Analyst"
+			}
+			"desc"
+			{
+				"english"		"Make 200 observations."
+			}
+		}
+		"hidden"		"0"
+	}
+	"54"
+	{
+		"name"		"OBSERVATIONS_500"
+		"display"
+		{
+			"name"
+			{
+				"english"		"All-Seeing Eye"
+			}
+			"desc"
+			{
+				"english"		"Make 500 observations."
+			}
+		}
+		"hidden"		"0"
+	}
+	"55"
+	{
+		"name"		"CONTACTS_5"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Connected"
+			}
+			"desc"
+			{
+				"english"		"Have 5 contacts with high trust."
+			}
+		}
+		"hidden"		"0"
+	}
+	"56"
+	{
+		"name"		"CONTACTS_15"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Network Master"
+			}
+			"desc"
+			{
+				"english"		"Have 15 contacts with high trust."
+			}
+		}
+		"hidden"		"0"
+	}
+	"57"
+	{
+		"name"		"REP_75"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Industry Name"
+			}
+			"desc"
+			{
+				"english"		"Reach 75 reputation."
+			}
+		}
+		"hidden"		"0"
+	}
+	"58"
+	{
+		"name"		"REP_100"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Living Legend"
+			}
+			"desc"
+			{
+				"english"		"Reach maximum reputation (100)."
+			}
+		}
+		"hidden"		"0"
+	}
+	"59"
+	{
+		"name"		"SAVINGS_100K"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Nest Egg"
+			}
+			"desc"
+			{
+				"english"		"Accumulate 100,000 in savings."
+			}
+		}
+		"hidden"		"0"
+	}
+	"60"
+	{
+		"name"		"SAVINGS_500K"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Self-Made"
+			}
+			"desc"
+			{
+				"english"		"Accumulate 500,000 in savings with no active loans."
+			}
+		}
+		"hidden"		"0"
+	}
+	"61"
+	{
+		"name"		"BIG_SPENDER"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Big Spender"
+			}
+			"desc"
+			{
+				"english"		"Complete a full infrastructure upgrade."
+			}
+		}
+		"hidden"		"0"
+	}
+	"62"
+	{
+		"name"		"FIRST_EMPLOYEE"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Building a Team"
+			}
+			"desc"
+			{
+				"english"		"Hire your first employee."
+			}
+		}
+		"hidden"		"0"
+	}
+	"63"
+	{
+		"name"		"AGENCY_EMPIRE"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Agency Empire"
+			}
+			"desc"
+			{
+				"english"		"Have 5+ employees and 3+ client relationships."
+			}
+		}
+		"hidden"		"0"
+	}
+	"64"
+	{
+		"name"		"SPEEDRUN"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Speedrun"
+			}
+			"desc"
+			{
+				"english"		"Reach Career Tier 5 in under 10 seasons."
+			}
+		}
+		"hidden"		"1"
+	}
+	"65"
+	{
+		"name"		"STREAK_5"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Hot Streak"
+			}
+			"desc"
+			{
+				"english"		"Have 5 consecutive reports receive positive club responses."
+			}
+		}
+		"hidden"		"1"
+	}
+	"66"
+	{
+		"name"		"TRIPLE_STORYLINE"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Drama Magnet"
+			}
+			"desc"
+			{
+				"english"		"Have 3 active narrative events in the same season."
+			}
+		}
+		"hidden"		"1"
+	}
+	"67"
+	{
+		"name"		"WATCHLIST_10"
+		"display"
+		{
+			"name"
+			{
+				"english"		"The Shortlist"
+			}
+			"desc"
+			{
+				"english"		"Have 10 players on your watchlist."
+			}
+		}
+		"hidden"		"1"
+	}
+	"68"
+	{
+		"name"		"MARATHON"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Marathon Scout"
+			}
+			"desc"
+			{
+				"english"		"Play for 50 or more weeks total."
+			}
+		}
+		"hidden"		"1"
+	}
+	"69"
+	{
+		"name"		"SURVIVED_FIRING"
+		"display"
+		{
+			"name"
+			{
+				"english"		"Comeback Kid"
+			}
+			"desc"
+			{
+				"english"		"Continue playing after being fired."
+			}
+		}
+		"hidden"		"1"
+	}
 }

@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { ScreenBackground } from "@/components/ui/screen-background";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import type { DayResult, GameState, ScoutSkill } from "@/engine/core/types";
-import { INTERACTIVE_ACTIVITIES } from "@/engine/observation/types";
+import { ACTIVITY_MODE_MAP, INTERACTIVE_ACTIVITIES } from "@/engine/observation/types";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { useAudio } from "@/lib/audio/useAudio";
@@ -167,7 +167,7 @@ type SessionPlayerPoolEntry = {
   position: string;
 };
 
-function buildInteractivePlayerPool(
+export function buildInteractivePlayerPool(
   dayResult: DayResult | undefined,
   gameState: GameState | null,
 ): SessionPlayerPoolEntry[] {
@@ -214,50 +214,30 @@ function buildInteractivePlayerPool(
     }
   }
 
-  // Fallback for analysis/non-match activities: seed from known players
   if (poolById.size === 0) {
-    const youthEntries = Object.values(gameState.unsignedYouth);
-    if (youthEntries.length > 0) {
-      for (const entry of youthEntries.slice(0, 12)) {
-        const p = entry.player;
-        addPlayer(p.id, `${p.firstName} ${p.lastName}`, p.position);
-      }
-    } else {
-      for (const p of Object.values(gameState.players).slice(0, 12)) {
-        addPlayer(p.id, `${p.firstName} ${p.lastName}`, p.position);
-      }
-    }
-  }
-
-  const obsCounts = new Map<string, number>();
-  for (const obs of Object.values(gameState.observations)) {
-    obsCounts.set(obs.playerId, (obsCounts.get(obs.playerId) ?? 0) + 1);
-  }
-
-  // Fallback: use previously observed players only (never random global pool).
-  if (poolById.size === 0) {
-    const fallbackIds = [...obsCounts.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 12)
-      .map(([id]) => id);
-    for (const playerId of fallbackIds) {
-      const resolved = resolvePlayerEntity(gameState, playerId);
-      if (resolved) {
-        addPlayer(
-          resolved.player.id,
-          `${resolved.player.firstName} ${resolved.player.lastName}`,
-          resolved.player.position,
-        );
-      }
+    const knownIds = new Set([
+      ...gameState.watchlist,
+      ...gameState.discoveryRecords.map((entry) => entry.playerId),
+      ...Object.values(gameState.observations).map((entry) => entry.playerId),
+      ...Object.values(gameState.reports).map((entry) => entry.playerId),
+      ...Object.values(gameState.unsignedYouth)
+        .filter((youth) => youth.discoveredBy.includes(gameState.scout.id))
+        .map((youth) => youth.player.id),
+    ]);
+    for (const playerId of knownIds) {
+      const known = resolvePlayerEntity(gameState, playerId)?.player;
+      if (known) addPlayer(known.id, `${known.firstName} ${known.lastName}`, known.position);
+      if (poolById.size >= 12) break;
     }
   }
 
   return [...poolById.values()].slice(0, 16);
 }
 
-function resolveSessionTargetId(
+export function resolveSessionTargetId(
   dayResult: DayResult | undefined,
   playerPool: SessionPlayerPoolEntry[],
+  gameState: GameState | null,
 ): string | undefined {
   if (!dayResult?.activity || playerPool.length === 0) return undefined;
   const allowed = new Set(playerPool.map((p) => p.playerId));
@@ -274,7 +254,9 @@ function resolveSessionTargetId(
   if (dayResult.observations[0]?.playerId && allowed.has(dayResult.observations[0].playerId)) {
     return dayResult.observations[0].playerId;
   }
-  return playerPool[0]?.playerId;
+  const canonicalTarget = gameState && dayResult.activity.targetId
+    ? resolvePlayerEntity(gameState, dayResult.activity.targetId)?.player.id : undefined;
+  return canonicalTarget && allowed.has(canonicalTarget) ? canonicalTarget : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -793,9 +775,10 @@ export function WeekSimulationScreen() {
   const startObservationSession = useGameStore((s) => s.startObservationSession);
   const setScreen = useGameStore((s) => s.setScreen);
   const { playSFX } = useAudio();
-  const prefersReducedMotion = useReducedMotion();
+  const systemReducedMotion = useReducedMotion();
   const autoPlayWeekSimulation = useSettingsStore((s) => s.autoPlayWeekSimulation);
   const reducedMotionSetting = useSettingsStore((s) => s.reducedMotion);
+  const shouldReduceMotion = Boolean(systemReducedMotion) || reducedMotionSetting;
 
   // All hooks must be called before any early return
   const currentDay = weekSimulation?.currentDay ?? 0;
@@ -820,8 +803,9 @@ export function WeekSimulationScreen() {
   );
   const interactiveSessionCompleted = !!currentActivityInstanceKey
     && completedInteractiveSet.has(currentActivityInstanceKey);
+  const activityMode = currentDayResult?.activity && ACTIVITY_MODE_MAP[currentDayResult.activity.type];
   const canLaunchInteractiveSession = interactiveActivitySupported
-    && interactivePlayerPool.length > 0
+    && (interactivePlayerPool.length > 0 || Boolean(activityMode && activityMode !== "fullObservation"))
     && !interactiveSessionCompleted;
   // If the interactive session is already completed, the decision is optional
   const interactionPending = !!currentDayResult?.interaction
@@ -840,7 +824,7 @@ export function WeekSimulationScreen() {
   const launchInteractiveSession = () => {
     if (!currentDayResult?.activity || !canLaunchInteractiveSession) return;
     playSFX("click");
-    const targetPlayerId = resolveSessionTargetId(currentDayResult, interactivePlayerPool);
+    const targetPlayerId = resolveSessionTargetId(currentDayResult, interactivePlayerPool, gameState);
     startObservationSession(
       currentDayResult.activity.type,
       interactivePlayerPool,
@@ -870,7 +854,7 @@ export function WeekSimulationScreen() {
   }, [advanceDay, playSFX]);
 
   useEffect(() => {
-    if (!autoPlayWeekSimulation || prefersReducedMotion || reducedMotionSetting) return;
+    if (!autoPlayWeekSimulation || shouldReduceMotion) return;
     if (interactionPending || isComplete || isAdvancingWeek || canLaunchInteractiveSession) {
       return;
     }
@@ -879,8 +863,7 @@ export function WeekSimulationScreen() {
   }, [
     advanceDayWithFeedback,
     autoPlayWeekSimulation,
-    prefersReducedMotion,
-    reducedMotionSetting,
+    shouldReduceMotion,
     interactionPending,
     isComplete,
     isAdvancingWeek,
@@ -903,7 +886,7 @@ export function WeekSimulationScreen() {
     <GameLayout>
       <div
         data-testid="week-journey-screen"
-        data-reduced-motion={prefersReducedMotion ? "true" : "false"}
+        data-reduced-motion={shouldReduceMotion ? "true" : "false"}
         className="relative min-h-[calc(100dvh-7.5rem)] min-w-0 overflow-x-clip bg-[var(--background)] px-4 py-5 sm:p-6 lg:h-screen lg:min-h-0 lg:overflow-hidden"
       >
         <ScreenBackground src={currentBg} opacity={0.4} />
@@ -915,7 +898,7 @@ export function WeekSimulationScreen() {
             <div className="w-full sm:max-w-xs">
               <p className="mb-2 text-xs text-zinc-400">{isComplete ? "All seven days complete" : "Day " + Math.max(1, Math.min(7, currentDay + 1)) + " of 7"}</p>
               <div className="h-1.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label="Weekly journey progress" aria-valuemin={0} aria-valuemax={7} aria-valuenow={isComplete ? 7 : Math.max(1, Math.min(7, currentDay + 1))} aria-valuetext={isComplete ? "All 7 days complete" : `Viewing day ${Math.max(1, Math.min(7, currentDay + 1))} of 7`}>
-                <div data-testid="weekly-progress-fill" data-reduced-motion={prefersReducedMotion ? "true" : "false"} className="h-full bg-[var(--accent)] transition-[width] duration-200 motion-reduce:transition-none" style={{ width: (isComplete ? 100 : (Math.max(1, Math.min(7, currentDay + 1)) / 7) * 100) + "%" }} />
+                <div data-testid="weekly-progress-fill" data-reduced-motion={shouldReduceMotion ? "true" : "false"} className="h-full bg-[var(--accent)] transition-[width] duration-200 motion-reduce:transition-none" style={{ width: (isComplete ? 100 : (Math.max(1, Math.min(7, currentDay + 1)) / 7) * 100) + "%" }} />
               </div>
             </div>
           </header>
@@ -990,10 +973,10 @@ export function WeekSimulationScreen() {
                 ) : isComplete ? (
                   <motion.div
                     key="complete"
-                    initial={prefersReducedMotion ? false : { opacity: 0, x: 16 }}
+                    initial={shouldReduceMotion ? false : { opacity: 0, x: 16 }}
                     animate={{ opacity: 1, x: 0 }}
-                    exit={prefersReducedMotion ? undefined : { opacity: 0, x: -16 }}
-                    transition={{ duration: prefersReducedMotion ? 0 : 0.2 }}
+                    exit={shouldReduceMotion ? undefined : { opacity: 0, x: -16 }}
+                    transition={{ duration: shouldReduceMotion ? 0 : 0.2 }}
                   >
                     <Card className="flex flex-col items-center justify-center border-emerald-400/20 bg-zinc-900/90 p-8 text-center shadow-2xl sm:p-10">
                       <p className="text-xl font-bold text-white">Week Complete</p>
@@ -1005,10 +988,10 @@ export function WeekSimulationScreen() {
                 ) : (
                   <motion.div
                     key={currentDay}
-                    initial={prefersReducedMotion ? false : { opacity: 0, x: 16 }}
+                    initial={shouldReduceMotion ? false : { opacity: 0, x: 16 }}
                     animate={{ opacity: 1, x: 0 }}
-                    exit={prefersReducedMotion ? undefined : { opacity: 0, x: -16 }}
-                    transition={{ duration: prefersReducedMotion ? 0 : 0.2 }}
+                    exit={shouldReduceMotion ? undefined : { opacity: 0, x: -16 }}
+                    transition={{ duration: shouldReduceMotion ? 0 : 0.2 }}
                     className="min-w-0"
                   >
                     {currentDayResult ? (

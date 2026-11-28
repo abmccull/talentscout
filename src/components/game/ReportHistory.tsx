@@ -78,6 +78,26 @@ function qualityColor(score: number): string {
   return "text-red-400";
 }
 
+export function ReportReviewScores({ report }: { report: Pick<ScoutReport, "attributeAccuracyRating" | "postTransferRating"> }) {
+  if (report.attributeAccuracyRating === undefined) {
+    return <span className="text-xs text-zinc-500">Accuracy pending career evidence</span>;
+  }
+  return (
+    <>
+      <span className={`text-sm font-semibold ${qualityColor(report.attributeAccuracyRating)}`}>
+        Validated accuracy: {report.attributeAccuracyRating}/100
+      </span>
+      {report.postTransferRating !== undefined ? (
+        <span className={`text-sm font-semibold ${qualityColor(report.postTransferRating)}`}>
+          Career outcome: {report.postTransferRating}/100
+        </span>
+      ) : (
+        <span className="text-xs text-zinc-500">Career outcome pending competitive evidence</span>
+      )}
+    </>
+  );
+}
+
 function formatValue(n: number): string {
   if (n >= 1_000_000) return `£${(n / 1_000_000).toFixed(2)}M`;
   if (n >= 1_000) return `£${(n / 1_000).toFixed(0)}K`;
@@ -176,15 +196,9 @@ function ReportDetailModal({
               </div>
             )}
             <span className={`text-sm font-semibold ${qualityColor(report.qualityScore)}`}>
-              Craft: {report.qualityScore}/100
+              Report quality: {report.qualityScore}/100
             </span>
-            {report.postTransferRating !== undefined ? (
-              <span className={`text-sm font-semibold ${qualityColor(report.postTransferRating)}`}>
-                Validated accuracy: {report.postTransferRating}/100
-              </span>
-            ) : (
-              <span className="text-xs text-zinc-500">Accuracy pending career evidence</span>
-            )}
+            <ReportReviewScores report={report} />
             {!report.evidenceAssessment && report.craftBreakdown && (
               <div className="w-full mt-2 space-y-1 text-[10px] text-zinc-500">
                 <div className="flex justify-between"><span>Observation depth</span><span>{report.craftBreakdown.observationDepth}/25</span></div>
@@ -266,7 +280,7 @@ function ReportDetailModal({
                     {report.evidenceAssessment.evidenceIds.length} saved cue{report.evidenceAssessment.evidenceIds.length === 1 ? "" : "s"}
                   </Badge>
                   <Badge variant={report.evidenceAssessment.overclaimCount > 0 ? "warning" : "success"}>
-                    {report.evidenceAssessment.score.total}/100 craft
+                    {report.evidenceAssessment.score.total}/100 evidence
                   </Badge>
                 </div>
               </div>
@@ -629,6 +643,12 @@ function ListForSaleModal({ reportId: _reportId, playerName, onConfirm, onClose 
               Exclusive listing (sold to one club only)
             </label>
           </div>
+          {!isExclusive && (
+            <p className="text-xs text-zinc-400">
+              Up to three clubs can buy this report. The second pays 65% of its original offer and the third pays 40%.
+              Once a copy sells, closing the listing ends sales for this version.
+            </p>
+          )}
 
           <div className="flex gap-2 pt-1">
             <Button
@@ -690,7 +710,7 @@ function PostSubmitListingPrompt({
           <div className="flex-1 min-w-0">
             <h3 className="text-sm font-bold text-white mb-1">List your report for sale?</h3>
             <p className="text-xs text-zinc-400 mb-3">
-              <span className="text-white font-medium">{playerName}</span> — {CONVICTION_LABELS[report.conviction]} · Craft {report.qualityScore}/100
+              <span className="text-white font-medium">{playerName}</span> — {CONVICTION_LABELS[report.conviction]} · Quality {report.qualityScore}/100
             </p>
             {reaction && (
               <div

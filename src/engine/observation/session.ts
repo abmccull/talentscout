@@ -258,6 +258,7 @@ export function createSession(
   return {
     id: sessionId,
     activityInstanceId: config.activityInstanceId,
+    targetPlayerId: config.targetPlayerId,
     mode,
     activityType: config.activityType,
     specialization: config.specialization,

@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 1,
-  "youthEarlyAccessAchievementIds": [
+  "schemaVersion": 2,
+  "steamImportOrder": [
     "first-observation",
     "first-report",
     "first-week",
@@ -36,7 +36,40 @@
     "countries-10",
     "countries-15",
     "home-mastery",
-    "all-continents"
+    "all-continents",
+    "first-match",
+    "all-perks-tree",
+    "dual-mastery",
+    "secondary-spec",
+    "matches-25",
+    "matches-50",
+    "matches-100",
+    "against-all-odds",
+    "blind-faith",
+    "discoveries-5",
+    "discoveries-15",
+    "full-house",
+    "perfect-record",
+    "alumni-15",
+    "academy-gold",
+    "observations-50",
+    "observations-200",
+    "observations-500",
+    "contacts-5",
+    "contacts-15",
+    "rep-75",
+    "rep-100",
+    "savings-100k",
+    "savings-500k",
+    "big-spender",
+    "first-employee",
+    "agency-empire",
+    "speedrun",
+    "streak-5",
+    "triple-storyline",
+    "watchlist-10",
+    "marathon",
+    "survived-firing"
   ],
   "futureBuildOnlyAchievementIds": [
     "first-match",
@@ -47,6 +80,7 @@
     "matches-50",
     "matches-100",
     "against-all-odds",
-    "blind-faith"
+    "blind-faith",
+    "survived-firing"
   ]
 }

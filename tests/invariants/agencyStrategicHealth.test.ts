@@ -175,7 +175,7 @@ describe("agency strategic health", () => {
     const defensive = withPolicy(base, "runwayDefense", 14, 2);
     const retainers = withPolicy(base, "stableRetainers", 14, 2);
 
-    expect(upgradeOffice(defensive, "professional")).toBeNull();
+    expect(upgradeOffice(defensive, "professional", 2, 1)).toBeNull();
     expect(hireEmployee(
       new RNG("defensive-hire"),
       defensive,
@@ -183,7 +183,7 @@ describe("agency strategic health", () => {
       14,
       2,
     )).toBeNull();
-    expect(upgradeOffice(retainers, "professional")?.office.tier).toBe("professional");
+    expect(upgradeOffice(retainers, "professional", 2, 1)?.office.tier).toBe("professional");
     expect(hireEmployee(
       new RNG("retainer-hire"),
       retainers,

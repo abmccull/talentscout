@@ -1,3 +1,4 @@
+import type { VenueDayModifiers } from "./weeklyActivityModifiers";
 import type {
   Activity,
   GameState,
@@ -31,6 +32,7 @@ type CompletedWeekResult = ReturnType<typeof processCompletedWeek>;
 type EquipmentBonuses = ReturnType<typeof getActiveEquipmentBonuses>;
 
 export interface WeeklyObservationActivitiesInput {
+  venueDays?: ReadonlyMap<number, VenueDayModifiers>;
   gameState: GameState;
   state: GameState;
   weekResult: CompletedWeekResult;
@@ -137,6 +139,7 @@ export function processWeeklyObservationActivities(
       currentScout,
       stateWithScheduleApplied.regionalKnowledge,
       stateWithScheduleApplied.currentWeek,
+      stateWithScheduleApplied.currentSeason,
     );
 
     // Equipment attributesPerSession bonus: extra attributes revealed per observation
@@ -249,6 +252,7 @@ export function processWeeklyObservationActivities(
     );
     const professionalStartedAt = readObservationDiagnosticClock();
     const professionalObservations = processWeeklyProfessionalObservationActivities({
+      venueDays: input.venueDays,
       sourceState: gameState,
       state: stateWithScheduleApplied,
       weekResult,
@@ -267,6 +271,7 @@ export function processWeeklyObservationActivities(
       recordObservation,
       observedPlayerIds,
       adjustedRange,
+      completedInteractiveIds,
       discoveryModifier: choiceDiscoveryMod,
       relationshipModifier: choiceRelationshipMod,
       reportQualityModifier: choiceReportQualityMod,
@@ -290,6 +295,7 @@ export function processWeeklyObservationActivities(
     weekObservationsGenerated = professionalObservations.observationsGenerated;
     const dataStartedAt = readObservationDiagnosticClock();
     const dataObservations = processWeeklyDataObservationActivities({
+      completedInteractiveIds,
       sourceState: gameState,
       state: stateWithScheduleApplied,
       weekResult,
@@ -318,6 +324,7 @@ export function processWeeklyObservationActivities(
 
     const youthStartedAt = readObservationDiagnosticClock();
     const youthObservations = processWeeklyYouthObservationActivities({
+      venueDays: input.venueDays,
       sourceState: gameState,
       state: stateWithScheduleApplied,
       weekResult,

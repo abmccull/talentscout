@@ -21,7 +21,9 @@ import type {
   Position,
 } from "@/engine/core/types";
 import { ATTRIBUTE_DOMAINS as ATTR_DOMAINS } from "@/engine/core/types";
+import { getClubAbilityMidpoint } from "@/engine/players/clubAbility";
 import { starsToAbility } from "@/engine/scout/starRating";
+import { getPerceivedAbility } from "@/engine/scout/perceivedAbility";
 import { calculateMarketValue } from "@/engine/players/generation";
 import { resolveScoutPerkModifiers } from "@/engine/specializations/perks";
 
@@ -310,38 +312,16 @@ export function generateReportContent(
     (a) => positionAverages[a.attribute] !== undefined,
   );
 
-  // Aggregate ability readings from the 3 most recent observations
-  const recentWithAbility = observations
-    .filter((o) => o.abilityReading)
-    .slice(-3);
+  const perceived = getPerceivedAbility(observations);
   const perkModifiers = resolveScoutPerkModifiers(scout);
   const canShowYouthProjection =
     scout.primarySpecialization !== "youth"
     || player.age > 20
     || perkModifiers.canSeeYouthProjection;
 
-  let perceivedCAStars: number | undefined;
-  let perceivedPARange: [number, number] | undefined;
-
-  if (recentWithAbility.length > 0) {
-    const avgCA =
-      recentWithAbility.reduce((s, o) => s + o.abilityReading!.perceivedCA, 0) /
-      recentWithAbility.length;
-    perceivedCAStars = Math.round(avgCA * 2) / 2;
-
-    const avgPALow =
-      recentWithAbility.reduce((s, o) => s + o.abilityReading!.perceivedPALow, 0) /
-      recentWithAbility.length;
-    const avgPAHigh =
-      recentWithAbility.reduce((s, o) => s + o.abilityReading!.perceivedPAHigh, 0) /
-      recentWithAbility.length;
-    if (canShowYouthProjection) {
-      perceivedPARange = [
-        Math.round(avgPALow * 2) / 2,
-        Math.min(5.0, Math.round(avgPAHigh * 2) / 2),
-      ];
-    }
-  }
+  const perceivedCAStars = perceived?.ca;
+  const perceivedPARange: [number, number] | undefined = canShowYouthProjection && perceived
+    ? [perceived.paLow, perceived.paHigh] : undefined;
 
   const suggestedStrengthClaims = identifyStrengthClaims(player, attributeAssessments, positionAverages);
   const suggestedWeaknessClaims = identifyWeaknessClaims(player, attributeAssessments, positionAverages);
@@ -769,7 +749,7 @@ export function finalizeReport(
     estimatedValueRange: draft.estimatedValueRange,
 
     // Updated by the caller with an evidence-facing craftsmanship score.
-    // Retrospective truth-based accuracy lives in postTransferRating.
+    // Attribute accuracy is validated separately after the report matures.
     qualityScore: 0,
 
     perceivedCAStars: draft.perceivedCAStars,
@@ -779,43 +759,79 @@ export function finalizeReport(
   };
 }
 
-/**
- * Calculate a retrospective accuracy rating after a transfer has completed
- * and the player has had time to perform.
- *
- * seasonsSinceSigning 1 = early, still adjusting; 3+ = settled data.
- * Returns 0–100.
- */
+/** Compare every assessed attribute to its filing-time truth once the report matures. */
+export function trackAttributeAccuracy(report: ScoutReport): number | undefined {
+  if (!report.attributeAssessments.length) return undefined;
+  let totalError = 0;
+  for (const assessment of report.attributeAssessments) {
+    const original = report.validationSnapshot?.[assessment.attribute];
+    // A missing filing-time observation cannot be reconstructed from a player who has since developed.
+    if (original === undefined || !Number.isFinite(original) || !Number.isFinite(assessment.estimatedValue)) {
+      return undefined;
+    }
+    totalError += Math.abs(assessment.estimatedValue - original);
+  }
+  return Math.round(Math.max(0, 100 - totalError * 12 / report.attributeAssessments.length));
+}
+
+// ---------------------------------------------------------------------------
+// Career outcome validation
+// ---------------------------------------------------------------------------
+
+export interface ReportSeasonPerformance {
+  appearances: number;
+  averageRating?: number;
+  minutesPlayed?: number;
+}
+
+/** Two seasons of career evidence. An unknown statistic contributes a neutral prior. */
 export function trackPostTransfer(
   report: ScoutReport,
   player: Player,
+  targetClubReputation: number,
   seasonsSinceSigning: number,
+  performance?: readonly ReportSeasonPerformance[],
+  currentLeagueTier?: number,
 ): number {
-  if (report.attributeAssessments.length === 0) return 0;
-
-  const trueAttrs = player.attributes;
-  let totalError = 0;
-  let count = 0;
-
-  for (const assessment of report.attributeAssessments) {
-    const valueAtSubmission =
-      report.validationSnapshot?.[assessment.attribute]
-      ?? trueAttrs[assessment.attribute];
-    const error = Math.abs(assessment.estimatedValue - valueAtSubmission);
-    totalError += error;
-    count++;
+  const benchmark = getClubAbilityMidpoint(targetClubReputation);
+  const abilityFit = clamp(50 + (player.currentAbility - benchmark) * 1.25, 0, 100);
+  let ratedAppearances = 0;
+  let weightedRatings = 0;
+  let knownMinutes = 0;
+  let seasonsWithMinutes = 0;
+  const scoredSeasons: readonly ReportSeasonPerformance[] = performance
+    ?? (player.seasonRatings ?? [])
+      .filter((season) => season.season > report.submittedSeason
+        && season.season <= report.submittedSeason + seasonsSinceSigning)
+      .map((season) => ({ appearances: season.appearances, averageRating: season.avgRating }));
+  for (const season of scoredSeasons) {
+    if (season.averageRating !== undefined && season.appearances > 0) {
+      ratedAppearances += season.appearances;
+      weightedRatings += season.averageRating * season.appearances;
+    }
+    if (season.minutesPlayed !== undefined) {
+      knownMinutes += season.minutesPlayed;
+      seasonsWithMinutes++;
+    }
   }
-
-  const avgError = count > 0 ? totalError / count : 10;
-
-  const rawAccuracy = Math.max(0, 100 - avgError * 12);
-  // The normal career validator waits two seasons. Keep direct early calls
-  // explicitly provisional, but do not permanently cap a report validated at
-  // the intended evidence threshold.
-  const evidenceMaturity = Math.min(1, Math.max(0, seasonsSinceSigning) / 2);
-  const accuracy = rawAccuracy * evidenceMaturity;
-
-  return Math.round(accuracy);
+  // A handful of standout cameos is weaker evidence than a full season of starts.
+  const ratingForm = clamp(50 + 30 * (weightedRatings - 6.5 * ratedAppearances)
+    / Math.max(10, ratedAppearances), 0, 100);
+  const playingTime = seasonsWithMinutes > 0
+    ? clamp(knownMinutes / (1_800 * seasonsWithMinutes) * 100, 0, 100)
+    : 50;
+  const baseline = report.marketValueAtSubmission;
+  const valueProgress = baseline !== undefined && baseline > 0
+    ? clamp(50 + 40 * Math.log2(Math.max(1, player.marketValue) / baseline), 0, 100)
+    : 50;
+  let progression = valueProgress;
+  if (report.leagueTierAtSubmission !== undefined && currentLeagueTier !== undefined) {
+    const tierProgress = clamp(50 + (report.leagueTierAtSubmission - currentLeagueTier) * 25, 0, 100);
+    progression = baseline !== undefined && baseline > 0 ? (valueProgress + tierProgress) / 2 : tierProgress;
+  }
+  const outcome = abilityFit * 0.5 + ratingForm * 0.15 + playingTime * 0.15 + progression * 0.2;
+  const maturity = clamp(seasonsSinceSigning / 2, 0, 1);
+  return Math.round(50 + (outcome - 50) * maturity);
 }
 
 // ---------------------------------------------------------------------------

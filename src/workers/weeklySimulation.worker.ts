@@ -35,6 +35,8 @@ workerScope.addEventListener(
         input.gameState,
         fullCommit,
         performance.now() - startedAt,
+        process.env.NEXT_PUBLIC_ENABLE_E2E_BRIDGE === "true"
+          || process.env.NEXT_PUBLIC_WEEKLY_PAYLOAD_TELEMETRY === "true",
       );
       const nextGameState = fullCommit.patch.gameState;
       if (!nextGameState) {

@@ -14,13 +14,13 @@ import {
   getTransferContingentReserve,
   type ClubAffordabilityResult,
 } from "@/engine/finance/clubEconomics";
-import { formationPositions, parseFormation } from "@/engine/firstTeam/systemFit";
+import { transferFormationPositions, transferPositionCoverage } from "./squadContext";
 import {
-  calculateTransferMotivation,
-  type TransferMotivation,
+  assessTransferMotivation,
+  type TransferMarketDecision,
 } from "@/engine/world/transferMotivation";
 import { getTransferFlowProbability } from "@/engine/world/transfers";
-import { normalizeCountryKey } from "@/lib/country";
+import { countryKeyFromNationality, normalizeCountryKey } from "@/lib/country";
 import { getContractWageBaseline } from "@/engine/finance/wages";
 
 export type TransferAgreementRole = NonNullable<LoanDeal["agreedPlayingTime"]>;
@@ -75,7 +75,7 @@ export interface ProposeTransferAgreementInput {
   state: TransferAgreementWorldContext;
   sellingClub?: Club;
   releasedPlayerId?: string;
-  motivation?: TransferMotivation;
+  motivation?: TransferMarketDecision;
   /** Immutable same-tick payroll view, reused while selecting AI destinations. */
   affordabilityContext?: ClubAffordabilityContextEntry;
 }
@@ -119,32 +119,6 @@ function roundWeeklyWage(value: number): number {
   return Math.max(100, Math.round(Math.max(0, value) / 100) * 100);
 }
 
-function positionCoverage(
-  player: Player,
-  clubId: string,
-  players: Record<string, Player>,
-  clubs: Record<string, Club>,
-): number {
-  const club = clubs[clubId];
-  if (!club) return 0;
-  return club.playerIds.reduce((coverage, playerId) => {
-    if (playerId === player.id) return coverage;
-    const teammate = players[playerId];
-    if (!teammate) return coverage;
-    if (teammate.position === player.position) return coverage + 1;
-    if (teammate.secondaryPositions?.includes(player.position)) return coverage + 0.35;
-    return coverage;
-  }, 0);
-}
-
-function tacticalPositions(formation: string | undefined): ReadonlySet<Player["position"]> {
-  if (!formation) return new Set<Player["position"]>();
-  const parsed = parseFormation(formation);
-  return parsed
-    ? formationPositions(parsed.defenders, parsed.midfielders, parsed.forwards)
-    : new Set<Player["position"]>();
-}
-
 function downgradeRole(role: TransferAgreementRole): TransferAgreementRole {
   switch (role) {
     case "key": return "regular";
@@ -176,7 +150,7 @@ function resolveCountries(
 ): CountryResolution {
   const originCountry =
     resolveClubCountry(sellingClub, leagues)
-    ?? normalizeCountryKey(player.nationality);
+    ?? countryKeyFromNationality(player.nationality);
   const destinationCountry =
     resolveClubCountry(buyingClub, leagues)
     ?? originCountry;
@@ -220,10 +194,10 @@ export function proposeTransferRole(
   state: TransferAgreementWorldContext,
 ): TransferAgreementRole {
   const manager = state.managerProfiles?.[buyingClub.id];
-  const required = tacticalPositions(manager?.preferredFormation);
+  const required = transferFormationPositions(manager);
   const primaryFit = required.size === 0 || required.has(player.position);
   const secondaryFit = (player.secondaryPositions ?? []).some((position) => required.has(position));
-  const coverage = positionCoverage(player, buyingClub.id, state.players, state.clubs);
+  const coverage = transferPositionCoverage(player, state.clubs[buyingClub.id], state.players);
   const playerLevel = player.currentAbility / 2;
 
   let role: TransferAgreementRole;
@@ -259,7 +233,7 @@ export function proposeTransferTerms(
   const role = proposeTransferRole(player, buyingClub, state);
   const currentSeason = state.currentSeason;
   const contractYearsRemaining = Math.max(0, player.contractExpiry - currentSeason);
-  const motivation = input.motivation ?? calculateTransferMotivation(player, state);
+  const motivation = input.motivation ?? assessTransferMotivation(player, state);
 
   const contractLength = player.age <= 20 ? 5
     : player.age <= 24 ? 4
@@ -445,7 +419,9 @@ export function assessTransferRegistrationFit(input: {
 
   let score = 58;
   score += Math.round(countries.routeProbability * 100);
-  if (normalizeCountryKey(input.player.nationality) === countries.destinationCountry) score += 16;
+  const domesticPlayer = !!countries.destinationCountry
+    && countryKeyFromNationality(input.player.nationality) === countries.destinationCountry;
+  if (domesticPlayer) score += 16;
   if (input.buyingClub.scoutingPhilosophy === "globalRecruiter") score += 8;
   if (input.buyingClub.youthAcademyRating >= 14) score += 5;
   if (input.player.age <= 18) score -= 18;
@@ -470,7 +446,7 @@ export function assessTransferRegistrationFit(input: {
     destinationCountry: countries.destinationCountry,
     reasons: [
       `The route is ${routeLabel(countries.routeProbability)} in the existing transfer-flow model.`,
-      ...(normalizeCountryKey(input.player.nationality) === countries.destinationCountry
+      ...(domesticPlayer
         ? ["The destination matches the player's nationality, which eases modeled settling friction."]
         : ["The destination does not match the player's nationality, so settling work remains live."]),
       ...(status === "conditional"
@@ -487,7 +463,7 @@ export function assessTransferPlayerWillingness(input: {
   terms: Pick<ProposedTransferTerms, "wage" | "contractLength" | "role">;
   sellingClub?: Club;
   registration?: TransferRegistrationAssessment;
-  motivation?: TransferMotivation;
+  motivation?: TransferMarketDecision;
 }): TransferPlayerWillingnessAssessment {
   const sellingClub = input.sellingClub ?? input.state.clubs[contractOwner(input.player) ?? ""];
   const registration = input.registration ?? assessTransferRegistrationFit({
@@ -496,7 +472,7 @@ export function assessTransferPlayerWillingness(input: {
     leagues: input.state.leagues,
     sellingClub,
   });
-  const motivation = input.motivation ?? calculateTransferMotivation(input.player, input.state);
+  const motivation = input.motivation ?? assessTransferMotivation(input.player, input.state);
   const currentClub = sellingClub ?? input.buyingClub;
   const wageRatio = input.terms.wage / Math.max(1, input.player.wage);
   const reputationDelta = input.buyingClub.reputation - currentClub.reputation;
@@ -551,7 +527,7 @@ export function proposeTransferAgreement(
   input: ProposeTransferAgreementInput,
 ): TransferAgreementProposal {
   const sellingClub = input.sellingClub ?? input.state.clubs[contractOwner(input.player) ?? ""];
-  const motivation = input.motivation ?? calculateTransferMotivation(input.player, input.state);
+  const motivation = input.motivation ?? assessTransferMotivation(input.player, input.state);
   const terms = proposeTransferTerms({ ...input, sellingClub, motivation });
   const registration = assessTransferRegistrationFit({
     player: input.player,

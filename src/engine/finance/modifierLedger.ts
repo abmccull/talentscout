@@ -65,7 +65,7 @@ const TOOL_EFFECT_PRESENTATION: Record<
     affectedActions: ["Weeks containing at least three work blocks"],
     conditional: "Applies only in a genuinely busy week.",
   },
-  youthDiscoveryBonus: {
+  extraYouthCandidates: {
     effect: "Youth search coverage",
     affectedActions: ["Eligible youth venue searches"],
   },
@@ -86,7 +86,7 @@ function toolBonusValue(key: keyof ToolPassiveBonus, value: number): string {
     return `${sign}${Math.round(value * 100)}%`;
   }
   if (key === "trendHistoryDepth") return `${value} seasons visible`;
-  if (key === "youthDiscoveryBonus") return `+${value} candidate per eligible search`;
+  if (key === "extraYouthCandidates") return `+${value} candidate per eligible search`;
   return `${value > 0 ? "-" : "+"}${Math.abs(value)} fatigue`;
 }
 

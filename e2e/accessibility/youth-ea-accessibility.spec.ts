@@ -89,6 +89,129 @@ async function prepareAcademyCase(gamePage: GamePage) {
 test.describe("Youth Early Access accessibility", () => {
   test.setTimeout(120_000);
 
+  test("quick-save shortcuts write manual slots and ask before replacing a full slot", async ({ gamePage, page }) => {
+    await gamePage.goto();
+    await gamePage.injectState({ currentWeek: 7, scout: { firstName: "Key", lastName: "Scout" } });
+    const localSaves = () => page.evaluate(async () => {
+      const store = (window as any).__GAME_STORE__;
+      await store.getState().refreshSaveSlots();
+      return store.getState().saveSlots.map((row: {
+        slot: number; savedAt: number; source: string; week: number; scoutName: string;
+      }) => ({
+        slot: row.slot, savedAt: row.savedAt, source: row.source, week: row.week, scoutName: row.scoutName,
+      })).sort((a: { slot: number }, b: { slot: number }) => a.slot - b.slot);
+    });
+    await expect.poll(async () => (await localSaves())[0]?.slot).toBe(0);
+    const [autosaveBefore] = await localSaves();
+    for (let slot = 1; slot <= 5; slot++) {
+      await page.keyboard.press(slot % 2 ? "Control+s" : "Meta+s");
+      await expect(page.getByRole("status").filter({ hasText: `Saved to slot ${slot}` })).toBeVisible({ timeout: 20_000 });
+      expect(await gamePage.getCurrentScreen()).toBe("dashboard");
+    }
+    const fullSlots = await localSaves();
+    expect(fullSlots[0]).toEqual(autosaveBefore);
+    expect(fullSlots.slice(1).map((row: { slot: number }) => row.slot)).toEqual([1, 2, 3, 4, 5]);
+    for (const row of fullSlots.slice(1)) {
+      expect(row).toMatchObject({ source: "local", week: 7, scoutName: "Key Scout" });
+    }
+    await page.keyboard.press("Control+s");
+    const manager = page.getByRole("dialog", { name: "Save and Load Game" });
+    await expect(manager).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(manager).toBeHidden();
+    expect(await localSaves()).toEqual(fullSlots);
+    gamePage.expectNoConsoleErrors();
+  });
+
+  test("a dirty report draft keeps edits and restores keyboard focus until discard is confirmed", async ({ gamePage, page }) => {
+    await prepareAcademyCase(gamePage);
+    await page.getByRole("button", { name: "Write the report", exact: true }).click();
+    await page.getByRole("tab", { name: /^Build the case\b/ }).click();
+    const audience = page.getByRole("combobox", { name: "Intended audience" });
+    await audience.selectOption("client");
+    await audience.focus();
+    expect(await audience.evaluate((select) => select.matches(":open"))).toBe(false);
+    await page.keyboard.press("Escape");
+
+    const dialog = page.getByRole("dialog", { name: "Discard this report draft?" });
+    const keep = dialog.getByRole("button", { name: "Keep writing" });
+    const discard = dialog.getByRole("button", { name: "Discard draft" });
+    await expect(keep).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(discard).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(keep).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(audience).toBeFocused();
+    await expect(audience).toHaveValue("client");
+
+    const back = page.getByRole("button", { name: "Back to player profile" });
+    await back.click();
+    await keep.click();
+    await expect(back).toBeFocused();
+    await expect(audience).toHaveValue("client");
+    await back.press("Enter");
+    await discard.click();
+    await gamePage.waitForScreen("playerProfile");
+    await expect(page.getByRole("heading", { name: "Recruitment fit" })).toBeVisible();
+    gamePage.expectNoConsoleErrors();
+  });
+
+  test("the settings keyboard shortcut opens preferences and the reduced-motion switch controls the week journey", async ({ gamePage, page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await gamePage.goto();
+    await gamePage.injectState({ currentWeek: 12 });
+    const settingsButton = page.getByRole("button", { name: "Settings", exact: true });
+    await expect(settingsButton).toBeVisible();
+    await page.keyboard.press("Control+,");
+    await gamePage.waitForScreen("settings");
+    await page.getByRole("tab", { name: "Accessibility" }).click();
+    const motion = page.getByRole("switch", { name: "Toggle reduced motion" });
+    await expect(motion).not.toBeChecked();
+    await motion.press("Space");
+    await expect(motion).toBeChecked();
+    await expect(page.locator("html")).toHaveClass(/\breduced-motion\b/);
+
+    await page.keyboard.press("Escape");
+    await gamePage.waitForScreen("dashboard");
+    await expect(page.getByRole("heading", { name: "The scouting desk" })).toBeVisible();
+    await page.keyboard.press("Meta+,");
+    await gamePage.waitForScreen("settings");
+    await page.getByRole("tab", { name: "Accessibility" }).click();
+    await expect(motion).toBeChecked();
+    await page.evaluate(() => {
+      const store = (window as any).__GAME_STORE__.getState();
+      store.autoSchedule();
+      store.startWeekSimulation();
+    });
+    await expect(page.getByTestId("week-journey-screen")).toHaveAttribute("data-reduced-motion", "true");
+    await expect(page.getByTestId("weekly-progress-fill")).toHaveAttribute("data-reduced-motion", "true");
+    gamePage.expectNoConsoleErrors();
+  });
+
+  test("career progress bars expose their metric names, bounds and current values", async ({ gamePage, page }) => {
+    await gamePage.goto();
+    await gamePage.injectState({ scout: { reputation: 47 } });
+    const reputation = page.getByRole("progressbar", { name: "Reputation", exact: true });
+    await expect(reputation).toHaveAttribute("aria-valuenow", "47");
+    await expect(reputation).toHaveAttribute("aria-valuemin", "0");
+    await expect(reputation).toHaveAttribute("aria-valuemax", "100");
+    await gamePage.navigateTo("career");
+    await page.getByRole("tab", { name: "Development" }).click();
+    for (const [name, key] of [
+      ["Player Judgment", "scout.skills.playerJudgment"],
+      ["Potential Assessment", "scout.skills.potentialAssessment"],
+      ["Youth specialization mastery", "scout.specializationLevel"],
+    ]) {
+      const bar = page.getByRole("progressbar", { name, exact: true });
+      await expect(bar).toHaveAttribute("aria-valuemin", "0");
+      await expect(bar).toHaveAttribute("aria-valuemax", "20");
+      await expect(bar).toHaveAttribute("aria-valuenow", String(await gamePage.getGameStateValue(key)));
+    }
+    gamePage.expectNoConsoleErrors();
+  });
+
   test("mobile main menu and all four creation steps have no blocking axe violations", async ({ gamePage }) => {
     await gamePage.page.setViewportSize({ width: 390, height: 844 });
     await gamePage.goto();

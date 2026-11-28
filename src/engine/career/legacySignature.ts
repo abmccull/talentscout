@@ -472,7 +472,6 @@ export function deriveCareerSignature(state: GameState): CareerSignatureResult {
     && state.contacts
     && state.regionalKnowledge
     && state.countries
-    && state.assistantScouts
     && state.npcScouts,
   );
   const fallbackCountries = Object.values(state.scout.countryReputations ?? {})

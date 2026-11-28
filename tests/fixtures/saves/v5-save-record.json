@@ -1,0 +1,1200 @@
+{
+  "slot": 1,
+  "name": "Schema 5 golden career",
+  "savedAt": 1720656000000,
+  "season": 2,
+  "week": 7,
+  "scoutName": "Alex Vale",
+  "specialization": "youth",
+  "reputation": 10,
+  "state": {
+    "currentSeason": 2,
+    "currentWeek": 7,
+    "scout": {
+      "id": "scout_v5-england-golden_629446",
+      "firstName": "Alex",
+      "lastName": "Vale",
+      "age": 24,
+      "nationality": "English",
+      "homeCountry": "england",
+      "avatarId": 1,
+      "skills": {
+        "technicalEye": 10,
+        "physicalAssessment": 5,
+        "psychologicalRead": 10,
+        "tacticalUnderstanding": 5,
+        "dataLiteracy": 7,
+        "playerJudgment": 7,
+        "potentialAssessment": 12
+      },
+      "attributes": {
+        "memory": 6,
+        "intuition": 6,
+        "persuasion": 6,
+        "endurance": 3,
+        "networking": 3,
+        "adaptability": 7
+      },
+      "primarySpecialization": "youth",
+      "specializationLevel": 1,
+      "specializationXp": 0,
+      "unlockedPerks": [
+        "youth_grassroots_access"
+      ],
+      "careerTier": 1,
+      "careerPath": "independent",
+      "careerPathChosen": false,
+      "reputation": 10,
+      "clubTrust": 0,
+      "specializationReputation": 5,
+      "salary": 0,
+      "savings": 0,
+      "reportsSubmitted": 0,
+      "successfulFinds": 0,
+      "discoveryCredits": [],
+      "fatigue": 0,
+      "skillXp": {},
+      "attributeXp": {},
+      "npcScoutIds": [],
+      "countryReputations": {
+        "england": {
+          "country": "england",
+          "familiarity": 60,
+          "reportsSubmitted": 0,
+          "successfulFinds": 0,
+          "contactCount": 0
+        },
+        "usa": {
+          "country": "usa",
+          "familiarity": 0,
+          "reportsSubmitted": 0,
+          "successfulFinds": 0,
+          "contactCount": 0
+        },
+        "mexico": {
+          "country": "mexico",
+          "familiarity": 0,
+          "reportsSubmitted": 0,
+          "successfulFinds": 0,
+          "contactCount": 0
+        },
+        "canada": {
+          "country": "canada",
+          "familiarity": 0,
+          "reportsSubmitted": 0,
+          "successfulFinds": 0,
+          "contactCount": 0
+        },
+        "nigeria": {
+          "country": "nigeria",
+          "familiarity": 0,
+          "reportsSubmitted": 0,
+          "successfulFinds": 0,
+          "contactCount": 0
+        },
+        "ghana": {
+          "country": "ghana",
+          "familiarity": 0,
+          "reportsSubmitted": 0,
+          "successfulFinds": 0,
+          "contactCount": 0
+        },
+        "ivorycoast": {
+          "country": "ivorycoast",
+          "familiarity": 0,
+          "reportsSubmitted": 0,
+          "successfulFinds": 0,
+          "contactCount": 0
+        },
+        "egypt": {
+          "country": "egypt",
+          "familiarity": 0,
+          "reportsSubmitted": 0,
+          "successfulFinds": 0,
+          "contactCount": 0
+        },
+        "southafrica": {
+          "country": "southafrica",
+          "familiarity": 0,
+          "reportsSubmitted": 0,
+          "successfulFinds": 0,
+          "contactCount": 0
+        },
+        "senegal": {
+          "country": "senegal",
+          "familiarity": 0,
+          "reportsSubmitted": 0,
+          "successfulFinds": 0,
+          "contactCount": 0
+        },
+        "cameroon": {
+          "country": "cameroon",
+          "familiarity": 0,
+          "reportsSubmitted": 0,
+          "successfulFinds": 0,
+          "contactCount": 0
+        },
+        "japan": {
+          "country": "japan",
+          "familiarity": 0,
+          "reportsSubmitted": 0,
+          "successfulFinds": 0,
+          "contactCount": 0
+        },
+        "southkorea": {
+          "country": "southkorea",
+          "familiarity": 0,
+          "reportsSubmitted": 0,
+          "successfulFinds": 0,
+          "contactCount": 0
+        },
+        "saudiarabia": {
+          "country": "saudiarabia",
+          "familiarity": 0,
+          "reportsSubmitted": 0,
+          "successfulFinds": 0,
+          "contactCount": 0
+        },
+        "china": {
+          "country": "china",
+          "familiarity": 0,
+          "reportsSubmitted": 0,
+          "successfulFinds": 0,
+          "contactCount": 0
+        },
+        "australia": {
+          "country": "australia",
+          "familiarity": 0,
+          "reportsSubmitted": 0,
+          "successfulFinds": 0,
+          "contactCount": 0
+        },
+        "newzealand": {
+          "country": "newzealand",
+          "familiarity": 0,
+          "reportsSubmitted": 0,
+          "successfulFinds": 0,
+          "contactCount": 0
+        }
+      },
+      "boardDirectives": []
+    },
+    "scoutingCases": {},
+    "clubDecisions": {},
+    "youthRecruitmentBriefs": {},
+    "recommendationReviews": {},
+    "runManifest": {
+      "manifestVersion": 3,
+      "rootSeed": "v5-england-golden",
+      "creationRulesVersion": "youth-ea.5",
+      "contentVersion": "run-content.3",
+      "contentFingerprint": "acd4ae2a19844885",
+      "contentDefinitionIds": [
+        "career-era:agencyRunway@career-eras.1",
+        "career-era:careerLeverage@career-eras.1",
+        "career-era:leadershipQuality@career-eras.1",
+        "career-era:proveJudgment@career-eras.1",
+        "career-era:recovery@career-eras.1",
+        "career-era:relationshipDebt@career-eras.1",
+        "career-era:rivalPressure@career-eras.1",
+        "career-era:territoryBuild@career-eras.1",
+        "consequence-engine:consequences.1",
+        "event-template:agentDeception@events.1",
+        "event-template:agentDoubleDealing@events.1",
+        "event-template:boardroomCoup@events.1",
+        "event-template:budgetCut@events.1",
+        "event-template:burnout@events.1",
+        "event-template:clubFinancialTrouble@events.1",
+        "event-template:confidentialityDilemma@events.1",
+        "event-template:contactBetrayal@events.1",
+        "event-template:contactRetirement@events.1",
+        "event-template:dataRevolution@events.1",
+        "event-template:debutBrilliance@events.1",
+        "event-template:debutHatTrick@events.1",
+        "event-template:exclusiveAccess@events.1",
+        "event-template:exclusiveTip@events.1",
+        "event-template:familyEmergency@events.1",
+        "event-template:financialFairPlayImpact@events.1",
+        "event-template:healthScare@events.1",
+        "event-template:hiddenGemVindication@events.1",
+        "event-template:injurySetback@events.1",
+        "event-template:internationalTournament@events.1",
+        "event-template:journalistExpose@events.1",
+        "event-template:lateBloomingSurprise@events.1",
+        "event-template:managerFired@events.1",
+        "event-template:managerSacked@events.1",
+        "event-template:mediaInterview@events.1",
+        "event-template:mentorOffer@events.1",
+        "event-template:networkExpansion@events.1",
+        "event-template:playerControversy@events.1",
+        "event-template:playerHomesick@events.1",
+        "event-template:reportCitedInBoardMeeting@events.1",
+        "event-template:rivalClubPoach@events.1",
+        "event-template:rivalPoach@events.1",
+        "event-template:rivalRecruitment@events.1",
+        "event-template:scoutingAwardNomination@events.1",
+        "event-template:scoutingConference@events.1",
+        "event-template:scoutingDeptRestructure@events.1",
+        "event-template:targetInjured@events.1",
+        "event-template:transferRuleChange@events.1",
+        "event-template:wonderkidPressure@events.1",
+        "event-template:youthAcademyScandal@events.1",
+        "event-template:youthProdigyDilemma@events.1",
+        "football-culture-playbook:argentina@football-culture-playbooks.1",
+        "football-culture-playbook:australia@football-culture-playbooks.1",
+        "football-culture-playbook:brazil@football-culture-playbooks.1",
+        "football-culture-playbook:cameroon@football-culture-playbooks.1",
+        "football-culture-playbook:canada@football-culture-playbooks.1",
+        "football-culture-playbook:china@football-culture-playbooks.1",
+        "football-culture-playbook:egypt@football-culture-playbooks.1",
+        "football-culture-playbook:england@football-culture-playbooks.1",
+        "football-culture-playbook:france@football-culture-playbooks.1",
+        "football-culture-playbook:germany@football-culture-playbooks.1",
+        "football-culture-playbook:ghana@football-culture-playbooks.1",
+        "football-culture-playbook:ivorycoast@football-culture-playbooks.1",
+        "football-culture-playbook:japan@football-culture-playbooks.1",
+        "football-culture-playbook:mexico@football-culture-playbooks.1",
+        "football-culture-playbook:newzealand@football-culture-playbooks.1",
+        "football-culture-playbook:nigeria@football-culture-playbooks.1",
+        "football-culture-playbook:saudiarabia@football-culture-playbooks.1",
+        "football-culture-playbook:senegal@football-culture-playbooks.1",
+        "football-culture-playbook:southafrica@football-culture-playbooks.1",
+        "football-culture-playbook:southkorea@football-culture-playbooks.1",
+        "football-culture-playbook:spain@football-culture-playbooks.1",
+        "football-culture-playbook:usa@football-culture-playbooks.1",
+        "game-mode:youth-scout@modes.1",
+        "insight-narrative:algorithmicEpiphany@insight-narratives.1",
+        "insight-narrative:clarityOfVision@insight-narratives.1",
+        "insight-narrative:diamondInTheRough@insight-narratives.1",
+        "insight-narrative:generationalWhisper@insight-narratives.1",
+        "insight-narrative:hiddenNature@insight-narratives.1",
+        "insight-narrative:marketBlindSpot@insight-narratives.1",
+        "insight-narrative:networkPulse@insight-narratives.1",
+        "insight-narrative:perfectFit@insight-narratives.1",
+        "insight-narrative:pressureTest@insight-narratives.1",
+        "insight-narrative:secondLook@insight-narratives.1",
+        "insight-narrative:territoryMastery@insight-narratives.1",
+        "insight-narrative:theVerdict@insight-narratives.1",
+        "investigation-consequence-narrative:bold-negative-costly-misjudgement@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:bold-negative-offended@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:bold-negative-overplayed-hand@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:bold-negative-shut-down@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:bold-negative-too-soon@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:bold-positive-directness-respected@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:bold-positive-major-insight@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:bold-positive-risk-justified@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:bold-positive-significant-reveal@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:insight-file-detail@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:insight-hidden-detail@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:insight-unintended-admission@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:moderate-balanced-read@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:moderate-directness-rewarded@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:moderate-gamble-pays@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:moderate-mixed-return@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:moderate-negative-misjudged-pressure@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:moderate-negative-moment-lost@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:moderate-negative-trust-spent@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:moderate-pressure-yields@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:safe-follow-up-door@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:safe-good-terms@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:safe-relationship-intact@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:safe-reliable-information@investigation-consequence-narratives.1",
+        "investigation-consequence-narrative:safe-steady-groundwork@investigation-consequence-narratives.1",
+        "narrative-catalog:youth-ea.3",
+        "observation-atmosphere-event:altercation@observation-atmosphere-events.1",
+        "observation-atmosphere-event:brilliant_goal@observation-atmosphere-events.1",
+        "observation-atmosphere-event:crowd_erupts@observation-atmosphere-events.1",
+        "observation-atmosphere-event:crowded_touchline@observation-atmosphere-events.1",
+        "observation-atmosphere-event:fast_start@observation-atmosphere-events.1",
+        "observation-atmosphere-event:formation_change@observation-atmosphere-events.1",
+        "observation-atmosphere-event:heavy_foul@observation-atmosphere-events.1",
+        "observation-atmosphere-event:injury_stoppage@observation-atmosphere-events.1",
+        "observation-atmosphere-event:late_talent@observation-atmosphere-events.1",
+        "observation-atmosphere-event:lopsided_score@observation-atmosphere-events.1",
+        "observation-atmosphere-event:parent_interference@observation-atmosphere-events.1",
+        "observation-atmosphere-event:rain_starts@observation-atmosphere-events.1",
+        "observation-atmosphere-event:referee_chaos@observation-atmosphere-events.1",
+        "observation-atmosphere-event:waterlogged_pitch@observation-atmosphere-events.1",
+        "observation-atmosphere-event:wind_gusts@observation-atmosphere-events.1",
+        "observation-situation:academyTrialDay-baseline@observation-situations.1",
+        "observation-situation:academyTrialDay-smallSidedCull@observation-situations.1",
+        "observation-situation:academyTrialDay-timedTesting@observation-situations.1",
+        "observation-situation:academyVisit-baseline@observation-situations.1",
+        "observation-situation:academyVisit-closedSession@observation-situations.1",
+        "observation-situation:academyVisit-scriptedDemonstration@observation-situations.1",
+        "observation-situation:agentShowcase-baseline@observation-situations.1",
+        "observation-situation:attendMatch-baseline@observation-situations.1",
+        "observation-situation:databaseQuery-baseline@observation-situations.1",
+        "observation-situation:deepVideoAnalysis-baseline@observation-situations.1",
+        "observation-situation:followUpSession-baseline@observation-situations.1",
+        "observation-situation:followUpSession-fatigueVerification@observation-situations.1",
+        "observation-situation:followUpSession-targetedRoleCheck@observation-situations.1",
+        "observation-situation:grassrootsTournament-baseline@observation-situations.1",
+        "observation-situation:grassrootsTournament-fatigueAccumulation@observation-situations.1",
+        "observation-situation:grassrootsTournament-survivalBracket@observation-situations.1",
+        "observation-situation:oppositionAnalysis-baseline@observation-situations.1",
+        "observation-situation:parentCoachMeeting-baseline@observation-situations.1",
+        "observation-situation:parentCoachMeeting-protectiveGuardian@observation-situations.1",
+        "observation-situation:parentCoachMeeting-staffSell@observation-situations.1",
+        "observation-situation:reserveMatch-baseline@observation-situations.1",
+        "observation-situation:schoolMatch-baseline@observation-situations.1",
+        "observation-situation:schoolMatch-selectionWindow@observation-situations.1",
+        "observation-situation:schoolMatch-weatherScramble@observation-situations.1",
+        "observation-situation:scoutingMission-baseline@observation-situations.1",
+        "observation-situation:statsBriefing-baseline@observation-situations.1",
+        "observation-situation:streetFootball-baseline@observation-situations.1",
+        "observation-situation:streetFootball-olderOpponents@observation-situations.1",
+        "observation-situation:streetFootball-winnerStays@observation-situations.1",
+        "observation-situation:trainingVisit-baseline@observation-situations.1",
+        "observation-situation:trialMatch-baseline@observation-situations.1",
+        "observation-situation:watchVideo-baseline@observation-situations.1",
+        "observation-situation:watchVideo-curatedHighlights@observation-situations.1",
+        "observation-situation:watchVideo-fullPhaseCutup@observation-situations.1",
+        "observation-situation:youthFestival-baseline@observation-situations.1",
+        "observation-situation:youthFestival-showcasePitch@observation-situations.1",
+        "observation-situation:youthFestival-travelTurnaround@observation-situations.1",
+        "observation-situation:youthTournament-baseline@observation-situations.1",
+        "observation-situation:youthTournament-groupStageRotation@observation-situations.1",
+        "observation-situation:youthTournament-knockoutRematch@observation-situations.1",
+        "recruitment-doctrine:academyFirst@recruitment-doctrines.1",
+        "recruitment-doctrine:globalRecruiter@recruitment-doctrines.1",
+        "recruitment-doctrine:marketSmart@recruitment-doctrines.1",
+        "recruitment-doctrine:winNow@recruitment-doctrines.1",
+        "rival-organization-action:academy-conglomerate:academy-sweep",
+        "rival-organization-action:academy-conglomerate:showcase-capture",
+        "rival-organization-action:agent-black-book:access-lockdown",
+        "rival-organization-action:agent-black-book:whisper-campaign",
+        "rival-organization-action:analytics-syndicate:data-mapping",
+        "rival-organization-action:analytics-syndicate:model-sale",
+        "rival-organization-action:club-consortium:market-blitz",
+        "rival-organization-action:club-consortium:resource-pool",
+        "rival-organization-action:global-sports-group:global-trial-network",
+        "rival-organization-action:global-sports-group:prestige-push",
+        "rival-organization-action:regional-guild:poach-relay",
+        "rival-organization-action:regional-guild:regional-rush",
+        "rival-organization:academy-conglomerate",
+        "rival-organization:agent-black-book",
+        "rival-organization:analytics-syndicate",
+        "rival-organization:club-consortium",
+        "rival-organization:global-sports-group",
+        "rival-organization:regional-guild",
+        "scout-doctrine:contrarian-eye",
+        "scout-doctrine:evidence-first",
+        "scout-doctrine:move-before-market",
+        "scout-doctrine:relationships-first",
+        "scout-flaw:fragile-network",
+        "scout-flaw:stubborn-convictions",
+        "scout-flaw:travel-worn",
+        "scout-flaw:unknown-quantity",
+        "scout-origin:academy-apprentice",
+        "scout-origin:former-player",
+        "scout-origin:grassroots-organizer",
+        "scout-origin:video-analyst",
+        "storyline-catalog:storylines.1",
+        "world-condition-arc:academy-wave-access-race",
+        "world-condition-arc:agency-consolidation-positioning",
+        "world-condition-arc:agent-exclusivity-choice",
+        "world-condition-arc:coaching-exodus-response",
+        "world-condition-arc:data-rights-response",
+        "world-condition-arc:diaspora-corridor-strategy",
+        "world-condition-arc:grassroots-collapse-triage",
+        "world-condition-arc:integrity-crackdown-response",
+        "world-condition-arc:media-scrutiny-posture",
+        "world-condition-arc:recession-local-commitment",
+        "world-condition-arc:role-revolution-adaptation",
+        "world-condition-arc:welfare-reform-implementation",
+        "world-condition:academy-investment-wave",
+        "world-condition:agency-consolidation",
+        "world-condition:agent-exclusivity-wave",
+        "world-condition:broadcast-money-wave",
+        "world-condition:closed-training-policy",
+        "world-condition:community-cup-boom",
+        "world-condition:credit-squeeze",
+        "world-condition:cross-border-registration-friction",
+        "world-condition:data-rights-dispute",
+        "world-condition:diaspora-return-corridor",
+        "world-condition:elite-coaching-exodus",
+        "world-condition:fixture-congestion",
+        "world-condition:grassroots-funding-collapse",
+        "world-condition:local-football-recession",
+        "world-condition:local-media-scrutiny",
+        "world-condition:open-transfer-market",
+        "world-condition:registration-easing",
+        "world-condition:scouting-integrity-crackdown",
+        "world-condition:showcase-circuit",
+        "world-condition:tactical-role-revolution",
+        "world-condition:transport-disruption",
+        "world-condition:underdog-talent-surge",
+        "world-condition:youth-development-grant",
+        "world-condition:youth-welfare-reform",
+        "world-trait:boom-bust-market",
+        "world-trait:cautious-market",
+        "world-trait:golden-generation",
+        "world-trait:scout-wars",
+        "world-trait:thin-crop",
+        "world-trait:trusted-circuit"
+      ],
+      "gameModeId": "youth-scout",
+      "runKind": "career",
+      "specialization": "youth",
+      "difficulty": "normal",
+      "selectedCountries": [
+        "england"
+      ],
+      "startingCountry": "england",
+      "worldTraitIds": [
+        "golden-generation",
+        "scout-wars",
+        "cautious-market"
+      ],
+      "mutatorIds": [],
+      "originId": "academy-apprentice",
+      "flawId": "fragile-network",
+      "doctrineIds": [
+        "evidence-first"
+      ],
+      "legacyUnlockIds": [],
+      "integrity": "standard",
+      "runId": "run_2492e003261c6d48",
+      "fingerprint": "2492e003261c6d48"
+    },
+    "consequenceState": {
+      "decisions": {},
+      "consequences": {},
+      "callbacks": {},
+      "facts": {},
+      "memories": {},
+      "obligations": {},
+      "opportunityLocks": {},
+      "metrics": {},
+      "appliedEffects": {},
+      "history": []
+    },
+    "eventDirector": {
+      "version": 1,
+      "tension": 18,
+      "quietWeeks": 0,
+      "recentEventTypes": [],
+      "eventCounts": {},
+      "recentSpecialEventIds": [],
+      "specialEventCounts": {},
+      "totalEvents": 0
+    },
+    "npcScouts": {},
+    "npcReports": {},
+    "npcDelegations": {},
+    "territories": {},
+    "countries": [
+      "england"
+    ],
+    "leagues": {},
+    "clubs": {},
+    "players": {},
+    "fixtures": {},
+    "observations": {},
+    "reports": {},
+    "contacts": {},
+    "inbox": [],
+    "jobOffers": [],
+    "performanceReviews": [],
+    "worldConditionState": {
+      "version": 1,
+      "activeSeason": 2,
+      "active": [
+        {
+          "id": "scouting-integrity-crackdown:s2:global",
+          "definitionId": "scouting-integrity-crackdown",
+          "scope": "global",
+          "season": 2,
+          "modifiers": {
+            "discoveryMultiplier": 1,
+            "observationConfidenceMultiplier": 1.05,
+            "opportunityMultiplier": 0.92,
+            "developmentMultiplier": 1,
+            "breakthroughMultiplier": 1,
+            "recruitmentScoreAdjustment": 0,
+            "travelCostMultiplier": 1,
+            "travelDurationDelta": 0,
+            "travelFatigueMultiplier": 1,
+            "marketplaceValueMultiplier": 1,
+            "rivalPressureMultiplier": 0.9,
+            "seasonalFinanceAdjustment": -350
+          }
+        },
+        {
+          "id": "elite-coaching-exodus:s2:england",
+          "definitionId": "elite-coaching-exodus",
+          "scope": "regional",
+          "season": 2,
+          "countryId": "england",
+          "modifiers": {
+            "discoveryMultiplier": 1,
+            "observationConfidenceMultiplier": 1,
+            "opportunityMultiplier": 1.05,
+            "developmentMultiplier": 0.82,
+            "breakthroughMultiplier": 0.85,
+            "recruitmentScoreAdjustment": 3,
+            "travelCostMultiplier": 1,
+            "travelDurationDelta": 0,
+            "travelFatigueMultiplier": 1,
+            "marketplaceValueMultiplier": 1,
+            "rivalPressureMultiplier": 1,
+            "seasonalFinanceAdjustment": 0
+          }
+        }
+      ],
+      "history": [
+        {
+          "season": 2,
+          "conditions": [
+            {
+              "id": "scouting-integrity-crackdown:s2:global",
+              "definitionId": "scouting-integrity-crackdown",
+              "scope": "global",
+              "season": 2,
+              "modifiers": {
+                "discoveryMultiplier": 1,
+                "observationConfidenceMultiplier": 1.05,
+                "opportunityMultiplier": 0.92,
+                "developmentMultiplier": 1,
+                "breakthroughMultiplier": 1,
+                "recruitmentScoreAdjustment": 0,
+                "travelCostMultiplier": 1,
+                "travelDurationDelta": 0,
+                "travelFatigueMultiplier": 1,
+                "marketplaceValueMultiplier": 1,
+                "rivalPressureMultiplier": 0.9,
+                "seasonalFinanceAdjustment": -350
+              }
+            },
+            {
+              "id": "elite-coaching-exodus:s2:england",
+              "definitionId": "elite-coaching-exodus",
+              "scope": "regional",
+              "season": 2,
+              "countryId": "england",
+              "modifiers": {
+                "discoveryMultiplier": 1,
+                "observationConfidenceMultiplier": 1,
+                "opportunityMultiplier": 1.05,
+                "developmentMultiplier": 0.82,
+                "breakthroughMultiplier": 0.85,
+                "recruitmentScoreAdjustment": 3,
+                "travelCostMultiplier": 1,
+                "travelDurationDelta": 0,
+                "travelFatigueMultiplier": 1,
+                "marketplaceValueMultiplier": 1,
+                "rivalPressureMultiplier": 1,
+                "seasonalFinanceAdjustment": 0
+              }
+            }
+          ],
+          "callback": "The new season has changed where the football world's attention, money, and patience are flowing."
+        }
+      ]
+    },
+    "worldConditionArcState": {
+      "version": 1,
+      "active": {},
+      "completed": []
+    },
+    "weeklyStrategy": {
+      "intentId": "balancedDesk",
+      "delegationPolicyId": "adaptiveDesk",
+      "lastChangedWeek": 7,
+      "lastChangedSeason": 2,
+      "history": []
+    },
+    "narrativeEvents": [],
+    "rivalScouts": {},
+    "unlockedTools": [],
+    "managerProfiles": {},
+    "seasonEvents": [],
+    "discoveryRecords": [],
+    "performanceHistory": [],
+    "completedScenarioIds": [],
+    "playedFixtures": [],
+    "completedInteractiveSessions": [],
+    "watchlist": [],
+    "contactIntel": {},
+    "unsignedYouth": {},
+    "reportDeliveries": {},
+    "placementReports": {},
+    "gutFeelings": [],
+    "reflectionJournal": {},
+    "alumniRecords": [],
+    "legacyScore": {
+      "youthFound": 0,
+      "firstTeamBreakthroughs": 0,
+      "internationalCapsFromFinds": 0,
+      "totalScore": 0,
+      "clubsWorkedAt": 0,
+      "countriesScouted": 0,
+      "careerHighTier": 0,
+      "totalSeasons": 0,
+      "bestDiscoveryName": "",
+      "bestDiscoveryPA": 0,
+      "scenariosCompleted": 0
+    },
+    "subRegions": {
+      "subregion_england_london": {
+        "id": "subregion_england_london",
+        "name": "London",
+        "country": "England",
+        "countryKey": "england",
+        "familiarity": 25
+      },
+      "subregion_england_north_west": {
+        "id": "subregion_england_north_west",
+        "name": "North West",
+        "country": "England",
+        "countryKey": "england",
+        "familiarity": 25
+      },
+      "subregion_england_north_east": {
+        "id": "subregion_england_north_east",
+        "name": "North East",
+        "country": "England",
+        "countryKey": "england",
+        "familiarity": 25
+      },
+      "subregion_england_midlands": {
+        "id": "subregion_england_midlands",
+        "name": "Midlands",
+        "country": "England",
+        "countryKey": "england",
+        "familiarity": 25
+      },
+      "subregion_england_south_coast": {
+        "id": "subregion_england_south_coast",
+        "name": "South Coast",
+        "country": "England",
+        "countryKey": "england",
+        "familiarity": 25
+      },
+      "subregion_england_yorkshire": {
+        "id": "subregion_england_yorkshire",
+        "name": "Yorkshire",
+        "country": "England",
+        "countryKey": "england",
+        "familiarity": 25
+      },
+      "subregion_england_east_anglia": {
+        "id": "subregion_england_east_anglia",
+        "name": "East Anglia",
+        "country": "England",
+        "countryKey": "england",
+        "familiarity": 25
+      }
+    },
+    "internationalAssignments": [],
+    "retiredPlayerIds": [],
+    "retiredPlayers": {},
+    "playerMovementHistory": [],
+    "seed": "v5-england-golden",
+    "difficulty": "normal",
+    "schedule": {
+      "week": 7,
+      "season": 2,
+      "activities": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "completed": false
+    },
+    "activeStorylines": [],
+    "eventChains": [],
+    "satisfactionHistory": [],
+    "systemFitCache": {},
+    "reportWorkItems": {},
+    "freeAgentNegotiations": [],
+    "freeAgentPool": {
+      "agents": [],
+      "lastRefreshSeason": 2,
+      "totalReleasedThisSeason": 0,
+      "totalSignedThisSeason": 0,
+      "totalRetiredThisSeason": 0
+    },
+    "createdAt": 1720656000000,
+    "lastSaved": 1720656000000,
+    "totalWeeksPlayed": 0,
+    "matchRatings": {},
+    "scoutingInfrastructure": {
+      "dataSubscription": "none",
+      "travelBudget": "economy",
+      "officeEquipment": "basic",
+      "investmentCosts": {
+        "weekly": 0,
+        "oneTime": 0
+      }
+    },
+    "regionalKnowledge": {
+      "england": {
+        "countryId": "england",
+        "knowledgeLevel": 25,
+        "discoveredLeagues": [],
+        "culturalInsights": [],
+        "localContacts": [],
+        "scoutingEfficiency": 0.85
+      }
+    },
+    "accessAgreements": {},
+    "disciplinaryRecords": {},
+    "clubPhilosophyTransitionState": {
+      "version": 1,
+      "activeSeason": 1,
+      "history": []
+    },
+    "managerDirectives": [],
+    "clubResponses": [],
+    "transferRecords": [],
+    "activeNegotiations": [],
+    "predictions": [],
+    "dataAnalysts": [],
+    "pendingAnalystCandidates": [],
+    "statisticalProfiles": {},
+    "anomalyFlags": [],
+    "analystReports": {},
+    "rivalActivities": [],
+    "rivalOrganizationState": {
+      "organizations": {
+        "rival_org_c68b51f77f1ac1b1": {
+          "id": "rival_org_c68b51f77f1ac1b1",
+          "archetypeId": "analytics-syndicate",
+          "name": "Meridian Metrics",
+          "agendaId": "win-information-arbitrage",
+          "memberRivalIds": [],
+          "resources": 55,
+          "influence": 38,
+          "heat": 12,
+          "agendaProgress": 0,
+          "agendaLevel": 1,
+          "momentum": 0,
+          "foundedSeason": 2
+        },
+        "rival_org_1477e13acc6bc091": {
+          "id": "rival_org_1477e13acc6bc091",
+          "archetypeId": "agent-black-book",
+          "name": "Velvet Rope Football",
+          "agendaId": "monopolize-private-access",
+          "memberRivalIds": [],
+          "resources": 48,
+          "influence": 64,
+          "heat": 35,
+          "agendaProgress": 0,
+          "agendaLevel": 1,
+          "momentum": 0,
+          "foundedSeason": 2
+        },
+        "rival_org_edf7687646be787b": {
+          "id": "rival_org_edf7687646be787b",
+          "archetypeId": "regional-guild",
+          "name": "Provincial Eyes",
+          "agendaId": "protect-regional-territory",
+          "memberRivalIds": [],
+          "resources": 42,
+          "influence": 57,
+          "heat": 16,
+          "agendaProgress": 0,
+          "agendaLevel": 1,
+          "momentum": 0,
+          "foundedSeason": 2
+        }
+      },
+      "activities": [],
+      "opportunities": {},
+      "campaignState": {
+        "campaigns": {},
+        "history": [],
+        "processedWeekKeys": []
+      },
+      "currentPressure": {
+        "discoveryChanceMultiplier": 1,
+        "poachChanceMultiplier": 1,
+        "signingChanceMultiplier": 1,
+        "youthProgressBonus": 0
+      },
+      "processedWeekKeys": []
+    },
+    "activeInternationalAssignment": null,
+    "internationalAssignmentHistory": [],
+    "boardReactions": [],
+    "youthTournaments": {},
+    "activeLoans": [],
+    "loanHistory": [],
+    "loanRecommendations": [],
+    "storyDirectorV2": {
+      "version": 2,
+      "recentTemplates": {},
+      "recentSignatures": {},
+      "castUsage": {},
+      "topicUsage": {},
+      "callbackFingerprints": [],
+      "occurrenceCounts": {},
+      "recentOccurrences": [],
+      "totalSelections": 0
+    },
+    "careerEraDirectorState": {
+      "version": 1,
+      "history": [],
+      "processedWeekKeys": []
+    },
+    "culturalCalendarState": {
+      "version": 1,
+      "calendars": {
+        "england:s1": {
+          "countryId": "england",
+          "season": 1,
+          "weeksPerSeason": 38,
+          "rootSeed": "v5-england-golden",
+          "activeWorldConditionIds": [],
+          "generationKey": "england:1:v5-england-golden:",
+          "windows": [
+            {
+              "id": "calendar:england:midlands-youth-circuit:s1",
+              "label": "Mid-season regional youth circuit",
+              "countryId": "england",
+              "season": 1,
+              "baseStartWeek": 5,
+              "baseEndWeek": 10,
+              "startWeek": 6,
+              "endWeek": 11,
+              "weekShift": 1,
+              "intensityModifier": 1.004,
+              "activeWorldConditionIds": [],
+              "generationKey": "england:1:v5-england-golden:",
+              "signalByDomain": {
+                "physical": 0.03,
+                "tactical": 0.02
+              },
+              "uncertaintyMultiplier": 0.966,
+              "misleadingSignalRiskDelta": 0,
+              "contextTags": [
+                "regional-cup-run"
+              ],
+              "biasWarnings": [],
+              "reasons": [
+                "Regional cup rounds create repeatable game states before the academy spring run."
+              ]
+            },
+            {
+              "id": "calendar:england:academy-festival-band:s1",
+              "label": "Academy festival and alliance band",
+              "countryId": "england",
+              "season": 1,
+              "baseStartWeek": 12,
+              "baseEndWeek": 18,
+              "startWeek": 12,
+              "endWeek": 18,
+              "weekShift": 0,
+              "intensityModifier": 0.999,
+              "activeWorldConditionIds": [],
+              "generationKey": "england:1:v5-england-golden:",
+              "signalByDomain": {
+                "technical": 0.03,
+                "tactical": 0.04
+              },
+              "uncertaintyMultiplier": 0.951,
+              "misleadingSignalRiskDelta": -0.01,
+              "contextTags": [
+                "academy-festival"
+              ],
+              "biasWarnings": [],
+              "reasons": [
+                "Clustered academy fixtures improve comparability across coached environments."
+              ]
+            },
+            {
+              "id": "calendar:england:late-grassroots-showcase:s1",
+              "label": "Late grassroots and school showcase band",
+              "countryId": "england",
+              "season": 1,
+              "baseStartWeek": 25,
+              "baseEndWeek": 36,
+              "startWeek": 25,
+              "endWeek": 36,
+              "weekShift": 0,
+              "intensityModifier": 1.001,
+              "activeWorldConditionIds": [],
+              "generationKey": "england:1:v5-england-golden:",
+              "signalByDomain": {
+                "mental": 0.02,
+                "hidden": 0.02
+              },
+              "uncertaintyMultiplier": 1.019,
+              "misleadingSignalRiskDelta": 0.02,
+              "contextTags": [
+                "late-showcase"
+              ],
+              "biasWarnings": [
+                "Late-season standout matches can mix fatigue, release anxiety, and uneven opposition."
+              ],
+              "reasons": [
+                "Late-season school and grassroots finals create noisy but revealing selection pressure."
+              ]
+            }
+          ]
+        },
+        "england:s2": {
+          "countryId": "england",
+          "season": 2,
+          "weeksPerSeason": 38,
+          "rootSeed": "v5-england-golden",
+          "activeWorldConditionIds": [
+            "elite-coaching-exodus",
+            "scouting-integrity-crackdown"
+          ],
+          "generationKey": "england:2:v5-england-golden:elite-coaching-exodus|scouting-integrity-crackdown",
+          "windows": [
+            {
+              "id": "calendar:england:midlands-youth-circuit:s2",
+              "label": "Mid-season regional youth circuit",
+              "countryId": "england",
+              "season": 2,
+              "baseStartWeek": 5,
+              "baseEndWeek": 10,
+              "startWeek": 5,
+              "endWeek": 10,
+              "weekShift": 0,
+              "intensityModifier": 1,
+              "activeWorldConditionIds": [
+                "elite-coaching-exodus",
+                "scouting-integrity-crackdown"
+              ],
+              "generationKey": "england:2:v5-england-golden:elite-coaching-exodus|scouting-integrity-crackdown",
+              "signalByDomain": {
+                "physical": 0.03,
+                "tactical": 0.02
+              },
+              "uncertaintyMultiplier": 0.97,
+              "misleadingSignalRiskDelta": 0,
+              "contextTags": [
+                "regional-cup-run"
+              ],
+              "biasWarnings": [],
+              "reasons": [
+                "Regional cup rounds create repeatable game states before the academy spring run."
+              ]
+            },
+            {
+              "id": "calendar:england:academy-festival-band:s2",
+              "label": "Academy festival and alliance band",
+              "countryId": "england",
+              "season": 2,
+              "baseStartWeek": 12,
+              "baseEndWeek": 18,
+              "startWeek": 11,
+              "endWeek": 17,
+              "weekShift": -1,
+              "intensityModifier": 0.991,
+              "activeWorldConditionIds": [
+                "elite-coaching-exodus",
+                "scouting-integrity-crackdown"
+              ],
+              "generationKey": "england:2:v5-england-golden:elite-coaching-exodus|scouting-integrity-crackdown",
+              "signalByDomain": {
+                "technical": 0.03,
+                "tactical": 0.04
+              },
+              "uncertaintyMultiplier": 0.959,
+              "misleadingSignalRiskDelta": -0.01,
+              "contextTags": [
+                "academy-festival"
+              ],
+              "biasWarnings": [],
+              "reasons": [
+                "Clustered academy fixtures improve comparability across coached environments."
+              ]
+            },
+            {
+              "id": "calendar:england:late-grassroots-showcase:s2",
+              "label": "Late grassroots and school showcase band",
+              "countryId": "england",
+              "season": 2,
+              "baseStartWeek": 25,
+              "baseEndWeek": 36,
+              "startWeek": 24,
+              "endWeek": 35,
+              "weekShift": -1,
+              "intensityModifier": 0.995,
+              "activeWorldConditionIds": [
+                "elite-coaching-exodus",
+                "scouting-integrity-crackdown"
+              ],
+              "generationKey": "england:2:v5-england-golden:elite-coaching-exodus|scouting-integrity-crackdown",
+              "signalByDomain": {
+                "mental": 0.02,
+                "hidden": 0.02
+              },
+              "uncertaintyMultiplier": 1.025,
+              "misleadingSignalRiskDelta": 0.02,
+              "contextTags": [
+                "late-showcase"
+              ],
+              "biasWarnings": [
+                "Late-season standout matches can mix fatigue, release anxiety, and uneven opposition."
+              ],
+              "reasons": [
+                "Late-season school and grassroots finals create noisy but revealing selection pressure."
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "careerChronology": {
+      "version": 1,
+      "startedSeason": 2,
+      "lastAgedSeason": 2,
+      "completedSeasons": 0,
+      "peakTier": null,
+      "tierReachedAt": {},
+      "inferredFromLegacy": false
+    },
+    "careerMoments": {
+      "version": 1,
+      "pending": [],
+      "history": []
+    },
+    "careerStoryArchive": {
+      "version": 1,
+      "records": {},
+      "order": []
+    },
+    "stakeholderProfiles": {
+      "version": 1,
+      "profiles": {}
+    },
+    "activeObservationSession": null,
+    "invalidScenarioArchives": [],
+    "playerPortraits": {
+      "version": 1,
+      "reservations": {},
+      "faceOwners": {}
+    },
+    "dashboardState": {
+      "version": 1,
+      "focusedItemId": null,
+      "focusedThreadId": null,
+      "recentItemIds": [],
+      "itemDispositions": {},
+      "recentlyResolved": [],
+      "insightLedger": {},
+      "surfacing": {
+        "lastVisibleItemIds": [],
+        "lastVisibleInsightIds": []
+      },
+      "legacyRecordIds": [],
+      "careerThreads": {}
+    },
+    "transferWindow": {},
+    "finances": {
+      "balance": 2000,
+      "monthlyIncome": 0,
+      "expenses": {
+        "rent": 0,
+        "travel": 50,
+        "subscriptions": 0,
+        "equipment": 0,
+        "npcSalaries": 0,
+        "other": 35,
+        "lifestyle": 200,
+        "officeCost": 0,
+        "employeeSalaries": 0,
+        "marketing": 0,
+        "loanPayment": 0,
+        "courseFees": 0,
+        "insurance": 0
+      },
+      "equipmentLevel": 1,
+      "transactions": [
+        {
+          "week": 0,
+          "season": 1,
+          "amount": 2000,
+          "description": "Opening balance",
+          "kind": "openingBalance"
+        }
+      ],
+      "equipment": {
+        "ownedItems": [
+          "notebook_t1",
+          "video_t1",
+          "travel_t1",
+          "network_t1",
+          "analysis_t1"
+        ],
+        "loadout": {
+          "notebook": "notebook_t1",
+          "video": "video_t1",
+          "travel": "travel_t1",
+          "network": "network_t1",
+          "analysis": "analysis_t1"
+        }
+      },
+      "careerPath": "independent",
+      "independentTier": 1,
+      "reportSalesRevenue": 0,
+      "placementFeeRevenue": 0,
+      "retainerRevenue": 0,
+      "consultingRevenue": 0,
+      "sellOnRevenue": 0,
+      "bonusRevenue": 0,
+      "retainerContracts": [],
+      "placementFeeRecords": [],
+      "reportListings": [],
+      "consultingContracts": [],
+      "office": {
+        "tier": "home",
+        "monthlyCost": 0,
+        "qualityBonus": 0,
+        "maxEmployees": 0
+      },
+      "employees": [],
+      "staffWorkProducts": [],
+      "analystReviews": [],
+      "lifestyle": {
+        "level": 1,
+        "monthlyCost": 200,
+        "networkingBonus": 0,
+        "salaryOfferBonus": 0
+      },
+      "completedCourses": [],
+      "pendingRetainerOffers": [],
+      "pendingConsultingOffers": [],
+      "marketTemperature": "normal",
+      "activeEconomicEvents": [],
+      "clientRelationships": [],
+      "pendingEmployeeEvents": [],
+      "satelliteOffices": [],
+      "awards": [],
+      "loans": [],
+      "starterBonus": {
+        "firstReportBonusUsed": false,
+        "firstPlacementBonusUsed": false,
+        "starterStipendWeeksRemaining": 4
+      },
+      "specBonusApplied": 0,
+      "specUniqueIncome": 0,
+      "academyPartnerships": 0
+    },
+    "guidedSessionRequested": false
+  },
+  "schemaVersion": 5,
+  "rulesVersion": "youth-ea.5",
+  "buildVersion": "v5-fixture",
+  "playerExperience": {
+    "version": 2,
+    "tutorial": {
+      "completed": false,
+      "dismissed": false
+    },
+    "recentVeteranPrologueTemplateIds": [],
+    "updatedAt": 0
+  }
+}

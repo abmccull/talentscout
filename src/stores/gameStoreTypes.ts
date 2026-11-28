@@ -15,6 +15,9 @@ import type {
   Fixture,
   FocusSelection,
   GameState,
+  WatchlistTag,
+  Position,
+  ShadowSquadRole,
   InitialAssessmentInput,
   GossipAction,
   LeaderboardEntry,
@@ -82,6 +85,12 @@ import type {
  * Action factories depend on this type-only module instead of importing the
  * store implementation that composes them, preventing an implementation cycle.
  */
+export interface PendingCalendarActivity extends Pick<Activity, "scoutingQuestionId" | "scoutingQuestionIds"> {
+  type: string;
+  targetId: string;
+  label: string;
+}
+
 export type GameScreen =
   | "mainMenu"
   | "newGame"
@@ -91,6 +100,9 @@ export type GameScreen =
   | "observation"
   | "openingDiscovery"
   | "matchSummary"
+  | "watchlist"
+  | "playerComparison"
+  | "scoutedArchive"
   | "playerProfile"
   | "playerDatabase"
   | "reportWriter"
@@ -217,6 +229,7 @@ export interface GameStoreState {
   } | null;
 
   selectedPlayerId: string | null;
+  playerProfileOrigin: "watchlist" | "scoutedArchive" | "playerComparison" | null;
   selectedFixtureId: string | null;
   saveSlots: SaveSlotSummary[];
   saveRecoveryCopies: SaveArchiveSummary[];
@@ -228,6 +241,7 @@ export interface GameStoreState {
   saveConflict: SaveConflictState | null;
   isResolvingSaveConflict: boolean;
   autosaveError: string | null;
+  saveRecoveryNotice: string | null;
 
   selectedScenarioId: string | null;
   setSelectedScenario: (id: string | null) => void;
@@ -248,7 +262,7 @@ export interface GameStoreState {
   dismissSeasonAwards: () => void;
 
   startNewGame: (config: NewGameConfig) => Promise<void>;
-  loadGame: (state: unknown) => void;
+  loadGame: (state: unknown, recoveryNotice?: string) => void;
   saveGame: () => GameState | null;
   flushGameplaySave: () => Promise<void>;
 
@@ -411,6 +425,8 @@ export interface GameStoreState {
   cancelRetainerContract: (contractId: string) => void;
   enrollInCourse: (courseId: string) => void;
   upgradeAgencyOffice: (tier: OfficeTier) => void;
+  hireDataAnalystAction: (candidateId: string, leagueId: string) => void;
+  dismissDataAnalystAction: (analystId: string) => void;
   hireAgencyEmployee: (role: AgencyEmployeeRole) => void;
   fireAgencyEmployee: (employeeId: string) => void;
   assignAgencyEmployee: (
@@ -420,12 +436,13 @@ export interface GameStoreState {
   pitchToClient: (
     clubId: string,
     pitchType: "coldCall" | "referral" | "showcase",
-  ) => void;
+  ) => string;
   resolveAgencyEmployeeEvent: (eventId: string, optionIndex: number) => void;
   adjustEmployeeSalary: (employeeId: string, newSalary: number) => void;
   openAgencySatelliteOffice: (region: string) => void;
   closeAgencySatelliteOffice: (officeId: string) => void;
   relocateAgencyHomeBase: (country: string) => void;
+  unassignEmployeeFromAgencySatellite: (employeeId: string) => void;
   assignEmployeeToAgencySatellite: (
     employeeId: string,
     officeId: string,
@@ -443,14 +460,6 @@ export interface GameStoreState {
   purchaseDataSubscriptionAction: (tier: DataSubscriptionTier) => void;
   upgradeTravelBudgetAction: (tier: TravelBudgetTier) => void;
   upgradeOfficeEquipmentAction: (tier: OfficeEquipmentTier) => void;
-
-  hireAssistantScoutAction: () => void;
-  fireAssistantScoutAction: (scoutId: string) => void;
-  assignAssistantScoutAction: (
-    scoutId: string,
-    task: { playerId?: string; region?: string },
-  ) => void;
-  unassignAssistantScoutAction: (scoutId: string) => void;
 
   activeNegotiationId: string | null;
   initiateTransferNegotiation: (playerId: string) => void;
@@ -486,14 +495,8 @@ export interface GameStoreState {
 
   pendingFixtureClubFilter: string | null;
   setPendingFixtureClubFilter: (filter: string | null) => void;
-  pendingCalendarActivity: {
-    type: string;
-    targetId: string;
-    label: string;
-  } | null;
-  setPendingCalendarActivity: (
-    pending: { type: string; targetId: string; label: string } | null,
-  ) => void;
+  pendingCalendarActivity: PendingCalendarActivity | null;
+  setPendingCalendarActivity: (pending: PendingCalendarActivity | null) => void;
   pendingNetworkContactId: string | null;
   setPendingNetworkContactId: (contactId: string | null) => void;
   pendingRivalOpportunityId: string | null;
@@ -506,6 +509,12 @@ export interface GameStoreState {
   tapNetworkForPlayer: (
     playerId: string,
   ) => { title: string; body: string; contactName?: string } | null;
+  comparisonPlayerIds: string[];
+  toggleComparisonPlayer: (id: string) => void;
+  clearPlayerComparison: () => void;
+  setWatchlistTag: (id: string, tag: WatchlistTag | null) => void;
+  setWatchlistNote: (id: string, note: string) => void;
+  setShadowSquadPlayer: (position: Position, role: ShadowSquadRole, id: string | null) => void;
   toggleWatchlist: (playerId: string) => void;
 
   comparisonReportIds: string[];

@@ -186,6 +186,7 @@ describe("contract renewal decisions", () => {
         veteran: { playerId: "veteran", rating: 6.8, started: true, minutesPlayed: 90 },
       },
     ]));
+    let ratingLedgerScans = 0;
     const state = {
       currentWeek: 38,
       currentSeason: 3,
@@ -199,7 +200,12 @@ describe("contract renewal decisions", () => {
       },
       leagues: { league: { id: "league", country: "England" } },
       fixtures,
-      matchRatings,
+      matchRatings: new Proxy(matchRatings, {
+        ownKeys(target) {
+          ratingLedgerScans++;
+          return Reflect.ownKeys(target);
+        },
+      }),
       managerProfiles: {
         club: { clubId: "club", preferredFormation: "4-4-2" },
       },
@@ -213,6 +219,7 @@ describe("contract renewal decisions", () => {
     const youngRenewal = result.renewals.find((renewal) => renewal.playerId === "young");
     const veteranRenewal = result.renewals.find((renewal) => renewal.playerId === "veteran");
 
+    expect(ratingLedgerScans).toBe(1);
     expect(youngRenewal).toMatchObject({ contractLength: 4 });
     expect(veteranRenewal).toMatchObject({ contractLength: 1 });
     expect((youngRenewal?.wage ?? 0)).toBeGreaterThan(young.wage);

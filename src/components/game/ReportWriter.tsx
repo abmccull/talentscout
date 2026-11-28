@@ -1,6 +1,8 @@
 "use client";
-import { useState, useMemo, useEffect, useRef } from "react";
-import { useGameStore } from "@/stores/gameStore";
+import { useState, useMemo, useEffect, useRef, useCallback } from "react";
+import { setEscapeGuardHandler } from "@/lib/useKeyboardNav";
+import { useDialogFocusTrap } from "@/lib/a11y/useDialogFocusTrap";
+import { useGameStore, type GameScreen } from "@/stores/gameStore";
 import { GameLayout } from "./GameLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -36,6 +38,7 @@ import {
   getApplicableAnalystReview,
 } from "@/engine/finance";
 import type { QualityBreakdown } from "@/engine/reports";
+import { reportEvidenceDescriptors, reportPreparationBonus, reportSubmissionQuality } from "@/engine/reports/reportQuality";
 import { StarRating, StarRatingRange } from "@/components/ui/StarRating";
 import { YouthPortraitWithFallback } from "@/components/game/YouthPortrait";
 import { useAudio } from "@/lib/audio/useAudio";
@@ -175,9 +178,10 @@ export function ReportWriter() {
   const canonicalPlayerId = resolvedPlayer?.playerId ?? selectedPlayerId ?? undefined;
   const club = player ? getClub(player.clubId) : undefined;
   const observations = useMemo(
-    () => (canonicalPlayerId ? getPlayerObservations(canonicalPlayerId) : []),
+    () => (canonicalPlayerId ? getPlayerObservations(canonicalPlayerId)
+      .filter((observation) => observation.scoutId === gameState?.scout.id) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [canonicalPlayerId, gameState?.observations]
+    [canonicalPlayerId, gameState?.observations, gameState?.scout.id]
   );
 
   // System fit data for first-team scouts
@@ -477,9 +481,10 @@ export function ReportWriter() {
           initialAssessmentCards,
           `${player.firstName} ${player.lastName}`,
           activeBriefClub?.name ?? "the academy",
+          activeBrief ? { brief: activeBrief, player } : undefined,
         )
       : undefined,
-    [activeBriefClub?.name, initialAssessmentMode, initialAssessmentCards, player, structuredInput],
+    [activeBrief, activeBriefClub?.name, initialAssessmentMode, initialAssessmentCards, player, structuredInput],
   );
   const effectiveSummary = initialAssessmentMode
     ? initialAssessmentResult?.assessment?.generatedSummary ?? ""
@@ -491,10 +496,15 @@ export function ReportWriter() {
     : initialAssessmentMode
     ? initialAssessmentConviction(initialAssessmentInput?.confidence)
     : conviction;
-  const totalReportQualityBonus =
-    equipmentReportQualityBonus
-    + infrastructureReportQualityBonus
-    + (insightReportQualityEffect?.bonusPoints ?? 0) / 100;
+  const assessment = initialAssessmentMode ? initialAssessmentResult?.assessment : formalAssessmentResult?.assessment;
+  const totalReportQualityBonus = gameState ? reportPreparationBonus({
+    scout: gameState.scout,
+    equipmentBonus: equipmentReportQualityBonus,
+    infrastructureBonus: infrastructureReportQualityBonus,
+    insightPoints: insightReportQualityEffect?.bonusPoints ?? 0,
+    preparedWorkItem,
+    structured: structuredInput,
+  }) : 0;
 
   // The exact craft score stays authoritative for submission. The writer only
   // exposes a broad band so players improve the club report instead
@@ -520,8 +530,9 @@ export function ReportWriter() {
       draft,
       conviction: effectiveConviction,
       summary: effectiveSummary,
-      strengths: selectedStrengths,
-      weaknesses: selectedWeaknesses,
+      ...(assessment
+        ? reportEvidenceDescriptors(assessment, structuredInput?.riskAssessments)
+        : { strengths: selectedStrengths, weaknesses: selectedWeaknesses }),
       scout: gameState.scout,
       week: gameState.currentWeek,
       season: gameState.currentSeason,
@@ -541,15 +552,14 @@ export function ReportWriter() {
       effectiveSummary,
       selectedStrengths,
       selectedWeaknesses,
+      assessment,
+      structuredInput,
       observations,
       totalReportQualityBonus,
       analystReview,
     ],
   );
-  const evidenceQualityScore = initialAssessmentMode
-    ? initialAssessmentResult?.assessment?.score.total
-    : formalAssessmentResult?.assessment?.score.total;
-  const displayQualityScore = evidenceQualityScore ?? qualityPreview.score;
+  const displayQualityScore = reportSubmissionQuality(qualityPreview.score, assessment?.score.total);
   const craftRead = describeReportCraft(displayQualityScore);
 
   const strengthOptions = useMemo<DescriptorOption[]>(
@@ -597,8 +607,9 @@ export function ReportWriter() {
       craftRead.representativeScore,
       gameState.scout.reputation,
       gameState.finances.marketTemperature,
+      gameState.scout.primarySpecialization,
     );
-  }, [isIndependent, effectiveConviction, craftRead.representativeScore, gameState?.scout.reputation, gameState?.finances]);
+  }, [isIndependent, effectiveConviction, craftRead.representativeScore, gameState?.scout.reputation, gameState?.scout.primarySpecialization, gameState?.finances]);
 
   // Pre-populate form state from draft (one-shot) and auto-generate summary
   useEffect(() => {
@@ -636,6 +647,17 @@ export function ReportWriter() {
     weaknessClaimsByDescriptor,
     playSFX,
   ]);
+
+  const [discardDestination, setDiscardDestination] = useState<GameScreen | null>(null);
+  const discardRef = useRef<HTMLDivElement>(null);
+  const keepDraft = useCallback(() => setDiscardDestination(null), []);
+  useDialogFocusTrap(discardRef, discardDestination !== null, { onClose: keepDraft });
+
+  useEffect(() => {
+    if (!isDirty) return;
+    setEscapeGuardHandler(setDiscardDestination);
+    return () => setEscapeGuardHandler(null);
+  }, [isDirty]);
 
   // Warn the user if they try to close/reload the tab while the form is dirty
   useEffect(() => {
@@ -769,10 +791,8 @@ export function ReportWriter() {
   };
 
   const handleBack = () => {
-    if (isDirty && !window.confirm(t("unsavedWarning"))) {
-      return;
-    }
-    setScreen("playerProfile");
+    if (isDirty) setDiscardDestination("playerProfile");
+    else setScreen("playerProfile");
   };
 
   const handleSubmit = () => {
@@ -833,6 +853,19 @@ export function ReportWriter() {
 
   return (
     <GameLayout>
+      {discardDestination && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4">
+          <div ref={discardRef} role="dialog" aria-modal="true" aria-labelledby="discard-report-title"
+            className="max-w-md rounded-lg border border-[var(--border)] bg-[var(--background)] p-6 shadow-xl">
+            <h2 id="discard-report-title" className="text-lg font-semibold">Discard this report draft?</h2>
+            <p className="my-3 text-sm text-[var(--muted-foreground)]">Leaving will clear your unfiled edits.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={keepDraft}>Keep writing</Button>
+              <Button variant="destructive" onClick={() => { setIsDirty(false); setScreen(discardDestination); }}>Discard draft</Button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="relative min-h-full p-4 sm:p-6 lg:p-8 [&_.text-zinc-500]:text-zinc-400 [&_.text-zinc-600]:text-zinc-400">
         <div className="relative z-10 mx-auto max-w-6xl">
         <button

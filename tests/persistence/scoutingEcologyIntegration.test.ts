@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { GameState } from "@/engine/core/types";
 import { findUnpartitionedGameStateKeys } from "@/engine/core/gameStatePartitions";
 import { initializeFinances } from "@/engine/finance";
+import { migrateHistoricalRecruitmentSnapshots } from "@/engine/world/recruitmentIdentity";
 import { migrateSaveState } from "@/lib/db";
 import {
   compactWeeklyWorkerCommit,
@@ -16,12 +17,12 @@ import {
 } from "@/stores/actions/weeklyWorkerSync";
 import type { WeeklyWorkerInput } from "@/stores/actions/weeklyWorkerTypes";
 
-const goldenV0Path = fileURLToPath(
-  new URL("../fixtures/saves/v0-save-record.json", import.meta.url),
+const goldenV5Path = fileURLToPath(
+  new URL("../fixtures/saves/v5-save-record.json", import.meta.url),
 );
 
 function migratedCombinedState(): GameState {
-  const record = JSON.parse(readFileSync(goldenV0Path, "utf8")) as {
+  const record = JSON.parse(readFileSync(goldenV5Path, "utf8")) as {
     state: Record<string, unknown>;
   };
   const baseline = migrateSaveState(record.state);
@@ -228,6 +229,7 @@ describe("combined scouting-ecology persistence", () => {
         status: "scheduled",
       },
     };
+    migrateHistoricalRecruitmentSnapshots(source);
     const first = migrateSaveState(source);
     const replay = migrateSaveState(first);
 

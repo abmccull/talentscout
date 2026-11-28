@@ -435,35 +435,42 @@ export function Dashboard() {
     }
     const deskStakes = buildYouthDeskStakes(gameState);
     return (
-      <YouthDeskDashboard
-        gameState={gameState}
-        scout={scout}
-        currentWeek={currentWeek}
-        currentSeason={currentSeason}
-        seasonLength={seasonLength}
-        phaseBadgeClassName={phaseBadgeClassName}
-        phaseLabel={phaseLabel}
-        scheduledSlots={scheduledSlots}
-        youthDeskAction={youthDeskAction}
-        activeCaseModel={activeCaseModel}
-        currentCareerEra={currentCareerEra}
-        dashboardWorkspace={dashboardWorkspace}
-        onDashboardAction={openDashboardAction}
-        onMarkReviewed={(item) => markDashboardItemViewed(item.id, item.fingerprint)}
-        onSnooze={(item) => snoozeDashboardItemUntilNextWeek(item.id, item.fingerprint)}
-        onTogglePin={(item) => toggleDashboardItemPinned(item.id, item.fingerprint)}
-        onDismiss={(item) => dismissDashboardItem(item.id, item.fingerprint)}
-        onDismissInsight={dismissDashboardInsight}
-        onPrimaryAction={openYouthDeskAction}
-        setScreen={setScreen}
-        selectPlayer={selectPlayer}
-        stakes={{
-          alumni: deskStakes.alumni,
-          fileMoneyLabel: deskStakes.fileMoney.label,
-          reputationLine: deskStakes.reputationLine,
-          visible: !firstHourDesk && shouldShowYouthDeskStakes(deskStakes),
-        }}
-      />
+      <>
+        <YouthDeskDashboard
+          gameState={gameState}
+          scout={scout}
+          currentWeek={currentWeek}
+          currentSeason={currentSeason}
+          seasonLength={seasonLength}
+          phaseBadgeClassName={phaseBadgeClassName}
+          phaseLabel={phaseLabel}
+          scheduledSlots={scheduledSlots}
+          youthDeskAction={youthDeskAction}
+          activeCaseModel={activeCaseModel}
+          currentCareerEra={currentCareerEra}
+          dashboardWorkspace={dashboardWorkspace}
+          onDashboardAction={openDashboardAction}
+          onMarkReviewed={(item) => markDashboardItemViewed(item.id, item.fingerprint)}
+          onSnooze={(item) => snoozeDashboardItemUntilNextWeek(item.id, item.fingerprint)}
+          onTogglePin={(item) => toggleDashboardItemPinned(item.id, item.fingerprint)}
+          onDismiss={(item) => dismissDashboardItem(item.id, item.fingerprint)}
+          onDismissInsight={dismissDashboardInsight}
+          onPrimaryAction={openYouthDeskAction}
+          setScreen={setScreen}
+          selectPlayer={selectPlayer}
+          stakes={{
+            alumni: deskStakes.alumni,
+            fileMoneyLabel: deskStakes.fileMoney.label,
+            reputationLine: deskStakes.reputationLine,
+            visible: !firstHourDesk && shouldShowYouthDeskStakes(deskStakes),
+          }}
+        />
+        <WeekAdvanceConfirmDialog
+          open={weekAdvancePending}
+          onConfirm={confirmWeekAdvance}
+          onCancel={cancelWeekAdvance}
+        />
+      </>
     );
   }
 
@@ -830,10 +837,8 @@ export function Dashboard() {
 
                 {/* Specialization income bonuses (B9) */}
                 {(() => {
-                  const specBonus = finances.specBonusApplied ?? 0;
                   const specUnique = finances.specUniqueIncome ?? 0;
-                  const totalSpec = specBonus + specUnique;
-                  if (totalSpec === 0 && scout.careerTier < 3) return null;
+                  if (scout.careerTier < 3) return null;
                   return (
                     <div className="mt-3 rounded-md border border-[#27272a] bg-[#0f0f0f] p-3">
                       <p className="text-[10px] text-zinc-400 uppercase tracking-wider font-semibold mb-2">
@@ -843,11 +848,6 @@ export function Dashboard() {
                         <Badge variant="secondary" className="text-[10px]">
                           {getSpecIncomeLabel(scout.primarySpecialization)}
                         </Badge>
-                        {specBonus !== 0 && (
-                          <span className={specBonus >= 0 ? "text-emerald-400" : "text-red-400"}>
-                            {specBonus >= 0 ? "+" : ""}{formatMoney(Math.abs(specBonus))}/mo bonus
-                          </span>
-                        )}
                         {scout.careerTier >= 3 && (
                           <>
                             <span className="text-zinc-400" aria-hidden="true">|</span>
@@ -856,7 +856,7 @@ export function Dashboard() {
                             </span>
                             {specUnique > 0 && (
                               <span className="text-emerald-400">
-                                +{formatMoney(specUnique)}/mo
+                                +{formatMoney(specUnique)} last period
                               </span>
                             )}
                           </>

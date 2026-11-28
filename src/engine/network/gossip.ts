@@ -125,6 +125,11 @@ function generateGossipId(rng: RNG): string {
 // Public API
 // =============================================================================
 
+interface GossipSubjects {
+  clubs?: Club[];
+  contractedPlayers?: Player[];
+}
+
 /**
  * Generate a gossip item for a contact based on their type and trust level.
  *
@@ -135,6 +140,7 @@ export function generateGossip(
   rng: RNG,
   contact: Contact,
   state: GameState,
+  subjects: GossipSubjects = {},
 ): GossipItem | null {
   const now = currentGameDate(state);
   const trustLevel = contact.trustLevel ?? contact.relationship;
@@ -172,6 +178,7 @@ export function generateGossip(
     intendedStatus,
     contact,
     state,
+    subjects,
   );
   if (gossipType !== "managerChange" && !player) return null;
 
@@ -280,8 +287,9 @@ export function processWeeklyGossip(
   const decayed = processGossipDecay(contactsWithTrust, currentDate);
 
   // Phase 3: Generate new gossip for each contact.
+  const subjects: GossipSubjects = {};
   for (const [id, contact] of Object.entries(decayed)) {
-    const gossipItem = generateGossip(rng, contact, state);
+    const gossipItem = generateGossip(rng, contact, state, subjects);
 
     if (gossipItem) {
       const newQueue = [...(contact.gossipQueue ?? []), gossipItem];
@@ -363,27 +371,18 @@ function pickGossipSubject(
   intendedStatus: GossipClaimStatus,
   contact: Contact,
   state: GameState,
+  subjects: GossipSubjects,
 ): { player: Player | null; club: Club | null; claimStatus: GossipClaimStatus } {
-  const players = Object.values(state.players);
-  const clubs = Object.values(state.clubs);
-
-  if (players.length === 0 || clubs.length === 0) {
-    return { player: null, club: null, claimStatus: "ambiguous" };
-  }
-
-  // Prefer players the contact knows about
-  const knownPlayers = contact.knownPlayerIds
+  const knownContractedPlayers = contact.knownPlayerIds
     .map((id) => state.players[id])
-    .filter((p): p is Player => !!p);
-
-  const knownContractedPlayers = knownPlayers.filter((player) => !!state.clubs[player.clubId]);
-  const contractedPlayers = players.filter((player) => !!state.clubs[player.clubId]);
+    .filter((player): player is Player => Boolean(player && state.clubs[player.clubId]));
   const candidatePlayers = knownContractedPlayers.length > 0
     ? knownContractedPlayers
-    : contractedPlayers;
+    : (subjects.contractedPlayers ??= Object.values(state.players).filter((player) => !!state.clubs[player.clubId]));
   if (candidatePlayers.length === 0) {
     return { player: null, club: null, claimStatus: "ambiguous" };
   }
+  const clubs = subjects.clubs ??= Object.values(state.clubs);
 
   switch (gossipType) {
     case "transferRumor": {

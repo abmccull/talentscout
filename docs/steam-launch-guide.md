@@ -54,7 +54,7 @@ Accepted candidate SHA/tree -> Bounded GitHub verification/package run
 **What is already done in this project:**
 - Steamworks SDK integrated (`steamworks.js`)
 - Electron packaging configured for Windows, macOS, and Linux
-- 45 achievements defined and wired
+- 69 achievements defined, with 59 in the Youth Early Access import
 - Cloud save system implemented
 - Rich Presence VDF created
 - CI pipeline for building exact candidate artifacts across platforms
@@ -291,9 +291,10 @@ Windows and Linux:
 
 | Asset | Size | Notes |
 |-------|------|-------|
-| Header Capsule | 460x215 px | Search results |
-| Small Capsule | 231x87 px | Wishlists and recommendations |
-| Main Capsule | 616x353 px | Top of store page |
+| Header Capsule | 920x430 px | Search results |
+| Small Capsule | 462x174 px | Wishlists and recommendations |
+| Main Capsule | 1232x706 px | Top of store page |
+| Vertical Capsule | 748x896 px | Vertical store placement |
 | Hero Graphic | 3840x1240 px | Header background |
 | Page Background | 1438x810 px | Optional |
 | Screenshots | 1920x1080 px, minimum 5 | Gameplay screenshots |
@@ -307,7 +308,7 @@ Steamworks portal -> **Store Page** -> **Graphical Assets**
 
 ### Store description
 
-Use the copy in `docs/steam-store-page.md` for:
+Use the copy in `STEAM_STORE_COPY.md` for:
 - **Store Page** -> **Description** -> **About This Game**
 
 ### Tags
@@ -360,7 +361,7 @@ npm run test:steam-achievement-imports
    **Achievement Configuration**.
 2. Click **Import** and upload
    `docs/achievements_import_youth_early_access.vdf`.
-3. Confirm all 36 Youth Scout Early Access achievements are created with the
+3. Confirm all 59 Youth Scout Early Access achievements are created with the
    correct API names.
 4. Leave the following achievements reserved for a future full build:
    `FIRST_MATCH`, `ALL_PERKS_TREE`, `DUAL_MASTERY`, `SECONDARY_SPEC`,
@@ -385,15 +386,15 @@ Click **Publish** after the achievement configuration is complete.
 Go to **Cloud** -> **Settings** and configure:
 
 1. **Enable Steam Cloud:** Yes
-2. **Byte quota per user:** 12582912 (12 MB)
+2. **Byte quota per user:** 12582912 (12 MiB)
 3. **File count quota per user:** 10
 4. **Root path override:** leave empty
 
 Click **Publish**.
 
-The game already handles Steam Cloud through `steamworks.js` IPC calls in
-`electron/main.js`. Slots are named `cloud_save_0.json` through
-`cloud_save_5.json`.
+The game writes six compressed slot files, `talentscout_0.json` through `talentscout_5.json`, and a `talentscout_meta_index.json` sidecar. The byte quota applies to their combined size and any other files in the account's app storage.
+
+Two measured late-season careers used about 11.65 MB combined on the wire. Six independent careers of similar size exceed the 12 MiB account allowance. Record the configured portal quota and the two-device verification result with the release evidence. An over-budget sync remains queued and preserves its local and existing cloud copies.
 
 ---
 

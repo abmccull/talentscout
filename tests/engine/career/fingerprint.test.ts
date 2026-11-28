@@ -109,7 +109,6 @@ describe('career fingerprint projection', () => {
       finances: {
         employees: [],
       },
-      assistantScouts: [],
       npcScouts: {},
     } as unknown as Pick<
       GameState,
@@ -125,7 +124,6 @@ describe('career fingerprint projection', () => {
       | 'countries'
       | 'contacts'
       | 'finances'
-      | 'assistantScouts'
       | 'npcScouts'
     >;
 

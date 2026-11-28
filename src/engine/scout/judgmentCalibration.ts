@@ -1,5 +1,5 @@
 import type { ConvictionLevel, Player, ScoutReport } from "@/engine/core/types";
-import { selectLatestReportsByCase } from "@/engine/reports/reportAccountability";
+import { CONVICTION_EXPECTATION, selectLatestReportsByCase } from "@/engine/reports/reportAccountability";
 
 export type CalibrationTendency = "well-calibrated" | "overconfident" | "too-cautious";
 
@@ -27,13 +27,6 @@ export interface JudgmentCalibrationProfile {
   signals: JudgmentCalibrationSignal[];
   convictionResults: JudgmentCalibrationSignal[];
 }
-
-const CONVICTION_EXPECTATION: Record<ConvictionLevel, number> = {
-  note: 35,
-  recommend: 55,
-  strongRecommend: 75,
-  tablePound: 90,
-};
 
 const CONVICTION_LABEL: Record<ConvictionLevel, string> = {
   note: "Monitor",
@@ -134,7 +127,7 @@ export function buildJudgmentCalibrationProfile(state: JudgmentCalibrationState)
     Object.values(state.reports).filter((report) => report.scoutId === state.scout.id),
   );
   const evaluated: EvaluatedJudgment[] = cases.flatMap((report) => {
-    if (report.postTransferRating === undefined) return [];
+    if (report.attributeAccuracyRating === undefined || report.postTransferRating === undefined) return [];
     const player = state.players[report.playerId] ?? state.retiredPlayers?.[report.playerId];
     const reportAge = player
       ? Math.max(15, player.age - Math.max(0, state.currentSeason - report.submittedSeason))

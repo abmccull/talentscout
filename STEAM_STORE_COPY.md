@@ -61,6 +61,10 @@ TalentScout is for the person who watches the player away from the ball, keeps t
 
 Sports, Simulation, Management, Singleplayer, Strategy, Football, Indie, Career, Text-Based, Procedural Generation, Replay Value
 
+## AI-Generated Content Disclosure
+
+During development we used Meshy and OpenAI image tools to create scout avatars, fictional player portraits, backgrounds, branding and Steam store illustrations. We used ElevenLabs to create music, ambient audio and sound effects. AI tools also helped us write names for teams and competitions in the fictional football world. These assets and names were prepared before release. During play, the simulation uses its own rules and the content included with the game.
+
 ## Early Access
 
 ### Why Early Access?
@@ -92,8 +96,8 @@ These requirements are provisional until final physical-hardware certification i
 ### Minimum
 
 - **OS:** Windows 10 64-bit, macOS 12, or Ubuntu 22.04 64-bit
-- **Processor:** Modern dual-core processor
-- **Memory:** 4 GB RAM
+- **Processor:** Quad-core processor
+- **Memory:** 8 GB RAM
 - **Graphics:** Integrated graphics with current drivers
 - **Storage:** 1 GB available space
 - **Additional:** Keyboard and mouse; internet is optional for online platform features and feedback

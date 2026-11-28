@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,12 +8,21 @@ import { validateSentryProviderReceipt } from "../../scripts/validate-sentry-pro
 
 const dirs: string[] = [];
 const digest = (bytes: string | Buffer) => createHash("sha256").update(bytes).digest("hex");
-function fixture() {
+function fixture(withSource = false) {
   const root = mkdtempSync(join(process.env.RELEASE_FIXTURE_ROOT ?? tmpdir(), "sentry-receipt-"));
   dirs.push(root);
   const directory = "artifacts/release/generated/certifications";
   mkdirSync(join(root, directory), { recursive: true });
-  const sha = "a".repeat(40);
+  let sha = "a".repeat(40);
+  if (withSource) {
+    mkdirSync(join(root, "src"));
+    writeFileSync(join(root, "src/probe.ts"), "function probe() {}\n");
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8", windowsHide: true });
+    git("init", "--quiet");
+    git("add", "src/probe.ts");
+    git("-c", "user.name=Local test", "-c", "user.email=fixture@invalid.test", "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Fixture");
+    sha = git("rev-parse", "HEAD").trim();
+  }
   const eventId = "b".repeat(32);
   const timestamp = Date.parse("2026-01-01T12:00:00Z") / 1000;
   const manifest = { packages: [{ kind: "windows-installer", sha256: "c".repeat(64), bytes: 100 }] };
@@ -82,6 +92,28 @@ describe("candidate-bound Sentry receipt contract (synthetic fixtures, no provid
     const exception = { ...f.sent.exception.values[0], stacktrace: { frames: [kind === "raw-private-path" ? normalized : bad] }, ...(kind === "raw-private-path" ? { rawStacktrace: { frames: [bad] } } : {}) };
     f.evidence.providerEvent = f.bound("received", { ...f.received, entries: [{ type: "exception", data: { values: [exception] } }] });
     expect(await validateSentryProviderReceipt(f.input)).toContain("Sentry provider frames do not match the sanitized sent frame allowlist");
+  });
+  it("verifies mapped code against the candidate with an exact raw stack and allowlisted diagnostics", async () => {
+    const f = fixture(true);
+    const code_file = "/_next/static/chunks/probe.js";
+    const frame = { filename: code_file, function: "p", lineno: 1, colno: 77, in_app: true };
+    const rawStacktrace = { frames: [{ filename: code_file, function: "p", lineNo: 1, colNo: 77, inApp: true }] };
+    const mapped = { ...rawStacktrace.frames[0], filename: "webpack://_N_E/./src/probe.ts", function: "probe", colNo: 9, context: [[1, "function probe() {}"]] };
+    const attach = (context = mapped.context, debug_id = "484b594b-a359-44d2-b608-cdc35c25e5d2", screen = "dashboard") => {
+      f.evidence.sentEvent = f.bound("sent", { ...f.sent, tags: { ...f.sent.tags, screen },
+        debug_meta: { images: [{ type: "sourcemap", code_file, debug_id }] },
+        exception: { values: [{ ...f.sent.exception.values[0], stacktrace: { frames: [frame] } }] } });
+      f.evidence.providerEvent = f.bound("received", { ...f.received, tags: [...f.received.tags, { key: "screen", value: screen }],
+        entries: [{ type: "exception", data: { values: [{ ...f.sent.exception.values[0], rawStacktrace, stacktrace: { frames: [{ ...mapped, context }] } }] } }] });
+    };
+    attach();
+    expect(await validateSentryProviderReceipt(f.input)).toEqual([]);
+    attach([[1, "private data"]]);
+    expect(await validateSentryProviderReceipt(f.input)).toContain("Sentry provider frames do not match the sanitized sent frame allowlist");
+    attach(mapped.context, "private data");
+    expect(await validateSentryProviderReceipt(f.input)).toContain("Sentry sent source-map metadata is not bound to sanitized application frames");
+    attach(mapped.context, undefined, "private data");
+    expect(await validateSentryProviderReceipt(f.input)).toContain("Sentry sent event tags are not the renderer allowlist");
   });
   it("rejects custom contexts hidden among otherwise safe browser enrichment", async () => {
     const f = fixture();

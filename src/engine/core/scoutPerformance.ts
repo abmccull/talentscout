@@ -367,13 +367,13 @@ export function computeScoutPerformance(state: GameState): ScoutPerformanceData 
 
   // ─── E. Comparative Context ──────────────────────────────────────────────
 
-  // Calculate player's actual accuracy from postTransferRating
+  // Calculate player's actual accuracy from attributeAccuracyRating
   const ratedReports = reports.filter(
-    (r) => r.postTransferRating !== undefined,
+    (r) => r.attributeAccuracyRating !== undefined,
   );
   const yourAccuracy =
     ratedReports.length > 0
-      ? round1(average(ratedReports.map((r) => r.postTransferRating as number)))
+      ? round1(average(ratedReports.map((r) => r.attributeAccuracyRating as number)))
       : allTimeAvgQuality; // fallback to quality score if no post-transfer ratings
 
   const uniquePlayersReported = new Set(reports.map((r) => r.playerId)).size;

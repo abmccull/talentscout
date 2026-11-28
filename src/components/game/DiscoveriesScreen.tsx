@@ -111,7 +111,7 @@ function DiscoveryCard({
   portraitAge,
   onInspect,
 }: DiscoveryCardProps) {
-  const validatedAccuracy = report?.postTransferRating;
+  const validatedAccuracy = report?.attributeAccuracyRating;
   const careerOutcomeLabel = record.careerOutcome
     ? CAREER_OUTCOME_LABELS[record.careerOutcome]
     : null;
@@ -219,7 +219,7 @@ export function DiscoveriesScreen() {
 
   const accuracyByPlayerId = new Map<string, number>();
   for (const record of discoveries) {
-    const accuracy = firstReportByPlayerId.get(record.playerId)?.postTransferRating;
+    const accuracy = firstReportByPlayerId.get(record.playerId)?.attributeAccuracyRating;
     if (accuracy !== undefined) accuracyByPlayerId.set(record.playerId, accuracy);
   }
 

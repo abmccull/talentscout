@@ -31,14 +31,12 @@ import {
   deriveClubRecruitmentDoctrine,
   scoreDoctrineAgeFit,
 } from "@/engine/world/recruitmentIdentity";
-import { formationPositions, parseFormation } from "@/engine/firstTeam/systemFit";
+import { transferFormationPositions, transferPositionCoverage } from "@/engine/transfers/squadContext";
 import { calculatePlayerWeeklyWage, getContractWageBaseline } from "@/engine/finance/wages";
 import { generatePlayer } from "@/engine/players/generation";
 import { getClubAbilityMidpoint } from "@/engine/players/clubAbility";
 import {
   COMPETITIVE_REGISTERED_FLOOR,
-  countRegisteredAtClub,
-  countRegisteredKeepers,
   listRegisteredAtClub,
   wouldBreachCompetitiveOutflowGuard,
 } from "@/engine/match/eligibleRoster";
@@ -105,27 +103,6 @@ function isTerminalStatus(status: FreeAgent["status"]): boolean {
   return status === "signed" || status === "retired" || status === "droppedOut";
 }
 
-function tacticalPositions(formation: string): ReadonlySet<Player["position"]> {
-  const parsed = parseFormation(formation);
-  return parsed
-    ? formationPositions(parsed.defenders, parsed.midfielders, parsed.forwards)
-    : new Set<Player["position"]>();
-}
-
-function positionCoverage(
-  player: Pick<Player, "id" | "position">,
-  club: Club,
-  state: Pick<GameState, "players">,
-): number {
-  return club.playerIds.reduce((coverage, playerId) => {
-    const squadPlayer = state.players[playerId];
-    if (!squadPlayer || squadPlayer.id === player.id) return coverage;
-    if (squadPlayer.position === player.position) return coverage + 1;
-    if (squadPlayer.secondaryPositions?.includes(player.position)) return coverage + 0.35;
-    return coverage;
-  }, 0);
-}
-
 function clubCountryKey(
   club: Club,
   state: Pick<GameState, "leagues">,
@@ -146,13 +123,10 @@ function freeAgentCountryKey(
 }
 
 function geographyFitMultiplier(
-  club: Club,
+  clubCountry: string | undefined,
   doctrine: ReturnType<typeof deriveClubRecruitmentDoctrine>,
-  state: Pick<GameState, "leagues">,
-  agent?: Pick<FreeAgent, "country" | "nationality">,
+  agentCountry: string | undefined,
 ): number {
-  const clubCountry = clubCountryKey(club, state);
-  const agentCountry = freeAgentCountryKey(agent);
   if (!clubCountry || !agentCountry) return 1;
   if (clubCountry === agentCountry) return 1.18;
 
@@ -239,11 +213,31 @@ export function tickFreeAgentPool(
   const removedPlayerIds: string[] = [];
   const messages: InboxMessage[] = [];
   const midSeasonReleases: FreeAgent[] = [];
-  const affordabilityContext = buildClubAffordabilityContext(
+  let affordabilityContext: ClubAffordabilityContext | undefined;
+  const getAffordability = () => affordabilityContext ??= buildClubAffordabilityContext(
     state.clubs,
     state.players,
     { currentWeek: state.currentWeek, currentSeason: state.currentSeason },
   );
+
+  const rosters = new Map<string, Player[]>();
+  const rosterFor = (club: Club): Player[] => {
+    let roster = rosters.get(club.id);
+    if (!roster) {
+      roster = listRegisteredAtClub(club, state.players);
+      rosters.set(club.id, roster);
+    }
+    return roster;
+  };
+  const interestFacts = new Map<string, ClubInterestFacts>();
+  const interestFor = (club: Club): ClubInterestFacts => {
+    let facts = interestFacts.get(club.id);
+    if (!facts) {
+      facts = clubInterestFacts(club, state, rosterFor(club));
+      interestFacts.set(club.id, facts);
+    }
+    return facts;
+  };
 
   // Determine if pool is overflowing (accelerate NPC signings)
   const overflowMultiplier = pool.agents.length > POOL_OVERFLOW_THRESHOLD ? 2.0 : 1.0;
@@ -313,7 +307,8 @@ export function tickFreeAgentPool(
           player,
           updated,
           state,
-          affordabilityContext,
+          getAffordability(),
+          interestFor,
           rng,
         );
         if (npcClub) {
@@ -434,7 +429,7 @@ export function tickFreeAgentPool(
     }
   }
   const countAfterOutflow = (club: Club) => {
-    const remaining = listRegisteredAtClub(club, state.players)
+    const remaining = rosterFor(club)
       .filter((player) => !pendingOutflowPlayerIds.has(player.id));
     return {
       registered: remaining.length + (pendingSigningsByClub.get(club.id) ?? 0),
@@ -474,7 +469,7 @@ export function tickFreeAgentPool(
           const player = state.players[agent.playerId];
           if (!player) continue;
           if (requireKeeper && player.position !== "GK") continue;
-          const entry = affordabilityContext[target.club.id];
+          const entry = getAffordability()[target.club.id];
           if (!entry) continue;
           const emergencyDepth = requireKeeper || registered < COMPETITIVE_REGISTERED_FLOOR;
           // Depth/GK emergencies may temporarily exceed wage budget so a funded
@@ -525,7 +520,7 @@ export function tickFreeAgentPool(
         relaxWeeklyWageCap: true,
       });
       // Keep subsequent claims on this club honest about remaining wage capacity.
-      const entry = affordabilityContext[target.club.id];
+      const entry = getAffordability()[target.club.id];
       if (entry) {
         entry.currentWeeklyCommitment += Math.max(0, agent.wageExpectation);
       }
@@ -535,7 +530,7 @@ export function tickFreeAgentPool(
     };
 
     const spawnEmergency = (requireKeeper: boolean): boolean => {
-      const entry = affordabilityContext[target.club.id];
+      const entry = getAffordability()[target.club.id];
       if (!entry) return false;
       // Journeymen carry no signing bonus; cash reserve must still clear.
       const affordability = assessClubAffordabilityFromContext(entry, {
@@ -626,8 +621,10 @@ function findInterestedNPCClub(
   agent: FreeAgent,
   state: GameState,
   affordabilityContext: ClubAffordabilityContext,
+  interestFor: (club: Club) => ClubInterestFacts,
   rng: RNG,
 ): Club | null {
+  const agentCountry = freeAgentCountryKey(agent);
   const candidates = Object.values(affordabilityContext).flatMap((entry) => {
     const club = entry.club;
     // Don't sign back to former club (if still exists)
@@ -641,11 +638,12 @@ function findInterestedNPCClub(
     // may look a little further so funded lower-league sides can restock.
     const playerReputation = player.currentAbility / 2;
     const repDiff = Math.abs(club.reputation - playerReputation);
-    const registered = countRegisteredAtClub(club, state.players);
-    const thinSquad = registered < COMPETITIVE_REGISTERED_FLOOR;
+    if (repDiff > 40 || club.playerIds.length >= 30) return [];
+    const facts = interestFor(club);
+    const thinSquad = facts.registered < COMPETITIVE_REGISTERED_FLOOR;
     const repBand = thinSquad ? 40 : 25;
-    if (repDiff > repBand || club.playerIds.length >= 30) return [];
-    const weight = scoreFreeAgentClubInterest(player, club, state, agent);
+    if (repDiff > repBand) return [];
+    const weight = scoreClubInterest(player, club, state, facts, agentCountry);
     if (weight < (thinSquad ? 0.05 : 0.25)) return [];
     return [{
       item: club,
@@ -657,6 +655,31 @@ function findInterestedNPCClub(
   return rng.pickWeighted(candidates);
 }
 
+type InterestWorld = Pick<GameState, "players" | "managerProfiles" | "seed" | "currentSeason" | "leagues">
+  & { runManifest?: Pick<GameState["runManifest"], "manifestVersion" | "contentDefinitionIds"> };
+
+interface ClubInterestFacts {
+  registered: number;
+  keepers: number;
+  clubCountry: string | undefined;
+  doctrine: ReturnType<typeof deriveClubRecruitmentDoctrine>;
+}
+
+function clubInterestFacts(club: Club, state: InterestWorld, roster: Player[]): ClubInterestFacts {
+  return {
+    registered: roster.length,
+    keepers: roster.filter(player => player.position === "GK").length,
+    clubCountry: clubCountryKey(club, state),
+    doctrine: deriveClubRecruitmentDoctrine({
+      club,
+      seed: state.seed,
+      season: state.currentSeason,
+      manager: state.managerProfiles[club.id],
+      runManifest: state.runManifest,
+    }),
+  };
+}
+
 /**
  * Explainable NPC interest score. Affordability remains a hard gate above;
  * this weight makes squad need and club doctrine decide among viable offers.
@@ -664,38 +687,40 @@ function findInterestedNPCClub(
 export function scoreFreeAgentClubInterest(
   player: Pick<Player, "age" | "position" | "currentAbility">,
   club: Club,
-  state: Pick<GameState, "players" | "managerProfiles" | "seed" | "currentSeason" | "leagues">
-    & { runManifest?: Pick<GameState["runManifest"], "manifestVersion" | "contentDefinitionIds"> },
+  state: InterestWorld,
   agent?: Pick<FreeAgent, "country" | "nationality">,
 ): number {
-  const coverage = positionCoverage({ ...player, id: "__candidate__" }, club, state);
+  const facts = clubInterestFacts(club, state, listRegisteredAtClub(club, state.players));
+  return scoreClubInterest(player, club, state, facts, freeAgentCountryKey(agent));
+}
+
+function scoreClubInterest(
+  player: Pick<Player, "age" | "position" | "currentAbility">,
+  club: Club,
+  state: InterestWorld,
+  facts: ClubInterestFacts,
+  agentCountry: string | undefined,
+): number {
+  const coverage = transferPositionCoverage({ position: player.position, id: "__candidate__" }, club, state.players);
   const squadNeed = coverage === 0 ? 2.35
     : coverage <= 1.35 ? 1.65
       : coverage <= 2.35 ? 0.95
         : 0.35;
-  const registered = countRegisteredAtClub(club, state.players);
-  const shortage = Math.max(0, COMPETITIVE_REGISTERED_FLOOR - registered);
+  const shortage = Math.max(0, COMPETITIVE_REGISTERED_FLOOR - facts.registered);
   // Funded thin squads must out-compete healthy clubs for ordinary free agents.
   const depthUrgency = shortage === 0 ? 1
     : shortage <= 2 ? 2.4
       : shortage <= 5 ? 4.2
         : 6.5;
-  const keepers = countRegisteredKeepers(club, state.players);
-  const keeperUrgency = player.position === "GK" && keepers === 0 ? 3.2 : 1;
-  const doctrine = deriveClubRecruitmentDoctrine({
-    club,
-    seed: state.seed,
-    season: state.currentSeason,
-    manager: state.managerProfiles[club.id],
-    runManifest: state.runManifest,
-  });
+  const keeperUrgency = player.position === "GK" && facts.keepers === 0 ? 3.2 : 1;
+  const doctrine = facts.doctrine;
   const ageFit = 0.65 + scoreDoctrineAgeFit(player.age, doctrine) / 100 * 0.7;
   const targetReputation = player.currentAbility / 2;
   const reputationFit = Math.max(0.35, 1 - Math.abs(club.reputation - targetReputation) / 35);
-  const geographyFit = geographyFitMultiplier(club, doctrine, state, agent);
+  const geographyFit = geographyFitMultiplier(facts.clubCountry, doctrine, agentCountry);
   const manager = state.managerProfiles[club.id];
   const managerFit = !manager ? 1
-    : tacticalPositions(manager.preferredFormation).has(player.position) ? 1.12
+    : transferFormationPositions(manager).has(player.position) ? 1.12
       : 0.6;
   return Math.max(
     0.01,

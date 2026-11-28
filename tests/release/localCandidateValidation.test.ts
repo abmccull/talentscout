@@ -17,6 +17,8 @@ function fixture(requireSentry = false) {
   const root = mkdtempSync(join(process.env.RELEASE_FIXTURE_ROOT ?? tmpdir(), "local-candidate-validation-"));
   directories.push(root);
   mkdirSync(join(root, "scripts"), { recursive: true });
+  mkdirSync(join(root, "src/lib"), { recursive: true });
+  copyFileSync(resolve("src/lib/rendererDiagnosticRules.mjs"), join(root, "src/lib/rendererDiagnosticRules.mjs"));
   mkdirSync(join(root, "docs/release"), { recursive: true });
   mkdirSync(join(root, "artifacts/release/generated"), { recursive: true });
   for (const script of ["validate-release-candidate.mjs", "check-release-evidence.mjs", "stage-accepted-source-soak.mjs", "validate-sentry-provider-receipt.mjs"]) {

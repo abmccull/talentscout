@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { GameState } from "@/engine/core/types";
 import {
   compactWeeklyWorkerCommit,
@@ -6,6 +6,24 @@ import {
 } from "@/stores/actions/weeklyHeadlessTransaction";
 
 describe("weekly worker state delta", () => {
+  it("retains field presence and record iteration order without serializing gameplay commits", () => {
+    const source = { players: { a: { id: "a" }, b: { id: "b" } }, currentWeek: 1 } as unknown as GameState;
+    const next = { ...source, players: { b: source.players.b, a: { ...source.players.a, note: undefined } }, currentWeek: 2 };
+    const stringify = vi.spyOn(JSON, "stringify");
+    let commit;
+    try {
+      commit = compactWeeklyWorkerCommit(source, { patch: { gameState: next }, tutorialCommands: [] }, 1);
+      expect(stringify).not.toHaveBeenCalled();
+    } finally {
+      stringify.mockRestore();
+    }
+    expect(commit.metrics.responseBytes).toBe(0);
+    expect(commit.metrics.payloadHotspots).toBeUndefined();
+    const restored = materializeWeeklyWorkerCommit(source, structuredClone(commit)).patch.gameState!;
+    expect(Object.keys(restored.players)).toEqual(["b", "a"]);
+    expect(Object.hasOwn(restored.players.a, "note")).toBe(true);
+    expect(restored).toStrictEqual(next);
+  });
   it("returns only changed top-level branches and materializes the exact next state", () => {
     const stablePlayers = { player: { id: "player" } };
     const stableHistory = [{ season: 1 }];
@@ -30,7 +48,7 @@ describe("weekly worker state delta", () => {
         currentScreen: "calendar",
       },
       tutorialCommands: [],
-    }, 7);
+    }, 7, true);
     const materialized = materializeWeeklyWorkerCommit(source, compact);
 
     expect(compact.gameState).toEqual({
@@ -218,7 +236,7 @@ describe("weekly worker state delta", () => {
     const compact = compactWeeklyWorkerCommit(source, {
       patch: { gameState: next },
       tutorialCommands: [],
-    }, 20);
+    }, 20, true);
     const materialized = materializeWeeklyWorkerCommit(source, compact);
 
     expect(compact.gameState.kind).toBe("delta");

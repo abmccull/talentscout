@@ -102,63 +102,13 @@ describe("marketplace relisting freshness probe", () => {
     expect(sold.reportSalesRevenue).toBe(firstSale!.amount);
     const revenueAfterFirstSale = sold.reportSalesRevenue;
 
-    const relisted = listReport(withdrawListing(sold, firstId), "report-freshness", ask, false, undefined, 4, 1);
-    const newListing = relisted.reportListings.at(-1)!;
-    expect(newListing.id).not.toBe(firstId);
-    expect(newListing.listedWeek).toBe(4);
-    expect(newListing.biddingEndsWeek).toBe(7);
-
-    const freshRng = new RNG("fresh-relist-bids");
-    freshRng.chance = () => true;
-    const regenerated = processMarketplaceBids(
-      freshRng, relisted, marketClubs, reports, players, scout, 5, 1,
-    );
-    const freshListing = regenerated.finances.reportListings.find((listing) => listing.id === newListing.id)!;
-    const freshBids = freshListing.bids.filter((bid) => !bid.isExclusiveUpgrade);
-
-    expect(freshBids.some((bid) => bid.clubId === "club-1")).toBe(false);
-    expect(freshBids.length).toBeGreaterThan(0);
-
-    const matureByClub = new Map(matureAmounts.map((entry) => [entry.clubId, entry.amount]));
-    for (const bid of freshBids) {
-      const assessed = calculateReportPrice(
-        reports["report-freshness"], scout, marketClubs[bid.clubId], false, "normal",
-      );
-      const negotiationBase = Math.min(ask, assessed);
-      expect(bid.amount).toBeLessThanOrEqual(Math.round(negotiationBase * 2.5));
-      const prior = matureByClub.get(bid.clubId);
-      if (prior !== undefined) {
-        // Fresh listing age is a demand penalty, not a valuation premium.
-        expect(bid.amount).toBeLessThanOrEqual(prior * 1.05 + 25);
-      }
-    }
-
-    const staleRepeat = {
-      id: "stale-repeat",
-      listingId: newListing.id,
-      clubId: "club-1",
-      amount: 50_000,
-      placedWeek: 5,
-      placedSeason: 1,
-      expiryWeek: 7,
-      expirySeason: 1,
-      status: "pending" as const,
-      needMatchScore: 90,
-    };
-    const withStale = {
-      ...regenerated.finances,
-      reportListings: regenerated.finances.reportListings.map((listing) =>
-        listing.id === newListing.id
-          ? { ...listing, bids: [...listing.bids, staleRepeat] }
-          : listing),
-    };
-    expect(acceptBid(withStale, newListing.id, staleRepeat.id, 5, 1)).toBe(withStale);
-    expect(withStale.reportSalesRevenue).toBe(revenueAfterFirstSale);
-
-    const newBuyer = freshBids.find((bid) => bid.clubId !== "club-1");
-    expect(newBuyer).toBeDefined();
-    const secondSale = acceptBid(withStale, newListing.id, newBuyer!.id, 5, 1);
-    expect(secondSale.reportSalesRevenue).toBe(revenueAfterFirstSale + newBuyer!.amount);
+    const withdrawn = withdrawListing(sold, firstId);
+    expect(listReport(withdrawn, "report-freshness", ask, false, undefined, 4, 1)).toBe(withdrawn);
+    expect(listReport(withdrawn, "report-freshness", ask, true, undefined, 4, 1)).toBe(withdrawn);
+    expect(withdrawn.reportSalesRevenue).toBe(revenueAfterFirstSale);
+    expect(processMarketplaceBids(
+      matureRng, withdrawn, marketClubs, reports, players, scout, 5, 1,
+    ).inboxMessages).toEqual([]);
   });
 
   it("resets the bidding window without creating a listing-age price premium", () => {

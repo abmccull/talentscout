@@ -104,7 +104,7 @@ describe("player development environment", () => {
     );
     const pressure = makeClub("pressure", "league-two", "winNow", 8, []);
     const fixtures = Object.fromEntries(
-      Array.from({ length: 6 }, (_, index) => {
+      Array.from({ length: 13 }, (_, index) => {
         const fixture: Fixture = {
           id: `indexed-fixture-${index + 1}`,
           homeClubId: index % 2 === 0 ? patient.id : pressure.id,
@@ -112,13 +112,13 @@ describe("player development environment", () => {
           leagueId: "league-two",
           season: 3,
           week: index + 1,
-          played: index < 4,
+          played: index < 11,
         };
         return [fixture.id, fixture];
       }),
     );
     const matchRatings = Object.fromEntries(
-      Object.values(fixtures).slice(0, 3).map((fixture) => {
+      Object.values(fixtures).slice(0, 10).map((fixture) => {
         const rating: PlayerMatchRating = {
           playerId: player.id,
           fixtureId: fixture.id,
@@ -158,7 +158,7 @@ describe("player development environment", () => {
     };
     const state = {
       currentSeason: 3,
-      currentWeek: 8,
+      currentWeek: 12,
       clubs: { patient, pressure },
       leagues: { "league-two": makeLeague("league-two", 2, patient.id) },
       players: { [player.id]: player, [loanPlayer.id]: loanPlayer },
@@ -189,6 +189,24 @@ describe("player development environment", () => {
     const guardedState = { ...state, fixtures: guardedFixtures };
     const guardedIndex = createDevelopmentEnvironmentIndex(guardedState);
     expect(fixtureEnumerations).toBe(1);
+
+    // A later result can replace a previously indexed rating inside a group
+    // of completed fixtures. Earlier snapshots must still report their totals.
+    const correctedId = "indexed-fixture-5";
+    const corrected = {
+      ...state,
+      currentWeek: state.currentWeek + 1,
+      matchRatings: { ...state.matchRatings, [correctedId]: {} },
+    };
+    const before = evaluatePlayerDevelopmentEnvironment(state, player, { index });
+    const after = evaluatePlayerDevelopmentEnvironment(corrected, player, {
+      index: createDevelopmentEnvironmentIndex(corrected),
+    });
+    const pathway = (result: typeof before) => result.projection.factors.find(f => f.id === "playing-pathway")?.summary;
+    expect(pathway(before)).toContain("10 appearances from 11");
+    expect(pathway(after)).toContain("9 appearances from 11");
+    expect(after).toEqual(evaluatePlayerDevelopmentEnvironment(corrected, player));
+    expect(evaluatePlayerDevelopmentEnvironment(state, player, { index })).toEqual(before);
 
     evaluatePlayerDevelopmentEnvironment(guardedState, player, { index: guardedIndex });
     evaluatePlayerDevelopmentEnvironment(guardedState, loanPlayer, { index: guardedIndex });
@@ -308,6 +326,14 @@ describe("player development environment", () => {
     expect(compacted).toEqual([visibleTurn]);
     expect(compactPlayerDevelopmentHistory(compacted)).toEqual(compacted);
     expect(JSON.stringify(compacted).length).toBeLessThan(JSON.stringify(legacyVerboseTurn).length);
+    const turns = ["a", "b", "c", "d", "c", "d"].map((id, index) => ({
+      ...legacyVerboseTurn, id, summary: `revision ${index}`,
+    }));
+    const retained = compactPlayerDevelopmentHistory(turns, 3);
+    expect(retained.map(({ id, summary }) => [id, summary])).toEqual([
+      ["b", "revision 1"], ["c", "revision 4"], ["d", "revision 5"],
+    ]);
+    expect(retained[1]).not.toHaveProperty("factors");
   });
 
   it("makes a seeded seasonal development wave visible and mechanical", () => {

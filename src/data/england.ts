@@ -4,18 +4,19 @@
  * All club names are clearly fictional but inspired by English football
  * geography and naming conventions. No real club names are used.
  *
- * Reputation scale: 1–100. Premier League clubs are 60-95; League Two 10-25.
+ * Reputation scale: 1–100. English Premier Division clubs are 60-95; English Fourth Division 10-25.
  */
 
 import type { ClubData, LeagueData, CountryData } from '@/data/types';
+import { REGIONAL_NAME_POOLS, regionalNameColumns } from '@/data/regionalNames';
 
 export type { ClubData, LeagueData } from '@/data/types';
 
 // ---------------------------------------------------------------------------
-// Premier League (20 clubs, reputation 60-95)
+// English Premier Division (20 clubs, reputation 60-95)
 // ---------------------------------------------------------------------------
 
-const PREMIER_LEAGUE_CLUBS: ClubData[] = [
+const FIRST_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-northford-city',
     name: 'Northford City',
@@ -54,8 +55,8 @@ const PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-southern-arsenal',
-    name: 'Southern Arsenal',
-    shortName: 'SAR',
+    name: 'Alder Quay Athletic',
+    shortName: 'AQA',
     reputation: 87,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 18,
@@ -63,8 +64,8 @@ const PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-spire-hotspur',
-    name: 'Spire Hotspur',
-    shortName: 'SPH',
+    name: 'Spire Beck Rovers',
+    shortName: 'SBR',
     reputation: 83,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 17,
@@ -72,8 +73,8 @@ const PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-london-wanderers',
-    name: 'London Wanderers',
-    shortName: 'LWD',
+    name: 'Ravensway Borough',
+    shortName: 'RAV',
     reputation: 79,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 12,
@@ -81,8 +82,8 @@ const PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-midfield-villa',
-    name: 'Midfield Villa',
-    shortName: 'MVL',
+    name: 'Kingsmead Athletic',
+    shortName: 'KIN',
     reputation: 78,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 13,
@@ -90,8 +91,8 @@ const PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-newcastle-blues',
-    name: 'Newcastle Blues',
-    shortName: 'NCB',
+    name: 'Ousewick Albion',
+    shortName: 'OUS',
     reputation: 80,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 11,
@@ -117,8 +118,8 @@ const PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-brighton-rovers',
-    name: 'Brighton Rovers',
-    shortName: 'BHR',
+    name: 'Downs Mere Rovers',
+    shortName: 'DMR',
     reputation: 68,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 14,
@@ -144,8 +145,8 @@ const PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-crystalwood-palace',
-    name: 'Crystalwood Palace',
-    shortName: 'CWP',
+    name: 'Elmstone Athletic',
+    shortName: 'ELM',
     reputation: 67,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 12,
@@ -153,8 +154,8 @@ const PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-everton-cross',
-    name: 'Everton Cross',
-    shortName: 'EVC',
+    name: 'Pennywell United',
+    shortName: 'PEN',
     reputation: 70,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 12,
@@ -162,8 +163,8 @@ const PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-wolves-run',
-    name: 'Wolves Run',
-    shortName: 'WLR',
+    name: 'Wychbrook Vale',
+    shortName: 'WYC',
     reputation: 72,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 11,
@@ -171,8 +172,8 @@ const PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-nottham-forest',
-    name: 'Nottham Forest',
-    shortName: 'NTF',
+    name: 'Sallowbank Forest',
+    shortName: 'SAL',
     reputation: 64,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 10,
@@ -180,8 +181,8 @@ const PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-burnton-fc',
-    name: 'Burnton FC',
-    shortName: 'BRN',
+    name: 'Forge End FC',
+    shortName: 'FOR',
     reputation: 61,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 9,
@@ -189,8 +190,8 @@ const PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-lesterham-city',
-    name: 'Lesterham City',
-    shortName: 'LSC',
+    name: 'Eastmere City',
+    shortName: 'EAS',
     reputation: 74,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 12,
@@ -199,14 +200,14 @@ const PREMIER_LEAGUE_CLUBS: ClubData[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Championship (24 clubs, reputation 35-55)
+// English Second Division (24 clubs, reputation 35-55)
 // ---------------------------------------------------------------------------
 
-const CHAMPIONSHIP_CLUBS: ClubData[] = [
+const SECOND_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-norwich-greens',
-    name: 'Norwich Greens',
-    shortName: 'NWG',
+    name: 'Fenmarket Athletic',
+    shortName: 'FEN',
     reputation: 52,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 10,
@@ -214,8 +215,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-sheffield-reds',
-    name: 'Sheffield Reds',
-    shortName: 'SHR',
+    name: 'Rivelin Bank',
+    shortName: 'RIV',
     reputation: 54,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 9,
@@ -223,8 +224,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-sunderland-blacks',
-    name: 'Sunderland Blacks',
-    shortName: 'SDB',
+    name: 'Wearbank Borough',
+    shortName: 'WEA',
     reputation: 50,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 10,
@@ -241,8 +242,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-covston-city',
-    name: 'Covston City',
-    shortName: 'CVS',
+    name: 'Coveston City',
+    shortName: 'COV',
     reputation: 47,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -250,8 +251,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-stoketon-potters',
-    name: 'Stoketon Potters',
-    shortName: 'STP',
+    name: 'Kilnbridge Town',
+    shortName: 'KIL',
     reputation: 45,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 8,
@@ -259,8 +260,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-derbyton-rams',
-    name: 'Derbyton Rams',
-    shortName: 'DBR',
+    name: 'Derwent End',
+    shortName: 'DER',
     reputation: 46,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 9,
@@ -268,8 +269,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-huddersham-town',
-    name: 'Huddersham Town',
-    shortName: 'HDT',
+    name: 'Croftley Town',
+    shortName: 'CRO',
     reputation: 44,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -277,8 +278,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-swansford-city',
-    name: 'Swansford City',
-    shortName: 'SWC',
+    name: 'Tawe Vale',
+    shortName: 'TAW',
     reputation: 43,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 8,
@@ -286,8 +287,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-reading-hawks',
-    name: 'Reading Hawks',
-    shortName: 'RHK',
+    name: 'Kennet Locks',
+    shortName: 'KEN',
     reputation: 42,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 9,
@@ -295,8 +296,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-leeds-whites',
-    name: 'Leeds Whites',
-    shortName: 'LDW',
+    name: 'Airedale Athletic',
+    shortName: 'AIR',
     reputation: 55,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 11,
@@ -304,8 +305,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-prestonfield-north',
-    name: 'Prestonfield North',
-    shortName: 'PFN',
+    name: 'Ribblefield North',
+    shortName: 'RIB',
     reputation: 40,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -313,8 +314,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-bristol-rovers-fc',
-    name: 'Bristol Rovers FC',
-    shortName: 'BRF',
+    name: 'Avon Quay',
+    shortName: 'AVO',
     reputation: 41,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -322,8 +323,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-cardiff-blues-fc',
-    name: 'Cardiff Blues FC',
-    shortName: 'CDB',
+    name: 'Taffside Borough',
+    shortName: 'TAF',
     reputation: 44,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 8,
@@ -331,8 +332,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-blackpool-tangs',
-    name: 'Blackpool Tangs',
-    shortName: 'BPT',
+    name: 'Fylde Gate',
+    shortName: 'FYL',
     reputation: 38,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -340,8 +341,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-wigan-latics',
-    name: 'Wigan Latics',
-    shortName: 'WGL',
+    name: 'Mossley Heath',
+    shortName: 'MOS',
     reputation: 37,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -349,8 +350,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-hull-tigers-fc',
-    name: 'Hull Tigers FC',
-    shortName: 'HLT',
+    name: 'Humber Reach',
+    shortName: 'HUM',
     reputation: 39,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 8,
@@ -358,8 +359,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-plymouth-green',
-    name: 'Plymouth Green',
-    shortName: 'PLG',
+    name: 'Tamar Sound',
+    shortName: 'TAM',
     reputation: 36,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -367,8 +368,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-peterborough-united-fc',
-    name: 'Peterborough United FC',
-    shortName: 'PBU',
+    name: 'Nene Crossing',
+    shortName: 'NEN',
     reputation: 37,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 7,
@@ -376,8 +377,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-middlesham-fc',
-    name: 'Middlesham FC',
-    shortName: 'MDH',
+    name: 'Eston Bank',
+    shortName: 'EST',
     reputation: 41,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 9,
@@ -385,8 +386,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-ipswich-town-fc',
-    name: 'Ipswich Town FC',
-    shortName: 'IPS',
+    name: 'Gipping Vale',
+    shortName: 'GIP',
     reputation: 43,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 9,
@@ -394,8 +395,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-west-brom-stripes',
-    name: 'West Brom Stripes',
-    shortName: 'WBS',
+    name: 'Blackthorn Heath',
+    shortName: 'BLA',
     reputation: 48,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 9,
@@ -403,8 +404,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-luton-hatters-fc',
-    name: 'Luton Hatters FC',
-    shortName: 'LTH',
+    name: 'Chalkdown Athletic',
+    shortName: 'CHA',
     reputation: 39,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 7,
@@ -412,8 +413,8 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-watfield-hornets',
-    name: 'Watfield Hornets',
-    shortName: 'WFH',
+    name: 'Canal End',
+    shortName: 'CAN',
     reputation: 42,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 8,
@@ -422,14 +423,14 @@ const CHAMPIONSHIP_CLUBS: ClubData[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// League One (24 clubs, reputation 20-35)
+// English Third Division (24 clubs, reputation 20-35)
 // ---------------------------------------------------------------------------
 
-const LEAGUE_ONE_CLUBS: ClubData[] = [
+const THIRD_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-exeter-city-fc',
-    name: 'Exeter City FC',
-    shortName: 'EXC',
+    name: 'Exe Vale Athletic',
+    shortName: 'EVA',
     reputation: 28,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -437,8 +438,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-burton-brewers',
-    name: 'Burton Brewers',
-    shortName: 'BTB',
+    name: 'Trent Malthouse',
+    shortName: 'TRE',
     reputation: 25,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -446,8 +447,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-shrewfield-town',
-    name: 'Shrewfield Town',
-    shortName: 'SFT',
+    name: 'Severn Pasture',
+    shortName: 'SEV',
     reputation: 23,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -455,8 +456,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-oxford-scholars',
-    name: 'Oxford Scholars',
-    shortName: 'OXS',
+    name: 'Cherwell Meadow',
+    shortName: 'CHE',
     reputation: 27,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 7,
@@ -464,8 +465,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-bolton-wanderers-fc',
-    name: 'Bolton Wanderers FC',
-    shortName: 'BLW',
+    name: 'Tonge Brook',
+    shortName: 'TON',
     reputation: 32,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 8,
@@ -473,8 +474,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-fleetport-town',
-    name: 'Fleetport Town',
-    shortName: 'FPT',
+    name: 'Wyre Dock Town',
+    shortName: 'WDT',
     reputation: 22,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -491,8 +492,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-charlton-arrows',
-    name: 'Charlton Arrows',
-    shortName: 'CHA',
+    name: 'Beacon Wharf',
+    shortName: 'BEA',
     reputation: 30,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -500,8 +501,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-leyton-orient-fc',
-    name: 'Leyton Orient FC',
-    shortName: 'LOF',
+    name: 'Lea Arches',
+    shortName: 'LEA',
     reputation: 26,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 6,
@@ -509,8 +510,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-port-vale-miners',
-    name: 'Port Vale Miners',
-    shortName: 'PVM',
+    name: 'Claypit Vale',
+    shortName: 'CLA',
     reputation: 21,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -518,8 +519,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-cambridge-scholars',
-    name: 'Cambridge Scholars',
-    shortName: 'CBS',
+    name: 'Camford Meadow',
+    shortName: 'CAM',
     reputation: 26,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -536,8 +537,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-morecambe-bay-fc',
-    name: 'Morecambe Bay FC',
-    shortName: 'MCB',
+    name: 'Baystone Reach',
+    shortName: 'BAY',
     reputation: 20,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -545,8 +546,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-portsmouth-sailors',
-    name: 'Portsmouth Sailors',
-    shortName: 'PTS',
+    name: 'Portsea Gate',
+    shortName: 'POR',
     reputation: 33,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 7,
@@ -554,8 +555,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-wycombe-chairboys',
-    name: 'Wycombe Chairboys',
-    shortName: 'WYC',
+    name: 'Beech Hill Athletic',
+    shortName: 'BHA',
     reputation: 24,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 6,
@@ -563,8 +564,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-wimbledon-dons',
-    name: 'Wimbledon Dons',
-    shortName: 'WMD',
+    name: 'Wandle Vale',
+    shortName: 'WAN',
     reputation: 28,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -572,8 +573,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-northampton-cobblers',
-    name: 'Northampton Cobblers',
-    shortName: 'NCO',
+    name: 'Neneham Borough',
+    shortName: 'NEB',
     reputation: 22,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -581,8 +582,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-derby-rams',
-    name: 'Derby Rams',
-    shortName: 'DRM',
+    name: 'Silk Mill County',
+    shortName: 'SMC',
     reputation: 35,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 8,
@@ -590,8 +591,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-stevenage-arrows',
-    name: 'Stevenage Arrows',
-    shortName: 'SVA',
+    name: 'Hartwood Town',
+    shortName: 'HAR',
     reputation: 21,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -599,8 +600,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-colchester-united-fc',
-    name: 'Colchester United FC',
-    shortName: 'CLU',
+    name: 'Colne Quay',
+    shortName: 'COL',
     reputation: 23,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -608,8 +609,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-lincoln-imps',
-    name: 'Lincoln Imps',
-    shortName: 'LNI',
+    name: 'Witham Gate',
+    shortName: 'WIT',
     reputation: 26,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -617,8 +618,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-cheltenham-robins',
-    name: 'Cheltenham Robins',
-    shortName: 'CHR',
+    name: 'Cleeve Hill',
+    shortName: 'CLE',
     reputation: 22,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -626,8 +627,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-bury-shakers',
-    name: 'Bury Shakers',
-    shortName: 'BYS',
+    name: 'Irwell Meadow',
+    shortName: 'IRW',
     reputation: 24,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 6,
@@ -635,8 +636,8 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-accrington-stanley',
-    name: 'Accrington Stanley',
-    shortName: 'ACS',
+    name: 'Cinderbridge',
+    shortName: 'CIN',
     reputation: 20,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 4,
@@ -645,14 +646,14 @@ const LEAGUE_ONE_CLUBS: ClubData[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// League Two (24 clubs, reputation 10-25)
+// English Fourth Division (24 clubs, reputation 10-25)
 // ---------------------------------------------------------------------------
 
-const LEAGUE_TWO_CLUBS: ClubData[] = [
+const FOURTH_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-grimsby-fishermen',
-    name: 'Grimsby Fishermen',
-    shortName: 'GRF',
+    name: 'Haven Lock',
+    shortName: 'HAV',
     reputation: 18,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 4,
@@ -660,8 +661,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-harrogate-town-fc',
-    name: 'Harrogate Town FC',
-    shortName: 'HGT',
+    name: 'Gritstone Vale',
+    shortName: 'GRI',
     reputation: 14,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -669,8 +670,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-crawley-wasps',
-    name: 'Crawley Wasps',
-    shortName: 'CWW',
+    name: 'Broadfield Heath',
+    shortName: 'BRO',
     reputation: 13,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -678,8 +679,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-tranmere-ferries',
-    name: 'Tranmere Ferries',
-    shortName: 'TRF',
+    name: 'Dee Ferry',
+    shortName: 'DEE',
     reputation: 15,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 4,
@@ -687,8 +688,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-bradford-mills',
-    name: 'Bradford Mills',
-    shortName: 'BDM',
+    name: 'Loomfield Town',
+    shortName: 'LOO',
     reputation: 18,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -696,8 +697,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-newport-county-fc',
-    name: 'Newport County FC',
-    shortName: 'NWC',
+    name: 'Uskbridge Athletic',
+    shortName: 'USK',
     reputation: 14,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -705,8 +706,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-swindon-moon-rakers',
-    name: 'Swindon Moon Rakers',
-    shortName: 'SMR',
+    name: 'Chalk Vale FC',
+    shortName: 'CHV',
     reputation: 20,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 5,
@@ -714,8 +715,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-rochdale-hornets',
-    name: 'Rochdale Hornets',
-    shortName: 'RCH',
+    name: 'Spodden Brook',
+    shortName: 'SPO',
     reputation: 13,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -723,8 +724,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-salford-reds-fc',
-    name: 'Salford Reds FC',
-    shortName: 'SLR',
+    name: 'Ordsall Bank',
+    shortName: 'ORD',
     reputation: 16,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 4,
@@ -732,8 +733,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-doncaster-rovers-fc',
-    name: 'Doncaster Rovers FC',
-    shortName: 'DNR',
+    name: 'Donfield Rovers',
+    shortName: 'DON',
     reputation: 19,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -741,8 +742,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-gillingham-gills',
-    name: 'Gillingham Gills',
-    shortName: 'GHG',
+    name: 'Medway Quays',
+    shortName: 'MED',
     reputation: 17,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 4,
@@ -750,8 +751,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-mansfield-stags',
-    name: 'Mansfield Stags',
-    shortName: 'MNS',
+    name: 'Sherwood Heath',
+    shortName: 'SHE',
     reputation: 15,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 4,
@@ -759,8 +760,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-wrexham-dragons',
-    name: 'Wrexham Dragons',
-    shortName: 'WXD',
+    name: 'Border Mill',
+    shortName: 'BOR',
     reputation: 19,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 5,
@@ -768,8 +769,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-forest-green-eco',
-    name: 'Forest Green Eco',
-    shortName: 'FGE',
+    name: 'Beechgrove United',
+    shortName: 'BEE',
     reputation: 12,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -777,8 +778,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-crewe-railwaymen',
-    name: 'Crewe Railwaymen',
-    shortName: 'CRW',
+    name: 'Weaver Junction',
+    shortName: 'WEJ',
     reputation: 16,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -786,8 +787,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-barrow-bluebirds',
-    name: 'Barrow Bluebirds',
-    shortName: 'BWB',
+    name: 'Furness Quay',
+    shortName: 'FUR',
     reputation: 12,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -795,8 +796,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-AFC-wimbledon-dons',
-    name: 'AFC Wimbledon Dons',
-    shortName: 'AWD',
+    name: 'Merton Brook',
+    shortName: 'MER',
     reputation: 17,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 4,
@@ -804,8 +805,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-oldham-latics-fc',
-    name: 'Oldham Latics FC',
-    shortName: 'OLH',
+    name: 'Pennine Loom',
+    shortName: 'PEL',
     reputation: 15,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 4,
@@ -813,8 +814,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-southend-shrimpers',
-    name: 'Southend Shrimpers',
-    shortName: 'SES',
+    name: 'Tidewall Town',
+    shortName: 'TID',
     reputation: 14,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -822,8 +823,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-scunthorpe-irons',
-    name: 'Scunthorpe Irons',
-    shortName: 'SCI',
+    name: 'Ironbank County',
+    shortName: 'IRO',
     reputation: 13,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -831,8 +832,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-walsall-saddlers',
-    name: 'Walsall Saddlers',
-    shortName: 'WLS',
+    name: 'Saddlers Brook',
+    shortName: 'SAD',
     reputation: 18,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 5,
@@ -840,8 +841,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-hartlepool-pools',
-    name: 'Hartlepool Pools',
-    shortName: 'HTP',
+    name: 'Headland Gate',
+    shortName: 'HEA',
     reputation: 11,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -849,8 +850,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-stockport-hatters',
-    name: 'Stockport Hatters',
-    shortName: 'SKH',
+    name: 'Merrow Bank',
+    shortName: 'MEB',
     reputation: 22,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 5,
@@ -858,8 +859,8 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
   },
   {
     id: 'club-sutton-united-fc',
-    name: 'Sutton United FC',
-    shortName: 'SUU',
+    name: 'Chiltern Green',
+    shortName: 'CHI',
     reputation: 10,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -874,31 +875,31 @@ const LEAGUE_TWO_CLUBS: ClubData[] = [
 export const ENGLAND_LEAGUES: LeagueData[] = [
   {
     id: 'league-premier',
-    name: 'Premier League',
-    shortName: 'PL',
+    name: 'English Premier Division',
+    shortName: 'EPD',
     tier: 1,
-    clubs: PREMIER_LEAGUE_CLUBS,
+    clubs: FIRST_DIVISION_CLUBS,
   },
   {
     id: 'league-championship',
-    name: 'Championship',
-    shortName: 'CH',
+    name: 'English Second Division',
+    shortName: 'ESD',
     tier: 2,
-    clubs: CHAMPIONSHIP_CLUBS,
+    clubs: SECOND_DIVISION_CLUBS,
   },
   {
     id: 'league-one',
-    name: 'League One',
-    shortName: 'L1',
+    name: 'English Third Division',
+    shortName: 'ETD',
     tier: 3,
-    clubs: LEAGUE_ONE_CLUBS,
+    clubs: THIRD_DIVISION_CLUBS,
   },
   {
     id: 'league-two',
-    name: 'League Two',
-    shortName: 'L2',
+    name: 'English Fourth Division',
+    shortName: 'EFD',
     tier: 4,
-    clubs: LEAGUE_TWO_CLUBS,
+    clubs: FOURTH_DIVISION_CLUBS,
   },
 ];
 
@@ -906,153 +907,20 @@ export const ENGLAND_LEAGUES: LeagueData[] = [
 // Name pools
 // ---------------------------------------------------------------------------
 
-export const ENGLISH_FIRST_NAMES: string[] = [
-  'James', 'Oliver', 'Harry', 'Jack', 'George', 'Noah', 'Charlie', 'Jacob',
-  'Alfie', 'Freddie', 'Oscar', 'Theo', 'William', 'Henry', 'Edward',
-  'Thomas', 'Samuel', 'Joshua', 'Luke', 'Daniel', 'Matthew', 'Ryan',
-  'Liam', 'Mason', 'Logan', 'Ethan', 'Nathan', 'Jordan', 'Tyler', 'Callum',
-  'Kyle', 'Lewis', 'Connor', 'Reece', 'Brandon', 'Cameron', 'Dylan', 'Aidan',
-  'Ben', 'Tom', 'Dan', 'Sam', 'Joe', 'Rob', 'Will', 'Nick', 'Alex',
-  'Adam', 'Jake', 'Chris', 'Scott', 'Lee', 'Mark', 'Dean', 'Gary', 'Paul',
-  'Stuart', 'Michael', 'Andrew', 'Sean', 'Kevin', 'Wayne', 'Jamie', 'Tony',
-  'Stephen', 'Marcus', 'Raheem', 'Jude', 'Phil', 'Trent', 'Luke', 'Aaron',
-  'Declan', 'Jordan', 'Conor', 'Kieran', 'Harvey', 'Mason', 'Jude', 'Bukayo',
-  'Emile', 'Tammy', 'Jadon', 'Dominic', 'Ollie', 'Jarrod', 'Patrick',
-  'Fikayo', 'Tyrone', 'Reece', 'Ben', 'Jordan', 'Kalvin', 'Jesse',
-  'Ruben', 'Marc', 'Wilfried', 'Hamza', 'Theo', 'Nathaniel', 'Glen',
-];
+export const ENGLISH_FIRST_NAMES = REGIONAL_NAME_POOLS.English.firstNames;
 
-export const ENGLISH_LAST_NAMES: string[] = [
-  'Smith', 'Jones', 'Williams', 'Taylor', 'Brown', 'Davies', 'Evans',
-  'Wilson', 'Thomas', 'Roberts', 'Johnson', 'Lewis', 'Walker', 'Robinson',
-  'Wood', 'Thompson', 'White', 'Watson', 'Jackson', 'Wright', 'Green',
-  'Harris', 'Cooper', 'King', 'Lee', 'Martin', 'Clarke', 'James', 'Morgan',
-  'Hughes', 'Edwards', 'Hill', 'Moore', 'Ward', 'Morris', 'Turner',
-  'Shaw', 'Parker', 'Price', 'Ball', 'Bell', 'Fox', 'Clarke', 'Cook',
-  'Henderson', 'Marshall', 'Barnett', 'Fowler', 'Fletcher', 'Lambert',
-  'Charlton', 'Owen', 'Rooney', 'Gerrard', 'Lampard', 'Terry', 'Cole',
-  'Ashley', 'Ferdinand', 'Sheringham', 'Shearer', 'Lineker', 'Robson',
-  'Keane', 'Scholes', 'Neville', 'Beckham', 'Sterling', 'Kane', 'Stones',
-  'Maguire', 'Rashford', 'Saka', 'Bellingham', 'Rice', 'Trippier',
-  'Alexander-Arnold', 'Shaw', 'Chilwell', 'Coady', 'Dier', 'Southgate',
-  'Calvert-Lewin', 'Watkins', 'Grealish', 'Mount', 'Sancho', 'Abraham',
-  'Pickford', 'Pope', 'Henderson', 'Phillips', 'Mings', 'White', 'Gomez',
-  'Tosin', 'Gallagher', 'Ramsdale', 'Rowe', 'Odegaard', 'Timber', 'Havertz',
-];
+export const ENGLISH_LAST_NAMES = REGIONAL_NAME_POOLS.English.lastNames;
 
 // ---------------------------------------------------------------------------
 // Foreign name pools
 // ---------------------------------------------------------------------------
 
-export const FOREIGN_FIRST_NAMES: Record<string, string[]> = {
-  French: [
-    'Lucas', 'Hugo', 'Louis', 'Antoine', 'Théo', 'Alexandre', 'Nicolas',
-    'Kylian', 'Karim', 'Ousmane', 'Kingsley', 'Blaise', 'Paul', 'Raphael',
-    'Benjamin', 'Jules', 'Mattéo', 'Timoué', 'Moussa', 'Corentin',
-    'Rayan', 'Youssouf', 'Axel', 'Clément', 'Maxime', 'Léo',
-  ],
-  Spanish: [
-    'Pablo', 'Álvaro', 'Sergio', 'Fernando', 'David', 'Diego', 'Marcos',
-    'Carlos', 'Isco', 'Koke', 'Jordi', 'Mikel', 'Aymeric', 'Dani',
-    'Rodrigo', 'Fabian', 'Ferran', 'Pedri', 'Gavi', 'Ansu', 'Juan',
-    'José', 'Miguel', 'Rafael', 'Manuel', 'Alejandro', 'Antonio',
-  ],
-  Brazilian: [
-    'Gabriel', 'Lucas', 'Thiago', 'Felipe', 'Rodrigo', 'Matheus', 'Bruno',
-    'Vinicius', 'Neymar', 'Richarlison', 'Firmino', 'Casemiro', 'Fabinho',
-    'Everton', 'Antony', 'Raphinha', 'Fred', 'Ederson', 'Alisson', 'Endrick',
-    'Igor', 'Guilherme', 'Renan', 'Danilo', 'Éder', 'André',
-  ],
-  German: [
-    'Thomas', 'Leon', 'Kai', 'Timo', 'Serge', 'Joshua', 'Antonio',
-    'Leroy', 'Julian', 'Jamal', 'Ilkay', 'Niklas', 'Mats', 'Manuel',
-    'Marc-André', 'Robin', 'Emre', 'Lukas', 'Felix', 'Jonas', 'Florian',
-    'Christoph', 'Nico', 'Bernd', 'David', 'Sandro',
-  ],
-  Nigerian: [
-    'Victor', 'Ahmed', 'Kelechi', 'Alex', 'John', 'Emmanuel', 'Odion',
-    'Wilfred', 'Kenneth', 'Moses', 'Samuel', 'Sunday', 'Friday', 'Peter',
-    'Chukwuemeka', 'Taiwo', 'Sadiq', 'Chidera', 'Terem', 'Cyriel',
-    'Umar', 'Zaidu', 'Leon', 'Frank', 'Collins',
-  ],
-  Argentine: [
-    'Lionel', 'Angel', 'Gonzalo', 'Ezequiel', 'Maxi', 'Juan', 'Sergio',
-    'Alejandro', 'Rodrigo', 'Lautaro', 'Joaquin', 'Nicolas', 'Paulo',
-    'Franco', 'Facundo', 'Germán', 'Diego', 'Erik', 'Valentín', 'Thiago',
-    'Julián', 'Leandro', 'Cristian', 'Guido', 'Santiago', 'Enzo',
-  ],
-  Scottish: [
-    'Scott', 'Kieran', 'Andrew', 'Stuart', 'Callum', 'Ryan', 'James',
-    'Craig', 'Grant', 'Liam', 'Aiden', 'Robbie', 'David', 'Alan',
-    'Kevin', 'Barry', 'Derek', 'Neil', 'Steven', 'Gareth',
-  ],
-  Irish: [
-    'Seamus', 'Robbie', 'Damien', 'Shane', 'Aiden', 'Kevin', 'Darren',
-    'Conor', 'Shane', 'Ciaran', 'Patrick', 'James', 'Sean', 'Brian',
-    'Declan', 'Nathan', 'Troy', 'Jeff', 'Callum', 'Andrew',
-  ],
-  Portuguese: [
-    'Cristiano', 'Rúben', 'João', 'Bernardo', 'Diogo', 'Rafa', 'André',
-    'Bruno', 'William', 'Pepe', 'Nelson', 'Gonçalo', 'Ricardo', 'Sérgio',
-    'Vitinha', 'Neto', 'Pizzi', 'Gedson', 'Renato', 'Nuno',
-  ],
-};
-
-export const FOREIGN_LAST_NAMES: Record<string, string[]> = {
-  French: [
-    'Dupont', 'Martin', 'Bernard', 'Thomas', 'Petit', 'Leroy', 'Girard',
-    'Mbappé', 'Benzema', 'Dembélé', 'Coman', 'Pogba', 'Lloris', 'Hernandez',
-    'Pavard', 'Varane', 'Kimpembe', 'Upamecano', 'Camavinga', 'Tchouaméni',
-    'Guendouzi', 'Maignan', 'Saliba', 'Konaté', 'Diallo', 'Caqueret',
-  ],
-  Spanish: [
-    'García', 'Martínez', 'López', 'Sánchez', 'González', 'Fernández',
-    'Pérez', 'Rodríguez', 'Jiménez', 'Torres', 'Ramos', 'Alba',
-    'Morata', 'Busquets', 'Azpilicueta', 'Laporte', 'Navas', 'Carvajal',
-    'Fabian', 'Yeremi', 'Gavi', 'Pedri', 'Ansu', 'Sarabia', 'Moreno', 'Bellerín',
-  ],
-  Brazilian: [
-    'Silva', 'Santos', 'Oliveira', 'Costa', 'Souza', 'Pereira', 'Lima',
-    'Ferreira', 'Rodrigues', 'Alves', 'Júnior', 'Neres', 'Coutinho',
-    'Militão', 'Marquinhos', 'Paquetá', 'Arthur', 'Douglas', 'Willian', 'David',
-    'Barbosa', 'Araújo', 'Nascimento', 'Conceição', 'Luiz', 'Roberto',
-  ],
-  German: [
-    'Müller', 'Schmidt', 'Schneider', 'Fischer', 'Weber', 'Meyer',
-    'Werner', 'Havertz', 'Gnabry', 'Kimmich', 'Goretzka', 'Süle',
-    'Rüdiger', 'Neuer', 'ter Stegen', 'Brandt', 'Draxler', 'Can',
-    'Schulz', 'Koch', 'Raum', 'Kehrer', 'Hofmann', 'Arnold', 'Sané', 'Musiala',
-  ],
-  Nigerian: [
-    'Okoye', 'Lawal', 'Chukwu', 'Nwosu', 'Adeyemi', 'Eze', 'Iwobi',
-    'Osimhen', 'Lookman', 'Chukwueze', 'Ndomèlè', 'Awoniyi', 'Onyeka',
-    'Aribo', 'Bassey', 'Balogun', 'Dele-Bashiru', 'Sangare', 'Onana', 'Alese',
-    'Palmer', 'Akinfenwa', 'Odubeko', 'Clarke', 'Afolabi', 'Eyoma',
-  ],
-  Argentine: [
-    'Messi', 'Agüero', 'Higuaín', 'Di María', 'Dybala', 'Paredes',
-    'Otamendi', 'Tagliafico', 'Acuña', 'Molina', 'Montiel', 'Martínez',
-    'Julián Álvarez', 'Mac Allister', 'Fernández', 'de Paul', 'Palacios',
-    'Correa', 'González', 'Romero', 'Lisandro', 'Soulé', 'Garnacho',
-    'Alario', 'Beltrán', 'Valentin',
-  ],
-  Scottish: [
-    'McGregor', 'Robertson', 'Tierney', 'Ralston', 'Cooper', 'McGinn',
-    'Gilmour', 'Armstrong', 'Adams', 'McKenna', 'Hendry', 'Taylor',
-    'Brown', 'Forrest', 'Christie', 'McTominay', 'McLaughlin', 'Porteous',
-    'Clarke', 'Patterson', 'McKenna', 'Hanley',
-  ],
-  Irish: [
-    'Brady', 'Duffy', 'Coleman', 'Egan', 'O\'Brien', 'O\'Shea', 'Keane',
-    'Doherty', 'Hendrick', 'Cullen', 'Browne', 'Idah', 'Connell', 'Smallbone',
-    'Collins', 'McGrath', 'Moran', 'Molumby', 'Manning', 'Moore',
-  ],
-  Portuguese: [
-    'Ronaldo', 'Neves', 'Silva', 'Fernandes', 'Cancelo', 'Pepe', 'Dias',
-    'Mendes', 'Moutinho', 'Guerreiro', 'Costa', 'Soares', 'Palhinha',
-    'Vitinha', 'Horta', 'Leão', 'Semedo', 'Danilo', 'Gonçalves', 'Jota',
-  ],
-};
+export const {
+  firstNames: FOREIGN_FIRST_NAMES,
+  lastNames: FOREIGN_LAST_NAMES,
+} = regionalNameColumns([
+  'Spanish', 'French', 'Brazilian', 'German', 'Argentine', 'Nigerian', 'Portuguese', 'Scottish', 'Irish',
+]);
 
 // ---------------------------------------------------------------------------
 // Nationality weights per league tier
@@ -1116,6 +984,7 @@ export const NATIONALITIES_BY_LEAGUE_TIER: Record<
 export const ENGLAND_DATA: CountryData = {
   key: 'england',
   name: 'England',
+  nativeNationality: 'English',
   leagues: ENGLAND_LEAGUES,
   nativeNamePool: {
     firstNames: ENGLISH_FIRST_NAMES,

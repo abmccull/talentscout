@@ -153,15 +153,18 @@ export class RNG {
   }
 
   /**
-   * Return true with the given probability in [0, 1].
+   * Return true with the given probability in [0, 1]. Supply an upper bound
+   * and a pure probability calculation to skip expensive work on a clear miss.
+   * Both paths use exactly one draw.
    */
-  chance(probability: number): boolean {
+  chance(probability: number, refineProbability?: () => number): boolean {
     if (probability < 0 || probability > 1) {
       throw new RangeError(
         `chance: probability must be in [0, 1], got ${probability}`,
       );
     }
-    return this.next() < probability;
+    const roll = this.next();
+    return roll < probability && (!refineProbability || roll < refineProbability());
   }
 }
 
@@ -172,4 +175,16 @@ export class RNG {
 /** Create a new seeded RNG instance from a string seed. */
 export function createRNG(seed: string): RNG {
   return new RNG(seed);
+}
+
+/** Knuth's Poisson sampler for football's low expected goal counts. */
+export function samplePoisson(mean: number, rng: RNG): number {
+  const stop = Math.exp(-mean);
+  let product = 1;
+  let count = 0;
+  while (product > stop) {
+    product *= rng.next();
+    count++;
+  }
+  return Math.max(0, count - 1);
 }

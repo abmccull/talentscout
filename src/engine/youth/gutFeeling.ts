@@ -10,14 +10,88 @@
  */
 
 import type { RNG } from "@/engine/rng";
+import { readUpsideHunch } from "@/engine/scout/upsideHunch";
 import type {
+  GameState,
   GutFeeling,
+  InboxMessage,
   UnsignedYouth,
   Scout,
   ObservationContext,
   WonderkidTier,
   AttributeDomain,
 } from "@/engine/core/types";
+
+const HUNCH_TIERS: readonly WonderkidTier[] = ["journeyman", "qualityPro", "worldClass", "generational"];
+const HUNCH_TIER_LABEL: Record<WonderkidTier, string> = {
+  journeyman: "a journeyman professional",
+  qualityPro: "a quality professional",
+  worldClass: "a world-class player",
+  generational: "a generational player",
+};
+
+function achievedTier(currentAbility: number): WonderkidTier {
+  if (currentAbility >= 180) return "generational";
+  if (currentAbility >= 150) return "worldClass";
+  if (currentAbility >= 100) return "qualityPro";
+  return "journeyman";
+}
+
+/** Review the season that just ended, using the achieved level and senior record archived at that date. */
+export function evaluateMatureGutFeelings(state: GameState, completedSeason: number): GameState {
+  if (!state.gutFeelings?.some((hunch) => hunch.perceivedTier && hunch.wasAccurate === undefined)) return state;
+  const archive = state.worldHistory?.seasons.find((season) => season.season === completedSeason);
+  if (!archive) return state;
+  const players = new Map(archive.players.map((player) => [player.playerId, player]));
+  const upperLeagues = new Set(archive.leagues.filter((league) => league.tier > 0 && league.tier <= 2)
+    .map((league) => league.leagueId));
+  const upperClubs = new Set(archive.clubs.filter((club) => upperLeagues.has(club.leagueId)).map((club) => club.clubId));
+  const signingWeeks = new Map<string, number>();
+  for (const move of archive.playerMovementSummaries ?? []) {
+    if (move.toClubId && upperClubs.has(move.toClubId)
+      && (move.type === "youthSigning" || move.type === "permanentTransfer" || move.type === "freeAgentSigning" || move.type === "loanBuyOption")) {
+      signingWeeks.set(move.playerId, Math.max(signingWeeks.get(move.playerId) ?? 0, move.week));
+    }
+  }
+  const messages: InboxMessage[] = [];
+  const existingMessages = new Set(state.inbox.map((message) => message.id));
+  const gutFeelings = state.gutFeelings.map((hunch) => {
+    if (!hunch.perceivedTier || hunch.wasAccurate !== undefined
+      || hunch.season < 1 || hunch.week < 1 || hunch.season > completedSeason) return hunch;
+    const record = players.get(hunch.playerId);
+    if (!record || !Number.isFinite(record.currentAbility)) return hunch;
+    const elapsed = completedSeason - hunch.season;
+    const signingWeek = signingWeeks.get(hunch.playerId);
+    const signed = signingWeek !== undefined && (elapsed > 0 || signingWeek > hunch.week);
+    // A same-season aggregate can include matches from before the hunch.
+    const appearances = elapsed > 0 ? record.performance?.appearances ?? 0 : 0;
+    if ((!signed && appearances === 0) || (elapsed < 2 && record.age < 20 && !signed)) return hunch;
+    const tier = achievedTier(record.currentAbility);
+    const fellShort = HUNCH_TIERS.indexOf(tier) < HUNCH_TIERS.indexOf(hunch.perceivedTier);
+    // A new contract or a handful of games is not the end of a teenager's development.
+    if (fellShort && (record.age < 20 || appearances < 5)) return hunch;
+    const source = state.players[hunch.playerId] ?? state.retiredPlayers?.[hunch.playerId];
+    const name = [record.firstName ?? source?.firstName, record.lastName ?? source?.lastName].filter(Boolean).join(" ");
+    if (!name) return hunch;
+    const accurate = tier === hunch.perceivedTier;
+    const id = `hunch-review-${hunch.id}-${hunch.playerId}-s${hunch.season}w${hunch.week}`;
+    if (!existingMessages.has(id)) {
+      existingMessages.add(id);
+      const evidence = appearances > 0
+        ? `${name} made ${appearances} senior appearance${appearances === 1 ? "" : "s"} in Season ${completedSeason}.`
+        : `${name} signed for a first- or second-division club in Season ${completedSeason}.`;
+      messages.push({
+        id, week: state.currentWeek, season: state.currentSeason, type: "feedback",
+        title: `${accurate ? "Vindicated Hunch" : "Missed Call"}: ${name}`,
+        body: `${evidence} In Season ${hunch.season}, you saw ${HUNCH_TIER_LABEL[hunch.perceivedTier]}. At this review, the player showed the level of ${HUNCH_TIER_LABEL[tier]}.`,
+        read: false, actionRequired: false, relatedId: hunch.playerId, relatedEntityType: "player",
+      });
+    }
+    return { ...hunch, wasAccurate: accurate };
+  });
+  if (gutFeelings.every((hunch, index) => hunch === state.gutFeelings[index])) return state;
+  return { ...state, gutFeelings, inbox: [...state.inbox, ...messages] };
+}
 
 // =============================================================================
 // NARRATIVE TEMPLATES
@@ -67,7 +141,7 @@ export const GUT_FEELING_TEMPLATES: Record<
       "There's a clarity to the way he executes — no wasted movement, no hesitation. Top clubs will come for him.",
     ],
     physical: [
-      "Strong and quick for his age. Not generational movement, but the athletic base is there for a top-flight career.",
+      "Strong and quick for his age. Not generational movement, but he has the physical tools for a top-flight career.",
       "The engine is impressive. Covers every blade of grass and still has quality on the ball at the end of it.",
       "Physically, he's already at a different level from his teammates. That gap only grows when professionals start taking care of their bodies.",
     ],
@@ -205,9 +279,8 @@ export interface GutFeelingPerkModifiers {
  *   × context multiplier  (followUpSession = 2×, streetFootball = 1.5×, else 1×)
  *   × perkModifiers.gutFeelingMultiplier if youth.player.age < gutFeelingMaxAge
  *
- * Reliability:
- *   Math.min(0.85, (intuition + youthSpecLevel) / 40)
- *   where youthSpecLevel = specializationLevel if primarySpecialization === "youth", else 0
+ * Reliability weights intuition and potential assessment equally (40% each),
+ * with up to 20% from youth specialization. Even an expert remains fallible.
  */
 export function rollGutFeeling(
   rng: RNG,
@@ -262,24 +335,13 @@ export function rollGutFeeling(
   const youthSpecLevel = isYouthSpec ? scout.specializationLevel : 0;
   const reliability = Math.min(
     0.85,
-    (scout.attributes.intuition + youthSpecLevel) / 40,
+    0.4 * Math.min(20, scout.attributes.intuition) / 20
+      + 0.4 * Math.min(20, scout.skills.potentialAssessment) / 20
+      + 0.2 * Math.min(20, youthSpecLevel) / 20,
   );
 
-  // --- Pick a deliberately fallible upside signal from visible market context ---
-  const tierOrder: WonderkidTier[] = [
-    "journeyman",
-    "qualityPro",
-    "worldClass",
-    "generational",
-  ];
   const visibleSignal = youth.buzzLevel * 0.6 + youth.visibility * 0.4;
-  const uncertainty = (1 - reliability) * 34;
-  const noisySignal = Math.max(
-    0,
-    Math.min(100, visibleSignal + rng.nextFloat(-uncertainty, uncertainty)),
-  );
-  const perceivedTierIndex = noisySignal >= 78 ? 3 : noisySignal >= 58 ? 2 : noisySignal >= 34 ? 1 : 0;
-  const perceivedTier = tierOrder[perceivedTierIndex];
+  const perceivedTier = readUpsideHunch(rng, youth.player, reliability, visibleSignal);
   const templates = GUT_FEELING_TEMPLATES[perceivedTier][triggerDomain];
   const instinctCaveat = reliability >= 0.65
     ? "It is still an instinct, and it needs repeat evidence."

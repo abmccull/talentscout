@@ -8,12 +8,12 @@ import {
   type WeeklyTransactionWorkerResponse,
 } from "@/engine/core/weeklyTransactionProtocol";
 import {
-  compactWeeklyWorkerCommit,
   materializeWeeklyWorkerCommit,
   runHeadlessWeeklyTransaction,
 } from "@/stores/actions/weeklyHeadlessTransaction";
 import { createWeeklyWorkerWireState } from "@/stores/actions/weeklyWorkerSync";
 import type {
+  WeeklyHeadlessCommit,
   WeeklyWorkerCommit,
   WeeklyWorkerExecution,
   WeeklyWorkerInput,
@@ -149,32 +149,51 @@ export async function runWeeklyWorkerTransaction(
   transactionSequence += 1;
   const job = { ...baseJob, id: `${baseJob.id}:job${transactionSequence}` };
   const request = createWeeklyTransactionWorkerRequest(job, input);
+  let localCommit: WeeklyHeadlessCommit | undefined;
+  const computeLocally = (): WeeklyWorkerCommit => {
+    const computeStartedAt = monotonicNow();
+    localCommit = runHeadlessWeeklyTransaction(input);
+    const { gameState, ...patch } = localCommit.patch;
+    if (gameState === undefined) throw new Error("Weekly transaction completed without a state.");
+    // Nothing crosses a worker boundary on this route. Keep the original
+    // transaction (and its object references) for the store.
+    return {
+      patch,
+      gameState: { kind: "replace", state: gameState },
+      tutorialCommands: localCommit.tutorialCommands,
+      metrics: {
+        computeMs: monotonicNow() - computeStartedAt,
+        changedFieldCount: 0,
+        changedEntryCount: 0,
+        totalFieldCount: Object.keys(input.gameState).length,
+        responseBytes: 0,
+        ...(localCommit.simulationPhases ? { phaseTimings: localCommit.simulationPhases } : {}),
+      },
+    } satisfies WeeklyWorkerCommit;
+  };
   const result = await executeWeeklyTransactionWithFallback(
     request,
-    () => {
-      const computeStartedAt = monotonicNow();
-      const fullCommit = runHeadlessWeeklyTransaction(input);
-      return compactWeeklyWorkerCommit(
-        input.gameState,
-        fullCommit,
-        monotonicNow() - computeStartedAt,
-      );
-    },
+    computeLocally,
     isBrowserWorkerRuntimeAvailable() ? dispatcher : undefined,
   );
-  const fallbackReason = result.fallbackReason === "synchronous-store-transaction"
+  let fallbackReason = result.fallbackReason === "synchronous-store-transaction"
     ? undefined
     : result.fallbackReason;
-  const route = result.route === "worker" ? "worker" : "main-thread-fallback";
-  let materializedCommit;
-  try {
-    materializedCommit = materializeWeeklyWorkerCommit(
-      input.gameState,
-      result.state,
-    );
-  } catch (error) {
-    disposeWorker();
-    throw error;
+  let route: WeeklyWorkerExecution["route"] = result.route === "worker" ? "worker" : "main-thread-fallback";
+  let commit = result.state;
+  let materializedCommit = localCommit;
+  if (!materializedCommit) {
+    try {
+      materializedCommit = materializeWeeklyWorkerCommit(input.gameState, commit);
+    } catch {
+      // A response can have the right job id but an inapplicable delta. Drop
+      // that worker and reconstruct exactly once from the original input.
+      disposeWorker();
+      route = "main-thread-fallback";
+      fallbackReason = "worker-failed";
+      commit = computeLocally();
+      materializedCommit = localCommit!;
+    }
   }
   if (route === "worker") {
     workerBaseState = materializedCommit.patch.gameState ?? null;
@@ -182,12 +201,12 @@ export async function runWeeklyWorkerTransaction(
     disposeWorker();
   }
   return {
-    commit: result.state,
+    commit,
     materializedCommit,
     route,
     fallbackReason,
     telemetry: {
-      ...result.state.metrics,
+      ...commit.metrics,
       route,
       fallbackReason,
       roundTripMs: Math.max(0, monotonicNow() - startedAt),

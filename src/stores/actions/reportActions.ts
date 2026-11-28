@@ -35,6 +35,7 @@ import {
   scaleReputationChange,
 } from "@/engine/core/difficulty";
 import { generateReportContent, prepareReportSubmission } from "@/engine/reports/reporting";
+import { reportEvidenceDescriptors, reportPreparationBonus, reportSubmissionQuality } from "@/engine/reports/reportQuality";
 import {
   ensureScoutingCaseForReport,
   getScoutingCaseId,
@@ -71,7 +72,7 @@ import {
   createPrediction,
   generatePredictionSuggestions,
 } from "@/engine/data";
-import { resolvePlayerEntity } from "@/lib/playerResolution";
+import { getResolvedPlayerIds, resolvePlayerEntity } from "@/lib/playerResolution";
 import { useTutorialStore } from "@/stores/tutorialStore";
 import { synchronizeInternationalAssignmentProgress } from "@/engine/world/internationalDeliverables";
 import { getWorldConditionModifiers } from "@/engine/world/worldConditions";
@@ -79,10 +80,6 @@ import {
   consumeInsightReportQualityEffect,
   getPendingInsightReportQualityEffect,
 } from "@/engine/insight/effects";
-import {
-  checkMasteryPerkUnlocks,
-  getMasteryPerkModifiers,
-} from "@/engine/specializations/masteryPerks";
 
 export function resolveReportClientClubId(
   report: Pick<ScoutReport, "briefId" | "intendedClubId">,
@@ -110,6 +107,7 @@ export function createReportActions(get: GetState, set: SetState) {
   return {
     startReport: (playerId: string) => {
       const current = get();
+      if (current.gameState && resolvePlayerEntity(current.gameState, playerId)?.isRetired) return;
       const nextState = current.gameState
         ? revealGamePortraits(current.gameState, [playerId], "report")
         : null;
@@ -133,7 +131,7 @@ export function createReportActions(get: GetState, set: SetState) {
       if (!gameState || !selectedPlayerId) return;
 
       const resolvedPlayer = resolvePlayerEntity(gameState, selectedPlayerId);
-      if (!resolvedPlayer) return;
+      if (!resolvedPlayer || resolvedPlayer.isRetired) return;
 
       const player = resolvedPlayer.player;
       const canonicalPlayerId = resolvedPlayer.playerId;
@@ -147,12 +145,14 @@ export function createReportActions(get: GetState, set: SetState) {
             `${player.firstName} ${player.lastName}`,
           )
         : undefined;
+      const brief = structured && gameState.youthRecruitmentBriefs[structured.briefId];
       const formalAssessmentResult = structured?.evidenceVersion === 1
         ? buildFormalAssessment(
             structured,
             availableEvidenceCards,
             `${player.firstName} ${player.lastName}`,
             gameState.clubs[structured.intendedClubId]?.name ?? "the academy",
+            brief ? { brief, player } : undefined,
           )
         : undefined;
       if (initialAssessmentResult && !initialAssessmentResult.valid) {
@@ -242,7 +242,7 @@ export function createReportActions(get: GetState, set: SetState) {
       if (structured) {
         const validation = validateStructuredReportInput(
           structured,
-          gameState.youthRecruitmentBriefs[structured.briefId],
+          brief,
           new Set(availableEvidenceCards.map((card) => card.id)),
         );
         if (!validation.valid) {
@@ -270,9 +270,10 @@ export function createReportActions(get: GetState, set: SetState) {
         }
       }
 
+      const playerIds = new Set(getResolvedPlayerIds(gameState, canonicalPlayerId));
       const observations = Object.values(gameState.observations).filter(
         (o) =>
-          o.playerId === canonicalPlayerId
+          playerIds.has(o.playerId)
           && o.scoutId === gameState.scout.id
       );
       const previousReport = getLatestReportInScope(
@@ -311,31 +312,22 @@ export function createReportActions(get: GetState, set: SetState) {
         gameState.scout.insightState,
         canonicalPlayerId,
       );
-      const insightReportQualityBonus = (
-        pendingInsightReportEffect?.bonusPoints ?? 0
-      ) / 100;
-      const masteryModifiers = getMasteryPerkModifiers(
-        checkMasteryPerkUnlocks(gameState.scout),
-      );
-      const systemFitCraftBonus = masteryModifiers.canAnalyseSystemFit
-        && structured?.intendedClubId
-        && structured.projectedRole
-          ? 0.03
-          : 0;
-      const totalReportQualityBonus = infraEffectsForReport.reportQualityBonus
-        + Math.max(
-            submitEquipBonuses?.reportQuality ?? 0,
-            preparedWorkItem?.preparationQualityBonus ?? 0,
-          )
-        + (preparedWorkItem?.preparationQualityPoints ?? 0) / 100
-        + systemFitCraftBonus
-        + insightReportQualityBonus;
+      const totalReportQualityBonus = reportPreparationBonus({
+        scout: gameState.scout,
+        infrastructureBonus: infraEffectsForReport.reportQualityBonus,
+        equipmentBonus: submitEquipBonuses?.reportQuality ?? 0,
+        insightPoints: pendingInsightReportEffect?.bonusPoints ?? 0,
+        preparedWorkItem,
+        structured,
+      });
+      const descriptors = evidenceAssessment
+        ? reportEvidenceDescriptors(evidenceAssessment, structured?.riskAssessments)
+        : { strengths, weaknesses };
       const prepared = prepareReportSubmission({
         draft,
         conviction,
         summary: authoritativeSummary,
-        strengths,
-        weaknesses,
+        ...descriptors,
         scout: gameState.scout,
         week: gameState.currentWeek,
         season: gameState.currentSeason,
@@ -349,20 +341,9 @@ export function createReportActions(get: GetState, set: SetState) {
       if (evidenceAssessment) {
         const claim = evidenceAssessment.claims[0];
         const unknown = evidenceAssessment.unknowns[0];
-        const evidenceStrengths = evidenceAssessment.claims
-          .filter((assessmentClaim) => assessmentClaim.support !== "withheld")
-          .map((assessmentClaim) => assessmentClaim.statement);
-        const evidenceLimits = [
-          ...evidenceAssessment.unknowns.map((assessmentUnknown) => assessmentUnknown.statement),
-          ...(structured?.riskAssessments ?? [])
-            .filter((risk) => risk.id !== "noMaterialSignal")
-            .map((risk) => `${risk.label}: ${risk.status}.`),
-        ];
         report = {
           ...report,
           summary: evidenceAssessment.generatedSummary,
-          strengths: evidenceStrengths,
-          weaknesses: evidenceLimits,
           evidenceAssessment,
           recommendedAction: evidenceAssessment.recommendation,
           categoryVerdicts: claim ? {
@@ -463,7 +444,7 @@ export function createReportActions(get: GetState, set: SetState) {
       );
 
       const qualityDetailed = prepared.quality;
-      const quality = evidenceAssessment?.score.total ?? qualityDetailed.score;
+      const quality = reportSubmissionQuality(qualityDetailed.score, evidenceAssessment?.score.total);
 
       const repBefore = gameState.scout.reputation;
       const baseUpdatedScout = isFirstProfessionalReport
@@ -513,6 +494,10 @@ export function createReportActions(get: GetState, set: SetState) {
         qualityScore: quality,
         reputationDelta,
         craftBreakdown: qualityDetailed.breakdown,
+        marketValueAtSubmission: player.marketValue,
+        currentAbilityAtSubmission: player.currentAbility,
+        clubReputationAtSubmission: gameState.clubs?.[report.intendedClubId ?? player.clubId]?.reputation,
+        leagueTierAtSubmission: gameState.leagues?.[gameState.clubs?.[player.clubId]?.leagueId]?.tier,
         validationSnapshot: Object.fromEntries(
           report.attributeAssessments.map((assessment) => [
             assessment.attribute,

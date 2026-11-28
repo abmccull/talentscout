@@ -171,6 +171,13 @@ export async function injectGameState(
     { overrides, skillAllocations },
   );
 
+  // loadGame returns when Zustand commits. Its lazy workspace can still be
+  // loading, especially during the new career's first compressed autosave.
+  // Wait for that workspace before checking the mentor overlay it mounts.
+  await page.waitForFunction(() => {
+    const screen = (window as any).__GAME_STORE__.getState().currentScreen;
+    return Boolean(document.querySelector(`[data-game-screen="${screen}"]`));
+  });
   await dismissTutorials(page);
 }
 

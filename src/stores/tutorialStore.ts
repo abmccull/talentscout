@@ -335,7 +335,7 @@ export interface TutorialState {
 
   // Screen guides
   recordScreenVisit: (screen: string, autoOpen?: boolean) => void;
-  openScreenGuide: (screen: string) => void;
+  openScreenGuide: (screen: string, source?: "manual" | "automatic") => void;
   closeScreenGuide: () => void;
   advanceScreenGuide: () => void;
 
@@ -677,7 +677,7 @@ export const useTutorialStore = create<TutorialState>((set, get) => ({
     if (pendingScreenGuide) {
       set({ pendingScreenGuide: null });
       // Brief delay so the milestone spotlight dismisses before the guide opens.
-      setTimeout(() => get().openScreenGuide(pendingScreenGuide), 400);
+      setTimeout(() => get().openScreenGuide(pendingScreenGuide, "automatic"), 400);
     }
   },
 
@@ -775,14 +775,14 @@ export const useTutorialStore = create<TutorialState>((set, get) => ({
     } else {
       set({ visitedScreens: updated });
       persistAll(get());
-      get().openScreenGuide(screen);
+      get().openScreenGuide(screen, "automatic");
     }
     persistAll(get());
   },
 
-  openScreenGuide(screen) {
+  openScreenGuide(screen, source = "manual") {
     const { dismissed, guidedSessionForcedReplay } = get();
-    if (dismissed && !guidedSessionForcedReplay) return;
+    if (source === "automatic" && dismissed && !guidedSessionForcedReplay) return;
     set({ activeScreenGuide: screen, screenGuideStep: 0 });
   },
 

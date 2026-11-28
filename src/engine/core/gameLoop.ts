@@ -13,7 +13,9 @@
  *   advanceWeek(state, tickResult) → GameState
  */
 
-import { createRNG, type RNG } from "../rng/index";
+import { ALL_POSITIONS } from "./types";
+import { fixtureWeather } from "../world/fixtures";
+import { createRNG, samplePoisson, type RNG } from "../rng/index";
 import type {
   GameState,
   Fixture,
@@ -78,7 +80,6 @@ import { generateSeasonEvents, getActiveSeasonEvents } from "./seasonEvents";
 import { applySeasonEventEffects } from "./seasonEventEffects";
 import {
   generateSimulatedMatchRatings,
-  computeFormFromRatings,
 } from "../match/ratings";
 import {
   processRegionalKnowledgeGrowth,
@@ -91,11 +92,12 @@ import {
   type ClubRecruitmentDoctrine,
 } from "../world/recruitmentIdentity";
 import {
+  createRecruitmentHistoryIndex,
   deriveClubRecruitmentMemory,
   scoreRecruitmentMemoryFit,
   type ClubRecruitmentMemory,
 } from "../world/recruitmentMemory";
-import { calculateTransferMotivation, type TransferMotivation } from "../world/transferMotivation";
+import { assessTransferMotivation, type TransferMarketDecision } from "../world/transferMotivation";
 import {
   decrementSuspensions,
   clearSeasonCards,
@@ -160,13 +162,9 @@ import {
 } from "../recruitment";
 import { processLoanOutcomeReputation } from "../firstTeam/loanIntegration";
 import { applyScoutSkillXp } from "../scout/progression";
-import {
-  isFixtureInSeason,
-  normalizeFixtureSeasons,
-} from "../world/fixtures";
-import { getSeasonLength, isGameDateAtOrAfter } from "./gameDate";
+import { applyFixtureResults, getSeasonLength, getWeekFixtureIds, isGameDateAtOrAfter } from "./gameDate";
 import { selectLatestReportsByCaseOpenedInRange } from "../reports/reportAccountability";
-import { recordCompletedSeasonWorldHistory } from "../world/worldHistory";
+import { recordCompletedSeason, recordPlayerSeasonRatings } from "../world/worldHistory";
 import {
   collectCausallyReferencedPlayerIds,
   retainMatchRatingsForFixtures,
@@ -193,8 +191,8 @@ import {
   buildStandingsByLeague,
   type StandingsByLeague,
 } from "./standings";
-import { ADJACENT_POSITIONS, calculateSystemFit, getFormationSlots } from "../firstTeam/systemFit";
-import { getCompatibleRoles } from "../players/roles";
+import { ADJACENT_POSITIONS, getFormationSlots, scoreTacticalFit } from "../firstTeam/systemFit";
+import { getBestRole } from "../players/roles";
 import { simulateAbstractCompetitionWeek } from "../world/abstractCompetition";
 import {
   getEligibleMatchRoster,
@@ -205,11 +203,7 @@ import { calculatePlayerWeeklyWage, getContractWageBaseline } from "../finance/w
 import { proposeTransferAgreement, type TransferAgreementProposal } from "../transfers/transferAgreement";
 import { formatTransferNewsBody } from "../transfers";
 import { assessRetirementIntent } from "../transfers/retirementPlanning";
-import {
-  applyWeeklyFixtureRatings,
-  applyWeeklyFormAndAvailability,
-  applyWeeklyPlayerProgression,
-} from "./weekly/stateApplication";
+import { applyWeeklyPlayerResults } from "./weekly/stateApplication";
 import {
   buildWeeklyInjurySetbacks,
   runWeeklyContactNetworkPhase,
@@ -218,6 +212,7 @@ import {
 import {
   addToInjuryHistory,
   computeInjurySetback,
+  createWeeklyPlayerSimulationInputs,
   processFormMomentum,
   processInjuries,
   processPlayerDevelopment,
@@ -271,12 +266,6 @@ const ACTIONABLE_RECRUITMENT_OUTCOMES = new Set<RecruitmentOpportunityOutcome>([
 
 /** Minimum injury duration (weeks) to trigger a physical setback on recovery. */
 const SERIOUS_INJURY_THRESHOLD = 4;
-const SLOT_POSITION_FIT_SCORES = {
-  PRIMARY: 3,
-  SECONDARY: 2,
-  ADJACENT: 1,
-  NONE: 0,
-} as const;
 
 // =============================================================================
 // INTERNAL HELPERS
@@ -306,16 +295,77 @@ function clamp(value: number, min: number, max: number): number {
 // FIXTURE SIMULATION
 // =============================================================================
 
-/**
- * Compute the average current ability of a club's squad.
- * Returns 100 (an average pro) if the club has no players on record.
- */
+interface LineupRoleFit {
+  traits: Player["playerTraits"];
+  byPosition: Map<Position, number>;
+  slotFit?: LineupSlotFit;
+}
+
+interface LineupSlotFit {
+  position: Position;
+  secondaryPositions: Player["secondaryPositions"];
+  tacticalStyle: Club["tacticalStyle"];
+  commonBonus: number;
+  byPosition: Record<Position, number>;
+}
+
+type LineupRoleCache = WeakMap<Player["attributes"], LineupRoleFit>;
+
+// Attributes, traits, positions and the club style can change independently.
+// Form, ability and loan commitments are always read from the current week.
+const matchRoleFitCache: LineupRoleCache = new WeakMap();
+
+function lineupSlotFit(player: Player, club: Club, cache?: LineupRoleCache): LineupSlotFit {
+  let entry = cache?.get(player.attributes);
+  if (!entry || entry.traits !== player.playerTraits) {
+    entry = { traits: player.playerTraits, byPosition: new Map() };
+    cache?.set(player.attributes, entry);
+  }
+  const prior = entry.slotFit;
+  if (
+    prior && prior.position === player.position
+    && prior.secondaryPositions === player.secondaryPositions
+    && prior.tacticalStyle === club.tacticalStyle
+  ) return prior;
+
+  const bonuses = {} as Record<Position, number>;
+  for (const target of ALL_POSITIONS) {
+    let adjustment: number;
+    if (player.position === target) adjustment = 24;
+    else if (player.secondaryPositions.includes(target)) adjustment = 10;
+    else if (ADJACENT_POSITIONS[player.position]?.includes(target)
+        || ADJACENT_POSITIONS[target]?.includes(player.position)) adjustment = -18;
+    else {
+      bonuses[target] = Number.NEGATIVE_INFINITY;
+      continue;
+    }
+    let roleFit = entry.byPosition.get(target);
+    if (roleFit === undefined) {
+      roleFit = getBestRole(player, target).suitability;
+      entry.byPosition.set(target, roleFit);
+    }
+    bonuses[target] = adjustment + Math.round(roleFit * 0.15);
+  }
+  const fit: LineupSlotFit = {
+    position: player.position,
+    secondaryPositions: player.secondaryPositions,
+    tacticalStyle: club.tacticalStyle,
+    commonBonus: Math.round(((player.attributes.stamina ?? 10) - 10) * 3)
+      + Math.round(scoreTacticalFit(player, club) * 0.17),
+    byPosition: bonuses,
+  };
+  entry.slotFit = fit;
+  return fit;
+}
+
+/** Select starters, resolving tactical-slot ties in canonical player order. */
 export function selectStartingXI(
   club: Club,
   players: Record<string, Player>,
   disciplinaryRecords: Record<string, DisciplinaryRecord> = {},
   loanSelectionPriorities?: ReadonlyMap<string, LoanSelectionPriority>,
   manager?: ManagerProfile,
+  roleFitCache?: LineupRoleCache,
 ): Player[] {
   const selectionScore = (player: Player): number => {
     const loanPriority = loanSelectionPriorities?.get(player.id);
@@ -324,16 +374,17 @@ export function selectStartingXI(
       : 0;
     return player.currentAbility + player.form * 2 + promisedRoleBonus;
   };
-  const eligible = getEligibleMatchRoster(club, players, disciplinaryRecords)
-    .sort((left, right) => {
-      const scoreDelta = selectionScore(right) - selectionScore(left);
-      return scoreDelta !== 0 ? scoreDelta : left.id.localeCompare(right.id);
-    });
+  const eligible = getEligibleMatchRoster(club, players, disciplinaryRecords);
+  const compareSelection = (left: Player, right: Player): number => {
+    const scoreDelta = selectionScore(right) - selectionScore(left);
+    return scoreDelta !== 0 ? scoreDelta : left.id.localeCompare(right.id);
+  };
 
-  if (eligible.length <= 11) return eligible;
+  if (eligible.length <= 11) return eligible.sort(compareSelection);
 
   const managerProfile = manager ?? (club as Club & { manager?: ManagerProfile }).manager;
   if (!managerProfile) {
+    eligible.sort(compareSelection);
     const selected: Player[] = [];
     const selectedIds = new Set<string>();
     const take = (positions: Set<Position>, limit: number) => {
@@ -363,133 +414,57 @@ export function selectStartingXI(
     return selected;
   }
 
-  const tacticalFitCache = new Map<string, number>();
-  const positionFit = (player: Player, target: Position): number => {
-    if (player.position === target) return SLOT_POSITION_FIT_SCORES.PRIMARY;
-    if (player.secondaryPositions.includes(target)) return SLOT_POSITION_FIT_SCORES.SECONDARY;
-    if (
-      ADJACENT_POSITIONS[player.position]?.includes(target)
-      || ADJACENT_POSITIONS[target]?.includes(player.position)
-    ) {
-      return SLOT_POSITION_FIT_SCORES.ADJACENT;
+  const candidatesByPosition: Partial<Record<Position, number>> = {};
+  const candidates = eligible.map((player) => {
+    const primary = player.position;
+    candidatesByPosition[primary] = (candidatesByPosition[primary] ?? 0) + 1;
+    for (let i = 0; i < player.secondaryPositions.length; i++) {
+      const position = player.secondaryPositions[i];
+      if (position !== primary && player.secondaryPositions.indexOf(position) === i) {
+        candidatesByPosition[position] = (candidatesByPosition[position] ?? 0) + 1;
+      }
     }
-    return SLOT_POSITION_FIT_SCORES.NONE;
-  };
-  const tacticalFit = (player: Player): number => {
-    const cached = tacticalFitCache.get(player.id);
-    if (cached !== undefined) return cached;
-    // Lineup selection only consumes the numeric tactical-fit score. It never
-    // reads player-facing weakness copy, so legacy doctrine-expression wording
-    // cannot change the XI chosen by this path.
-    const score = calculateSystemFit(
-      player,
-      club,
-      managerProfile,
-      players,
-      undefined,
-      0,
-    ).tacticalFit;
-    tacticalFitCache.set(player.id, score);
-    return score;
-  };
-  const slotScore = (player: Player, target: Position): number => {
-    const fit = positionFit(player, target);
-    if (fit === SLOT_POSITION_FIT_SCORES.NONE) return Number.NEGATIVE_INFINITY;
-    const roleFit = getCompatibleRoles(player, target)[0]?.suitability ?? 25;
-    const stamina = player.attributes.stamina ?? 10;
-    const fitAdjustment = fit === SLOT_POSITION_FIT_SCORES.PRIMARY
-      ? 24
-      : fit === SLOT_POSITION_FIT_SCORES.SECONDARY
-        ? 10
-        : -18;
-    return player.currentAbility
-      + Math.round(player.form * 6)
-      + Math.round((stamina - 10) * 3)
-      + fitAdjustment
-      + Math.round(roleFit * 0.15)
-      + Math.round(tacticalFit(player) * 0.17)
-      + (loanSelectionPriorities?.get(player.id)?.loanClubId === club.id
-        ? loanSelectionPriorities.get(player.id)!.bonus
-        : 0);
-  };
-
+    const fit = lineupSlotFit(player, club, roleFitCache);
+    const loan = loanSelectionPriorities?.get(player.id);
+    const score = player.currentAbility + Math.round(player.form * 6)
+      + fit.commonBonus + (loan?.loanClubId === club.id ? loan.bonus : 0);
+    return { player, byPosition: fit.byPosition, score, chosen: false };
+  });
+  // Stable sort retains formation order for repeated positions. Rarer exact
+  // alternatives are filled before more heavily covered slots.
   const formationSlots = getFormationSlots(managerProfile.preferredFormation)
-    .map((position, index) => ({
-      index,
-      position,
-      candidateCount: eligible.filter((player) =>
-        positionFit(player, position) >= SLOT_POSITION_FIT_SCORES.SECONDARY).length,
-    }))
-    .sort((left, right) =>
-      left.candidateCount - right.candidateCount
-      || left.position.localeCompare(right.position)
-      || left.index - right.index);
+    .sort((left, right) => (candidatesByPosition[left] ?? 0) - (candidatesByPosition[right] ?? 0)
+      || left.localeCompare(right));
 
   const selected: Player[] = [];
-  const selectedIds = new Set<string>();
-  for (const slot of formationSlots) {
+  for (const position of formationSlots) {
     if (selected.length >= 11) break;
-    let bestPlayer: Player | undefined;
+    let best: typeof candidates[number] | undefined;
     let bestScore = Number.NEGATIVE_INFINITY;
-    for (const player of eligible) {
-      if (selectedIds.has(player.id)) continue;
-      const score = slotScore(player, slot.position);
-      if (
-        score > bestScore
-        || (score === bestScore && bestPlayer && player.id.localeCompare(bestPlayer.id) < 0)
-      ) {
-        bestPlayer = player;
+    for (const candidate of candidates) {
+      if (candidate.chosen) continue;
+      const score = candidate.score + candidate.byPosition[position];
+      if (score > bestScore || (best && score === bestScore && candidate.player.id.localeCompare(best.player.id) < 0)) {
+        best = candidate;
         bestScore = score;
       }
     }
-    if (!bestPlayer || !Number.isFinite(bestScore)) continue;
-    selected.push(bestPlayer);
-    selectedIds.add(bestPlayer.id);
-  }
-
-  for (const player of eligible) {
-    if (selected.length >= 11) break;
-    if (!selectedIds.has(player.id)) {
-      selected.push(player);
-      selectedIds.add(player.id);
+    if (best && Number.isFinite(bestScore)) {
+      best.chosen = true;
+      selected.push(best.player);
     }
+  }
+  if (selected.length < 11) {
+    const remaining = candidates.filter(candidate => !candidate.chosen).map(candidate => candidate.player);
+    selected.push(...remaining.sort(compareSelection).slice(0, 11 - selected.length));
   }
 
   return selected;
 }
 
-function clubAverageAbility(
-  club: Club,
-  players: Record<string, Player>,
-  disciplinaryRecords: Record<string, DisciplinaryRecord> = {},
-  loanSelectionPriorities?: ReadonlyMap<string, LoanSelectionPriority>,
-  manager?: ManagerProfile,
-): number {
-  const startingXI = selectStartingXI(
-    club,
-    players,
-    disciplinaryRecords,
-    loanSelectionPriorities,
-    manager,
-  );
-  if (startingXI.length === 0) return 100;
-
-  return startingXI.reduce((sum, player) => sum + player.currentAbility, 0)
-    / startingXI.length;
-}
-
-/**
- * Pick a weather condition for a fixture, weighted toward typical conditions.
- */
-function pickWeather(rng: RNG): Weather {
-  return rng.pickWeighted<Weather>([
-    { item: "clear", weight: 35 },
-    { item: "cloudy", weight: 30 },
-    { item: "rain", weight: 15 },
-    { item: "heavyRain", weight: 8 },
-    { item: "windy", weight: 8 },
-    { item: "snow", weight: 4 },
-  ]);
+function lineupAverageAbility(players: readonly Player[]): number {
+  if (players.length === 0) return 100;
+  return players.reduce((total, player) => total + player.currentAbility, 0) / players.length;
 }
 
 /**
@@ -532,24 +507,23 @@ function pickScorers(
   awayPlayers: Player[],
   awayGoals: number,
 ): Array<{ playerId: string; minute: number }> {
-  const ATTACKING: Set<Position> = new Set(["ST", "LW", "RW", "CAM"]);
+  const scorerWeights: Record<Position, number> = {
+    ST: 4, LW: 2.2, RW: 2.2, CAM: 2.2, CM: 0.9, CDM: 0.35, LB: 0.35, RB: 0.35, CB: 0.22, GK: 0.05,
+  };
 
   const pickForTeam = (players: Player[], goals: number) => {
     if (players.length === 0 || goals === 0) return [];
-    const weighted = players.map((p) => ({
-      item: p.id,
-      weight: Math.max(
-        1,
-        (p.attributes.shooting ?? 10) * 0.4
-          + (p.attributes.finishing ?? 10) * 0.6
-          + (ATTACKING.has(p.position) ? 3 : 0),
-      ),
+    const outfield = players.filter((player) => player.position !== "GK");
+    const weighted = (outfield.length ? outfield : players).map((player) => ({
+      item: player.id,
+      weight: Math.max(1, player.attributes.shooting * 0.4 + player.attributes.finishing * 0.6)
+        * scorerWeights[player.position],
     }));
     const usedMinutes = new Set<number>();
     return Array.from({ length: goals }, () => {
       const playerId = rng.pickWeighted(weighted);
       let minute: number;
-      do { minute = rng.nextInt(1, 90); } while (usedMinutes.has(minute));
+      do { minute = rng.nextInt(1, 90); } while (usedMinutes.size < 90 && usedMinutes.has(minute));
       usedMinutes.add(minute);
       return { playerId, minute };
     }).sort((a, b) => a.minute - b.minute);
@@ -564,12 +538,12 @@ function pickScorers(
 /**
  * Simulate a single fixture and return the updated fixture with scores.
  *
- * Model: Elo-style expected goals based on ability differential, with
- * Poisson-inspired goal distribution via Gaussian approximation and
- * home advantage.
+ * Match tempo and the share of chances depend on lineups, conditions and home advantage.
  */
 function simulateFixture(
   fixture: Fixture,
+  season: number,
+  country: string,
   clubs: Record<string, Club>,
   managerProfiles: Record<string, ManagerProfile>,
   players: Record<string, Player>,
@@ -580,27 +554,30 @@ function simulateFixture(
   const homeClub = clubs[fixture.homeClubId];
   const awayClub = clubs[fixture.awayClubId];
 
-  const weather = pickWeather(rng);
+  const weather = fixture.weather ?? fixtureWeather(rng, fixture.week, fixture.season ?? season, country);
   const weatherMod = weatherAbilityModifier(weather);
-
-  const homeAbility = homeClub
-    ? clubAverageAbility(
+  const homePlayers = homeClub
+    ? selectStartingXI(
         homeClub,
         players,
         disciplinaryRecords,
         loanSelectionPriorities,
         managerProfiles[homeClub.id],
-      ) * weatherMod
-    : 100;
-  const awayAbility = awayClub
-    ? clubAverageAbility(
+        matchRoleFitCache,
+      )
+    : [];
+  const awayPlayers = awayClub
+    ? selectStartingXI(
         awayClub,
         players,
         disciplinaryRecords,
         loanSelectionPriorities,
         managerProfiles[awayClub.id],
-      ) * weatherMod
-    : 100;
+        matchRoleFitCache,
+      )
+    : [];
+  const homeAbility = lineupAverageAbility(homePlayers);
+  const awayAbility = lineupAverageAbility(awayPlayers);
 
   // Calculate tactical matchup between the two clubs' styles
   let tacticalMatchup: TacticalMatchup | undefined;
@@ -611,52 +588,18 @@ function simulateFixture(
     );
   }
 
-  // Home advantage: ~0.3 expected goals bonus
-  const homeAdvantage = 0.3;
-
-  // Apply tactical matchup modifiers to expected goals
-  // A positive modifier (tactical advantage) increases expected goals slightly
-  const homeTacticalMod = tacticalMatchup ? 1 + tacticalMatchup.homeModifier * 0.5 : 1;
-  const awayTacticalMod = tacticalMatchup ? 1 + tacticalMatchup.awayModifier * 0.5 : 1;
-
-  // Expected goals: ratio-based, tuned so roughly 2.6 goals per game on average
-  const totalAbility = homeAbility + awayAbility;
-  const homeExpected = (homeAbility / totalAbility) * 2.6 * homeTacticalMod + homeAdvantage;
-  const awayExpected = (awayAbility / totalAbility) * 2.6 * awayTacticalMod;
-
-  // Simulate goals: Gaussian approximation of Poisson, floored at 0
-  const homeGoals = Math.max(
-    0,
-    Math.round(rng.gaussian(homeExpected, Math.sqrt(homeExpected))),
-  );
-  const awayGoals = Math.max(
-    0,
-    Math.round(rng.gaussian(awayExpected, Math.sqrt(awayExpected))),
-  );
+  const homeStrength = homeAbility * (1 + (tacticalMatchup?.homeModifier ?? 0) * 0.5);
+  const awayStrength = awayAbility * (1 + (tacticalMatchup?.awayModifier ?? 0) * 0.5);
+  const rawHomeShare = homeStrength / Math.max(1, homeStrength + awayStrength);
+  const homeShare = clamp(0.5 + (rawHomeShare - 0.5) * weatherMod + 0.055, 0.05, 0.95);
+  const goalTempo = 2.45 * (0.85 + 0.15 * weatherMod);
+  const homeGoals = homePlayers.length ? samplePoisson(goalTempo * homeShare, rng) : 0;
+  const awayGoals = awayPlayers.length ? samplePoisson(goalTempo * (1 - homeShare), rng) : 0;
 
   const attendance = homeClub
     ? generateAttendance(homeClub, rng)
     : rng.nextInt(5000, 30000);
 
-  // Pick scorers for rating generation — exclude injured players
-  const homePlayers = homeClub
-    ? selectStartingXI(
-        homeClub,
-        players,
-        disciplinaryRecords,
-        loanSelectionPriorities,
-        managerProfiles[homeClub.id],
-      )
-    : [];
-  const awayPlayers = awayClub
-    ? selectStartingXI(
-        awayClub,
-        players,
-        disciplinaryRecords,
-        loanSelectionPriorities,
-        managerProfiles[awayClub.id],
-      )
-    : [];
   const scorers = pickScorers(rng, homePlayers, homeGoals, awayPlayers, awayGoals);
 
   // Generate simulated match ratings for all players in both squads
@@ -693,15 +636,14 @@ function simulateWeekFixtures(
     state.activeLoans ?? [],
   );
 
-  for (const fixture of Object.values(state.fixtures)) {
-    if (
-      isFixtureInSeason(fixture, state.currentSeason) &&
-      fixture.week === state.currentWeek &&
-      !fixture.played
-    ) {
+  for (const id of getWeekFixtureIds(state.fixtures, state.currentSeason, state.currentWeek)) {
+    const fixture = state.fixtures[id];
+    if (!fixture.played) {
       results.push(
         simulateFixture(
           fixture,
+          state.currentSeason,
+          state.leagues[fixture.leagueId]?.country ?? "",
           state.clubs,
           state.managerProfiles,
           state.players,
@@ -935,12 +877,13 @@ export function simulateHistoricalWorldMatchWeeks(
       state.currentSeason,
     ).updatedRecords;
 
-    const formMomentumUpdates = processFormMomentum(weekState, fixturesPlayed);
-    const injuries = processInjuries(weekState, rng);
+    const playerInputs = createWeeklyPlayerSimulationInputs(weekState.players, fixturesPlayed);
+    const formMomentumUpdates = processFormMomentum(weekState, fixturesPlayed, playerInputs);
+    const injuries = processInjuries(weekState, rng, fixturesPlayed, playerInputs);
     const updatedPlayers = { ...players };
 
     // Match the canonical advancement order: momentum, availability, then the
-    // persisted rating window which supplies the final public form value.
+    // persisted rating history. Momentum owns the weekly form value.
     for (const update of formMomentumUpdates) {
       const player = updatedPlayers[update.playerId];
       if (!player) continue;
@@ -1019,7 +962,6 @@ export function simulateHistoricalWorldMatchWeeks(
         updatedPlayers[playerId] = {
           ...player,
           recentMatchRatings: recent,
-          form: computeFormFromRatings(recent, player),
         };
       }
     }
@@ -1056,6 +998,7 @@ export function createTransferDestinationIndex(state: GameState): TransferDestin
   const primaryPositionCountByClub = new Map<string, ReadonlyMap<Position, number>>();
   const doctrineByClub = new Map<string, ClubRecruitmentDoctrine>();
   const recruitmentMemoryByClub = new Map<string, ClubRecruitmentMemory>();
+  const history = createRecruitmentHistoryIndex(state);
   for (const club of clubs) {
     const positionCounts = new Map<Position, number>();
     for (const playerId of club.playerIds) {
@@ -1073,7 +1016,7 @@ export function createTransferDestinationIndex(state: GameState): TransferDestin
     }));
     recruitmentMemoryByClub.set(
       club.id,
-      deriveClubRecruitmentMemory(state, club.id),
+      deriveClubRecruitmentMemory(state, club.id, undefined, history),
     );
   }
   return {
@@ -1174,11 +1117,11 @@ export function selectViableAITransferDestination(
   options: {
     index?: TransferDestinationIndex;
     spentBudget?: ReadonlyMap<string, number>;
-    motivation?: TransferMotivation;
+    motivation?: TransferMarketDecision;
   } = {},
 ): { destination: Club; agreement: TransferAgreementProposal } | null {
   const index = options.index ?? createTransferDestinationIndex(state);
-  const motivation = options.motivation ?? calculateTransferMotivation(player, state);
+  const motivation = options.motivation ?? assessTransferMotivation(player, state);
   if (!motivation.willingToMove) return null;
   const agreements = new Map<string, TransferAgreementProposal>();
   const destination = findTransferDestination(player, fromClub, state, rng, index, (club) => {
@@ -1413,7 +1356,7 @@ function processAITransfers(state: GameState, rng: RNG): Transfer[] {
 
   for (const player of Object.values(state.players)) {
     if (reservedPlayerIds.has(player.id)) continue;
-    const motivation = calculateTransferMotivation(player, state);
+    const motivation = assessTransferMotivation(player, state);
     if (!motivation.willingToMove) continue;
     if (!rng.chance(motivation.weeklyMoveProbability)) continue;
 
@@ -2240,13 +2183,14 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
   );
 
   // 3. Player development (normal growth + rare breakthroughs)
+  const playerInputs = createWeeklyPlayerSimulationInputs(state.players, fixturesPlayed);
   const developmentEnvironmentIndex = createDevelopmentEnvironmentIndex(state);
   const {
     development: playerDevelopment,
     unsignedYouthDevelopment,
     breakthroughs,
     breakthroughMessages,
-  } = processPlayerDevelopment(state, rng, developmentEnvironmentIndex);
+  } = processPlayerDevelopment(state, rng, developmentEnvironmentIndex, playerInputs.players);
 
   // 4. AI transfers only occur inside an active registration window.
   const transferWindowOpen = state.transferWindow
@@ -2262,7 +2206,7 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
   );
 
   // 5. Injuries
-  const injuries = processInjuries(state, rng);
+  const injuries = processInjuries(state, rng, fixturesPlayed, playerInputs);
 
   const injurySetbacks = buildWeeklyInjurySetbacks(
     state,
@@ -2446,11 +2390,11 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
   }
 
   // Alumni and season summaries consume the same actual fixture/rating ledger.
-  const canonicalSeasonFixtures = {
+  const canonicalSeasonFixtures = state.alumniRecords.length === 0 ? state.fixtures : {
     ...state.fixtures,
     ...Object.fromEntries(fixturesPlayed.map((fixture) => [fixture.id, fixture])),
   };
-  const canonicalSeasonRatings = {
+  const canonicalSeasonRatings = state.alumniRecords.length === 0 ? state.matchRatings : {
     ...state.matchRatings,
     ...Object.fromEntries(
       fixturesPlayed
@@ -2566,7 +2510,7 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
   const f3UpdatedContacts = contactNetworkPhase.updatedContacts;
 
   // 19. Form momentum updates for all players.
-  const formMomentumUpdates = processFormMomentum(state, fixturesPlayed);
+  const formMomentumUpdates = processFormMomentum(state, fixturesPlayed, playerInputs);
 
   // 20. Relegation/promotion processing (season-end only).
   let relegationResult: RelegationResult | undefined;
@@ -2730,37 +2674,45 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
 // STATE ADVANCEMENT
 // =============================================================================
 
+// A newly loaded or externally replaced player map gets one integrity pass.
+// An ordinary tick can reuse the previous validation for untouched rosters.
+const checkedRosters = new WeakMap<GameState["players"], GameState["clubs"]>();
+
+function sameRoster(left: readonly string[] | undefined, right: readonly string[]): boolean {
+  return left?.length === right.length && right.every((id, index) => left[index] === id);
+}
+
 function reconcileClubRosters(
   clubs: Record<string, Club>,
   players: Record<string, Player>,
+  previous?: Pick<GameState, "clubs" | "players">,
 ): Record<string, Club> {
-  return Object.fromEntries(
-    Object.entries(clubs).map(([clubId, club]) => {
-      const academyIds = [...new Set(club.academyPlayerIds ?? [])].filter(
-        (playerId) => players[playerId]?.clubId === clubId,
-      );
-      const graduatingIds = academyIds.filter(
-        (playerId) => (players[playerId]?.age ?? 0) >= 18,
-      );
-      const graduatingSet = new Set(graduatingIds);
-      const remainingAcademyIds = academyIds.filter(
-        (playerId) => !graduatingSet.has(playerId),
-      );
-      const academySet = new Set(remainingAcademyIds);
-      const seniorIds = [...new Set([...club.playerIds, ...graduatingIds])].filter(
-        (playerId) => players[playerId]?.clubId === clubId && !academySet.has(playerId),
-      );
+  let reconciled = clubs;
+  const checked = previous && checkedRosters.get(previous.players) === previous.clubs ? previous.clubs : undefined;
+  for (const [clubId, club] of Object.entries(clubs)) {
+    const prior = checked?.[clubId];
+    if (prior && prior.playerIds === club.playerIds && prior.academyPlayerIds === club.academyPlayerIds) continue;
+    const academyIds = [...new Set(club.academyPlayerIds ?? [])].filter(
+      (playerId) => players[playerId]?.clubId === clubId,
+    );
+    const graduatingIds = academyIds.filter(
+      (playerId) => (players[playerId]?.age ?? 0) >= 18,
+    );
+    const graduatingSet = new Set(graduatingIds);
+    const remainingAcademyIds = academyIds.filter(
+      (playerId) => !graduatingSet.has(playerId),
+    );
+    const academySet = new Set(remainingAcademyIds);
+    const seniorIds = [...new Set([...club.playerIds, ...graduatingIds])].filter(
+      (playerId) => players[playerId]?.clubId === clubId && !academySet.has(playerId),
+    );
 
-      return [
-        clubId,
-        {
-          ...club,
-          playerIds: seniorIds,
-          academyPlayerIds: remainingAcademyIds,
-        },
-      ];
-    }),
-  );
+    if (sameRoster(club.playerIds, seniorIds) && sameRoster(club.academyPlayerIds, remainingAcademyIds)) continue;
+    if (reconciled === clubs) reconciled = { ...clubs };
+    reconciled[clubId] = { ...club, playerIds: seniorIds, academyPlayerIds: remainingAcademyIds };
+  }
+  checkedRosters.set(players, reconciled);
+  return reconciled;
 }
 
 /**
@@ -2787,22 +2739,12 @@ export function advanceWeek(
   tickResult: TickResult,
 ): GameState {
   // ---- Fixtures ----
-  const updatedFixtures = {
-    ...normalizeFixtureSeasons(state.fixtures, state.currentSeason),
-  };
-  for (const played of tickResult.fixturesPlayed) {
-    updatedFixtures[played.id] = played;
-  }
+  const updatedFixtures = applyFixtureResults(state.fixtures, tickResult.fixturesPlayed, state.currentSeason);
 
-  let updatedPlayers = applyWeeklyPlayerProgression(state, tickResult, clamp);
-  const availabilityResult = applyWeeklyFormAndAvailability(
-    updatedPlayers,
-    tickResult,
-    clamp,
-    addToInjuryHistory,
-  );
-  updatedPlayers = availabilityResult.updatedPlayers;
-  const newlyInjuredPlayerIds = availabilityResult.newlyInjuredPlayerIds;
+  const playerResults = applyWeeklyPlayerResults(state, tickResult, clamp, addToInjuryHistory);
+  let updatedPlayers = playerResults.players;
+  const updatedMatchRatings = playerResults.updatedMatchRatings;
+  const newlyInjuredPlayerIds = playerResults.newlyInjuredPlayerIds;
 
   // ---- Transfers: update club rosters and player clubId ----
   let updatedClubs = { ...state.clubs };
@@ -2818,14 +2760,6 @@ export function advanceWeek(
       updatedNPCReports[report.id] = report;
     }
   }
-
-  const fixtureRatingsResult = applyWeeklyFixtureRatings(
-    state,
-    updatedPlayers,
-    tickResult.fixturesPlayed,
-  );
-  updatedPlayers = fixtureRatingsResult.updatedPlayers;
-  let updatedMatchRatings = fixtureRatingsResult.updatedMatchRatings;
 
   // ---- Youth aging: auto-signed youth become regular players ----
   const youthSigningIdentityCollisions = new Set<string>();
@@ -3026,35 +2960,26 @@ export function advanceWeek(
 
   for (const deal of tickResult.loanReturns ?? []) {
     const loanClub = updatedClubs[deal.loanClubId];
-    const releasedLoanContribution = (loanClub?.financialObligations ?? []).reduce((sum, obligation) => {
-      if (
-        obligation.status !== "active"
-        || obligation.type !== "loanWageContribution"
-        || obligation.playerId !== deal.playerId
-      ) {
-        return sum;
-      }
-      return sum + Math.max(0, obligation.weeklyAmount ?? 0);
-    }, 0);
     const evaluatedOutcome = deal.outcome ?? evaluateLoanOutcome(
       deal,
       getSeasonLength(state.fixtures, deal.startSeason),
     );
-    const loanee = updatedPlayers[deal.playerId];
-    const projectedBuyWage = loanee && loanClub ? getContractWageBaseline(loanee, loanClub.reputation) : 100;
-    const buyOptionAffordability = loanClub
-      ? assessClubAffordability({
-          club: loanClub,
-          players: updatedPlayers,
-          upfrontCost: deal.buyOptionFee ?? 0,
-          weeklyWageCommitment: projectedBuyWage,
-          releasedWeeklyCommitment: releasedLoanContribution,
-        })
-      : null;
-    const exerciseBuyOption =
-      evaluatedOutcome === "buy-option-exercised" &&
-      deal.buyOptionFee !== undefined &&
-      Boolean(buyOptionAffordability?.affordable);
+    let exerciseBuyOption = false;
+    if (loanClub && evaluatedOutcome === "buy-option-exercised" && deal.buyOptionFee !== undefined) {
+      const loanee = updatedPlayers[deal.playerId];
+      const releasedWeeklyCommitment = (loanClub.financialObligations ?? []).reduce((sum, obligation) => {
+        if (obligation.status === "active" && obligation.type === "loanWageContribution"
+          && obligation.playerId === deal.playerId) return sum + Math.max(0, obligation.weeklyAmount ?? 0);
+        return sum;
+      }, 0);
+      exerciseBuyOption = assessClubAffordability({
+        club: loanClub,
+        players: updatedPlayers,
+        upfrontCost: deal.buyOptionFee,
+        weeklyWageCommitment: loanee ? getContractWageBaseline(loanee, loanClub.reputation) : 100,
+        releasedWeeklyCommitment,
+      }).affordable;
+    }
     movementIntents.push({
       type: "loanEnd",
       playerId: deal.playerId,
@@ -3225,7 +3150,7 @@ export function advanceWeek(
   updatedClubs = lifecycleResolution.state.clubs;
   const updatedActiveLoans = lifecycleResolution.state.activeLoans;
   const updatedLoanHistory = lifecycleResolution.state.loanHistory;
-  const updatedRetiredPlayers = lifecycleResolution.state.retiredPlayers;
+  let updatedRetiredPlayers = lifecycleResolution.state.retiredPlayers;
   let updatedRetiredPlayerIds = lifecycleResolution.state.retiredPlayerIds;
   const updatedPlayerMovementHistory = lifecycleResolution.state.playerMovementHistory;
   let lifecycleFreeAgentPool = lifecycleResolution.state.freeAgentPool;
@@ -3345,7 +3270,7 @@ export function advanceWeek(
   // Sync disciplinary records onto players for quick access
   for (const [playerId, record] of Object.entries(updatedDisciplinaryRecords)) {
     const player = updatedPlayers[playerId];
-    if (player) {
+    if (player && player.disciplinaryRecord !== record) {
       updatedPlayers[playerId] = { ...player, disciplinaryRecord: record };
     }
   }
@@ -3457,7 +3382,7 @@ export function advanceWeek(
     // Preserve final-season facts before age, pricing, and league membership
     // mutate for the new season. The writer is idempotent, bounded, and uses
     // only played fixtures, explicit participation, and applied movement data.
-    const updatedWorldHistory = recordCompletedSeasonWorldHistory(
+    const { worldHistory: updatedWorldHistory, performances } = recordCompletedSeason(
       state.worldHistory,
       {
         totalWeeksPlayed: state.totalWeeksPlayed,
@@ -3476,11 +3401,8 @@ export function advanceWeek(
       state.currentSeason,
       tickResult.relegationResult,
     );
-
-    // Age all players by 1 year at season end
-    for (const [id, player] of Object.entries(updatedPlayers)) {
-      updatedPlayers[id] = { ...player, age: player.age + 1 };
-    }
+    updatedPlayers = recordPlayerSeasonRatings(updatedPlayers, performances, state.currentSeason);
+    updatedRetiredPlayers = recordPlayerSeasonRatings(updatedRetiredPlayers, performances, state.currentSeason);
 
     // Age unsigned youth +1 year at season end
     // (youthAgingResult pool updates and retirements were already applied above)
@@ -3503,8 +3425,8 @@ export function advanceWeek(
         },
         tickResult.relegationResult,
       );
-      updatedClubs = { ...updatedClubs, ...relegationChanges.clubs };
-      updatedPlayers = { ...updatedPlayers, ...relegationChanges.players };
+      updatedClubs = relegationChanges.clubs;
+      updatedPlayers = relegationChanges.players;
       updatedLeagues = relegationChanges.leagues;
       updatedClubs = settleRelegationClubObligations(
         updatedClubs,
@@ -3518,17 +3440,21 @@ export function advanceWeek(
       ).clubs;
     }
 
-    // Reprice the market once per season from current ability, potential, age,
-    // form, position, and the owning club's new reputation.
-    for (const [id, player] of Object.entries(updatedPlayers)) {
+    // Finish aging and pricing together, after final league reputations are known.
+    // Historical records above retain the player's age during the completed season.
+    updatedPlayers = { ...updatedPlayers };
+    for (const id of Object.keys(updatedPlayers)) {
+      const player = updatedPlayers[id];
+      const age = player.age + 1;
       const ownerClubId = player.contractClubId ?? player.loanParentClubId ?? player.clubId;
       const clubReputation = updatedClubs[ownerClubId]?.reputation ?? 30;
       updatedPlayers[id] = {
         ...player,
+        age,
         marketValue: calculateMarketValue(
           player.currentAbility,
           player.potentialAbility,
-          player.age,
+          age,
           player.position,
           clubReputation,
           player.form,
@@ -3635,7 +3561,7 @@ export function advanceWeek(
       culturalCalendarState: refreshCulturalCalendarState(seasonOpenedState),
     };
   }
-  const reconciledClubs = reconcileClubRosters(updatedClubs, updatedPlayers);
+  const reconciledClubs = reconcileClubRosters(updatedClubs, updatedPlayers, state);
 
   return {
     ...state,

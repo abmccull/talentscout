@@ -4,7 +4,7 @@
  * All club names are clearly fictional but inspired by Australian soccer
  * geography and naming conventions. No real club names are used.
  *
- * Reputation scale: 1–100. A-League Men clubs are 20-40.
+ * Reputation scale: 1–100. First division clubs are 20-40.
  * Secondary country: generates clubs and players but does NOT simulate
  * fixtures or offer career positions.
  */
@@ -12,14 +12,14 @@
 import type { ClubData, LeagueData, CountryData } from '@/data/types';
 
 // ---------------------------------------------------------------------------
-// A-League Men (12 clubs, reputation 20-40)
+// Australian Coast Division (12 clubs, reputation 20-40)
 // ---------------------------------------------------------------------------
 
-const A_LEAGUE_CLUBS: ClubData[] = [
+const FIRST_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-sydney-fc',
-    name: 'Sydney FC',
-    shortName: 'SYD',
+    name: 'Sydney Tidal',
+    shortName: 'STI',
     reputation: 40,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 10,
@@ -27,8 +27,8 @@ const A_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-melbourne-victory',
-    name: 'Melbourne Victory',
-    shortName: 'MLV',
+    name: 'Melbourne Brickworks',
+    shortName: 'MBR',
     reputation: 38,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 10,
@@ -36,8 +36,8 @@ const A_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-western-sydney-wanderers',
-    name: 'Western Sydney Wanderers',
-    shortName: 'WSW',
+    name: 'Parramatta Banks',
+    shortName: 'PBA',
     reputation: 36,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 9,
@@ -45,8 +45,8 @@ const A_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-melbourne-city',
-    name: 'Melbourne City',
-    shortName: 'MLC',
+    name: 'Yarra Mills',
+    shortName: 'YMI',
     reputation: 38,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 10,
@@ -54,8 +54,8 @@ const A_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-brisbane-roar',
-    name: 'Brisbane Roar',
-    shortName: 'BRR',
+    name: 'Brisbane Sandgate',
+    shortName: 'BSA',
     reputation: 33,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -63,8 +63,8 @@ const A_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-central-coast-mariners',
-    name: 'Central Coast Mariners',
-    shortName: 'CCM',
+    name: 'Gosford Inlet',
+    shortName: 'GIN',
     reputation: 30,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -72,8 +72,8 @@ const A_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-adelaide-united',
-    name: 'Adelaide United',
-    shortName: 'ADU',
+    name: 'Torrens Park Athletic',
+    shortName: 'TPA',
     reputation: 31,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 8,
@@ -81,8 +81,8 @@ const A_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-perth-glory',
-    name: 'Perth Glory',
-    shortName: 'PGL',
+    name: 'Fremantle Shore',
+    shortName: 'FSH',
     reputation: 29,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 7,
@@ -90,8 +90,8 @@ const A_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-wellington-phoenix',
-    name: 'Wellington Phoenix',
-    shortName: 'WPN',
+    name: 'Kōwhai Harbour',
+    shortName: 'KHA',
     reputation: 27,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 7,
@@ -99,8 +99,8 @@ const A_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-newcastle-jets-au',
-    name: 'Newcastle Jets AU',
-    shortName: 'NJA',
+    name: 'Hunter Slipway',
+    shortName: 'HSL',
     reputation: 25,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -108,8 +108,8 @@ const A_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-macarthur-fc',
-    name: 'Macarthur FC',
-    shortName: 'MAC',
+    name: 'Macarthur Ridge',
+    shortName: 'MRI',
     reputation: 23,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 6,
@@ -117,8 +117,8 @@ const A_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-western-united',
-    name: 'Western United',
-    shortName: 'WUN',
+    name: 'Werribee Crossing',
+    shortName: 'WCR',
     reputation: 20,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -133,10 +133,10 @@ const A_LEAGUE_CLUBS: ClubData[] = [
 export const AUSTRALIA_LEAGUES: LeagueData[] = [
   {
     id: 'league-a-league',
-    name: 'A-League Men',
-    shortName: 'ALM',
+    name: 'Australian Coast Division',
+    shortName: 'ACD',
     tier: 1,
-    clubs: A_LEAGUE_CLUBS,
+    clubs: FIRST_DIVISION_CLUBS,
   },
 ];
 
@@ -145,31 +145,24 @@ export const AUSTRALIA_LEAGUES: LeagueData[] = [
 // ---------------------------------------------------------------------------
 
 export const AUSTRALIAN_FIRST_NAMES: string[] = [
-  // Anglo / general Australian
-  'Ryan', 'Aaron', 'Mat', 'Jackson', 'Harry', 'Mathew', 'Awer', 'Thomas',
-  'Bailey', 'Kye', 'Adam', 'Martin', 'Mitchell', 'Joel', 'Nikita',
-  'Brandon', 'Jamie', 'Chris', 'Nathan', 'Scott',
-  // Celtic / European-Australian
-  'Rhyan', 'Patrick', 'Liam', 'Sean', 'Brendan', 'Callum', 'Kyle', 'Angus',
-  'Duncan', 'Hamish', 'James', 'Daniel', 'Luke', 'Andrew', 'Mark',
-  // Multicultural Australian
-  'Aziz', 'Kusini', 'Denis', 'Nestory', 'Emmanuel', 'Jamie', 'Kwame', 'Socceroo',
-  'Vince', 'Marco', 'Ivan', 'Nikola', 'Stefan', 'Bojan', 'Tomi',
-  // Modern Australian soccer generation
-  'Riley', 'Corey', 'Keanu', 'Tyler', 'Jordan', 'Dylan', 'Ethan', 'Connor',
-  'Logan', 'Mason', 'Caleb', 'Hunter', 'Cameron', 'Blake', 'Austin',
+  'Aaron', 'Aidan', 'Alec', 'Angus', 'Archer', 'Ashton', 'Bailey', 'Beau', 'Blair', 'Blake',
+  'Brennan', 'Byron', 'Caleb', 'Cameron', 'Campbell', 'Callum', 'Carter', 'Casey', 'Declan',
+  'Dominic', 'Drew', 'Duncan', 'Dylan', 'Ellis', 'Ethan', 'Finn', 'Flynn', 'Francis', 'Fraser',
+  'Gareth', 'Hamish', 'Heath', 'Hayden', 'Hugh', 'Isaac', 'Jasper', 'Jesse', 'Jonah',
+  'Lachlan', 'Lewis', 'Logan', 'Malcolm', 'Mitchell', 'Nathan', 'Nolan', 'Oliver', 'Oscar',
+  'Owen', 'Patrick', 'Quinn', 'Riley', 'Rowan', 'Russell', 'Spencer', 'Tobias', 'Toby',
+  'Tristan', 'Wesley', 'Xavier',
 ];
 
 export const AUSTRALIAN_LAST_NAMES: string[] = [
-  'Ryan', 'Mooy', 'Rogic', 'Leckie', 'Mabil', 'Souttar', 'Irvine', 'Wright',
-  'Sainsbury', 'Degenek', 'Karacic', 'Smith', 'Jones', 'Brown', 'Taylor',
-  'Williams', 'Johnson', 'Wilson', 'Anderson', 'Thomas', 'Jackson', 'White',
-  'Harris', 'Martin', 'Thompson', 'Robinson', 'Walker', 'Hall', 'Allen',
-  'Young', 'King', 'Scott', 'Green', 'Baker', 'Nelson', 'Carter',
-  'Tillio', 'Nabbout', 'Vidosic', 'Jedinak', 'Cahill', 'Kewell', 'Schwarzer',
-  'Chipperfield', 'Emerton', 'Neill', 'Muscat', 'Popovic', 'Skoko', 'Aloisi',
-  'Kennedy', 'Bresciano', 'Valeri', 'Troisi', 'Duke', 'Burns', 'MacLaren',
-  'Boyle', 'Elsey', 'Petratos', 'McGree',
+  'Anstead', 'Ashford', 'Bardsley', 'Bellamy', 'Bickford', 'Birrell', 'Blythe', 'Boulter',
+  'Bradfield', 'Bucknell', 'Burwood', 'Caldow', 'Carwardine', 'Cawthorn', 'Clunes', 'Corfield',
+  'Cresswell', 'Dales', 'Darnley', 'Denholm', 'Eardley', 'Ellard', 'Fairbrother', 'Fenwick',
+  'Fenton', 'Gellibrand', 'Gresham', 'Hadlow', 'Harlowe', 'Heathcote', 'Hemmings', 'Hensleigh',
+  'Kerford', 'Kilminster', 'Kingswell', 'Kinnard', 'Langford', 'Loxley', 'Merricks', 'Minchin',
+  'Norwood', 'Ormond', 'Penrose', 'Rathbone', 'Robillard', 'Somersby', 'Stirling', 'Telford',
+  'Thurlow', 'Trevorrow', 'Warfield', 'Westbrook', 'Wetherby', 'Whitcombe', 'Winton',
+  'Woollard',
 ];
 
 // ---------------------------------------------------------------------------
@@ -178,23 +171,61 @@ export const AUSTRALIAN_LAST_NAMES: string[] = [
 
 export const AUSTRALIA_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
   English: [
-    'Jack', 'Harry', 'James', 'Oliver', 'George', 'Charlie', 'William', 'Noah',
-    'Alfie', 'Freddie', 'Archie', 'Oscar', 'Henry', 'Leo', 'Theo',
+    'Alec', 'Ambrose', 'Benedict', 'Callum', 'Edward', 'Ellis', 'Felix', 'Freddie', 'Isaac',
+    'Jasper', 'Leon', 'Linus', 'Nathan', 'Oscar', 'Ralph', 'Reuben', 'Tobias', 'Wilfred',
   ],
-  NewZealander: [
-    'Chris', 'Winston', 'Ryan', 'Marco', 'Liberato', 'Kosta', 'Michael', 'Joe',
-    'Shane', 'Tommy', 'Ben', 'Liam', 'Sam', 'Alex', 'Jordan',
+  'New Zealander': [
+    'Adrian', 'Aidan', 'Anaru', 'Ariki', 'Baxter', 'Ben', 'Calvin', 'Caleb', 'Callum',
+    'Cameron', 'Cole', 'Daniel', 'Declan', 'Eru', 'Ethan', 'Finlay', 'Fraser', 'George',
+  ],
+  Serbian: [
+    'Bogdan', 'Boris', 'Danilo', 'Dušan', 'Filip', 'Ivan', 'Lazar', 'Marko', 'Milan', 'Miloje',
+    'Nenad', 'Pavle', 'Petar', 'Radomir', 'Stevan', 'Uroš', 'Veljko', 'Žarko',
+  ],
+  Scottish: [
+    'Alasdair', 'Blair', 'Callan', 'Cameron', 'Douglas', 'Duncan', 'Euan', 'Fraser', 'Gavin',
+    'Gordon', 'Iain', 'Kenneth', 'Lewis', 'Malcolm', 'Murdo', 'Ramsay', 'Ross', 'Struan',
+  ],
+  Japanese: [
+    'Aki', 'Akinori', 'Atsuhiko', 'Ayumu', 'Chihiro', 'Daigo', 'Daisaku', 'Eita', 'Fumihiko',
+    'Fumito', 'Gen', 'Haruhiko', 'Haruma', 'Haruto', 'Hideaki', 'Hiroaki', 'Hirohisa',
+    'Hirotada',
+  ],
+  Croatian: [
+    'Alen', 'Bojan', 'Branko', 'Dario', 'Davor', 'Fran', 'Goran', 'Hrvoje', 'Josip',
+    'Krešimir', 'Luka', 'Marin', 'Matija', 'Mihael', 'Petar', 'Stjepan', 'Tomislav', 'Vinko',
   ],
 };
 
 export const AUSTRALIA_FOREIGN_LAST_NAMES: Record<string, string[]> = {
   English: [
-    'Smith', 'Johnson', 'Williams', 'Brown', 'Jones', 'Davis', 'Miller',
-    'Wilson', 'Moore', 'Taylor', 'Anderson', 'Thomas', 'Jackson', 'White', 'Harris',
+    'Alderwick', 'Batchelor', 'Beecham', 'Berridge', 'Bradnam', 'Coldwell', 'Darnley',
+    'Elmcroft', 'Fenwick', 'Hadleigh', 'Ketteridge', 'Larkwell', 'Marchant', 'Norcott',
+    'Rosling', 'Staniforth', 'Wainford', 'Whitcombe',
   ],
-  NewZealander: [
-    'Wood', 'Singh', 'Reid', 'Thomas', 'Cacace', 'Stamenic', 'Just', 'Bell',
-    'Payne', 'James', 'Walker', 'Murphy', 'Martin', 'Lewis', 'Hill',
+  'New Zealander': [
+    'Aitken', 'Aranui', 'Ashcroft', 'Ashurst', 'Bellfield', 'Braithwaite', 'Calder', 'Cawston',
+    'Corfield', 'Crawley', 'Crichton', 'Dallimore', 'Dalzell', 'Drummond', 'Eastwick',
+    'Fairweather', 'Fenwick', 'Forsyth',
+  ],
+  Serbian: [
+    'Bošković', 'Čolić', 'Dabić', 'Đurišić', 'Gajić', 'Grbić', 'Ilić', 'Jeličić', 'Marković',
+    'Mihaljević', 'Obradović', 'Petrić', 'Radojević', 'Slavnić', 'Trbić', 'Vasić',
+  ],
+  Scottish: [
+    'Aitken', 'Blantyre', 'Cairney', 'Carrick', 'Denholm', 'Drummond', 'Fenton', 'Findlay',
+    'Galloway', 'Greig', 'Kinross', 'Lennox', 'Macaloney', 'MacRae', 'Munro', 'Nairn',
+    'Strachan', 'Urquhart',
+  ],
+  Japanese: [
+    'Aizawa', 'Akamatsu', 'Akiyoshi', 'Amano', 'Araki', 'Arihara', 'Asakura', 'Chiba',
+    'Fujikura', 'Fujinaga', 'Fujisawa', 'Furuichi', 'Hagiwara', 'Hamada', 'Hanabusa', 'Harada',
+    'Hatanaka', 'Hayakawa',
+  ],
+  Croatian: [
+    'Antunović', 'Babić', 'Barišić', 'Begović', 'Bilić', 'Brkić', 'Cindrić', 'Dekanić',
+    'Grbić', 'Jelić', 'Kraljić', 'Lukić', 'Ostojić', 'Orlić', 'Perica', 'Radetić', 'Tepić',
+    'Vukelić',
   ],
 };
 
@@ -209,7 +240,7 @@ export const AUSTRALIA_NATIONALITIES_BY_TIER: Record<
   1: [
     { nationality: 'Australian', weight: 78 },
     { nationality: 'English', weight: 6 },
-    { nationality: 'NewZealander', weight: 4 },
+    { nationality: 'New Zealander', weight: 4 },
     { nationality: 'Serbian', weight: 3 },
     { nationality: 'Scottish', weight: 3 },
     { nationality: 'Japanese', weight: 3 },
@@ -224,6 +255,7 @@ export const AUSTRALIA_NATIONALITIES_BY_TIER: Record<
 export const AUSTRALIA_DATA: CountryData = {
   key: 'australia',
   name: 'Australia',
+  nativeNationality: 'Australian',
   leagues: AUSTRALIA_LEAGUES,
   nativeNamePool: {
     firstNames: AUSTRALIAN_FIRST_NAMES,

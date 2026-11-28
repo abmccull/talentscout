@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import { isDiagnosticTag, isSourceMapId } from "../src/lib/rendererDiagnosticRules.mjs";
 
 const hashPattern = /^[a-f0-9]{64}$/;
 const eventPattern = /^[a-f0-9]{32}$/;
@@ -15,9 +17,8 @@ const inside = (root, path) => {
 };
 
 // The project-event API normalizes SDK snake_case frame names to camelCase.
-// Only documented null metadata and exact sent locations are permitted; no
-// source-map content, local paths, variables, or arbitrary added fields.
-function matchesReceivedStack(stack, sentFrames) {
+// Raw locations stay exact. Expanded coordinates use the candidate-source verifier.
+function matchesReceivedStack(stack, sentFrames, matchesMappedLocation) {
   if (stack == null) return sentFrames.length === 0;
   if (Object.keys(stack).some((key) => !["frames", "framesOmitted", "registers", "hasSystemFrames"].includes(key))
     || !empty(stack.framesOmitted) || !empty(stack.registers)
@@ -27,12 +28,49 @@ function matchesReceivedStack(stack, sentFrames) {
   const fields = new Set(["filename", "absPath", "function", "lineNo", "colNo", "inApp", ...nullable]);
   return stack.frames.every((frame, index) => {
     const sent = sentFrames[index];
+    if (matchesMappedLocation?.(frame, sent)) return true;
     return frame && Object.keys(frame).every((key) => fields.has(key))
       && frame.filename === sent.filename && (empty(frame.absPath) || frame.absPath === sent.filename)
       && (frame.function ?? "") === (sent.function ?? "")
       && (frame.lineNo ?? null) === (sent.lineno ?? null) && (frame.colNo ?? null) === (sent.colno ?? null)
       && frame.inApp === sent.in_app && nullable.every((key) => empty(frame[key]));
   });
+}
+
+// Compare server expansion against the immutable application's own source.
+// Preserve the raw stack separately so a source-map transformation can never
+// substitute for proof of the locations actually sent from the renderer.
+function mappedLocationVerifier(root, commit, images) {
+  const chunks = new Set(images?.filter((image) => isSourceMapId(image?.debug_id)).map((image) => image.code_file));
+  const sources = new Map();
+  function sourcePath(value) {
+    if (typeof value !== "string") return null;
+    const match = /^(?:(?:webpack:\/\/_N_E\/|app:\/\/\/)?(?:\.\/)?)(src\/(?:[\w.-]+\/)*[\w.-]+\.[cm]?[jt]sx?)$/.exec(value);
+    return match && !match[1].split("/").includes("..") ? match[1] : null;
+  }
+  return (frame, rawFrame) => {
+    const file = sourcePath(frame?.filename);
+    if (!file || !chunks.has(rawFrame.filename) || !/^[a-f0-9]{40}$/.test(commit)
+      || (frame.absPath != null && sourcePath(frame.absPath) !== file)
+      || (frame.function != null && !/^[\w.$<>\[\]-]{1,160}$/.test(frame.function))
+      || frame.inApp !== true || !Number.isSafeInteger(frame.lineNo) || frame.lineNo < 1
+      || (frame.colNo != null && (!Number.isSafeInteger(frame.colNo) || frame.colNo < 0))) return false;
+    const allowed = new Set(["filename", "absPath", "function", "lineNo", "colNo", "inApp", "context"]);
+    const nullable = new Set(["errors", "vars", "package", "module", "platform", "instructionAddr", "symbolAddr", "trust", "symbol"]);
+    if (!Object.entries(frame).every(([key, value]) => allowed.has(key) || (nullable.has(key) && empty(value)))) return false;
+    if (!sources.has(file)) {
+      try {
+        sources.set(file, execFileSync("git", ["show", commit + ":" + file], {
+          cwd: root, encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 4 * 1024 * 1024,
+        }).split(/\r?\n/));
+      } catch { sources.set(file, []); }
+    }
+    const lines = sources.get(file);
+    if (frame.lineNo > lines.length || (frame.colNo != null && frame.colNo > lines[frame.lineNo - 1].length + 1)) return false;
+    return frame.context == null || (Array.isArray(frame.context) && frame.context.length <= 15
+      && frame.context.every((entry) => Array.isArray(entry) && entry.length === 2 && Number.isSafeInteger(entry[0])
+        && entry[0] > 0 && Math.abs(entry[0] - frame.lineNo) <= 7 && typeof entry[1] === "string" && entry[1] === lines[entry[0] - 1]));
+  };
 }
 
 function safeProviderContexts(contexts) {
@@ -44,6 +82,16 @@ function safeProviderContexts(contexts) {
     && (context.type == null || context.type === key)
     && typeof context.name === "string" && /^[A-Za-z][A-Za-z0-9 ._()-]{0,79}$/.test(context.name)
     && (context.version == null || (typeof context.version === "string" && /^[0-9][A-Za-z0-9 ._-]{0,63}$/.test(context.version))));
+}
+
+function matchesProviderDebugMeta(data, sent) {
+  if (!Array.isArray(sent) || !Array.isArray(data?.images) || data.images.length !== sent.length
+    || !Object.keys(data).every((key) => key === "images")) return false;
+  const signature = (id, file) => JSON.stringify([id, file]);
+  const expected = new Set(sent.map((image) => signature(image?.debug_id, image?.code_file)));
+  return data.images.every((image) => image?.type === "sourcemap"
+    && Object.keys(image).every((key) => ["type", "code_file", "debug_id"].includes(key))
+    && expected.delete(signature(image.debug_id, image.code_file))) && expected.size === 0;
 }
 
 // This verifies retained provider read-backs. It never sends a probe or calls
@@ -103,11 +151,11 @@ export async function validateSentryProviderReceipt({ root, evidence, candidateS
   check(provider.attachmentsHttpStatus === 200 && provider.attachmentsApiUrl === `${provider.eventApiUrl}attachments/`, "Sentry receipt requires the matching attachments API read-back");
 
   if (sent) {
-    const allowed = new Set(["event_id", "timestamp", "platform", "level", "release", "environment", "tags", "exception"]);
+    const allowed = new Set(["event_id", "timestamp", "platform", "level", "release", "environment", "tags", "exception", "debug_meta"]);
     check(Object.keys(sent).every((key) => allowed.has(key)), "Sentry sent event contains fields outside the privacy allowlist");
     check(sent.event_id === provider.eventId && sent.release === candidateSha && sent.platform === "javascript"
       && sent.level === "error" && sent.environment === "production", "Sentry sent event identity or production renderer scope does not match");
-    check(sent.tags?.runtime === "renderer" && Object.keys(sent.tags ?? {}).length === 1, "Sentry sent event tags are not the renderer allowlist");
+    check(sent.tags?.runtime === "renderer" && Object.entries(sent.tags ?? {}).every(([key, value]) => isDiagnosticTag(key, value)), "Sentry sent event tags are not the renderer allowlist");
     check(typeof sent.timestamp === "number" && Number.isFinite(sent.timestamp) && sent.timestamp * 1000 <= readAt, "Sentry sent event timestamp is invalid or after provider read-back");
     const values = sent.exception?.values;
     check(Object.keys(sent.exception ?? {}).every((key) => key === "values") && Array.isArray(values) && values.length > 0 && values.length <= 5, "Sentry sent event exception list is invalid");
@@ -118,12 +166,20 @@ export async function validateSentryProviderReceipt({ root, evidence, candidateS
         check(Object.keys(exception.stacktrace).every((key) => key === "frames") && Array.isArray(exception.stacktrace.frames) && exception.stacktrace.frames.length <= 50, "Sentry sent event stacktrace is invalid");
         for (const frame of exception.stacktrace.frames ?? []) {
           check(Object.keys(frame).every((key) => ["filename", "function", "lineno", "colno", "in_app"].includes(key))
-            && /^\/_next\/static\/[a-zA-Z0-9_./-]+\.js$/.test(frame.filename ?? "")
+            && /^\/_next\/static\/[a-zA-Z0-9_./-]+\.js$/.test(frame.filename ?? "") && !frame.filename.split("/").includes("..")
             && (frame.function === undefined || /^[\w.$<>\[\]-]{1,160}$/.test(frame.function)) && frame.in_app === true
             && [frame.lineno, frame.colno].every((number) => number === undefined || (Number.isInteger(number) && number >= 0)),
           "Sentry sent event contains an unsanitized frame");
         }
       }
+    }
+    if (sent.debug_meta !== undefined) {
+      const chunks = new Set(Array.isArray(values) ? values.flatMap((ex) => Array.isArray(ex.stacktrace?.frames) ? ex.stacktrace.frames.map((frame) => frame.filename) : []) : []);
+      const images = sent.debug_meta?.images;
+      check(sent.debug_meta && Object.keys(sent.debug_meta).every((key) => key === "images")
+        && Array.isArray(images) && images.length > 0 && images.length <= 250
+        && images.every((image) => image && Object.keys(image).every((key) => ["type", "code_file", "debug_id"].includes(key))
+          && image.type === "sourcemap" && chunks.has(image.code_file) && isSourceMapId(image.debug_id)), "Sentry sent source-map metadata is not bound to sanitized application frames");
     }
   }
   if (received) {
@@ -134,6 +190,8 @@ export async function validateSentryProviderReceipt({ root, evidence, candidateS
     check(tag("runtime").length === 1 && tag("runtime")[0].value === "renderer"
       && tag("environment").length === 1 && tag("environment")[0].value === "production"
       && tag("release").every((entry) => entry.value === candidateSha), "Sentry provider event tags do not match the production renderer");
+    check(Object.entries(sent?.tags ?? {}).every(([key, value]) => tag(key).length === 1 && tag(key)[0].value === value),
+      "Sentry provider diagnostic tags differ from the sanitized event");
     const receivedAt = Date.parse(received.dateReceived ?? "");
     check(Number.isFinite(receivedAt) && receivedAt <= readAt && receivedAt >= (sent?.timestamp ?? Infinity) * 1000 - 60_000, "Sentry provider receipt timestamp does not follow the sent event");
     const entries = Array.isArray(received.entries) ? received.entries : [];
@@ -146,11 +204,14 @@ export async function validateSentryProviderReceipt({ root, evidence, candidateS
         && empty(exception.module) && empty(exception.threadId)
         && (empty(exception.mechanism) || (exception.mechanism.type === "generic" && typeof exception.mechanism.handled === "boolean"
           && Object.keys(exception.mechanism).every((key) => ["type", "handled"].includes(key)))), "Sentry provider exception contains unexpected metadata");
-      check(matchesReceivedStack(exception.stacktrace, sentFrames)
+      const mapped = exception.rawStacktrace && Array.isArray(sent?.debug_meta?.images)
+        ? mappedLocationVerifier(resolvedRoot, candidateSha, sent.debug_meta.images) : undefined;
+      check(matchesReceivedStack(exception.stacktrace, sentFrames, mapped)
         && (exception.rawStacktrace == null || matchesReceivedStack(exception.rawStacktrace, sentFrames)), "Sentry provider frames do not match the sanitized sent frame allowlist");
     }
     check(empty(received.user) && empty(received.context) && safeProviderContexts(received.contexts) && empty(received.extra) && empty(received.request) && empty(received.userReport), "Sentry provider event contains personal, request, or custom context data");
-    check(entries.every((entry) => entry.type === "exception" || (entry.type === "breadcrumbs" && empty(entry.data?.values))), "Sentry provider event contains unexpected payload entries");
+    check(entries.every((entry) => entry.type === "exception" || (entry.type === "breadcrumbs" && empty(entry.data?.values))
+      || (entry.type === "debugmeta" && matchesProviderDebugMeta(entry.data, sent?.debug_meta?.images))), "Sentry provider event contains unexpected payload entries");
     check(empty(received.message) || received.message === privateMessage, "Sentry provider event contains an unsanitized message");
     check(empty(received.metadata?.value) || received.metadata.value === privateMessage, "Sentry provider event contains unsanitized exception metadata");
   }

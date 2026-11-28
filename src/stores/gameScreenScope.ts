@@ -112,6 +112,9 @@ export const YOUTH_EARLY_ACCESS_SCREEN_SCOPE = {
   weekSimulation: { access: "detail", workspaceParent: "calendar" },
   training: { access: "detail", workspaceParent: "career" },
   rivals: { access: "detail", workspaceParent: "career" },
+  watchlist: { access: "detail", workspaceParent: "youthScouting" },
+  playerComparison: { access: "detail", workspaceParent: "youthScouting" },
+  scoutedArchive: { access: "detail", workspaceParent: "youthScouting" },
   reportComparison: { access: "detail", workspaceParent: "reportHistory" },
   negotiation: { access: "future", workspaceParent: null, fallback: "dashboard" },
   seasonAwards: { access: "detail", workspaceParent: "career" },
@@ -207,6 +210,7 @@ export const YOUTH_EARLY_ACCESS_UNAVAILABLE_ACHIEVEMENT_IDS: ReadonlySet<string>
     "matches-100",
     "against-all-odds",
     "blind-faith",
+    "survived-firing",
   ]);
 
 export function isAchievementAvailableForBuild(achievementId: string): boolean {

@@ -4,20 +4,20 @@
  * All club names are clearly fictional but inspired by Senegalese football
  * geography and naming conventions. No real club names are used.
  *
- * Reputation scale: 1–100. Ligue 1 Sénégalaise clubs are 10-25.
+ * Reputation scale: 1–100. First division clubs are 10-25.
  */
 
 import type { ClubData, LeagueData, CountryData } from '@/data/types';
 
 // ---------------------------------------------------------------------------
-// Ligue 1 Sénégalaise (10 clubs, reputation 10-25)
+// Division du Littoral Sénégalais (10 clubs, reputation 10-25)
 // ---------------------------------------------------------------------------
 
-const LIGUE1_SENEGAL_CLUBS: ClubData[] = [
+const FIRST_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-asc-jaraaf',
-    name: 'ASC Jaraaf',
-    shortName: 'JAR',
+    name: 'Médina des Terrasses',
+    shortName: 'MTE',
     reputation: 25,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 10,
@@ -25,8 +25,8 @@ const LIGUE1_SENEGAL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-casa-sport-ziguinchor',
-    name: 'Casa Sport Ziguinchor',
-    shortName: 'CSZ',
+    name: 'Rive de Casamance',
+    shortName: 'RCA',
     reputation: 23,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 9,
@@ -34,8 +34,8 @@ const LIGUE1_SENEGAL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-teungueth-fc',
-    name: 'Teungueth FC',
-    shortName: 'TFC',
+    name: 'Rufisque des Quais',
+    shortName: 'RQU',
     reputation: 22,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -43,8 +43,8 @@ const LIGUE1_SENEGAL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-generation-foot',
-    name: 'Génération Foot',
-    shortName: 'GFO',
+    name: 'Thiès du Rail',
+    shortName: 'TRA',
     reputation: 22,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 10,
@@ -52,8 +52,8 @@ const LIGUE1_SENEGAL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-diambars-fc',
-    name: 'Diambars FC',
-    shortName: 'DFC',
+    name: 'Saly des Dunes',
+    shortName: 'SAD',
     reputation: 20,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 10,
@@ -61,8 +61,8 @@ const LIGUE1_SENEGAL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-us-goree',
-    name: 'US Gorée',
-    shortName: 'USG',
+    name: 'Gorée du Phare',
+    shortName: 'GOP',
     reputation: 18,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 7,
@@ -70,8 +70,8 @@ const LIGUE1_SENEGAL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-as-douanes',
-    name: 'AS Douanes',
-    shortName: 'ASD',
+    name: 'Dakar des Entrepôts',
+    shortName: 'DEN',
     reputation: 17,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -79,8 +79,8 @@ const LIGUE1_SENEGAL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-dakar-sacre-coeur',
-    name: 'Dakar Sacré-Coeur',
-    shortName: 'DSC',
+    name: 'Ouakam des Hauteurs',
+    shortName: 'OHA',
     reputation: 16,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -88,8 +88,8 @@ const LIGUE1_SENEGAL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-mbour-pc',
-    name: 'Mbour PC',
-    shortName: 'MPC',
+    name: 'Mbour des Pirogues',
+    shortName: 'MPI',
     reputation: 13,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -97,8 +97,8 @@ const LIGUE1_SENEGAL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-niary-tally',
-    name: 'Niary Tally',
-    shortName: 'NTA',
+    name: 'Grand Yoff des Jardins',
+    shortName: 'GYJ',
     reputation: 10,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 4,
@@ -113,10 +113,10 @@ const LIGUE1_SENEGAL_CLUBS: ClubData[] = [
 export const SENEGAL_LEAGUES: LeagueData[] = [
   {
     id: 'league-ligue1-senegal',
-    name: 'Ligue 1 Sénégalaise',
-    shortName: 'L1S',
+    name: 'Division du Littoral Sénégalais',
+    shortName: 'DLS',
     tier: 1,
-    clubs: LIGUE1_SENEGAL_CLUBS,
+    clubs: FIRST_DIVISION_CLUBS,
   },
 ];
 
@@ -125,27 +125,23 @@ export const SENEGAL_LEAGUES: LeagueData[] = [
 // ---------------------------------------------------------------------------
 
 export const SENEGALESE_FIRST_NAMES: string[] = [
-  'Sadio', 'Kalidou', 'Idrissa', 'Cheikh', 'Ismaïla', 'Pape', 'Moussa',
-  'Abdoulaye', 'Habib', 'Famara', 'Boulaye', 'Edouard', 'Krépin', 'Nampalys',
-  'Fodé', 'Keita', 'Lamine', 'Saliou', 'Henri', 'Nicolas', 'Ibrahima',
-  'Mamadou', 'Demba', 'Papiss', 'Sidy', 'Modou', 'Oumar', 'Daouda',
-  'Seydou', 'Babacar', 'Mbaye', 'Diafra', 'Souleymane', 'Aliou', 'Assane',
-  'Malick', 'Youssouph', 'Amara', 'Baïla', 'Gana', 'Samba', 'Serigne',
-  'Mame', 'Penda', 'Landing', 'Badou', 'Boubacar', 'Malang', 'Karamoko',
-  'Mamadou Lamine', 'Alioune', 'Mamadou Ndiaye', 'Thierno', 'Elhadji',
-  'Abdou', 'Djiby', 'Toure', 'Birame', 'Opa', 'Joseph', 'Alfred',
+  'Abdou', 'Abdoulaye', 'Abdourahmane', 'Abibou', 'Aboubacar', 'Adama', 'Alioune', 'Alphonse',
+  'Amadou', 'Amath', 'Ameth', 'Amadou-Moustapha', 'Assane', 'Babacar', 'Bamba', 'Bara',
+  'Bocar', 'Boucar', 'Boubacar', 'Cheikh', 'Daouda', 'Demba', 'Djibril', 'Elhadj', 'Fallou',
+  'Faly', 'Gora', 'Hamady', 'Ibra', 'Lamine', 'Latyr', 'Laye', 'Mademba', 'Malal', 'Malick',
+  'Mamadou', 'Mamour', 'Massamba', 'Mbagnick', 'Mbacké', 'Modou', 'Mouhamadou', 'Moustapha',
+  'Oumar', 'Pape', 'Samba', 'Serigne', 'Sidath', 'Sidy', 'Souleymane', 'Tafsir', 'Thierno',
+  'Waly', 'Youssouf',
 ];
 
 export const SENEGALESE_LAST_NAMES: string[] = [
-  'Mané', 'Koulibaly', 'Gueye', 'Diallo', 'Sarr', 'Diédhiou', 'Dia',
-  'Balde', 'Ndiaye', 'Cissé', 'Diouf', 'Camara', 'Sané', 'Kouyaté',
-  'Ndoye', 'Badji', 'Wagué', 'Mbaye', 'Thiam', 'Sow', 'Fall', 'Sylla',
-  'Coly', 'Ndoye', 'Sabaly', 'Dramé', 'Gomis', 'Guirassy', 'Faye',
-  'Sène', 'Touré', 'Mendy', 'Diop', 'Kane', 'Traoré', 'Konaté',
-  'Sidibé', 'Coulibaly', 'Keïta', 'Barry', 'Diatta', 'Badji', 'Ndao',
-  'Thiaw', 'Sabaly', 'Dansoko', 'Mbodj', 'Sagna', 'Niasse', 'Ba',
-  'Babacar', 'Bayo', 'Baldé', 'Ndom', 'Kébé', 'Diouf', 'Lopy',
-  'Demba Ba', 'Mangane', 'Sakho', 'Aïdara',
+  'Bakhoum', 'Ballo', 'Bèye', 'Boccoum', 'Bodian', 'Ciss', 'Cissokho', 'Coundoul', 'Dabo',
+  'Dacosta', 'Daïra', 'Dandé', 'Dème', 'Dembel', 'Diadhiou', 'Diagne', 'Diakhaté', 'Diamanka',
+  'Diandy', 'Diassy', 'Dièye', 'Dione', 'Diongue', 'Diopou', 'Dossou', 'Dramé', 'Fadiga',
+  'Fofaya', 'Gassama', 'Goudiaby', 'Kandé', 'Kassé', 'Kayré', 'Kébé', 'Kéita-Lô', 'Kounta',
+  'Lakh', 'Lèye', 'Lô', 'Ly', 'Manga', 'Mangara', 'Mbengue', 'Mbow', 'Ndaw', 'Ndiongue',
+  'Ndir', 'Nguirane', 'Niabaly', 'Niangadou', 'Niokhor', 'Ntab', 'Ndiobène', 'Sadio', 'Samb',
+  'Sambou', 'Sanokho', 'Sarré', 'Savané', 'Tounkara',
 ];
 
 // ---------------------------------------------------------------------------
@@ -154,23 +150,44 @@ export const SENEGALESE_LAST_NAMES: string[] = [
 
 export const SENEGAL_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
   Guinean: [
-    'Naby', 'Mohamed', 'Mamadou', 'Ibrahima', 'Sory', 'Seydouba', 'Alsény',
-    'Bangaly', 'Oumar', 'Aboubacar', 'Mouctar', 'Issiaga', 'Djamel', 'Lansana', 'Fodé',
+    'Mohamed', 'Naby', 'Ousmane', 'Sékou', 'Sidiki', 'Souleymane', 'Abdoul', 'Aboubacar',
+    'Aly', 'Amadou', 'Ansoumane', 'Boubacar', 'Daouda', 'Fodé', 'Ibrahima', 'Kandia',
+    'Lansana', 'Mamadou',
   ],
   Malian: [
-    'Moussa', 'Yves', 'Kalifa', 'Abdoulaye', 'Mamoutou', 'Cheick', 'Lassana',
-    'Amadou', 'Fousseni', 'Bakaye', 'Adama', 'Habib', 'Salif', 'Modibo', 'Ibrahim',
+    'Mamadou', 'Modibo', 'Oumar', 'Salif', 'Seydou', 'Tidiane', 'Abdoulaye', 'Aboubacar',
+    'Adama', 'Aly', 'Amadou', 'Bakary', 'Boubacar', 'Cheick', 'Daouda', 'Habib', 'Ibrahima',
+    'Kalifa',
+  ],
+  Gambian: [
+    'Muhammed', 'Musa', 'Ousman', 'Pa', 'Sanna', 'Yusupha', 'Abdou', 'Alieu', 'Amadou',
+    'Baboucarr', 'Buba', 'Demba', 'Ebrima', 'Haruna', 'Ibrahim', 'Lamin', 'Malick', 'Momodou',
+  ],
+  Mauritanian: [
+    'Mohamed', 'Moktar', 'Moussa', 'Oumar', 'Sidi', 'Yahya', 'Ahmed', 'Alassane', 'Amadou',
+    'Boubacar', 'Cheikh', 'Dah', 'Habib', 'Hamed', 'Hamoud', 'Ismail', 'Lemine', 'Mamadou',
   ],
 };
 
 export const SENEGAL_FOREIGN_LAST_NAMES: Record<string, string[]> = {
   Guinean: [
-    'Keïta', 'Camara', 'Diallo', 'Soumah', 'Conté', 'Sylla', 'Cissé',
-    'Kourouma', 'Barry', 'Bangoura', 'Bah', 'Toure', 'Kouyaté', 'Konaté', 'Kanté',
+    'Magassouba', 'Sangban', 'Sidibé', 'Soumah', 'Sylla', 'Yansané', 'Bangoura', 'Camara',
+    'Conté', 'Daffé', 'Danfakha', 'Diawara', 'Doumbouya', 'Fadiga', 'Kaba', 'Kébé', 'Kéïra',
+    'Kourouma',
   ],
   Malian: [
-    'Sissoko', 'Maïga', 'Coulibaly', 'Diarra', 'Traoré', 'Sanogo', 'Kouyaté',
-    'Dembélé', 'Ballo-Touré', 'Doumbia', 'Koné', 'Diabaté', 'Haïdara', 'Samaké', 'Camara',
+    'Kéïta', 'Maiga', 'Sangaré', 'Soumaoro', 'Tangara', 'Traoré', 'Ballo', 'Bathily',
+    'Bengaly', 'Berthe', 'Cissé', 'Cissouma', 'Dagnoko', 'Diabate', 'Diakité', 'Fane',
+    'Fofana', 'Kassogué',
+  ],
+  Gambian: [
+    'Kinteh', 'Manjang', 'Saidy', 'Sanneh', 'Sanyang', 'Touray', 'Bah', 'Bajinka', 'Bojang',
+    'Ceesay', 'Colley', 'Conteh', 'Darboe', 'Demba', 'Drammeh', 'Jallow', 'Jarju', 'Jawara',
+  ],
+  Mauritanian: [
+    'Wane', 'Ba', 'Bah', 'Cissé', 'Diallo', 'Faye', 'Lô', 'Niang', 'Ould-Abdalla',
+    'Ould-Ahmed', 'Ould-Bakar', 'Ould-Bilal', 'Ould-Dah', 'Ould-Hacen', 'Ould-Lemine',
+    'Ould-Salem', 'Sy',
   ],
 };
 
@@ -198,6 +215,7 @@ export const SENEGAL_NATIONALITIES_BY_TIER: Record<
 export const SENEGAL_DATA: CountryData = {
   key: 'senegal',
   name: 'Senegal',
+  nativeNationality: 'Senegalese',
   leagues: SENEGAL_LEAGUES,
   nativeNamePool: {
     firstNames: SENEGALESE_FIRST_NAMES,

@@ -31,6 +31,7 @@ next-env.d.ts
 # Electron
 dist/
 steam_appid.txt
+electron/steam-build.json
 
 # Steamworks SDK redistribution binaries (proprietary)
 steam_api64.dll
@@ -77,3 +78,17 @@ release-artifacts/
 # output now lives under the ignored candidate-bound release directory above.
 artifacts/soak/long-career-release-summary.json
 artifacts/soak/workers/
+
+# Local captures, audit exports, and Steam build logs.
+/steam_build_output/
+/design-audit-evidence/
+/principal-review-2026-07-11/
+/design-audit-priority-capture/
+/output/
+/audit-captures/
+/dev-*.log
+/artifacts/dashboard-command-center-baseline/
+/artifacts/design-audit-depth/
+/artifacts/ux-relationship-world-capture/
+/artifacts/hook-*.png
+/artifacts/hook-*.log

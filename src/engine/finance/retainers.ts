@@ -9,12 +9,11 @@ import type {
   RetainerContract,
   Scout,
   Club,
-  IndependentTier,
   Player,
   ScoutReport,
 } from "../core/types";
 import { processRetainerFailure } from "./clientRelationships";
-import { canAcceptRetainerWork, getAgencyCapacity } from "./agencyCapacity";
+import { canAcceptRetainerWork, getAgencyCapacity, MAX_RETAINERS_BY_TIER } from "./agencyCapacity";
 import {
   buildYouthRetainerBrief,
   isValidYouthRetainerBrief,
@@ -42,15 +41,6 @@ const RETAINER_TIERS: Record<1 | 2 | 3 | 4 | 5, RetainerTierConfig> = {
   3: { name: "Premium", monthlyFeeRange: [4000, 8000], requiredReports: 5 },
   4: { name: "Elite", monthlyFeeRange: [10000, 20000], requiredReports: 7 },
   5: { name: "Platinum", monthlyFeeRange: [25000, 50000], requiredReports: 10 },
-};
-
-/** Maximum retainer contracts by independent tier */
-const MAX_RETAINERS_BY_TIER: Record<IndependentTier, number> = {
-  1: 0,
-  2: 1,
-  3: 3,
-  4: 6,
-  5: 99, // unlimited
 };
 
 // ---------------------------------------------------------------------------
@@ -150,12 +140,12 @@ export function acceptRetainer(
   scout: Scout,
   seasonLength = LEGACY_SEASON_LENGTH_WEEKS,
 ): FinancialRecord | null {
-  if (!isValidYouthRetainerBrief(contract.brief)) return null;
+  if (scout.careerPath !== "independent" || finances.careerPath !== "independent" || !isValidYouthRetainerBrief(contract.brief)) return null;
   const indTier = scout.independentTier ?? 1;
   const max = MAX_RETAINERS_BY_TIER[indTier];
   const current = finances.retainerContracts.filter((r) => r.status !== "cancelled").length;
 
-  if (current >= max || !canAcceptRetainerWork(finances, scout, contract)) return null;
+  if (current >= max || contract.tier > indTier || !canAcceptRetainerWork(finances, scout, contract)) return null;
 
   if (
     finances.retainerContracts.some((candidate) =>

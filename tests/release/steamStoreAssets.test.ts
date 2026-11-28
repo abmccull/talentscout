@@ -17,6 +17,7 @@ const manifest = {
     headerCapsule: { path: "public/images/steam/steam-header-capsule.png" },
     smallCapsule: { path: "public/images/steam/steam-small-capsule.png" },
     mainCapsule: { path: "public/images/steam/steam-main-capsule.png" },
+    verticalCapsule: { path: "public/images/steam/steam-vertical-capsule.png" },
     heroGraphic: { path: "public/images/steam/steam-store-hero-v2.png" },
     pageBackground: { path: "public/images/steam/steam-page-background.png" },
     libraryCapsule: { path: "public/images/steam/steam-library-capsule-v2.png" },
@@ -179,9 +180,10 @@ function fixture() {
   writeJson(join(cwd, "docs", "asset-provenance.json"), provenance);
   writeFileSync(join(cwd, "STEAM_STORE_COPY.md"), validCopy, "utf8");
 
-  writePng(cwd, manifest.assets.headerCapsule.path, 460, 215);
-  writePng(cwd, manifest.assets.smallCapsule.path, 231, 87);
-  writePng(cwd, manifest.assets.mainCapsule.path, 616, 353);
+  writePng(cwd, manifest.assets.headerCapsule.path, 920, 430);
+  writePng(cwd, manifest.assets.smallCapsule.path, 462, 174);
+  writePng(cwd, manifest.assets.mainCapsule.path, 1232, 706);
+  writePng(cwd, manifest.assets.verticalCapsule.path, 748, 896);
   writePng(cwd, manifest.assets.heroGraphic.path, 3840, 1240);
   writePng(cwd, manifest.assets.pageBackground.path, 1438, 810);
   writePng(cwd, manifest.assets.libraryCapsule.path, 600, 900);
@@ -319,7 +321,7 @@ describe("steam store asset validator", () => {
     mutatedManifest.assets.headerCapsule.path = "public/images/marketing/steam-header-capsule.png";
     mutatedManifest.assets.smallCapsule.path = mutatedManifest.assets.mainCapsule.path;
     writeJson(join(cwd, "docs", "steam-store-assets.json"), mutatedManifest);
-    writePng(cwd, mutatedManifest.assets.headerCapsule.path, 460, 215);
+    writePng(cwd, mutatedManifest.assets.headerCapsule.path, 920, 430);
 
     const { result, report } = runValidator(cwd, ["--report-only"]);
     expect(result.status).toBe(0);

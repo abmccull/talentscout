@@ -90,6 +90,7 @@ export function resolveDialogueOptionSelection(
     narrativeText: option.outcome.narrativeText,
     insightPointsAwarded,
     relationshipDeltaApplied,
+    ...(option.outcome.reputationCost ? { reputationCost: option.outcome.reputationCost } : {}),
     sourceContactId: session.sourceContactId,
   };
   const updatedPhase: SessionPhase = {
@@ -134,7 +135,7 @@ export function resolveDataPointSelection(
   }
 
   const point = phase.dataPoints.find((candidate) => candidate.id === pointId);
-  if (!point) return { session, applied: false };
+  if (!point || point.hasEvidence === false) return { session, applied: false };
 
   const insightPointsAwarded = point.isHighlighted ? 3 : 1;
   const resolution: DataPointSelectionResolution = {

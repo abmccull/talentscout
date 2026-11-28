@@ -41,6 +41,8 @@ export interface SemanticBreakthroughResult extends SemanticDevelopmentResult {
 }
 
 const BREAKTHROUGH_CHANCE = 0.015;
+const MAX_DEVELOPMENT_CHANCE = 0.4;
+const MAX_BREAKTHROUGH_CHANCE = 0.04;
 const INVERSE_ATTRIBUTES = new Set<PlayerAttribute>(["injuryProneness"]);
 const PHYSICAL_ATTRIBUTE_SET = new Set<PlayerAttribute>(PHYSICAL_ATTRIBUTES);
 
@@ -88,16 +90,16 @@ export function hasSemanticImprovement(changes: AttributeDeltas): boolean {
 export function getDevelopmentMindsetMultiplier(player: Player): number {
   const professionalism = clamp(player.attributes.professionalism ?? 10, 1, 20);
   let multiplier = 0.85 + ((professionalism - 1) / 19) * 0.3;
-  const traits = new Set(player.personalityTraits ?? []);
+  const traits = player.personalityTraits ?? [];
 
-  if (traits.has("modelCitizen")) multiplier += 0.1;
-  if (traits.has("professional")) multiplier += 0.08;
-  if (traits.has("determined")) multiplier += 0.06;
-  if (traits.has("ambitious") && player.age <= 24) multiplier += 0.04;
-  if (traits.has("lateDeveloper") && player.age <= 27) multiplier += 0.04;
-  if (traits.has("inconsistent")) multiplier -= 0.08;
-  if (traits.has("temperamental")) multiplier -= 0.05;
-  if (traits.has("controversialCharacter")) multiplier -= 0.03;
+  if (traits.includes("modelCitizen")) multiplier += 0.1;
+  if (traits.includes("professional")) multiplier += 0.08;
+  if (traits.includes("determined")) multiplier += 0.06;
+  if (traits.includes("ambitious") && player.age <= 24) multiplier += 0.04;
+  if (traits.includes("lateDeveloper") && player.age <= 27) multiplier += 0.04;
+  if (traits.includes("inconsistent")) multiplier -= 0.08;
+  if (traits.includes("temperamental")) multiplier -= 0.05;
+  if (traits.includes("controversialCharacter")) multiplier -= 0.03;
 
   return clamp(multiplier, 0.75, 1.3);
 }
@@ -184,9 +186,8 @@ function selectDevelopmentAttributes(
   rng: RNG,
   includeHidden: boolean,
 ): PlayerAttribute[] {
-  const available = getDevelopmentAttributeWeights(player, direction)
-    .filter(({ item }) => includeHidden || ATTRIBUTE_DOMAINS[item] !== "hidden")
-    .filter(({ item }) => canApplyDevelopmentChange(player, item, direction));
+  const available = cachedDevelopmentAttributeWeights(player, direction).filter(({ item }) =>
+    (includeHidden || ATTRIBUTE_DOMAINS[item] !== "hidden") && canApplyDevelopmentChange(player, item, direction));
   const selected: PlayerAttribute[] = [];
 
   while (available.length > 0 && selected.length < count) {
@@ -196,6 +197,24 @@ function selectDevelopmentAttributes(
   }
 
   return selected;
+}
+
+// The template depends on positional role and the two physical decline age
+// thresholds. Individual attribute limits are applied to a fresh list on each draw.
+const developmentWeightTemplates = new Map<string, ReturnType<typeof getDevelopmentAttributeWeights>>();
+
+function cachedDevelopmentAttributeWeights(player: Player, direction: DevelopmentDirection) {
+  const declineAge = direction === "decline" && player.age >= 30
+    ? (player.age >= 33 ? 33 : 30)
+    : 0;
+  const key = `${player.position}:${player.naturalRole ?? ""}:${declineAge}`;
+  let template = developmentWeightTemplates.get(key);
+  if (!template) {
+    template = getDevelopmentAttributeWeights(player, direction);
+    // Bound the cache even for caller-provided custom positions or roles.
+    if (developmentWeightTemplates.size < 512) developmentWeightTemplates.set(key, template);
+  }
+  return template;
 }
 
 /**
@@ -309,13 +328,12 @@ const DEVELOPMENT_CURVES: Record<DevelopmentProfile, AgeCurve> = {
   volatile: [[14, 0.8], [18, 0.9], [21, 0.7], [25, 0.2], [28, 0], [35, -0.21], [40, -0.4]],
 };
 
-/** Maturation, peak and decline are distinct; a later peak is not slower growth forever. */
-export function getAgeDevelopmentMultiplier(
+function interpolateAgeDevelopment(
   age: number,
   profile: DevelopmentProfile,
-  position: Position,
+  goalkeeper: boolean,
 ): number {
-  const careerAge = position === "GK"
+  const careerAge = goalkeeper
     ? age - Math.min(3, Math.max(0, age - 20) * 0.375)
     : age;
   const curve = DEVELOPMENT_CURVES[profile];
@@ -331,11 +349,37 @@ export function getAgeDevelopmentMultiplier(
   return Math.max(-0.6, last - (careerAge - lastAge) * 0.04);
 }
 
+// Thousands of players share the same four age curves. Compute the exact
+// interpolation once for normal playing ages, including the later goalkeeper peak.
+const CACHED_CAREER_AGES = 51;
+function buildAgeCurveTable(profile: DevelopmentProfile) {
+  return {
+    outfield: Array.from({ length: CACHED_CAREER_AGES }, (_, age) => interpolateAgeDevelopment(age, profile, false)),
+    goalkeeper: Array.from({ length: CACHED_CAREER_AGES }, (_, age) => interpolateAgeDevelopment(age, profile, true)),
+  };
+}
+const AGE_MULTIPLIERS = {
+  earlyBloomer: buildAgeCurveTable("earlyBloomer"),
+  lateBloomer: buildAgeCurveTable("lateBloomer"),
+  steadyGrower: buildAgeCurveTable("steadyGrower"),
+  volatile: buildAgeCurveTable("volatile"),
+} satisfies Record<DevelopmentProfile, ReturnType<typeof buildAgeCurveTable>>;
+
+/** Maturation, peak and decline are distinct; a later peak is not slower growth forever. */
+export function getAgeDevelopmentMultiplier(age: number, profile: DevelopmentProfile, position: Position): number {
+  const goalkeeper = position === "GK";
+  if (Number.isInteger(age) && age >= 0 && age < CACHED_CAREER_AGES) {
+    const curve = AGE_MULTIPLIERS[profile];
+    return (goalkeeper ? curve.goalkeeper : curve.outfield)[age];
+  }
+  return interpolateAgeDevelopment(age, profile, goalkeeper);
+}
+
 export function computeSemanticPlayerDevelopment(
   player: Player,
   rng: RNG,
   developmentRateModifier = 1,
-  environment?: PlayerDevelopmentMechanics,
+  environment?: PlayerDevelopmentMechanics | (() => PlayerDevelopmentMechanics),
 ): SemanticDevelopmentResult {
   let baseMultiplier = getAgeDevelopmentMultiplier(
     player.age,
@@ -348,37 +392,34 @@ export function computeSemanticPlayerDevelopment(
       ? Math.min(0, baseMultiplier + variation)
       : baseMultiplier + variation;
   }
+  // The volatile-profile draw must precede the opportunity draw, even on an
+  // uneventful week. No environment can turn a roll above the cap into growth.
   const direction: DevelopmentDirection = baseMultiplier > 0 ? "growth" : "decline";
-  const mindset = getDevelopmentMindsetMultiplier(player);
-  const mindsetModifier = direction === "growth"
-    ? mindset
-    : clamp(2 - mindset, 0.7, 1.3);
-  const multiplier = direction === "growth"
-    ? baseMultiplier
-      * developmentRateModifier
-      * (environment?.growthQualityMultiplier ?? 1)
-      * mindsetModifier
-    : baseMultiplier
-      * (environment?.declineRiskMultiplier ?? 1)
-      * mindsetModifier;
-
-  const formBonus = player.form * 0.017;
-  let developmentChance = clamp(0.15 + formBonus, 0.05, 0.25);
-  const momentum = player.formMomentum ?? 0;
-  const trend = player.formTrend ?? "stable";
-  if (trend === "rising" && momentum > 0) {
-    developmentChance += Math.min(0.15, momentum * 0.03);
-  } else if (trend === "falling" && momentum > 0) {
-    developmentChance -= momentum * 0.02;
-  }
-  developmentChance *= direction === "growth"
-    ? (environment?.growthChanceMultiplier ?? 1)
-    : (environment?.declineRiskMultiplier ?? 1);
-  developmentChance = clamp(developmentChance, 0.01, 0.4);
-  if (!rng.chance(developmentChance)) {
+  const getMechanics = typeof environment === "function" ? environment : () => environment;
+  const opportunity = rng.chance(MAX_DEVELOPMENT_CHANCE, () => {
+    const formBonus = player.form * 0.017;
+    let chance = clamp(0.15 + formBonus, 0.05, 0.25);
+    const momentum = player.formMomentum ?? 0;
+    const trend = player.formTrend ?? "stable";
+    if (trend === "rising" && momentum > 0) {
+      chance += Math.min(0.15, momentum * 0.03);
+    } else if (trend === "falling" && momentum > 0) {
+      chance -= momentum * 0.02;
+    }
+    chance *= direction === "growth"
+      ? (getMechanics()?.growthChanceMultiplier ?? 1)
+      : (getMechanics()?.declineRiskMultiplier ?? 1);
+    return clamp(chance, 0.01, MAX_DEVELOPMENT_CHANCE);
+  });
+  if (!opportunity) {
     return { playerId: player.id, changes: {}, abilityChange: 0 };
   }
 
+  const opportunityMechanics = getMechanics();
+  const mindset = getDevelopmentMindsetMultiplier(player);
+  const multiplier = direction === "growth"
+    ? baseMultiplier * developmentRateModifier * (opportunityMechanics?.growthQualityMultiplier ?? 1) * mindset
+    : baseMultiplier * (opportunityMechanics?.declineRiskMultiplier ?? 1) * clamp(2 - mindset, 0.7, 1.3);
   const changes: AttributeDeltas = {};
   const selected = selectDevelopmentAttributes(
     player,
@@ -408,14 +449,18 @@ export function computeSemanticPlayerDevelopment(
 export function computeSemanticBreakthrough(
   player: Player,
   rng: RNG,
-  environmentMultiplier = 1,
+  environmentMultiplier: number | (() => number) = 1,
+  routineDevelopment?: SemanticDevelopmentResult,
 ): SemanticBreakthroughResult | null {
   if (player.age < 17 || player.age > 25) return null;
   if (player.form < 1) return null;
+  if (routineDevelopment) player = applySemanticPlayerDevelopment(player, routineDevelopment).player;
   if (player.currentAbility >= player.potentialAbility) return null;
-  if (!rng.chance(clamp(BREAKTHROUGH_CHANCE * environmentMultiplier, 0, 0.04))) {
-    return null;
-  }
+  const opportunity = rng.chance(MAX_BREAKTHROUGH_CHANCE, () => {
+    const multiplier = typeof environmentMultiplier === "function" ? environmentMultiplier() : environmentMultiplier;
+    return clamp(BREAKTHROUGH_CHANCE * multiplier, 0, MAX_BREAKTHROUGH_CHANCE);
+  });
+  if (!opportunity) return null;
 
   const selected = selectDevelopmentAttributes(
     player,

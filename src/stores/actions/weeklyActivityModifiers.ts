@@ -15,7 +15,14 @@ import { ACTIVITY_MODE_MAP } from "@/engine/observation/types";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { getDayChoiceId } from "./weeklySimulationSupport";
 
+export interface VenueDayModifiers {
+  discovery: number;
+  focusedPlayers: string[];
+  focusDepth: number;
+}
+
 export interface WeeklyActivityModifierState {
+  venueDays: Map<number, VenueDayModifiers>;
   discoveryModifiers: Map<Activity["type"], number>;
   profileModifiers: Map<Activity["type"], number>;
   anomalyModifiers: Map<Activity["type"], number>;
@@ -40,6 +47,14 @@ function addModifier(
   modifiers.set(activityType, (modifiers.get(activityType) ?? 0) + (value ?? 0));
 }
 
+function venueDay(modifiers: WeeklyActivityModifierState, day: number): VenueDayModifiers {
+  const existing = modifiers.venueDays.get(day);
+  if (existing) return existing;
+  const created = { discovery: 0, focusedPlayers: [], focusDepth: 0 };
+  modifiers.venueDays.set(day, created);
+  return created;
+}
+
 /**
  * Build the choice-authored portion before the weekly pipeline enters activity
  * resolution. This preserves the established ordering around transaction
@@ -50,6 +65,7 @@ export function createWeeklyChoiceModifiers({
   weekSimulation,
 }: WeeklyActivityModifierInput): WeeklyActivityModifierState {
   const modifiers: WeeklyActivityModifierState = {
+    venueDays: new Map(),
     discoveryModifiers: new Map(),
     profileModifiers: new Map(),
     anomalyModifiers: new Map(),
@@ -69,6 +85,8 @@ export function createWeeklyChoiceModifiers({
     const choiceId = getDayChoiceId(day);
     if (!choiceId) continue;
     const effect = getActivityInteractionEffect(activity.type, choiceId);
+    const decision = venueDay(modifiers, day.dayIndex);
+    decision.discovery += effect.discoveryModifier ?? 0;
     addModifier(modifiers.discoveryModifiers, activity.type, effect.discoveryModifier);
     addModifier(modifiers.profileModifiers, activity.type, effect.profileModifier);
     addModifier(modifiers.anomalyModifiers, activity.type, effect.anomalyModifier);
@@ -97,6 +115,8 @@ export function createWeeklyChoiceModifiers({
 
     // Single-target focus yields deepest reads. Splitting attention reduces depth.
     const depthGain = Math.max(1, 4 - selectedFocusIds.length);
+    decision.focusedPlayers = selectedFocusIds;
+    decision.focusDepth = depthGain;
     addModifier(modifiers.focusDepthByType, activity.type, depthGain);
   }
 
@@ -135,24 +155,18 @@ export function applyWeeklyStrategyAndInteractiveModifiers(
   // weekly intent a real edge with an explicit opposing cost.
   const scheduledInstances = getScheduledActivityInstances(gameState.schedule);
   for (const instance of scheduledInstances) {
-    accumulateStrategyModifier(
-      modifiers,
-      instance.activity.type,
-      getWeeklyIntentActivityModifier(strategy.intentId, instance.activity),
-    );
+    const intent = getWeeklyIntentActivityModifier(strategy.intentId, instance.activity);
+    venueDay(modifiers, instance.dayIndex).discovery += intent.discoveryModifier ?? 0;
+    accumulateStrategyModifier(modifiers, instance.activity.type, intent);
   }
 
   // A skipped live call is not silently converted into a generic choice.
   // The persisted standing order resolves it and adds its own tradeoff.
   for (const day of weekSimulation?.dayResults ?? []) {
     if (day.interaction?.resolutionMode !== "delegated" || !day.activity) continue;
-    accumulateStrategyModifier(
-      modifiers,
-      day.activity.type,
-      getDelegationPolicyModifier(
-        day.interaction.delegationPolicyId ?? strategy.delegationPolicyId,
-      ),
-    );
+    const delegation = getDelegationPolicyModifier(day.interaction.delegationPolicyId ?? strategy.delegationPolicyId);
+    venueDay(modifiers, day.dayIndex).discovery += delegation.discoveryModifier ?? 0;
+    accumulateStrategyModifier(modifiers, day.activity.type, delegation);
   }
 
   const skippedInteractiveByType = new Map<Activity["type"], number>();
@@ -183,6 +197,7 @@ export function applyWeeklyStrategyAndInteractiveModifiers(
           break;
       }
     } else {
+      if (mode === "fullObservation") venueDay(modifiers, instance.dayIndex).discovery -= 1;
       addModifier(skippedInteractiveByType, activity.type, 1);
     }
   }

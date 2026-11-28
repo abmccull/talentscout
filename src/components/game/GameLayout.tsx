@@ -6,6 +6,7 @@ import { useGameStore, type GameScreen } from "@/stores/gameStore";
 import { useTutorialStore, type TutorialSequenceId } from "@/stores/tutorialStore";
 import { shouldLockGuidedNavigation } from "@/components/game/tutorial/guidedSession";
 import { ScreenHelpButton } from "@/components/game/tutorial/ScreenHelpButton";
+import { GuidedChecklist } from "@/components/game/tutorial/GuidedChecklist";
 import { ScoutAvatar } from "@/components/game/ScoutAvatar";
 import { useAudio } from "@/lib/audio/useAudio";
 import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
@@ -285,6 +286,7 @@ export function GameLayout({
     currentScreen,
     setScreen,
     autosaveError,
+    saveRecoveryNotice,
     hasGame,
     currentWeek,
     currentSeason,
@@ -311,6 +313,7 @@ export function GameLayout({
       currentScreen: state.currentScreen,
       setScreen: state.setScreen,
       autosaveError: state.autosaveError,
+      saveRecoveryNotice: state.saveRecoveryNotice,
       hasGame: gameState !== null,
       currentWeek: gameState?.currentWeek ?? 0,
       currentSeason: gameState?.currentSeason ?? 0,
@@ -462,7 +465,9 @@ export function GameLayout({
     ? null
     : useYouthEarlyAccessNav
       ? getYouthEarlyAccessWorkspaceParent(currentScreen)
-      : currentScreen;
+      : ["watchlist", "scoutedArchive", "playerComparison"].includes(currentScreen)
+        ? specialization === "youth" ? "youthScouting" : "playerDatabase"
+        : currentScreen;
   const activeWorkspaceLabel = liveLookActive
     ? "Watch"
     : useYouthEarlyAccessNav
@@ -544,6 +549,7 @@ export function GameLayout({
           <p className="ml-3 text-xs font-medium uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
             Week {currentWeek} · Season {currentSeason}
           </p>
+          {guidedSessionActive && <div className="ml-auto"><GuidedChecklist /></div>}
         </header>
       )}
 
@@ -732,8 +738,10 @@ export function GameLayout({
                   </button>
                 );
               })}
+              {section.label === "Support" && <ScreenHelpButton />}
             </div>
           ))}
+          {!visibleSections.some((section) => section.label === "Support") && <ScreenHelpButton />}
         </nav>
 
         {/* Scout Info */}
@@ -767,7 +775,8 @@ export function GameLayout({
             <span className="text-zinc-400">Reputation</span>
             <span className="text-[color:var(--success)]">{Math.round(scoutReputation)}</span>
           </div>
-          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+          <div role="progressbar" aria-label="Reputation" aria-valuemin={0} aria-valuemax={100}
+            aria-valuenow={Math.round(scoutReputation)} className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
             <div
               className="h-full rounded-full bg-[color:var(--success)] transition-all"
               style={{ width: `${scoutReputation}%` }}
@@ -823,6 +832,21 @@ export function GameLayout({
             : `game-mobile-safe-scroll pt-14 md:pt-0 ${useYouthEarlyAccessNav ? "pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0" : ""}`
         }`}
       >
+        {saveRecoveryNotice && (
+          <div className="flex items-center justify-between gap-3 bg-amber-950 px-4 py-2.5 text-sm text-amber-100">
+            <p role="status">
+              <strong>Career loaded from a verified backup.</strong> {saveRecoveryNotice}
+            </p>
+            <button
+              type="button"
+              onClick={() => useGameStore.setState({ saveRecoveryNotice: null })}
+              aria-label="Dismiss recovery notice"
+              className="min-h-11 shrink-0 rounded px-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+        )}
         {autosaveError !== null && (
           <div
             role="alert"
@@ -841,7 +865,7 @@ export function GameLayout({
             </button>
           </div>
         )}
-        {!guidedSessionActive && <ScreenHelpButton />}
+        {!watchChrome && guidedSessionActive && <div className="relative z-20 flex justify-end px-3"><GuidedChecklist /></div>}
         {children}
       </main>
     </div>

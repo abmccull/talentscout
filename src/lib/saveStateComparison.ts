@@ -13,21 +13,22 @@ function isRecord(value: unknown): value is ComparableRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function enumerableKeys(value: ComparableRecord, ignoreLastSaved: boolean): string[] {
+function enumerableKeys(value: ComparableRecord, ignoreLastSaved: boolean, keepUndefined: boolean): string[] {
+  if (keepUndefined && !ignoreLastSaved) return Object.keys(value);
   return Object.keys(value)
     .filter((key) => (ignoreLastSaved ? key !== "lastSaved" : true))
     // JSON persistence drops undefined object properties. Treating them as
     // absent preserves the historical wire contract while avoiding a needless
     // rewrite after moving callers to the structured boundary.
-    .filter((key) => value[key] !== undefined)
-    .sort();
+    .filter((key) => keepUndefined || value[key] !== undefined);
 }
 
 function valuesEquivalent(
   left: unknown,
   right: unknown,
   ignoreRootLastSaved: boolean,
-  seen: WeakMap<object, object>,
+  seen: WeakMap<object, object | WeakSet<object>>,
+  keepUndefined = false,
 ): boolean {
   if (Object.is(left, right)) return true;
   if (left === null || right === null) return false;
@@ -40,25 +41,52 @@ function valuesEquivalent(
   }
 
   const previousRight = seen.get(left);
-  if (previousRight) return previousRight === right;
-  seen.set(left, right);
+  if (previousRight === right) return true;
+  if (previousRight instanceof WeakSet) {
+    if (previousRight.has(right)) return true;
+    previousRight.add(right);
+  } else {
+    // JSON represents shared tables and equal independent copies identically.
+    // Remember additional pairs only when their reference topology differs.
+    seen.set(left, previousRight ? new WeakSet([previousRight, right]) : right);
+  }
 
   if (Array.isArray(left) || Array.isArray(right)) {
     if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) {
       return false;
     }
-    return left.every((value, index) =>
-      valuesEquivalent(value, right[index], false, seen));
+    for (let index = 0; index < left.length; index++) {
+      if (keepUndefined && (index in left) !== (index in right)) return false;
+      if (!valuesEquivalent(left[index], right[index], false, seen, keepUndefined)) return false;
+    }
+    return true;
   }
 
   if (!isRecord(left) || !isRecord(right)) return false;
-  const leftKeys = enumerableKeys(left, ignoreRootLastSaved);
-  const rightKeys = enumerableKeys(right, ignoreRootLastSaved);
+  const leftKeys = enumerableKeys(left, ignoreRootLastSaved, keepUndefined);
+  const rightKeys = enumerableKeys(right, ignoreRootLastSaved, keepUndefined);
   if (leftKeys.length !== rightKeys.length) return false;
 
-  return leftKeys.every((key, index) =>
-    key === rightKeys[index]
-    && valuesEquivalent(left[key], right[key], false, seen));
+  return leftKeys.every((key, index) => (keepUndefined ? key === rightKeys[index] : Object.hasOwn(right, key))
+    && valuesEquivalent(left[key], right[key], false, seen, keepUndefined));
+}
+
+/** Worker messages use structured clone and retain explicitly undefined fields. */
+export function areEquivalentWorkerValues(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  return valuesEquivalent(left, right, false, new WeakMap(), true);
+}
+
+/** Existing keys keep their insertion order when an object spread is patched.
+ * Some simulation loops iterate that order while consuming a seeded RNG. */
+export function canPatchWorkerRecordOrder(before: object, after: object): boolean {
+  const retained = Object.keys(before).filter(key => Object.hasOwn(after, key));
+  let cursor = 0;
+  for (const key of Object.keys(after)) {
+    if (cursor === retained.length) break;
+    if (key !== retained[cursor++]) return false;
+  }
+  return true;
 }
 
 /** Compare GameState payloads while intentionally excluding only root lastSaved. */

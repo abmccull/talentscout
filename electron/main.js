@@ -1,6 +1,8 @@
 "use strict";
 
-const { app, BrowserWindow, ipcMain, dialog, session, protocol, shell } = require("electron");
+const { app, BrowserWindow, crashReporter, ipcMain, dialog, screen, session, protocol, shell } = require("electron");
+const { recordCrash } = require("./crash-log");
+const { packSaveFileText } = require("./save-rating-codec");
 const path = require("path");
 const fs = require("fs");
 const {
@@ -22,6 +24,7 @@ const {
   atomicWriteUtf8File,
   readBoundedUtf8Buffer,
 } = require("./file-io");
+const steamCloud = require("./steam-cloud");
 const { createStaticFileResponse } = require("./static-response");
 const { createQuitSaveController } = require("./quit-save-controller");
 
@@ -139,7 +142,13 @@ function resolveStaticFile(rawPathname) {
 // Steamworks SDK initialization
 // ---------------------------------------------------------------------------
 
-const APP_ID = 4455570;
+const steamBuildPath = path.join(__dirname, "steam-build.json");
+const steamBuild = fs.existsSync(steamBuildPath) ? JSON.parse(fs.readFileSync(steamBuildPath, "utf8")) : {};
+const requestedAppId = process.env.TALENTSCOUT_STEAM_APP_ID ?? process.env.STEAM_APP_ID ?? steamBuild.appId ?? "4455570";
+if (!/^\d+$/.test(requestedAppId) || Number(requestedAppId) < 1 || Number(requestedAppId) > 0xffffffff) {
+  throw new Error("Invalid Steam App ID");
+}
+const APP_ID = Number(requestedAppId);
 const STEAM_ACHIEVEMENTS = [
   "FIRST_OBSERVATION", "FIRST_REPORT", "FIRST_WEEK", "FIRST_MATCH",
   "FIRST_CONTACT", "FIRST_PERK", "FIRST_EQUIPMENT", "FIRST_YOUTH",
@@ -265,22 +274,14 @@ const DEV_CSP =
   "worker-src 'self' http://localhost:3000 blob:; " +
   "object-src 'none'; frame-src 'none'; child-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self';";
 
-const PROD_CSP =
-  "default-src 'self' app: data: blob:; " +
-  "script-src 'self' 'unsafe-inline' app:; " +
-  "style-src 'self' 'unsafe-inline' app:; " +
-  "img-src 'self' app: data: blob:; " +
-  "font-src 'self' app: data:; " +
-  "connect-src 'self' app: https://*.supabase.co wss://*.supabase.co https://*.ingest.sentry.io https://*.ingest.us.sentry.io; " +
-  "media-src 'self' app: data: blob:; " +
-  "worker-src 'self' app: blob:; " +
-  "object-src 'none'; frame-src 'none'; child-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self';";
+const { rendererCsp } = require("./renderer-csp.cjs");
 
 let cspInstalled = false;
 
 function installContentSecurityPolicy() {
   if (cspInstalled) return;
   cspInstalled = true;
+  const routeHashes = isDev ? {} : JSON.parse(fs.readFileSync(path.join(STATIC_EXPORT_ROOT, "renderer-script-hashes.json"), "utf8"));
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     const url = details.url || "";
@@ -296,10 +297,12 @@ function installContentSecurityPolicy() {
       return;
     }
 
+    const file = isDev ? null : resolveStaticFile(new URL(url).pathname);
+    const route = file ? path.relative(STATIC_EXPORT_ROOT, file).split(path.sep).join("/") : "";
     callback({
       responseHeaders: {
         ...details.responseHeaders,
-        "Content-Security-Policy": [isDev ? DEV_CSP : PROD_CSP],
+        "Content-Security-Policy": [isDev ? DEV_CSP : rendererCsp(routeHashes[route] ?? [], true)],
       },
     });
   });
@@ -529,12 +532,13 @@ function handleTrustedIpc(channel, listener) {
 }
 
 function createWindow() {
+  const workArea = screen.getPrimaryDisplay().workAreaSize;
   mainWindow = new BrowserWindow({
     title: "TalentScout",
-    width: 1280,
-    height: 900,
-    minWidth: 1024,
-    minHeight: 768,
+    width: Math.min(1280, workArea.width),
+    height: Math.min(800, workArea.height),
+    minWidth: Math.min(1024, workArea.width),
+    minHeight: Math.min(720, workArea.height),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -588,9 +592,15 @@ function createWindow() {
     }
   });
 
-  mainWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription) => {
+  mainWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, url, isMainFrame) => {
+    if (!isMainFrame || errorCode === -3 || !isTrustedNavigationTarget(url, { isDev })) return;
+    quitSaveController.setLoadFailed(true);
+    if (!mainWindow || mainWindow.isDestroyed()) return;
     const html = renderLoadFailurePage(errorCode, errorDescription);
     mainWindow.loadURL(`data:text/html;charset=UTF-8,${encodeURIComponent(html)}`);
+  });
+  mainWindow.webContents.on("did-finish-load", () => {
+    if (isTrustedNavigationTarget(mainWindow.webContents.getURL(), { isDev })) quitSaveController.setLoadFailed(false);
   });
 
   const rendererOwnerId = mainWindow.webContents.id;
@@ -606,8 +616,19 @@ function createWindow() {
     }
   };
   mainWindow.webContents.on("render-process-gone", discardRendererTransfers);
-  mainWindow.webContents.on("render-process-gone", () => {
+  mainWindow.webContents.on("render-process-gone", async (_event, details) => {
+    recordCrash(app.getPath("logs"), "renderer-gone", details);
+    const alreadyQuitting = quitSaveController.getState() !== "idle";
     quitSaveController.rendererUnavailable();
+    if (alreadyQuitting || !mainWindow || mainWindow.isDestroyed()) return;
+    const window = mainWindow;
+    const { response } = await dialog.showMessageBox(window, {
+      type: "error", title: "Game window closed unexpectedly",
+      message: "Reload Talent Scout to return to your last save.", buttons: ["Reload", "Quit"], defaultId: 0, cancelId: 1,
+    });
+    if (window.isDestroyed()) return;
+    if (response === 0) await window.loadURL(isDev ? "http://localhost:3000/play" : "app://host/play");
+    else { quitSaveController.setLoadFailed(true); window.close(); }
   });
   mainWindow.on("enter-full-screen", () => {
     mainWindow.webContents.send("window:fullscreen-changed", true);
@@ -702,10 +723,13 @@ handleTrustedIpc("steam:unlockAchievement", (_event, name) => {
   }
 });
 
-handleTrustedIpc("steam:beginCloudSaveTransfer", (event, slot, totalBytes, chunkCount) => {
+handleTrustedIpc("steam:listCloudSaveMetadata", () => steamCloud.listMetadata(steamClient?.cloud));
+
+handleTrustedIpc("steam:beginCloudSaveTransfer", (event, slot, totalBytes, chunkCount, encoding = "utf8") => {
   const normalizedSlot = assertSteamSlot(slot);
-  if (!steamClient) throw new Error("Steam Cloud is unavailable");
+  steamCloud.assertCloudEnabled(steamClient?.cloud);
   return steamSaveUploads.begin({
+    encoding,
     ownerId: event.sender.id,
     slot: normalizedSlot,
     totalBytes,
@@ -722,59 +746,22 @@ handleTrustedIpc("steam:appendCloudSaveChunk", (event, transferId, index, chunk)
   }),
 );
 
-handleTrustedIpc("steam:commitCloudSaveTransfer", (event, transferId) => {
-  if (!steamClient) throw new Error("Steam Cloud is unavailable");
-  const { slot, payload: binaryPayload } = steamSaveUploads.commit({
-    ownerId: event.sender.id,
-    transferId,
-  });
-  const payload = decodeUtf8SavePayload(binaryPayload);
-  const filename = `talentscout_${slot}.json`;
-  const written = steamClient.cloud.writeFile(filename, payload);
-  if (!written) throw new Error(`Steam Cloud refused to write ${filename}`);
-  console.log(
-    "[Steam] Cloud save written: %s (%d bytes)",
-    filename,
-    binaryPayload.byteLength,
-  );
+handleTrustedIpc("steam:commitCloudSaveTransfer", (event, transferId, expectedDigest) => {
+  const { slot, payload, encoding } = steamSaveUploads.commit({ownerId: event.sender.id, transferId});
+  steamCloud.commitSlot(steamClient?.cloud, Number(slot), payload, encoding, expectedDigest);
 });
 
 handleTrustedIpc("steam:abortCloudSaveTransfer", (event, transferId) =>
   steamSaveUploads.abort(event.sender.id, transferId),
 );
 
-handleTrustedIpc("steam:beginCloudLoadTransfer", (event, slot) => {
+handleTrustedIpc("steam:beginCloudLoadTransfer", (event, slot, encoding = "utf8", expectedDigest) => {
   const normalizedSlot = assertSteamSlot(slot);
-  if (!steamClient) return null;
-
-  const filename = `talentscout_${normalizedSlot}.json`;
-  const fileInfo = steamClient.cloud
-    .listFiles()
-    .find((candidate) => candidate.name === filename);
-  if (!fileInfo) return null;
-  const listedBytes = Number(fileInfo.size);
-  if (
-    !Number.isSafeInteger(listedBytes) ||
-    listedBytes <= 0 ||
-    listedBytes > MAX_SAVE_PAYLOAD_BYTES
-  ) {
-    throw new RangeError(`Steam Cloud file ${filename} has an invalid byte length`);
-  }
-  // Check the shared budget before Steam materializes the complete file in the
-  // privileged process. Registry.begin reserves the actual bytes synchronously.
-  saveTransferBudget.assertCanReserve(listedBytes);
-  const data = steamClient.cloud.readFile(filename);
-  let payload;
-  if (typeof data === "string") payload = Buffer.from(data, "utf8");
-  else if (Buffer.isBuffer(data)) payload = data;
-  else payload = Buffer.from(data);
-  const transfer = steamSaveDownloads.begin({
-    ownerId: event.sender.id,
-    slot: normalizedSlot,
-    payload,
-  });
-  console.log("[Steam] Cloud save read: %s (%d bytes)", filename, payload.byteLength);
-  return transfer;
+  if (encoding !== "gzip" && encoding !== "utf8") throw new Error("Invalid cloud download encoding.");
+  const gzip = steamCloud.readSlot(steamClient?.cloud, Number(normalizedSlot), bytes => saveTransferBudget.assertCanReserve(bytes), expectedDigest);
+  if (!gzip) return null;
+  const payload = encoding === "gzip" ? gzip : steamCloud.unpack(gzip);
+  return steamSaveDownloads.begin({ownerId: event.sender.id, slot: normalizedSlot, payload});
 });
 
 handleTrustedIpc("steam:readCloudLoadChunk", (event, transferId, index) =>
@@ -794,16 +781,7 @@ handleTrustedIpc("steam:finishCloudLoadTransfer", (event, transferId) =>
 
 handleTrustedIpc("steam:deleteCloudSave", (_event, slot) => {
   const normalizedSlot = assertSteamSlot(slot);
-  if (!steamClient) return;
-
-  const filename = `talentscout_${normalizedSlot}.json`;
-  if (!steamClient.cloud.fileExists(filename)) return;
-
-  const deleted = steamClient.cloud.deleteFile(filename);
-  if (!deleted) {
-    throw new Error(`Steam Cloud refused to delete ${filename}`);
-  }
-  console.log("[Steam] Cloud save deleted:", filename);
+  steamCloud.commitSlot(steamClient?.cloud, Number(normalizedSlot), null);
 });
 
 handleTrustedIpc("steam:getPlayerName", () => {
@@ -905,7 +883,7 @@ handleTrustedIpc("dialog:commitSaveFileTransfer", async (event, transferId) => {
       transferId,
     });
     const payload = decodeUtf8SavePayload(binaryPayload);
-    await atomicWriteUtf8File(destination.filePath, payload, MAX_FILE_BYTES);
+    await atomicWriteUtf8File(destination.filePath, packSaveFileText(payload), MAX_FILE_BYTES);
     rememberDialogDirectory(destination.filePath);
     console.log("[IPC] dialog save export wrote:", destination.filePath);
     return true;
@@ -987,10 +965,26 @@ app.on("second-instance", () => {
   mainWindow.focus();
 });
 
+let restartedThroughSteam = false;
+if (hasSingleInstanceLock && app.isPackaged && process.env.TALENTSCOUT_DISABLE_STEAM !== "1") {
+  try {
+    const steamworks = require("steamworks.js");
+    restartedThroughSteam = steamBuild.retail === true && !process.env.TALENTSCOUT_NO_STEAM_RESTART && steamworks.restartAppIfNecessary(APP_ID);
+    if (restartedThroughSteam) app.quit();
+    else steamworks.electronEnableSteamOverlay();
+  } catch { console.warn("[Steam] Native integration unavailable."); }
+}
+
 app.whenReady().then(() => {
-  if (!hasSingleInstanceLock) {
+  if (!hasSingleInstanceLock || restartedThroughSteam) {
     return;
   }
+
+  crashReporter.start({ uploadToServer: false });
+  // Monitor the uncaught path without preventing Node's normal fatal termination.
+  process.on("uncaughtExceptionMonitor", () => recordCrash(app.getPath("logs"), "main-exception"));
+  process.on("unhandledRejection", () => recordCrash(app.getPath("logs"), "main-rejection"));
+  app.on("child-process-gone", (_event, details) => recordCrash(app.getPath("logs"), "child-gone", details));
 
   installContentSecurityPolicy();
   installRendererPermissionGuards();
@@ -1024,7 +1018,7 @@ app.whenReady().then(() => {
     });
   }
 
-  initSteam();
+  if (process.env.TALENTSCOUT_DISABLE_STEAM !== "1") initSteam();
   createWindow();
 
   app.on("activate", () => {

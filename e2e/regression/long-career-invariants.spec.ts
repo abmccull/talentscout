@@ -384,10 +384,8 @@ test.describe("Long-career world invariants", () => {
 
       const identityErrors: string[] = [];
       const employeeIds = (state.finances?.employees ?? []).map((employee: any) => employee.id);
-      const assistantIds = (state.assistantScouts ?? []).map((assistant: any) => assistant.id);
       const officeIds = (state.finances?.satelliteOffices ?? []).map((office: any) => office.id);
       if (new Set(employeeIds).size !== employeeIds.length) identityErrors.push("duplicate-employee-id");
-      if (new Set(assistantIds).size !== assistantIds.length) identityErrors.push("duplicate-assistant-id");
       if (new Set(officeIds).size !== officeIds.length) identityErrors.push("duplicate-office-id");
 
       const directorErrors: string[] = [];

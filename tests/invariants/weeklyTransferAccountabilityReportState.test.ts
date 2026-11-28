@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { GameState, Player, ReportDelivery, Scout, ScoutReport } from "@/engine/core/types";
+import { countDepartmentSignings } from "@/engine/finance/clubBonuses";
 import { initializeFinances } from "@/engine/finance/expenses";
 import { processWeeklyTransferAccountability } from "@/stores/actions/weeklyTransferAccountability";
 
@@ -133,6 +134,18 @@ describe("weekly transfer accountability report state", () => {
 
     expect(beforeTick.reports[REPORT.id].clubResponse).toBeUndefined();
     expect(result.reports[REPORT.id].clubResponse).toBe("signed");
+
+    // The signing took place in season 1. It first earns a department award when
+    // observable career results mature, alongside this year's academy placement.
+    const mature = {
+      ...result,
+      currentSeason: 3,
+      transferRecords: result.transferRecords.map(record => ({ ...record, outcome: "hit" as const })),
+      alumniRecords: [{ playerId: "academy-player", placedSeason: 2, placedClubId: "club-target" }] as GameState["alumniRecords"],
+    };
+    expect(countDepartmentSignings(mature, result.transferRecords, 2, "club-target")).toBe(2);
+    expect(countDepartmentSignings(mature, mature.transferRecords, 3, "club-target")).toBe(0);
+    expect(countDepartmentSignings(mature, result.transferRecords, 2, "club-other")).toBe(0);
   });
 
   it("keeps an unrelated destination predictive instead of claiming causal signing credit", () => {

@@ -134,6 +134,7 @@ function parseAchievementDefinitions(source) {
 
   for (const block of extractTopLevelObjects(achievementArray)) {
     const id = readQuotedField(block, "id");
+    if (definitions.has(id)) throw new Error(`Duplicate runtime achievement ID: ${id}`);
     definitions.set(id, {
       id,
       name: readQuotedField(block, "name"),
@@ -155,6 +156,7 @@ function parseSteamAchievementMap(source) {
   const map = new Map();
 
   for (const match of mapBlock.matchAll(/"([^"]+)":\s*"([^"]+)"/g)) {
+    if (map.has(match[1])) throw new Error(`Duplicate Steam mapping for achievement: ${match[1]}`);
     map.set(match[1], match[2]);
   }
 
@@ -317,41 +319,33 @@ export function auditSteamAchievementImports(root = DEFAULT_ROOT) {
   const definitions = parseAchievementDefinitions(achievementsSource);
   const steamMap = parseSteamAchievementMap(steamMapSource);
   const codeReservedIds = parseUnavailableAchievementIds(screenScopeSource);
-  const manifestIncludedIds = manifest.youthEarlyAccessAchievementIds ?? [];
+  // Append new achievements to the import order. Previously configured rows
+  // keep their numeric positions when the runtime catalog grows.
+  const fullGameScopedIds = manifest.steamImportOrder ?? [];
   const manifestReservedIds = manifest.futureBuildOnlyAchievementIds ?? [];
-  const fullGameScopedIds = [...manifestIncludedIds, ...manifestReservedIds];
+  const reservedIds = new Set(manifestReservedIds);
+  const manifestIncludedIds = fullGameScopedIds.filter((id) => !reservedIds.has(id));
 
-  if (manifest.schemaVersion !== 1) {
+  if (manifest.schemaVersion !== 2) {
     failures.push(`Unsupported manifest schemaVersion: ${manifest.schemaVersion}`);
   }
 
   validateUniqueIds(manifestIncludedIds, "Youth EA manifest", failures);
   validateUniqueIds(manifestReservedIds, "Future-build manifest", failures);
-
-  if (manifestIncludedIds.length !== 36) {
-    failures.push(
-      `Youth EA manifest must contain 36 scoped achievements, found ${manifestIncludedIds.length}`,
-    );
-  }
-  if (manifestReservedIds.length !== 9) {
-    failures.push(
-      `Future-build manifest must contain 9 reserved achievements, found ${manifestReservedIds.length}`,
-    );
-  }
-
-  const overlap = manifestIncludedIds.filter((id) => manifestReservedIds.includes(id));
-  if (overlap.length > 0) {
-    failures.push(
-      `Youth EA manifest and future-build manifest overlap: ${overlap.join(", ")}`,
-    );
-  }
+  validateUniqueIds(fullGameScopedIds, "Steam import order", failures);
 
   const totalAuditedIds = new Set(fullGameScopedIds);
-  if (totalAuditedIds.size !== 45) {
-    failures.push(
-      `Audited Steam achievement scope must cover 45 unique IDs, found ${totalAuditedIds.size}`,
-    );
+  for (const id of manifestReservedIds) {
+    if (!totalAuditedIds.has(id)) failures.push(`Reserved achievement missing from Steam import order: ${id}`);
   }
+  for (const id of definitions.keys()) {
+    if (!totalAuditedIds.has(id)) failures.push(`Runtime achievement absent from both manifest groups: ${id}`);
+    if (!steamMap.has(id)) failures.push(`Runtime achievement missing its Steam API name: ${id}`);
+  }
+  for (const id of steamMap.keys()) {
+    if (!definitions.has(id)) failures.push(`Steam API mapping has no runtime achievement: ${id}`);
+  }
+  validateUniqueIds([...steamMap.values()], "Steam API mapping", failures);
 
   const reservedFromCode = [...codeReservedIds].sort();
   const reservedFromManifest = [...manifestReservedIds].sort();
@@ -397,7 +391,7 @@ export function auditSteamAchievementImports(root = DEFAULT_ROOT) {
 
   return {
     failures,
-    manifest,
+    manifest: { ...manifest, youthEarlyAccessAchievementIds: manifestIncludedIds },
     fullGameEntries,
     youthEntries,
     reservedEntries,

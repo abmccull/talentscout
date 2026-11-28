@@ -54,97 +54,97 @@ interface TournamentTemplate {
 
 const DOMESTIC_TEMPLATES: TournamentTemplate[] = [
   // --- England ---
-  { name: "FA Youth Cup", country: "england", prestige: "national", venueType: "youthFestival", startWeek: 8, endWeek: 10, poolSizeMultiplier: 1.5, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
-  { name: "Midlands Youth Trophy", country: "england", prestige: "regional", venueType: "grassrootsTournament", startWeek: 5, endWeek: 7, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0, subRegionName: "Midlands" },
-  { name: "London Schools Trophy", country: "england", prestige: "regional", venueType: "grassrootsTournament", startWeek: 20, endWeek: 22, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0, subRegionName: "London" },
-  { name: "North West Youth Festival", country: "england", prestige: "regional", venueType: "grassrootsTournament", startWeek: 25, endWeek: 27, poolSizeMultiplier: 1.3, observationBonus: 1, extraAttributes: 0, subRegionName: "North West" },
-  { name: "South Coast Development Cup", country: "england", prestige: "local", venueType: "grassrootsTournament", startWeek: 30, endWeek: 32, poolSizeMultiplier: 1.0, observationBonus: 0, extraAttributes: 0 },
-  { name: "Premier League U18 Festival", country: "england", prestige: "national", venueType: "youthFestival", startWeek: 16, endWeek: 18, poolSizeMultiplier: 1.6, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 2 },
-  { name: "Northern Youth Shield", country: "england", prestige: "regional", venueType: "grassrootsTournament", startWeek: 34, endWeek: 36, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0, subRegionName: "North East" },
-  { name: "EFL Youth Alliance Cup", country: "england", prestige: "national", venueType: "youthFestival", startWeek: 12, endWeek: 14, poolSizeMultiplier: 1.4, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
+  { name: "English Youth Cup", country: "england", prestige: "national", venueType: "youthFestival", startWeek: 8, endWeek: 10, poolSizeMultiplier: 1.5, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
+  { name: "Trent Valley Youth Trophy", country: "england", prestige: "regional", venueType: "grassrootsTournament", startWeek: 5, endWeek: 7, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0, subRegionName: "Midlands" },
+  { name: "Capital Schools Challenge", country: "england", prestige: "regional", venueType: "grassrootsTournament", startWeek: 20, endWeek: 22, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0, subRegionName: "London" },
+  { name: "Pennine Foothills Festival", country: "england", prestige: "regional", venueType: "grassrootsTournament", startWeek: 25, endWeek: 27, poolSizeMultiplier: 1.3, observationBonus: 1, extraAttributes: 0, subRegionName: "North West" },
+  { name: "Solent Harbour Development Cup", country: "england", prestige: "local", venueType: "grassrootsTournament", startWeek: 30, endWeek: 32, poolSizeMultiplier: 1.0, observationBonus: 0, extraAttributes: 0 },
+  { name: "National Academy Showcase", country: "england", prestige: "national", venueType: "youthFestival", startWeek: 16, endWeek: 18, poolSizeMultiplier: 1.6, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 2 },
+  { name: "Tyne Valley Youth Shield", country: "england", prestige: "regional", venueType: "grassrootsTournament", startWeek: 34, endWeek: 36, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0, subRegionName: "North East" },
+  { name: "County Academies Invitation Cup", country: "england", prestige: "national", venueType: "youthFestival", startWeek: 12, endWeek: 14, poolSizeMultiplier: 1.4, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
 
   // --- Brazil ---
-  { name: "Copa São Paulo de Futebol Júnior", country: "brazil", prestige: "national", venueType: "youthFestival", startWeek: 2, endWeek: 5, poolSizeMultiplier: 1.8, observationBonus: 3, extraAttributes: 2, autoDiscoverTier: 2 },
-  { name: "Torneio da Esperança", country: "brazil", prestige: "regional", venueType: "grassrootsTournament", startWeek: 18, endWeek: 20, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
-  { name: "Copa do Nordeste Juvenil", country: "brazil", prestige: "regional", venueType: "grassrootsTournament", startWeek: 10, endWeek: 12, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0, subRegionName: "Nordeste" },
-  { name: "Copa Votorantim", country: "brazil", prestige: "national", venueType: "youthFestival", startWeek: 24, endWeek: 26, poolSizeMultiplier: 1.5, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
-  { name: "Torneio do Sul Juvenil", country: "brazil", prestige: "regional", venueType: "grassrootsTournament", startWeek: 30, endWeek: 32, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0, subRegionName: "Sul" },
-  { name: "Copa Cidade do Rio", country: "brazil", prestige: "regional", venueType: "grassrootsTournament", startWeek: 14, endWeek: 16, poolSizeMultiplier: 1.3, observationBonus: 1, extraAttributes: 0, subRegionName: "Sudeste" },
-  { name: "Campeonato Paulista Juvenil", country: "brazil", prestige: "national", venueType: "youthFestival", startWeek: 34, endWeek: 36, poolSizeMultiplier: 1.6, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
+  { name: "Taça dos Bairros Paulistas", country: "brazil", prestige: "national", venueType: "youthFestival", startWeek: 2, endWeek: 5, poolSizeMultiplier: 1.8, observationBonus: 3, extraAttributes: 2, autoDiscoverTier: 2 },
+  { name: "Festival das Escolas do Vale", country: "brazil", prestige: "regional", venueType: "grassrootsTournament", startWeek: 18, endWeek: 20, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
+  { name: "Taça das Dunas do Nordeste", country: "brazil", prestige: "regional", venueType: "grassrootsTournament", startWeek: 10, endWeek: 12, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0, subRegionName: "Nordeste" },
+  { name: "Taça da Serra Azul", country: "brazil", prestige: "national", venueType: "youthFestival", startWeek: 24, endWeek: 26, poolSizeMultiplier: 1.5, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
+  { name: "Encontro Juvenil dos Pampas", country: "brazil", prestige: "regional", venueType: "grassrootsTournament", startWeek: 30, endWeek: 32, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0, subRegionName: "Sul" },
+  { name: "Taça dos Campos da Guanabara", country: "brazil", prestige: "regional", venueType: "grassrootsTournament", startWeek: 14, endWeek: 16, poolSizeMultiplier: 1.3, observationBonus: 1, extraAttributes: 0, subRegionName: "Sudeste" },
+  { name: "Troféu das Academias do Interior", country: "brazil", prestige: "national", venueType: "youthFestival", startWeek: 34, endWeek: 36, poolSizeMultiplier: 1.6, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
 
   // --- Spain ---
-  { name: "LaLiga Promises", country: "spain", prestige: "national", venueType: "youthFestival", startWeek: 12, endWeek: 14, poolSizeMultiplier: 1.5, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 2 },
-  { name: "Copa de Campeones Juvenil", country: "spain", prestige: "national", venueType: "youthFestival", startWeek: 28, endWeek: 30, poolSizeMultiplier: 1.4, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
-  { name: "Torneo Alevín de Brunete", country: "spain", prestige: "regional", venueType: "grassrootsTournament", startWeek: 6, endWeek: 8, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0, subRegionName: "Madrid" },
-  { name: "Copa Andalucía Juvenil", country: "spain", prestige: "regional", venueType: "grassrootsTournament", startWeek: 18, endWeek: 20, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0, subRegionName: "Andalucía" },
-  { name: "Torneo Cataluña Base", country: "spain", prestige: "regional", venueType: "grassrootsTournament", startWeek: 32, endWeek: 34, poolSizeMultiplier: 1.3, observationBonus: 1, extraAttributes: 0, subRegionName: "Cataluña" },
-  { name: "Copa del Atlántico", country: "spain", prestige: "regional", venueType: "grassrootsTournament", startWeek: 22, endWeek: 24, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0 },
+  { name: "Copa Canteras de Iberia", country: "spain", prestige: "national", venueType: "youthFestival", startWeek: 12, endWeek: 14, poolSizeMultiplier: 1.5, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 2 },
+  { name: "Trofeo de las Academias del Centro", country: "spain", prestige: "national", venueType: "youthFestival", startWeek: 28, endWeek: 30, poolSizeMultiplier: 1.4, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
+  { name: "Encuentro Alevín de la Meseta", country: "spain", prestige: "regional", venueType: "grassrootsTournament", startWeek: 6, endWeek: 8, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0, subRegionName: "Madrid" },
+  { name: "Copa Juvenil del Olivar", country: "spain", prestige: "regional", venueType: "grassrootsTournament", startWeek: 18, endWeek: 20, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0, subRegionName: "Andalucía" },
+  { name: "Trobada de Planters del Vallès", country: "spain", prestige: "regional", venueType: "grassrootsTournament", startWeek: 32, endWeek: 34, poolSizeMultiplier: 1.3, observationBonus: 1, extraAttributes: 0, subRegionName: "Cataluña" },
+  { name: "Trofeo Juvenil de los Alisios", country: "spain", prestige: "regional", venueType: "grassrootsTournament", startWeek: 22, endWeek: 24, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0 },
 
   // --- Germany ---
-  { name: "DFB-Junioren-Pokal", country: "germany", prestige: "national", venueType: "youthFestival", startWeek: 6, endWeek: 9, poolSizeMultiplier: 1.4, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 2 },
-  { name: "Bundesliga Nachwuchs Cup", country: "germany", prestige: "national", venueType: "youthFestival", startWeek: 20, endWeek: 22, poolSizeMultiplier: 1.5, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
-  { name: "Bayern Jugend Pokal", country: "germany", prestige: "regional", venueType: "grassrootsTournament", startWeek: 14, endWeek: 16, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0, subRegionName: "Bayern" },
-  { name: "NRW Youth Cup", country: "germany", prestige: "regional", venueType: "grassrootsTournament", startWeek: 28, endWeek: 30, poolSizeMultiplier: 1.3, observationBonus: 1, extraAttributes: 0, subRegionName: "Nordrhein-Westfalen" },
-  { name: "Niedersachsen-Pokal Junioren", country: "germany", prestige: "regional", venueType: "grassrootsTournament", startWeek: 34, endWeek: 36, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0, subRegionName: "Niedersachsen" },
+  { name: "Nachwuchspokal der Regionen", country: "germany", prestige: "national", venueType: "youthFestival", startWeek: 6, endWeek: 9, poolSizeMultiplier: 1.4, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 2 },
+  { name: "U18-Turnier der Leistungszentren", country: "germany", prestige: "national", venueType: "youthFestival", startWeek: 20, endWeek: 22, poolSizeMultiplier: 1.5, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
+  { name: "Isartaler Jugendtreffen", country: "germany", prestige: "regional", venueType: "grassrootsTournament", startWeek: 14, endWeek: 16, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0, subRegionName: "Bayern" },
+  { name: "Jugendpokal am Niederrhein", country: "germany", prestige: "regional", venueType: "grassrootsTournament", startWeek: 28, endWeek: 30, poolSizeMultiplier: 1.3, observationBonus: 1, extraAttributes: 0, subRegionName: "Nordrhein-Westfalen" },
+  { name: "Jugendturnier der Heidekreise", country: "germany", prestige: "regional", venueType: "grassrootsTournament", startWeek: 34, endWeek: 36, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0, subRegionName: "Niedersachsen" },
 
   // --- France ---
-  { name: "Coupe Gambardella", country: "france", prestige: "national", venueType: "youthFestival", startWeek: 10, endWeek: 14, poolSizeMultiplier: 1.5, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 2 },
-  { name: "Trophée National U17", country: "france", prestige: "national", venueType: "youthFestival", startWeek: 24, endWeek: 26, poolSizeMultiplier: 1.4, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
-  { name: "Tournoi des Île-de-France", country: "france", prestige: "regional", venueType: "grassrootsTournament", startWeek: 16, endWeek: 18, poolSizeMultiplier: 1.3, observationBonus: 1, extraAttributes: 0, subRegionName: "Île-de-France" },
-  { name: "Challenge Méditerranéen", country: "france", prestige: "regional", venueType: "grassrootsTournament", startWeek: 30, endWeek: 32, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
-  { name: "Coupe de Bretagne Jeunes", country: "france", prestige: "regional", venueType: "grassrootsTournament", startWeek: 6, endWeek: 8, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0, subRegionName: "Bretagne" },
+  { name: "Coupe des jeunes des provinces", country: "france", prestige: "national", venueType: "youthFestival", startWeek: 10, endWeek: 14, poolSizeMultiplier: 1.5, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 2 },
+  { name: "Rencontres nationales des espoirs", country: "france", prestige: "national", venueType: "youthFestival", startWeek: 24, endWeek: 26, poolSizeMultiplier: 1.4, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
+  { name: "Défi des écoles de la Marne", country: "france", prestige: "regional", venueType: "grassrootsTournament", startWeek: 16, endWeek: 18, poolSizeMultiplier: 1.3, observationBonus: 1, extraAttributes: 0, subRegionName: "Île-de-France" },
+  { name: "Tournoi des jeunes des Calanques", country: "france", prestige: "regional", venueType: "grassrootsTournament", startWeek: 30, endWeek: 32, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
+  { name: "Trophée des Rives d’Armor", country: "france", prestige: "regional", venueType: "grassrootsTournament", startWeek: 6, endWeek: 8, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0, subRegionName: "Bretagne" },
 
   // --- Argentina ---
-  { name: "Torneo Juveniles AFA", country: "argentina", prestige: "national", venueType: "youthFestival", startWeek: 3, endWeek: 7, poolSizeMultiplier: 1.5, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 2 },
-  { name: "Copa de Oro Juvenil", country: "argentina", prestige: "national", venueType: "youthFestival", startWeek: 22, endWeek: 24, poolSizeMultiplier: 1.4, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
-  { name: "Torneo del Interior Sub-17", country: "argentina", prestige: "regional", venueType: "grassrootsTournament", startWeek: 14, endWeek: 16, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
-  { name: "Copa Buenos Aires Juvenil", country: "argentina", prestige: "regional", venueType: "grassrootsTournament", startWeek: 30, endWeek: 32, poolSizeMultiplier: 1.3, observationBonus: 1, extraAttributes: 0, subRegionName: "Buenos Aires" },
-  { name: "Mundialito de Córdoba", country: "argentina", prestige: "regional", venueType: "grassrootsTournament", startWeek: 10, endWeek: 12, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0, subRegionName: "Córdoba" },
+  { name: "Copa Federal de las Canteras", country: "argentina", prestige: "national", venueType: "youthFestival", startWeek: 3, endWeek: 7, poolSizeMultiplier: 1.5, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 2 },
+  { name: "Trofeo Juvenil de los Barrios", country: "argentina", prestige: "national", venueType: "youthFestival", startWeek: 22, endWeek: 24, poolSizeMultiplier: 1.4, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
+  { name: "Encuentro Sub-17 de las Provincias", country: "argentina", prestige: "regional", venueType: "grassrootsTournament", startWeek: 14, endWeek: 16, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
+  { name: "Copa Juvenil de las Dársenas", country: "argentina", prestige: "regional", venueType: "grassrootsTournament", startWeek: 30, endWeek: 32, poolSizeMultiplier: 1.3, observationBonus: 1, extraAttributes: 0, subRegionName: "Buenos Aires" },
+  { name: "Encuentro Juvenil de las Sierras", country: "argentina", prestige: "regional", venueType: "grassrootsTournament", startWeek: 10, endWeek: 12, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0, subRegionName: "Córdoba" },
 
   // --- USA ---
-  { name: "Generation Adidas Cup", country: "usa", prestige: "national", venueType: "youthFestival", startWeek: 10, endWeek: 12, poolSizeMultiplier: 1.4, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
-  { name: "ECNL National Playoffs", country: "usa", prestige: "national", venueType: "youthFestival", startWeek: 28, endWeek: 30, poolSizeMultiplier: 1.3, observationBonus: 1, extraAttributes: 1 },
-  { name: "Dallas Cup", country: "usa", prestige: "regional", venueType: "grassrootsTournament", startWeek: 16, endWeek: 18, poolSizeMultiplier: 1.3, observationBonus: 1, extraAttributes: 0 },
-  { name: "Surf Cup", country: "usa", prestige: "regional", venueType: "grassrootsTournament", startWeek: 34, endWeek: 36, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
+  { name: "Interstate Academy Invitational", country: "usa", prestige: "national", venueType: "youthFestival", startWeek: 10, endWeek: 12, poolSizeMultiplier: 1.4, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
+  { name: "Prairie Schools Playoffs", country: "usa", prestige: "national", venueType: "youthFestival", startWeek: 28, endWeek: 30, poolSizeMultiplier: 1.3, observationBonus: 1, extraAttributes: 1 },
+  { name: "North Texas Crossroads Cup", country: "usa", prestige: "regional", venueType: "grassrootsTournament", startWeek: 16, endWeek: 18, poolSizeMultiplier: 1.3, observationBonus: 1, extraAttributes: 0 },
+  { name: "Pacific Breakers Youth Invitational", country: "usa", prestige: "regional", venueType: "grassrootsTournament", startWeek: 34, endWeek: 36, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
 
   // --- Mexico ---
-  { name: "Copa Promesas MX", country: "mexico", prestige: "national", venueType: "youthFestival", startWeek: 8, endWeek: 10, poolSizeMultiplier: 1.3, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
-  { name: "Torneo Sub-17 Liga MX", country: "mexico", prestige: "national", venueType: "youthFestival", startWeek: 24, endWeek: 26, poolSizeMultiplier: 1.4, observationBonus: 2, extraAttributes: 1 },
-  { name: "Copa Guadalajara Juvenil", country: "mexico", prestige: "regional", venueType: "grassrootsTournament", startWeek: 16, endWeek: 18, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0 },
-  { name: "Torneo del Bajío", country: "mexico", prestige: "regional", venueType: "grassrootsTournament", startWeek: 32, endWeek: 34, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
+  { name: "Copa Juvenil de los Altos", country: "mexico", prestige: "national", venueType: "youthFestival", startWeek: 8, endWeek: 10, poolSizeMultiplier: 1.3, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
+  { name: "Encuentro Nacional de Canteras Sub-17", country: "mexico", prestige: "national", venueType: "youthFestival", startWeek: 24, endWeek: 26, poolSizeMultiplier: 1.4, observationBonus: 2, extraAttributes: 1 },
+  { name: "Copa Juvenil del Valle de Atemajac", country: "mexico", prestige: "regional", venueType: "grassrootsTournament", startWeek: 16, endWeek: 18, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0 },
+  { name: "Desafío Juvenil del Bajío", country: "mexico", prestige: "regional", venueType: "grassrootsTournament", startWeek: 32, endWeek: 34, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
 
   // --- Nigeria ---
-  { name: "Milo U-15 Championship", country: "nigeria", prestige: "national", venueType: "youthFestival", startWeek: 12, endWeek: 14, poolSizeMultiplier: 1.3, observationBonus: 2, extraAttributes: 1 },
-  { name: "Channels National Kids Cup", country: "nigeria", prestige: "national", venueType: "grassrootsTournament", startWeek: 26, endWeek: 28, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
-  { name: "Lagos Youth League Finals", country: "nigeria", prestige: "regional", venueType: "grassrootsTournament", startWeek: 34, endWeek: 36, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0, subRegionName: "Lagos" },
+  { name: "West African U-15 Schools Cup", country: "nigeria", prestige: "national", venueType: "youthFestival", startWeek: 12, endWeek: 14, poolSizeMultiplier: 1.3, observationBonus: 2, extraAttributes: 1 },
+  { name: "River Towns Junior Trophy", country: "nigeria", prestige: "national", venueType: "grassrootsTournament", startWeek: 26, endWeek: 28, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
+  { name: "Lagos Lagoon Youth Finals", country: "nigeria", prestige: "regional", venueType: "grassrootsTournament", startWeek: 34, endWeek: 36, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0, subRegionName: "Lagos" },
 
   // --- Ghana ---
-  { name: "Colts Premier League", country: "ghana", prestige: "national", venueType: "youthFestival", startWeek: 10, endWeek: 12, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
-  { name: "Right to Dream Cup", country: "ghana", prestige: "regional", venueType: "grassrootsTournament", startWeek: 24, endWeek: 26, poolSizeMultiplier: 1.3, observationBonus: 2, extraAttributes: 1 },
+  { name: "Ghana Schools and Academies Shield", country: "ghana", prestige: "national", venueType: "youthFestival", startWeek: 10, endWeek: 12, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
+  { name: "Volta Valley Youth Invitational", country: "ghana", prestige: "regional", venueType: "grassrootsTournament", startWeek: 24, endWeek: 26, poolSizeMultiplier: 1.3, observationBonus: 2, extraAttributes: 1 },
 
   // --- Japan ---
-  { name: "All-Japan Youth Championship", country: "japan", prestige: "national", venueType: "youthFestival", startWeek: 14, endWeek: 16, poolSizeMultiplier: 1.3, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
-  { name: "J-Youth Cup", country: "japan", prestige: "national", venueType: "youthFestival", startWeek: 28, endWeek: 30, poolSizeMultiplier: 1.4, observationBonus: 2, extraAttributes: 1 },
-  { name: "Kanto U-16 Festival", country: "japan", prestige: "regional", venueType: "grassrootsTournament", startWeek: 6, endWeek: 8, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0, subRegionName: "Kantō" },
+  { name: "Island Academies Youth Trophy", country: "japan", prestige: "national", venueType: "youthFestival", startWeek: 14, endWeek: 16, poolSizeMultiplier: 1.3, observationBonus: 2, extraAttributes: 1, autoDiscoverTier: 3 },
+  { name: "Seto Inland Sea Junior Cup", country: "japan", prestige: "national", venueType: "youthFestival", startWeek: 28, endWeek: 30, poolSizeMultiplier: 1.4, observationBonus: 2, extraAttributes: 1 },
+  { name: "Kantō River Schools Festival", country: "japan", prestige: "regional", venueType: "grassrootsTournament", startWeek: 6, endWeek: 8, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0, subRegionName: "Kantō" },
 
   // --- South Korea ---
-  { name: "K League Youth Championship", country: "southkorea", prestige: "national", venueType: "youthFestival", startWeek: 16, endWeek: 18, poolSizeMultiplier: 1.3, observationBonus: 2, extraAttributes: 1 },
-  { name: "Seoul Youth Cup", country: "southkorea", prestige: "regional", venueType: "grassrootsTournament", startWeek: 30, endWeek: 32, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0 },
+  { name: "Korean Academy Challenge", country: "southkorea", prestige: "national", venueType: "youthFestival", startWeek: 16, endWeek: 18, poolSizeMultiplier: 1.3, observationBonus: 2, extraAttributes: 1 },
+  { name: "Han River Youth Trophy", country: "southkorea", prestige: "regional", venueType: "grassrootsTournament", startWeek: 30, endWeek: 32, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0 },
 
   // --- Egypt ---
-  { name: "Egyptian Youth Cup", country: "egypt", prestige: "national", venueType: "youthFestival", startWeek: 12, endWeek: 14, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
-  { name: "Cairo Schools Championship", country: "egypt", prestige: "regional", venueType: "grassrootsTournament", startWeek: 26, endWeek: 28, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0 },
+  { name: "Nile Valley Academy Cup", country: "egypt", prestige: "national", venueType: "youthFestival", startWeek: 12, endWeek: 14, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
+  { name: "Cairo District Schools Shield", country: "egypt", prestige: "regional", venueType: "grassrootsTournament", startWeek: 26, endWeek: 28, poolSizeMultiplier: 1.1, observationBonus: 1, extraAttributes: 0 },
 
   // --- Other secondary countries (lighter coverage) ---
-  { name: "Copa Canadian Youth", country: "canada", prestige: "national", venueType: "youthFestival", startWeek: 18, endWeek: 20, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
-  { name: "COSAFA U-17 Showcase", country: "southafrica", prestige: "national", venueType: "youthFestival", startWeek: 14, endWeek: 16, poolSizeMultiplier: 1.3, observationBonus: 2, extraAttributes: 1 },
-  { name: "Ivory Coast Jeunesse Cup", country: "ivorycoast", prestige: "national", venueType: "youthFestival", startWeek: 10, endWeek: 12, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
-  { name: "Senegal Navétanes Jeunes", country: "senegal", prestige: "national", venueType: "grassrootsTournament", startWeek: 20, endWeek: 22, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
-  { name: "Cameroon Youth Championship", country: "cameroon", prestige: "national", venueType: "youthFestival", startWeek: 24, endWeek: 26, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
-  { name: "Saudi Youth League Finals", country: "saudiarabia", prestige: "national", venueType: "youthFestival", startWeek: 16, endWeek: 18, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
-  { name: "Chinese Youth Super Cup", country: "china", prestige: "national", venueType: "youthFestival", startWeek: 22, endWeek: 24, poolSizeMultiplier: 1.3, observationBonus: 1, extraAttributes: 0 },
-  { name: "FFA National Youth Championship", country: "australia", prestige: "national", venueType: "youthFestival", startWeek: 12, endWeek: 14, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
-  { name: "NZ Youth Cup", country: "newzealand", prestige: "regional", venueType: "grassrootsTournament", startWeek: 18, endWeek: 20, poolSizeMultiplier: 1.0, observationBonus: 0, extraAttributes: 0 },
+  { name: "Canadian Interprovincial Youth Trophy", country: "canada", prestige: "national", venueType: "youthFestival", startWeek: 18, endWeek: 20, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
+  { name: "Highveld U-17 Showcase", country: "southafrica", prestige: "national", venueType: "youthFestival", startWeek: 14, endWeek: 16, poolSizeMultiplier: 1.3, observationBonus: 2, extraAttributes: 1 },
+  { name: "Coupe des jeunes des Lagunes", country: "ivorycoast", prestige: "national", venueType: "youthFestival", startWeek: 10, endWeek: 12, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
+  { name: "Tournoi des quartiers du Cap-Vert", country: "senegal", prestige: "national", venueType: "grassrootsTournament", startWeek: 20, endWeek: 22, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
+  { name: "Coupe des jeunes des Hauts-Plateaux", country: "cameroon", prestige: "national", venueType: "youthFestival", startWeek: 24, endWeek: 26, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
+  { name: "Oasis Academies Youth Finals", country: "saudiarabia", prestige: "national", venueType: "youthFestival", startWeek: 16, endWeek: 18, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
+  { name: "River Provinces Academy Cup", country: "china", prestige: "national", venueType: "youthFestival", startWeek: 22, endWeek: 24, poolSizeMultiplier: 1.3, observationBonus: 1, extraAttributes: 0 },
+  { name: "Southern Districts Youth Invitational", country: "australia", prestige: "national", venueType: "youthFestival", startWeek: 12, endWeek: 14, poolSizeMultiplier: 1.2, observationBonus: 1, extraAttributes: 0 },
+  { name: "Harbour Schools Youth Cup", country: "newzealand", prestige: "regional", venueType: "grassrootsTournament", startWeek: 18, endWeek: 20, poolSizeMultiplier: 1.0, observationBonus: 0, extraAttributes: 0 },
 ];
 
 // =============================================================================
@@ -153,29 +153,29 @@ const DOMESTIC_TEMPLATES: TournamentTemplate[] = [
 
 /** Maps confederation to potential host countries (from available game countries). */
 const CONFEDERATION_HOSTS: Record<string, string[]> = {
-  FIFA: ["england", "france", "brazil", "japan", "usa", "mexico", "nigeria", "saudiarabia", "argentina", "germany", "spain"],
-  UEFA: ["england", "france", "germany", "spain"],
-  CONMEBOL: ["brazil", "argentina"],
-  CAF: ["nigeria", "ghana", "egypt", "southafrica", "senegal", "cameroon", "ivorycoast"],
-  AFC: ["japan", "southkorea", "saudiarabia", "china", "australia"],
-  CONCACAF: ["usa", "mexico", "canada"],
-  Open: ["france"], // Toulon is always in France
+  World: ["england", "france", "brazil", "japan", "usa", "mexico", "nigeria", "saudiarabia", "argentina", "germany", "spain"],
+  Europe: ["england", "france", "germany", "spain"],
+  "South America": ["brazil", "argentina"],
+  Africa: ["nigeria", "ghana", "egypt", "southafrica", "senegal", "cameroon", "ivorycoast"],
+  "Asia-Pacific": ["japan", "southkorea", "saudiarabia", "china", "australia"],
+  "North America": ["usa", "mexico", "canada"],
+  Open: ["france"], // The coastal invitational is hosted in France.
 };
 
 /** Maps country keys to their confederation for auto-discovery. */
 const COUNTRY_CONFEDERATION: Record<string, string> = {
-  england: "UEFA", france: "UEFA", germany: "UEFA", spain: "UEFA",
-  brazil: "CONMEBOL", argentina: "CONMEBOL",
-  usa: "CONCACAF", mexico: "CONCACAF", canada: "CONCACAF",
-  nigeria: "CAF", ghana: "CAF", ivorycoast: "CAF", egypt: "CAF",
-  southafrica: "CAF", senegal: "CAF", cameroon: "CAF",
-  japan: "AFC", southkorea: "AFC", saudiarabia: "AFC", china: "AFC",
-  australia: "AFC", newzealand: "AFC",
+  england: "Europe", france: "Europe", germany: "Europe", spain: "Europe",
+  brazil: "South America", argentina: "South America",
+  usa: "North America", mexico: "North America", canada: "North America",
+  nigeria: "Africa", ghana: "Africa", ivorycoast: "Africa", egypt: "Africa",
+  southafrica: "Africa", senegal: "Africa", cameroon: "Africa",
+  japan: "Asia-Pacific", southkorea: "Asia-Pacific", saudiarabia: "Asia-Pacific", china: "Asia-Pacific",
+  australia: "Asia-Pacific", newzealand: "Asia-Pacific",
 };
 
 function getParticipantCountriesForConfederation(confederation?: string): string[] {
   const allCountries = Object.keys(COUNTRY_CONFEDERATION);
-  if (!confederation || confederation === "FIFA" || confederation === "Open") {
+  if (!confederation || confederation === "World" || confederation === "Open") {
     return allCountries;
   }
 
@@ -187,7 +187,7 @@ function getParticipantCountriesForConfederation(confederation?: string): string
 /** International youth events owned by the live tournament system. */
 const INTERNATIONAL_TEMPLATES: TournamentTemplate[] = [
   {
-    name: "U-17 World Cup",
+    name: "World U-17 Cup",
     prestige: "international",
     venueType: "youthFestival",
     startWeek: 8,
@@ -199,10 +199,10 @@ const INTERNATIONAL_TEMPLATES: TournamentTemplate[] = [
     frequency: "biennial",
     phaseOffset: 0,
     ageGroup: 17,
-    confederation: "FIFA",
+    confederation: "World",
   },
   {
-    name: "U-20 World Cup",
+    name: "World U-20 Cup",
     prestige: "international",
     venueType: "youthFestival",
     startWeek: 12,
@@ -214,10 +214,10 @@ const INTERNATIONAL_TEMPLATES: TournamentTemplate[] = [
     frequency: "biennial",
     phaseOffset: 1,
     ageGroup: 20,
-    confederation: "FIFA",
+    confederation: "World",
   },
   {
-    name: "UEFA U-17 Championship",
+    name: "European U-17 Youth Trophy",
     prestige: "international",
     venueType: "youthFestival",
     startWeek: 20,
@@ -228,10 +228,10 @@ const INTERNATIONAL_TEMPLATES: TournamentTemplate[] = [
     frequency: "biennial",
     phaseOffset: 0,
     ageGroup: 17,
-    confederation: "UEFA",
+    confederation: "Europe",
   },
   {
-    name: "UEFA U-19 Championship",
+    name: "European U-19 Youth Trophy",
     prestige: "international",
     venueType: "youthFestival",
     startWeek: 22,
@@ -242,10 +242,10 @@ const INTERNATIONAL_TEMPLATES: TournamentTemplate[] = [
     frequency: "biennial",
     phaseOffset: 1,
     ageGroup: 19,
-    confederation: "UEFA",
+    confederation: "Europe",
   },
   {
-    name: "Toulon Tournament",
+    name: "Provençal Coast Invitational",
     prestige: "international",
     venueType: "youthFestival",
     startWeek: 26,
@@ -260,7 +260,7 @@ const INTERNATIONAL_TEMPLATES: TournamentTemplate[] = [
   },
   // Additional continental championships
   {
-    name: "CONMEBOL U-17 Championship",
+    name: "South American U-17 Youth Trophy",
     prestige: "international",
     venueType: "youthFestival",
     startWeek: 16,
@@ -271,10 +271,10 @@ const INTERNATIONAL_TEMPLATES: TournamentTemplate[] = [
     frequency: "biennial",
     phaseOffset: 1,
     ageGroup: 17,
-    confederation: "CONMEBOL",
+    confederation: "South America",
   },
   {
-    name: "CAF U-17 Championship",
+    name: "African U-17 Youth Trophy",
     prestige: "international",
     venueType: "youthFestival",
     startWeek: 14,
@@ -285,10 +285,10 @@ const INTERNATIONAL_TEMPLATES: TournamentTemplate[] = [
     frequency: "biennial",
     phaseOffset: 0,
     ageGroup: 17,
-    confederation: "CAF",
+    confederation: "Africa",
   },
   {
-    name: "AFC U-17 Asian Cup",
+    name: "Asia-Pacific U-17 Youth Trophy",
     prestige: "international",
     venueType: "youthFestival",
     startWeek: 24,
@@ -299,10 +299,10 @@ const INTERNATIONAL_TEMPLATES: TournamentTemplate[] = [
     frequency: "biennial",
     phaseOffset: 0,
     ageGroup: 17,
-    confederation: "AFC",
+    confederation: "Asia-Pacific",
   },
   {
-    name: "CONCACAF U-17 Championship",
+    name: "North American U-17 Youth Trophy",
     prestige: "international",
     venueType: "youthFestival",
     startWeek: 18,
@@ -313,10 +313,10 @@ const INTERNATIONAL_TEMPLATES: TournamentTemplate[] = [
     frequency: "biennial",
     phaseOffset: 1,
     ageGroup: 17,
-    confederation: "CONCACAF",
+    confederation: "North America",
   },
   {
-    name: "SuperCupNI",
+    name: "European Harbour Cities Invitational",
     prestige: "international",
     venueType: "youthFestival",
     startWeek: 34,
@@ -327,7 +327,7 @@ const INTERNATIONAL_TEMPLATES: TournamentTemplate[] = [
     frequency: "annual",
     phaseOffset: 0,
     ageGroup: 17,
-    confederation: "UEFA",
+    confederation: "Europe",
   },
 ];
 
@@ -340,7 +340,7 @@ const GRASSROOTS_PREFIXES = [
   "Street Tournament", "Youth Kickabout", "Community Cup",
   "Local League Finals", "Neighbourhood Challenge", "Youth Showcase",
   "Park Tournament", "School Holiday Cup", "Junior Challenge",
-  "Summer Festival", "Youth Open", "Community Shield",
+  "Summer Festival", "Youth Open", "District Grounds Trophy",
 ];
 
 function normalizeCountryIdentity(country?: string): string | undefined {
@@ -406,7 +406,7 @@ export function generateSeasonTournaments(
   for (const tmpl of INTERNATIONAL_TEMPLATES) {
     if (tmpl.frequency === "biennial" && season % 2 !== tmpl.phaseOffset) continue;
 
-    const hostCandidates = CONFEDERATION_HOSTS[tmpl.confederation ?? "FIFA"] ?? CONFEDERATION_HOSTS.FIFA;
+    const hostCandidates = CONFEDERATION_HOSTS[tmpl.confederation ?? "World"] ?? CONFEDERATION_HOSTS.World;
     const hostCountry = hostCandidates[rng.nextInt(0, hostCandidates.length - 1)];
     const nameSlug = tmpl.name.replace(/\s+/g, "-").toLowerCase();
     const id = `intl-${nameSlug}-s${season}`;
@@ -414,7 +414,7 @@ export function generateSeasonTournaments(
     const duration = tmpl.endWeek - tmpl.startWeek + 1;
     const travelCost = getTravelCost(scoutCountry, hostCountry) + (duration * 500);
 
-    // Auto-discover: FIFA events at tier 3+, continental if scout is from same confederation
+    // Auto-discover: World events at tier 3+, continental if scout is from same confederation
     const scoutConfed = COUNTRY_CONFEDERATION[scoutCountry];
     const autoDiscover =
       (tmpl.autoDiscoverTier != null && scout.careerTier >= tmpl.autoDiscoverTier) ||

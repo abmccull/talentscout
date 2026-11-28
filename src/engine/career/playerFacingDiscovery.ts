@@ -80,7 +80,7 @@ export function getPlayerFacingDiscoverySummaries(
         careerOutcome: record.careerOutcome,
         projectedCAStars: report?.perceivedCAStars,
         projectedPotentialRange,
-        validatedAccuracy: report?.postTransferRating,
+        validatedAccuracy: report?.attributeAccuracyRating,
         reportQuality: report?.qualityScore,
         isHighUpsideProjection: projectedMidpoint >= 4,
       } satisfies PlayerFacingDiscoverySummary;

@@ -17,6 +17,7 @@ import {
 } from "@/engine/core/gameLoop";
 import { calculateAttendedMatchRatings } from "@/engine/match/ratings";
 import { generatePlayer } from "@/engine/players/generation";
+import { getBestRole } from "@/engine/players/roles";
 import { RNG } from "@/engine/rng";
 import { createLoanSelectionPriorityIndex } from "@/engine/world/loans";
 
@@ -116,6 +117,45 @@ describe("match participation invariants", () => {
     expect(positions).toContain("RW");
     expect(positions.filter((position) => position === "CB")).toHaveLength(2);
     expect(positions.filter((position) => position === "LW" || position === "RW" || position === "CAM")).toHaveLength(3);
+
+    const cache: NonNullable<Parameters<typeof selectStartingXI>[5]> = new WeakMap();
+    expect(selectStartingXI(club, players, {}, undefined, manager, cache)).toEqual(starters);
+    const striker = squad.find(player => player.position === "ST")!;
+    const updated: Player = { ...striker, playerTraits: ["staysBack", "dropsDeep"], form: -2 };
+    const updatedPlayers = { ...players, [updated.id]: updated };
+    expect(selectStartingXI(club, updatedPlayers, {}, undefined, manager, cache))
+      .toEqual(selectStartingXI(club, updatedPlayers, {}, undefined, manager));
+    const cachedRoles = cache.get(updated.attributes)!;
+    expect(cachedRoles.traits).toBe(updated.playerTraits);
+    expect(cachedRoles.byPosition.size).toBeGreaterThan(0);
+    for (const [position, score] of cachedRoles.byPosition) {
+      expect(score).toBe(getBestRole(updated, position).suitability);
+    }
+
+    const pressingClub: Club = {
+      ...club,
+      tacticalStyle: { tacticalIdentity: "highPress", defensiveLine: 16, pressingIntensity: 17, tempo: 15, directness: 5, width: 12 },
+    };
+    const converted: Player = {
+      ...updated,
+      position: "RW",
+      secondaryPositions: ["ST", "RW", "ST"],
+      currentAbility: 113,
+      form: 1,
+    };
+    const convertedSquad = { ...updatedPlayers, [converted.id]: converted };
+    const alternateManager = { ...manager, preferredFormation: "4-3-3" };
+    const afterConversion = selectStartingXI(pressingClub, convertedSquad, {}, undefined, alternateManager, cache);
+    expect(afterConversion).toEqual(selectStartingXI(pressingClub, convertedSquad, {}, undefined, alternateManager));
+    expect(cache.get(converted.attributes)?.slotFit).toMatchObject({
+      position: "RW",
+      secondaryPositions: converted.secondaryPositions,
+      tacticalStyle: pressingClub.tacticalStyle,
+    });
+    const injured = { ...converted, injured: true };
+    const injurySquad = { ...convertedSquad, [injured.id]: injured };
+    expect(selectStartingXI(pressingClub, injurySquad, {}, undefined, alternateManager, cache))
+      .toEqual(selectStartingXI(pressingClub, injurySquad, {}, undefined, alternateManager));
   });
 
   it("uses a promised loan role as a bounded preference inside canonical XI selection", () => {

@@ -48,7 +48,7 @@ function scoutReports(state: GameState): ScoutReport[] {
  * Create a performance snapshot for the scout at the given point in time.
  *
  * Metrics calculated:
- *  - accuracy:       average postTransferRating across reports that have one
+ *  - accuracy:       average attributeAccuracyRating across reports that have one
  *  - totalReports:   cumulative reports submitted by this scout
  *  - avgQuality:     average qualityScore across all reports
  *  - discoveryRate:  unique players reported on / total reports (0–1)
@@ -65,13 +65,13 @@ export function createPerformanceSnapshot(
 ): ScoutPerformanceSnapshot {
   const reports = scoutReports(state);
 
-  // Accuracy — use postTransferRating when available (retrospective accuracy)
+  // Accuracy — use attributeAccuracyRating when available (retrospective accuracy)
   const ratedReports = reports.filter(
-    (r) => r.postTransferRating !== undefined,
+    (r) => r.attributeAccuracyRating !== undefined,
   );
   const accuracy =
     ratedReports.length > 0
-      ? average(ratedReports.map((r) => r.postTransferRating as number))
+      ? average(ratedReports.map((r) => r.attributeAccuracyRating as number))
       : 0;
 
   // Total reports

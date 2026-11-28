@@ -28,6 +28,7 @@ export function ScreenGuidePanel() {
   const mentorName = useTutorialStore((s) => s.mentorName);
   const mentorTitle = useTutorialStore((s) => s.mentorTitle);
   const setScreen = useGameStore((s) => s.setScreen);
+  const currentScreen = useGameStore((s) => s.currentScreen);
 
   // Derive guide and current step — all hooks are called before early return.
   const guide = activeScreenGuide != null ? getScreenGuide(activeScreenGuide) : undefined;
@@ -81,10 +82,10 @@ export function ScreenGuidePanel() {
   }, [activeScreenGuide, screenGuideStep, step]);
 
   useEffect(() => {
-    if (activeScreenGuide != null && step == null) {
+    if (activeScreenGuide != null && (!step || activeScreenGuide !== currentScreen)) {
       closeScreenGuide();
     }
-  }, [activeScreenGuide, step, closeScreenGuide]);
+  }, [activeScreenGuide, currentScreen, step, closeScreenGuide]);
 
   // ---------------------------------------------------------------------------
   // Mentor initials
@@ -101,7 +102,7 @@ export function ScreenGuidePanel() {
   // Render
   // ---------------------------------------------------------------------------
 
-  if (!step) return null;
+  if (!step || activeScreenGuide !== currentScreen) return null;
 
   return (
     <div

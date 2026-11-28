@@ -7,6 +7,7 @@ import type {
 import { RNG } from "@/engine/rng";
 import {
   getCountryAvailability,
+  getWorldCountryAvailability,
   getInternationalAssignmentTypesForCountry,
   getTravelEligibleCountryKeys,
   isTravelEligibleCountry,
@@ -118,6 +119,17 @@ function selectedCoreOnlyWorld(): WorldCountryAvailabilitySource {
 }
 
 describe("world country availability invariants", () => {
+  it("derives travel keys without enumerating every player or fixture", () => {
+    const world = selectedCoreOnlyWorld();
+    const expected = getWorldCountryAvailability(world).filter(row => row.travelEligible).map(row => row.countryKey);
+    const prohibitEnumeration = { ownKeys: () => { throw new Error("unexpected full collection scan"); } };
+    expect(getTravelEligibleCountryKeys({
+      ...world,
+      players: new Proxy(world.players, prohibitEnumeration),
+      fixtures: new Proxy(world.fixtures, prohibitEnumeration),
+    })).toEqual(expected);
+  });
+
   it("does not scan the generated world or consume RNG before international work unlocks", () => {
     const world = selectedCoreOnlyWorld();
     let worldCollectionEnumerations = 0;

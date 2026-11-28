@@ -11,6 +11,7 @@
 import type { RNG } from "@/engine/rng";
 import type {
   Player,
+  PlayerAttribute,
   Club,
   Position,
   UnsignedYouth,
@@ -49,7 +50,7 @@ export function limitAcademyIntakeToClubCapacity(
 /** Country-specific attribute bias applied after base generation. */
 interface CountryBias {
   /** Attributes that receive a positive bonus (clamp to 1–20). */
-  bonusAttributes: Readonly<Partial<Record<string, number>>>;
+  bonusAttributes: Readonly<Partial<Record<PlayerAttribute, number>>>;
   /** Position distribution weights, keyed by Position. */
   positionWeights: Readonly<Record<Position, number>>;
 }
@@ -269,22 +270,6 @@ function toSlug(name: string): string {
 }
 
 /**
- * Apply attribute bonuses from a CountryBias to an already-generated player.
- * Returns a new player object — does not mutate the original.
- */
-function applyCountryBias(player: Player, bias: CountryBias): Player {
-  const newAttrs = { ...player.attributes };
-  for (const [attr, delta] of Object.entries(bias.bonusAttributes)) {
-    if (delta === undefined) continue;
-    const key = attr as keyof typeof newAttrs;
-    if (key in newAttrs) {
-      newAttrs[key] = Math.min(20, Math.max(1, newAttrs[key] + delta));
-    }
-  }
-  return { ...player, attributes: newAttrs };
-}
-
-/**
  * Pick a position using country-weighted distribution.
  */
 function pickPosition(rng: RNG, bias: CountryBias): Position {
@@ -444,34 +429,26 @@ export function generateRegionalYouth(
     const ca = sampleYouthCA(rng, 10, 60, pa);
     const position = pickPosition(rng, bias);
 
-    // Pick nationality from the country's native pool (all youth are domestic)
-    const nationality = country.name;
-
     // Resolve a name from the country's native pool
     const nativePool = country.nativeNamePool;
     const firstName = rng.pick(nativePool.firstNames);
     const lastName = rng.pick(nativePool.lastNames);
 
-    // Generate the base player
-    const basePlayer = generatePlayer(rng, {
+    const player = generatePlayer(rng, {
       position,
       ageRange: [age, age],
       abilityRange: [ca, ca],
-      nationality,
+      potentialAbility: pa,
+      attributeBonuses: bias.bonusAttributes,
+      nationality: country.nativeNationality,
       clubId: "",
       currentSeason: season,
       clubReputation: 50,
       idNamespace: `unsigned_${generationNamespace}_${country.key}_s${season}_w${week}`,
       firstName,
       lastName,
+      namePool: nativePool,
     });
-
-    // Override PA since generatePlayer re-computes it internally;
-    // we want our explicit heavy-tail PA, not the function's PA formula.
-    const player: Player = { ...basePlayer, potentialAbility: pa };
-
-    // Apply regional attribute flavour
-    const flavouredPlayer = applyCountryBias(player, bias);
 
     // Assign to a random sub-region (fall back to country name if no sub-regions)
     const regionId =
@@ -480,8 +457,8 @@ export function generateRegionalYouth(
         : `subregion_${toSlug(country.name)}_default`;
 
     result.push({
-      id: flavouredPlayer.id,
-      player: flavouredPlayer,
+      id: player.id,
+      player,
       visibility: 0,
       buzzLevel: 0,
       discoveredBy: [],
@@ -513,7 +490,7 @@ export function generateRegionalYouth(
  */
 export function generateAcademyIntake(
   rng: RNG,
-  club: Club,
+  club: Pick<Club, "id" | "reputation" | "youthAcademyRating">,
   country: CountryData,
   season: number,
 ): Player[] {
@@ -540,7 +517,6 @@ export function generateAcademyIntake(
   }
 
   const nativePool = country.nativeNamePool;
-  const nationality = country.name;
 
   const players: Player[] = [];
 
@@ -559,21 +535,22 @@ export function generateAcademyIntake(
     // Position is fully random for academy intakes — no position bias
     const position = rng.pick(ALL_POSITIONS);
 
-    const basePlayer = generatePlayer(rng, {
+    const player = generatePlayer(rng, {
       position,
       ageRange: [age, age],
       abilityRange: [ca, ca],
-      nationality,
+      potentialAbility: pa,
+      nationality: country.nativeNationality,
       clubId: club.id,
       currentSeason: season,
       clubReputation: club.reputation,
       idNamespace: `academy_${club.id}_s${season}`,
       firstName,
       lastName,
+      namePool: nativePool,
     });
 
-    // Override PA with our explicit band-sampled value
-    players.push({ ...basePlayer, potentialAbility: pa });
+    players.push(player);
   }
 
   return players;

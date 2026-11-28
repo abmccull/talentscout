@@ -6,6 +6,7 @@ import { getTierColors } from "@/components/game/WorldMap";
 import type { CountryReputation, TravelBooking, RegionalKnowledge, HiddenLeague, TravelPosture } from "@/engine/core/types";
 import type { RegionalPresenceSnapshot } from "@/engine/world/regionalPresence";
 import { TRAVEL_POSTURE_DEFINITIONS } from "@/engine/world/travel";
+import { addGameWeeksWithSeasonLength, LEGACY_SEASON_LENGTH_WEEKS } from "@/engine/core/gameDate";
 import type { TerritoryIdentity } from "@/engine/world/territoryIdentity";
 import type { WorldConditionStakeholderMatrix } from "@/engine/world/worldConditionStakeholders";
 import type { ClubRecruitmentEcosystem } from "@/engine/world/clubRecruitmentEcosystem";
@@ -33,6 +34,9 @@ export interface CountryPopupProps {
   travelDuration: number;
   scheduleHasCapacity: boolean;
   currentWeek: number;
+  currentSeason?: number;
+  seasonLength?: number;
+  employerTravelBudget?: number;
   scoutBalance: number;
   /** Screen-relative position for the popup (px). */
   position: { x: number; y: number };
@@ -134,6 +138,9 @@ export function CountryPopup({
   scheduleHasCapacity,
   currentWeek,
   scoutBalance,
+  currentSeason = 1,
+  seasonLength = LEGACY_SEASON_LENGTH_WEEKS,
+  employerTravelBudget = 0,
   position,
   containerRect,
   justBooked,
@@ -205,10 +212,14 @@ export function CountryPopup({
     if (top < 8) top = 8;
   }
 
-  const departureWeek = currentWeek + 1;
-  const returnWeek = departureWeek + travelDuration;
+  const departure = addGameWeeksWithSeasonLength({ season: currentSeason, week: currentWeek }, 1, seasonLength);
+  const arrivalHome = addGameWeeksWithSeasonLength(departure, travelDuration, seasonLength);
+  const dateRange = currentSeason === arrivalHome.season
+    ? `Wk ${departure.week}–${arrivalHome.week}`
+    : `S${departure.season} Wk ${departure.week}–S${arrivalHome.season} Wk ${arrivalHome.week}`;
   const durationLabel = travelDuration === 1 ? "1 week" : `${travelDuration} weeks`;
-  const canAfford = scoutBalance >= travelCost;
+  const employerPays = Math.min(employerTravelBudget, travelCost);
+  const canAfford = Math.max(0, scoutBalance) + employerPays >= travelCost;
   const hasBooking = activeBooking !== undefined;
   const bookingIsForThisCountry = activeBooking?.destinationCountry === countryKey;
   const canBook =
@@ -769,7 +780,7 @@ export function CountryPopup({
               </div>
             </fieldset>
             <div className="grid grid-cols-3 gap-2 mb-3 text-center">
-              <Tooltip content="Travel cost after earned local-office, staff, contact, knowledge, and equipment reductions. Deducted when you book." side="bottom">
+              <Tooltip content="Charged at booking, using your club allowance first. Cancel in the Planner before departure to refund half the fare." side="bottom">
               <div>
                 <p className="text-[10px] text-zinc-500">Cost</p>
                 <p className="text-xs font-semibold text-white">
@@ -793,7 +804,7 @@ export function CountryPopup({
                 </p>
                 {travelDuration > 0 && (
                   <p className="text-[10px] text-zinc-600 mt-0.5">
-                    Wk {departureWeek}–{returnWeek}
+                    {dateRange}
                   </p>
                 )}
               </div>
@@ -803,6 +814,11 @@ export function CountryPopup({
             {bookingDetail && (
               <p className="mb-3 text-[11px] leading-relaxed text-zinc-400">
                 {bookingDetail}
+              </p>
+            )}
+            {employerPays > 0 && (
+              <p className="mb-2 text-xs text-zinc-300">
+                Club allowance £{employerPays.toLocaleString()} · Your share £{(travelCost - employerPays).toLocaleString()}
               </p>
             )}
 
@@ -837,7 +853,7 @@ export function CountryPopup({
             </div>
             <p className="text-sm font-semibold text-green-400">Travel Booked!</p>
             <p className="mt-1 text-[11px] text-zinc-400">
-              {durationLabel} · Wk {departureWeek}–{returnWeek} · £{travelCost.toLocaleString()}
+              {durationLabel} · {dateRange} · £{travelCost.toLocaleString()}
             </p>
           </div>
         )}

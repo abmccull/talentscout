@@ -28,6 +28,7 @@ import {
   calculateNetWorth,
   getLoanEligibility,
 } from "@/engine/finance";
+import { calculateLoanMonthlyPayment } from "@/engine/finance/loans";
 import { calculateAgencyHealth } from "@/engine/finance/dashboard";
 import { getEquipmentLiquidationQuote } from "@/engine/finance/distress";
 import {
@@ -209,15 +210,16 @@ export function FinancialDashboard() {
     ([, val]) => val > 0,
   );
 
-  const loanEligibility = getLoanEligibility(finances, scout.careerTier);
+  const loanEligibility = getLoanEligibility(finances, scout.careerTier, { week: currentWeek, season: currentSeason });
+
+  const selectedOffer = selectedLoanType ? loanEligibility.offers[selectedLoanType] : undefined;
 
   const getClubName = (clubId: string) => clubs[clubId]?.name ?? "Unknown Club";
 
   const calcMonthlyPayment = (type: LoanType, amount: number) => {
     const offer = loanEligibility.offers[type];
     if (!offer) return 0;
-    const totalInterest = amount * offer.interestRate * offer.termMonths;
-    return Math.round((amount + totalInterest) / offer.termMonths);
+    return calculateLoanMonthlyPayment(amount, offer.termMonths, offer.interestRate);
   };
 
   const tabs: { key: TabKey; label: string; badge?: number }[] = [
@@ -627,7 +629,7 @@ export function FinancialDashboard() {
                             key={type}
                             onClick={() => {
                               setSelectedLoanType(type);
-                              setLoanAmount(Math.min(offer.maxAmount, Math.max(500, loanAmount)));
+                              setLoanAmount(Math.min(offer.maxAmount, Math.max(offer.minAmount, loanAmount)));
                             }}
                             className={`rounded-md border px-3 py-2 text-left text-xs transition cursor-pointer ${
                               selectedLoanType === type
@@ -636,22 +638,23 @@ export function FinancialDashboard() {
                             }`}
                           >
                             <p className="font-medium text-white mb-0.5">{LOAN_LABELS[type]}</p>
-                            <p className="text-[var(--muted-foreground)]">Up to {formatCurrency(offer.maxAmount)}</p>
+                            <p className="text-[var(--muted-foreground)]">{formatCurrency(offer.minAmount)}–{formatCurrency(offer.maxAmount)}</p>
                             <p className="text-[var(--muted-foreground)]">{(offer.interestRate * 100).toFixed(1)}% monthly</p>
                             <p className="text-[var(--muted-foreground)]">{offer.termMonths}-month term</p>
                           </button>
                         );
                       })}
                     </div>
-                    {selectedLoanType && (
+                    {selectedLoanType && selectedOffer?.eligible && (
                       <div className="rounded-md border border-zinc-700 px-4 py-3 space-y-2">
                         <div className="flex items-center gap-3">
-                          <label className="text-xs text-zinc-400 shrink-0">Amount:</label>
+                          <label htmlFor="loan-principal" className="text-xs text-zinc-400 shrink-0">Amount</label>
                           <input
                             type="range"
-                            min={Math.min(500, loanEligibility.offers[selectedLoanType]?.maxAmount ?? 500)}
-                            max={loanEligibility.offers[selectedLoanType]?.maxAmount ?? 500}
-                            step={500}
+                            id="loan-principal"
+                            min={selectedOffer.minAmount}
+                            max={selectedOffer.maxAmount}
+                            step={1}
                             value={loanAmount}
                             onChange={(e) => setLoanAmount(Number(e.target.value))}
                             className="flex-1"
@@ -668,6 +671,7 @@ export function FinancialDashboard() {
                         </div>
                         <Button
                           size="sm"
+                          disabled={loanAmount < selectedOffer.minAmount || loanAmount > selectedOffer.maxAmount}
                           onClick={() => {
                             takeLoanAction(selectedLoanType, loanAmount);
                             setSelectedLoanType(null);

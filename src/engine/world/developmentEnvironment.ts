@@ -126,22 +126,94 @@ interface EvaluationOptions {
 export interface DevelopmentEnvironmentIndex {
   currentSeason: number;
   currentWeek: number;
-  playedFixtureCountByClub: ReadonlyMap<string, number>;
-  appearanceCountByClubAndPlayer: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  playedRatingsByClub: ReadonlyMap<string, readonly (Record<string, PlayerMatchRating> | undefined)[]>;
+  appearancesByClub: Map<string, ClubAppearanceLookup>;
   academyPlayerIdsByClub: ReadonlyMap<string, ReadonlySet<string>>;
   fitPositionCountByClub: ReadonlyMap<string, ReadonlyMap<Position, number>>;
   fitPlayerOccurrencesByClub: ReadonlyMap<string, ReadonlyMap<string, number>>;
   activeLoanByPlayerAndClub: ReadonlyMap<string, LoanDeal>;
-  recruitmentDoctrineByClub: ReadonlyMap<
-    string,
-    ReturnType<typeof deriveClubRecruitmentDoctrine>
-  >;
+  philosophyByClub: Map<string, ClubDevelopmentPhilosophy>;
   activePathwayInterventionByPlayer: ReadonlyMap<string, ActivePathwayIntervention>;
   worldContextByCountry: Map<string, CachedWorldConditionContext>;
 }
 
 interface FactorDraft extends DevelopmentEnvironmentFactor {
   points: number;
+}
+
+interface ClubDevelopmentPhilosophy {
+  preferredAgeLimit: number;
+  developing: FactorDraft;
+  senior: FactorDraft;
+}
+
+type MatchRatings = Record<string, PlayerMatchRating>;
+
+interface AppearanceBlock {
+  matches: readonly (WeakRef<MatchRatings> | undefined)[];
+  counts: ReadonlyMap<string, number>;
+}
+
+interface ClubAppearanceLookup {
+  blocks: readonly AppearanceBlock[];
+  remaining: readonly (MatchRatings | undefined)[];
+}
+
+const APPEARANCE_BLOCK_SIZE = 8;
+// A completed fixture's ratings are immutable. Index completed groups once,
+// leaving at most seven recent matches to check individually for each player.
+const appearanceBlocks = new WeakMap<MatchRatings, Map<string, AppearanceBlock>>();
+
+function indexClubAppearances(clubId: string, matches: readonly (MatchRatings | undefined)[]): ClubAppearanceLookup {
+  const blocks: AppearanceBlock[] = [];
+  let start = 0;
+  while (start + APPEARANCE_BLOCK_SIZE <= matches.length) {
+    const group = matches.slice(start, start + APPEARANCE_BLOCK_SIZE);
+    start += APPEARANCE_BLOCK_SIZE;
+    const anchor = group.find(match => match !== undefined);
+    if (!anchor) continue;
+    let byClub = appearanceBlocks.get(anchor);
+    if (!byClub) {
+      byClub = new Map();
+      appearanceBlocks.set(anchor, byClub);
+    }
+    const existing = byClub.get(clubId);
+    if (existing && group.every((match, index) => (
+      match ? existing.matches[index]?.deref() === match : existing.matches[index] === undefined
+    ))) {
+      blocks.push(existing);
+    } else {
+      const counts = new Map<string, number>();
+      for (const match of group) {
+        if (!match) continue;
+        for (const [id, rating] of Object.entries(match)) {
+          if (rating?.started === true || (rating?.minutesPlayed ?? 0) > 0) {
+            counts.set(id, (counts.get(id) ?? 0) + 1);
+          }
+        }
+      }
+      // Keeping a single historical fixture must not pin its neighbours' full ratings.
+      const block = { matches: group.map(match => match && new WeakRef(match)), counts };
+      byClub.set(clubId, block);
+      blocks.push(block);
+    }
+  }
+  return { blocks, remaining: matches.slice(start) };
+}
+
+function countIndexedAppearances(index: DevelopmentEnvironmentIndex, clubId: string, playerId: string): number {
+  let lookup = index.appearancesByClub.get(clubId);
+  if (!lookup) {
+    lookup = indexClubAppearances(clubId, index.playedRatingsByClub.get(clubId) ?? []);
+    index.appearancesByClub.set(clubId, lookup);
+  }
+  let count = 0;
+  for (const block of lookup.blocks) count += block.counts.get(playerId) ?? 0;
+  for (const match of lookup.remaining) {
+    const rating = match?.[playerId];
+    if (rating?.started === true || (rating?.minutesPlayed ?? 0) > 0) count++;
+  }
+  return count;
 }
 
 interface CachedWorldConditionContext {
@@ -340,35 +412,19 @@ function activePathwayInterventionEffect(
 export function createDevelopmentEnvironmentIndex(
   state: DevelopmentEnvironmentState,
 ): DevelopmentEnvironmentIndex {
-  const playedFixtureCountByClub = new Map<string, number>();
-  const appearanceCountByClubAndPlayer = new Map<string, Map<string, number>>();
+  const playedRatingsByClub = new Map<string, (Record<string, PlayerMatchRating> | undefined)[]>();
+  function addPlayedFixture(clubId: string, ratings: Record<string, PlayerMatchRating> | undefined) {
+    const fixtures = playedRatingsByClub.get(clubId);
+    if (fixtures) fixtures.push(ratings);
+    else playedRatingsByClub.set(clubId, [ratings]);
+  }
   for (const fixture of Object.values(state.fixtures)) {
     if (!fixture.played || !isFixtureInSeason(fixture, state.currentSeason)) continue;
-    // A malformed self-fixture must still appear only once, matching the
-    // previous Object.values(...).filter(...) behavior.
-    const fixtureClubIds = fixture.homeClubId === fixture.awayClubId
-      ? [fixture.homeClubId]
-      : [fixture.homeClubId, fixture.awayClubId];
-    for (const clubId of fixtureClubIds) {
-      playedFixtureCountByClub.set(
-        clubId,
-        (playedFixtureCountByClub.get(clubId) ?? 0) + 1,
-      );
-    }
-    for (const [playerId, rating] of Object.entries(state.matchRatings[fixture.id] ?? {})) {
-      if (rating.started !== true && (rating.minutesPlayed ?? 0) <= 0) continue;
-      // The legacy query asked whether a rating existed in a fixture belonging
-      // to the evaluated club. Attribute it to both fixture clubs to preserve
-      // that exact behavior across mid-season transfers and malformed saves.
-      for (const clubId of fixtureClubIds) {
-        let appearances = appearanceCountByClubAndPlayer.get(clubId);
-        if (!appearances) {
-          appearances = new Map<string, number>();
-          appearanceCountByClubAndPlayer.set(clubId, appearances);
-        }
-        appearances.set(playerId, (appearances.get(playerId) ?? 0) + 1);
-      }
-    }
+    // A played fixture counts even if its ratings are absent. Record it once
+    // for each participating club, including when a player has since moved.
+    const ratings = state.matchRatings[fixture.id];
+    addPlayedFixture(fixture.homeClubId, ratings);
+    if (fixture.awayClubId !== fixture.homeClubId) addPlayedFixture(fixture.awayClubId, ratings);
   }
 
   const academyPlayerIdsByClub = new Map<string, ReadonlySet<string>>();
@@ -382,11 +438,12 @@ export function createDevelopmentEnvironmentIndex(
       const squadPlayer = state.players[playerId];
       if (!squadPlayer || squadPlayer.injured) continue;
       playerOccurrences.set(playerId, (playerOccurrences.get(playerId) ?? 0) + 1);
-      const coveredPositions = new Set<Position>([
-        squadPlayer.position,
-        ...(squadPlayer.secondaryPositions ?? []),
-      ]);
-      for (const position of coveredPositions) {
+      const primary = squadPlayer.position;
+      positionCounts.set(primary, (positionCounts.get(primary) ?? 0) + 1);
+      const secondary = squadPlayer.secondaryPositions ?? [];
+      for (let i = 0; i < secondary.length; i++) {
+        const position = secondary[i];
+        if (position === primary || secondary.indexOf(position) !== i) continue;
         positionCounts.set(position, (positionCounts.get(position) ?? 0) + 1);
       }
     }
@@ -404,30 +461,16 @@ export function createDevelopmentEnvironmentIndex(
     }
   }
 
-  const recruitmentDoctrineByClub = new Map<
-    string,
-    ReturnType<typeof deriveClubRecruitmentDoctrine>
-  >();
-  for (const club of Object.values(state.clubs)) {
-    recruitmentDoctrineByClub.set(club.id, deriveClubRecruitmentDoctrine({
-      club,
-      seed: state.seed ?? `development:${club.id}`,
-      season: state.currentSeason,
-      manager: state.managerProfiles[club.id],
-      runManifest: state.runManifest,
-    }));
-  }
-
   return {
     currentSeason: state.currentSeason,
     currentWeek: state.currentWeek,
-    playedFixtureCountByClub,
-    appearanceCountByClubAndPlayer,
+    playedRatingsByClub,
+    appearancesByClub: new Map(),
     academyPlayerIdsByClub,
     fitPositionCountByClub,
     fitPlayerOccurrencesByClub,
     activeLoanByPlayerAndClub,
-    recruitmentDoctrineByClub,
+    philosophyByClub: new Map(),
     activePathwayInterventionByPlayer: selectLatestActivePathwayInterventions(state),
     worldContextByCountry: new Map<string, CachedWorldConditionContext>(),
   };
@@ -572,25 +615,33 @@ function philosophyFactor(
     );
   }
 
-  const doctrine = index?.recruitmentDoctrineByClub.get(club.id)
-    ?? deriveClubRecruitmentDoctrine({
+  let philosophy = index?.philosophyByClub.get(club.id);
+  if (!philosophy) {
+    const doctrine = deriveClubRecruitmentDoctrine({
       club,
       seed: state.seed ?? `development:${club.id}`,
       season: state.currentSeason,
       manager,
       runManifest: state.runManifest,
     });
-  const developing = player.age <= doctrine.preferredSeniorAgeRange[1];
-  const patienceContribution = developing
-    ? Math.round((doctrine.pathwayPatience - 50) * 0.32)
-    : Math.round((doctrine.pathwayPatience - 50) * 0.1);
-  const points = clamp(patienceContribution, -14, 14);
-  return makeFactor(
-    "club-philosophy",
-    "Recruitment doctrine",
-    points,
-    `${club.name}'s ${doctrine.pathwayPatience >= 70 ? "patient" : doctrine.pathwayPatience <= 35 ? "immediate-results" : "balanced"} pathway (${doctrine.pathwayPatience}/100) ${points >= 0 ? "supports" : "restricts"} this career stage; the club currently prioritises ${doctrine.seasonalObjective.replace(/([A-Z])/g, " $1").toLowerCase()}.`,
-  );
+    const patience = doctrine.pathwayPatience;
+    const style = patience >= 70 ? "patient" : patience <= 35 ? "immediate-results" : "balanced";
+    const objective = doctrine.seasonalObjective.replace(/([A-Z])/g, " $1").toLowerCase();
+    const stageFactor = (weight: number) => {
+      const points = clamp(Math.round((patience - 50) * weight), -14, 14);
+      return makeFactor(
+        "club-philosophy", "Recruitment doctrine", points,
+        `${club.name}'s ${style} pathway (${patience}/100) ${points >= 0 ? "supports" : "restricts"} this career stage; the club currently prioritises ${objective}.`,
+      );
+    };
+    philosophy = {
+      preferredAgeLimit: doctrine.preferredSeniorAgeRange[1],
+      developing: stageFactor(0.32),
+      senior: stageFactor(0.1),
+    };
+    index?.philosophyByClub.set(club.id, philosophy);
+  }
+  return player.age <= philosophy.preferredAgeLimit ? philosophy.developing : philosophy.senior;
 }
 
 function playingPathwayFactor(
@@ -651,15 +702,12 @@ function playingPathwayFactor(
   const clubFixtures = index
     ? undefined
     : playedFixturesForClub(state.fixtures, club.id, state.currentSeason);
-  const playedFixtureCount = index
-    ? index.playedFixtureCountByClub.get(club.id) ?? 0
-    : clubFixtures?.length ?? 0;
-  const appearances = index
-    ? index.appearanceCountByClubAndPlayer.get(club.id)?.get(player.id) ?? 0
-    : clubFixtures?.filter((fixture) =>
-        explicitAppearance(state.matchRatings, fixture.id, player.id)
-      ).length ?? 0;
+  const playedRatings = index?.playedRatingsByClub.get(club.id);
+  const playedFixtureCount = playedRatings?.length ?? clubFixtures?.length ?? 0;
   if (!prospective && playedFixtureCount >= 3) {
+    const appearances = index
+      ? countIndexedAppearances(index, club.id, player.id)
+      : clubFixtures?.filter((fixture) => explicitAppearance(state.matchRatings, fixture.id, player.id)).length ?? 0;
     const appearanceRate = appearances / playedFixtureCount;
     const points = appearanceRate >= 0.7 ? 15 : appearanceRate >= 0.4 ? 6 : appearanceRate < 0.2 ? -16 : -6;
     return makeFactor(
@@ -905,11 +953,11 @@ function strongestFactors(factors: readonly FactorDraft[]): {
  * Evaluate a player's current or proposed development setting. All public
  * explanations are based on facts already visible elsewhere in the game.
  */
-export function evaluatePlayerDevelopmentEnvironment(
+export function preparePlayerDevelopmentEnvironment(
   state: DevelopmentEnvironmentState,
   player: Player,
   options: EvaluationOptions = {},
-): PlayerDevelopmentEnvironmentEvaluation {
+) {
   const clubId = options.prospectiveClubId ?? player.clubId;
   const club = clubId ? state.clubs[clubId] : undefined;
   const manager = club ? state.managerProfiles[club.id] : undefined;
@@ -951,22 +999,6 @@ export function evaluatePlayerDevelopmentEnvironment(
     0,
     100,
   );
-  const band = bandFor(score);
-  const { strongestPositive, strongestRisk } = strongestFactors(factors);
-  const clubName = club?.name ?? "Unattached football";
-  const headline = BAND_LABELS[band];
-  const structuralSummary = strongestRisk
-    ? `${strongestPositive?.summary ?? "There is some support in place"} The main constraint is clear: ${strongestRisk.summary}`
-    : `${strongestPositive?.summary ?? "The setting is stable."} No major visible pathway constraint stands out right now.`;
-  const summary = seasonalFactor && !structuralSummary.includes(seasonalFactor.summary)
-    ? `${structuralSummary} ${seasonalFactor.summary}`
-    : structuralSummary;
-  const reviewPrompt = strongestRisk?.id === "playing-pathway"
-    ? "Review after the next run of fixtures or consider a less congested pathway."
-    : strongestRisk?.id === "health"
-      ? "Review after medical clearance and a sustained training block."
-      : "Review when the manager, club, loan role, or run of appearances changes.";
-
   const baseMechanics: DevelopmentEnvironmentMechanics = {
     growthChanceMultiplier: round(
       (0.72 + (structuralScore / 100) * 0.62)
@@ -986,15 +1018,32 @@ export function evaluatePlayerDevelopmentEnvironment(
   const interventionMechanics = pathwayIntervention?.mechanics;
 
   return {
-    projection: {
-      ...(club ? { clubId: club.id } : {}),
-      clubName,
-      score,
-      band,
-      headline,
-      summary,
-      factors: factors.map(({ points: _points, ...factor }) => factor),
-      reviewPrompt,
+    project(): PlayerDevelopmentEnvironmentProjection {
+      const band = bandFor(score);
+      const { strongestPositive, strongestRisk } = strongestFactors(factors);
+      const structuralSummary = strongestRisk
+        ? `${strongestPositive?.summary ?? "There is some support in place"} The main constraint is clear: ${strongestRisk.summary}`
+        : `${strongestPositive?.summary ?? "The setting is stable."} No major visible pathway constraint stands out right now.`;
+      const summary = seasonalFactor && !structuralSummary.includes(seasonalFactor.summary)
+        ? `${structuralSummary} ${seasonalFactor.summary}`
+        : structuralSummary;
+      const reviewPrompt = strongestRisk?.id === "playing-pathway"
+        ? "Review after the next run of fixtures or consider a less congested pathway."
+        : strongestRisk?.id === "health"
+          ? "Review after medical clearance and a sustained training block."
+          : "Review when the manager, club, loan role, or run of appearances changes.";
+      return {
+        ...(club ? { clubId: club.id } : {}),
+        clubName: club?.name ?? "Unattached football",
+        score,
+        band,
+        headline: BAND_LABELS[band],
+        summary,
+        factors: factors.map(({ id, label, impact, summary: explanation }) => ({
+          id, label, impact, summary: explanation,
+        })),
+        reviewPrompt,
+      };
     },
     mechanics: interventionMechanics
       ? {
@@ -1018,6 +1067,15 @@ export function evaluatePlayerDevelopmentEnvironment(
         }
       : baseMechanics,
   };
+}
+
+export function evaluatePlayerDevelopmentEnvironment(
+  state: DevelopmentEnvironmentState,
+  player: Player,
+  options: EvaluationOptions = {},
+): PlayerDevelopmentEnvironmentEvaluation {
+  const environment = preparePlayerDevelopmentEnvironment(state, player, options);
+  return { projection: environment.project(), mechanics: environment.mechanics };
 }
 
 export function projectPlayerDevelopmentEnvironment(
@@ -1111,25 +1169,24 @@ export function createPlayerDevelopmentHistoryEntry(
  */
 export function compactPlayerDevelopmentHistory(
   current: readonly PlayerDevelopmentHistoryEntry[] | undefined,
+  limit = PLAYER_DEVELOPMENT_HISTORY_LIMIT,
 ): PlayerDevelopmentHistoryEntry[] {
-  const canonicalById = new Map<string, PlayerDevelopmentHistoryEntry>();
-  for (const entry of current ?? []) {
-    const canonical: PlayerDevelopmentHistoryEntry = {
-      id: entry.id,
-      season: entry.season,
-      week: entry.week,
-      ...(entry.clubId ? { clubId: entry.clubId } : {}),
-      event: entry.event,
-      outcome: entry.outcome,
-      environmentBand: entry.environmentBand,
-      summary: entry.summary,
-    };
-    // A retry of the same deterministic event replaces the prior copy and
-    // takes its actual chronological position.
-    canonicalById.delete(canonical.id);
-    canonicalById.set(canonical.id, canonical);
+  if (!current?.length) return [];
+  const retained: PlayerDevelopmentHistoryEntry[] = [];
+  const seen = new Set<string>();
+  const capacity = Math.min(limit, PLAYER_DEVELOPMENT_HISTORY_LIMIT);
+  // The most recent retry owns both the content and position of a turn.
+  // Once the retained timeline is full, earlier entries cannot affect it.
+  for (let i = current.length - 1; i >= 0 && retained.length < capacity; i--) {
+    const entry = current[i];
+    if (seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    const { id, season, week, clubId, event, outcome, environmentBand, summary } = entry;
+    retained.push(clubId
+      ? { id, season, week, clubId, event, outcome, environmentBand, summary }
+      : { id, season, week, event, outcome, environmentBand, summary });
   }
-  return [...canonicalById.values()].slice(-PLAYER_DEVELOPMENT_HISTORY_LIMIT);
+  return retained.reverse();
 }
 
 export function appendPlayerDevelopmentHistory(

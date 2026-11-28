@@ -4,7 +4,7 @@
  * All club names are clearly fictional but inspired by Ghanaian football
  * geography and naming conventions. No real club names are used.
  *
- * Reputation scale: 1–100. GPL clubs are 10-30.
+ * Reputation scale: 1–100. First division clubs are 10-30.
  * Secondary country: generates clubs and players but does not simulate
  * fixtures or offer career positions.
  */
@@ -12,14 +12,14 @@
 import type { ClubData, LeagueData, CountryData } from '@/data/types';
 
 // ---------------------------------------------------------------------------
-// Ghana Premier League (10 clubs, reputation 10-30)
+// Ghanaian Coastal Division (10 clubs, reputation 10-30)
 // ---------------------------------------------------------------------------
 
-const GPL_CLUBS: ClubData[] = [
+const FIRST_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-accra-hearts-fc',
-    name: 'Accra Hearts FC',
-    shortName: 'AHF',
+    name: 'Accra Ridge Athletic',
+    shortName: 'ARA',
     reputation: 30,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -27,8 +27,8 @@ const GPL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-ashanti-gold-stars',
-    name: 'Ashanti Gold Stars',
-    shortName: 'AGS',
+    name: 'Obuasi Crossroads',
+    shortName: 'OCR',
     reputation: 28,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 7,
@@ -36,8 +36,8 @@ const GPL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-aduana-flames',
-    name: 'Aduana Flames',
-    shortName: 'ADF',
+    name: 'Dormaa Grove',
+    shortName: 'DGR',
     reputation: 25,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -45,8 +45,8 @@ const GPL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-medeama-sc',
-    name: 'Medeama SC',
-    shortName: 'MED',
+    name: 'Tarkwa Hillside',
+    shortName: 'THI',
     reputation: 23,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 6,
@@ -54,8 +54,8 @@ const GPL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-dreams-fc-dawu',
-    name: 'Dreams FC Dawu',
-    shortName: 'DFD',
+    name: 'Akwapim Foothills',
+    shortName: 'AFO',
     reputation: 22,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -63,8 +63,8 @@ const GPL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-karela-united',
-    name: 'Karela United',
-    shortName: 'KRU',
+    name: 'Nzema Shore',
+    shortName: 'NSH',
     reputation: 20,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 5,
@@ -72,8 +72,8 @@ const GPL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-legon-cities',
-    name: 'Legon Cities',
-    shortName: 'LGC',
+    name: 'Legon Hill Athletic',
+    shortName: 'LHA',
     reputation: 19,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 5,
@@ -81,8 +81,8 @@ const GPL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-berekum-chelsea',
-    name: 'Berekum Chelsea',
-    shortName: 'BRC',
+    name: 'Berekum Junction',
+    shortName: 'BJU',
     reputation: 17,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 4,
@@ -90,8 +90,8 @@ const GPL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-asante-kotoko',
-    name: 'Asante Kotoko',
-    shortName: 'ASK',
+    name: 'Kumasi Courtyard',
+    shortName: 'KCO',
     reputation: 14,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -99,8 +99,8 @@ const GPL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-liberty-professionals',
-    name: 'Liberty Professionals',
-    shortName: 'LBP',
+    name: 'Dansoman Parkside',
+    shortName: 'DPA',
     reputation: 10,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -115,10 +115,10 @@ const GPL_CLUBS: ClubData[] = [
 export const GHANA_LEAGUES: LeagueData[] = [
   {
     id: 'league-gpl',
-    name: 'Ghana Premier League',
-    shortName: 'GPL',
+    name: 'Ghanaian Coastal Division',
+    shortName: 'GCD',
     tier: 1,
-    clubs: GPL_CLUBS,
+    clubs: FIRST_DIVISION_CLUBS,
   },
 ];
 
@@ -127,26 +127,24 @@ export const GHANA_LEAGUES: LeagueData[] = [
 // ---------------------------------------------------------------------------
 
 export const GHANAIAN_FIRST_NAMES: string[] = [
-  'Kwame', 'Kofi', 'Kwesi', 'Yaw', 'Kojo', 'Ama', 'Asamoah', 'Appiah',
-  'Gyan', 'Essien', 'Boateng', 'Mensah', 'Ayew', 'Partey', 'Schlupp',
-  'Amartey', 'Baba', 'Wakaso', 'Waris', 'Atsu', 'Kwabena', 'Kwaku',
-  'Fiifi', 'Nana', 'Ato', 'Ebow', 'Kwadwo', 'Kwofie', 'Kobina', 'Akwasi',
-  'Abena', 'Akua', 'Adwoa', 'Araba', 'Efua', 'Maame', 'Afia', 'Adjoa',
-  'Comfort', 'Grace', 'Emmanuel', 'Joshua', 'Daniel', 'Samuel', 'Joseph',
-  'Isaac', 'Michael', 'Philip', 'Andrews', 'Francis', 'Bernard', 'Richmond',
-  'Bright', 'Prince', 'Elvis', 'Godwin', 'Clifford', 'Kennedy', 'Harrison',
+  'Ato', 'Akwasi', 'Baffour', 'Bernard', 'Bright', 'Charles', 'Clement', 'Clifford', 'Courage',
+  'Daniel', 'David', 'Ebenezer', 'Ebo', 'Ebow', 'Ekow', 'Emmanuel', 'Enoch', 'Ernest', 'Evans',
+  'Felix', 'Fiifi', 'Francis', 'Gideon', 'Gilbert', 'Godfred', 'Isaac', 'Joseph', 'Joshua',
+  'Kobby', 'Kobina', 'Kojo', 'Kwadwo', 'Kwaku', 'Kwame', 'Kwaw', 'Kweku', 'Kwesi', 'Kwamena',
+  'Kwamina', 'Kwabena', 'Mawuli', 'Michael', 'Nana', 'Nathan', 'Nii', 'Ntim', 'Nuhu', 'Philip',
+  'Prince', 'Prosper', 'Richmond', 'Selorm', 'Sena', 'Solomon', 'Tetteh', 'Wisdom', 'Yao',
+  'Yaw',
 ];
 
 export const GHANAIAN_LAST_NAMES: string[] = [
-  'Mensah', 'Boateng', 'Appiah', 'Asante', 'Owusu', 'Acheampong', 'Amoah',
-  'Gyasi', 'Sarfo', 'Annan', 'Quaye', 'Nkrumah', 'Ofori', 'Badu', 'Dauda',
-  'Ayew', 'Gyan', 'Essien', 'Partey', 'Amartey', 'Schlupp', 'Wakaso',
-  'Atsu', 'Inkoom', 'Asamoah', 'Muntari', 'Paintsil', 'Addo', 'Acquah',
-  'Asumah', 'Obeng', 'Agyemang', 'Darko', 'Afriyie', 'Kyereh', 'Paintsil',
-  'Opoku', 'Diawusie', 'Lamptey', 'Sarpong', 'Ankrah', 'Bonsu', 'Forson',
-  'Ampadu', 'Asante', 'Osei', 'Twumasi', 'Dede', 'Agyei', 'Domfeh',
-  'Ackon', 'Koomson', 'Acheampong', 'Zutah', 'Dekpo', 'Agbeko', 'Adu',
-  'Oduro', 'Armah', 'Nyarko',
+  'Ababio', 'Abaka', 'Abban', 'Abeku', 'Ablorh', 'Adade', 'Adarkwa', 'Adjei-Kusi', 'Adomako',
+  'Adusei', 'Adu-Tutu', 'Afiadenyo', 'Agbemava', 'Agbozo', 'Agyei-Darko', 'Ahorlu', 'Akakpo',
+  'Akoto', 'Akrofi', 'Amankwah', 'Amanor', 'Amegashie', 'Ametor', 'Ampah', 'Anane', 'Ansong',
+  'Antobam', 'Asare-Bediako', 'Asiedu-Kusi', 'Atiemo', 'Awuku', 'Baffour-Kyei', 'Bampoe',
+  'Bediako', 'Bekoe', 'Bentsi', 'Boafo', 'Boakye-Dankwa', 'Bonsra', 'Dakesi', 'Dapaah', 'Doku',
+  'Eghan', 'Ewusi', 'Fiadzo', 'Ghartey', 'Hagan', 'Kankam', 'Koomson', 'Kpodo', 'Larbi',
+  'Lartey', 'Ntiamoah', 'Nyalemegbe', 'Odamtten', 'Odartey', 'Osafo', 'Owusu-Ankomah', 'Sakyi',
+  'Tsikata', 'Yeboah-Koranteng',
 ];
 
 // ---------------------------------------------------------------------------
@@ -155,23 +153,45 @@ export const GHANAIAN_LAST_NAMES: string[] = [
 
 export const GHANAIAN_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
   Nigerian: [
-    'Adebayo', 'Chukwueze', 'Musa', 'Iheanacho', 'Osimhen', 'Ndidi',
-    'Onyeka', 'Bassey', 'Awoniyi', 'Sadiq', 'Etebo', 'Okocha', 'Babangida', 'Finidi', 'Kanu',
+    'Gbenga', 'Ifedayo', 'Ifeoluwa', 'Ikenna', 'Kayode', 'Kehinde', 'Kenechi', 'Lanre',
+    'Nduka', 'Nkem', 'Obioma', 'Obinna', 'Okechukwu', 'Olabode', 'Oladipo', 'Olumide',
+    'Omotayo', 'Rasaki',
   ],
   Ivorian: [
-    'Didier', 'Yaya', 'Kolo', 'Salomon', 'Gervinho', 'Serge', 'Wilfried',
-    'Maxwel', 'Nicolas', 'Franck', 'Jean-Philippe', 'Emmanuel', 'Lacina', 'Sébastien', 'Cheick',
+    'Ismaël', 'Jean-Baptiste', 'Jules', 'Landry', 'Lazare', 'Léon', 'Loïc', 'Marcel',
+    'Martial', 'Mathurin', 'Noé', 'Oumar', 'Pascal', 'Placide', 'Roland', 'Serge', 'Silvère',
+    'Souleymane',
+  ],
+  Burkinabe: [
+    'Yacouba', 'Abdramane', 'Adama', 'Alain', 'Assane', 'Boubacar', 'Clément', 'Daouda',
+    'Idrissa', 'Issa', 'Kader', 'Lassané', 'Mahamadi', 'Mathias', 'Moussa', 'Oumar', 'Salif',
+    'Seydou',
+  ],
+  Togolese: [
+    'Yao', 'Abalo', 'Adjo', 'Adovi', 'Alban', 'Arsène', 'Augustin', 'Edem', 'Ekoué', 'Eli',
+    'Elom', 'Essowè', 'Kodjo', 'Komlan', 'Kwami', 'Mawuli', 'Mensah', 'Sena',
   ],
 };
 
 export const GHANAIAN_FOREIGN_LAST_NAMES: Record<string, string[]> = {
   Nigerian: [
-    'Okonkwo', 'Adeyemi', 'Eze', 'Nwosu', 'Okafor', 'Adesanya', 'Balogun',
-    'Chukwu', 'Obi', 'Nwachukwu', 'Adeleke', 'Oladele', 'Taiwo', 'Bakare', 'Salami',
+    'Ibeziako', 'Igbokwe', 'Ikegbunam', 'Ikenwa', 'Iloabachie', 'Maduka', 'Ndefo', 'Nnadi',
+    'Nwabufo', 'Nwachidebe', 'Nwachinemere', 'Nwagwu', 'Nwankiti', 'Obanla', 'Obot', 'Odelusi',
+    'Odeyemi', 'Ogunbiyi',
   ],
   Ivorian: [
-    'Drogba', 'Touré', 'Kalou', 'Zaha', 'Koné', 'Bamba', 'Traoré',
-    'Bailly', 'Cornet', 'Haller', 'Diomandé', 'Seri', 'Gradel', 'Gervais', 'Coulibaly',
+    'Djedje', 'Djiho', 'Djouka', 'Doffou', 'Doua', 'Gbakoua', 'Gnahoré', 'Gondo', 'Gooré',
+    'Kadjo', 'Kakou', 'Kassi', 'Kéhi', 'Koffi-Konan', 'Kouadio', 'Kouamé', 'Koula', 'Kpan',
+  ],
+  Burkinabe: [
+    'Zabré', 'Bazié', 'Bationo', 'Bayala', 'Béré', 'Compaoré', 'Dabiré', 'Gansonré', 'Kaboré',
+    'Kafando', 'Kambiré', 'Kiemdé', 'Kinda', 'Nikièma', 'Ouédraogo', 'Sawadogo', 'Sombié',
+    'Thiombiano',
+  ],
+  Togolese: [
+    'Tsolenyanu', 'Adisso', 'Agbessi', 'Agblé', 'Agbodji', 'Akakpo', 'Akpoto', 'Amouzou',
+    'Assiongbo', 'Bada', 'Dagbé', 'Dossou', 'Koffi', 'Kokou', 'Kpétigo', 'Lawson', 'Soglo',
+    'Tété',
   ],
 };
 
@@ -199,6 +219,7 @@ export const GHANA_NATIONALITIES_BY_TIER: Record<
 export const GHANA_DATA: CountryData = {
   key: 'ghana',
   name: 'Ghana',
+  nativeNationality: 'Ghanaian',
   leagues: GHANA_LEAGUES,
   nativeNamePool: {
     firstNames: GHANAIAN_FIRST_NAMES,

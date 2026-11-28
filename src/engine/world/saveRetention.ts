@@ -261,14 +261,12 @@ function compactPlayerRecord(
   currentSeason: number,
   preserveFullDossierHistory = false,
 ): Player {
-  const compactedDevelopmentHistory = player.developmentHistory
-    ? compactPlayerDevelopmentHistory(player.developmentHistory)
+  const developmentHistory = player.developmentHistory
+    ? compactPlayerDevelopmentHistory(
+      player.developmentHistory,
+      preserveFullDossierHistory ? undefined : BACKGROUND_PLAYER_DEVELOPMENT_HISTORY_LIMIT,
+    )
     : undefined;
-  const developmentHistory = compactedDevelopmentHistory
-    && !preserveFullDossierHistory
-    && compactedDevelopmentHistory.length > BACKGROUND_PLAYER_DEVELOPMENT_HISTORY_LIMIT
-    ? compactedDevelopmentHistory.slice(-BACKGROUND_PLAYER_DEVELOPMENT_HISTORY_LIMIT)
-    : compactedDevelopmentHistory;
   const injuryHistory = player.injuryHistory;
   const injuryCutoff = Math.max(
     1,
@@ -651,10 +649,16 @@ export function selectWorldHistoryPlayers(
   for (const player of players) {
     const prior = uniqueByPlayerId.get(player.playerId);
     if (!prior) {
-      uniqueByPlayerId.set(player.playerId, {
-        ...player,
-        movementEventIds: [...new Set(player.movementEventIds)],
-      });
+      // Most players have zero or one material movement. Only duplicate
+      // movement IDs can change their archive priority during normalization.
+      let normalized = player;
+      if (player.movementEventIds.length > 1) {
+        const movementIds = new Set(player.movementEventIds);
+        if (movementIds.size !== player.movementEventIds.length) {
+          normalized = { ...player, movementEventIds: [...movementIds] };
+        }
+      }
+      uniqueByPlayerId.set(player.playerId, normalized);
       continue;
     }
     const playerScore = publicHistoryScore(player);
@@ -678,20 +682,19 @@ export function selectWorldHistoryPlayers(
       ])].sort(),
     });
   }
-  const uniquePlayers = [...uniqueByPlayerId.values()];
-  const causal = uniquePlayers
-    .filter((player) => causalPlayerIds.has(player.playerId))
-    .sort((a, b) => a.playerId.localeCompare(b.playerId));
-  const publicPlayers = uniquePlayers
-    .filter((player) => !causalPlayerIds.has(player.playerId))
-    .sort(
-      (a, b) =>
-        publicHistoryScore(b) - publicHistoryScore(a)
-        || a.playerId.localeCompare(b.playerId),
-    )
-    .slice(0, Math.max(0, publicPlayerLimit - causal.length));
-
-  return [...causal, ...publicPlayers].sort((a, b) => a.playerId.localeCompare(b.playerId));
+  const retained: PlayerSeasonHistory[] = [];
+  const publicPlayers: Array<{ player: PlayerSeasonHistory; score: number }> = [];
+  for (const player of uniqueByPlayerId.values()) {
+    if (causalPlayerIds.has(player.playerId)) retained.push(player);
+    else publicPlayers.push({ player, score: publicHistoryScore(player) });
+  }
+  const remaining = Math.max(0, publicPlayerLimit - retained.length);
+  if (remaining > 0) {
+    publicPlayers.sort((a, b) => b.score - a.score || a.player.playerId.localeCompare(b.player.playerId));
+    for (const { player } of publicPlayers.slice(0, remaining)) retained.push(player);
+  }
+  return retained.sort((a, b) => a.playerId.localeCompare(b.playerId))
+    .map(player => ({ ...player, movementEventIds: [...player.movementEventIds] }));
 }
 
 /**
@@ -894,9 +897,9 @@ export function retainMatchRatingsForFixtures(
   fixtures: Record<string, Fixture>,
   matchRatings: GameState["matchRatings"] | undefined,
 ): GameState["matchRatings"] {
-  const retainedIds = new Set(Object.keys(fixtures ?? {}));
   return Object.fromEntries(
-    Object.entries(matchRatings ?? {}).filter(([fixtureId]) => retainedIds.has(fixtureId)),
+    Object.entries(matchRatings ?? {}).filter(([fixtureId]) =>
+      fixtures != null && Object.hasOwn(fixtures, fixtureId)),
   );
 }
 

@@ -7,6 +7,11 @@
 
 import { db, type ModRecord } from "@/lib/db";
 import type { CountryData } from "@/data/types";
+import { countryKeyFromNationality } from "@/lib/country";
+import {
+  registerCountryData,
+  resetCountryDataRegistry,
+} from "@/data/countryRegistry";
 
 const MAX_MOD_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_COUNTRIES_PER_IMPORT = 64;
@@ -28,11 +33,38 @@ const SCOUTING_PHILOSOPHIES = new Set([
 let cacheLoaded = false;
 const modCache: Map<string, CountryData> = new Map();
 
+type ImportedCountry = Omit<CountryData, "nativeNationality"> & { nativeNationality?: string };
+
+/** Older exports used compact demonyms and omitted nativeNationality. */
+function normalizeImportedCountry(country: ImportedCountry): CountryData {
+  if (country.nativeNationality !== undefined) {
+    return { ...country, nativeNationality: country.nativeNationality };
+  }
+  const canonical = (nationality: string) =>
+    nationality === "NewZealander" ? "New Zealander"
+      : nationality === "SouthKorean" ? "South Korean" : nationality;
+  const nationalitiesByTier = Object.fromEntries(
+    Object.entries(country.nationalitiesByTier).map(([tier, weights]) => [
+      tier, weights.map(({ nationality, weight }) => ({ nationality: canonical(nationality), weight })),
+    ] as const),
+  );
+  const matchingWeight = Object.values(nationalitiesByTier).flat()
+    .find(({ nationality }) => countryKeyFromNationality(nationality) === country.key);
+  return {
+    ...country,
+    nativeNationality: matchingWeight?.nationality ?? country.name,
+    nationalitiesByTier,
+    foreignNamePools: Object.fromEntries(
+      Object.entries(country.foreignNamePools).map(([nationality, pool]) => [canonical(nationality), pool]),
+    ),
+  };
+}
+
 async function ensureCache(): Promise<void> {
   if (cacheLoaded) return;
   const records = await db.mods.toArray();
   for (const record of records) {
-    modCache.set(record.countryKey, record.data);
+    modCache.set(record.countryKey, normalizeImportedCountry(record.data));
   }
   cacheLoaded = true;
 }
@@ -162,7 +194,7 @@ function validateNationalityTiers(value: unknown): boolean {
 export function validateCountryData(
   obj: unknown,
   expectedKey?: string,
-): obj is CountryData {
+): obj is ImportedCountry {
   if (typeof obj !== "object" || obj === null) return false;
   const d = obj as Record<string, unknown>;
   if (
@@ -170,6 +202,7 @@ export function validateCountryData(
     || !SAFE_ID_PATTERN.test(d.key)
     || (expectedKey !== undefined && d.key !== expectedKey)
     || !isBoundedString(d.name)
+    || (d.nativeNationality !== undefined && !isBoundedString(d.nativeNationality, 80))
     || !Array.isArray(d.leagues)
     || d.leagues.length === 0
     || d.leagues.length > MAX_LEAGUES_PER_COUNTRY
@@ -252,15 +285,17 @@ export async function importGameData(
       continue;
     }
 
+    const country = normalizeImportedCountry(value);
     const record: ModRecord = {
       countryKey: key,
-      data: value,
+      data: country,
       importedAt: Date.now(),
     };
 
     try {
       await db.mods.put(record);
-      modCache.set(key, value);
+      modCache.set(key, country);
+      registerCountryData(key, country);
       imported.push(key);
     } catch {
       errors.push(`Could not store country "${key}"`);
@@ -276,6 +311,7 @@ export async function importGameData(
 export async function resetModData(): Promise<void> {
   await db.mods.clear();
   modCache.clear();
+  resetCountryDataRegistry();
 }
 
 /**

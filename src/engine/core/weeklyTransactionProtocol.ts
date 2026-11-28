@@ -178,21 +178,18 @@ export async function executeWeeklyTransactionWithFallback<Input, Output = Input
     };
   }
 
+  let fallbackReason: WeeklyTransactionFallbackReason = "worker-response-mismatch";
   try {
     const response = await dispatcher.run(request);
     if (isMatchingWeeklyTransactionWorkerResponse(request.job, response)) {
       return { route: "worker", state: response.state };
     }
-    return {
-      route: "main-thread-fallback",
-      fallbackReason: "worker-response-mismatch",
-      state: await runOnMainThread(),
-    };
   } catch {
-    return {
-      route: "main-thread-fallback",
-      fallbackReason: "worker-failed",
-      state: await runOnMainThread(),
-    };
+    fallbackReason = "worker-failed";
   }
+  return {
+    route: "main-thread-fallback",
+    fallbackReason,
+    state: await runOnMainThread(),
+  };
 }

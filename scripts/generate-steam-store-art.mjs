@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
 import sharp from "sharp";
+import { generateStoreCapsules } from "./lib/steamStoreCapsules.mjs";
 
 const root = resolve(process.cwd());
 const argumentsByName = Object.fromEntries(
@@ -14,6 +15,11 @@ const argumentsByName = Object.fromEntries(
 );
 const wideSourceArgument = argumentsByName["--wide-source"] ?? "";
 const portraitSourceArgument = argumentsByName["--portrait-source"] ?? "";
+// The four store capsules can be reproduced from two checked-in, reviewed assets.
+if (!wideSourceArgument && !portraitSourceArgument) {
+  await generateStoreCapsules(root);
+  process.exit(0);
+}
 if (!wideSourceArgument || !portraitSourceArgument) {
   throw new Error("Provide --wide-source=<png> and --portrait-source=<png>");
 }
@@ -112,31 +118,6 @@ await writeArtwork(wideSource, "steam-page-background.png", 1438, 810, {
   position: "centre",
   darken: 0.32,
 });
-await writeArtwork(wideSource, "steam-main-capsule.png", 616, 353, {
-  position: "centre",
-  overlay: titleOverlay(616, 353, { titleSize: 64, x: 34, y: 252 }),
-});
-await writeArtwork(wideSource, "steam-header-capsule.png", 460, 215, {
-  position: "centre",
-  overlay: titleOverlay(460, 215, {
-    titleSize: 47,
-    x: 24,
-    y: 158,
-    subtitle: false,
-  }),
-});
-await writeArtwork(wideSource, "steam-small-capsule.png", 231, 87, {
-  position: "centre",
-  darken: 0.08,
-  overlay: titleOverlay(231, 87, {
-    titleSize: 27,
-    x: 116,
-    y: 57,
-    anchor: "middle",
-    subtitle: false,
-    earlyAccess: false,
-  }),
-});
 await writeArtwork(portraitSource, "steam-library-capsule-v2.png", 600, 900, {
   position: "centre",
   overlay: titleOverlay(600, 900, {
@@ -179,13 +160,10 @@ await sharp({
   .toFile(resolve(outputDirectory, "steam-logo-transparent.png"));
 
 const expectedOutputHashes = {
-  "steam-header-capsule.png": "da4d5b8748b3ae7a829d9160b3d766e2251902a2d446fa403a95052b251a47c9",
   "steam-library-capsule-v2.png": "bbde5295b7f6d699147047c01b402947d74242211d0929a6f334657a381a4dbd",
   "steam-library-hero.png": "725640c40a097befd5c20f590b82ca322c27a1d01979a935d0243f3a6fb7ec81",
   "steam-logo-transparent.png": "03ccb8565872b501f74ee10e8d4829d9bf36a9b9753955f0d25038d98dde1791",
-  "steam-main-capsule.png": "d5e680537beca9927dc5eff2b19003b793f0e65be90bd9f4d15bab973d86d774",
   "steam-page-background.png": "05ea5db649485bf75b94027903000131534afd6b326d812af832682be92c6684",
-  "steam-small-capsule.png": "278b776f5eb775a42512840d04b6c4b0cd5afeb73bea333b5d79e77b02430f01",
   "steam-store-hero-v2.png": "7b7f78cc0d2d4e0303a588a6a1aa45c2fe3a3c376aac0beeb9c09e4486ec8347",
 };
 
@@ -196,4 +174,5 @@ for (const [fileName, expectedHash] of Object.entries(expectedOutputHashes)) {
   }
 }
 
-console.info("STEAM_STORE_ART_GENERATED 8");
+await generateStoreCapsules(root);
+console.info("STEAM_STORE_ART_GENERATED 9");

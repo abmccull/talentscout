@@ -24,12 +24,12 @@
  */
 
 import { supabase } from "./supabase";
+import { packRatingState } from "../../electron/save-rating-codec";
 import type { GameState } from "@/engine/core/types";
 import { migrateSaveState } from "./db";
 import {
   createSaveEnvelope,
-  extractSavePlayerExperience,
-  extractSaveStatePayload,
+  migrateSaveEnvelope,
 } from "./saveEnvelope";
 import { mergePersistedPlayerExperience } from "./playerExperience";
 import type {
@@ -127,7 +127,7 @@ export class SupabaseCloudSaveProvider implements CloudSaveProvider {
         specialization: state.scout.primarySpecialization,
         reputation: state.scout.reputation,
         saved_at: savedAt,
-        state: createSaveEnvelope(state, savedAt) as unknown as Record<string, unknown>,
+        state: createSaveEnvelope(packRatingState(state), savedAt) as unknown as Record<string, unknown>,
       },
       { onConflict: "user_id,slot" },
     );
@@ -152,11 +152,10 @@ export class SupabaseCloudSaveProvider implements CloudSaveProvider {
     if (error) throw new Error(`Cloud load failed: ${error.message}`);
     if (!data) return null;
 
-    const playerExperience = extractSavePlayerExperience(data.state);
-    if (playerExperience) {
-      mergePersistedPlayerExperience(playerExperience);
-    }
-    return migrateSaveState(extractSaveStatePayload(data.state));
+    const envelope = migrateSaveEnvelope(data.state);
+    const state = migrateSaveState(envelope.state);
+    mergePersistedPlayerExperience(envelope.playerExperience);
+    return state;
   }
 
   /**

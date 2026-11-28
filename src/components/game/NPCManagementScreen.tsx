@@ -4,6 +4,7 @@ import { useState, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useGameStore } from "@/stores/gameStore";
 import { GameLayout } from "./GameLayout";
+import { AgencyScreen } from "./AgencyScreen";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -132,6 +133,7 @@ function NPCScoutCard({
           <span className="text-zinc-400">{scout.fatigue}/100</span>
         </div>
         <Progress
+          aria-label="Fatigue"
           value={scout.fatigue}
           max={100}
           className="h-1.5"
@@ -276,6 +278,7 @@ function NPCScoutDetail({
             <span className="text-white font-medium">{scout.fatigue}/100</span>
           </div>
           <Progress
+            aria-label="Fatigue"
             value={scout.fatigue}
             max={100}
             indicatorClassName={fatigueColor(scout.fatigue)}
@@ -658,6 +661,7 @@ export function NPCManagementScreen() {
   );
 
   if (!scout || !territoriesById || !playersById) return null;
+  if (scout.careerPath === "independent") return <AgencyScreen initialTab="office" />;
 
   const watchlistIds = watchlist ?? [];
   const isTierEligible = scout.careerTier >= 4;

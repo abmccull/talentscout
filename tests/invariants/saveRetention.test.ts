@@ -364,7 +364,10 @@ describe("long-career save retention", () => {
     const retained = selectWorldHistoryPlayers(players, new Set([causalId]));
 
     expect(retained).toHaveLength(WORLD_HISTORY_PLAYER_LIMIT);
-    expect(retained.some((player) => player.playerId === causalId)).toBe(true);
+    const keptCausal = retained.find((player) => player.playerId === causalId);
+    expect(keptCausal).toBeDefined();
+    expect(keptCausal).not.toBe(players[0]);
+    expect(keptCausal!.movementEventIds).not.toBe(players[0].movementEventIds);
   });
 
   it("supports a smaller historic public archive without dropping causal careers", () => {

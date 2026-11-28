@@ -8,6 +8,8 @@ import type {
   InboxMessage,
   Scout,
 } from "../core/types";
+import { adjustCreditScore } from "./creditScore";
+import { getDefaultLifestyle } from "./lifestyle";
 import { transitionToBankruptcyRecovery } from "../career/transitions";
 import {
   DEFAULT_LOADOUT,
@@ -153,13 +155,14 @@ export function processDistress(
     updatedFinances = {
       ...updatedFinances,
       bankruptcyRecoveryCooldown: cooldown - 1,
-      weeksInDistress: weeksInDistress,
+      weeksInDistress: 0,
+      distressLevel: cooldown === 1 ? "warning" : "bankruptcy",
     };
     return {
       finances: markDistressWeekProcessed(updatedFinances, week, season),
       scout: updatedScout,
       messages,
-      forcedRest: true,
+      forcedRest: cooldown > 1,
     };
   }
 
@@ -179,7 +182,7 @@ export function processDistress(
 
   if (targetIndex > currentIndex) {
     newLevel = DISTRESS_ORDER[currentIndex + 1];
-  } else if (targetIndex < currentIndex && updatedFinances.balance > 0) {
+  } else if (targetIndex < currentIndex && updatedFinances.balance >= 0) {
     // De-escalate if balance is positive
     newLevel = DISTRESS_ORDER[Math.max(0, currentIndex - 1)];
   }
@@ -209,7 +212,7 @@ export function processDistress(
   updatedFinances = {
     ...updatedFinances,
     distressLevel: newLevel,
-    weeksInDistress: weeksInDistress,
+    weeksInDistress: newLevel === "bankruptcy" ? 0 : weeksInDistress,
   };
 
   updatedFinances = markDistressWeekProcessed(updatedFinances, week, season);
@@ -258,22 +261,25 @@ function applyDistressTransition(
       break;
 
     case "critical": {
-      // Assistant scouts quit, lose retainer client
+      // Scouting staff leave and a retainer client departs.
       const assistantCount = updatedFinances.employees.filter(
         (e) => e.role === "scout" || e.role === "mentee",
       ).length;
       if (assistantCount > 0) {
+        const employees = updatedFinances.employees.filter((employee) => employee.role !== "scout" && employee.role !== "mentee");
+        const retained = new Set(employees.map((employee) => employee.id));
         updatedFinances = {
           ...updatedFinances,
-          employees: updatedFinances.employees.filter(
-            (e) => e.role !== "scout" && e.role !== "mentee",
-          ),
+          employees,
+          satelliteOffices: (updatedFinances.satelliteOffices ?? []).map((office) => ({
+            ...office, employeeIds: office.employeeIds.filter((id) => retained.has(id)),
+          })),
         };
         messages.push(
           createMessage(
             `${msgId}_quit`, week, season,
             "Staff Departure",
-            `Your assistant scouts have quit due to unpaid wages. ${assistantCount} employee(s) have left.`,
+            `Your scouting staff have left because their wages went unpaid. ${assistantCount} employee(s) have left.`,
           ),
         );
       }
@@ -319,14 +325,22 @@ function applyDistressTransition(
           : recovery.finances.equipment,
         retainerContracts: [],
         consultingContracts: [],
-        bankruptcyRecoveryCooldown: 10,
+        balance: 250,
+        activeLoan: undefined,
+        lifestyle: getDefaultLifestyle(1),
+        bankruptcyRecoveryCooldown: 3,
+        weeksInDistress: 0,
+        transactions: [...recovery.finances.transactions, {
+          week, season, referenceId: msgId, amount: 250 - recovery.finances.balance,
+          description: "Bankruptcy debt discharge and recovery grant",
+        }],
       };
       forcedRest = true;
       messages.push(
         createMessage(
           msgId, week, season,
           "Bankruptcy",
-          "You have been declared bankrupt. All equipment has been liquidated, contracts terminated, and your reputation has been severely damaged. You must rebuild from Tier 1. A 10-week recovery period is now in effect.",
+          "You have been declared bankrupt. All equipment has been liquidated, contracts terminated, and your reputation has been severely damaged. You must rebuild from Tier 1. Your debts have been discharged. You have £250 for a fresh start, with operating costs paused for three weeks.",
         ),
       );
       break;
@@ -363,8 +377,7 @@ function applyOngoingDistress(
 
   switch (level) {
     case "warning":
-      // -1 credit score per week (handled via creditScore module)
-      break;
+      return { finances: adjustCreditScore(finances, -1), scout: updatedScout, messages: [] };
 
     case "distressed":
       // -2 reputation per week

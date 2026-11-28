@@ -10,7 +10,7 @@ import { applySeasonEventEffects, canResolveSeasonEvent, getSeasonEventChoiceOpt
   getActiveSeasonEventDisplayEffects, resolveSeasonEventChoice } from "@/engine/core/seasonEventEffects";
 import { reconcileInboxActionRequirements } from "@/engine/world/inboxActionAuthority";
 import { migrateSaveState } from "@/lib/db";
-import goldenSave from "../fixtures/saves/v0-save-record.json";
+import goldenSave from "../fixtures/saves/v5-save-record.json";
 import type { DecisionRecord } from "@/engine/consequences/types";
 import { useGameStore } from "@/stores/gameStore";
 import {
@@ -550,7 +550,6 @@ describe("autonomous career presentation signals", () => {
       finances: {
         employees: [],
       },
-      assistantScouts: [],
       npcScouts: {},
       discoveryRecords: [
         {
@@ -579,7 +578,6 @@ describe("autonomous career presentation signals", () => {
       ],
     } as unknown as Pick<
       GameState,
-      | "assistantScouts"
       | "careerEraDirectorState"
       | "careerRecovery"
       | "consequenceState"
@@ -739,7 +737,7 @@ describe("season event promises follow actual consequences", () => {
     expect(event.description).not.toMatch(/unavailable|higher-quality|suspended/);
   });
 
-  it("does not resurrect decorative prompts on migration or rewrite historical selected effects", () => {
+  it("preserves informational season notices and historical selected effects on reload", () => {
     const state = migrateSaveState(goldenSave.state);
     const events = generateSeasonEvents(state.currentSeason, 38);
     const winter = events.find((event) => event.type === "winterTransferWindow")!;
@@ -750,15 +748,15 @@ describe("season event promises follow actual consequences", () => {
     state.seasonEvents = events;
     state.currentWeek = winter.startWeek;
     state.scout.primarySpecialization = "firstTeam";
-    state.inbox = [{ id: "old-season-prompt", type: "event", title: `${winter.name} — Decision Required`,
-      body: "Old scouting discount promise", week: state.currentWeek, season: state.currentSeason,
-      read: false, actionRequired: true, relatedId: winter.id, relatedEntityType: "seasonEvent" }];
+    state.inbox = [{ id: "winter-season-notice", type: "event", title: winter.name,
+      body: winter.description, week: state.currentWeek, season: state.currentSeason,
+      read: false, actionRequired: false, relatedId: winter.id, relatedEntityType: "seasonEvent" }];
     const loaded = migrateSaveState(state);
     const restoredReview = loaded.seasonEvents.find((event) => event.name === review.name)!;
     expect(restoredReview.choiceSelected).toBe(1);
     expect(restoredReview.choices).toEqual(review.choices);
     expect(restoredReview.effects).toEqual(review.effects);
-    expect(loaded.inbox.find((message) => message.id === "old-season-prompt"))
+    expect(loaded.inbox.find((message) => message.id === "winter-season-notice"))
       .toMatchObject({ title: winter.name, actionRequired: false });
   });
 });

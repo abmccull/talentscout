@@ -3,6 +3,11 @@ name: Certify and Promote Existing Candidate
 on:
   workflow_dispatch:
     inputs:
+      control_branch:
+        description: "Control branch for this dispatch (main or release/*)"
+        required: true
+        default: main
+        type: string
       candidate_run_id:
         description: "Package Accepted Candidate run that produced the exact immutable candidate bundle"
         required: true
@@ -35,7 +40,7 @@ permissions:
   contents: read
 
 env:
-  CANONICAL_CONTROL_BRANCH: release/youth-ea-rc2
+  CANONICAL_CONTROL_BRANCH: ${{ inputs.control_branch }}
 
 jobs:
   certify:
@@ -57,6 +62,13 @@ jobs:
           if [ "${GITHUB_REF_TYPE}" != "branch" ]; then
             echo "::error::certify-release must run from the canonical control branch"
             exit 1
+          fi
+          case "$CANONICAL_CONTROL_BRANCH" in
+            main|release/?*) ;;
+            *) echo "::error::Select main or a release/* control branch"; exit 1 ;;
+          esac
+          if ! git check-ref-format "refs/heads/$CANONICAL_CONTROL_BRANCH"; then
+            echo "::error::Invalid control branch"; exit 1
           fi
           if [ "${GITHUB_REF_NAME}" != "${CANONICAL_CONTROL_BRANCH}" ]; then
             echo "::error::certify-release only runs from ${CANONICAL_CONTROL_BRANCH}, not ${GITHUB_REF_NAME}"
@@ -513,7 +525,7 @@ jobs:
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: steam-macos
-          path: candidate/steam-stage/macos
+          path: macos-transport
           repository: ${{ github.repository }}
           run-id: ${{ inputs.candidate_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -522,67 +534,18 @@ jobs:
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: steam-linux
-          path: candidate/dist/linux-unpacked
+          path: linux-transport
           repository: ${{ github.repository }}
           run-id: ${{ inputs.candidate_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify Steam depots byte-for-byte against the accepted bundle inventory
+        env:
+          RELEASE_CANDIDATE_SHA: ${{ needs.certify.outputs.candidate_sha }}
         run: |
-          node <<'NODE'
-          const crypto = require("node:crypto");
-          const fs = require("node:fs");
-          const path = require("node:path");
-
-          const inventoryPath = path.resolve("bundle", "artifacts", "release", "generated", "steam-depot-inventories.json");
-          if (!fs.existsSync(inventoryPath)) {
-            throw new Error("accepted candidate bundle is missing steam-depot-inventories.json");
-          }
-          const inventory = JSON.parse(fs.readFileSync(inventoryPath, "utf8"));
-          if (!Array.isArray(inventory.depots) || inventory.depots.length !== 3) {
-            throw new Error("steam depot inventory is incomplete");
-          }
-
-          function normalize(value) {
-            return value.replaceAll("\\", "/");
-          }
-
-          function walk(rootPath) {
-            const absoluteRoot = path.resolve("candidate", rootPath);
-            const files = [];
-            function visit(relativePath) {
-              const absolutePath = path.resolve("candidate", relativePath);
-              const stat = fs.lstatSync(absolutePath);
-              if (stat.isSymbolicLink()) {
-                throw new Error(`downloaded Steam depot contains a symlink: ${normalize(relativePath)}`);
-              }
-              if (stat.isDirectory()) {
-                const entries = fs.readdirSync(absolutePath).sort((left, right) => left.localeCompare(right));
-                for (const entry of entries) visit(path.join(relativePath, entry));
-                return;
-              }
-              if (!stat.isFile()) {
-                throw new Error(`downloaded Steam depot contains an unsupported entry: ${normalize(relativePath)}`);
-              }
-              const bytes = fs.readFileSync(absolutePath);
-              files.push({
-                path: normalize(relativePath),
-                bytes: bytes.length,
-                sha256: crypto.createHash("sha256").update(bytes).digest("hex"),
-              });
-            }
-            visit(rootPath);
-            return files;
-          }
-
-          for (const depot of inventory.depots) {
-            const expectedFiles = Array.isArray(depot.files) ? depot.files : [];
-            const actualFiles = walk(depot.rootPath);
-            if (JSON.stringify(actualFiles) !== JSON.stringify(expectedFiles)) {
-              throw new Error(`Steam depot ${depot.artifactName} does not match the accepted byte inventory`);
-            }
-          }
-          NODE
+          python3 scripts/steam-depot.py unpack macos-transport/steam-macos.tar.gz candidate/steam-stage/macos
+          python3 scripts/steam-depot.py unpack-linux linux-transport/steam-linux.tar.gz candidate/dist
+          python3 scripts/steam-depot.py verify candidate bundle/artifacts/release/generated/steam-depot-inventories.json "$RELEASE_CANDIDATE_SHA"
 
       - name: Run Steam promotion preflight
         working-directory: candidate

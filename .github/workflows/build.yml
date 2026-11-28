@@ -5,7 +5,7 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
-    branches: [main]
+    branches: [main, fix/audit-critical-blockers, 'pr[1-9]/**', 'pr1[0-4]/**']
   workflow_dispatch:
     inputs:
       skip_signing:
@@ -41,7 +41,7 @@ jobs:
   # ------------------------------------------------------------------
   quality:
     name: Release quality gate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,11 +58,7 @@ jobs:
 
       - name: Require renderer error reporting for tagged packages
         if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          if [ -z "$NEXT_PUBLIC_SENTRY_DSN" ]; then
-            echo "::error::Tagged packages require NEXT_PUBLIC_SENTRY_DSN"
-            exit 1
-          fi
+        run: node scripts/check-renderer-reporting.mjs
 
       - run: npm ci
 
@@ -77,6 +73,9 @@ jobs:
 
       - name: Architecture dependency gate
         run: npm run test:architecture
+
+      - name: Youth perk truth table
+        run: npm run test:youth-perks
 
       - name: Asset provenance and commercial-rights gate
         env:
@@ -280,8 +279,16 @@ jobs:
       - name: Prepare deterministic Electron package metadata
         run: npm run electron:prepare
 
-      - name: Build Next.js (static export)
+      - name: Build static renderer and upload private source maps for tags
+        env:
+          TALENTSCOUT_UPLOAD_SOURCEMAPS: ${{ startsWith(github.ref, 'refs/tags/v') }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          SENTRY_AUTH_TOKEN: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.SENTRY_AUTH_TOKEN || '' }}
         run: npm run build
+
+      - name: Verify source maps are excluded from the shipping renderer
+        run: node scripts/check-renderer-reporting.mjs --check-export
 
       - name: Build Electron (Windows, signed when configured)
         if: github.event_name != 'workflow_dispatch' || inputs.skip_signing != true
@@ -369,8 +376,16 @@ jobs:
       - name: Prepare deterministic Electron package metadata
         run: npm run electron:prepare
 
-      - name: Build Next.js (static export)
+      - name: Build static renderer and upload private source maps for tags
+        env:
+          TALENTSCOUT_UPLOAD_SOURCEMAPS: ${{ startsWith(github.ref, 'refs/tags/v') }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          SENTRY_AUTH_TOKEN: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.SENTRY_AUTH_TOKEN || '' }}
         run: npm run build
+
+      - name: Verify source maps are excluded from the shipping renderer
+        run: node scripts/check-renderer-reporting.mjs --check-export
 
       - name: Build Electron (macOS, signed when configured)
         if: github.event_name != 'workflow_dispatch' || inputs.skip_signing != true
@@ -418,11 +433,24 @@ jobs:
             dist/*.zip
           retention-days: 90
 
+      - name: Archive signed macOS bundle with framework links and executable permissions
+        run: python3 scripts/steam-depot.py pack steam-stage/macos/TalentScout.app steam-stage/steam-macos.tar.gz
+
+      - name: Verify signature and notarization after bundle archive transport
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          restored="$(mktemp -d)"
+          python3 scripts/steam-depot.py unpack steam-stage/steam-macos.tar.gz "$restored"
+          codesign --verify --deep --strict --verbose=2 "$restored/TalentScout.app"
+          xcrun stapler validate "$restored/TalentScout.app"
+          spctl --assess --type execute --verbose=2 "$restored/TalentScout.app"
+
       - name: Upload macOS unpacked (for Steam)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: steam-macos
-          path: steam-stage/macos/
+          path: steam-stage/steam-macos.tar.gz
+          if-no-files-found: error
           retention-days: 90
 
   # ------------------------------------------------------------------
@@ -454,8 +482,16 @@ jobs:
       - name: Prepare deterministic Electron package metadata
         run: npm run electron:prepare
 
-      - name: Build Next.js (static export)
+      - name: Build static renderer and upload private source maps for tags
+        env:
+          TALENTSCOUT_UPLOAD_SOURCEMAPS: ${{ startsWith(github.ref, 'refs/tags/v') }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          SENTRY_AUTH_TOKEN: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.SENTRY_AUTH_TOKEN || '' }}
         run: npm run build
+
+      - name: Verify source maps are excluded from the shipping renderer
+        run: node scripts/check-renderer-reporting.mjs --check-export
 
       - name: Build Electron (Linux)
         run: npx electron-builder --linux --publish never
@@ -472,11 +508,15 @@ jobs:
             dist/*.deb
           retention-days: 90
 
+      - name: Archive Linux depot with executable permissions
+        run: python3 scripts/steam-depot.py pack-linux dist/linux-unpacked dist/steam-linux.tar.gz
+
       - name: Upload Linux unpacked (for Steam)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: steam-linux
-          path: dist/linux-unpacked/
+          path: dist/steam-linux.tar.gz
+          if-no-files-found: error
           retention-days: 90
 
   # ------------------------------------------------------------------

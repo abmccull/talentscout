@@ -32,6 +32,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { YouthPortrait } from "@/components/game/YouthPortrait";
 import { PlayerAgeTimeline } from "./PlayerAgeTimeline";
 import { ClubCrest } from "@/components/game/ClubCrest";
+import { isGameScreenAllowedForBuild } from "@/stores/gameScreenScope";
 import { isTransferWindowOpen } from "@/engine/core/transferWindow";
 import { ACTIVITY_SLOT_COSTS } from "@/engine/core/calendar";
 import { canAddActivity } from "@/engine/core/calendar";
@@ -140,6 +141,7 @@ export function PlayerProfile() {
   const {
     gameState,
     selectedPlayerId,
+    playerProfileOrigin,
     setScreen,
     getPlayerObservations,
     getPlayerReports,
@@ -159,6 +161,7 @@ export function PlayerProfile() {
     useShallow((state) => ({
       gameState: state.gameState,
       selectedPlayerId: state.selectedPlayerId,
+      playerProfileOrigin: state.playerProfileOrigin,
       setScreen: state.setScreen,
       getPlayerObservations: state.getPlayerObservations,
       getPlayerReports: state.getPlayerReports,
@@ -211,6 +214,7 @@ export function PlayerProfile() {
   const club = getClub(player.clubId);
   const league = club ? getLeague(club.leagueId) : undefined;
   const observations = getPlayerObservations(canonicalPlayerId);
+  const canBrowseFixtures = isGameScreenAllowedForBuild("fixtureBrowser");
   const trendHistoryDepth = getActiveToolBonuses(
     gameState.unlockedTools,
   ).trendHistoryDepth;
@@ -516,6 +520,15 @@ export function PlayerProfile() {
       }, activeScoutingCase.id)
     : null;
   const activeCaseQuestion = caseQuestionSnapshot?.activeQuestions[0] ?? null;
+  const planPlayerFollowUp = () => {
+    setPendingCalendarActivity({
+      type: "followUpSession", targetId: canonicalPlayerId,
+      scoutingQuestionId: activeCaseQuestion?.questionId,
+      scoutingQuestionIds: definedQuestionIds(caseQuestionSnapshot?.activeQuestions),
+      label: `Follow-up with ${player.firstName} ${player.lastName}`,
+    });
+    setScreen("calendar");
+  };
   const recommendedCaseContexts = activeCaseQuestion?.recommendedContexts ?? [];
   const trackingYouthRivals = unsignedYouthRecord
     ? Object.values(gameState.rivalScouts)
@@ -566,25 +579,30 @@ export function PlayerProfile() {
       : unansweredAttributes.length > 0
       ? `${unansweredAttributes.length} attribute${unansweredAttributes.length === 1 ? "" : "s"} still need clarity.`
       : "The dossier is broad enough to decide whether to press or pause.";
-  const identityLabel = unsignedYouthRecord
+  const identityLabel = isRetired ? "Archived player profile" : unsignedYouthRecord
     ? unsignedYouthRecord.placed
       ? "Placed youth prospect"
       : "Unsigned youth prospect"
-    : isRetired
-    ? "Archived player profile"
     : "Active player dossier";
+  const backDest = playerProfileOrigin ?? (specialization === "youth" ? "youthScouting" : "playerDatabase");
+  const backLabel = {
+    watchlist: "Back to Watchlist",
+    scoutedArchive: "Back to Scouted Archive",
+    playerComparison: "Back to Player Comparison",
+    youthScouting: "Back to Prospects",
+    playerDatabase: "Back to player database",
+  }[backDest];
 
   return (
     <GameLayout>
       <div className="game-workspace [&_.text-zinc-500]:text-zinc-400 [&_.text-zinc-600]:text-zinc-400">
         {/* Back button */}
         <button
-          onClick={() => setScreen(specialization === "youth" ? "youthScouting" : "playerDatabase")}
+          onClick={() => setScreen(backDest)}
           className="mb-4 flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-zinc-300 transition hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"
-          aria-label={specialization === "youth" ? "Back to prospects" : "Back to player database"}
         >
           <ArrowLeft size={15} aria-hidden="true" />
-          {specialization === "youth" ? "Back to Prospects" : "Back to Players"}
+          {backLabel}
         </button>
 
         {/* Header */}
@@ -607,6 +625,7 @@ export function PlayerProfile() {
                 </h1>
                 <button
                   onClick={() => toggleWatchlist(canonicalPlayerId)}
+                  aria-pressed={watchlisted}
                   className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition hover:bg-zinc-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"
                   aria-label={gameState.watchlist.includes(canonicalPlayerId) ? "Remove from watchlist" : "Add to watchlist"}
                 >
@@ -620,6 +639,7 @@ export function PlayerProfile() {
                   />
                 </button>
               </div>
+              {watchlisted && <button type="button" onClick={() => setScreen("watchlist")} className="min-h-11 text-xs font-medium text-[var(--primary)] underline-offset-4 hover:underline">View watchlist</button>}
               <div className="mt-1 flex items-center gap-2 flex-wrap">
                 <Badge variant="secondary">{player.position}</Badge>
                 {player.injured && player.currentInjury && (
@@ -636,7 +656,9 @@ export function PlayerProfile() {
                 <span className="text-sm text-zinc-400">
                   Age {player.age} — {player.nationality}
                 </span>
-                {unsignedYouthRecord ? (
+                {isRetired ? (
+                  <Badge variant="outline">Retired</Badge>
+                ) : unsignedYouthRecord ? (
                   <Badge className="border-amber-500/40 bg-amber-500/10 text-amber-400">
                     Unsigned
                   </Badge>
@@ -647,14 +669,14 @@ export function PlayerProfile() {
                     {league ? ` (${league.shortName})` : ""}
                   </span>
                 ) : null}
-                {player.onLoan && player.loanParentClubId && (
+                {!isRetired && player.onLoan && player.loanParentClubId && (
                   <Badge className="border-sky-500/40 bg-sky-500/10 text-sky-400">
                     On Loan{getClub(player.loanParentClubId) ? ` from ${getClub(player.loanParentClubId)!.name}` : ""}
                   </Badge>
                 )}
-                <FormIndicator form={player.form} />
+                {!isRetired && <FormIndicator form={player.form} />}
                 {/* Form momentum badge */}
-                {player.formTrend === "rising" && (player.formMomentum ?? 0) > 0 && (
+                {!isRetired && player.formTrend === "rising" && (player.formMomentum ?? 0) > 0 && (
                   <span
                     className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-400"
                     title={`${(player.formMomentum ?? 0) + 3} consecutive strong performances`}
@@ -663,7 +685,7 @@ export function PlayerProfile() {
                     Hot Streak ({(player.formMomentum ?? 0) + 3} matches)
                   </span>
                 )}
-                {player.formTrend === "falling" && (player.formMomentum ?? 0) > 0 && (
+                {!isRetired && player.formTrend === "falling" && (player.formMomentum ?? 0) > 0 && (
                   <span
                     className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-xs font-medium text-sky-400"
                     title={`${(player.formMomentum ?? 0) + 3} consecutive poor performances`}
@@ -677,17 +699,20 @@ export function PlayerProfile() {
         </div>
           <section className="mt-6 grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end" aria-label="Current scouting judgment">
             <div>
-              <p className="dossier-eyebrow">Your current read</p>
-              <h2 className="mt-2 text-xl font-medium">{nextDecision}</h2>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-quiet">{nextDecisionReason}</p>
+              <p className="dossier-eyebrow">{isRetired ? "Scouting archive" : "Your current read"}</p>
+              <h2 className="mt-2 text-xl font-medium">{isRetired ? "Career record" : nextDecision}</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-quiet">{isRetired
+                ? "This player has retired. Your observations and filed reports are available for review."
+                : nextDecisionReason}</p>
               <p className="mt-3 text-meta text-quiet">{observations.length} live {observations.length === 1 ? "view" : "views"} · {reportableEvidenceCount} saved {reportableEvidenceCount === 1 ? "cue" : "cues"} · {reports.length} filed {reports.length === 1 ? "report" : "reports"}{aggregatedAbility ? ` · ${confidenceLabel(aggregatedAbility.caConfidence)} confidence` : " · Still unknown"}</p>
             </div>
-            {!isRetired && <Button onClick={() => canStartReport && reports.length === 0 ? startReport(canonicalPlayerId) : setScreen("calendar")}>
+            {!isRetired && <Button onClick={() => canStartReport && reports.length === 0 ? startReport(canonicalPlayerId)
+              : !canBrowseFixtures && (club || observations.length > 0) ? planPlayerFollowUp() : setScreen("calendar")}>
               {canStartReport && reports.length === 0 ? "Write the report" : observations.length === 0 ? "Plan first observation" : "Plan next observation"}
               <ChevronRight size={16} aria-hidden="true" />
             </Button>}
           </section>
-          <details className="mt-3 text-sm text-quiet">
+          {!isRetired && <details className="mt-3 text-sm text-quiet">
             <summary className="min-h-11 cursor-pointer py-3">Player actions & contacts</summary>
             <div className="flex flex-wrap gap-2 pb-2">
             <Button
@@ -699,7 +724,7 @@ export function PlayerProfile() {
               <FileText size={14} className="mr-2" />
               {needsReportableYouthEvidence ? "Build report evidence first" : "Write Report"}
             </Button>
-            {club && (
+            {club && canBrowseFixtures && (
               <Button
                 variant="outline"
                 onClick={() => {
@@ -709,6 +734,12 @@ export function PlayerProfile() {
               >
                 <Eye size={14} className="mr-2" />
                 Find Match
+              </Button>
+            )}
+            {!canBrowseFixtures && !isRetired && (club || observations.length > 0) && (
+              <Button variant="outline" onClick={planPlayerFollowUp}>
+                <CalendarPlus size={14} className="mr-2" />
+                Schedule Follow-Up
               </Button>
             )}
             {/* Tap Network — available for any player with contacts */}
@@ -775,7 +806,7 @@ export function PlayerProfile() {
             {/* Youth-specific quick actions */}
             {unsignedYouthRecord && observations.length > 0 && (
               <>
-                <Button
+                {canBrowseFixtures && <Button
                   variant="outline"
                   onClick={() => {
                     const activity = {
@@ -809,7 +840,7 @@ export function PlayerProfile() {
                 >
                   <CalendarPlus size={14} className="mr-2" />
                   Schedule Follow-Up
-                </Button>
+                </Button>}
                 <Button
                   variant="outline"
                   onClick={() => {
@@ -847,7 +878,7 @@ export function PlayerProfile() {
               </>
             )}
             </div>
-          </details>
+          </details>}
         </div>
 
         <div className="sticky top-0 z-20">
@@ -865,7 +896,7 @@ export function PlayerProfile() {
             aria-labelledby="player-profile-tab-decision"
             className="space-y-5"
           >
-        {unsignedYouthRecord && !unsignedYouthRecord.placed && (
+        {!isRetired && unsignedYouthRecord && !unsignedYouthRecord.placed && (
           <section className="mb-5 grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]" aria-label="Academy case evidence">
             <Card className="border-sky-400/20 bg-[var(--surface)]">
               <CardHeader className="p-5 pb-3">
@@ -1016,7 +1047,12 @@ export function PlayerProfile() {
             )}
           </section>
         )}
-            <details className="group rounded-md border border-white/10 bg-[#10151b]/90">
+            {isRetired ? (
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" onClick={() => setActiveTab("evidence")}>Review saved evidence</Button>
+                <Button variant="outline" onClick={() => setActiveTab("development")}>View development record</Button>
+              </div>
+            ) : <details className="group rounded-md border border-white/10 bg-[#10151b]/90">
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 [&::-webkit-details-marker]:hidden">
                 <span>Case reasoning and callbacks</span>
                 <span className="text-xs font-normal text-zinc-400 group-open:hidden">Open expert detail</span>
@@ -1169,7 +1205,7 @@ export function PlayerProfile() {
               </Card>
             </div>
               </div>
-            </details>
+            </details>}
           </section>
         )}
 
@@ -1274,7 +1310,7 @@ export function PlayerProfile() {
         </div>
 
         {/* Unsigned Youth Details */}
-        {unsignedYouthRecord && (
+        {!isRetired && unsignedYouthRecord && (
           <div className="mb-6">
             <Card className="border-amber-500/20 bg-amber-500/5">
               <CardHeader className="pb-2">
@@ -1427,7 +1463,7 @@ export function PlayerProfile() {
                   confidence={aggregatedAbility.paConfidence}
                   size="lg"
                 />
-                {player.age <= 21 &&
+                {!isRetired && player.age <= 21 &&
                   aggregatedAbility.paHigh - aggregatedAbility.paLow > 1.0 && (
                     <p className="mt-2 text-xs text-zinc-500">
                       More observations will narrow this range

@@ -1,9 +1,12 @@
+import type { SteamCloudSlotMeta } from "@/lib/steam/steamContract";
+
 interface ElectronAPI {
   steam: {
     isAvailable: () => Promise<boolean>;
     unlockAchievement: (name: string) => Promise<void>;
-    setCloudSave: (slot: string, data: string) => Promise<void>;
-    getCloudSave: (slot: string) => Promise<string | null>;
+    setCloudSave(slot: string, data: Uint8Array, encoding: "gzip", expectedDigest?: string): Promise<void>;
+    getCloudSave(slot: string, encoding: "gzip", expectedDigest?: string): Promise<Uint8Array | null>;
+    listCloudSaveMetadata(): Promise<SteamCloudSlotMeta[]>;
     deleteCloudSave: (slot: string) => Promise<void>;
     getPlayerName: () => Promise<string>;
     setRichPresence: (key: string, value: string) => Promise<void>;

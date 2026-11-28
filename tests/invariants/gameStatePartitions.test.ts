@@ -12,12 +12,12 @@ import {
 } from "@/engine/core/gameStatePartitions";
 import { migrateSaveState } from "@/lib/db";
 
-const goldenV0Path = fileURLToPath(
-  new URL("../fixtures/saves/v0-save-record.json", import.meta.url),
+const goldenV5Path = fileURLToPath(
+  new URL("../fixtures/saves/v5-save-record.json", import.meta.url),
 );
 
 function migratedState() {
-  const record = JSON.parse(readFileSync(goldenV0Path, "utf8")) as {
+  const record = JSON.parse(readFileSync(goldenV5Path, "utf8")) as {
     state: Record<string, unknown>;
   };
   return migrateSaveState(record.state);

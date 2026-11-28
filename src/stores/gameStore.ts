@@ -231,7 +231,7 @@ import type {
   GameStoreState,
   SaveSlotSummary,
 } from "./gameStoreTypes";
-import { resolveGameScreenForBuild } from "./gameScreenScope";
+import { isSpecializationAvailableForBuild, resolveGameScreenForBuild } from "./gameScreenScope";
 
 export type {
   ClubStanding,
@@ -248,8 +248,8 @@ function slotNumberToSaveName(slot: number): string {
 
 function assertEarlyAccessSaveCompatibility(state: GameState): void {
   if (
-    IS_YOUTH_EARLY_ACCESS &&
-    state.scout.primarySpecialization !== "youth"
+    !isSpecializationAvailableForBuild(state.scout.primarySpecialization)
+    || (state.scout.secondarySpecialization && !isSpecializationAvailableForBuild(state.scout.secondarySpecialization))
   ) {
     throw new Error(
       "This save uses a specialization that is not available in Youth Scout Early Access. The save remains safely stored for a future full-game build.",
@@ -360,6 +360,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   weeklyTransactionError: null,
   lastMatchResult: null,
   selectedPlayerId: null,
+  playerProfileOrigin: null,
   selectedFixtureId: null,
   saveSlots: [],
   saveRecoveryCopies: [],
@@ -375,6 +376,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   saveConflict: null,
   isResolvingSaveConflict: false,
   autosaveError: null,
+  saveRecoveryNotice: null,
 
   // Scenario transient state
   selectedScenarioId: null,
@@ -406,12 +408,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   // Report comparison (F11) — transient UI state
   comparisonReportIds: [],
+  comparisonPlayerIds: [],
 
   // Day-by-day simulation state
   weekSimulation: null,
 
   // Start new game
   startNewGame: async (config) => {
+    if (!isSpecializationAvailableForBuild(config.specialization)) {
+      throw new Error("Choose Youth Scout to start a career in this Early Access build.");
+    }
     if (newGameStartInFlight) return;
     resetGameplayAutosaveWatermark();
     terminateWeeklySimulationWorker();
@@ -690,6 +696,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       transferRecords: [],
       playedFixtures: [],
       watchlist: [],
+      watchlistTags: {},
+      watchlistNotes: {},
+      shadowSquad: {},
       contactIntel: {},
       unsignedYouth: initialUnsignedYouth,
       placementReports: {},
@@ -732,10 +741,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
         officeEquipment: "basic" as const,
         investmentCosts: { weekly: 0, oneTime: 0 },
       },
-      assistantScouts: [],
       // Data Scouting System
       predictions: [],
       dataAnalysts: [],
+      pendingAnalystCandidates: [],
       statisticalProfiles: {},
       anomalyFlags: [],
       analystReports: {},
@@ -779,7 +788,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const managerProfiles = generateManagerProfiles(managerRng, clubs);
 
     // 4. Check for any starting tools the scout might already qualify for
-    const startingTools = checkToolUnlocks(scout, []);
+    const startingTools = checkToolUnlocks(scout, [], 0);
 
     // 5. Generate initial manager directives for first-team scouts
     let initialDirectives: ManagerDirective[] = [];
@@ -823,7 +832,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
           season: 1,
           type: "event",
           title: "Welcome to TalentScout",
-          body: [
+          body: IS_YOUTH_EARLY_ACCESS ? [
+            `Welcome, ${scout.firstName}. Your Youth Scout career starts here.`,
+            employmentIntro,
+            "Open the Youth Watch from Desk. Focus on one prospect and flag a moment worth following up.",
+            "In Reflection, save a readable cue. Use it in the prospect’s report to state a claim, an uncertainty and the next test.",
+            "Planner has seven day slots each week. Book a second watch, meet a coach, or set aside time for reports and rest.",
+            "Follow your cases in Prospects and your filings in Reports. Career tracks placement fees in pounds (£) and the players you helped place.",
+            "The game supports 22 scouting countries. World shows the countries in this career and what it costs to travel there.",
+          ].join("\n\n") : [
             `Welcome, ${scout.firstName} ${scout.lastName}. Your career as a ${specializationLabel} begins now.`,
             "",
             employmentIntro,
@@ -908,12 +925,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
     );
     scenarioState.culturalCalendarState = refreshCulturalCalendarState(scenarioState);
     const tutorialState = useTutorialStore.getState();
+    const useOpeningHistory = effectiveConfig.worldSeedSource === "generated";
     const openingMode = resolveCareerOpeningMode({
       requested: effectiveConfig.openingMode,
       specialization: effectiveConfig.specialization,
       hasScenario: Boolean(scenario),
-      tutorialCompleted: tutorialState.guidedSessionCompleted,
-      tutorialsDismissed: tutorialState.dismissed,
+      tutorialCompleted: useOpeningHistory && tutorialState.guidedSessionCompleted,
+      tutorialsDismissed: useOpeningHistory && tutorialState.dismissed,
     });
     const openingInput = {
           seed: effectiveConfig.worldSeed,
@@ -937,10 +955,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
             nationality: effectiveConfig.nationality,
             startingCountry,
           },
-          recentTemplateIds: readPlayerExperience().recentVeteranPrologueTemplateIds,
+          recentTemplateIds: useOpeningHistory ? readPlayerExperience().recentVeteranPrologueTemplateIds : [],
         })
       : null;
-    if (veteranPrologue) {
+    if (veteranPrologue && useOpeningHistory) {
       recordVeteranPrologueTemplate(veteranPrologue.templateId);
     }
     const openingCase = openingMode === "tutorial"
@@ -960,10 +978,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
 
     set({
+      comparisonPlayerIds: [],
       gameState: finalGameState,
       isLoaded: true,
+      saveRecoveryNotice: null,
       currentScreen: "dashboard",
       selectedPlayerId: openingCase?.playerId ?? null,
+      playerProfileOrigin: null,
       selectedScenarioId: null,
       scenarioProgress: null,
       scenarioOutcome: null,
@@ -1032,7 +1053,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
   },
 
-  loadGame: (rawState) => {
+  loadGame: (rawState, recoveryNotice) => {
     terminateWeeklySimulationWorker();
     // Every runtime entrypoint, including direct test/import loads, passes
     // through the same pure and idempotent migration used by save providers.
@@ -1055,10 +1076,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
           ? "reportWriter"
           : "dashboard";
     set({
+      comparisonPlayerIds: [],
       gameState: scenarioSafeState,
+      saveRecoveryNotice: recoveryNotice ?? null,
       isLoaded: true,
       currentScreen: resolveGameScreenForBuild(restoreScreen, true),
       selectedPlayerId: scenarioSafeState.openingCase?.playerId ?? null,
+      playerProfileOrigin: null,
       scenarioProgress: null,
       scenarioOutcome: null,
       scenarioOutcomeScenarioId: null,
@@ -1112,7 +1136,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!gameState) return;
     const saved = snapshotPersistedGameState(gameState, activeSession);
     set({ gameState: saved });
-    await flushGameplayAutosave(saved, set);
+    await flushGameplayAutosave(saved, set, { awaitCloudBestEffort: true });
   },
 
   // Persistence (save provider)
@@ -1171,7 +1195,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const loaded = await provider.load(slotName);
       if (!isCurrent() || !loaded) return;
 
-      get().loadGame(loadResultGameState(loaded));
+      get().loadGame(loadResultGameState(loaded), loaded.recovery?.message);
     });
   },
 
@@ -1256,7 +1280,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const provider = await getActiveSaveProvider();
       if (!isCurrent()) return;
       const slotName = slotNumberToSaveName(slot);
-      const resolved = await provider.resolveConflict(slotName, preferredSource);
+      const prompt = get().saveConflict;
+      const resolved = await provider.resolveConflict(slotName, preferredSource, prompt?.slot === slot ? prompt.conflict : undefined);
       if (!isCurrent()) return;
       get().loadGame(loadResultGameState(resolved));
       set({ saveConflict: null });

@@ -32,11 +32,11 @@ function buildState(): GameState {
     },
     territories: {
       tEngland: { id: "tEngland", country: "england", countryKey: "england", leagueIds: ["prem"] },
-      tSpain: { id: "tSpain", country: "spain", countryKey: "spain", leagueIds: ["laliga"] },
+      tSpain: { id: "tSpain", country: "spain", countryKey: "spain", leagueIds: ["iberian"] },
     },
     leagues: {
-      prem: { id: "prem", name: "Premier League", shortName: "EPL", country: "england", tier: 1, clubIds: ["club-england"], season: 3 },
-      laliga: { id: "laliga", name: "La Liga", shortName: "LAL", country: "spain", tier: 1, clubIds: ["club-spain-a", "club-spain-b"], season: 3 },
+      prem: { id: "prem", name: "English Premier Division", shortName: "EPD", country: "england", tier: 1, clubIds: ["club-england"], season: 3 },
+      iberian: { id: "iberian", name: "Iberian Primera", shortName: "IBP", country: "spain", tier: 1, clubIds: ["club-spain-a", "club-spain-b"], season: 3 },
     },
     clubs: {
       "club-england": {
@@ -55,7 +55,7 @@ function buildState(): GameState {
         id: "club-spain-a",
         name: "Cantera Azul",
         shortName: "CAZ",
-        leagueId: "laliga",
+        leagueId: "iberian",
         reputation: 66,
         budget: 3000000,
         scoutingPhilosophy: "academyFirst",
@@ -67,7 +67,7 @@ function buildState(): GameState {
         id: "club-spain-b",
         name: "Mercado CF",
         shortName: "MCF",
-        leagueId: "laliga",
+        leagueId: "iberian",
         reputation: 58,
         budget: 2200000,
         scoutingPhilosophy: "marketSmart",
@@ -85,7 +85,7 @@ function buildState(): GameState {
     },
     fixtures: {
       f1: { id: "f1", homeClubId: "club-england", awayClubId: "club-england", leagueId: "prem", season: 3, week: 4, played: true },
-      f2: { id: "f2", homeClubId: "club-spain-a", awayClubId: "club-spain-b", leagueId: "laliga", season: 3, week: 4, played: true },
+      f2: { id: "f2", homeClubId: "club-spain-a", awayClubId: "club-spain-b", leagueId: "iberian", season: 3, week: 4, played: true },
     },
     subRegions: {
       sr1: { id: "sr1", name: "Madrid", country: "spain", countryKey: "spain", familiarity: 20 },
@@ -164,7 +164,6 @@ function buildState(): GameState {
       }],
       employees: [],
     },
-    assistantScouts: [],
     npcScouts: {},
     playerMovementHistory: [],
   } as unknown as GameState;

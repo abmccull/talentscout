@@ -4,20 +4,20 @@
  * All club names are clearly fictional but inspired by Egyptian football
  * geography and naming conventions. No real club names are used.
  *
- * Reputation scale: 1–100. Egyptian Premier League clubs are 20-50.
+ * Reputation scale: 1–100. First division clubs are 20-50.
  */
 
 import type { ClubData, LeagueData, CountryData } from '@/data/types';
 
 // ---------------------------------------------------------------------------
-// Egyptian Premier League (12 clubs, reputation 20-50)
+// Egyptian Nile Division (12 clubs, reputation 20-50)
 // ---------------------------------------------------------------------------
 
-const EGYPTIAN_PREMIER_LEAGUE_CLUBS: ClubData[] = [
+const FIRST_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-al-ahly-eagles',
-    name: 'Al Ahly Eagles',
-    shortName: 'AAE',
+    name: 'Cairo Garden Quarter',
+    shortName: 'CGQ',
     reputation: 50,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 16,
@@ -25,8 +25,8 @@ const EGYPTIAN_PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-zamalek-whites',
-    name: 'Zamalek Whites',
-    shortName: 'ZAW',
+    name: 'Giza Riverbank',
+    shortName: 'GRI',
     reputation: 47,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 15,
@@ -34,8 +34,8 @@ const EGYPTIAN_PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-pyramids-fc',
-    name: 'Pyramids FC',
-    shortName: 'PYR',
+    name: 'Fayoum Canals',
+    shortName: 'FCA',
     reputation: 44,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 12,
@@ -43,8 +43,8 @@ const EGYPTIAN_PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-ismaily-yellow',
-    name: 'Ismaily Yellow',
-    shortName: 'ISY',
+    name: 'Ismailia Quays',
+    shortName: 'IQU',
     reputation: 40,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 12,
@@ -52,8 +52,8 @@ const EGYPTIAN_PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-ittihad-alexandria',
-    name: 'Ittihad Alexandria',
-    shortName: 'ITA',
+    name: 'Alexandria Breakwater',
+    shortName: 'ABR',
     reputation: 38,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 11,
@@ -61,8 +61,8 @@ const EGYPTIAN_PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-ceramica-cleopatra',
-    name: 'Ceramica Cleopatra',
-    shortName: 'CLC',
+    name: 'Suez Gate',
+    shortName: 'SGA',
     reputation: 35,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 10,
@@ -70,8 +70,8 @@ const EGYPTIAN_PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-el-gouna-fc',
-    name: 'El Gouna FC',
-    shortName: 'EGF',
+    name: 'Red Sea Harbour',
+    shortName: 'RSH',
     reputation: 32,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 9,
@@ -79,8 +79,8 @@ const EGYPTIAN_PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-smouha-sc',
-    name: 'Smouha SC',
-    shortName: 'SMO',
+    name: 'Rosetta Athletic',
+    shortName: 'RAT',
     reputation: 30,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 9,
@@ -88,8 +88,8 @@ const EGYPTIAN_PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-national-bank-fc',
-    name: 'National Bank FC',
-    shortName: 'NBF',
+    name: 'Tanta Gardens',
+    shortName: 'TGA',
     reputation: 28,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 8,
@@ -97,8 +97,8 @@ const EGYPTIAN_PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-future-fc-cairo',
-    name: 'Future FC Cairo',
-    shortName: 'FFC',
+    name: 'Helwan Heights',
+    shortName: 'HHE',
     reputation: 26,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -106,8 +106,8 @@ const EGYPTIAN_PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-pharco-fc',
-    name: 'Pharco FC',
-    shortName: 'PHR',
+    name: 'Damanhur Orchard',
+    shortName: 'DOR',
     reputation: 23,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -115,8 +115,8 @@ const EGYPTIAN_PREMIER_LEAGUE_CLUBS: ClubData[] = [
   },
   {
     id: 'club-eastern-company',
-    name: 'Eastern Company',
-    shortName: 'EAC',
+    name: 'Zagazig Rail',
+    shortName: 'ZRA',
     reputation: 20,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -131,10 +131,10 @@ const EGYPTIAN_PREMIER_LEAGUE_CLUBS: ClubData[] = [
 export const EGYPT_LEAGUES: LeagueData[] = [
   {
     id: 'league-egyptian-pl',
-    name: 'Egyptian Premier League',
-    shortName: 'EPL',
+    name: 'Egyptian Nile Division',
+    shortName: 'END',
     tier: 1,
-    clubs: EGYPTIAN_PREMIER_LEAGUE_CLUBS,
+    clubs: FIRST_DIVISION_CLUBS,
   },
 ];
 
@@ -143,26 +143,24 @@ export const EGYPT_LEAGUES: LeagueData[] = [
 // ---------------------------------------------------------------------------
 
 export const EGYPTIAN_FIRST_NAMES: string[] = [
-  'Mohamed', 'Ahmed', 'Mahmoud', 'Omar', 'Hassan', 'Ali', 'Ibrahim', 'Amr',
-  'Tarek', 'Mostafa', 'Salah', 'Trezeguet', 'Sobhi', 'Elneny', 'Hegazi',
-  'Kamal', 'Nour', 'Wael', 'Hossam', 'Emad', 'Essam', 'Mido', 'Barakat',
-  'Aboutrika', 'Zidan', 'Ghaly', 'Shikabala', 'Geddo', 'Gedo', 'Bassem',
-  'Sherif', 'Ramadan', 'Kahraba', 'Afsha', 'Hamdi', 'Magdy', 'Mustafa',
-  'Walid', 'Nabil', 'Osama', 'Khaled', 'Youssef', 'Tamer', 'Sami', 'Ashraf',
-  'Ehab', 'Gamal', 'Adel', 'Farid', 'Hazem', 'Ismail', 'Saad', 'Samir',
-  'Ramy', 'Fathy', 'Abdalla', 'Marwan', 'Ammar', 'Hany', 'Yahya', 'Nasser',
+  'Adel', 'Adham', 'Akram', 'Alaa', 'Amin', 'Amir', 'Anas', 'Ashraf', 'Atef', 'Bahaa',
+  'Bassem', 'Bilal', 'Diaa', 'Ehab', 'Fadel', 'Fahmy', 'Fares', 'Farid', 'Fawzi', 'Gad',
+  'Galal', 'Gamal', 'Hady', 'Hatem', 'Hazem', 'Helmy', 'Karim', 'Khaled', 'Khalil', 'Louay',
+  'Maher', 'Marwan', 'Mazen', 'Mina', 'Moataz', 'Mohab', 'Moheb', 'Morad', 'Mostafa', 'Nader',
+  'Nadim', 'Naeem', 'Nagi', 'Nasser', 'Rafeq', 'Rami', 'Rauf', 'Samih', 'Taha', 'Tamer',
+  'Tarek', 'Wael', 'Yahya', 'Yassin', 'Younes', 'Zaki',
 ];
 
 export const EGYPTIAN_LAST_NAMES: string[] = [
-  'Salah', 'Aboutrika', 'Mido', 'Zidan', 'Ghaly', 'Hegazi', 'Elneny',
-  'Hamdy', 'Mosallem', 'Sobhi', 'Trezeguet', 'Shikabala', 'Kahraba',
-  'Afsha', 'Hassan', 'Ramadan', 'Farouk', 'Ibrahim', 'El-Neny', 'Geddo',
-  'Gaber', 'Fathy', 'Ashour', 'Emam', 'Khalil', 'Kamal', 'Shobeir',
-  'El-Hadary', 'Abdel-Shafy', 'Hossam', 'Moustafa', 'Gamal', 'Omar',
-  'Wahid', 'Tarek', 'El-Sayed', 'Mahmoud', 'Adly', 'Shaalan', 'Bassem',
-  'Mohsen', 'Nabil', 'Ismail', 'Samir', 'Youssef', 'Ahmed', 'Shalaby',
-  'Zawawi', 'El-Zaher', 'Khaled', 'Abdel-Aziz', 'Hosny', 'Kassem',
-  'El-Shenawy', 'Hamdan', 'Barakat', 'Metwally', 'Sorour', 'Mansour', 'Lotfy',
+  'Abdelalim', 'Abdelazim', 'Abdelbaky', 'Abdeldayem', 'Abdelghany', 'Abdelhady', 'Abdelhay',
+  'Abdelkader', 'Abdelmageed', 'Abdelmonem', 'Abdelnaby', 'Abdelrahim', 'Abdelsalam',
+  'Abdeltawab', 'Abouelkhir', 'Abouelwafa', 'Aboulhoda', 'Aboulmagd', 'Abulhassan', 'Aref',
+  'Attalla', 'Azzouni', 'Bahgat', 'Bishay', 'Dabbour', 'Darwish', 'Dessouky', 'El-Akkad',
+  'El-Attar', 'El-Badawy', 'El-Bahrawy', 'El-Banna', 'El-Feky', 'El-Gendy', 'El-Hakim',
+  'El-Kashif', 'El-Khatib', 'El-Mahrouki', 'El-Masry', 'El-Nabarawy', 'El-Qady', 'El-Sharqawy',
+  'El-Toukhy', 'Fahmy', 'Farahat', 'Ghoneim', 'Habib', 'Hafez', 'Hassanein', 'Labib',
+  'Madkour', 'Meshref', 'Nassar', 'Rashed', 'Sabry', 'Shaarawy', 'Shehata', 'Tawfik', 'Wadie',
+  'Younan',
 ];
 
 // ---------------------------------------------------------------------------
@@ -171,23 +169,52 @@ export const EGYPTIAN_LAST_NAMES: string[] = [
 
 export const EGYPT_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
   Moroccan: [
-    'Hakim', 'Achraf', 'Youssef', 'Sofiane', 'Noureddine', 'Amine', 'Zakaria',
-    'Ayoub', 'Abdelhamid', 'Mehdi', 'Munir', 'Noussair', 'Azzedine', 'Fayçal', 'Jawad',
+    'Karim', 'Mehdi', 'Mourad', 'Nabil', 'Rachid', 'Redouane', 'Samir', 'Ziyad', 'Adil',
+    'Amine', 'Anas', 'Badr', 'Bilal', 'Driss', 'Hicham', 'Ilyas', 'Imad', 'Jalal',
   ],
   Tunisian: [
-    'Wahbi', 'Hamza', 'Youssef', 'Dylan', 'Ellyes', 'Montassar', 'Hannibal',
-    'Anis', 'Wajdi', 'Saif', 'Anas', 'Ghaylen', 'Moez', 'Naïm', 'Ferjani',
+    'Kaïs', 'Maher', 'Marouane', 'Nader', 'Nidhal', 'Riadh', 'Wael', 'Yassine', 'Adel', 'Anis',
+    'Aymen', 'Badis', 'Bilel', 'Fares', 'Foued', 'Ghazi', 'Hatem', 'Helmi',
+  ],
+  Nigerian: [
+    'Dapo', 'Dayo', 'Ebuka', 'Ejike', 'Emeka', 'Folarin', 'Foluso', 'Gbenga', 'Ifedayo',
+    'Ifeoluwa', 'Ikenna', 'Kayode', 'Kehinde', 'Kenechi', 'Lanre', 'Nduka', 'Nkem', 'Obioma',
+  ],
+  Sudanese: [
+    'Hisham', 'Idris', 'Isam', 'Mazin', 'Mudathir', 'Osman', 'Samih', 'Tariq', 'Abdelhakim',
+    'Adil', 'Ahmed', 'Amar', 'Anas', 'Badr', 'Bashir', 'Bilal', 'Eltayeb', 'Faisal',
+  ],
+  Algerian: [
+    'Ilyès', 'Kamel', 'Mehdi', 'Mourad', 'Nadir', 'Rafik', 'Sofiane', 'Yazid', 'Abdelhak',
+    'Adel', 'Amine', 'Anis', 'Aymane', 'Bilal', 'Djamel', 'Farès', 'Hakim', 'Houari',
   ],
 };
 
 export const EGYPT_FOREIGN_LAST_NAMES: Record<string, string[]> = {
   Moroccan: [
-    'Ziyech', 'Hakimi', 'En-Nesyri', 'Boufal', 'Amrabat', 'Ounahi', 'Bono',
-    'Saïss', 'Mazraoui', 'Aguerd', 'Jabrane', 'Attiat-Allah', 'Sabiri', 'Zaïdouni', 'Cheddira',
+    'El-Kharraz', 'Fadili', 'Haddani', 'Jebli', 'Kadiri', 'Lahlou', 'Saidi', 'Tazi', 'Alaoui',
+    'Amrani', 'Bahri', 'Baroudi', 'Belkadi', 'Bennaji', 'Bensalem', 'Berrada', 'Boulkheir',
+    'Chafai',
   ],
   Tunisian: [
-    'Khazri', 'Msakni', 'Ben Yedder', 'Skhiri', 'Talbi', 'Abdi', 'Drager',
-    'Bronn', 'Khenissi', 'Sliti', 'Bedoui', 'Jaziri', 'Sassi', 'Chaalali', 'Meriah',
+    'Darragi', 'Gharbi', 'Guesmi', 'Karray', 'Mellouli', 'Mestiri', 'Slama', 'Trabelsi',
+    'Amari', 'Ayadi', 'Baccar', 'Bahri', 'Belhaj', 'Ben-Abid', 'Ben-Ayad', 'Ben-Salem',
+    'Bouaziz', 'Chaabane',
+  ],
+  Nigerian: [
+    'Ekwunife', 'Ekwueme', 'Eniola', 'Falade', 'Fapohunda', 'Gbadamosi', 'Ibekwe', 'Ibeziako',
+    'Igbokwe', 'Ikegbunam', 'Ikenwa', 'Iloabachie', 'Maduka', 'Ndefo', 'Nnadi', 'Nwabufo',
+    'Nwachidebe', 'Nwachinemere',
+  ],
+  Sudanese: [
+    'Idris', 'Khalafalla', 'Merghani', 'Nasreldin', 'Osman', 'Satti', 'Siddig', 'Yousif',
+    'Abdalbagi', 'Abdelati', 'Abdelfadil', 'Al-Amin', 'Ali', 'Basheer', 'Dafaalla', 'El-Badri',
+    'El-Tayeb', 'Hamid',
+  ],
+  Algerian: [
+    'Cherif', 'Haddadi', 'Khelifi', 'Madani', 'Sahnoun', 'Tabet', 'Aït-Moussa', 'Amrani',
+    'Belhadi', 'Benali', 'Benamara', 'Benayad', 'Bendali', 'Benhaddad', 'Bensaïd', 'Boukhari',
+    'Chabane',
   ],
 };
 
@@ -216,6 +243,7 @@ export const EGYPT_NATIONALITIES_BY_TIER: Record<
 export const EGYPT_DATA: CountryData = {
   key: 'egypt',
   name: 'Egypt',
+  nativeNationality: 'Egyptian',
   leagues: EGYPT_LEAGUES,
   nativeNamePool: {
     firstNames: EGYPTIAN_FIRST_NAMES,

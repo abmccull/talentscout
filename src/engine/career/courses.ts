@@ -33,7 +33,7 @@ export const COURSE_CATALOG: Course[] = [
   // Coaching badges (prerequisite chain)
   {
     id: "fa_level_1",
-    name: "FA Level 1 Scouting Badge",
+    name: "Foundation Scouting Badge",
     description: "Foundation scouting qualification. Required for professional recognition.",
     cost: 500,
     durationWeeks: 4,
@@ -47,7 +47,7 @@ export const COURSE_CATALOG: Course[] = [
   },
   {
     id: "fa_level_2",
-    name: "FA Level 2 Scouting Certificate",
+    name: "Field Scouting Certificate",
     description: "Intermediate qualification demonstrating competent player evaluation.",
     cost: 1500,
     durationWeeks: 6,
@@ -62,7 +62,7 @@ export const COURSE_CATALOG: Course[] = [
   },
   {
     id: "fa_level_3",
-    name: "FA Level 3 Advanced Scouting Diploma",
+    name: "Advanced Scouting Diploma",
     description: "Advanced diploma required for Head of Scouting roles.",
     cost: 4000,
     durationWeeks: 10,
@@ -77,7 +77,7 @@ export const COURSE_CATALOG: Course[] = [
   },
   {
     id: "uefa_a",
-    name: "UEFA A Scouting License",
+    name: "Continental Scouting License",
     description: "Elite European scouting license. Required for Director-level roles.",
     cost: 10000,
     durationWeeks: 16,
@@ -93,7 +93,7 @@ export const COURSE_CATALOG: Course[] = [
   },
   {
     id: "uefa_pro",
-    name: "UEFA Pro Scouting License",
+    name: "Master Scouting License",
     description: "The highest scouting qualification in European football.",
     cost: 25000,
     durationWeeks: 24,
@@ -685,7 +685,7 @@ export function getCourseEffects(
 
 /**
  * Check if the scout has the required course completions for a tier advancement.
- * FA Level 3 is required for tier 4, UEFA A for tier 5.
+ * The advanced diploma unlocks tier 4. The continental license unlocks tier 5.
  */
 export function hasRequiredCoursesForTier(
   completedCourses: string[],

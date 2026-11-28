@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Club, GameState, League, Player } from "@/engine/core/types";
 import { assessRetirementIntent } from "@/engine/transfers";
+import { getCurrentSeasonAppearances } from "@/engine/transfers/appearanceLedger";
 
 function club(playerIds: string[]): Club {
   return {
@@ -79,6 +80,21 @@ function state(playerRecord: Player, fixtures: GameState["fixtures"], matchRatin
 }
 
 describe("retirement planning", () => {
+  it("credits registered players by rating identity when fixture keys are aliases", () => {
+    const veteran = player();
+    const fixture = { id: "week1", season: 5, week: 1, leagueId: "league", played: true, homeClubId: "club", awayClubId: "other" };
+    const rating = { playerId: veteran.id, started: true, minutesPlayed: 90 };
+    const game = state(veteran, { week1: fixture }, {
+      week1: { alias: rating, unused: { ...rating, minutesPlayed: 0 } },
+    } as unknown as GameState["matchRatings"]);
+    expect(getCurrentSeasonAppearances(veteran, "club", game)).toBe(1);
+    expect(getCurrentSeasonAppearances({ id: "alias" }, "club", game)).toBe(0);
+    game.clubs = { club: club([]) };
+    expect(getCurrentSeasonAppearances(veteran, "club", game)).toBe(0);
+    game.clubs.club = { ...game.clubs.club, loanedInPlayerIds: [veteran.id] };
+    expect(getCurrentSeasonAppearances(veteran, "club", game)).toBe(1);
+  });
+
   it("pushes an older, declining, injured, unused player toward retirement", () => {
     const veteran = player({
       age: 37,

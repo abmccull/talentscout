@@ -3,6 +3,7 @@ import { createRNG } from "@/engine/rng";
 import { processTrialOutcome } from "@/engine/firstTeam";
 import {
   generateAnalystReport,
+  getAnalystSalaryCost,
   resolvePredictions,
   updateAnalystMorale,
 } from "@/engine/data";
@@ -54,6 +55,26 @@ export function processWeeklySpecializationSystems(
     );
     const analysts = [...state.dataAnalysts];
     const reports = { ...state.analystReports };
+    const payrollReference = `analyst-payroll:s${state.currentSeason}w${state.currentWeek}`;
+    const finances = state.finances;
+    if (finances && !finances.transactions.some(transaction => transaction.referenceId === payrollReference)) {
+      const wages = getAnalystSalaryCost(analysts);
+      state = {
+        ...state,
+        finances: {
+          ...finances,
+          balance: finances.balance - wages,
+          transactions: [...finances.transactions, {
+            week: state.currentWeek,
+            season: state.currentSeason,
+            amount: -wages,
+            description: "Weekly data analyst wages",
+            category: "operatingCost",
+            referenceId: payrollReference,
+          }],
+        },
+      };
+    }
     const hadMeeting = input.analyticsTeamMeetingsExecuted > 0;
 
     for (let index = 0; index < analysts.length; index += 1) {

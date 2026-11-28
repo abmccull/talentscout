@@ -8,9 +8,16 @@ import type {
   Observation,
 } from "@/engine/core/types";
 import { createBackgroundObservationSituation } from "@/engine/observation/backgroundSituation";
+import { generatePlayer } from "@/engine/players/generation";
 import { createRNG } from "@/engine/rng";
-import { produceWeeklyPlayerObservation } from "@/stores/actions/weeklyObservationProducer";
+import { produceWeeklyVenueObservation, produceWeeklyPlayerObservation } from "@/stores/actions/weeklyObservationProducer";
+import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { useGameStore } from "@/stores/gameStore";
+
+vi.mock("@/lib/demo", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/demo")>(),
+  IS_YOUTH_EARLY_ACCESS: false,
+}));
 
 vi.mock("@/lib/activeSaveProvider", () => ({
   getActiveSaveProvider: async () => ({ save: async () => undefined }),
@@ -20,7 +27,6 @@ vi.mock("@/lib/activeSaveProvider", () => ({
 vi.mock("@/lib/db", () => ({
   AUTOSAVE_SLOT: 0,
   migrateSaveState: (state: unknown) => state,
-  migrateFreeAgentGeography: () => undefined,
   db: {
     mods: { toArray: async () => [] },
     leaderboard: { put: async () => undefined, clear: async () => undefined },
@@ -118,6 +124,89 @@ function createObservationStub(
 }
 
 describe("background observation situation authority", () => {
+  it("uses the tournament host for live and weekly regional accuracy, including visiting players", async () => {
+    const state = await createSituationState("hosted-observation");
+    const youth: GameState["unsignedYouth"][string] = {
+      id: "visiting-youth", country: "england", regionId: "london",
+      player: generatePlayer(createRNG("visiting-player"), {
+        clubId: "", nationality: "German", ageRange: [16, 16], position: "CM", abilityRange: [105, 105],
+      }),
+      buzzLevel: 30, visibility: 20, discoveredBy: [], venueAppearances: ["youthFestival"],
+      generatedSeason: state.currentSeason, placed: false, retired: false,
+    };
+    const template = Object.values(state.youthTournaments)[0];
+    const tournament = { ...template, id: "international-visit", country: "brazil", countryKey: "brazil" };
+    const schedule = addActivity(createWeekSchedule(state.currentWeek, state.currentSeason), {
+      type: "youthFestival", targetId: tournament.id, slots: 1, description: "International academy festival",
+    }, 0);
+    const key = getInteractiveActivityCompletionKey(schedule.activities[0]!, 0);
+    const hostState: GameState = {
+      ...state, schedule,
+      unsignedYouth: { ...state.unsignedYouth, [youth.id]: youth },
+      youthTournaments: { [tournament.id]: tournament },
+      scout: {
+        ...state.scout, homeCountry: "brazil", primarySpecialization: "regional", specializationLevel: 10,
+        countryReputations: { ...state.scout.countryReputations,
+          brazil: { ...state.scout.countryReputations.brazil, country: "Brazil", familiarity: 100 } },
+      },
+    };
+    useGameStore.setState({ gameState: hostState });
+    useGameStore.getState().startObservationSession("youthFestival", [
+      { playerId: youth.player.id, name: youth.player.lastName, position: youth.player.position },
+    ], youth.player.id, { activityInstanceId: key });
+    expect(useGameStore.getState().activeSession).toMatchObject({ countryId: "brazil", situation: { countryId: "brazil" } });
+
+    const averageError = (familiarity: number, knowledgeLevel: number) => {
+      const scout = { ...hostState.scout, countryReputations: {
+        ...hostState.scout.countryReputations,
+        brazil: { ...hostState.scout.countryReputations.brazil, familiarity },
+      } };
+      const world = { ...hostState, scout, regionalKnowledge: {
+        ...hostState.regionalKnowledge, brazil: { ...hostState.regionalKnowledge.brazil, knowledgeLevel },
+      } };
+      let totalError = 0;
+      let samples = 0;
+      for (let seed = 0; seed < 48; seed++) {
+        const { observation } = produceWeeklyVenueObservation({
+          state: world, rng: createRNG(`host-accuracy-${seed}`), youth, scout,
+          context: "youthFestival", activityType: "youthFestival", activityInstanceId: key,
+          existingObservations: [],
+        });
+        expect(observation.situation?.countryId).toBe("brazil");
+        for (const reading of observation.attributeReadings) {
+          totalError += Math.abs(reading.perceivedValue - youth.player.attributes[reading.attribute]);
+          samples++;
+        }
+      }
+      return totalError / samples;
+    };
+    const unfamiliar = averageError(0, 0);
+    const familiar = averageError(100, 0);
+    const specialist = averageError(100, 90);
+    expect(familiar).toBeLessThan(unfamiliar * 0.85);
+    expect(specialist).toBeLessThan(familiar);
+  }, 30_000);
+
+  it("records the home ground for an away player watched in an attended match", async () => {
+    const state = await createSituationState("away-match-venue");
+    const clubs = Object.values(state.clubs);
+    const clubIn = (country: string) => clubs.find((club) =>
+      state.leagues[club.leagueId]?.country.toLowerCase() === country && club.playerIds.length > 0,
+    )!;
+    const home = clubIn("brazil");
+    const away = clubIn("england");
+    const fixture = { id: "away-watch", leagueId: away.leagueId, homeClubId: home.id,
+      awayClubId: away.id, week: state.currentWeek, played: false };
+    useGameStore.setState({ gameState: { ...state, fixtures: { ...state.fixtures, [fixture.id]: fixture } } });
+    const store = useGameStore.getState();
+    store.startMatch(fixture.id);
+    store.setFocus(away.playerIds[0], "technical");
+    store.endMatch();
+    const observation = Object.values(useGameStore.getState().gameState!.observations)
+      .find((record) => record.matchId === fixture.id && record.playerId === away.playerIds[0]);
+    expect(observation?.regionalContext?.countryId).toBe("brazil");
+  }, 30_000);
+
   it("is stable across save/reload and carries schedule, culture, and travel identity", async () => {
     const state = await createSituationState("background-situation-save");
     const player = firstPlayer(state);

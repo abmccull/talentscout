@@ -10,7 +10,8 @@
  * (e.g. plain web builds that somehow import this module).
  */
 
-import type { SteamInterface } from "./steamContract";
+import { gzipBytes, gunzipBytes } from "@/lib/saveCompression";
+import type { SteamCloudSlotMeta, SteamInterface } from "./steamContract";
 
 // ---------------------------------------------------------------------------
 // Type guard
@@ -40,11 +41,17 @@ export class ElectronSteamInterface implements SteamInterface {
   /** Cached result of the async steam:getPlayerName IPC call. */
   private _playerName: string | null = null;
 
-  constructor() {
-    if (!hasElectronAPI()) return;
+  /** Resolves once the initial steam:isAvailable IPC check has settled. */
+  private readonly _readyPromise: Promise<void>;
 
-    // Eagerly populate synchronous caches.
-    api()
+  constructor() {
+    if (!hasElectronAPI()) {
+      this._readyPromise = Promise.resolve();
+      return;
+    }
+
+    // Eagerly populate synchronous caches and track readiness for async callers.
+    this._readyPromise = api()
       .steam.isAvailable()
       .then((result: boolean) => {
         this._available = result;
@@ -71,6 +78,10 @@ export class ElectronSteamInterface implements SteamInterface {
     return this._available;
   }
 
+  waitUntilReady(): Promise<void> {
+    return this._readyPromise;
+  }
+
   unlockAchievement(apiName: string): void {
     if (!hasElectronAPI()) return;
     // Fire-and-forget — the interface contract is void, not Promise<void>.
@@ -79,14 +90,23 @@ export class ElectronSteamInterface implements SteamInterface {
     });
   }
 
-  async setCloudSave(slot: number, data: string): Promise<void> {
-    if (!hasElectronAPI()) return;
-    await api().steam.setCloudSave(String(slot), data);
+  async setCloudSave(slot: number, data: string, expectedDigest?: string): Promise<void> {
+    if (!hasElectronAPI()) throw new Error("Steam Cloud is unavailable.");
+    const bytes = new TextEncoder().encode(data);
+    await api().steam.setCloudSave(String(slot), await gzipBytes(bytes), "gzip", expectedDigest);
   }
 
-  async getCloudSave(slot: number): Promise<string | null> {
+  async getCloudSave(slot: number, expectedDigest?: string): Promise<string | null> {
     if (!hasElectronAPI()) return null;
-    return api().steam.getCloudSave(String(slot));
+    const gzip = await api().steam.getCloudSave(String(slot), "gzip", expectedDigest);
+    if (gzip === null) return null;
+    const bytes = await gunzipBytes(gzip);
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  }
+
+  async listCloudSaveMetadata(): Promise<SteamCloudSlotMeta[]> {
+    if (!hasElectronAPI()) return [];
+    return api().steam.listCloudSaveMetadata();
   }
 
   async deleteCloudSave(slot: number): Promise<void> {

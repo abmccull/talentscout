@@ -449,7 +449,7 @@ export function CareerYouthWorkspace({
                             <span className="font-medium text-zinc-200">{SKILL_LABELS[skill]}</span>
                             <span className="font-mono font-bold text-white">{value}/20</span>
                           </div>
-                          <Progress value={value} max={20} indicatorClassName={value >= 15 ? "bg-emerald-400" : value >= 10 ? "bg-amber-400" : "bg-sky-400"} className="mt-3" />
+                          <Progress aria-label={SKILL_LABELS[skill]} value={value} max={20} indicatorClassName={value >= 15 ? "bg-emerald-400" : value >= 10 ? "bg-amber-400" : "bg-sky-400"} className="mt-3" />
                           <div className="mt-2 flex items-center justify-between text-[11px] text-zinc-400">
                             <span>{xp}/{threshold} XP</span>
                             <span>{value >= 20 ? "Mastered" : `${Math.max(0, threshold - xp)} to level`}</span>
@@ -472,7 +472,7 @@ export function CareerYouthWorkspace({
                           <span className="font-medium text-zinc-200">{ATTRIBUTE_LABELS[attribute]}</span>
                           <span className="font-mono font-bold text-white">{value}/20</span>
                         </div>
-                        <Progress value={value} max={20} indicatorClassName="bg-violet-400" className="mt-3" />
+                        <Progress aria-label={ATTRIBUTE_LABELS[attribute]} value={value} max={20} indicatorClassName="bg-violet-400" className="mt-3" />
                         <p className="mt-2 text-[11px] text-zinc-400">{scout.attributeXp?.[attribute] ?? 0} XP banked</p>
                       </div>
                     ))}
@@ -493,7 +493,7 @@ export function CareerYouthWorkspace({
                       <span className="text-zinc-300">Mastery level</span>
                       <span className="font-semibold text-amber-200">{scout.specializationLevel}/20</span>
                     </div>
-                    <Progress value={scout.specializationLevel} max={20} indicatorClassName="bg-amber-400" />
+                    <Progress aria-label="Youth specialization mastery" value={scout.specializationLevel} max={20} indicatorClassName="bg-amber-400" />
                     <div className="mt-4 flex flex-wrap gap-2">
                       {scout.unlockedPerks.length === 0 ? (
                         <p className="text-sm text-zinc-400">Perks unlock as your specialization grows.</p>
@@ -520,7 +520,7 @@ export function CareerYouthWorkspace({
                         <span className="mt-1 block text-xs text-zinc-400">
                           {finances?.satelliteOffices.length
                             ? `${finances.satelliteOffices.length} regional office${finances.satelliteOffices.length === 1 ? "" : "s"} active`
-                            : "Infrastructure, assistants, clients, and offices"}
+                            : "Infrastructure, staff, clients, and offices"}
                         </span>
                       </span>
                     </span>
@@ -553,28 +553,21 @@ export function CareerYouthWorkspace({
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   {CAREER_RECORD_DRILLDOWNS.map((item) => {
-                    const status = item.screen === "network"
-                      ? `${Object.keys(gameState.contacts).length} known contacts`
-                      : item.screen === "alumniDashboard"
-                        ? `${gameState.alumniRecords.length} placed prospects`
-                        : item.screen === "performance"
-                          ? latestPerformanceReview
-                            ? `Latest review: ${latestPerformanceReview.outcome}`
-                            : `${scout.reportsSubmitted} reports on record`
-                          : `${currentBuildAchievementCount}/${TOTAL_ACHIEVEMENT_COUNT} unlocked`;
-                    const Icon = item.screen === "network"
-                      ? Users
-                      : item.screen === "alumniDashboard"
-                        ? Trophy
-                        : item.screen === "performance"
-                          ? BarChart3
-                          : Star;
+                    const { status, Icon } = {
+                      network: { status: `${Object.keys(gameState.contacts).length} known contacts`, Icon: Users },
+                      alumniDashboard: { status: `${gameState.alumniRecords.length} placed prospects`, Icon: Trophy },
+                      performance: { status: latestPerformanceReview ? `Latest review: ${latestPerformanceReview.outcome}`
+                        : `${scout.reportsSubmitted} reports on record`, Icon: BarChart3 },
+                      achievements: { status: `${currentBuildAchievementCount}/${TOTAL_ACHIEVEMENT_COUNT} unlocked`, Icon: Star },
+                      discoveries: { status: `${scout.discoveryCredits.length} credited outcomes`, Icon: Users },
+                      hallOfFame: { status: `Legacy score ${gameState.legacyScore.totalScore}`, Icon: Trophy },
+                    }[item.screen];
 
                     return (
                       <button
                         key={item.screen}
                         type="button"
-                        onClick={() => onSetScreen(item.screen as never)}
+                        onClick={() => onSetScreen(item.screen)}
                         className="flex min-h-28 w-full items-start justify-between gap-3 rounded-xl border border-white/10 bg-black/20 p-4 text-left transition hover:border-emerald-400/30 hover:bg-emerald-400/[0.05] focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"
                       >
                         <span className="min-w-0">

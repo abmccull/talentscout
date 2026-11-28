@@ -4,20 +4,21 @@
  * All club names are clearly fictional but inspired by Spanish football
  * geography and naming conventions. No real club names are used.
  *
- * Reputation scale: 1–100. La Liga clubs are 55-95; Segunda 25-50.
+ * Reputation scale: 1–100. Iberian Primera clubs are 55-95; Segunda 25-50.
  */
 
 import type { ClubData, LeagueData, CountryData } from '@/data/types';
+import { REGIONAL_NAME_POOLS, regionalNameColumns } from '@/data/regionalNames';
 
 // ---------------------------------------------------------------------------
-// La Liga (20 clubs, reputation 55-95)
+// Iberian Primera (20 clubs, reputation 55-95)
 // ---------------------------------------------------------------------------
 
-const LA_LIGA_CLUBS: ClubData[] = [
+const FIRST_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-royal-madrid-fc',
-    name: 'Royal Madrid FC',
-    shortName: 'RMD',
+    name: 'Unión del Manzanares',
+    shortName: 'MAN',
     reputation: 95,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 17,
@@ -25,8 +26,8 @@ const LA_LIGA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-barcelona-eagles',
-    name: 'Barcelona Eagles',
-    shortName: 'BCE',
+    name: 'Esportiu Ponent Blau',
+    shortName: 'PON',
     reputation: 93,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 19,
@@ -34,8 +35,8 @@ const LA_LIGA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-atletico-reds',
-    name: 'Atletico Reds',
-    shortName: 'ATR',
+    name: 'Deportivo de las Vistillas',
+    shortName: 'LAS',
     reputation: 88,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 14,
@@ -43,8 +44,8 @@ const LA_LIGA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-sevilla-toreros',
-    name: 'Sevilla Toreros',
-    shortName: 'SVT',
+    name: 'Círculo del Aljarafe',
+    shortName: 'CIR',
     reputation: 82,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 15,
@@ -52,8 +53,8 @@ const LA_LIGA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-valencia-bats',
-    name: 'Valencia Bats',
-    shortName: 'VLB',
+    name: 'Unió de la Séquia',
+    shortName: 'UNI',
     reputation: 79,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 13,
@@ -61,8 +62,8 @@ const LA_LIGA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-real-sociedad-north',
-    name: 'Real Sociedad North',
-    shortName: 'RSN',
+    name: 'Itsasargi Kirol Elkartea',
+    shortName: 'IKE',
     reputation: 75,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 16,
@@ -70,8 +71,8 @@ const LA_LIGA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-bilbao-lions',
-    name: 'Bilbao Lions',
-    shortName: 'BLL',
+    name: 'Ibaizabal Ibai Kluba',
+    shortName: 'IIK',
     reputation: 74,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 17,
@@ -79,8 +80,8 @@ const LA_LIGA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-betis-greens',
-    name: 'Betis Greens',
-    shortName: 'BTG',
+    name: 'Atlético de la Vega Sur',
+    shortName: 'VEG',
     reputation: 72,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 12,
@@ -88,8 +89,8 @@ const LA_LIGA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-villarreal-yellows',
-    name: 'Villarreal Yellows',
-    shortName: 'VLY',
+    name: 'Club del Azahar Alto',
+    shortName: 'AZA',
     reputation: 76,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 14,
@@ -97,8 +98,8 @@ const LA_LIGA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-osasuna-reds',
-    name: 'Osasuna Reds',
-    shortName: 'OSR',
+    name: 'Unión del Arga',
+    shortName: 'ARG',
     reputation: 62,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 10,
@@ -106,8 +107,8 @@ const LA_LIGA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-celta-vigo-blues',
-    name: 'Celta Vigo Blues',
-    shortName: 'CVB',
+    name: 'Atlético da Ría Clara',
+    shortName: 'RIA',
     reputation: 65,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 11,
@@ -115,8 +116,8 @@ const LA_LIGA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-granada-pomegranates',
-    name: 'Granada Pomegranates',
-    shortName: 'GRD',
+    name: 'Deportivo del Genil',
+    shortName: 'GEN',
     reputation: 58,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 9,
@@ -124,8 +125,8 @@ const LA_LIGA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-getafe-blues',
-    name: 'Getafe Blues',
-    shortName: 'GTB',
+    name: 'Unión del Cerro Bajo',
+    shortName: 'CER',
     reputation: 60,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 9,
@@ -133,8 +134,8 @@ const LA_LIGA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-mallorca-islands',
-    name: 'Mallorca Islands',
-    shortName: 'MLI',
+    name: 'Esportiu Tramuntana',
+    shortName: 'TRA',
     reputation: 57,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 8,
@@ -142,8 +143,8 @@ const LA_LIGA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-alaves-cats',
-    name: 'Alaves Cats',
-    shortName: 'ALC',
+    name: 'Araba Mendialdea',
+    shortName: 'ARA',
     reputation: 55,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -151,8 +152,8 @@ const LA_LIGA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-rayo-vallecano-rays',
-    name: 'Rayo Vallecano Rays',
-    shortName: 'RVR',
+    name: 'Unión del Arroyo Seco',
+    shortName: 'ARR',
     reputation: 61,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 10,
@@ -160,8 +161,8 @@ const LA_LIGA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-almeria-reds',
-    name: 'Almeria Reds',
-    shortName: 'ALR',
+    name: 'Club del Poniente Salino',
+    shortName: 'POS',
     reputation: 56,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 8,
@@ -169,8 +170,8 @@ const LA_LIGA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-cadiz-yellows',
-    name: 'Cadiz Yellows',
-    shortName: 'CDZ',
+    name: 'Atlético de los Esteros',
+    shortName: 'LOS',
     reputation: 55,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -178,8 +179,8 @@ const LA_LIGA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-girona-reds',
-    name: 'Girona Reds',
-    shortName: 'GNR',
+    name: 'Esportiu de la Gavarresa',
+    shortName: 'GAV',
     reputation: 68,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 11,
@@ -187,8 +188,8 @@ const LA_LIGA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-las-palmas-canaries',
-    name: 'Las Palmas Canaries',
-    shortName: 'LPC',
+    name: 'Unión de los Alisios',
+    shortName: 'LOA',
     reputation: 58,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 9,
@@ -197,14 +198,14 @@ const LA_LIGA_CLUBS: ClubData[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Segunda División (22 clubs, reputation 25-50)
+// Iberian Segunda (22 clubs, reputation 25-50)
 // ---------------------------------------------------------------------------
 
-const SEGUNDA_CLUBS: ClubData[] = [
+const SECOND_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-zaragoza-kings',
-    name: 'Zaragoza Kings',
-    shortName: 'ZRK',
+    name: 'Club del Galacho',
+    shortName: 'GAL',
     reputation: 50,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 10,
@@ -212,8 +213,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-sporting-gijon-miners',
-    name: 'Sporting Gijon Miners',
-    shortName: 'SGM',
+    name: 'Deportivo del Nalón Bajo',
+    shortName: 'NAL',
     reputation: 48,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 10,
@@ -221,8 +222,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-racing-santander-anchors',
-    name: 'Racing Santander Anchors',
-    shortName: 'RSA',
+    name: 'Unión de la Bahía Verde',
+    shortName: 'BAH',
     reputation: 46,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 9,
@@ -230,8 +231,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-valladolid-purples',
-    name: 'Valladolid Purples',
-    shortName: 'VLP',
+    name: 'Atlético del Pisuerga Alto',
+    shortName: 'PIS',
     reputation: 47,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 9,
@@ -239,8 +240,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-tenerife-blues',
-    name: 'Tenerife Blues',
-    shortName: 'TNB',
+    name: 'Club de la Caldera Norte',
+    shortName: 'CAL',
     reputation: 44,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -248,8 +249,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-leganes-cucumbers',
-    name: 'Leganes Cucumbers',
-    shortName: 'LGC',
+    name: 'Unión del Carrascal',
+    shortName: 'CAR',
     reputation: 45,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 8,
@@ -257,8 +258,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-mirandes-red-whites',
-    name: 'Mirandes Red-Whites',
-    shortName: 'MRW',
+    name: 'Atlético del Desfiladero',
+    shortName: 'DES',
     reputation: 38,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -266,8 +267,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-burgos-whites',
-    name: 'Burgos Whites',
-    shortName: 'BRW',
+    name: 'Círculo del Arlanzón',
+    shortName: 'CIA',
     reputation: 36,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -275,8 +276,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-eldense-greens',
-    name: 'Eldense Greens',
-    shortName: 'ELG',
+    name: 'Esportiu del Calçat',
+    shortName: 'CAC',
     reputation: 28,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -284,8 +285,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-huesca-mountains',
-    name: 'Huesca Mountains',
-    shortName: 'HMT',
+    name: 'Club de la Hoya Alta',
+    shortName: 'HOY',
     reputation: 40,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 8,
@@ -293,8 +294,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-eibar-hammers',
-    name: 'Eibar Hammers',
-    shortName: 'EBH',
+    name: 'Deba Errota Kirola',
+    shortName: 'DEK',
     reputation: 43,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 9,
@@ -302,8 +303,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-levante-frogs',
-    name: 'Levante Frogs',
-    shortName: 'LVF',
+    name: 'Unió del Grau Est',
+    shortName: 'UGE',
     reputation: 46,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 9,
@@ -311,8 +312,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-cordoba-caliphs',
-    name: 'Cordoba Caliphs',
-    shortName: 'CRC',
+    name: 'Club de la Campiña Clara',
+    shortName: 'CAM',
     reputation: 33,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -320,8 +321,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-andorra-eagles',
-    name: 'Andorra Eagles',
-    shortName: 'ANE',
+    name: 'Esportiu de la Vall Fosca',
+    shortName: 'VAL',
     reputation: 25,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 5,
@@ -329,8 +330,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-malaga-suns',
-    name: 'Malaga Suns',
-    shortName: 'MLG',
+    name: 'Unión del Palo Alto',
+    shortName: 'PAL',
     reputation: 45,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 9,
@@ -338,8 +339,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-ferrol-sailors',
-    name: 'Ferrol Sailors',
-    shortName: 'FRS',
+    name: 'Atlético das Fragas',
+    shortName: 'FRA',
     reputation: 30,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -347,8 +348,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-oviedo-blues',
-    name: 'Oviedo Blues',
-    shortName: 'OVB',
+    name: 'Club del Naranco Norte',
+    shortName: 'NAR',
     reputation: 42,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -356,8 +357,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-sestao-river',
-    name: 'Sestao River',
-    shortName: 'STR',
+    name: 'Nerbioi Ibar Kluba',
+    shortName: 'NIK',
     reputation: 27,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -365,8 +366,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-alcorcon-blues',
-    name: 'Alcorcon Blues',
-    shortName: 'ACB',
+    name: 'Unión de los Olmos',
+    shortName: 'LOO',
     reputation: 32,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 7,
@@ -374,8 +375,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-cartagena-navy',
-    name: 'Cartagena Navy',
-    shortName: 'CTN',
+    name: 'Club del Muelle Viejo',
+    shortName: 'MUE',
     reputation: 35,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 7,
@@ -383,8 +384,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-ponferradina-miners',
-    name: 'Ponferradina Miners',
-    shortName: 'PFM',
+    name: 'Atlético de los Castaños',
+    shortName: 'LOC',
     reputation: 29,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -392,8 +393,8 @@ const SEGUNDA_CLUBS: ClubData[] = [
   },
   {
     id: 'club-lugo-romans',
-    name: 'Lugo Romans',
-    shortName: 'LGR',
+    name: 'Deportivo da Ponte Vella',
+    shortName: 'POV',
     reputation: 26,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -408,17 +409,17 @@ const SEGUNDA_CLUBS: ClubData[] = [
 export const SPAIN_LEAGUES: LeagueData[] = [
   {
     id: 'league-la-liga',
-    name: 'La Liga',
-    shortName: 'LL',
+    name: 'Iberian Primera',
+    shortName: 'IPR',
     tier: 1,
-    clubs: LA_LIGA_CLUBS,
+    clubs: FIRST_DIVISION_CLUBS,
   },
   {
     id: 'league-segunda',
-    name: 'Segunda División',
-    shortName: 'SD',
+    name: 'Iberian Segunda',
+    shortName: 'ISE',
     tier: 2,
-    clubs: SEGUNDA_CLUBS,
+    clubs: SECOND_DIVISION_CLUBS,
   },
 ];
 
@@ -426,93 +427,20 @@ export const SPAIN_LEAGUES: LeagueData[] = [
 // Name pools
 // ---------------------------------------------------------------------------
 
-export const SPANISH_FIRST_NAMES: string[] = [
-  'Alejandro', 'Pablo', 'Sergio', 'Carlos', 'Diego', 'Marcos', 'Álvaro',
-  'Fernando', 'Adrián', 'David', 'Javier', 'Miguel', 'Rafael', 'Manuel',
-  'Antonio', 'Jorge', 'Roberto', 'Óscar', 'Víctor', 'Rubén', 'Raúl',
-  'Iván', 'Rodrigo', 'Borja', 'Isco', 'Koke', 'Pedri', 'Gavi', 'Ansu',
-  'Ferran', 'Dani', 'Jordi', 'Mikel', 'Ander', 'Aritz', 'Asier',
-  'Unai', 'Iker', 'Jon', 'Aitor', 'Xabi', 'Andoni', 'Julen', 'Gaizka',
-  'Santi', 'Nacho', 'Cesc', 'Paco', 'Lolo', 'Toni', 'Cesc', 'Pepe',
-  'Juanmi', 'Juanma', 'Joselu', 'Dani', 'Brahim', 'Yeremi', 'Bryan',
-  'Eric', 'Marc', 'Gerard', 'Riqui', 'Aleix', 'Oriol', 'Sergi', 'Arnau',
-  'Abel', 'Aitor', 'Inigo', 'Oihan', 'Javi', 'Fran', 'Alberto', 'Alvaro',
-];
+export const SPANISH_FIRST_NAMES = REGIONAL_NAME_POOLS.Spanish.firstNames;
 
-export const SPANISH_LAST_NAMES: string[] = [
-  'García', 'Martínez', 'López', 'Sánchez', 'González', 'Fernández',
-  'Pérez', 'Rodríguez', 'Jiménez', 'Torres', 'Ramos', 'Alba', 'Morata',
-  'Busquets', 'Azpilicueta', 'Laporte', 'Navas', 'Carvajal', 'Piqué',
-  'Xavi', 'Iniesta', 'Villa', 'Fabregas', 'Alonso', 'Casillas',
-  'Moreno', 'Marcos', 'Bernat', 'Bartra', 'Puyol', 'Reina', 'Soria',
-  'Muñoz', 'Rubio', 'Blanco', 'Castro', 'Romero', 'Vega', 'Diaz',
-  'Monreal', 'Bellerin', 'Deulofeu', 'Denis', 'Sarabia', 'Oyarzabal',
-  'Isak', 'Merino', 'Zubimendi', 'Elustondo', 'Barrenetxea', 'Sorloth',
-  'Villarreal', 'Parejo', 'Capoue', 'Chukwueze', 'Kubo', 'Guerreiro',
-  'Augusto', 'Matias', 'Herrera', 'Vidal', 'Riquelme', 'Acosta',
-  'Gomez', 'Suarez', 'Valencia', 'Arango', 'Pizarro', 'Gallardo',
-  'Canales', 'Joaquin', 'Guardado', 'Fekir', 'William', 'Coelho',
-];
+export const SPANISH_LAST_NAMES = REGIONAL_NAME_POOLS.Spanish.lastNames;
 
 // ---------------------------------------------------------------------------
 // Foreign name pools
 // ---------------------------------------------------------------------------
 
-export const SPANISH_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
-  Brazilian: [
-    'Gabriel', 'Lucas', 'Thiago', 'Felipe', 'Rodrigo', 'Matheus', 'Bruno',
-    'Vinicius', 'Richarlison', 'Casemiro', 'Fabinho', 'Everton', 'Antony',
-    'Raphinha', 'Fred', 'Ederson', 'Endrick', 'Igor', 'Guilherme', 'Renan',
-  ],
-  Argentine: [
-    'Lionel', 'Angel', 'Gonzalo', 'Ezequiel', 'Lautaro', 'Joaquin', 'Nicolas',
-    'Paulo', 'Franco', 'Facundo', 'Germán', 'Diego', 'Valentín', 'Julián',
-    'Leandro', 'Cristian', 'Guido', 'Santiago', 'Enzo', 'Maxi',
-  ],
-  French: [
-    'Lucas', 'Hugo', 'Louis', 'Antoine', 'Théo', 'Alexandre', 'Nicolas',
-    'Kylian', 'Karim', 'Ousmane', 'Kingsley', 'Blaise', 'Paul', 'Raphael',
-    'Benjamin', 'Jules', 'Mattéo', 'Moussa', 'Corentin', 'Rayan',
-  ],
-  Portuguese: [
-    'Cristiano', 'Rúben', 'João', 'Bernardo', 'Diogo', 'Rafa', 'André',
-    'Bruno', 'William', 'Gonçalo', 'Ricardo', 'Vitinha', 'Neto', 'Gedson',
-    'Renato', 'Nuno', 'Pepe', 'Nelson', 'Sérgio', 'João Felix',
-  ],
-  African: [
-    'Sadio', 'Riyad', 'Wilfried', 'Victor', 'Achraf', 'Hakim', 'Youssef',
-    'Mohamed', 'Naby', 'Sékou', 'Ismaïla', 'Sébastien', 'Amara', 'Ibrahim',
-    'Cheikhou', 'Idrissa', 'Bamba', 'Kévin', 'Ché', 'Samuel',
-  ],
-};
-
-export const SPANISH_FOREIGN_LAST_NAMES: Record<string, string[]> = {
-  Brazilian: [
-    'Silva', 'Santos', 'Oliveira', 'Costa', 'Souza', 'Pereira', 'Lima',
-    'Ferreira', 'Rodrigues', 'Alves', 'Júnior', 'Neres', 'Militão',
-    'Marquinhos', 'Paquetá', 'Arthur', 'Barbosa', 'Araújo', 'Nascimento', 'Luiz',
-  ],
-  Argentine: [
-    'Messi', 'Agüero', 'Higuaín', 'Di María', 'Dybala', 'Paredes',
-    'Otamendi', 'Tagliafico', 'Acuña', 'Molina', 'Martínez', 'Mac Allister',
-    'Fernández', 'de Paul', 'Palacios', 'Correa', 'Romero', 'Soulé', 'Garnacho', 'Beltrán',
-  ],
-  French: [
-    'Dupont', 'Martin', 'Bernard', 'Thomas', 'Petit', 'Leroy', 'Girard',
-    'Mbappé', 'Benzema', 'Dembélé', 'Coman', 'Pogba', 'Lloris', 'Hernandez',
-    'Pavard', 'Varane', 'Kimpembe', 'Upamecano', 'Camavinga', 'Tchouaméni',
-  ],
-  Portuguese: [
-    'Ronaldo', 'Neves', 'Fernandes', 'Cancelo', 'Pepe', 'Dias', 'Mendes',
-    'Moutinho', 'Guerreiro', 'Palhinha', 'Vitinha', 'Horta', 'Leão',
-    'Semedo', 'Danilo', 'Gonçalves', 'Jota', 'Silva', 'Costa', 'Soares',
-  ],
-  African: [
-    'Mané', 'Mahrez', 'Zaha', 'Osimhen', 'Hakimi', 'Ziyech', 'En-Nesyri',
-    'Salah', 'Keïta', 'Kouyaté', 'Sarr', 'Haller', 'Diallo', 'Sangaré',
-    'Kouyaté', 'Gueye', 'Mbaye', 'Cissé', 'Traoré', 'Diatta',
-  ],
-};
+export const {
+  firstNames: SPANISH_FOREIGN_FIRST_NAMES,
+  lastNames: SPANISH_FOREIGN_LAST_NAMES,
+} = regionalNameColumns([
+  'Brazilian', 'Argentine', 'French', 'Portuguese', 'Moroccan', 'Senegalese', 'German', 'English',
+]);
 
 // ---------------------------------------------------------------------------
 // Nationality weights per league tier
@@ -528,7 +456,8 @@ export const SPAIN_NATIONALITIES_BY_TIER: Record<
     { nationality: 'Argentine', weight: 10 },
     { nationality: 'French', weight: 7 },
     { nationality: 'Portuguese', weight: 6 },
-    { nationality: 'African', weight: 5 },
+    { nationality: 'Moroccan', weight: 3 },
+    { nationality: 'Senegalese', weight: 2 },
     { nationality: 'German', weight: 3 },
     { nationality: 'English', weight: 2 },
   ],
@@ -538,7 +467,8 @@ export const SPAIN_NATIONALITIES_BY_TIER: Record<
     { nationality: 'Argentine', weight: 5 },
     { nationality: 'French', weight: 5 },
     { nationality: 'Portuguese', weight: 4 },
-    { nationality: 'African', weight: 3 },
+    { nationality: 'Moroccan', weight: 2 },
+    { nationality: 'Senegalese', weight: 1 },
     { nationality: 'English', weight: 2 },
   ],
 };
@@ -550,6 +480,7 @@ export const SPAIN_NATIONALITIES_BY_TIER: Record<
 export const SPAIN_DATA: CountryData = {
   key: 'spain',
   name: 'Spain',
+  nativeNationality: 'Spanish',
   leagues: SPAIN_LEAGUES,
   nativeNamePool: {
     firstNames: SPANISH_FIRST_NAMES,

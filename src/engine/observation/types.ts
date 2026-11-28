@@ -167,6 +167,8 @@ export interface PlayerMoment {
   actionId?: string;
   /** The player this moment belongs to. */
   playerId: string;
+  /** The opening watch gives this action a clear sightline when its player is in focus. */
+  clearSightline?: boolean;
   /** Category of action this moment represents. */
   momentType:
     | "technicalAction"
@@ -199,6 +201,8 @@ export interface PlayerMoment {
  * Consequence that flows from an explicit dialogue choice.
  */
 export interface DialogueConsequence {
+  /** A failed bold approach costs access and reputation, including outside the contact book. */
+  reputationCost?: number;
   /** Narrative text shown to the player describing what happens. */
   narrativeText: string;
   /** Change to the contact relationship score (-5 to +5 typical range). */
@@ -209,6 +213,7 @@ export interface DialogueConsequence {
 
 /** Immutable, auditable result of one investigation response. */
 export interface DialogueChoiceResolution {
+  reputationCost?: number;
   phaseIndex: number;
   nodeId: string;
   optionId: string;
@@ -267,6 +272,10 @@ export interface DataPoint {
   id: string;
   /** Player this data point relates to. Undefined for team/league-level data. */
   playerId?: string;
+  /** Display identity captured when the session is opened. */
+  playerName?: string;
+  /** False when the match ledger cannot support a measurement. */
+  hasEvidence?: boolean;
   /** Human-readable label for the data point (e.g. "Progressive Passes / 90"). */
   label: string;
   /** The data value — numeric or categorical. */
@@ -569,6 +578,8 @@ export interface SessionPlayer {
  * into a SessionResult when state reaches 'complete'.
  */
 export interface ObservationSession {
+  /** Prospect explicitly associated with the activity. General briefings have no subject. */
+  targetPlayerId?: string;
   /** Unique session identifier (UUID). */
   id: string;
   /**

@@ -55,7 +55,7 @@ describe("agency modifier ledger", () => {
       .toMatchObject({ status: "active", currentValue: "+10%" });
     expect(ledger.find((entry) => entry.id === "career-tool-scoutingApp-workflowFatigueReduction"))
       .toMatchObject({ status: "conditional", currentValue: "-1 fatigue" });
-    expect(ledger.find((entry) => entry.id === "career-tool-youthDatabase-youthDiscoveryBonus"))
+    expect(ledger.find((entry) => entry.id === "career-tool-youthDatabase-extraYouthCandidates"))
       .toMatchObject({ currentValue: "+1 candidate per eligible search" });
     expect(ledger.find((entry) => entry.id === "career-tool-performanceTracker-trendHistoryDepth"))
       .toMatchObject({ currentValue: "4 seasons visible" });

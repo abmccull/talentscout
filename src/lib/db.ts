@@ -1,4 +1,3 @@
-import { migratePlayerChronology } from "@/lib/migrations/playerChronology";
 /**
  * IndexedDB persistence layer using Dexie.js.
  *
@@ -7,47 +6,26 @@ import { migratePlayerChronology } from "@/lib/migrations/playerChronology";
  */
 
 import Dexie, { type EntityTable } from "dexie";
-import type {
-  GameState,
-  FreeAgent,
-  LeaderboardEntry,
-  Scout,
-  ScoutSkill,
-  ScoutAttribute,
-} from "@/engine/core/types";
-import {
-  repairRunManifest,
-  validateRunManifest,
-} from "@/engine/run";
-import { createConsequenceEngineState } from "@/engine/consequences";
-import {
-  cleanupDashboardState,
-  migrateDashboardState,
-} from "@/engine/dashboard/state";
-import { createEventDirectorState } from "@/engine/events/eventDirector";
-import type { CountryData } from "@/data/types";
-import { reconcileFinancialLedger } from "@/engine/finance/saveMigration";
-import { migrateWorldConditionState } from "@/engine/world/worldConditions";
-import {
-  closeOrphanedWorldConditionArcDecisions,
-  createWorldConditionArcState,
-  reconcileWorldConditionArcDecisions,
-} from "@/engine/world/worldConditionArcs";
+import { packRatingState, unpackRatingState } from "../../electron/save-rating-codec";
+import { gzipBytes, gunzipBytes } from "./saveCompression";
+import type { GameState, LeaderboardEntry } from "@/engine/core/types";
+import { WATCHLIST_TAGS } from "@/engine/core/types";
+import { ALL_POSITIONS } from "@/engine/core/types/player";
 import { getSeasonLength } from "@/engine/core/gameDate";
-import { countryKeyFromNationality, normalizeCountryKey } from "@/lib/country";
+import { reconcileScenarioAuthority } from "@/engine/scenarios/scenarioAuthority";
+import { closeOrphanedWorldConditionArcDecisions, reconcileWorldConditionArcDecisions } from "@/engine/world/worldConditionArcs";
+import { RUN_MANIFEST_VERSION, validateRunManifest } from "@/engine/run";
+import type { CountryData } from "@/data/types";
 import {
   createSaveEnvelope,
-  createLegacySaveRunManifest,
+  assertSaveSchemaVersion,
+  CURRENT_SAVE_SCHEMA_VERSION,
   migrateSaveEnvelope,
   SaveMigrationError,
   type SaveEnvelope,
 } from "@/lib/saveEnvelope";
 import { mergePersistedPlayerExperience } from "@/lib/playerExperience";
-import { normalizeWeeklyStrategyState } from "@/engine/core/weeklyStrategy";
-import { getTravelEligibleCountryKeys } from "@/engine/world/countryAvailability";
-import { applyGameplaySaveMigrations } from "@/lib/gameStateGameplayMigration";
 import {
-  measureSerializedJsonBytes,
   recordSavePersistenceTelemetry,
 } from "@/lib/saveTelemetry";
 import {
@@ -103,7 +81,7 @@ export interface SaveArchiveRecord {
   logicalBytes?: number;
   /** Cached journal revision so routine revision allocation avoids payload scans. */
   recordRevision?: number;
-  /** New rows are validated before insertion; version-4 rows are verified lazily. */
+  /** The payload was validated before archiving. */
   verified?: boolean;
   record: SaveRecord;
 }
@@ -134,7 +112,7 @@ export interface SaveRecoveryNotice {
 }
 
 export interface SaveUnavailableNotice {
-  reason: "unrecoverable-corruption";
+  reason: "unrecoverable-corruption" | "incompatible-schema";
   message: string;
 }
 
@@ -165,6 +143,8 @@ export interface SaveUploadSyncQueueRecord extends SaveSyncQueueRecordBase {
   /** Revision observed when this coalescing mirror intent was last updated. */
   sourceStorageRevision: number;
   sourceSavedAt: number;
+  /** Remote version explicitly reviewed when resolving a Steam conflict. */
+  expectedSteamDigest?: string;
 }
 
 export interface SaveDeleteSyncQueueRecord extends SaveSyncQueueRecordBase {
@@ -187,18 +167,6 @@ export type ExecutableSaveSyncTask =
   | ExecutableSaveUploadSyncTask
   | SaveDeleteSyncQueueRecord;
 
-/** Version-4 upload rows embedded a complete SaveRecord in every backend task. */
-interface LegacyEmbeddedSaveUploadSyncQueueRecord
-  extends Omit<SaveSyncQueueRecordBase, "mutationId"> {
-  operation?: "upload";
-  mutationId?: string;
-  record: SaveRecord;
-}
-
-type StoredSaveSyncQueueRecord =
-  | SaveSyncQueueRecord
-  | LegacyEmbeddedSaveUploadSyncQueueRecord;
-
 /**
  * Stored leaderboard entry. `id` is the auto-incremented primary key
  * (the `++id` Dexie sugar); all other fields mirror LeaderboardEntry exactly.
@@ -211,10 +179,16 @@ export interface ModRecord {
   importedAt: number;
 }
 
+type StoredSaveRecord = Omit<SaveRecord, "state"> & { compressedState: Uint8Array; logicalBytes: number; headToken?: string };
+type StoredSaveArchive = Omit<SaveArchiveRecord, "record"> & { record: StoredSaveRecord };
+type ArchiveMetadata = SaveArchiveSummary & { recordRevision: number };
+
 const db = new Dexie("TalentScoutDB") as Dexie & {
-  saves: EntityTable<SaveRecord, "slot">;
-  saveArchives: EntityTable<SaveArchiveRecord, "id">;
-  saveSyncQueue: EntityTable<StoredSaveSyncQueueRecord, "id">;
+  saves: EntityTable<StoredSaveRecord, "slot">;
+  saveMetadata: EntityTable<SaveListEntry, "slot">;
+  saveArchives: EntityTable<StoredSaveArchive, "id">;
+  archiveMetadata: EntityTable<ArchiveMetadata, "id">;
+  saveSyncIntents: EntityTable<SaveSyncQueueRecord, "id">;
   leaderboard: EntityTable<LeaderboardRecord, "id">;
   mods: EntityTable<ModRecord, "countryKey">;
 };
@@ -257,6 +231,24 @@ db.version(5).stores({
   saveSyncQueue: "id, slot, target, status, [target+slot], updatedAt",
   leaderboard: "++id, score, season, scoutName, submittedAt",
   mods: "countryKey",
+});
+
+// Old bytes stay in their original stores until the player deletes or replaces a slot.
+db.version(6).stores({
+  saves: "slot, &headToken",
+  saveMetadata: "slot",
+  saveSyncIntents: "id, slot, [target+slot], updatedAt",
+  archiveMetadata: "id, slot, [slot+kind], [slot+recordRevision]",
+}).upgrade(async transaction => {
+  const entries: SaveListEntry[] = [];
+  await transaction.table("saves").each(raw => {
+    const entry = unavailableSaveEntry(raw, new Error("This pre-release slot requires the earlier build."));
+    if (entry) {
+      entry.unavailable = { reason: "incompatible-schema", message: "This save predates schema v5. Start a new career or open it with its original build." };
+      entries.push(entry);
+    }
+  });
+  await transaction.table("saveMetadata").bulkPut(entries);
 });
 
 // ---------------------------------------------------------------------------
@@ -332,8 +324,32 @@ function archiveIdForPrevious(record: SaveRecord): string {
   return `previous:${record.slot}:${record.storageRevision ?? 0}:${record.savedAt}`;
 }
 
-function saveRecordLogicalBytes(record: SaveRecord): number {
-  return measureSerializedJsonBytes(record);
+/** Native streams yield outside IndexedDB's request queue. Keep journaling transactions alive. */
+function waitForCodec<T>(work: Promise<T>): PromiseLike<T> {
+  return Dexie.currentTransaction ? Dexie.waitFor(work, 60_000) : work;
+}
+
+async function packSave(record: SaveRecord): Promise<StoredSaveRecord> {
+  const { state, ...metadata } = record;
+  const bytes = new TextEncoder().encode(JSON.stringify(packRatingState(state)));
+  return { ...metadata, compressedState: await waitForCodec(gzipBytes(bytes)), logicalBytes: bytes.length };
+}
+
+async function unpackSave(raw: StoredSaveRecord): Promise<SaveRecord> {
+  assertSaveSchemaVersion(raw.schemaVersion);
+  if (!(raw.compressedState instanceof Uint8Array) || !Number.isSafeInteger(raw.logicalBytes) || raw.logicalBytes < 1) {
+    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid compressed save payload.");
+  }
+  const { compressedState, logicalBytes, headToken: _headToken, ...metadata } = raw;
+  const bytes = await waitForCodec(gunzipBytes(compressedState, logicalBytes));
+  if (bytes.length !== logicalBytes) throw new SaveMigrationError("CORRUPT_SAVE", "The save length does not match its metadata.");
+  return migrateSaveRecord({ ...metadata, state: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) });
+}
+
+async function putSave(row: StoredSaveRecord): Promise<void> {
+  const { compressedState: _compressedState, headToken: _headToken, ...metadata } = row;
+  await db.saves.put({ ...row, headToken: globalThis.crypto.randomUUID() });
+  await db.saveMetadata.put(metadata);
 }
 
 function recordsHaveEquivalentPersistentContent(
@@ -354,79 +370,32 @@ function persistenceClock(): number {
     : Date.now();
 }
 
-type NewSaveArchiveRecord = Omit<
-  SaveArchiveRecord,
-  "logicalBytes" | "recordRevision" | "verified"
->;
-
-function createVerifiedArchive(
-  archive: NewSaveArchiveRecord,
-): SaveArchiveRecord {
-  return {
-    ...archive,
-    logicalBytes: saveRecordLogicalBytes(archive.record),
-    recordRevision: archive.record.storageRevision ?? 0,
-    verified: true,
-  };
+async function putArchive(
+  info: Omit<SaveArchiveRecord, "record" | "logicalBytes" | "recordRevision" | "verified">,
+  record: StoredSaveRecord,
+): Promise<ArchiveMetadata> {
+  const row = { ...info, record, logicalBytes: record.logicalBytes, recordRevision: record.storageRevision ?? 0, verified: true };
+  const summary = { ...archiveSummary(row), recordRevision: row.recordRevision };
+  await db.saveArchives.put(row);
+  await db.archiveMetadata.put(summary);
+  return summary;
 }
 
-async function nextStorageRevision(
-  slot: number,
-  current?: SaveRecord,
-): Promise<number> {
-  if (current?.storageRevision !== undefined) {
-    return current.storageRevision + 1;
+async function nextStorageRevision(slot: number, current?: Pick<SaveRecord, "storageRevision">): Promise<number> {
+  const revision = current?.storageRevision;
+  if (revision !== undefined && Number.isSafeInteger(revision) && revision >= 0) return revision + 1;
+  const latest = await db.archiveMetadata.where("[slot+recordRevision]").between([slot, 0], [slot, Infinity], true, true).last();
+  const head = await db.saveMetadata.get(slot);
+  return Math.max(latest?.recordRevision ?? 0, head?.storageRevision ?? 0) + 1;
+}
+
+function newestArchiveFirst(left: ArchiveMetadata, right: ArchiveMetadata): number {
+  if (left.kind === "conflict-loser") {
+    return right.createdAt - left.createdAt || right.savedAt - left.savedAt
+      || right.recordRevision - left.recordRevision || right.id.localeCompare(left.id);
   }
-
-  // Revision scans are a legacy/corruption fallback only. Normal v5 saves
-  // advance directly from the authoritative head instead of cloning every
-  // archived payload merely to allocate a number.
-  const archives = await db.saveArchives.where("slot").equals(slot).toArray();
-  return Math.max(
-    0,
-    ...archives.map(
-      (archive) => archive.recordRevision
-        ?? archive.record.storageRevision
-        ?? 0,
-    ),
-  ) + 1;
-}
-
-interface RetentionArchive {
-  archive: SaveArchiveRecord;
-  logicalBytes: number;
-  normalized: boolean;
-}
-
-function archiveRevision(archive: SaveArchiveRecord): number {
-  return archive.recordRevision ?? archive.record.storageRevision ?? 0;
-}
-
-function newestArchiveFirst(
-  kind: SaveArchiveKind,
-  left: RetentionArchive,
-  right: RetentionArchive,
-): number {
-  if (kind === "conflict-loser") {
-    return right.archive.createdAt - left.archive.createdAt
-      || right.archive.record.savedAt - left.archive.record.savedAt
-      || archiveRevision(right.archive) - archiveRevision(left.archive)
-      || right.archive.id.localeCompare(left.archive.id);
-  }
-  return right.archive.record.savedAt - left.archive.record.savedAt
-    || right.archive.createdAt - left.archive.createdAt
-    || archiveRevision(right.archive) - archiveRevision(left.archive)
-    || right.archive.id.localeCompare(left.archive.id);
-}
-
-function oldestArchiveFirst(
-  left: RetentionArchive,
-  right: RetentionArchive,
-): number {
-  return left.archive.createdAt - right.archive.createdAt
-    || left.archive.record.savedAt - right.archive.record.savedAt
-    || archiveRevision(left.archive) - archiveRevision(right.archive)
-    || left.archive.id.localeCompare(right.archive.id);
+  return right.savedAt - left.savedAt || right.createdAt - left.createdAt
+    || right.recordRevision - left.recordRevision || right.id.localeCompare(left.id);
 }
 
 function currentArchiveByteBudget(): number {
@@ -441,147 +410,47 @@ function currentArchiveByteBudget(): number {
  * exceed the budget.
  */
 async function pruneArchives(slot: number): Promise<void> {
-  const stored = await db.saveArchives.where("slot").equals(slot).toArray();
-  const invalidIds: string[] = [];
-  const retainedCandidates: RetentionArchive[] = [];
-
-  for (const archive of stored) {
-    let migrated: SaveRecord | null = null;
-    if (archive.verified !== true) {
-      try {
-        migrated = migrateSaveRecord(archive.record);
-      } catch {
-        invalidIds.push(archive.id);
-        continue;
-      }
-    }
-
-    const logicalBytes =
-      Number.isSafeInteger(archive.logicalBytes)
-      && (archive.logicalBytes ?? 0) >= 0
-        ? archive.logicalBytes!
-        : saveRecordLogicalBytes(archive.record);
-    const recordRevision = archive.recordRevision
-      ?? migrated?.storageRevision
-      ?? archive.record.storageRevision
-      ?? 0;
-    const normalized = archive.verified !== true
-      || archive.logicalBytes !== logicalBytes
-      || archive.recordRevision !== recordRevision;
-    retainedCandidates.push({
-      archive: normalized
-        ? {
-            ...archive,
-            logicalBytes,
-            recordRevision,
-            verified: true,
-          }
-        : archive,
-      logicalBytes,
-      normalized,
-    });
-  }
-
+  const archives = await db.archiveMetadata.where("slot").equals(slot).toArray();
   const protectedIds = new Set<string>();
-  const deleteIds = new Set(invalidIds);
-  const countCaps: Record<SaveArchiveKind, number> = {
-    "previous-generation": MAX_PREVIOUS_GENERATIONS_PER_SLOT,
-    "conflict-loser": MAX_CONFLICT_ARCHIVES_PER_SLOT,
-  };
-
+  const deleteIds = new Set<string>();
   for (const kind of ["previous-generation", "conflict-loser"] as const) {
-    const matching = retainedCandidates
-      .filter((candidate) => candidate.archive.kind === kind)
-      .sort((left, right) => newestArchiveFirst(kind, left, right));
-    if (matching[0]) protectedIds.add(matching[0].archive.id);
-    for (const expired of matching.slice(countCaps[kind])) {
-      if (!protectedIds.has(expired.archive.id)) {
-        deleteIds.add(expired.archive.id);
-      }
-    }
+    const matching = archives.filter(archive => archive.kind === kind).sort(newestArchiveFirst);
+    if (matching[0]) protectedIds.add(matching[0].id);
+    const cap = kind === "previous-generation" ? MAX_PREVIOUS_GENERATIONS_PER_SLOT : MAX_CONFLICT_ARCHIVES_PER_SLOT;
+    for (const archive of matching.slice(cap)) deleteIds.add(archive.id);
   }
-
-  const withinCountCaps = retainedCandidates.filter(
-    (candidate) => !deleteIds.has(candidate.archive.id),
-  );
-  let logicalBytes = withinCountCaps.reduce(
-    (total, candidate) => total + candidate.logicalBytes,
-    0,
-  );
-  const budget = currentArchiveByteBudget();
-  const removable = withinCountCaps
-    .filter((candidate) => !protectedIds.has(candidate.archive.id))
-    .sort(oldestArchiveFirst);
-  for (const candidate of removable) {
-    if (logicalBytes <= budget) break;
-    deleteIds.add(candidate.archive.id);
-    logicalBytes -= candidate.logicalBytes;
+  const remaining = archives.filter(archive => !deleteIds.has(archive.id));
+  let bytes = remaining.reduce((sum, archive) => sum + (archive.logicalBytes ?? 0), 0);
+  remaining.sort((a, b) => a.createdAt - b.createdAt || a.savedAt - b.savedAt || a.recordRevision - b.recordRevision || a.id.localeCompare(b.id));
+  for (const archive of remaining) {
+    if (bytes <= currentArchiveByteBudget()) break;
+    if (protectedIds.has(archive.id)) continue;
+    deleteIds.add(archive.id);
+    bytes -= archive.logicalBytes ?? 0;
   }
-
-  const metadataUpdates = retainedCandidates
-    .filter(
-      (candidate) => candidate.normalized
-        && !deleteIds.has(candidate.archive.id),
-    )
-    .map((candidate) => candidate.archive);
-  if (metadataUpdates.length > 0) {
-    await db.saveArchives.bulkPut(metadataUpdates);
-  }
-  if (deleteIds.size > 0) {
-    await db.saveArchives.bulkDelete([...deleteIds]);
+  if (deleteIds.size) {
+    const ids = [...deleteIds];
+    await db.saveArchives.bulkDelete(ids);
+    await db.archiveMetadata.bulkDelete(ids);
   }
 }
 
-function resolveFreeAgentCountryKey(
-  state: Pick<GameState, "players" | "clubs" | "leagues" | "countries">,
-  agent: Pick<FreeAgent, "playerId" | "releasedFrom" | "country" | "nationality">,
-): string | undefined {
-  const player = state.players?.[agent.playerId];
-  const formerClub = state.clubs?.[agent.releasedFrom];
-  const formerLeague = formerClub ? state.leagues?.[formerClub.leagueId] : undefined;
+const pendingSlotWrites = new Map<number, Promise<unknown>>();
 
-  return (
-    normalizeCountryKey(formerLeague?.country)
-    ?? normalizeCountryKey(agent.country)
-    ?? countryKeyFromNationality(agent.country)
-    ?? countryKeyFromNationality(agent.nationality)
-    ?? countryKeyFromNationality(player?.nationality)
-    ?? normalizeCountryKey(player?.nationality)
-    ?? state.countries?.[0]
-  );
-}
-
-export function migrateFreeAgentGeography(state: GameState): void {
-  const agents = state.freeAgentPool?.agents;
-  if (!agents) return;
-
-  for (const agent of agents) {
-    const legacyCountry = agent.country;
-    const playerNationality = state.players?.[agent.playerId]?.nationality;
-    agent.nationality ??= playerNationality ?? legacyCountry;
-    agent.country =
-      resolveFreeAgentCountryKey(state, agent)
-      ?? agent.country;
+/** Keep invocation order within this tab while the codec yields to the event loop. */
+async function orderedSlotWrite<T>(slot: number, write: () => Promise<T>): Promise<T> {
+  const previous = pendingSlotWrites.get(slot);
+  const pending = previous ? previous.catch(() => undefined).then(write) : write();
+  pendingSlotWrites.set(slot, pending);
+  try {
+    return await pending;
+  } finally {
+    if (pendingSlotWrites.get(slot) === pending) pendingSlotWrites.delete(slot);
   }
-
-  // Older saves (and pre-fix same-week movement conflicts) can retain a pool
-  // index entry after the authoritative player has signed or retired. Repair
-  // that derived index at every save boundary rather than preserving a player
-  // in mutually incompatible contract states.
-  state.freeAgentPool.agents = agents.filter((agent) => {
-    const player = state.players?.[agent.playerId];
-    return Boolean(
-      player
-      && !player.clubId
-      && !player.contractClubId
-      && !player.loanParentClubId
-      && !player.onLoan,
-    );
-  });
 }
 
 /**
- * Commit a canonical local save without serializing it through a string API.
+ * Commit a canonical local save as gzip JSON.
  *
  * The journal revision is only advanced when gameplay-relevant content changes.
  * A checkpoint followed by an identical autosave therefore retains the same
@@ -593,71 +462,63 @@ export async function saveGameWithResult(
   state: unknown,
 ): Promise<SaveGameCommit> {
   const startedAt = persistenceClock();
-  // Persist a canonical snapshot without mutating the live Zustand object.
-  // This is the same boundary used by IndexedDB, Steam, Supabase, conflict
-  // resolution, and direct store loads.
+  if (!Number.isInteger(slot) || slot < 0 || slot > MAX_MANUAL_SLOTS || !name.trim()) {
+    throw new SaveMigrationError("CORRUPT_SAVE", "Choose a slot between 0 and 5 and a nonempty save name.");
+  }
+  // Capture the call-time state, even when another write to this slot is pending.
   const persistedState = migrateSaveState(state);
-
   const candidate = createSaveRecord(slot, name, persistedState);
+  return orderedSlotWrite(slot, () => commitCandidate(candidate, startedAt));
+}
 
-  const commit = await db.transaction("rw", db.saves, db.saveArchives, async () => {
-    const rawCurrent: unknown = await db.saves.get(slot);
+async function commitCandidate(candidate: SaveRecord, startedAt: number): Promise<SaveGameCommit> {
+  const slot = candidate.slot;
+  let packed: StoredSaveRecord | undefined;
+  let commit: SaveGameCommit | null = null;
+  while (!commit) {
+    // Codec and structural comparison work runs outside a write transaction. A head token
+    // is rechecked under the write lock so competing tabs cannot displace an unseen save.
+    const previous = await db.saves.get(slot);
     let current: SaveRecord | undefined;
-    if (rawCurrent) {
+    if (previous) {
       try {
-        current = migrateSaveRecord(rawCurrent);
+        current = await unpackSave(previous);
       } catch {
-        // A corrupt head must never displace the last known-valid generation.
-        // It is intentionally not copied into the recoverable archive.
+        // An explicit overwrite may replace damaged or pre-release data.
       }
     }
-
-    // Save timestamps are delivery metadata, not world state. Ignore only the
-    // root GameState.lastSaved field while comparing canonical envelopes so an
-    // identical checkpoint cannot create a fake new generation.
-    if (current && recordsHaveEquivalentPersistentContent(current, candidate)) {
-      return {
-        record: current,
-        wrote: false,
-        payloadBytes: null,
-        archivedBytes: 0,
-      } satisfies SaveGameCommit;
-    }
-
-    let archivedBytes = 0;
-    if (current) {
-      const archive = createVerifiedArchive({
-        id: archiveIdForPrevious(current),
-        slot,
-        kind: "previous-generation",
-        source: "local",
-        createdAt: candidate.savedAt,
-        reason: "Replaced by a newer local save",
-        record: current,
-      });
-      archivedBytes = archive.logicalBytes ?? 0;
-      await db.saveArchives.put(archive);
-      persistenceFaultInjector?.("after-archive-before-head");
-    }
-
-    const record: SaveRecord = {
-      ...candidate,
-      storageRevision: await nextStorageRevision(slot, current),
-    };
-    // Measuring this exact JSON boundary has two jobs: durable byte telemetry
-    // and an early, deterministic failure for non-serializable data that would
-    // otherwise fail only when Steam later tries to mirror it.
-    const payloadBytes = saveRecordLogicalBytes(record);
-    await db.saves.put(record);
-    persistenceFaultInjector?.("after-head-before-commit");
-    await pruneArchives(slot);
-    return {
-      record,
-      wrote: true,
-      payloadBytes,
-      archivedBytes,
-    } satisfies SaveGameCommit;
-  });
+    const unchanged = current && recordsHaveEquivalentPersistentContent(current, candidate);
+    if (!unchanged) packed ??= await packSave(candidate);
+    commit = await db.transaction("rw", [db.saves, db.saveMetadata, db.saveArchives, db.archiveMetadata], async (): Promise<SaveGameCommit | null> => {
+      if (previous?.headToken) {
+        if (!await db.saves.where("headToken").equals(previous.headToken).count()) {
+          if (!await db.saves.where(":id").equals(slot).count()) throw new Error("This slot was deleted while saving.");
+          return null;
+        }
+      } else if (previous) {
+        const present = await db.saves.get(slot);
+        if (!present) throw new Error("This slot was deleted while saving.");
+        if (present.headToken || present.savedAt !== previous.savedAt || present.schemaVersion !== previous.schemaVersion) return null;
+      } else if (await db.saves.where(":id").equals(slot).count()) {
+        return null;
+      }
+      if (unchanged && current) return { record: current, wrote: false, payloadBytes: null, archivedBytes: 0 };
+      let archivedBytes = 0;
+      if (current && previous) {
+        const archive = await putArchive({
+          id: archiveIdForPrevious(current), slot, kind: "previous-generation", source: "local",
+          createdAt: candidate.savedAt, reason: "Replaced by a newer local save",
+        }, previous);
+        archivedBytes = archive.logicalBytes ?? 0;
+        persistenceFaultInjector?.("after-archive-before-head");
+      }
+      const storageRevision = await nextStorageRevision(slot, current ?? previous);
+      await putSave({ ...packed!, storageRevision });
+      persistenceFaultInjector?.("after-head-before-commit");
+      await pruneArchives(slot);
+      return { record: { ...candidate, storageRevision }, wrote: true, payloadBytes: packed!.logicalBytes, archivedBytes };
+    });
+  }
 
   recordSavePersistenceTelemetry({
     recordedAt: Date.now(),
@@ -692,44 +553,48 @@ export async function loadGame(slot: number): Promise<GameState | null> {
 export async function loadGameWithRecovery(
   slot: number,
 ): Promise<LocalSaveLoadResult | null> {
-  const rawRecord: unknown = await db.saves.get(slot);
+  const rawRecord = await db.saves.get(slot);
   if (!rawRecord) return null;
 
   try {
-    const record = migrateSaveRecord(rawRecord);
+    const record = await unpackSave(rawRecord);
     mergePersistedPlayerExperience(record.playerExperience);
     return { state: record.state, record };
   } catch (headError) {
-    const archives = await db.saveArchives
+    if (rawRecord.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION) throw headError;
+    const archives = await db.archiveMetadata
       .where("[slot+kind]")
       .equals([slot, "previous-generation"])
       .toArray();
     archives.sort((a, b) =>
-      b.record.savedAt - a.record.savedAt || b.createdAt - a.createdAt,
+      b.savedAt - a.savedAt || b.createdAt - a.createdAt,
     );
 
     for (const archive of archives) {
       try {
-        const record = migrateSaveRecord(archive.record);
+        const row = await db.saveArchives.get(archive.id);
+        if (!row) continue;
+        const record = await unpackSave(row.record);
         mergePersistedPlayerExperience(record.playerExperience);
-        return {
-          state: record.state,
-          record,
-          recovery: {
+        const recovery: SaveRecoveryNotice = {
             archiveId: archive.id,
             slot,
             reason: "newest-corrupt",
             recoveredSavedAt: record.savedAt,
             message:
-              "The newest local save was damaged. A verified earlier generation is available and was selected for this load.",
-          },
+              `The newest local save was damaged. The backup is from season ${record.season}, week ${record.week}.`,
         };
+        const { state, ...metadata } = record;
+        await updateReadStatus(rawRecord, { ...metadata, recovery });
+        return { state, record, recovery };
       } catch {
         // Continue to the next immutable generation.
       }
     }
 
     const reason = headError instanceof Error ? headError.message : String(headError);
+    const unavailable = unavailableSaveEntry(rawRecord, reason);
+    if (unavailable) await updateReadStatus(rawRecord, unavailable);
     throw new SaveMigrationError(
       "CORRUPT_SAVE",
       `The newest save is corrupt and no valid local recovery generation exists (${reason}).`,
@@ -738,9 +603,20 @@ export async function loadGameWithRecovery(
 }
 
 export type SaveListEntry = Omit<SaveRecord, "state"> & {
+  logicalBytes?: number;
   recovery?: SaveRecoveryNotice;
   unavailable?: SaveUnavailableNotice;
 };
+
+/** A slow recovery read must not change the listing for a newer save. */
+async function updateReadStatus(head: StoredSaveRecord, entry: SaveListEntry): Promise<void> {
+  await db.transaction("rw", db.saves, db.saveMetadata, async () => {
+    const current = await db.saves.get(head.slot);
+    if (current && current.savedAt === head.savedAt && current.storageRevision === head.storageRevision && current.headToken === head.headToken) {
+      await db.saveMetadata.put(entry);
+    }
+  });
+}
 
 function unavailableSaveEntry(
   raw: unknown,
@@ -784,47 +660,30 @@ function unavailableSaveEntry(
 }
 
 export async function listSaves(): Promise<SaveListEntry[]> {
-  const all = await db.saves.toArray();
-  const entries: SaveListEntry[] = [];
-  for (const raw of all) {
-    try {
-      const record = migrateSaveRecord(raw);
-      const { state: _state, ...meta } = record;
-      entries.push(meta);
-    } catch {
-      try {
-        const recovered = await loadGameWithRecovery(raw.slot);
-        if (!recovered) continue;
-        const { state: _state, ...meta } = recovered.record;
-        entries.push({ ...meta, recovery: recovered.recovery });
-      } catch (error) {
-        const unavailable = unavailableSaveEntry(raw, error);
-        if (unavailable) entries.push(unavailable);
-      }
-    }
-  }
+  const entries = await db.saveMetadata.toArray();
   return entries.sort((a, b) => b.savedAt - a.savedAt);
 }
 
 export async function deleteSave(slot: number): Promise<void> {
-  await db.transaction(
+  await orderedSlotWrite(slot, () => db.transaction(
     "rw",
-    db.saves,
-    db.saveArchives,
-    db.saveSyncQueue,
+    [db.saves, db.saveMetadata, db.saveArchives, db.archiveMetadata, db.saveSyncIntents, db.table("saveSyncQueue")],
     async () => {
       await db.saves.delete(slot);
+      await db.saveMetadata.delete(slot);
       await db.saveArchives.where("slot").equals(slot).delete();
-      await db.saveSyncQueue.where("slot").equals(slot).delete();
+      await db.archiveMetadata.where("slot").equals(slot).delete();
+      await db.table("saveSyncQueue").where("slot").equals(slot).delete();
+      await db.saveSyncIntents.where("slot").equals(slot).delete();
     },
-  );
+  ));
 }
 
 export async function autosave(state: GameState): Promise<void> {
   await saveGame(AUTOSAVE_SLOT, "Autosave", state);
 }
 
-function archiveSummary(archive: SaveArchiveRecord): SaveArchiveSummary {
+function archiveSummary(archive: StoredSaveArchive): SaveArchiveSummary {
   return {
     id: archive.id,
     slot: archive.slot,
@@ -847,11 +706,9 @@ export async function listSaveArchives(
   slot?: number,
 ): Promise<SaveArchiveSummary[]> {
   const archives = slot === undefined
-    ? await db.saveArchives.toArray()
-    : await db.saveArchives.where("slot").equals(slot).toArray();
-  return archives
-    .map(archiveSummary)
-    .sort((a, b) => b.createdAt - a.createdAt || b.savedAt - a.savedAt);
+    ? await db.archiveMetadata.toArray()
+    : await db.archiveMetadata.where("slot").equals(slot).toArray();
+  return archives.sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
 }
 
 export interface ConflictResolutionCommit {
@@ -882,30 +739,32 @@ export async function commitConflictResolution(
   const selected = migrateSaveRecord({ ...input.selected, slot: input.slot });
   const losing = migrateSaveRecord({ ...input.losing, slot: input.slot });
 
-  return db.transaction("rw", db.saves, db.saveArchives, async () => {
+  return orderedSlotWrite(input.slot, () => db.transaction("rw", [db.saves, db.saveMetadata, db.saveArchives, db.archiveMetadata], async () => {
     const priorArchive = await db.saveArchives.get(archiveId);
     if (priorArchive) {
-      const currentRaw: unknown = await db.saves.get(input.slot);
+      const currentRaw = await db.saves.get(input.slot);
       if (!currentRaw) {
         throw new Error("Resolved conflict archive exists but the selected save is missing.");
       }
       return {
         applied: false,
-        selected: migrateSaveRecord(currentRaw),
+        selected: await unpackSave(currentRaw),
         archive: archiveSummary(priorArchive),
       };
     }
 
-    const currentRaw: unknown = await db.saves.get(input.slot);
+    const currentRaw = await db.saves.get(input.slot);
     if (!currentRaw) throw new Error("The local save disappeared before conflict resolution.");
-    const current = migrateSaveRecord(currentRaw);
-    if (current.savedAt !== input.expectedLocalTimestamp) {
+    const current = await unpackSave(currentRaw);
+    const reviewedLocal = input.selectedSource === "local" ? selected : losing;
+    if (current.savedAt !== input.expectedLocalTimestamp || (reviewedLocal.storageRevision !== undefined
+      && reviewedLocal.storageRevision !== current.storageRevision)) {
       throw new Error(
         "This save changed after the conflict prompt opened. Review the updated versions before choosing again.",
       );
     }
 
-    const archive = createVerifiedArchive({
+    const archive = await putArchive({
       id: archiveId,
       slot: input.slot,
       kind: "conflict-loser",
@@ -914,59 +773,58 @@ export async function commitConflictResolution(
       reason: `Preserved when ${input.selectedSource} was chosen during conflict resolution`,
       conflictId: input.conflictId,
       selectedSource: input.selectedSource,
-      record: losing,
-    });
+    }, await packSave(losing));
     const promoted: SaveRecord = {
       ...selected,
       storageRevision: await nextStorageRevision(input.slot, current),
     };
-    await db.saveArchives.put(archive);
-    await db.saves.put(promoted);
+    await putSave(await packSave(promoted));
     await pruneArchives(input.slot);
 
     return {
       applied: true,
       selected: promoted,
-      archive: archiveSummary(archive),
+      archive,
     };
-  });
+  }));
 }
 
 /** Restore a recovery generation while preserving the displaced current row. */
 export async function restoreSaveArchive(id: string): Promise<SaveRecord> {
-  return db.transaction("rw", db.saves, db.saveArchives, async () => {
+  const snapshot = await db.archiveMetadata.get(id);
+  if (!snapshot) throw new Error("That recovery copy is no longer available.");
+  return orderedSlotWrite(snapshot.slot, () => db.transaction("rw", [db.saves, db.saveMetadata, db.saveArchives, db.archiveMetadata], async () => {
     const archive = await db.saveArchives.get(id);
     if (!archive) throw new Error("That recovery copy is no longer available.");
-    const recovered = migrateSaveRecord(archive.record);
-    const currentRaw: unknown = await db.saves.get(archive.slot);
+    const recovered = await unpackSave(archive.record);
+    const currentRaw = await db.saves.get(archive.slot);
     let current: SaveRecord | undefined;
     if (currentRaw) {
       try {
-        current = migrateSaveRecord(currentRaw);
+        current = await unpackSave(currentRaw);
       } catch {
         // Replacing a corrupt head is safe; the corrupt bytes are not copied.
       }
     }
-    if (current) {
-      await db.saveArchives.put(createVerifiedArchive({
+    if (current && currentRaw) {
+      await putArchive({
         id: archiveIdForPrevious(current),
         slot: archive.slot,
         kind: "previous-generation",
         source: "local",
         createdAt: Date.now(),
         reason: "Displaced by an explicit recovery restore",
-        record: current,
-      }));
+      }, currentRaw);
     }
     const restored: SaveRecord = {
       ...createSaveRecord(archive.slot, recovered.name, recovered.state),
       playerExperience: recovered.playerExperience,
       storageRevision: await nextStorageRevision(archive.slot, current),
     };
-    await db.saves.put(restored);
+    await putSave(await packSave(restored));
     await pruneArchives(archive.slot);
     return restored;
-  });
+  }));
 }
 
 function syncTaskId(target: SaveSyncTarget, slot: number): string {
@@ -985,84 +843,10 @@ function createSyncMutationId(
   return `${operation}:${target}:${slot}:${timestamp}:${syncMutationSequence}`;
 }
 
-function isLegacyEmbeddedUpload(
-  stored: StoredSaveSyncQueueRecord,
-): stored is LegacyEmbeddedSaveUploadSyncQueueRecord {
-  return stored.operation !== "delete" && "record" in stored;
-}
-
-function syncTaskFromStored(
-  stored: StoredSaveSyncQueueRecord,
-): SaveSyncQueueRecord {
-  if (stored.operation === "delete") return stored;
-  if (!isLegacyEmbeddedUpload(stored)) return stored;
-
-  const { record, ...legacy } = stored;
-  const sourceStorageRevision =
-    Number.isSafeInteger(record.storageRevision)
-    && (record.storageRevision ?? -1) >= 0
-      ? record.storageRevision!
-      : 0;
-  const sourceSavedAt =
-    typeof record.savedAt === "number" && Number.isFinite(record.savedAt)
-      ? record.savedAt
-      : 0;
-  return {
-    ...legacy,
-    operation: "upload",
-    mutationId:
-      stored.mutationId
-      ?? `legacy-upload:${stored.target}:${stored.slot}:${sourceStorageRevision}:${sourceSavedAt}`,
-    sourceStorageRevision,
-    sourceSavedAt,
-  };
-}
-
-async function authoritativeHeadWithRevision(slot: number): Promise<SaveRecord> {
-  const raw: unknown = await db.saves.get(slot);
-  if (!raw) {
-    throw new Error(
-      "The queued cloud upload has no authoritative local save and cannot be replayed.",
-    );
-  }
-  const migrated = migrateSaveRecord(raw);
-  if (migrated.storageRevision !== undefined) return migrated;
-
-  const normalized: SaveRecord = {
-    ...migrated,
-    storageRevision: await nextStorageRevision(slot),
-  };
-  await db.saves.put(normalized);
-  return normalized;
-}
-
-function uploadPointerForHead(
-  stored: StoredSaveSyncQueueRecord,
-  head: SaveRecord,
-): SaveUploadSyncQueueRecord {
-  const summary = syncTaskFromStored(stored);
-  if (summary.operation !== "upload" || head.storageRevision === undefined) {
-    throw new Error("A cloud upload could not be assigned to a local save revision.");
-  }
-  return {
-    ...summary,
-    sourceStorageRevision: head.storageRevision,
-    sourceSavedAt: head.savedAt,
-  };
-}
-
-async function normalizeLegacyUpload(
-  stored: LegacyEmbeddedSaveUploadSyncQueueRecord,
-): Promise<SaveUploadSyncQueueRecord> {
-  const head = await authoritativeHeadWithRevision(stored.slot);
-  const pointer = uploadPointerForHead(stored, head);
-  await db.saveSyncQueue.put(pointer);
-  return pointer;
-}
-
 export async function enqueueSaveSync(
   record: SaveRecord,
   target: SaveSyncTarget,
+  expectedSteamDigest?: string,
 ): Promise<SaveSyncQueueRecord> {
   const slot = record.slot;
   if (!Number.isInteger(slot) || slot < 0 || slot > MAX_MANUAL_SLOTS) {
@@ -1071,15 +855,20 @@ export async function enqueueSaveSync(
 
   return db.transaction(
     "rw",
-    db.saves,
-    db.saveArchives,
-    db.saveSyncQueue,
+    [db.saveMetadata, db.saveSyncIntents],
     async () => {
-      const head = await authoritativeHeadWithRevision(slot);
+      const head = await db.saveMetadata.get(slot);
+      if (!head || head.unavailable || !Number.isSafeInteger(head.storageRevision)) {
+        throw new Error("The queued cloud upload requires an authoritative local save revision.");
+      }
       persistenceFaultInjector?.("after-sync-head-normalization-before-intent");
       const now = Date.now();
       const id = syncTaskId(target, slot);
-      const existing = await db.saveSyncQueue.get(id);
+      const existing = await db.saveSyncIntents.get(id);
+      const exactRevision = record.storageRevision === head.storageRevision && record.savedAt === head.savedAt;
+      const priorDigest = existing?.operation === "upload" && existing.sourceStorageRevision === head.storageRevision
+        && existing.sourceSavedAt === head.savedAt ? existing.expectedSteamDigest : undefined;
+      const digest = target === "steam" ? (exactRevision ? expectedSteamDigest : undefined) ?? priorDigest : undefined;
       const task: SaveUploadSyncQueueRecord = {
         id,
         slot,
@@ -1094,8 +883,9 @@ export async function enqueueSaveSync(
         mutationId: createSyncMutationId("upload", target, slot, now),
         sourceStorageRevision: head.storageRevision!,
         sourceSavedAt: head.savedAt,
+        ...(digest ? { expectedSteamDigest: digest } : {}),
       };
-      await db.saveSyncQueue.put(task);
+      await db.saveSyncIntents.put(task);
       return task;
     },
   );
@@ -1110,13 +900,11 @@ export async function deleteSaveAndEnqueueRemoteDeletes(
   slot: number,
   requestedTargets: readonly SaveSyncTarget[],
 ): Promise<SaveDeleteSyncQueueRecord[]> {
-  return db.transaction(
+  return orderedSlotWrite(slot, () => db.transaction(
     "rw",
-    db.saves,
-    db.saveArchives,
-    db.saveSyncQueue,
+    [db.saves, db.saveMetadata, db.saveArchives, db.archiveMetadata, db.saveSyncIntents, db.table("saveSyncQueue")],
     async () => {
-      const existing = await db.saveSyncQueue.where("slot").equals(slot).toArray();
+      const existing = await db.saveSyncIntents.where("slot").equals(slot).toArray();
       const targets = new Set<SaveSyncTarget>(requestedTargets);
       for (const task of existing) targets.add(task.target);
 
@@ -1144,110 +932,36 @@ export async function deleteSaveAndEnqueueRemoteDeletes(
               createdAt: now,
               updatedAt: now,
             };
-        await db.saveSyncQueue.put(tombstone);
+        await db.saveSyncIntents.put(tombstone);
         tombstones.push(tombstone);
       }
 
       await db.saves.delete(slot);
+      await db.saveMetadata.delete(slot);
       await db.saveArchives.where("slot").equals(slot).delete();
+      await db.archiveMetadata.where("slot").equals(slot).delete();
+      await db.table("saveSyncQueue").where("slot").equals(slot).delete();
       return tombstones;
     },
-  );
+  ));
 }
 
 export async function listSaveSyncQueue(): Promise<SaveSyncQueueRecord[]> {
-  return db.transaction(
-    "rw",
-    db.saves,
-    db.saveArchives,
-    db.saveSyncQueue,
-    async () => {
-      const tasks: SaveSyncQueueRecord[] = [];
-      for (const stored of await db.saveSyncQueue.toArray()) {
-        if (isLegacyEmbeddedUpload(stored)) {
-          try {
-            tasks.push(await normalizeLegacyUpload(stored));
-            continue;
-          } catch {
-            // Keep an orphaned/corrupt legacy row visible as failed work. It
-            // must not resurrect its embedded snapshot without a valid head.
-          }
-        }
-        tasks.push(syncTaskFromStored(stored));
-      }
-      return tasks.sort((a, b) =>
-        a.updatedAt - b.updatedAt || a.id.localeCompare(b.id)
-      );
-    },
-  );
+  return db.saveSyncIntents.orderBy("updatedAt").toArray();
 }
 
-export async function getSaveSyncTask(
-  target: SaveSyncTarget,
-  slot: number,
-): Promise<SaveSyncQueueRecord | null> {
-  return db.transaction(
-    "rw",
-    db.saves,
-    db.saveArchives,
-    db.saveSyncQueue,
-    async () => {
-      const stored = await db.saveSyncQueue.get(syncTaskId(target, slot));
-      if (!stored) return null;
-      if (isLegacyEmbeddedUpload(stored)) {
-        try {
-          return await normalizeLegacyUpload(stored);
-        } catch {
-          // Surface the pending legacy intent without treating its payload as
-          // authoritative when no valid local head exists.
-        }
-      }
-      return syncTaskFromStored(stored);
-    },
-  );
+export async function getSaveSyncTask(target: SaveSyncTarget, slot: number): Promise<SaveSyncQueueRecord | null> {
+  return (await db.saveSyncIntents.get(syncTaskId(target, slot))) ?? null;
 }
 
-export async function markSaveSyncTaskPending(
-  taskId: string,
-): Promise<SaveSyncQueueRecord | null> {
-  return db.transaction(
-    "rw",
-    db.saves,
-    db.saveArchives,
-    db.saveSyncQueue,
-    async () => {
-      const stored = await db.saveSyncQueue.get(taskId);
-      if (!stored) return null;
-      let writable: StoredSaveSyncQueueRecord = stored;
-      if (isLegacyEmbeddedUpload(stored)) {
-        try {
-          writable = await normalizeLegacyUpload(stored);
-        } catch {
-          // A retry will fail closed during hydration, but the intent remains
-          // visible and cancellable rather than disappearing on migration.
-        }
-      }
-      const task = syncTaskFromStored(writable);
-      const pending: SaveSyncQueueRecord = {
-        ...task,
-        status: "pending",
-        updatedAt: Date.now(),
-        lastError: undefined,
-      };
-      await db.saveSyncQueue.put(
-        isLegacyEmbeddedUpload(writable)
-          ? {
-              ...writable,
-              mutationId: pending.mutationId,
-              status: pending.status,
-              updatedAt: pending.updatedAt,
-              lastError: undefined,
-            }
-          : pending,
-      );
-      return pending;
-    },
-  );
+export async function markSaveSyncTaskPending(taskId: string): Promise<SaveSyncQueueRecord | null> {
+  return db.transaction("rw", db.saveSyncIntents, async () => {
+    const task = await db.saveSyncIntents.get(taskId);
+    if (!task) return null;
+    const pending: SaveSyncQueueRecord = { ...task, status: "pending", updatedAt: Date.now(), lastError: undefined };
+    await db.saveSyncIntents.put(pending);
+    return pending;
+  });
 }
 
 type SyncTaskHydrationResult =
@@ -1258,63 +972,32 @@ async function hydrateSaveSyncTask(
   taskId: string,
   expectedMutationId: string,
 ): Promise<SyncTaskHydrationResult> {
-  return db.transaction(
-    "rw",
-    db.saves,
-    db.saveArchives,
-    db.saveSyncQueue,
-    async () => {
-      const stored = await db.saveSyncQueue.get(taskId);
-      if (!stored) return { status: "missing" };
-      const summary = syncTaskFromStored(stored);
-      if (summary.mutationId !== expectedMutationId) {
-        return { status: "superseded" };
-      }
-      if (summary.operation === "delete") {
-        return { status: "ready", task: summary };
-      }
-
-      const head = await authoritativeHeadWithRevision(summary.slot);
-      let pointer = isLegacyEmbeddedUpload(stored)
-        ? uploadPointerForHead(stored, head)
-        : summary;
-      if (
-        !Number.isSafeInteger(pointer.sourceStorageRevision)
-        || pointer.sourceStorageRevision < 0
-        || !Number.isFinite(pointer.sourceSavedAt)
-      ) {
-        throw new Error("The queued cloud upload has invalid revision metadata.");
-      }
-      if (head.storageRevision! < pointer.sourceStorageRevision) {
-        throw new Error(
-          "The local save journal is older than the queued cloud revision.",
-        );
-      }
-      if (
-        head.storageRevision === pointer.sourceStorageRevision
-        && head.savedAt !== pointer.sourceSavedAt
-      ) {
-        throw new Error(
-          "The queued cloud revision does not match the authoritative save timestamp.",
-        );
-      }
-      if (
-        head.storageRevision! > pointer.sourceStorageRevision
-        || isLegacyEmbeddedUpload(stored)
-      ) {
-        pointer = {
-          ...pointer,
-          sourceStorageRevision: head.storageRevision!,
-          sourceSavedAt: head.savedAt,
-        };
-        await db.saveSyncQueue.put(pointer);
-      }
-      return {
-        status: "ready",
-        task: { ...pointer, record: head },
-      };
-    },
-  );
+  const result = await db.transaction("rw", db.saves, db.saveSyncIntents, async () => {
+    const task = await db.saveSyncIntents.get(taskId);
+    if (!task) return { status: "missing" as const };
+    if (task.mutationId !== expectedMutationId) return { status: "superseded" as const };
+    if (task.operation === "delete") return { status: "delete" as const, task };
+    const head = await db.saves.get(task.slot);
+    if (!head) throw new Error("The queued cloud upload has no authoritative local save.");
+    if (head.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION || !Number.isSafeInteger(head.storageRevision)
+      || !Number.isSafeInteger(task.sourceStorageRevision) || task.sourceStorageRevision < 1
+      || head.storageRevision! < task.sourceStorageRevision) {
+      throw new Error("The local save journal is older than the queued cloud revision or its revision is invalid.");
+    }
+    if (head.storageRevision === task.sourceStorageRevision && head.savedAt !== task.sourceSavedAt) {
+      throw new Error("The queued cloud revision does not match the authoritative save timestamp.");
+    }
+    let pointer = task;
+    if (head.storageRevision !== task.sourceStorageRevision) {
+      const { expectedSteamDigest: _digest, ...prior } = task;
+      pointer = { ...prior, sourceStorageRevision: head.storageRevision!, sourceSavedAt: head.savedAt };
+      await db.saveSyncIntents.put(pointer);
+    }
+    return { status: "upload" as const, task: pointer, head };
+  });
+  if (result.status === "delete") return { status: "ready", task: result.task };
+  if (result.status !== "upload") return result;
+  return { status: "ready", task: { ...result.task, record: await unpackSave(result.head) } };
 }
 
 /**
@@ -1325,23 +1008,23 @@ export async function processSaveSyncTask(
   taskId: string,
   execute: (task: ExecutableSaveSyncTask) => Promise<void>,
 ): Promise<"synced" | "failed" | "superseded" | "missing"> {
-  const stored = await db.saveSyncQueue.get(taskId);
+  const stored = await db.saveSyncIntents.get(taskId);
   if (!stored) return "missing";
-  const mutationId = syncTaskFromStored(stored).mutationId;
+  const mutationId = stored.mutationId;
   try {
     const hydration = await hydrateSaveSyncTask(taskId, mutationId);
     if (hydration.status !== "ready") return hydration.status;
     const task = hydration.task;
     await execute(task);
-    return db.transaction("rw", db.saves, db.saveSyncQueue, async () => {
-      const latestStored = await db.saveSyncQueue.get(taskId);
+    return db.transaction("rw", db.saveMetadata, db.saveSyncIntents, async () => {
+      const latestStored = await db.saveSyncIntents.get(taskId);
       if (!latestStored) return "missing" as const;
-      const latest = syncTaskFromStored(latestStored);
+      const latest = latestStored;
       if (latest.mutationId !== mutationId) return "superseded" as const;
 
       if (task.operation === "upload") {
         if (latest.operation !== "upload") return "superseded" as const;
-        const rawHead = await db.saves.get(task.slot);
+        const rawHead = await db.saveMetadata.get(task.slot);
         if (!rawHead) {
           throw new Error(
             "The authoritative local save disappeared during cloud upload.",
@@ -1358,15 +1041,16 @@ export async function processSaveSyncTask(
           );
         }
         if (currentRevision > task.sourceStorageRevision) {
+          const { expectedSteamDigest: _digest, ...prior } = latest;
           const rebased: SaveUploadSyncQueueRecord = {
-            ...latest,
+            ...prior,
             status: "pending",
             sourceStorageRevision: currentRevision,
             sourceSavedAt: rawHead.savedAt,
             updatedAt: Date.now(),
             lastError: undefined,
           };
-          await db.saveSyncQueue.put(rebased);
+          await db.saveSyncIntents.put(rebased);
           return "superseded" as const;
         }
         if (rawHead.savedAt !== task.sourceSavedAt) {
@@ -1375,17 +1059,17 @@ export async function processSaveSyncTask(
           );
         }
       }
-      await db.saveSyncQueue.delete(taskId);
+      await db.saveSyncIntents.delete(taskId);
       return "synced" as const;
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return db.transaction("rw", db.saveSyncQueue, async () => {
-      const latestStored = await db.saveSyncQueue.get(taskId);
+    return db.transaction("rw", db.saveSyncIntents, async () => {
+      const latestStored = await db.saveSyncIntents.get(taskId);
       if (!latestStored) return "missing" as const;
-      const latest = syncTaskFromStored(latestStored);
+      const latest = latestStored;
       if (latest.mutationId !== mutationId) return "superseded" as const;
-      await db.saveSyncQueue.put({
+      await db.saveSyncIntents.put({
         ...latestStored,
         mutationId: latest.mutationId,
         status: "failed",
@@ -1398,7 +1082,7 @@ export async function processSaveSyncTask(
   }
 }
 
-/** Validate and migrate a complete persisted record from any backend. */
+/** Validate a complete v5 record and derive its display metadata from the career. */
 export function migrateSaveRecord(raw: unknown): SaveRecord {
   const envelope = migrateSaveEnvelope(raw);
   const requiredMetadata = [
@@ -1413,329 +1097,186 @@ export function migrateSaveRecord(raw: unknown): SaveRecord {
 
   for (const key of requiredMetadata) {
     if (!(key in envelope)) {
-      throw new Error(`Invalid save data: missing record metadata ${key}`);
+      throw new SaveMigrationError("CORRUPT_SAVE", `Invalid save data: missing record metadata ${key}`);
     }
   }
 
   const record = envelope as unknown as SaveRecord;
   if (!Number.isInteger(record.slot) || record.slot < 0 || record.slot > MAX_MANUAL_SLOTS) {
-    throw new Error("Invalid save data: slot must be between 0 and 5");
+    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: slot must be between 0 and 5");
   }
   if (typeof record.name !== "string" || record.name.length === 0) {
-    throw new Error("Invalid save data: missing save name");
+    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: missing save name");
   }
   if (!Number.isInteger(record.season) || record.season < 1) {
-    throw new Error("Invalid save data: season must be a positive integer");
+    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: season must be a positive integer");
   }
   if (!Number.isInteger(record.week) || record.week < 1) {
-    throw new Error("Invalid save data: week must be a positive integer");
+    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: week must be a positive integer");
   }
   if (typeof record.scoutName !== "string" || record.scoutName.length === 0) {
-    throw new Error("Invalid save data: missing scout name");
+    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: missing scout name");
   }
   if (
     typeof record.specialization !== "string" ||
     !["youth", "firstTeam", "regional", "data"].includes(record.specialization)
   ) {
-    throw new Error("Invalid save data: unsupported specialization");
+    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: unsupported specialization");
   }
   if (typeof record.reputation !== "number" || !Number.isFinite(record.reputation)) {
-    throw new Error("Invalid save data: reputation must be finite");
+    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: reputation must be finite");
   }
   if (
     record.storageRevision !== undefined
     && (!Number.isInteger(record.storageRevision) || record.storageRevision < 0)
   ) {
-    throw new Error("Invalid save data: storageRevision must be a non-negative integer");
+    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: storageRevision must be a non-negative integer");
   }
 
   const state = migrateSaveState(record.state);
-  const stateScoutName = [state.scout.firstName, state.scout.lastName]
-    .filter((part): part is string =>
-      typeof part === "string" && part.trim().length > 0
-    )
-    .join(" ");
-  const stateSpecialization = state.scout.primarySpecialization;
-  const canonicalSpecialization = ["youth", "firstTeam", "regional", "data"]
-    .includes(stateSpecialization)
-    ? stateSpecialization
-    : record.specialization;
   return {
     ...record,
-    // Save-list metadata is a projection of the authoritative state payload.
-    // Reconcile valid but stale remote/legacy metadata so the UI cannot claim
-    // a different week, scout, specialization, or reputation than it loads.
     season: state.currentSeason,
     week: state.currentWeek,
-    scoutName: stateScoutName || record.scoutName,
-    specialization: canonicalSpecialization,
-    reputation: Number.isFinite(state.scout.reputation)
-      ? state.scout.reputation
-      : record.reputation,
+    scoutName: `${state.scout.firstName} ${state.scout.lastName}`,
+    specialization: state.scout.primarySpecialization,
+    reputation: state.scout.reputation,
     state,
   };
 }
 
-// ---------------------------------------------------------------------------
-// Save migration
-// ---------------------------------------------------------------------------
+const recordFields = [
+  "scout", "runManifest", "schedule", "leagues", "clubs", "players", "fixtures",
+  "observations", "reports", "reportWorkItems", "scoutingCases", "reportDeliveries",
+  "clubDecisions", "youthRecruitmentBriefs", "recommendationReviews", "contacts",
+  "npcScouts", "npcReports", "npcDelegations", "territories", "eventDirector",
+  "consequenceState", "rivalScouts", "rivalOrganizationState", "managerProfiles",
+  "contactIntel", "unsignedYouth", "placementReports", "reflectionJournal", "legacyScore",
+  "subRegions", "youthTournaments", "retiredPlayers", "systemFitCache", "statisticalProfiles",
+  "analystReports", "regionalKnowledge", "matchRatings", "disciplinaryRecords", "freeAgentPool",
+] as const satisfies readonly (keyof GameState)[];
+const listFields = [
+  "countries", "jobOffers", "performanceReviews", "inbox", "narrativeEvents", "activeStorylines",
+  "unlockedTools", "seasonEvents", "completedScenarioIds", "discoveryRecords", "performanceHistory",
+  "playedFixtures", "completedInteractiveSessions", "watchlist", "gutFeelings", "alumniRecords",
+  "internationalAssignments", "retiredPlayerIds", "playerMovementHistory", "managerDirectives",
+  "clubResponses", "transferRecords", "predictions", "dataAnalysts", "anomalyFlags", "eventChains",
+  "activeNegotiations", "rivalActivities", "boardReactions", "satisfactionHistory", "freeAgentNegotiations",
+] as const satisfies readonly (keyof GameState)[];
 
-/**
- * Applies backward-compatible defaults at every local, cloud, conflict, and
- * direct-store persistence boundary.
- *
- * The source is never mutated, and a migrated result can safely pass through
- * this function again.
- */
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function invalidState(reason: string): never {
+  throw new SaveMigrationError("CORRUPT_SAVE", `Invalid save data: ${reason}`);
+}
+
+/** Validate an already-decoded v5 state and give the caller a private copy. */
 export function migrateSaveState(raw: unknown): GameState {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    throw new SaveMigrationError(
-      "CORRUPT_SAVE",
-      "Invalid save data: expected an object game state",
-    );
-  }
-
-  const candidate = raw as Record<string, unknown>;
-  if (
-    !Number.isInteger(candidate.currentSeason)
-    || (candidate.currentSeason as number) < 1
-    || !Number.isInteger(candidate.currentWeek)
-    || (candidate.currentWeek as number) < 1
-  ) {
-    throw new SaveMigrationError(
-      "CORRUPT_SAVE",
-      "Invalid save data: currentSeason and currentWeek must be positive integers",
-    );
-  }
-  if (
-    typeof candidate.scout !== "object"
-    || candidate.scout === null
-    || Array.isArray(candidate.scout)
-  ) {
-    throw new SaveMigrationError(
-      "CORRUPT_SAVE",
-      "Invalid save data: scout must be an object",
-    );
-  }
-
-  let state: GameState;
   try {
-    // GameState is a JSON persistence contract. Clone before applying any
-    // compatibility repair so failed imports and previews retain their exact
-    // source bytes and direct store loads cannot mutate caller-owned state.
-    state = structuredClone(raw) as GameState;
-  } catch (error) {
-    throw new SaveMigrationError(
-      "CORRUPT_SAVE",
-      `Invalid save data: game state is not cloneable (${String(error)})`,
-    );
+    raw = unpackRatingState(raw);
+  } catch {
+    return invalidState("invalid compressed match ratings");
   }
-
-  const scoutRecord = state.scout as Scout & { skills?: Scout["skills"] | null };
-  if (
-    typeof scoutRecord.skills !== "object"
-    || scoutRecord.skills === null
-    || Array.isArray(scoutRecord.skills)
-  ) {
-    scoutRecord.skills = {} as Scout["skills"];
+  if (!isObjectRecord(raw)) return invalidState("expected an object game state");
+  if (!Number.isInteger(raw.currentSeason) || (raw.currentSeason as number) < 1
+    || !Number.isInteger(raw.currentWeek) || (raw.currentWeek as number) < 1) {
+    return invalidState("currentSeason and currentWeek must be positive integers");
   }
-  migrateFreeAgentGeography(state);
-
-  // Phase 1 defaults — NPC scouts, territories, countries
-  if (!state.npcScouts) state.npcScouts = {};
-  if (!state.npcReports) state.npcReports = {};
-  if (!(state as GameState & { npcDelegations?: GameState["npcDelegations"] }).npcDelegations) {
-    (state as GameState & { npcDelegations: GameState["npcDelegations"] }).npcDelegations = {};
+  if (!isObjectRecord(raw.scout)) return invalidState("scout must be an object");
+  if (typeof raw.seed !== "string" || !raw.seed.trim()) return invalidState("missing simulation seed");
+  for (const key of recordFields) {
+    if (!isObjectRecord(raw[key])) return invalidState(`expected object ${key}`);
   }
-  if (!state.territories) state.territories = {};
-  state.countries = Array.isArray(state.countries)
-    ? Array.from(new Set(
-        state.countries.filter(
-          (country): country is string =>
-            typeof country === "string" && country.trim().length > 0,
-        ),
-      ))
-    : [];
-  if (state.countries.length === 0) state.countries = ["england"];
-
-  // The first public save format predates several required entity indexes.
-  // Treat omitted indexes as empty collections, while rejecting malformed
-  // primitives above, so a structurally valid early career remains loadable.
-  state.leagues ??= {};
-  state.clubs ??= {};
-  state.players ??= {};
-  state.fixtures ??= {};
-  state.observations ??= {};
-  state.reports ??= {};
-  state.contacts ??= {};
-  state.inbox ??= [];
-  state.jobOffers ??= [];
-  state.performanceReviews ??= [];
-  const generatedCountries = getTravelEligibleCountryKeys(state);
-  if (generatedCountries.length > 0) {
-    // `countries` is a presentation/order hint everywhere else, but at the
-    // persistence boundary it must be reconciled with generated world facts
-    // before seasonal conditions are migrated. This prevents a stale legacy
-    // catalogue entry from receiving a live regional condition.
-    state.countries = generatedCountries;
+  for (const key of listFields) {
+    if (!Array.isArray(raw[key])) return invalidState(`expected array ${key}`);
   }
-  if (!state.runManifest) {
-    state.runManifest = createLegacySaveRunManifest(
-      state as unknown as Record<string, unknown>,
-    );
-  } else {
-    try {
-      if (validateRunManifest(state.runManifest, state.seed).length > 0) {
-        state.runManifest = repairRunManifest(
-          state.runManifest,
-          state.seed || state.runManifest.rootSeed,
-        );
-      }
-    } catch {
-      state.runManifest = createLegacySaveRunManifest(
-        state as unknown as Record<string, unknown>,
+  const state = raw as unknown as GameState;
+  if (!state.countries.length || !state.countries.every((country) => typeof country === "string" && country.length > 0)) {
+    return invalidState("invalid country list");
+  }
+  if (!["casual", "normal", "hard", "ironman"].includes(state.difficulty)) return invalidState("invalid difficulty");
+  const scout = state.scout;
+  if (typeof scout.id !== "string" || !scout.id || typeof scout.firstName !== "string" || !scout.firstName.trim()
+    || typeof scout.lastName !== "string" || !scout.lastName.trim()
+    || !["youth", "firstTeam", "data", "regional"].includes(scout.primarySpecialization)
+    || !Number.isFinite(scout.reputation) || !isObjectRecord(scout.skills)) {
+    return invalidState("invalid scout identity or skills");
+  }
+  if ("assistantScouts" in raw) return invalidState("obsolete staff roster in schema 5");
+  if (raw.watchlistNotes !== undefined && (!isObjectRecord(raw.watchlistNotes)
+    || Object.values(raw.watchlistNotes).some((note) => typeof note !== "string" || note.length > 2000))) {
+    return invalidState("invalid watchlist note");
+  }
+  if (raw.watchlistTags !== undefined && (!isObjectRecord(raw.watchlistTags)
+    || Object.values(raw.watchlistTags).some((tag) => !WATCHLIST_TAGS.some((allowed) => allowed === tag)))) {
+    return invalidState("invalid watchlist tag");
+  }
+  if (raw.shadowSquad !== undefined && (!isObjectRecord(raw.shadowSquad)
+    || Object.entries(raw.shadowSquad).some(([position, choices]) => !ALL_POSITIONS.some((p) => p === position)
+      || !isObjectRecord(choices) || Object.entries(choices).some(([slot, id]) =>
+        (slot !== "firstChoice" && slot !== "cover") || typeof id !== "string" || !id)))) {
+    return invalidState("invalid shadow squad");
+  }
+  if (state.careerEraDirectorState !== undefined && (!isObjectRecord(state.careerEraDirectorState) || state.careerEraDirectorState.version !== 1)) {
+    return invalidState("unsupported career era state");
+  }
+  if (state.finances !== undefined && (!isObjectRecord(state.finances) || !Array.isArray(state.finances.employees)
+    || !Array.isArray(state.finances.transactions) || !Number.isFinite(state.finances.balance))) {
+    return invalidState("invalid agency roster or financial ledger");
+  }
+  const manifest = state.runManifest;
+  if (manifest.manifestVersion !== RUN_MANIFEST_VERSION
+    || !["standard", "ironman"].includes(manifest.integrity)) {
+    return invalidState("unsupported run identity");
+  }
+  let errors: string[];
+  try {
+    errors = validateRunManifest(manifest, state.seed);
+  } catch {
+    return invalidState("malformed run identity");
+  }
+  if (errors.length) return invalidState(errors.join(", "));
+  let loaded: GameState;
+  try {
+    loaded = structuredClone(state);
+  } catch {
+    return invalidState("game state is not cloneable");
+  }
+  const session = loaded.activeObservationSession;
+  if (session && (session.state === "complete"
+    || loaded.completedInteractiveSessions.includes(session.activityInstanceId ?? session.id))) {
+    loaded.activeObservationSession = null;
+  }
+  if (loaded.activeScenarioId || loaded.completedScenarioIds.length) {
+    loaded = reconcileScenarioAuthority(loaded);
+  }
+  if (loaded.worldConditionArcState) {
+    if (!isObjectRecord(loaded.consequenceState.decisions)
+      || !isObjectRecord(loaded.worldConditionArcState.active)
+      || !Array.isArray(loaded.worldConditionArcState.completed)) {
+      return invalidState("invalid world arc decisions");
+    }
+    const now = { week: loaded.currentWeek, season: loaded.currentSeason };
+    const repair = closeOrphanedWorldConditionArcDecisions({
+      state: loaded.worldConditionArcState, decisions: loaded.consequenceState.decisions, now,
+    });
+    if (repair.closedDecisionIds.length > 0) {
+      loaded.consequenceState.decisions = repair.decisions;
+      const closed = new Set(repair.closedDecisionIds);
+      loaded.inbox = loaded.inbox.map((message) =>
+        message.relatedId && closed.has(message.relatedId) ? { ...message, actionRequired: false } : message,
       );
     }
-  }
-  state.worldConditionState = migrateWorldConditionState(
-    state.worldConditionState,
-    state.runManifest,
-    state.countries,
-    state.currentSeason,
-  );
-  state.consequenceState = createConsequenceEngineState(state.consequenceState);
-  const migratedWorldConditionArcs = createWorldConditionArcState(
-    state.worldConditionArcState,
-    state.countries,
-  );
-  const repairedWorldArcDecisions = closeOrphanedWorldConditionArcDecisions({
-    state: migratedWorldConditionArcs,
-    decisions: state.consequenceState.decisions,
-    now: { week: state.currentWeek, season: state.currentSeason },
-  });
-  if (repairedWorldArcDecisions.closedDecisionIds.length > 0) {
-    state.consequenceState = {
-      ...state.consequenceState,
-      decisions: repairedWorldArcDecisions.decisions,
-    };
-    const closed = new Set(repairedWorldArcDecisions.closedDecisionIds);
-    state.inbox = state.inbox.map((message) =>
-      message.relatedId && closed.has(message.relatedId)
-        ? { ...message, actionRequired: false }
-        : message,
-    );
-  }
-  state.worldConditionArcState = reconcileWorldConditionArcDecisions({
-    state: migratedWorldConditionArcs,
-    decisions: state.consequenceState.decisions,
-    now: { week: state.currentWeek, season: state.currentSeason },
-    seasonLength: getSeasonLength(state.fixtures, state.currentSeason),
-  });
-  state.eventDirector = createEventDirectorState(state.eventDirector);
-  state.weeklyStrategy = normalizeWeeklyStrategyState(
-    state.weeklyStrategy,
-    state.currentWeek,
-    state.currentSeason,
-  );
-  // Phase 2 defaults — narrative, rivals, tools, manager profiles
-  if (!state.narrativeEvents) state.narrativeEvents = [];
-  if (!state.rivalScouts) state.rivalScouts = {};
-  if (!state.unlockedTools) state.unlockedTools = [];
-  if (!state.managerProfiles) state.managerProfiles = {};
-  for (const [clubId, manager] of Object.entries(state.managerProfiles)) {
-    manager.managerId ??= state.clubs[clubId]?.managerId;
-  }
-
-  // Phase 3 defaults — season events
-  if (!state.seasonEvents) state.seasonEvents = [];
-
-  // Phase 4 defaults — discovery records, performance history
-  if (!state.discoveryRecords) state.discoveryRecords = [];
-  if (!state.performanceHistory) state.performanceHistory = [];
-  if (!state.completedScenarioIds) state.completedScenarioIds = [];
-
-  // Interactive match tracking — fixture IDs played via MatchScreen
-  if (!state.playedFixtures) state.playedFixtures = [];
-
-  // Interactive observation sessions — activity instance IDs completed via ObservationScreen
-  if (!state.completedInteractiveSessions) state.completedInteractiveSessions = [];
-
-  // Watchlist — player bookmarks
-  if (!state.watchlist) state.watchlist = [];
-
-  // Contact intel — hidden intel from meetings
-  if (!state.contactIntel) state.contactIntel = {};
-
-  // Youth Scouting System defaults
-  if (!state.unsignedYouth) state.unsignedYouth = {};
-  if (!state.scoutingCases) state.scoutingCases = {};
-  if (!state.reportDeliveries) state.reportDeliveries = {};
-  if (!state.clubDecisions) state.clubDecisions = {};
-  if (!state.placementReports) state.placementReports = {};
-  if (!state.gutFeelings) state.gutFeelings = [];
-  if (!state.reflectionJournal) state.reflectionJournal = {};
-  if (!state.youthRecruitmentBriefs) state.youthRecruitmentBriefs = {};
-  if (!state.recommendationReviews) state.recommendationReviews = {};
-  if (!state.alumniRecords) state.alumniRecords = [];
-  if (!state.legacyScore) state.legacyScore = { youthFound: 0, firstTeamBreakthroughs: 0, internationalCapsFromFinds: 0, totalScore: 0, clubsWorkedAt: 0, countriesScouted: 0, careerHighTier: 0, totalSeasons: 0, bestDiscoveryName: "", bestDiscoveryPA: 0, scenariosCompleted: 0 };
-  // Backfill extended LegacyScore fields on saves that predate them
-  if (state.legacyScore.clubsWorkedAt === undefined) state.legacyScore.clubsWorkedAt = 0;
-  if (state.legacyScore.countriesScouted === undefined) state.legacyScore.countriesScouted = 0;
-  if (state.legacyScore.careerHighTier === undefined) state.legacyScore.careerHighTier = 0;
-  if (state.legacyScore.totalSeasons === undefined) state.legacyScore.totalSeasons = 0;
-  if (state.legacyScore.bestDiscoveryName === undefined) state.legacyScore.bestDiscoveryName = "";
-  if (state.legacyScore.bestDiscoveryPA === undefined) state.legacyScore.bestDiscoveryPA = 0;
-  if (state.legacyScore.scenariosCompleted === undefined) state.legacyScore.scenariosCompleted = 0;
-  if (!state.subRegions) state.subRegions = {};
-  if (!state.internationalAssignments) state.internationalAssignments = [];
-  if (!state.retiredPlayerIds) state.retiredPlayerIds = [];
-  if (!state.retiredPlayers) state.retiredPlayers = {};
-  if (!state.playerMovementHistory) state.playerMovementHistory = [];
-  for (const player of Object.values(state.players ?? {})) {
-    if (player.contractClubId === undefined) {
-      player.contractClubId = (player.loanParentClubId ?? player.clubId) || undefined;
+    if (Object.keys(loaded.worldConditionArcState.active).length > 0) {
+      loaded.worldConditionArcState = reconcileWorldConditionArcDecisions({
+        state: loaded.worldConditionArcState, decisions: repair.decisions, now,
+        seasonLength: getSeasonLength(loaded.fixtures, loaded.currentSeason),
+      });
     }
   }
-
-  // Scout field defaults — Phase 1 extensions on the Scout object
-  if (!state.scout.npcScoutIds) state.scout.npcScoutIds = [];
-  if (!state.scout.countryReputations) state.scout.countryReputations = {};
-  if (!state.scout.boardDirectives) state.scout.boardDirectives = [];
-  // skillXp / attributeXp were introduced before Phase 1 but guard anyway
-  if (!state.scout.skillXp)
-    state.scout.skillXp = {} as Partial<Record<ScoutSkill, number>>;
-  if (!state.scout.attributeXp)
-    state.scout.attributeXp = {} as Partial<Record<ScoutAttribute, number>>;
-  if (state.scout.specializationXp === undefined) state.scout.specializationXp = 0;
-  if (state.scout.careerPath === undefined) {
-    state.scout.careerPath = state.scout.currentClubId ? "club" : "independent";
-  }
-  // Established legacy careers keep their inferred historical choice. Only a
-  // Tier-1 scout without an employer receives the new explicit decision.
-  if (state.scout.careerPathChosen === undefined) {
-    state.scout.careerPathChosen = Boolean(
-      state.scout.currentClubId || state.scout.careerTier >= 2,
-    );
-  }
-  // New scout skills — playerJudgment and potentialAssessment
-  if (state.scout.skills.playerJudgment === undefined) {
-    state.scout.skills.playerJudgment = 5;
-  }
-  if (state.scout.skills.potentialAssessment === undefined) {
-    state.scout.skills.potentialAssessment = 5;
-  }
-
-  // Every persistence entrypoint must reconcile legacy cash to its source
-  // ledger, not only the Zustand load path.
-  if (state.finances) {
-    state.finances = reconcileFinancialLedger(state.finances);
-  }
-
-  const migrated = applyGameplaySaveMigrations(migratePlayerChronology(state));
-  migrated.dashboardState = cleanupDashboardState(
-    migrateDashboardState(migrated.dashboardState),
-  );
-  return migrated;
+  return loaded;
 }
 
 export { db };

@@ -389,16 +389,194 @@ describe("report case accountability", () => {
 
     const validated = validateMatureReportCasesAtSeasonEnd(state, 3);
     expect(validated.state.reports[noDeal.id]).toMatchObject({
-      postTransferRating: 100,
+      attributeAccuracyRating: 100,
       accuracyReputationDelta: 3,
     });
+    expect(validated.state.reports[noDeal.id].postTransferRating).toBeUndefined();
     expect(validated.state.scout.reputation).toBe(53);
+    expect(validated.state.scout.accuracyHistory?.[0]).toMatchObject({ predictedCA: 150, actualCA: 150 });
     expect(validated.messages).toHaveLength(1);
-    expect(validated.messages[0].body).toContain("No signing or transfer was required");
+    expect(validated.messages[0].body).toContain("career outcome is still pending");
+    expect(calculateReportAccountabilityMetrics(Object.values(validated.state.reports), state.scout.id))
+      .toMatchObject({ validatedCases: 1, averageAccuracy: 100, averageDecisionValue: undefined });
 
     const replay = validateMatureReportCasesAtSeasonEnd(validated.state, 3);
     expect(replay.state.scout.reputation).toBe(53);
     expect(replay.messages).toEqual([]);
+  });
+
+  it("validates a filing snapshot without a senior career, then adds a later competitive outcome exactly once", () => {
+    const prospect = {
+      id: "u-player", firstName: "Raul", lastName: "Ortiz", clubId: "", currentAbility: 80,
+      marketValue: 50_000, attributes: { pace: 17 }, seasonRatings: [],
+    };
+    const filed: ScoutReport = {
+      ...report("unsigned", "case-u", prospect.id, 2, 1),
+      currentAbilityAtSubmission: 67, perceivedCAStars: 2, validationSnapshot: { pace: 12 },
+      attributeAssessments: [{ attribute: "pace", domain: "physical", estimatedValue: 12, confidenceRange: [11, 13] }],
+    };
+    const state = {
+      currentSeason: 4, currentWeek: 1, scout: { id: filed.scoutId, reputation: 50, accuracyHistory: [] },
+      players: {}, retiredPlayers: {}, unsignedYouth: { "u-origin": { player: prospect } },
+      transferRecords: [], alumniRecords: [], reports: { unsigned: filed },
+      clubs: { academy: { reputation: 52, leagueId: "second" } }, leagues: { second: { tier: 2 } },
+    } as unknown as GameState;
+    expect(validateMatureReportCasesAtSeasonEnd(state, 2).state).toBe(state);
+    const reviewed = validateMatureReportCasesAtSeasonEnd(state, 3);
+    expect(reviewed.state.reports.unsigned).toMatchObject({ attributeAccuracyRating: 100, accuracyReputationDelta: 3 });
+    expect(reviewed.state.reports.unsigned.postTransferRating).toBeUndefined();
+    expect(reviewed.state.scout.accuracyHistory).toEqual([{ week: 1, season: 4, predictedCA: 67, actualCA: 67 }]);
+    expect(reviewed.messages).toHaveLength(1);
+    expect(validateMatureReportCasesAtSeasonEnd(reviewed.state, 3)).toEqual({ state: reviewed.state, messages: [] });
+
+    const pruned = validateMatureReportCasesAtSeasonEnd({ ...state, unsignedYouth: {} }, 3);
+    expect(pruned.state.reports.unsigned.attributeAccuracyRating).toBe(100);
+    expect(pruned.state.reports.unsigned.postTransferRating).toBeUndefined();
+
+    const playing = {
+      ...reviewed.state,
+      currentSeason: 7, unsignedYouth: {},
+      players: { [prospect.id]: { ...prospect, clubId: "academy",
+        seasonRatings: [{ season: 5, appearances: 18, avgRating: 7.5, assists: 1, goals: 6, cleanSheets: 0 }] } },
+      alumniRecords: [{ playerId: prospect.id, originatingReportId: filed.id, caseId: filed.caseId,
+        placedSeason: 4, placedWeek: 3, placedClubId: "academy" }],
+    } as unknown as GameState;
+    expect(validateMatureReportCasesAtSeasonEnd(playing, 5).state.reports.unsigned.postTransferRating).toBeUndefined();
+    const mature = validateMatureReportCasesAtSeasonEnd(playing, 6);
+    expect(mature.state.reports.unsigned.postTransferRating).toBeTypeOf("number");
+    expect(mature.state.reports.unsigned.accuracyReputationDelta).toBe(3);
+    expect(mature.state.scout.reputation).toBe(53);
+    expect(mature.state.scout.accuracyHistory).toEqual(reviewed.state.scout.accuracyHistory);
+    expect(mature.messages).toEqual([]);
+    expect(validateMatureReportCasesAtSeasonEnd(mature.state, 6).state).toBe(mature.state);
+  });
+
+  it("keeps an exact attribute read separate from a failed table-pound at the destination club", () => {
+    const judgment: ScoutReport = {
+      ...report("signed", "case-signed", "player-signed", 4, 1),
+      conviction: "tablePound",
+      attributeAssessments: [{ attribute: "pace", estimatedValue: 12, confidenceRange: [11, 13], domain: "physical" }],
+      validationSnapshot: { pace: 12 },
+      marketValueAtSubmission: 500_000,
+      leagueTierAtSubmission: 2,
+    };
+    const subject = {
+      id: judgment.playerId, firstName: "Alex", lastName: "Vale", clubId: "destination",
+      currentAbility: 50, marketValue: 100_000, attributes: { pace: 16 },
+    };
+    const state = {
+      currentWeek: 1, currentSeason: 5, reports: { signed: judgment },
+      scout: { id: judgment.scoutId, reputation: 50, accuracyHistory: [] },
+      clubs: { destination: { leagueId: "premier", reputation: 95 } }, leagues: { premier: { tier: 1 } },
+      players: { [subject.id]: subject }, retiredPlayers: {}, unsignedYouth: {}, alumniRecords: [],
+      transferRecords: [{
+        reportId: judgment.id, playerId: subject.id, transferSeason: 2, transferWeek: 8, toClubId: "destination",
+        seasonParticipation: [{ season: 3, appearances: 4, avgMatchRating: 5.8, minutesPlayed: 75,
+          appearancesWithoutMinutes: 0, teamMatches: 38 }],
+      }],
+    } as unknown as GameState;
+    const filingReview = validateMatureReportCasesAtSeasonEnd(state, 3);
+    expect(filingReview.state.reports.signed.attributeAccuracyRating).toBe(100);
+    expect(filingReview.state.reports.signed.postTransferRating).toBeUndefined();
+    expect(filingReview.messages).toHaveLength(1);
+    const secondReview = validateMatureReportCasesAtSeasonEnd(filingReview.state, 4);
+    expect(secondReview.messages).toEqual([]);
+    expect(secondReview.state.scout.accuracyHistory).toEqual(filingReview.state.scout.accuracyHistory);
+    expect(secondReview.state.scout.reputation).toBe(filingReview.state.scout.reputation);
+    expect(secondReview.state.reports.signed.accuracyReputationDelta).toBe(3);
+    const reviewed = secondReview.state;
+    const scored = reviewed.reports.signed;
+    expect(scored.attributeAccuracyRating).toBe(100);
+    expect(scored.postTransferRating).toBeLessThan(30);
+    const metrics = calculateReportAccountabilityMetrics([scored], state.scout.id);
+    expect(metrics.averageAccuracy).toBe(100);
+    expect(metrics.averageCalibration).toBeLessThan(40);
+
+    const thriving = validateMatureReportCasesAtSeasonEnd({
+      ...state,
+      players: { [subject.id]: { ...state.players[subject.id], currentAbility: 190, marketValue: 2_000_000 } },
+      transferRecords: state.transferRecords.map((record) => ({
+        ...record,
+        seasonParticipation: record.seasonParticipation?.map((season) => ({
+          ...season, appearances: 32, avgMatchRating: 8.2, minutesPlayed: 2_250,
+        })),
+      })),
+    }, 4).state.reports.signed;
+    expect(thriving.attributeAccuracyRating).toBe(100);
+    expect(thriving.postTransferRating).toBeGreaterThan(85);
+    expect(validateMatureReportCasesAtSeasonEnd(reviewed, 4).messages).toEqual([]);
+  });
+
+  it("reviews an older placement revision at its own horizon without a second case reward", () => {
+    const original: ScoutReport = {
+      ...report("placed", "youth-case", "prospect", 1, 1),
+      attributeAssessments: [{ attribute: "passing", estimatedValue: 10, domain: "technical", confidenceRange: [9, 11] }],
+      validationSnapshot: { passing: 10 },
+      clubReputationAtSubmission: 15, currentAbilityAtSubmission: 67, perceivedCAStars: 2,
+    };
+    const revision = { ...original, id: "later", submittedWeek: 5, revision: 2 };
+    const subject = { id: original.playerId, firstName: "Tariq", lastName: "Vale", currentAbility: 150,
+      marketValue: 1_000_000, clubId: "senior", attributes: { passing: 18 },
+      seasonRatings: [{ season: 3, avgRating: 7.1, appearances: 12, goals: 0, assists: 1, cleanSheets: 2 }] };
+    const state = {
+      currentSeason: 4, currentWeek: 1, scout: { id: original.scoutId, reputation: 50, accuracyHistory: [] },
+      reports: { placed: original, later: revision }, players: { prospect: subject }, retiredPlayers: {}, unsignedYouth: {},
+      clubs: { academy: { reputation: 95, leagueId: "first" }, senior: { reputation: 15, leagueId: "third" } },
+      leagues: { first: { tier: 1 }, third: { tier: 3 } }, placementReports: {}, transferRecords: [],
+      alumniRecords: [{ playerId: subject.id, caseId: original.caseId, originatingReportId: original.id,
+        placedSeason: 2, placedWeek: 3, placedClubId: "academy", currentClubId: "senior" }],
+    } as unknown as GameState;
+    const first = validateMatureReportCasesAtSeasonEnd(state, 3);
+    expect(first.state.reports.placed.postTransferRating).toBeUndefined();
+    expect(first.state.reports.later.attributeAccuracyRating).toBe(100);
+    expect(first.state.scout.accuracyHistory).toEqual([{ week: 1, season: 4, predictedCA: 67, actualCA: 67 }]);
+    const second = validateMatureReportCasesAtSeasonEnd(first.state, 4);
+    expect(second.state.reports.placed.attributeAccuracyRating).toBe(100);
+    // The same player cleared the much lower filing standard for the unplaced revision.
+    expect(second.state.reports.placed.postTransferRating).toBeLessThan(second.state.reports.later.postTransferRating!);
+    expect(second.state.scout.reputation).toBe(first.state.scout.reputation);
+    expect(second.state.scout.accuracyHistory).toEqual(first.state.scout.accuracyHistory);
+    expect(second.messages).toEqual([]);
+    expect(validateMatureReportCasesAtSeasonEnd(second.state, 4).state).toBe(second.state);
+
+    const transferHistory: GameState = {
+      ...state,
+      alumniRecords: [],
+      transferRecords: [{
+        id: "deal", transferWeek: 3, transferSeason: 2, playerId: subject.id,
+        reportId: original.id, scoutId: original.scoutId, fromClubId: "origin", toClubId: "academy",
+        scoutConviction: original.conviction, fee: 100_000, caAtTransfer: 75,
+        seasonsSinceTransfer: 1, accountabilityApplied: false,
+        seasonParticipation: [{
+          season: 3, seasonLength: 38, teamMatches: 38, appearances: 12, starts: 9,
+          minutesPlayed: 780, appearancesWithoutMinutes: 0, avgMatchRating: 7.1,
+          injuryIncidents: 0, recordedInjuryWeeks: 0, movementStatus: "atDestination", evidenceLevel: "sufficient",
+        }],
+      }],
+    };
+    const seniorAtThree = validateMatureReportCasesAtSeasonEnd(transferHistory, 3);
+    expect(seniorAtThree.state.reports.placed.attributeAccuracyRating).toBe(100);
+    expect(seniorAtThree.state.reports.placed.postTransferRating).toBeUndefined();
+    const seniorAtFour = validateMatureReportCasesAtSeasonEnd(seniorAtThree.state, 4);
+    expect(seniorAtFour.state.reports.placed.attributeAccuracyRating).toBe(100);
+    expect(seniorAtFour.state.reports.placed.postTransferRating).toBeTypeOf("number");
+    expect(seniorAtFour.state.scout.reputation).toBe(seniorAtThree.state.scout.reputation);
+    expect(seniorAtFour.messages).toEqual([]);
+
+    // A case-only alumni record resolves against the revision in force at pitch time.
+    const legacy: GameState = {
+      ...state,
+      alumniRecords: state.alumniRecords.map((alumnus) => ({
+        ...alumnus, originatingReportId: undefined, placementReportId: "pitch",
+      })),
+      placementReports: { pitch: {
+        id: "pitch", caseId: original.caseId, week: 2, season: 1, unsignedYouthId: "youth",
+        targetClubId: "academy", scoutId: original.scoutId, conviction: original.conviction, qualityScore: 70,
+      } },
+    };
+    const legacyReview = validateMatureReportCasesAtSeasonEnd(legacy, 3);
+    expect(legacyReview.state.reports.placed.postTransferRating).toBeUndefined();
+    expect(legacyReview.state.reports.later.attributeAccuracyRating).toBe(100);
   });
 
   it("weights mature accuracy and calibrated conviction above craft volume", () => {
@@ -423,6 +601,7 @@ describe("report case accountability", () => {
     const matureCases = Array.from({ length: 5 }, (_, index) => ({
       ...report(`mature-${index}`, `mature-case-${index}`, `mature-player-${index}`, index + 1, 1, 75),
       conviction: "strongRecommend" as const,
+      attributeAccuracyRating: 95,
       postTransferRating: 95,
     }));
     const accountable = calculatePerformanceReview(
@@ -434,11 +613,12 @@ describe("report case accountability", () => {
 
     const metrics = calculateReportAccountabilityMetrics(
       [
-        { ...matureCases[0], postTransferRating: 90 },
+        { ...matureCases[0], attributeAccuracyRating: 90, postTransferRating: 35 },
         {
           ...matureCases[1],
           conviction: "recommend",
-          postTransferRating: 70,
+          attributeAccuracyRating: 70,
+          postTransferRating: 45,
         },
       ],
       scout.id,
@@ -446,8 +626,8 @@ describe("report case accountability", () => {
     expect(metrics).toEqual({
       validatedCases: 2,
       averageAccuracy: 80,
-      averageCalibration: 85,
-      averageDecisionValue: 81.8,
+      averageCalibration: 75,
+      averageDecisionValue: 78.3,
     });
   });
 

@@ -182,7 +182,7 @@ describe("accepted source soak transport", () => {
     }
   }, 30_000);
 
-  it("keeps failed-run transport restricted to the original July SHA and run pair", async () => {
+  it("rejects failed source runs, including the formerly excepted run", async () => {
     const setup = fixture();
     const metadata = { ...setup.metadata, candidateCommitSha: "6fa7297c13ad6058a2e1c157fb9541677d0195c4", acceptedSourceRunId: "30902995422" };
     write(join(setup.root, generated, "accepted-candidate.json"), metadata);
@@ -191,7 +191,7 @@ describe("accepted source soak transport", () => {
     write(join(setup.root, cert, "source-workflow-run.json"), sourceRun);
     const listing = { artifacts: [{ id: 1, name: "release-soak-shard-17", expired: false,
       workflow_run: { id: sourceRun.id, head_sha: sourceRun.head_sha } }] };
-    expect(await selectSourceSoakArtifacts(setup.root, listing)).toHaveLength(1);
+    await expect(selectSourceSoakArtifacts(setup.root, listing)).rejects.toThrow("Source workflow did not pass");
     metadata.acceptedSourceRunId = "30902995423";
     sourceRun.id++;
     listing.artifacts[0].workflow_run.id++;

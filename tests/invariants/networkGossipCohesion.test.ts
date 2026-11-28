@@ -136,6 +136,23 @@ describe("network gossip cohesion", () => {
     expect(afterGrace.trustLevel).toBe(59);
   });
 
+  it("uses a contact's contracted prospects without enumerating the world roster", () => {
+    const source = contact();
+    const state = stateAt(1, 10, source);
+    const protectedState = {
+      ...state,
+      players: new Proxy(state.players, { ownKeys() { throw new Error("Unexpected global roster scan"); } }),
+    };
+    let generated = 0;
+    for (let index = 0; index < 32; index++) {
+      const seed = `gossip-known-${index}`;
+      const original = generateGossip(new RNG(seed), source, state);
+      expect(generateGossip(new RNG(seed), source, protectedState)).toEqual(original);
+      if (original) generated++;
+    }
+    expect(generated).toBeGreaterThan(0);
+  });
+
   it("makes reliable sources causally more accurate", () => {
     const sample = (reliability: number): { accurate: number; total: number } => {
       let accurate = 0;

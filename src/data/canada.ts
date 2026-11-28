@@ -4,21 +4,21 @@
  * All club names are clearly fictional but inspired by Canadian cities and
  * football geography. No real club names are used.
  *
- * Reputation scale: 1–100. CPL clubs are 15-35.
+ * Reputation scale: 1–100. First division clubs are 15-35.
  * secondary: true — generates clubs and players but does NOT simulate fixtures.
  */
 
 import type { ClubData, LeagueData, CountryData } from '@/data/types';
 
 // ---------------------------------------------------------------------------
-// Canadian Premier League (8 clubs, reputation 15-35)
+// Canadian Dominion Division (8 clubs, reputation 15-35)
 // ---------------------------------------------------------------------------
 
-const CPL_CLUBS: ClubData[] = [
+const FIRST_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-pacific-coast-fc',
-    name: 'Pacific Coast FC',
-    shortName: 'PCF',
+    name: 'Saanich Sound',
+    shortName: 'SSO',
     reputation: 35,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 10,
@@ -26,8 +26,8 @@ const CPL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-prairie-fire',
-    name: 'Prairie Fire',
-    shortName: 'PRF',
+    name: 'Prairie Coulee Athletic',
+    shortName: 'PCA',
     reputation: 30,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 8,
@@ -35,8 +35,8 @@ const CPL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-ottawa-capitals',
-    name: 'Ottawa Capitals',
-    shortName: 'OTC',
+    name: 'Rideau Canal Eleven',
+    shortName: 'RCE',
     reputation: 32,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 9,
@@ -44,8 +44,8 @@ const CPL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-forge-hamilton',
-    name: 'Forge Hamilton',
-    shortName: 'FGH',
+    name: 'Hamilton Incline',
+    shortName: 'HIN',
     reputation: 34,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 10,
@@ -53,8 +53,8 @@ const CPL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-cavalry-calgary',
-    name: 'Cavalry Calgary',
-    shortName: 'CVC',
+    name: 'Bow River Bluffs',
+    shortName: 'BRB',
     reputation: 28,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -62,8 +62,8 @@ const CPL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-york-lions',
-    name: 'York Lions',
-    shortName: 'YKL',
+    name: 'Humber Crossing',
+    shortName: 'HCR',
     reputation: 25,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -71,8 +71,8 @@ const CPL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-halifax-wanderers',
-    name: 'Halifax Wanderers',
-    shortName: 'HFX',
+    name: 'Halifax Narrows',
+    shortName: 'HNA',
     reputation: 20,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 6,
@@ -80,8 +80,8 @@ const CPL_CLUBS: ClubData[] = [
   },
   {
     id: 'club-valour-winnipeg',
-    name: 'Valour Winnipeg',
-    shortName: 'VLW',
+    name: 'Red River Junction',
+    shortName: 'RRJ',
     reputation: 15,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 4,
@@ -96,10 +96,10 @@ const CPL_CLUBS: ClubData[] = [
 export const CANADA_LEAGUES: LeagueData[] = [
   {
     id: 'league-cpl',
-    name: 'Canadian Premier League',
-    shortName: 'CPL',
+    name: 'Canadian Dominion Division',
+    shortName: 'CDD',
     tier: 1,
-    clubs: CPL_CLUBS,
+    clubs: FIRST_DIVISION_CLUBS,
   },
 ];
 
@@ -108,33 +108,24 @@ export const CANADA_LEAGUES: LeagueData[] = [
 // ---------------------------------------------------------------------------
 
 export const CANADIAN_FIRST_NAMES: string[] = [
-  // English Canadian
-  'Alphonso', 'Jonathan', 'Cyle', 'Scott', 'Liam', 'Lucas', 'Richie',
-  'Sam', 'David', 'Tajon', 'Derek', 'Marcus', 'Stephen', 'Ike', 'Ali',
-  'Theo', 'Jacob', 'Nathan', 'Tyler', 'Ryan',
-  // French Canadian
-  'Jean-Philippe', 'Antoine', 'Nicolas', 'François', 'Marc', 'Pierre',
-  'Olivier', 'Mathieu', 'Simon', 'Maxime', 'Guillaume', 'Alexis', 'Étienne',
-  'Charles', 'Vincent', 'Hugo', 'Raphaël', 'Gabriel', 'Benjamin', 'Julien',
-  // Diverse Canadian
-  'Ballou', 'Milan', 'Kamal', 'Mark-Anthony', 'Tesho', 'Doneil', 'Mauro',
-  'Junior', 'Marco', 'Raheem', 'Tristan', 'Kareem', 'Omar', 'Andre', 'Patrick',
-  'James', 'Connor', 'Kyle', 'Blake', 'Aidan',
+  'Aiden', 'Alexis', 'André', 'Antoine', 'Arthur', 'Bennett', 'Blair', 'Caleb', 'Cameron',
+  'Charles', 'Colin', 'Damien', 'Dorian', 'Édouard', 'Émile', 'Étienne', 'Evan', 'Félix',
+  'Francis', 'Gabriel', 'Graham', 'Henri', 'Hugo', 'Isaac', 'Jasper', 'Jean-Charles',
+  'Jérémie', 'Jules', 'Justin', 'Laurent', 'Léon', 'Loïc', 'Marc-Antoine', 'Mathieu', 'Nathan',
+  'Nolan', 'Olivier', 'Owen', 'Pascal', 'Patrick', 'Philippe', 'Raphaël', 'Rémi', 'Rémy',
+  'Robin', 'Rowan', 'Simon', 'Spencer', 'Theo', 'Tristan', 'Victor', 'Vincent', 'Wesley',
+  'Xavier', 'Zacharie',
 ];
 
 export const CANADIAN_LAST_NAMES: string[] = [
-  // Anglo Canadian
-  'Davies', 'David', 'Larin', 'Arfield', 'Millar', 'Cavallini', 'Hutchinson',
-  'Eustaquio', 'Kaye', 'Buchanan', 'Johnston', 'Murray', 'Wilson', 'Fraser',
-  'Campbell', 'MacKenzie', 'MacDonald', 'Stewart', 'Thomson', 'Reid',
-  // French Canadian
-  'Tremblay', 'Gagnon', 'Roy', 'Côté', 'Bouchard', 'Gauthier', 'Morin',
-  'Lavoie', 'Fortin', 'Gagné', 'Pelletier', 'Ouellet', 'Bélanger', 'Leblanc',
-  'Lapointe', 'Perron', 'Paradis', 'Bergeron', 'Desrosiers', 'Mercier',
-  // Diverse Canadian
-  'Tabla', 'Godinho', 'Cornelius', 'Osorio', 'Anthony', 'Kone', 'Vitoria',
-  'Akindele', 'Henry', 'James', 'Charles', 'Thomas', 'Harris', 'Scott',
-  'Walker', 'Brown', 'Clark', 'Lewis', 'Taylor', 'White',
+  'Arsenault', 'Aubin', 'Beaulne', 'Beaupré', 'Bédard', 'Belliveau', 'Bernier', 'Bissonnette',
+  'Blais', 'Brisebois', 'Cadieux', 'Chartrand', 'Chevalier', 'Cloutier', 'Cousineau', 'Daigle',
+  'Dalcourt', 'Delisle', 'Demers', 'Deschênes', 'Deslauriers', 'Dufour', 'Farquhar', 'Fenwick',
+  'Fleury', 'Fortier', 'Galipeau', 'Giroux', 'Godbout', 'Grandpré', 'Guilbeault', 'Hamelin',
+  'Kingsford', 'Lacasse', 'Lanctôt', 'Langlais', 'Latreille', 'Lauzon', 'Leclerc', 'Lessard',
+  'Lévesque', 'Lorrain', 'MacAlpine', 'MacVicar', 'Moreau', 'Nantais', 'Nault', 'Northcott',
+  'Poirier', 'Potvin', 'Robillard', 'Royer', 'Talbot', 'Thériault', 'Vaillancourt', 'Venne',
+  'Whitcombe',
 ];
 
 // ---------------------------------------------------------------------------
@@ -143,37 +134,63 @@ export const CANADIAN_LAST_NAMES: string[] = [
 
 export const CANADA_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
   American: [
-    'Tyler', 'Jordan', 'Kyle', 'Landon', 'Cody', 'Ryan', 'Ethan', 'Logan',
-    'Mason', 'Caleb', 'Aaron', 'Brandon', 'Dylan', 'Cameron', 'Nathan',
-    'Christian', 'Hunter', 'Connor', 'Zachary', 'Trevor',
+    'Cameron', 'Colby', 'Darius', 'Desmond', 'Dominic', 'Donovan', 'Drew', 'Elias', 'Emilio',
+    'Emmett', 'Everett', 'Felix', 'Gabriel', 'Gavin', 'Grant', 'Holden', 'Hugo', 'Isaac',
   ],
   Jamaican: [
-    'Leon', 'Shaun', 'Jobi', 'Rolando', 'Damion', 'Lamar', 'Ravel',
-    'Kemar', 'Bobby', 'Jermaine', 'Oniel', 'Je-Vaughn', 'Alvas',
-    'Daniel', 'Romario',
+    'Omar', 'Rohan', 'Shamar', 'Tyrese', 'Amari', 'Andre', 'Corey', 'Damian', 'Dario',
+    'Dwayne', 'Everton', 'Jalon', 'Jerome', 'Jovan', 'Kareem', 'Kemar', 'Kevon', 'Marlon',
   ],
   English: [
-    'Harry', 'Jack', 'James', 'George', 'Oliver', 'Liam', 'Noah',
-    'William', 'Alfie', 'Charlie', 'Thomas', 'Ethan', 'Mason', 'Logan',
-    'Lucas',
+    'Ralph', 'Reuben', 'Tobias', 'Wilfred', 'Alec', 'Ambrose', 'Benedict', 'Callum', 'Edward',
+    'Ellis', 'Felix', 'Freddie', 'Isaac', 'Jasper', 'Leon', 'Linus', 'Nathan', 'Oscar',
+  ],
+  French: [
+    'Maxence', 'Rémi', 'Sylvain', 'Théodore', 'Adrien', 'Alban', 'Amaury', 'Anatole', 'Armand',
+    'Aurélien', 'Baptiste', 'Bastien', 'Célestin', 'Damien', 'Émile', 'Florian', 'Gabin',
+    'Léandre',
+  ],
+  Haitian: [
+    'Rony', 'Widler', 'Alix', 'Arnel', 'Bastien', 'Claudel', 'Davidson', 'Edner', 'Elie',
+    'Frantz', 'Fritz', 'Gerson', 'Jean-Louis', 'Jocelyn', 'Kervens', 'Marc',
+  ],
+  Nigerian: [
+    'Ayomide', 'Babajide', 'Babatunde', 'Bolaji', 'Chibuzo', 'Chidubem', 'Chiemeka',
+    'Chigozie', 'Chijioke', 'Chinedu', 'Chinonso', 'Chukwuka', 'Damilare', 'Damola', 'Dapo',
+    'Dayo', 'Ebuka', 'Ejike',
   ],
 };
 
 export const CANADA_FOREIGN_LAST_NAMES: Record<string, string[]> = {
   American: [
-    'Smith', 'Johnson', 'Williams', 'Brown', 'Jones', 'Davis', 'Miller',
-    'Wilson', 'Moore', 'Taylor', 'Anderson', 'Thomas', 'Jackson', 'White',
-    'Harris', 'Martin', 'Thompson', 'Garcia', 'Martinez', 'Robinson',
+    'Burkhart', 'Calderon', 'Cardenas', 'Carruthers', 'Castaneda', 'Chislett', 'Corley',
+    'Crossman', 'Devereux', 'Dillard', 'Drayton', 'Duvall', 'Easton', 'Escandon', 'Fairwell',
+    'Fletchall', 'Galvan', 'Goldin',
   ],
   Jamaican: [
-    'Bailey', 'Morrison', 'Lowe', 'Ricketts', 'Donaldson', 'Palmer', 'McAnuff',
-    'Ferguson', 'Watson', 'Campbell', 'Stewart', 'Brown', 'Allen', 'King',
-    'Powell',
+    'McBean', 'Rowe', 'Samuels', 'Tomlinson', 'Barnaby', 'Bethune', 'Blissett', 'Burgher',
+    'Cargill', 'Dacosta', 'Dalrymple', 'Dawes', 'Ewart', 'Fairclough', 'Gayle', 'Hibbert',
+    'Hinds', 'McCalla',
   ],
   English: [
-    'Smith', 'Jones', 'Taylor', 'Brown', 'Williams', 'Wilson', 'Johnson',
-    'Davies', 'Robinson', 'Wright', 'Thompson', 'Evans', 'Walker', 'White',
-    'Roberts',
+    'Rosling', 'Staniforth', 'Wainford', 'Whitcombe', 'Alderwick', 'Batchelor', 'Beecham',
+    'Berridge', 'Bradnam', 'Coldwell', 'Darnley', 'Elmcroft', 'Fenwick', 'Hadleigh',
+    'Ketteridge', 'Larkwell', 'Marchant', 'Norcott',
+  ],
+  French: [
+    'Morel', 'Perrault', 'Rolland', 'Valette', 'Aubanel', 'Beaulieu', 'Bernier', 'Blanchot',
+    'Bourdais', 'Chabrol', 'Delorme', 'Desroches', 'Dufrénois', 'Ferrand', 'Giraud', 'Jacquet',
+    'Lavigne', 'Merceron',
+  ],
+  Haitian: [
+    'Saintil', 'Vernet', 'Augustin', 'Baptiste', 'Benoît', 'Bonhomme', 'Cadet', 'Chery',
+    'Clerveaux', 'Dorsainvil', 'Estimé', 'Fleurimond', 'Janvier', 'Lafortune', 'Mondésir',
+    'Pierre-Louis',
+  ],
+  Nigerian: [
+    'Akindapo', 'Akintade', 'Akintayo', 'Akinsipe', 'Akinwumi', 'Alabi', 'Arowolo', 'Awolowo',
+    'Balewa', 'Chukwudi', 'Daramola', 'Dike', 'Edeh', 'Ekwutosi', 'Ekwunife', 'Ekwueme',
+    'Eniola', 'Falade',
   ],
 };
 
@@ -203,6 +220,7 @@ export const CANADA_NATIONALITIES_BY_TIER: Record<
 export const CANADA_DATA: CountryData = {
   key: 'canada',
   name: 'Canada',
+  nativeNationality: 'Canadian',
   leagues: CANADA_LEAGUES,
   nativeNamePool: {
     firstNames: CANADIAN_FIRST_NAMES,

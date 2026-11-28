@@ -11,6 +11,8 @@ import {
   type MouseEvent,
 } from "react";
 import { useGameStore } from "@/stores/gameStore";
+import { useReducedMotion } from "framer-motion";
+import { useSettingsStore } from "@/stores/settingsStore";
 import { GameLayout } from "./GameLayout";
 import { Button } from "@/components/ui/button";
 import { ChoiceCard } from "@/components/ui/ChoiceCard";
@@ -125,12 +127,24 @@ interface MomentCardProps {
   canFlag: boolean;
   alreadyFlagged: boolean;
   onFlag: (momentId: string, reaction: SessionFlaggedMoment["reaction"]) => void;
+  focusToFlag?: () => void;
 }
 
 const MomentCard = memo(function MomentCard({
-  moment, cue, isFocused, playerName, canFlag, alreadyFlagged, onFlag, minute,
+  moment, cue, isFocused, playerName, canFlag, alreadyFlagged, onFlag, minute, focusToFlag,
 }: MomentCardProps) {
   const [showReactions, setShowReactions] = useState(false);
+  const reactionsRef = useRef<HTMLDivElement>(null);
+  const prefersReducedMotion = useReducedMotion();
+  const reducedMotion = useSettingsStore((state) => state.reducedMotion);
+  useEffect(() => {
+    if (showReactions) {
+      reactionsRef.current?.scrollIntoView({
+        block: "nearest",
+        behavior: reducedMotion || prefersReducedMotion ? "auto" : "smooth",
+      });
+    }
+  }, [showReactions, reducedMotion, prefersReducedMotion]);
   return (
     <article className="relative border-b border-white/10 py-3 last:border-0 sm:py-5">
       <div className="mb-2 flex items-center gap-3">
@@ -149,14 +163,17 @@ const MomentCard = memo(function MomentCard({
         {isFocused && (cue?.attributesHinted.length ?? 0) > 0 && <p className="mt-2 text-xs text-zinc-300">Possible signal: {cue!.attributesHinted.map(formatSituationLabel).join(" · ")}</p>}
         {canFlag && !alreadyFlagged && (
           <button
-            type="button" onClick={() => setShowReactions((open) => !open)}
+            type="button" onClick={() => {
+              if (!showReactions) focusToFlag?.();
+              setShowReactions((open) => !open);
+            }}
             data-tutorial-id="observation-flag-moment"
             className="mt-3 flex min-h-11 items-center gap-2 rounded-sm px-2 text-sm font-medium text-[var(--signal-moment)] hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal-moment)]"
-            aria-label={moment.isStandout ? "Flag standout moment" : "Flag this moment"} aria-expanded={showReactions}
-          ><Flag size={14} aria-hidden="true" />Flag moment</button>
+            aria-label={focusToFlag ? `Focus on ${playerName} and flag this moment` : moment.isStandout ? "Flag standout moment" : "Flag this moment"} aria-expanded={showReactions}
+          ><Flag size={14} aria-hidden="true" />{focusToFlag ? "Focus and flag moment" : "Flag moment"}</button>
         )}
         {showReactions && !alreadyFlagged && (
-          <div className="mt-2 grid grid-cols-2 gap-1 border-t border-white/10 pt-2" role="group" data-tutorial-id="observation-reactions" aria-label={`Your first read of ${playerName}`}>
+          <div ref={reactionsRef} className="mt-2 grid scroll-mb-24 grid-cols-2 gap-1 border-t border-white/10 pt-2 lg:scroll-mb-2" role="group" data-tutorial-id="observation-reactions" aria-label={`Your first read of ${playerName}`}>
             {(Object.entries(REACTION_CONFIG) as [SessionFlaggedMoment["reaction"], typeof REACTION_CONFIG[keyof typeof REACTION_CONFIG]][]).map(([reaction, config]) => {
               const Icon = config.icon;
               return <button key={reaction} type="button" onClick={() => { onFlag(moment.id, reaction); setShowReactions(false); }}
@@ -183,6 +200,7 @@ interface PhaseContentProps {
   flaggedMomentIds: Set<string>;
   hasPhaseFlag: boolean;
   requiredLeadId?: string;
+  onAllocateFocus?: (playerId: string, lens: LensType) => void;
   onFlagMoment: (momentId: string, reaction: SessionFlaggedMoment["reaction"]) => void;
   onDialogueChoice: (nodeId: string, optionId: string) => void;
   onDataPointSelect: (pointId: string) => void;
@@ -195,6 +213,7 @@ const PhaseContent = memo(function PhaseContent({
   flaggedMomentIds,
   hasPhaseFlag,
   requiredLeadId,
+  onAllocateFocus,
   onFlagMoment,
   onDialogueChoice,
   onDataPointSelect,
@@ -223,6 +242,9 @@ const PhaseContent = memo(function PhaseContent({
                 canFlag={requiredLeadId ? moment.playerId === requiredLeadId : !hasPhaseFlag}
                 alreadyFlagged={flaggedMomentIds.has(moment.id)}
                 onFlag={onFlagMoment}
+                focusToFlag={moment.clearSightline && !sessionPlayer?.isFocused && session.focusTokens.available > 0 && onAllocateFocus
+                  ? () => onAllocateFocus(moment.playerId, sessionPlayer?.focusHistory.at(-1)?.lens ?? "general")
+                  : undefined}
               />
             );
           })
@@ -357,7 +379,7 @@ const InvestigationSidebar = memo(function InvestigationSidebar({
   session,
 }: InvestigationSidebarProps) {
   const primaryPlayer = session.players[0];
-  const speaker = session.players[1];
+  const speaker = session.sourceContactName;
   const totalPhases = session.phases.length;
   const completedPhases = session.currentPhaseIndex + 1;
   const progressPct = Math.round((completedPhases / totalPhases) * 100);
@@ -384,7 +406,7 @@ const InvestigationSidebar = memo(function InvestigationSidebar({
             <p className="mb-1 text-eyebrow font-semibold uppercase tracking-wider text-zinc-400">
               Speaking with
             </p>
-            <p className="text-sm font-medium text-zinc-200">{speaker.name}</p>
+            <p className="text-sm font-medium text-zinc-200">{speaker}</p>
           </div>
         )}
       </div>
@@ -1245,11 +1267,12 @@ export function ObservationScreen() {
 
           {state === "active" && currentPhase && (
             isLiveWatch ? (
-              <div className="grid min-h-0 min-w-0 flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:grid-cols-[minmax(0,1fr)_390px] xl:grid-cols-[minmax(0,1fr)_420px]" data-testid="active-observation-layout">
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="active-observation-layout">
+                <div className="grid min-h-0 min-w-0 flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:grid-cols-[minmax(0,1fr)_390px] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden lg:pb-0 xl:grid-cols-[minmax(0,1fr)_420px]">
                 <div className="flex min-h-0 min-w-0 flex-col">
                   <ObservationPitch session={activeSession} phase={currentPhase} selectedPlayerId={selectedPitchPlayerId} onSelectPlayer={handlePitchPlayerSelect} />
                 </div>
-                <aside className="flex min-h-0 min-w-0 flex-col bg-[var(--background)] lg:overflow-y-auto" aria-label="Your scouting notebook">
+                <aside className="flex min-h-0 min-w-0 flex-col bg-[var(--background)] pb-6 lg:overflow-y-auto" aria-label="Your scouting notebook">
                   <FocusPanel session={activeSession} onAllocateFocus={handleAllocateFocus} onRemoveFocus={handleRemoveFocus} selectedPlayerId={selectedPitchPlayerId} />
                   {isHalfTime && <HalftimeApproachPanel selected={activeSession.halftimeApproach} onSelect={handleHalftimeApproach} />}
                   <section className="border-t border-white/10 px-4 py-3 sm:px-6 sm:py-5" aria-labelledby="observation-evidence-heading" data-tutorial-id="observation-evidence-feed">
@@ -1261,7 +1284,7 @@ export function ObservationScreen() {
                       <span className="mt-1 text-sm tabular-nums text-zinc-400">{currentPhase.minute}′</span>
                     </div>
                     <p className="mt-2 hidden text-xs leading-5 text-zinc-400 sm:block">A first impression. Test it before you make a claim.</p>
-                    <PhaseContent phase={currentPhase} session={activeSession} flaggedMomentIds={flaggedMomentIds} hasPhaseFlag={hasPhaseFlag} requiredLeadId={openingPhaseRequiresFlag ? gameState?.openingCase?.playerId : undefined} onFlagMoment={handleFlagMoment} onDialogueChoice={handleDialogueChoice} onDataPointSelect={handleDataPointSelect} onStrategicChoice={handleStrategicChoice} />
+                    <PhaseContent phase={currentPhase} session={activeSession} flaggedMomentIds={flaggedMomentIds} hasPhaseFlag={hasPhaseFlag} requiredLeadId={openingPhaseRequiresFlag ? gameState?.openingCase?.playerId : undefined} onAllocateFocus={handleAllocateFocus} onFlagMoment={handleFlagMoment} onDialogueChoice={handleDialogueChoice} onDataPointSelect={handleDataPointSelect} onStrategicChoice={handleStrategicChoice} />
                   </section>
                   {activeSession.flaggedMoments.length > 0 && (
                     <details className="border-t border-white/10 px-4 py-4 sm:px-6">
@@ -1280,7 +1303,8 @@ export function ObservationScreen() {
                     </details>
                   )}
                 </aside>
-                <div className="fixed inset-x-0 bottom-0 z-20 border-t border-white/10 bg-[var(--background)] px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6" data-tutorial-id="observation-session-controls" data-testid="mobile-observation-controls">
+                </div>
+                <div className="fixed inset-x-0 bottom-0 z-20 border-t border-white/10 bg-[var(--background)] px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6 lg:static lg:shrink-0" data-tutorial-id="observation-session-controls" data-testid="mobile-observation-controls">
                   <div className="flex items-center justify-between gap-3">
                     <div className="hidden text-xs leading-5 text-zinc-400 sm:block"><span className="font-medium text-zinc-200">Passage {activeSession.currentPhaseIndex + 1} of {activeSession.phases.length}</span><br />{activeSession.flaggedMoments.length} recorded · {activeSession.focusTokens.available} focus remaining</div>
                     <div className="flex w-full items-center gap-2 sm:w-auto">

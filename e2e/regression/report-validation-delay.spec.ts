@@ -17,8 +17,9 @@ async function prepareYouthReportDraft(gamePage: import("../fixtures").GamePage)
   const setup = await gamePage.page.evaluate(() => {
     const store = (window as any).__GAME_STORE__;
     const state = store.getState().gameState;
-    const youth = Object.values(state.unsignedYouth)[0] as any;
-    if (!youth) throw new Error("No unsigned youth available for report test");
+    const observedIds = new Set(Object.values(state.observations).map((entry: any) => entry.playerId));
+    const youth = Object.values(state.unsignedYouth).find((entry: any) => !observedIds.has(entry.player.id)) as any;
+    if (!youth) throw new Error("No unobserved unsigned youth available for report test");
 
     const player = youth.player;
     const playerId = player.id;
@@ -82,7 +83,7 @@ async function prepareYouthReportDraft(gamePage: import("../fixtures").GamePage)
 }
 
 test.describe("Delayed scout report validation regression", () => {
-  test("report submission shows craft immediately and later validates against career evidence for youth reports", async ({ gamePage }) => {
+  test("an unsigned youth report earns its delayed accuracy grade while its career outcome stays pending", async ({ gamePage }) => {
     const setup = await prepareYouthReportDraft(gamePage);
     expect(setup.presentInSeniorPlayerMap).toBe(false);
 
@@ -99,6 +100,9 @@ test.describe("Delayed scout report validation regression", () => {
         qualityScore: report.qualityScore,
         craftBreakdown: report.craftBreakdown ?? null,
         attributeAssessmentCount: report.attributeAssessments.length,
+        attributeAccuracyRating: report.attributeAccuracyRating,
+        submittedSeason: report.submittedSeason,
+        filingCA: report.currentAbilityAtSubmission,
         postTransferRating: report.postTransferRating,
         accuracyReputationDelta: report.accuracyReputationDelta,
       };
@@ -108,6 +112,7 @@ test.describe("Delayed scout report validation regression", () => {
     expect(submitted.attributeAssessmentCount).toBeGreaterThan(0);
     expect(submitted.qualityScore).toBeGreaterThan(0);
     expect(submitted.craftBreakdown).toBeTruthy();
+    expect(submitted.attributeAccuracyRating).toBeUndefined();
     expect(submitted.postTransferRating).toBeUndefined();
     expect(submitted.accuracyReputationDelta).toBeUndefined();
 
@@ -128,22 +133,12 @@ test.describe("Delayed scout report validation regression", () => {
       ) as any;
       if (!youth) throw new Error("Submitted report no longer maps to unsigned youth");
 
-      const player = youth.player;
       const seasonLength = Math.max(
         38,
         ...Object.values(state.fixtures).map((fixture: any) => fixture.week ?? 0),
       );
       const validationSeason = report.submittedSeason + 2;
       const reputationBefore = 50;
-      const exactAssessments = report.attributeAssessments.map((assessment: any) => {
-        const exactValue = player.attributes[assessment.attribute];
-        return {
-          ...assessment,
-          estimatedValue: exactValue,
-          confidenceRange: [exactValue, exactValue],
-        };
-      });
-
       store.getState().loadGame({
         ...state,
         currentSeason: validationSeason,
@@ -153,50 +148,6 @@ test.describe("Delayed scout report validation regression", () => {
           reputation: reputationBefore,
           accuracyHistory: [],
         },
-        reports: {
-          ...state.reports,
-          [report.id]: {
-            ...report,
-            clubResponse: "signed",
-            postTransferRating: undefined,
-            accuracyReputationDelta: undefined,
-            attributeAssessments: exactAssessments,
-          },
-        },
-        alumniRecords: [
-          {
-            id: `alumni_${report.playerId}`,
-            playerId: report.playerId,
-            placedClubId: "club_1",
-            currentClubId: "club_1",
-            milestones: [],
-            careerSnapshots: [],
-            placedWeek: 1,
-            placedSeason: report.submittedSeason,
-            careerUpdates: [],
-            currentStatus: "academy",
-            seasonStats: [],
-            becameContact: false,
-          },
-        ],
-        transferRecords: [
-          {
-            id: `transfer_${report.id}`,
-            playerId: report.playerId,
-            scoutId: state.scout.id,
-            fromClubId: "club_1",
-            toClubId: "club_2",
-            fee: 1_000_000,
-            transferWeek: 1,
-            transferSeason: report.submittedSeason + 1,
-            scoutConviction: report.conviction,
-            reportId: report.id,
-            caAtTransfer: player.currentAbility,
-            currentCA: player.currentAbility,
-            seasonsSinceTransfer: 2,
-            accountabilityApplied: false,
-          },
-        ],
       });
 
       // Use the canonical Early Access week path. Batch advance intentionally
@@ -216,12 +167,13 @@ test.describe("Delayed scout report validation regression", () => {
         reputationAfter: after.scout.reputation,
         currentSeason: after.currentSeason,
         currentWeek: after.currentWeek,
-        playerCurrentAbility: player.currentAbility,
+        historyCount: (after.scout.accuracyHistory ?? []).length,
         playerFoundInPlayers: Boolean(after.players[report.playerId]),
         playerStillTrackedAsUnsignedYouth: Object.values(after.unsignedYouth).some(
           (entry: any) => entry.player.id === report.playerId,
         ),
         validatedReport: {
+          attributeAccuracyRating: validatedReport.attributeAccuracyRating,
           postTransferRating: validatedReport.postTransferRating,
           accuracyReputationDelta: validatedReport.accuracyReputationDelta,
         },
@@ -230,16 +182,21 @@ test.describe("Delayed scout report validation regression", () => {
       };
     });
 
+    expect(validation.currentSeason).toBe(submitted.submittedSeason + 3);
     expect(validation.currentWeek).toBe(1);
+    expect(validation.playerFoundInPlayers).toBe(false);
+    expect(validation.playerStillTrackedAsUnsignedYouth).toBe(true);
+    expect(validation.validatedReport.postTransferRating).toBeUndefined();
+    expect(validation.historyCount).toBe(1);
     expect(
-      validation.validatedReport.postTransferRating,
+      validation.validatedReport.attributeAccuracyRating,
       `Delayed validation skipped.\n${JSON.stringify(validation, null, 2)}`,
     ).toBe(100);
     expect(validation.validatedReport.accuracyReputationDelta).toBe(3);
     expect(validation.latestAccuracyHistory).toMatchObject({
       week: 1,
       season: validation.currentSeason,
-      actualCA: validation.playerCurrentAbility,
+      actualCA: submitted.filingCA,
     });
     expect(validation.latestAccuracyHistory.predictedCA).toBeGreaterThan(0);
     expect(validation.validationMessage).not.toBeNull();
@@ -265,7 +222,7 @@ test.describe("Delayed scout report validation regression", () => {
     await expect(
       gamePage.page.getByRole("heading", { name: "Career Tracker" }),
     ).toBeVisible();
-    await expect(gamePage.page.getByText("Validated Calls")).toBeVisible();
+    await expect(gamePage.page.getByText("Validated calls", { exact: true })).toBeVisible();
     await expect(gamePage.page.getByText(/Initial CA|Current CA|Wonderkid/)).toHaveCount(0);
 
     gamePage.expectNoConsoleErrors();

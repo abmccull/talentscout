@@ -16,11 +16,11 @@ import type { GameState, HiddenLeague, RegionalKnowledge } from "@/engine/core/t
 // =============================================================================
 
 export const HIDDEN_LEAGUE_DEFINITIONS: HiddenLeague[] = [
-  // ── Europe ──────────────────────────────────────────────────────────────
+  // Europe
   {
     id: "hl_eng_national_league",
     countryId: "england",
-    name: "National League",
+    name: "County Grounds Alliance",
     tier: 5,
     discoveryThreshold: 20,
     playerQualityRange: [30, 80],
@@ -29,7 +29,7 @@ export const HIDDEN_LEAGUE_DEFINITIONS: HiddenLeague[] = [
   {
     id: "hl_eng_non_league",
     countryId: "england",
-    name: "Non-League Pyramid",
+    name: "Market Towns District League",
     tier: 7,
     discoveryThreshold: 55,
     playerQualityRange: [15, 55],
@@ -38,7 +38,7 @@ export const HIDDEN_LEAGUE_DEFINITIONS: HiddenLeague[] = [
   {
     id: "hl_spa_tercera",
     countryId: "spain",
-    name: "Tercera Federacion",
+    name: "Liga de las Sierras",
     tier: 4,
     discoveryThreshold: 25,
     playerQualityRange: [35, 85],
@@ -47,7 +47,7 @@ export const HIDDEN_LEAGUE_DEFINITIONS: HiddenLeague[] = [
   {
     id: "hl_fra_national3",
     countryId: "france",
-    name: "National 3",
+    name: "Championnat des Rives",
     tier: 5,
     discoveryThreshold: 30,
     playerQualityRange: [25, 70],
@@ -56,54 +56,27 @@ export const HIDDEN_LEAGUE_DEFINITIONS: HiddenLeague[] = [
   {
     id: "hl_ger_regionalliga",
     countryId: "germany",
-    name: "Regionalliga",
+    name: "Mittelgebirgsstaffel",
     tier: 4,
     discoveryThreshold: 20,
     playerQualityRange: [40, 90],
     talentDensity: 0.06,
   },
+
+  // Americas
   {
-    id: "hl_ita_serie_d",
-    countryId: "italy",
-    name: "Serie D",
+    id: "hl_can_great_lakes",
+    countryId: "canada",
+    name: "Great Lakes District Circuit",
     tier: 5,
     discoveryThreshold: 30,
     playerQualityRange: [30, 75],
     talentDensity: 0.05,
   },
   {
-    id: "hl_por_campeonato",
-    countryId: "portugal",
-    name: "Campeonato de Portugal",
-    tier: 3,
-    discoveryThreshold: 20,
-    playerQualityRange: [35, 85],
-    talentDensity: 0.08,
-  },
-  {
-    id: "hl_ned_tweede",
-    countryId: "netherlands",
-    name: "Tweede Divisie",
-    tier: 3,
-    discoveryThreshold: 25,
-    playerQualityRange: [30, 80],
-    talentDensity: 0.07,
-  },
-  {
-    id: "hl_tur_bol3",
-    countryId: "turkey",
-    name: "TFF Third League",
-    tier: 4,
-    discoveryThreshold: 35,
-    playerQualityRange: [25, 70],
-    talentDensity: 0.06,
-  },
-
-  // ── South America ───────────────────────────────────────────────────────
-  {
     id: "hl_bra_serie_d",
     countryId: "brazil",
-    name: "Campeonato Brasileiro Serie D",
+    name: "Circuito das Serras do Sul",
     tier: 4,
     discoveryThreshold: 25,
     playerQualityRange: [30, 85],
@@ -112,27 +85,45 @@ export const HIDDEN_LEAGUE_DEFINITIONS: HiddenLeague[] = [
   {
     id: "hl_arg_primera_b_metro",
     countryId: "argentina",
-    name: "Primera B Metropolitana",
+    name: "Liga de los Puertos del Sur",
     tier: 3,
     discoveryThreshold: 20,
     playerQualityRange: [40, 90],
     talentDensity: 0.09,
   },
   {
-    id: "hl_col_primera_b",
-    countryId: "colombia",
-    name: "Categoria Primera B",
+    id: "hl_usa_ohio_valley",
+    countryId: "usa",
+    name: "Ohio Valley District League",
     tier: 3,
     discoveryThreshold: 25,
     playerQualityRange: [30, 75],
     talentDensity: 0.07,
   },
+  {
+    id: "hl_mex_liga_expansion",
+    countryId: "mexico",
+    name: "Liga de los Valles del Centro",
+    tier: 3,
+    discoveryThreshold: 20,
+    playerQualityRange: [35, 85],
+    talentDensity: 0.06,
+  },
 
-  // ── Africa ──────────────────────────────────────────────────────────────
+  // Africa
+  {
+    id: "hl_cmr_plateaux",
+    countryId: "cameroon",
+    name: "Ligue des Plateaux de l’Ouest",
+    tier: 4,
+    discoveryThreshold: 35,
+    playerQualityRange: [25, 70],
+    talentDensity: 0.06,
+  },
   {
     id: "hl_nga_npl",
     countryId: "nigeria",
-    name: "Nigeria National League",
+    name: "Delta Towns Football Circuit",
     tier: 3,
     discoveryThreshold: 30,
     playerQualityRange: [20, 70],
@@ -141,7 +132,7 @@ export const HIDDEN_LEAGUE_DEFINITIONS: HiddenLeague[] = [
   {
     id: "hl_gha_division_two",
     countryId: "ghana",
-    name: "Ghana Division Two",
+    name: "Volta Districts League",
     tier: 3,
     discoveryThreshold: 25,
     playerQualityRange: [20, 65],
@@ -150,7 +141,7 @@ export const HIDDEN_LEAGUE_DEFINITIONS: HiddenLeague[] = [
   {
     id: "hl_sen_ligue2",
     countryId: "senegal",
-    name: "Ligue 2 Senegalaise",
+    name: "Championnat des Rives du Saloum",
     tier: 3,
     discoveryThreshold: 30,
     playerQualityRange: [20, 60],
@@ -159,31 +150,40 @@ export const HIDDEN_LEAGUE_DEFINITIONS: HiddenLeague[] = [
   {
     id: "hl_egy_second_division",
     countryId: "egypt",
-    name: "Egyptian Second Division",
+    name: "Nile Delta Towns League",
     tier: 3,
     discoveryThreshold: 25,
     playerQualityRange: [25, 70],
     talentDensity: 0.06,
   },
 
-  // ── Asia & Oceania ──────────────────────────────────────────────────────
+  // Asia and Oceania
+  {
+    id: "hl_aus_tablelands",
+    countryId: "australia",
+    name: "Southern Tablelands Circuit",
+    tier: 3,
+    discoveryThreshold: 20,
+    playerQualityRange: [35, 85],
+    talentDensity: 0.08,
+  },
+  {
+    id: "hl_kor_inland_valley",
+    countryId: "southkorea",
+    name: "Inland Valley Counties League",
+    tier: 3,
+    discoveryThreshold: 25,
+    playerQualityRange: [30, 80],
+    talentDensity: 0.07,
+  },
   {
     id: "hl_jpn_j3",
     countryId: "japan",
-    name: "J3 League",
+    name: "Inland Sea District League",
     tier: 3,
     discoveryThreshold: 20,
     playerQualityRange: [35, 80],
     talentDensity: 0.05,
-  },
-  {
-    id: "hl_mex_liga_expansion",
-    countryId: "mexico",
-    name: "Liga de Expansion MX",
-    tier: 3,
-    discoveryThreshold: 20,
-    playerQualityRange: [35, 85],
-    talentDensity: 0.06,
   },
 ];
 

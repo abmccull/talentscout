@@ -20,6 +20,7 @@ import type {
   NewGameConfig,
   Specialization,
 } from "../core/types";
+import { gameDateOrdinal } from "../core/gameDate";
 import { stableFingerprint } from "../run/runManifest";
 import { SCENARIOS } from "../scenarios";
 import { selectLatestReportsByCase } from "../reports/reportAccountability";
@@ -357,7 +358,7 @@ export function generateCompletedCareer(state: GameState): CompletedCareer {
     },
     signature,
     finalChapter,
-    completedAt: Date.now(),
+    completedAt: gameDateOrdinal({ season: state.currentSeason, week: state.currentWeek }),
   };
 }
 
@@ -410,7 +411,7 @@ export function generateLegacyProfile(
   const base: LegacyProfile = existingProfile
     ? { ...existingProfile }
     : {
-        id: `legacy-${Date.now()}`,
+        id: `legacy-${stableFingerprint([state.seed, state.scout.id])}`,
         entitlementSchemaVersion: LEGACY_ENTITLEMENT_SCHEMA_VERSION,
         completedCareers: [],
         unlockedScenarios: [],

@@ -225,18 +225,20 @@ function withoutPlayer(ids: string[] | undefined, playerId: string): string[] {
 
 function buildClubMembershipIndex(
   clubs: Record<string, Club>,
+  intents: readonly PlayerMovementIntent[],
 ): Map<string, Set<string>> {
   const memberships = new Map<string, Set<string>>();
+  const candidates = new Set(intents.map(intent => intent.playerId));
+  if (candidates.size === 0) return memberships;
   for (const [clubId, club] of Object.entries(clubs)) {
-    for (const playerId of [
-      ...club.playerIds,
-      ...(club.academyPlayerIds ?? []),
-      ...(club.loanedOutPlayerIds ?? []),
-      ...(club.loanedInPlayerIds ?? []),
-    ]) {
-      const existing = memberships.get(playerId);
-      if (existing) existing.add(clubId);
-      else memberships.set(playerId, new Set([clubId]));
+    for (const roster of [club.playerIds, club.academyPlayerIds, club.loanedOutPlayerIds, club.loanedInPlayerIds]) {
+      if (!roster) continue;
+      for (const playerId of roster) {
+        if (!candidates.has(playerId)) continue;
+        const existing = memberships.get(playerId);
+        if (existing) existing.add(clubId);
+        else memberships.set(playerId, new Set([clubId]));
+      }
     }
   }
   return memberships;
@@ -408,7 +410,27 @@ export function resolvePlayerMovements(
   const applied: PlayerMovementEvent[] = [];
   const rejected: RejectedPlayerMovement[] = [];
   const reserved = new Set<string>();
-  const clubMemberships = buildClubMembershipIndex(state.clubs);
+  const clubMemberships = buildClubMembershipIndex(state.clubs, intents);
+  // The registration roster can differ from the payroll (for example on loan).
+  // Index contract owners on the first financial decision in this transaction.
+  let payroll: Map<string, Record<string, Player>> | undefined;
+  function indexContract(rosters: Map<string, Record<string, Player>>, player: Player) {
+    const owner = contractOwner(player);
+    if (!owner) return;
+    let roster = rosters.get(owner);
+    if (!roster) {
+      roster = Object.create(null) as Record<string, Player>;
+      rosters.set(owner, roster);
+    }
+    roster[player.id] = player;
+  }
+  function contractedPlayers(clubId: string): Record<string, Player> {
+    if (!payroll) {
+      payroll = new Map();
+      for (const player of Object.values(state.players)) indexContract(payroll, player);
+    }
+    return payroll.get(clubId) ?? {};
+  }
   const ordered = intents
     .map((intent, index) => ({ intent, index }))
     .sort((a, b) => PRIORITY[b.intent.type] - PRIORITY[a.intent.type] || a.index - b.index);
@@ -474,7 +496,7 @@ export function resolvePlayerMovements(
       const renewedWage = Math.max(100, intent.wage ?? defaultWage(player, state.clubs[owner]));
       const affordability = assessClubAffordability({
         club: state.clubs[owner],
-        players: state.players,
+        players: contractedPlayers(owner),
         weeklyWageCommitment: renewedWage,
         releasedWeeklyCommitment: Math.max(0, player.wage),
       });
@@ -543,7 +565,7 @@ export function resolvePlayerMovements(
         ? calculatePlayerWeeklyWage(player.currentAbility, target.reputation) : defaultWage(player, target)));
       const affordability = assessClubAffordability({
         club: target,
-        players: state.players,
+        players: contractedPlayers(target.id),
         upfrontCost: signingBonus,
         weeklyWageCommitment: signedWage,
       });
@@ -612,7 +634,7 @@ export function resolvePlayerMovements(
       );
       const affordability = assessClubAffordability({
         club: toClub,
-        players: state.players,
+        players: contractedPlayers(toClub.id),
         upfrontCost: intent.fee + signingBonus,
         weeklyWageCommitment: transferWage,
         weeklyObligationCommitment: addOnWeeklyCommitment,
@@ -692,7 +714,7 @@ export function resolvePlayerMovements(
       const loanWeeks = loanDurationWeeks(deal, seasonLength);
       const affordability = assessClubAffordability({
         club: loanClub,
-        players: state.players,
+        players: contractedPlayers(loanClub.id),
         upfrontCost: deal.loanFee,
         weeklyObligationCommitment: weeklyContribution,
       });
@@ -774,7 +796,7 @@ export function resolvePlayerMovements(
         const buyingWage = defaultWage(player, loanClub);
         const affordability = assessClubAffordability({
           club: loanClub,
-          players: state.players,
+          players: contractedPlayers(loanClub.id),
           upfrontCost: fee,
           weeklyWageCommitment: buyingWage,
           releasedWeeklyCommitment: releasedLoanContribution,
@@ -862,6 +884,12 @@ export function resolvePlayerMovements(
     }
 
     if (movement) {
+      if (payroll) {
+        const oldRoster = payroll.get(contractOwner(player));
+        if (oldRoster) delete oldRoster[player.id];
+        const signed = state.players[player.id];
+        if (signed) indexContract(payroll, signed);
+      }
       reserved.add(intent.playerId);
       applied.push(movement);
     }
