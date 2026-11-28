@@ -4,6 +4,7 @@ import process from "node:process";
 import { createRequire } from "node:module";
 import {
   defaultPackagedAppDirectory,
+  inspectRuntimeInventory,
   resourceDirectoryCandidates,
   uniqueTopLevelPackages,
 } from "./packaged-runtime-boundary.mjs";
@@ -89,6 +90,14 @@ const unpackedNodeModulesPath = path.join(
 );
 
 const asarEntries = listPackage(appAsarPath);
+const inventory = inspectRuntimeInventory(asarEntries, process.platform);
+if (inventory.unexpected.length || inventory.missing.length) {
+  fail("app.asar differs from the shipping runtime file allowlist", {
+    unexpectedCount: inventory.unexpected.length,
+    unexpected: inventory.unexpected.slice(0, 20),
+    missing: inventory.missing,
+  });
+}
 const packagedNodeModules = uniqueTopLevelPackages(asarEntries);
 const unpackedNodeModules = uniqueUnpackedPackages(unpackedNodeModulesPath);
 const allowedPackages = ["steamworks.js"];

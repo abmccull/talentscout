@@ -254,6 +254,7 @@ async function connectToPackagedApp({ executable, profileDirectory, entryPath = 
     env: {
       ...process.env,
       ELECTRON_DEV: "0",
+      TALENTSCOUT_DISABLE_STEAM: "1",
       ELECTRON_RUN_AS_NODE: undefined,
       NODE_OPTIONS: "",
     },

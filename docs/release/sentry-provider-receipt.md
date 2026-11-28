@@ -61,14 +61,15 @@ cryptographic proof of provider origin: independent review of the real Sentry
 record and installed-package session remains part of W14.
 
 The [project event API](https://docs.sentry.io/api/events/retrieve-an-event-for-a-project/)
-uses `lineNo`, `colNo`, and `inApp` for normalized frames. Both `stacktrace` and
-any `rawStacktrace` must match every sent frame in order, including filename,
-function, line, column, and application flag. An optional `absPath` must equal
-the already sanitized filename. Documented frame metadata may be null/empty;
-variables, source context, extra fields, local paths, and source-map expansion
-are rejected. Generic mechanism type/handled metadata is permitted, with no
-extra fields. This candidate sends compiled locations only; a different source
-mapping policy requires a separately reviewed protocol and candidate.
+uses `lineNo`, `colNo`, and `inApp` for normalized frames. Unmapped frames and
+any raw stack must match the compiled locations sent by the renderer. For an
+expanded frame, the checker requires the original raw stack, a source-map debug
+ID bound to the compiled chunk, and a location inside application source at the
+candidate Git commit. Every supplied context line must match that source line.
+The checker rejects local paths, variables, and arbitrary frame metadata.
+The sent envelope carries UUIDs and static chunk paths only for referenced
+source maps. Each diagnostic dimension must meet the renderer's own allowlist
+and match its value in the provider read-back.
 
 Sentry's [context data model](https://develop.sentry.dev/sdk/data-model/event-payloads/contexts/)
 documents server-derived OS information for JavaScript and browser name/version

@@ -69,6 +69,26 @@ describe("renderer error reporting", () => {
     expect(transport.envelopes).toHaveLength(0);
   });
 
+  it("sends only debug IDs for sanitized frames through the actual SDK transport", async () => {
+    initializeClientErrorReporting();
+    const file = "app://host/_next/static/chunks/game.js?private-query";
+    const debug_id = "41345801-b5a4-48bc-8c6b-26b4559a7d99";
+    Sentry.captureEvent({
+      exception: { values: [{ type: "TypeError", value: "private-message", stacktrace: { frames: [{ filename: file }] } }] },
+      debug_meta: { images: [
+        { type: "sourcemap", debug_id, code_file: file },
+        { type: "sourcemap", debug_id: "private-value", code_file: file },
+        { type: "sourcemap", debug_id, code_file: "/_next/static/chunks/unused.js" },
+        { type: "wasm", debug_id, code_file: file },
+      ] },
+    });
+    await Sentry.flush(1000);
+    const [event] = transport.envelopes.flatMap(([, items]) => items
+      .filter(([header]) => header.type === "event").map(([, payload]) => payload as Sentry.ErrorEvent));
+    expect(event.debug_meta).toEqual({ images: [{ type: "sourcemap", code_file: "/_next/static/chunks/game.js", debug_id }] });
+    expect(JSON.stringify(transport.envelopes)).not.toMatch(/private-|unused\.js/);
+  });
+
   it("delivers the first configured error through the deferred SDK path", async () => {
     const error = new Error("private-first-error");
     await reportRendererError(error);

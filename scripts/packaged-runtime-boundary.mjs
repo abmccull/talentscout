@@ -1,5 +1,51 @@
 import path from "node:path";
 
+const electronModules = new Set([
+  "main.js", "preload.js", "crash-log.js", "file-io.js", "quit-save-controller.js",
+  "save-transfer.js", "security.js", "static-response.js", "steam-cloud.js", "steam-build.json",
+]);
+const imageDirectories = new Set(["avatars", "backgrounds", "branding", "portraits"]);
+const nativeFiles = {
+  win32: ["win64", "steam_api64.dll", "steamworksjs.win32-x64-msvc.node"],
+  darwin: ["osx", "libsteam_api.dylib", "steamworksjs.darwin-arm64.node", "steamworksjs.darwin-x64.node"],
+  linux: ["linux64", "libsteam_api.so", "steamworksjs.linux-x64-gnu.node"],
+};
+
+function isRuntimePath(entry, native) {
+  if (entry.split("/").some(part => part.startsWith("."))) return false;
+  const [root, child, nested, folder, file, ...extra] = entry.split("/");
+  if (root === "package.json") return !child;
+  if (root === "electron") return !child || (!nested && electronModules.has(child));
+  if (root === "out") {
+    if (entry.endsWith(".map")) return false;
+    if (!child || child === "_next" || child === "audio") return true;
+    if (child === "images") return !nested || imageDirectories.has(nested);
+    return !nested && /^(?:404|index|play)\.(?:html|txt)$|^favicon\.(?:ico|png)$/.test(child);
+  }
+  if (root !== "node_modules") return false;
+  if (!child) return true;
+  if (child !== "steamworks.js") return false;
+  if (!nested) return true;
+  if (nested !== "dist") return !folder && ["index.js", "package.json", "README.md", "LICENSE"].includes(nested);
+  return !folder || (folder === native[0] && (!file || (native.slice(1).includes(file) && !extra.length)));
+}
+
+/** Reject unintended payloads even if a packager silently broadens its file matchers. */
+export function inspectRuntimeInventory(entries, platform) {
+  const native = nativeFiles[platform];
+  if (!native) throw new Error(`Unsupported Electron packaging platform: ${platform}`);
+  const paths = new Set(entries.map(entry => entry.replaceAll("\\", "/").replace(/^\/+/, "")));
+  const required = [
+    "package.json", "out/index.html", "out/play.html", "node_modules/steamworks.js/index.js",
+    ...[...electronModules].map(name => `electron/${name}`),
+    ...native.slice(1).map(name => `node_modules/steamworks.js/dist/${native[0]}/${name}`),
+  ];
+  return {
+    unexpected: [...paths].filter(entry => !isRuntimePath(entry, native)).sort(),
+    missing: required.filter(entry => !paths.has(entry)).sort(),
+  };
+}
+
 /**
  * Extract top-level runtime dependencies from electron/asar's entry list.
  * electron/asar has emitted both POSIX and Windows separators across versions
