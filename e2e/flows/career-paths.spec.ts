@@ -289,6 +289,7 @@ test.describe("Career Paths", () => {
       };
 
       store.getState().loadGame(seededState);
+      const transactionsBeforeAcceptance = store.getState().gameState.finances.transactions.length;
       store.getState().acceptJob(offer.id);
 
       const updated = store.getState().gameState;
@@ -314,6 +315,7 @@ test.describe("Career Paths", () => {
           monthlyIncome: updated.finances.monthlyIncome,
           academyPartnerships: updated.finances.academyPartnerships ?? null,
           specUniqueIncome: updated.finances.specUniqueIncome ?? null,
+          acceptanceTransactions: updated.finances.transactions.slice(transactionsBeforeAcceptance),
           officeTier: updated.finances.office.tier,
           employeeCount: updated.finances.employees.length,
           pendingRetainerOffers: updated.finances.pendingRetainerOffers.length,
@@ -348,7 +350,8 @@ test.describe("Career Paths", () => {
     expect(result.finances.independentTier).toBeNull();
     expect(result.finances.monthlyIncome).toBe(10400);
     expect(result.finances.academyPartnerships).toBe(1);
-    expect(result.finances.specUniqueIncome).toBe(500);
+    // This job grants one partnership. Its advisory fee is earned at payroll after a qualifying placement.
+    expect(result.finances.specUniqueIncome).toBe(0);
     expect(result.finances.officeTier).toBe("home");
     expect(result.finances.employeeCount).toBe(0);
     expect(result.finances.pendingRetainerOffers).toBe(0);
@@ -360,7 +363,14 @@ test.describe("Career Paths", () => {
     expect(result.finances.listingStatuses).toEqual(["withdrawn"]);
     expect(result.finances.bidStatuses).toEqual(["withdrawn"]);
     expect(result.finances.preservedLegacyTransaction).toBe(true);
-    expect(result.finances.balance).toBeGreaterThan(12345);
+    expect(result.finances.acceptanceTransactions).toMatchObject([{
+      referenceId: "scout-signing-bonus:offer_accept_club_path_fix",
+      amount: 2000,
+      category: "bonus",
+      week: 16,
+      season: 2,
+    }]);
+    expect(result.finances.balance).toBe(14345);
     expect(result.remainingOffers).toBe(0);
 
     gamePage.expectNoConsoleErrors();
