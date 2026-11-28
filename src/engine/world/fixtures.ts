@@ -188,12 +188,17 @@ const SPRING_WEATHER: { item: Weather; weight: number }[] = [
   { item: 'windy', weight: 10 },
 ];
 
-function weatherForMonth(rng: RNG, month: number): Weather {
-  // Summer: Jul-Aug (7,8), Spring: Mar-May (3,4,5), Autumn: Sep-Oct (9,10), Winter: Nov-Feb (11,12,1,2)
-  if (month === 7 || month === 8) return rng.pickWeighted(SUMMER_WEATHER);
+const SOUTHERN_SEASONS = new Set(['argentina', 'australia', 'brazil', 'new zealand', 'south africa']);
+const MILD_WINTERS = new Set(['brazil', 'cameroon', 'egypt', 'ghana', 'ivory coast', 'mexico', 'nigeria', 'saudi arabia', 'senegal', 'south africa']);
+
+export function fixtureWeather(rng: RNG, week: number, season: number, country: string): Weather {
+  const region = country.toLowerCase().replaceAll('-', ' ');
+  const calendarMonth = Number(getSeasonWeekDate(week, season).slice(5, 7));
+  const month = SOUTHERN_SEASONS.has(region) ? (calendarMonth + 5) % 12 + 1 : calendarMonth;
+  if (month >= 6 && month <= 8) return rng.pickWeighted(SUMMER_WEATHER);
   if (month >= 3 && month <= 5) return rng.pickWeighted(SPRING_WEATHER);
-  if (month === 9 || month === 10) return rng.pickWeighted(AUTUMN_WEATHER);
-  return rng.pickWeighted(WINTER_WEATHER);
+  if (month >= 9 && month <= 11) return rng.pickWeighted(AUTUMN_WEATHER);
+  return rng.pickWeighted(MILD_WINTERS.has(region) ? AUTUMN_WEATHER : WINTER_WEATHER);
 }
 
 // ---------------------------------------------------------------------------
@@ -222,10 +227,9 @@ export function generateSeasonFixtures(
 
   rounds.forEach((roundFixtures, roundIndex) => {
     const week = roundIndex + 1;
-    const month = Number(getSeasonWeekDate(week, season).slice(5, 7));
 
     roundFixtures.forEach((f) => {
-      const weather = weatherForMonth(rng, month);
+      const weather = fixtureWeather(rng, week, season, league.country);
       const fixtureId = nextFixtureId(league.id, season, week);
 
       fixtures.push({

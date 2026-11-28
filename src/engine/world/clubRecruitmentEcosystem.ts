@@ -139,7 +139,7 @@ function evidenceMix(doctrine: ClubRecruitmentDoctrine, territory: TerritoryIden
   let data = doctrine.evidencePreference === "data" ? 44 : 26;
   let network = doctrine.evidencePreference === "network" ? 42 : 24;
   if (territory?.evidenceProfile.contextTags.includes("development-pathway")) live += 6;
-  if (territory?.stakeholderClimate.agent.priceLeverage ?? 0 > 6) network += 6;
+  if ((territory?.stakeholderClimate.agent.priceLeverage ?? 0) > 6) network += 6;
   if ((territory?.evidenceProfile.dataConfidenceBonus ?? 0) > (territory?.evidenceProfile.liveConfidenceBonus ?? 0)) {
     data += 5;
   }
@@ -181,10 +181,10 @@ function fragileLanes(
   if ((memory.youngSuccessRate ?? 50) < 45 && doctrine.pathwayPatience >= 55) {
     lanes.push("young-player patience");
   }
-  if (territory?.stakeholderClimate.organizer.accessFriction ?? 0 > 6) {
+  if ((territory?.stakeholderClimate.organizer.accessFriction ?? 0) > 6) {
     lanes.push("protected local access");
   }
-  if (territory?.stakeholderClimate.rival.rivalHeat ?? 0 > 8) {
+  if ((territory?.stakeholderClimate.rival.rivalHeat ?? 0) > 8) {
     lanes.push("first-mover secrecy");
   }
   if (doctrine.minimumEvidenceQuality >= 72) {
@@ -239,7 +239,7 @@ export function deriveClubRecruitmentEcosystem(
   const crossBorderComfort = clamp(
     doctrine.adaptationTolerance
       + (memory.crossBorderSuccessRate !== undefined ? memory.crossBorderSuccessRate - 50 : 0) * 0.45
-      - stakeholderMatrix.climates.family.travelTolerance * 0.35
+      + stakeholderMatrix.climates.family.travelTolerance * 0.35
       + (modifiers.marketplaceValueMultiplier - 1) * 20,
     0,
     100,

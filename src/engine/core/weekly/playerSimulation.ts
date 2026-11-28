@@ -28,7 +28,7 @@ import type {
 } from "./types";
 
 const SERIOUS_INJURY_THRESHOLD = 4;
-const BASE_INJURY_PROBABILITY = 0.02;
+const BASE_INJURY_PROBABILITY = 0.0065;
 
 /** Injury type distribution weights: muscle 40%, knock 25%, ligament 15%, fatigue 10%, fracture 7%, concussion 3%. */
 const INJURY_TYPE_WEIGHTS: { item: InjuryType; weight: number }[] = [
@@ -61,10 +61,6 @@ function generateId(prefix: string, rng: RNG): string {
     id += chars[rng.nextInt(0, chars.length - 1)];
   }
   return `${prefix}_${id}`;
-}
-
-function makeMessageId(prefix: string, rng: RNG): string {
-  return generateId(`msg_${prefix}`, rng);
 }
 
 function computeFormMomentum(
@@ -152,7 +148,7 @@ function computeFormMomentum(
 
   const rawForm = ((clampedRating - 5.5) / 4.5) * 3;
 
-  if (newLock > 0 || (currentLock > 0 && newTrend !== "stable")) {
+  if (newLock > 0 || currentLock > 0) {
     newForm = player.form;
   } else {
     newForm = Math.round((player.form * 0.4 + rawForm * 0.6) * 10) / 10;
@@ -241,14 +237,13 @@ function generateBreakthroughMessage(
   player: Player,
   breakthrough: BreakthroughResult,
   state: GameState,
-  rng: RNG,
 ): InboxMessage {
   const attrNames = breakthrough.improvedAttributes
     .map((attribute) => attribute.replace(/([A-Z])/g, " $1").toLowerCase().trim())
     .join(" and ");
 
   return {
-    id: makeMessageId("breakthrough", rng),
+    id: `breakthrough_${state.currentSeason}_${state.currentWeek}_${player.id}`,
     week: state.currentWeek,
     season: state.currentSeason,
     type: "news",
@@ -274,10 +269,16 @@ export function processPlayerDevelopment(
   const unsignedYouthDevelopment: PlayerDevelopmentResult[] = [];
   const breakthroughs: BreakthroughResult[] = [];
   const breakthroughMessages: InboxMessage[] = [];
+  const followed = new Set([
+    ...(state.watchlist ?? []),
+    ...Object.values(state.observations ?? {}).map((observation) => observation.playerId),
+    ...Object.values(state.reports ?? {}).map((report) => report.playerId),
+    ...(state.alumniRecords ?? []).map((alumnus) => alumnus.playerId),
+  ]);
   const devRateMod = getDifficultyModifiers(state.difficulty).developmentRate;
 
   for (const player of Object.values(state.players)) {
-    if (player.injuryWeeksRemaining > 6) continue;
+    if (player.injured || player.injuryWeeksRemaining > 0) continue;
 
     const environment = evaluatePlayerDevelopmentEnvironment(state, player, {
       index: environmentIndex,
@@ -310,15 +311,15 @@ export function processPlayerDevelopment(
         environment: environment.projection,
       };
       breakthroughs.push(breakthrough);
-      breakthroughMessages.push(
-        generateBreakthroughMessage(player, breakthrough, state, rng),
-      );
+      if (breakthroughMessages.length < 3 && (followed.has(player.id) || player.clubId === state.scout.currentClubId)) {
+        breakthroughMessages.push(generateBreakthroughMessage(player, breakthrough, state));
+      }
     }
   }
 
   for (const youth of Object.values(state.unsignedYouth)) {
     if (youth.placed || youth.retired) continue;
-    if (youth.player.injuryWeeksRemaining > 6) continue;
+    if (youth.player.injured || youth.player.injuryWeeksRemaining > 0) continue;
     const environment = evaluatePlayerDevelopmentEnvironment(state, youth.player, {
       index: environmentIndex,
     });
@@ -351,17 +352,20 @@ function deriveSeverity(recoveryWeeks: number): InjurySeverity {
   return "career-threatening";
 }
 
-function computeInjuryProbability(player: Player): number {
-  if (player.injured) return 0;
+function computeInjuryProbability(player: Player, playedMinutes: boolean): number {
+  if (player.injured || player.injuryWeeksRemaining > 0) return 0;
 
   const proneness = player.attributes.injuryProneness ?? 10;
-  const pronenessMultiplier = 0.5 + (proneness / 20) * 2;
+  const pronenessMultiplier = 0.5 + proneness / 20;
   const historyProneness = player.injuryHistory?.injuryProneness ?? 0;
   const historyMultiplier = 1 + historyProneness;
   const reinjuryWindow = player.injuryHistory?.reinjuryWindowWeeksLeft ?? 0;
-  const reinjuryMultiplier = reinjuryWindow > 0 ? 2.0 : 1.0;
+  const recentInjury = player.injuryHistory?.injuries.at(-1);
+  const reinjuryMultiplier = reinjuryWindow > 0 ? 1 + (recentInjury?.reinjuryRisk ?? 0) : 1;
+  const exposure = playedMinutes ? 1.6 : 0.45;
+  const vulnerability = player.personalityTraits?.includes("injuryProne") ? 1.25 : 1;
 
-  return BASE_INJURY_PROBABILITY * pronenessMultiplier * historyMultiplier * reinjuryMultiplier;
+  return BASE_INJURY_PROBABILITY * pronenessMultiplier * historyMultiplier * reinjuryMultiplier * exposure * vulnerability;
 }
 
 function generateInjuryObject(
@@ -381,7 +385,7 @@ function generateInjuryObject(
     severity,
     recoveryWeeks,
     weeksRemaining: recoveryWeeks,
-    reinjuryRisk: 0,
+    reinjuryRisk: Math.min(1, 0.12 + recoveryWeeks * 0.035 + (injuryType === "muscle" ? 0.18 : 0)),
     occurredWeek: state.currentWeek,
     occurredSeason: state.currentSeason,
   };
@@ -413,11 +417,18 @@ export function addToInjuryHistory(
 export function processInjuries(
   state: GameState,
   rng: RNG,
+  fixtures: readonly SimulatedFixture[] = [],
 ): InjuryResult[] {
   const newInjuries: InjuryResult[] = [];
+  const participants = new Set<string>();
+  for (const fixture of fixtures) {
+    for (const rating of Object.values(fixture.playerRatings ?? {})) {
+      if ((rating.minutesPlayed ?? (rating.started ? 90 : 0)) > 0) participants.add(rating.playerId);
+    }
+  }
 
   for (const player of Object.values(state.players)) {
-    const prob = computeInjuryProbability(player);
+    const prob = computeInjuryProbability(player, participants.has(player.id));
     if (prob > 0 && rng.chance(prob)) {
       const injury = generateInjuryObject(rng, player, state);
       newInjuries.push({

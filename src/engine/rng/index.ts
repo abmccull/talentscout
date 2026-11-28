@@ -173,3 +173,15 @@ export class RNG {
 export function createRNG(seed: string): RNG {
   return new RNG(seed);
 }
+
+/** Knuth's Poisson sampler for football's low expected goal counts. */
+export function samplePoisson(mean: number, rng: RNG): number {
+  const stop = Math.exp(-mean);
+  let product = 1;
+  let count = 0;
+  while (product > stop) {
+    product *= rng.next();
+    count++;
+  }
+  return Math.max(0, count - 1);
+}

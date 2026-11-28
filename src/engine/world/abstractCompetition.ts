@@ -7,7 +7,8 @@ import type {
   PlayerMatchRating,
   Weather,
 } from "@/engine/core/types";
-import { RNG } from "@/engine/rng";
+import { fixtureWeather } from "./fixtures";
+import { RNG, samplePoisson } from "@/engine/rng";
 import { getEligibleMatchRoster } from "@/engine/match/eligibleRoster";
 
 export const ABSTRACT_COMPETITION_SIMULATION_DETAIL = "abstract" as const;
@@ -76,13 +77,6 @@ type FixtureLookupResolver = () => FixtureLookupIndex | undefined;
 
 const ABSTRACT_ROUND_CACHE_LIMIT = 64;
 const ABSTRACT_ROUND_CACHE = new Map<string, ScheduledFixture[][]>();
-
-const WEATHER_BY_PHASE: ReadonlyArray<ReadonlyArray<Weather>> = [
-  ["clear", "cloudy", "rain"],
-  ["cloudy", "rain", "windy"],
-  ["cloudy", "heavyRain", "windy", "snow"],
-  ["clear", "cloudy", "rain", "windy"],
-];
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -417,23 +411,6 @@ function averageStrength(participants: readonly Participant[]): number {
   return total / participants.length;
 }
 
-function samplePoisson(lambda: number, rng: RNG): number {
-  const limit = Math.exp(-clamp(lambda, 0.15, 4.5));
-  let product = 1;
-  let draws = 0;
-  while (product > limit && draws < 8) {
-    draws += 1;
-    product *= Math.max(rng.next(), 1e-9);
-  }
-  return Math.max(0, draws - 1);
-}
-
-function pickWeather(season: number, week: number, rng: RNG): Weather {
-  const phase = (season + week) % WEATHER_BY_PHASE.length;
-  const options = WEATHER_BY_PHASE[phase];
-  return options[rng.nextInt(0, options.length - 1)];
-}
-
 function pickWeightedParticipant(
   participants: readonly Participant[],
   rng: RNG,
@@ -638,7 +615,7 @@ function simulateFixture(
   // the current fixture remains deterministic and recoverable in the meantime.
   const homeGoals = homeParticipants.length > 0 ? samplePoisson(homeExpectedGoals, rng) : 0;
   const awayGoals = awayParticipants.length > 0 ? samplePoisson(awayExpectedGoals, rng) : 0;
-  const weather = pickWeather(season, week, rng);
+  const weather = existingFixture?.weather ?? fixtureWeather(rng, week, season, league.country);
   const playerRatings = {
     ...buildRatings(
       fixtureId,

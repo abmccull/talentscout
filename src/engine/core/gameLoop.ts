@@ -13,7 +13,8 @@
  *   advanceWeek(state, tickResult) → GameState
  */
 
-import { createRNG, type RNG } from "../rng/index";
+import { fixtureWeather } from "../world/fixtures";
+import { createRNG, samplePoisson, type RNG } from "../rng/index";
 import type {
   GameState,
   Fixture,
@@ -78,7 +79,6 @@ import { generateSeasonEvents, getActiveSeasonEvents } from "./seasonEvents";
 import { applySeasonEventEffects } from "./seasonEventEffects";
 import {
   generateSimulatedMatchRatings,
-  computeFormFromRatings,
 } from "../match/ratings";
 import {
   processRegionalKnowledgeGrowth,
@@ -458,38 +458,9 @@ export function selectStartingXI(
   return selected;
 }
 
-function clubAverageAbility(
-  club: Club,
-  players: Record<string, Player>,
-  disciplinaryRecords: Record<string, DisciplinaryRecord> = {},
-  loanSelectionPriorities?: ReadonlyMap<string, LoanSelectionPriority>,
-  manager?: ManagerProfile,
-): number {
-  const startingXI = selectStartingXI(
-    club,
-    players,
-    disciplinaryRecords,
-    loanSelectionPriorities,
-    manager,
-  );
-  if (startingXI.length === 0) return 100;
-
-  return startingXI.reduce((sum, player) => sum + player.currentAbility, 0)
-    / startingXI.length;
-}
-
-/**
- * Pick a weather condition for a fixture, weighted toward typical conditions.
- */
-function pickWeather(rng: RNG): Weather {
-  return rng.pickWeighted<Weather>([
-    { item: "clear", weight: 35 },
-    { item: "cloudy", weight: 30 },
-    { item: "rain", weight: 15 },
-    { item: "heavyRain", weight: 8 },
-    { item: "windy", weight: 8 },
-    { item: "snow", weight: 4 },
-  ]);
+function lineupAverageAbility(players: readonly Player[]): number {
+  if (players.length === 0) return 100;
+  return players.reduce((total, player) => total + player.currentAbility, 0) / players.length;
 }
 
 /**
@@ -532,24 +503,23 @@ function pickScorers(
   awayPlayers: Player[],
   awayGoals: number,
 ): Array<{ playerId: string; minute: number }> {
-  const ATTACKING: Set<Position> = new Set(["ST", "LW", "RW", "CAM"]);
+  const scorerWeights: Record<Position, number> = {
+    ST: 4, LW: 2.2, RW: 2.2, CAM: 2.2, CM: 0.9, CDM: 0.35, LB: 0.35, RB: 0.35, CB: 0.22, GK: 0.05,
+  };
 
   const pickForTeam = (players: Player[], goals: number) => {
     if (players.length === 0 || goals === 0) return [];
-    const weighted = players.map((p) => ({
-      item: p.id,
-      weight: Math.max(
-        1,
-        (p.attributes.shooting ?? 10) * 0.4
-          + (p.attributes.finishing ?? 10) * 0.6
-          + (ATTACKING.has(p.position) ? 3 : 0),
-      ),
+    const outfield = players.filter((player) => player.position !== "GK");
+    const weighted = (outfield.length ? outfield : players).map((player) => ({
+      item: player.id,
+      weight: Math.max(1, player.attributes.shooting * 0.4 + player.attributes.finishing * 0.6)
+        * scorerWeights[player.position],
     }));
     const usedMinutes = new Set<number>();
     return Array.from({ length: goals }, () => {
       const playerId = rng.pickWeighted(weighted);
       let minute: number;
-      do { minute = rng.nextInt(1, 90); } while (usedMinutes.has(minute));
+      do { minute = rng.nextInt(1, 90); } while (usedMinutes.size < 90 && usedMinutes.has(minute));
       usedMinutes.add(minute);
       return { playerId, minute };
     }).sort((a, b) => a.minute - b.minute);
@@ -564,12 +534,12 @@ function pickScorers(
 /**
  * Simulate a single fixture and return the updated fixture with scores.
  *
- * Model: Elo-style expected goals based on ability differential, with
- * Poisson-inspired goal distribution via Gaussian approximation and
- * home advantage.
+ * Match tempo and the share of chances depend on lineups, conditions and home advantage.
  */
 function simulateFixture(
   fixture: Fixture,
+  season: number,
+  country: string,
   clubs: Record<string, Club>,
   managerProfiles: Record<string, ManagerProfile>,
   players: Record<string, Player>,
@@ -580,65 +550,8 @@ function simulateFixture(
   const homeClub = clubs[fixture.homeClubId];
   const awayClub = clubs[fixture.awayClubId];
 
-  const weather = pickWeather(rng);
+  const weather = fixture.weather ?? fixtureWeather(rng, fixture.week, fixture.season ?? season, country);
   const weatherMod = weatherAbilityModifier(weather);
-
-  const homeAbility = homeClub
-    ? clubAverageAbility(
-        homeClub,
-        players,
-        disciplinaryRecords,
-        loanSelectionPriorities,
-        managerProfiles[homeClub.id],
-      ) * weatherMod
-    : 100;
-  const awayAbility = awayClub
-    ? clubAverageAbility(
-        awayClub,
-        players,
-        disciplinaryRecords,
-        loanSelectionPriorities,
-        managerProfiles[awayClub.id],
-      ) * weatherMod
-    : 100;
-
-  // Calculate tactical matchup between the two clubs' styles
-  let tacticalMatchup: TacticalMatchup | undefined;
-  if (homeClub?.tacticalStyle && awayClub?.tacticalStyle) {
-    tacticalMatchup = calculateTacticalMatchup(
-      homeClub.tacticalStyle,
-      awayClub.tacticalStyle,
-    );
-  }
-
-  // Home advantage: ~0.3 expected goals bonus
-  const homeAdvantage = 0.3;
-
-  // Apply tactical matchup modifiers to expected goals
-  // A positive modifier (tactical advantage) increases expected goals slightly
-  const homeTacticalMod = tacticalMatchup ? 1 + tacticalMatchup.homeModifier * 0.5 : 1;
-  const awayTacticalMod = tacticalMatchup ? 1 + tacticalMatchup.awayModifier * 0.5 : 1;
-
-  // Expected goals: ratio-based, tuned so roughly 2.6 goals per game on average
-  const totalAbility = homeAbility + awayAbility;
-  const homeExpected = (homeAbility / totalAbility) * 2.6 * homeTacticalMod + homeAdvantage;
-  const awayExpected = (awayAbility / totalAbility) * 2.6 * awayTacticalMod;
-
-  // Simulate goals: Gaussian approximation of Poisson, floored at 0
-  const homeGoals = Math.max(
-    0,
-    Math.round(rng.gaussian(homeExpected, Math.sqrt(homeExpected))),
-  );
-  const awayGoals = Math.max(
-    0,
-    Math.round(rng.gaussian(awayExpected, Math.sqrt(awayExpected))),
-  );
-
-  const attendance = homeClub
-    ? generateAttendance(homeClub, rng)
-    : rng.nextInt(5000, 30000);
-
-  // Pick scorers for rating generation — exclude injured players
   const homePlayers = homeClub
     ? selectStartingXI(
         homeClub,
@@ -657,6 +570,30 @@ function simulateFixture(
         managerProfiles[awayClub.id],
       )
     : [];
+  const homeAbility = lineupAverageAbility(homePlayers);
+  const awayAbility = lineupAverageAbility(awayPlayers);
+
+  // Calculate tactical matchup between the two clubs' styles
+  let tacticalMatchup: TacticalMatchup | undefined;
+  if (homeClub?.tacticalStyle && awayClub?.tacticalStyle) {
+    tacticalMatchup = calculateTacticalMatchup(
+      homeClub.tacticalStyle,
+      awayClub.tacticalStyle,
+    );
+  }
+
+  const homeStrength = homeAbility * (1 + (tacticalMatchup?.homeModifier ?? 0) * 0.5);
+  const awayStrength = awayAbility * (1 + (tacticalMatchup?.awayModifier ?? 0) * 0.5);
+  const rawHomeShare = homeStrength / Math.max(1, homeStrength + awayStrength);
+  const homeShare = clamp(0.5 + (rawHomeShare - 0.5) * weatherMod + 0.055, 0.05, 0.95);
+  const goalTempo = 2.45 * (0.85 + 0.15 * weatherMod);
+  const homeGoals = homePlayers.length ? samplePoisson(goalTempo * homeShare, rng) : 0;
+  const awayGoals = awayPlayers.length ? samplePoisson(goalTempo * (1 - homeShare), rng) : 0;
+
+  const attendance = homeClub
+    ? generateAttendance(homeClub, rng)
+    : rng.nextInt(5000, 30000);
+
   const scorers = pickScorers(rng, homePlayers, homeGoals, awayPlayers, awayGoals);
 
   // Generate simulated match ratings for all players in both squads
@@ -702,6 +639,8 @@ function simulateWeekFixtures(
       results.push(
         simulateFixture(
           fixture,
+          state.currentSeason,
+          state.leagues[fixture.leagueId]?.country ?? "",
           state.clubs,
           state.managerProfiles,
           state.players,
@@ -936,11 +875,11 @@ export function simulateHistoricalWorldMatchWeeks(
     ).updatedRecords;
 
     const formMomentumUpdates = processFormMomentum(weekState, fixturesPlayed);
-    const injuries = processInjuries(weekState, rng);
+    const injuries = processInjuries(weekState, rng, fixturesPlayed);
     const updatedPlayers = { ...players };
 
     // Match the canonical advancement order: momentum, availability, then the
-    // persisted rating window which supplies the final public form value.
+    // persisted rating history. Momentum owns the weekly form value.
     for (const update of formMomentumUpdates) {
       const player = updatedPlayers[update.playerId];
       if (!player) continue;
@@ -1019,7 +958,6 @@ export function simulateHistoricalWorldMatchWeeks(
         updatedPlayers[playerId] = {
           ...player,
           recentMatchRatings: recent,
-          form: computeFormFromRatings(recent, player),
         };
       }
     }
@@ -2262,7 +2200,7 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
   );
 
   // 5. Injuries
-  const injuries = processInjuries(state, rng);
+  const injuries = processInjuries(state, rng, fixturesPlayed);
 
   const injurySetbacks = buildWeeklyInjurySetbacks(
     state,

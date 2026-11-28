@@ -322,19 +322,14 @@ export function calculateAttendedMatchRatings(
 function generateSyntheticStats(
   rng: RNG,
   player: Player,
-  scorerIds: Set<string>,
-  assistIds: Set<string>,
+  goals: number,
+  assists: number,
   goalsAgainst: number,
 ): MatchPlayerStats {
   const stats: MatchPlayerStats = {};
 
-  // Goals and assists from scorer/assist lists
-  if (scorerIds.has(player.id)) {
-    stats.goals = 1; // May be >1 if appears multiple times, handled by caller
-  }
-  if (assistIds.has(player.id)) {
-    stats.assists = 1;
-  }
+  if (goals) stats.goals = goals;
+  if (assists) stats.assists = assists;
 
   switch (player.position) {
     case "GK":
@@ -403,10 +398,27 @@ export function generateSimulatedMatchRatings(
   for (const s of scorers) {
     goalsPerPlayer.set(s.playerId, (goalsPerPlayer.get(s.playerId) ?? 0) + 1);
   }
-  const scorerIds = new Set(scorers.map((s) => s.playerId));
-
-  // Simple assist attribution: randomly assign assists (not to self)
-  const assistIds = new Set<string>();
+  const assistWeights: Record<Position, number> = {
+    GK: 0, CB: 0.25, LB: 1.3, RB: 1.3, CDM: 0.7, CM: 1.3, CAM: 2, LW: 2, RW: 2, ST: 0.9,
+  };
+  const assistsPerPlayer = new Map<string, number>();
+  for (const team of [homePlayers, awayPlayers]) {
+    const creators = team.filter((player) => player.position !== "GK").map((player) => ({
+      item: player.id,
+      weight: (player.attributes.passing * 0.45 + player.attributes.vision * 0.35 + player.attributes.crossing * 0.20)
+        * assistWeights[player.position],
+    }));
+    for (const scorer of team) {
+      const goalCount = goalsPerPlayer.get(scorer.id) ?? 0;
+      if (!goalCount) continue;
+      const teammates = creators.filter((creator) => creator.item !== scorer.id);
+      for (let goal = 0; goal < goalCount; goal++) {
+        if (!teammates.length || !rng.chance(0.75)) continue;
+        const id = rng.pickWeighted(teammates);
+        assistsPerPlayer.set(id, (assistsPerPlayer.get(id) ?? 0) + 1);
+      }
+    }
+  }
 
   const generateForTeam = (
     players: Player[],
@@ -428,9 +440,9 @@ export function generateSimulatedMatchRatings(
         if (playerGoals >= 3) rating += 0.5; // Hat trick extra
       }
 
-      const stats = generateSyntheticStats(rng, player, scorerIds, assistIds, goalsAgainst);
-      // Override goals count with actual
-      if (playerGoals > 0) stats.goals = playerGoals;
+      const assists = assistsPerPlayer.get(player.id) ?? 0;
+      const stats = generateSyntheticStats(rng, player, playerGoals, assists, goalsAgainst);
+      rating += assists * 0.4;
 
       // Position-specific bonuses from generated stats
       rating += positionBonuses(player.position, stats);

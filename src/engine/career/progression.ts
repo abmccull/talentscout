@@ -76,7 +76,7 @@ const TIER_REPUTATION_REQUIREMENTS: Record<CareerTier, number> = {
   2: 25,
   3: 50,
   4: 70,
-  5: 90,
+  5: 85,
 };
 
 /** Weekly salary bands (£) per career tier. */
@@ -755,6 +755,10 @@ function determineTargetTier(scout: Scout): CareerTier | null {
   return nextTier;
 }
 
+const CLUB_REPUTATION_WINDOWS: Record<CareerTier, readonly [number, number]> = {
+  1: [0, 32], 2: [22, 52], 3: [42, 72], 4: [62, 88], 5: [78, 100],
+};
+
 /**
  * Filter clubs to candidates for a job offer.
  *
@@ -768,13 +772,8 @@ function filterCandidateClubs(
   targetTier: CareerTier,
   requirePhilosophyAlignment: boolean,
 ): Club[] {
+  const [repMin, repMax] = CLUB_REPUTATION_WINDOWS[targetTier];
   return Object.values(clubs).filter((club) => {
-    // Club reputation window for the target tier.
-    // Tiers 4-5 have a wider window because elite clubs span a broader prestige
-    // range and there are far fewer of them in the world.
-    const window = targetTier >= 4 ? 30 : 20;
-    const repMin = Math.max(0, (targetTier - 1) * window - 10);
-    const repMax = Math.min(100, targetTier * window);
     if (club.reputation < repMin || club.reputation > repMax) return false;
 
     if (!requirePhilosophyAlignment) return true;

@@ -41,10 +41,10 @@ const RENEWAL_CHANCE_LOW = 0.30;     // Further below the club's level
 export const SENIOR_SQUAD_RENEWAL_CAP = 32;
 
 /** Pool duration tiers by CA (max weeks before dropout). */
-const POOL_DURATION_ELITE = 4;      // CA 75+
-const POOL_DURATION_QUALITY = 8;    // CA 60-74
-const POOL_DURATION_DEPTH = 16;     // CA 45-59
-const POOL_DURATION_JOURNEYMAN = 20; // CA < 45
+const POOL_DURATION_ELITE = 4;      // CA 150+
+const POOL_DURATION_QUALITY = 8;    // CA 120-149
+const POOL_DURATION_DEPTH = 16;     // CA 90-119
+const POOL_DURATION_JOURNEYMAN = 20; // CA < 90
 
 // =============================================================================
 // ID GENERATION
@@ -197,8 +197,8 @@ export function processContractExpiries(
     );
     releasedPlayers.push(freeAgent);
 
-    // Notable release message (CA > 65)
-    if (player.currentAbility > 65) {
+    // Reserve global release news for established senior players.
+    if (player.currentAbility >= 135 || state.watchlist?.includes(player.id)) {
       messages.push({
         id: makeMessageId("fa_release", rng),
         week: state.currentWeek,
@@ -400,9 +400,9 @@ export function calculateContractRenewalChance(
 }
 
 function getMaxWeeksInPool(ca: number): number {
-  if (ca >= 75) return POOL_DURATION_ELITE;
-  if (ca >= 60) return POOL_DURATION_QUALITY;
-  if (ca >= 45) return POOL_DURATION_DEPTH;
+  if (ca >= 150) return POOL_DURATION_ELITE;
+  if (ca >= 120) return POOL_DURATION_QUALITY;
+  if (ca >= 90) return POOL_DURATION_DEPTH;
   return POOL_DURATION_JOURNEYMAN;
 }
 

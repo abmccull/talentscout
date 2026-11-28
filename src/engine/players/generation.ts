@@ -40,6 +40,8 @@ export interface PlayerGenConfig {
   position: Position;
   ageRange: [number, number];
   abilityRange: [number, number];
+  /** Discount current development for teenagers in a mixed-age senior squad. */
+  seniorSquad?: boolean;
   /** A youth intake can supply its own potential distribution. */
   potentialAbility?: number;
   /** Apply regional bonuses before deriving roles, traits and personality. */
@@ -213,7 +215,7 @@ function generateAttributes(
   currentAbility: number,
   bonuses?: PlayerGenConfig["attributeBonuses"],
 ): Record<PlayerAttribute, number> {
-  const base = (currentAbility / 200) * 19 + 1;
+  const base = 1 + (currentAbility / 200) * 16.5;
   const weights = POSITION_WEIGHTS[position];
   const stddev = 2.5 - (currentAbility / 200) * 1.0;
 
@@ -226,7 +228,7 @@ function generateAttributes(
       continue;
     }
     const weight = weights[attr] ?? 1.0;
-    attrs[attr] = clampAttr(rng.gaussian(base * weight, stddev));
+    attrs[attr] = clampAttr(rng.gaussian(base + (weight - 1) * 4.2, stddev));
   }
   if (bonuses) {
     for (const attr of ALL_ATTRIBUTES) {
@@ -419,10 +421,12 @@ export function generatePlayer(rng: RNG, config: PlayerGenConfig): Player {
 
   const caMean = (abilityRange[0] + abilityRange[1]) / 2;
   const rawCA = rng.gaussian(caMean, (abilityRange[1] - abilityRange[0]) / 4);
-  const currentAbility = Math.round(Math.max(abilityRange[0], Math.min(abilityRange[1], rawCA)));
+  const sampledAbility = Math.round(Math.max(abilityRange[0], Math.min(abilityRange[1], rawCA)));
+  const ageDiscount = config.seniorSquad && age < 20 ? 18 + (19 - age) * 5 : 0;
+  const currentAbility = Math.max(1, sampledAbility - ageDiscount);
 
   const potentialAbility = config.potentialAbility === undefined
-    ? generatePotentialAbility(rng, currentAbility, age)
+    ? generatePotentialAbility(rng, sampledAbility, age)
     : Math.max(currentAbility, Math.min(200, Math.round(config.potentialAbility)));
 
   // Use pre-computed names if provided; otherwise generate from default pools.
@@ -584,6 +588,7 @@ export function generateSquad(
     return generatePlayer(rng, {
       position,
       ageRange: [17, 38],
+      seniorSquad: true,
       abilityRange: [
         Math.max(1, caMin + rng.nextInt(-10, 5)),
         Math.min(200, caMax + rng.nextInt(-5, 15)),

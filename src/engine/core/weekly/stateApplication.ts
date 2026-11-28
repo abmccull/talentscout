@@ -1,4 +1,3 @@
-import { computeFormFromRatings } from "../../match/ratings";
 import {
   applySemanticPlayerDevelopment,
   hasSemanticImprovement,
@@ -205,7 +204,6 @@ export function applyWeeklyFixtureRatings(
       nextPlayers[playerId] = {
         ...player,
         recentMatchRatings: recent,
-        form: computeFormFromRatings(recent, player),
       };
     }
   }
