@@ -31,7 +31,7 @@ export function transferFormationPositions(manager?: ManagerProfile): ReadonlySe
   if (!manager) return emptyPositions;
   const formation = manager.preferredFormation;
   const cached = managerFormations.get(manager);
-  if (cached?.formation === formation) return cached.positions;
+  if (cached && cached.formation === formation) return cached.positions;
   const parsed = formation && parseFormation(formation);
   const positions = parsed ? formationPositions(parsed.defenders, parsed.midfielders, parsed.forwards) : emptyPositions;
   managerFormations.set(manager, { formation, positions });
