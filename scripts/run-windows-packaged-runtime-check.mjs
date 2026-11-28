@@ -1294,9 +1294,9 @@ async function main() {
     "Unverified",
     "The run began offline but did not remove a live network connection during an in-progress packaged save.",
   );
-  evidence.controls.legacyGoldenSaveMigration = control(
+  evidence.controls.saveSchemaV5Compatibility = control(
     "Unverified",
-    "The packaged runtime did not load every supported legacy golden save and verify idempotent migration plus backup creation.",
+    "The packaged check requires a v5 golden career to round-trip and a pre-v5 import to be rejected while preserving the active v5 slot.",
   );
   evidence.controls.offlineReconnectNoDuplicateEffects = control(
     "Unverified",

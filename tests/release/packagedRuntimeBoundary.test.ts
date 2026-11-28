@@ -26,7 +26,8 @@ describe("packaged runtime dependency boundary", () => {
     type Filter = (name: string, stat: typeof file) => boolean;
     const filters: Filter[] = matchers.map((matcher: { createFilter(): Filter }) => matcher.createFilter());
     const includes = (relative: string) => filters.some(filter => filter(path.resolve(root, relative), file));
-    for (const name of ["package.json", "electron/main.js", "electron/steam-build.json", "out/play.html", "out/_next/static/chunks/game.js"]) {
+    for (const name of ["package.json", "electron/main.js", "electron/steam-build.json", "electron/renderer-csp.cjs",
+      "electron/production-csp.json", "out/renderer-script-hashes.json", "out/404.html", "out/play.html", "out/_next/static/chunks/game.js"]) {
       expect(includes(name), name).toBe(true);
     }
     for (const name of [".env.local", "test-results/.last-run.json", "src/app/play/page.tsx", "out-e2e/play.html",
@@ -45,6 +46,9 @@ describe("packaged runtime dependency boundary", () => {
     const inventory = inspectRuntimeInventory([...accepted, ...unexpected], "win32");
     expect(inventory.unexpected).toEqual([...unexpected].sort());
     expect(inventory.missing).toContain("electron/preload.js");
+    expect(inventory.missing).toEqual(expect.arrayContaining([
+      "electron/renderer-csp.cjs", "electron/production-csp.json", "out/renderer-script-hashes.json",
+    ]));
   });
 
   it.each([
