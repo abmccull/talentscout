@@ -5,7 +5,7 @@ const standardErrorTypes = new Set([
   "URIError", "EvalError", "AggregateError",
 ]);
 const errorIntegrations = new Set([
-  "InboundFilters", "BrowserApiErrors", "GlobalHandlers", "Dedupe",
+  "EventFilters", "BrowserApiErrors", "GlobalHandlers", "Dedupe",
 ]);
 const privateMessage = "Renderer exception (message omitted for privacy)";
 
@@ -67,7 +67,7 @@ export function initializeClientErrorReporting(): boolean {
       cookies: false,
       httpHeaders: { request: false, response: false },
       httpBodies: [],
-      queryParams: false,
+      urlQueryParams: false,
       genAI: { inputs: false, outputs: false },
       stackFrameVariables: false,
       frameContextLines: 0,

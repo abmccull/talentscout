@@ -109,7 +109,9 @@ describe("audit P0 UI, keyboard, and accessibility regressions", () => {
     );
     const youthBranchStart = dashboardSource.indexOf("<YouthDeskDashboard");
     expect(youthBranchStart).toBeGreaterThan(-1);
-    const youthBranch = dashboardSource.slice(youthBranchStart, youthBranchStart + 1400);
+    const youthBranchEnd = dashboardSource.indexOf("</>", youthBranchStart);
+    expect(youthBranchEnd).toBeGreaterThan(youthBranchStart);
+    const youthBranch = dashboardSource.slice(youthBranchStart, youthBranchEnd);
     expect(youthBranch).toContain("<YouthDeskDashboard");
     expect(youthBranch).toContain("<WeekAdvanceConfirmDialog");
   });

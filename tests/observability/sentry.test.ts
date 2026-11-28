@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, aroundEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type ClientOptions = Parameters<typeof Sentry.init>[0];
 type ClientTransport = ReturnType<NonNullable<ClientOptions["transport"]>>;
@@ -8,9 +8,13 @@ const transport = vi.hoisted(() => ({ envelopes: [] as Envelope[] }));
 
 // Exercise the real SDK event pipeline, replacing only outbound transport.
 vi.mock("@sentry/nextjs", async () => {
-  // The SDK's CommonJS entry exposes all re-exported core methods in Node tests.
+  // Node resolves the server entry by default. Load the browser export used by the desktop renderer.
   const { createRequire } = await import("node:module");
-  const sdk = createRequire(import.meta.url)("@sentry/nextjs") as typeof import("@sentry/nextjs");
+  const { dirname, resolve } = await import("node:path");
+  const requireFromTest = createRequire(import.meta.url);
+  const manifest = requireFromTest.resolve("@sentry/nextjs/package.json");
+  const browserEntry = requireFromTest(manifest).exports["."].browser.require;
+  const sdk = requireFromTest(resolve(dirname(manifest), browserEntry)) as typeof import("@sentry/nextjs");
   return {
     ...sdk,
     init: vi.fn((options: Parameters<typeof sdk.init>[0]) => sdk.init({
@@ -31,14 +35,18 @@ import { captureException, initializeClientErrorReporting } from "../../src/lib/
 import { reportRendererError } from "../../src/lib/reportRendererError";
 
 describe("renderer error reporting", () => {
+  aroundEach(async (runTest) => {
+    await Sentry.withIsolationScope(new Sentry.Scope(), () =>
+      Sentry.withScope(new Sentry.Scope(), runTest),
+    );
+  });
+
   beforeEach(() => {
     transport.envelopes.length = 0;
     vi.clearAllMocks();
     vi.stubGlobal("window", {});
     vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "https://public@local-test.invalid/1");
     vi.stubEnv("NEXT_PUBLIC_BUILD_VERSION", "a".repeat(40));
-    Sentry.getCurrentScope().clear();
-    Sentry.getIsolationScope().clear();
     Sentry.getCurrentScope().setClient(undefined);
   });
 
@@ -69,6 +77,15 @@ describe("renderer error reporting", () => {
     expect(transport.envelopes.flatMap(([, items]) => items
       .filter(([header]) => header.type === "event"))).toHaveLength(1);
     expect(JSON.stringify(transport.envelopes)).not.toContain("private-first-error");
+  });
+
+  it("retains the renderer error filters and excludes additional telemetry integrations", async () => {
+    expect(initializeClientErrorReporting()).toBe(true);
+    expect(Sentry.getClient()?.getOptions().integrations.map(({ name }) => name).sort())
+      .toEqual(["BrowserApiErrors", "Dedupe", "EventFilters", "GlobalHandlers"]);
+    captureException(new Error("ResizeObserver loop completed with undelivered notifications."));
+    await Sentry.flush(1000);
+    expect(transport.envelopes).toHaveLength(0);
   });
 
   it("initializes once and delivers a scrubbed exception through the SDK transport", async () => {
@@ -108,6 +125,7 @@ describe("renderer error reporting", () => {
     expect(JSON.stringify(transport.envelopes)).not.toContain("private@example.com");
     expect(Sentry.getClient()?.getOptions()).toMatchObject({
       sendDefaultPii: false,
+      dataCollection: { urlQueryParams: false },
       maxBreadcrumbs: 0,
       sendClientReports: false,
       tracesSampleRate: 0,
