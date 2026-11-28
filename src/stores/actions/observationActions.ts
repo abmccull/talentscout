@@ -864,7 +864,7 @@ export function createObservationActions(get: GetState, set: SetState) {
         gameState.currentWeek,
       );
       const activeTravelPosture = gameState.scout.travelBooking
-        && isScoutAbroad(gameState.scout, gameState.currentWeek)
+        && isScoutAbroad(gameState.scout, gameState.currentWeek, gameState.currentSeason)
         && normalizeCountryKey(gameState.scout.travelBooking.destinationCountry) === countryId
         ? gameState.scout.travelBooking.posture
         : undefined;

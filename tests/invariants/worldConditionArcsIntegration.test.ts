@@ -135,7 +135,6 @@ function stateAt(week = 1): GameState {
     youthTournaments: {},
     contacts: {},
     npcScouts: {},
-    assistantScouts: [],
     regionalKnowledge: {},
     inbox: [],
     narrativeEvents: [],

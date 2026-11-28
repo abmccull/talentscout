@@ -422,12 +422,13 @@ export interface GameStoreState {
   pitchToClient: (
     clubId: string,
     pitchType: "coldCall" | "referral" | "showcase",
-  ) => void;
+  ) => string;
   resolveAgencyEmployeeEvent: (eventId: string, optionIndex: number) => void;
   adjustEmployeeSalary: (employeeId: string, newSalary: number) => void;
   openAgencySatelliteOffice: (region: string) => void;
   closeAgencySatelliteOffice: (officeId: string) => void;
   relocateAgencyHomeBase: (country: string) => void;
+  unassignEmployeeFromAgencySatellite: (employeeId: string) => void;
   assignEmployeeToAgencySatellite: (
     employeeId: string,
     officeId: string,
@@ -445,14 +446,6 @@ export interface GameStoreState {
   purchaseDataSubscriptionAction: (tier: DataSubscriptionTier) => void;
   upgradeTravelBudgetAction: (tier: TravelBudgetTier) => void;
   upgradeOfficeEquipmentAction: (tier: OfficeEquipmentTier) => void;
-
-  hireAssistantScoutAction: () => void;
-  fireAssistantScoutAction: (scoutId: string) => void;
-  assignAssistantScoutAction: (
-    scoutId: string,
-    task: { playerId?: string; region?: string },
-  ) => void;
-  unassignAssistantScoutAction: (scoutId: string) => void;
 
   activeNegotiationId: string | null;
   initiateTransferNegotiation: (playerId: string) => void;

@@ -121,7 +121,7 @@ export function createBackgroundObservationSituation(
   const countryId = canonicalCountry(input.countryId)
     ?? canonicalCountry(playerCountry)
     ?? canonicalCountry(
-      isScoutAbroad(input.state.scout, input.state.currentWeek)
+      isScoutAbroad(input.state.scout, input.state.currentWeek, input.state.currentSeason)
         ? input.state.scout.travelBooking?.destinationCountry
         : getScoutHomeCountry(input.state.scout),
     );
@@ -135,7 +135,7 @@ export function createBackgroundObservationSituation(
     culturalCalendar,
     input.state.currentWeek,
   );
-  const activeTravelCountry = isScoutAbroad(input.state.scout, input.state.currentWeek)
+  const activeTravelCountry = isScoutAbroad(input.state.scout, input.state.currentWeek, input.state.currentSeason)
     ? canonicalCountry(input.state.scout.travelBooking?.destinationCountry)
     : undefined;
   const travelPosture = countryId && activeTravelCountry === countryId

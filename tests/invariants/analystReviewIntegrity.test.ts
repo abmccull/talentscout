@@ -184,17 +184,22 @@ describe("analyst review integrity", () => {
     const finances: FinancialRecord = {
       ...initializeFinances(scout, "independent", "normal"),
       office: { tier: "small", monthlyCost: 500, qualityBonus: 0.05, maxEmployees: 3 },
-      employees: [staffScout()],
+      employees: [{ ...staffScout(), regionSpecialization: "england" }],
     };
     const deterministicRng = {
       chance: () => true,
       pick: <T,>(items: T[]) => items[0],
     } as unknown as RNG;
 
+    const otherPlayer = {
+      id: "other-player", firstName: "Lee", lastName: "Perrin", age: 19,
+      position: "LB", nationality: "English", clubId: "club-2", seasonRatings: [],
+    } as unknown as Player;
+    const players = { [otherPlayer.id]: otherPlayer, [player.id]: player };
     const result = processEmployeeWork(
       deterministicRng,
       finances,
-      { [player.id]: player },
+      players,
       {
         "club-1": {
           id: "club-1",
@@ -216,6 +221,32 @@ describe("analyst review integrity", () => {
     expect(result.generatedWorkProducts[0].signals.map((signal) => signal.source))
       .toEqual(["liveCoverage", "competitionRecord", "networkCheck"]);
     expect(result.finances.staffWorkProducts).toEqual([]);
+    const committed = {
+      ...result.finances,
+      staffWorkProducts: result.generatedWorkProducts,
+    };
+    const retry = processEmployeeWork(deterministicRng, structuredClone(committed), players, {}, scout, {}, 1, 1);
+    expect(retry.generatedWorkProducts).toEqual([]);
+    expect(retry.inboxMessages).toEqual([]);
+    expect(retry.finances).toEqual(committed);
+
+    const regionalRoster = {
+      ...finances,
+      employees: finances.employees.map((employee) => ({
+        ...employee,
+        currentAssignment: { type: "scoutRegion" as const, targetRegion: "spain", assignedWeek: 2, assignedSeason: 1 },
+      })),
+    };
+    const clubs = {
+      "club-1": { id: "club-1", name: "Pathway FC", leagueId: "a" },
+      "club-2": { id: "club-2", name: "Valley Athletic", leagueId: "b" },
+    } as unknown as GameState["clubs"];
+    const leagues = { a: { country: "England" }, b: { country: "Spain" } } as unknown as GameState["leagues"];
+    const regional = processEmployeeWork(deterministicRng, regionalRoster, players, clubs, scout, {}, 2, 1, leagues);
+    expect(regional.generatedWorkProducts.map((product) => product.playerId)).toEqual([otherPlayer.id]);
+    // An empty assignment cannot silently send staff to an unrelated country.
+    const empty = processEmployeeWork(deterministicRng, regionalRoster, { [player.id]: player }, clubs, scout, {}, 2, 1, leagues);
+    expect(empty.generatedWorkProducts).toEqual([]);
   });
 
   it("persists bounded, idempotent weekly analyst work based only on visible report evidence", () => {

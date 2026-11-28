@@ -164,7 +164,6 @@ function buildState(): GameState {
       }],
       employees: [],
     },
-    assistantScouts: [],
     npcScouts: {},
     playerMovementHistory: [],
   } as unknown as GameState;

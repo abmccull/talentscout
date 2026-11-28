@@ -550,7 +550,6 @@ describe("autonomous career presentation signals", () => {
       finances: {
         employees: [],
       },
-      assistantScouts: [],
       npcScouts: {},
       discoveryRecords: [
         {
@@ -579,7 +578,6 @@ describe("autonomous career presentation signals", () => {
       ],
     } as unknown as Pick<
       GameState,
-      | "assistantScouts"
       | "careerEraDirectorState"
       | "careerRecovery"
       | "consequenceState"

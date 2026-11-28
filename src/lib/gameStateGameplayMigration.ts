@@ -47,7 +47,7 @@ import {
   isInternationalAssignmentEligibleCountry,
   isTravelEligibleCountry,
 } from "@/engine/world/countryAvailability";
-import { getScoutHomeCountry } from "@/engine/world/travel";
+import { getContractTravelAllowance, getScoutHomeCountry } from "@/engine/world/travel";
 import { generateSubRegions } from "@/engine/youth/generation";
 import { reconcileScenarioAuthority } from "@/engine/scenarios/scenarioAuthority";
 import { getCountryDisplayName, normalizeCountryKey } from "@/lib/country";
@@ -841,6 +841,7 @@ function migrateScoutEmploymentContract(state: GameState): void {
     performanceBonusRate: 0.05 + scout.careerTier * 0.02,
     severanceWeeks: scout.careerTier >= 5 ? 16 : scout.careerTier >= 4 ? 10 : 4,
     educationBudget: scout.careerTier * 750,
+    travelBudget: getContractTravelAllowance(scout.careerTier),
   };
 }
 
@@ -894,7 +895,6 @@ export function applyGameplaySaveMigrations(state: GameState): GameState {
     officeEquipment: "basic",
     investmentCosts: { weekly: 0, oneTime: 0 },
   };
-  state.assistantScouts ??= [];
   migrateRegionalKnowledgeAndPresence(state);
   state.accessAgreements = createAccessAgreementState(state.accessAgreements);
 

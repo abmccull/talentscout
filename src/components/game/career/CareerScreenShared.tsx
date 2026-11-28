@@ -159,6 +159,7 @@ export function JobOfferCard({
                 : "No education budget"}
             </span>
             <span>{offer.severanceWeeks ?? 0} weeks severance</span>
+            {offer.travelBudget !== undefined && <span>{formatBalance(offer.travelBudget)} travel allowance</span>}
           </div>
         </div>
       )}

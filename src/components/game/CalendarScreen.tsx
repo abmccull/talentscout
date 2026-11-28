@@ -341,7 +341,7 @@ export function CalendarScreen() {
   const seasonPhase = getSeasonPhase(currentWeek, seasonLength);
   const upcomingEvents = getUpcomingSeasonEvents(gameState.seasonEvents, currentWeek, 3);
   const internationalBreak = isInternationalBreak(gameState.seasonEvents, currentWeek);
-  const abroad = isScoutAbroad(scout, currentWeek);
+  const abroad = isScoutAbroad(scout, currentWeek, gameState.currentSeason);
   const abroadCountry = abroad ? scout.travelBooking!.destinationCountry : null;
 
   // Transfer window state

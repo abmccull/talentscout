@@ -9,14 +9,22 @@ import type {
   RetainerContract,
   Scout,
   Club,
+  Contact,
+  GameDate,
   Player,
   PitchResult,
 } from "../core/types";
 import {
+  addGameWeeksWithSeasonLength,
   gameWeeksBetweenWithSeasonLength,
+  isGameDateAtOrAfter,
   LEGACY_SEASON_LENGTH_WEEKS,
 } from "../core/gameDate";
 import { buildYouthRetainerBrief } from "./retainerBriefs";
+import { MAX_RETAINERS_BY_TIER } from "./agencyCapacity";
+
+export const CLIENT_PITCH_COST = 25;
+export const CLIENT_PITCH_FATIGUE = 4;
 
 // ---------------------------------------------------------------------------
 // Satisfaction helpers
@@ -109,20 +117,48 @@ export function pitchToClub(
   finances: FinancialRecord,
   club: Club,
   pitchType: "coldCall" | "referral" | "showcase",
-  actionSequence = (finances.actionSequence ?? 0) + 1,
-  players: Record<string, Player> = {},
-): PitchResult {
+  context: { date: GameDate; seasonLength: number; contacts: Record<string, Contact>; players: Record<string, Player> },
+): PitchResult & { finances: FinancialRecord } {
+  const { date, seasonLength, contacts, players } = context;
+  const refused = (message: string) => ({ success: false, finances, message });
+  if (scout.careerPath !== "independent" || finances.careerPath !== "independent") {
+    return refused("Only independent scouts can pitch for retainer work.");
+  }
+  if (isClubBlacklisted(finances, club.id)) return refused(`${club.name} is no longer accepting pitches from you.`);
+  const independentTier = scout.independentTier ?? 1;
+  const currentClients = finances.retainerContracts.filter(contract => contract.status !== "cancelled");
+  if (currentClients.length + finances.pendingRetainerOffers.length >= MAX_RETAINERS_BY_TIER[independentTier]) {
+    return refused("Your independent tier has no room for another retainer.");
+  }
+  const recentPitches = (finances.clientPitchHistory ?? []).filter(pitch => !isGameDateAtOrAfter(date, pitch.eligibleAt));
+  if (recentPitches.some(pitch => pitch.clubId === club.id)) return refused("Wait six weeks before pitching to this club again.");
+  if (recentPitches.filter(pitch => pitch.pitchedAt.week === date.week && pitch.pitchedAt.season === date.season).length >= 2) {
+    return refused("You have already made two pitches this week.");
+  }
+  if (pitchType === "referral" && !Object.values(contacts).some(contact =>
+    !contact.dormant && (contact.organization === club.name || contact.organization === club.id)
+  )) return refused("A referral requires an active contact at the selected club.");
+  if (finances.balance < CLIENT_PITCH_COST) return refused(`A pitch costs £${CLIENT_PITCH_COST}.`);
   const alreadyRetained = finances.retainerContracts.some(
     (contract) => contract.clubId === club.id && contract.status === "active",
   ) || finances.pendingRetainerOffers.some(
     (contract) => contract.clubId === club.id,
   );
   if (alreadyRetained) {
-    return {
-      success: false,
-      message: `${club.name} already has an active or pending retainer relationship.`,
-    };
+    return refused(`${club.name} already has an active or pending retainer relationship.`);
   }
+  const actionSequence = (finances.actionSequence ?? 0) + 1;
+  const charged: FinancialRecord = {
+    ...finances,
+    actionSequence,
+    balance: finances.balance - CLIENT_PITCH_COST,
+    clientPitchHistory: [...recentPitches, { clubId: club.id, pitchedAt: date, eligibleAt: addGameWeeksWithSeasonLength(date, 6, seasonLength) }],
+    transactions: [...finances.transactions, {
+      ...date, amount: -CLIENT_PITCH_COST, category: "operatingCost", counterpartyId: club.id,
+      referenceId: `client-pitch:${club.id}:s${date.season}w${date.week}:a${actionSequence}`,
+      description: `Client pitch to ${club.name}`,
+    }],
+  };
   const baseRates: Record<"coldCall" | "referral" | "showcase", number> = {
     coldCall: 0.12,
     referral: 0.35,
@@ -152,12 +188,13 @@ export function pitchToClub(
   if (!rng.chance(probability)) {
     return {
       success: false,
-      message: `${club.name} declined the pitch. Try again when your reputation grows.`,
+      finances: charged,
+      message: `${club.name} declined the pitch. You can approach them again in six weeks.`,
     };
   }
 
   // Generate a retainer offer
-  const tier: 1 | 2 | 3 = club.reputation >= 75 ? 3 : club.reputation >= 40 ? 2 : 1;
+  const tier = Math.min(independentTier, club.reputation >= 75 ? 3 : club.reputation >= 40 ? 2 : 1) as 1 | 2 | 3;
   const feeRanges: Record<1 | 2 | 3, [number, number]> = {
     1: [500, 1000],
     2: [1500, 3000],
@@ -166,11 +203,16 @@ export function pitchToClub(
   const [minFee, maxFee] = feeRanges[tier];
   const requiredReports = tier + 1;
   const monthlyFee = rng.nextInt(minFee, maxFee);
+  const expires = addGameWeeksWithSeasonLength(date, 3, seasonLength);
 
   const contract: RetainerContract = {
     id: `retainer_${club.id}_pitch_a${actionSequence}`,
     clubId: club.id,
-    tier: tier as 1 | 2 | 3 | 4 | 5,
+    tier,
+    offeredWeek: date.week,
+    offeredSeason: date.season,
+    offerExpiresWeek: expires.week,
+    offerExpiresSeason: expires.season,
     monthlyFee,
     requiredReportsPerMonth: requiredReports,
     reportsDeliveredThisMonth: 0,
@@ -180,6 +222,10 @@ export function pitchToClub(
 
   return {
     success: true,
+    finances: {
+      ...ensureClientRelationship(charged, club.id, date.week, date.season),
+      pendingRetainerOffers: [...charged.pendingRetainerOffers, contract],
+    },
     message: `${club.name} accepted! They're offering a Tier ${tier} retainer.`,
     offeredContract: contract,
   };

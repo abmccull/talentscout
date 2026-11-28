@@ -330,7 +330,6 @@ function stakeholderCounts(state: Pick<GameState, 'consequenceState'>): {
 function safeTerritorySnapshot(
   state: Pick<
     GameState,
-    | 'assistantScouts'
     | 'contacts'
     | 'countries'
     | 'currentSeason'
@@ -372,7 +371,6 @@ export function deriveCareerFingerprintAuthority(
     | 'countries'
     | 'contacts'
     | 'finances'
-    | 'assistantScouts'
     | 'npcScouts'
   >,
 ): CareerFingerprintAuthority {
