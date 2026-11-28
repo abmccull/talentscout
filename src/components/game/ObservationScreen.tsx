@@ -357,7 +357,7 @@ const InvestigationSidebar = memo(function InvestigationSidebar({
   session,
 }: InvestigationSidebarProps) {
   const primaryPlayer = session.players[0];
-  const speaker = session.players[1];
+  const speaker = session.sourceContactName;
   const totalPhases = session.phases.length;
   const completedPhases = session.currentPhaseIndex + 1;
   const progressPct = Math.round((completedPhases / totalPhases) * 100);
@@ -384,7 +384,7 @@ const InvestigationSidebar = memo(function InvestigationSidebar({
             <p className="mb-1 text-eyebrow font-semibold uppercase tracking-wider text-zinc-400">
               Speaking with
             </p>
-            <p className="text-sm font-medium text-zinc-200">{speaker.name}</p>
+            <p className="text-sm font-medium text-zinc-200">{speaker}</p>
           </div>
         )}
       </div>

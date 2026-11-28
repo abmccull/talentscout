@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { ScreenBackground } from "@/components/ui/screen-background";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import type { DayResult, GameState, ScoutSkill } from "@/engine/core/types";
-import { INTERACTIVE_ACTIVITIES } from "@/engine/observation/types";
+import { ACTIVITY_MODE_MAP, INTERACTIVE_ACTIVITIES } from "@/engine/observation/types";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { useAudio } from "@/lib/audio/useAudio";
@@ -167,7 +167,7 @@ type SessionPlayerPoolEntry = {
   position: string;
 };
 
-function buildInteractivePlayerPool(
+export function buildInteractivePlayerPool(
   dayResult: DayResult | undefined,
   gameState: GameState | null,
 ): SessionPlayerPoolEntry[] {
@@ -214,50 +214,29 @@ function buildInteractivePlayerPool(
     }
   }
 
-  // Fallback for analysis/non-match activities: seed from known players
   if (poolById.size === 0) {
-    const youthEntries = Object.values(gameState.unsignedYouth);
-    if (youthEntries.length > 0) {
-      for (const entry of youthEntries.slice(0, 12)) {
-        const p = entry.player;
-        addPlayer(p.id, `${p.firstName} ${p.lastName}`, p.position);
-      }
-    } else {
-      for (const p of Object.values(gameState.players).slice(0, 12)) {
-        addPlayer(p.id, `${p.firstName} ${p.lastName}`, p.position);
-      }
-    }
-  }
-
-  const obsCounts = new Map<string, number>();
-  for (const obs of Object.values(gameState.observations)) {
-    obsCounts.set(obs.playerId, (obsCounts.get(obs.playerId) ?? 0) + 1);
-  }
-
-  // Fallback: use previously observed players only (never random global pool).
-  if (poolById.size === 0) {
-    const fallbackIds = [...obsCounts.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 12)
-      .map(([id]) => id);
-    for (const playerId of fallbackIds) {
-      const resolved = resolvePlayerEntity(gameState, playerId);
-      if (resolved) {
-        addPlayer(
-          resolved.player.id,
-          `${resolved.player.firstName} ${resolved.player.lastName}`,
-          resolved.player.position,
-        );
-      }
+    const knownIds = new Set([
+      ...gameState.watchlist,
+      ...Object.values(gameState.observations).map((entry) => entry.playerId),
+      ...Object.values(gameState.reports).map((entry) => entry.playerId),
+      ...Object.values(gameState.unsignedYouth)
+        .filter((youth) => youth.discoveredBy.includes(gameState.scout.id))
+        .map((youth) => youth.player.id),
+    ]);
+    for (const playerId of knownIds) {
+      const known = resolvePlayerEntity(gameState, playerId)?.player;
+      if (known) addPlayer(known.id, `${known.firstName} ${known.lastName}`, known.position);
+      if (poolById.size >= 12) break;
     }
   }
 
   return [...poolById.values()].slice(0, 16);
 }
 
-function resolveSessionTargetId(
+export function resolveSessionTargetId(
   dayResult: DayResult | undefined,
   playerPool: SessionPlayerPoolEntry[],
+  gameState: GameState | null,
 ): string | undefined {
   if (!dayResult?.activity || playerPool.length === 0) return undefined;
   const allowed = new Set(playerPool.map((p) => p.playerId));
@@ -274,7 +253,9 @@ function resolveSessionTargetId(
   if (dayResult.observations[0]?.playerId && allowed.has(dayResult.observations[0].playerId)) {
     return dayResult.observations[0].playerId;
   }
-  return playerPool[0]?.playerId;
+  const canonicalTarget = gameState && dayResult.activity.targetId
+    ? resolvePlayerEntity(gameState, dayResult.activity.targetId)?.player.id : undefined;
+  return canonicalTarget && allowed.has(canonicalTarget) ? canonicalTarget : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -820,8 +801,9 @@ export function WeekSimulationScreen() {
   );
   const interactiveSessionCompleted = !!currentActivityInstanceKey
     && completedInteractiveSet.has(currentActivityInstanceKey);
+  const activityMode = currentDayResult?.activity && ACTIVITY_MODE_MAP[currentDayResult.activity.type];
   const canLaunchInteractiveSession = interactiveActivitySupported
-    && interactivePlayerPool.length > 0
+    && (interactivePlayerPool.length > 0 || Boolean(activityMode && activityMode !== "fullObservation"))
     && !interactiveSessionCompleted;
   // If the interactive session is already completed, the decision is optional
   const interactionPending = !!currentDayResult?.interaction
@@ -840,7 +822,7 @@ export function WeekSimulationScreen() {
   const launchInteractiveSession = () => {
     if (!currentDayResult?.activity || !canLaunchInteractiveSession) return;
     playSFX("click");
-    const targetPlayerId = resolveSessionTargetId(currentDayResult, interactivePlayerPool);
+    const targetPlayerId = resolveSessionTargetId(currentDayResult, interactivePlayerPool, gameState);
     startObservationSession(
       currentDayResult.activity.type,
       interactivePlayerPool,

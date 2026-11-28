@@ -95,7 +95,8 @@ function report(): ScoutReport {
     qualityScore: 78,
     perceivedCAStars: 3,
     perceivedPARange: [3.5, 4.5],
-    postTransferRating: 82,
+    attributeAccuracyRating: 82,
+    postTransferRating: 24,
   } as unknown as ScoutReport;
 }
 

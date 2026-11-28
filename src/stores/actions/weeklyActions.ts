@@ -816,6 +816,7 @@ export function createWeeklyActions(
         qualityByType,
         completedInteractiveIds,
         completedLiveActivityTypes,
+        venueDays: activityModifiers.venueDays,
         discoveryModifiers: choiceDiscoveryModifiers,
         profileModifiers: choiceProfileModifiers,
         anomalyModifiers: choiceAnomalyModifiers,

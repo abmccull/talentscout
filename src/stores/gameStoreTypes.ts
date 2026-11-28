@@ -411,6 +411,8 @@ export interface GameStoreState {
   cancelRetainerContract: (contractId: string) => void;
   enrollInCourse: (courseId: string) => void;
   upgradeAgencyOffice: (tier: OfficeTier) => void;
+  hireDataAnalystAction: (candidateId: string, leagueId: string) => void;
+  dismissDataAnalystAction: (analystId: string) => void;
   hireAgencyEmployee: (role: AgencyEmployeeRole) => void;
   fireAgencyEmployee: (employeeId: string) => void;
   assignAgencyEmployee: (

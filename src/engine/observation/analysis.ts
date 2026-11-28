@@ -7,7 +7,8 @@
  */
 
 import type { RNG } from "@/engine/rng";
-import type { PlayerAttribute } from "@/engine/core/types";
+import { isFixtureInSeason } from "@/engine/world/fixtures";
+import type { GameState, Player, PlayerAttribute, PlayerMatchRating } from "@/engine/core/types";
 import type {
   ObservationSession,
   SessionPhase,
@@ -23,13 +24,13 @@ import type {
  * Template for a single data point: a label, a value generator, a category,
  * and the player attributes this data point provides indirect evidence about.
  */
-interface DataPointTemplate {
+type PlayerMetric = "goals" | "assists" | "rating" | "passing" | "duels" | "aerialDuels";
+
+type DataPointTemplate = {
   label: string;
-  /** Generates a realistic numeric or string value. */
-  generateValue: (rng: RNG) => number | string;
   category: DataPoint["category"];
   relatedAttributes?: PlayerAttribute[];
-}
+} & ({ metric: PlayerMetric; generateValue?: never } | { generateValue: (rng: RNG) => number | string; metric?: never });
 
 /**
  * Per-activity-type template banks, grouped by phase role.
@@ -78,13 +79,13 @@ export const DATA_POINT_TEMPLATES: Record<string, DataPointTemplate[]> = {
     },
     {
       label: "Goals per 90",
-      generateValue: (rng) => parseFloat(rng.nextFloat(0.1, 0.9).toFixed(2)),
+      metric: "goals",
       category: "statistical",
       relatedAttributes: ["finishing", "shooting"],
     },
     {
       label: "Assists per 90",
-      generateValue: (rng) => parseFloat(rng.nextFloat(0.05, 0.55).toFixed(2)),
+      metric: "assists",
       category: "statistical",
       relatedAttributes: ["passing", "vision"],
     },
@@ -107,8 +108,8 @@ export const DATA_POINT_TEMPLATES: Record<string, DataPointTemplate[]> = {
       relatedAttributes: ["dribbling", "agility"],
     },
     {
-      label: "Aerial duels won %",
-      generateValue: (rng) => `${rng.nextInt(30, 72)}%`,
+      label: "Estimated aerial duel win rate",
+      metric: "aerialDuels",
       category: "statistical",
       relatedAttributes: ["heading", "jumping", "strength"],
     },
@@ -138,8 +139,8 @@ export const DATA_POINT_TEMPLATES: Record<string, DataPointTemplate[]> = {
       relatedAttributes: ["finishing", "composure"],
     },
     {
-      label: "Pass completion %",
-      generateValue: (rng) => `${rng.nextInt(62, 93)}%`,
+      label: "Estimated pass completion",
+      metric: "passing",
       category: "statistical",
       relatedAttributes: ["passing", "firstTouch"],
     },
@@ -200,7 +201,7 @@ export const DATA_POINT_TEMPLATES: Record<string, DataPointTemplate[]> = {
     },
     {
       label: "Goals per 90",
-      generateValue: (rng) => parseFloat(rng.nextFloat(0.1, 0.85).toFixed(2)),
+      metric: "goals",
       category: "statistical",
       relatedAttributes: ["finishing", "shooting"],
     },
@@ -298,8 +299,8 @@ export const DATA_POINT_TEMPLATES: Record<string, DataPointTemplate[]> = {
       relatedAttributes: ["offTheBall", "workRate", "pace"],
     },
     {
-      label: "Duels won %",
-      generateValue: (rng) => `${rng.nextInt(38, 68)}%`,
+      label: "Estimated duel win rate",
+      metric: "duels",
       category: "statistical",
       relatedAttributes: ["strength", "balance", "tackling"],
     },
@@ -377,12 +378,8 @@ export const DATA_POINT_TEMPLATES: Record<string, DataPointTemplate[]> = {
       relatedAttributes: ["shooting", "finishing"],
     },
     {
-      label: "Goals per 90 vs league average",
-      generateValue: (rng) => {
-        const player = parseFloat(rng.nextFloat(0.1, 0.9).toFixed(2));
-        const avg = parseFloat(rng.nextFloat(0.1, 0.5).toFixed(2));
-        return `${player} vs ${avg} avg`;
-      },
+      label: "Goals per 90",
+      metric: "goals",
       category: "comparison",
       relatedAttributes: ["finishing", "composure"],
     },
@@ -614,9 +611,8 @@ export const DATA_POINT_TEMPLATES: Record<string, DataPointTemplate[]> = {
     },
     // Undervalued player signals
     {
-      label: "Goals per 90 (vs wage bracket peers)",
-      generateValue: (rng) =>
-        `${parseFloat(rng.nextFloat(0.25, 0.85).toFixed(2))} vs ${parseFloat(rng.nextFloat(0.05, 0.35).toFixed(2))} avg`,
+      label: "Goals per 90",
+      metric: "goals",
       category: "comparison",
       relatedAttributes: ["finishing", "shooting"],
     },
@@ -1159,6 +1155,58 @@ function makeDataPointId(
 // PUBLIC API
 // =============================================================================
 
+type AnalysisSubject = { player: Player; ratings: PlayerMatchRating[]; season: number };
+type AnalysisSource = Readonly<Record<string, AnalysisSubject>>;
+
+/** Collect the current season once per session; player sessions may include unsigned youth. */
+export function collectAnalysisSubjects(
+  state: Pick<GameState, "currentSeason" | "fixtures" | "matchRatings">,
+  profiles: Readonly<Record<string, Player>>,
+): AnalysisSource {
+  const subjects: Record<string, AnalysisSubject> = {};
+  const byPlayerId = new Map<string, AnalysisSubject>();
+  for (const [id, player] of Object.entries(profiles)) {
+    const subject = byPlayerId.get(player.id) ?? { player, ratings: [], season: state.currentSeason };
+    byPlayerId.set(player.id, subject);
+    subjects[id] = subject;
+  }
+  for (const [fixtureId, ledger] of Object.entries(state.matchRatings)) {
+    const fixture = state.fixtures[fixtureId];
+    if (!fixture || !isFixtureInSeason(fixture, state.currentSeason)) continue;
+    for (const [id, rating] of Object.entries(ledger)) {
+      byPlayerId.get(id)?.ratings.push(rating);
+    }
+  }
+  return subjects;
+}
+
+export function readAnalysisMetric(metric: PlayerMetric, subject: AnalysisSubject | undefined, rng: RNG): number | string {
+  if (!subject) return "No recorded sample";
+  const { player, ratings, season } = subject;
+  const record = player.seasonRatings.find((entry) => entry.season === season);
+  const played = ratings.filter((rating) => (rating.minutesPlayed ?? 0) > 0);
+  const minutes = played.reduce((sum, rating) => sum + (rating.minutesPlayed ?? 0), 0);
+  if (metric === "goals" || metric === "assists") {
+    if (!minutes) return "No recorded minutes";
+    const total = played.reduce((sum, rating) => sum + (rating.stats[metric] ?? 0), 0);
+    return Number((total * 90 / minutes).toFixed(2));
+  }
+  if (metric === "rating") {
+    if (record && record.appearances > 0) return Number(record.avgRating.toFixed(2));
+    if (!played.length) return "No rated appearances";
+    return Number((played.reduce((sum, rating) => sum + rating.rating, 0) / played.length).toFixed(2));
+  }
+  // The engine has no attempted-pass or duel denominator. These are explicitly
+  // labelled estimates and uncertainty disappears after five full matches.
+  const a = player.attributes;
+  const level = metric === "passing" ? a.passing * 0.65 + a.firstTouch * 0.35
+    : metric === "aerialDuels" ? a.heading * 0.55 + a.jumping * 0.3 + a.strength * 0.15
+    : a.tackling * 0.45 + a.strength * 0.3 + a.anticipation * 0.25;
+  const estimate = metric === "passing" ? 55 + level * 2 : 22 + level * 2.7;
+  const error = Math.max(0, 1 - minutes / 450) * 7;
+  return `${Math.max(1, Math.min(99, Math.round(estimate + (error ? rng.nextFloat(-error, error) : 0))))}%`;
+}
+
 /**
  * Generates an array of DataPoints for a single analysis session phase.
  *
@@ -1180,6 +1228,7 @@ export function generateDataPoints(
   activityType: string,
   phaseIndex: number,
   players: SessionPlayer[],
+  subjects: AnalysisSource = {},
 ): DataPoint[] {
   const bank = DATA_POINT_TEMPLATES[activityType] ?? DATA_POINT_TEMPLATES["databaseQuery"];
 
@@ -1190,27 +1239,17 @@ export function generateDataPoints(
 
   const templates = sampleTemplates(bank, count, rng);
 
+  if (players.length && !templates.some((template) => template.metric)) {
+    templates[0] = { label: "Average match rating", metric: "rating", category: "statistical" };
+  }
   return templates.map((template, i) => {
     const category = template.category;
     const isHighlighted = shouldHighlight(category, phaseIndex, rng);
 
-    // Bind to a player when there is at least one in the pool and the template
-    // has related attributes (implying it describes an individual rather than
-    // a team/league aggregate). Bind to the first player 60% of the time,
-    // distribute among others at equal probability.
-    let playerId: string | undefined;
-    if (
-      players.length > 0 &&
-      template.relatedAttributes &&
-      template.relatedAttributes.length > 0
-    ) {
-      // 70% chance to bind to a specific player; 30% treat as aggregate.
-      if (rng.chance(0.7)) {
-        playerId = rng.pick(players).playerId;
-      }
-    }
-
-    const value = template.generateValue(rng);
+    const playerId = template.metric && players.length ? rng.pick(players).playerId : undefined;
+    const value = template.metric
+      ? readAnalysisMetric(template.metric, playerId ? subjects[playerId] : undefined, rng)
+      : template.generateValue(rng);
 
     return {
       id: makeDataPointId(phaseIndex, i, template.label),
@@ -1243,6 +1282,7 @@ export function generateDataPoints(
 export function populateAnalysisPhases(
   session: ObservationSession,
   rng: RNG,
+  subjects: AnalysisSource = {},
 ): ObservationSession {
   if (session.state !== "setup") {
     return session;
@@ -1260,6 +1300,7 @@ export function populateAnalysisPhases(
       activityType,
       phase.index,
       session.players,
+      subjects,
     );
 
     const description = getPhaseDescription(activityType, phase.index, rng);

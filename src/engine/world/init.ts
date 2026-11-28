@@ -108,7 +108,7 @@ function buildCountryWorld(
         clubData,
         leagueData.tier,
         nationalityWeights,
-        countryData.name,
+        countryData.nativeNationality,
         countryData.nativeNamePool,
         countryData.foreignNamePools,
       );

@@ -40,6 +40,10 @@ export interface PlayerGenConfig {
   position: Position;
   ageRange: [number, number];
   abilityRange: [number, number];
+  /** A youth intake can supply its own potential distribution. */
+  potentialAbility?: number;
+  /** Apply regional bonuses before deriving roles, traits and personality. */
+  attributeBonuses?: Readonly<Partial<Record<PlayerAttribute, number>>>;
   nationality: string;
   clubId: string;
   currentSeason?: number;
@@ -207,6 +211,7 @@ function generateAttributes(
   rng: RNG,
   position: Position,
   currentAbility: number,
+  bonuses?: PlayerGenConfig["attributeBonuses"],
 ): Record<PlayerAttribute, number> {
   const base = (currentAbility / 200) * 19 + 1;
   const weights = POSITION_WEIGHTS[position];
@@ -223,6 +228,12 @@ function generateAttributes(
     const weight = weights[attr] ?? 1.0;
     attrs[attr] = clampAttr(rng.gaussian(base * weight, stddev));
   }
+  if (bonuses) {
+    for (const attr of ALL_ATTRIBUTES) {
+      const bonus = bonuses[attr];
+      if (bonus !== undefined) attrs[attr] = clampAttr(attrs[attr] + bonus);
+    }
+  }
   return attrs;
 }
 
@@ -233,7 +244,7 @@ function generatePotentialAbility(rng: RNG, ca: number, age: number): number {
   return Math.min(200, ca + rng.nextInt(15, 60));
 }
 
-function classifyWonderkidTier(age: number, pa: number): WonderkidTier {
+export function classifyWonderkidTier(age: number, pa: number): WonderkidTier {
   if (age >= 21) return "journeyman";
   if (pa >= 180) return "generational";
   if (pa >= 150) return "worldClass";
@@ -410,7 +421,9 @@ export function generatePlayer(rng: RNG, config: PlayerGenConfig): Player {
   const rawCA = rng.gaussian(caMean, (abilityRange[1] - abilityRange[0]) / 4);
   const currentAbility = Math.round(Math.max(abilityRange[0], Math.min(abilityRange[1], rawCA)));
 
-  const potentialAbility = generatePotentialAbility(rng, currentAbility, age);
+  const potentialAbility = config.potentialAbility === undefined
+    ? generatePotentialAbility(rng, currentAbility, age)
+    : Math.max(currentAbility, Math.min(200, Math.round(config.potentialAbility)));
 
   // Use pre-computed names if provided; otherwise generate from default pools.
   const { firstName, lastName } =
@@ -421,7 +434,7 @@ export function generatePlayer(rng: RNG, config: PlayerGenConfig): Player {
   const preferredFoot = rng.pickWeighted<Foot>([
     { item: "right", weight: 72 }, { item: "left", weight: 20 }, { item: "both", weight: 8 },
   ]);
-  const attributes = generateAttributes(rng, position, currentAbility);
+  const attributes = generateAttributes(rng, position, currentAbility, config.attributeBonuses);
   const developmentProfile = rng.pickWeighted<DevelopmentProfile>([
     { item: "steadyGrower", weight: 50 }, { item: "earlyBloomer", weight: 20 },
     { item: "lateBloomer", weight: 20 }, { item: "volatile", weight: 10 },
@@ -636,7 +649,7 @@ export function generateWorldPlayers(
           club,
           league.tier,
           weights,
-          country.name,
+          country.nativeNationality,
           country.nativeNamePool,
           country.foreignNamePools,
         ),

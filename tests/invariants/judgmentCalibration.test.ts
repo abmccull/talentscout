@@ -43,7 +43,7 @@ function report(
     summary: "A professional judgment with a recorded level of conviction.",
     estimatedValue: 500_000,
     qualityScore: 70,
-    ...(rating === undefined ? {} : { postTransferRating: rating }),
+    ...(rating === undefined ? {} : { attributeAccuracyRating: 97, postTransferRating: rating }),
   };
 }
 

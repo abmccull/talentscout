@@ -170,7 +170,7 @@ export const NEW_ZEALAND_NATIONALITIES_BY_TIER: Record<
   { nationality: string; weight: number }[]
 > = {
   1: [
-    { nationality: 'NewZealander', weight: 82 },
+    { nationality: 'New Zealander', weight: 82 },
     { nationality: 'Australian', weight: 5 },
     { nationality: 'Fijian', weight: 4 },
     { nationality: 'Samoan', weight: 3 },
@@ -186,6 +186,7 @@ export const NEW_ZEALAND_NATIONALITIES_BY_TIER: Record<
 export const NEW_ZEALAND_DATA: CountryData = {
   key: 'newzealand',
   name: 'New Zealand',
+  nativeNationality: 'New Zealander',
   leagues: NEW_ZEALAND_LEAGUES,
   nativeNamePool: {
     firstNames: NEW_ZEALAND_FIRST_NAMES,

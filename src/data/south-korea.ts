@@ -204,7 +204,7 @@ export const SOUTH_KOREA_NATIONALITIES_BY_TIER: Record<
   { nationality: string; weight: number }[]
 > = {
   1: [
-    { nationality: 'SouthKorean', weight: 85 },
+    { nationality: 'South Korean', weight: 85 },
     { nationality: 'Brazilian', weight: 5 },
     { nationality: 'Japanese', weight: 3 },
     { nationality: 'Australian', weight: 2 },
@@ -221,6 +221,7 @@ export const SOUTH_KOREA_NATIONALITIES_BY_TIER: Record<
 export const SOUTH_KOREA_DATA: CountryData = {
   key: 'southkorea',
   name: 'South Korea',
+  nativeNationality: 'South Korean',
   leagues: SOUTH_KOREA_LEAGUES,
   nativeNamePool: {
     firstNames: KOREAN_FIRST_NAMES,

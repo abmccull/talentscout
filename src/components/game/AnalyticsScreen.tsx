@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useGameStore } from "@/stores/gameStore";
+import { DataAnalystStaffCard } from "./DataAnalystStaffCard";
 import { GameLayout } from "./GameLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -294,6 +295,7 @@ export function AnalyticsScreen() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3" data-tutorial-id="analytics-overview">
           {/* ── Left column ──────────────────────────────────────────────── */}
           <div className="space-y-4">
+            <DataAnalystStaffCard />
             {/* Overall rating */}
             <Card>
               <CardHeader className="pb-3">

@@ -90,6 +90,7 @@ export function resolveDialogueOptionSelection(
     narrativeText: option.outcome.narrativeText,
     insightPointsAwarded,
     relationshipDeltaApplied,
+    ...(option.outcome.reputationCost ? { reputationCost: option.outcome.reputationCost } : {}),
     sourceContactId: session.sourceContactId,
   };
   const updatedPhase: SessionPhase = {

@@ -199,6 +199,8 @@ export interface PlayerMoment {
  * Consequence that flows from an explicit dialogue choice.
  */
 export interface DialogueConsequence {
+  /** A failed bold approach costs access and reputation, including outside the contact book. */
+  reputationCost?: number;
   /** Narrative text shown to the player describing what happens. */
   narrativeText: string;
   /** Change to the contact relationship score (-5 to +5 typical range). */
@@ -209,6 +211,7 @@ export interface DialogueConsequence {
 
 /** Immutable, auditable result of one investigation response. */
 export interface DialogueChoiceResolution {
+  reputationCost?: number;
   phaseIndex: number;
   nodeId: string;
   optionId: string;
@@ -569,6 +572,8 @@ export interface SessionPlayer {
  * into a SessionResult when state reaches 'complete'.
  */
 export interface ObservationSession {
+  /** Prospect explicitly associated with the activity. General briefings have no subject. */
+  targetPlayerId?: string;
   /** Unique session identifier (UUID). */
   id: string;
   /**

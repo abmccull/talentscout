@@ -736,6 +736,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       // Data Scouting System
       predictions: [],
       dataAnalysts: [],
+      pendingAnalystCandidates: [],
       statisticalProfiles: {},
       anomalyFlags: [],
       analystReports: {},
@@ -908,12 +909,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
     );
     scenarioState.culturalCalendarState = refreshCulturalCalendarState(scenarioState);
     const tutorialState = useTutorialStore.getState();
+    const useOpeningHistory = effectiveConfig.worldSeedSource === "generated";
     const openingMode = resolveCareerOpeningMode({
       requested: effectiveConfig.openingMode,
       specialization: effectiveConfig.specialization,
       hasScenario: Boolean(scenario),
-      tutorialCompleted: tutorialState.guidedSessionCompleted,
-      tutorialsDismissed: tutorialState.dismissed,
+      tutorialCompleted: useOpeningHistory && tutorialState.guidedSessionCompleted,
+      tutorialsDismissed: useOpeningHistory && tutorialState.dismissed,
     });
     const openingInput = {
           seed: effectiveConfig.worldSeed,
@@ -937,10 +939,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
             nationality: effectiveConfig.nationality,
             startingCountry,
           },
-          recentTemplateIds: readPlayerExperience().recentVeteranPrologueTemplateIds,
+          recentTemplateIds: useOpeningHistory ? readPlayerExperience().recentVeteranPrologueTemplateIds : [],
         })
       : null;
-    if (veteranPrologue) {
+    if (veteranPrologue && useOpeningHistory) {
       recordVeteranPrologueTemplate(veteranPrologue.templateId);
     }
     const openingCase = openingMode === "tutorial"

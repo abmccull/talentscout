@@ -266,9 +266,8 @@ export const USA_NATIONALITIES_BY_TIER: Record<
     { nationality: 'Mexican', weight: 8 },
     { nationality: 'Brazilian', weight: 4 },
     { nationality: 'Argentine', weight: 3 },
-    { nationality: 'Canadian', weight: 3 },
+    { nationality: 'Canadian', weight: 5 },
     { nationality: 'English', weight: 2 },
-    { nationality: 'European', weight: 2 },
   ],
 };
 
@@ -279,6 +278,7 @@ export const USA_NATIONALITIES_BY_TIER: Record<
 export const USA_DATA: CountryData = {
   key: 'usa',
   name: 'USA',
+  nativeNationality: 'American',
   leagues: USA_LEAGUES,
   nativeNamePool: {
     firstNames: AMERICAN_FIRST_NAMES,

@@ -550,6 +550,7 @@ export const SPAIN_NATIONALITIES_BY_TIER: Record<
 export const SPAIN_DATA: CountryData = {
   key: 'spain',
   name: 'Spain',
+  nativeNationality: 'Spanish',
   leagues: SPAIN_LEAGUES,
   nativeNamePool: {
     firstNames: SPANISH_FIRST_NAMES,

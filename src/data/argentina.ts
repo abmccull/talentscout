@@ -566,6 +566,7 @@ export const ARGENTINA_NATIONALITIES_BY_TIER: Record<
 export const ARGENTINA_DATA: CountryData = {
   key: 'argentina',
   name: 'Argentina',
+  nativeNationality: 'Argentine',
   leagues: ARGENTINA_LEAGUES,
   nativeNamePool: {
     firstNames: ARGENTINE_FIRST_NAMES,

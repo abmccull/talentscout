@@ -912,6 +912,7 @@ export function applyGameplaySaveMigrations(state: GameState): GameState {
   state.transferRecords = migrateLegacyTransferParticipation(state.transferRecords);
   state.predictions ??= [];
   state.dataAnalysts ??= [];
+  state.pendingAnalystCandidates ??= [];
   state.statisticalProfiles ??= {};
   state.anomalyFlags ??= [];
   state.analystReports ??= {};

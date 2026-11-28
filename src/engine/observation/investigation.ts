@@ -1706,6 +1706,7 @@ export function generateDialogueConsequence(
   rng: RNG,
   option: DialogueOption,
   _activityType: string,
+  riskAdjustment = 0,
 ): DialogueConsequence {
   const riskLevel = option.riskLevel;
 
@@ -1714,10 +1715,10 @@ export function generateDialogueConsequence(
       return buildSafeConsequence(rng);
 
     case "moderate":
-      return buildModerateConsequence(rng);
+      return buildModerateConsequence(rng, riskAdjustment);
 
     case "bold":
-      return buildBoldConsequence(rng);
+      return buildBoldConsequence(rng, riskAdjustment);
   }
 }
 
@@ -1734,9 +1735,9 @@ function buildSafeConsequence(rng: RNG): DialogueConsequence {
   };
 }
 
-function buildModerateConsequence(rng: RNG): DialogueConsequence {
+function buildModerateConsequence(rng: RNG, adjustment: number): DialogueConsequence {
   // 20% chance of a mildly negative outcome instead of positive
-  const isNegative = rng.chance(0.2);
+  const isNegative = rng.chance(Math.max(0.05, Math.min(0.45, 0.2 + adjustment * 0.6)));
 
   if (isNegative) {
     const narrativeText = pickConsequenceNarrative(rng, "moderate-negative");
@@ -1761,9 +1762,9 @@ function buildModerateConsequence(rng: RNG): DialogueConsequence {
   };
 }
 
-function buildBoldConsequence(rng: RNG): DialogueConsequence {
+function buildBoldConsequence(rng: RNG, adjustment: number): DialogueConsequence {
   // 45% chance of a negative outcome — bold choices carry real risk
-  const isNegative = rng.chance(0.45);
+  const isNegative = rng.chance(Math.max(0.12, Math.min(0.8, 0.45 + adjustment)));
 
   if (isNegative) {
     const narrativeText = pickConsequenceNarrative(rng, "bold-negative");
@@ -1799,6 +1800,7 @@ function buildDialogueNode(
   playerName: string,
   speakerName: string,
   templates: ActivityTemplates[],
+  riskAdjustment: number,
 ): DialogueNode {
   // Select a template from the candidate pool for this phase
   const candidates = templates[phaseIndex];
@@ -1824,7 +1826,7 @@ function buildDialogueNode(
         narrativeText: "", // will be replaced immediately below
       },
     };
-    const outcome = generateDialogueConsequence(rng, shellOption, activityType);
+    const outcome = generateDialogueConsequence(rng, shellOption, activityType, riskAdjustment);
     return { ...shellOption, outcome };
   });
 
@@ -1847,10 +1849,7 @@ function resolveSessionNames(session: ObservationSession): {
   const primaryPlayer = session.players[0];
   const playerName = primaryPlayer?.name ?? "the player";
 
-  // For meetings, the second player slot is re-used to carry the contact/parent
-  // name when the session factory sets it up. Fall back to a generic label.
-  const secondPerson = session.players[1];
-  const speakerName = secondPerson?.name ?? deriveDefaultSpeaker(session.activityType);
+  const speakerName = session.sourceContactName ?? deriveDefaultSpeaker(session.activityType);
 
   return { playerName, speakerName };
 }
@@ -1890,6 +1889,7 @@ function deriveDefaultSpeaker(activityType: string): string {
 export function populateInvestigationPhases(
   session: ObservationSession,
   rng: RNG,
+  experience?: { networking: number; psychology: number; trust: number; accessFriction: number },
 ): ObservationSession {
   const activityType = session.activityType;
   const templates = DIALOGUE_TEMPLATES[activityType];
@@ -1900,7 +1900,10 @@ export function populateInvestigationPhases(
   }
 
   const { playerName, speakerName } = resolveSessionNames(session);
-  const totalPhases = session.phases.length;
+  const riskAdjustment = experience
+    ? (10 - experience.networking) * 0.009 + (10 - experience.psychology) * 0.009
+      + (50 - experience.trust) * 0.002 + experience.accessFriction
+    : 0;
 
   // Clamp template usage so we never exceed the available template slots.
   // If the session has more phases than template slots, the final template
@@ -1918,6 +1921,7 @@ export function populateInvestigationPhases(
         playerName,
         speakerName,
         templates,
+        riskAdjustment,
       ),
     ];
 
@@ -1930,9 +1934,9 @@ export function populateInvestigationPhases(
         text: resolveCareerPathText(opt.text, session.careerPath),
         outcome: {
           ...opt.outcome,
-          ...(session.sourceContactId
-            ? {}
-            : { relationshipDelta: undefined }),
+          ...(opt.riskLevel === "bold" && (opt.outcome.relationshipDelta ?? 0) < 0
+            ? { reputationCost: 1 } : {}),
+          ...(!session.sourceContactId ? { relationshipDelta: undefined } : {}),
           narrativeText: resolveCareerPathText(opt.outcome.narrativeText, session.careerPath),
         },
       })),
@@ -1940,10 +1944,6 @@ export function populateInvestigationPhases(
 
     return { ...phase, dialogueNodes: resolvedNodes };
   });
-
-  // Suppress unused-variable warning for totalPhases — it is used implicitly
-  // via session.phases.length when constructing updatedPhases.
-  void totalPhases;
 
   return { ...session, phases: updatedPhases };
 }

@@ -181,7 +181,7 @@ export const AUSTRALIA_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
     'Jack', 'Harry', 'James', 'Oliver', 'George', 'Charlie', 'William', 'Noah',
     'Alfie', 'Freddie', 'Archie', 'Oscar', 'Henry', 'Leo', 'Theo',
   ],
-  NewZealander: [
+  'New Zealander': [
     'Chris', 'Winston', 'Ryan', 'Marco', 'Liberato', 'Kosta', 'Michael', 'Joe',
     'Shane', 'Tommy', 'Ben', 'Liam', 'Sam', 'Alex', 'Jordan',
   ],
@@ -192,7 +192,7 @@ export const AUSTRALIA_FOREIGN_LAST_NAMES: Record<string, string[]> = {
     'Smith', 'Johnson', 'Williams', 'Brown', 'Jones', 'Davis', 'Miller',
     'Wilson', 'Moore', 'Taylor', 'Anderson', 'Thomas', 'Jackson', 'White', 'Harris',
   ],
-  NewZealander: [
+  'New Zealander': [
     'Wood', 'Singh', 'Reid', 'Thomas', 'Cacace', 'Stamenic', 'Just', 'Bell',
     'Payne', 'James', 'Walker', 'Murphy', 'Martin', 'Lewis', 'Hill',
   ],
@@ -209,7 +209,7 @@ export const AUSTRALIA_NATIONALITIES_BY_TIER: Record<
   1: [
     { nationality: 'Australian', weight: 78 },
     { nationality: 'English', weight: 6 },
-    { nationality: 'NewZealander', weight: 4 },
+    { nationality: 'New Zealander', weight: 4 },
     { nationality: 'Serbian', weight: 3 },
     { nationality: 'Scottish', weight: 3 },
     { nationality: 'Japanese', weight: 3 },
@@ -224,6 +224,7 @@ export const AUSTRALIA_NATIONALITIES_BY_TIER: Record<
 export const AUSTRALIA_DATA: CountryData = {
   key: 'australia',
   name: 'Australia',
+  nativeNationality: 'Australian',
   leagues: AUSTRALIA_LEAGUES,
   nativeNamePool: {
     firstNames: AUSTRALIAN_FIRST_NAMES,

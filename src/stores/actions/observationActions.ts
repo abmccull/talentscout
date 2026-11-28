@@ -20,6 +20,7 @@ import type {
   SessionFlaggedMoment,
 } from "@/engine/observation/types";
 import type { InsightActionId } from "@/engine/insight/types";
+import { ACTIVITY_MODE_MAP } from "@/engine/observation/types";
 import { INSIGHT_FATIGUE_COST } from "@/engine/insight/types";
 import type {
   ActivityType,
@@ -56,14 +57,18 @@ import {
   startSession,
 } from "@/engine/observation/session";
 import { populateFullObservationPhases } from "@/engine/observation/fullObservation";
-import { populateAnalysisPhases } from "@/engine/observation/analysis";
+import { collectAnalysisSubjects, populateAnalysisPhases } from "@/engine/observation/analysis";
+import { collectIndirectSessionNotes, indirectSessionObservation } from "@/engine/observation/sessionDossier";
+import { processParentCoachMeeting } from "@/engine/youth/venues";
+import { gameDateOrdinal } from "@/engine/core/gameDate";
+import { getCountryDataSync } from "@/data/countryRegistry";
 import { populateInvestigationPhases } from "@/engine/observation/investigation";
 import {
   resolveDataPointSelection,
   resolveDialogueOptionSelection,
 } from "@/engine/observation/interactionSelection";
 import {
-  recordInquiryDecision,
+  inquiryDecisionKey, recordInquiryDecision,
   restoreInquiryDecisions,
 } from "@/engine/observation/inquiryConsequences";
 import {
@@ -98,7 +103,7 @@ import { synchronizeInternationalAssignmentProgress } from "@/engine/world/inter
 import { isScoutAbroad } from "@/engine/world/travel";
 import { resolveStateCountrySeasonCalendar } from "@/engine/world/culturalCalendarState";
 import { resolvePersistedCountryCalendarEffects } from "@/engine/world/footballCultureCalendar";
-import { normalizeCountryKey } from "@/lib/country";
+import { countryKeyFromNationality, normalizeCountryKey } from "@/lib/country";
 import {
   claimOpeningDiscovery,
   isOpeningDiscoverySession,
@@ -235,6 +240,12 @@ function getInteractiveObservationContext(
     "academyVisit",
     "youthTournament",
     "followUpSession",
+    "parentCoachMeeting",
+    "databaseQuery",
+    "statsBriefing",
+    "deepVideoAnalysis",
+    "oppositionAnalysis",
+    "agentShowcase",
     "reserveMatch",
     "trialMatch",
   ]);
@@ -245,6 +256,7 @@ function getInteractiveObservationContext(
     return "liveMatch";
   }
   if (activityType === "trainingVisit") return "trainingGround";
+  if (activityType === "watchVideo") return "videoAnalysis";
   return null;
 }
 
@@ -316,21 +328,25 @@ function buildInteractiveObservationBatch(
   simulatedYouth: Record<string, UnsignedYouth> | undefined,
 ): {
   observations: Record<string, Observation>;
+  contactIntel: GameState["contactIntel"];
   observationIds: string[];
   players: GameState["players"];
   unsignedYouth: GameState["unsignedYouth"];
   simulatedYouth?: Record<string, UnsignedYouth>;
 } {
   const context = session.situation?.observationContext
-    ?? getInteractiveObservationContext(session.activityType);
+    ?? getInteractiveObservationContext(session.activityType)
+    ?? (session.mode === "analysis" ? "databaseQuery" : session.mode === "quickInteraction"
+      ? "statsBriefing" : session.mode === "investigation" ? "followUpSession" : null);
   const observations: Record<string, Observation> = {};
+  const contactIntel = { ...gameState.contactIntel };
   const observationIds: string[] = [];
   const players = { ...gameState.players };
   const unsignedYouth = { ...gameState.unsignedYouth };
   const nextSimulatedYouth = simulatedYouth ? { ...simulatedYouth } : undefined;
 
-  if (session.mode !== "fullObservation" || !context) {
-    return { observations, observationIds, players, unsignedYouth, simulatedYouth: nextSimulatedYouth };
+  if (!context) {
+    return { observations, contactIntel, observationIds, players, unsignedYouth, simulatedYouth: nextSimulatedYouth };
   }
 
   const existingObservations = Object.values(gameState.observations);
@@ -342,6 +358,32 @@ function buildInteractiveObservationBatch(
     );
     if (!player) continue;
 
+    if (session.mode !== "fullObservation") {
+      const notes = collectIndirectSessionNotes(session, sessionPlayer.playerId);
+      if (!notes.length) continue;
+      const youth = Object.values(unsignedYouth).find((entry) => entry.player.id === player.id)
+        ?? Object.values(nextSimulatedYouth ?? {}).find((entry) => entry.player.id === player.id);
+      if (session.activityType === "parentCoachMeeting" && youth) {
+        const meeting = processParentCoachMeeting(
+          createRNG(`${gameState.seed}-meeting-${session.id}-${player.id}`), gameState.scout, youth,
+          { week: session.startedAtWeek, season: session.startedAtSeason },
+          session.sourceContactName ? { id: session.sourceContactId, name: session.sourceContactName } : undefined,
+        );
+        contactIntel[player.id] = [...(contactIntel[player.id] ?? []), ...meeting.contactIntel];
+        notes.push(...meeting.hiddenIntel, ...meeting.characterNotes);
+        if (unsignedYouth[youth.id]) unsignedYouth[youth.id] = meeting.updatedYouth;
+        const preview = nextSimulatedYouth?.[youth.id];
+        if (nextSimulatedYouth && preview) nextSimulatedYouth[youth.id] = {
+          ...preview,
+          player: { ...preview.player, personalityRevealed: meeting.updatedYouth.player.personalityRevealed },
+        };
+        if (players[player.id]) players[player.id] = meeting.updatedYouth.player;
+      }
+      const observation = indirectSessionObservation(session, player, gameState.scout, context, notes);
+      observations[observation.id] = observation;
+      observationIds.push(observation.id);
+      continue;
+    }
     const focusedPhases = new Set(sessionPlayer.focusedPhases);
     const flaggedMoments = toObservationFlaggedMoments(session, sessionPlayer.playerId);
     const observedCues = (session.cueReadings ?? []).flatMap((cue) => {
@@ -432,6 +474,7 @@ function buildInteractiveObservationBatch(
 
   return {
     observations,
+    contactIntel,
     observationIds,
     players,
     unsignedYouth,
@@ -465,7 +508,7 @@ function persistGutFeeling(
   }
 
   const persistedGutFeeling: GutFeeling = {
-    id: crypto.randomUUID(),
+    id: `gut_${session.id}_${candidate.playerId}_${candidate.domain}`,
     playerId: candidate.playerId,
     narrative: candidate.narrative,
     triggerDomain: candidate.domain,
@@ -485,6 +528,7 @@ function buildReflectionJournalEntry(
   reflectionResult: ReflectionResult | null,
   gutFeelingId: string | undefined,
   observationIds: string[],
+  observedPlayerIds: string[],
   evidenceCards: ScoutingEvidenceCard[],
 ): ReflectionJournalEntry | null {
   const notes = session.reflectionNotes
@@ -495,7 +539,7 @@ function buildReflectionJournalEntry(
   const summary = reflectionResult?.sessionSummary?.trim();
   const gutFeelingPlayerId = reflectionResult?.gutFeelingCandidate?.playerId;
   const playerIds = Array.from(new Set([
-    ...(observationIds.length > 0 ? session.players.map((player) => player.playerId) : []),
+    ...observedPlayerIds,
     ...session.focusTokens.allocations.map((allocation) => allocation.playerId),
     ...session.flaggedMoments.map((flaggedMoment) => flaggedMoment.moment.playerId),
     ...hypotheses.map((hypothesis) => hypothesis.playerId),
@@ -530,7 +574,7 @@ function buildReflectionJournalEntry(
     evidenceDecisions: session.evidenceDecisions,
     gutFeelingId,
     summary: summary || undefined,
-    createdAt: Date.now(),
+    createdAt: gameDateOrdinal({ season: session.startedAtSeason, week: session.startedAtWeek }),
   };
 }
 
@@ -751,14 +795,15 @@ export function createObservationActions(get: GetState, set: SetState) {
         }, new Map<string, { playerId: string; name: string; position: string }>())
         .values(),
       );
-      if (dedupedPool.length === 0) return;
+      const mode = ACTIVITY_MODE_MAP[activityType] ?? "fullObservation";
+      if (dedupedPool.length === 0 && mode === "fullObservation") return;
 
       const activityInstanceId = options?.activityInstanceId;
       const targetId = (
         targetPlayerId && dedupedPool.some((p) => p.playerId === targetPlayerId)
       )
         ? targetPlayerId
-        : dedupedPool[0]?.playerId;
+        : mode === "fullObservation" ? dedupedPool[0]?.playerId : undefined;
 
       const seedKey =
         activityInstanceId
@@ -861,11 +906,30 @@ export function createObservationActions(get: GetState, set: SetState) {
           session = populateFullObservationPhases(session, rng, playerProfiles);
           break;
         case "analysis":
-          session = populateAnalysisPhases(session, rng);
+          session = populateAnalysisPhases(session, rng, collectAnalysisSubjects(gameState, playerProfiles));
           break;
-        case "investigation":
-          session = populateInvestigationPhases(session, rng);
+        case "investigation": {
+          if (!sourceContact && session.players.length) {
+            const subject = session.players[0];
+            const profile = playerProfiles[subject.playerId];
+            const sourceCountry = countryId ?? countryKeyFromNationality(profile?.nationality);
+            const pool = sourceCountry ? getCountryDataSync(sourceCountry)?.nativeNamePool : undefined;
+            const nameRng = createRNG(`${gameState.seed}-speaker-${activityType}-${subject.playerId}`);
+            const name = pool?.firstNames.length && pool.lastNames.length
+              ? `${nameRng.pick(pool.firstNames)} ${activityType === "parentCoachMeeting" && profile ? profile.lastName : nameRng.pick(pool.lastNames)}`
+              : undefined;
+            if (name) session = { ...session, sourceContactName: name };
+          }
+          const ledger = sourceContact ? sourceContact.inquiryDecisions : gameState.scout.unconnectedInquiries;
+          const currentLedger = ledger?.occurredAt.week === gameState.currentWeek && ledger.occurredAt.season === gameState.currentSeason;
+          const setbacks = currentLedger ? Object.values(ledger.resolutions).filter((choice) => choice.reputationCost).length : 0;
+          session = populateInvestigationPhases(session, rng, {
+            networking: gameState.scout.attributes.networking, psychology: gameState.scout.skills.psychologicalRead,
+            trust: sourceContact?.trustLevel ?? sourceContact?.relationship ?? 35,
+            accessFriction: Math.min(0.15, setbacks * 0.03),
+          });
           break;
+        }
         case "quickInteraction":
           session = populateQuickInteractionPhases(session, rng);
           break;
@@ -893,7 +957,7 @@ export function createObservationActions(get: GetState, set: SetState) {
       if ((gameState.completedInteractiveSessions ?? []).includes(completionId)) {
         return;
       }
-      session = restoreInquiryDecisions(session, sourceContact);
+      session = restoreInquiryDecisions(session, sourceContact, gameState.scout.unconnectedInquiries);
 
       const nextState = revealGamePortraits({
         ...gameState,
@@ -1113,6 +1177,7 @@ export function createObservationActions(get: GetState, set: SetState) {
           )
         : {
             observations: {} as Record<string, Observation>,
+            contactIntel: gameState.contactIntel,
             observationIds: [] as string[],
             players: gameState.players,
             unsignedYouth: gameState.unsignedYouth,
@@ -1167,6 +1232,7 @@ export function createObservationActions(get: GetState, set: SetState) {
             lastReflectionResult as ReflectionResult | null,
             gutFeelingId,
             observationBatch.observationIds,
+            Object.values(observationBatch.observations).map((observation) => observation.playerId),
             evidenceCards,
           )
         : null;
@@ -1182,6 +1248,7 @@ export function createObservationActions(get: GetState, set: SetState) {
         activeObservationSession: null,
         players: observationBatch.players,
         unsignedYouth: observationBatch.unsignedYouth,
+        contactIntel: observationBatch.contactIntel,
         observations: {
           ...gameState.observations,
           ...observationBatch.observations,
@@ -1346,6 +1413,7 @@ export function createObservationActions(get: GetState, set: SetState) {
       const resumedSession = restoreInquiryDecisions(
         activeSession,
         activeSession.sourceContactId ? gameState.contacts[activeSession.sourceContactId] : undefined,
+        gameState.scout?.unconnectedInquiries,
       );
       const selection = resolveDialogueOptionSelection(resumedSession, nodeId, optionId);
       if (!selection.applied || !selection.resolution) {
@@ -1365,9 +1433,24 @@ export function createObservationActions(get: GetState, set: SetState) {
             [sourceContact.id]: recordInquiryDecision(sourceContact, selection.session, selection.resolution),
           }
         : gameState.contacts;
+      const scout = selection.resolution.reputationCost
+        ? { ...gameState.scout, reputation: Math.max(0, gameState.scout.reputation - selection.resolution.reputationCost) }
+        : gameState.scout;
       const updatedGameState = {
         ...gameState,
         contacts,
+        scout: sourceContactId ? scout : {
+          ...scout,
+          unconnectedInquiries: {
+            occurredAt: { week: activeSession.startedAtWeek, season: activeSession.startedAtSeason },
+            resolutions: {
+              ...(gameState.scout.unconnectedInquiries?.occurredAt.week === activeSession.startedAtWeek
+                && gameState.scout.unconnectedInquiries.occurredAt.season === activeSession.startedAtSeason
+                ? gameState.scout.unconnectedInquiries.resolutions : {}),
+              [inquiryDecisionKey(activeSession, selection.resolution.phaseIndex, nodeId)]: selection.resolution,
+            },
+          },
+        },
         activeObservationSession: selection.session,
       };
 

@@ -536,6 +536,7 @@ export function NewGameScreen() {
 
   // World settings
   const [seed, setSeed] = useState(() => Math.random().toString(36).substring(2, 10));
+  const [seedWasEdited, setSeedWasEdited] = useState(false);
   const [difficulty, setDifficulty] = useState<DifficultyLevel>("normal");
 
   const availableSpecializations = IS_YOUTH_EARLY_ACCESS
@@ -652,6 +653,7 @@ export function NewGameScreen() {
       specialization: effectiveSpecialization,
       difficulty,
       worldSeed: seed,
+      worldSeedSource: seedWasEdited ? "explicit" : "generated",
       selectedCountries,
       nationality,
       avatarId,
@@ -1894,7 +1896,10 @@ export function NewGameScreen() {
                       id="world-seed"
                       type="text"
                       value={seed}
-                      onChange={(e) => setSeed(e.target.value)}
+                      onChange={(e) => {
+                        setSeedWasEdited(true);
+                        setSeed(e.target.value);
+                      }}
                       className="w-full rounded-md border border-[var(--border)] bg-[var(--muted)] px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-[var(--ring)]"
                     />
                     <p className="mt-1 text-xs text-zinc-400">Same seed = same world. Share with friends.</p>

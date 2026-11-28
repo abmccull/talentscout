@@ -14,7 +14,7 @@
  */
 
 import type { GameState, Position } from "./types";
-import { getCareerElapsedWeeks } from "./gameDate";
+import { gameDateOrdinal, getCareerElapsedWeeks } from "./gameDate";
 import { selectLatestReportsByCase } from "@/engine/reports/reportAccountability";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { getEarnedDiscoveryOutcomes } from "@/engine/career/earnedDiscoveryOutcomes";
@@ -89,7 +89,7 @@ export interface AchievementEvaluation {
 /** Timestamp record for when an achievement was unlocked. */
 export interface AchievementUnlock {
   achievementId: string;
-  unlockedAt: number; // Unix timestamp ms
+  unlockedAt: number; // Sortable in-game date for newly earned achievements
   week: number;
   season: number;
 }
@@ -299,7 +299,7 @@ export function createUnlockRecord(
 ): AchievementUnlock {
   return {
     achievementId,
-    unlockedAt: Date.now(),
+    unlockedAt: gameDateOrdinal({ season, week }),
     week,
     season,
   };

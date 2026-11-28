@@ -534,6 +534,7 @@ export const FRANCE_NATIONALITIES_BY_TIER: Record<
 export const FRANCE_DATA: CountryData = {
   key: 'france',
   name: 'France',
+  nativeNationality: 'French',
   leagues: FRANCE_LEAGUES,
   nativeNamePool: {
     firstNames: FRENCH_FIRST_NAMES,

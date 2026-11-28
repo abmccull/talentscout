@@ -18,6 +18,7 @@ import {
   type ObservationContext,
   type AttributeReading,
   type FlaggedMoment,
+  type PersonalityTrait,
   type DifficultyLevel,
   ATTRIBUTE_DOMAINS,
   HIDDEN_ATTRIBUTES,
@@ -258,6 +259,7 @@ export function perceiveAttribute(
   situationNoiseMultiplier = 1,
   /** Small explainable confidence adjustment from those conditions. */
   situationConfidenceDelta = 0,
+  playerJudgment = scoutSkill,
 ): { perceivedValue: number; confidence: number } {
   const skill = Math.max(1, Math.min(20, scoutSkill));
   const obsCount = Math.max(1, observationCount);
@@ -279,7 +281,7 @@ export function perceiveAttribute(
     * boundedSituationNoise;
 
   // Form shifts perception
-  const formBias = playerForm * 1.5;
+  const formBias = playerForm * 1.5 * (1 - Math.min(0.7, Math.max(0, playerJudgment / 25))) / observationReduction;
   const rawPerceived = rng.gaussian(trueValue + formBias, stddev);
   const perceivedValue = Math.min(20, Math.max(1, Math.round(rawPerceived)));
 
@@ -534,7 +536,17 @@ export function observePlayerLight(
   if (evidenceOptions?.observedCues !== undefined || evidenceOptions?.sourceSessionId !== undefined) {
     const attributeReadings = buildObservedAttributeReadings(
       rng, player.id, evidenceOptions.observedCues ?? [], playerObservations,
+      { ...evidenceOptions, fatigue: scout.fatigue, extraAttributes },
     );
+    const supportedTraits = (evidenceOptions.observedCues ?? []).flatMap(({ cue, moment }): PersonalityTrait[] => {
+      if (cue.playerId !== player.id || moment.playerId !== player.id || cue.momentId !== moment.id
+        || cue.clarity === "missed" || cue.clarity === "glimpse" || moment.momentType !== "characterReveal") return [];
+      if (moment.quality >= 7) return ["professional", "determined", ...(moment.pressureContext ? ["pressurePlayer" as const] : [])];
+      return moment.quality <= 4 ? ["temperamental", "inconsistent"] : [];
+    });
+    const revealedPersonalityTrait = supportedTraits.length
+      ? checkPersonalityReveal(rng, scout, player, { activityType: context, lens: evidenceOptions.focusLens, supportedTraits }) ?? undefined
+      : undefined;
     const suffix = rng.nextInt(100000, 999999).toString(16);
     return {
       id: `obs_${player.id.slice(0, 8)}_${suffix}`,
@@ -549,6 +561,7 @@ export function observePlayerLight(
       attributeReadings,
       flaggedMoments: evidenceOptions.flaggedMoments ?? [],
       focusLens: evidenceOptions.focusLens,
+      revealedPersonalityTrait,
       notes: attributeReadings.length > 0
         ? [`${attributeReadings.length} provisional attribute readings retained from noticed football actions. One session is not a repeatable pattern.`]
         : ["No usable first-hand cue was retained; this sighting does not establish player ability or personality."],
@@ -1013,6 +1026,7 @@ function addReading(
     breakthroughBonus,
     situationNoiseMultiplier,
     situationConfidenceDelta,
+    scout.skills.playerJudgment,
   );
 
   const bucket = readings.get(attr) ?? { values: [], confidences: [] };

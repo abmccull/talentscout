@@ -4,6 +4,7 @@ import type {
   InitialAssessmentInput,
   JudgmentCategory,
   ObservationHalftimeApproach,
+  Player,
   ReportRiskAssessment,
   ReportRecommendedAction,
   Scout,
@@ -16,6 +17,7 @@ import type {
   StructuredScoutingNextTest,
   StructuredScoutingUnknown,
   StructuredReportInput,
+  YouthRecruitmentBrief,
   YouthReportRiskId,
 } from "@/engine/core/types";
 import type {
@@ -502,8 +504,12 @@ function claimEvidenceFit(
   cards: ScoutingEvidenceCard[],
   claim: Pick<EvidenceClaimOption, "statement" | "support" | "classification">,
 ): number {
-  if (claim.support === "withheld") return 18;
   if (cards.length === 0) return 0;
+  if (claim.support === "withheld") {
+    if (!cards.some((card) => getEvidenceClaimOptions(card).some((option) =>
+      option.support === "withheld" && option.statement === claim.statement))) return 0;
+    return cards.every((card) => card.clarity === "missed" || card.clarity === "glimpse") ? 16 : 8;
+  }
   const relevant = cards.filter((card) => card.classification === claim.classification
     && getSupportedCueClassifications(card).includes(claim.classification));
   const matching = relevant.filter((card) => getEvidenceClaimOptions(card).some((option) =>
@@ -699,7 +705,9 @@ function scoreAssessment(
   const confidenceGap = Math.max(0, CONFIDENCE_VALUE[confidence] - evidenceConfidence);
   const calibration = Math.max(0, Math.round(15 - confidenceGap * 35 - (claim.support === "stretch" ? 3 : 0)));
   const unknownHandling = 10;
-  const briefFit = 6;
+  // An initial field assessment is uncommissioned. Its 90 available points
+  // cover the read itself; there is no club brief to earn points against.
+  const briefFit = 0;
   const deliveryFit = Math.max(0, Math.round(5 - Math.abs(recommendationTarget(recommendation, evidenceConfidence) - evidenceConfidence) * 10));
   return {
     evidenceSufficiency,
@@ -710,13 +718,13 @@ function scoreAssessment(
     briefFit,
     deliveryFit,
     total: Math.round(
-      evidenceSufficiency
+      (evidenceSufficiency
       + evidenceFit
       + contextDiversity
       + calibration
       + unknownHandling
       + briefFit
-      + deliveryFit,
+      + deliveryFit) * 100 / 90,
     ),
   };
 }
@@ -817,11 +825,57 @@ function defaultFormalNextTest(
   };
 }
 
+interface AssessmentBriefContext {
+  brief: YouthRecruitmentBrief;
+  player: Pick<Player, "age" | "position" | "secondaryPositions">;
+}
+
+const PRIORITY_QUESTIONS: Record<YouthRecruitmentBrief["developmentPriority"], readonly ScoutingQuestionId[]> = {
+  highCeiling: ["projection", "repeatability"],
+  resale: ["projection", "movement"],
+  earlyReadiness: ["execution", "decisions", "repeatability"],
+  character: ["pressure"],
+};
+
+function scoreBriefFit(
+  context: AssessmentBriefContext | undefined,
+  cards: ScoutingEvidenceCard[],
+  recommendation: ReportRecommendedAction,
+): number {
+  if (!context || context.brief.status !== "open") return 0;
+  const { brief, player } = context;
+  const fitsPosition = brief.requiredPositions.some((position) =>
+    player.position === position || player.secondaryPositions?.includes(position));
+  const fitsAge = player.age <= brief.maxAge;
+  const readable = cards.filter((card) => card.classification !== "noConclusion"
+    && getSupportedCueClassifications(card).includes(card.classification));
+  const addressesPriority = readable.some((card) =>
+    PRIORITY_QUESTIONS[brief.developmentPriority].includes(card.questionId)
+    && questionDefinition(card.questionId).classifications.includes(card.classification));
+  const distinctSessions = new Set(readable.map((card) => card.sessionId)).size;
+  const positiveRead = readable.some((card) => card.direction === "positive");
+  const fitsEligibility = fitsPosition && fitsAge;
+  let ready = true;
+  if (recommendation === "inviteForTrial") ready = fitsEligibility && positiveRead;
+  if (recommendation === "offerAcademyPlace") {
+    ready = fitsEligibility && addressesPriority && positiveRead
+      && distinctSessions >= (brief.riskTolerance === "low" ? 3 : 2);
+  }
+  // A pass can correctly identify an ineligible player; it cannot turn an
+  // unrelated watch into evidence addressing the club's development priority.
+  const acknowledgesMismatch = recommendation === "pass";
+  return (fitsPosition || acknowledgesMismatch ? 3 : 0)
+    + (fitsAge || acknowledgesMismatch ? 2 : 0)
+    + (addressesPriority ? 3 : 0)
+    + (ready ? 2 : 0);
+}
+
 function scoreFormalAssessment(
   cards: ScoutingEvidenceCard[],
   claims: StructuredScoutingClaim[],
   unknowns: StructuredScoutingUnknown[],
   recommendation: ReportRecommendedAction,
+  briefContext?: AssessmentBriefContext,
 ): StructuredScoutingAssessment["score"] {
   const clarityValue: Record<ScoutingEvidenceCard["clarity"], number> = {
     missed: 2,
@@ -854,7 +908,7 @@ function scoreFormalAssessment(
       / Math.max(1, calibrationValues.length),
   );
   const unknownHandling = Math.min(10, unknowns.length * 3 + (unknowns.length >= 3 ? 1 : 0));
-  const briefFit = 10;
+  const briefFit = scoreBriefFit(briefContext, cards, recommendation);
   const averageConfidence = cards.reduce((sum, card) => sum + card.confidence, 0) / Math.max(1, cards.length);
   const deliveryFit = Math.max(0, Math.round(5 - Math.abs(recommendationTarget(recommendation, averageConfidence) - averageConfidence) * 10));
   return {
@@ -885,6 +939,7 @@ export function buildFormalAssessment(
   availableCards: ScoutingEvidenceCard[],
   playerName = "The player",
   clubName = "the academy",
+  briefContext?: AssessmentBriefContext,
 ): FormalAssessmentBuildResult {
   const errors: string[] = [];
   if (input.evidenceVersion !== 1) return { valid: false, errors: ["Structured evidence is required."] };
@@ -970,7 +1025,7 @@ export function buildFormalAssessment(
       + (claim.support === "stretch" ? 1 : 0)
       + (CONFIDENCE_VALUE[claim.confidence] - average > 0.16 ? 1 : 0);
   }, 0);
-  const score = scoreFormalAssessment(usedCards, claims, unknowns, input.recommendedAction);
+  const score = scoreFormalAssessment(usedCards, claims, unknowns, input.recommendedAction, briefContext);
   const riskSummary = (input.riskAssessments ?? [])
     .filter((risk) => risk.id !== "noMaterialSignal")
     .map((risk: ReportRiskAssessment) => `${risk.label.toLowerCase()} (${risk.status})`)

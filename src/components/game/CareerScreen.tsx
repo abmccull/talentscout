@@ -1208,7 +1208,7 @@ export function CareerScreen() {
                   if (bonuses.travelFatigueReduction) parts.push(`-${Math.round(bonuses.travelFatigueReduction * 100)}% travel fatigue`);
                   if (bonuses.relationshipGainBonus) parts.push(`+${Math.round(bonuses.relationshipGainBonus * 100)}% relationship gains`);
                   if (bonuses.workflowFatigueReduction) parts.push(`-${bonuses.workflowFatigueReduction} fatigue in busy weeks`);
-                  if (bonuses.youthDiscoveryBonus) parts.push(`+${bonuses.youthDiscoveryBonus} youth candidate/search`);
+                  if (bonuses.extraYouthCandidates) parts.push(`+${bonuses.extraYouthCandidates} youth candidate/search`);
                   if (bonuses.trendHistoryDepth) parts.push(`${bonuses.trendHistoryDepth}-season evidence trends`);
                   if (parts.length === 0) return null;
                   return (

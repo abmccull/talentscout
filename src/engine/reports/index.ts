@@ -6,6 +6,7 @@ export {
   prepareReportSubmission,
   estimateReportQuality,
   finalizeReport,
+  trackAttributeAccuracy,
   trackPostTransfer,
   STRENGTH_DESCRIPTORS,
   WEAKNESS_DESCRIPTORS,

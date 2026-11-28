@@ -497,6 +497,7 @@ export const GERMANY_NATIONALITIES_BY_TIER: Record<
 export const GERMANY_DATA: CountryData = {
   key: 'germany',
   name: 'Germany',
+  nativeNationality: 'German',
   leagues: GERMANY_LEAGUES,
   nativeNamePool: {
     firstNames: GERMAN_FIRST_NAMES,

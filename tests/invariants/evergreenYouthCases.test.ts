@@ -109,6 +109,24 @@ function state(seed = "evergreen-case"): GameState {
 }
 
 describe("evergreen Youth professional cases", () => {
+  it("matches domestic and visiting youth to tournament and relocation cases by country", () => {
+    const game = state();
+    game.youthTournaments.cup = {
+      id: "cup", name: "Youth Cup", country: "England", participantCountries: ["South Korea"],
+      category: "international", prestige: "international", season: 1, startWeek: 9, endWeek: 9,
+      discovered: true, attended: false, poolSizeMultiplier: 1, observationBonus: 0, extraAttributes: 0,
+    };
+    const window = YOUTH_EVERGREEN_CASE_DEFINITIONS.find(family => family.id === "tournament-window")!;
+    const relocation = YOUTH_EVERGREEN_CASE_DEFINITIONS.find(family => family.id === "dual-national-pathway")!;
+    const home = { ...prospect(), nationality: "English" };
+    const visiting = { ...prospect(), nationality: "South Korean" };
+    expect(window.eligible(game, home)).toBe(true);
+    expect(window.eligible(game, visiting)).toBe(true);
+    expect(window.eligible(game, prospect())).toBe(false);
+    expect(relocation.eligible(game, home)).toBe(false);
+    expect(relocation.eligible(game, visiting)).toBe(true);
+  });
+
   it("ships twelve non-equivalent, tradeoff-bearing case families", () => {
     expect(YOUTH_EVERGREEN_CASE_DEFINITIONS).toHaveLength(12);
     expect(validateYouthEvergreenCaseDefinitions()).toEqual([]);

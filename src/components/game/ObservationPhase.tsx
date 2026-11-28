@@ -102,6 +102,11 @@ export function InvestigationContent({
                       {resolution?.relationshipDeltaApplied ?? 0}
                     </p>
                   )}
+                  {resolution?.reputationCost ? (
+                    <p className="mt-1 text-xs font-medium text-red-400">
+                      The approach cost reputation. Further inquiries with this source will be harder this week.
+                    </p>
+                  ) : null}
                   {(resolution?.insightPointsAwarded ?? 0) > 0 && (
                     <p className="mt-1 text-xs font-medium text-amber-300">
                       Insight +{resolution?.insightPointsAwarded ?? 0}

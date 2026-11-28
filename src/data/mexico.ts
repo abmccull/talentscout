@@ -292,6 +292,7 @@ export const MEXICO_NATIONALITIES_BY_TIER: Record<
 export const MEXICO_DATA: CountryData = {
   key: 'mexico',
   name: 'Mexico',
+  nativeNationality: 'Mexican',
   leagues: MEXICO_LEAGUES,
   nativeNamePool: {
     firstNames: MEXICAN_FIRST_NAMES,

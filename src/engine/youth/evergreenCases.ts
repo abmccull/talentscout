@@ -16,6 +16,7 @@ import {
 import { createNamedRNG, getRunGameModeId } from "@/engine/run";
 import { openProfessionalScoutingCase } from "@/engine/reports/scoutingCases";
 import { buildProfessionalCaseOpportunityLockMetadata } from "./professionalCaseOpportunities";
+import { countryKeyFromNationality, normalizeCountryKey } from "@/lib/country";
 
 export const YOUTH_CASE_TRIGGER_CHANCE = 0.08;
 export const YOUTH_CASE_COOLDOWN_WEEKS = 7;
@@ -95,15 +96,22 @@ function hasMixedSources(state: GameState, player: Player): boolean {
   return observations >= 2 || (observations >= 1 && delegated);
 }
 
+function prospectCountry(state: GameState, player: Player): string {
+  return countryKeyFromNationality(player.nationality)
+    ?? state.unsignedYouth?.[player.id]?.country
+    ?? player.nationality.toLowerCase();
+}
+
 function hasLiveTournament(state: GameState, player: Player): boolean {
+  const origin = prospectCountry(state, player);
   return Object.values(state.youthTournaments ?? {}).some((tournament) =>
     tournament.season === state.currentSeason
     && state.currentWeek >= tournament.startWeek
     && state.currentWeek <= tournament.endWeek
     && (
-      tournament.country.toLowerCase() === player.nationality.toLowerCase()
+      (normalizeCountryKey(tournament.country) ?? tournament.country.toLowerCase()) === origin
       || tournament.participantCountries?.some((country) =>
-        country.toLowerCase() === player.nationality.toLowerCase()
+        (normalizeCountryKey(country) ?? country.toLowerCase()) === origin
       )
     ),
   );
@@ -117,7 +125,7 @@ function isUnsigned(state: GameState, player: Player): boolean {
 
 function isForeignToBase(state: GameState, player: Player): boolean {
   const base = state.runManifest.startingCountry ?? state.countries[0];
-  return Boolean(base) && player.nationality.toLowerCase() !== base?.toLowerCase();
+  return Boolean(base) && prospectCountry(state, player) !== (normalizeCountryKey(base) ?? base?.toLowerCase());
 }
 
 export const YOUTH_EVERGREEN_CASE_DEFINITIONS: readonly YouthEvergreenCaseDefinition[] = [
@@ -572,7 +580,7 @@ function callbackOpportunityEffect(input: {
       metadata: buildProfessionalCaseOpportunityLockMetadata({
         label: input.label,
         actorName: input.actorName,
-        countryId: input.player.nationality,
+        countryId: prospectCountry(input.state, input.player),
         playerName: playerDisplayName(input.player),
         clubName: input.clubName ?? null,
         playerId: input.player.id,

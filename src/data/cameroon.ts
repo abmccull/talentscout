@@ -201,6 +201,7 @@ export const CAMEROON_NATIONALITIES_BY_TIER: Record<
 export const CAMEROON_DATA: CountryData = {
   key: 'cameroon',
   name: 'Cameroon',
+  nativeNationality: 'Cameroonian',
   leagues: CAMEROON_LEAGUES,
   nativeNamePool: {
     firstNames: CAMEROONIAN_FIRST_NAMES,

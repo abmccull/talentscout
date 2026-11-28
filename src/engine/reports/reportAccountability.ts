@@ -6,7 +6,7 @@ import type {
 
 export const REPORT_VALIDATION_HORIZON_SEASONS = 2;
 
-const CONVICTION_EXPECTATION: Record<ConvictionLevel, number> = {
+export const CONVICTION_EXPECTATION: Record<ConvictionLevel, number> = {
   note: 35,
   recommend: 55,
   strongRecommend: 75,
@@ -229,7 +229,8 @@ export function groupReportRevisionsByCase(
         revisions: ordered,
         latestReport: ordered[ordered.length - 1],
         wasPreviouslyValidated: ordered.some(
-          (report) => report.postTransferRating !== undefined,
+          (report) => report.accuracyReputationDelta !== undefined
+            || (report.postTransferRating !== undefined && report.attributeAccuracyRating === undefined),
         ),
       };
     })
@@ -257,13 +258,12 @@ export function selectMatureReportCasesForValidation(
 ): ReportRevisionCase[] {
   return groupReportRevisionsByCase(
     [...reports].filter((report) => report.recommendedAction !== "pass"),
-  ).filter((reportCase) => {
-    const report = reportCase.latestReport;
-    return report.postTransferRating === undefined
-      && (scoutId === undefined || report.scoutId === scoutId)
-      && isReportOutcomeValidatable(report)
-      && completedSeason - report.submittedSeason >= REPORT_VALIDATION_HORIZON_SEASONS;
-  });
+  ).filter(({ revisions }) => revisions.some((report) =>
+    (report.attributeAccuracyRating === undefined || report.postTransferRating === undefined)
+    && (scoutId === undefined || report.scoutId === scoutId)
+    && isReportOutcomeValidatable(report)
+    && completedSeason - report.submittedSeason >= REPORT_VALIDATION_HORIZON_SEASONS
+  ));
 }
 
 export interface ReportAccountabilityMetrics {
@@ -285,8 +285,8 @@ function round(value: number): number {
 
 /**
  * Summarize mature judgment without exposing hidden player truth. Accuracy is
- * the persisted outcome rating; decision value also rewards matching the
- * report's stated conviction to that eventual outcome.
+ * measured against the original attribute assessments. Decision value also
+ * rewards matching the report's conviction to the player's career outcome.
  */
 export function calculateReportAccountabilityMetrics(
   reports: Iterable<ScoutReport>,
@@ -295,12 +295,13 @@ export function calculateReportAccountabilityMetrics(
   const validatedReports = selectLatestReportsByCase(reports)
     .filter((report) =>
       report.scoutId === scoutId
+      && report.attributeAccuracyRating !== undefined
       && report.postTransferRating !== undefined
     );
   if (validatedReports.length === 0) return { validatedCases: 0 };
 
   const accuracy = validatedReports.map(
-    (report) => report.postTransferRating as number,
+    (report) => report.attributeAccuracyRating as number,
   );
   const calibration = validatedReports.map((report) =>
     Math.max(

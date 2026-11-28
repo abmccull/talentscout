@@ -35,9 +35,7 @@ import {
   resolveAllDelegatedDayInteractions,
   resolveDelegatedDayInteraction,
 } from "@/engine/core/weeklyStrategy";
-import {
-  applyRegionalPresenceToObservation,
-} from "@/engine/world/index";
+import { getActiveToolBonuses } from "@/engine/tools/unlockables";
 import {
   getYouthVenuePool,
   mapVenueTypeToContext,
@@ -341,6 +339,11 @@ export function createWeekSimulationActions(
       gameState.regionalKnowledge,
       gameState.currentWeek,
     );
+    const equipBonuses = gameState.finances?.equipment
+      ? getActiveEquipmentBonuses(gameState.finances.equipment.loadout)
+      : undefined;
+    const youthBonus = equipBonuses?.youthDiscoveryBonus ?? 0;
+    const extraCandidates = getActiveToolBonuses(gameState.unlockedTools).extraYouthCandidates ?? 0;
     let youthVenueResults: WeekSimulationState["youthVenueResults"] | undefined;
 
     if (currentScout.primarySpecialization === "youth") {
@@ -352,16 +355,16 @@ export function createWeekSimulationActions(
       // the season boundary, so simulating an ordinary week cannot inflate it.
       const newObservations: Record<string, Observation> = {};
       const newDiscoveries: DiscoveryRecord[] = [];
+      const visitEffects: NonNullable<NonNullable<WeekSimulationState["youthVenueResults"]>["visitEffects"]> = {};
+      let hasVenue = false;
       let totalObservations = 0;
       let totalDiscoveries = 0;
 
       for (const instance of getScheduledActivityInstances(gameState.schedule)) {
         if (!(YOUTH_VENUE_TYPES as readonly string[]).includes(instance.activity.type)) continue;
         const venueType = instance.activity.type as YouthVenueType;
-        const equipBonuses = gameState.finances?.equipment
-          ? getActiveEquipmentBonuses(gameState.finances.equipment.loadout)
-          : { youthDiscoveryBonus: 0 };
-        const youthBonus = equipBonuses.youthDiscoveryBonus ?? 0;
+        hasVenue = true;
+        const tournament = instance.activity.targetId ? gameState.youthTournaments?.[instance.activity.targetId] : undefined;
         const [dailyMin, dailyMax] = YOUTH_VENUE_DAILY_RANGE[venueType];
         const slotDays = [...instance.slotIndexes].sort((a, b) => a - b);
 
@@ -375,24 +378,27 @@ export function createWeekSimulationActions(
             undefined,
             youthBonus,
             gameState.currentWeek,
-            undefined,
+            tournament,
             buildScoutQualityDataForState(
               gameState,
-              effectiveScoutCountry,
+              tournament?.country ?? effectiveScoutCountry,
             ),
+            extraCandidates,
           );
           const quality = qualityByDay.get(daySlot);
           const discoveryMod = quality?.discoveryModifier ?? 0;
-          const dayRoll = obsRng.nextInt(dailyMin, dailyMax) + discoveryMod;
+          const dayRoll = obsRng.nextInt(dailyMin, dailyMax) + discoveryMod + extraCandidates;
           const adjustedCount = Math.max(0, Math.min(pool.length, dayRoll));
           const effectivePool = pool.slice(0, adjustedCount);
           const observations: DayResult["observations"] = [];
+          let dayDiscoveries = 0;
 
           for (const youth of effectivePool) {
+            const priorPreviews = Object.values(newObservations).filter((o) => o.playerId === youth.player.id);
             const existingObs = [
-              ...Object.values(newObservations),
-              ...Object.values(gameState.observations),
-            ].filter((o) => o.playerId === youth.player.id);
+              ...Object.values(gameState.observations).filter((o) => o.playerId === youth.player.id),
+              ...priorPreviews,
+            ];
 
             const activityInstanceId = getInteractiveActivityCompletionKey(
               instance.activity,
@@ -405,16 +411,18 @@ export function createWeekSimulationActions(
               youth,
               context: mapVenueTypeToContext(venueType),
               activityType: venueType,
+              tournament,
               venueType,
               existingObservations: existingObs,
               activityInstanceId,
               occurrenceKey: `day-${daySlot}-observation-${existingObs.length}`,
             });
-            const observation = applyRegionalPresenceToObservation(
-              gameState,
-              result.observation,
-            );
-
+            const { observation, buzzIncrease, visibilityIncrease } = result;
+            visitEffects[observation.id] = {
+              buzzIncrease, visibilityIncrease,
+              priorEvidenceCount: existingObs.length,
+              priorPreviewIds: priorPreviews.map((item) => item.id),
+            };
             newObservations[observation.id] = observation;
             updatedUnsignedYouth[youth.id] = result.updatedYouth;
             totalObservations++;
@@ -429,6 +437,7 @@ export function createWeekSimulationActions(
                 gameState.currentSeason,
               ));
               totalDiscoveries++;
+              dayDiscoveries++;
             }
 
             const topAttrs = observation.attributeReadings
@@ -449,9 +458,7 @@ export function createWeekSimulationActions(
           const dayResult = dayResults[daySlot];
           if (!dayResult) continue;
           dayResult.observations = observations;
-          dayResult.playersDiscovered = observations.filter((obs) =>
-            newDiscoveries.some((d) => d.playerId === obs.playerId),
-          ).length;
+          dayResult.playersDiscovered = dayDiscoveries;
           if (observations.length === 0) {
             dayResult.narrative = `${dayResult.narrative} No clear standouts emerged today.`;
           } else if (dayResult.playersDiscovered >= 2) {
@@ -462,9 +469,10 @@ export function createWeekSimulationActions(
         }
       }
 
-      if (totalObservations > 0) {
+      if (hasVenue) {
         youthVenueResults = {
           updatedUnsignedYouth,
+          visitEffects,
           newObservations,
           newDiscoveries,
           totalObservations,
@@ -487,11 +495,6 @@ export function createWeekSimulationActions(
       }
 
       const previewRng = createRNG(`${gameState.seed}-simpreview-${gameState.currentWeek}-${gameState.currentSeason}`);
-      const equipBonuses = gameState.finances?.equipment
-        ? getActiveEquipmentBonuses(gameState.finances.equipment.loadout)
-        : { youthDiscoveryBonus: 0 };
-      const youthBonus = equipBonuses.youthDiscoveryBonus ?? 0;
-
       const previewUnsignedYouth = {
         ...(youthVenueResults?.updatedUnsignedYouth ?? gameState.unsignedYouth),
       };
@@ -542,8 +545,9 @@ export function createWeekSimulationActions(
             gameState,
             effectiveScoutCountry,
           ),
+          extraCandidates,
         );
-        const count = Math.min(pool.length, previewRng.nextInt(cfg.min, cfg.max));
+        const count = Math.min(pool.length, previewRng.nextInt(cfg.min, cfg.max) + extraCandidates);
         if (count === 0) continue;
 
         const dayObservations: DayResult["observations"] = [];

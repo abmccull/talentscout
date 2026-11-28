@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import { ENGLAND_DATA } from "@/data/england";
 import { getAvailableCountries, getCountryData } from "@/data";
-import { validateCountryData } from "@/lib/modLoader";
+import { getModdedCountryData, importGameData, resetModData, validateCountryData } from "@/lib/modLoader";
+import { countryKeyFromNationality } from "@/lib/country";
 
 function validCountry() {
   return {
@@ -54,7 +55,31 @@ describe("custom country-data import boundary", () => {
     for (const key of getAvailableCountries()) {
       const country = await getCountryData(key);
       expect(validateCountryData(country, key), key).toBe(true);
+      expect(countryKeyFromNationality(country.nativeNationality), key).toBe(key);
     }
+  });
+
+  it("restores the native demonym and keeps foreign names aligned when importing an older pack", async () => {
+    const pool = { firstNames: ["Ari"], lastNames: ["Vale"] };
+    const country = {
+      ...validCountry(), key: "newzealand", name: "New Zealand", foreignNamePools: { SouthKorean: pool },
+      nationalitiesByTier: { 1: [{ nationality: "NewZealander", weight: 90 }, { nationality: "SouthKorean", weight: 10 }] },
+    };
+    const file = new File([JSON.stringify({ newzealand: country })], "mod.json");
+    try {
+      expect(await importGameData(file)).toEqual({ imported: ["newzealand"], errors: [] });
+      const loaded = await getModdedCountryData("newzealand");
+      expect(loaded?.nativeNationality).toBe("New Zealander");
+      expect(loaded?.nationalitiesByTier[1].map(entry => entry.nationality)).toEqual(["New Zealander", "South Korean"]);
+      expect(loaded?.foreignNamePools["South Korean"]).toEqual(pool);
+    } finally {
+      await resetModData();
+    }
+  });
+
+  it("rejects invalid explicit demonyms", () => {
+    expect(validateCountryData({ ...validCountry(), nativeNationality: [] })).toBe(false);
+    expect(validateCountryData({ ...validCountry(), nativeNationality: " " })).toBe(false);
   });
 
   it("rejects a mismatched outer key and incomplete name pools", () => {

@@ -18,6 +18,7 @@ import { createObservationActions } from "@/stores/actions/observationActions";
 import type { GetState, SetState } from "@/stores/actions/types";
 import type { GameStoreState } from "@/stores/gameStore";
 import { restoreInquiryDecisions } from "@/engine/observation/inquiryConsequences";
+import { populateInvestigationPhases } from "@/engine/observation/investigation";
 
 vi.mock("@/stores/actions/persistGameplayAutosave", () => ({
   queueGameplayAutosave: vi.fn(),
@@ -151,6 +152,38 @@ function observationStore(
 }
 
 describe("observation interaction integrity", () => {
+  it("gives trusted, skilled interviewers a better chance on bold approaches", () => {
+    const session = activeSession("investigation");
+    const failures = (networking: number, psychology: number, trust: number) => {
+      let count = 0;
+      for (let seed = 0; seed < 120; seed++) {
+        const populated = populateInvestigationPhases(session, createRNG(`inquiry-${seed}`),
+          { networking, psychology, trust, accessFriction: 0 });
+        const bold = populated.phases[0].dialogueNodes![0].options.find((option) => option.riskLevel === "bold")!;
+        if ((bold.outcome.relationshipDelta ?? 0) < 0) count++;
+      }
+      return count;
+    };
+    const experienced = failures(18, 18, 85);
+    const inexperienced = failures(3, 3, 15);
+    expect(experienced).toBeGreaterThan(0);
+    expect(inexperienced - experienced).toBeGreaterThan(25);
+  });
+  it("locks a failed unconnected inquiry and charges its reputation cost once across reopen", () => {
+    const session = activeSession("investigation");
+    session.sourceContactId = undefined;
+    session.sourceRelationshipScore = undefined;
+    const bold = session.phases[0].dialogueNodes![0].options.find((option) => option.id === "bold")!;
+    bold.outcome.reputationCost = 1;
+    const state = { scout: { reputation: 15 }, contacts: {} } as unknown as GameState;
+    const first = observationStore(session, state);
+    first.actions.selectDialogueOption("node-1", "bold");
+    expect(first.getStore().gameState!.scout.reputation).toBe(14);
+    const reopened = observationStore(session, first.getStore().gameState!);
+    reopened.actions.selectDialogueOption("node-1", "safe");
+    expect(reopened.getStore().gameState!.scout.reputation).toBe(14);
+    expect(reopened.getStore().activeSession!.phases[0].selectedDialogueOptionIds?.["node-1"]).toBe("bold");
+  });
   it.each([
     ["safe", 4],
     ["bold", -3],

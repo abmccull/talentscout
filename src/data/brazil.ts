@@ -531,6 +531,7 @@ export const BRAZIL_NATIONALITIES_BY_TIER: Record<
 export const BRAZIL_DATA: CountryData = {
   key: 'brazil',
   name: 'Brazil',
+  nativeNationality: 'Brazilian',
   leagues: BRAZIL_LEAGUES,
   nativeNamePool: {
     firstNames: BRAZILIAN_FIRST_NAMES,

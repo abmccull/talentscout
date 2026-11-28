@@ -218,6 +218,7 @@ export const NIGERIA_NATIONALITIES_BY_TIER: Record<
 export const NIGERIA_DATA: CountryData = {
   key: 'nigeria',
   name: 'Nigeria',
+  nativeNationality: 'Nigerian',
   leagues: NIGERIA_LEAGUES,
   nativeNamePool: {
     firstNames: NIGERIAN_FIRST_NAMES,

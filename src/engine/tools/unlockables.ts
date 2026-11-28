@@ -62,7 +62,7 @@ export interface ToolPassiveBonus {
   /** Flat fatigue reduction in a busy week with at least three work blocks. */
   workflowFatigueReduction?: number;
   /** Extra bounded youth candidates surfaced by eligible venue searches. */
-  youthDiscoveryBonus?: number;
+  extraYouthCandidates?: number;
   /** Number of prior observation seasons exposed in the trend view. */
   trendHistoryDepth?: number;
 }
@@ -310,7 +310,7 @@ const TOOL_PASSIVE_BONUSES: Record<ToolId, ToolPassiveBonus> = {
     fatigueReduction: 1,
   },
   youthDatabase: {
-    youthDiscoveryBonus: 1,
+    extraYouthCandidates: 1,
   },
   performanceTracker: {
     trendHistoryDepth: 4,
@@ -350,7 +350,7 @@ export function getActiveToolBonuses(
   let relationshipGainBonus: number | undefined;
   let travelFatigueReduction: number | undefined;
   let workflowFatigueReduction: number | undefined;
-  let youthDiscoveryBonus: number | undefined;
+  let extraYouthCandidates: number | undefined;
   let trendHistoryDepth: number | undefined;
 
   for (const toolId of unlockedTools) {
@@ -377,8 +377,8 @@ export function getActiveToolBonuses(
       workflowFatigueReduction =
         (workflowFatigueReduction ?? 0) + bonus.workflowFatigueReduction;
     }
-    if (bonus.youthDiscoveryBonus !== undefined) {
-      youthDiscoveryBonus = (youthDiscoveryBonus ?? 0) + bonus.youthDiscoveryBonus;
+    if (bonus.extraYouthCandidates !== undefined) {
+      extraYouthCandidates = (extraYouthCandidates ?? 0) + bonus.extraYouthCandidates;
     }
     if (bonus.trendHistoryDepth !== undefined) {
       trendHistoryDepth = Math.max(trendHistoryDepth ?? 0, bonus.trendHistoryDepth);
@@ -396,8 +396,8 @@ export function getActiveToolBonuses(
     result.travelFatigueReduction = travelFatigueReduction;
   if (workflowFatigueReduction !== undefined)
     result.workflowFatigueReduction = workflowFatigueReduction;
-  if (youthDiscoveryBonus !== undefined)
-    result.youthDiscoveryBonus = youthDiscoveryBonus;
+  if (extraYouthCandidates !== undefined)
+    result.extraYouthCandidates = extraYouthCandidates;
   if (trendHistoryDepth !== undefined)
     result.trendHistoryDepth = trendHistoryDepth;
 

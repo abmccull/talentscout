@@ -200,6 +200,7 @@ export const IVORY_COAST_NATIONALITIES_BY_TIER: Record<
 export const IVORY_COAST_DATA: CountryData = {
   key: 'ivorycoast',
   name: 'Ivory Coast',
+  nativeNationality: 'Ivorian',
   leagues: IVORY_COAST_LEAGUES,
   nativeNamePool: {
     firstNames: IVORIAN_FIRST_NAMES,

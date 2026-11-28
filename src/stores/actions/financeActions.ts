@@ -805,6 +805,30 @@ export function createFinanceActions(get: GetState, set: SetState) {
       }
     },
 
+    hireDataAnalystAction: (candidateId: string, leagueId: string) => {
+      const { gameState } = get();
+      if (!gameState?.finances || gameState.scout.primarySpecialization !== "data") return;
+      const candidates = gameState.pendingAnalystCandidates ?? [];
+      const candidate = candidates.find(offer => offer.id === candidateId);
+      if (!candidate || !gameState.leagues[leagueId] || gameState.finances.balance < candidate.salary) return;
+      if (gameState.dataAnalysts.some(analyst => analyst.id === candidateId)) return;
+      set({ gameState: {
+        ...gameState,
+        pendingAnalystCandidates: candidates.filter(offer => offer.id !== candidateId),
+        dataAnalysts: [...gameState.dataAnalysts, { ...candidate, assignedLeagueId: leagueId }],
+      } });
+    },
+
+    dismissDataAnalystAction: (analystId: string) => {
+      const { gameState } = get();
+      if (!gameState || gameState.scout.primarySpecialization !== "data") return;
+      const dataAnalysts = gameState.dataAnalysts.filter(analyst => analyst.id !== analystId);
+      const candidates = gameState.pendingAnalystCandidates ?? [];
+      const pendingAnalystCandidates = candidates.filter(offer => offer.id !== analystId);
+      if (dataAnalysts.length === gameState.dataAnalysts.length && pendingAnalystCandidates.length === candidates.length) return;
+      set({ gameState: { ...gameState, dataAnalysts, pendingAnalystCandidates } });
+    },
+
     hireAgencyEmployee: (role: AgencyEmployeeRole) => {
       const { gameState } = get();
       if (!gameState || !gameState.finances) return;

@@ -25,6 +25,7 @@ import {
   updateReputation,
   type TierReviewContext,
 } from "@/engine/career/progression";
+import { countDepartmentSignings } from "@/engine/finance/clubBonuses";
 import { deriveSeasonReviewMetrics } from "@/engine/career/seasonReviewContext";
 import {
   deriveYouthSeasonCaseReview,
@@ -63,7 +64,7 @@ import {
   selectLatestReportsByCase,
   selectLatestReportsByCaseOpenedInRange,
 } from "@/engine/reports/reportAccountability";
-import { trackPostTransfer } from "@/engine/reports/reporting";
+import { trackAttributeAccuracy, trackPostTransfer, type ReportSeasonPerformance } from "@/engine/reports/reporting";
 import { ensureSeasonFixtures } from "@/engine/world/fixtures";
 import { getWorldConditionModifiers } from "@/engine/world";
 import {
@@ -72,6 +73,7 @@ import {
   limitAcademyIntakeToClubCapacity,
 } from "@/engine/youth/generation";
 import { generateSeasonTournaments } from "@/engine/youth";
+import { evaluateMatureGutFeelings } from "@/engine/youth/gutFeeling";
 import { getCountryDataSync, getSecondaryCountries } from "@/data";
 import { normalizeCountryKey } from "@/lib/country";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
@@ -108,12 +110,12 @@ function synchronizeDiscoveryAccuracyWithReports(
 ): DiscoveryRecord[] {
   const ratingsByPlayerId = new Map<string, number[]>();
   const validatedReports = selectLatestReportsByCase(
-    Object.values(reports).filter((report) => report.postTransferRating !== undefined),
+    Object.values(reports).filter((report) => report.attributeAccuracyRating !== undefined),
   );
   for (const report of validatedReports) {
-    if (report.postTransferRating === undefined) continue;
+    if (report.attributeAccuracyRating === undefined) continue;
     const ratings = ratingsByPlayerId.get(report.playerId) ?? [];
-    ratings.push(report.postTransferRating);
+    ratings.push(report.attributeAccuracyRating);
     ratingsByPlayerId.set(report.playerId, ratings);
   }
   return discoveries.map((discovery) => {
@@ -125,6 +127,101 @@ function synchronizeDiscoveryAccuracyWithReports(
         : undefined,
     };
   });
+}
+
+function getReportCareerPerformance(
+  state: GameState,
+  player: Player,
+  startSeason: number,
+  completedSeason: number,
+  transfer?: GameState["transferRecords"][number],
+): ReportSeasonPerformance[] {
+  if (transfer) {
+    return (transfer.seasonParticipation ?? [])
+      .filter((entry) => entry.season >= startSeason && entry.season <= completedSeason)
+      .map((entry) => ({
+        appearances: entry.appearances,
+        averageRating: entry.avgMatchRating,
+        // A complete slate without an appearance is confirmed zero minutes.
+        minutesPlayed: entry.appearancesWithoutMinutes === 0 && entry.teamMatches > 0
+          ? entry.minutesPlayed ?? 0 : undefined,
+      }));
+  }
+
+  // Use complete seasons after filing to exclude pre-report performances.
+  const bySeason = new Map<number, ReportSeasonPerformance>();
+  for (const season of player.seasonRatings ?? []) {
+    if (season.season > startSeason && season.season <= completedSeason) {
+      bySeason.set(season.season, { appearances: season.appearances, averageRating: season.avgRating });
+    }
+  }
+  for (const season of state.worldHistory?.seasons ?? []) {
+    if (season.season <= startSeason || season.season > completedSeason) continue;
+    const history = season.players.find((entry) => entry.playerId === player.id);
+    if (history?.performance) bySeason.set(season.season, history.performance);
+  }
+  return [...bySeason.values()];
+}
+
+interface ReportSigning {
+  clubId: string;
+  season: number;
+  week: number;
+  transfer?: GameState["transferRecords"][number];
+}
+
+function indexReportSignings(state: GameState): Map<string, ReportSigning> {
+  const byReport = new Map<string, ReportSigning>();
+  function record(report: ScoutReport | undefined, playerId: string, signing: ReportSigning) {
+    if (!report || report.playerId !== playerId || signing.season < report.submittedSeason
+      || (signing.season === report.submittedSeason && signing.week < report.submittedWeek)) return;
+    const prior = byReport.get(report.id);
+    if (!prior || signing.season < prior.season || (signing.season === prior.season && signing.week < prior.week)) {
+      byReport.set(report.id, signing);
+    }
+  }
+  for (const transfer of state.transferRecords) {
+    record(state.reports[transfer.reportId], transfer.playerId, {
+      clubId: transfer.toClubId, season: transfer.transferSeason, week: transfer.transferWeek, transfer,
+    });
+  }
+  for (const alumni of state.alumniRecords) {
+    const pitch = alumni.placementReportId ? state.placementReports?.[alumni.placementReportId] : undefined;
+    const reportId = alumni.originatingReportId ?? pitch?.reportId;
+    const caseId = alumni.caseId ?? pitch?.caseId;
+    const report = reportId ? state.reports[reportId] : undefined;
+    if (reportId && (!report || (caseId && report.caseId !== caseId))) continue;
+    // Old placements may retain only their case. Attribute such a placement
+    // to the last public revision filed before the pitch, never to a later edit.
+    const pitchSeason = pitch?.season ?? alumni.placedSeason;
+    const pitchWeek = pitch?.week ?? alumni.placedWeek;
+    const origin = report ?? (caseId ? Object.values(state.reports)
+      .filter((candidate) => candidate.caseId === caseId && candidate.playerId === alumni.playerId
+        && candidate.recommendedAction !== "pass"
+        && (candidate.submittedSeason < pitchSeason
+          || (candidate.submittedSeason === pitchSeason && candidate.submittedWeek <= pitchWeek)))
+      .sort((a, b) => b.submittedSeason - a.submittedSeason || b.submittedWeek - a.submittedWeek
+        || (b.revision ?? 1) - (a.revision ?? 1) || a.id.localeCompare(b.id))[0] : undefined);
+    record(origin, alumni.playerId, { clubId: alumni.placedClubId, season: alumni.placedSeason, week: alumni.placedWeek });
+  }
+  return byReport;
+}
+
+function originalAbilityComparison(report: ScoutReport) {
+  if (report.currentAbilityAtSubmission !== undefined && report.perceivedCAStars !== undefined) {
+    return { predictedCA: starsToAbility(report.perceivedCAStars), actualCA: report.currentAbilityAtSubmission };
+  }
+  // Both sides of this fallback cover precisely the same attributes on the
+  // filing date. Without paired original evidence there is no history point.
+  const paired = report.attributeAssessments.flatMap((assessment) => {
+    const actual = report.validationSnapshot?.[assessment.attribute];
+    return actual === undefined ? [] : [{ predicted: assessment.estimatedValue, actual }];
+  });
+  if (paired.length === 0) return undefined;
+  return {
+    predictedCA: Math.round(10 * paired.reduce((sum, pair) => sum + pair.predicted, 0) / paired.length),
+    actualCA: Math.round(10 * paired.reduce((sum, pair) => sum + pair.actual, 0) / paired.length),
+  };
 }
 
 export interface MatureReportValidationResult {
@@ -148,13 +245,9 @@ export function validateMatureReportCasesAtSeasonEnd(
   );
   if (reportCases.length === 0) return { state, messages: [] };
 
-  const alumniPlayerIds = new Set(
-    state.alumniRecords.map((record) => record.playerId),
-  );
-  const transferredReportIds = new Set(
-    state.transferRecords.map((record) => record.reportId),
-  );
+  const signings = indexReportSignings(state);
   const updatedReports = { ...state.reports };
+  let changed = false;
   let validationScout = state.scout;
   const accuracyHistory = [...(validationScout.accuracyHistory ?? [])];
   const messages: InboxMessage[] = [];
@@ -164,65 +257,49 @@ export function validateMatureReportCasesAtSeasonEnd(
     const player = resolvePlayerEntity(state, accountableReport.playerId)?.player;
     if (!player) continue;
 
-    const seasonsSinceReport = completedSeason - accountableReport.submittedSeason;
-    const accountableAccuracy = trackPostTransfer(
-      accountableReport,
-      player,
-      seasonsSinceReport,
-    );
-    const reputationBefore = validationScout.reputation;
-    if (!reportCase.wasPreviouslyValidated) {
-      validationScout = updateReputation(validationScout, {
-        type: "reportValidated",
-        accuracy: accountableAccuracy,
-      });
-    }
-    const accuracyReputationDelta = reportCase.wasPreviouslyValidated
-      ? 0
-      : +(validationScout.reputation - reputationBefore).toFixed(1);
-    const assessmentAverage = accountableReport.attributeAssessments.reduce(
-      (sum, assessment) => sum + assessment.estimatedValue,
-      0,
-    ) / accountableReport.attributeAssessments.length;
-    const predictedCA = accountableReport.perceivedCAStars !== undefined
-      ? starsToAbility(accountableReport.perceivedCAStars)
-      : Math.round((assessmentAverage / 20) * 200);
-    if (!reportCase.wasPreviouslyValidated) {
-      accuracyHistory.push({
-        week: state.currentWeek,
-        season: state.currentSeason,
-        predictedCA,
-        actualCA: player.currentAbility,
-      });
-    }
-
     for (const report of reportCase.revisions) {
       if (
-        report.postTransferRating !== undefined
+        (report.postTransferRating !== undefined && report.attributeAccuracyRating !== undefined)
         || completedSeason - report.submittedSeason < REPORT_VALIDATION_HORIZON_SEASONS
         || !isReportOutcomeValidatable(report)
       ) {
         continue;
       }
+      const signing = signings.get(report.id);
+      const startSeason = signing?.season ?? report.submittedSeason;
+      const seasonsSinceSigning = completedSeason - startSeason;
+      if (seasonsSinceSigning < REPORT_VALIDATION_HORIZON_SEASONS) continue;
+      const playerClub = state.clubs?.[player.clubId];
+      const destinationAtSigning = signing && state.worldHistory?.seasons
+        .find((season) => season.season === signing.season)?.clubs
+        .find((club) => club.clubId === signing.clubId);
+      const targetRep = destinationAtSigning?.reputation
+        ?? (signing ? state.clubs?.[signing.clubId]?.reputation : undefined)
+        ?? report.clubReputationAtSubmission ?? 50;
       updatedReports[report.id] = {
         ...report,
+        attributeAccuracyRating: trackAttributeAccuracy(report, player, completedSeason - report.submittedSeason),
         postTransferRating: trackPostTransfer(
-          report,
-          player,
-          completedSeason - report.submittedSeason,
+          report, player, targetRep, seasonsSinceSigning,
+          getReportCareerPerformance(state, player, startSeason, completedSeason, signing?.transfer),
+          playerClub ? state.leagues[playerClub.leagueId]?.tier : undefined,
         ),
-        accuracyReputationDelta:
-          report.id === accountableReport.id
-            ? accuracyReputationDelta
-            : 0,
       };
+      changed = true;
     }
-
-    const hadRecordedRecruitmentAction = alumniPlayerIds.has(player.id)
-      || reportCase.revisions.some((report) =>
-        report.clubResponse === "signed"
-        || transferredReportIds.has(report.id)
-      );
+    const reviewed = updatedReports[accountableReport.id];
+    if (reviewed === accountableReport || reviewed.attributeAccuracyRating === undefined) continue;
+    const accountableAccuracy = reviewed.attributeAccuracyRating;
+    const seasonsSinceReport = completedSeason - accountableReport.submittedSeason;
+    const before = validationScout.reputation;
+    if (!reportCase.wasPreviouslyValidated) {
+      validationScout = updateReputation(validationScout, { type: "reportValidated", accuracy: accountableAccuracy });
+      const comparison = originalAbilityComparison(accountableReport);
+      if (comparison) accuracyHistory.push({ week: state.currentWeek, season: state.currentSeason, ...comparison });
+    }
+    const accuracyReputationDelta = +(validationScout.reputation - before).toFixed(1);
+    updatedReports[reviewed.id] = { ...reviewed, accuracyReputationDelta };
+    const hadRecordedRecruitmentAction = signings.has(accountableReport.id) || accountableReport.clubResponse === "signed";
     const outcomeContext = hadRecordedRecruitmentAction
       ? "The recorded recruitment outcome and subsequent career evidence informed the review."
       : "No signing or transfer was required; the original judgment was reviewed against the player's subsequent career evidence.";
@@ -240,7 +317,7 @@ export function validateMatureReportCasesAtSeasonEnd(
     });
   }
 
-  if (messages.length === 0) return { state, messages };
+  if (!changed) return { state, messages };
   return {
     state: {
       ...state,
@@ -306,6 +383,7 @@ export function processWeeklySeasonRollover(
   const weekEquipBonuses = { predictionAccuracy: input.predictionAccuracyBonus };
     if (tickResult.endOfSeasonTriggered) {
       const completedSeason = stateWithPhase2.currentSeason;
+      newState = evaluateMatureGutFeelings(newState, completedSeason);
       const careerRollover = processCareerSeasonRollover({
         scout: newState.scout,
         chronology: createCareerChronologyState({
@@ -344,6 +422,7 @@ export function processWeeklySeasonRollover(
       const trUpdateRng = createRNG(
         `${gameState.seed}-trupdate-${stateWithPhase2.currentSeason}`,
       );
+      const beforeClassification = newState.transferRecords;
       const updatedTransferRecs = updateTransferRecords(
         trUpdateRng,
         newState.transferRecords,
@@ -589,7 +668,7 @@ export function processWeeklySeasonRollover(
               ? "You have received a formal warning. Improve your performance next season."
               : "Your contract has been terminated.";
       const youthCaseReview = newState.scout.primarySpecialization === "youth"
-        ? deriveYouthSeasonCaseReview(newState, completedSeason)
+        ? deriveYouthSeasonCaseReview(completedWeekPressureState, completedSeason)
         : null;
       seasonEndMessages.push({
         id: `review-s${completedSeason}`,
@@ -717,8 +796,8 @@ export function processWeeklySeasonRollover(
       const recoveryTriggerReport = seasonReports
         .slice()
         .sort((left, right) =>
-          (left.postTransferRating ?? left.qualityScore)
-            - (right.postTransferRating ?? right.qualityScore)
+          (left.attributeAccuracyRating ?? left.qualityScore)
+            - (right.attributeAccuracyRating ?? right.qualityScore)
           || left.id.localeCompare(right.id),
         )[0];
       const recoveryClubId = newState.scout.currentClubId;
@@ -849,20 +928,17 @@ export function processWeeklySeasonRollover(
 
       // W3d: Department bonus pool for tier 4+ club scouts at season end
       if (
-        newState.scout.careerPath === "club" &&
-        newState.scout.careerTier >= 4 &&
+        stateWithPhase2.scout.careerPath === "club" &&
+        stateWithPhase2.scout.careerTier >= 4 &&
+        stateWithPhase2.scout.currentClubId &&
         newState.finances
       ) {
-        // Count successful signings from transfer records this season
-        const seasonSuccesses = newState.transferRecords.filter(
-          (tr) =>
-            tr.transferSeason === completedSeason &&
-            tr.reportId &&
-            (tr.outcome === "hit" || tr.outcome === "decent"),
-        ).length;
+        const seasonSuccesses = countDepartmentSignings(
+          newState, beforeClassification, completedSeason, stateWithPhase2.scout.currentClubId,
+        );
         const deptBonus = calculateDepartmentBonusPool(
           seasonSuccesses,
-          newState.scout.careerTier,
+          stateWithPhase2.scout.careerTier,
         );
         const departmentBonusReferenceId = `department-bonus:${newState.scout.id}:s${completedSeason}`;
         const departmentBonusAlreadyPaid = newState.finances.transactions.some(
@@ -884,7 +960,7 @@ export function processWeeklySeasonRollover(
                   description: `Department bonus pool (${seasonSuccesses} successful signings)`,
                   referenceId: departmentBonusReferenceId,
                   category: "bonus",
-                  counterpartyId: newState.scout.currentClubId,
+                  counterpartyId: stateWithPhase2.scout.currentClubId,
                 },
               ],
             },
@@ -1212,10 +1288,13 @@ export function processWeeklySeasonRollover(
           read: false,
           actionRequired: false,
         };
-        newState = {
-          ...newState,
-          inbox: [...newState.inbox, candidateMsg],
-        };
+        if (!newState.inbox.some(message => message.id === candidateMsg.id)) {
+          newState = {
+            ...newState,
+            pendingAnalystCandidates: [candidate],
+            inbox: [...newState.inbox, candidateMsg],
+          };
+        }
       }
 
       const chronology = newState.careerChronology;

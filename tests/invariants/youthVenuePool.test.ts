@@ -408,6 +408,13 @@ describe("youth venue pool invariants", () => {
     expect(nextValues).toHaveLength(3);
   });
 
+  it("adds the youth database candidate after fractional equipment bonuses are rounded", () => {
+    const youth = toRecord(Array.from({ length: 32 }, (_, i) => makeYouth("large-pool-" + i, 100, { country: "england" })));
+    const search = (extra: number) => getYouthVenuePool(createRNG("database-pool"), "grassrootsTournament", youth,
+      scout(), undefined, undefined, 0.15, 3, undefined, undefined, extra);
+    expect(search(1)).toHaveLength(search(0).length + 1);
+  });
+
   it("does not read hidden potential when ranking a venue pool", () => {
     const quality = {
       intuition: 14,

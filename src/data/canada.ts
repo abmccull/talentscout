@@ -203,6 +203,7 @@ export const CANADA_NATIONALITIES_BY_TIER: Record<
 export const CANADA_DATA: CountryData = {
   key: 'canada',
   name: 'Canada',
+  nativeNationality: 'Canadian',
   leagues: CANADA_LEAGUES,
   nativeNamePool: {
     firstNames: CANADIAN_FIRST_NAMES,

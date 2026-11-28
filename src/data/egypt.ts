@@ -216,6 +216,7 @@ export const EGYPT_NATIONALITIES_BY_TIER: Record<
 export const EGYPT_DATA: CountryData = {
   key: 'egypt',
   name: 'Egypt',
+  nativeNationality: 'Egyptian',
   leagues: EGYPT_LEAGUES,
   nativeNamePool: {
     firstNames: EGYPTIAN_FIRST_NAMES,

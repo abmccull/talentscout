@@ -36,6 +36,7 @@ import {
   getApplicableAnalystReview,
 } from "@/engine/finance";
 import type { QualityBreakdown } from "@/engine/reports";
+import { reportEvidenceDescriptors, reportPreparationBonus, reportSubmissionQuality } from "@/engine/reports/reportQuality";
 import { StarRating, StarRatingRange } from "@/components/ui/StarRating";
 import { YouthPortraitWithFallback } from "@/components/game/YouthPortrait";
 import { useAudio } from "@/lib/audio/useAudio";
@@ -175,9 +176,10 @@ export function ReportWriter() {
   const canonicalPlayerId = resolvedPlayer?.playerId ?? selectedPlayerId ?? undefined;
   const club = player ? getClub(player.clubId) : undefined;
   const observations = useMemo(
-    () => (canonicalPlayerId ? getPlayerObservations(canonicalPlayerId) : []),
+    () => (canonicalPlayerId ? getPlayerObservations(canonicalPlayerId)
+      .filter((observation) => observation.scoutId === gameState?.scout.id) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [canonicalPlayerId, gameState?.observations]
+    [canonicalPlayerId, gameState?.observations, gameState?.scout.id]
   );
 
   // System fit data for first-team scouts
@@ -477,9 +479,10 @@ export function ReportWriter() {
           initialAssessmentCards,
           `${player.firstName} ${player.lastName}`,
           activeBriefClub?.name ?? "the academy",
+          activeBrief ? { brief: activeBrief, player } : undefined,
         )
       : undefined,
-    [activeBriefClub?.name, initialAssessmentMode, initialAssessmentCards, player, structuredInput],
+    [activeBrief, activeBriefClub?.name, initialAssessmentMode, initialAssessmentCards, player, structuredInput],
   );
   const effectiveSummary = initialAssessmentMode
     ? initialAssessmentResult?.assessment?.generatedSummary ?? ""
@@ -491,10 +494,15 @@ export function ReportWriter() {
     : initialAssessmentMode
     ? initialAssessmentConviction(initialAssessmentInput?.confidence)
     : conviction;
-  const totalReportQualityBonus =
-    equipmentReportQualityBonus
-    + infrastructureReportQualityBonus
-    + (insightReportQualityEffect?.bonusPoints ?? 0) / 100;
+  const assessment = initialAssessmentMode ? initialAssessmentResult?.assessment : formalAssessmentResult?.assessment;
+  const totalReportQualityBonus = gameState ? reportPreparationBonus({
+    scout: gameState.scout,
+    equipmentBonus: equipmentReportQualityBonus,
+    infrastructureBonus: infrastructureReportQualityBonus,
+    insightPoints: insightReportQualityEffect?.bonusPoints ?? 0,
+    preparedWorkItem,
+    structured: structuredInput,
+  }) : 0;
 
   // The exact craft score stays authoritative for submission. The writer only
   // exposes a broad band so players improve the club report instead
@@ -520,8 +528,9 @@ export function ReportWriter() {
       draft,
       conviction: effectiveConviction,
       summary: effectiveSummary,
-      strengths: selectedStrengths,
-      weaknesses: selectedWeaknesses,
+      ...(assessment
+        ? reportEvidenceDescriptors(assessment, structuredInput?.riskAssessments)
+        : { strengths: selectedStrengths, weaknesses: selectedWeaknesses }),
       scout: gameState.scout,
       week: gameState.currentWeek,
       season: gameState.currentSeason,
@@ -541,15 +550,14 @@ export function ReportWriter() {
       effectiveSummary,
       selectedStrengths,
       selectedWeaknesses,
+      assessment,
+      structuredInput,
       observations,
       totalReportQualityBonus,
       analystReview,
     ],
   );
-  const evidenceQualityScore = initialAssessmentMode
-    ? initialAssessmentResult?.assessment?.score.total
-    : formalAssessmentResult?.assessment?.score.total;
-  const displayQualityScore = evidenceQualityScore ?? qualityPreview.score;
+  const displayQualityScore = reportSubmissionQuality(qualityPreview.score, assessment?.score.total);
   const craftRead = describeReportCraft(displayQualityScore);
 
   const strengthOptions = useMemo<DescriptorOption[]>(

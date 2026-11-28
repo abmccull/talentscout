@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Observation, ReflectionJournalEntry, ScoutCueReading } from "@/engine/core/types";
+import type { DayResult, Observation, ReflectionJournalEntry, ScoutCueReading } from "@/engine/core/types";
+import { buildInteractivePlayerPool, resolveSessionTargetId } from "@/components/game/WeekSimulationScreen";
+import { collectIndirectSessionNotes } from "@/engine/observation/sessionDossier";
 import { createSession } from "@/engine/observation/session";
 import type { PlayerMoment } from "@/engine/observation/types";
 import { createRNG } from "@/engine/rng";
+import { collectAnalysisSubjects, readAnalysisMetric } from "@/engine/observation/analysis";
+import { populateInvestigationPhases } from "@/engine/observation/investigation";
 import { useGameStore } from "@/stores/gameStore";
 
 vi.mock("@/lib/activeSaveProvider", () => ({
@@ -21,6 +25,84 @@ vi.mock("@/lib/db", () => ({
 }));
 
 describe("observation session context integration", () => {
+  it("files player-specific interview, briefing and analysis notes and uses the simulated season ledger", async () => {
+    await useGameStore.getState().startNewGame({
+      scoutFirstName: "Ari", scoutLastName: "Nolan", scoutAge: 24, specialization: "youth",
+      difficulty: "normal", worldSeed: "session-dossier", selectedCountries: ["england"],
+      startingCountry: "england", nationality: "English",
+      skillAllocations: { technicalEye: 2, psychologicalRead: 2, playerJudgment: 2, potentialAssessment: 2 },
+      originId: "academy-apprentice", flawId: "fragile-network", doctrineIds: ["evidence-first"],
+    });
+    const state = useGameStore.getState().gameState!;
+    const [target, peripheral] = Object.values(state.unsignedYouth);
+    const player = target.player;
+    const day: DayResult = {
+      dayIndex: 0, dayName: "Monday", activity: { type: "statsBriefing", slots: 1, description: "Weekly briefing" },
+      observations: [], playersDiscovered: 0, reportsWritten: [], profilesGenerated: 0, anomaliesFound: 0,
+      xpGained: {}, fatigueChange: 0, narrative: "", inboxMessages: [],
+    };
+    const fogState = {
+      ...state, observations: {}, reports: {}, watchlist: [player.id],
+      unsignedYouth: { [target.id]: { ...target, discoveredBy: [] }, [peripheral.id]: { ...peripheral, discoveredBy: [] } },
+    };
+    const knownPool = buildInteractivePlayerPool(day, fogState);
+    expect(knownPool.map((entry) => entry.playerId)).toEqual([player.id]);
+    expect(resolveSessionTargetId(day, knownPool, fogState)).toBeUndefined();
+    const fixture = Object.values(state.fixtures)[0];
+    const subject = collectAnalysisSubjects({
+      currentSeason: state.currentSeason, fixtures: { [fixture.id]: { ...fixture, season: state.currentSeason } },
+      matchRatings: { [fixture.id]: { [player.id]: { fixtureId: fixture.id, playerId: player.id, rating: 8.2,
+        eventCount: 5, minutesPlayed: 45, stats: { goals: 1, assists: 2 }, source: "simulated" } } },
+    }, { [target.id]: player })[target.id];
+    expect(readAnalysisMetric("goals", subject, createRNG("goals"))).toBe(2);
+    expect(readAnalysisMetric("assists", subject, createRNG("assists"))).toBe(4);
+    expect(readAnalysisMetric("rating", subject, createRNG("rating"))).toBe(8.2);
+    expect(readAnalysisMetric("goals", { ...subject, ratings: [] }, createRNG("empty"))).toBe("No recorded minutes");
+
+    for (const activityType of ["databaseQuery", "parentCoachMeeting", "statsBriefing"] as const) {
+      const session = createSession({
+        activityType, specialization: "youth", seed: activityType, activityInstanceId: activityType,
+        week: state.currentWeek, season: state.currentSeason, sourceContactName: "Rowan Wells", targetPlayerId: player.id,
+        playerPool: [target, peripheral].map(({ player: p }) => ({ playerId: p.id, name: p.firstName, position: p.position })),
+      }, createRNG(activityType));
+      const phase = session.phases[0];
+      if (activityType === "parentCoachMeeting") {
+        const generated = populateInvestigationPhases(session, createRNG("speakers"));
+        expect(generated.phases[0].dialogueNodes![0].speaker).toBe("Rowan Wells");
+        phase.dialogueChoiceResolutions = { answer: { phaseIndex: 0, nodeId: "interview", optionId: "answer",
+          optionText: "Discuss training", narrativeText: "The coach shared a reference.",
+          insightPointsAwarded: 1, relationshipDeltaApplied: 0 } };
+      } else if (activityType === "databaseQuery") {
+        phase.dataPoints = [{ id: "goals", playerId: player.id, category: "statistical", label: "Goals per 90", value: 2, isHighlighted: false }];
+        phase.dataPointResolution = { phaseIndex: 0, pointId: "goals", pointLabel: "Goals per 90", insightPointsAwarded: 1 };
+      } else {
+        phase.choiceResolution = { phaseIndex: 0, choiceId: "follow", choiceText: "Cross-check the prospect",
+          outcomeType: "priority", fatigueDelta: 0, qualityModifier: 0, insightPointsAwarded: 1 };
+        expect(collectIndirectSessionNotes({ ...session, targetPlayerId: undefined, phases: [phase] }, player.id)).toEqual([]);
+      }
+      useGameStore.setState({
+        activeSession: { ...session, phases: [phase], state: "reflection" },
+        weekSimulation: activityType === "parentCoachMeeting" ? {
+          dayResults: [], currentDay: 1, pendingWorldTick: false,
+          youthVenueResults: {
+            updatedUnsignedYouth: { [target.id]: { ...target, buzzLevel: target.buzzLevel + 10 } },
+            newObservations: {}, newDiscoveries: [], totalObservations: 0, totalDiscoveries: 0,
+          },
+        } : null,
+      });
+      useGameStore.getState().endObservationSession();
+      const next = useGameStore.getState().gameState!;
+      const observations = Object.values(next.observations).filter((observation) => observation.sourceSessionId === session.id);
+      expect(observations.map((observation) => observation.playerId)).toEqual([player.id]);
+      expect(observations[0].attributeReadings).toEqual([]);
+      expect(observations[0].notes.length).toBeGreaterThan(0);
+      if (activityType === "parentCoachMeeting") {
+        expect(next.contactIntel[player.id]?.[0]).toMatchObject({ playerId: player.id, sourceName: "Rowan Wells", recordedSeason: state.currentSeason });
+        expect(next.unsignedYouth[target.id].buzzLevel).toBe(target.buzzLevel);
+        expect(useGameStore.getState().weekSimulation?.youthVenueResults?.updatedUnsignedYouth[target.id].buzzLevel).toBe(target.buzzLevel + 10);
+      }
+    }
+  });
   it("retains focused glimpses without estimates, excludes missed and peripheral passages, and completes only once", async () => {
     await useGameStore.getState().startNewGame({
       scoutFirstName: "Evidence", scoutLastName: "Scout", scoutAge: 24,

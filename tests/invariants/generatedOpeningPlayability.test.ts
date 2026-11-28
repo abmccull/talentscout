@@ -39,7 +39,7 @@ describe("generated opening playability", () => {
     // Keep the precondition explicit: usable evidence exercises a different path.
     await useGameStore.getState().startNewGame({
       scoutFirstName: "Opening", scoutLastName: "Scout", scoutAge: 24,
-      specialization: "youth", difficulty: "normal", worldSeed: "opening-identity-11",
+      specialization: "youth", difficulty: "normal", worldSeed: "opening-identity-6",
       selectedCountries: ["england"], startingCountry: "england", nationality: "English",
       skillAllocations: { technicalEye: 2, psychologicalRead: 2, playerJudgment: 2, potentialAssessment: 2 },
       originId: "academy-apprentice", flawId: "fragile-network", doctrineIds: ["evidence-first"],

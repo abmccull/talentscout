@@ -21,6 +21,7 @@ import type {
   Position,
 } from "@/engine/core/types";
 import { ATTRIBUTE_DOMAINS as ATTR_DOMAINS } from "@/engine/core/types";
+import { getClubAbilityMidpoint } from "@/engine/players/clubAbility";
 import { starsToAbility } from "@/engine/scout/starRating";
 import { calculateMarketValue } from "@/engine/players/generation";
 import { resolveScoutPerkModifiers } from "@/engine/specializations/perks";
@@ -769,7 +770,7 @@ export function finalizeReport(
     estimatedValueRange: draft.estimatedValueRange,
 
     // Updated by the caller with an evidence-facing craftsmanship score.
-    // Retrospective truth-based accuracy lives in postTransferRating.
+    // Attribute accuracy is validated separately after the report matures.
     qualityScore: 0,
 
     perceivedCAStars: draft.perceivedCAStars,
@@ -786,7 +787,7 @@ export function finalizeReport(
  * seasonsSinceSigning 1 = early, still adjusting; 3+ = settled data.
  * Returns 0–100.
  */
-export function trackPostTransfer(
+export function trackAttributeAccuracy(
   report: ScoutReport,
   player: Player,
   seasonsSinceSigning: number,
@@ -816,6 +817,66 @@ export function trackPostTransfer(
   const accuracy = rawAccuracy * evidenceMaturity;
 
   return Math.round(accuracy);
+}
+
+// ---------------------------------------------------------------------------
+// Career outcome validation
+// ---------------------------------------------------------------------------
+
+export interface ReportSeasonPerformance {
+  appearances: number;
+  averageRating?: number;
+  minutesPlayed?: number;
+}
+
+/** Two seasons of career evidence. An unknown statistic contributes a neutral prior. */
+export function trackPostTransfer(
+  report: ScoutReport,
+  player: Player,
+  targetClubReputation: number,
+  seasonsSinceSigning: number,
+  performance?: readonly ReportSeasonPerformance[],
+  currentLeagueTier?: number,
+): number {
+  const benchmark = getClubAbilityMidpoint(targetClubReputation);
+  const abilityFit = clamp(50 + (player.currentAbility - benchmark) * 1.25, 0, 100);
+  let ratedAppearances = 0;
+  let weightedRatings = 0;
+  let knownMinutes = 0;
+  let seasonsWithMinutes = 0;
+  const scoredSeasons: readonly ReportSeasonPerformance[] = performance
+    ?? (player.seasonRatings ?? [])
+      .filter((season) => season.season > report.submittedSeason
+        && season.season <= report.submittedSeason + seasonsSinceSigning)
+      .map((season) => ({ appearances: season.appearances, averageRating: season.avgRating }));
+  for (const season of scoredSeasons) {
+    if (season.averageRating !== undefined && season.appearances > 0) {
+      ratedAppearances += season.appearances;
+      weightedRatings += season.averageRating * season.appearances;
+    }
+    if (season.minutesPlayed !== undefined) {
+      knownMinutes += season.minutesPlayed;
+      seasonsWithMinutes++;
+    }
+  }
+  // A handful of standout cameos is weaker evidence than a full season of starts.
+  const ratingForm = clamp(50 + 30 * (weightedRatings - 6.5 * ratedAppearances)
+    / Math.max(10, ratedAppearances), 0, 100);
+  const playingTime = seasonsWithMinutes > 0
+    ? clamp(knownMinutes / (1_800 * seasonsWithMinutes) * 100, 0, 100)
+    : 50;
+  const baseline = report.marketValueAtSubmission;
+  const valueProgress = baseline !== undefined && baseline > 0
+    ? clamp(50 + 40 * Math.log2(Math.max(1, player.marketValue) / baseline), 0, 100)
+    : 50;
+  let progression = valueProgress;
+  if (report.leagueTierAtSubmission !== undefined && currentLeagueTier !== undefined) {
+    const tierProgress = clamp(50 + (report.leagueTierAtSubmission - currentLeagueTier) * 25, 0, 100);
+    progression = baseline !== undefined && baseline > 0 ? (valueProgress + tierProgress) / 2 : tierProgress;
+  }
+  const outcome = abilityFit * 0.5 + ratingForm * 0.15 + playingTime * 0.15 + progression * 0.2;
+  const maturity = clamp(seasonsSinceSigning / 2, 0, 1);
+  return Math.round(50 + (outcome - 50) * maturity);
 }
 
 // ---------------------------------------------------------------------------

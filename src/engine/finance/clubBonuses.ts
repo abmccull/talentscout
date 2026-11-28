@@ -7,9 +7,15 @@ import type {
   CareerTier,
   ConvictionLevel,
   PerformanceReview,
+  GameState,
+  TransferRecord,
   JobOffer,
   ScoutEmploymentContract,
 } from "../core/types";
+import {
+  deriveRecruitmentOpportunities,
+  findCausalRecruitmentOpportunityIn,
+} from "../recruitment/recruitmentOpportunities";
 
 // ---------------------------------------------------------------------------
 // Performance bonuses
@@ -135,6 +141,45 @@ export function calculateDiscoveryBonus(
 // ---------------------------------------------------------------------------
 // Department bonus pool (tier 4+)
 // ---------------------------------------------------------------------------
+
+/** Credit each player once for a placement or a department signing first validated this season. */
+export function countDepartmentSignings(
+  state: GameState,
+  beforeClassification: readonly TransferRecord[],
+  completedSeason: number,
+  clubId: string,
+): number {
+  const creditedPlayers = new Set(
+    state.alumniRecords
+      .filter(record => record.placedClubId === clubId && record.placedSeason === completedSeason)
+      .map(record => record.playerId),
+  );
+  const previouslyClassified = new Set(
+    beforeClassification.filter(record => record.outcome).map(record => record.id),
+  );
+  const newSuccesses = state.transferRecords.filter(record =>
+    record.scoutId === state.scout.id && record.toClubId === clubId &&
+    (record.outcome === "hit" || record.outcome === "decent") && !previouslyClassified.has(record.id),
+  );
+  if (newSuccesses.length) {
+    const opportunities = newSuccesses.some(record => !record.recruitmentOpportunityId)
+      ? deriveRecruitmentOpportunities(state)
+      : [];
+    for (const record of newSuccesses) {
+      // The same academy placement may later have a mature transfer record.
+      const alreadyCreditedPlacement = state.alumniRecords.some(alumnus =>
+        alumnus.playerId === record.playerId && alumnus.placedClubId === clubId &&
+        alumnus.placedSeason === record.transferSeason && alumnus.placedWeek === record.transferWeek,
+      );
+      if (alreadyCreditedPlacement) continue;
+      const signing = record.recruitmentOpportunityId || findCausalRecruitmentOpportunityIn(opportunities, {
+        ...record, week: record.transferWeek, season: record.transferSeason,
+      }, record.scoutId);
+      if (signing) creditedPlayers.add(record.playerId);
+    }
+  }
+  return creditedPlayers.size;
+}
 
 /**
  * Calculate the department bonus pool for head scouts / directors.

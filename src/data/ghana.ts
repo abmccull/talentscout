@@ -199,6 +199,7 @@ export const GHANA_NATIONALITIES_BY_TIER: Record<
 export const GHANA_DATA: CountryData = {
   key: 'ghana',
   name: 'Ghana',
+  nativeNationality: 'Ghanaian',
   leagues: GHANA_LEAGUES,
   nativeNamePool: {
     firstNames: GHANAIAN_FIRST_NAMES,

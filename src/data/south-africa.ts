@@ -219,6 +219,7 @@ export const SOUTH_AFRICA_NATIONALITIES_BY_TIER: Record<
 export const SOUTH_AFRICA_DATA: CountryData = {
   key: 'southafrica',
   name: 'South Africa',
+  nativeNationality: 'South African',
   leagues: SOUTH_AFRICA_LEAGUES,
   nativeNamePool: {
     firstNames: SOUTH_AFRICAN_FIRST_NAMES,

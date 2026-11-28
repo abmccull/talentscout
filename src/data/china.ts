@@ -167,7 +167,7 @@ export const CHINESE_LAST_NAMES: string[] = [
 // ---------------------------------------------------------------------------
 
 export const CHINA_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
-  SouthKorean: [
+  'South Korean': [
     'Heung-min', 'Ji-sung', 'Young-gwon', 'Min-jae', 'Jae-sung', 'Woo-young',
     'In-beom', 'Gue-sung', 'Sang-ho', 'Ui-jo', 'Dong-hyeon', 'Chang-hoon',
     'Hyun-soo', 'Seung-ho', 'Jun-ho',
@@ -179,7 +179,7 @@ export const CHINA_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
 };
 
 export const CHINA_FOREIGN_LAST_NAMES: Record<string, string[]> = {
-  SouthKorean: [
+  'South Korean': [
     'Son', 'Park', 'Kim', 'Lee', 'Cho', 'Jung', 'Hwang', 'Kwon', 'Hong',
     'Kang', 'Lim', 'Shin', 'Oh', 'Yoon', 'Bae',
   ],
@@ -199,7 +199,7 @@ export const CHINA_NATIONALITIES_BY_TIER: Record<
 > = {
   1: [
     { nationality: 'Chinese', weight: 88 },
-    { nationality: 'SouthKorean', weight: 3 },
+    { nationality: 'South Korean', weight: 3 },
     { nationality: 'Brazilian', weight: 3 },
     { nationality: 'Japanese', weight: 2 },
     { nationality: 'Serbian', weight: 2 },
@@ -214,6 +214,7 @@ export const CHINA_NATIONALITIES_BY_TIER: Record<
 export const CHINA_DATA: CountryData = {
   key: 'china',
   name: 'China',
+  nativeNationality: 'Chinese',
   leagues: CHINA_LEAGUES,
   nativeNamePool: {
     firstNames: CHINESE_FIRST_NAMES,

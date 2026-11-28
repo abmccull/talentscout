@@ -137,6 +137,7 @@ export const MODE_STATE_KEYS = {
   data: [
     "predictions",
     "dataAnalysts",
+    "pendingAnalystCandidates",
     "statisticalProfiles",
     "anomalyFlags",
     "analystReports",

@@ -1116,6 +1116,7 @@ export const NATIONALITIES_BY_LEAGUE_TIER: Record<
 export const ENGLAND_DATA: CountryData = {
   key: 'england',
   name: 'England',
+  nativeNationality: 'English',
   leagues: ENGLAND_LEAGUES,
   nativeNamePool: {
     firstNames: ENGLISH_FIRST_NAMES,

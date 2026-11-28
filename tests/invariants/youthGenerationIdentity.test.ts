@@ -1,12 +1,62 @@
 import { describe, expect, it } from "vitest";
 import type { Club, Player, PlayerMovementEvent, UnsignedYouth } from "@/engine/core/types";
 import { createRNG } from "@/engine/rng";
-import { generatePlayer } from "@/engine/players/generation";
+import { ENGLAND_DATA } from "@/data/england";
+import { SOUTH_KOREA_DATA } from "@/data/south-korea";
+import { calculateMarketValue, generatePlayer } from "@/engine/players/generation";
+import { getBestRole } from "@/engine/players/roles";
 import {
+  generateAcademyIntake,
+  generateRegionalYouth,
   processYouthAging,
   reconcileYouthSigningPlacements,
   UNSIGNED_YOUTH_MAX_COMPLETED_SEASONS,
 } from "@/engine/youth/generation";
+
+describe("youth intake generation", () => {
+  it("derives roles and traits after applying regional attributes", () => {
+    const player = generatePlayer(createRNG("regional-dribbler"), {
+      position: "LW", ageRange: [16, 16], abilityRange: [1, 1], potentialAbility: 195,
+      clubId: "", nationality: "English",
+      attributeBonuses: { dribbling: 19, shooting: 19, agility: 19 },
+    });
+    expect(player.wonderkidTier).toBe("generational");
+    expect(player.naturalRole).toBe(getBestRole(player).role);
+    expect(player.playerTraits).toContain("cutsInside");
+  });
+
+  it("prices and classifies both unsigned and academy players using their intake potential", () => {
+    const country = SOUTH_KOREA_DATA;
+    const club = { id: "academy", reputation: 83, youthAcademyRating: 20 };
+    const regional = generateRegionalYouth(createRNG("regional-potential-1"), country, 1, 1, [], 20);
+    const academy = generateAcademyIntake(createRNG("intake"), club, country, 1);
+    expect(Math.max(...regional.map(({ player }) => player.potentialAbility))).toBeGreaterThanOrEqual(180);
+    expect(academy.length).toBeGreaterThan(0);
+    for (const [players, reputation] of [[regional.map(youth => youth.player), 50], [academy, club.reputation]] as const) {
+      for (const player of players) {
+        const pa = player.potentialAbility;
+        expect(player.wonderkidTier).toBe(
+          pa >= 180 ? "generational" : pa >= 150 ? "worldClass" : pa >= 100 ? "qualityPro" : "journeyman",
+        );
+        expect(player.marketValue).toBe(calculateMarketValue(player.currentAbility, pa, player.age, player.position, reputation));
+        expect(player.naturalRole).toBe(getBestRole(player).role);
+        expect(player.nationality).toBe("South Korean");
+        expect(country.nativeNamePool.firstNames).toContain(player.firstName);
+        expect(country.nativeNamePool.lastNames).toContain(player.lastName);
+      }
+    }
+  });
+
+  it("preserves a custom country pack's names and demonym in the academy", () => {
+    const country = {
+      ...ENGLAND_DATA, name: "Coastland", nativeNationality: "Coastlander",
+      nativeNamePool: { firstNames: ["Ivo"], lastNames: ["Aro"] },
+    };
+    const club = { id: "coast", youthAcademyRating: 15, reputation: 40 };
+    const players = generateAcademyIntake(createRNG("custom-intake"), club, country, 1);
+    expect(players[0]).toMatchObject({ firstName: "Ivo", lastName: "Aro", nationality: "Coastlander" });
+  });
+});
 
 function generatedPlayer(namespace?: string): Player {
   return generatePlayer(createRNG("aligned-player-stream"), {

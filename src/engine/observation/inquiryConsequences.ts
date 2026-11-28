@@ -6,7 +6,7 @@ function sameInquiryWeek(contact: Contact, session: ObservationSession): boolean
     && contact.inquiryDecisions.occurredAt.season === session.startedAtSeason;
 }
 
-function decisionKey(session: ObservationSession, phaseIndex: number, nodeId: string): string {
+export function inquiryDecisionKey(session: ObservationSession, phaseIndex: number, nodeId: string): string {
   return JSON.stringify([session.activityInstanceId ?? session.id, phaseIndex, nodeId]);
 }
 
@@ -14,19 +14,20 @@ function decisionKey(session: ObservationSession, phaseIndex: number, nodeId: st
 export function restoreInquiryDecisions(
   session: ObservationSession,
   contact: Contact | undefined,
+  unconnectedInquiries?: Contact["inquiryDecisions"],
 ): ObservationSession {
-  if (!contact || session.sourceContactId !== contact.id) return session;
-  const resolutions = sameInquiryWeek(contact, session)
-    ? contact.inquiryDecisions?.resolutions ?? {}
-    : {};
+  if (session.sourceContactId !== contact?.id) return session;
+  const ledger = contact?.inquiryDecisions ?? unconnectedInquiries;
+  const resolutions = ledger?.occurredAt.week === session.startedAtWeek && ledger.occurredAt.season === session.startedAtSeason
+    ? ledger.resolutions : {};
   let restoredInsight = 0;
   let restored = false;
   const phases = session.phases.map((phase) => {
     let updated = phase;
     for (const node of phase.dialogueNodes ?? []) {
       if (phase.dialogueChoiceResolutions?.[node.id] || phase.selectedDialogueOptionIds?.[node.id]) continue;
-      const resolution = resolutions[decisionKey(session, phase.index, node.id)];
-      if (!resolution || resolution.sourceContactId !== contact.id) continue;
+      const resolution = resolutions[inquiryDecisionKey(session, phase.index, node.id)];
+      if (!resolution || resolution.sourceContactId !== contact?.id) continue;
       restored = true;
       restoredInsight += resolution.insightPointsAwarded;
       updated = {
@@ -37,12 +38,12 @@ export function restoreInquiryDecisions(
     }
     return updated;
   });
-  if (!restored && session.sourceRelationshipScore === contact.relationship) return session;
+  if (!restored && session.sourceRelationshipScore === contact?.relationship) return session;
   return {
     ...session,
     phases,
     insightPointsEarned: session.insightPointsEarned + restoredInsight,
-    sourceRelationshipScore: contact.relationship,
+    sourceRelationshipScore: contact?.relationship,
   };
 }
 
@@ -54,7 +55,7 @@ export function recordInquiryDecision(
 ): Contact {
   const currentWeek = sameInquiryWeek(contact, session);
   const resolutions = currentWeek ? contact.inquiryDecisions?.resolutions ?? {} : {};
-  const key = decisionKey(session, resolution.phaseIndex, resolution.nodeId);
+  const key = inquiryDecisionKey(session, resolution.phaseIndex, resolution.nodeId);
   if (resolutions[key]) return contact;
   const relationship = Math.max(0, Math.min(100, contact.relationship + resolution.relationshipDeltaApplied));
   const occurredAt = { season: session.startedAtSeason, week: session.startedAtWeek };

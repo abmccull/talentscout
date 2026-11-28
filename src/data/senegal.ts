@@ -198,6 +198,7 @@ export const SENEGAL_NATIONALITIES_BY_TIER: Record<
 export const SENEGAL_DATA: CountryData = {
   key: 'senegal',
   name: 'Senegal',
+  nativeNationality: 'Senegalese',
   leagues: SENEGAL_LEAGUES,
   nativeNamePool: {
     firstNames: SENEGALESE_FIRST_NAMES,

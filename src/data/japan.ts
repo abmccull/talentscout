@@ -190,7 +190,7 @@ export const JAPANESE_LAST_NAMES: string[] = [
 // ---------------------------------------------------------------------------
 
 export const JAPAN_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
-  SouthKorean: [
+  'South Korean': [
     'Heung-min', 'Ji-sung', 'Young-gwon', 'Min-jae', 'Jae-sung', 'Woo-young',
     'In-beom', 'Gue-sung', 'Sang-ho', 'Ui-jo', 'Dong-hyeon', 'Hwang', 'Hyun-soo',
     'Seung-ho', 'Chang-hoon',
@@ -203,7 +203,7 @@ export const JAPAN_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
 };
 
 export const JAPAN_FOREIGN_LAST_NAMES: Record<string, string[]> = {
-  SouthKorean: [
+  'South Korean': [
     'Son', 'Park', 'Kim', 'Lee', 'Cho', 'Jung', 'Hwang', 'Kwon', 'Hong',
     'Kang', 'Lim', 'Shin', 'Oh', 'Yoon', 'Bae',
   ],
@@ -225,7 +225,7 @@ export const JAPAN_NATIONALITIES_BY_TIER: Record<
   1: [
     { nationality: 'Japanese', weight: 85 },
     { nationality: 'Brazilian', weight: 5 },
-    { nationality: 'SouthKorean', weight: 4 },
+    { nationality: 'South Korean', weight: 4 },
     { nationality: 'Australian', weight: 2 },
     { nationality: 'Thai', weight: 2 },
     { nationality: 'Spanish', weight: 2 },
@@ -239,6 +239,7 @@ export const JAPAN_NATIONALITIES_BY_TIER: Record<
 export const JAPAN_DATA: CountryData = {
   key: 'japan',
   name: 'Japan',
+  nativeNationality: 'Japanese',
   leagues: JAPAN_LEAGUES,
   nativeNamePool: {
     firstNames: JAPANESE_FIRST_NAMES,

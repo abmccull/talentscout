@@ -5,7 +5,7 @@ import { generatePlayer } from "@/engine/players/generation";
 import { checkPersonalityReveal } from "@/engine/players/personalityReveal";
 import { generatePersonalityProfile, progressivePersonalityReveal } from "@/engine/players/personalityEffects";
 import { createRNG } from "@/engine/rng";
-import { observePlayerLight } from "@/engine/scout/perception";
+import { observePlayerLight, perceiveAttribute } from "@/engine/scout/perception";
 import { buildObservedAttributeReadings } from "@/engine/scout/observedKnowledge";
 import { generateAbilityReading } from "@/engine/scout/starRating";
 
@@ -51,6 +51,31 @@ function observation(playerId: string, index: number, context: Observation["cont
 }
 
 describe("earned scouting knowledge", () => {
+  it("retains equipment, fatigue, difficulty and focus effects inside the evidence boundary", () => {
+    const subject = player();
+    const sample = evidence(subject.id, 6);
+    const attributes = ["passing", "positioning", "jumping", "composure", "workRate", "pressing", "heading", "tackling", "agility"] as const;
+    const observedCues = [{ cue: { ...sample.cue, attributesHinted: [...attributes] }, moment: { ...sample.moment, attributesHinted: [...attributes] } }];
+    const read = (fatigue: number, difficulty: "casual" | "ironman", bonus: number, extras: number) =>
+      observePlayerLight(createRNG("same-cue"), subject, { ...scout, fatigue }, "schoolMatch", [], extras,
+        { observedCues, difficulty, confidenceBonus: bonus });
+    const normal = read(0, "casual", 0, 0);
+    expect(normal.attributeReadings).toHaveLength(7);
+    expect(read(0, "casual", 0, 2).attributeReadings).toHaveLength(9);
+    const confidence = normal.attributeReadings[0].confidence;
+    expect(read(95, "casual", 0, 0).attributeReadings[0].confidence).toBeLessThan(confidence);
+    expect(read(0, "ironman", 0, 0).attributeReadings[0].confidence).toBeLessThan(confidence);
+    expect(read(0, "casual", 0.08, 0).attributeReadings[0].confidence).toBeGreaterThan(confidence);
+  });
+
+  it("reduces the perceived effect of short-term form as judgment and observations rise", () => {
+    const rng = createRNG("form");
+    rng.gaussian = (mean: number) => mean;
+    const read = (judgment: number, count: number) =>
+      perceiveAttribute(rng, 10, 10, count, 0, 1, "liveMatch", 0, 0, 1, 0, judgment).perceivedValue;
+    expect(read(2, 1)).toBeGreaterThan(read(18, 5));
+    expect(read(18, 5)).toBe(10);
+  });
   it("cannot derive readings or ability from an interactive session without usable evidence", () => {
     const subject = player();
     const result = observePlayerLight(createRNG("no-cues"), subject, scout, "schoolMatch", [], 20, {

@@ -7,6 +7,7 @@ import type {
   Player,
   Scout,
 } from "@/engine/core/types";
+import { getScheduledObservationDays } from "@/lib/activityCompletion";
 import { processCompletedWeek } from "@/engine/core/calendar";
 import {
   calculateInfrastructureEffects,
@@ -39,6 +40,7 @@ type CompletedWeekResult = ReturnType<typeof processCompletedWeek>;
 type EquipmentBonuses = ReturnType<typeof getActiveEquipmentBonuses>;
 
 export interface WeeklyDataObservationInput {
+  completedInteractiveIds?: ReadonlySet<string>;
   sourceState: GameState;
   state: GameState;
   weekResult: CompletedWeekResult;
@@ -253,17 +255,27 @@ export function processWeeklyDataObservationActivities(
   }
 
   // --- Deep Video Analysis: enhanced statistical profile + observation ---
-  if (weekResult.deepVideoAnalysesExecuted > 0) {
+  const deepVideoDays = weekResult.deepVideoAnalysesExecuted > 0
+    ? getScheduledObservationDays(stateWithScheduleApplied.schedule, "deepVideoAnalysis") : [];
+  const completedIds = input.completedInteractiveIds ?? new Set(gameState.completedInteractiveSessions ?? []);
+  for (const { activityInstanceId, activity } of deepVideoDays) {
+    const live = completedIds.has(activityInstanceId);
     // Equipment videoConfidence + dataAccuracy bonuses for deep video analysis
     const deepVideoConfBoost = weekEquipBonuses?.videoConfidence ?? 0;
     const deepDataAccBoost = (weekEquipBonuses?.dataAccuracy ?? 0) + infrastructureDataQualityBonus;
     const deepVideoRng = createRNG(
-      `${gameState.seed}-deepvideo-${gameState.currentWeek}-${gameState.currentSeason}`,
+      `${gameState.seed}-deepvideo-${activityInstanceId}-${gameState.currentWeek}-${gameState.currentSeason}`,
     );
     const deepProfileMod = choiceProfileMod("deepVideoAnalysis");
     const previouslyObserved = allPlayers.filter((p) => observedPlayerIds.has(p.id));
     const pool = previouslyObserved.length > 0 ? [...previouslyObserved] : [...allPlayers];
-    const prioritizedPlayers = prioritizeFocusedPlayers(
+    const liveSubjects = live ? Object.values(gameState.observations)
+      .filter((obs) => obs.activityInstanceId === activityInstanceId && obs.week === gameState.currentWeek
+        && obs.season === gameState.currentSeason && obs.sourceSessionId)
+      .map((obs) => gameState.players[obs.playerId]).filter((player): player is Player => !!player) : [];
+    const target = activity.targetId ? gameState.players[activity.targetId] : undefined;
+    if (live && target && !liveSubjects.some((player) => player.id === target.id)) liveSubjects.push(target);
+    const prioritizedPlayers = liveSubjects.length ? liveSubjects : prioritizeFocusedPlayers(
       deepVideoRng.shuffle(pool),
       "deepVideoAnalysis",
     );
@@ -306,6 +318,7 @@ export function processWeeklyDataObservationActivities(
             }
           : deepProfile;
 
+        if (live) continue;
         const obs = produceWeeklyPlayerObservation({
           state: stateWithScheduleApplied,
           rng: deepVideoRng,
@@ -313,6 +326,7 @@ export function processWeeklyDataObservationActivities(
           scout: currentScout,
           context: "deepVideoAnalysis",
           activityType: "deepVideoAnalysis",
+          activityInstanceId,
           countryId: playerCountry,
           existingObservations: playerEvidence(player.id),
           extraAttributes: extraAttrsPerSession,

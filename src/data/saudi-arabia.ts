@@ -248,6 +248,7 @@ export const SAUDI_ARABIA_NATIONALITIES_BY_TIER: Record<
 export const SAUDI_ARABIA_DATA: CountryData = {
   key: 'saudiarabia',
   name: 'Saudi Arabia',
+  nativeNationality: 'Saudi',
   leagues: SAUDI_ARABIA_LEAGUES,
   nativeNamePool: {
     firstNames: SAUDI_FIRST_NAMES,

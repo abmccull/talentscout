@@ -20,7 +20,7 @@ import {
   type TransferMotivation,
 } from "@/engine/world/transferMotivation";
 import { getTransferFlowProbability } from "@/engine/world/transfers";
-import { normalizeCountryKey } from "@/lib/country";
+import { countryKeyFromNationality, normalizeCountryKey } from "@/lib/country";
 import { getContractWageBaseline } from "@/engine/finance/wages";
 
 export type TransferAgreementRole = NonNullable<LoanDeal["agreedPlayingTime"]>;
@@ -176,7 +176,7 @@ function resolveCountries(
 ): CountryResolution {
   const originCountry =
     resolveClubCountry(sellingClub, leagues)
-    ?? normalizeCountryKey(player.nationality);
+    ?? countryKeyFromNationality(player.nationality);
   const destinationCountry =
     resolveClubCountry(buyingClub, leagues)
     ?? originCountry;
@@ -445,7 +445,9 @@ export function assessTransferRegistrationFit(input: {
 
   let score = 58;
   score += Math.round(countries.routeProbability * 100);
-  if (normalizeCountryKey(input.player.nationality) === countries.destinationCountry) score += 16;
+  const domesticPlayer = !!countries.destinationCountry
+    && countryKeyFromNationality(input.player.nationality) === countries.destinationCountry;
+  if (domesticPlayer) score += 16;
   if (input.buyingClub.scoutingPhilosophy === "globalRecruiter") score += 8;
   if (input.buyingClub.youthAcademyRating >= 14) score += 5;
   if (input.player.age <= 18) score -= 18;
@@ -470,7 +472,7 @@ export function assessTransferRegistrationFit(input: {
     destinationCountry: countries.destinationCountry,
     reasons: [
       `The route is ${routeLabel(countries.routeProbability)} in the existing transfer-flow model.`,
-      ...(normalizeCountryKey(input.player.nationality) === countries.destinationCountry
+      ...(domesticPlayer
         ? ["The destination matches the player's nationality, which eases modeled settling friction."]
         : ["The destination does not match the player's nationality, so settling work remains live."]),
       ...(status === "conditional"
