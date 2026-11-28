@@ -117,6 +117,7 @@ export function processContractExpiries(
     renewalPriorityByClub.set(club.id, new Set(ranked));
   }
   const pendingReleasesByClub = new Map<string, Set<string>>();
+  let ratingsByClub: ReturnType<typeof indexSeasonRatingsByClub> | undefined;
 
   for (const [playerId, player] of Object.entries(state.players)) {
     const ownerClubId = player.contractClubId ?? player.loanParentClubId ?? player.clubId;
@@ -130,7 +131,9 @@ export function processContractExpiries(
     const overCapacity = (club.playerIds?.length ?? 0) > SENIOR_SQUAD_RENEWAL_CAP;
     const retainedForSquadDepth = renewalPriorityByClub.get(ownerClubId)?.has(playerId) ?? false;
 
-    const renewalChance = calculateContractRenewalChance(player, club, state);
+    ratingsByClub ??= indexSeasonRatingsByClub(state);
+    const appearances = countContractAppearances(player.id, ratingsByClub.get(club.id) ?? []);
+    const renewalChance = calculateContractRenewalChance(player, club, state, appearances);
     const rolledOffer = (!overCapacity || retainedForSquadDepth) && rng.chance(renewalChance);
     const pendingReleases = pendingReleasesByClub.get(ownerClubId) ?? new Set<string>();
     const remainingAfterRelease = listRegisteredAtClub(club, state.players)
@@ -143,7 +146,6 @@ export function processContractExpiries(
     const clubOffersRenewal = rolledOffer || wouldBreachFloor;
 
     if (clubOffersRenewal) {
-      const appearances = currentSeasonAppearances(player.id, club.id, state);
       const extension = preferredRenewalLength(player, appearances, player.morale ?? 5);
       const renewedWage = renewalWageExpectation(
         player,
@@ -152,7 +154,7 @@ export function processContractExpiries(
         appearances,
         player.morale ?? 5,
       );
-      const playerAcceptance = playerRenewalAcceptanceChance(player, club, state);
+      const playerAcceptance = playerRenewalAcceptanceChance(player, club, state, appearances);
       const clubAffordability = affordabilityContext[ownerClubId];
       const affordability = clubAffordability && assessClubAffordabilityFromContext(
         clubAffordability,
@@ -231,15 +233,28 @@ function getRenewalChance(ca: number, clubReputation: number): number {
   return RENEWAL_CHANCE_LOW;
 }
 
-function currentSeasonAppearances(playerId: string, clubId: string, state: GameState): number {
-  let appearances = 0;
+type ContractRatingState = Pick<GameState, "fixtures" | "matchRatings" | "currentSeason">;
+type FixtureRatings = GameState["matchRatings"][string];
+
+function indexSeasonRatingsByClub(state: ContractRatingState): Map<string, FixtureRatings[]> {
+  const byClub = new Map<string, FixtureRatings[]>();
+  function add(clubId: string, ratings: FixtureRatings) {
+    const fixtures = byClub.get(clubId);
+    if (fixtures) fixtures.push(ratings);
+    else byClub.set(clubId, [ratings]);
+  }
   for (const [fixtureId, ratings] of Object.entries(state.matchRatings ?? {})) {
     const fixture = state.fixtures[fixtureId];
-    if (
-      !fixture?.played
-      || fixture.season !== state.currentSeason
-      || (fixture.homeClubId !== clubId && fixture.awayClubId !== clubId)
-    ) continue;
+    if (!fixture?.played || fixture.season !== state.currentSeason) continue;
+    add(fixture.homeClubId, ratings);
+    if (fixture.awayClubId !== fixture.homeClubId) add(fixture.awayClubId, ratings);
+  }
+  return byClub;
+}
+
+function countContractAppearances(playerId: string, fixtures: readonly FixtureRatings[]): number {
+  let appearances = 0;
+  for (const ratings of fixtures) {
     const rating = ratings[playerId];
     if (!rating) continue;
     if (rating.minutesPlayed !== undefined ? rating.minutesPlayed > 0 : rating.started ?? true) {
@@ -321,9 +336,9 @@ function playerRenewalAcceptanceChance(
   player: Player,
   club: Club,
   state: Pick<GameState, "players" | "fixtures" | "matchRatings" | "currentSeason" | "managerProfiles">,
+  appearances: number,
 ): number {
   const morale = player.morale ?? 5;
-  const appearances = currentSeasonAppearances(player.id, club.id, state as GameState);
   const coverage = positionCoverage(player, club, state);
   const transferWillingness = player.personalityProfile?.transferWillingness ?? 0.5;
   let chance = 0.48;
@@ -365,6 +380,7 @@ export function calculateContractRenewalChance(
   player: Player,
   club: Club,
   state: Pick<GameState, "players" | "fixtures" | "matchRatings" | "currentSeason" | "managerProfiles">,
+  appearances = countContractAppearances(player.id, indexSeasonRatingsByClub(state).get(club.id) ?? []),
 ): number {
   let chance = getRenewalChance(player.currentAbility, club.reputation);
   chance += Math.max(-0.12, Math.min(0.12, player.form * 0.035));
@@ -380,7 +396,6 @@ export function calculateContractRenewalChance(
       : coverage >= 4 ? -0.12
         : 0;
 
-  const appearances = currentSeasonAppearances(player.id, club.id, state as GameState);
   if (appearances >= 12) chance += 0.1;
   else if (appearances >= 6) chance += 0.04;
   else if (appearances === 0 && player.age >= 23) chance -= 0.12;

@@ -178,12 +178,16 @@ function sortStandings(entries: StandingEntry[]): StandingEntry[] {
   );
 }
 
-function collectPlayerRatings(
+type SeasonTotals = Required<Omit<PlayerSeasonPerformance, "averageRating">> & { ratingTotal: number };
+
+function collectPlayerPerformance(
   snapshot: WorldHistorySnapshot,
   completedSeason: number,
-): Map<string, PlayerMatchRating[]> {
-  const ratings = new Map<string, PlayerMatchRating[]>();
+): Map<string, SeasonTotals> {
+  const totalsByPlayer = new Map<string, SeasonTotals>();
 
+  // Keep each player's rating additions in canonical fixture order. Players
+  // within the same fixture have independent totals and do not need sorting.
   for (const fixtureId of Object.keys(snapshot.matchRatings).sort()) {
     const fixture = snapshot.fixtures[fixtureId];
     if (
@@ -194,55 +198,46 @@ function collectPlayerRatings(
       continue;
     }
 
-    for (const [playerId, rating] of Object.entries(
-      snapshot.matchRatings[fixtureId] ?? {},
-    ).sort(([a], [b]) => a.localeCompare(b))) {
+    const ratings = snapshot.matchRatings[fixtureId];
+    for (const playerId of Object.keys(ratings ?? {})) {
+      const rating = ratings[playerId];
       // Participation is explicit by contract. A rating without either fact is
       // not enough evidence to invent an appearance.
       if (rating.started !== true && !(rating.minutesPlayed && rating.minutesPlayed > 0)) {
         continue;
       }
-      const playerRatings = ratings.get(playerId) ?? [];
-      playerRatings.push(rating);
-      ratings.set(playerId, playerRatings);
+      let totals = totalsByPlayer.get(playerId);
+      if (!totals) {
+        totals = { appearances: 0, starts: 0, minutesPlayed: 0, appearancesWithoutMinutes: 0,
+          ratingTotal: 0, goals: 0, assists: 0, cleanSheets: 0 };
+        totalsByPlayer.set(playerId, totals);
+      }
+      totals.appearances++;
+      if (rating.started === true) totals.starts++;
+      if (typeof rating.minutesPlayed === "number") totals.minutesPlayed += rating.minutesPlayed;
+      else totals.appearancesWithoutMinutes++;
+      totals.ratingTotal += rating.rating;
+      totals.goals += rating.stats.goals ?? 0;
+      totals.assists += rating.stats.assists ?? 0;
+      if (rating.stats.cleanSheet === true) totals.cleanSheets++;
     }
   }
 
-  return ratings;
+  return totalsByPlayer;
 }
 
 function summarizePerformance(
-  ratings: PlayerMatchRating[] | undefined,
+  totals: SeasonTotals | undefined,
 ): PlayerSeasonPerformance | undefined {
-  if (!ratings || ratings.length === 0) return undefined;
-
-  let starts = 0;
-  let minutesPlayed = 0;
-  let appearancesWithoutMinutes = 0;
-  let ratingTotal = 0;
-  let goals = 0;
-  let assists = 0;
-  let cleanSheets = 0;
-
-  for (const rating of ratings) {
-    if (rating.started === true) starts += 1;
-    if (typeof rating.minutesPlayed === "number") {
-      minutesPlayed += rating.minutesPlayed;
-    } else {
-      appearancesWithoutMinutes += 1;
-    }
-    ratingTotal += rating.rating;
-    goals += rating.stats.goals ?? 0;
-    assists += rating.stats.assists ?? 0;
-    if (rating.stats.cleanSheet === true) cleanSheets += 1;
-  }
+  if (!totals) return undefined;
+  const { appearances, starts, minutesPlayed, appearancesWithoutMinutes, ratingTotal, goals, assists, cleanSheets } = totals;
 
   return {
-    appearances: ratings.length,
+    appearances,
     starts,
     ...(appearancesWithoutMinutes === 0 ? { minutesPlayed } : {}),
     appearancesWithoutMinutes,
-    averageRating: Math.round((ratingTotal / ratings.length) * 10) / 10,
+    averageRating: Math.round((ratingTotal / appearances) * 10) / 10,
     goals,
     assists,
     cleanSheets,
@@ -294,7 +289,7 @@ function buildSeasonRecord(
       ? relegationResult.events.map((event) => [event.clubId, event] as const)
       : [],
   );
-  const playerRatings = collectPlayerRatings(snapshot, completedSeason);
+  const playerRatings = collectPlayerPerformance(snapshot, completedSeason);
   const retiredPlayerIds = new Set(snapshot.retiredPlayerIds);
   const movementsByPlayer = new Map<string, PlayerMovementEvent[]>();
 
@@ -455,21 +450,24 @@ function buildSeasonRecord(
     historicallyRelevantPlayerIds,
   );
 
+  const clubCountByLeague = new Map<string, number>();
+  for (const club of clubs) {
+    clubCountByLeague.set(club.leagueId, (clubCountByLeague.get(club.leagueId) ?? 0) + 1);
+  }
+  const playedByLeague = new Map<string, number>();
+  for (const fixture of Object.values(snapshot.fixtures)) {
+    if (fixture.played && isFixtureInSeason(fixture, completedSeason)) {
+      playedByLeague.set(fixture.leagueId, (playedByLeague.get(fixture.leagueId) ?? 0) + 1);
+    }
+  }
   const leagues: LeagueSeasonHistory[] = Object.values(snapshot.leagues)
     .sort((a, b) => a.id.localeCompare(b.id))
     .map((league) => ({
       leagueId: league.id,
       country: league.country,
       tier: league.tier,
-      clubCount: Object.values(snapshot.clubs).filter(
-        (club) => club.leagueId === league.id,
-      ).length,
-      playedFixtures: Object.values(snapshot.fixtures).filter(
-        (fixture) =>
-          fixture.leagueId === league.id &&
-          fixture.played &&
-          isFixtureInSeason(fixture, completedSeason),
-      ).length,
+      clubCount: clubCountByLeague.get(league.id) ?? 0,
+      playedFixtures: playedByLeague.get(league.id) ?? 0,
     }));
 
   return {
