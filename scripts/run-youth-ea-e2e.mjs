@@ -11,6 +11,7 @@ const coreFiles = [
   "e2e/flows/career-paths.spec.ts",
   "e2e/flows/report-marketplace.spec.ts",
   "e2e/flows/youth-early-access.spec.ts",
+  "e2e/flows/prospect-workspaces.spec.ts",
   "e2e/flows/international-youth.spec.ts",
   "e2e/flows/world-history.spec.ts",
   "e2e/flows/world-history-comparison.spec.ts",
