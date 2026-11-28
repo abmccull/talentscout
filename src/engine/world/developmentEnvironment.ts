@@ -126,8 +126,7 @@ interface EvaluationOptions {
 export interface DevelopmentEnvironmentIndex {
   currentSeason: number;
   currentWeek: number;
-  playedFixtureCountByClub: ReadonlyMap<string, number>;
-  appearanceCountByClubAndPlayer: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  playedRatingsByClub: ReadonlyMap<string, readonly (Record<string, PlayerMatchRating> | undefined)[]>;
   academyPlayerIdsByClub: ReadonlyMap<string, ReadonlySet<string>>;
   fitPositionCountByClub: ReadonlyMap<string, ReadonlyMap<Position, number>>;
   fitPlayerOccurrencesByClub: ReadonlyMap<string, ReadonlyMap<string, number>>;
@@ -340,35 +339,19 @@ function activePathwayInterventionEffect(
 export function createDevelopmentEnvironmentIndex(
   state: DevelopmentEnvironmentState,
 ): DevelopmentEnvironmentIndex {
-  const playedFixtureCountByClub = new Map<string, number>();
-  const appearanceCountByClubAndPlayer = new Map<string, Map<string, number>>();
+  const playedRatingsByClub = new Map<string, (Record<string, PlayerMatchRating> | undefined)[]>();
+  function addPlayedFixture(clubId: string, ratings: Record<string, PlayerMatchRating> | undefined) {
+    const fixtures = playedRatingsByClub.get(clubId);
+    if (fixtures) fixtures.push(ratings);
+    else playedRatingsByClub.set(clubId, [ratings]);
+  }
   for (const fixture of Object.values(state.fixtures)) {
     if (!fixture.played || !isFixtureInSeason(fixture, state.currentSeason)) continue;
-    // A malformed self-fixture must still appear only once, matching the
-    // previous Object.values(...).filter(...) behavior.
-    const fixtureClubIds = fixture.homeClubId === fixture.awayClubId
-      ? [fixture.homeClubId]
-      : [fixture.homeClubId, fixture.awayClubId];
-    for (const clubId of fixtureClubIds) {
-      playedFixtureCountByClub.set(
-        clubId,
-        (playedFixtureCountByClub.get(clubId) ?? 0) + 1,
-      );
-    }
-    for (const [playerId, rating] of Object.entries(state.matchRatings[fixture.id] ?? {})) {
-      if (rating.started !== true && (rating.minutesPlayed ?? 0) <= 0) continue;
-      // The legacy query asked whether a rating existed in a fixture belonging
-      // to the evaluated club. Attribute it to both fixture clubs to preserve
-      // that exact behavior across mid-season transfers and malformed saves.
-      for (const clubId of fixtureClubIds) {
-        let appearances = appearanceCountByClubAndPlayer.get(clubId);
-        if (!appearances) {
-          appearances = new Map<string, number>();
-          appearanceCountByClubAndPlayer.set(clubId, appearances);
-        }
-        appearances.set(playerId, (appearances.get(playerId) ?? 0) + 1);
-      }
-    }
+    // A played fixture counts even if its ratings are absent. Record it once
+    // for each participating club, including when a player has since moved.
+    const ratings = state.matchRatings[fixture.id];
+    addPlayedFixture(fixture.homeClubId, ratings);
+    if (fixture.awayClubId !== fixture.homeClubId) addPlayedFixture(fixture.awayClubId, ratings);
   }
 
   const academyPlayerIdsByClub = new Map<string, ReadonlySet<string>>();
@@ -421,8 +404,7 @@ export function createDevelopmentEnvironmentIndex(
   return {
     currentSeason: state.currentSeason,
     currentWeek: state.currentWeek,
-    playedFixtureCountByClub,
-    appearanceCountByClubAndPlayer,
+    playedRatingsByClub,
     academyPlayerIdsByClub,
     fitPositionCountByClub,
     fitPlayerOccurrencesByClub,
@@ -651,15 +633,15 @@ function playingPathwayFactor(
   const clubFixtures = index
     ? undefined
     : playedFixturesForClub(state.fixtures, club.id, state.currentSeason);
-  const playedFixtureCount = index
-    ? index.playedFixtureCountByClub.get(club.id) ?? 0
-    : clubFixtures?.length ?? 0;
-  const appearances = index
-    ? index.appearanceCountByClubAndPlayer.get(club.id)?.get(player.id) ?? 0
-    : clubFixtures?.filter((fixture) =>
-        explicitAppearance(state.matchRatings, fixture.id, player.id)
-      ).length ?? 0;
+  const playedRatings = index?.playedRatingsByClub.get(club.id);
+  const playedFixtureCount = playedRatings?.length ?? clubFixtures?.length ?? 0;
   if (!prospective && playedFixtureCount >= 3) {
+    const appearances = playedRatings
+      ? playedRatings.reduce((count, ratings) => {
+          const rating = ratings?.[player.id];
+          return count + Number(rating?.started === true || (rating?.minutesPlayed ?? 0) > 0);
+        }, 0)
+      : clubFixtures?.filter((fixture) => explicitAppearance(state.matchRatings, fixture.id, player.id)).length ?? 0;
     const appearanceRate = appearances / playedFixtureCount;
     const points = appearanceRate >= 0.7 ? 15 : appearanceRate >= 0.4 ? 6 : appearanceRate < 0.2 ? -16 : -6;
     return makeFactor(
