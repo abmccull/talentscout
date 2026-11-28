@@ -464,6 +464,7 @@ export function generateRegionalYouth(
       idNamespace: `unsigned_${generationNamespace}_${country.key}_s${season}_w${week}`,
       firstName,
       lastName,
+      namePool: nativePool,
     });
 
     // Override PA since generatePlayer re-computes it internally;
@@ -570,6 +571,7 @@ export function generateAcademyIntake(
       idNamespace: `academy_${club.id}_s${season}`,
       firstName,
       lastName,
+      namePool: nativePool,
     });
 
     // Override PA with our explicit band-sampled value

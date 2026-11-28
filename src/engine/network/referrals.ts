@@ -16,7 +16,7 @@ import type {
   InboxMessage,
 } from "@/engine/core/types";
 import type { RNG } from "@/engine/rng";
-import { generateContactForType, isContactAccessSuspended } from "./contacts";
+import { generateContactForType, isContactAccessSuspended, pickContactOrganization } from "./contacts";
 
 // =============================================================================
 // Constants
@@ -182,7 +182,7 @@ export function processReferral(
   if (!referringContact) return null;
 
   // Determine organization and region from referral context
-  const organization = pickReferralOrganization(referredType, rng);
+  const organization = pickContactOrganization(referredType, rng);
   const region = referringContact.country ?? referringContact.region;
 
   // Create the new contact with elevated base stats
@@ -263,25 +263,6 @@ export function processWeeklyReferrals(
 // =============================================================================
 // Internal helpers
 // =============================================================================
-
-const REFERRAL_ORGANIZATIONS: Record<string, string[]> = {
-  agent:                ["Independent", "Sport Management Group", "Elite Athletes"],
-  scout:                ["Independent network", "Former professional", "Scout consortium"],
-  clubStaff:            ["Club technical staff", "Football operations dept", "Academy support"],
-  journalist:           ["Sports Press International", "Football Weekly", "Regional Times"],
-  academyCoach:         ["Club academy", "Development centre", "Youth programme"],
-  sportingDirector:     ["Club operations", "Transfer committee", "Football board"],
-  grassrootsOrganizer:  ["Local FA", "Community trust", "Regional football association"],
-  schoolCoach:          ["Secondary school", "Sports college", "Football academy prep"],
-  youthAgent:           ["Youth Sports Management", "Junior Talent Group", "Next Gen Agency"],
-  academyDirector:      ["Academy leadership", "Youth development HQ", "Foundation programme"],
-  localScout:           ["Volunteer network", "Regional talent ID", "Community scouting"],
-};
-
-function pickReferralOrganization(type: ContactType, rng: RNG): string {
-  const orgs = REFERRAL_ORGANIZATIONS[type] ?? ["Independent"];
-  return rng.pick(orgs);
-}
 
 function generateReferralMessageId(rng: RNG): string {
   const chars = "abcdefghijklmnopqrstuvwxyz0123456789";

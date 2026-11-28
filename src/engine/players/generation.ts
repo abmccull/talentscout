@@ -3,6 +3,7 @@
  * All randomness flows through the provided RNG instance.
  */
 
+import { ensureFictionalPlayerName } from "@/data/ipBlocklist";
 import { withVisualIdentity } from "./portraits/identity";
 import type { RNG } from "@/engine/rng";
 import { getSeasonBirthYear } from "@/engine/core/seasonDate";
@@ -50,16 +51,12 @@ export interface PlayerGenConfig {
    * derived from independent streams can otherwise align during long careers.
    */
   idNamespace?: string;
-  /**
-   * Pre-computed first name. When provided, generatePlayer skips its own
-   * name-generation step and uses this value directly.
-   */
+  /** Proposed first name when the caller already sampled a pair. */
   firstName?: string;
-  /**
-   * Pre-computed last name. When provided, generatePlayer skips its own
-   * name-generation step and uses this value directly.
-   */
+  /** Proposed last name when the caller already sampled a pair. */
   lastName?: string;
+  /** Original regional pool for generating names or repairing a known full-name collision. */
+  namePool?: NamePool;
 }
 
 const START_SEASON = 1;
@@ -361,28 +358,6 @@ export function resolveNamePool(
   return foreignPools[nationality] ?? nativePool;
 }
 
-/**
- * Generate a first and last name for a player of the given nationality,
- * drawing from the supplied native and foreign name pools.
- *
- * The pool is resolved via resolveNamePool so foreign players receive names
- * appropriate to their own nationality, while unrecognised nationalities
- * fall back to the league's native pool.
- */
-function generateName(
-  rng: RNG,
-  nationality: string,
-  nativeNationality: string,
-  nativePool: NamePool,
-  foreignPools: Record<string, NamePool>,
-): { firstName: string; lastName: string } {
-  const pool = resolveNamePool(nationality, nativeNationality, nativePool, foreignPools);
-  return {
-    firstName: rng.pick(pool.firstNames),
-    lastName: rng.pick(pool.lastNames),
-  };
-}
-
 // ---------------------------------------------------------------------------
 // Core generator
 // ---------------------------------------------------------------------------
@@ -391,8 +366,8 @@ function generateName(
  * Generate a single player from a config.
  *
  * When `config.firstName` and `config.lastName` are pre-computed (e.g. by
- * generateSquad using country-specific pools), they are used directly and no
- * additional RNG draws are made for the name.  When omitted, the function
+ * generateSquad using country-specific pools), no additional gameplay RNG draws
+ * are made. Every path screens the resulting name. When omitted, the function
  * falls back to the English name pools for backward compatibility with direct
  * call sites that do not supply a country context.
  */
@@ -412,11 +387,12 @@ export function generatePlayer(rng: RNG, config: PlayerGenConfig): Player {
 
   const potentialAbility = generatePotentialAbility(rng, currentAbility, age);
 
-  // Use pre-computed names if provided; otherwise generate from default pools.
-  const { firstName, lastName } =
-    config.firstName !== undefined && config.lastName !== undefined
-      ? { firstName: config.firstName, lastName: config.lastName }
-      : generateName(rng, nationality, DEFAULT_NATIVE_NATIONALITY, DEFAULT_NATIVE_POOL, DEFAULT_FOREIGN_POOLS);
+  const pool = config.namePool ?? resolveNamePool(
+    nationality, DEFAULT_NATIVE_NATIONALITY, DEFAULT_NATIVE_POOL, DEFAULT_FOREIGN_POOLS,
+  );
+  const proposed = config.firstName !== undefined && config.lastName !== undefined
+    ? { firstName: config.firstName, lastName: config.lastName }
+    : { firstName: rng.pick(pool.firstNames), lastName: rng.pick(pool.lastNames) };
 
   const preferredFoot = rng.pickWeighted<Foot>([
     { item: "right", weight: 72 }, { item: "left", weight: 20 }, { item: "both", weight: 8 },
@@ -439,8 +415,10 @@ export function generatePlayer(rng: RNG, config: PlayerGenConfig): Player {
   const maxDay = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] ?? 28;
   const day = rng.nextInt(1, maxDay);
 
+  const id = generateId(rng, config.idNamespace);
+  const { firstName, lastName } = ensureFictionalPlayerName(id, proposed.firstName, proposed.lastName, pool);
   const player: Player = {
-    id: generateId(rng, config.idNamespace),
+    id,
     firstName,
     lastName,
     age,
@@ -560,14 +538,10 @@ export function generateSquad(
     // Generate the name once here with the correct country-specific pools and
     // pass it into generatePlayer via the config overrides. This ensures every
     // player gets a name that matches their nationality and the host country's
-    // available foreign pools, while generatePlayer remains a pure data builder.
-    const { firstName, lastName } = generateName(
-      rng,
-      nationality,
-      nativeNationality,
-      nativePool,
-      foreignPools,
-    );
+    // available foreign pools, including any repair for a colliding name.
+    const namePool = resolveNamePool(nationality, nativeNationality, nativePool, foreignPools);
+    const firstName = rng.pick(namePool.firstNames);
+    const lastName = rng.pick(namePool.lastNames);
     return generatePlayer(rng, {
       position,
       ageRange: [17, 38],
@@ -579,6 +553,7 @@ export function generateSquad(
       clubId: club.id,
       currentSeason: START_SEASON,
       clubReputation: club.reputation,
+      namePool,
       firstName,
       lastName,
     });

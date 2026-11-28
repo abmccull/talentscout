@@ -67,7 +67,7 @@ export const GUT_FEELING_TEMPLATES: Record<
       "There's a clarity to the way he executes — no wasted movement, no hesitation. Top clubs will come for him.",
     ],
     physical: [
-      "Strong and quick for his age. Not generational movement, but the athletic base is there for a top-flight career.",
+      "Strong and quick for his age. Not generational movement, but he has the physical tools for a top-flight career.",
       "The engine is impressive. Covers every blade of grass and still has quality on the ball at the end of it.",
       "Physically, he's already at a different level from his teammates. That gap only grows when professionals start taking care of their bodies.",
     ],

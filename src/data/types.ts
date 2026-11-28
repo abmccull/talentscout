@@ -53,6 +53,8 @@ export interface CountryData {
   key: string;
   /** Display name, e.g. "England", "Spain". */
   name: string;
+  /** Nationality used for domestic names and locally generated youth. */
+  nativeNationality: string;
   /** All leagues in this country's pyramid. */
   leagues: LeagueData[];
   /** Native name pool for player generation. */

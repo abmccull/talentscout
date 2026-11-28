@@ -609,7 +609,7 @@ export const DIALOGUE_TEMPLATES: Record<string, ActivityTemplates[]> = {
       {
         speakerKey: "agent",
         textTemplate:
-          "{speakerName} goes quiet for a moment. Then: \"There's a Premier League interest that came in this morning. I'm not bluffing.\" You have to read the room.",
+          "{speakerName} goes quiet for a moment. Then: \"A top-flight club called about him this morning. I'm not bluffing.\" You have to read the room.",
         options: [
           {
             text: "Stay calm — \"Then we wish {playerName} well. Let us know if circumstances change.\"",

@@ -4,20 +4,21 @@
  * All club names are clearly fictional but inspired by Argentine football
  * geography and naming conventions. No real club names are used.
  *
- * Reputation scale: 1–100. Primera División clubs are 35-78; Nacional B 12-33.
+ * Reputation scale: 1–100. División Federal Argentina clubs are 35-78; Segunda Federal Argentina 12-33.
  */
 
 import type { ClubData, LeagueData, CountryData } from '@/data/types';
+import { REGIONAL_NAME_POOLS, regionalNameColumns } from '@/data/regionalNames';
 
 // ---------------------------------------------------------------------------
-// Primera División (20 clubs, reputation 35-78)
+// División Federal Argentina (20 clubs, reputation 35-78)
 // ---------------------------------------------------------------------------
 
-const PRIMERA_DIVISION_CLUBS: ClubData[] = [
+const FIRST_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-river-plate-reds',
-    name: 'River Plate Reds',
-    shortName: 'RPR',
+    name: 'Deportivo del Bajo Sauce',
+    shortName: 'BAJ',
     reputation: 78,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 18,
@@ -25,8 +26,8 @@ const PRIMERA_DIVISION_CLUBS: ClubData[] = [
   },
   {
     id: 'club-boca-blues',
-    name: 'Boca Blues',
-    shortName: 'BCB',
+    name: 'Unión de la Ribera Sur',
+    shortName: 'RIB',
     reputation: 76,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 16,
@@ -34,8 +35,8 @@ const PRIMERA_DIVISION_CLUBS: ClubData[] = [
   },
   {
     id: 'club-racing-whites',
-    name: 'Racing Whites',
-    shortName: 'RCW',
+    name: 'Atlético del Pasaje Azul',
+    shortName: 'PAS',
     reputation: 68,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 15,
@@ -43,8 +44,8 @@ const PRIMERA_DIVISION_CLUBS: ClubData[] = [
   },
   {
     id: 'club-independiente-reds',
-    name: 'Independiente Reds',
-    shortName: 'IDR',
+    name: 'Ferroviario del Puente Chico',
+    shortName: 'FPC',
     reputation: 65,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 15,
@@ -52,8 +53,8 @@ const PRIMERA_DIVISION_CLUBS: ClubData[] = [
   },
   {
     id: 'club-san-lorenzo-crows',
-    name: 'San Lorenzo Crows',
-    shortName: 'SLC',
+    name: 'Deportivo de los Adoquines',
+    shortName: 'LOS',
     reputation: 64,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 14,
@@ -61,8 +62,8 @@ const PRIMERA_DIVISION_CLUBS: ClubData[] = [
   },
   {
     id: 'club-huracan-balloon',
-    name: 'Huracán Balloon',
-    shortName: 'HUB',
+    name: 'Círculo del Parque Sur',
+    shortName: 'CPS',
     reputation: 58,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 12,
@@ -70,8 +71,8 @@ const PRIMERA_DIVISION_CLUBS: ClubData[] = [
   },
   {
     id: 'club-lanus-pomegranates',
-    name: 'Lanús Pomegranates',
-    shortName: 'LNP',
+    name: 'Unión de los Hornos Altos',
+    shortName: 'LHA',
     reputation: 60,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 12,
@@ -79,8 +80,8 @@ const PRIMERA_DIVISION_CLUBS: ClubData[] = [
   },
   {
     id: 'club-estudiantes-pinchas',
-    name: 'Estudiantes Pinchas',
-    shortName: 'ESP',
+    name: 'Atlético del Arroyo Pérez',
+    shortName: 'ARR',
     reputation: 62,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 14,
@@ -88,8 +89,8 @@ const PRIMERA_DIVISION_CLUBS: ClubData[] = [
   },
   {
     id: 'club-banfield-greens',
-    name: 'Banfield Greens',
-    shortName: 'BFG',
+    name: 'Club del Camino Verde',
+    shortName: 'CAM',
     reputation: 56,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 11,
@@ -97,8 +98,8 @@ const PRIMERA_DIVISION_CLUBS: ClubData[] = [
   },
   {
     id: 'club-arsenal-sarandi-reds',
-    name: 'Arsenal Sarandí Reds',
-    shortName: 'ASR',
+    name: 'Social del Muelle Nuevo',
+    shortName: 'SMN',
     reputation: 52,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 10,
@@ -106,8 +107,8 @@ const PRIMERA_DIVISION_CLUBS: ClubData[] = [
   },
   {
     id: 'club-godoy-cruz-tombinos',
-    name: 'Godoy Cruz Tombinos',
-    shortName: 'GCT',
+    name: 'Deportivo del Viñedo Alto',
+    shortName: 'VIN',
     reputation: 55,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 11,
@@ -115,8 +116,8 @@ const PRIMERA_DIVISION_CLUBS: ClubData[] = [
   },
   {
     id: 'club-talleres-cordoba-talleres',
-    name: 'Talleres Córdoba',
-    shortName: 'TLC',
+    name: 'Unión de las Sierras Bajas',
+    shortName: 'LSB',
     reputation: 59,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 12,
@@ -124,8 +125,8 @@ const PRIMERA_DIVISION_CLUBS: ClubData[] = [
   },
   {
     id: 'club-atletico-tucuman-decano',
-    name: 'Atlético Tucumán Decano',
-    shortName: 'ATD',
+    name: 'Atlético del Ingenio Norte',
+    shortName: 'ING',
     reputation: 54,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 10,
@@ -133,8 +134,8 @@ const PRIMERA_DIVISION_CLUBS: ClubData[] = [
   },
   {
     id: 'club-belgrano-pirates',
-    name: 'Belgrano Pirates',
-    shortName: 'BLP',
+    name: 'Club del Molino Serrano',
+    shortName: 'MOL',
     reputation: 50,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 10,
@@ -142,8 +143,8 @@ const PRIMERA_DIVISION_CLUBS: ClubData[] = [
   },
   {
     id: 'club-velez-sarsfield-whites',
-    name: 'Vélez Sarsfield Whites',
-    shortName: 'VSW',
+    name: 'Deportivo del Andén Oeste',
+    shortName: 'AND',
     reputation: 63,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 15,
@@ -151,8 +152,8 @@ const PRIMERA_DIVISION_CLUBS: ClubData[] = [
   },
   {
     id: 'club-colon-santa-fe-sabaleros',
-    name: 'Colón Santa Fé Sabaleros',
-    shortName: 'CSS',
+    name: 'Atlético de la Isla Verde',
+    shortName: 'ISL',
     reputation: 48,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 9,
@@ -160,8 +161,8 @@ const PRIMERA_DIVISION_CLUBS: ClubData[] = [
   },
   {
     id: 'club-union-santa-fe-tatengues',
-    name: 'Unión Santa Fé Tatengues',
-    shortName: 'UST',
+    name: 'Unión del Puerto Seco',
+    shortName: 'PUE',
     reputation: 46,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 9,
@@ -169,8 +170,8 @@ const PRIMERA_DIVISION_CLUBS: ClubData[] = [
   },
   {
     id: 'club-central-cordoba-ferroviarios',
-    name: 'Central Córdoba Ferroviarios',
-    shortName: 'CCF',
+    name: 'Ferroviario del Salitral',
+    shortName: 'FER',
     reputation: 42,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -178,8 +179,8 @@ const PRIMERA_DIVISION_CLUBS: ClubData[] = [
   },
   {
     id: 'club-platense-calamares',
-    name: 'Platense Calamares',
-    shortName: 'PLC',
+    name: 'Círculo de la Barranca',
+    shortName: 'CIR',
     reputation: 38,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -187,8 +188,8 @@ const PRIMERA_DIVISION_CLUBS: ClubData[] = [
   },
   {
     id: 'club-tigre-matadores',
-    name: 'Tigre Matadores',
-    shortName: 'TGM',
+    name: 'Unión de los Juncales',
+    shortName: 'LOJ',
     reputation: 35,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 7,
@@ -197,14 +198,14 @@ const PRIMERA_DIVISION_CLUBS: ClubData[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Nacional B (24 clubs, reputation 12-33)
+// Segunda Federal Argentina (24 clubs, reputation 12-33)
 // ---------------------------------------------------------------------------
 
-const NACIONAL_B_CLUBS: ClubData[] = [
+const SECOND_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-chacarita-juniors-funebres',
-    name: 'Chacarita Juniors Fúnebres',
-    shortName: 'CJF',
+    name: 'Deportivo del Tablón Rojo',
+    shortName: 'TAB',
     reputation: 33,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 7,
@@ -212,8 +213,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-atlanta-bohemians',
-    name: 'Atlanta Bohemians',
-    shortName: 'ATB',
+    name: 'Social del Pasaje Ancho',
+    shortName: 'SPA',
     reputation: 28,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -221,8 +222,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-all-boys-albos',
-    name: 'All Boys Albos',
-    shortName: 'ABA',
+    name: 'Atlético de las Quintas',
+    shortName: 'LAS',
     reputation: 30,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -230,8 +231,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-almagro-tricolores',
-    name: 'Almagro Tricolores',
-    shortName: 'ALT',
+    name: 'Club del Patio Grande',
+    shortName: 'PAT',
     reputation: 26,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -239,8 +240,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-san-martin-tucuman-santos',
-    name: 'San Martín Tucumán Santos',
-    shortName: 'SMS',
+    name: 'Unión de los Lapachos',
+    shortName: 'LOL',
     reputation: 25,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -248,8 +249,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-deportivo-riestra-whites',
-    name: 'Deportivo Riestra Whites',
-    shortName: 'DRW',
+    name: 'Deportivo de la Curtiembre',
+    shortName: 'CUR',
     reputation: 20,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 4,
@@ -257,8 +258,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-san-martin-san-juan-verdes',
-    name: 'San Martín San Juan Verdes',
-    shortName: 'SSV',
+    name: 'Atlético de la Acequia Sur',
+    shortName: 'ACE',
     reputation: 22,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -266,8 +267,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-instituto-cordoba-gloria',
-    name: 'Instituto Córdoba Gloria',
-    shortName: 'ICG',
+    name: 'Club de la Cañada Chica',
+    shortName: 'CAN',
     reputation: 27,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -275,8 +276,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-deportivo-madryn-patagonia',
-    name: 'Deportivo Madryn Patagonia',
-    shortName: 'DMP',
+    name: 'Deportivo del Golfo Azul',
+    shortName: 'GOL',
     reputation: 14,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -284,8 +285,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-santamarina-tandil-springs',
-    name: 'Santamarina Tandil Springs',
-    shortName: 'STS',
+    name: 'Atlético de la Piedra Mansa',
+    shortName: 'PIE',
     reputation: 16,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 4,
@@ -293,8 +294,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-ferro-carril-oeste-greens',
-    name: 'Ferro Carril Oeste Greens',
-    shortName: 'FCG',
+    name: 'Unión del Taller Viejo',
+    shortName: 'TAL',
     reputation: 29,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -302,8 +303,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-brown-adrogue-bears',
-    name: 'Brown Adrogué Bears',
-    shortName: 'BAB',
+    name: 'Social del Ombú Alto',
+    shortName: 'SOA',
     reputation: 18,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 4,
@@ -311,8 +312,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-chaco-for-ever-tropics',
-    name: 'Chaco For Ever Tropics',
-    shortName: 'CFT',
+    name: 'Club de la Tierra Colorada',
+    shortName: 'TIE',
     reputation: 19,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 4,
@@ -320,8 +321,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-gimnasia-mendoza-blues',
-    name: 'Gimnasia Mendoza Blues',
-    shortName: 'GMB',
+    name: 'Deportivo de las Jarillas',
+    shortName: 'LAJ',
     reputation: 21,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -329,8 +330,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-los-andes-blues',
-    name: 'Los Andes Blues',
-    shortName: 'LAB',
+    name: 'Unión del Camino Real',
+    shortName: 'CAR',
     reputation: 24,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -338,8 +339,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-quilmes-cerveceros',
-    name: 'Quilmes Cerveceros',
-    shortName: 'QLC',
+    name: 'Atlético del Mástil Blanco',
+    shortName: 'MAS',
     reputation: 30,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 6,
@@ -347,8 +348,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-flandria-canarios',
-    name: 'Flandria Canarios',
-    shortName: 'FLC',
+    name: 'Club del Telar Viejo',
+    shortName: 'TEL',
     reputation: 13,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -356,8 +357,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-villa-dalmine-greens',
-    name: 'Villa Dalmíne Greens',
-    shortName: 'VDG',
+    name: 'Deportivo de la Campana Sur',
+    shortName: 'CAS',
     reputation: 15,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -365,8 +366,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-guarani-del-port',
-    name: 'Guaraní del Port',
-    shortName: 'GDP',
+    name: 'Unión del Alto Paraná',
+    shortName: 'ALT',
     reputation: 12,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -374,8 +375,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-sp-de-belgrano-pioneers',
-    name: 'Sp. de Belgrano Pioneers',
-    shortName: 'SBP',
+    name: 'Atlético de los Talares',
+    shortName: 'LOT',
     reputation: 17,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 4,
@@ -383,8 +384,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-deportivo-armenio-reds',
-    name: 'Deportivo Armenio Reds',
-    shortName: 'DAR',
+    name: 'Social del Prado Chico',
+    shortName: 'SPC',
     reputation: 13,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -392,8 +393,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-union-sunchales-greens',
-    name: 'Unión Sunchales Greens',
-    shortName: 'USG',
+    name: 'Deportivo de la Cañada Honda',
+    shortName: 'CAH',
     reputation: 14,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -401,8 +402,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-deportivo-morron-blacks',
-    name: 'Deportivo Morrón Blacks',
-    shortName: 'DMB',
+    name: 'Club del Sauce Moreno',
+    shortName: 'SAU',
     reputation: 16,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -410,8 +411,8 @@ const NACIONAL_B_CLUBS: ClubData[] = [
   },
   {
     id: 'club-guemes-santiago',
-    name: 'Güemes Santiago',
-    shortName: 'GST',
+    name: 'Atlético de la Banda Vieja',
+    shortName: 'BAN',
     reputation: 15,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 3,
@@ -426,17 +427,17 @@ const NACIONAL_B_CLUBS: ClubData[] = [
 export const ARGENTINA_LEAGUES: LeagueData[] = [
   {
     id: 'league-primera-division',
-    name: 'Primera División',
-    shortName: 'PD',
+    name: 'División Federal Argentina',
+    shortName: 'DFA',
     tier: 1,
-    clubs: PRIMERA_DIVISION_CLUBS,
+    clubs: FIRST_DIVISION_CLUBS,
   },
   {
     id: 'league-nacional-b',
-    name: 'Nacional B',
-    shortName: 'NB',
+    name: 'Segunda Federal Argentina',
+    shortName: 'SFA',
     tier: 2,
-    clubs: NACIONAL_B_CLUBS,
+    clubs: SECOND_DIVISION_CLUBS,
   },
 ];
 
@@ -444,93 +445,20 @@ export const ARGENTINA_LEAGUES: LeagueData[] = [
 // Name pools
 // ---------------------------------------------------------------------------
 
-export const ARGENTINE_FIRST_NAMES: string[] = [
-  'Lionel', 'Angel', 'Gonzalo', 'Ezequiel', 'Maxi', 'Juan', 'Sergio',
-  'Alejandro', 'Rodrigo', 'Lautaro', 'Joaquin', 'Nicolas', 'Paulo',
-  'Franco', 'Facundo', 'Germán', 'Diego', 'Erik', 'Valentín', 'Thiago',
-  'Julián', 'Leandro', 'Cristian', 'Guido', 'Santiago', 'Enzo', 'Mauro',
-  'Federico', 'Matías', 'Ramiro', 'Mariano', 'Hernán', 'Lucas', 'Ignacio',
-  'Sebastián', 'Gustavo', 'Marcelo', 'Daniel', 'Gabriel', 'Eduardo',
-  'Carlos', 'Roberto', 'Luis', 'Claudio', 'Ricardo', 'Ariel', 'Mario',
-  'Jorge', 'Andrés', 'Martín', 'Pablo', 'Oscar', 'Víctor', 'Emiliano',
-  'Nahuel', 'Exequiel', 'Marcos', 'Lisandro', 'Alexis', 'Braian', 'Tomas',
-  'Thiago', 'Agustín', 'Franco', 'Alan', 'Ulises', 'Bruno', 'Elián',
-  'Mateo', 'Gino', 'Agustín', 'Renzo', 'Valentino', 'Bautista', 'Luca',
-];
+export const ARGENTINE_FIRST_NAMES = REGIONAL_NAME_POOLS.Argentine.firstNames;
 
-export const ARGENTINE_LAST_NAMES: string[] = [
-  'Messi', 'Agüero', 'Higuaín', 'Di María', 'Dybala', 'Paredes',
-  'Otamendi', 'Tagliafico', 'Acuña', 'Molina', 'Montiel', 'Martínez',
-  'Mac Allister', 'Fernández', 'de Paul', 'Palacios', 'Correa', 'González',
-  'Romero', 'Lisandro', 'Soulé', 'Garnacho', 'Alario', 'Beltrán',
-  'García', 'López', 'Rodríguez', 'Sánchez', 'Pérez', 'Gómez',
-  'Castro', 'Torres', 'Flores', 'Díaz', 'Vega', 'Herrera', 'Medina',
-  'Morales', 'Suárez', 'Rojas', 'Reyes', 'Blanco', 'Ríos', 'Vargas',
-  'Navarro', 'Ibáñez', 'Guerrero', 'Soto', 'Benítez', 'Alvarez',
-  'Pereyra', 'Banega', 'Pratto', 'Kranevitter', 'Driussi', 'Borré',
-  'Montoya', 'Calleri', 'Girotti', 'Bou', 'Juárez', 'Pérez', 'Almada',
-  'Barco', 'Zeballos', 'Carboni', 'Equi', 'Gondou', 'Viatri', 'Castellanos',
-];
+export const ARGENTINE_LAST_NAMES = REGIONAL_NAME_POOLS.Argentine.lastNames;
 
 // ---------------------------------------------------------------------------
 // Foreign name pools
 // ---------------------------------------------------------------------------
 
-export const ARGENTINE_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
-  Brazilian: [
-    'Gabriel', 'Lucas', 'Thiago', 'Felipe', 'Rodrigo', 'Matheus', 'Bruno',
-    'Vinicius', 'Richarlison', 'Casemiro', 'Fabinho', 'Everton', 'Antony',
-    'Raphinha', 'Fred', 'Ederson', 'Endrick', 'Igor', 'Guilherme', 'Renan',
-  ],
-  Colombian: [
-    'James', 'Falcao', 'Juan', 'Carlos', 'Luis', 'Miguel', 'Yerry',
-    'Davinson', 'Cucho', 'Rafael', 'Juan Fernando', 'Wilmar', 'Camilo',
-    'Jorge', 'Jhon', 'Bernardo', 'Mateus', 'Andres', 'Sebastian', 'Freddy',
-  ],
-  Uruguayan: [
-    'Luis', 'Diego', 'Edinson', 'Fernando', 'José', 'Rodrigo', 'Matías',
-    'Nahitan', 'Maxi', 'Federico', 'Nicolas', 'Jonathan', 'Giorgian', 'Darwin',
-    'Facundo', 'Sebastián', 'Marcelo', 'Gastón', 'Ezequiel', 'Álvaro',
-  ],
-  Paraguayan: [
-    'Roque', 'Miguel', 'José', 'Carlos', 'Nelson', 'Óscar', 'Jorge',
-    'Raúl', 'Cristian', 'Nildo', 'Darío', 'Andrés', 'Marcos', 'Diego',
-    'Pablo', 'César', 'Ernesto', 'Federico', 'Rodrigo', 'Antolín',
-  ],
-  Chilean: [
-    'Alexis', 'Arturo', 'Charles', 'Eduardo', 'Mauricio', 'Gary', 'Jean',
-    'Erick', 'Felipe', 'Claudio', 'Ben', 'Fabián', 'Paulo', 'Gabriel',
-    'Ivan', 'Diego', 'César', 'José', 'Leonardo', 'Rodrigo',
-  ],
-};
-
-export const ARGENTINE_FOREIGN_LAST_NAMES: Record<string, string[]> = {
-  Brazilian: [
-    'Silva', 'Santos', 'Oliveira', 'Costa', 'Souza', 'Pereira', 'Lima',
-    'Ferreira', 'Rodrigues', 'Alves', 'Júnior', 'Neres', 'Militão',
-    'Marquinhos', 'Paquetá', 'Arthur', 'Barbosa', 'Araújo', 'Nascimento', 'Luiz',
-  ],
-  Colombian: [
-    'Rodríguez', 'Falcao', 'Cuadrado', 'Zapata', 'Mina', 'Sánchez', 'Lerma',
-    'Quintero', 'Arias', 'Córdoba', 'Díaz', 'Borre', 'Cárdenas', 'Mojica',
-    'Muñoz', 'Peñaloza', 'Ramos', 'Torres', 'Uribe', 'Valencia',
-  ],
-  Uruguayan: [
-    'Suárez', 'Forlán', 'Cavani', 'Muslera', 'Godín', 'Bentancur',
-    'Nández', 'Vietto', 'Valverde', 'Araújo', 'Torreira', 'Olivera',
-    'Marichal', 'Coates', 'Giménez', 'Matías', 'Cáceres', 'Stuani', 'Pellistri', 'Ugarte',
-  ],
-  Paraguayan: [
-    'Santa Cruz', 'Cardozo', 'Alcaraz', 'Bareiro', 'Romero', 'Valdez',
-    'Estigarribia', 'Vera', 'Martínez', 'Benítez', 'Bobadilla', 'Gamarra',
-    'Paredes', 'Arzamendia', 'Alderete', 'Sanabria', 'Giménez', 'Montiel', 'Meza', 'Balbuena',
-  ],
-  Chilean: [
-    'Sánchez', 'Vidal', 'Bravo', 'Medel', 'Isla', 'Vargas', 'Alexis',
-    'Beausejour', 'Aranguiz', 'Pulgar', 'Brereton', 'Assadi', 'Mena', 'Gutierrez',
-    'Osorio', 'Castillo', 'Fuenzalida', 'Mora', 'Rojas', 'Suazo',
-  ],
-};
+export const {
+  firstNames: ARGENTINE_FOREIGN_FIRST_NAMES,
+  lastNames: ARGENTINE_FOREIGN_LAST_NAMES,
+} = regionalNameColumns([
+  'Brazilian', 'Uruguayan', 'Colombian', 'Paraguayan', 'Chilean', 'Spanish',
+]);
 
 // ---------------------------------------------------------------------------
 // Nationality weights per league tier
@@ -566,6 +494,7 @@ export const ARGENTINA_NATIONALITIES_BY_TIER: Record<
 export const ARGENTINA_DATA: CountryData = {
   key: 'argentina',
   name: 'Argentina',
+  nativeNationality: 'Argentine',
   leagues: ARGENTINA_LEAGUES,
   nativeNamePool: {
     firstNames: ARGENTINE_FIRST_NAMES,

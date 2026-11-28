@@ -4,7 +4,7 @@
  * All club names are clearly fictional but inspired by South Korean football
  * geography and naming conventions. No real club names are used.
  *
- * Reputation scale: 1–100. K League 1 clubs are 20-45.
+ * Reputation scale: 1–100. First division clubs are 20-45.
  * Secondary country: generates clubs and players but does NOT simulate
  * fixtures or offer career positions.
  */
@@ -12,14 +12,14 @@
 import type { ClubData, LeagueData, CountryData } from '@/data/types';
 
 // ---------------------------------------------------------------------------
-// K League 1 (12 clubs, reputation 20-45)
+// Korean First Division (12 clubs, reputation 20-45)
 // ---------------------------------------------------------------------------
 
-const K1_CLUBS: ClubData[] = [
+const FIRST_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-jeonbuk-hyundai-motors',
-    name: 'Jeonbuk Hyundai Motors',
-    shortName: 'JHM',
+    name: 'Jeonju Hanok Gate',
+    shortName: 'JHG',
     reputation: 45,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 12,
@@ -27,8 +27,8 @@ const K1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-ulsan-hd-fc',
-    name: 'Ulsan HD FC',
-    shortName: 'UHD',
+    name: 'Ulsan Estuary',
+    shortName: 'UES',
     reputation: 43,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 11,
@@ -36,8 +36,8 @@ const K1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-suwon-samsung',
-    name: 'Suwon Samsung',
-    shortName: 'SSB',
+    name: 'Suwon Stone Rampart',
+    shortName: 'SSR',
     reputation: 40,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 10,
@@ -45,8 +45,8 @@ const K1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-fc-seoul',
-    name: 'FC Seoul',
-    shortName: 'FCS',
+    name: 'Seoul Han Riverbank',
+    shortName: 'SHR',
     reputation: 38,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 10,
@@ -54,8 +54,8 @@ const K1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-pohang-steelers',
-    name: 'Pohang Steelers',
-    shortName: 'PHS',
+    name: 'Pohang Breakwater',
+    shortName: 'PBR',
     reputation: 36,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 10,
@@ -63,8 +63,8 @@ const K1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-daegu-fc',
-    name: 'Daegu FC',
-    shortName: 'DGF',
+    name: 'Daegu Basin',
+    shortName: 'DBA',
     reputation: 33,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 8,
@@ -72,8 +72,8 @@ const K1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-incheon-united',
-    name: 'Incheon United',
-    shortName: 'INU',
+    name: 'Incheon Tidal Flats',
+    shortName: 'ITF',
     reputation: 31,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 8,
@@ -81,8 +81,8 @@ const K1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-gangwon-fc',
-    name: 'Gangwon FC',
-    shortName: 'GWF',
+    name: 'Gangwon Pine Ridge',
+    shortName: 'GPR',
     reputation: 28,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -90,8 +90,8 @@ const K1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-jeju-united',
-    name: 'Jeju United',
-    shortName: 'JJU',
+    name: 'Jeju Basalt',
+    shortName: 'JBA',
     reputation: 27,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 6,
@@ -99,8 +99,8 @@ const K1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-gwangju-fc',
-    name: 'Gwangju FC',
-    shortName: 'GWJ',
+    name: 'Gwangju Reed Valley',
+    shortName: 'GRV',
     reputation: 25,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -108,8 +108,8 @@ const K1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-daejeon-hana-citizen',
-    name: 'Daejeon Hana Citizen',
-    shortName: 'DHC',
+    name: 'Daejeon Streamside',
+    shortName: 'DST',
     reputation: 22,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 5,
@@ -117,8 +117,8 @@ const K1_CLUBS: ClubData[] = [
   },
   {
     id: 'club-gimcheon-sangmu',
-    name: 'Gimcheon Sangmu',
-    shortName: 'GCS',
+    name: 'Gimcheon Railfield',
+    shortName: 'GRA',
     reputation: 20,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 5,
@@ -133,10 +133,10 @@ const K1_CLUBS: ClubData[] = [
 export const SOUTH_KOREA_LEAGUES: LeagueData[] = [
   {
     id: 'league-k1',
-    name: 'K League 1',
-    shortName: 'KL1',
+    name: 'Korean First Division',
+    shortName: 'KFD',
     tier: 1,
-    clubs: K1_CLUBS,
+    clubs: FIRST_DIVISION_CLUBS,
   },
 ];
 
@@ -145,26 +145,23 @@ export const SOUTH_KOREA_LEAGUES: LeagueData[] = [
 // ---------------------------------------------------------------------------
 
 export const KOREAN_FIRST_NAMES: string[] = [
-  'Heung-min', 'Ji-sung', 'Young-gwon', 'Min-jae', 'Jae-sung', 'Woo-young',
-  'In-beom', 'Hwang', 'Gue-sung', 'Sang-ho', 'Ui-jo', 'Dong-hyeon',
-  'Chang-hoon', 'Hyun-soo', 'Seung-ho', 'Jun-ho', 'Tae-hwan', 'Beom-seok',
-  'Ki-hun', 'Young-jae', 'Seung-min', 'Jin-su', 'Dae-wook', 'Min-hyeok',
-  'Kyung-rok', 'Sung-yong', 'Yun-sung', 'Dong-wook', 'Joo-ho', 'Ju-young',
-  'Nam-il', 'Jung-woo', 'Chan-dong', 'Sung-hoon', 'Jeong-ho', 'Tae-young',
-  'Bo-kyung', 'Jae-won', 'Seong-jin', 'Yong-jae', 'Min-seo', 'Joon-ho',
-  'Hyung-jin', 'Woo-hyun', 'Jun-seok', 'Ki-woon', 'Sang-woo', 'Young-sun',
-  'Tae-uk', 'Se-jong', 'Hyeon-gyu', 'Su-hyun', 'Jun-ik', 'Young-kwon',
-  'Geon-hee', 'Seong-ryong', 'Myung-jun', 'Tae-yeol', 'Deok-geun', 'Jun-hyeok',
+  'Ah-reum', 'Chan-bin', 'Chan-gil', 'Chan-il', 'Dae-bin', 'Dae-chan', 'Dae-ha', 'Da-sol',
+  'Do-gyeom', 'Do-han', 'Do-ha', 'Do-yul', 'Eun-bin', 'Eun-chan', 'Eun-ho', 'Eun-jae',
+  'Eun-yul', 'Ga-on', 'Geon-hu', 'Gyeong-chan', 'Ha-gyeom', 'Ha-jin', 'Han-gyeol', 'Han-sol',
+  'Hee-chan', 'Hyeon-bin', 'Hyeon-gil', 'Hyun-gyu', 'I-han', 'Jae-bin', 'Jae-hun', 'Jae-yul',
+  'Ji-an', 'Ji-bin', 'Ji-hwan', 'Jin-gyeom', 'Jin-uk', 'Jun-bin', 'Jun-gyeom', 'Kang-hu',
+  'Min-gyeom', 'Min-hu', 'On-yu', 'Ro-un', 'Seo-bin', 'Seo-dam', 'Seo-hu', 'Seon-gyu',
+  'Seung-bin', 'Si-hyeon', 'Su-bin', 'Tae-bin', 'Tae-ha', 'Tae-hun', 'U-chan', 'U-jin',
+  'Ye-chan', 'Ye-jun', 'Yeol-bin', 'Yu-dam',
 ];
 
 export const KOREAN_LAST_NAMES: string[] = [
-  'Son', 'Kim', 'Park', 'Lee', 'Cho', 'Jung', 'Hwang', 'Kwon', 'Hong',
-  'Kang', 'Lim', 'Shin', 'Oh', 'Yoon', 'Bae', 'Han', 'Jeon', 'Cha',
-  'Moon', 'Seo', 'Yang', 'Nam', 'Woo', 'Choi', 'Ryu', 'Yoo', 'Noh',
-  'Ahn', 'Baek', 'Jang', 'Ji', 'Gi', 'Ku', 'Ma', 'Pyo', 'Seol',
-  'Joo', 'Ha', 'Heo', 'Eom', 'Sim', 'Byun', 'Gong', 'Gang', 'Dam',
-  'Do', 'Dong', 'Gi', 'Go', 'Im', 'In', 'Ja', 'Jeong', 'Jo', 'Jong',
-  'Ju', 'Mun', 'Ngo', 'Ri', 'Sin', 'Ssang', 'Tak', 'Tong', 'Won', 'Ye',
+  'Ahn', 'Bae', 'Baek', 'Ban', 'Bang', 'Byeon', 'Cha', 'Chae', 'Cheon', 'Cho', 'Choi', 'Chu',
+  'Do', 'Eo', 'Eom', 'Eum', 'Gak', 'Gal', 'Gang', 'Gil', 'Go', 'Gong', 'Gu', 'Gwak', 'Gwon',
+  'Ha', 'Hahm', 'Han', 'Heo', 'Hong', 'Hyeon', 'Im', 'In', 'Jang', 'Je', 'Jeon', 'Jeong', 'Ji',
+  'Jin', 'Jo', 'Ju', 'Kang', 'Ki', 'Kim', 'Ko', 'Koo', 'Kwon', 'Ma', 'Maeng', 'Min', 'Mun',
+  'Myung', 'Na', 'Nam', 'No', 'Oh', 'Ong', 'Paeng', 'Park', 'Pyo', 'Ra', 'Ryu', 'Seo', 'Seok',
+  'Seol', 'Shin', 'Sim', 'Song', 'Tak', 'U', 'Won', 'Yang', 'Yeon', 'Yeo', 'Yun',
 ];
 
 // ---------------------------------------------------------------------------
@@ -172,26 +169,63 @@ export const KOREAN_LAST_NAMES: string[] = [
 // ---------------------------------------------------------------------------
 
 export const SOUTH_KOREA_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
-  Japanese: [
-    'Takumi', 'Daichi', 'Wataru', 'Ritsu', 'Takehiro', 'Yuto', 'Keisuke',
-    'Shinji', 'Genki', 'Takefusa', 'Junya', 'Hiroki', 'Ko', 'Ryo', 'Shoya',
-  ],
   Brazilian: [
-    'Gabriel', 'Lucas', 'Thiago', 'Felipe', 'Rodrigo', 'Matheus', 'Bruno',
-    'Vinicius', 'Leandro', 'Fabinho', 'Everton', 'Antony', 'Raphinha', 'Fred',
-    'Ederson',
+    'Edson', 'Evaristo', 'Felício', 'Inácio', 'Lauro', 'Lúcio', 'Mauro', 'Odair', 'Raul',
+    'Tadeu', 'Afonso', 'Antônio', 'Bento', 'Caetano', 'Cássio', 'Ciro', 'Dário', 'Davi',
+  ],
+  Japanese: [
+    'Rin', 'Rintaro', 'Ryohei', 'Ryunosuke', 'Seiji', 'Shigeto', 'Shinnosuke', 'Sosuke',
+    'Taigo', 'Taisei', 'Takahisa', 'Taketoshi', 'Teruki', 'Tomoharu', 'Yoshifumi', 'Yukiharu',
+    'Yuto', 'Zen',
+  ],
+  Australian: [
+    'Jonah', 'Lachlan', 'Lewis', 'Logan', 'Malcolm', 'Mitchell', 'Nathan', 'Nolan', 'Oliver',
+    'Oscar', 'Owen', 'Patrick', 'Quinn', 'Riley', 'Rowan', 'Russell', 'Spencer', 'Tobias',
+  ],
+  Croatian: [
+    'Josip', 'Krešimir', 'Luka', 'Marin', 'Matija', 'Mihael', 'Petar', 'Stjepan', 'Tomislav',
+    'Vinko', 'Alen', 'Bojan', 'Branko', 'Dario', 'Davor', 'Fran', 'Goran', 'Hrvoje',
+  ],
+  Uzbek: [
+    'Farrux', 'Islom', 'Jahongir', 'Laziz', 'Nodir', 'Otabek', 'Rustam', 'Sardor', 'Temur',
+    'Umid', 'Abror', 'Akmal', 'Anvar', 'Aziz', 'Bobur', 'Botir', 'Davron', 'Elyor',
+  ],
+  Spanish: [
+    'Darío', 'Eloy', 'Fabián', 'Ferran', 'Iñaki', 'Isidro', 'Leandro', 'Mauro', 'Pascual',
+    'Teo', 'Abel', 'Adán', 'Adrián', 'Alonso', 'Anselmo', 'Benito', 'Borja', 'Camilo',
   ],
 };
 
 export const SOUTH_KOREA_FOREIGN_LAST_NAMES: Record<string, string[]> = {
-  Japanese: [
-    'Mitoma', 'Kubo', 'Kamada', 'Endo', 'Doan', 'Tomiyasu', 'Minamino',
-    'Nakata', 'Kagawa', 'Honda', 'Suzuki', 'Tanaka', 'Nakamura', 'Watanabe', 'Ito',
-  ],
   Brazilian: [
-    'Silva', 'Santos', 'Oliveira', 'Costa', 'Souza', 'Pereira', 'Lima',
-    'Ferreira', 'Rodrigues', 'Alves', 'Militão', 'Marquinhos', 'Paquetá',
-    'Arthur', 'Barbosa',
+    'Sampaio', 'Tavares', 'Valverde', 'Vilela', 'Alvarenga', 'Barreto', 'Belmonte', 'Bragança',
+    'Caldeira', 'Candeias', 'Fagundes', 'Figueiral', 'Gouveia', 'Lacerda', 'Meireles',
+    'Monteiro', 'Peixoto',
+  ],
+  Japanese: [
+    'Masunaga', 'Matsunaga', 'Minagawa', 'Mitsuishi', 'Miyazawa', 'Morikawa', 'Nakagiri',
+    'Nishikawa', 'Nomura', 'Sakakibara', 'Sasahara', 'Shibatani', 'Shigematsu', 'Sugiyama',
+    'Takabatake', 'Takenaka', 'Tanimura', 'Tsukahara',
+  ],
+  Australian: [
+    'Penrose', 'Rathbone', 'Robillard', 'Somersby', 'Stirling', 'Telford', 'Thurlow',
+    'Trevorrow', 'Warfield', 'Westbrook', 'Wetherby', 'Whitcombe', 'Winton', 'Woollard',
+    'Anstead', 'Ashford', 'Bardsley', 'Bellamy',
+  ],
+  Croatian: [
+    'Grbić', 'Jelić', 'Kraljić', 'Lukić', 'Ostojić', 'Orlić', 'Perica', 'Radetić', 'Tepić',
+    'Vukelić', 'Antunović', 'Babić', 'Barišić', 'Begović', 'Bilić', 'Brkić', 'Cindrić',
+    'Dekanić',
+  ],
+  Uzbek: [
+    'Jo‘rayev', 'Karimov', 'Mahkamov', 'Nazarov', 'Qodirov', 'Rahmatov', 'Safarov',
+    'Shermatov', 'Tursunov', 'Yuldashev', 'Abdukarimov', 'Abdurahmonov', 'Akramov', 'Asatov',
+    'Boboyev', 'Ergashev', 'Fayziyev', 'Islomov',
+  ],
+  Spanish: [
+    'Escudé', 'Ferrero', 'Gadea', 'Hontoria', 'Lloret', 'Lozoya', 'Miralles', 'Peral',
+    'Ribera', 'Urralde', 'Alberdi', 'Alcántara', 'Arce', 'Argüello', 'Belmonte', 'Calvillo',
+    'Cebrián', 'Cervera',
   ],
 };
 
@@ -204,7 +238,7 @@ export const SOUTH_KOREA_NATIONALITIES_BY_TIER: Record<
   { nationality: string; weight: number }[]
 > = {
   1: [
-    { nationality: 'SouthKorean', weight: 85 },
+    { nationality: 'South Korean', weight: 85 },
     { nationality: 'Brazilian', weight: 5 },
     { nationality: 'Japanese', weight: 3 },
     { nationality: 'Australian', weight: 2 },
@@ -221,6 +255,7 @@ export const SOUTH_KOREA_NATIONALITIES_BY_TIER: Record<
 export const SOUTH_KOREA_DATA: CountryData = {
   key: 'southkorea',
   name: 'South Korea',
+  nativeNationality: 'South Korean',
   leagues: SOUTH_KOREA_LEAGUES,
   nativeNamePool: {
     firstNames: KOREAN_FIRST_NAMES,

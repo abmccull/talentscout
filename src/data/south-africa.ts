@@ -4,20 +4,20 @@
  * All club names are clearly fictional but inspired by South African football
  * geography and naming conventions. No real club names are used.
  *
- * Reputation scale: 1–100. DStv Premiership clubs are 15-40.
+ * Reputation scale: 1–100. First division clubs are 15-40.
  */
 
 import type { ClubData, LeagueData, CountryData } from '@/data/types';
 
 // ---------------------------------------------------------------------------
-// DStv Premiership (12 clubs, reputation 15-40)
+// South African Premier Division (12 clubs, reputation 15-40)
 // ---------------------------------------------------------------------------
 
-const DSTV_PREMIERSHIP_CLUBS: ClubData[] = [
+const FIRST_DIVISION_CLUBS: ClubData[] = [
   {
     id: 'club-kaizer-chiefs-gold',
-    name: 'Kaizer Chiefs Gold',
-    shortName: 'KCG',
+    name: 'Soweto Ridge Athletic',
+    shortName: 'SRA',
     reputation: 40,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 13,
@@ -25,8 +25,8 @@ const DSTV_PREMIERSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-orlando-pirates',
-    name: 'Orlando Pirates',
-    shortName: 'ORP',
+    name: 'West Rand Junction',
+    shortName: 'WRJ',
     reputation: 38,
     scoutingPhilosophy: 'winNow',
     youthAcademyRating: 12,
@@ -34,8 +34,8 @@ const DSTV_PREMIERSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-mamelodi-sundowns',
-    name: 'Mamelodi Sundowns',
-    shortName: 'MSD',
+    name: 'Tshwane Jacarandas',
+    shortName: 'TJA',
     reputation: 40,
     scoutingPhilosophy: 'globalRecruiter',
     youthAcademyRating: 14,
@@ -43,8 +43,8 @@ const DSTV_PREMIERSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-supersport-united',
-    name: 'SuperSport United',
-    shortName: 'SSU',
+    name: 'Pretoria East Terrace',
+    shortName: 'PET',
     reputation: 35,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 12,
@@ -52,8 +52,8 @@ const DSTV_PREMIERSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-cape-town-city',
-    name: 'Cape Town City',
-    shortName: 'CTC',
+    name: 'Cape Flats Harbour',
+    shortName: 'CFH',
     reputation: 33,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 11,
@@ -61,8 +61,8 @@ const DSTV_PREMIERSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-stellenbosch-fc',
-    name: 'Stellenbosch FC',
-    shortName: 'STL',
+    name: 'Winelands Oakfield',
+    shortName: 'WOA',
     reputation: 30,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 10,
@@ -70,8 +70,8 @@ const DSTV_PREMIERSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-royal-am-durban',
-    name: 'Royal AM Durban',
-    shortName: 'RAD',
+    name: 'Durban Breakwater',
+    shortName: 'DUB',
     reputation: 28,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 9,
@@ -79,8 +79,8 @@ const DSTV_PREMIERSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-sekhukhune-united',
-    name: 'Sekhukhune United',
-    shortName: 'SKU',
+    name: 'Limpopo Escarpment',
+    shortName: 'LES',
     reputation: 25,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 8,
@@ -88,8 +88,8 @@ const DSTV_PREMIERSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-amazulu-fc',
-    name: 'AmaZulu FC',
-    shortName: 'AZU',
+    name: 'Umgeni Valley Athletic',
+    shortName: 'UVA',
     reputation: 27,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 9,
@@ -97,8 +97,8 @@ const DSTV_PREMIERSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-ts-galaxy',
-    name: 'TS Galaxy',
-    shortName: 'TSG',
+    name: 'Lowveld Orchard',
+    shortName: 'LOR',
     reputation: 20,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 7,
@@ -106,8 +106,8 @@ const DSTV_PREMIERSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-golden-arrows',
-    name: 'Golden Arrows',
-    shortName: 'GAR',
+    name: 'eThekwini Tidepool',
+    shortName: 'ETI',
     reputation: 18,
     scoutingPhilosophy: 'academyFirst',
     youthAcademyRating: 6,
@@ -115,8 +115,8 @@ const DSTV_PREMIERSHIP_CLUBS: ClubData[] = [
   },
   {
     id: 'club-chippa-united',
-    name: 'Chippa United',
-    shortName: 'CHU',
+    name: 'Gqeberha Bay Rail',
+    shortName: 'GBR',
     reputation: 15,
     scoutingPhilosophy: 'marketSmart',
     youthAcademyRating: 5,
@@ -131,10 +131,10 @@ const DSTV_PREMIERSHIP_CLUBS: ClubData[] = [
 export const SOUTH_AFRICA_LEAGUES: LeagueData[] = [
   {
     id: 'league-dstv-premiership',
-    name: 'DStv Premiership',
-    shortName: 'DSP',
+    name: 'South African Premier Division',
+    shortName: 'SAPD',
     tier: 1,
-    clubs: DSTV_PREMIERSHIP_CLUBS,
+    clubs: FIRST_DIVISION_CLUBS,
   },
 ];
 
@@ -143,28 +143,25 @@ export const SOUTH_AFRICA_LEAGUES: LeagueData[] = [
 // ---------------------------------------------------------------------------
 
 export const SOUTH_AFRICAN_FIRST_NAMES: string[] = [
-  'Siyanda', 'Themba', 'Bongani', 'Keagan', 'Percy', 'Pitso', 'Hlompho',
-  'Teko', 'Sibusiso', 'Benni', 'Lucas', 'Aaron', 'Bradley', 'Itumeleng',
-  'Andile', 'Lyle', 'Dean', 'Thabo', 'Sifiso', 'Lehlohonolo', 'Aubrey',
-  'Nhlanhla', 'Lungisa', 'Sfiso', 'Mothiba', 'Tokelo', 'Lebo', 'Victor',
-  'Patrick', 'Kamohelo', 'Deon', 'Siphelele', 'Mduduzi', 'Siyabonga',
-  'Ramahlwe', 'Kermit', 'Dolly', 'Thamsanqa', 'Lebohang', 'Rivaldo',
-  'Yusuf', 'Haashim', 'Roland', 'Emile', 'Iqraam', 'Riyaad', 'Grant',
-  'Abbubaker', 'Ethan', 'Luther', 'Given', 'Innocent', 'Evidence', 'Divine',
-  'Talent', 'Brian', 'Fortune', 'Willard', 'Knowledge', 'Wonder', 'Happy',
+  'Akani', 'Andani', 'Ayabonga', 'Bheka', 'Bokamoso', 'Bonginkosi', 'Bongumusa', 'Bulelani',
+  'Daluxolo', 'Enver', 'Fezile', 'Franco', 'Gopolang', 'Henk', 'Imraan', 'Kabelo', 'Kagiso',
+  'Karabo', 'Katleho', 'Khanya', 'Khayalethu', 'Kgotso', 'Kuhle', 'Lethabo', 'Litha',
+  'Lukhanyo', 'Lwazi', 'Mandisi', 'Mandlenkosi', 'Masixole', 'Mbali', 'Mcebisi', 'Mfundo',
+  'Mihlali', 'Mosa', 'Musa', 'Nathi', 'Nkanyezi', 'Nkateko', 'Nkosenhle', 'Noluthando',
+  'Ntsika', 'Onkarabile', 'Otsile', 'Refilwe', 'Ruan', 'Sandile', 'Sanele', 'Senzo',
+  'Simphiwe', 'Siphamandla', 'Sivuyile', 'Sizwe', 'Sugan', 'Teboho', 'Thandolwethu', 'Themba',
+  'Tshiamo', 'Vuyani', 'Wian', 'Xabiso', 'Zimkhitha',
 ];
 
 export const SOUTH_AFRICAN_LAST_NAMES: string[] = [
-  'Tau', 'Zwane', 'Mokwena', 'Mkhize', 'Zungu', 'Modise', 'Zuma', 'Radebe',
-  'Baxter', 'Parker', 'Foster', 'Gordinho', 'Furman', 'Khumalo', 'Bafana',
-  'Vilakazi', 'Dlamini', 'Ngcongca', 'Ntanzi', 'Mothiba', 'Hlongwane',
-  'Sithole', 'Mabunda', 'Billiat', 'Kutumela', 'Nodada', 'Makgopa',
-  'Modiba', 'Phiri', 'Ndlovu', 'Hadebe', 'Shalulile', 'Mnyamane',
-  'Mthethwa', 'Jali', 'Dolly', 'Rayners', 'Mosele', 'Nkosi', 'Mathiane',
-  'Mahlangu', 'Winfaar', 'Isaacs', 'Christians', 'Booysen', 'Petersen',
-  'Fortuin', 'Barker', 'Adams', 'Williams', 'Plaatjies', 'Hendricks',
-  'Josephs', 'Damons', 'Maart', 'Mthethwa', 'Shabalala', 'Zulu', 'Mthembu',
-  'Ngubane', 'Buthelezi',
+  'Abrahams', 'Arendse', 'Boesak', 'Bruinders', 'Carelse', 'Cloete', 'Damane', 'Davids',
+  'Diedricks', 'Dlomo', 'Erasmus', 'February', 'Fihla', 'Fransman', 'Gaba', 'Gcwabe',
+  'Gqirana', 'Grootboom', 'Hlubi', 'Jantjies', 'Julies', 'Kekana', 'Kgatla', 'Khanyile',
+  'Kiva', 'Klaasen', 'Kriel', 'Kubeka', 'Lebelo', 'Lekalakala', 'Letsoalo', 'Mabaso',
+  'Madonsela', 'Magubane', 'Mahlasela', 'Makalima', 'Makena', 'Malgas', 'Maponya', 'Maseko',
+  'Masinga', 'Mathebe', 'Matshana', 'Mayekiso', 'Mbatha', 'Mhlawuli', 'Mlangeni',
+  'Modise-Molefe', 'Moeketsi', 'Mofokeng', 'Mokhele', 'Monyane', 'Motsamai', 'Mseleku',
+  'Mtshali', 'Plaatje', 'Ramabele', 'Salie', 'Skosana', 'Xaba',
 ];
 
 // ---------------------------------------------------------------------------
@@ -173,23 +170,66 @@ export const SOUTH_AFRICAN_LAST_NAMES: string[] = [
 
 export const SOUTH_AFRICA_FOREIGN_FIRST_NAMES: Record<string, string[]> = {
   Zimbabwean: [
-    'Knowledge', 'Talent', 'Ovidy', 'Khama', 'Gerald', 'Teenage', 'Knox',
-    'Method', 'Divine', 'Rainford', 'Farai', 'Tafadzwa', 'Tinotenda', 'Takudzwa', 'Tonderai',
+    'Bright', 'Farai', 'Farisai', 'Gift', 'Joram', 'Kudakwashe', 'Kudzai', 'Munashe',
+    'Munyaradzi', 'Nyasha', 'Rungano', 'Tafadzwa', 'Tawanda', 'Tendai', 'Tinashe', 'Tinotenda',
+    'Vimbai', 'Anesu',
   ],
   Zambian: [
-    'Patson', 'Fashion', 'Enock', 'Augustine', 'Lubambe', 'Kings', 'Mwenya',
-    'Kelvin', 'Collins', 'Emmanuel', 'Boyd', 'Lazarous', 'Justin', 'Nathan', 'Isaac',
+    'Chibesa', 'Chibuye', 'Chikondi', 'Elias', 'Emmanuel', 'Gift', 'Jere', 'Kangwa', 'Kelvin',
+    'Kondwani', 'Mainza', 'Malama', 'Mwale', 'Mwila', 'Patrick', 'Simukonda', 'Temba',
+    'Chanda',
+  ],
+  Mozambican: [
+    'António', 'Arlindo', 'Augusto', 'Bento', 'Celso', 'Dionísio', 'Ernesto', 'Estêvão',
+    'Eusébio', 'Fernando', 'Gilberto', 'Inácio', 'João', 'Júlio', 'Mateus', 'Raimundo', 'Rui',
+    'Alberto',
+  ],
+  Ghanaian: [
+    'Kwame', 'Kwaw', 'Kweku', 'Kwesi', 'Kwamena', 'Kwamina', 'Kwabena', 'Mawuli', 'Michael',
+    'Nana', 'Nathan', 'Nii', 'Ntim', 'Nuhu', 'Philip', 'Prince', 'Prosper', 'Richmond',
+  ],
+  Nigerian: [
+    'Folarin', 'Foluso', 'Gbenga', 'Ifedayo', 'Ifeoluwa', 'Ikenna', 'Kayode', 'Kehinde',
+    'Kenechi', 'Lanre', 'Nduka', 'Nkem', 'Obioma', 'Obinna', 'Okechukwu', 'Olabode', 'Oladipo',
+    'Olumide',
+  ],
+  Congolese: [
+    'Alain', 'Armand', 'Balthazar', 'Brice', 'Cédric', 'Désiré', 'Dieudonné', 'Godefroid',
+    'Jean-Bosco', 'Joël', 'Kanku', 'Kasongo', 'Landry', 'Marcel', 'Mathurin', 'Prosper',
+    'Yves', 'Aimé',
   ],
 };
 
 export const SOUTH_AFRICA_FOREIGN_LAST_NAMES: Record<string, string[]> = {
   Zimbabwean: [
-    'Musona', 'Billiat', 'Karuru', 'Hadebe', 'Mavhungu', 'Ekhator', 'Mutizwa',
-    'Murwira', 'Moyo', 'Mugari', 'Chikwanda', 'Mhango', 'Rusike', 'Katsande', 'Ndlovu',
+    'Chapungu', 'Chibanda', 'Chigumba', 'Chikore', 'Chikwava', 'Chitima', 'Goredema', 'Hungwe',
+    'Jere', 'Manyika', 'Mapfumo', 'Matsika', 'Mavhunga', 'Mberi', 'Mutasa', 'Nyabunze',
+    'Nyamupinga', 'Chakanyuka',
   ],
   Zambian: [
-    'Daka', 'Sakala', 'Mwepu', 'Mbesuma', 'Chibwe', 'Musonda', 'Zimba',
-    'Mutale', 'Phiri', 'Njobvu', 'Lungu', 'Silavwe', 'Banda', 'Chitundu', 'Chamanga',
+    'Chabala', 'Chanda', 'Chibale', 'Chikampa', 'Chilangwa', 'Chileshe', 'Chomba', 'Kafunda',
+    'Kapambwe', 'Lungu', 'Malambo', 'Mbewe', 'Mulenga', 'Muntanga', 'Mwenda', 'Nkumbula',
+    'Zimba', 'Banda',
+  ],
+  Mozambican: [
+    'Bila', 'Cossa', 'Cuamba', 'Cuinica', 'Dengo', 'Dhlakama', 'Guambe', 'Langa', 'Mabote',
+    'Macamo', 'Machava', 'Manjate', 'Matavele', 'Mondlane', 'Mucavele', 'Nhantumbo', 'Zimba',
+    'Baloi',
+  ],
+  Ghanaian: [
+    'Awuku', 'Baffour-Kyei', 'Bampoe', 'Bediako', 'Bekoe', 'Bentsi', 'Boafo', 'Boakye-Dankwa',
+    'Bonsra', 'Dakesi', 'Dapaah', 'Doku', 'Eghan', 'Ewusi', 'Fiadzo', 'Ghartey', 'Hagan',
+    'Kankam',
+  ],
+  Nigerian: [
+    'Ekwueme', 'Eniola', 'Falade', 'Fapohunda', 'Gbadamosi', 'Ibekwe', 'Ibeziako', 'Igbokwe',
+    'Ikegbunam', 'Ikenwa', 'Iloabachie', 'Maduka', 'Ndefo', 'Nnadi', 'Nwabufo', 'Nwachidebe',
+    'Nwachinemere', 'Nwagwu',
+  ],
+  Congolese: [
+    'Basiala', 'Ilunga', 'Kabamba', 'Kabeya', 'Kalala', 'Kalombo', 'Kamanda', 'Kapinga',
+    'Kasereka', 'Lemba', 'Likuta', 'Makengo', 'Malanda', 'Mbuyi', 'Mukeba', 'Mukuna',
+    'Tshibanda', 'Banza',
   ],
 };
 
@@ -219,6 +259,7 @@ export const SOUTH_AFRICA_NATIONALITIES_BY_TIER: Record<
 export const SOUTH_AFRICA_DATA: CountryData = {
   key: 'southafrica',
   name: 'South Africa',
+  nativeNationality: 'South African',
   leagues: SOUTH_AFRICA_LEAGUES,
   nativeNamePool: {
     firstNames: SOUTH_AFRICAN_FIRST_NAMES,
