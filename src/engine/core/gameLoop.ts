@@ -3086,9 +3086,11 @@ export function advanceWeek(
     });
   }
 
+  let updatedDisciplinaryRecords = tickResult.updatedDisciplinaryRecords ?? state.disciplinaryRecords ?? {};
   let lifecycleResolution = resolvePlayerMovements(
     {
       ...getLifecycleWorld(state),
+      disciplinaryRecords: updatedDisciplinaryRecords,
       players: updatedPlayers,
       clubs: updatedClubs,
       activeLoans: tickResult.updatedActiveLoans ?? state.activeLoans ?? [],
@@ -3264,17 +3266,6 @@ export function advanceWeek(
     }
   }
 
-  // ---- Discipline: apply updated disciplinary records and sync to players ----
-  let updatedDisciplinaryRecords = tickResult.updatedDisciplinaryRecords ?? (state.disciplinaryRecords ?? {});
-
-  // Sync disciplinary records onto players for quick access
-  for (const [playerId, record] of Object.entries(updatedDisciplinaryRecords)) {
-    const player = updatedPlayers[playerId];
-    if (player && player.disciplinaryRecord !== record) {
-      updatedPlayers[playerId] = { ...player, disciplinaryRecord: record };
-    }
-  }
-
   // ---- Scout updates ----
   // Board directive evaluation may add an additional reputation change (tier 5).
   // Note: fatigue recovery is handled by the calendar system (applyWeekResults),
@@ -3382,6 +3373,7 @@ export function advanceWeek(
     // Preserve final-season facts before age, pricing, and league membership
     // mutate for the new season. The writer is idempotent, bounded, and uses
     // only played fixtures, explicit participation, and applied movement data.
+    const historicallyRelevantPlayerIds = collectCausallyReferencedPlayerIds(state);
     const { worldHistory: updatedWorldHistory, performances } = recordCompletedSeason(
       state.worldHistory,
       {
@@ -3396,7 +3388,7 @@ export function advanceWeek(
         retiredPlayerIds: updatedRetiredPlayerIds,
         retiredPlayers: updatedRetiredPlayers,
         playerMovementHistory: updatedPlayerMovementHistory,
-        historicallyRelevantPlayerIds: collectCausallyReferencedPlayerIds(state),
+        historicallyRelevantPlayerIds,
       },
       state.currentSeason,
       tickResult.relegationResult,
@@ -3446,11 +3438,15 @@ export function advanceWeek(
     for (const id of Object.keys(updatedPlayers)) {
       const player = updatedPlayers[id];
       const age = player.age + 1;
+      // An observed career keeps its last disciplinary season. Live cards and
+      // suspensions belong to the season ledger, including after a transfer.
+      const lastDiscipline = historicallyRelevantPlayerIds.has(id) ? updatedDisciplinaryRecords[id] : undefined;
       const ownerClubId = player.contractClubId ?? player.loanParentClubId ?? player.clubId;
       const clubReputation = updatedClubs[ownerClubId]?.reputation ?? 30;
       updatedPlayers[id] = {
         ...player,
         age,
+        ...(lastDiscipline?.cardHistory.length ? { disciplinaryRecord: lastDiscipline } : {}),
         marketValue: calculateMarketValue(
           player.currentAbility,
           player.potentialAbility,

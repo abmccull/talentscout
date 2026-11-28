@@ -34,6 +34,8 @@ import {
   getAvailableActivities,
   isForcedRestRequired,
 } from "./calendar";
+import { hasRepresentedCareerCompletionState } from "../career/legacy";
+import { isBankruptcyRecoveryActive } from "../finance/distress";
 import { isFixtureInSeason } from "@/engine/world/fixtures";
 import { addGameWeeks, gameWeeksBetween } from "./gameDate";
 import {
@@ -66,6 +68,13 @@ const NPC_DELEGATION_FATIGUE_LIMIT = 80;
 // 1. Auto-Schedule Week
 // ---------------------------------------------------------------------------
 
+/** Both manual and delegated planning obey the career and calendar locks. */
+export function isWeekPlanningLocked(state: GameState): boolean {
+  return state.schedule.completed
+    || isBankruptcyRecoveryActive(state.finances)
+    || hasRepresentedCareerCompletionState(state);
+}
+
 /**
  * Fill empty days in the current week schedule with optimal activities
  * based on the provided priorities and current game state.
@@ -82,9 +91,10 @@ const NPC_DELEGATION_FATIGUE_LIMIT = 80;
  */
 export function autoScheduleWeek(
   state: GameState,
-  priorities: QuickScoutPriorities,
+  priorities?: QuickScoutPriorities,
 ): WeekSchedule {
-  let schedule = { ...state.schedule, activities: [...state.schedule.activities] };
+  if (isWeekPlanningLocked(state)) return state.schedule;
+  let schedule = state.schedule;
   const { scout } = state;
   if (isForcedRestRequired(scout.fatigue)) {
     return enforceForcedRestSchedule(schedule, scout.fatigue);
@@ -118,7 +128,8 @@ export function autoScheduleWeek(
   let projectedFatigue = scout.fatigue;
 
   // Build a priority queue of candidate activities
-  const candidates = buildCandidateQueue(state, priorities, available);
+  const policy = priorities ?? buildDefaultPriorities(state);
+  const candidates = buildCandidateQueue(state, policy, available);
 
   // Fill empty days from Monday to Sunday
   for (let dayIndex = 0; dayIndex < 7; dayIndex++) {
@@ -135,7 +146,7 @@ export function autoScheduleWeek(
       schedule,
       dayIndex,
       projectedFatigue,
-      priorities,
+      policy,
     );
 
     if (activity) {

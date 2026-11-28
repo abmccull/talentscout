@@ -101,7 +101,7 @@ test.describe("Academy placement case", () => {
       });
       store.getState().selectPlayer(player.id);
       store.getState().setScreen("playerProfile");
-      return { playerId: player.id, briefId: brief.id, clubId: brief.clubId };
+      return { playerId: player.id, briefId: brief.id, clubId: brief.clubId, clubName: targetClub.name as string };
     });
     await seedStructuredEvidenceForPlayer(gamePage.page, setup.playerId);
 
@@ -143,18 +143,27 @@ test.describe("Academy placement case", () => {
       expect.arrayContaining(["potential", "roleFit", "characterRisk"]),
     );
 
-    await gamePage.page.evaluate(({ playerId, clubId }) => {
+    const originalPitch = await gamePage.page.evaluate((playerId) => {
       const store = (window as any).__GAME_STORE__;
       store.getState().scheduleActivity({
         type: "writePlacementReport",
         slots: 1,
         targetId: playerId,
-        destinationClubId: clubId,
         description: "Pitch the authored academy report",
       }, 0);
       store.getState().setScreen("calendar");
-    }, { playerId: setup.playerId, clubId: setup.clubId });
-
+      return store.getState().gameState.schedule.activities[0];
+    }, setup.playerId);
+    await gamePage.page.getByRole("button", { name: "Choose recipient club", exact: true }).click();
+    const audience = gamePage.page.getByRole("dialog", { name: "Choose the academy and shape the pitch" });
+    await expect(audience.getByRole("button", { name: /^Pitch / })).toHaveCount(1);
+    await audience.getByLabel("Pitch posture").selectOption("pathwayLed");
+    await audience.getByRole("button", { name: `Pitch ${setup.clubName}`, exact: true }).click();
+    await expect(audience).toBeHidden();
+    const savedPitch = await gamePage.page.evaluate(() => (window as any).__GAME_STORE__.getState().gameState.schedule.activities[0]);
+    expect(savedPitch).toMatchObject({
+      ...originalPitch, destinationClubId: setup.clubId, placementPitchPosture: "pathwayLed",
+    });
     await gamePage.waitForScreen("calendar");
     await gamePage.advanceCanonicalWeek();
     const pending = await gamePage.page.evaluate(() => {

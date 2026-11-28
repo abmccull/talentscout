@@ -416,6 +416,16 @@ describe("career state integrity", () => {
       .toBe("healthy");
   });
 
+  it("keeps completed careers and completed calendars intact when using quick planning", () => {
+    const schedule = createWeekSchedule(5, 1);
+    const ended = createWeeklyHarness({ schedule, completedScenarioIds: ["the_last_season"] } as GameState);
+    ended.actions.autoSchedule();
+    expect(ended.getSetCalls()).toBe(0);
+    const completed = createWeeklyHarness({ schedule: { ...schedule, completed: true } } as GameState);
+    completed.actions.autoSchedule();
+    expect(completed.getSetCalls()).toBe(0);
+  });
+
   it("blocks scheduling and clears injected work throughout bankruptcy recovery", () => {
     const finances = {
       ...createFinances(),
@@ -432,6 +442,7 @@ describe("career state integrity", () => {
     const scheduling = createWeeklyHarness(blockedState);
 
     scheduling.actions.scheduleActivity(WORK_ACTIVITY, 0);
+    scheduling.actions.autoSchedule();
     expect(scheduling.getSetCalls()).toBe(0);
     expect(scheduling.getStore().gameState?.schedule).toEqual(emptySchedule);
 

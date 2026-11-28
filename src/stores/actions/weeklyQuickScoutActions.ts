@@ -14,7 +14,6 @@ import type {
 } from "@/engine/core/types";
 import {
   autoScheduleWeek,
-  buildDefaultPriorities,
   delegateScoutingTask,
 } from "@/engine/core/quickScout";
 import { getScheduledActivityInstances } from "@/engine/core/calendar";
@@ -60,8 +59,8 @@ export function createWeeklyQuickScoutActions(
     autoSchedule: (priorities?: QuickScoutPriorities) => {
       const { gameState } = get();
       if (!gameState) return;
-      const policy = priorities ?? buildDefaultPriorities(gameState);
-      const schedule = autoScheduleWeek(gameState, policy);
+      const schedule = autoScheduleWeek(gameState, priorities);
+      if (schedule === gameState.schedule) return;
       set({
         gameState: { ...gameState, schedule },
         weekSimulation: null,
@@ -91,8 +90,7 @@ export function createWeeklyQuickScoutActions(
           const before = get().gameState;
           if (!before || before.scout.fatigue >= 100) break;
 
-          const policy = priorities ?? buildDefaultPriorities(before);
-          get().autoSchedule(policy);
+          get().autoSchedule(priorities);
           const scheduled = get().gameState;
           if (!scheduled) break;
           const scheduledInstances = getScheduledActivityInstances(scheduled.schedule);

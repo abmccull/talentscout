@@ -363,6 +363,31 @@ describe.sequential("save provider resilience", () => {
     await provider.delete("slot_3");
   });
 
+  it("compares the original v5 player discipline mirror before normalizing a loaded career", async () => {
+    const provider = createSaveProvider({ includeSteam: true });
+    const original = stateAt(3);
+    const id = "old-v5-player";
+    const record = {
+      playerId: id, season: original.currentSeason, yellowCards: 2, redCards: 0,
+      suspensionWeeksRemaining: 0, cardHistory: [],
+    };
+    original.players[id] = { id, disciplinaryRecord: record } as GameState["players"][string];
+    original.disciplinaryRecords[id] = record;
+    await provider.saveState("slot_3", original, "Prior v5 career", { waitForCloud: true });
+    const remote = JSON.parse(steamState.blobs.get(3)!);
+    remote.state.players[id].disciplinaryRecord = record;
+    steamState.blobs.set(3, JSON.stringify(remote));
+    steamMock.getCloudSave.mockClear();
+    expect(await provider.checkConflict("slot_3")).toBeNull();
+    remote.state.disciplinaryRecords[id].yellowCards++;
+    steamState.blobs.set(3, JSON.stringify(remote));
+    expect(await provider.checkConflict("slot_3")).toMatchObject({
+      local: { timestamp: remote.savedAt }, cloud: { timestamp: remote.savedAt },
+    });
+    expect(steamMock.getCloudSave).not.toHaveBeenCalled();
+    await provider.delete("slot_3");
+  });
+
   it("lists every occupied Steam slot without exceeding transfer capacity", async () => {
     const provider = createSaveProvider({ includeSteam: true });
     steamState.blobs.clear();

@@ -43,7 +43,7 @@ import {
   getCurrentTransferWindow,
   isDeadlineDayPressure,
 } from "@/engine/core/transferWindow";
-import { countOpenScheduleDays } from "@/engine/core/calendar";
+import { canScheduleActivity, countOpenScheduleDays, isForcedRestRequired, isPlacementAudienceEdit, removeActivity } from "@/engine/core/calendar";
 import { ACTIVITY_DISPLAY } from "./calendar/ActivityCard";
 import { ActivityPanel } from "./calendar/ActivityPanel";
 import { PlannerCompareTray } from "./calendar/PlannerCompareTray";
@@ -57,12 +57,12 @@ import { WeeklyStrategyPanel } from "./calendar/WeeklyStrategyPanel";
 import { useTranslations } from "next-intl";
 import { useAudio } from "@/lib/audio/useAudio";
 import { isScoutAbroad } from "@/engine/world/travel";
-import { selectLatestReportsByCase } from "@/engine/reports/reportAccountability";
+import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { generateWeekPreview } from "@/engine/core/weekPreview";
 import type { WeekPreview } from "@/engine/core/weekPreview";
 import { BatchSummary } from "./BatchSummary";
 import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
-import { getEligibleClubsForPlacement } from "@/engine/youth/placement";
+import { getPlacementPitchOptions } from "@/engine/youth/placement";
 import { assessYouthMobility } from "@/engine/youth/youthMobility";
 import { projectProspectiveDevelopmentEnvironment } from "@/engine/world/developmentEnvironment";
 import { getWorldConditionModifiers } from "@/engine/world";
@@ -363,32 +363,10 @@ export function CalendarScreen() {
   // Engine-driven activities — specialization-aware, properly gated
   const availableActivities = getAvailableCalendarActivities();
   const engineActivities = availableActivities;
-  const selectedPlacementYouth = placementYouthId
-    ? Object.values(gameState.unsignedYouth).find(
-        (youth) => youth.id === placementYouthId || youth.player.id === placementYouthId,
-      )
-    : undefined;
-  const placementSourceReport = selectedPlacementYouth
-    ? selectLatestReportsByCase(
-        Object.values(gameState.reports).filter((report) =>
-          report.playerId === selectedPlacementYouth.player.id
-          && report.scoutId === gameState.scout.id
-        ),
-      ).sort((left, right) =>
-        right.submittedSeason - left.submittedSeason
-        || right.submittedWeek - left.submittedWeek
-        || (right.revision ?? 1) - (left.revision ?? 1)
-        || right.id.localeCompare(left.id)
-      )[0]
-    : undefined;
-  const placementClubShortlist = selectedPlacementYouth
-    ? getEligibleClubsForPlacement(
-        selectedPlacementYouth,
-        Object.values(gameState.clubs),
-        gameState.scout,
-        gameState.leagues,
-        { preferredClubId: placementSourceReport?.intendedClubId },
-      ).map((club) => {
+  const pitchOptions = placementYouthId ? getPlacementPitchOptions(gameState, placementYouthId) : undefined;
+  const placementClubShortlist = pitchOptions
+    ? pitchOptions.clubs.map((club) => {
+        const selectedPlacementYouth = pitchOptions.youth;
         const league = gameState.leagues[club.leagueId];
         const countryKey = normalizeCountryKey(league?.country);
         const regionalKnowledge = countryKey
@@ -438,12 +416,13 @@ export function CalendarScreen() {
       })
     : [];
 
+  const planningLocked = isWeekPlanningLocked(gameState);
   const canScheduleAt = (activity: Activity, dayIndex: number): boolean => {
-    if (dayIndex + activity.slots > maxSlots) return false;
-    for (let i = dayIndex; i < dayIndex + activity.slots; i++) {
-      if (activities[i]) return false;
-    }
-    return true;
+    if (planningLocked) return false;
+    const baseSchedule = isPlacementAudienceEdit(schedule.activities[dayIndex], activity)
+      ? removeActivity(schedule, dayIndex)
+      : schedule;
+    return canScheduleActivity(baseSchedule, activity, dayIndex, scout);
   };
 
   const translateDayLabel = (key: string) => t(`dayLabels.${key as (typeof DAY_KEYS)[number]}`);
@@ -452,19 +431,41 @@ export function CalendarScreen() {
     setPlannerReceipt(message);
   };
 
-  const handleSchedule = (activity: Activity, dayIndex: number) => {
-    if (!canScheduleAt(activity, dayIndex)) return;
+  const commitToSchedule = (activity: Activity, dayIndex: number): boolean => {
+    if (!canScheduleAt(activity, dayIndex)) return false;
+    const before = useGameStore.getState().gameState?.schedule.activities[dayIndex];
     scheduleActivity(activity, dayIndex);
+    const saved = useGameStore.getState().gameState?.schedule.activities[dayIndex];
+    return !!saved && saved !== before && saved.type === activity.type && saved.targetId === activity.targetId
+      && (!activity.destinationClubId || saved.destinationClubId === activity.destinationClubId);
+  };
+
+  const handleSchedule = (activity: Activity, dayIndex: number): boolean => {
+    if (!commitToSchedule(activity, dayIndex)) return false;
     playSFX("calendar-slide");
-    announcePlannerReceipt(
-      `${ACTIVITY_DISPLAY[activity.type]?.label ?? "Activity"} scheduled for ${translateDayLabel(DAY_KEYS[dayIndex])}.`,
-    );
+    const day = translateDayLabel(DAY_KEYS[dayIndex]);
+    const club = activity.destinationClubId && gameState.clubs[activity.destinationClubId];
+    announcePlannerReceipt(club ? `Pitch to ${club.name} confirmed for ${day}.`
+      : `${ACTIVITY_DISPLAY[activity.type]?.label ?? "Activity"} scheduled for ${day}.`);
+    return true;
+  };
+
+  const chooseScheduledAudience = (dayIndex: number) => {
+    const pitch = activities[dayIndex];
+    if (planningLocked || isForcedRestRequired(scout.fatigue) || pitch?.type !== "writePlacementReport"
+      || !pitch.targetId || pitch.destinationClubId) return;
+    setSelectedActivity(pitch);
+    setSelectedPendingDay(dayIndex);
+    setPlacementYouthId(pitch.targetId);
+    setPlacementPitchPosture(pitch.placementPitchPosture ?? "evidenceLed");
+    setPlacementSupportCondition(pitch.placementSupportCondition ?? "none");
   };
 
   const handleUnscheduleActivity = (dayIndex: number) => {
     const activity = activities[dayIndex];
-    if (!activity) return;
+    if (!activity || planningLocked) return;
     unscheduleActivity(dayIndex);
+    if (useGameStore.getState().gameState?.schedule.activities[dayIndex] !== null) return;
     playSFX("calendar-slide");
     announcePlannerReceipt(
       `${ACTIVITY_DISPLAY[activity.type]?.label ?? "Activity"} removed from ${translateDayLabel(DAY_KEYS[dayIndex])}.`,
@@ -474,10 +475,7 @@ export function CalendarScreen() {
   const handleApplySuggestions = () => {
     let appliedCount = 0;
     for (const suggestion of weekPreview?.suggestions ?? []) {
-      if (canScheduleAt(suggestion.activity, suggestion.dayIndex)) {
-        scheduleActivity(suggestion.activity, suggestion.dayIndex);
-        appliedCount += 1;
-      }
+      if (commitToSchedule(suggestion.activity, suggestion.dayIndex)) appliedCount += 1;
     }
     if (appliedCount > 0) {
       playSFX("calendar-slide");
@@ -871,6 +869,8 @@ export function CalendarScreen() {
           onRequestOpportunitySelection={handleOpenOpportunityBoard}
           onDaySlotClick={handleDaySlotClick}
           onUnscheduleActivity={handleUnscheduleActivity}
+          planningLocked={planningLocked}
+          onChoosePlacementAudience={isForcedRestRequired(scout.fatigue) ? undefined : chooseScheduledAudience}
           onDaySlotDrop={handleDaySlotDrop}
           onDragEnterDay={setDragOverDay}
           onDragLeaveDay={() => setDragOverDay(null)}
@@ -1372,7 +1372,7 @@ export function CalendarScreen() {
                       className="mt-4 min-h-11 w-full"
                       disabled={option.mobility?.status === "blocked"}
                       onClick={() => {
-                        handleSchedule(
+                        const confirmed = handleSchedule(
                           {
                             ...selectedActivity,
                             targetId: placementYouthId,
@@ -1383,6 +1383,7 @@ export function CalendarScreen() {
                           },
                           selectedPendingDay,
                         );
+                        if (!confirmed) return;
                         setSelectedActivity(null);
                         setSelectedPendingDay(null);
                         setPlacementYouthId(null);

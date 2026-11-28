@@ -1961,10 +1961,12 @@ export function PlayerProfile() {
             />
 
             {/* Discipline */}
-            <DisciplinaryCard
-              record={player.disciplinaryRecord ?? (gameState.disciplinaryRecords ?? {})[player.id]}
-              gameState={gameState}
-            />
+            {!isRetired && (
+              <DisciplinaryCard record={gameState.disciplinaryRecords?.[player.id]} gameState={gameState} />
+            )}
+            {player.disciplinaryRecord && (isRetired || player.disciplinaryRecord.season < gameState.currentSeason) && (
+              <DisciplinaryCard record={player.disciplinaryRecord} gameState={gameState} historical />
+            )}
 
             {movementHistory.length > 0 && (
               <Card>

@@ -193,6 +193,7 @@ import {
 import { useTutorialStore } from "@/stores/tutorialStore";
 import { createSessionReflectionResult } from "@/stores/actions/createSessionReflectionResult";
 import { reconcileOpeningReportStage } from "@/engine/youth/openingFollowUp";
+import { normalizeSavedPlayerDiscipline } from "@/engine/world/saveRetention";
 import {
   applyScenarioSetup,
   getInvalidScenarioReason,
@@ -1058,6 +1059,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     // Every runtime entrypoint, including direct test/import loads, passes
     // through the same pure and idempotent migration used by save providers.
     const migratedState = reconcileOpeningReportStage(migrateSaveState(rawState));
+    // Provider conflict checks fingerprint the original v5 save. Remove old
+    // discipline mirrors only after the player has accepted a career to load.
+    normalizeSavedPlayerDiscipline(migratedState);
     const scenarioSafeState = revealKnownGamePortraits(migratedState);
     const allocatedPortraitsOnLoad = scenarioSafeState !== migratedState;
     assertEarlyAccessSaveCompatibility(scenarioSafeState);

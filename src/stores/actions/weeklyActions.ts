@@ -77,6 +77,7 @@ import {
   removeActivity,
   canAddActivity,
   canScheduleActivity,
+  isPlacementAudienceEdit,
   getAvailableActivities,
   getScheduledActivityInstances,
   applyWeekResults,
@@ -86,11 +87,11 @@ import {
 import {
   generateLegacyProfile as generateLegacyProfileEngine,
   applyLegacyPerks as applyLegacyPerksEngine,
-  hasRepresentedCareerCompletionState,
   readLegacyProfile,
   writeLegacyProfile,
 } from "@/engine/career/legacy";
-import { isBankruptcyRecoveryActive } from "@/engine/finance/distress";
+import { getPlacementPitchOptions } from "@/engine/youth/placement";
+import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { matchesBookedTravel } from "@/engine/world/travel";
 import { cancelPendingTravel } from "./cancelPendingTravel";
 import {
@@ -268,15 +269,26 @@ export function createWeeklyActions(
 
   scheduleActivity: (activity: Activity, dayIndex: number) => {
     const { gameState } = get();
-    if (!gameState) return;
-    if (
-      hasRepresentedCareerCompletionState(gameState) ||
-      isBankruptcyRecoveryActive(gameState.finances)
-    ) {
-      return;
+    if (!gameState || isWeekPlanningLocked(gameState)) return;
+    // An auto-planned pitch can receive its audience in its existing slot.
+    // Validate the proposed edit before writing so a rejected choice preserves the booking.
+    const booked = gameState.schedule.activities[dayIndex];
+    const choosingAudience = isPlacementAudienceEdit(booked, activity);
+    if (activity.type === "writePlacementReport" && activity.destinationClubId && activity.instanceId && !choosingAudience) return;
+    if (activity.type === "writePlacementReport" && activity.destinationClubId) {
+      const options = activity.targetId && getPlacementPitchOptions(gameState, activity.targetId);
+      if (!options || !options.clubs.some((club) => club.id === activity.destinationClubId)) return;
     }
+    const baseSchedule = choosingAudience ? removeActivity(gameState.schedule, dayIndex) : gameState.schedule;
     // Equipment travelSlotReduction: reduce slot cost for travel activities
-    let effectiveActivity = withScoutingCaseFocus(gameState, activity);
+    let effectiveActivity = choosingAudience
+      ? {
+          ...booked,
+          destinationClubId: activity.destinationClubId,
+          ...(activity.placementPitchPosture ? { placementPitchPosture: activity.placementPitchPosture } : {}),
+          ...(activity.placementSupportCondition ? { placementSupportCondition: activity.placementSupportCondition } : {}),
+        }
+      : withScoutingCaseFocus(gameState, activity);
     if (effectiveActivity.type === "travel" || effectiveActivity.type === "internationalTravel") {
       const travelEquipBonuses = gameState.finances?.equipment
         ? getActiveEquipmentBonuses(gameState.finances.equipment.loadout)
@@ -290,14 +302,14 @@ export function createWeeklyActions(
       }
     }
     if (!canScheduleActivity(
-      gameState.schedule,
+      baseSchedule,
       effectiveActivity,
       dayIndex,
       gameState.scout,
     )) {
       return;
     }
-    const schedule = addActivity(gameState.schedule, effectiveActivity, dayIndex);
+    const schedule = addActivity(baseSchedule, effectiveActivity, dayIndex);
     const nextState = { ...gameState, schedule };
     set({
       gameState: nextState,
@@ -306,6 +318,8 @@ export function createWeeklyActions(
     if (runtime.persistenceEnabled) {
       queueGameplayAutosave(snapshotPersistedGameState(nextState), set);
     }
+
+    if (choosingAudience) return;
 
     // Tutorial auto-advance — generic and specialization-specific conditions.
     const tutorial = runtime.getTutorialState();
@@ -349,7 +363,7 @@ export function createWeeklyActions(
 
   unscheduleActivity: (dayIndex: number) => {
     const { gameState } = get();
-    if (!gameState) return;
+    if (!gameState || isWeekPlanningLocked(gameState) || !gameState.schedule.activities[dayIndex]) return;
     const schedule = removeActivity(gameState.schedule, dayIndex);
     const reduced = matchesBookedTravel(gameState.scout.travelBooking, gameState.schedule.activities[dayIndex])
       ? cancelPendingTravel(gameState)

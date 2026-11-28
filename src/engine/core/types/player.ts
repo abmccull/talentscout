@@ -395,6 +395,7 @@ export interface Player {
   seasonRatings: SeasonRatingRecord[];
   developmentHistory?: import("../../world/developmentEnvironment").PlayerDevelopmentHistoryEntry[];
   personalityProfile?: PersonalityProfile;
+  /** Last recorded disciplinary season for a scout-linked or retired player. Live bans use GameState.disciplinaryRecords. */
   disciplinaryRecord?: DisciplinaryRecord;
   loanParentClubId?: string;
   loanEndWeek?: number;

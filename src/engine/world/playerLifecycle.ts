@@ -26,6 +26,7 @@ import { evaluateLoanOutcome } from "@/engine/world/loans";
 
 export interface LifecycleWorldState {
   players: Record<string, Player>;
+  disciplinaryRecords?: GameState["disciplinaryRecords"];
   clubs: Record<string, Club>;
   activeLoans: LoanDeal[];
   loanHistory: LoanDeal[];
@@ -107,6 +108,7 @@ const PRIORITY: Record<PlayerMovementIntent["type"], number> = {
 
 function cloneState(state: LifecycleWorldState): LifecycleWorldState {
   return {
+    disciplinaryRecords: state.disciplinaryRecords,
     players: { ...state.players },
     clubs: { ...state.clubs },
     activeLoans: [...state.activeLoans],
@@ -361,6 +363,7 @@ function reject(
 /** Build the canonical lifecycle slice from a GameState. */
 export function getLifecycleWorld(state: GameState): LifecycleWorldState {
   return {
+    disciplinaryRecords: state.disciplinaryRecords,
     players: state.players,
     clubs: state.clubs,
     activeLoans: state.activeLoans ?? [],
@@ -469,7 +472,10 @@ export function resolvePlayerMovements(
           "loanWageContribution",
         ) ?? state.clubs[activeLoan.loanClubId];
       }
-      state.retiredPlayers[player.id] = player;
+      const lastDiscipline = state.disciplinaryRecords?.[player.id];
+      state.retiredPlayers[player.id] = lastDiscipline?.cardHistory.length
+        ? { ...player, disciplinaryRecord: lastDiscipline }
+        : player;
       delete state.players[player.id];
       state.retiredPlayerIds = [...new Set([...state.retiredPlayerIds, player.id])];
       const poolAgent = state.freeAgentPool.agents.find((agent) => agent.playerId === player.id);

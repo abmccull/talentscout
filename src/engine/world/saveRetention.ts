@@ -256,6 +256,30 @@ function projectWorldHistoryMovementSummaries(
   };
 }
 
+function withoutDisciplineCopy(player: Player): Player {
+  const active = { ...player };
+  delete active.disciplinaryRecord;
+  return active;
+}
+
+/** Normalize a private v5 load. Older builds mirrored each live card ledger onto its player. */
+export function normalizeSavedPlayerDiscipline(state: GameState): void {
+  let tracked: Set<string> | undefined;
+  for (const player of Object.values(state.players)) {
+    const record = player?.disciplinaryRecord;
+    if (!record) continue;
+    if (record.playerId === player.id && record.season === state.currentSeason) {
+      // Preserve a same-season record if it was the only copy. The live
+      // ledger wins when an attended result or suspension has changed it.
+      if (Array.isArray(record.cardHistory)) state.disciplinaryRecords[player.id] ??= record;
+    } else if (record.playerId === player.id && record.season < state.currentSeason) {
+      tracked ??= collectCausallyReferencedPlayerIds(state);
+      if (tracked.has(player.id)) continue;
+    }
+    delete player.disciplinaryRecord;
+  }
+}
+
 function compactPlayerRecord(
   player: Player,
   currentSeason: number,
@@ -960,14 +984,11 @@ export function compactLongCareerHistory(state: GameState): GameState {
       ]),
   );
   const players = Object.fromEntries(
-    Object.entries(state.players ?? {}).map(([playerId, player]) => [
-      playerId,
-      compactPlayerRecord(
-        player,
-        state.currentSeason,
-        causalPlayerIds.has(playerId),
-      ),
-    ]),
+    Object.entries(state.players ?? {}).map(([playerId, player]) => {
+      const tracked = causalPlayerIds.has(playerId);
+      const retained = player.disciplinaryRecord && !tracked ? withoutDisciplineCopy(player) : player;
+      return [playerId, compactPlayerRecord(retained, state.currentSeason, tracked)];
+    }),
   );
   const retainedYouthPlayerIds = new Set(
     Object.values(unsignedYouth).map((youth) => youth.player.id),

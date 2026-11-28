@@ -69,6 +69,24 @@ beforeEach(() => {
 });
 
 describe("international travel execution and fare settlement", () => {
+  it("cannot refund a booked flight by removing it from a locked calendar", () => {
+    expect(book()).toBe(true);
+    const booked = state();
+    const slot = booked.schedule.activities.findIndex(activity => activity?.type === "internationalTravel");
+    expect(slot).toBeGreaterThanOrEqual(0);
+    for (const locked of [
+      { ...booked, finances: { ...booked.finances!, bankruptcyRecoveryCooldown: 2 } },
+      { ...booked, completedScenarioIds: ["the_last_season"] },
+      { ...booked, schedule: { ...booked.schedule, completed: true } },
+    ]) {
+      useGameStore.setState({ gameState: locked });
+      useGameStore.getState().unscheduleActivity(slot);
+      expect(state()).toBe(locked);
+      expect(state().scout.travelBooking).toBe(booked.scout.travelBooking);
+      expect(state().finances!.balance).toBe(booked.finances!.balance);
+    }
+  });
+
   it.each([0, 1])("cancels the full block from slot %i and credits each payer once", (slot) => {
     expect(book()).toBe(true);
     const booked = state();

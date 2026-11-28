@@ -13,6 +13,9 @@ import { migrateSaveState } from "@/lib/db";
 import goldenSave from "../fixtures/saves/v5-save-record.json";
 import type { DecisionRecord } from "@/engine/consequences/types";
 import { useGameStore } from "@/stores/gameStore";
+import { createWeeklyActions } from "@/stores/actions/weeklyActions";
+import { createWeekSchedule } from "@/engine/core/calendar";
+import type { GameStoreState, SetState } from "@/stores/actions/types";
 import {
   authorAutonomousReportForPlayer,
   chooseAutonomousOptionIndex,
@@ -84,20 +87,80 @@ describe("autonomous placement audience", () => {
     expect(chooseAutonomousPlacementDestination(state, "player")).toBeUndefined();
   });
 
-  it("fills only the already selected pitch, retaining its slot and identity across repeated calls", () => {
-    const gameState = placementState();
-    const original = { ...gameState.schedule.activities[1]! };
-    const store = { gameState,
-      unscheduleActivity: vi.fn((index: number) => { gameState.schedule.activities[index] = null; }),
-      scheduleActivity: vi.fn((activity, index: number) => { gameState.schedule.activities[index] = activity; }),
+  function planner(gameState: GameState) {
+    let store = { gameState, weekSimulation: null } as GameStoreState;
+    const get = () => store;
+    const set: SetState = (partial) => {
+      store = { ...store, ...(typeof partial === "function" ? partial(store) : partial) };
     };
-    vi.spyOn(useGameStore, "getState").mockImplementation(() => store as never);
+    const actions = createWeeklyActions(get, set, {
+      persistenceEnabled: false,
+      getTutorialState: () => { throw new Error("An audience edit must not count as a new booking"); },
+    });
+    store = { ...store, ...actions };
+    vi.spyOn(useGameStore, "getState").mockImplementation(get);
+    return get;
+  }
+
+  it("adds the audience once with the real planner and preserves all other occupied slots", () => {
+    const initial = placementState();
+    const original = initial.schedule.activities[1]!;
+    initial.schedule.activities[2] = { type: "study", slots: 1, description: "Next appointment" };
+    const get = planner(initial);
     completeScheduledPlacementDestinations();
+    const filled = get().gameState!.schedule;
+    expect(filled.activities[1]).toEqual({ ...original, destinationClubId: "need" });
+    expect(filled.activities[2]).toBe(initial.schedule.activities[2]);
+    expect(initial.schedule.activities[1]).toBe(original);
     completeScheduledPlacementDestinations();
-    expect(gameState.schedule.activities[1]).toEqual({ ...original, destinationClubId: "need" });
-    expect(gameState.schedule.activities.filter(Boolean)).toHaveLength(1);
-    expect(store.unscheduleActivity).toHaveBeenCalledTimes(1);
-    expect(store.scheduleActivity).toHaveBeenCalledTimes(1);
+    expect(get().gameState!.schedule).toBe(filled);
+  });
+
+  it("only quick-plans a pitch when the same earned report can be scheduled manually", () => {
+    const base = migrateSaveState(goldenSave.state);
+    const caseData = placementState();
+    const gameState = {
+      ...base, ...caseData,
+      scout: { ...base.scout, id: "scout", fatigue: 0, primarySpecialization: "youth" as const },
+      schedule: createWeekSchedule(3, 1),
+      observations: { first: { id: "first", playerId: "player" } as GameState["observations"][string] },
+    };
+    let get = planner(gameState);
+    get().autoSchedule();
+    const pitch = get().gameState!.schedule.activities.find((activity) => activity?.type === "writePlacementReport");
+    expect(pitch?.targetId).toBe("player");
+    completeScheduledPlacementDestinations();
+    expect(get().gameState!.schedule.activities.find((activity) => activity?.instanceId === pitch?.instanceId))
+      .toMatchObject({ destinationClubId: "need", targetId: "player" });
+
+    get = planner({ ...gameState, finances: { ...base.finances!, bankruptcyRecoveryCooldown: 2 } });
+    get().autoSchedule();
+    get().scheduleActivity(pitch!, 0);
+    expect(() => completeScheduledPlacementDestinations()).not.toThrow();
+    expect(get().gameState!.schedule).toBe(gameState.schedule);
+    expect(get().gameState!.schedule.activities.every(activity => activity === null)).toBe(true);
+    const retained = { ...gameState, schedule: placementState().schedule,
+      finances: { ...base.finances!, bankruptcyRecoveryCooldown: 1 } };
+    get = planner(retained);
+    expect(() => completeScheduledPlacementDestinations()).not.toThrow();
+    expect(get().gameState!.schedule).toBe(retained.schedule);
+  });
+
+  it("leaves a booked pitch intact when a candidate or the calendar changes before its audience is chosen", () => {
+    const initial = placementState();
+    const get = planner(initial);
+    const booked = initial.schedule.activities[1]!;
+    get().scheduleActivity({ ...booked, instanceId: "stale-booking", destinationClubId: "need" }, 1);
+    get().scheduleActivity({ ...booked, destinationClubId: "need" }, 2);
+    get().scheduleActivity({ ...booked, targetId: "other", destinationClubId: "need" }, 1);
+    get().scheduleActivity({ ...booked, destinationClubId: "missing-club" }, 1);
+    initial.reports.report.intendedClubId = "quality";
+    get().scheduleActivity({ ...booked, destinationClubId: "need" }, 1);
+    get().scheduleActivity({ ...booked, instanceId: undefined, destinationClubId: "need" }, 2);
+    expect(get().gameState!.schedule).toBe(initial.schedule);
+    initial.scout.fatigue = 90;
+    get().scheduleActivity({ ...booked, destinationClubId: "need" }, 1);
+    expect(get().gameState!.schedule).toBe(initial.schedule);
   });
 });
 

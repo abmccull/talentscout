@@ -572,6 +572,13 @@ export function isForcedRestRequired(fatigue: number): boolean {
   return fatigue >= FORCED_REST_FATIGUE_THRESHOLD;
 }
 
+/** An existing pitch can receive its first audience without replacing its target or day. */
+export function isPlacementAudienceEdit(booked: Activity | null | undefined, choice: Activity): booked is Activity {
+  return booked?.type === "writePlacementReport" && choice.type === booked.type
+    && booked.instanceId !== undefined && choice.instanceId === booked.instanceId
+    && choice.targetId === booked.targetId && !booked.destinationClubId && !!choice.destinationClubId;
+}
+
 /** Placement authority used by every player-facing scheduling action. */
 export function canScheduleActivity(
   schedule: WeekSchedule,

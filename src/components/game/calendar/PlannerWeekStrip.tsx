@@ -25,6 +25,8 @@ interface PlannerWeekStripProps {
   onRequestOpportunitySelection?: () => void;
   onDaySlotClick: (dayIndex: number) => void;
   onUnscheduleActivity: (dayIndex: number) => void;
+  planningLocked: boolean;
+  onChoosePlacementAudience?: (dayIndex: number) => void;
   onDaySlotDrop: (event: React.DragEvent, dayIndex: number) => void;
   onDragEnterDay: (dayIndex: number) => void;
   onDragLeaveDay: () => void;
@@ -52,6 +54,8 @@ export function PlannerWeekStrip({
   onRequestOpportunitySelection,
   onDaySlotClick,
   onUnscheduleActivity,
+  planningLocked,
+  onChoosePlacementAudience,
   onDaySlotDrop,
   onDragEnterDay,
   onDragLeaveDay,
@@ -212,6 +216,7 @@ export function PlannerWeekStrip({
                 {activity && display && (
                   <button
                     type="button"
+                    disabled={planningLocked}
                     onClick={() => onUnscheduleActivity(dayIndex)}
                     className="flex h-11 w-11 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-red-500/10 hover:text-red-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"
                     aria-label={`Remove ${display.label} from ${translateDay(dayKey)}`}
@@ -243,6 +248,13 @@ export function PlannerWeekStrip({
                       <p className="mt-1 line-clamp-3 text-xs leading-5 text-zinc-300">{activity.description}</p>
                     </div>
                   </div>
+                  {activity.type === "writePlacementReport" && activity.targetId && !activity.destinationClubId
+                    && onChoosePlacementAudience && !planningLocked && (
+                    <button type="button" className="min-h-11 text-sm font-semibold text-[color:var(--primary)] underline"
+                      onClick={() => onChoosePlacementAudience(dayIndex)}>
+                      Choose recipient club
+                    </button>
+                  )}
                   <p className="text-meta text-zinc-400">
                     Occupies {activity.slots} day{activity.slots === 1 ? "" : "s"}.
                   </p>

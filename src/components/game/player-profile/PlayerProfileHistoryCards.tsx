@@ -304,18 +304,21 @@ export function RetirementOutlookCard({
 export function DisciplinaryCard({
   record,
   gameState,
+  historical = false,
 }: {
   record: DisciplinaryRecord | undefined;
   gameState: { currentSeason: number };
+  historical?: boolean;
 }) {
   const yellows = record?.yellowCards ?? 0;
   const reds = record?.redCards ?? 0;
-  const suspWeeks = record?.suspensionWeeksRemaining ?? 0;
+  const suspWeeks = historical ? 0 : record?.suspensionWeeksRemaining ?? 0;
   const season = record?.season ?? gameState.currentSeason;
-  const nearFiveYellow = yellows >= 3 && yellows < 5;
-  const nearTenYellow = yellows >= 8 && yellows < 10;
+  const nearFiveYellow = !historical && yellows >= 3 && yellows < 5;
+  const nearTenYellow = !historical && yellows >= 8 && yellows < 10;
 
   if (yellows === 0 && reds === 0 && suspWeeks === 0) {
+    if (historical) return null;
     return (
       <Card>
         <CardHeader className="pb-2">
@@ -336,7 +339,7 @@ export function DisciplinaryCard({
       <CardHeader className="pb-2">
         <CardTitle className="flex items-center gap-2 text-sm">
           <AlertTriangle size={14} className={suspWeeks > 0 ? "text-red-500" : "text-amber-500"} aria-hidden="true" />
-          Discipline
+          {historical ? "Last recorded disciplinary season" : "Discipline"}
           {suspWeeks > 0 && (
             <Badge variant="destructive" className="ml-auto text-[10px]">
               SUSPENDED ({suspWeeks} match{suspWeeks > 1 ? "es" : ""})

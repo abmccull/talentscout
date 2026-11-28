@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { expect, it, vi } from "vitest";
 import { createWeekSchedule } from "@/engine/core/calendar";
 import { advanceWeek, processWeeklyTick } from "@/engine/core/gameLoop";
-import type { Fixture, PlayerMatchRating } from "@/engine/core/types";
+import type { DisciplinaryRecord, Fixture, PlayerMatchRating } from "@/engine/core/types";
 import { createRNG } from "@/engine/rng";
 import { useGameStore } from "@/stores/gameStore";
 import { processWeeklySeasonRollover } from "@/stores/actions/weeklySeasonRollover";
@@ -46,8 +46,15 @@ it("closes player and archive totals from played matches before fixture retentio
   expect(tick.endOfSeasonTriggered).toBe(true);
   const finalMatch = tick.fixturesPlayed.find((played) => played.id === closing.id)!;
   expect(finalMatch).toBeDefined();
+  const closingCard: DisciplinaryRecord = {
+    playerId, season: 1, yellowCards: 0, redCards: 1, suspensionWeeksRemaining: 2,
+    cardHistory: [{ playerId, type: "red", fixtureId: closing.id, minute: 90, reason: "violentConduct" }],
+  };
+  const backgroundId = career.clubs[template.awayClubId].playerIds[0];
+  const backgroundCard = { ...closingCard, playerId: backgroundId, suspensionWeeksRemaining: 0,
+    cardHistory: closingCard.cardHistory.map(card => ({ ...card, playerId: backgroundId })) };
   const closed = advanceWeek(state, {
-    ...tick, fixturesPlayed: [{
+    ...tick, updatedDisciplinaryRecords: { [playerId]: closingCard, [backgroundId]: backgroundCard }, fixturesPlayed: [{
       ...finalMatch, playerRatings: {
         [playerId]: { ...rating("closing", 8.2, { goals: 1, assists: 2, cleanSheet: true }), started: false, minutesPlayed: 25 },
         [unusedPlayerId]: { ...rating("closing", 10, { goals: 9 }), playerId: unusedPlayerId, started: false, minutesPlayed: 0 },
@@ -66,4 +73,10 @@ it("closes player and archive totals from played matches before fixture retentio
   expect(result.players[playerId].seasonRatings).toEqual(expected);
   expect(closed.players[playerId].seasonRatings).toEqual(expected);
   expect(result.players[unusedPlayerId].seasonRatings).toEqual([]);
+  expect(closed.disciplinaryRecords[playerId]).toEqual({
+    ...closingCard, season: 2, yellowCards: 0, redCards: 0, cardHistory: [],
+  });
+  expect(closed.players[playerId].disciplinaryRecord).toEqual(closingCard);
+  expect(closed.disciplinaryRecords[backgroundId]).toBeUndefined();
+  expect(closed.players[backgroundId].disciplinaryRecord).toBeUndefined();
 }, 60_000);

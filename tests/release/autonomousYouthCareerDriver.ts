@@ -20,14 +20,14 @@ import type {
 import type { DecisionOption, DecisionRecord } from "@/engine/consequences/types";
 import {
   getFreshReportObservationIds,
-  indexLatestPlayerReports,
   selectLatestReportsByCase,
 } from "@/engine/reports/reportAccountability";
 import type { DelegationPolicyId, WeeklyIntentId } from "@/engine/core/weeklyStrategy";
 import { reconcileInboxActionRequirements } from "@/engine/world/inboxActionAuthority";
 import { useGameStore } from "@/stores/gameStore";
+import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { getScheduledActivityInstances } from "@/engine/core/calendar";
-import { getEligibleClubsForPlacement } from "@/engine/youth/placement";
+import { getPlacementPitchOptions } from "@/engine/youth/placement";
 
 const INTENT_ROTATION: WeeklyIntentId[] = [
   "balancedDesk",
@@ -452,15 +452,9 @@ function clearWeekSchedule(): void {
 
 /** Choose from the same academy shortlist the planner shows, using public need. */
 export function chooseAutonomousPlacementDestination(state: GameState, playerId: string): string | undefined {
-  const youth = Object.values(state.unsignedYouth ?? {}).find((entry) =>
-    (entry.player.id === playerId || entry.id === playerId) && !entry.placed && !entry.retired);
-  if (!youth) return undefined;
-  const report = indexLatestPlayerReports(Object.values(state.reports), state.scout.id).get(youth.player.id);
-  if (!report || report.recommendedAction === "pass") return undefined;
-  const eligible = getEligibleClubsForPlacement(youth, Object.values(state.clubs), state.scout, state.leagues,
-    { preferredClubId: report.intendedClubId });
-  // A filed audience is a commitment; do not silently retarget it.
-  if (report.intendedClubId) return eligible.find((club) => club.id === report.intendedClubId)?.id;
+  const options = getPlacementPitchOptions(state, playerId);
+  if (!options) return undefined;
+  const { youth, clubs: eligible } = options;
   const needsPosition = (clubId: string) => Object.values(state.youthRecruitmentBriefs ?? {}).some((brief) =>
     brief.clubId === clubId && brief.status === "open" && brief.maxAge >= youth.player.age
     && (brief.expiresSeason > state.currentSeason ||
@@ -474,16 +468,19 @@ export function chooseAutonomousPlacementDestination(state: GameState, playerId:
 export function completeScheduledPlacementDestinations(): void {
   const store = useGameStore.getState();
   const state = store.gameState;
-  if (!state) return;
+  if (!state || isWeekPlanningLocked(state)) return;
   for (const { activity, dayIndex } of getScheduledActivityInstances(state.schedule)) {
     if (activity.type !== "writePlacementReport" || !activity.targetId || activity.destinationClubId) continue;
     const destinationClubId = chooseAutonomousPlacementDestination(state, activity.targetId);
     if (!destinationClubId) continue;
-    store.unscheduleActivity(dayIndex);
     store.scheduleActivity({ ...activity, destinationClubId }, dayIndex);
     const placed = useGameStore.getState().gameState?.schedule.activities[dayIndex];
     if (!placed || placed.instanceId !== activity.instanceId || placed.destinationClubId !== destinationClubId) {
-      throw new Error("Autonomous placement destination could not preserve its scheduled activity");
+      throw new Error([
+        `Autonomous placement destination could not preserve its scheduled activity at S${state.currentSeason} W${state.currentWeek}, day ${dayIndex + 1}.`,
+        `Expected ${activity.instanceId} at ${destinationClubId}, found ${placed?.instanceId ?? "empty"} at ${placed?.destinationClubId ?? "none"}.`,
+        `Fatigue ${state.scout.fatigue}, recovery ${state.finances?.bankruptcyRecoveryCooldown ?? 0}, calendar completed ${state.schedule.completed}.`,
+      ].join(" "));
     }
   }
 }

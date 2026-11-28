@@ -10,6 +10,7 @@
 import type { RNG } from "@/engine/rng";
 import type {
   UnsignedYouth,
+  GameState,
   PlacementReport,
   Club,
   Scout,
@@ -18,6 +19,7 @@ import type {
   ConvictionLevel,
   League,
 } from "@/engine/core/types";
+import { indexLatestPlayerReports } from "@/engine/reports/reportAccountability";
 import { normalizeCountryKey } from "@/lib/country";
 import { getTransferFlowProbability } from "@/engine/world/transfers";
 import { calculatePlayerWeeklyWage } from "@/engine/finance/wages";
@@ -231,4 +233,17 @@ export function getEligibleClubsForPlacement(
       );
     })
     .slice(0, 10);
+}
+
+/** A filed audience is binding. Planning and delivery may only use an eligible club. */
+export function getPlacementPitchOptions(state: GameState, targetId: string) {
+  const youth = state.unsignedYouth[targetId]
+    ?? Object.values(state.unsignedYouth).find((entry) => entry.player.id === targetId);
+  if (!youth || youth.placed || youth.retired) return undefined;
+  const report = indexLatestPlayerReports(Object.values(state.reports), state.scout.id).get(youth.player.id);
+  if (!report || report.recommendedAction === "pass") return undefined;
+  const clubs = getEligibleClubsForPlacement(
+    youth, Object.values(state.clubs), state.scout, state.leagues, { preferredClubId: report.intendedClubId },
+  );
+  return { youth, clubs: report.intendedClubId ? clubs.filter((club) => club.id === report.intendedClubId) : clubs };
 }
