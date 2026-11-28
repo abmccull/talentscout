@@ -17,6 +17,7 @@ import {
 } from "@/engine/core/gameLoop";
 import { calculateAttendedMatchRatings } from "@/engine/match/ratings";
 import { generatePlayer } from "@/engine/players/generation";
+import { getBestRole } from "@/engine/players/roles";
 import { RNG } from "@/engine/rng";
 import { createLoanSelectionPriorityIndex } from "@/engine/world/loans";
 
@@ -116,6 +117,20 @@ describe("match participation invariants", () => {
     expect(positions).toContain("RW");
     expect(positions.filter((position) => position === "CB")).toHaveLength(2);
     expect(positions.filter((position) => position === "LW" || position === "RW" || position === "CAM")).toHaveLength(3);
+
+    const cache: NonNullable<Parameters<typeof selectStartingXI>[5]> = new WeakMap();
+    expect(selectStartingXI(club, players, {}, undefined, manager, cache)).toEqual(starters);
+    const striker = squad.find(player => player.position === "ST")!;
+    const updated: Player = { ...striker, playerTraits: ["staysBack", "dropsDeep"], form: -2 };
+    const updatedPlayers = { ...players, [updated.id]: updated };
+    expect(selectStartingXI(club, updatedPlayers, {}, undefined, manager, cache))
+      .toEqual(selectStartingXI(club, updatedPlayers, {}, undefined, manager));
+    const cachedRoles = cache.get(updated.attributes)!;
+    expect(cachedRoles.traits).toBe(updated.playerTraits);
+    expect(cachedRoles.byPosition.size).toBeGreaterThan(0);
+    for (const [position, score] of cachedRoles.byPosition) {
+      expect(score).toBe(getBestRole(updated, position).suitability);
+    }
   });
 
   it("uses a promised loan role as a bounded preference inside canonical XI selection", () => {

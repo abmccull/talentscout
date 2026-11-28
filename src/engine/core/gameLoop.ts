@@ -299,16 +299,37 @@ function clamp(value: number, min: number, max: number): number {
 // FIXTURE SIMULATION
 // =============================================================================
 
-/**
- * Compute the average current ability of a club's squad.
- * Returns 100 (an average pro) if the club has no players on record.
- */
+type LineupRoleCache = WeakMap<Player["attributes"], {
+  traits: Player["playerTraits"];
+  byPosition: Map<Position, number>;
+}>;
+
+// Engine snapshots replace changed attribute/trait records. A new week can
+// reuse a player's role fit even after their form or contract changes.
+const matchRoleFitCache: LineupRoleCache = new WeakMap();
+
+function lineupRoleFit(player: Player, position: Position, cache?: LineupRoleCache): number {
+  if (!cache) return getBestRole(player, position).suitability;
+  let entry = cache.get(player.attributes);
+  if (!entry || entry.traits !== player.playerTraits) {
+    entry = { traits: player.playerTraits, byPosition: new Map() };
+    cache.set(player.attributes, entry);
+  }
+  const cached = entry.byPosition.get(position);
+  if (cached !== undefined) return cached;
+  const suitability = getBestRole(player, position).suitability;
+  entry.byPosition.set(position, suitability);
+  return suitability;
+}
+
+/** Select starters, resolving tactical-slot ties in canonical player order. */
 export function selectStartingXI(
   club: Club,
   players: Record<string, Player>,
   disciplinaryRecords: Record<string, DisciplinaryRecord> = {},
   loanSelectionPriorities?: ReadonlyMap<string, LoanSelectionPriority>,
   manager?: ManagerProfile,
+  roleFitCache?: LineupRoleCache,
 ): Player[] {
   const selectionScore = (player: Player): number => {
     const loanPriority = loanSelectionPriorities?.get(player.id);
@@ -379,7 +400,7 @@ export function selectStartingXI(
   const calculateSlotScore = (player: Player, target: Position): number => {
     const fit = positionFit(player, target);
     if (fit === SLOT_POSITION_FIT_SCORES.NONE) return Number.NEGATIVE_INFINITY;
-    const roleFit = getBestRole(player, target).suitability;
+    const roleFit = lineupRoleFit(player, target, roleFitCache);
     const stamina = player.attributes.stamina ?? 10;
     const fitAdjustment = fit === SLOT_POSITION_FIT_SCORES.PRIMARY
       ? 24
@@ -557,6 +578,7 @@ function simulateFixture(
         disciplinaryRecords,
         loanSelectionPriorities,
         managerProfiles[homeClub.id],
+        matchRoleFitCache,
       )
     : [];
   const awayPlayers = awayClub
@@ -566,6 +588,7 @@ function simulateFixture(
         disciplinaryRecords,
         loanSelectionPriorities,
         managerProfiles[awayClub.id],
+        matchRoleFitCache,
       )
     : [];
   const homeAbility = lineupAverageAbility(homePlayers);
@@ -3392,11 +3415,6 @@ export function advanceWeek(
       tickResult.relegationResult,
     );
 
-    // Age all players by 1 year at season end
-    for (const [id, player] of Object.entries(updatedPlayers)) {
-      updatedPlayers[id] = { ...player, age: player.age + 1 };
-    }
-
     // Age unsigned youth +1 year at season end
     // (youthAgingResult pool updates and retirements were already applied above)
     for (const [id, youth] of Object.entries(youthPool)) {
@@ -3418,8 +3436,8 @@ export function advanceWeek(
         },
         tickResult.relegationResult,
       );
-      updatedClubs = { ...updatedClubs, ...relegationChanges.clubs };
-      updatedPlayers = { ...updatedPlayers, ...relegationChanges.players };
+      updatedClubs = relegationChanges.clubs;
+      updatedPlayers = relegationChanges.players;
       updatedLeagues = relegationChanges.leagues;
       updatedClubs = settleRelegationClubObligations(
         updatedClubs,
@@ -3433,17 +3451,21 @@ export function advanceWeek(
       ).clubs;
     }
 
-    // Reprice the market once per season from current ability, potential, age,
-    // form, position, and the owning club's new reputation.
-    for (const [id, player] of Object.entries(updatedPlayers)) {
+    // Finish aging and pricing together, after final league reputations are known.
+    // Historical records above retain the player's age during the completed season.
+    updatedPlayers = { ...updatedPlayers };
+    for (const id of Object.keys(updatedPlayers)) {
+      const player = updatedPlayers[id];
+      const age = player.age + 1;
       const ownerClubId = player.contractClubId ?? player.loanParentClubId ?? player.clubId;
       const clubReputation = updatedClubs[ownerClubId]?.reputation ?? 30;
       updatedPlayers[id] = {
         ...player,
+        age,
         marketValue: calculateMarketValue(
           player.currentAbility,
           player.potentialAbility,
-          player.age,
+          age,
           player.position,
           clubReputation,
           player.form,
