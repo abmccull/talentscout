@@ -4,6 +4,7 @@ import {
   applyDevelopmentAbilityChange,
   computeSemanticBreakthrough,
   computeSemanticPlayerDevelopment,
+  getAgeDevelopmentMultiplier,
   getDevelopmentAttributeWeights,
   getDevelopmentMindsetMultiplier,
   getSemanticDevelopmentDelta,
@@ -38,6 +39,17 @@ function makePlayer(overrides: Partial<Player> = {}): Player {
 }
 
 describe("semantic player development", () => {
+  it("preserves interpolated age curves including goalkeeper delay and exceptional ages", () => {
+    expect(getAgeDevelopmentMultiplier(24, "lateBloomer", "ST")).toBe(1);
+    expect(getAgeDevelopmentMultiplier(24, "lateBloomer", "GK")).toBe(0.875);
+    expect(getAgeDevelopmentMultiplier(22.5, "lateBloomer", "ST")).toBe(0.875);
+    expect(getAgeDevelopmentMultiplier(51, "steadyGrower", "GK")).toBe(-0.6);
+    expect(getAgeDevelopmentMultiplier(11, "earlyBloomer", "ST")).toBe(1.3);
+    // Preserve operation order at the volatile profile’s zero crossing. The
+    // sign of the interpolated value chooses growth versus decline.
+    expect(getAgeDevelopmentMultiplier(28, "volatile", "CB")).toBe(0.2 + (0 - 0.2) * 3 / 3);
+  });
+
   it("defers bounded environment rolls and preserves the next seeded decision", () => {
     const eager = new RNG("development-opportunity");
     const deferred = new RNG("development-opportunity");

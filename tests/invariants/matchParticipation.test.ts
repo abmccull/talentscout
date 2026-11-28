@@ -131,6 +131,31 @@ describe("match participation invariants", () => {
     for (const [position, score] of cachedRoles.byPosition) {
       expect(score).toBe(getBestRole(updated, position).suitability);
     }
+
+    const pressingClub: Club = {
+      ...club,
+      tacticalStyle: { tacticalIdentity: "highPress", defensiveLine: 16, pressingIntensity: 17, tempo: 15, directness: 5, width: 12 },
+    };
+    const converted: Player = {
+      ...updated,
+      position: "RW",
+      secondaryPositions: ["ST", "RW", "ST"],
+      currentAbility: 113,
+      form: 1,
+    };
+    const convertedSquad = { ...updatedPlayers, [converted.id]: converted };
+    const alternateManager = { ...manager, preferredFormation: "4-3-3" };
+    const afterConversion = selectStartingXI(pressingClub, convertedSquad, {}, undefined, alternateManager, cache);
+    expect(afterConversion).toEqual(selectStartingXI(pressingClub, convertedSquad, {}, undefined, alternateManager));
+    expect(cache.get(converted.attributes)?.slotFit).toMatchObject({
+      position: "RW",
+      secondaryPositions: converted.secondaryPositions,
+      tacticalStyle: pressingClub.tacticalStyle,
+    });
+    const injured = { ...converted, injured: true };
+    const injurySquad = { ...convertedSquad, [injured.id]: injured };
+    expect(selectStartingXI(pressingClub, injurySquad, {}, undefined, alternateManager, cache))
+      .toEqual(selectStartingXI(pressingClub, injurySquad, {}, undefined, alternateManager));
   });
 
   it("uses a promised loan role as a bounded preference inside canonical XI selection", () => {

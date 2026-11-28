@@ -13,6 +13,7 @@
  *   advanceWeek(state, tickResult) → GameState
  */
 
+import { ALL_POSITIONS } from "./types";
 import { fixtureWeather } from "../world/fixtures";
 import { createRNG, samplePoisson, type RNG } from "../rng/index";
 import type {
@@ -265,12 +266,6 @@ const ACTIONABLE_RECRUITMENT_OUTCOMES = new Set<RecruitmentOpportunityOutcome>([
 
 /** Minimum injury duration (weeks) to trigger a physical setback on recovery. */
 const SERIOUS_INJURY_THRESHOLD = 4;
-const SLOT_POSITION_FIT_SCORES = {
-  PRIMARY: 3,
-  SECONDARY: 2,
-  ADJACENT: 1,
-  NONE: 0,
-} as const;
 
 // =============================================================================
 // INTERNAL HELPERS
@@ -300,27 +295,67 @@ function clamp(value: number, min: number, max: number): number {
 // FIXTURE SIMULATION
 // =============================================================================
 
-type LineupRoleCache = WeakMap<Player["attributes"], {
+interface LineupRoleFit {
   traits: Player["playerTraits"];
   byPosition: Map<Position, number>;
-}>;
+  slotFit?: LineupSlotFit;
+}
 
-// Engine snapshots replace changed attribute/trait records. A new week can
-// reuse a player's role fit even after their form or contract changes.
+interface LineupSlotFit {
+  position: Position;
+  secondaryPositions: Player["secondaryPositions"];
+  tacticalStyle: Club["tacticalStyle"];
+  commonBonus: number;
+  byPosition: Record<Position, number>;
+}
+
+type LineupRoleCache = WeakMap<Player["attributes"], LineupRoleFit>;
+
+// Attributes, traits, positions and the club style can change independently.
+// Form, ability and loan commitments are always read from the current week.
 const matchRoleFitCache: LineupRoleCache = new WeakMap();
 
-function lineupRoleFit(player: Player, position: Position, cache?: LineupRoleCache): number {
-  if (!cache) return getBestRole(player, position).suitability;
-  let entry = cache.get(player.attributes);
+function lineupSlotFit(player: Player, club: Club, cache?: LineupRoleCache): LineupSlotFit {
+  let entry = cache?.get(player.attributes);
   if (!entry || entry.traits !== player.playerTraits) {
     entry = { traits: player.playerTraits, byPosition: new Map() };
-    cache.set(player.attributes, entry);
+    cache?.set(player.attributes, entry);
   }
-  const cached = entry.byPosition.get(position);
-  if (cached !== undefined) return cached;
-  const suitability = getBestRole(player, position).suitability;
-  entry.byPosition.set(position, suitability);
-  return suitability;
+  const prior = entry.slotFit;
+  if (
+    prior && prior.position === player.position
+    && prior.secondaryPositions === player.secondaryPositions
+    && prior.tacticalStyle === club.tacticalStyle
+  ) return prior;
+
+  const bonuses = {} as Record<Position, number>;
+  for (const target of ALL_POSITIONS) {
+    let adjustment: number;
+    if (player.position === target) adjustment = 24;
+    else if (player.secondaryPositions.includes(target)) adjustment = 10;
+    else if (ADJACENT_POSITIONS[player.position]?.includes(target)
+        || ADJACENT_POSITIONS[target]?.includes(player.position)) adjustment = -18;
+    else {
+      bonuses[target] = Number.NEGATIVE_INFINITY;
+      continue;
+    }
+    let roleFit = entry.byPosition.get(target);
+    if (roleFit === undefined) {
+      roleFit = getBestRole(player, target).suitability;
+      entry.byPosition.set(target, roleFit);
+    }
+    bonuses[target] = adjustment + Math.round(roleFit * 0.15);
+  }
+  const fit: LineupSlotFit = {
+    position: player.position,
+    secondaryPositions: player.secondaryPositions,
+    tacticalStyle: club.tacticalStyle,
+    commonBonus: Math.round(((player.attributes.stamina ?? 10) - 10) * 3)
+      + Math.round(scoreTacticalFit(player, club) * 0.17),
+    byPosition: bonuses,
+  };
+  entry.slotFit = fit;
+  return fit;
 }
 
 /** Select starters, resolving tactical-slot ties in canonical player order. */
@@ -339,16 +374,17 @@ export function selectStartingXI(
       : 0;
     return player.currentAbility + player.form * 2 + promisedRoleBonus;
   };
-  const eligible = getEligibleMatchRoster(club, players, disciplinaryRecords)
-    .sort((left, right) => {
-      const scoreDelta = selectionScore(right) - selectionScore(left);
-      return scoreDelta !== 0 ? scoreDelta : left.id.localeCompare(right.id);
-    });
+  const eligible = getEligibleMatchRoster(club, players, disciplinaryRecords);
+  const compareSelection = (left: Player, right: Player): number => {
+    const scoreDelta = selectionScore(right) - selectionScore(left);
+    return scoreDelta !== 0 ? scoreDelta : left.id.localeCompare(right.id);
+  };
 
-  if (eligible.length <= 11) return eligible;
+  if (eligible.length <= 11) return eligible.sort(compareSelection);
 
   const managerProfile = manager ?? (club as Club & { manager?: ManagerProfile }).manager;
   if (!managerProfile) {
+    eligible.sort(compareSelection);
     const selected: Player[] = [];
     const selectedIds = new Set<string>();
     const take = (positions: Set<Position>, limit: number) => {
@@ -378,101 +414,49 @@ export function selectStartingXI(
     return selected;
   }
 
-  const tacticalFitCache = new Map<string, number>();
-  const slotScores = new Map<Position, Map<Player, number>>();
-  const positionFit = (player: Player, target: Position): number => {
-    if (player.position === target) return SLOT_POSITION_FIT_SCORES.PRIMARY;
-    if (player.secondaryPositions.includes(target)) return SLOT_POSITION_FIT_SCORES.SECONDARY;
-    if (
-      ADJACENT_POSITIONS[player.position]?.includes(target)
-      || ADJACENT_POSITIONS[target]?.includes(player.position)
-    ) {
-      return SLOT_POSITION_FIT_SCORES.ADJACENT;
+  const candidatesByPosition: Partial<Record<Position, number>> = {};
+  const candidates = eligible.map((player) => {
+    const primary = player.position;
+    candidatesByPosition[primary] = (candidatesByPosition[primary] ?? 0) + 1;
+    for (let i = 0; i < player.secondaryPositions.length; i++) {
+      const position = player.secondaryPositions[i];
+      if (position !== primary && player.secondaryPositions.indexOf(position) === i) {
+        candidatesByPosition[position] = (candidatesByPosition[position] ?? 0) + 1;
+      }
     }
-    return SLOT_POSITION_FIT_SCORES.NONE;
-  };
-  const tacticalFit = (player: Player): number => {
-    const cached = tacticalFitCache.get(player.id);
-    if (cached !== undefined) return cached;
-    const score = scoreTacticalFit(player, club);
-    tacticalFitCache.set(player.id, score);
-    return score;
-  };
-  const calculateSlotScore = (player: Player, target: Position): number => {
-    const fit = positionFit(player, target);
-    if (fit === SLOT_POSITION_FIT_SCORES.NONE) return Number.NEGATIVE_INFINITY;
-    const roleFit = lineupRoleFit(player, target, roleFitCache);
-    const stamina = player.attributes.stamina ?? 10;
-    const fitAdjustment = fit === SLOT_POSITION_FIT_SCORES.PRIMARY
-      ? 24
-      : fit === SLOT_POSITION_FIT_SCORES.SECONDARY
-        ? 10
-        : -18;
-    return player.currentAbility
-      + Math.round(player.form * 6)
-      + Math.round((stamina - 10) * 3)
-      + fitAdjustment
-      + Math.round(roleFit * 0.15)
-      + Math.round(tacticalFit(player) * 0.17)
-      + (loanSelectionPriorities?.get(player.id)?.loanClubId === club.id
-        ? loanSelectionPriorities.get(player.id)!.bonus
-        : 0);
-  };
-
-  const candidatesByPosition = new Map<Position, number>();
-  for (const player of eligible) {
-    for (const position of new Set([player.position, ...player.secondaryPositions])) {
-      candidatesByPosition.set(position, (candidatesByPosition.get(position) ?? 0) + 1);
-    }
-  }
+    const fit = lineupSlotFit(player, club, roleFitCache);
+    const loan = loanSelectionPriorities?.get(player.id);
+    const score = player.currentAbility + Math.round(player.form * 6)
+      + fit.commonBonus + (loan?.loanClubId === club.id ? loan.bonus : 0);
+    return { player, byPosition: fit.byPosition, score, chosen: false };
+  });
+  // Stable sort retains formation order for repeated positions. Rarer exact
+  // alternatives are filled before more heavily covered slots.
   const formationSlots = getFormationSlots(managerProfile.preferredFormation)
-    .map((position, index) => ({
-      index,
-      position,
-      candidateCount: candidatesByPosition.get(position) ?? 0,
-    }))
-    .sort((left, right) =>
-      left.candidateCount - right.candidateCount
-      || left.position.localeCompare(right.position)
-      || left.index - right.index);
+    .sort((left, right) => (candidatesByPosition[left] ?? 0) - (candidatesByPosition[right] ?? 0)
+      || left.localeCompare(right));
 
   const selected: Player[] = [];
-  const selectedIds = new Set<string>();
-  for (const slot of formationSlots) {
+  for (const position of formationSlots) {
     if (selected.length >= 11) break;
-    let scores = slotScores.get(slot.position);
-    if (!scores) {
-      scores = new Map();
-      slotScores.set(slot.position, scores);
-    }
-    let bestPlayer: Player | undefined;
+    let best: typeof candidates[number] | undefined;
     let bestScore = Number.NEGATIVE_INFINITY;
-    for (const player of eligible) {
-      if (selectedIds.has(player.id)) continue;
-      let score = scores.get(player);
-      if (score === undefined) {
-        score = calculateSlotScore(player, slot.position);
-        scores.set(player, score);
-      }
-      if (
-        score > bestScore
-        || (score === bestScore && bestPlayer && player.id.localeCompare(bestPlayer.id) < 0)
-      ) {
-        bestPlayer = player;
+    for (const candidate of candidates) {
+      if (candidate.chosen) continue;
+      const score = candidate.score + candidate.byPosition[position];
+      if (score > bestScore || (best && score === bestScore && candidate.player.id.localeCompare(best.player.id) < 0)) {
+        best = candidate;
         bestScore = score;
       }
     }
-    if (!bestPlayer || !Number.isFinite(bestScore)) continue;
-    selected.push(bestPlayer);
-    selectedIds.add(bestPlayer.id);
-  }
-
-  for (const player of eligible) {
-    if (selected.length >= 11) break;
-    if (!selectedIds.has(player.id)) {
-      selected.push(player);
-      selectedIds.add(player.id);
+    if (best && Number.isFinite(bestScore)) {
+      best.chosen = true;
+      selected.push(best.player);
     }
+  }
+  if (selected.length < 11) {
+    const remaining = candidates.filter(candidate => !candidate.chosen).map(candidate => candidate.player);
+    selected.push(...remaining.sort(compareSelection).slice(0, 11 - selected.length));
   }
 
   return selected;

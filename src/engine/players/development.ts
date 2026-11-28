@@ -90,16 +90,16 @@ export function hasSemanticImprovement(changes: AttributeDeltas): boolean {
 export function getDevelopmentMindsetMultiplier(player: Player): number {
   const professionalism = clamp(player.attributes.professionalism ?? 10, 1, 20);
   let multiplier = 0.85 + ((professionalism - 1) / 19) * 0.3;
-  const traits = new Set(player.personalityTraits ?? []);
+  const traits = player.personalityTraits ?? [];
 
-  if (traits.has("modelCitizen")) multiplier += 0.1;
-  if (traits.has("professional")) multiplier += 0.08;
-  if (traits.has("determined")) multiplier += 0.06;
-  if (traits.has("ambitious") && player.age <= 24) multiplier += 0.04;
-  if (traits.has("lateDeveloper") && player.age <= 27) multiplier += 0.04;
-  if (traits.has("inconsistent")) multiplier -= 0.08;
-  if (traits.has("temperamental")) multiplier -= 0.05;
-  if (traits.has("controversialCharacter")) multiplier -= 0.03;
+  if (traits.includes("modelCitizen")) multiplier += 0.1;
+  if (traits.includes("professional")) multiplier += 0.08;
+  if (traits.includes("determined")) multiplier += 0.06;
+  if (traits.includes("ambitious") && player.age <= 24) multiplier += 0.04;
+  if (traits.includes("lateDeveloper") && player.age <= 27) multiplier += 0.04;
+  if (traits.includes("inconsistent")) multiplier -= 0.08;
+  if (traits.includes("temperamental")) multiplier -= 0.05;
+  if (traits.includes("controversialCharacter")) multiplier -= 0.03;
 
   return clamp(multiplier, 0.75, 1.3);
 }
@@ -186,9 +186,8 @@ function selectDevelopmentAttributes(
   rng: RNG,
   includeHidden: boolean,
 ): PlayerAttribute[] {
-  const available = cachedDevelopmentAttributeWeights(player, direction)
-    .filter(({ item }) => includeHidden || ATTRIBUTE_DOMAINS[item] !== "hidden")
-    .filter(({ item }) => canApplyDevelopmentChange(player, item, direction));
+  const available = cachedDevelopmentAttributeWeights(player, direction).filter(({ item }) =>
+    (includeHidden || ATTRIBUTE_DOMAINS[item] !== "hidden") && canApplyDevelopmentChange(player, item, direction));
   const selected: PlayerAttribute[] = [];
 
   while (available.length > 0 && selected.length < count) {
@@ -329,13 +328,12 @@ const DEVELOPMENT_CURVES: Record<DevelopmentProfile, AgeCurve> = {
   volatile: [[14, 0.8], [18, 0.9], [21, 0.7], [25, 0.2], [28, 0], [35, -0.21], [40, -0.4]],
 };
 
-/** Maturation, peak and decline are distinct; a later peak is not slower growth forever. */
-export function getAgeDevelopmentMultiplier(
+function interpolateAgeDevelopment(
   age: number,
   profile: DevelopmentProfile,
-  position: Position,
+  goalkeeper: boolean,
 ): number {
-  const careerAge = position === "GK"
+  const careerAge = goalkeeper
     ? age - Math.min(3, Math.max(0, age - 20) * 0.375)
     : age;
   const curve = DEVELOPMENT_CURVES[profile];
@@ -349,6 +347,32 @@ export function getAgeDevelopmentMultiplier(
   }
   const [lastAge, last] = curve[curve.length - 1];
   return Math.max(-0.6, last - (careerAge - lastAge) * 0.04);
+}
+
+// Thousands of players share the same four age curves. Compute the exact
+// interpolation once for normal playing ages, including the later goalkeeper peak.
+const CACHED_CAREER_AGES = 51;
+function buildAgeCurveTable(profile: DevelopmentProfile) {
+  return {
+    outfield: Array.from({ length: CACHED_CAREER_AGES }, (_, age) => interpolateAgeDevelopment(age, profile, false)),
+    goalkeeper: Array.from({ length: CACHED_CAREER_AGES }, (_, age) => interpolateAgeDevelopment(age, profile, true)),
+  };
+}
+const AGE_MULTIPLIERS = {
+  earlyBloomer: buildAgeCurveTable("earlyBloomer"),
+  lateBloomer: buildAgeCurveTable("lateBloomer"),
+  steadyGrower: buildAgeCurveTable("steadyGrower"),
+  volatile: buildAgeCurveTable("volatile"),
+} satisfies Record<DevelopmentProfile, ReturnType<typeof buildAgeCurveTable>>;
+
+/** Maturation, peak and decline are distinct; a later peak is not slower growth forever. */
+export function getAgeDevelopmentMultiplier(age: number, profile: DevelopmentProfile, position: Position): number {
+  const goalkeeper = position === "GK";
+  if (Number.isInteger(age) && age >= 0 && age < CACHED_CAREER_AGES) {
+    const curve = AGE_MULTIPLIERS[profile];
+    return (goalkeeper ? curve.goalkeeper : curve.outfield)[age];
+  }
+  return interpolateAgeDevelopment(age, profile, goalkeeper);
 }
 
 export function computeSemanticPlayerDevelopment(
