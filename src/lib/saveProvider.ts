@@ -596,13 +596,19 @@ class SaveProviderImpl implements SaveProvider {
     await cloud.deleteCloudSave(slot);
   }
 
+  private forCurrentAccount(task: SaveSyncQueueRecord): boolean {
+    return task.target !== "supabase" || !task.supabaseUserId || task.supabaseUserId === this.userId;
+  }
+
   private async processQueuedTask(task: SaveSyncQueueRecord): Promise<boolean> {
     return serializeSyncTask(task.id, async () => {
-      const outcome = await processSaveSyncTask(task.id, (current) =>
-        current.target === "steam" ? this.syncSteam(current) : current.operation === "upload"
-          ? this.uploadQueuedRecord(current.record)
-          : this.deleteQueuedRemote(current.slot),
-      );
+      const outcome = await processSaveSyncTask(task.id, async (current) => {
+        if (current.target === "steam") return this.syncSteam(current);
+        if (!current.supabaseUserId || current.supabaseUserId !== this.userId) {
+          throw new Error("This queued change has no matching cloud account. Save or delete the slot again while signed in.");
+        }
+        return current.operation === "upload" ? this.uploadQueuedRecord(current.record) : this.deleteQueuedRemote(current.slot);
+      });
       if (outcome === "failed") {
         const queue = await listSaveSyncQueue();
         const failed = queue.find((entry) => entry.id === task.id);
@@ -620,7 +626,7 @@ class SaveProviderImpl implements SaveProvider {
     target: SaveSyncTarget,
     slot: number,
   ): Promise<boolean> {
-    return (await getSaveSyncTask(target, slot))?.operation === "delete";
+    return (await getSaveSyncTask(target, slot, this.userId ?? undefined))?.operation === "delete";
   }
 
   private async mirrorRecord(
@@ -639,7 +645,7 @@ class SaveProviderImpl implements SaveProvider {
     const steamAccount = targets.includes("steam") ? await this.steamAccount() : undefined;
     const tasks: SaveSyncQueueRecord[] = [];
     for (const target of targets) {
-      tasks.push(await enqueueSaveSync(record, target, target === "steam" ? expectedSteamDigest : undefined, target === "steam" ? steamAccount : undefined));
+      tasks.push(await enqueueSaveSync(record, target, target === "steam" ? expectedSteamDigest : undefined, target === "steam" ? steamAccount : this.userId ?? undefined));
     }
     markCloudSyncPending();
 
@@ -680,7 +686,7 @@ class SaveProviderImpl implements SaveProvider {
     if (targets.length === 0) return false;
     const steamAccount = targets.includes("steam") ? await this.steamAccount() : undefined;
     const queued = await Promise.all(
-      targets.map((target) => getSaveSyncTask(target, record.slot)),
+      targets.map((target) => getSaveSyncTask(target, record.slot, this.userId ?? undefined)),
     );
     return queued.some((task) => task !== null)
       || targets.some((target) =>
@@ -1175,7 +1181,7 @@ class SaveProviderImpl implements SaveProvider {
   }
 
   async getSyncStatus(): Promise<PersistentCloudSyncStatus> {
-    const queue = await listSaveSyncQueue();
+    const queue = (await listSaveSyncQueue()).filter(task => this.forCurrentAccount(task));
     const failed = queue.filter((task) => task.status === "failed");
     return {
       pendingCount: queue.length,
@@ -1192,7 +1198,7 @@ class SaveProviderImpl implements SaveProvider {
     }
     const available = new Set(this.configuredSyncTargets());
     const queue = await listSaveSyncQueue();
-    const retryable = queue.filter((task) => available.has(task.target));
+    const retryable = queue.filter((task) => available.has(task.target) && this.forCurrentAccount(task));
     if (retryable.length > 0) markCloudSyncPending();
     for (const task of retryable) {
       const pending = await markSaveSyncTaskPending(task.id);
@@ -1212,6 +1218,7 @@ class SaveProviderImpl implements SaveProvider {
       slot,
       [...configured],
       configured.has("steam") ? await this.steamAccount() : undefined,
+      this.userId ?? undefined,
     );
     const retryable = tombstones.filter((task) => configured.has(task.target));
     if (retryable.length === 0) return;
