@@ -20,7 +20,19 @@ export type YouthVenueType =
   | "followUpSession"
   | "parentCoachMeeting";
 
+export interface TouchlineDecision {
+  season: number;
+  week: number;
+  sessionId: string;
+  playerId: string;
+  rivalId: string;
+  rivalName: string;
+  phaseIndex: number;
+  choice: "introduction" | "stay";
+}
+
 export interface UnsignedYouth {
+  lastTouchlineDecision?: TouchlineDecision;
   id: string;
   player: Player;
   visibility: number;      // 0-100
@@ -136,6 +148,7 @@ export interface ReflectionJournalEntry {
   observationIds?: string[];
   /** Versioned structured evidence emitted by the observation RPG. */
   evidenceVersion?: 1;
+  touchlineDecision?: TouchlineDecision;
   scoutingQuestionId?: ScoutingQuestionId;
   evidenceCards?: ScoutingEvidenceCard[];
   evidenceDecisions?: Record<string, ScoutingEvidenceDecision>;

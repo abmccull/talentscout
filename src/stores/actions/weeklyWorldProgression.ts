@@ -12,6 +12,7 @@ import { repairCompetitiveRosterGaps } from "@/engine/freeAgents/emergencyRestoc
 import { processInternationalTravelLifecycle } from "./weeklySimulationSupport";
 import { processWeeklyConsequenceLifecycle } from "./weeklyNarrativeConsequences";
 import { emitProfessionalCaseCallbacks } from "./weeklyProfessionalCaseCallbacks";
+import { settleProfessionalCaseWork } from "@/engine/youth/caseWork";
 
 export interface WeeklyWorldProgressionInput {
   state: GameState;
@@ -31,7 +32,9 @@ export interface WeeklyWorldProgressionResult {
 export function processWeeklyWorldProgression(
   input: WeeklyWorldProgressionInput,
 ): WeeklyWorldProgressionResult {
-  const synchronized = synchronizeInternationalAssignmentProgress(input.state);
+  const work = input.dayResults.length ? input.dayResults.map(day => day.activity) : input.state.schedule.activities;
+  const settled = settleProfessionalCaseWork(input.state, work, { week: input.sourceWeek, season: input.sourceSeason });
+  const synchronized = synchronizeInternationalAssignmentProgress(settled);
   const tick = processWeeklyTick(synchronized, input.rng);
   let state = advanceWeek(synchronized, tick);
   // Close residual XI/GK gaps that only become visible after lifecycle apply

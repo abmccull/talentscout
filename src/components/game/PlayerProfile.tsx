@@ -5,6 +5,7 @@ import { getFreshReportObservationIds } from "@/engine/reports/reportAccountabil
 import { GameLayout } from "./GameLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { reviewableFootage } from "@/engine/scout/footageReview";
 import { Badge } from "@/components/ui/badge";
 import { useState, useMemo } from "react";
 import { FileText, ArrowLeft, Eye, Star, ArrowUp, ArrowDown, Minus, MessageCircle, GraduationCap, Target, TrendingUp, TrendingDown, AlertTriangle, CalendarPlus, ClipboardList, Phone, Users, HeartPulse, Handshake, Flame, Snowflake, Send, RotateCcw, X, Globe, ChevronRight } from "lucide-react";
@@ -90,6 +91,7 @@ import {
   DOMAIN_LABELS,
   DOMAIN_ORDER,
   formatAttribute,
+  dossierMarketValue,
   formatMarketValue,
   formatMomentType,
   formatSeasonWeekLabel,
@@ -207,6 +209,7 @@ export function PlayerProfile() {
   const recurringInjuryConcern = hasObservableRecurringInjuryConcern(player.injuryHistory);
   const canonicalPlayerId = resolvedPlayer.playerId;
   const unsignedYouthRecord = resolvedPlayer.unsignedYouth;
+  const dossierValue = dossierMarketValue(player.age, Boolean(unsignedYouthRecord && !unsignedYouthRecord.placed), player.marketValue);
   const relatedPlayerIds = new Set(
     getResolvedPlayerIds(gameState, selectedPlayerId),
   );
@@ -1090,7 +1093,7 @@ export function PlayerProfile() {
               <Card>
                 <CardContent className="p-4">
                   <p className="text-xs text-zinc-500">Market value</p>
-                  <p className="mt-1 font-semibold text-emerald-400">{formatMarketValue(player.marketValue)}</p>
+                  <p className="mt-1 font-semibold text-emerald-400">{dossierValue}</p>
                   <p className="text-xs text-zinc-400">{reports.length} filed report{reports.length === 1 ? "" : "s"}</p>
                 </CardContent>
               </Card>
@@ -1239,7 +1242,7 @@ export function PlayerProfile() {
             <CardContent className="p-4">
               <p className="text-xs text-zinc-500">Market Value</p>
               <p className="mt-1 font-semibold text-emerald-400">
-                {formatMarketValue(player.marketValue)}
+                {dossierValue}
               </p>
             </CardContent>
           </Card>
@@ -1911,6 +1914,13 @@ export function PlayerProfile() {
                             <ReliabilityDots reliability={intel.reliability} />
                           </div>
                           <p className="text-xs text-zinc-400 leading-relaxed">{intel.hint}</p>
+                          {intel.evidenceClaim?.footageReview ? (
+                            <p className="mt-2 text-sm" role="status">{intel.evidenceClaim.sourceName} · {intel.evidenceClaim.footageReview.note}</p>
+                          ) : intel.evidenceClaim && gameState && reviewableFootage(gameState, intel.evidenceClaim) ? (
+                            <Button variant="outline" className="mt-2" onClick={() => useGameStore.getState().checkContactClaim(intel.playerId, intel.evidenceClaim!.id)}>
+                              Check {intel.evidenceClaim.sourceName}’s account against two watches
+                            </Button>
+                          ) : null}
                         </div>
                       ))}
                     </div>

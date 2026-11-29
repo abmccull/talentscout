@@ -79,6 +79,8 @@ import {
 } from "@/engine/observation/quickInteraction";
 import type { ReflectionResult } from "@/engine/observation/reflection";
 import { applySessionEvidenceToHypotheses } from "@/engine/observation/evidence";
+import { chooseTouchlineAction, findTouchlineEncounter } from "@/engine/rivals/touchlineEncounter";
+import { checkContactClaim } from "@/engine/scout/footageReview";
 import { createInsightState, accumulateInsight, calculateCapacity, canUseInsight, spendInsight } from "@/engine/insight/insight";
 import { executeInsightAction } from "@/engine/insight/actions";
 import {
@@ -554,6 +556,7 @@ function buildReflectionJournalEntry(
     flaggedMoments,
     observationIds,
     evidenceVersion: 1,
+    touchlineDecision: session.touchlineDecision,
     scoutingQuestionId: session.scoutingQuestionId,
     evidenceCards,
     evidenceDecisions: session.evidenceDecisions,
@@ -981,9 +984,28 @@ export function createObservationActions(get: GetState, set: SetState) {
       commitSessionUpdate(updatedSession, gameState);
     },
 
+    chooseTouchlineAction: (choice: "introduction" | "stay") => {
+      const { activeSession, gameState } = get();
+      if (!activeSession || !gameState) return;
+      const result = chooseTouchlineAction(gameState, activeSession, choice);
+      if (!result) return;
+      commitSessionUpdate(result.session, result.state);
+      if (choice === "introduction") set({ lastReflectionResult: createSessionReflectionResult(result.state, result.session) });
+    },
+
+    checkContactClaim: (playerId: string, claimId: string) => {
+      const { gameState } = get();
+      if (!gameState) return;
+      const next = checkContactClaim(gameState, playerId, claimId);
+      if (next === gameState) return;
+      set({ gameState: next });
+      queueGameplayAutosave(next, set);
+    },
+
     advanceSessionPhase: () => {
       const { activeSession, gameState } = get();
       if (!activeSession) return;
+      if (gameState && findTouchlineEncounter(gameState, activeSession)) return;
       const sessionForAdvance = activeSession.mode === "quickInteraction"
         ? migrateQuickInteractionSession(
             activeSession,

@@ -274,6 +274,8 @@ export type ScoutEvidenceRange =
   | { scale: "qualitative"; label: "concern" | "uncertain" | "positive" | "strong" };
 
 export interface ScoutEvidenceClaim {
+  /** A player's cross-check against independent first-hand footage, separately from a later career review. */
+  footageReview?: { status: "supported" | "challenged"; cueIds: string[]; note: string; week: number; season: number };
   id: string;
   playerId: string;
   sourceId: string;

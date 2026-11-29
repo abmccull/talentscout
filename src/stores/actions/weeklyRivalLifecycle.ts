@@ -5,6 +5,7 @@ import type {
   YouthRecruitmentBrief,
 } from "@/engine/core/types";
 import { getSeasonLength } from "@/engine/core/gameLoop";
+import { getActiveAccessAgreementsForStakeholder } from "@/engine/consequences/accessAgreements";
 import { resolveClubDecision } from "@/engine/reports/scoutingCases";
 import {
   advanceYouthRivalPressure,
@@ -151,6 +152,11 @@ function applyYouthRivalClaims(
       {
         rival: pressureResult.updatedRival,
         youth: pressureResult.updatedYouth,
+        familyIntroduction: getActiveAccessAgreementsForStakeholder(
+          state.accessAgreements, { kind: "family", id: youth.player.id },
+          { week: state.currentWeek, season: state.currentSeason },
+        ).some(agreement => agreement.scope === "playerEarlyAccess" && agreement.subject?.id === youth.player.id
+          && agreement.beneficiary.kind === "scout" && agreement.beneficiary.id === state.scout.id),
         week: state.currentWeek,
         season: state.currentSeason,
         scoutHasInterest,

@@ -64,6 +64,7 @@ import {
 import { YouthPortraitWithFallback } from "./YouthPortrait";
 import { ObservationPitch } from "./observation/ObservationPitch";
 import { LeaveObservationButton } from "./observation/LeaveObservationButton";
+import { findTouchlineEncounter } from "@/engine/rivals/touchlineEncounter";
 import { QuestionFocusGuide, QuestionLensMatch } from "./observation/QuestionFocusGuide";
 import {
   LENS_KEYS,
@@ -1200,6 +1201,7 @@ export function ObservationScreen() {
   const { state, mode } = activeSession;
   const ModeIcon = MODE_ICONS[mode];
   const isLiveWatch = mode === "fullObservation";
+  const encounter = gameState && findTouchlineEncounter(gameState, activeSession);
   const isOpeningWatch = isOpeningDiscoverySession(activeSession);
 
   // ── Render ─────────────────────────────────────────────────────────────────
@@ -1312,6 +1314,16 @@ export function ObservationScreen() {
                 </aside>
                 </div>
                 <div className="fixed inset-x-0 bottom-0 z-20 border-t border-white/10 bg-[var(--background)] px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6 lg:static lg:shrink-0" data-tutorial-id="observation-session-controls" data-testid="mobile-observation-controls">
+                  {encounter ? (
+                    <section aria-label="Touchline decision" className="flex flex-wrap items-center gap-3">
+                      <p className="min-w-40 flex-1 text-sm">
+{encounter.rivalName} is approaching {encounter.youth.player.lastName}’s family.
+                        Leave now for a two-week introduction, or let the rival move first while you gather more evidence.
+                      </p>
+                      <Button variant="outline" onClick={() => useGameStore.getState().chooseTouchlineAction("introduction")}>Take the introduction</Button>
+                      <Button onClick={() => useGameStore.getState().chooseTouchlineAction("stay")}>Stay and watch</Button>
+                    </section>
+                  ) : (
                   <div className="flex items-center justify-between gap-3">
                     <div className="hidden text-xs leading-5 text-zinc-400 sm:block"><span className="font-medium text-zinc-200">Passage {activeSession.currentPhaseIndex + 1} of {activeSession.phases.length}</span><br />{activeSession.flaggedMoments.length} recorded · {activeSession.focusTokens.available} focus remaining</div>
                     <div className="flex w-full items-center gap-2 sm:w-auto">
@@ -1322,6 +1334,7 @@ export function ObservationScreen() {
                       </Button>
                     </div>
                   </div>
+                  )}
                 </div>
               </div>
             ) : (

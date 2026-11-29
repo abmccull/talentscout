@@ -335,6 +335,8 @@ export interface GameStoreState {
   ) => void;
   beginSession: () => void;
   setSessionScoutingQuestion: (questionId: ScoutingQuestionId) => void;
+  chooseTouchlineAction: (choice: "introduction" | "stay") => void;
+  checkContactClaim: (playerId: string, claimId: string) => void;
   advanceSessionPhase: () => void;
   allocateSessionFocus: (playerId: string, lens: LensType) => void;
   removeSessionFocus: (playerId: string) => void;
