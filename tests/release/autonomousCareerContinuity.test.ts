@@ -36,6 +36,25 @@ describe("release career progression", () => {
     expect(hasVerifiedOpeningTierProgression(state, [{ season: 11, careerTier: 1 }])).toBe(false);
   });
 
+  it("requires a new bankruptcy after a scout requalifies", () => {
+    const state = snapshot();
+    state.scout.careerTier = 1;
+    state.careerChronology!.peakTier = 2;
+    const formerSetback = openCareerSetback({ ...state, currentSeason: 4, currentWeek: 16 },
+      { kind: "bankruptcy", previousTier: 2 }).careerRecovery!.current!;
+    state.careerRecovery = { version: 1, history: [formerSetback] };
+    const seen = [{ season: 11, careerTier: 2 }, { season: 12, careerTier: 1 }];
+    expect(hasVerifiedOpeningTierProgression(state, seen)).toBe(false);
+    state.careerRecovery.current = { ...formerSetback, triggeredSeason: 11, triggeredWeek: 6 };
+    expect(hasVerifiedOpeningTierProgression(state, seen)).toBe(true);
+
+    // A dated promotion inside the same season supersedes its week-one snapshot.
+    state.careerChronology!.tierReachedAt[2] = { season: 11, week: 8 };
+    expect(hasVerifiedOpeningTierProgression(state, seen)).toBe(false);
+    state.careerRecovery.current = { ...formerSetback, triggeredSeason: 11, triggeredWeek: 9 };
+    expect(hasVerifiedOpeningTierProgression(state, seen)).toBe(true);
+  });
+
   it("fills fresh listing slots after old nonexclusive sales and records only actual listings", () => {
     const state = snapshot();
     state.scout.careerPath = "independent";

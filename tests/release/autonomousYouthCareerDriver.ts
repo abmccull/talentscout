@@ -27,6 +27,7 @@ import { reconcileInboxActionRequirements } from "@/engine/world/inboxActionAuth
 import { useGameStore } from "@/stores/gameStore";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { getScheduledActivityInstances } from "@/engine/core/calendar";
+import { isGameDateAtOrAfter } from "@/engine/core/gameDate";
 import { getPlacementPitchOptions } from "@/engine/youth/placement";
 
 const INTENT_ROTATION: WeeklyIntentId[] = [
@@ -265,21 +266,25 @@ export function hasVerifiedOpeningTierProgression(
   snapshots: readonly Pick<AutonomousWorldHealthSnapshot, "season" | "careerTier">[],
 ): boolean {
   if (state.scout.careerTier >= 2) return true;
+  const qualifiedDates = snapshots.filter((snapshot) => snapshot.careerTier >= 2)
+    .map((snapshot) => ({ season: snapshot.season, week: 1 }));
+  for (const [tier, date] of Object.entries(state.careerChronology?.tierReachedAt ?? {})) {
+    if (Number(tier) >= 2 && date) qualifiedDates.push(date);
+  }
+  const lastQualified = qualifiedDates.sort((a, b) => b.season - a.season || b.week - a.week)[0];
   const recovery = state.careerRecovery;
   const episodes = [...(recovery?.history ?? []), recovery?.current];
-  if (episodes.some((episode) => episode?.kind === "bankruptcy" && episode.previousTier >= 2)) return true;
+  if (episodes.some((episode) => episode?.kind === "bankruptcy" && episode.previousTier >= 2
+    && (!lastQualified || isGameDateAtOrAfter(
+      { season: episode.triggeredSeason, week: episode.triggeredWeek }, lastQualified,
+    )))) return true;
 
   // Older episodes rotate out of the eight-entry history. The financial
   // ledger preserves every discharge, including its exact effective date.
-  const lastQualified = snapshots.filter((snapshot) => snapshot.careerTier >= 2).at(-1);
-  const promotedAt = lastQualified
-    ? { season: lastQualified.season, week: 1 }
-    : state.careerChronology?.tierReachedAt[2];
-  if (!promotedAt || (state.careerChronology?.peakTier ?? 1) < 2) return false;
+  if (!lastQualified || (state.careerChronology?.peakTier ?? 1) < 2) return false;
   return state.finances?.transactions.some((entry) =>
     entry.referenceId === `distress_bankruptcy_${entry.week}_${entry.season}`
-    && (entry.season > promotedAt.season
-      || (entry.season === promotedAt.season && entry.week >= promotedAt.week)),
+    && isGameDateAtOrAfter(entry, lastQualified),
   ) ?? false;
 }
 
