@@ -26,7 +26,9 @@ function compare(a: KnownScoutedPlayer, b: KnownScoutedPlayer, sort: Sort): numb
   switch (sort) {
     case "lastSeen": return (b.lastSeen?.season ?? -1) - (a.lastSeen?.season ?? -1)
       || (b.lastSeen?.week ?? -1) - (a.lastSeen?.week ?? -1);
-    case "evidence": return b.evidenceCount - a.evidenceCount;
+    case "evidence": return b.evidenceCount - a.evidenceCount
+      || b.observationCount - a.observationCount
+      || b.reportCount - a.reportCount;
     case "age": return a.age - b.age;
     case "name": return a.name.localeCompare(b.name);
     case "position": return a.position.localeCompare(b.position);
@@ -133,7 +135,7 @@ export function ProspectLedger({ view }: { view: "watchlist" | "scoutedArchive" 
                 <caption className="sr-only">{watchlist ? "Watchlisted" : "Scouted"} prospects</caption>
                 <thead className="border-b border-[var(--border)] text-xs text-[var(--muted-foreground)]"><tr>
                   <th scope="col" className={cell}>Prospect</th><th scope="col" className={cell + " hidden md:table-cell"}>Last seen</th>
-                  <th scope="col" className={cell + " hidden sm:table-cell"}>Evidence</th><th scope="col" className={cell}>Watchlist</th><th scope="col" className={cell}>Compare</th>
+                  <th scope="col" className={cell + " hidden sm:table-cell"}>Scouting record</th><th scope="col" className={cell}>Watchlist</th><th scope="col" className={cell}>Compare</th>
                 </tr></thead>
                 <tbody>{filtered.slice(0, limit).map((player) => {
                   const checked = selected.includes(player.id);
@@ -145,7 +147,12 @@ export function ProspectLedger({ view }: { view: "watchlist" | "scoutedArchive" 
                       {watchlist && player.note && <p className="mt-1 max-w-prose whitespace-pre-wrap break-words text-sm text-[var(--muted-foreground)]">{player.note}</p>}
                     </th>
                     <td className={cell + " hidden md:table-cell"}>{player.lastSeen ? `S${player.lastSeen.season} · W${player.lastSeen.week}` : "Unseen"}</td>
-                    <td className={cell + " hidden sm:table-cell"}>{player.evidenceCount}</td>
+                    <td className={cell + " hidden sm:table-cell"}>
+                      <div>{player.observationCount} {player.observationCount === 1 ? "observation" : "observations"}</div>
+                      <div className="text-xs text-[var(--muted-foreground)]">
+                        {player.evidenceCount} {player.evidenceCount === 1 ? "saved cue" : "saved cues"} · {player.reportCount} {player.reportCount === 1 ? "report" : "reports"}
+                      </div>
+                    </td>
                     <td className={cell}><div className="flex flex-wrap items-center gap-1">
                       <button type="button" aria-label={`${player.watched ? "Remove" : "Add"} ${player.name} ${player.watched ? "from" : "to"} watchlist`}
                         aria-pressed={player.watched} className="inline-grid h-11 w-11 place-items-center" onClick={() => toggleWatchlist(player.id)}>

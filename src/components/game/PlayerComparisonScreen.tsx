@@ -50,7 +50,7 @@ export function PlayerComparisonScreen() {
     ["Current ability", (p) => abilityBand(p, "current")],
     ["Potential", (p) => abilityBand(p, "potential")],
     ["Projected role", (p) => p.roles.map(({ role }) => attributeName(role)).join(", ") || "Unassessed"],
-    ["Evidence items", (p) => p.evidenceCount],
+    ["Saved cues", (p) => p.evidenceCount],
     ["Observations", (p) => p.observationCount],
     ["Reports filed", (p) => p.reportCount],
     ["Latest field note", (p) => p.latestNote || "No field note"],
