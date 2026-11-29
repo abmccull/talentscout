@@ -89,6 +89,8 @@ export interface Activity {
   placementPitchPosture?: PlacementPitchPosture;
   /** Safeguard or pathway commitment attached to a youth placement pitch. */
   placementSupportCondition?: PlacementSupportCondition;
+  /** Binds a completed workday to the player and creditor of a specific case promise. */
+  caseObligationId?: string;
   /** Recruitment brief this scheduled work advances. */
   briefId?: string;
   /** Planned primary scouting question for observation work created from case guidance. */

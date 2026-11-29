@@ -3,6 +3,7 @@
 import type { ComponentProps } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CasePromiseAction } from "./CasePromiseAction";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -641,6 +642,7 @@ export function CareerYouthWorkspace({
                         <p className="mt-2 text-[11px] text-zinc-500">
                           {obligation.dueAt ? `Due ${formatWeekSeason(obligation.dueAt.season, obligation.dueAt.week)}` : "Ongoing"}
                         </p>
+                        <CasePromiseAction state={gameState} promise={obligation} />
                       </div>
                     ))}
                   </CardContent>

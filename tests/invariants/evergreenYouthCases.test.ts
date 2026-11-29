@@ -9,6 +9,8 @@ import {
 } from "@/engine/consequences";
 import { buildScoutingCaseTimeline } from "@/engine/reports/scoutingCaseTimeline";
 import { createRunManifest } from "@/engine/run";
+import { evaluateStakeholderMemoryPolicy } from "@/engine/consequences/stakeholderMemoryPolicy";
+import { buildCaseWorkActivity } from "@/engine/youth/caseWork";
 import {
   YOUTH_EVERGREEN_CASE_DEFINITIONS,
   directWeeklyYouthProfessionalCase,
@@ -197,6 +199,34 @@ describe("evergreen Youth professional cases", () => {
       relatedId: first.offeredDecisionId,
       actionRequired: true,
     });
+  });
+
+  it("lets a named stakeholder remember a protective decision and change the next offer", () => {
+    const original = state("audit-case-0");
+    const offer = directWeeklyYouthProfessionalCase({ state: original, forceTrigger: true });
+    const decision = offer.state.consequenceState.decisions[offer.offeredDecisionId!];
+    const shield = decision.options.find(option => option.id === "shield-player")!;
+    const now = { week: original.currentWeek, season: original.currentSeason };
+    const selected = selectDecisionOption(
+      synchronizeConsequenceMetrics(offer.state, offer.state.consequenceState),
+      decision.id, shield.id, now, "player",
+    );
+    const due = shield.scheduledConsequences[0].dueAt;
+    const outcome = processDueConsequences(selected.state, due).state;
+    const memory = Object.values(outcome.memories).find(m => m.tags.includes("callback:opening"))!;
+    const obligation = Object.values(outcome.obligations).find(p => p.kind === "welfareUpdate")!;
+    expect(buildCaseWorkActivity(obligation)?.targetId).toBe("prospect-1");
+    expect(memory.metadata?.actorName).toBe(obligation.metadata?.actorName);
+    const policy = evaluateStakeholderMemoryPolicy({
+      stakeholder: memory.stakeholder, subject: memory.subject, now: due, domain: "contactRelationship", memories: [memory],
+    });
+    expect(policy.scoreAdjustment).toBeGreaterThan(0);
+    const withHistory = { ...original, consequenceState: { ...original.consequenceState,
+      memories: { [memory.id]: { ...memory, createdAt: now } },
+    } };
+    const repeat = directWeeklyYouthProfessionalCase({ state: withHistory, forceTrigger: true });
+    const next = repeat.state.consequenceState.decisions[repeat.offeredDecisionId!].options.find(o => o.id === shield.id)!;
+    expect(next.scheduledConsequences[0].probability).toBeGreaterThan(shield.scheduledConsequences[0].probability!);
   });
 
   it("records the selected approach as state and case history", () => {

@@ -5,6 +5,8 @@ import type {
   ScoutingCase,
 } from "@/engine/core/types";
 import { addGameWeeks, gameWeeksBetween } from "@/engine/core/gameDate";
+import { caseRelationshipTag, type ProfessionalCaseWorkKind } from "./caseWork";
+import { evaluateStakeholderMemoryPolicy } from "../consequences/stakeholderMemoryPolicy";
 import {
   registerDecision,
   type ConsequenceEffect,
@@ -531,6 +533,7 @@ function callbackMemoryEffect(input: {
         input.familyId,
         input.optionId,
         `callback:${input.outcome}`,
+        caseRelationshipTag(input.actor),
       ],
       valence: positive ? 28 : -34,
       intensity: positive ? 70 : 78,
@@ -603,7 +606,7 @@ function callbackObligationEffect(input: {
   actorName: string;
   clubName?: string;
   callbackAt: GameDate;
-  obligationKind: string;
+  obligationKind: ProfessionalCaseWorkKind;
   terms: string;
   dueInWeeks?: number;
 }): ConsequenceEffect {
@@ -711,7 +714,7 @@ function buildCallbackPackage(input: {
   const makeObligation = (
     narrative: string,
     nextState: string,
-    obligationKind: string,
+    obligationKind: ProfessionalCaseWorkKind,
     terms: string,
     dueInWeeks: number,
   ): CallbackPackage => ({
@@ -972,7 +975,7 @@ function materializeOption(input: {
         id: `memory:${decisionId}:${option.id}:${stakeholder.kind}:${stakeholder.id}`,
         stakeholder: { ...stakeholder },
         subject: { kind: "scout", id: input.state.scout.id },
-        tags: ["professionalCase", input.definition.id, option.id],
+        tags: ["professionalCase", input.definition.id, option.id, caseRelationshipTag(stakeholder)],
         valence: memoryValence,
         intensity: 58 + Math.min(30, Math.abs(memoryValence) / 3),
         salience: 68,
@@ -1064,6 +1067,13 @@ function materializeOption(input: {
     ),
     ...setbackPackage.effects,
   ];
+  const actor = selectCallbackActor(input.definition.id, "opening", player, stakeholders);
+  const priorTrust = evaluateStakeholderMemoryPolicy({
+    domain: actor.kind === "club" ? "academyReport" : "contactRelationship",
+    stakeholder: actor, subject: { kind: "scout", id: input.state.scout.id }, now,
+    memories: input.state.consequenceState.memories,
+  });
+  const openingChance = Math.min(1, Math.max(0, option.upsideProbability + priorTrust.probabilityAdjustment));
   const inverseRoll = Math.max(
     0,
     Math.min(1 - Number.EPSILON, 1 - outcomeRoll),
@@ -1071,14 +1081,14 @@ function materializeOption(input: {
   return {
     id: option.id,
     label: option.label,
-    knownTradeoffs: [...option.knownTradeoffs],
+    knownTradeoffs: priorTrust.reason ? [...option.knownTradeoffs, priorTrust.reason] : [...option.knownTradeoffs],
     immediateEffects,
     scheduledConsequences: [
       {
         id: `callback:${option.id}:opening`,
         dueAt: callbackAt,
         effects: openingEffects,
-        probability: option.upsideProbability,
+        probability: openingChance,
         outcomeRoll,
         tags: [
           "professional-case",
@@ -1092,7 +1102,7 @@ function materializeOption(input: {
         id: `callback:${option.id}:setback`,
         dueAt: callbackAt,
         effects: setbackEffects,
-        probability: 1 - option.upsideProbability,
+        probability: 1 - openingChance,
         outcomeRoll: inverseRoll,
         tags: [
           "professional-case",

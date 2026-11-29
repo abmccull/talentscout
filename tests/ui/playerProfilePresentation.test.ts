@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { dossierMarketValue } from "@/components/game/player-profile/playerProfileFormatting";
+import { calculateMarketValue } from "@/engine/players/generation";
 
 import {
   evidenceOpportunityLabel,
@@ -7,6 +9,16 @@ import {
 } from "@/components/game/player-profile/playerProfilePresentation";
 
 describe("playerProfilePresentation", () => {
+  it("keeps latent potential out of youth dossier values across signed and unsigned prospects", () => {
+    const prices = [65, 195].map(pa => calculateMarketValue(60, pa, 16, "CM", 50));
+    expect(prices[1]).toBeGreaterThan(prices[0]);
+    for (const price of prices) {
+      expect(dossierMarketValue(16, false, price)).toBe("Unvalued");
+      expect(dossierMarketValue(19, true, price)).toBe("Unvalued");
+    }
+    expect(dossierMarketValue(24, false, 750_000)).toBe("£750K");
+  });
+
   it("prefers the scouting case with the strongest active professional trail", () => {
     const selected = selectMostRelevantScoutingCase({
       scoutingCases: {

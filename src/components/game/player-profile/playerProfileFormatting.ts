@@ -65,6 +65,11 @@ export function compareSeasonWeekDesc(
   return right.week - left.week;
 }
 
+/** A youth's simulated price depends on latent ability. Only recorded transfers are public evidence. */
+export function dossierMarketValue(age: number, isUnsigned: boolean, marketValue: number): string {
+  return isUnsigned || age <= 18 ? "Unvalued" : formatMarketValue(marketValue);
+}
+
 export function formatMarketValue(value: number): string {
   if (value >= 1_000_000) return `\u00A3${(value / 1_000_000).toFixed(1)}M`;
   if (value >= 1_000) return `\u00A3${(value / 1_000).toFixed(0)}K`;

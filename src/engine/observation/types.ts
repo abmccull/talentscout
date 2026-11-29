@@ -578,6 +578,7 @@ export interface SessionPlayer {
  * into a SessionResult when state reaches 'complete'.
  */
 export interface ObservationSession {
+  touchlineDecision?: import("../core/types/youth").TouchlineDecision;
   /** Prospect explicitly associated with the activity. General briefings have no subject. */
   targetPlayerId?: string;
   /** Unique session identifier (UUID). */

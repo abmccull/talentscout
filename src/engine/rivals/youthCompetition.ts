@@ -77,6 +77,8 @@ export interface ResolveRivalYouthClaimRequest {
   week: number;
   season: number;
   scoutHasInterest: boolean;
+  /** A current introduction from this family gives the scout a head start on rival approaches. */
+  familyIntroduction?: boolean;
   /** Optional bounded influence from an explicit scout market response. */
   marketCounterplay?: RivalMarketCounterplayAssessment;
   placementReports?: Readonly<Record<string, PlacementReport>>;
@@ -466,6 +468,7 @@ export function getRivalYouthClaimEligibility(
   rival: RivalScout,
   youth: UnsignedYouth,
   marketCounterplay?: RivalMarketCounterplayAssessment,
+  familyIntroduction = false,
 ): RivalYouthClaimEligibility {
   const pressure = getYouthRivalPressure(rival, youth);
   if (rival.specialization !== "youth") {
@@ -488,7 +491,7 @@ export function getRivalYouthClaimEligibility(
       + pressure / 200
       + (rival.quality - 1) * 0.04
       + clamp(rival.aggressiveness, 0, 1) * 0.12)
-      * (marketCounterplay?.rivalPressureMultiplier ?? 1),
+      * (marketCounterplay?.rivalPressureMultiplier ?? 1) * (familyIntroduction ? 0.7 : 1),
     0.08,
     0.9,
   ));
@@ -510,6 +513,7 @@ export function resolveRivalYouthClaim(
     request.rival,
     request.youth,
     marketCounterplay,
+    request.familyIntroduction,
   );
   const baseResult = {
     chance: eligibility.chance,
