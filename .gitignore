@@ -92,3 +92,5 @@ artifacts/soak/workers/
 /artifacts/ux-relationship-world-capture/
 /artifacts/hook-*.png
 /artifacts/hook-*.log
+artifacts/performance/season-30-browser-*.json
+artifacts/performance/season-30-inputs/

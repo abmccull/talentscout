@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { dismissCareerMomentOverlays, expect, test } from "../fixtures";
+import { expect, test } from "../fixtures";
 
 const fixtureDirectory = process.env.MATURE_FIXTURE_DIRECTORY;
 for (const kind of ["ordinary", "rollover"] as const) {
@@ -21,10 +21,15 @@ for (const kind of ["ordinary", "rollover"] as const) {
     });
     expect(start.season).toBe(30);
     await expect(page.locator("[data-game-screen=dashboard]")).toBeVisible();
-    await dismissCareerMomentOverlays(page, 48);
+    // The restored inbox can surface a career moment after the desk has painted.
+    // Keep handling it while Playwright checks the next real control for actionability.
+    const moment = page.getByTestId("career-moment-overlay");
+    await page.addLocatorHandler(moment, async overlay => {
+      await overlay.getByRole("button", { name: "Continue", exact: true }).click();
+    }, { noWaitAfter: true, times: 48 });
     await page.getByRole("button", { name: "Planner", exact: true }).first().click();
     await page.getByRole("button", { name: /^advance week|^advance the week|^advance to next week/i }).first().click();
-    const simulation = page.getByRole("button", { name: /skip to results/i });
+    const simulation = page.getByRole("button", { name: /skip remaining days|skip to results/i });
     const confirm = page.getByRole("dialog").getByRole("button", { name: /advance|continue|simulate|confirm|start/i }).last();
     await expect(simulation.or(confirm).first()).toBeVisible();
     if (await confirm.isVisible()) await confirm.click();
