@@ -91,6 +91,8 @@ export interface EconomicEventGenerationOptions {
   impactMultiplier?: number;
 }
 
+const MAX_ACTIVE_ECONOMIC_EVENTS = 2;
+
 export function generateEconomicEvent(
   rng: RNG,
   finances: FinancialRecord,
@@ -99,7 +101,7 @@ export function generateEconomicEvent(
   options: EconomicEventGenerationOptions = {},
 ): EconomicEvent | null {
   // Don't stack too many events
-  if (finances.activeEconomicEvents.length >= 2) return null;
+  if (finances.activeEconomicEvents.length >= MAX_ACTIVE_ECONOMIC_EVENTS) return null;
 
   // 5% chance per week
   const eventChance = Math.min(
@@ -141,6 +143,8 @@ export function applyEconomicEvent(
   finances: FinancialRecord,
   event: EconomicEvent,
 ): FinancialRecord {
+  if (finances.activeEconomicEvents.length >= MAX_ACTIVE_ECONOMIC_EVENTS
+    || finances.activeEconomicEvents.some(active => active.id === event.id || active.type === event.type)) return finances;
   return {
     ...finances,
     activeEconomicEvents: [...finances.activeEconomicEvents, event],

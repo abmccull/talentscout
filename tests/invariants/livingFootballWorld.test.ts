@@ -8,6 +8,10 @@ import { listReport } from "@/engine/finance/reportMarketplace";
 import { hiddenLeagueVisitActivity, LOCAL_LEAGUE_ADMISSION, prepareHiddenLeagueVisit } from "@/engine/world/hiddenLeagueVisits";
 import { HIDDEN_LEAGUE_DEFINITIONS } from "@/engine/world/hiddenLeagues";
 import { getCountryData } from "@/data";
+import { generateLocalContact } from "@/engine/specializations/regionalKnowledge";
+import { assessYouthMobility } from "@/engine/youth/youthMobility";
+import { processYouthAging, UNSIGNED_YOUTH_MAX_COMPLETED_SEASONS } from "@/engine/youth/generation";
+import { applyEconomicEvent, economicEventPriceFactor, expireEconomicEvents } from "@/engine/events/economicEvents";
 import { generateRetainerOffers } from "@/engine/finance/retainers";
 import { generateConsultingOffers } from "@/engine/finance/consulting";
 import { proposeTransferTerms } from "@/engine/transfers/transferAgreement";
@@ -152,6 +156,87 @@ describe("living football world", () => {
     expect(portraitNotebookMark("person:alex-one")).not.toEqual(portraitNotebookMark("person:alex-two"));
     expect(portraitNotebookMark("person:alex-one")).toEqual(portraitNotebookMark("person:alex-one"));
   });
+
+  it("keeps circuit state bounded over twelve seasons and protects the active draw", async () => {
+    const league = HIDDEN_LEAGUE_DEFINITIONS.find(l => l.countryId === "england")!;
+    const country = await getCountryData("england");
+    let state: GameState = { ...world, unsignedYouth: {},
+      regionalKnowledge: { ...world.regionalKnowledge, england: { ...world.regionalKnowledge.england, discoveredLeagues: [league.id] } },
+    };
+    for (let season = 1; season <= 12; season++) {
+      state = { ...state, currentSeason: season, youthTournaments: {}, schedule: createWeekSchedule(1, season), currentWeek: 1 };
+      for (let week = 1; week <= 8; week++) {
+        state = { ...state, currentWeek: week, schedule: createWeekSchedule(week, season) };
+        const activity = hiddenLeagueVisitActivity(state, league);
+        state = prepareHiddenLeagueVisit(state, activity, country)!;
+        expect(prepareHiddenLeagueVisit(state, activity, country)!.unsignedYouth).toBe(state.unsignedYouth);
+      }
+      expect(Object.keys(state.regionalKnowledge.england.leagueIntakeSeasons!)).toEqual([league.id]);
+      expect(Object.keys(state.youthTournaments!)).toHaveLength(8);
+      expect(Object.keys(state.unsignedYouth).length).toBeLessThanOrEqual(8 * UNSIGNED_YOUTH_MAX_COMPLETED_SEASONS);
+      const aging = processYouthAging(new RNG("aging" + season), state.unsignedYouth, {}, season);
+      state = { ...state, unsignedYouth: Object.fromEntries(Object.entries(aging.updated)
+        .filter(([, y]) => !y.retired).map(([id, y]) => [id, { ...y, player: { ...y.player, age: y.player.age + 1 } }])) };
+    }
+  });
+
+  it("pays each local relationship and market event once through repeated threshold crossings and replay", () => {
+    const localContacts: string[] = [];
+    for (let attempt = 0; attempt < 20; attempt++) {
+      for (const threshold of [15, 30, 50, 70, 90]) {
+        const contact = generateLocalContact(new RNG(attempt + ":" + threshold), "nigeria", threshold - 1, threshold + 1, localContacts);
+        if (contact) localContacts.push(contact);
+      }
+    }
+    expect(localContacts).toHaveLength(5);
+    expect(new Set(localContacts).size).toBe(5);
+    expect(generateLocalContact(new RNG("legacy"), "nigeria", 14, 16, ["already-known"])).toBeNull();
+    const crash = { id: "crash", type: "marketCrash" as const, description: "Crash", multiplier: 0.6,
+      startWeek: 4, startSeason: 1, durationWeeks: 2 };
+    const active = applyEconomicEvent({ ...world.finances!, activeEconomicEvents: [] }, crash);
+    expect(applyEconomicEvent(active, crash)).toBe(active);
+    expect(economicEventPriceFactor(active)).toBe(0.6);
+    expect(expireEconomicEvents(active, 5, 1).activeEconomicEvents).toHaveLength(1);
+    expect(economicEventPriceFactor(expireEconomicEvents(active, 6, 1))).toBe(1);
+  });
+
+  it("turns a youth scout's repeat foreign visits into usable evidence, a local contact and destination knowledge", async () => {
+    const league = HIDDEN_LEAGUE_DEFINITIONS.find(l => l.countryId === "nigeria")!;
+    const country = await getCountryData(league.countryId);
+    const before = { ...world, currentWeek: 2, schedule: createWeekSchedule(2, world.currentSeason), scout: { ...world.scout,
+      homeCountry: "england", travelBooking: { destinationCountry: "nigeria", departureWeek: 2, departureSeason: world.currentSeason,
+        returnWeek: 7, returnSeason: world.currentSeason, isAbroad: true, cost: 600 } },
+      regionalKnowledge: { ...world.regionalKnowledge, nigeria: {
+        ...world.regionalKnowledge.nigeria, countryId: "nigeria", knowledgeLevel: 14.5, discoveredLeagues: [league.id],
+        culturalInsights: [], localContacts: [], scoutingEfficiency: 1,
+      } },
+    };
+    expect(prepareHiddenLeagueVisit({ ...before, scout: world.scout }, hiddenLeagueVisitActivity(before, league), country)).toBeNull();
+    useGameStore.setState({ gameState: before });
+    for (let visit = 0; visit < 2; visit++) {
+      const state = useGameStore.getState().gameState!;
+      const activity = hiddenLeagueVisitActivity(state, league);
+      useGameStore.getState().scheduleActivity(activity, 0);
+      expect(useGameStore.getState().gameState!.schedule.activities[0]?.targetId).toBe(activity.targetId);
+      useGameStore.getState().startWeekSimulation();
+      await useGameStore.getState().fastForwardWeek();
+    }
+    const after = useGameStore.getState().gameState!;
+    const dossier = after.regionalKnowledge.nigeria;
+    expect(dossier.knowledgeLevel).toBeGreaterThan(before.regionalKnowledge.nigeria.knowledgeLevel);
+    expect(dossier.knowledgeLedger?.filter(e => e.activityType === "grassrootsTournament")).toHaveLength(2);
+    expect(dossier.localContacts).toHaveLength(1);
+    expect(after.contacts[dossier.localContacts[0]]).toMatchObject({ country: "nigeria", type: "localScout" });
+    const circuitObservations = Object.values(after.observations).filter(o => after.unsignedYouth[o.playerId]?.sourceLeagueId === league.id);
+    expect(circuitObservations.length).toBeGreaterThan(0);
+    expect(circuitObservations.every(o => o.regionalContext?.countryId === "nigeria")).toBe(true);
+    const targetLeague = { ...Object.values(after.leagues)[0], country: "Nigeria" };
+    const input = { youth: Object.values(world.unsignedYouth).find(y => y.country === "england")!,
+      targetClub: Object.values(world.clubs)[0], targetLeague };
+    const earlier = assessYouthMobility({ ...input, targetRegionalKnowledge: before.regionalKnowledge.nigeria });
+    const later = assessYouthMobility({ ...input, targetRegionalKnowledge: dossier });
+    expect(later.confidence.score).toBeGreaterThan(earlier.confidence.score);
+  }, 60_000);
 
   it("gives clubs distinct manager identities", () => {
     const names = Object.values(world.managerProfiles ?? {}).map(manager => manager.managerName);
