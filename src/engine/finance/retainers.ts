@@ -35,7 +35,7 @@ interface RetainerTierConfig {
   requiredReports: number;
 }
 
-const RETAINER_TIERS: Record<1 | 2 | 3 | 4 | 5, RetainerTierConfig> = {
+export const RETAINER_TIERS: Record<1 | 2 | 3 | 4 | 5, RetainerTierConfig> = {
   1: { name: "Basic", monthlyFeeRange: [500, 1000], requiredReports: 2 },
   2: { name: "Standard", monthlyFeeRange: [1500, 3000], requiredReports: 3 },
   3: { name: "Premium", monthlyFeeRange: [4000, 8000], requiredReports: 5 },

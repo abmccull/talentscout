@@ -40,7 +40,7 @@ export interface PlayerRow {
   leagueName: string;
   observationCount: number;
   reportCount: number;
-  lastSeenWeek: number | null;
+  lastSeen: Pick<Observation, "season" | "week"> | null;
   perceived: PerceivedAbility | null;
 }
 
@@ -48,7 +48,7 @@ export interface PlayerDatabaseIndexes {
   scoutedPlayerIds: Set<string>;
   observationCountByPlayer: Map<string, number>;
   reportCountByPlayer: Map<string, number>;
-  lastSeenWeekByPlayer: Map<string, number>;
+  lastSeenByPlayer: Map<string, Pick<Observation, "season" | "week">>;
   observationsByPlayer: Map<string, Observation[]>;
 }
 
@@ -72,7 +72,7 @@ export function buildPlayerDatabaseIndexes(
   const scoutedPlayerIds = new Set<string>();
   const observationCountByPlayer = new Map<string, number>();
   const reportCountByPlayer = new Map<string, number>();
-  const lastSeenWeekByPlayer = new Map<string, number>();
+  const lastSeenByPlayer = new Map<string, Pick<Observation, "season" | "week">>();
   const observationsByPlayer = new Map<string, Observation[]>();
 
   for (const observation of Object.values(observationsById ?? {})) {
@@ -82,9 +82,9 @@ export function buildPlayerDatabaseIndexes(
       (observationCountByPlayer.get(observation.playerId) ?? 0) + 1,
     );
 
-    const previousLastSeen = lastSeenWeekByPlayer.get(observation.playerId);
-    if (previousLastSeen == null || observation.week > previousLastSeen) {
-      lastSeenWeekByPlayer.set(observation.playerId, observation.week);
+    const previousLastSeen = lastSeenByPlayer.get(observation.playerId);
+    if (previousLastSeen == null || byGameDate(observation, previousLastSeen) > 0) {
+      lastSeenByPlayer.set(observation.playerId, { season: observation.season, week: observation.week });
     }
 
     const existing = observationsByPlayer.get(observation.playerId);
@@ -106,7 +106,7 @@ export function buildPlayerDatabaseIndexes(
     scoutedPlayerIds,
     observationCountByPlayer,
     reportCountByPlayer,
-    lastSeenWeekByPlayer,
+    lastSeenByPlayer,
     observationsByPlayer,
   };
 }
@@ -141,7 +141,7 @@ export function buildPlayerDatabaseRows(
       leagueName: league?.shortName ?? "?",
       observationCount: indexes.observationCountByPlayer.get(player.id) ?? 0,
       reportCount: indexes.reportCountByPlayer.get(player.id) ?? 0,
-      lastSeenWeek: indexes.lastSeenWeekByPlayer.get(player.id) ?? null,
+      lastSeen: indexes.lastSeenByPlayer.get(player.id) ?? null,
       perceived: getPerceivedAbility(playerObservations, player.id),
     };
   });
@@ -244,7 +244,9 @@ export function filterAndSortPlayerRows(
         comparison = left.reportCount - right.reportCount;
         break;
       case "lastSeen":
-        comparison = (left.lastSeenWeek ?? -1) - (right.lastSeenWeek ?? -1);
+        comparison = left.lastSeen && right.lastSeen
+          ? byGameDate(left.lastSeen, right.lastSeen)
+          : Number(Boolean(left.lastSeen)) - Number(Boolean(right.lastSeen));
         break;
     }
 

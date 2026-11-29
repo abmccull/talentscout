@@ -163,7 +163,7 @@ const NPC_SALARY_PER_SCOUT: Record<4 | 5, number> = {
 // DIFFICULTY-SCALED FINANCIAL CONSTANTS
 // =============================================================================
 
-const STARTING_CASH: Record<DifficultyLevel, number> = {
+export const STARTING_CASH: Record<DifficultyLevel, number> = {
   casual: 4000,
   normal: 2000,
   hard: 1500,

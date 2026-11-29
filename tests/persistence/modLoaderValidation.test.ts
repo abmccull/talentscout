@@ -1,9 +1,9 @@
 import "fake-indexeddb/auto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ENGLAND_DATA } from "@/data/england";
 import { getAvailableCountries, getCountryData } from "@/data";
-import { getModdedCountryData, importGameData, resetModData, validateCountryData } from "@/lib/modLoader";
+import { exportGameData, getModdedCountryData, importGameData, resetModData, validateCountryData } from "@/lib/modLoader";
 import { countryKeyFromNationality } from "@/lib/country";
 
 function validCountry() {
@@ -49,6 +49,39 @@ describe("custom country-data import boundary", () => {
   it("accepts a complete bounded country package", () => {
     expect(validateCountryData(validCountry(), "testland")).toBe(true);
     expect(validateCountryData(ENGLAND_DATA, "england")).toBe(true);
+  });
+
+  it("exports clean Brazilian club identifiers and resolves them to the same career references on import", async () => {
+    let exported: Blob | undefined;
+    const link = { click: () => {}, href: "", download: "" };
+    vi.stubGlobal("document", { createElement: () => link });
+    const url = vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+      exported = blob as Blob;
+      return "blob:export";
+    });
+    try {
+      const original = await getCountryData("brazil");
+      const campinas = original.leagues.flatMap(league => league.clubs).find(club => club.name === "Atlético Campinas")!;
+      await exportGameData(async () => original, ["brazil"]);
+      const json = await exported!.text();
+      expect(json).toContain('"club-atletico-campinas"');
+      expect(json).toContain('"club-sc-guarani-paulista"');
+      expect(json).not.toMatch(/macaques|indians/i);
+      const duplicate = JSON.parse(json).brazil;
+      const aliasedLeague = duplicate.leagues.find((league: { clubs: Array<{ id: string }> }) =>
+        league.clubs.some(club => club.id === "club-atletico-campinas"));
+      aliasedLeague.clubs.push({ ...campinas });
+      expect(validateCountryData(duplicate)).toBe(false);
+      expect(await importGameData(new File([json], "brazil.json"))).toEqual({ imported: ["brazil"], errors: [] });
+      expect((await getModdedCountryData("brazil"))?.leagues.flatMap(league => league.clubs)
+        .find(club => club.name === campinas.name)?.id).toBe(campinas.id);
+      expect(await importGameData(new File([JSON.stringify({ brazil: original })], "old.json")))
+        .toEqual({ imported: ["brazil"], errors: [] });
+    } finally {
+      url.mockRestore();
+      vi.unstubAllGlobals();
+      await resetModData();
+    }
   });
 
   it("accepts every shipped country package that players can export and re-import", async () => {

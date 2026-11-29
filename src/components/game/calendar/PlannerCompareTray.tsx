@@ -37,7 +37,7 @@ export function PlannerCompareTray({
         aria-labelledby="planner-compare-title"
         className="rounded-2xl border border-white/10 bg-[#10151b]/94 p-4 shadow-xl shadow-black/20"
       >
-        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-sky-200">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-sky-200">
           Opportunity compare
         </p>
         <h2 id="planner-compare-title" className="mt-1 text-base font-semibold text-white">
@@ -87,7 +87,7 @@ export function PlannerCompareTray({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-blue-200">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-200">
             Opportunity compare
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -112,7 +112,7 @@ export function PlannerCompareTray({
       <div className="mt-4 grid gap-3">
         {compareItems.map((item) => (
           <div key={item.label} className="rounded-xl border border-white/10 bg-black/20 p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
               {item.label}
             </p>
             <p className={`mt-1 text-sm leading-6 ${item.label === "Fatigue" ? fatigue.fatigueTone : "text-zinc-200"}`}>
@@ -123,7 +123,7 @@ export function PlannerCompareTray({
       </div>
 
       <div className="mt-4 rounded-xl border border-white/10 bg-black/20 p-3">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
           Decision focus
         </p>
         <p className="mt-1 text-sm leading-6 text-zinc-200">{guide.question}</p>
@@ -134,7 +134,7 @@ export function PlannerCompareTray({
           {returns.map((item) => (
             <span
               key={item}
-              className="rounded-full border border-blue-500/20 bg-blue-500/10 px-2.5 py-1 text-[11px] text-blue-100"
+              className="rounded-full border border-blue-500/20 bg-blue-500/10 px-2.5 py-1 text-xs text-blue-100"
             >
               {item}
             </span>
@@ -143,7 +143,7 @@ export function PlannerCompareTray({
       )}
 
       <div className="mt-4 rounded-xl border border-emerald-400/15 bg-emerald-400/[0.04] p-3">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-200">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-200">
           Start windows
         </p>
         <p className="mt-1 text-sm leading-6 text-zinc-200">
@@ -154,7 +154,7 @@ export function PlannerCompareTray({
             {availability.availableDays.map((dayLabel) => (
               <span
                 key={dayLabel}
-                className="rounded-full border border-white/10 bg-black/20 px-2.5 py-1 text-[11px] text-zinc-200"
+                className="rounded-full border border-white/10 bg-black/20 px-2.5 py-1 text-xs text-zinc-200"
               >
                 {dayLabel}
               </span>

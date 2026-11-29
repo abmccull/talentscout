@@ -357,7 +357,7 @@ export function shouldLockGuidedNavigation(
 export function getCompletedCount(
   milestones: Record<GuidedMilestoneId, boolean>,
 ): number {
-  return Object.values(milestones).filter(Boolean).length;
+  return getActiveGuidedMilestones().filter(({ id }) => milestones[id]).length;
 }
 
 /**

@@ -100,7 +100,7 @@ export function OfficesTab({
                 </p>
               </div>
               <span className="text-xs text-emerald-400">
-                +{Math.round(mainOffice.qualityBonus * 100)}% quality
+                +{Math.round(mainOffice.qualityBonus * 100)} points to staff lead quality
               </span>
             </div>
             <div className="flex gap-4 mt-1 text-xs text-zinc-500">
@@ -237,7 +237,7 @@ export function OfficesTab({
                             {office.employeeIds.length}/{office.maxEmployees} staff
                           </span>
                           <span className="text-emerald-400">
-                            +{Math.round(office.qualityBonus * 100)}% quality
+                            +{Math.round(office.qualityBonus * 100)} points to staff lead quality
                           </span>
                         </div>
                       </div>

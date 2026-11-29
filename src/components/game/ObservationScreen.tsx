@@ -999,6 +999,7 @@ export function ObservationScreen() {
   const [selectedPitchPlayerId, setSelectedPitchPlayerId] = useState<string | null>(null);
   const insightDialogRef = useRef<HTMLDivElement>(null);
   const insightCloseRef = useRef<HTMLButtonElement>(null);
+  const notebookRef = useRef<HTMLElement>(null);
   const insightReturnFocusRef = useRef<HTMLButtonElement | null>(null);
 
   // Derived data — optional-chain safely when activeSession is null
@@ -1114,6 +1115,12 @@ export function ObservationScreen() {
     playSFX("page-turn");
     useGameStore.getState().setSessionScoutingQuestion(questionId);
   }, [playSFX]);
+
+  const revealOpeningFlag = () => {
+    const flag = notebookRef.current?.querySelector<HTMLButtonElement>('[data-tutorial-id="observation-flag-moment"]');
+    flag?.focus({ preventScroll: true });
+    flag?.scrollIntoView({ block: "center", behavior: "instant" });
+  };
 
   const handleAdvancePhase = useCallback(() => {
     useGameStore.getState().advanceSessionPhase();
@@ -1272,7 +1279,7 @@ export function ObservationScreen() {
                 <div className="flex min-h-0 min-w-0 flex-col">
                   <ObservationPitch session={activeSession} phase={currentPhase} selectedPlayerId={selectedPitchPlayerId} onSelectPlayer={handlePitchPlayerSelect} />
                 </div>
-                <aside className="flex min-h-0 min-w-0 flex-col bg-[var(--background)] pb-6 lg:overflow-y-auto" aria-label="Your scouting notebook">
+                <aside className="flex min-h-0 min-w-0 flex-col bg-[var(--background)] pb-6 lg:overflow-y-auto" aria-label="Your scouting notebook" ref={notebookRef}>
                   <FocusPanel session={activeSession} onAllocateFocus={handleAllocateFocus} onRemoveFocus={handleRemoveFocus} selectedPlayerId={selectedPitchPlayerId} />
                   {isHalfTime && <HalftimeApproachPanel selected={activeSession.halftimeApproach} onSelect={handleHalftimeApproach} />}
                   <section className="border-t border-white/10 px-4 py-3 sm:px-6 sm:py-5" aria-labelledby="observation-evidence-heading" data-tutorial-id="observation-evidence-feed">
@@ -1310,8 +1317,8 @@ export function ObservationScreen() {
                     <div className="flex w-full items-center gap-2 sm:w-auto">
                       {!isOpeningWatch && <LeaveObservationButton session={activeSession} />}
                       {insightActions.length > 0 && <Button variant="outline" className="min-h-11 shrink-0 gap-2 text-zinc-300" onClick={openInsightOverlay} aria-label="Use Insight action"><Zap size={14} aria-hidden="true" /><span className="hidden min-[430px]:inline">Insight</span><span className="tabular-nums">{insightState.points}</span></Button>}
-                      <Button className="min-h-11 min-w-0 flex-1 gap-2 sm:min-w-56 sm:flex-none" onClick={handleAdvancePhase} disabled={!isLastPhase && (openingPhaseRequiresFlag || requiresHalftimeChoice)} data-tutorial-id={isOpeningWatch && activeSession.currentPhaseIndex === 0 ? "observation-advance-to-standout" : undefined}>
-                        {isLastPhase ? "Reflect on the watch" : openingPhaseRequiresFlag ? "Record a moment before moving on" : requiresHalftimeChoice ? "Choose how to watch" : "Next phase"}<ChevronRight size={16} className="shrink-0" aria-hidden="true" />
+                      <Button className="min-h-11 min-w-0 flex-1 gap-2 sm:min-w-56 sm:flex-none" onClick={openingPhaseRequiresFlag ? revealOpeningFlag : handleAdvancePhase} disabled={!isLastPhase && requiresHalftimeChoice && !openingPhaseRequiresFlag} data-tutorial-id={isOpeningWatch && activeSession.currentPhaseIndex === 0 ? "observation-advance-to-standout" : undefined}>
+                        {isLastPhase ? "Reflect on the watch" : openingPhaseRequiresFlag ? "Find a moment to flag" : requiresHalftimeChoice ? "Choose how to watch" : "Next phase"}<ChevronRight size={16} className="shrink-0" aria-hidden="true" />
                       </Button>
                     </div>
                   </div>

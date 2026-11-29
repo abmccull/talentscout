@@ -565,7 +565,7 @@ export function CalendarScreen() {
     <GameLayout>
       <div
         data-testid="planner-scroll-region"
-        className="game-workspace relative min-h-full"
+        className="game-workspace planner-workspace relative min-h-full"
       >
 
         <div className="relative z-10">
@@ -825,6 +825,7 @@ export function CalendarScreen() {
           </div>
         )}
 
+        <div className="planner-schedule-and-opportunities">
         <PlannerWeekStrip
           dayKeys={DAY_KEYS}
           activities={activities}
@@ -955,6 +956,8 @@ export function CalendarScreen() {
           </div>}
         </section>
 
+        </div>
+
         {/* Week Preview Panel (F16) */}
         {(weekPreview.relevantMatches.length > 0 || weekPreview.suggestions.length > 0 || weekPreview.fatigueWarning) && (
           <div className="mb-4 rounded-xl border border-violet-500/20 bg-violet-500/5 p-3">
@@ -1019,7 +1022,7 @@ export function CalendarScreen() {
                                 {home?.shortName ?? "?"} vs {away?.shortName ?? "?"}
                               </span>
                               {league && (
-                                <Badge variant="outline" className="text-[9px]">
+                                <Badge variant="outline" className="text-xs">
                                   {league.shortName}
                                 </Badge>
                               )}
@@ -1343,7 +1346,7 @@ export function CalendarScreen() {
                           {option.league?.name ?? "Competition"} · {option.coverageTier === "full" ? "Full match coverage" : option.coverageTier === "abstract" ? "Results and player records" : "Contact coverage only"}
                         </p>
                       </div>
-                      <Badge variant={option.mobility?.status === "blocked" ? "destructive" : option.mobility?.status === "conditional" ? "warning" : "outline"} className="text-[9px]">
+                      <Badge variant={option.mobility?.status === "blocked" ? "destructive" : option.mobility?.status === "conditional" ? "warning" : "outline"} className="text-xs">
                         {option.mobility ? `${option.mobility.riskBand} mobility risk` : "Route unclear"}
                       </Badge>
                     </div>

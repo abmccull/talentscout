@@ -365,6 +365,13 @@ test.describe("guided opening discovery hook", () => {
     await gamePage.submitCurrentReportViaUI("note");
     await gamePage.waitForScreen("calendar");
     await telemetry.mark("first-filing");
+    const checklist = page.getByRole("region", { name: "First week checklist" });
+    const progress = page.locator("summary").filter({ hasText: /First week/i });
+    await progress.click();
+    const listed = await checklist.getByRole("listitem").count();
+    const completed = await checklist.getByText("Complete", { exact: true }).count();
+    await expect(progress).toContainText(`${completed}/${listed}`);
+    await page.keyboard.press("Escape");
     await expect(page.locator('[data-tutorial-id="report-marketplace-prompt"]')).toHaveCount(0);
     await expect(page.getByRole("heading", { name: /Planner/i })).toBeVisible();
 

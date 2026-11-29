@@ -1,3 +1,8 @@
+import { STARTING_CASH } from "@/engine/finance/expenses";
+import { LIFESTYLE_TIERS } from "@/engine/finance/lifestyle";
+import { OFFICE_TIERS } from "@/engine/finance/agency";
+import { SATELLITE_MONTHLY_COST } from "@/engine/finance/internationalExpansion";
+import { pounds, retainerRows } from "./financeDisplay";
 import type { WikiArticle } from "@/components/game/wiki/wikiTypes";
 import {
   SectionBlock,
@@ -33,7 +38,7 @@ export const financesArticles: WikiArticle[] = [
 
         <Subheading>Salary (Club Path)</Subheading>
         <Table
-          headers={["Career Tier", "Weekly Salary Range"]}
+          headers={["Career Tier", "Weekly Salary Range (£)"]}
           rows={[
             ["Tier 1 (Freelance)", "None"],
             ["Tier 2 (Junior Scout)", "500 - 1,500"],
@@ -49,7 +54,7 @@ export const financesArticles: WikiArticle[] = [
 
         <Subheading>Report Marketplace (Independent)</Subheading>
         <Table
-          headers={["Conviction", "Base Price Range"]}
+          headers={["Conviction", "Base Price Range (£)"]}
           rows={[
             ["Note", "100 - 200"],
             ["Recommend", "400 - 800"],
@@ -65,13 +70,7 @@ export const financesArticles: WikiArticle[] = [
         <Subheading>Retainer Contracts</Subheading>
         <Table
           headers={["Tier", "Monthly Fee", "Reports Required"]}
-          rows={[
-            ["Basic", "500 - 1,000", "2 per month"],
-            ["Standard", "1,500 - 3,000", "3 per month"],
-            ["Premium", "4,000 - 8,000", "5 per month"],
-            ["Elite", "10,000 - 20,000", "7 per month"],
-            ["Platinum", "25,000 - 50,000", "10 per month"],
-          ]}
+          rows={retainerRows}
         />
 
         <Subheading>Other Income</Subheading>
@@ -128,7 +127,7 @@ export const financesArticles: WikiArticle[] = [
     summary:
       "Monthly costs include rent, travel, subscriptions, lifestyle, office, employee salaries, loan payments, and insurance.",
     searchText:
-      "Expenses are deducted at the same 12 financial-period closes distributed across each competition season. Rent by tier: Tier 1 100, Tier 2 350, Tier 3 500, Tier 4 650, Tier 5 800. Travel base by tier: Tier 1 50, Tier 2 175, Tier 3 250, Tier 4 325, Tier 5 400. International travel adds 100 surcharge. Subscriptions are based on equipment loadout monthly total. Lifestyle costs: Level 1 Budget 200, Level 2 Comfortable 500, Level 3 Professional 1000, Level 4 Upscale 2000, Level 5 Luxury 5000. Higher lifestyle provides networking bonuses up to 20% but Luxury level carries a 10 point credit score penalty. Office costs: Home 0, Coworking 200, Small 500, Professional 1500, HQ 4000 monthly. Employee salaries vary by role: Scout 500-2000, Analyst 400-1500, Administrator 300-1000, Relationship Manager 600-2500, Mentee 200-600. Insurance costs 50 per employee per month. Loan payments are deducted based on active loan terms. NPC scout salaries at Tier 4 cost 500 each, Tier 5 costs 2000 each. Other incidentals: 35 at Tier 1, 50 at higher tiers.",
+      "There are 12 expense periods per season. Costs include lifestyle, travel, subscriptions, office rent, employee salaries, insurance and loan payments.",
     content: (
       <SectionBlock>
         <Para>
@@ -138,11 +137,10 @@ export const financesArticles: WikiArticle[] = [
           increase.
         </Para>
 
-        <Subheading>Fixed Expenses by Tier</Subheading>
+        <Subheading>Recurring expenses by career tier (£)</Subheading>
         <Table
           headers={["Expense", "Tier 1", "Tier 2", "Tier 3", "Tier 4", "Tier 5"]}
           rows={[
-            ["Rent", "100", "350", "500", "650", "800"],
             ["Travel (base)", "50", "175", "250", "325", "400"],
             ["Other", "35", "50", "50", "50", "50"],
           ]}
@@ -150,34 +148,29 @@ export const financesArticles: WikiArticle[] = [
 
         <Subheading>Lifestyle Costs</Subheading>
         <Table
-          headers={["Level", "Monthly Cost", "Networking Bonus", "Salary Bonus"]}
-          rows={[
-            ["1 - Budget", "200", "0%", "0%"],
-            ["2 - Comfortable", "500", "+5%", "0%"],
-            ["3 - Professional", "1,000", "+10%", "+5%"],
-            ["4 - Upscale", "2,000", "+15%", "+10%"],
-            ["5 - Luxury", "5,000", "+20%", "+15%"],
-          ]}
+          headers={["Lifestyle", "Monthly Cost", "Networking Bonus"]}
+          rows={Object.values(LIFESTYLE_TIERS).map(({ name, config }) => [
+            name, pounds.format(config.monthlyCost), `${config.networkingBonus * 100}%`,
+          ])}
         />
 
         <Subheading>Agency Expenses (Independent Path)</Subheading>
         <BulletList
           items={[
-            "Office rent: Home (free) to HQ (4,000/month)",
-            "Employee salaries: 200-2,500 per employee based on role and skills",
-            "Insurance: 50 per employee per month",
-            "Marketing: set manually via agency management",
-            "Satellite offices: 1,200 per office per month",
+            `Office rent ranges from ${pounds.format(OFFICE_TIERS.home.monthlyCost)} at home to ${pounds.format(OFFICE_TIERS.hq.monthlyCost)} per month at headquarters.`,
+            "Payroll uses the monthly salaries agreed with your employees.",
+            "Insurance costs £50 per employee per month.",
+            `Each satellite office costs ${pounds.format(SATELLITE_MONTHLY_COST)} per month.`,
           ]}
         />
 
         <Subheading>Other Costs</Subheading>
         <BulletList
           items={[
-            "International travel surcharge: +100 when abroad",
+            "International travel surcharge: £100 when abroad",
             "Subscriptions: based on equipment loadout",
             "Loan payments: deducted based on active loan terms",
-            "NPC scout salaries (Tier 4+): 500 per scout at Tier 4, 2,000 at Tier 5",
+            "NPC scout salaries (Tier 4+): £500 per scout at Tier 4, £2,000 at Tier 5",
           ]}
         />
       </SectionBlock>
@@ -210,7 +203,7 @@ export const financesArticles: WikiArticle[] = [
     summary:
       "Three loan types help you bridge gaps or invest in growth, with terms shaped by your financial reputation.",
     searchText:
-      "Three loan types are available: business funding for growth, equipment financing for tools, and emergency cover for short-term distress. You can only hold one active loan at a time. Better financial discipline improves your terms, while missed payments and prolonged deficits make borrowing more expensive and more restrictive. Loans can be repaid early to save on interest.",
+      "Three loan types are available: business funding for growth, equipment financing for tools, and emergency cover for short-term distress. You can only hold one active loan at a time. Better financial discipline improves your terms, while missed payments and prolonged deficits make borrowing more expensive and more restrictive. You can settle the outstanding balance early.",
     content: (
       <SectionBlock>
         <Para>
@@ -221,7 +214,7 @@ export const financesArticles: WikiArticle[] = [
 
         <Subheading>Loan Types</Subheading>
         <Table
-          headers={["Type", "Max Amount", "Base Rate", "Term"]}
+          headers={["Type", "Max Amount (£)", "Base Rate", "Term"]}
           rows={[
             ["Business", "20,000", "5% / month", "12 months"],
             ["Equipment", "10,000", "10% / month", "6 months"],
@@ -260,8 +253,8 @@ export const financesArticles: WikiArticle[] = [
         />
 
         <InfoCard title="Early Repayment" color="emerald">
-          You can repay a loan early to save on interest. The full remaining
-          balance (principal + accrued interest) must be paid at once.
+          You can settle your loan early. The full remaining
+          balance shown in Finances must be paid at once.
         </InfoCard>
       </SectionBlock>
     ),
@@ -373,7 +366,7 @@ export const financesArticles: WikiArticle[] = [
     summary:
       "Sustained negative balance triggers escalating distress: warnings, cutbacks, staff loss, and eventually bankruptcy.",
     searchText:
-      "Financial distress is an escalating cascade triggered by sustained negative balance. It moves from warning signs to cutbacks, then to staff and reputation damage, and finally to bankruptcy if the situation keeps worsening. Recovery happens when balance returns positive. Common recovery moves include lowering lifestyle costs, selling equipment, taking consulting work or using short-term borrowing.",
+      "Financial distress is an escalating cascade triggered by sustained negative balance. It moves from warning signs to cutbacks, then to staff and reputation damage, and finally to bankruptcy if the situation keeps worsening. Recovery can begin once balance reaches £0. Common recovery moves include lowering lifestyle costs, selling equipment, taking consulting work or using short-term borrowing.",
     content: (
       <SectionBlock>
         <Para>
@@ -394,36 +387,36 @@ export const financesArticles: WikiArticle[] = [
             ],
             [
               "Distressed",
-              "Below -500 for 4+ weeks",
+              "At or below -£500 for 4+ weeks",
               "Subs cancelled, -2 rep/week",
             ],
             [
               "Critical",
-              "Below -2,000 for 8+ weeks",
+              "At or below -£2,000 for 8+ weeks",
               "Staff quit, lose retainer, -3 rep/week",
             ],
             [
               "Bankruptcy",
-              "Below -5,000 for 12+ weeks",
-              "Reset to Tier 1, reputation halved, 10-week cooldown",
+              "At or below -£5,000 for 12+ weeks",
+              "Reset to Tier 1, reputation halved, three-week restructuring",
             ],
           ]}
         />
 
         <Para>
           Distress can only escalate <Tag color="amber">one level at a time</Tag>
-          . Recovery occurs when your balance returns positive, reducing distress
-          by one level per positive week. Recovery is twice as fast as escalation.
+          . Recovery can begin at a balance of £0, reducing distress
+          by one level per qualifying week. Recovery is twice as fast as escalation.
         </Para>
 
         <Subheading>Bankruptcy Effects</Subheading>
         <BulletList
           items={[
             "Career tier forced to 1",
-            "All equipment liquidated",
+            "Equipment returns to the starter loadout",
             "All retainer and consulting contracts terminated",
             "Reputation halved",
-            "10-week recovery cooldown (no further distress processing)",
+            "Unsecured debt is discharged. Operating costs pause for three weeks and you restart with £250.",
           ]}
         />
 
@@ -439,7 +432,7 @@ export const financesArticles: WikiArticle[] = [
 
         <GridCards>
           <InfoCard title="Starting Cash" color="blue">
-            Casual: 4,000. Normal / Hard / Ironman: 2,000. New scouts also
+            Casual starts with {pounds.format(STARTING_CASH.casual)}, Normal with {pounds.format(STARTING_CASH.normal)}, Hard with {pounds.format(STARTING_CASH.hard)} and Ironman with {pounds.format(STARTING_CASH.ironman)}. New scouts also
             receive a starter stipend for 4 weeks to help bridge the gap.
           </InfoCard>
           <InfoCard title="Budget Rule of Thumb" color="amber">

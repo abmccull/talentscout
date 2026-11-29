@@ -138,6 +138,8 @@ export class AudioEngine {
   private musicDuckGain = 1;
   private musicDuckTimer: ReturnType<typeof setTimeout> | null = null;
   private lastSfxAt = new Map<string, number>();
+  // One group per cached sound variant, including concurrent plays of that variant.
+  private effectGains = new Map<HowlType, number>();
   private scheduledStops = new WeakMap<HowlType, ReturnType<typeof setTimeout>>();
 
   private listeners = new Set<ChangeListener>();
@@ -253,8 +255,9 @@ export class AudioEngine {
     if (now - lastPlayedAt < cooldown) return;
 
     const howl = assets.getHowl(sfxId, "sfx");
-    const vol = this.effectiveVolume("sfx") * (SFX_GAIN[sfxId] ?? 1);
-    howl.volume(vol);
+    const gain = SFX_GAIN[sfxId] ?? 1;
+    this.effectGains.set(howl, gain);
+    howl.volume(this.effectiveVolume("sfx") * gain);
     howl.play();
     this.lastSfxAt.set(sfxId, now);
 
@@ -445,6 +448,8 @@ export class AudioEngine {
   /** Re-apply current volume state to live Howl instances. */
   private applyVolumes(): void {
     if (!this.isBrowserEnv()) return;
+    const sfx = this.effectiveVolume("sfx");
+    for (const [effect, gain] of this.effectGains) effect.volume(sfx * gain);
     if (this.currentMusic) {
       this.currentMusic.volume(this.effectiveVolume("music"));
     }

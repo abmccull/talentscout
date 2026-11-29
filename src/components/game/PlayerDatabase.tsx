@@ -609,7 +609,7 @@ export function PlayerDatabase() {
                           </span>
                         </td>
                         <td className="px-4 py-3 text-zinc-500">
-                          {row.lastSeenWeek ? `W${row.lastSeenWeek}` : "-"}
+                          {row.lastSeen ? `S${row.lastSeen.season} W${row.lastSeen.week}` : "-"}
                         </td>
                         <td className="px-4 py-3">
                           {row.observationCount > 0 && (
