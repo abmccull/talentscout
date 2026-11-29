@@ -7,6 +7,7 @@ const playwrightCli = resolve(root, "node_modules/@playwright/test/cli.js");
 const coreFiles = [
   "e2e/flows/new-game.spec.ts",
   "e2e/flows/save-load.spec.ts",
+  "e2e/regression/save-codec-worker.spec.ts",
   "e2e/flows/report-writing.spec.ts",
   "e2e/flows/career-paths.spec.ts",
   "e2e/flows/career-client-work.spec.ts",

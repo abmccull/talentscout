@@ -126,4 +126,3 @@ test("a compiled save worker and the direct fallback persist identical v5 career
   expect(await matchDigest(page)).toEqual(before);
   gamePage.expectNoConsoleErrors();
 });
-

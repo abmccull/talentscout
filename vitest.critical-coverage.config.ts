@@ -22,6 +22,7 @@ export default defineConfig({
       "tests/invariants/gameStatePartitions.test.ts",
       "tests/invariants/standingsIndex.test.ts",
       "tests/persistence/saveEnvelope.test.ts",
+      "tests/persistence/saveEncodingWorker.test.ts",
       "tests/persistence/saveJournal.test.ts",
       "tests/persistence/saveJournalV5Migration.test.ts",
       "tests/persistence/saveProviderMultiBackendDelete.test.ts",
