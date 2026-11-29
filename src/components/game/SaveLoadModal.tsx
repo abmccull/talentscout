@@ -51,6 +51,7 @@ function getSaveSourceLabel(source: SlotMeta["source"]): string {
 // ---------------------------------------------------------------------------
 
 function formatDate(timestamp: number): string {
+  if (timestamp === 0) return "Date unavailable";
   return new Date(timestamp).toLocaleDateString(undefined, {
     month: "short",
     day: "numeric",
@@ -165,6 +166,7 @@ function InlineConfirm({
 
 function ConflictResolution({
   localPreview,
+  localDeleted, cloudDeleted, localOnSteam,
   localTimestamp,
   cloudPreview,
   cloudTimestamp,
@@ -175,6 +177,7 @@ function ConflictResolution({
   isLoading,
 }: {
   localPreview: string;
+  localDeleted?: boolean; cloudDeleted?: boolean; localOnSteam?: boolean;
   localTimestamp: number;
   cloudPreview: string;
   cloudTimestamp: number;
@@ -194,7 +197,7 @@ function ConflictResolution({
         />
         <div className="space-y-1">
           <p className="text-xs font-medium text-amber-100">
-            Local and cloud saves diverged for this slot.
+            Two changes were made to this career.
           </p>
           <p className="text-xs text-amber-200/90">
             Pick the source of truth. The unselected version will remain available in Recovery.
@@ -204,7 +207,7 @@ function ConflictResolution({
 
       <div className="grid gap-2 md:grid-cols-2">
         <div className="rounded border border-zinc-800 bg-[#0c0c0c] p-2.5">
-          <p className="text-[10px] uppercase tracking-[0.14em] text-zinc-500">Local</p>
+          <p className="text-[10px] uppercase tracking-[0.14em] text-zinc-500">{localOnSteam ? "Steam version" : "This device"}</p>
           <p className="mt-1 text-xs text-zinc-200">{localPreview}</p>
           <p className="mt-1 text-[11px] text-zinc-500">{formatDate(localTimestamp)}</p>
         </div>
@@ -224,7 +227,7 @@ function ConflictResolution({
           className="h-8 text-xs"
         >
           {isLoading ? <Loader2 size={12} className="mr-1 animate-spin" /> : null}
-          Keep Local
+          {localDeleted ? "Confirm deletion" : localOnSteam ? "Keep first version" : "Keep Local"}
         </Button>
         <Button
           size="sm"
@@ -233,7 +236,7 @@ function ConflictResolution({
           onClick={onUseCloud}
           className="h-8 text-xs"
         >
-          {cloudSourceLabel === "Cloud" ? "Use Cloud" : `Use ${cloudSourceLabel}`}
+          {cloudDeleted ? "Confirm cloud deletion" : `Use ${cloudSourceLabel}`}
         </Button>
         <Button
           size="sm"
@@ -840,6 +843,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
                 {autosaveConflict && (
                   <ConflictResolution
                     localPreview={autosaveConflict.local.preview}
+                    localDeleted={autosaveConflict.local.deleted} cloudDeleted={autosaveConflict.cloud.deleted} localOnSteam={Boolean(autosaveConflict.local.steamDigest)}
                     localTimestamp={autosaveConflict.local.timestamp}
                     cloudPreview={autosaveConflict.cloud.preview}
                     cloudTimestamp={autosaveConflict.cloud.timestamp}
@@ -935,6 +939,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
                       {slotConflict && (
                         <ConflictResolution
                           localPreview={slotConflict.local.preview}
+                    localDeleted={slotConflict.local.deleted} cloudDeleted={slotConflict.cloud.deleted} localOnSteam={Boolean(slotConflict.local.steamDigest)}
                           localTimestamp={slotConflict.local.timestamp}
                           cloudPreview={slotConflict.cloud.preview}
                           cloudTimestamp={slotConflict.cloud.timestamp}

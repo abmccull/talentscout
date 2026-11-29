@@ -4,10 +4,11 @@ interface ElectronAPI {
   steam: {
     isAvailable: () => Promise<boolean>;
     unlockAchievement: (name: string) => Promise<void>;
-    setCloudSave(slot: string, data: Uint8Array, encoding: "gzip", expectedDigest?: string): Promise<void>;
+    setCloudSave(slot: string, data: Uint8Array, encoding: "gzip", expectedDigest?: string, account?: string): Promise<string>;
     getCloudSave(slot: string, encoding: "gzip", expectedDigest?: string): Promise<Uint8Array | null>;
     listCloudSaveMetadata(): Promise<SteamCloudSlotMeta[]>;
-    deleteCloudSave: (slot: string) => Promise<void>;
+    getCloudAccount: () => Promise<string | null>;
+    deleteCloudSave: (slot: string, guard?: string, deletedAt?: number, account?: string) => Promise<string>;
     getPlayerName: () => Promise<string>;
     setRichPresence: (key: string, value: string) => Promise<void>;
     resetAllAchievements: () => Promise<void>;

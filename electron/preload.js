@@ -237,10 +237,10 @@ async function downloadSaveTransfer(rawMetadata, readChannel, finishChannel, enc
   }
 }
 
-async function setSteamCloudSave(slot, data, encoding = "utf8", expectedDigest) {
-  await uploadSaveTransfer({
+async function setSteamCloudSave(slot, data, encoding = "utf8", expectedDigest, account) {
+  return uploadSaveTransfer({
     data, encoding,
-    commitArgs: expectedDigest === undefined ? [] : [expectedDigest],
+    commitArgs: account !== undefined ? [expectedDigest, account] : expectedDigest === undefined ? [] : [expectedDigest],
     beginChannel: "steam:beginCloudSaveTransfer",
     beginArgs: [assertSteamSlot(slot)],
     appendChannel: "steam:appendCloudSaveChunk",
@@ -287,8 +287,9 @@ const electronAPI = Object.freeze({
     setCloudSave: setSteamCloudSave,
     getCloudSave: getSteamCloudSave,
     listCloudSaveMetadata: () => invoke("steam:listCloudSaveMetadata"),
-    deleteCloudSave: (slot) =>
-      invoke("steam:deleteCloudSave", assertSteamSlot(slot)),
+    getCloudAccount: () => invoke("steam:getCloudAccount"),
+    deleteCloudSave: (slot, guard, deletedAt, account) =>
+      invoke("steam:deleteCloudSave", assertSteamSlot(slot), guard, deletedAt, account),
     getPlayerName: () => invoke("steam:getPlayerName"),
     setRichPresence: (key, value) =>
       invoke(

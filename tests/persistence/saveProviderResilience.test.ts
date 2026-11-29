@@ -110,6 +110,34 @@ describe.sequential("save provider resilience", () => {
     await Promise.all([1, 2, 3].map((slot) => deleteSave(slot)));
   });
 
+  it.each(["upload", "delete"] as const)("preserves a newer Steam career on ordinary offline %s retry", async operation => {
+    const provider = createSaveProvider({ includeSteam: true });
+    const slot = operation === "upload" ? 4 : 5;
+    const slotName = `slot_${slot}`;
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      await provider.saveState(slotName, stateAt(2), "Shared career", { waitForCloud: true });
+      steamState.available = false;
+      clock.mockReturnValue(now + 200);
+      if (operation === "delete") await provider.delete(slotName);
+      else await provider.saveState(slotName, stateAt(3), "Device A", { awaitCloudBestEffort: true });
+      const remote = asRemoteRecord(slot, stateAt(9), now + 100);
+      steamState.blobs.set(slot, JSON.stringify(remote));
+      steamState.available = true;
+      const restarted = createSaveProvider({ includeSteam: true });
+      await restarted.retryPendingSync();
+      expect(JSON.parse(steamState.blobs.get(slot) ?? "null")?.week).toBe(9);
+      expect(await restarted.checkConflict(slotName)).toMatchObject({ cloud: { source: "steam" } });
+      expect(await restarted.getSyncStatus()).toMatchObject({ failedCount: 1 });
+    } finally {
+      clock.mockRestore();
+      steamState.available = true;
+      await deleteSave(slot);
+      steamState.blobs.delete(slot);
+    }
+  });
+
   it("rejects non-canonical slot names instead of overwriting slot 5", async () => {
     const provider = createSaveProvider({ includeSteam: false });
     await expect(provider.load("slot_6")).rejects.toThrow("Unknown save slot");
@@ -412,6 +440,9 @@ describe.sequential("save provider resilience", () => {
   });
 
   it("restores a verified local generation before resolving its divergent cloud branch", async () => {
+    // The previous test deliberately installed four independent remote careers.
+    steamState.blobs.delete(3);
+    await deleteSave(3);
     const provider = createSaveProvider({ includeSteam: true });
     await provider.save(
       "slot_3",

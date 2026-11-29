@@ -723,7 +723,7 @@ handleTrustedIpc("steam:unlockAchievement", (_event, name) => {
   }
 });
 
-handleTrustedIpc("steam:listCloudSaveMetadata", () => steamCloud.listMetadata(steamClient?.cloud));
+handleTrustedIpc("steam:listCloudSaveMetadata", () => steamCloud.listRevisions(steamClient?.cloud));
 
 handleTrustedIpc("steam:beginCloudSaveTransfer", (event, slot, totalBytes, chunkCount, encoding = "utf8") => {
   const normalizedSlot = assertSteamSlot(slot);
@@ -746,9 +746,10 @@ handleTrustedIpc("steam:appendCloudSaveChunk", (event, transferId, index, chunk)
   }),
 );
 
-handleTrustedIpc("steam:commitCloudSaveTransfer", (event, transferId, expectedDigest) => {
+handleTrustedIpc("steam:commitCloudSaveTransfer", (event, transferId, expectedDigest, account) => {
+  assertSteamCloudAccount(account);
   const { slot, payload, encoding } = steamSaveUploads.commit({ownerId: event.sender.id, transferId});
-  steamCloud.commitSlot(steamClient?.cloud, Number(slot), payload, encoding, expectedDigest);
+  return steamCloud.commitRevision(steamClient?.cloud, Number(slot), payload, encoding, expectedDigest);
 });
 
 handleTrustedIpc("steam:abortCloudSaveTransfer", (event, transferId) =>
@@ -758,7 +759,7 @@ handleTrustedIpc("steam:abortCloudSaveTransfer", (event, transferId) =>
 handleTrustedIpc("steam:beginCloudLoadTransfer", (event, slot, encoding = "utf8", expectedDigest) => {
   const normalizedSlot = assertSteamSlot(slot);
   if (encoding !== "gzip" && encoding !== "utf8") throw new Error("Invalid cloud download encoding.");
-  const gzip = steamCloud.readSlot(steamClient?.cloud, Number(normalizedSlot), bytes => saveTransferBudget.assertCanReserve(bytes), expectedDigest);
+  const gzip = steamCloud.readRevision(steamClient?.cloud, Number(normalizedSlot), bytes => saveTransferBudget.assertCanReserve(bytes), expectedDigest);
   if (!gzip) return null;
   const payload = encoding === "gzip" ? gzip : steamCloud.unpack(gzip);
   return steamSaveDownloads.begin({ownerId: event.sender.id, slot: normalizedSlot, payload});
@@ -779,10 +780,22 @@ handleTrustedIpc("steam:finishCloudLoadTransfer", (event, transferId) =>
   }),
 );
 
-handleTrustedIpc("steam:deleteCloudSave", (_event, slot) => {
+handleTrustedIpc("steam:deleteCloudSave", (_event, slot, guard, deletedAt, account) => {
+  assertSteamCloudAccount(account);
   const normalizedSlot = assertSteamSlot(slot);
-  steamCloud.commitSlot(steamClient?.cloud, Number(normalizedSlot), null);
+  return steamCloud.commitRevision(steamClient?.cloud, Number(normalizedSlot), null, undefined, guard, deletedAt);
 });
+
+function currentSteamCloudAccount() {
+  const id = steamClient?.localplayer.getSteamId()?.steamId64;
+  return id ? require("node:crypto").createHash("sha256").update("TalentScoutCloud:" + id.toString()).digest("hex") : null;
+}
+
+function assertSteamCloudAccount(expected) {
+  if (expected !== undefined && expected !== currentSteamCloudAccount()) throw new Error("The Steam account changed before the save could sync.");
+}
+
+handleTrustedIpc("steam:getCloudAccount", currentSteamCloudAccount);
 
 handleTrustedIpc("steam:getPlayerName", () => {
   if (!steamClient) return "Player";

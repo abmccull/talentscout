@@ -90,10 +90,10 @@ export class ElectronSteamInterface implements SteamInterface {
     });
   }
 
-  async setCloudSave(slot: number, data: string, expectedDigest?: string): Promise<void> {
+  async setCloudSave(slot: number, data: string, expectedDigest?: string, account?: string): Promise<string | void> {
     if (!hasElectronAPI()) throw new Error("Steam Cloud is unavailable.");
     const bytes = new TextEncoder().encode(data);
-    await api().steam.setCloudSave(String(slot), await gzipBytes(bytes), "gzip", expectedDigest);
+    return api().steam.setCloudSave(String(slot), await gzipBytes(bytes), "gzip", expectedDigest, account);
   }
 
   async getCloudSave(slot: number, expectedDigest?: string): Promise<string | null> {
@@ -109,9 +109,13 @@ export class ElectronSteamInterface implements SteamInterface {
     return api().steam.listCloudSaveMetadata();
   }
 
-  async deleteCloudSave(slot: number): Promise<void> {
+  async getCloudAccount(): Promise<string | null> {
+    return hasElectronAPI() ? api().steam.getCloudAccount() : null;
+  }
+
+  async deleteCloudSave(slot: number, guard?: string, deletedAt?: number, account?: string): Promise<string | void> {
     if (!hasElectronAPI()) return;
-    await api().steam.deleteCloudSave(String(slot));
+    return api().steam.deleteCloudSave(String(slot), guard, deletedAt, account);
   }
 
   getPlayerName(): string | null {

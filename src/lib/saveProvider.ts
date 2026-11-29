@@ -40,6 +40,10 @@ import {
   listSaves,
   deleteSaveAndEnqueueRemoteDeletes,
   commitConflictResolution,
+  commitSteamBranchChoice,
+  rememberSteamBase,
+  type ExecutableSaveSyncTask,
+  type SteamSyncBase,
   enqueueSaveSync,
   getSaveSyncTask,
   listSaveArchives,
@@ -89,6 +93,7 @@ export interface SaveEntry {
   digest?: string; // Steam wire revision used when a conflict decision is committed.
   contentDigest?: string;
   requiresReview?: boolean;
+  deleted?: boolean;
   /** Present when the newest local generation is corrupt and this row is a verified fallback. */
   recovery?: SaveRecoveryNotice;
   unavailable?: SaveUnavailableNotice;
@@ -119,6 +124,7 @@ export interface PersistentCloudSyncStatus {
   failedCount: number;
   lastError: string | null;
   oldestQueuedAt: number | null;
+  conflictSlots?: number[];
 }
 
 export interface SaveOptions {
@@ -135,21 +141,21 @@ export type SaveWriteResult = SaveGameCommit;
 
 /**
  * Describes a conflict between a local save and a cloud save for the same
- * slot.  A conflict exists when the timestamps differ by more than
- * CONFLICT_THRESHOLD_MS.
+ * slot. This also represents reviewed remote forks and pending deletions.
  *
  * The `preview` field is a short human-readable description of the save
  * (e.g. "Season 3 · Week 22 · Rep 75") to help the player decide which
  * version to keep without loading the full state.
  */
 export interface SaveConflict {
+  reviewedSteamHeads?: string[];
   slotName: string;
-  local: { timestamp: number; preview: string; storageRevision?: number };
-  cloud: { timestamp: number; preview: string; source: "steam" | "supabase"; digest?: string };
+  local: { timestamp: number; preview: string; storageRevision?: number; deleted?: boolean; steamDigest?: string; deleteIntent?: string };
+  cloud: { timestamp: number; preview: string; source: "steam" | "supabase"; digest?: string; deleted?: boolean };
 }
 
 /** Canonical mirrors share an exact timestamp; any difference is a branch. */
-const CONFLICT_THRESHOLD_MS = 0;
+
 
 // ---------------------------------------------------------------------------
 // SaveProvider interface
@@ -211,9 +217,7 @@ export interface SaveProvider {
 
   /**
    * Compare the local and cloud copies of a save slot.
-   * Returns a SaveConflict when the timestamps diverge by more than
-   * CONFLICT_THRESHOLD_MS.  Returns null when there is no conflict (or when
-   * no cloud backend is available / the slot does not exist in the cloud).
+   * Returns the competing revisions when the player must choose which career to keep.
    */
   checkConflict(slotName: string): Promise<SaveConflict | null>;
 
@@ -226,6 +230,8 @@ export interface SaveProvider {
     preferredSource: SaveSource,
     reviewed?: SaveConflict,
   ): Promise<ConflictResolutionResult>;
+
+  resolveBranchChoice(slotName: string, preferred: SaveSource, reviewed: SaveConflict): Promise<LoadResult | null>;
 
   /** Player-visible immutable recovery copies, newest first. */
   listRecoveryCopies(slotName?: string): Promise<SaveArchiveSummary[]>;
@@ -372,7 +378,7 @@ function buildPreview(raw: unknown): string {
           : typeof scout?.["reputation"] === "number"
             ? scout["reputation"]
             : "?";
-      return `Season ${season} · Week ${week} · Rep ${rep}`;
+      return `${String(r["scoutName"] ?? r["name"] ?? "Scout")} · Season ${season} · Week ${week} · Rep ${rep}`;
     }
   } catch {
     // Ignore — return fallback below.
@@ -405,6 +411,7 @@ async function matchesCloudContent(record: SaveRecord, expected: string): Promis
 interface RecordCandidate {
   record: SaveRecord;
   source: SaveSource;
+  steamDigest?: string;
   recovery?: SaveRecoveryNotice;
 }
 
@@ -457,8 +464,8 @@ const syncTaskLocks = new Map<string, Promise<void>>();
 // offline/retry behavior.
 const mirroredRevisionByTarget = new Map<string, number>();
 
-function mirrorRevisionKey(target: SaveSyncTarget, record: SaveRecord): string {
-  return `${target}:${record.slot}`;
+function mirrorRevisionKey(target: SaveSyncTarget, record: SaveRecord, account: string | undefined): string {
+  return `${target}:${account ?? "offline"}:${record.slot}`;
 }
 
 function mirrorRevision(record: SaveRecord): number {
@@ -507,21 +514,66 @@ class SaveProviderImpl implements SaveProvider {
     return targets;
   }
 
-  private async uploadQueuedRecord(
-    target: SaveSyncTarget,
-    record: SaveRecord,
-    expectedSteamDigest?: string,
-  ): Promise<void> {
-    if (target === "steam") {
-      const steam = getSteam();
-      await steam.waitUntilReady?.();
-      if (!this.includeSteam || !steam.isAvailable()) {
-        throw new Error("Steam Cloud is unavailable. The local save remains queued.");
-      }
-      await steam.setCloudSave(record.slot, serializeSaveEnvelope(record), expectedSteamDigest);
-      return;
-    }
+  private async steamAccount(): Promise<string | undefined> {
+    const steam = getSteam();
+    if (!this.includeSteam) return undefined;
+    if (!steam.getCloudAccount) return "adapter";
+    await steam.waitUntilReady?.();
+    if (!steam.isAvailable()) return undefined;
+    return (await steam.getCloudAccount().catch(() => null)) ?? undefined;
+  }
 
+  private async syncSteam(task: ExecutableSaveSyncTask): Promise<SteamSyncBase | void> {
+    const steam = getSteam();
+    await steam.waitUntilReady?.();
+    const account = await this.steamAccount();
+    if (!steam.isAvailable() || !account) throw new Error("Steam Cloud is unavailable. This change remains queued.");
+    if (task.steamAccount && task.steamAccount !== account) {
+      throw new Error("This change belongs to another Steam account. Sign in with that account to sync.");
+    }
+    const guard = (task.steamAccount ? task.expectedSteamDigest : undefined) ?? "empty";
+    const reviewed = guard.startsWith("review:");
+    const parents = (reviewed ? guard.slice(7) : guard).split(",").filter(token => token !== "empty");
+    const rows = (await steam.listCloudSaveMetadata?.() ?? []).filter(row => row.slot === task.slot);
+    if (!task.steamAccount && !(task.operation === "delete" && steam.listCloudSaveMetadata && !rows.length)) {
+      throw new Error("STEAM_CLOUD_CONFLICT: Choose whether to sync this offline change to the current Steam account.");
+    }
+    const same = rows.length === 1 && rows[0];
+    // An acknowledgement may have been lost between the Steam commit and the
+    // IndexedDB transaction. Accept only the exact same logical generation.
+    if (same && !same.requiresReview && task.operation === "upload" && !same.deleted &&
+        same.savedAt === task.record.savedAt && same.contentDigest && await matchesCloudContent(task.record, same.contentDigest)) {
+      return { slot: task.slot, account, digest: same.digest };
+    }
+    if (task.operation === "delete" && same && same.deleted && same.savedAt === task.deletedAt) {
+      return { slot: task.slot, account, digest: same.digest };
+    }
+    if (steam.listCloudSaveMetadata && task.operation === "delete" && !rows.length) {
+      return { slot: task.slot, account, digest: "empty" };
+    }
+    if (steam.listCloudSaveMetadata && ((!parents.length && rows.length) || parents.some(parent => !rows.some(row => row.digest === parent)) ||
+        (!reviewed && (rows.length !== parents.length || rows.some(row => row.requiresReview))))) {
+      throw new Error("STEAM_CLOUD_CONFLICT: Steam has a different revision. Review both versions of this slot.");
+    }
+    const digest = task.operation === "upload"
+      ? await steam.setCloudSave(task.slot, serializeSaveEnvelope(task.record), guard, account)
+      : await steam.deleteCloudSave(task.slot, guard, task.deletedAt, account);
+    if (digest) return { slot: task.slot, account, digest };
+    // Compatibility with integrations that acknowledge writes without returning a revision.
+    const after = (await steam.listCloudSaveMetadata?.() ?? []).filter(row => row.slot === task.slot);
+    if (task.operation === "delete" && !after.length) return { slot: task.slot, account, digest: "empty" };
+    if (task.operation === "upload" && after.length === 1 && after[0].savedAt === task.record.savedAt &&
+        after[0].contentDigest && await matchesCloudContent(task.record, after[0].contentDigest)) {
+      return { slot: task.slot, account, digest: after[0].digest };
+    }
+    if (task.operation === "upload" && after.length === 1 && !after[0].contentDigest &&
+        await steam.getCloudSave(task.slot, after[0].digest) === serializeSaveEnvelope(task.record)) {
+      return { slot: task.slot, account, digest: after[0].digest };
+    }
+    if (steam.listCloudSaveMetadata && after.length) throw new Error("STEAM_CLOUD_CONFLICT: Steam changed during sync. Review this slot.");
+  }
+
+  private async uploadQueuedRecord(record: SaveRecord): Promise<void> {
     if (!SUPABASE_CONFIGURED || !this.userId) {
       throw new Error("Cloud sync is unavailable. The local save remains queued.");
     }
@@ -535,17 +587,7 @@ class SaveProviderImpl implements SaveProvider {
     );
   }
 
-  private async deleteQueuedRemote(target: SaveSyncTarget, slot: number): Promise<void> {
-    if (target === "steam") {
-      const steam = getSteam();
-      await steam.waitUntilReady?.();
-      if (!this.includeSteam || !steam.isAvailable()) {
-        throw new Error("Steam Cloud is unavailable. The deletion remains queued.");
-      }
-      await steam.deleteCloudSave(slot);
-      return;
-    }
-
+  private async deleteQueuedRemote(slot: number): Promise<void> {
     if (!SUPABASE_CONFIGURED || !this.userId) {
       throw new Error("Cloud sync is unavailable. The deletion remains queued.");
     }
@@ -557,9 +599,9 @@ class SaveProviderImpl implements SaveProvider {
   private async processQueuedTask(task: SaveSyncQueueRecord): Promise<boolean> {
     return serializeSyncTask(task.id, async () => {
       const outcome = await processSaveSyncTask(task.id, (current) =>
-        current.operation === "upload"
-          ? this.uploadQueuedRecord(current.target, current.record, current.expectedSteamDigest)
-          : this.deleteQueuedRemote(current.target, current.slot),
+        current.target === "steam" ? this.syncSteam(current) : current.operation === "upload"
+          ? this.uploadQueuedRecord(current.record)
+          : this.deleteQueuedRemote(current.slot),
       );
       if (outcome === "failed") {
         const queue = await listSaveSyncQueue();
@@ -594,9 +636,10 @@ class SaveProviderImpl implements SaveProvider {
       : [...configured];
     if (targets.length === 0) return;
 
+    const steamAccount = targets.includes("steam") ? await this.steamAccount() : undefined;
     const tasks: SaveSyncQueueRecord[] = [];
     for (const target of targets) {
-      tasks.push(await enqueueSaveSync(record, target, target === "steam" ? expectedSteamDigest : undefined));
+      tasks.push(await enqueueSaveSync(record, target, target === "steam" ? expectedSteamDigest : undefined, target === "steam" ? steamAccount : undefined));
     }
     markCloudSyncPending();
 
@@ -610,7 +653,7 @@ class SaveProviderImpl implements SaveProvider {
         );
       }
       for (const target of targets) {
-        mirroredRevisionByTarget.set(mirrorRevisionKey(target, record), mirrorRevision(record));
+        mirroredRevisionByTarget.set(mirrorRevisionKey(target, record, target === "steam" ? steamAccount : this.userId ?? undefined), mirrorRevision(record));
       }
     };
 
@@ -635,12 +678,13 @@ class SaveProviderImpl implements SaveProvider {
   private async requiresMirror(record: SaveRecord): Promise<boolean> {
     const targets = this.configuredSyncTargets();
     if (targets.length === 0) return false;
+    const steamAccount = targets.includes("steam") ? await this.steamAccount() : undefined;
     const queued = await Promise.all(
       targets.map((target) => getSaveSyncTask(target, record.slot)),
     );
     return queued.some((task) => task !== null)
       || targets.some((target) =>
-        mirroredRevisionByTarget.get(mirrorRevisionKey(target, record))
+        mirroredRevisionByTarget.get(mirrorRevisionKey(target, record, target === "steam" ? steamAccount : this.userId ?? undefined))
         !== mirrorRevision(record));
   }
 
@@ -727,6 +771,7 @@ class SaveProviderImpl implements SaveProvider {
     }
 
     if (!best) return null;
+    await this.acknowledgeLoadedSteam(best);
     mergePersistedPlayerExperience(best.record.playerExperience);
     return candidateToLoadResult(best);
   }
@@ -738,8 +783,17 @@ class SaveProviderImpl implements SaveProvider {
     const slot = slotNameToNumber(slotName);
     const candidate = await this._loadRecordFromSource(slot, source);
     if (!candidate) return null;
+    await this.acknowledgeLoadedSteam(candidate);
     mergePersistedPlayerExperience(candidate.record.playerExperience);
     return candidateToLoadResult(candidate);
+  }
+
+  private async acknowledgeLoadedSteam(candidate: RecordCandidate) {
+    if (candidate.source !== "steam" || !candidate.steamDigest) return;
+    const account = await this.steamAccount();
+    if (account && !await getSaveSyncTask("steam", candidate.record.slot)) {
+      await rememberSteamBase(candidate.record.slot, account, candidate.steamDigest);
+    }
   }
 
   private _loadRecordFromSource(
@@ -775,23 +829,31 @@ class SaveProviderImpl implements SaveProvider {
 
   private async _loadSteamRecord(slot: number, expectedDigest?: string): Promise<RecordCandidate | null> {
     if (!this.includeSteam) return null;
-    if (await this.hasPendingDelete("steam", slot)) return null;
+    if (expectedDigest === undefined && await this.hasPendingDelete("steam", slot)) return null;
     const steam = getSteam();
     await steam.waitUntilReady?.();
     if (!steam.isAvailable()) return null;
 
     try {
-      const raw = await steam.getCloudSave(slot, expectedDigest);
+      let digest = expectedDigest;
+      if (!digest && steam.listCloudSaveMetadata) {
+        const rows = (await steam.listCloudSaveMetadata()).filter(row => row.slot === slot);
+        if (rows.length > 1) throw new Error("STEAM_CLOUD_CONFLICT: Choose a branch before loading.");
+        if (rows[0]?.deleted) return null;
+        digest = rows[0]?.digest;
+      }
+      const raw = await steam.getCloudSave(slot, digest);
       const record = parseSteamSaveRecord(raw);
       if (!record) return null;
       return {
         source: "steam",
+        steamDigest: digest,
         record,
       };
     } catch (err) {
       console.warn("SaveProvider: Steam Cloud load error:", err);
       captureException(err);
-      if (expectedDigest !== undefined) throw err;
+      if (expectedDigest !== undefined || String(err).includes("STEAM_CLOUD_CONFLICT:")) throw err;
       return null;
     }
   }
@@ -874,7 +936,7 @@ class SaveProviderImpl implements SaveProvider {
     }));
   }
 
-  private async _listFromSteam(): Promise<SaveEntry[]> {
+  private async _listFromSteam(forComparison = false): Promise<SaveEntry[]> {
     if (!this.includeSteam) return [];
     const steam = getSteam();
     await steam.waitUntilReady?.();
@@ -886,7 +948,11 @@ class SaveProviderImpl implements SaveProvider {
       throw error;
     });
     const entries = await Promise.all(rows.map(async row => {
-      if (await this.hasPendingDelete("steam", row.slot)) return null;
+      if (!forComparison) {
+        if (row.deleted && !row.requiresReview) return null;
+        const task = await getSaveSyncTask("steam", row.slot);
+        if (task?.operation === "delete" && task.expectedSteamDigest === row.digest && !row.requiresReview) return null;
+      }
       return { ...row, slotName: slotNumberToName(row.slot), source: "steam" as const };
     }));
     return entries.filter((row): row is NonNullable<typeof row> => row !== null);
@@ -927,26 +993,56 @@ class SaveProviderImpl implements SaveProvider {
     const slot = slotNameToNumber(slotName);
 
     const local = await this._loadLocalRecord(slot);
-    if (!local) return null;
-
-    const sources = await Promise.allSettled([this._listFromSteam(), this._listFromSupabase()]);
-    for (const source of sources) {
+    const sources = await Promise.allSettled([this._listFromSteam(true), this._listFromSupabase()]);
+    sourcesLoop: for (const [index, source] of sources.entries()) {
       if (source.status === "rejected") {
         if (String(source.reason).includes("STEAM_CLOUD_CONFLICT:")) throw source.reason;
         continue;
       }
-      const cloud = source.value.find(row => row.slot === slot);
-      if (!cloud) continue;
-      if (!cloud.requiresReview && Math.abs(cloud.savedAt - local.record.savedAt) <= CONFLICT_THRESHOLD_MS &&
-          (!cloud.contentDigest || await matchesCloudContent(local.record, cloud.contentDigest))) continue;
-      return {
-        slotName,
-        local: { timestamp: local.record.savedAt, preview: buildPreview(local.record), storageRevision: local.record.storageRevision },
-        cloud: {
-          timestamp: cloud.savedAt, preview: buildPreview(cloud),
-          source: cloud.source as "steam" | "supabase", digest: cloud.digest,
-        },
-      };
+      const rows = source.value.filter(row => row.slot === slot).sort((a, b) => (a.digest ?? "").localeCompare(b.digest ?? ""));
+      const steam = index === 0;
+      const pending = steam ? await getSaveSyncTask("steam", slot) : null;
+      if (pending?.steamAccount && pending.steamAccount !== await this.steamAccount()) continue;
+      if (!rows.length) {
+        const account = steam ? await this.steamAccount() : undefined;
+        if (!local || !account || pending?.operation !== "upload" || !pending.lastError?.includes("STEAM_CLOUD_CONFLICT:") ||
+            pending.steamAccount && (!pending.expectedSteamDigest || pending.expectedSteamDigest === "empty")) continue;
+        return { slotName, local: { timestamp: local.record.savedAt, storageRevision: local.record.storageRevision, preview: buildPreview(local.record) },
+          cloud: { source: "steam", deleted: true, digest: "empty", timestamp: 0, preview: "This slot is empty on Steam" }, reviewedSteamHeads: ["empty"] };
+      }
+      let left: SaveConflict["local"];
+      let right = rows[0];
+      let leftHead: string | undefined;
+      if (local) {
+        left = { timestamp: local.record.savedAt, preview: buildPreview(local.record), storageRevision: local.record.storageRevision };
+        for (const row of rows) {
+          if (row.deleted || row.savedAt !== local.record.savedAt) continue;
+          if (row.contentDigest && !await matchesCloudContent(local.record, row.contentDigest)) continue;
+          if (rows.length === 1 && !row.requiresReview && !(steam && pending && !pending.steamAccount)) {
+            if (row.digest && !pending) {
+              const account = await this.steamAccount();
+              if (account) await rememberSteamBase(slot, account, row.digest);
+            }
+            continue sourcesLoop;
+          }
+          leftHead = row.digest;
+          right = rows.find(other => other !== row) ?? row;
+          break;
+        }
+      } else if (pending?.operation === "delete") {
+        if (rows.length === 1 && (right.digest === pending.expectedSteamDigest || right.deleted) && !right.requiresReview) continue;
+        left = { deleted: true, timestamp: pending.deletedAt, deleteIntent: pending.mutationId,
+          preview: pending.previousPreview ? `Delete · ${buildPreview(pending.previousPreview)}` : "Delete this save" };
+      } else if (rows.length > 1) {
+        const first = rows[0];
+        leftHead = first.digest;
+        left = { timestamp: first.savedAt, preview: first.deleted ? "Deleted on another device" : buildPreview(first),
+          steamDigest: first.digest, deleted: first.deleted };
+        right = rows[1];
+      } else continue;
+      return { slotName, local: left, cloud: { timestamp: right.savedAt, preview: right.deleted ? "Deleted on Steam" : buildPreview(right),
+        source: right.source as "steam" | "supabase", digest: right.digest, deleted: right.deleted },
+        ...(steam && right.digest ? { reviewedSteamHeads: [...new Set([right.digest, ...(leftHead ? [leftHead] : [])])].sort() } : {}) };
     }
     return null;
   }
@@ -1010,8 +1106,12 @@ class SaveProviderImpl implements SaveProvider {
 
     const selected = preferredSource === "local" ? local : cloud;
     const losing = preferredSource === "local" ? cloud : local;
+    const steamAccount = conflict.cloud.source === "steam" ? await this.steamAccount() : undefined;
+    if (conflict.cloud.source === "steam" && !steamAccount) throw new Error("Steam is unavailable. Try again after reconnecting.");
+    const steam = steamAccount && conflict.reviewedSteamHeads
+      ? { account: steamAccount, guard: `review:${conflict.reviewedSteamHeads.join(",")}` } : undefined;
     const commit = await commitConflictResolution({
-      conflictId: conflictIdFor(slot, local.record, cloud, conflict.cloud.digest),
+      steam, conflictId: conflictIdFor(slot, local.record, cloud, conflict.cloud.digest),
       slot,
       expectedLocalTimestamp: local.record.savedAt,
       selectedSource: selected.source,
@@ -1022,12 +1122,40 @@ class SaveProviderImpl implements SaveProvider {
 
     // Resolve only the branch the player reviewed. A second divergent remote
     // remains untouched and will receive its own conflict prompt.
-    await this.mirrorRecord(commit.selected, true, [conflict.cloud.source], false, conflict.cloud.digest);
+    if (commit.sync) {
+      if (!await this.processQueuedTask(commit.sync)) throw new Error("Your choice is safe locally. Check the cloud sync status.");
+    } else if (!steam) {
+      await this.mirrorRecord(commit.selected, true, [conflict.cloud.source]);
+    }
     mergePersistedPlayerExperience(commit.selected.playerExperience);
     return Object.assign(
       candidateToLoadResult({ source: "local", record: commit.selected }),
       { archived: commit.archive },
     ) as ConflictResolutionResult;
+  }
+
+  async resolveBranchChoice(slotName: string, preferred: SaveSource, reviewed: SaveConflict): Promise<LoadResult | null> {
+    const slot = slotNameToNumber(slotName);
+    const latest = await this.checkConflict(slotName);
+    const account = await this.steamAccount();
+    if (!account || !latest?.reviewedSteamHeads?.length || JSON.stringify(latest) !== JSON.stringify(reviewed) ||
+        latest.cloud.source !== "steam" || (preferred !== "local" && preferred !== "steam")) {
+      throw new Error("The conflict changed after the prompt opened. Review both versions.");
+    }
+    const local = latest.local.deleted ? null : latest.local.steamDigest
+      ? await this._loadSteamRecord(slot, latest.local.steamDigest) : await this._loadLocalRecord(slot);
+    const cloud = latest.cloud.deleted ? null : await this._loadSteamRecord(slot, latest.cloud.digest);
+    if ((!latest.cloud.deleted && !cloud) || (!latest.local.deleted && !local)) throw new Error("A reviewed career is unavailable.");
+    const selected = preferred === "local" ? local : cloud;
+    const losing = preferred === "local" ? cloud : local;
+    const task = await commitSteamBranchChoice({ slot, account, guard: `review:${latest.reviewedSteamHeads.join(",")}`,
+      expectedLocalRevision: latest.local.storageRevision, expectedDeleteIntent: latest.local.deleteIntent,
+      selected: selected?.record ?? null, losing: losing?.record ?? null, losingSource: losing?.source === "local" ? "local" : "steam",
+      selectedDeletedAt: preferred === "local" ? latest.local.timestamp : latest.cloud.timestamp });
+    if (!await this.processQueuedTask(task)) throw new Error("Your choice is preserved locally. Review the Steam sync status.");
+    if (!selected) return null;
+    mergePersistedPlayerExperience(selected.record.playerExperience);
+    return candidateToLoadResult(selected);
   }
 
   async listRecoveryCopies(slotName?: string): Promise<SaveArchiveSummary[]> {
@@ -1054,6 +1182,7 @@ class SaveProviderImpl implements SaveProvider {
       failedCount: failed.length,
       lastError: failed.at(-1)?.lastError ?? null,
       oldestQueuedAt: queue[0]?.createdAt ?? null,
+      conflictSlots: failed.filter(task => task.lastError?.includes("STEAM_CLOUD_CONFLICT")).map(task => task.slot),
     };
   }
 
@@ -1082,6 +1211,7 @@ class SaveProviderImpl implements SaveProvider {
     const tombstones = await deleteSaveAndEnqueueRemoteDeletes(
       slot,
       [...configured],
+      configured.has("steam") ? await this.steamAccount() : undefined,
     );
     const retryable = tombstones.filter((task) => configured.has(task.target));
     if (retryable.length === 0) return;

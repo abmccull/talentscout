@@ -10,6 +10,7 @@ export interface SteamCloudSlotMeta {
   digest: string;
   contentDigest: string;
   requiresReview?: boolean;
+  deleted?: boolean;
 }
 
 /** Stable contract shared by platform adapters and the runtime factory. */
@@ -24,7 +25,7 @@ export interface SteamInterface {
   unlockAchievement(apiName: string): void;
 
   /** Save data to a Steam Cloud save slot. */
-  setCloudSave(slot: number, data: string, expectedDigest?: string): Promise<void>;
+  setCloudSave(slot: number, data: string, expectedDigest?: string, account?: string): Promise<string | void>;
 
   /** Load data from a Steam Cloud save slot. Returns null if no data. */
   getCloudSave(slot: number, expectedDigest?: string): Promise<string | null>;
@@ -33,7 +34,8 @@ export interface SteamInterface {
   listCloudSaveMetadata?(): Promise<SteamCloudSlotMeta[]>;
 
   /** Delete data from a Steam Cloud save slot. Missing slots are a no-op. */
-  deleteCloudSave(slot: number): Promise<void>;
+  deleteCloudSave(slot: number, guard?: string, deletedAt?: number, account?: string): Promise<string | void>;
+  getCloudAccount?(): Promise<string | null>;
 
   /** Returns the Steam player's display name, or null if unavailable. */
   getPlayerName(): string | null;
