@@ -61,12 +61,12 @@ test.describe("Youth geography and travel", () => {
     await gamePage.goto();
     await gamePage.injectState({
       currentWeek: 1, currentSeason: 1, countries: ["england"],
-      scout: { primarySpecialization: "youth", careerPath: "independent", homeCountry: "england" },
+      scout: { primarySpecialization: "youth", careerPath: "independent" },
     });
     await gamePage.page.evaluate(() => {
       const store = (window as any).__GAME_STORE__.getState();
       const state = store.gameState;
-      store.loadGame({ ...state, regionalKnowledge: { ...state.regionalKnowledge, england: {
+      store.loadGame({ ...state, scout: { ...state.scout, homeCountry: "england" }, regionalKnowledge: { ...state.regionalKnowledge, england: {
         ...state.regionalKnowledge.england, countryId: "england", knowledgeLevel: 45,
         discoveredLeagues: ["hl_eng_national_league"], localContacts: [], culturalInsights: [], scoutingEfficiency: 1,
       } }, schedule: { ...state.schedule, activities: Array(7).fill(null) } });

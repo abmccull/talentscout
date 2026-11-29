@@ -810,8 +810,8 @@ export function processRegionalKnowledgeGrowth(
     }
 
     // Check local contact thresholds
-    const contact = generateLocalContact(rng, countryId, oldLevel, newLevel, updated.localContacts);
-    if (contact) {
+    let contact = generateLocalContact(rng, countryId, oldLevel, newLevel, updated.localContacts);
+    while (contact) {
       updated = {
         ...updated,
         localContacts: [...updated.localContacts, contact],
@@ -819,6 +819,7 @@ export function processRegionalKnowledgeGrowth(
       const materializedContact = materializeLocalContact(rng, state, countryId, contact);
       newContacts.push({ countryId, contactId: contact, contact: materializedContact });
       materializedContactIds.add(contact);
+      contact = generateLocalContact(rng, countryId, oldLevel, newLevel, updated.localContacts);
     }
 
     // Check hidden league discovery
@@ -901,19 +902,24 @@ export function generateCulturalInsight(
  *          maximum contacts already reached.
  */
 export function generateLocalContact(
-  rng: RNG,
+  _rng: RNG,
   countryId: string,
   oldLevel: number,
   newLevel: number,
   existingContacts: string[],
 ): string | null {
-  const crossedThreshold = LOCAL_CONTACT_THRESHOLDS.find(
-    (t) => oldLevel < t && newLevel >= t,
-  );
-
-  if (crossedThreshold === undefined) return null;
-
-  // Generate a deterministic contact ID
-  const suffix = rng.nextInt(100000, 999999).toString(16);
-  return `lc_${countryId}_${suffix}`;
+  const earned = new Set(existingContacts);
+  if (earned.size >= LOCAL_CONTACT_THRESHOLDS.length) return null;
+  const canonicalId = (level: number) => `lc_${countryId}_tier${level}`;
+  const knownThresholdIds = new Set(LOCAL_CONTACT_THRESHOLDS.map(canonicalId));
+  // Older saves used opaque IDs. Keep the same live contacts and count their
+  // slots against the lowest unclaimed thresholds in the established ladder.
+  let legacySlots = [...earned].filter(id => !knownThresholdIds.has(id)).length;
+  for (const threshold of LOCAL_CONTACT_THRESHOLDS) {
+    const id = canonicalId(threshold);
+    if (earned.has(id)) continue;
+    if (legacySlots > 0) { legacySlots--; continue; }
+    if (oldLevel < threshold && newLevel >= threshold) return id;
+  }
+  return null;
 }
