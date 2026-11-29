@@ -118,22 +118,19 @@ export function generateCardEvents(
   phases: MatchPhase[],
   allPlayers: Map<string, Player>,
   fixtureId: string,
+  departed = new Set<string>(),
+  yellows = new Set<string>(),
 ): { cards: CardEvent[]; updatedPhases: MatchPhase[] } {
   const cards: CardEvent[] = [];
   const updatedPhases: MatchPhase[] = [];
-  /** Track players who already got a red card — no double-carding. */
-  const redCardedPlayers = new Set<string>();
-  /** Track players who already have a yellow — second yellow = red. */
-  const yellowCardedPlayers = new Set<string>();
-
   for (const phase of phases) {
-    const newEvents = [...phase.events];
+    const newEvents: MatchPhase["events"] = [];
 
-    for (const event of phase.events) {
-      // Only tackle and foul events can produce cards
+    for (const event of [...phase.events].sort((a, b) => a.minute - b.minute)) {
+      if (departed.has(event.playerId)) continue;
+      newEvents.push(event);
+      if (event.type === "substitution") departed.add(event.playerId);
       if (event.type !== "tackle" && event.type !== "foul") continue;
-      if (redCardedPlayers.has(event.playerId)) continue;
-
       const player = allPlayers.get(event.playerId);
       if (!player) continue;
 
@@ -185,13 +182,14 @@ export function generateCardEvents(
           reason,
         };
         cards.push(card);
-        redCardedPlayers.add(event.playerId);
+        departed.add(event.playerId);
 
         // Inject card event into the phase
         const name = `${player.firstName} ${player.lastName}`;
         const template = rng.pick(CARD_COMMENTARY.red);
         newEvents.push({
           type: "card",
+          card,
           playerId: event.playerId,
           minute: event.minute,
           quality: 1, // Cards are always negative quality
@@ -202,7 +200,7 @@ export function generateCardEvents(
         // Yellow card
         const reason = rng.pickWeighted(YELLOW_REASON_WEIGHTS);
 
-        if (yellowCardedPlayers.has(event.playerId)) {
+        if (yellows.has(event.playerId)) {
           // Second yellow = red card
           const card: CardEvent = {
             type: "red",
@@ -212,12 +210,13 @@ export function generateCardEvents(
             reason,
           };
           cards.push(card);
-          redCardedPlayers.add(event.playerId);
+          departed.add(event.playerId);
 
           const name = `${player.firstName} ${player.lastName}`;
           const template = rng.pick(CARD_COMMENTARY.red);
           newEvents.push({
             type: "card",
+            card,
             playerId: event.playerId,
             minute: event.minute,
             quality: 1,
@@ -234,12 +233,13 @@ export function generateCardEvents(
             reason,
           };
           cards.push(card);
-          yellowCardedPlayers.add(event.playerId);
+          yellows.add(event.playerId);
 
           const name = `${player.firstName} ${player.lastName}`;
           const template = rng.pick(CARD_COMMENTARY.yellow);
           newEvents.push({
             type: "card",
+            card,
             playerId: event.playerId,
             minute: event.minute,
             quality: 3,

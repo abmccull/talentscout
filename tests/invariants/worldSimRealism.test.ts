@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { generateJobOffers } from "@/engine/career/progression";
-import { simulateHistoricalWorldMatchWeeks } from "@/engine/core/gameLoop";
+import { processWeeklyTick, simulateHistoricalWorldMatchWeeks } from "@/engine/core/gameLoop";
 import { getSeasonWeekDate } from "@/engine/core/seasonDate";
 import type { Club, Fixture, GameState, Player, Weather } from "@/engine/core/types";
 import { addToInjuryHistory, processFormMomentum, processInjuries, processPlayerDevelopment } from "@/engine/core/weekly/playerSimulation";
@@ -80,11 +80,22 @@ describe("core football and career realism", () => {
         const scoreboard = fixture.homeGoals! + fixture.awayGoals!;
         expect(ratings.reduce((sum, r) => sum + (r.stats.goals ?? 0), 0)).toBe(scoreboard);
         for (const r of ratings) {
+          if (r.stats.goals) expect(r.stats.shots ?? 0).toBeGreaterThanOrEqual(r.stats.goals);
           assists += r.stats.assists ?? 0;
           if (after.players[r.playerId].position === "GK") keeperGoals += r.stats.goals ?? 0;
         }
         goals += scoreboard;
         fixturesPlayed++;
+      }
+      for (const record of Object.values(after.disciplinaryRecords)) {
+        for (const card of record.cardHistory) {
+          const rating = after.matchRatings[card.fixtureId]?.[card.playerId];
+          if (card.type !== "red" || !rating) continue;
+          if (rating.started) expect(rating.minutesPlayed).toBe(card.minute);
+          else expect(rating.minutesPlayed).toBeLessThan(card.minute);
+          const fixture = after.fixtures[card.fixtureId] as SimulatedFixture;
+          expect(fixture.scorers?.filter((goal) => (goal.playerId === card.playerId || goal.assistId === card.playerId) && goal.minute >= card.minute)).toEqual([]);
+        }
       }
       state = { ...before, ...after };
     }
@@ -99,6 +110,73 @@ describe("core football and career realism", () => {
     expect(affectedPlayerSeasons / playerSeasons).toBeGreaterThanOrEqual(0.20);
     expect(affectedPlayerSeasons / playerSeasons).toBeLessThanOrEqual(0.35);
   }, 30_000);
+
+  it("applies dismissal minutes and reconciles goals and shots through the normal weekly entry point", () => {
+    const fixtures = byId(generateSeasonFixtures(new RNG("weekly-timeline"), league, 1));
+    let earlyReds = 0;
+    for (let week = 1; week <= 10; week++) {
+      const tick = processWeeklyTick({ ...initial, currentWeek: week, fixtures }, new RNG("timeline-" + week));
+      for (const match of tick.fixturesPlayed) {
+        const ratings = Object.values(match.playerRatings ?? {});
+        expect(ratings.reduce((sum, p) => sum + (p.stats.goals ?? 0), 0)).toBe(match.homeGoals + match.awayGoals);
+        for (const rating of ratings) {
+          expect(rating.stats.shots).toBeGreaterThanOrEqual(rating.stats.goals ?? 0);
+        }
+      }
+      for (const card of tick.cardEvents ?? []) {
+        if (card.type !== "red" || card.minute === 90) continue;
+        const match = tick.fixturesPlayed.find((p) => p.id === card.fixtureId)!;
+        const rating = match.playerRatings![card.playerId];
+        if (rating.started) expect(rating.minutesPlayed).toBe(card.minute);
+        else expect(rating.minutesPlayed).toBeLessThan(card.minute);
+        earlyReds++;
+      }
+    }
+    expect(earlyReds).toBeGreaterThan(0);
+  }, 30_000);
+
+  it("saves exactly the goals, assists and minutes the scout witnessed", () => {
+    const schedule = generateSeasonFixtures(new RNG("watched-timeline"), league, 1).slice(0, 12);
+    useGameStore.setState({
+      gameState: { ...initial, scout: { ...initial.scout, primarySpecialization: "firstTeam" }, fixtures: byId(schedule) },
+    });
+    let goals = 0;
+    let replacements = 0;
+    for (const fixture of schedule) {
+      useGameStore.getState().startMatch(fixture.id);
+      const match = useGameStore.getState().activeMatch!;
+      const events = match.phases.flatMap((p) => p.events);
+      useGameStore.getState().endMatch();
+      const state = useGameStore.getState().gameState!;
+      const result = state.fixtures[fixture.id];
+      const ratings = state.matchRatings[fixture.id];
+      for (const clubId of [fixture.homeClubId, fixture.awayClubId]) {
+        const teamGoals = events.filter((e) => e.type === "goal" && state.players[e.playerId].clubId === clubId);
+        expect(teamGoals.length).toBe(clubId === fixture.homeClubId ? result.homeGoals : result.awayGoals);
+        goals += teamGoals.length;
+      }
+      for (const rating of Object.values(ratings)) {
+        const own = events.filter((e) => e.playerId === rating.playerId);
+        const entered = events.find((e) => e.substituteId === rating.playerId)?.minute ?? 0;
+        const departure = own.find((e) => e.type === "substitution" || e.card?.type === "red")?.minute ?? 90;
+        expect(rating.started).toBe(entered === 0);
+        expect(rating.minutesPlayed).toBe(departure - entered);
+        expect(rating.stats.goals ?? 0).toBe(own.filter((e) => e.type === "goal").length);
+        expect(rating.stats.shots ?? 0).toBe(own.filter((e) => e.type === "goal" || e.type === "shot").length);
+        expect(rating.stats.assists ?? 0).toBe(own.filter((e) => e.type === "assist").length);
+        expect(own.every((e) => e.minute >= entered && e.minute <= departure)).toBe(true);
+        if (entered) replacements++;
+      }
+      for (const assist of events.filter((e) => e.type === "assist")) {
+        expect(events.some((e) => e.type === "goal" && e.minute === assist.minute && e.playerId !== assist.playerId
+          && state.players[e.playerId].clubId === state.players[assist.playerId].clubId)).toBe(true);
+      }
+      useGameStore.getState().startMatch(fixture.id);
+      expect(useGameStore.getState().activeMatch).toBeNull();
+    }
+    expect(goals).toBeGreaterThan(0);
+    expect(replacements).toBeGreaterThan(0);
+  });
 
   it("attributes each assist to the scorer’s outfield teammate, including multiple assists in a fixture", () => {
     const finisher = player("ST", 140, "home", "finisher");

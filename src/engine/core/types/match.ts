@@ -1,4 +1,5 @@
 import type {
+  CardEvent,
   MatchEventType,
   PlayerAttribute,
   TacticalIdentity,
@@ -13,6 +14,9 @@ export type MatchPhaseType =
   | "possession";
 
 export interface MatchEvent {
+  card?: CardEvent;
+  assistId?: string;
+  substituteId?: string;
   minute: number;
   description: string;
   playerId: string;

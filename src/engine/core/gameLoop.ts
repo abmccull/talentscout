@@ -13,6 +13,7 @@
  *   advanceWeek(state, tickResult) → GameState
  */
 
+import { playGoals, playDiscipline, planAppearances } from "../match/simulatedEvents";
 import { ALL_POSITIONS } from "./types";
 import { fixtureWeather } from "../world/fixtures";
 import { createRNG, samplePoisson, type RNG } from "../rng/index";
@@ -79,7 +80,7 @@ import { processAlumniWeek, generateAlumniSeasonSummary } from "../youth/alumni"
 import { generateSeasonEvents, getActiveSeasonEvents } from "./seasonEvents";
 import { applySeasonEventEffects } from "./seasonEventEffects";
 import {
-  generateSimulatedMatchRatings,
+  rateSimulatedAppearances,
 } from "../match/ratings";
 import {
   processRegionalKnowledgeGrowth,
@@ -366,6 +367,7 @@ export function selectStartingXI(
   loanSelectionPriorities?: ReadonlyMap<string, LoanSelectionPriority>,
   manager?: ManagerProfile,
   roleFitCache?: LineupRoleCache,
+  eligible = getEligibleMatchRoster(club, players, disciplinaryRecords),
 ): Player[] {
   const selectionScore = (player: Player): number => {
     const loanPriority = loanSelectionPriorities?.get(player.id);
@@ -374,7 +376,6 @@ export function selectStartingXI(
       : 0;
     return player.currentAbility + player.form * 2 + promisedRoleBonus;
   };
-  const eligible = getEligibleMatchRoster(club, players, disciplinaryRecords);
   const compareSelection = (left: Player, right: Player): number => {
     const scoreDelta = selectionScore(right) - selectionScore(left);
     return scoreDelta !== 0 ? scoreDelta : left.id.localeCompare(right.id);
@@ -498,44 +499,6 @@ function generateAttendance(
 }
 
 /**
- * Pick goal scorers for a simulated fixture, weighted by attacking attributes.
- */
-function pickScorers(
-  rng: RNG,
-  homePlayers: Player[],
-  homeGoals: number,
-  awayPlayers: Player[],
-  awayGoals: number,
-): Array<{ playerId: string; minute: number }> {
-  const scorerWeights: Record<Position, number> = {
-    ST: 4, LW: 2.2, RW: 2.2, CAM: 2.2, CM: 0.9, CDM: 0.35, LB: 0.35, RB: 0.35, CB: 0.22, GK: 0.05,
-  };
-
-  const pickForTeam = (players: Player[], goals: number) => {
-    if (players.length === 0 || goals === 0) return [];
-    const outfield = players.filter((player) => player.position !== "GK");
-    const weighted = (outfield.length ? outfield : players).map((player) => ({
-      item: player.id,
-      weight: Math.max(1, player.attributes.shooting * 0.4 + player.attributes.finishing * 0.6)
-        * scorerWeights[player.position],
-    }));
-    const usedMinutes = new Set<number>();
-    return Array.from({ length: goals }, () => {
-      const playerId = rng.pickWeighted(weighted);
-      let minute: number;
-      do { minute = rng.nextInt(1, 90); } while (usedMinutes.size < 90 && usedMinutes.has(minute));
-      usedMinutes.add(minute);
-      return { playerId, minute };
-    }).sort((a, b) => a.minute - b.minute);
-  };
-
-  return [
-    ...pickForTeam(homePlayers, homeGoals),
-    ...pickForTeam(awayPlayers, awayGoals),
-  ];
-}
-
-/**
  * Simulate a single fixture and return the updated fixture with scores.
  *
  * Match tempo and the share of chances depend on lineups, conditions and home advantage.
@@ -548,6 +511,7 @@ function simulateFixture(
   managerProfiles: Record<string, ManagerProfile>,
   players: Record<string, Player>,
   rng: RNG,
+  cards: CardEvent[],
   disciplinaryRecords: Record<string, DisciplinaryRecord> = {},
   loanSelectionPriorities?: ReadonlyMap<string, LoanSelectionPriority>,
 ): SimulatedFixture {
@@ -556,28 +520,19 @@ function simulateFixture(
 
   const weather = fixture.weather ?? fixtureWeather(rng, fixture.week, fixture.season ?? season, country);
   const weatherMod = weatherAbilityModifier(weather);
-  const homePlayers = homeClub
-    ? selectStartingXI(
-        homeClub,
-        players,
-        disciplinaryRecords,
-        loanSelectionPriorities,
-        managerProfiles[homeClub.id],
-        matchRoleFitCache,
-      )
-    : [];
-  const awayPlayers = awayClub
-    ? selectStartingXI(
-        awayClub,
-        players,
-        disciplinaryRecords,
-        loanSelectionPriorities,
-        managerProfiles[awayClub.id],
-        matchRoleFitCache,
-      )
-    : [];
-  const homeAbility = lineupAverageAbility(homePlayers);
-  const awayAbility = lineupAverageAbility(awayPlayers);
+  const lineUp = (club: Club | undefined) => {
+    if (!club) return { starters: [], bench: [] };
+    const eligible = getEligibleMatchRoster(club, players, disciplinaryRecords);
+    const starters = selectStartingXI(club, players, disciplinaryRecords, loanSelectionPriorities, managerProfiles[club.id], matchRoleFitCache, eligible);
+    const starterIds = new Set(starters.map((player) => player.id));
+    const bench = eligible.filter((player) => !starterIds.has(player.id))
+      .sort((a, b) => b.currentAbility - a.currentAbility || a.id.localeCompare(b.id));
+    return { starters, bench };
+  };
+  const home = lineUp(homeClub);
+  const away = lineUp(awayClub);
+  const homeAbility = lineupAverageAbility(home.starters);
+  const awayAbility = lineupAverageAbility(away.starters);
 
   // Calculate tactical matchup between the two clubs' styles
   let tacticalMatchup: TacticalMatchup | undefined;
@@ -593,22 +548,21 @@ function simulateFixture(
   const rawHomeShare = homeStrength / Math.max(1, homeStrength + awayStrength);
   const homeShare = clamp(0.5 + (rawHomeShare - 0.5) * weatherMod + 0.055, 0.05, 0.95);
   const goalTempo = 2.45 * (0.85 + 0.15 * weatherMod);
-  const homeGoals = homePlayers.length ? samplePoisson(goalTempo * homeShare, rng) : 0;
-  const awayGoals = awayPlayers.length ? samplePoisson(goalTempo * (1 - homeShare), rng) : 0;
+  const homeChances = home.starters.length ? samplePoisson(goalTempo * homeShare, rng) : 0;
+  const awayChances = away.starters.length ? samplePoisson(goalTempo * (1 - homeShare), rng) : 0;
 
   const attendance = homeClub
     ? generateAttendance(homeClub, rng)
     : rng.nextInt(5000, 30000);
 
-  const scorers = pickScorers(rng, homePlayers, homeGoals, awayPlayers, awayGoals);
-
-  // Generate simulated match ratings for all players in both squads
-  let playerRatings: Record<string, PlayerMatchRating> | undefined;
-  if (homePlayers.length > 0 || awayPlayers.length > 0) {
-    playerRatings = generateSimulatedMatchRatings(
-      rng, homePlayers, awayPlayers, homeGoals, awayGoals, scorers, fixture.id,
-    );
-  }
+  const homePlayed = playDiscipline(rng, fixture.id, planAppearances(home.starters, home.bench, rng), cards);
+  const awayPlayed = playDiscipline(rng, fixture.id, planAppearances(away.starters, away.bench, rng), cards);
+  const homeScorers = playGoals(rng, homePlayed, homeChances);
+  const awayScorers = playGoals(rng, awayPlayed, awayChances);
+  const homeGoals = homeScorers.length;
+  const awayGoals = awayScorers.length;
+  const scorers = [...homeScorers, ...awayScorers].sort((a, b) => a.minute - b.minute);
+  const playerRatings = rateSimulatedAppearances(rng, homePlayed, awayPlayed, homeGoals, awayGoals, scorers, fixture.id);
 
   return {
     ...fixture,
@@ -628,6 +582,7 @@ function simulateFixture(
 function simulateWeekFixtures(
   state: GameState,
   rng: RNG,
+  cards: CardEvent[],
   disciplinaryRecords?: Record<string, DisciplinaryRecord>,
 ): SimulatedFixture[] {
   const results: SimulatedFixture[] = [];
@@ -648,6 +603,7 @@ function simulateWeekFixtures(
           state.managerProfiles,
           state.players,
           rng,
+          cards,
           records,
           loanSelectionPriorities,
         ),
@@ -660,8 +616,7 @@ function simulateWeekFixtures(
 
 /**
  * Resolve the players who actually participated in a simulated fixture.
- * Match ratings are generated only for the selected starting XIs, making them
- * the authoritative participation record for card and suspension processing.
+ * Ratings cover starters and substitutes who actually played.
  * Filtering each club roster preserves the historical home/away squad order.
  */
 export function getSimulatedCardParticipants(
@@ -673,7 +628,7 @@ export function getSimulatedCardParticipants(
   const playersForClub = (clubId: string): Player[] => {
     const club = clubs[clubId];
     if (!club) return [];
-    return club.playerIds
+    return [...new Set([...club.playerIds, ...(club.loanedInPlayerIds ?? []), ...(club.academyPlayerIds ?? [])])]
       .filter((playerId) => participantIds.has(playerId))
       .map((playerId) => players[playerId])
       .filter((player): player is Player => !!player);
@@ -692,99 +647,6 @@ export function getSimulatedCardParticipants(
 // Re-export buildStandings from the extracted module for backward compatibility.
 // This avoids circular dependencies (relegation.ts also needs buildStandings).
 export { buildStandings } from "./standings";
-
-// =============================================================================
-// SIMULATED CARD GENERATION (for non-attended fixtures)
-// =============================================================================
-
-/**
- * Card reason weights for simulated cards.
- */
-type SimCardReason = "recklessTackle" | "professionalFoul" | "dissent" | "timewasting" | "handball" | "violentConduct";
-
-const SIM_YELLOW_REASONS: Array<{ item: SimCardReason; weight: number }> = [
-  { item: "recklessTackle", weight: 40 },
-  { item: "professionalFoul", weight: 25 },
-  { item: "dissent", weight: 15 },
-  { item: "timewasting", weight: 10 },
-  { item: "handball", weight: 10 },
-];
-
-const SIM_RED_REASONS: Array<{ item: SimCardReason; weight: number }> = [
-  { item: "violentConduct", weight: 30 },
-  { item: "recklessTackle", weight: 30 },
-  { item: "professionalFoul", weight: 25 },
-  { item: "handball", weight: 10 },
-  { item: "dissent", weight: 5 },
-];
-
-/**
- * Generate simulated card events for a fixture.
- * Each player has a small chance of receiving a card based on attributes.
- *
- * Average match: ~3 yellows, ~0.05 reds (realistic football statistics).
- */
-function generateSimulatedCards(
-  rng: RNG,
-  fixtureId: string,
-  homePlayers: Player[],
-  awayPlayers: Player[],
-  disciplinaryRecords: Record<string, DisciplinaryRecord>,
-): CardEvent[] {
-  const cards: CardEvent[] = [];
-  const allPlayers = [...homePlayers, ...awayPlayers];
-
-  for (const player of allPlayers) {
-    // Skip suspended/injured players (they aren't playing)
-    const record = disciplinaryRecords[player.id];
-    if (record && record.suspensionWeeksRemaining > 0) continue;
-    if (player.injured) continue;
-
-    // Base probability: ~3 yellows per match across ~22 players = ~14% per player
-    let yellowProb = 0.14;
-    let redProb = 0.002; // ~1 red per ~50 matches, ~22 players
-
-    // Temperament modifier
-    const isTemperamental = player.personalityTraits?.includes("temperamental") ?? false;
-    if (isTemperamental) {
-      yellowProb *= 1.8;
-      redProb *= 2.0;
-    }
-
-    // Defensive awareness: lower awareness = slightly higher card risk
-    const defAwareness = player.attributes.defensiveAwareness ?? 10;
-    if (defAwareness < 8) {
-      yellowProb *= 1 + (8 - defAwareness) * 0.05;
-    }
-
-    // Defensive positions get cards more often
-    const defensivePositions = new Set(["CB", "LB", "RB", "CDM"]);
-    if (defensivePositions.has(player.position)) {
-      yellowProb *= 1.3;
-    }
-
-    const roll = rng.nextFloat(0, 1);
-    if (roll < redProb) {
-      cards.push({
-        type: "red",
-        playerId: player.id,
-        fixtureId,
-        minute: rng.nextInt(1, 90),
-        reason: rng.pickWeighted(SIM_RED_REASONS),
-      });
-    } else if (roll < redProb + yellowProb) {
-      cards.push({
-        type: "yellow",
-        playerId: player.id,
-        fixtureId,
-        minute: rng.nextInt(1, 90),
-        reason: rng.pickWeighted(SIM_YELLOW_REASONS),
-      });
-    }
-  }
-
-  return cards;
-}
 
 /**
  * Establish football history for the completed weeks of a season without
@@ -834,9 +696,11 @@ export function simulateHistoricalWorldMatchWeeks(
     );
 
     const availableDisciplinaryRecords = decrementSuspensions(disciplinaryRecords);
+    const cardEvents: CardEvent[] = [];
     const detailedFixtures = simulateWeekFixtures(
       weekState,
       rng,
+      cardEvents,
       availableDisciplinaryRecords,
     );
     const abstractWeek = simulateAbstractCompetitionWeek({
@@ -856,21 +720,7 @@ export function simulateHistoricalWorldMatchWeeks(
       ...abstractWeek.fixturesPlayed,
     ];
 
-    const cardEvents: CardEvent[] = [];
-    for (const played of fixturesPlayed) {
-      const participants = getSimulatedCardParticipants(
-        played,
-        state.clubs,
-        players,
-      );
-      cardEvents.push(...generateSimulatedCards(
-        rng,
-        played.id,
-        participants.homePlayers,
-        participants.awayPlayers,
-        availableDisciplinaryRecords,
-      ));
-    }
+    cardEvents.push(...abstractWeek.cardEvents);
     disciplinaryRecords = processCardAccumulation(
       cardEvents,
       availableDisciplinaryRecords,
@@ -2142,7 +1992,8 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
   const currentDisciplinary = decrementSuspensions(state.disciplinaryRecords ?? {});
 
   // 1. Simulate fixtures (pass decremented disciplinary records so suspended players are excluded)
-  const detailedFixturesPlayed = simulateWeekFixtures(state, rng, currentDisciplinary);
+  const allCardEvents: CardEvent[] = [];
+  const detailedFixturesPlayed = simulateWeekFixtures(state, rng, allCardEvents, currentDisciplinary);
   const abstractWeek = simulateAbstractCompetitionWeek({
     worldSeed: state.seed,
     disciplinaryRecords: currentDisciplinary,
@@ -2163,19 +2014,7 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
   // 2. Check if standings changed (they did if any fixtures were played)
   const standingsUpdated = fixturesPlayed.length > 0;
 
-  // 2b. Generate card events for simulated fixtures
-  const allCardEvents: CardEvent[] = [];
-  for (const played of fixturesPlayed) {
-    const { homePlayers, awayPlayers } = getSimulatedCardParticipants(
-      played,
-      state.clubs,
-      state.players,
-    );
-    const fixtureCards = generateSimulatedCards(
-      rng, played.id, homePlayers, awayPlayers, currentDisciplinary,
-    );
-    allCardEvents.push(...fixtureCards);
-  }
+  allCardEvents.push(...abstractWeek.cardEvents);
 
   // 2c. Process card accumulation and suspensions
   const { updatedRecords: postCardRecords, suspensions } = processCardAccumulation(

@@ -17,18 +17,13 @@ import {
 } from "@/engine/core/calendar";
 import { selectStartingXI } from "@/engine/core/gameLoop";
 import { createRNG } from "@/engine/rng";
-import {
-  generateMatchPhases,
-  simulateMatchResult,
-} from "@/engine/match/phases";
+import { generateMatchPhases } from "@/engine/match/phases";
+import { getEligibleMatchRoster } from "@/engine/match/eligibleRoster";
 import {
   calculateAttendedMatchRatings,
   computeFormFromRatings,
 } from "@/engine/match/ratings";
-import {
-  generateCardEvents,
-  processCardAccumulation,
-} from "@/engine/match/discipline";
+import { processCardAccumulation } from "@/engine/match/discipline";
 import { processFocusedObservations } from "@/engine/match/focus";
 import { computeScoutingBreakthroughBonus } from "@/engine/scout/perception";
 import { getActiveToolBonuses } from "@/engine/tools/unlockables";
@@ -86,7 +81,7 @@ export function createMatchActions(get: GetState, set: SetState) {
     // Youth scouts cannot attend first-team league matches
     if (gameState.scout.primarySpecialization === "youth") return;
     const fixture = gameState.fixtures[fixtureId];
-    if (!fixture) return;
+    if (!fixture || fixture.played) return;
 
     const homeClub = gameState.clubs[fixture.homeClubId];
     const awayClub = gameState.clubs[fixture.awayClubId];
@@ -107,17 +102,27 @@ export function createMatchActions(get: GetState, set: SetState) {
       gameState.managerProfiles[awayClub.id],
     );
 
+    const bench = (club: typeof homeClub, starters: Player[]) => {
+      const starterIds = new Set(starters.map((p) => p.id));
+      return getEligibleMatchRoster(club, gameState.players, gameState.disciplinaryRecords)
+        .filter((p) => !starterIds.has(p.id))
+        .sort((a, b) => b.currentAbility - a.currentAbility || a.id.localeCompare(b.id));
+    };
     const rng = createRNG(`${gameState.seed}-match-${fixtureId}`);
     const phases = generateMatchPhases(rng, {
       fixture,
       homePlayers,
       awayPlayers,
+      homeBench: bench(homeClub, homePlayers),
+      awayBench: bench(awayClub, awayPlayers),
       weather: fixture.weather || "clear",
     });
 
     set({
       activeMatch: {
         fixtureId,
+        homeStarterIds: homePlayers.map((p) => p.id),
+        awayStarterIds: awayPlayers.map((p) => p.id),
         phases,
         currentPhase: 0,
         focusSelections: [],
@@ -302,9 +307,9 @@ export function createMatchActions(get: GetState, set: SetState) {
       newObservations[presenceAdjustedObservation.id] = presenceAdjustedObservation;
     }
 
-    // Simulate match result
+    // The score, minutes and discipline come from the passages the scout watched.
     const fixture = gameState.fixtures[activeMatch.fixtureId];
-    if (!fixture) {
+    if (!fixture || fixture.played) {
       set({ activeMatch: null, lastMatchResult: null, currentScreen: "dashboard" });
       return;
     }
@@ -314,28 +319,29 @@ export function createMatchActions(get: GetState, set: SetState) {
       set({ activeMatch: null, lastMatchResult: null, currentScreen: "dashboard" });
       return;
     }
-    const homePlayers = selectStartingXI(
-      homeClub,
-      gameState.players,
-      gameState.disciplinaryRecords,
-      undefined,
-      gameState.managerProfiles[homeClub.id],
-    );
-    const awayPlayers = selectStartingXI(
-      awayClub,
-      gameState.players,
-      gameState.disciplinaryRecords,
-      undefined,
-      gameState.managerProfiles[awayClub.id],
-    );
-    const resultRng = createRNG(`${gameState.seed}-result-${activeMatch.fixtureId}`);
-    const result = simulateMatchResult(resultRng, homeClub, awayClub, homePlayers, awayPlayers);
+    const events = activeMatch.phases.flatMap((p) => p.events);
+    const matchCards = events.flatMap((e) => e.card ? [e.card] : []);
+    const participants = (club: typeof homeClub, starterIds?: string[]) => {
+      const ids = new Set(starterIds ?? selectStartingXI(club, gameState.players, gameState.disciplinaryRecords,
+        undefined, gameState.managerProfiles[club.id]).map((p) => p.id));
+      for (const e of events) {
+        if (e.substituteId && ids.has(e.playerId)) ids.add(e.substituteId);
+      }
+      return [...ids].map((id) => gameState.players[id]).filter((p): p is Player => !!p);
+    };
+    const homePlayers = participants(homeClub, activeMatch.homeStarterIds);
+    const awayPlayers = participants(awayClub, activeMatch.awayStarterIds);
+    const homeIds = new Set(homePlayers.map((p) => p.id));
+    const goals = events.filter((e) => e.type === "goal");
+    const homeGoals = goals.filter((e) => homeIds.has(e.playerId)).length;
+    const awayGoals = goals.length - homeGoals;
 
     const updatedFixture: Fixture = {
       ...fixture,
       played: true,
-      homeGoals: result.homeGoals,
-      awayGoals: result.awayGoals,
+      homeGoals,
+      awayGoals,
+      scorers: goals.map(({ playerId, minute, assistId }) => assistId ? { playerId, minute, assistId } : { playerId, minute }),
     };
 
     // Mark this fixture as interactively played so advanceWeek() won't re-queue it
@@ -404,8 +410,8 @@ export function createMatchActions(get: GetState, set: SetState) {
       activeMatch.phases,
       homePlayers,
       awayPlayers,
-      result.homeGoals,
-      result.awayGoals,
+      homeGoals,
+      awayGoals,
       activeMatch.fixtureId,
     );
 
@@ -434,19 +440,6 @@ export function createMatchActions(get: GetState, set: SetState) {
       },
     };
 
-    // --- Discipline: generate card events from attended match phases ---
-    const allMatchPlayers = new Map<string, Player>();
-    for (const p of [...homePlayers, ...awayPlayers]) {
-      allMatchPlayers.set(p.id, p);
-    }
-    const cardRng = createRNG(`${gameState.seed}-cards-${activeMatch.fixtureId}`);
-    const { cards: matchCards, updatedPhases: phasesWithCards } = generateCardEvents(
-      cardRng,
-      activeMatch.phases,
-      allMatchPlayers,
-      activeMatch.fixtureId,
-    );
-
     // Process card accumulation
     const currentDisciplinary = gameState.disciplinaryRecords ?? {};
     const { updatedRecords: newDisciplinary } =
@@ -458,17 +451,14 @@ export function createMatchActions(get: GetState, set: SetState) {
       disciplinaryRecords: newDisciplinary,
     };
 
-    // Suppress unused variable warnings
-    void phasesWithCards;
-
     set({
       gameState: updatedGameState,
       activeMatch: null,
       lastMatchResult: {
         fixtureId: activeMatch.fixtureId,
         focusedPlayerIds: activeMatch.focusSelections.map((f) => f.playerId),
-        homeGoals: result.homeGoals,
-        awayGoals: result.awayGoals,
+        homeGoals,
+        awayGoals,
         continueScreen,
         traitDiscoveries: traitDiscoveries.length > 0 ? traitDiscoveries : undefined,
         playerRatings: attendedRatings,

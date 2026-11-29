@@ -8,7 +8,7 @@
  * provides position-aware, form-aware, and scouting-relevant descriptions.
  */
 
-import { type RNG } from "@/engine/rng";
+import { samplePoisson, type RNG } from "@/engine/rng";
 import {
   type Fixture,
   type Weather,
@@ -26,7 +26,12 @@ import {
 import { generateCommentary } from "./commentary";
 import { applyTacticalModifiers, getTacticalQualityModifier } from "./tactics";
 
+import { generateCardEvents } from "./discipline";
+import { playGoals, starter, type MatchAppearance } from "./simulatedEvents";
+
 export interface MatchContext {
+  homeBench?: Player[];
+  awayBench?: Player[];
   fixture: Fixture;
   homePlayers: Player[];
   awayPlayers: Player[];
@@ -467,6 +472,11 @@ function buildTacticalPhasePool(matchup?: TacticalMatchup): MatchPhaseType[] {
 
 export function generateMatchPhases(rng: RNG, context: MatchContext): MatchPhase[] {
   const { fixture, homePlayers, awayPlayers, weather, scoutedPlayerIds, tacticalMatchup } = context;
+  const home = homePlayers.map(starter);
+  const away = awayPlayers.map(starter);
+  const homeBench = [...(context.homeBench ?? [])];
+  const awayBench = [...(context.awayBench ?? [])];
+  const yellows = new Set<string>();
   const phaseCount = rng.nextInt(12, 18);
 
   const scoutedSet = new Set(scoutedPlayerIds ?? []);
@@ -508,8 +518,9 @@ export function generateMatchPhases(rng: RNG, context: MatchContext): MatchPhase
     const phaseType = rng.pick(phaseTypePool);
 
     // Filter out substituted players from being selected
-    const activeHomePlayers = homePlayers.filter((p) => !substituted.has(p.id));
-    const activeAwayPlayers = awayPlayers.filter((p) => !substituted.has(p.id));
+    const activeHomePlayers = home.filter((p) => !substituted.has(p.player.id)).map((p) => p.player);
+    const activeAwayPlayers = away.filter((p) => !substituted.has(p.player.id)).map((p) => p.player);
+    const activePlayers = new Map([...activeHomePlayers, ...activeAwayPlayers].map((p) => [p.id, p]));
     const involvedPlayerIds = selectInvolvedPlayers(rng, activeHomePlayers, activeAwayPlayers);
 
     // Set piece variant selection
@@ -540,10 +551,11 @@ export function generateMatchPhases(rng: RNG, context: MatchContext): MatchPhase
         .map((id) => allPlayers.get(id))
         .filter((p): p is Player => !!p && !substituted.has(p.id));
 
-      const allActive = [...allPlayers.values()].filter((p) => !substituted.has(p.id));
+      const allActive = [...activePlayers.values()];
+      if (!allActive.length) break;
       const primaryForPick = involved.length > 0
         ? rng.pick(involved)
-        : (allActive.length > 0 ? rng.pick(allActive) : rng.pick([...allPlayers.values()]));
+        : rng.pick(allActive);
 
       // Combine phase weights with position weights multiplicatively
       const weightItems = (Object.entries(effectiveWeights) as [MatchEventType, number][])
@@ -552,10 +564,12 @@ export function generateMatchPhases(rng: RNG, context: MatchContext): MatchPhase
           item: type,
           weight: phaseW * getPositionWeight(primaryForPick.position, type),
         }));
-      const eventType = rng.pickWeighted(weightItems);
+      const drawn = rng.pickWeighted(weightItems);
+      // Scoring plays are added below from the full-match goal ledger.
+      const eventType = drawn === "goal" ? "shot" : drawn === "assist" ? "throughBall" : drawn;
       const revealed = EVENT_REVEALED[eventType];
 
-      const primary = pickEligiblePlayer(rng, eventType, involved, allPlayers);
+      const primary = pickEligiblePlayer(rng, eventType, involved, activePlayers);
       const secondary = involved.find((p) => p.id !== primary.id);
 
       const phaseWidth = Math.max(1, endMinute - minute);
@@ -613,7 +627,7 @@ export function generateMatchPhases(rng: RNG, context: MatchContext): MatchPhase
       const INJURY_TRIGGER_EVENTS: MatchEventType[] = ["sprint", "tackle", "aerialDuel", "foul"];
       if (INJURY_TRIGGER_EVENTS.includes(eventType) && rng.chance(0.03)) {
         const injuredPlayer = primary;
-        const injMinute = Math.min(90, eventMinute + 1);
+        const injMinute = Math.min(endMinute, eventMinute + 1);
         const injName = `${injuredPlayer.firstName} ${injuredPlayer.lastName}`;
 
         const injDescription = generateCommentary({
@@ -635,7 +649,7 @@ export function generateMatchPhases(rng: RNG, context: MatchContext): MatchPhase
         });
 
         // Follow up with substitution event
-        const subMinute = Math.min(90, injMinute + 1);
+        const subMinute = Math.min(endMinute, injMinute + 1);
         const subDescription = generateCommentary({
           eventType: "substitution",
           minute: subMinute,
@@ -664,11 +678,22 @@ export function generateMatchPhases(rng: RNG, context: MatchContext): MatchPhase
         const player = allPlayers.get(pid);
         if (!player) continue;
 
+        const isHome = homePlayerIds.has(pid);
+        const team = isHome ? home : away;
+        const bench = isHome ? homeBench : awayBench;
+        const pendingChanges = events.filter((event) =>
+          event.type === "substitution" && homePlayerIds.has(event.playerId) === isHome);
+        const changes = team.filter((entry) => !entry.started).length + pendingChanges.length;
+        const needsKeeper = player.position === "GK";
+        const available = bench.filter((p) => (p.position === "GK") === needsKeeper).length;
+        const reserved = pendingChanges.filter((event) =>
+          (allPlayers.get(event.playerId)?.position === "GK") === needsKeeper).length;
+        if (changes >= 5 || available <= reserved || pendingChanges.some((event) => event.playerId === pid)) continue;
+
         const fm = getFatigueMultiplier(player, i, phaseCount);
         const penalty = 1 - fm;
         // Substitute if penalty > 15% and RNG agrees (60% chance)
         if (penalty > 0.15 && rng.chance(0.6)) {
-          substituted.add(pid);
           const playerName = `${player.firstName} ${player.lastName}`;
           const subMinute = endMinute > minute ? minute + Math.floor((endMinute - minute) * 0.8) : minute;
           const subTemplate = rng.pick(SUBSTITUTION_COMMENTARY);
@@ -705,7 +730,7 @@ export function generateMatchPhases(rng: RNG, context: MatchContext): MatchPhase
       ? rng.pick(SET_PIECE_DESCRIPTIONS[setPieceVariant])
       : rng.pick(PHASE_DESCRIPTIONS[phaseType]);
 
-    phases.push({
+    const phase: MatchPhase = {
       minute,
       type: phaseType,
       description: phaseDescription,
@@ -714,76 +739,76 @@ export function generateMatchPhases(rng: RNG, context: MatchContext): MatchPhase
       observableAttributes: collectObservableAttributes(events),
       momentum,
       setPieceVariant,
-    });
+    };
+    const adjudicated = generateCardEvents(rng, [phase], activePlayers, fixture.id, substituted, yellows).updatedPhases[0];
+    for (const event of adjudicated.events) {
+      if (event.type !== "substitution" && event.card?.type !== "red") continue;
+      const isHome = homePlayerIds.has(event.playerId);
+      const team = isHome ? home : away;
+      const appearance = team.find((p) => p.player.id === event.playerId)!;
+      appearance.left = event.minute;
+      if (event.card?.type === "red") {
+        appearance.dismissed = true;
+        continue;
+      }
+      const bench = isHome ? homeBench : awayBench;
+      // A team may use up to five replacements. Never use a goalkeeper as a
+      // replacement outfielder while a fit outfield player is available.
+      if (team.filter((p) => !p.started).length >= 5 || event.minute >= 90) continue;
+      let index = bench.findIndex((p) => p.position === appearance.player.position);
+      if (index < 0) index = bench.findIndex((p) => (p.position === "GK") === (appearance.player.position === "GK"));
+      if (index < 0) continue;
+      const [replacement] = bench.splice(index, 1);
+      event.substituteId = replacement.id;
+      team.push({ player: replacement, started: false, entered: event.minute, left: 90 });
+      if (isHome) homePlayerIds.add(replacement.id);
+      allPlayers.set(replacement.id, replacement);
+    }
+    phases.push(adjudicated);
   }
 
-  void fixture.id;
+  const goals = attendedScoring(rng, home, away);
+  for (const goal of goals) {
+    const phase = phases.slice().reverse().find((p) => p.minute <= goal.minute) ?? phases[0];
+    // The first passage can begin after an early goal. Include its true time.
+    phase.minute = Math.min(phase.minute, goal.minute);
+    for (const [eventType, id] of [["assist", goal.assistId], ["goal", goal.playerId]] as const) {
+      if (!id) continue;
+      const p = allPlayers.get(id)!;
+      phase.events.push({
+        playerId: id, minute: goal.minute, type: eventType, quality: rng.nextInt(7, 10),
+        ...(eventType === "goal" && goal.assistId ? { assistId: goal.assistId } : {}),
+        attributesRevealed: EVENT_REVEALED[eventType],
+        description: generateCommentary({ eventType, minute: goal.minute, playerName: p.firstName + " " + p.lastName,
+          position: p.position, form: p.form, isScoutingTarget: scoutedSet.has(id) }),
+      });
+    }
+  }
+  for (const phase of phases) {
+    phase.events.sort((a, b) => a.minute - b.minute);
+    phase.involvedPlayerIds = [...new Set([...phase.involvedPlayerIds, ...phase.events.map((e) => e.playerId)])];
+    phase.observableAttributes = collectObservableAttributes(phase.events);
+  }
   return phases;
 }
 
-// ---------------------------------------------------------------------------
-// Match result simulation
-// ---------------------------------------------------------------------------
-
-export function simulateMatchResult(
-  rng: RNG,
-  home: Club,
-  away: Club,
-  homePlayers: Player[],
-  awayPlayers: Player[],
-): {
-  homeGoals: number;
-  awayGoals: number;
-  scorers: { playerId: string; minute: number }[];
-} {
-  const avgCA = (players: Player[]): number => {
-    if (players.length === 0) return 100;
-    return players.reduce((sum, p) => sum + p.currentAbility, 0) / players.length;
+function attendedScoring(rng: RNG, home: MatchAppearance[], away: MatchAppearance[]) {
+  const strength = (team: MatchAppearance[]) => {
+    const starters = team.filter((p) => p.started);
+    return starters.reduce((sum, p) => sum + p.player.currentAbility, 0) / Math.max(1, starters.length);
   };
+  const homeStrength = strength(home) * 1.08;
+  const share = homeStrength / Math.max(1, homeStrength + strength(away));
+  return [
+    ...playGoals(rng, home, samplePoisson(2.45 * share, rng)),
+    ...playGoals(rng, away, samplePoisson(2.45 * (1 - share), rng)),
+  ].sort((a, b) => a.minute - b.minute);
+}
 
-  const homeCA = avgCA(homePlayers);
-  const awayCA = avgCA(awayPlayers);
-  const effectiveHome = homeCA * 1.08;
-  const homeShare = effectiveHome / (effectiveHome + awayCA);
-  const totalExpected = Math.max(0, rng.gaussian(2.7, 1.1));
-
-  const sampleGoals = (lambda: number): number => {
-    const raw = rng.gaussian(lambda, Math.sqrt(lambda + 0.5));
-    return Math.min(6, Math.max(0, Math.round(raw)));
-  };
-
-  const homeGoals = sampleGoals(totalExpected * homeShare);
-  const awayGoals = sampleGoals(totalExpected * (1 - homeShare));
-
-  const ATTACKING = new Set(["ST", "LW", "RW", "CAM"]);
-
-  const pickScorers = (players: Player[], count: number) => {
-    if (players.length === 0 || count === 0) return [];
-    const weighted = players.map((p) => ({
-      item: p.id,
-      weight: Math.max(
-        1,
-        (p.attributes.shooting ?? 10) * 0.4
-          + (p.attributes.finishing ?? 10) * 0.6
-          + (ATTACKING.has(p.position) ? 3 : 0),
-      ),
-    }));
-    const used = new Set<number>();
-    return Array.from({ length: count }, () => {
-      const playerId = rng.pickWeighted(weighted);
-      let minute: number;
-      do { minute = rng.nextInt(1, 90); } while (used.has(minute));
-      used.add(minute);
-      return { playerId, minute };
-    }).sort((a, b) => a.minute - b.minute);
-  };
-
-  void home.reputation;
-  void away.reputation;
-
-  return {
-    homeGoals,
-    awayGoals,
-    scorers: [...pickScorers(homePlayers, homeGoals), ...pickScorers(awayPlayers, awayGoals)],
-  };
+/** Standalone result for callers without a watched event stream. */
+export function simulateMatchResult(rng: RNG, _home: Club, _away: Club, homePlayers: Player[], awayPlayers: Player[]) {
+  const scorers = attendedScoring(rng, homePlayers.map(starter), awayPlayers.map(starter));
+  const homeIds = new Set(homePlayers.map((p) => p.id));
+  const homeGoals = scorers.filter((g) => homeIds.has(g.playerId)).length;
+  return { homeGoals, awayGoals: scorers.length - homeGoals, scorers };
 }
