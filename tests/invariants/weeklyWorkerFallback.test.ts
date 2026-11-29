@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { runWeeklyWorkerTransaction, terminateWeeklySimulationWorker } from "@/lib/weeklySimulationWorkerClient";
+import { primeWeeklySimulationWorker, warmWeeklySimulationWorker, runWeeklyWorkerTransaction, terminateWeeklySimulationWorker } from "@/lib/weeklySimulationWorkerClient";
 import type { WeeklyHeadlessCommit, WeeklyWorkerInput, WeeklyWorkerWireRequest } from "@/stores/actions/weeklyWorkerTypes";
 import { runHeadlessWeeklyTransaction } from "@/stores/actions/weeklyHeadlessTransaction";
 
@@ -18,6 +18,24 @@ afterEach(() => {
 });
 
 describe("weekly worker local recovery", () => {
+  it("primes one immutable state before the first request and tolerates a blocked worker", () => {
+    class BlockedWorker { constructor() { throw new Error("Unavailable here"); } }
+    vi.stubGlobal("Worker", BlockedWorker);
+    expect(() => warmWeeklySimulationWorker()).not.toThrow();
+    expect(() => primeWeeklySimulationWorker(input.gameState)).not.toThrow();
+
+    const messages: unknown[] = [];
+    class ReadyWorker extends EventTarget {
+      terminate() {}
+      postMessage(message: unknown) { messages.push(message); }
+    }
+    vi.stubGlobal("Worker", ReadyWorker);
+    warmWeeklySimulationWorker();
+    primeWeeklySimulationWorker(input.gameState);
+    primeWeeklySimulationWorker(input.gameState);
+    expect(messages).toEqual([{ kind: "weekly-prime", gameState: input.gameState }]);
+  });
+
   it.each(["unavailable", "invalid delta"])("returns the original transaction when the worker is %s", async reason => {
     const full: WeeklyHeadlessCommit = {
       patch: { gameState: { ...input.gameState, currentWeek: 4 } }, tutorialCommands: [],

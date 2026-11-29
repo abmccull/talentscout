@@ -1,7 +1,12 @@
 import "fake-indexeddb/auto";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
-const loads = vi.hoisted(() => ({ supabase: 0, sentry: 0 }));
+const loads = vi.hoisted(() => {
+  vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+  return { supabase: 0, sentry: 0 };
+});
 vi.mock("@supabase/supabase-js", () => {
   loads.supabase += 1;
   throw new Error("Optional Supabase SDK must stay unloaded during offline startup");
@@ -11,21 +16,17 @@ vi.mock("@sentry/nextjs", () => {
   throw new Error("Optional Sentry SDK must stay unloaded without a renderer DSN");
 });
 
+import { createSaveProvider } from "@/lib/saveProvider";
+import { useAuthStore } from "@/stores/authStore";
+import { isFeedbackSubmissionAvailable } from "@/lib/feedbackService";
+
 describe("offline optional-service loading", () => {
+  afterAll(() => vi.unstubAllEnvs());
   afterEach(() => {
-    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
 
   it("lists local saves and clears disabled cloud state without either network SDK", async () => {
-    vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
-    const [{ createSaveProvider }, { useAuthStore }, { isFeedbackSubmissionAvailable }] = await Promise.all([
-      import("@/lib/saveProvider"),
-      import("@/stores/authStore"),
-      import("@/lib/feedbackService"),
-    ]);
     useAuthStore.getState().initialize();
     await expect(createSaveProvider({ userId: null, includeSteam: false }).listSaves())
       .resolves.toEqual([]);

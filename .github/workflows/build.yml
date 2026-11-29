@@ -37,7 +37,7 @@ permissions:
 
 jobs:
   # ------------------------------------------------------------------
-  # Quality gate â€” must pass before any build starts
+  # Quality gate — must pass before any build starts
   # ------------------------------------------------------------------
   quality:
     name: Release quality gate

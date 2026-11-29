@@ -9,6 +9,8 @@ const coreFiles = [
   "e2e/flows/save-load.spec.ts",
   "e2e/flows/report-writing.spec.ts",
   "e2e/flows/career-paths.spec.ts",
+  "e2e/flows/career-client-work.spec.ts",
+  "e2e/flows/scouting-judgment.spec.ts",
   "e2e/flows/report-marketplace.spec.ts",
   "e2e/flows/youth-early-access.spec.ts",
   "e2e/flows/prospect-workspaces.spec.ts",

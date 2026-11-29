@@ -75,10 +75,15 @@ function getWorker(): Worker | null {
   if (!isBrowserWorkerRuntimeAvailable()) return null;
   if (worker) return worker;
 
-  worker = new Worker(new URL("../workers/weeklySimulation.worker.ts", import.meta.url), {
-    type: "module",
-    name: "talentscout-weekly-simulation",
-  });
+  try {
+    worker = new Worker(new URL("../workers/weeklySimulation.worker.ts", import.meta.url), {
+      type: "module",
+      name: "talentscout-weekly-simulation",
+    });
+  } catch {
+    // A browser can expose Worker while refusing module workers in this window.
+    return null;
+  }
   worker.addEventListener("message", (event: MessageEvent<WeeklyWorkerMessage>) => {
     const message = event.data;
     const pending = pendingTransactions.get(message.jobId);
