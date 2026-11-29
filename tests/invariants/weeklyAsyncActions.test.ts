@@ -35,6 +35,7 @@ vi.mock("@/stores/tutorialStore", () => ({
   },
 }));
 
+import { createDashboardActions } from "@/stores/actions/dashboardActions";
 import { createWeeklyAsyncActions } from "@/stores/actions/weeklyAsyncActions";
 
 describe("weekly async transaction coordinator", () => {
@@ -70,6 +71,55 @@ describe("weekly async transaction coordinator", () => {
     await actions.advanceWeekAsync();
     expect(mocks.runTransaction).toHaveBeenCalledTimes(2);
     expect(store.isAdvancingWeek).toBe(false);
+  });
+
+  it("lets a second caller await the active week's single commit", async () => {
+    let finish!: (result: unknown) => void;
+    mocks.runTransaction.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    const source = { seed: "shared-week", currentSeason: 1, currentWeek: 1 } as GameState;
+    let store = {
+      gameState: source, weekSimulation: { currentDay: 7, pendingWorldTick: true }, isAdvancingWeek: false,
+    } as unknown as GameStoreState;
+    const set: SetState = partial => {
+      store = { ...store, ...(typeof partial === "function" ? partial(store) : partial) };
+    };
+    const actions = createWeeklyAsyncActions(() => store, set);
+    const first = actions.advanceWeekAsync();
+    const observed = actions.advanceWeekAsync().then(() => store.gameState?.currentWeek);
+    await Promise.resolve();
+    finish({
+      materializedCommit: { patch: { gameState: { ...source, currentWeek: 2 } }, tutorialCommands: [] },
+      route: "worker",
+    });
+    await first;
+    expect(await observed).toBe(2);
+    expect(mocks.runTransaction).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the Desk's live visit history and save receipt when the worker commits the week", async () => {
+    let finish!: (result: unknown) => void;
+    mocks.runTransaction.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    const source = { seed: "visited", currentSeason: 1, currentWeek: 1, lastSaved: 20 } as GameState;
+    let store = {
+      gameState: source, weekSimulation: { currentDay: 7, pendingWorldTick: true }, isAdvancingWeek: false,
+    } as unknown as GameStoreState;
+    const set: SetState = partial => {
+      store = { ...store, ...(typeof partial === "function" ? partial(store) : partial) };
+    };
+    const writing = createWeeklyAsyncActions(() => store, set).advanceWeekAsync();
+    const dashboard = createDashboardActions(() => store, set);
+    dashboard.syncDashboardVisibleItems(["case-followup"]);
+    dashboard.syncDashboardInsights([{ id: "get-another-look", fingerprint: "s1w1" }]);
+    const liveLedger = store.gameState!.dashboardState;
+    store = { ...store, gameState: { ...store.gameState!, lastSaved: 35 } };
+    finish({
+      materializedCommit: { patch: { gameState: { ...source, currentWeek: 2 } }, tutorialCommands: [] },
+      route: "worker",
+    });
+    await writing;
+    expect(store.gameState?.currentWeek).toBe(2);
+    expect(store.gameState?.dashboardState).toBe(liveLedger);
+    expect(store.gameState?.lastSaved).toBe(35);
   });
 
   it("does not unlock a newer invocation when an older worker finishes", async () => {

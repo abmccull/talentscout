@@ -1,66 +1,84 @@
 import { test, expect } from "../fixtures";
 
 test.describe("Canonical weekly advancement", () => {
-  test("worker delta materializes the exact synchronous canonical state", async ({ gamePage }) => {
-    test.setTimeout(120_000);
-    await gamePage.goto();
-    await gamePage.injectState({
-      currentWeek: 1,
-      currentSeason: 1,
-      scout: {
-        primarySpecialization: "youth",
-        careerPath: "independent",
-        fatigue: 10,
-      },
-    });
+  for (const competingVisit of [false, true]) {
+    const name = competingVisit
+      ? "concurrent fast-forward and Desk visit preserve exact synchronous canonical state"
+      : "worker delta materializes the exact synchronous canonical state";
+    test(name, async ({ gamePage }) => {
+      test.setTimeout(120_000);
+      await gamePage.goto();
+      await gamePage.injectState({
+        currentWeek: 1,
+        currentSeason: 1,
+        scout: {
+          primarySpecialization: "youth",
+          careerPath: "independent",
+          fatigue: 10,
+        },
+      });
 
-    const result = await gamePage.page.evaluate(async () => {
-      const store = (window as any).__GAME_STORE__;
-      store.getState().autoSchedule();
-      store.getState().startWeekSimulation();
-      const sourceState = structuredClone(store.getState().gameState);
-      const resolvedSimulation = structuredClone(store.getState().weekSimulation);
-      resolvedSimulation.dayResults = resolvedSimulation.dayResults.map((day: any) => {
-        if (!day.interaction || day.interaction.selectedOptionId) return day;
+      const result = await gamePage.page.evaluate(async (competingVisit) => {
+        const store = (window as any).__GAME_STORE__;
+        store.getState().autoSchedule();
+        store.getState().startWeekSimulation();
+        const sourceState = structuredClone(store.getState().gameState);
+        const resolvedSimulation = structuredClone(store.getState().weekSimulation);
+        resolvedSimulation.dayResults = resolvedSimulation.dayResults.map((day: any) => {
+          if (!day.interaction || day.interaction.selectedOptionId) return day;
+          return {
+            ...day,
+            interaction: {
+              ...day.interaction,
+              selectedOptionId: day.interaction.options?.[0]?.id ?? "scan",
+            },
+          };
+        });
+        resolvedSimulation.currentDay = 7;
+        resolvedSimulation.pendingWorldTick = true;
+        store.setState({ weekSimulation: structuredClone(resolvedSimulation) });
+
+        const first = store.getState().advanceWeekAsync();
+        const visible = ["case-followup"];
+        if (competingVisit) {
+          store.getState().syncDashboardVisibleItems(visible);
+          // The second caller must wait for the same committed week.
+          await store.getState().fastForwardWeek();
+        } else {
+          await first;
+        }
+        const workerState = structuredClone(store.getState().gameState);
+        const telemetry = structuredClone(store.getState().lastWeeklyWorkerTelemetry);
+        const error = store.getState().weeklyTransactionError;
+        await first;
+
+        store.getState().loadGame(structuredClone(sourceState));
+        store.setState({
+          weekSimulation: structuredClone(resolvedSimulation),
+          currentScreen: "weekSimulation",
+        });
+        if (competingVisit) store.getState().syncDashboardVisibleItems(visible);
+        store.getState().advanceWeek();
+        const synchronousState = structuredClone(store.getState().gameState);
+
         return {
-          ...day,
-          interaction: {
-            ...day.interaction,
-            selectedOptionId: day.interaction.options?.[0]?.id ?? "scan",
-          },
+          equivalent: JSON.stringify(workerState) === JSON.stringify(synchronousState),
+          workerDate: [workerState.currentSeason, workerState.currentWeek],
+          synchronousDate: [synchronousState.currentSeason, synchronousState.currentWeek],
+          telemetry,
+          error,
         };
+      }, competingVisit);
+
+      expect(result).toMatchObject({
+        equivalent: true,
+        error: null,
+        workerDate: result.synchronousDate,
+        telemetry: { route: "worker" },
       });
-      resolvedSimulation.currentDay = 7;
-      resolvedSimulation.pendingWorldTick = true;
-      store.setState({ weekSimulation: structuredClone(resolvedSimulation) });
-
-      await store.getState().advanceWeekAsync();
-      const workerState = structuredClone(store.getState().gameState);
-      const telemetry = structuredClone(store.getState().lastWeeklyWorkerTelemetry);
-
-      store.getState().loadGame(structuredClone(sourceState));
-      store.setState({
-        weekSimulation: structuredClone(resolvedSimulation),
-        currentScreen: "weekSimulation",
-      });
-      store.getState().advanceWeek();
-      const synchronousState = structuredClone(store.getState().gameState);
-
-      return {
-        equivalent: JSON.stringify(workerState) === JSON.stringify(synchronousState),
-        workerDate: [workerState.currentSeason, workerState.currentWeek],
-        synchronousDate: [synchronousState.currentSeason, synchronousState.currentWeek],
-        telemetry,
-      };
+      gamePage.expectNoConsoleErrors();
     });
-
-    expect(result).toMatchObject({
-      equivalent: true,
-      workerDate: result.synchronousDate,
-      telemetry: { route: "worker" },
-    });
-    gamePage.expectNoConsoleErrors();
-  });
+  }
 
   test("batch policy produces the same game state as repeated default fast-forward", async ({ gamePage }) => {
     test.setTimeout(120_000);

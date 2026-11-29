@@ -795,6 +795,7 @@ export function createWeekSimulationActions(
   },
 
   fastForwardWeek: async () => {
+    if (get().isAdvancingWeek) return get().advanceWeekAsync();
     const sim = get().weekSimulation;
     if (!sim) return;
 

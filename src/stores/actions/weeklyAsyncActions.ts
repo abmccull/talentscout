@@ -27,21 +27,23 @@ export function createWeeklyAsyncActions(
   get: GetState,
   set: SetState,
 ): WeeklyAsyncActions {
+  let activeCompletion: Promise<void> = Promise.resolve();
   return {
     advanceWeekAsync: async () => {
+      if (get().isAdvancingWeek) return activeCompletion;
       const sourceState = get().gameState;
       const sourceSimulation = get().weekSimulation;
-      if (!sourceState || !sourceSimulation || get().isAdvancingWeek) return;
+      if (!sourceState || !sourceSimulation) return;
       const transactionId = ++weeklyTransactionSequence;
       const ownsOperation = () => get().activeWeeklyTransactionId === transactionId;
       const sourceIsCurrent = () => {
         const current = get();
-        // Saving while a worker runs changes only delivery metadata. It must
-        // not abort football progress or overwrite a concurrent gameplay edit.
+        // Desk visit bookkeeping and save receipts are owned by the live UI.
+        // Any changed football field still invalidates the transaction.
         return current.gameState !== null
           && current.weekSimulation === sourceSimulation
           && isPortraitOnlyStateChange(
-            { ...sourceState, lastSaved: current.gameState.lastSaved },
+            { ...sourceState, lastSaved: current.gameState.lastSaved, dashboardState: current.gameState.dashboardState },
             current.gameState,
           );
       };
@@ -55,12 +57,6 @@ export function createWeeklyAsyncActions(
           } : {}),
         });
       };
-
-      if (!isBatchAdvanceInProgress()) {
-        void flushGameplayAutosave(snapshotPersistedGameState(sourceState), set).catch((error) => {
-          console.warn("Pre-advance checkpoint autosave failed:", error);
-        });
-      }
 
       const tutorial = useTutorialStore.getState();
       const input: WeeklyWorkerInput = {
@@ -76,6 +72,10 @@ export function createWeeklyAsyncActions(
         },
       };
 
+      // Publish the completion signal before notifying subscribers of the lock.
+      // Each invocation releases its own waiters, including after a career restore.
+      let finish!: () => void;
+      activeCompletion = new Promise<void>((resolve) => { finish = resolve; });
       set({
         isAdvancingWeek: true,
         activeWeeklyTransactionId: transactionId,
@@ -83,6 +83,11 @@ export function createWeeklyAsyncActions(
       });
 
       try {
+        if (!isBatchAdvanceInProgress()) {
+          void flushGameplayAutosave(snapshotPersistedGameState(sourceState), set).catch((error) => {
+            console.warn("Pre-advance checkpoint autosave failed:", error);
+          });
+        }
         const execution = await runWeeklyWorkerTransaction(input);
         if (!ownsOperation()) return;
         const current = get();
@@ -95,7 +100,11 @@ export function createWeeklyAsyncActions(
           ?? materializeWeeklyWorkerCommit(sourceState, execution.commit);
 
         const committedState = commit.patch.gameState && current.gameState
-          ? preparePortraitWeekCommit(commit.patch.gameState, current.gameState)
+          ? preparePortraitWeekCommit({
+              ...commit.patch.gameState,
+              ...(current.gameState.lastSaved !== sourceState.lastSaved ? { lastSaved: current.gameState.lastSaved } : {}),
+              ...(current.gameState.dashboardState !== sourceState.dashboardState ? { dashboardState: current.gameState.dashboardState } : {}),
+            }, current.gameState)
           : commit.patch.gameState;
         set({
           ...commit.patch,
@@ -130,6 +139,7 @@ export function createWeeklyAsyncActions(
         if (ownsOperation()) {
           set({ isAdvancingWeek: false, activeWeeklyTransactionId: null });
         }
+        finish();
       }
     },
   };
