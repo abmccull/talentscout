@@ -38,7 +38,24 @@ function compareDates(a: GameDate, b: GameDate): number {
   return a.season - b.season || a.week - b.week;
 }
 
+function breaksConfidentiality(promise: Obligation, playerId: string, recipientClubId: string): boolean {
+  return promise.metadata?.playerId === playerId
+    && (promise.creditor.kind !== "club" || promise.creditor.id !== recipientClubId);
+}
+
+export function getCommissionDisclosureRisk(state: GameState, playerId: string, recipientClubId: string): Obligation | undefined {
+  const day = { season: state.currentSeason, week: state.currentWeek };
+  return Object.values(state.consequenceState?.obligations ?? {}).find(promise =>
+    isCasePromise(promise) && promise.kind === "confidentiality" && promise.status === "active"
+    && promise.debtor.id === state.scout.id && promise.dueAt
+    && compareDates(promise.createdAt, day) <= 0 && compareDates(day, promise.dueAt) <= 0
+    && breaksConfidentiality(promise, playerId, recipientClubId));
+}
+
 function wasDisclosed(state: GameState, promise: Obligation, now: GameDate): boolean {
+  if (state.finances?.clientFieldwork?.some(job =>
+    job.status === "delivered" && job.closed && breaksConfidentiality(promise, job.playerId, job.clubId)
+    && compareDates(job.closed, promise.createdAt) >= 0 && compareDates(job.closed, now) <= 0)) return true;
   const publiclyListed = state.finances?.reportListings?.some(listing => {
     const date = { season: listing.listedSeason, week: listing.listedWeek };
     return state.reports[listing.reportId]?.playerId === promise.metadata?.playerId

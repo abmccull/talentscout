@@ -12,6 +12,7 @@ import {
 import { gameDateOrdinal } from "@/engine/core/gameDate";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { isAgencyCareer } from "@/engine/finance/agency";
+import { getCommissionDisclosureRisk } from "@/engine/youth/caseWork";
 
 export function ClientFieldworkPanel({ state }: { state: GameState }) {
   const [offerId, setOfferId] = useState("");
@@ -45,6 +46,7 @@ export function ClientFieldworkPanel({ state }: { state: GameState }) {
         : "Recruitment brief";
   const date = { season: state.currentSeason, week: state.currentWeek };
   const available = job ? fieldworkReports(state, job) : [];
+  const risk = job && getCommissionDisclosureRisk(state, job.playerId, job.clubId);
   return (
     <section aria-label="Client fieldwork" className="space-y-3 border-t border-white/15 py-4">
       <h2 className="font-editorial text-2xl">Client fieldwork</h2>
@@ -108,6 +110,12 @@ export function ClientFieldworkPanel({ state }: { state: GameState }) {
           <Button variant="outline" onClick={store.withdrawClientFieldwork}>
             Return commission unpaid
           </Button>
+          {available.length > 0 && risk && (
+            <p className="text-sm text-[var(--signal-warn)]">
+              Sending this assessment to {state.clubs[job.clubId]?.name ?? "the client"} would break your
+              confidentiality promise to {String(risk.metadata?.actorName ?? "the source")}.
+            </p>
+          )}
           {available.map((r) => (
             <Button key={r.id} onClick={() => store.deliverClientFieldwork(r.id)}>
               Send filed assessment · S{r.submittedSeason} W{r.submittedWeek}
