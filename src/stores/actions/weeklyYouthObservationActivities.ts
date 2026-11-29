@@ -280,7 +280,7 @@ export function processWeeklyYouthObservationActivities(
               week: stateWithScheduleApplied.currentWeek,
               season: stateWithScheduleApplied.currentSeason,
               amount: -tournament.organizationCost,
-              description: `Organization cost: ${tournament.name}`,
+              description: tournament.sourceLeagueId ? `Local circuit admission: ${tournament.name}` : `Organization cost: ${tournament.name}`,
             },
           ],
         },
@@ -440,7 +440,10 @@ export function processWeeklyYouthObservationActivities(
       });
     }
     if (activity.type === "parentCoachMeeting" && weekResult.parentCoachMeetingsExecuted > 0) {
-      const meeting = processParentCoachMeeting(actObsRng, currentScout, youth, { week, season });
+      const recentLines = [...stateWithScheduleApplied.inbox.slice(-80), ...actObsMessages]
+        .filter(message => message.id.startsWith("obs-parentcoach-"))
+        .slice(-12).flatMap(message => message.body.split("\n"));
+      const meeting = processParentCoachMeeting(actObsRng, currentScout, youth, { week, season }, undefined, recentLines);
       updatedUnsignedYouthObs[youth.id] = meeting.updatedYouth;
       stateWithScheduleApplied = { ...stateWithScheduleApplied, contactIntel: {
         ...stateWithScheduleApplied.contactIntel,

@@ -880,7 +880,9 @@ export function createObservationActions(get: GetState, set: SetState) {
       // Populate phases for the session's observation mode
       switch (session.mode) {
         case "fullObservation":
-          session = populateFullObservationPhases(session, rng, playerProfiles);
+          session = populateFullObservationPhases(session, rng, playerProfiles,
+            Object.values(gameState.reflectionJournal ?? {}).slice(-12).flatMap(entry =>
+              entry.flaggedMoments?.map(moment => moment.description) ?? []));
           break;
         case "analysis":
           session = populateAnalysisPhases(session, rng, collectAnalysisSubjects(gameState, playerProfiles));

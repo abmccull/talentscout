@@ -10,7 +10,10 @@
  */
 
 import type { Club, ManagerProfile, Scout, ScoutingPhilosophy, ScoutingPreference } from "../core/types";
-import type { RNG } from "../rng/index";
+import { createRNG, type RNG } from "../rng/index";
+import type { GameState } from "../core/types";
+import { ensureFictionalPlayerName } from "@/data/ipBlocklist";
+import { countryKeyFromNationality, normalizeCountryKey } from "@/lib/country";
 
 // =============================================================================
 // CONSTANTS
@@ -98,13 +101,30 @@ const PHILOSOPHY_PREFERENCE_WEIGHTS: Record<
 /**
  * Generate a ManagerProfile for one club.
  *
- * - Name is drawn uniformly from a pool of 20 names.
+ * - Draw a regional name from the club's domestic playing population.
  * - Preference is weighted by the club's scouting philosophy.
  * - reportInfluence is a float in [0.3, 0.9].
  * - preferredFormation is drawn uniformly from a pool of 10 formations.
  */
-export function generateManagerProfile(rng: RNG, club: Club): ManagerProfile {
-  const managerName = rng.pick(MANAGER_NAMES);
+export function generateManagerProfile(
+  rng: RNG,
+  club: Club,
+  world?: Pick<GameState, "players" | "leagues">,
+): ManagerProfile {
+  const nameRng = createRNG(`${club.managerId}:${rng.next()}`);
+  const country = normalizeCountryKey(world?.leagues?.[club.leagueId]?.country);
+  const roster = (club.playerIds ?? []).flatMap(id => world?.players?.[id] ? [world.players[id]] : []);
+  const domestic = roster.filter(p => countryKeyFromNationality(p.nationality) === country);
+  const local = domestic.length >= 2 ? domestic : roster;
+  let managerName = nameRng.pick(MANAGER_NAMES) as string;
+  if (local.length >= 2) {
+    const pool = { firstNames: local.map(p => p.firstName), lastNames: local.map(p => p.lastName) };
+    const first = nameRng.pick(local);
+    const other = local.filter(p => p.lastName !== first.lastName);
+    const last = nameRng.pick(other.length ? other : local);
+    const name = ensureFictionalPlayerName(club.managerId, first.firstName, last.lastName, pool);
+    managerName = `${name.firstName} ${name.lastName}`;
+  }
   const preference = rng.pickWeighted(PHILOSOPHY_PREFERENCE_WEIGHTS[club.scoutingPhilosophy]);
   const reportInfluence = rng.nextFloat(0.3, 0.9);
   const preferredFormation = rng.pick(COMMON_FORMATIONS);
@@ -270,10 +290,11 @@ export function getReportQualityModifier(
 export function generateManagerProfiles(
   rng: RNG,
   clubs: Record<string, Club>,
+  world?: Pick<GameState, "players" | "leagues">,
 ): Record<string, ManagerProfile> {
   const profiles: Record<string, ManagerProfile> = {};
   for (const clubId of Object.keys(clubs)) {
-    profiles[clubId] = generateManagerProfile(rng, clubs[clubId]);
+    profiles[clubId] = generateManagerProfile(rng, clubs[clubId], world);
   }
   return profiles;
 }

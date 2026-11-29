@@ -301,7 +301,7 @@ export function createReportActions(get: GetState, set: SetState) {
           right.createdSeason - left.createdSeason
           || right.createdWeek - left.createdWeek
         )[0];
-      const draft = generateReportContent(player, observations, gameState.scout);
+      const draft = generateReportContent(player, observations, gameState.scout, gameState.reports);
       // F14: Include infrastructure + equipment report quality bonus. This
       // exact preparation path is also used by ReportWriter's live preview.
       const infraEffectsForReport = calculateInfrastructureEffects(gameState.scoutingInfrastructure);

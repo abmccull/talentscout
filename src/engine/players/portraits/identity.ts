@@ -7,6 +7,13 @@ function stableHash(value: string): number {
   }
   return hash >>> 0;
 }
+/** A personal notebook mark remains recognisable when no photographed lineage is available. */
+export function portraitNotebookMark(identityId: string) {
+  const hash = stableHash(identityId);
+  const ink = ["#c2d9cb", "#eed2ab", "#d3d2ee", "#c0dbe6", "#ecd3d0", "#ddddb8"][hash % 6];
+  const cells = Array.from({ length: 12 }, (_, i) => 1 + ((hash >>> (i * 2)) & 3));
+  return { ink, cells };
+}
 export function createVisualIdentity(playerId: string): PlayerVisualIdentity {
   if (!playerId || playerId.length > 1024) throw new Error("A valid canonical player ID is required");
   return { version: 1, identityId: "person:v1:" + playerId, seed: "face:v1:" + playerId };

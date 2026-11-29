@@ -5,6 +5,7 @@
  * All functions are pure: (state, rng) => newState.
  */
 
+import { economicEventPriceFactor } from "../events/economicEvents";
 import type { RNG } from "../rng/index";
 import type {
   FinancialRecord,
@@ -758,7 +759,7 @@ export function processMarketplaceBids(
       getPreviousReportBuyerIds(updatedFinances, listing.reportId),
       firstBidGuaranteeAvailable,
       seasonLength,
-      marketContext,
+      { ...marketContext, valueMultiplier: marketContext.valueMultiplier * economicEventPriceFactor(updatedFinances) },
       updatedFinances.marketTemperature,
     );
 

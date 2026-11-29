@@ -225,7 +225,7 @@ export function ReportWriter() {
   // Generate the engine draft
   const draft = useMemo(() => {
     if (!player || !gameState || observations.length === 0) return null;
-    return generateReportContent(player, observations, gameState.scout);
+    return generateReportContent(player, observations, gameState.scout, gameState.reports);
   }, [player, gameState, observations]);
 
   const equipmentReportQualityBonus = useMemo(() => {

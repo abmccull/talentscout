@@ -42,6 +42,7 @@ export interface UnsignedYouth {
   country: string;
   venueAppearances: YouthVenueType[];
   generatedSeason: number;
+  sourceLeagueId?: string;
   placed: boolean;
   placedClubId?: string;
   retired: boolean;

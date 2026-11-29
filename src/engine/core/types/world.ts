@@ -56,6 +56,7 @@ export interface Club {
   annualRecruitmentBudget?: number;
   /** Completed season of the latest applied division transition. */
   lastLeagueTransitionSeason?: number;
+  lastTableReputationSeason?: number;
   /** The latest allocation is also the idempotency key for season funding. */
   lastRecruitmentAllocation?: {
     season: number;
@@ -133,6 +134,7 @@ export type TournamentPrestige = "local" | "regional" | "national" | "internatio
 
 export interface TournamentEvent {
   id: string;
+  sourceLeagueId?: string;
   name: string;
   /** Country this tournament is in (domestic) or host country (international). */
   country: string;
@@ -413,6 +415,8 @@ export interface RegionalKnowledge {
   knowledgeLevel: number;
   /** IDs of hidden leagues the scout has discovered in this country. */
   discoveredLeagues: string[];
+  /** Latest youth intake prepared for each visited local circuit. */
+  leagueIntakeSeasons?: Record<string, number>;
   /** Cultural insights the scout has accumulated. */
   culturalInsights: CulturalInsight[];
   /** Auto-generated local contact IDs unlocked at knowledge thresholds. */

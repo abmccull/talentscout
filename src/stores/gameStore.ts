@@ -787,7 +787,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     // 3. Generate manager profiles for all clubs
     const managerRng = createRNG(`${effectiveConfig.worldSeed}-managers-init`);
-    const managerProfiles = generateManagerProfiles(managerRng, clubs);
+    const managerProfiles = generateManagerProfiles(managerRng, clubs, { players, leagues });
 
     // 4. Check for any starting tools the scout might already qualify for
     const startingTools = checkToolUnlocks(scout, [], 0);

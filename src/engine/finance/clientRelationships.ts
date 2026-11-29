@@ -2,6 +2,7 @@
  * Client relationship management — satisfaction tracking, pitching, negotiation.
  */
 
+import { economicEventPriceFactor } from "../events/economicEvents";
 import type { RNG } from "../rng/index";
 import type {
   FinancialRecord,
@@ -202,7 +203,7 @@ export function pitchToClub(
   };
   const [minFee, maxFee] = feeRanges[tier];
   const requiredReports = tier + 1;
-  const monthlyFee = rng.nextInt(minFee, maxFee);
+  const monthlyFee = Math.round(rng.nextInt(minFee, maxFee) * economicEventPriceFactor(finances));
   const expires = addGameWeeksWithSeasonLength(date, 3, seasonLength);
 
   const contract: RetainerContract = {

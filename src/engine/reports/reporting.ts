@@ -23,6 +23,8 @@ import type {
 import { ATTRIBUTE_DOMAINS as ATTR_DOMAINS } from "@/engine/core/types";
 import { getClubAbilityMidpoint } from "@/engine/players/clubAbility";
 import { starsToAbility } from "@/engine/scout/starRating";
+import { createRNG } from "@/engine/rng";
+import { pickFreshNarrative } from "@/engine/core/narrativeDedupe";
 import { getPerceivedAbility } from "@/engine/scout/perceivedAbility";
 import { calculateMarketValue } from "@/engine/players/generation";
 import { resolveScoutPerkModifiers } from "@/engine/specializations/perks";
@@ -291,6 +293,7 @@ export function generateReportContent(
   player: Player,
   observations: Observation[],
   scout: Scout,
+  filedReports: Record<string, ScoutReport> = {},
 ): ReportDraft {
   if (observations.length === 0) {
     return {
@@ -323,8 +326,10 @@ export function generateReportContent(
   const perceivedPARange: [number, number] | undefined = canShowYouthProjection && perceived
     ? [perceived.paLow, perceived.paHigh] : undefined;
 
-  const suggestedStrengthClaims = identifyStrengthClaims(player, attributeAssessments, positionAverages);
-  const suggestedWeaknessClaims = identifyWeaknessClaims(player, attributeAssessments, positionAverages);
+  const recentLines = Object.values(filedReports).slice(-12)
+    .flatMap(report => [...(report.strengths ?? []), ...(report.weaknesses ?? [])]);
+  const suggestedStrengthClaims = identifyStrengthClaims(player, attributeAssessments, positionAverages, recentLines);
+  const suggestedWeaknessClaims = identifyWeaknessClaims(player, attributeAssessments, positionAverages, recentLines);
   const suggestedStrengths = suggestedStrengthClaims.map((claim) => claim.descriptor);
   const suggestedWeaknesses = suggestedWeaknessClaims.map((claim) => claim.descriptor);
 
@@ -936,6 +941,7 @@ function identifyStrengthClaims(
   player: Player,
   assessments: AttributeAssessment[],
   positionAverages: Partial<Record<PlayerAttribute, number>>,
+  recentLines: readonly string[],
 ): ReportClaimSuggestion[] {
   const strengths: ClaimCandidate[] = [];
   for (const assessment of assessments) {
@@ -952,7 +958,7 @@ function identifyStrengthClaims(
     if (!classification.isStrength) continue;
 
     strengths.push({
-      descriptor: buildAttributeDescriptor(player, assessment.attribute, assessment.estimatedValue, "strength"),
+      descriptor: buildAttributeDescriptor(player, assessment.attribute, assessment.estimatedValue, "strength", recentLines),
       attributes: [assessment.attribute],
       estimatedValue: assessment.estimatedValue,
       confidence: getAttributeAssessmentConfidence(assessment),
@@ -966,6 +972,7 @@ function identifyWeaknessClaims(
   player: Player,
   assessments: AttributeAssessment[],
   positionAverages: Partial<Record<PlayerAttribute, number>>,
+  recentLines: readonly string[],
 ): ReportClaimSuggestion[] {
   const weaknesses: ClaimCandidate[] = [];
   for (const assessment of assessments) {
@@ -982,7 +989,7 @@ function identifyWeaknessClaims(
     if (!classification.isWeakness) continue;
 
     weaknesses.push({
-      descriptor: buildAttributeDescriptor(player, assessment.attribute, assessment.estimatedValue, "weakness"),
+      descriptor: buildAttributeDescriptor(player, assessment.attribute, assessment.estimatedValue, "weakness", recentLines),
       attributes: [assessment.attribute],
       estimatedValue: assessment.estimatedValue,
       confidence: getAttributeAssessmentConfidence(assessment),
@@ -1263,7 +1270,50 @@ function classifyAttribute(
   };
 }
 
+// These are viewing prompts attached to an actual assessed attribute, never invented match incidents.
+const FOLLOW_UP_CUES: Partial<Record<PlayerAttribute, string>> = {
+  passing: "receiving with a marker at the shoulder", firstTouch: "taking a firm pass on the turn",
+  shooting: "striking through a crowded area", dribbling: "facing a defender without a head start",
+  crossing: "delivering with a defender closing", heading: "meeting a delivery at the near post",
+  finishing: "choosing a finish before the keeper sets", vision: "spotting a runner on the far side",
+  pace: "recovering over a longer distance", strength: "shielding the ball against an older opponent",
+  stamina: "covering the final passage at the same tempo", agility: "changing direction after contact",
+  composure: "receiving under late pressure", positioning: "holding shape when the ball changes sides",
+  decisionMaking: "choosing between a forward pass and a reset", workRate: "reacting after a turnover",
+  leadership: "organising teammates during a restart", offTheBall: "moving across the last defender",
+  pressing: "closing a receiver's second touch", defensiveAwareness: "tracking the weak-side runner",
+  tackling: "delaying a challenge in the box", jumping: "competing for a standing header",
+  balance: "keeping control through contact", anticipation: "recognising an early cutback",
+  marking: "handing over a runner at the edge of the box", teamwork: "covering a teammate who steps out",
+};
+
 function buildAttributeDescriptor(
+  player: Player,
+  attribute: PlayerAttribute,
+  value: number,
+  kind: "strength" | "weakness",
+  recentLines: readonly string[],
+): string {
+  const base = baseAttributeDescriptor(player, attribute, value, kind);
+  const label = humanizeAttribute(attribute);
+  const cue = FOLLOW_UP_CUES[attribute];
+  if (!cue) return base;
+  const choices = kind === "strength" ? [
+    base,
+    `${label} gives this player an edge. A useful second look would involve ${cue}.`,
+    `The current evidence favours ${label.toLowerCase()}. Look for repetition when ${cue}.`,
+    `Keep ${label.toLowerCase()} among the strengths to verify, particularly when ${cue}.`,
+  ] : [
+    base,
+    `${label} warrants a closer look, particularly when ${cue}.`,
+    `The readings suggest a weakness in ${label.toLowerCase()}. Watch the next opportunity for ${cue}.`,
+    `Test the concern about ${label.toLowerCase()} by watching the player when ${cue}.`,
+  ];
+  const start = createRNG(`report-line:${player.id}:${attribute}:${kind}`).nextInt(0, choices.length - 1);
+  return pickFreshNarrative(choices, recentLines, start);
+}
+
+function baseAttributeDescriptor(
   player: Player,
   attribute: PlayerAttribute,
   value: number,

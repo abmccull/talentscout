@@ -213,6 +213,8 @@ function withScoutingCaseFocus(
     scoutingQuestionIds: focus.scoutingQuestionIds,
   };
 }
+import { HIDDEN_LEAGUE_DEFINITIONS } from "@/engine/world/hiddenLeagues";
+import { prepareHiddenLeagueVisit } from "@/engine/world/hiddenLeagueVisits";
 import { processWeeklyWorldProgression } from "./weeklyWorldProgression";
 import { processWeeklyTransferAccountability } from "./weeklyTransferAccountability";
 import { processWeeklySpecializationSystems } from "./weeklySpecializationSystems";
@@ -309,8 +311,19 @@ export function createWeeklyActions(
     )) {
       return;
     }
+    const hiddenLeagueId = effectiveActivity.hiddenLeagueId ??
+      (effectiveActivity.targetId ? gameState.youthTournaments?.[effectiveActivity.targetId]?.sourceLeagueId : undefined);
+    let preparedState = gameState;
+    if (hiddenLeagueId) {
+      const league = HIDDEN_LEAGUE_DEFINITIONS.find(entry => entry.id === hiddenLeagueId);
+      if (!league) return;
+      effectiveActivity = { ...effectiveActivity, hiddenLeagueId };
+      const prepared = prepareHiddenLeagueVisit(gameState, effectiveActivity, getCountryDataSync(league.countryId));
+      if (!prepared) return;
+      preparedState = prepared;
+    }
     const schedule = addActivity(baseSchedule, effectiveActivity, dayIndex);
-    const nextState = { ...gameState, schedule };
+    const nextState = { ...preparedState, schedule };
     set({
       gameState: nextState,
       weekSimulation: null,

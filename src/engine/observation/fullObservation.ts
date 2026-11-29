@@ -443,6 +443,7 @@ export function populateFullObservationPhases(
   session: ObservationSession,
   rng: RNG,
   playerProfiles?: Readonly<Record<string, Player>>,
+  recentDescriptions: readonly string[] = [],
 ): ObservationSession {
   if (session.state !== "setup") {
     return session;
@@ -471,6 +472,7 @@ export function populateFullObservationPhases(
   }));
   const performanceOffsets = sampleSessionPerformance(rng, contextualPlayers, playerProfiles);
 
+  const recent = recentDescriptions.slice(-40);
   const populatedPhases: SessionPhase[] = session.phases.map((phase) => {
     // 1. Generate player moments for this phase.
     const moments = generateMoments(
@@ -484,7 +486,9 @@ export function populateFullObservationPhases(
       session.situation,
       session.opponentContext,
       performanceOffsets,
+      { sessionId: session.id, recent },
     );
+    recent.push(...moments.map(moment => moment.description));
 
     // 2. Generate a narrative description for this phase.
     const description = generatePhaseDescription(

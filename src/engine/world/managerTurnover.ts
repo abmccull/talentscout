@@ -39,7 +39,7 @@ function generateDistinctReplacement(
   const managerId = `manager:${clubId}:s${event.season}w${event.week}:${event.id}`;
   let incoming = generateManagerProfile(
     createRNG(`${state.seed}:manager-turnover:${event.id}:0`),
-    { ...club, managerId },
+    { ...club, managerId }, state,
   );
 
   // A dismissal must visibly replace the person, even when the deterministic
@@ -47,7 +47,7 @@ function generateDistinctReplacement(
   for (let attempt = 1; incoming.managerName === outgoing?.managerName && attempt < 6; attempt += 1) {
     incoming = generateManagerProfile(
       createRNG(`${state.seed}:manager-turnover:${event.id}:${attempt}`),
-      { ...club, managerId },
+      { ...club, managerId }, state,
     );
   }
 
