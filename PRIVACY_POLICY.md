@@ -1,6 +1,6 @@
 # TalentScout privacy policy
 
-Last updated November 28, 2026
+Last updated November 29, 2026
 
 TalentScout Games is the controller for the personal information we process through the game and when you contact us. You can play a career offline without creating a TalentScout account. For privacy questions or requests, email [dev@talentscout.game](mailto:dev@talentscout.game).
 
@@ -8,13 +8,15 @@ TalentScout Games is the controller for the personal information we process thro
 
 Your device stores your named scout, career progress, reports, notes and save slots in a local database (IndexedDB). It also stores a limited number of recovery copies, pending cloud changes, imported data mods and local leaderboard entries. Preferences and tutorial progress use local storage. You can use a nickname for your scout.
 
-Deleting a slot in the game removes its local save and recovery copies. When a connected cloud service holds a copy, the game queues the deletion for that service. Keep the game connected until sync completes. Preferences, mods and local leaderboard entries are separate from a save slot. The Data Mods reset control clears imported mods. Clearing the game's application or browser storage removes local data, including careers you may want to keep. Exported files remain wherever you saved them.
+Deleting a slot in the game removes its local save and recovery copies. If you use cloud sync, the game queues the deletion. Reconnect to the same account and check sync status to finish. If another device changed the career, you choose which version to keep. Choosing deletion during that review preserves the rejected playable version in local Recovery. Preferences, mods and local leaderboard entries are separate from a save slot. The Data Mods reset control clears imported mods. Clearing the game's application or browser storage removes local data, including careers you may want to keep. Exported files remain wherever you saved them.
 
 ## Steam
 
 If you play through Steam, the game can read your Steam display name and report achievements to Valve for your Steam account. Steam Rich Presence can show friends which activity you are doing, the in-game country, week and season, and the fixture you are watching. You control game activity visibility through Steam's profile privacy settings.
 
-Steam Cloud synchronizes whole career saves between devices when available. A synchronized save includes the names and notes you entered. You can manage synchronization in Steam's settings for this game. Disabling sync leaves existing remote copies in place. Valve operates Steam and explains its handling of account, platform and payment information in the [Steam Privacy Policy Agreement](https://store.steampowered.com/privacy_agreement/).
+Steam Cloud synchronizes whole career saves between devices when available. A synchronized save includes the names and notes you entered. The game stores a digest derived from your Steam account identifier on this device to associate pending changes with the correct account.
+
+Steam stores separate files for save revisions. Its preview index contains slot names, scout names, career dates, save times and reputation. When you delete a slot, the game writes a small deletion record so other devices can remove it from their save lists. Steam can still hold the previous career file, a competing version from another device or a save from an older build. The game normally discards older revisions as you make further changes to that slot. Files retained after deletion can remain on Steam while the slot is unused. You can manage synchronization in Steam's settings for this game. Disabling sync leaves existing remote copies in place. Valve operates Steam and explains its handling of account, platform and payment information in the [Steam Privacy Policy Agreement](https://store.steampowered.com/privacy_agreement/).
 
 ## Error reports
 
@@ -28,13 +30,13 @@ The game filters out raw error messages, local file paths, save contents, accoun
 
 The feedback form can open an editable email draft with your description, category, title and basic career context. You choose whether to send it through your email provider. If your build offers online submission and you select it, Supabase receives your feedback and any reply address you enter. During an active career it also receives the game week, season, difficulty, scout specialization and level, game version and browser or runtime identifier. We use feedback to respond and investigate the reported issue. Please leave personal details out of reports unless we need them to help.
 
-Separate Supabase account and cloud-save features are disabled in Youth Early Access. In builds that offer them, signing in uses your email and authentication details or the Google or GitHub identity you select. Enabling account cloud saves then associates a copy of your career and slot details with your account. Turning off account cloud saves stops future synchronization. Contact us to request deletion of an account or its remaining cloud data. Steam Cloud has its own settings.
+Separate Supabase account and cloud-save features are disabled in Youth Early Access. In builds that offer them, signing in uses your email and authentication details or the Google or GitHub identity you select. Enabling account cloud saves then associates a copy of your career and slot details with your account. When a different account uses the same device, a pending upload can retain a compressed copy of the career after the other account deletes the slot. That copy is queued for the account that requested it. Turning off account cloud saves stops future synchronization. Contact us to request deletion of an account or its remaining cloud data. Steam Cloud has its own settings.
 
 ## Why we process information and for how long
 
 Where European or UK data protection law applies, we process information needed to deliver the game and the save features you request to perform our contract with you. Our legitimate interests are diagnosing faults, maintaining a reliable game and answering support requests. If we ask for consent for a particular use, you can withdraw it by contacting us. Withdrawal applies to future processing.
 
-Local saves last until you replace or delete them or clear the game's storage. Cloud saves are kept to restore your career until replaced or deleted. We retain support correspondence and submitted feedback for as long as needed to answer the request, investigate the issue and handle follow-up, or longer if a legal obligation requires it.
+Local saves last until you replace or delete them or clear the game's storage. Steam Cloud retention follows the revision and deletion process described above. We retain support correspondence and submitted feedback for as long as needed to answer the request, investigate the issue and handle follow-up, or longer if a legal obligation requires it.
 
 ## Your privacy rights
 

@@ -98,7 +98,9 @@ describe.sequential("player recovery after Steam reconnects", () => {
       const conflict = (await fresh.checkConflict(slotName))!;
       expect(conflict.local.steamDigest).toBeTruthy();
       expect(conflict.reviewedSteamHeads).toHaveLength(2);
-      const preferred = conflict.local.preview.includes("W9") ? "local" : "steam";
+      const previews = [conflict.local.preview, conflict.cloud.preview];
+      expect(previews).toEqual(expect.arrayContaining([expect.stringContaining("Week 3"), expect.stringContaining("Week 9")]));
+      const preferred = conflict.local.preview.includes("Week 9") ? "local" : "steam";
       await fresh.resolveBranchChoice(slotName, preferred, conflict);
       expect(driver.listRevisions(cloud)).toHaveLength(1);
       expect((await loadGame(slot))?.currentWeek).toBe(9);
