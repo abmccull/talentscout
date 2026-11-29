@@ -173,18 +173,16 @@ export function Dashboard() {
     [firstHourDesk, gameState, pendingListingReportId],
   );
   useEffect(() => {
-    if (!dashboardWorkspace) return;
+    // A lazy screen transition can leave a Desk effect queued after departure.
+    if (!dashboardWorkspace || useGameStore.getState().currentScreen !== "dashboard") return;
     syncDashboardVisibleItems(dashboardWorkspace.activeItemIds);
-  }, [dashboardWorkspace, syncDashboardVisibleItems]);
-  useEffect(() => {
-    if (!dashboardWorkspace) return;
     syncDashboardInsights(
       dashboardWorkspace.insights.map((insight) => ({
         id: insight.id,
         fingerprint: insight.fingerprint,
       })),
     );
-  }, [dashboardWorkspace, syncDashboardInsights]);
+  }, [dashboardWorkspace, syncDashboardVisibleItems, syncDashboardInsights]);
 
   if (!gameState) return null;
 
