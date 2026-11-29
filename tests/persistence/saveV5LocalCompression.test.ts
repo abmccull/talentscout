@@ -59,6 +59,21 @@ describe("schema v5 local saves", () => {
     expect([current?.state.currentWeek, ...archived.map(item => item.week)].sort()).toEqual([4, 5, starting.currentWeek].sort());
   });
 
+  it("verifies the prior compressed bytes before archiving a played week", async () => {
+    await deleteSave(4);
+    const starting = seed();
+    await saveGameWithResult(4, "Verified", { ...starting, currentWeek: 1 });
+    await saveGameWithResult(4, "Verified", { ...starting, currentWeek: 2 });
+    const head = await db.saves.get(4);
+    if (!head) throw new Error("Missing test career");
+    const damaged = head.compressedState.slice();
+    damaged[0] ^= 255;
+    await db.saves.update(4, { compressedState: damaged });
+    await saveGameWithResult(4, "Verified", { ...starting, currentWeek: 3 });
+    expect((await listSaveArchives(4)).map(row => row.week)).toEqual([1]);
+    expect((await loadGameWithRecovery(4))?.state.currentWeek).toBe(3);
+  });
+
   it("pins Steam conflict approval to exactly one head revision across retries", async () => {
     await deleteSave(3);
     const source = seed();

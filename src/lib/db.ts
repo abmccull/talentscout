@@ -320,7 +320,7 @@ function createSaveRecord(
   };
 }
 
-function archiveIdForPrevious(record: SaveRecord): string {
+function archiveIdForPrevious(record: Pick<SaveRecord, "slot" | "storageRevision" | "savedAt">): string {
   return `previous:${record.slot}:${record.storageRevision ?? 0}:${record.savedAt}`;
 }
 
@@ -348,9 +348,44 @@ async function unpackSave(raw: StoredSaveRecord): Promise<SaveRecord> {
   return normalizeSaveRecord({ ...metadata, state: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) }, true);
 }
 
+// Six fingerprints suffice, even for a 30-season career. On a new week we
+// can archive the exact previously validated bytes without materializing the
+// whole earlier world solely to discover that the simulation dates differ.
+type VerifiedSaveHead = { token: string; metadata: string; digest: Promise<string | null> };
+const verifiedHeads = new Map<number, VerifiedSaveHead>();
+
+function saveHeadMetadata(row: StoredSaveRecord): string {
+  const { compressedState: _bytes, headToken: _token, ...metadata } = row;
+  return JSON.stringify(metadata);
+}
+
+async function saveHeadDigest(bytes: Uint8Array): Promise<string | null> {
+  try {
+    if (!globalThis.crypto?.subtle || !(bytes.buffer instanceof ArrayBuffer)) return null;
+    const view = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", view);
+    return Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
+  } catch { return null; }
+}
+
+function rememberVerifiedHead(row: StoredSaveRecord): void {
+  if (!row.headToken) return;
+  verifiedHeads.set(row.slot, { token: row.headToken, metadata: saveHeadMetadata(row), digest: saveHeadDigest(row.compressedState) });
+}
+
+async function isVerifiedPriorWeek(row: StoredSaveRecord, candidate: SaveRecord): Promise<boolean> {
+  if (row.week === candidate.week && row.season === candidate.season) return false;
+  const known = verifiedHeads.get(row.slot);
+  if (!known || known.token !== row.headToken || known.metadata !== saveHeadMetadata(row)) return false;
+  const [expected, actual] = await Promise.all([known.digest, saveHeadDigest(row.compressedState)]);
+  return expected !== null && expected === actual;
+}
+
 async function putSave(row: StoredSaveRecord): Promise<void> {
   const { compressedState: _compressedState, headToken: _headToken, ...metadata } = row;
-  await db.saves.put({ ...row, headToken: globalThis.crypto.randomUUID() });
+  const head = { ...row, headToken: globalThis.crypto.randomUUID() };
+  await db.saves.put(head);
+  rememberVerifiedHead(head);
   await db.saveMetadata.put(metadata);
 }
 
@@ -482,7 +517,8 @@ async function commitCandidate(candidate: SaveRecord, startedAt: number): Promis
     // is rechecked under the write lock so competing tabs cannot displace an unseen save.
     const previous = await db.saves.get(slot);
     let current: SaveRecord | undefined;
-    if (previous) {
+    const verifiedPriorWeek = previous && await isVerifiedPriorWeek(previous, candidate);
+    if (previous && !verifiedPriorWeek) {
       try {
         current = await unpackSave(previous);
       } catch {
@@ -506,9 +542,9 @@ async function commitCandidate(candidate: SaveRecord, startedAt: number): Promis
       }
       if (unchanged && current) return { record: current, wrote: false, payloadBytes: null, archivedBytes: 0 };
       let archivedBytes = 0;
-      if (current && previous) {
+      if (previous && (current || verifiedPriorWeek)) {
         const archive = await putArchive({
-          id: archiveIdForPrevious(current), slot, kind: "previous-generation", source: "local",
+          id: archiveIdForPrevious(current ?? previous), slot, kind: "previous-generation", source: "local",
           createdAt: candidate.savedAt, reason: "Replaced by a newer local save",
         }, previous);
         archivedBytes = archive.logicalBytes ?? 0;
@@ -560,6 +596,7 @@ export async function loadGameWithRecovery(
 
   try {
     const record = await unpackSave(rawRecord);
+    if (rawRecord.week === record.state.currentWeek && rawRecord.season === record.state.currentSeason) rememberVerifiedHead(rawRecord);
     mergePersistedPlayerExperience(record.playerExperience);
     return { state: record.state, record };
   } catch (headError) {
