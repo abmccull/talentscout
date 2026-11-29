@@ -53,6 +53,15 @@ export function getCommissionDisclosureRisk(state: GameState, playerId: string, 
 }
 
 function wasDisclosed(state: GameState, promise: Obligation, now: GameDate): boolean {
+  const authoredDelivery = Object.values(state.reports ?? {}).some(report => {
+    const recipient = report.creditedClientClubId;
+    if (!recipient || report.scoutId !== promise.debtor.id || !breaksConfidentiality(promise, report.playerId, recipient)) return false;
+    // Old intended recipients or historical implicit credits to a player's employer do not prove disclosure.
+    const namedClub = report.intendedClubId ?? (report.briefId && state.youthRecruitmentBriefs?.[report.briefId]?.clubId);
+    const delivered = { week: report.submittedWeek, season: report.submittedSeason };
+    return recipient === namedClub && compareDates(delivered, promise.createdAt) >= 0 && compareDates(delivered, now) <= 0;
+  });
+  if (authoredDelivery) return true;
   if (state.finances?.clientFieldwork?.some(job =>
     job.status === "delivered" && job.closed && breaksConfidentiality(promise, job.playerId, job.clubId)
     && compareDates(job.closed, promise.createdAt) >= 0 && compareDates(job.closed, now) <= 0)) return true;

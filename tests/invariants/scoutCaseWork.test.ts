@@ -53,6 +53,20 @@ describe("reachable professional case work", () => {
     expect(settleProfessionalCaseWork(game, [], deadline).consequenceState.obligations.promise.status).toBe("fulfilled");
   });
 
+  it.each([
+    { intendedClubId: "other" },
+    { creditedClientClubId: "other" },
+    { intendedClubId: "other", creditedClientClubId: "unrelated" },
+    { intendedClubId: "other", creditedClientClubId: "other", submittedWeek: 8 },
+  ])("preserves privacy for historical reports without a named delivery in the agreed window", fields => {
+    const game = state({ ...promise, kind: "confidentiality" });
+    const historical = {
+      ...game,
+      reports: { archived: { playerId: "p", scoutId: "s", submittedWeek: 10, submittedSeason: 1, ...fields } },
+    } as unknown as GameState;
+    expect(settleProfessionalCaseWork(historical, [], deadline).consequenceState.obligations.promise.status).toBe("fulfilled");
+  });
+
   it("breaks confidentiality if the promised dossier is listed on the public market", () => {
     const game = state({ ...promise, kind: "confidentiality" });
     const listed = { ...game, finances: { reportListings: [{ reportId: "r", listedWeek: 10, listedSeason: 1 }] },
