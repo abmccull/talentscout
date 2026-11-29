@@ -6,8 +6,9 @@
  */
 
 import Dexie, { type EntityTable } from "dexie";
-import { packRatingState, unpackRatingState } from "../../electron/save-rating-codec";
-import { gzipBytes, gunzipBytes, MAX_SAVE_LOGICAL_BYTES } from "./saveCompression";
+import { unpackRatingState } from "../../electron/save-rating-codec";
+import { gunzipBytes, MAX_SAVE_LOGICAL_BYTES } from "./saveCompression";
+import { encodeSaveState } from "./saveEncodingWorkerClient";
 import type { GameState, LeaderboardEntry } from "@/engine/core/types";
 import { WATCHLIST_TAGS } from "@/engine/core/types";
 import { ALL_POSITIONS } from "@/engine/core/types/player";
@@ -352,8 +353,8 @@ function waitForCodec<T>(work: Promise<T>): PromiseLike<T> {
 
 async function packSave(record: SaveRecord): Promise<StoredSaveRecord> {
   const { state, ...metadata } = record;
-  const bytes = new TextEncoder().encode(JSON.stringify(packRatingState(state)));
-  return { ...metadata, compressedState: await waitForCodec(gzipBytes(bytes)), logicalBytes: bytes.length };
+  const encoded = await waitForCodec(encodeSaveState(state));
+  return { ...metadata, ...encoded };
 }
 
 async function unpackSave(raw: StoredSaveRecord): Promise<SaveRecord> {
