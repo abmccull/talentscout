@@ -10,7 +10,7 @@
  */
 
 import type { RNG } from '@/engine/rng';
-import type { League, Fixture, Weather } from '@/engine/core/types';
+import type { GameState, League, Fixture, Weather } from '@/engine/core/types';
 import { getSeasonWeekDate } from '@/engine/core/seasonDate';
 
 // ---------------------------------------------------------------------------
@@ -48,6 +48,17 @@ export function getFixtureSeason(fixture: Fixture): number | undefined {
 export function isFixtureInSeason(fixture: Fixture, season: number): boolean {
   const fixtureSeason = getFixtureSeason(fixture);
   return fixtureSeason === undefined || fixtureSeason === season;
+}
+
+/** Resolve a fixture that can still be watched on the current week's itinerary. */
+export function getAttendableFixture(
+  state: Pick<GameState, "fixtures" | "currentWeek" | "currentSeason" | "clubs">,
+  fixtureId: string,
+): Fixture | undefined {
+  const fixture = state.fixtures[fixtureId];
+  if (!fixture || fixture.played || fixture.week !== state.currentWeek || !isFixtureInSeason(fixture, state.currentSeason)) return;
+  if (!state.clubs[fixture.homeClubId] || !state.clubs[fixture.awayClubId]) return;
+  return fixture;
 }
 
 /**
