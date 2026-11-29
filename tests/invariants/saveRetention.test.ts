@@ -21,6 +21,8 @@ import {
   WORLD_HISTORY_PLAYER_LIMIT,
 } from "@/engine/world/saveRetention";
 import type { PlayerSeasonHistory } from "@/engine/world/worldHistory";
+import { packArchivedMovement, readArchivedMovements, type StoredMovementSummary } from "@/engine/world/archivedMovements";
+import { readPlayerDevelopmentHistory } from "@/engine/world/developmentEnvironment";
 
 function fixture(id: string, season: number): Fixture {
   return {
@@ -71,6 +73,57 @@ function state(overrides: Partial<GameState> = {}): GameState {
 }
 
 describe("long-career save retention", () => {
+  it("retains old raw recovery evidence for a resolvable player after discarding a duplicate youth opportunity", () => {
+    const oldMove = { id: "move_1_2_0_player_youthSigning", season: 1, week: 2,
+      playerId: "player", type: "youthSigning" as const, toClubId: "home", reason: "Original signed agreement" };
+    const orphan = { ...oldMove, id: "untracked-terminal-youth", playerId: "gone" };
+    const youth = (id: string) => ({ id: `youth-${id}`, placed: true, player: { id } } as UnsignedYouth);
+    const row: PlayerSeasonHistory = { playerId: "player", age: 17, position: "CM", currentAbility: 60,
+      marketValue: 100, status: "contracted", movementEventIds: [oldMove.id] };
+    const opaque = [3, 11] as unknown as StoredMovementSummary;
+    const original = state({ currentSeason: 15, unsignedYouth: { live: youth("player"), gone: youth("gone") },
+      playerMovementHistory: [oldMove, orphan], worldHistory: { version: 1, latestRecordedSeason: 1, seasons: [{
+        season: 1, recordedAfterTotalWeeks: 46, clubs: [], leagues: [], players: [row], playerMovementSummaries: [opaque],
+      }] } });
+    const damaged = compactLongCareerHistory(original);
+    expect(damaged.unsignedYouth).toEqual({});
+    expect(damaged.players.player).toBeDefined();
+    expect(damaged.playerMovementHistory).toStrictEqual([oldMove]);
+    expect(findSaveRetentionReferenceViolations(damaged)).toEqual(["worldHistory:1:invalid-movement-summary:unreadable"]);
+    expect(compactLongCareerHistory(structuredClone(damaged)).playerMovementHistory).toStrictEqual([oldMove]);
+    original.worldHistory!.seasons[0].playerMovementSummaries = [];
+    const healthy = compactLongCareerHistory(original);
+    expect(healthy.playerMovementHistory).toEqual([]);
+    expect(Array.from(readArchivedMovements(healthy.worldHistory!.seasons[0]), move => move.id)).toEqual([oldMove.id]);
+    expect(findSaveRetentionReferenceViolations(healthy)).toEqual([]);
+  });
+
+  it("recompacts mixed v5 movements while preserving extended historic facts and legacy references", () => {
+    const standard = { id: "move_4_2_45_player_release", playerId: "player", type: "release" as const,
+      week: 2, fromClubId: "previous-club" };
+    const custom = { id: "local-move", playerId: "player", type: "freeAgentSigning" as const,
+      week: 3, toClubId: "next-club", academyNote: "A club-authored appointment" };
+    const snapshot = state({ currentSeason: 5, playerMovementHistory: [{ ...custom, season: 4 }],
+      worldHistory: { version: 1, latestRecordedSeason: 4, seasons: [{ season: 4, recordedAfterTotalWeeks: 184,
+        leagues: [], clubs: [], players: [], playerMovementSummaries: [packArchivedMovement(4, standard), custom] }] } });
+    const compacted = compactLongCareerHistory(snapshot);
+    const rows = compacted.worldHistory!.seasons[0].playerMovementSummaries!;
+    expect(Array.isArray(rows[0])).toBe(true);
+    expect(rows[1]).toStrictEqual(custom);
+    expect(Array.from(readArchivedMovements(compacted.worldHistory!.seasons[0]))).toStrictEqual([standard, custom]);
+    const reloaded = JSON.parse(JSON.stringify(compacted));
+    expect(compactLongCareerHistory(reloaded).worldHistory).toEqual(compacted.worldHistory);
+    expect(findSaveRetentionReferenceViolations(reloaded)).toEqual([]);
+    // An unknown tuple in a damaged archive stays available for recovery. Keep
+    // its raw ledger intact instead of treating its opaque rows as safely archived.
+    const opaque = [3, 17] as unknown as StoredMovementSummary;
+    snapshot.worldHistory!.seasons[0].playerMovementSummaries!.push(opaque);
+    const preserved = compactLongCareerHistory(snapshot);
+    expect(preserved.worldHistory!.seasons[0].playerMovementSummaries)
+      .toStrictEqual(snapshot.worldHistory!.seasons[0].playerMovementSummaries);
+    expect(preserved.playerMovementHistory).toStrictEqual(snapshot.playerMovementHistory);
+    expect(findSaveRetentionReferenceViolations(preserved)).toContain("worldHistory:4:invalid-movement-summary:unreadable");
+  });
   it("does not mistake background world traffic for permanent scout causality", () => {
     const players = Object.fromEntries(
       ["background-loan", "scout-loan", "old-news", "recent-action"].map((id) => [
@@ -327,9 +380,8 @@ describe("long-career save retention", () => {
 
     const compacted = compactLongCareerHistory(legacy);
 
-    expect(compacted.worldHistory?.seasons[0].playerMovementSummaries?.map(
-      (summary) => summary.id,
-    )).toEqual(["causal-transfer"]);
+    expect(Array.from(readArchivedMovements(compacted.worldHistory!.seasons[0]), summary => summary.id))
+      .toEqual(["causal-transfer"]);
     expect(compacted.playerMovementHistory.map((movement) => movement.id)).toEqual([
       "causal-transfer",
     ]);
@@ -994,7 +1046,7 @@ describe("long-career save retention", () => {
       expect(samples[0].collectionDeltas.fixtures).toBeGreaterThan(0);
       expect(samples[0].collectionDeltas.matchRatings).toBeGreaterThan(0);
       expect(samples[0].collectionDeltas.players).toBeGreaterThan(0);
-      expect(compacted.players.player.developmentHistory).toEqual([visibleDevelopmentTurn]);
+      expect(readPlayerDevelopmentHistory(compacted.players.player)).toEqual([visibleDevelopmentTurn]);
       expect("saveRetentionTelemetry" in compacted).toBe(false);
     } finally {
       stopObserving();
@@ -1058,7 +1110,7 @@ describe("long-career save retention", () => {
 
     const compacted = compactLongCareerHistory(legacy);
     const after = measureSaveRetentionFootprint(compacted);
-    const sampleHistory = compacted.players["synthetic-0"].developmentHistory ?? [];
+    const sampleHistory = readPlayerDevelopmentHistory(compacted.players["synthetic-0"]);
 
     expect(sampleHistory).toEqual(
       expectedVisibleHistory.map((turn) => ({

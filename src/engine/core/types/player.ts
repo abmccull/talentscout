@@ -393,7 +393,7 @@ export interface Player {
   playerTraitsRevealed: PlayerTrait[];
   recentMatchRatings: MatchFormEntry[];
   seasonRatings: SeasonRatingRecord[];
-  developmentHistory?: import("../../world/developmentEnvironment").PlayerDevelopmentHistoryEntry[];
+  developmentHistory?: import("../../world/developmentEnvironment").StoredDevelopmentTurn[];
   personalityProfile?: PersonalityProfile;
   /** Last recorded disciplinary season for a scout-linked or retired player. Live bans use GameState.disciplinaryRecords. */
   disciplinaryRecord?: DisciplinaryRecord;

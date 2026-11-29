@@ -4,6 +4,7 @@ import type { GameState, GutFeeling } from "@/engine/core/types";
 import { getSeasonLength } from "@/engine/core/gameDate";
 import type { WorldSeasonHistory } from "@/engine/world/worldHistory";
 import { evaluateMatureGutFeelings } from "@/engine/youth/gutFeeling";
+import { packArchivedMovement } from "@/engine/world/archivedMovements";
 import { useGameStore } from "@/stores/gameStore";
 import { processWeeklySeasonRollover } from "@/stores/actions/weeklySeasonRollover";
 
@@ -44,9 +45,10 @@ function reviewState(season: number, age: number, achievedAbility: number, appea
       budget: club.budget, scoutingPhilosophy: club.scoutingPhilosophy }],
     leagues: [{ leagueId: club.leagueId, country: career.leagues[club.leagueId].country,
       tier: 1, clubCount: 20, playedFixtures: 38 }],
-    playerMovementSummaries: signingWeek ? [{
-      id: "senior-contract", playerId: subject.id, type: "youthSigning", week: signingWeek, toClubId: club.id,
-    }] : [],
+    playerMovementSummaries: signingWeek ? [packArchivedMovement(season, {
+      id: `move_${season}_${signingWeek}_23_${subject.id}_youthSigning`, playerId: subject.id,
+      type: "youthSigning", week: signingWeek, toClubId: club.id,
+    })] : [],
   };
   return { ...career, currentSeason: season + 1, currentWeek: 1, gutFeelings: [hunch], inbox: [],
     worldHistory: { ...career.worldHistory!, version: 1 as const, latestRecordedSeason: season, seasons: [archive] } };

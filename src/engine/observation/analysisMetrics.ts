@@ -1,6 +1,7 @@
 import type { GameState, Player, PlayerMatchRating } from "@/engine/core/types";
 import { createRNG, type RNG } from "@/engine/rng";
 import { isFixtureInSeason } from "@/engine/world/fixtures";
+import { readArchivedMovements } from "@/engine/world/archivedMovements";
 
 type CountedEvent = "goals" | "assists" | "shots" | "keyPasses" | "dribbles" | "tackles" | "interceptions" | "crosses" | "aerialDuelsWon";
 export type PlayerMetric = CountedEvent | "rating" | "passing" | "duels" | "aerialDuels"
@@ -72,7 +73,7 @@ export function collectAnalysisSubjects(
   };
   for (const year of state.worldHistory?.seasons ?? []) {
     if (year.season >= state.currentSeason) continue;
-    for (const move of year.playerMovementSummaries ?? []) recordFee(move, year.season);
+    for (const move of readArchivedMovements(year)) recordFee(move, year.season);
     const clubs = new Map(year.clubs.map((club) => [club.clubId, club]));
     const leagues = new Map(year.leagues.map((league) => [league.leagueId, league]));
     for (const row of year.players) {

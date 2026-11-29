@@ -23,13 +23,13 @@ import type {
 import { buildStandingsByLeague } from "@/engine/core/standings";
 import { isFixtureInSeason } from "@/engine/world/fixtures";
 import type { RelegationResult } from "@/engine/world/relegation";
+import type { StoredMovementSummary } from "./archivedMovements";
 import {
   isMaterialHistoricalMovement,
   selectWorldHistoryPlayers,
 } from "@/engine/world/saveRetention";
 import type {
   PlayerCareerStatus,
-  PlayerMovementArchiveSummary,
   PlayerSeasonHistory,
   PlayerSeasonPerformance,
 } from "@/engine/world/worldHistoryTypes";
@@ -139,7 +139,7 @@ export interface WorldSeasonHistory {
    * Optional for legacy saves; migration fills it from the raw ledger when
    * that source is still available.
    */
-  playerMovementSummaries?: PlayerMovementArchiveSummary[];
+  playerMovementSummaries?: StoredMovementSummary[];
 }
 
 export interface WorldHistoryState {

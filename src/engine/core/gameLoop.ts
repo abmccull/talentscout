@@ -2889,6 +2889,7 @@ export function advanceWeek(
         ),
         developmentHistory: development.environment
           ? appendPlayerDevelopmentHistory(
+              youth.player.id,
               youth.player.developmentHistory,
               createPlayerDevelopmentHistoryEntry(
                 youth.player.id,

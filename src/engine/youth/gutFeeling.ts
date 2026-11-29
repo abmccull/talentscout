@@ -11,6 +11,7 @@
 
 import type { RNG } from "@/engine/rng";
 import { readUpsideHunch } from "@/engine/scout/upsideHunch";
+import { readArchivedMovements } from "@/engine/world/archivedMovements";
 import type {
   GameState,
   GutFeeling,
@@ -47,7 +48,7 @@ export function evaluateMatureGutFeelings(state: GameState, completedSeason: num
     .map((league) => league.leagueId));
   const upperClubs = new Set(archive.clubs.filter((club) => upperLeagues.has(club.leagueId)).map((club) => club.clubId));
   const signingWeeks = new Map<string, number>();
-  for (const move of archive.playerMovementSummaries ?? []) {
+  for (const move of readArchivedMovements(archive)) {
     if (move.toClubId && upperClubs.has(move.toClubId)
       && (move.type === "youthSigning" || move.type === "permanentTransfer" || move.type === "freeAgentSigning" || move.type === "loanBuyOption")) {
       signingWeeks.set(move.playerId, Math.max(signingWeeks.get(move.playerId) ?? 0, move.week));

@@ -17,7 +17,9 @@ import {
   createDevelopmentEnvironmentIndex,
   createPlayerDevelopmentHistoryEntry,
   evaluatePlayerDevelopmentEnvironment,
-  type PlayerDevelopmentHistoryEntry,
+  getDevelopmentEnvironmentBandLabel,
+  readPlayerDevelopmentHistory,
+  type StoredDevelopmentTurn,
 } from "@/engine/world/developmentEnvironment";
 import { createRunManifest } from "@/engine/run";
 import {
@@ -274,20 +276,23 @@ describe("player development environment", () => {
       activeLoans: [],
     };
     const projection = evaluatePlayerDevelopmentEnvironment(state, player).projection;
-    let history: PlayerDevelopmentHistoryEntry[] = [];
+    let history: StoredDevelopmentTurn[] = [];
 
     for (let week = 1; week <= PLAYER_DEVELOPMENT_HISTORY_LIMIT + 3; week += 1) {
       history = appendPlayerDevelopmentHistory(
+        player.id,
         history,
         createPlayerDevelopmentHistoryEntry(player.id, 1, week, "routine-growth", projection),
       );
     }
 
     expect(history).toHaveLength(PLAYER_DEVELOPMENT_HISTORY_LIMIT);
-    expect(history[0].week).toBe(4);
+    const entries = readPlayerDevelopmentHistory({ id: player.id, developmentHistory: history });
+    expect(entries[0].week).toBe(4);
+    expect(entries.at(-1)?.week).toBe(PLAYER_DEVELOPMENT_HISTORY_LIMIT + 3);
 
-    const latest = history.at(-1)!;
-    expect(appendPlayerDevelopmentHistory(history, latest)).toEqual(history);
+    const latest = entries.at(-1)!;
+    expect(appendPlayerDevelopmentHistory(player.id, history, latest)).toEqual(history);
     expect(JSON.stringify(history)).not.toMatch(/currentAbility|potentialAbility|probability|random|roll/i);
   });
 
@@ -321,19 +326,51 @@ describe("player development environment", () => {
         .map(({ label, impact, summary }) => ({ label, impact, summary })),
     };
 
-    const compacted = compactPlayerDevelopmentHistory([legacyVerboseTurn]);
+    const compacted = compactPlayerDevelopmentHistory(player.id, [legacyVerboseTurn]);
 
-    expect(compacted).toEqual([visibleTurn]);
-    expect(compactPlayerDevelopmentHistory(compacted)).toEqual(compacted);
+    expect(readPlayerDevelopmentHistory({ id: player.id, developmentHistory: compacted })).toEqual([visibleTurn]);
+    expect(compactPlayerDevelopmentHistory(player.id, compacted)).toEqual(compacted);
     expect(JSON.stringify(compacted).length).toBeLessThan(JSON.stringify(legacyVerboseTurn).length);
     const turns = ["a", "b", "c", "d", "c", "d"].map((id, index) => ({
       ...legacyVerboseTurn, id, summary: `revision ${index}`,
     }));
-    const retained = compactPlayerDevelopmentHistory(turns, 3);
-    expect(retained.map(({ id, summary }) => [id, summary])).toEqual([
+    const retained = compactPlayerDevelopmentHistory(player.id, turns, 3);
+    expect(readPlayerDevelopmentHistory({ id: player.id, developmentHistory: retained }).map(({ id, summary }) => [id, summary])).toEqual([
       ["b", "revision 1"], ["c", "revision 4"], ["d", "revision 5"],
     ]);
     expect(retained[1]).not.toHaveProperty("factors");
+  });
+
+  it("round-trips every V1 turn and preserves distinct historical wording or extensions in mixed saves", () => {
+    const player = makePlayer("pathway-2026_loaned");
+    const projection = evaluatePlayerDevelopmentEnvironment({
+      currentSeason: 1, currentWeek: 1, clubs: {}, leagues: {}, players: { [player.id]: player },
+      fixtures: {}, managerProfiles: {}, matchRatings: {}, activeLoans: [],
+    }, player).projection;
+    const events = ["routine-growth", "breakthrough", "decline", "injury-setback"] as const;
+    const bands = ["excellent", "supportive", "mixed", "restricted", "adverse"] as const;
+    for (const band of bands) {
+      const history = events.map((event, i) =>
+        createPlayerDevelopmentHistoryEntry(player.id, i + 1, 42, event, {
+          ...projection, band, headline: getDevelopmentEnvironmentBandLabel(band),
+          clubId: i % 2 ? "loan-club" : undefined,
+        }));
+      const expanded = history[0];
+      const revised = { ...expanded, summary: "A handwritten appraisal from this season.", extraSource: "mentor" };
+      const customId = { ...expanded, id: "development_imported", outcome: "declined" as const };
+      const compact = compactPlayerDevelopmentHistory(player.id, history);
+      expect(compact.every(Array.isArray)).toBe(true);
+      const mixed = JSON.parse(JSON.stringify([...compact, customId, revised]));
+      const retained = compactPlayerDevelopmentHistory(player.id, mixed);
+      const expected = [...history.slice(1), customId, revised];
+      expect(retained.slice(-2)).toEqual([customId, revised]);
+      expect(readPlayerDevelopmentHistory({ id: player.id, developmentHistory: retained })).toEqual(expected);
+      expect(compactPlayerDevelopmentHistory(player.id, retained)).toEqual(retained);
+      expect(appendPlayerDevelopmentHistory(player.id, retained, expanded).slice(-1)).toEqual(compact.slice(0, 1));
+    }
+    const unknownRows = JSON.parse('[[2,1,1,"breakthrough","mixed"],[1,5,1,"decline","unrecognized"]]');
+    expect(compactPlayerDevelopmentHistory(player.id, unknownRows)).toEqual(unknownRows);
+    expect(readPlayerDevelopmentHistory({ id: player.id, developmentHistory: unknownRows })).toEqual([]);
   });
 
   it("makes a seeded seasonal development wave visible and mechanical", () => {

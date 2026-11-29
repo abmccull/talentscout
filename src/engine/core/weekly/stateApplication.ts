@@ -49,6 +49,7 @@ export function applyWeeklyPlayerProgression(
       ...realized.player,
       developmentHistory: dev.environment
         ? appendPlayerDevelopmentHistory(
+            player.id,
             player.developmentHistory,
             createPlayerDevelopmentHistoryEntry(
               player.id,
@@ -75,6 +76,7 @@ export function applyWeeklyPlayerProgression(
       ...realized.player,
       developmentHistory: bt.environment
         ? appendPlayerDevelopmentHistory(
+            player.id,
             player.developmentHistory,
             createPlayerDevelopmentHistoryEntry(
               player.id,
@@ -103,6 +105,7 @@ export function applyWeeklyPlayerProgression(
       ...realized.player,
       developmentHistory: setback.environment
         ? appendPlayerDevelopmentHistory(
+            player.id,
             player.developmentHistory,
             createPlayerDevelopmentHistoryEntry(
               player.id,

@@ -9,6 +9,7 @@ import type {
 import type { ObservationSituationSnapshot } from "@/engine/observation/situations";
 import { compactPlayerDevelopmentHistory } from "@/engine/world/developmentEnvironment";
 import { compactArchivedClubProfiles } from "./worldHistoryClubProfiles";
+import { packArchivedMovement, readArchivedMovement, readArchivedMovements } from "./archivedMovements";
 import {
   sortPlayerMovementArchiveSummaries,
   summarizePlayerMovement,
@@ -187,6 +188,7 @@ function isMaterialMovementSummary(summary: PlayerMovementArchiveSummary): boole
 function projectWorldHistoryMovementSummaries(
   history: WorldHistoryState | undefined,
   movements: readonly PlayerMovementEvent[],
+  damagedSeasons: Set<number>,
 ): WorldHistoryState | undefined {
   if (!history) return history;
 
@@ -201,8 +203,14 @@ function projectWorldHistoryMovementSummaries(
 
   const migrateSeason = (season: WorldSeasonHistory): WorldSeasonHistory => {
     const summariesById = new Map<string, PlayerMovementArchiveSummary>();
-    for (const summary of season.playerMovementSummaries ?? []) {
-      if (!summary.id || !summary.playerId || !isMaterialMovementSummary(summary)) continue;
+    for (const stored of season.playerMovementSummaries ?? []) {
+      const summary = readArchivedMovement(season.season, stored);
+      // Retain an unreadable archive in its original form for recovery.
+      if (!summary || summariesById.has(summary.id)) {
+        damagedSeasons.add(season.season);
+        return season;
+      }
+      if (!isMaterialMovementSummary(summary)) continue;
       summariesById.set(summary.id, summary);
     }
 
@@ -220,7 +228,7 @@ function projectWorldHistoryMovementSummaries(
         ) {
           continue;
         }
-        summariesById.set(movement.id, summarizePlayerMovement(movement));
+        if (!summariesById.has(movement.id)) summariesById.set(movement.id, summarizePlayerMovement(movement));
       }
     }
 
@@ -228,7 +236,7 @@ function projectWorldHistoryMovementSummaries(
     // archive. This pass lets raw movement rows graduate safely regardless of
     // comparison-row selection.
     for (const movement of materialMovementsBySeason.get(season.season) ?? []) {
-      summariesById.set(movement.id, summarizePlayerMovement(movement));
+      if (!summariesById.has(movement.id)) summariesById.set(movement.id, summarizePlayerMovement(movement));
     }
     const playerMovementSummaries = sortPlayerMovementArchiveSummaries(
       [...summariesById.values()],
@@ -288,6 +296,7 @@ function compactPlayerRecord(
 ): Player {
   const developmentHistory = player.developmentHistory
     ? compactPlayerDevelopmentHistory(
+      player.id,
       player.developmentHistory,
       preserveFullDossierHistory ? undefined : BACKGROUND_PLAYER_DEVELOPMENT_HISTORY_LIMIT,
     )
@@ -816,7 +825,12 @@ export function findSaveRetentionReferenceViolations(state: GameState): string[]
       }
     }
     const summaryById = new Map<string, PlayerMovementArchiveSummary>();
-    for (const summary of season.playerMovementSummaries ?? []) {
+    for (const stored of season.playerMovementSummaries ?? []) {
+      const summary = readArchivedMovement(season.season, stored);
+      if (!summary) {
+        failures.push(`worldHistory:${season.season}:invalid-movement-summary:unreadable`);
+        continue;
+      }
       if (summaryById.has(summary.id)) {
         failures.push(
           `worldHistory:${season.season}:duplicate-movement-summary:${summary.id}`,
@@ -999,24 +1013,24 @@ export function compactLongCareerHistory(state: GameState): GameState {
   const retainedYouthPlayerIds = new Set(
     Object.values(unsignedYouth).map((youth) => youth.player.id),
   );
-  // A removed terminal unsigned-youth opportunity has neither a live player
-  // dossier nor a durable causal record. Its movement row must not survive
-  // solely because an older save had not yet written a season archive.
+  // A removed terminal opportunity may have been superseded by a real player.
   const discardedYouthPlayerIds = new Set(
     Object.entries(state.unsignedYouth ?? {})
       .filter(([youthId]) => !unsignedYouth[youthId])
       .map(([, youth]) => youth.player.id),
   );
+  const damagedMovementSeasons = new Set<number>();
   let worldHistory = projectWorldHistoryMovementSummaries(
     state.worldHistory,
     state.playerMovementHistory ?? [],
+    damagedMovementSeasons,
   );
   // Record projection coverage before tiering the public archive. This lets a
   // closed, non-causal background move age out of both the raw ledger and the
   // old public summary without weakening the legacy-save safety rule below.
   const projectedArchivedMovementIds = new Set(
     worldHistory?.seasons.flatMap((season) =>
-      season.playerMovementSummaries?.map((summary) => summary.id) ?? [],
+      damagedMovementSeasons.has(season.season) ? [] : Array.from(readArchivedMovements(season), (summary) => summary.id),
     ) ?? [],
   );
   worldHistory = worldHistory
@@ -1061,13 +1075,13 @@ export function compactLongCareerHistory(state: GameState): GameState {
             ? WORLD_HISTORY_PLAYER_LIMIT
             : WORLD_HISTORY_ARCHIVE_PLAYER_LIMIT,
         );
+        if (damagedMovementSeasons.has(season.season)) return { ...season, players };
         const retainedPlayerIds = new Set(players.map((player) => player.playerId));
-        const playerMovementSummaries = season.playerMovementSummaries?.filter(
-          (summary) =>
-            keepsFullMovementDetail
-            || retainedPlayerIds.has(summary.playerId)
-            || causalPlayerIds.has(summary.playerId),
-        );
+        const playerMovementSummaries = season.playerMovementSummaries?.filter((stored) => {
+          if (keepsFullMovementDetail) return true;
+          const summary = readArchivedMovement(season.season, stored);
+          return !summary || retainedPlayerIds.has(summary.playerId) || causalPlayerIds.has(summary.playerId);
+        }).map((stored) => packArchivedMovement(season.season, stored));
         return {
           ...season,
           players,
@@ -1078,6 +1092,19 @@ export function compactLongCareerHistory(state: GameState): GameState {
       }),
     };
   }
+  const retainedRetiredPlayerIds = new Set(causalPlayerIds);
+  for (const movement of state.playerMovementHistory ?? []) {
+    if (
+      (movement.type === "retirement" || movement.type === "footballExit")
+      && movement.season >= renewalDetailCutoff
+    ) {
+      retainedRetiredPlayerIds.add(movement.playerId);
+    }
+  }
+  const damagedArchivePlayerIds = new Set(
+    worldHistory?.seasons.filter(season => damagedMovementSeasons.has(season.season))
+      .flatMap(season => season.players.map(player => player.playerId)),
+  );
   const playerMovementHistory = (state.playerMovementHistory ?? []).filter(
     (movement) => {
       // Renewals do not enter the permanent archive. Their active-contract
@@ -1097,7 +1124,14 @@ export function compactLongCareerHistory(state: GameState): GameState {
         return true;
       }
 
-      if (discardedYouthPlayerIds.has(movement.playerId)) return false;
+      if (discardedYouthPlayerIds.has(movement.playerId)) {
+        // A damaged archive cannot replace the raw fact. Keep it if a durable
+        // identity survived removal of the duplicate unsigned opportunity.
+        return damagedMovementSeasons.has(movement.season) && Boolean(
+          players[movement.playerId] || damagedArchivePlayerIds.has(movement.playerId)
+          || (retainedRetiredPlayerIds.has(movement.playerId) && state.retiredPlayers?.[movement.playerId]),
+        );
+      }
 
       // Never release a raw row until an immutable archive summary exists.
       // This makes a partial/legacy WorldHistory safe: unresolved movement
@@ -1106,15 +1140,6 @@ export function compactLongCareerHistory(state: GameState): GameState {
     },
   );
 
-  const retainedRetiredPlayerIds = new Set(causalPlayerIds);
-  for (const movement of state.playerMovementHistory ?? []) {
-    if (
-      (movement.type === "retirement" || movement.type === "footballExit")
-      && movement.season >= renewalDetailCutoff
-    ) {
-      retainedRetiredPlayerIds.add(movement.playerId);
-    }
-  }
   const retiredPlayers = Object.fromEntries(
     Object.entries(state.retiredPlayers ?? {})
       .filter(([playerId]) => retainedRetiredPlayerIds.has(playerId))

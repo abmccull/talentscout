@@ -79,6 +79,17 @@ export interface PlayerDevelopmentHistoryEntry {
   summary: string;
 }
 
+/** The V1 row stores the distinct facts of a standard generated turn. Other turns stay inline. */
+type DevelopmentTurnV1 = [
+  version: 1,
+  season: number,
+  week: number,
+  event: PlayerDevelopmentHistoryEntry["event"],
+  environmentBand: DevelopmentEnvironmentBand,
+  clubId?: string,
+];
+export type StoredDevelopmentTurn = PlayerDevelopmentHistoryEntry | DevelopmentTurnV1;
+
 export interface DevelopmentEnvironmentMechanics {
   /** Multiplies the weekly opportunity for positive development. */
   growthChanceMultiplier: number;
@@ -244,13 +255,15 @@ function playerClubKey(playerId: string, clubId: string): string {
   return `${playerId}\u0000${clubId}`;
 }
 
-const BAND_LABELS: Record<DevelopmentEnvironmentBand, string> = {
+// These words form part of the V1 historical record, including its original spelling.
+const HISTORY_V1_BAND_LABELS: Record<DevelopmentEnvironmentBand, string> = {
   excellent: "Excellent environment",
   supportive: "Supportive environment",
   mixed: "Mixed environment",
   restricted: "Restricted pathway",
   adverse: "Adverse environment",
 };
+const BAND_LABELS = HISTORY_V1_BAND_LABELS;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
@@ -1129,6 +1142,24 @@ export function getDevelopmentEnvironmentBandLabel(
   return BAND_LABELS[band];
 }
 
+function developmentOutcome(event: PlayerDevelopmentHistoryEntry["event"]): PlayerDevelopmentHistoryEntry["outcome"] {
+  if (event === "breakthrough" || event === "routine-growth") return "improved";
+  return event === "injury-setback" ? "setback" : "declined";
+}
+
+function developmentSummaryV1(event: PlayerDevelopmentHistoryEntry["event"], headline: string): string {
+  switch (event) {
+    case "breakthrough": return `A visible development breakthrough arrived in a ${headline.toLowerCase()}.`;
+    case "routine-growth": return `Steady progress was recorded while the player was in a ${headline.toLowerCase()}.`;
+    case "injury-setback": return "A serious injury created a visible physical-development setback.";
+    case "decline": return `Age and current context produced a period of decline in a ${headline.toLowerCase()}.`;
+  }
+}
+
+function developmentTurnId(playerId: string, season: number, week: number, event: string): string {
+  return `development_${season}_${week}_${playerId}_${event}`;
+}
+
 export function createPlayerDevelopmentHistoryEntry(
   playerId: string,
   season: number,
@@ -1136,28 +1167,75 @@ export function createPlayerDevelopmentHistoryEntry(
   event: PlayerDevelopmentHistoryEntry["event"],
   projection: PlayerDevelopmentEnvironmentProjection,
 ): PlayerDevelopmentHistoryEntry {
-  const outcome = event === "routine-growth" || event === "breakthrough"
-    ? "improved"
-    : event === "injury-setback"
-      ? "setback"
-      : "declined";
-  const eventSummary = event === "breakthrough"
-    ? `A visible development breakthrough arrived in a ${projection.headline.toLowerCase()}.`
-    : event === "routine-growth"
-      ? `Steady progress was recorded while the player was in a ${projection.headline.toLowerCase()}.`
-      : event === "injury-setback"
-        ? "A serious injury created a visible physical-development setback."
-        : `Age and current context produced a period of decline in a ${projection.headline.toLowerCase()}.`;
   return {
-    id: `development_${season}_${week}_${playerId}_${event}`,
+    id: developmentTurnId(playerId, season, week, event),
     season,
     week,
     ...(projection.clubId ? { clubId: projection.clubId } : {}),
     event,
-    outcome,
+    outcome: developmentOutcome(event),
     environmentBand: projection.band,
-    summary: eventSummary,
+    summary: developmentSummaryV1(event, projection.headline),
   };
+}
+
+const HISTORY_V1_EVENTS = new Set(["breakthrough", "routine-growth", "injury-setback", "decline"]);
+
+function isReadableDevelopmentTurnV1(row: DevelopmentTurnV1): boolean {
+  const [version, season, week, event, band, clubId] = row;
+  return version === 1 && (row.length === 5 || row.length === 6)
+    && Number.isSafeInteger(season) && season >= 1 && Number.isSafeInteger(week) && week >= 1
+    && HISTORY_V1_EVENTS.has(event) && Object.hasOwn(HISTORY_V1_BAND_LABELS, band)
+    && (row.length === 5 || typeof clubId === "string");
+}
+
+/** Resolve stored turns for dossier reads, historical exports and callers working with old saves. */
+export function readPlayerDevelopmentHistory(player: Pick<Player, "id" | "developmentHistory">): PlayerDevelopmentHistoryEntry[] {
+  const result: PlayerDevelopmentHistoryEntry[] = [];
+  for (const turn of player.developmentHistory ?? []) {
+    if (!Array.isArray(turn)) {
+      result.push(turn);
+      continue;
+    }
+    if (!isReadableDevelopmentTurnV1(turn)) continue;
+    const [, season, week, event, environmentBand, clubId] = turn;
+    result.push({
+      id: developmentTurnId(player.id, season, week, event),
+      season,
+      week,
+      ...(clubId !== undefined ? { clubId } : {}),
+      event,
+      outcome: developmentOutcome(event),
+      environmentBand,
+      summary: developmentSummaryV1(event, HISTORY_V1_BAND_LABELS[environmentBand]),
+    });
+  }
+  return result;
+}
+
+const HISTORY_V1_FIELDS = new Set(["id", "season", "week", "clubId", "event", "outcome", "environmentBand", "summary"]);
+
+function storeDevelopmentTurn(playerId: string, entry: PlayerDevelopmentHistoryEntry): StoredDevelopmentTurn {
+  let turn = entry;
+  if ("factors" in entry) {
+    // Older saves duplicated the current environment's calculation inputs here.
+    const { factors: _legacyFactors, ...visible } = entry;
+    turn = visible;
+  }
+  const { season, week, event, environmentBand, clubId } = turn;
+  if (!Number.isSafeInteger(season) || season < 1 || !Number.isSafeInteger(week) || week < 1
+    || !HISTORY_V1_EVENTS.has(event) || !Object.hasOwn(HISTORY_V1_BAND_LABELS, environmentBand)
+    || (Object.hasOwn(turn, "clubId") && typeof clubId !== "string")
+    || turn.id !== developmentTurnId(playerId, season, week, event)
+    || turn.outcome !== developmentOutcome(event)
+    || typeof turn.summary !== "string"
+    || turn.summary !== developmentSummaryV1(event, HISTORY_V1_BAND_LABELS[environmentBand])
+    || Object.keys(turn).some(key => !HISTORY_V1_FIELDS.has(key))) {
+    return turn;
+  }
+  return clubId === undefined
+    ? [1, season, week, event, environmentBand]
+    : [1, season, week, event, environmentBand, clubId];
 }
 
 /**
@@ -1168,30 +1246,35 @@ export function createPlayerDevelopmentHistoryEntry(
  * explanation; the timeline only needs the visible turn and its context.
  */
 export function compactPlayerDevelopmentHistory(
-  current: readonly PlayerDevelopmentHistoryEntry[] | undefined,
+  playerId: string,
+  current: readonly StoredDevelopmentTurn[] | undefined,
   limit = PLAYER_DEVELOPMENT_HISTORY_LIMIT,
-): PlayerDevelopmentHistoryEntry[] {
+): StoredDevelopmentTurn[] {
   if (!current?.length) return [];
-  const retained: PlayerDevelopmentHistoryEntry[] = [];
+  const retained: StoredDevelopmentTurn[] = [];
   const seen = new Set<string>();
   const capacity = Math.min(limit, PLAYER_DEVELOPMENT_HISTORY_LIMIT);
   // The most recent retry owns both the content and position of a turn.
   // Once the retained timeline is full, earlier entries cannot affect it.
   for (let i = current.length - 1; i >= 0 && retained.length < capacity; i--) {
     const entry = current[i];
-    if (seen.has(entry.id)) continue;
-    seen.add(entry.id);
-    const { id, season, week, clubId, event, outcome, environmentBand, summary } = entry;
-    retained.push(clubId
-      ? { id, season, week, clubId, event, outcome, environmentBand, summary }
-      : { id, season, week, event, outcome, environmentBand, summary });
+    if (Array.isArray(entry) && !isReadableDevelopmentTurnV1(entry)) {
+      // An unsupported historical row must survive a resave without inventing an ID or narrative.
+      retained.push(entry);
+      continue;
+    }
+    const id = Array.isArray(entry) ? developmentTurnId(playerId, entry[1], entry[2], entry[3]) : entry.id;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    retained.push(Array.isArray(entry) ? entry : storeDevelopmentTurn(playerId, entry));
   }
   return retained.reverse();
 }
 
 export function appendPlayerDevelopmentHistory(
-  current: readonly PlayerDevelopmentHistoryEntry[] | undefined,
+  playerId: string,
+  current: readonly StoredDevelopmentTurn[] | undefined,
   entry: PlayerDevelopmentHistoryEntry,
-): PlayerDevelopmentHistoryEntry[] {
-  return compactPlayerDevelopmentHistory([...(current ?? []), entry]);
+): StoredDevelopmentTurn[] {
+  return compactPlayerDevelopmentHistory(playerId, [...(current ?? []), entry]);
 }
