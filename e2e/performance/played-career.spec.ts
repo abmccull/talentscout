@@ -70,4 +70,3 @@ for (const kind of ["ordinary", "rollover"] as const) {
     expect(metrics.route).toBeTruthy();
   });
 }
-

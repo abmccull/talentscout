@@ -52,7 +52,7 @@
     "test:architecture": "node scripts/analyze-architecture.mjs --check",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:smoke": "playwright test e2e/regression/smoke.spec.ts",
-    "test:e2e:accessibility": "playwright test e2e/accessibility/youth-ea-accessibility.spec.ts",
+    "test:e2e:accessibility": "playwright test e2e/accessibility/youth-ea-accessibility.spec.ts e2e/accessibility/tutorial-layout.spec.ts",
     "test:e2e:performance": "playwright test e2e/performance/low-end-runtime.spec.ts --workers=1 --retries=0",
     "test:e2e:opening": "playwright test e2e/flows/opening-discovery-hook.spec.ts --workers=1",
     "test:e2e:youth-ea": "node scripts/run-youth-ea-e2e.mjs",
