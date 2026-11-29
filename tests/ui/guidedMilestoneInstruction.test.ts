@@ -1,8 +1,25 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { getGuidedMilestoneInstruction } from "@/components/game/tutorial/guidedMilestoneInstruction";
 
+vi.mock("@/stores/gameStore", () => ({
+  useGameStore: { getState: () => ({ gameState: { scout: { primarySpecialization: "youth" } } }) },
+}));
+
+import { getCompletedCount, getTotalCount, getYouthGuidedMilestones } from "@/components/game/tutorial/guidedSession";
+
 describe("guided milestone blocker copy", () => {
+  it("counts only displayed Youth milestones when a saved guide also contains flags from other paths", () => {
+    const shown = getYouthGuidedMilestones();
+    const saved = JSON.parse(JSON.stringify({
+      ...Object.fromEntries(shown.map((step, index) => [step.id, index !== 0])),
+      legacyMilestone: true,
+      anotherCareerPath: true,
+    }));
+    expect(getCompletedCount(saved)).toBe(shown.length - 1);
+    expect(getTotalCount()).toBe(shown.length);
+  });
+
   it("invites an honest flag from the first phase", () => {
     expect(getGuidedMilestoneInstruction({
       milestoneId: "flaggedBreakthrough",

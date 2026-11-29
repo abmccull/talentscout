@@ -146,7 +146,7 @@ export function OfficeTab() {
                 </div>
                 <div className="flex gap-4 text-xs text-zinc-500">
                   <span>£{config.monthlyCost.toLocaleString()}/mo</span>
-                  <span>+{Math.round(config.qualityBonus * 100)}% quality</span>
+                  <span>+{Math.round(config.qualityBonus * 100)} points to staff lead quality</span>
                   <span>{config.maxEmployees} staff max</span>
                 </div>
                 {isNext && <p className="mt-1 text-xs text-zinc-400">Deposit due now £{config.monthlyCost.toLocaleString()}.</p>}

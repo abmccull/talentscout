@@ -75,6 +75,19 @@ function createReport(id: string, playerId: string): ScoutReport {
 }
 
 describe("player database query model", () => {
+  it("compares the season before the week when finding the last watch", () => {
+    const older = createObservation("old", "alpha", 44, 3);
+    const recent = { ...createObservation("new", "alpha", 3, 4), season: older.season + 1 };
+    const other = createObservation("other", "bravo", 45, 3);
+    const indexes = buildPlayerDatabaseIndexes({ recent, older, other }, {});
+    const rows = buildPlayerDatabaseRows([createPlayer("alpha"), createPlayer("bravo")], {}, {}, indexes);
+    const filters = { search: "", positionFilter: "" as const, nationalityFilter: "", leagueFilter: "",
+      watchlistOnly: false, watchlist: new Set<string>() };
+    expect(filterAndSortPlayerRows(rows, filters, "lastSeen", "desc").map(row => row.player.id))
+      .toEqual(["alpha", "bravo"]);
+    expect(rows[0]?.lastSeen).toEqual({ season: recent.season, week: 3 });
+  });
+
   it("builds indexed player rows without per-row collection scans", () => {
     const players = [
       createPlayer("alpha", { firstName: "Alex", lastName: "North", marketValue: 750_000 }),
@@ -107,7 +120,7 @@ describe("player database query model", () => {
     expect(alpha).toMatchObject({
       observationCount: 2,
       reportCount: 1,
-      lastSeenWeek: 7,
+      lastSeen: { season: 2026, week: 7 },
       clubName: "North FC",
       leagueName: "Premier U21",
     });
@@ -115,7 +128,7 @@ describe("player database query model", () => {
     expect(bravo).toMatchObject({
       observationCount: 1,
       reportCount: 0,
-      lastSeenWeek: 5,
+      lastSeen: { season: 2026, week: 5 },
       clubName: "South FC",
       leagueName: "Reserve Elite",
     });
@@ -134,7 +147,7 @@ describe("player database query model", () => {
         leagueName: "Premier U21",
         observationCount: 2,
         reportCount: 1,
-        lastSeenWeek: 7,
+        lastSeen: { season: 2026, week: 7 },
         perceived: null,
       },
       {
@@ -149,7 +162,7 @@ describe("player database query model", () => {
         leagueName: "Reserve Elite",
         observationCount: 1,
         reportCount: 0,
-        lastSeenWeek: 5,
+        lastSeen: { season: 2026, week: 5 },
         perceived: null,
       },
     ];

@@ -28,7 +28,13 @@ test("the opening notebook scrolls reactions clear of the controls at desktop si
   const notebook = page.getByRole("complementary", { name: "Your scouting notebook" });
   for (const [width, height] of [[1280, 800], [1920, 1080], [2560, 1440], [3840, 2160]]) {
     await page.setViewportSize({ width, height });
-    await flag.click();
+    const reveal = footer.getByRole("button", { name: "Find a moment to flag" });
+    await expect(reveal).toBeInViewport();
+    await reveal.focus();
+    await page.keyboard.press("Enter");
+    await expect(flag).toBeFocused();
+    await expect(flag).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Enter");
     await expect(reactions).toBeVisible();
     await expect.poll(() => page.evaluate(() => {
       const state = (window as any).__GAME_STORE__.getState();
@@ -52,13 +58,48 @@ test("the opening notebook scrolls reactions clear of the controls at desktop si
     expect(scan.violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) }))).toEqual([]);
     await flag.click();
   }
-  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [width, height] of [[820, 1180], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await footer.getByRole("button", { name: "Find a moment to flag" }).click();
+    await expect(flag).toBeFocused();
+    await expect(flag).toBeInViewport({ ratio: 1 });
+  }
   await expect(footer).toHaveCSS("position", "fixed");
   await flag.click();
   const lastChoice = reactions.getByRole("button").last();
   await expect(lastChoice).toBeInViewport({ ratio: 1 });
   await lastChoice.click();
   await expect(notebook.getByLabel("Flagged", { exact: true })).toBeVisible();
+});
+
+test("the Planner shows the week alongside opportunities on wide displays and resizes scheduling details", async ({ page, gamePage }, testInfo) => {
+  await gamePage.goto();
+  await gamePage.injectMidGameState("youth");
+  await gamePage.navigateTo("calendar");
+  const planner = page.getByTestId("planner-scroll-region");
+  const strip = page.locator("#planner-itinerary");
+  const opportunities = page.locator('[data-tutorial-id="calendar-activities"]');
+  for (const [width, height] of [[390, 844], [820, 1180], [1280, 800], [1920, 1080], [3840, 2160]]) {
+    await page.setViewportSize({ width, height });
+    await expect(planner).toBeVisible();
+    const [week, choices] = await Promise.all([strip.boundingBox(), opportunities.boundingBox()]);
+    expect(week && choices).toBeTruthy();
+    if (width === 3840) {
+      expect(week!.x + week!.width).toBeLessThanOrEqual(choices!.x);
+      expect(Math.abs(week!.y - choices!.y)).toBeLessThan(3);
+      expect((await planner.boundingBox())!.width).toBeGreaterThan(2000);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`planner-${width}x${height}.png`) });
+  }
+
+  const detail = opportunities.getByText(/uses .* open days/i).first();
+  const small = await detail.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+  await gamePage.navigateTo("settings");
+  await page.getByRole("tab", { name: "Graphics", exact: true }).click();
+  await page.getByRole("radio", { name: "Large", exact: true }).check();
+  await gamePage.navigateTo("calendar");
+  await expect.poll(() => detail.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThan(small);
 });
 
 test("the World tutorial and manual help dismiss with their owning workspace", async ({ gamePage, page }, testInfo) => {

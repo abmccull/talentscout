@@ -1,3 +1,8 @@
+import { OFFICE_TIERS } from "@/engine/finance/agency";
+import type { OfficeTier } from "@/engine/core/types";
+import { MAX_RETAINERS_BY_TIER } from "@/engine/finance/agencyCapacity";
+import { getSatelliteSetupCost, SATELLITE_MONTHLY_COST } from "@/engine/finance/internationalExpansion";
+import { pounds, retainerRows } from "./financeDisplay";
 import type { WikiArticle } from "@/components/game/wiki/wikiTypes";
 import {
   SectionBlock,
@@ -12,6 +17,16 @@ import {
 
 // ─── Agency Management ──────────────────────────────────────────────────────
 
+const officeNames: Record<OfficeTier, string> = {
+  home: "Home Office", coworking: "Coworking Space", small: "Small Office",
+  professional: "Professional Office", hq: "Headquarters",
+};
+const officeRows = Object.values(OFFICE_TIERS).map(office => [
+  officeNames[office.tier], pounds.format(office.monthlyCost), String(office.maxEmployees),
+  `+${Math.round(office.qualityBonus * 100)} points`,
+]);
+const capacityRows = Object.entries(MAX_RETAINERS_BY_TIER).map(([tier, capacity]) => [`Tier ${tier}`, String(capacity)]);
+
 export const agencyArticles: WikiArticle[] = [
   // ── Agency Overview ─────────────────────────────────────────────────────
   {
@@ -22,7 +37,7 @@ export const agencyArticles: WikiArticle[] = [
     summary:
       "Running your own scouting agency: office tiers, capacity, overhead, and the path from home office to headquarters.",
     searchText:
-      "Independent scouts can grow from a solo operation into a full scouting agency. Your office tier determines how many employees you can hire, the quality of work your team produces, and your monthly overhead. Office tiers: Home Office costs 0 per month with 0 employee capacity and 0 quality bonus. Coworking Space costs 200 per month with 1 employee capacity and 5% quality bonus. Small Office costs 500 per month with 3 employee capacity and 10% quality bonus. Professional Office costs 1500 per month with 6 employee capacity and 20% quality bonus. Headquarters costs 4000 per month with 12 employee capacity and 35% quality bonus. Each upgrade requires meeting the previous tier's independent tier requirement and having sufficient funds. Your office quality bonus applies to all reports produced by your agency employees. Higher-tier offices also unlock the ability to take on more retainer contracts simultaneously. The agency system is only available to independent scouts. Club scouts operate within their club's existing infrastructure and do not manage offices or employees directly.",
+      `Office tier, monthly rent, staff capacity and quality bonus. ${officeRows.map(row => row.join(" ")).join(". ")}.`,
     content: (
       <SectionBlock>
         <Para>
@@ -32,19 +47,12 @@ export const agencyArticles: WikiArticle[] = [
           and your monthly overhead.
         </Para>
         <Table
-          headers={["Office Tier", "Cost/Month", "Capacity", "Quality Bonus"]}
-          rows={[
-            ["Home Office", "Free", "0", "None"],
-            ["Coworking Space", "$200", "1", "+5%"],
-            ["Small Office", "$500", "3", "+10%"],
-            ["Professional Office", "$1,500", "6", "+20%"],
-            ["Headquarters", "$4,000", "12", "+35%"],
-          ]}
+          headers={["Office Tier", "Cost/Month", "Capacity", "Staff Lead Quality"]}
+          rows={officeRows}
         />
         <Para>
-          Each upgrade requires meeting the previous tier&apos;s independent
-          tier requirement and having sufficient funds. Your office quality bonus
-          applies to all reports produced by agency employees.
+          Moving to a higher rent requires a deposit equal to one month&apos;s rent.
+          A smaller office needs room for your current staff.
         </Para>
         <InfoCard title="Club Scouts" color="amber">
           The agency system is only available to independent scouts. Club scouts
@@ -79,20 +87,19 @@ export const agencyArticles: WikiArticle[] = [
         <Para>
           Your agency can employ five types of staff, each serving a distinct
           function. The number of employees you can hire is capped by your
-          office tier capacity.
+          office tier capacity. Pay depends on the employee&apos;s skills and your agency&apos;s reputation.
         </Para>
         <Table
-          headers={["Role", "Salary Range", "Function"]}
+          headers={["Role", "Function"]}
           rows={[
-            ["Scout", "$500 – $2,000/mo", "Produces observation reports autonomously"],
-            ["Analyst", "$400 – $1,500/mo", "Improves data quality and statistical analysis"],
-            ["Administrator", "$300 – $1,000/mo", "Reduces overhead, handles scheduling"],
+            ["Scout", "Produces observation reports autonomously"],
+            ["Analyst", "Improves data quality and statistical analysis"],
+            ["Administrator", "Reduces overhead, handles scheduling"],
             [
               "Relationship Manager",
-              "$600 – $2,500/mo",
               "Maintains contacts, negotiates retainers",
             ],
-            ["Mentee", "$200 – $600/mo", "Junior staff who learn and improve over time"],
+            ["Mentee", "Junior staff who learn and improve over time"],
           ]}
         />
         <Subheading>Weekly Processing</Subheading>
@@ -151,7 +158,7 @@ export const agencyArticles: WikiArticle[] = [
     summary:
       "Retainer contracts with clubs provide steady income. Five tiers from Basic to Platinum, with quarterly renewals based on satisfaction.",
     searchText:
-      "Retainer contracts are the backbone of a stable independent scouting agency. Clubs hire your agency on a retainer basis, paying a monthly fee in exchange for a guaranteed number of scouting reports. Retainer tiers: Basic pays 500-1000 per month for 2 reports per month. Standard pays 1500-3000 per month for 3 reports per month. Premium pays 4000-8000 per month for 5 reports per month. Elite pays 10000-20000 per month for 7 reports per month. Platinum is the highest tier with the best pay and most reports required. The maximum number of retainers you can hold depends on your independent tier: Tier 1 allows 0 retainers, Tier 2 allows 1, Tier 3 allows 3, Tier 4 allows 6, Tier 5 allows unlimited retainers. Retainers renew quarterly based on client satisfaction. Strong relationships can lift a club to a richer tier, steady delivery usually keeps the deal alive, and poor service can cost you the contract. Satisfaction is driven by report quality, timeliness, and whether your recommendations lead to successful transfers. Building a roster of Premium and Elite retainers is the most reliable way to achieve financial stability as an independent scout.",
+      `Retainer tiers, base monthly fee ranges and required reports. ${retainerRows.map(row => row.join(" ")).join(". ")}. Maximum retainers by independent tier: ${capacityRows.map(row => row.join(" ")).join(". ")}.`,
     content: (
       <SectionBlock>
         <Para>
@@ -160,25 +167,13 @@ export const agencyArticles: WikiArticle[] = [
           fee in exchange for a guaranteed number of scouting reports.
         </Para>
         <Table
-          headers={["Tier", "Monthly Fee", "Reports Required"]}
-          rows={[
-            ["Basic", "$500 – $1,000", "2 per month"],
-            ["Standard", "$1,500 – $3,000", "3 per month"],
-            ["Premium", "$4,000 – $8,000", "5 per month"],
-            ["Elite", "$10,000 – $20,000", "7 per month"],
-            ["Platinum", "Highest tier", "Most reports"],
-          ]}
+          headers={["Tier", "Base Monthly Fee", "Reports Required"]}
+          rows={retainerRows}
         />
         <Subheading>Retainer Capacity by Tier</Subheading>
         <Table
           headers={["Independent Tier", "Max Retainers"]}
-          rows={[
-            ["Tier 1", "0"],
-            ["Tier 2", "1"],
-            ["Tier 3", "3"],
-            ["Tier 4", "6"],
-            ["Tier 5", "Unlimited"],
-          ]}
+          rows={capacityRows}
         />
         <Subheading>Quarterly Renewal</Subheading>
         <Para>
@@ -229,25 +224,25 @@ export const agencyArticles: WikiArticle[] = [
     category: "agency",
     order: 3,
     summary:
-      "Expand internationally by opening satellite offices in other countries. Each office costs 8,000 to set up and 1,200 per month to maintain.",
+      "Expand your scouting coverage by opening and staffing an overseas office.",
     searchText:
-      "Satellite offices let you extend your scouting reach into foreign countries. Each satellite office costs 8000 to set up and 1200 per month to maintain. A satellite office provides a 10% quality bonus to all scouting work performed in that country. Each satellite office can house up to 3 employees from your agency roster. Employees stationed at a satellite office gain familiarity with the local league faster and produce higher-quality observations for players in that region. Opening a satellite office requires a Professional Office or Headquarters tier. You must also have sufficient financial reserves to cover the setup cost and ongoing monthly expenses. International expansion is a late-game strategy best pursued once your core agency is profitable. A satellite office in a country with a strong league (like Brazil, Argentina, France, or Portugal) can be extremely valuable for discovering talent before other scouts. Combine satellite offices with the Regional Expert specialization for maximum effectiveness in a target country.",
+      "Independent tier 4 unlocks satellite offices. Each region has an opening fee and monthly rent. Assign local staff to improve the quality of their leads.",
     content: (
       <SectionBlock>
         <Para>
           Satellite offices let you extend your scouting reach into foreign
           countries, establishing a permanent presence that improves the quality
-          and speed of your overseas operations.
+          of leads from staff stationed there.
         </Para>
         <GridCards>
           <InfoCard title="Setup Cost" color="amber">
-            $8,000 one-time fee to open a new satellite office in any country.
+            Setup varies by region. Opening in Brazil costs {pounds.format(getSatelliteSetupCost("brazil"))}, compared with {pounds.format(getSatelliteSetupCost("england"))} in England.
           </InfoCard>
           <InfoCard title="Monthly Upkeep" color="amber">
-            $1,200 per month to maintain the office and its operations.
+            {pounds.format(SATELLITE_MONTHLY_COST)} per month to maintain the office and its operations.
           </InfoCard>
           <InfoCard title="Quality Bonus" color="emerald">
-            +10% quality to all scouting work performed in that country.
+            Stationed employees gain 10 points on the quality of leads they produce.
           </InfoCard>
           <InfoCard title="Staff Capacity" color="blue">
             Up to 3 employees can be stationed at each satellite office.
@@ -256,17 +251,13 @@ export const agencyArticles: WikiArticle[] = [
         <Subheading>Requirements</Subheading>
         <BulletList
           items={[
-            "Professional Office or Headquarters tier required.",
-            "Sufficient financial reserves for setup cost and ongoing expenses.",
-            "Employees stationed abroad gain familiarity with the local league faster.",
+            "Reach Tier 4 on the independent career path.",
+            "Choose an available region and cover its opening fee.",
           ]}
         />
         <InfoCard title="Strategy Tip" color="emerald">
           International expansion is a late-game strategy best pursued once your
-          core agency is profitable. Target countries with strong leagues —
-          Brazil, Argentina, France, or Portugal — for the best talent
-          discovery. Combine with the Regional Expert specialization for maximum
-          effectiveness.
+          core agency is profitable. Choose a country where your staff can work regularly enough to justify the monthly rent.
         </InfoCard>
       </SectionBlock>
     ),

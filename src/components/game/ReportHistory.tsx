@@ -181,13 +181,13 @@ function ReportDetailModal({
             </Badge>
             {!report.evidenceAssessment && report.perceivedCAStars != null && (
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] text-zinc-500">Current read:</span>
+                <span className="text-xs text-zinc-500">Current read:</span>
                 <StarRating rating={report.perceivedCAStars} size="sm" />
               </div>
             )}
             {!report.evidenceAssessment && report.perceivedPARange && (
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] text-zinc-500">Upside read:</span>
+                <span className="text-xs text-zinc-500">Upside read:</span>
                 <StarRatingRange
                   low={report.perceivedPARange[0]}
                   high={report.perceivedPARange[1]}
@@ -200,7 +200,7 @@ function ReportDetailModal({
             </span>
             <ReportReviewScores report={report} />
             {!report.evidenceAssessment && report.craftBreakdown && (
-              <div className="w-full mt-2 space-y-1 text-[10px] text-zinc-500">
+              <div className="w-full mt-2 space-y-1 text-xs text-zinc-500">
                 <div className="flex justify-between"><span>Observation depth</span><span>{report.craftBreakdown.observationDepth}/25</span></div>
                 <div className="flex justify-between"><span>Evidence confidence</span><span>{report.craftBreakdown.confidenceLevel}/20</span></div>
                 <div className="flex justify-between"><span>Conviction calibration</span><span>{report.craftBreakdown.convictionFit}/15</span></div>
@@ -215,7 +215,7 @@ function ReportDetailModal({
               </div>
             )}
             {report.qualityBreakdown && (
-              <div className="w-full mt-2 space-y-1 text-[10px] text-zinc-500">
+              <div className="w-full mt-2 space-y-1 text-xs text-zinc-500">
                 <div className="font-medium text-zinc-400">Legacy report score</div>
                 <div className="flex justify-between"><span>Accuracy</span><span>{Math.round(report.qualityBreakdown.accuracy)}/45</span></div>
                 <div className="flex justify-between"><span>Coverage</span><span>{Math.round(report.qualityBreakdown.coverage)}/25</span></div>
@@ -235,7 +235,7 @@ function ReportDetailModal({
               </span>
             )}
             {report.clubResponse && (
-              <Badge variant="secondary" className="text-[10px] capitalize">
+              <Badge variant="secondary" className="text-xs capitalize">
                 Club: {report.clubResponse}
               </Badge>
             )}
@@ -245,7 +245,7 @@ function ReportDetailModal({
             <section className="rounded-xl border border-violet-400/20 bg-violet-400/[0.05] p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-violet-300">Analyst review incorporated</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-violet-300">Analyst review incorporated</p>
                   <h3 className="mt-1 text-sm font-bold text-white">
                     {report.analystReview.analystName} · {formatAnalystEvidenceCategory(report.analystReview.evidenceCategory)}
                   </h3>
@@ -265,7 +265,7 @@ function ReportDetailModal({
             <section className="rounded-xl border border-emerald-400/20 bg-emerald-400/[0.05] p-4" aria-labelledby="evidence-assessment-heading">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-300">
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-300">
                     {report.evidenceAssessment.kind === "initial" ? "Initial evidence assessment" : "Formal evidence assessment"}
                   </p>
                   <h3 id="evidence-assessment-heading" className="mt-1 text-base font-bold text-white">
@@ -287,13 +287,13 @@ function ReportDetailModal({
 
               <div className="mt-4 grid gap-3 lg:grid-cols-2">
                 <div className="rounded-lg border border-white/10 bg-black/20 p-3">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-200">Supported claims</p>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-emerald-200">Supported claims</p>
                   <div className="mt-2 space-y-3">
                     {report.evidenceAssessment.claims.map((claim) => (
                       <div key={claim.id}>
                         <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant="outline" className="text-[10px] capitalize">{claim.category.replace(/([A-Z])/g, " $1")}</Badge>
-                          <span className="text-[10px] capitalize text-zinc-400">{claim.support} · {claim.confidence}</span>
+                          <Badge variant="outline" className="text-xs capitalize">{claim.category.replace(/([A-Z])/g, " $1")}</Badge>
+                          <span className="text-xs capitalize text-zinc-400">{claim.support} · {claim.confidence}</span>
                         </div>
                         <p className="mt-1 text-xs leading-5 text-zinc-200">{claim.statement}</p>
                       </div>
@@ -301,7 +301,7 @@ function ReportDetailModal({
                   </div>
                 </div>
                 <div className="rounded-lg border border-amber-300/15 bg-black/20 p-3">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-200">Still unknown</p>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-amber-200">Still unknown</p>
                   <ul className="mt-2 space-y-2 text-xs leading-5 text-zinc-300">
                     {[...new Map(
                       report.evidenceAssessment.unknowns.map((unknown) => [unknown.statement, unknown]),
@@ -313,13 +313,13 @@ function ReportDetailModal({
               </div>
 
               <div className="mt-3 rounded-lg border border-cyan-300/15 bg-cyan-300/[0.04] p-3">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-cyan-200">Next test</p>
+                <p className="text-xs font-semibold uppercase tracking-wider text-cyan-200">Next test</p>
                 <p className="mt-1 text-sm font-semibold text-white">{report.evidenceAssessment.nextTest.label}</p>
                 <p className="mt-1 text-xs leading-5 text-zinc-300">{report.evidenceAssessment.nextTest.description}</p>
-                <p className="mt-1 text-[10px] leading-4 text-zinc-400">Needed context: {report.evidenceAssessment.nextTest.contextRequirement}</p>
+                <p className="mt-1 text-xs leading-4 text-zinc-400">Needed context: {report.evidenceAssessment.nextTest.contextRequirement}</p>
               </div>
 
-              <dl className="mt-3 grid grid-cols-2 gap-2 text-[10px] sm:grid-cols-4 lg:grid-cols-7">
+              <dl className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4 lg:grid-cols-7">
                 {([
                   ["Evidence", report.evidenceAssessment.score.evidenceSufficiency],
                   ["Claim fit", report.evidenceAssessment.score.claimEvidenceFit],
@@ -347,7 +347,7 @@ function ReportDetailModal({
             <section className="rounded-xl border border-sky-400/20 bg-sky-400/[0.05] p-4" aria-labelledby="professional-artifact-heading">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-sky-300">Filed club report · Revision {report.revision ?? 1}</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-300">Filed club report · Revision {report.revision ?? 1}</p>
                   <h3 id="professional-artifact-heading" className="mt-1 text-base font-bold text-white">{clubName ?? "Academy client"} recruitment recommendation</h3>
                 </div>
                 {brief && <Badge variant={brief.status === "fulfilled" ? "success" : brief.status === "expired" ? "destructive" : "warning"}>{brief.status}</Badge>}
@@ -365,18 +365,18 @@ function ReportDetailModal({
                   <div key={category} className="rounded-lg border border-white/10 bg-black/20 p-3">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-xs font-semibold capitalize text-white">{category.replace(/([A-Z])/g, " $1")}</p>
-                      <Badge variant={verdict.confidence === "high" ? "success" : verdict.confidence === "medium" ? "warning" : "outline"} className="text-[10px]">{verdict.confidence}</Badge>
+                      <Badge variant={verdict.confidence === "high" ? "success" : verdict.confidence === "medium" ? "warning" : "outline"} className="text-xs">{verdict.confidence}</Badge>
                     </div>
                     <p className="mt-2 text-xs leading-5 text-zinc-300">{verdict.verdict}</p>
-                    <p className="mt-2 text-[11px] leading-4 text-amber-200/80">Unknown: {verdict.acknowledgedUncertainty}</p>
-                    <p className="mt-2 text-[10px] text-zinc-500">{verdict.hypothesisIds.length} preserved hypothesis link{verdict.hypothesisIds.length === 1 ? "" : "s"}</p>
+                    <p className="mt-2 text-xs leading-4 text-amber-200/80">Unknown: {verdict.acknowledgedUncertainty}</p>
+                    <p className="mt-2 text-xs text-zinc-500">{verdict.hypothesisIds.length} preserved hypothesis link{verdict.hypothesisIds.length === 1 ? "" : "s"}</p>
                   </div>
                 ))}
               </div>
               {(report.riskFactors?.length ?? 0) > 0 && (
                 <div className="mt-4">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Disclosed risks</p>
-                  <div className="mt-2 flex flex-wrap gap-2">{report.riskFactors?.map((risk) => <Badge key={risk} variant="outline" className="text-[10px]">{risk}</Badge>)}</div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Disclosed risks</p>
+                  <div className="mt-2 flex flex-wrap gap-2">{report.riskFactors?.map((risk) => <Badge key={risk} variant="outline" className="text-xs">{risk}</Badge>)}</div>
                 </div>
               )}
             </section>
@@ -386,7 +386,7 @@ function ReportDetailModal({
             <section className="rounded-xl border border-amber-400/20 bg-amber-400/[0.05] p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-amber-300">Club decision</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-300">Club decision</p>
                   <h3 className="mt-1 text-base font-bold capitalize text-white">{clubDecision.outcome.replace(/([A-Z])/g, " $1")}</h3>
                 </div>
                 {clubDecision.scoreBreakdown && <Badge variant="warning">Decision score {clubDecision.scoreBreakdown.total}/100</Badge>}
@@ -395,7 +395,7 @@ function ReportDetailModal({
                 {(clubDecision.reasons ?? (clubDecision.reason ? [clubDecision.reason] : [])).map((reason) => <li key={reason} className="flex gap-2"><span className="text-amber-300">•</span><span>{reason}</span></li>)}
               </ul>
               {clubDecision.scoreBreakdown && (
-                <div className="mt-4 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
+                <div className="mt-4 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
                   {Object.entries(clubDecision.scoreBreakdown).filter(([key]) => key !== "total").map(([key, value]) => (
                     <div key={key} className="rounded-md bg-black/20 p-2"><span className="block capitalize text-zinc-500">{key.replace(/([A-Z])/g, " $1")}</span><span className="font-semibold text-white">{value}/100</span></div>
                   ))}
@@ -427,7 +427,7 @@ function ReportDetailModal({
                         ) : (
                           <p className="mt-3 text-2xl font-bold text-violet-200">{review.overallScore ?? "—"}<span className="text-sm text-zinc-500">/100</span></p>
                         )}
-                        <ul className="mt-2 space-y-1 text-[11px] leading-4 text-zinc-300">{(review.findings ?? []).slice(0, 4).map((finding) => <li key={finding}>{finding}</li>)}</ul>
+                        <ul className="mt-2 space-y-1 text-xs leading-4 text-zinc-300">{(review.findings ?? []).slice(0, 4).map((finding) => <li key={finding}>{finding}</li>)}</ul>
                       </>
                     ) : (
                       <p className="mt-3 text-xs text-zinc-400">Due Season {review.dueSeason}, Week {review.dueWeek}. The original judgment stays open until real career evidence exists.</p>
@@ -717,7 +717,7 @@ function PostSubmitListingPrompt({
                 data-testid="opening-first-reaction"
                 className="mb-3 rounded-lg border border-emerald-500/20 bg-black/20 px-3 py-2.5"
               >
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-300">
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-300">
                   First reaction
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-zinc-300">{reaction.body}</p>
@@ -725,7 +725,7 @@ function PostSubmitListingPrompt({
             )}
             <div className="flex flex-wrap items-end gap-3 mb-3">
               <div>
-                <label htmlFor="prompt-price" className="block text-[10px] text-zinc-500 mb-1">
+                <label htmlFor="prompt-price" className="block text-xs text-zinc-500 mb-1">
                   Asking price (£)
                 </label>
                 <input
@@ -752,11 +752,11 @@ function PostSubmitListingPrompt({
                   Exclusive
                 </label>
               </div>
-              <p className="text-[10px] text-zinc-500">
+              <p className="text-xs text-zinc-500">
                 Suggested: {formatValue(displayPrice)}{marketTemperature ? ` · Market: ${marketTemperature}` : ""}
               </p>
             </div>
-            <p className="text-[9px] text-zinc-600 -mt-1 mb-2">
+            <p className="text-xs text-zinc-600 -mt-1 mb-2">
               {isExclusive
                 ? "One buyer only — higher price per sale, no competing bids."
                 : "Multiple clubs can bid — lower per-sale price but total revenue often higher."}
@@ -1058,7 +1058,7 @@ export function ReportHistory() {
         <div className="flex flex-col gap-0.5">
           <span className="text-zinc-500 text-xs">Unresolved</span>
           {transferRecord.outcomeReason && (
-            <span className={`inline-block rounded px-1.5 py-0.5 text-[9px] border ${OUTCOME_REASON_COLORS[transferRecord.outcomeReason]}`}>
+            <span className={`inline-block rounded px-1.5 py-0.5 text-xs border ${OUTCOME_REASON_COLORS[transferRecord.outcomeReason]}`}>
               {OUTCOME_REASON_SHORT_LABELS[transferRecord.outcomeReason]}
             </span>
           )}
@@ -1068,11 +1068,11 @@ export function ReportHistory() {
 
     return (
       <div className="flex flex-col gap-0.5">
-        <span className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold border ${OUTCOME_COLORS[transferRecord.outcome]}`}>
+        <span className={`inline-block rounded px-1.5 py-0.5 text-xs font-semibold border ${OUTCOME_COLORS[transferRecord.outcome]}`}>
           {transferRecord.outcome.charAt(0).toUpperCase() + transferRecord.outcome.slice(1)}
         </span>
         {transferRecord.outcomeReason && (
-          <span className={`inline-block rounded px-1.5 py-0.5 text-[9px] border ${OUTCOME_REASON_COLORS[transferRecord.outcomeReason]}`}>
+          <span className={`inline-block rounded px-1.5 py-0.5 text-xs border ${OUTCOME_REASON_COLORS[transferRecord.outcomeReason]}`}>
             {OUTCOME_REASON_SHORT_LABELS[transferRecord.outcomeReason]}
           </span>
         )}
@@ -1086,7 +1086,7 @@ export function ReportHistory() {
     );
     const directDelivery = deliveries.find((delivery) => delivery.channel === "directPlacement");
     if (directDelivery?.status === "awaitingDecision") {
-      return <Badge variant="warning" className="text-[10px]">Awaiting club decision</Badge>;
+      return <Badge variant="warning" className="text-xs">Awaiting club decision</Badge>;
     }
     if (directDelivery?.decisionId) {
       const decision = gameState.clubDecisions?.[directDelivery.decisionId];
@@ -1098,7 +1098,7 @@ export function ReportHistory() {
               : decision.outcome === "trial" || decision.outcome === "followUpRequested"
                 ? "warning"
                 : "destructive"}
-            className="text-[10px] capitalize"
+            className="text-xs capitalize"
           >
             {decision.outcome}
           </Badge>
@@ -1108,14 +1108,14 @@ export function ReportHistory() {
     const marketplaceSales = deliveries.filter((delivery) => delivery.channel === "marketplaceSale");
     if (marketplaceSales.length > 0) {
       return (
-        <Badge variant="secondary" className="text-[10px]">
+        <Badge variant="secondary" className="text-xs">
           Intel sold to {marketplaceSales.length} club{marketplaceSales.length === 1 ? "" : "s"}
         </Badge>
       );
     }
     const listing = listingByReportId[report.id];
     if (listing?.status === "active") {
-      return <Badge variant="outline" className="text-[10px]">Listed</Badge>;
+      return <Badge variant="outline" className="text-xs">Listed</Badge>;
     }
     return <span className="text-xs text-zinc-300">Not delivered</span>;
   };
@@ -1144,7 +1144,7 @@ export function ReportHistory() {
               )}
               <span className="font-medium text-zinc-300">
                 {clubName}
-                <span className="ml-1 text-[9px] text-zinc-500">({bid.needMatchScore}/110 match)</span>
+                <span className="ml-1 text-xs text-zinc-500">({bid.needMatchScore}/110 match)</span>
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1154,7 +1154,7 @@ export function ReportHistory() {
                 </span>
               </Tooltip>
               {isUpgrade && bid.status === "pending" && (
-                <Badge className="border-amber-500/40 bg-amber-500/20 text-[9px] text-amber-400">
+                <Badge className="border-amber-500/40 bg-amber-500/20 text-xs text-amber-400">
                   EXCLUSIVE UPGRADE
                 </Badge>
               )}
@@ -1165,7 +1165,7 @@ export function ReportHistory() {
                   : bid.status === "declined" ? "destructive"
                   : "outline"
                 }
-                className="text-[10px]"
+                className="text-xs"
               >
                 {bid.status}
               </Badge>
@@ -1176,7 +1176,7 @@ export function ReportHistory() {
             {bid.status === "pending" && (
               <div className="flex flex-wrap items-center gap-1 sm:ml-auto">
                 {isUpgrade && (
-                  <span className="mr-1 flex items-center gap-0.5 text-[9px] text-amber-400/70">
+                  <span className="mr-1 flex items-center gap-0.5 text-xs text-amber-400/70">
                     <AlertTriangle size={10} aria-hidden="true" />
                     Declines other bids
                   </span>
@@ -1240,7 +1240,7 @@ export function ReportHistory() {
             </Button>
           )}
           {listing?.status === "sold" && (
-            <Badge variant="success" className="text-[10px]">
+            <Badge variant="success" className="text-xs">
               Sold
             </Badge>
           )}
@@ -1257,7 +1257,7 @@ export function ReportHistory() {
             </Button>
           )}
           {listing?.status === "active" && (
-            <Badge variant="outline" className="border-emerald-800 text-[10px] text-emerald-400">
+            <Badge variant="outline" className="border-emerald-800 text-xs text-emerald-400">
               Listed
             </Badge>
           )}
@@ -1454,7 +1454,7 @@ export function ReportHistory() {
                               </span>
                             </div>
                             <div className="mt-2 flex flex-wrap items-center gap-2">
-                              <Badge variant={CONVICTION_VARIANT[report.conviction]} className="text-[10px]">
+                              <Badge variant={CONVICTION_VARIANT[report.conviction]} className="text-xs">
                                 {CONVICTION_LABELS[report.conviction]}
                               </Badge>
                               <span className={`text-xs font-semibold ${qualityColor(report.qualityScore)}`}>
@@ -1472,7 +1472,7 @@ export function ReportHistory() {
                         <p className="mt-3 line-clamp-2 text-sm leading-6 text-zinc-300">{report.summary}</p>
                         <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
                           <div>
-                            <dt className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                            <dt className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
                               Club response
                             </dt>
                             <dd className="mt-1">
@@ -1480,7 +1480,7 @@ export function ReportHistory() {
                             </dd>
                           </div>
                           <div>
-                            <dt className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                            <dt className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
                               Career outcome
                             </dt>
                             <dd className="mt-1">{renderTransferOutcome(report)}</dd>
@@ -1566,7 +1566,7 @@ export function ReportHistory() {
                             </button>
                           </td>
                           <td className="px-4 py-3">
-                            <Badge variant={CONVICTION_VARIANT[report.conviction]} className="text-[10px]">
+                            <Badge variant={CONVICTION_VARIANT[report.conviction]} className="text-xs">
                               {CONVICTION_LABELS[report.conviction]}
                             </Badge>
                           </td>
@@ -1600,7 +1600,7 @@ export function ReportHistory() {
                                   <div className="flex flex-col gap-0.5">
                                     <span className="text-zinc-500 text-xs">Unresolved</span>
                                     {tr.outcomeReason && (
-                                      <span className={`inline-block rounded px-1.5 py-0.5 text-[9px] border ${OUTCOME_REASON_COLORS[tr.outcomeReason]}`}>
+                                      <span className={`inline-block rounded px-1.5 py-0.5 text-xs border ${OUTCOME_REASON_COLORS[tr.outcomeReason]}`}>
                                         {OUTCOME_REASON_SHORT_LABELS[tr.outcomeReason]}
                                       </span>
                                     )}
@@ -1609,11 +1609,11 @@ export function ReportHistory() {
                               }
                               return (
                                 <div className="flex flex-col gap-0.5">
-                                  <span className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold border ${OUTCOME_COLORS[tr.outcome]}`}>
+                                  <span className={`inline-block rounded px-1.5 py-0.5 text-xs font-semibold border ${OUTCOME_COLORS[tr.outcome]}`}>
                                     {tr.outcome.charAt(0).toUpperCase() + tr.outcome.slice(1)}
                                   </span>
                                   {tr.outcomeReason && (
-                                    <span className={`inline-block rounded px-1.5 py-0.5 text-[9px] border ${OUTCOME_REASON_COLORS[tr.outcomeReason]}`}>
+                                    <span className={`inline-block rounded px-1.5 py-0.5 text-xs border ${OUTCOME_REASON_COLORS[tr.outcomeReason]}`}>
                                       {OUTCOME_REASON_SHORT_LABELS[tr.outcomeReason]}
                                     </span>
                                   )}
@@ -1645,7 +1645,7 @@ export function ReportHistory() {
                                     </Button>
                                   )}
                                   {listing?.status === "sold" && (
-                                    <Badge variant="success" className="text-[10px]">
+                                    <Badge variant="success" className="text-xs">
                                       Sold
                                     </Badge>
                                   )}
@@ -1662,7 +1662,7 @@ export function ReportHistory() {
                                     </Button>
                                   )}
                                   {listing?.status === "active" && (
-                                    <Badge variant="outline" className="text-[10px] text-emerald-400 border-emerald-800">
+                                    <Badge variant="outline" className="text-xs text-emerald-400 border-emerald-800">
                                       Listed
                                     </Badge>
                                   )}
@@ -1709,7 +1709,7 @@ export function ReportHistory() {
                                       )}
                                       <span className="text-zinc-300 font-medium min-w-[120px]">
                                         {clubName}
-                                        <span className="text-zinc-500 text-[9px] ml-1">({bid.needMatchScore}/110 match)</span>
+                                        <span className="text-zinc-500 text-xs ml-1">({bid.needMatchScore}/110 match)</span>
                                       </span>
                                       <Tooltip content={bid.bidReason ?? "Market-driven bid"} side="top">
                                         <span className={`font-bold cursor-help ${isUpgrade ? "text-amber-400" : "text-emerald-400"}`}>
@@ -1717,7 +1717,7 @@ export function ReportHistory() {
                                         </span>
                                       </Tooltip>
                                       {isUpgrade && bid.status === "pending" && (
-                                        <Badge className="text-[9px] bg-amber-500/20 text-amber-400 border-amber-500/40">
+                                        <Badge className="text-xs bg-amber-500/20 text-amber-400 border-amber-500/40">
                                           EXCLUSIVE UPGRADE
                                         </Badge>
                                       )}
@@ -1728,7 +1728,7 @@ export function ReportHistory() {
                                           : bid.status === "declined" ? "destructive"
                                           : "outline"
                                         }
-                                        className="text-[10px]"
+                                        className="text-xs"
                                       >
                                         {bid.status}
                                       </Badge>
@@ -1740,7 +1740,7 @@ export function ReportHistory() {
                                       {bid.status === "pending" && (
                                         <div className="ml-auto flex gap-1">
                                           {isUpgrade && (
-                                            <span className="text-[9px] text-amber-400/70 mr-1 flex items-center gap-0.5">
+                                            <span className="text-xs text-amber-400/70 mr-1 flex items-center gap-0.5">
                                               <AlertTriangle size={10} aria-hidden="true" />
                                               Declines other bids
                                             </span>
@@ -2016,14 +2016,14 @@ export function ReportHistory() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant="outline" className="text-[10px] uppercase">
+                          <Badge variant="outline" className="text-xs uppercase">
                             {formatObservationActivityLabel(entry.activityType)}
                           </Badge>
-                          <Badge variant="secondary" className="text-[10px]">
+                          <Badge variant="secondary" className="text-xs">
                             S{entry.season} W{entry.week}
                           </Badge>
                           {entry.gutFeelingId && (
-                            <Badge variant="success" className="text-[10px]">
+                            <Badge variant="success" className="text-xs">
                               Gut Feeling
                             </Badge>
                           )}
@@ -2036,7 +2036,7 @@ export function ReportHistory() {
                                 selectPlayer(player.id);
                                 setScreen("playerProfile");
                               }}
-                              className="rounded-full border border-emerald-900/60 bg-emerald-950/20 px-2 py-0.5 text-[11px] text-emerald-300 transition hover:border-emerald-700 hover:text-emerald-200"
+                              className="rounded-full border border-emerald-900/60 bg-emerald-950/20 px-2 py-0.5 text-xs text-emerald-300 transition hover:border-emerald-700 hover:text-emerald-200"
                             >
                               {player.name}
                             </button>
@@ -2045,7 +2045,7 @@ export function ReportHistory() {
                         <p className="mt-3 text-sm leading-relaxed text-zinc-300">
                           {entry.summary ?? "No summary recorded for this reflection."}
                         </p>
-                        <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-zinc-500">
+                        <div className="mt-2 flex flex-wrap gap-3 text-xs text-zinc-500">
                           <span>{entry.notes.length} note{entry.notes.length === 1 ? "" : "s"}</span>
                           <span>{entry.hypotheses.length} hypothesis{entry.hypotheses.length === 1 ? "" : "es"}</span>
                           {gutFeeling ? (
@@ -2123,10 +2123,10 @@ export function ReportHistory() {
                                       >
                                         {hypothesisPlayerName}
                                       </button>
-                                      <Badge variant="outline" className="text-[10px] uppercase">
+                                      <Badge variant="outline" className="text-xs uppercase">
                                         {hypothesis.domain}
                                       </Badge>
-                                      <Badge variant="secondary" className="text-[10px] capitalize">
+                                      <Badge variant="secondary" className="text-xs capitalize">
                                         {hypothesis.state}
                                       </Badge>
                                     </div>
@@ -2145,7 +2145,7 @@ export function ReportHistory() {
                             </p>
                             <div className="rounded-md border border-amber-500/20 bg-amber-950/10 px-3 py-2">
                               <p className="text-sm text-amber-100">{gutFeeling.narrative}</p>
-                              <p className="mt-1 text-[11px] text-amber-300/80">
+                              <p className="mt-1 text-xs text-amber-300/80">
                                 Triggered from {gutFeeling.triggerDomain} · {Math.round(gutFeeling.reliability * 100)}% confidence
                               </p>
                             </div>

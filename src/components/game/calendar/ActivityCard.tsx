@@ -271,7 +271,7 @@ export function ActivityCard({
           <span className="flex flex-wrap items-center gap-2">
             <h3 className={`text-sm font-semibold ${display.color}`}>{display.label}</h3>
             {targetPoolLabel && (
-              <Badge variant="secondary" className="border-white/10 bg-white/5 text-[10px] text-zinc-300">
+              <Badge variant="secondary" className="border-white/10 bg-white/5 text-xs text-zinc-300">
                 {targetPoolLabel}
               </Badge>
             )}
@@ -279,7 +279,7 @@ export function ActivityCard({
           <span className="mt-1 block truncate text-xs text-zinc-300">
             {activity.description || guide.context}
           </span>
-          <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-400">
+          <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
             <span>{opportunityCost}</span>
             <span className={fatigueTone}>{fatigueLabel}</span>
             <span>{availabilityLabel}</span>
@@ -301,13 +301,13 @@ export function ActivityCard({
         <div className="border-t border-blue-400/20 px-3 pb-4 pt-3 sm:px-4">
           <div className="grid gap-2 md:grid-cols-2">
             <div className="rounded-lg border border-white/8 bg-black/20 p-3">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
                 What this context reveals
               </p>
               <p className="mt-1.5 text-sm leading-5 text-zinc-200">{guide.context}</p>
             </div>
             <div className="rounded-lg border border-white/8 bg-black/20 p-3">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
                 Decision to test
               </p>
               <p className="mt-1.5 text-sm leading-5 text-zinc-200">{guide.question}</p>
@@ -327,7 +327,7 @@ export function ActivityCard({
                 {returns.map((item) => (
                   <span
                     key={item}
-                    className="rounded-full border border-blue-500/20 bg-blue-500/10 px-2 py-1 text-[11px] text-blue-200"
+                    className="rounded-full border border-blue-500/20 bg-blue-500/10 px-2 py-1 text-xs text-blue-200"
                   >
                     {item}
                   </span>

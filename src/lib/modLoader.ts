@@ -35,8 +35,30 @@ const modCache: Map<string, CountryData> = new Map();
 
 type ImportedCountry = Omit<CountryData, "nativeNationality"> & { nativeNationality?: string };
 
+// Mod packages use public identifiers. Existing careers keep their stable club references.
+const BRAZILIAN_EXPORT_IDS = new Map([
+  ["club-ponte-preta-macaques", "club-atletico-campinas"],
+  ["club-guarani-indians", "club-sc-guarani-paulista"],
+]);
+const BRAZILIAN_CAREER_IDS = new Map([...BRAZILIAN_EXPORT_IDS].map(([career, exported]) => [exported, career]));
+
+function translateClubIds<T extends ImportedCountry>(country: T, aliases: ReadonlyMap<string, string>): T {
+  if (country.key !== "brazil") return country;
+  return {
+    ...country,
+    leagues: country.leagues.map(league => ({
+      ...league,
+      clubs: league.clubs.map(club => {
+        const id = aliases.get(club.id);
+        return id ? { ...club, id } : club;
+      }),
+    })),
+  };
+}
+
 /** Older exports used compact demonyms and omitted nativeNationality. */
-function normalizeImportedCountry(country: ImportedCountry): CountryData {
+function normalizeImportedCountry(imported: ImportedCountry): CountryData {
+  const country = translateClubIds(imported, BRAZILIAN_CAREER_IDS);
   if (country.nativeNationality !== undefined) {
     return { ...country, nativeNationality: country.nativeNationality };
   }
@@ -93,7 +115,7 @@ export async function exportGameData(
 ): Promise<void> {
   const allData: Record<string, CountryData> = {};
   for (const key of availableKeys) {
-    allData[key] = await getCountryData(key);
+    allData[key] = translateClubIds(await getCountryData(key), BRAZILIAN_EXPORT_IDS);
   }
 
   const blob = new Blob([JSON.stringify(allData, null, 2)], {
@@ -224,8 +246,9 @@ export function validateCountryData(
     if (leagueIds.has(typedLeague.id)) return false;
     leagueIds.add(typedLeague.id);
     for (const club of typedLeague.clubs) {
-      if (clubIds.has(club.id)) return false;
-      clubIds.add(club.id);
+      const id = d.key === "brazil" ? BRAZILIAN_CAREER_IDS.get(club.id) ?? club.id : club.id;
+      if (clubIds.has(id)) return false;
+      clubIds.add(id);
     }
   }
 

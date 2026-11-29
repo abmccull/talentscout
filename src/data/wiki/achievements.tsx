@@ -29,6 +29,18 @@ const AVAILABLE_HIDDEN_ACHIEVEMENT_COUNT = AVAILABLE_ACHIEVEMENTS.filter(
 
 // ─── Achievements ───────────────────────────────────────────────────────────
 
+const hiddenHints: Record<string, string> = {
+  "blind-faith": "How strongly would you back a prospect on a thin file?",
+  "triple-storyline": "Watch how several stories unfold in the same season.",
+  "survived-firing": "Losing a job can be the start of another chapter.",
+  "marathon": "Keep the same career going through another season.",
+  "speedrun": "How quickly can you reach the top?",
+  "against-all-odds": "Try a scenario with a difficult starting position.",
+  "watchlist-10": "Keep a working list of prospects worth another look.",
+  "streak-5": "Build a run of reports that clubs act on.",
+};
+const availableHints = AVAILABLE_ACHIEVEMENTS.filter(achievement => achievement.hidden && hiddenHints[achievement.id]);
+
 export const achievementsArticles: WikiArticle[] = [
   // ── Achievement Categories ──────────────────────────────────────────────
   {
@@ -39,11 +51,11 @@ export const achievementsArticles: WikiArticle[] = [
     summary:
       `${AVAILABLE_ACHIEVEMENTS.length} attainable achievements across 8 categories and 5 rarity tiers.`,
     searchText:
-      "TalentScout features 62 achievements across 8 categories and 5 rarity tiers. Rarity tiers are Common, Uncommon, Rare, Epic, and Legendary. Getting Started has 8 achievements covering your first steps: first observation, first report, first match attended, completing the tutorial, making your first sale, landing your first job, reaching Tier 2, and completing your first season. Career Milestones has 8 achievements tracking long-term career progress: reaching each career tier (2 through 5), completing 5, 10, 25, and 50 seasons, and achieving maximum reputation of 100. Scouting Excellence has 16 achievements for mastering observation and reporting: submitting 10, 50, 100, and 250 reports, achieving your first Table Pound conviction, producing 5 and 25 exceptional quality reports, observing 100 and 500 players, discovering a wonderkid, making 10 accurate predictions, covering all positions, and more. Specialization Mastery has 8 achievements for progressing in your chosen specialization: reaching specialization levels 5, 10, 15, and 20, unlocking all perks in a tree, and specialization-specific milestones for youth scouting, first team analysis, regional expertise, and data scouting. World Explorer has 6 achievements for international scouting: visiting 5, 15, and 30 countries, reaching Master familiarity in a foreign country, opening your first satellite office, and scouting on all 6 continents. Match and Analysis has 10 achievements for match observation: attending 25, 100, and 250 matches, observing a player score a hat trick, witnessing a red card, analysing 10 tactical matchups, and more. Financial achievements has 5 entries: earning your first 10000, reaching 100000 total earnings, maintaining positive cash flow for 20 weeks, completing a loan repayment, and reaching maximum credit score. Hidden and Challenge achievements has 7 secret achievements that are not revealed until unlocked.",
+      `Achievement gallery. ${AVAILABLE_ACHIEVEMENTS.length} attainable achievements. ${AVAILABLE_ACHIEVEMENTS.filter(item => !item.hidden).map(item => item.name).join(". ")}.`,
     content: (
       <SectionBlock>
         <Para>
-          Youth Scout Early Access features{" "}
+          This edition features{" "}
           <Tag color="emerald">{AVAILABLE_ACHIEVEMENTS.length} attainable achievements</Tag>{" "}
           across 8 categories and 5 rarity tiers. Achievements track your
           progress from first observations through long-term youth scouting,
@@ -111,7 +123,7 @@ export const achievementsArticles: WikiArticle[] = [
     summary:
       `${AVAILABLE_HIDDEN_ACHIEVEMENT_COUNT} secret achievements that are not revealed until unlocked.`,
     searchText:
-      "There are 7 hidden achievements in TalentScout. These achievements are not visible in the achievement list until you unlock them. Each one rewards unconventional play or reaching extreme milestones. Here are hints without full spoilers. Blind Faith: sometimes conviction does not need evidence. Submit a report with maximum conviction on minimal observations. Triple Storyline: the narrative has more branches than you think. Complete three different storyline arcs in a single save. Survived Firing: getting fired is not always the end. Recover your career after being dismissed from a position. Marathon: some scouts never stop. Play for an extremely long time in a single save file. Speedrun: efficiency above all else. Reach Tier 5 in the fewest possible weeks. Against All Odds: prove everyone wrong. Succeed dramatically after starting in the worst possible conditions. Streak of Five: consistency is king. Achieve five consecutive exceptional report outcomes in a row. Hidden achievements are designed to reward exploration and experimentation. Do not be afraid to try unusual strategies or make bold decisions. Some hidden achievements can only be triggered by specific sequences of events that might seem counterintuitive at first.",
+      availableHints.map(({ id, name }) => `${name}. ${hiddenHints[id]}`).join(" "),
     content: (
       <SectionBlock>
         <Para>
@@ -123,27 +135,9 @@ export const achievementsArticles: WikiArticle[] = [
         </Para>
         <Subheading>Hints (No Full Spoilers)</Subheading>
         <GridCards>
-          <InfoCard title="Triple Storyline" color="amber">
-            The narrative has more branches than you think. Can you see them all
-            in a single save?
-          </InfoCard>
-          <InfoCard title="Survived Firing" color="rose">
-            Getting fired is not always the end. What matters is what you do
-            next.
-          </InfoCard>
-          <InfoCard title="Marathon" color="blue">
-            Some scouts never stop. How far can a single career stretch?
-          </InfoCard>
-          <InfoCard title="Speedrun" color="emerald">
-            Efficiency above all else. How fast can you reach the top?
-          </InfoCard>
-          <InfoCard title="The Shortlist" color="amber">
-            Keep a serious working list of prospects whose cases still deserve
-            your attention.
-          </InfoCard>
-          <InfoCard title="Streak of Five" color="emerald">
-            Consistency is king. Five in a row, no mistakes.
-          </InfoCard>
+          {availableHints.map(({ id, name }) => (
+            <InfoCard key={id} title={name} color="amber">{hiddenHints[id]}</InfoCard>
+          ))}
         </GridCards>
         <InfoCard title="Exploration Encouraged" color="blue">
           Hidden achievements reward exploration and experimentation. Do not be

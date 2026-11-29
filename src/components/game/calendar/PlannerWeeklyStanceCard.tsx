@@ -38,7 +38,7 @@ export function PlannerWeeklyStanceCard({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-200">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-violet-200">
             Weekly stance
           </p>
           <h2 id="weekly-stance-title" className="mt-1 text-base font-semibold text-white">
@@ -62,7 +62,7 @@ export function PlannerWeeklyStanceCard({
       >
         <div className="flex items-center gap-2">
           <GitBranch size={16} aria-hidden="true" />
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em]">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em]">
             This week&apos;s pressure · {careerPressure.eyebrow}
           </p>
         </div>
