@@ -10,6 +10,7 @@ import type {
   CareerPath,
   FinancialRecord,
   GameState,
+  GameDate,
   JobOffer,
   Scout,
 } from "../core/types";
@@ -27,9 +28,16 @@ const CLOSED_OFFICE = {
 /** Close active independent work without erasing its historical records. */
 export function closeIndependentOperations(
   finances: FinancialRecord,
+  date?: GameDate,
 ): FinancialRecord {
   return {
     ...finances,
+    ...(finances.clientFieldwork && {
+      clientFieldwork: finances.clientFieldwork.map(job => job.status === "active" ? {
+        ...job, status: "withdrawn" as const, closed: date,
+        clientResponse: "The commission ended when the independent practice closed.",
+      } : job),
+    }),
     retainerContracts: finances.retainerContracts.map((contract) =>
       contract.status === "active" || contract.status === "suspended"
         ? { ...contract, status: "cancelled" as const }
@@ -108,6 +116,7 @@ export function transitionToClubCareer(
   scout: Scout,
   finances: FinancialRecord,
   countries: string[] = [],
+  date?: GameDate,
 ): { scout: Scout; finances: FinancialRecord } {
   const transitionedScout: Scout = {
     ...scout,
@@ -115,7 +124,7 @@ export function transitionToClubCareer(
     independentTier: undefined,
   };
   const homeCountry = countries[0] ?? "england";
-  const closedFinances = closeIndependentOperations(finances);
+  const closedFinances = closeIndependentOperations(finances, date);
   const transitionedFinances: FinancialRecord = {
     ...closedFinances,
     careerPath: "club",
@@ -146,9 +155,10 @@ export function transitionToClubEmployment(
   offer: JobOffer,
   currentSeason: number,
   countries: string[] = [],
+  date?: GameDate,
 ): { scout: Scout; finances: FinancialRecord } {
   const employedScout = acceptJobOffer(scout, offer, currentSeason);
-  return transitionToClubCareer(employedScout, finances, countries);
+  return transitionToClubCareer(employedScout, finances, countries, date);
 }
 
 /** Apply a path choice and clear state owned by the path being left. */
@@ -163,7 +173,7 @@ export function applyCareerPathTransition(
   const transition =
     path === "independent"
       ? transitionToIndependentCareer(state.scout, state.finances)
-      : transitionToClubCareer(state.scout, state.finances, state.countries);
+      : transitionToClubCareer(state.scout, state.finances, state.countries, { season: state.currentSeason, week: state.currentWeek });
 
   const committedScout: Scout = {
     ...transition.scout,
@@ -217,6 +227,7 @@ export function applyClubEmploymentTransition(
     offer,
     state.currentSeason,
     state.countries,
+    { season: state.currentSeason, week: state.currentWeek },
   );
   const openOfferIds = new Set(state.jobOffers.map((candidate) => candidate.id));
   const isCurrentClubRenewal = Boolean(
@@ -267,9 +278,10 @@ export function applyClubEmploymentTransition(
 export function transitionToBankruptcyRecovery(
   scout: Scout,
   finances: FinancialRecord,
+  date?: GameDate,
 ): { scout: Scout; finances: FinancialRecord } {
   const independent = transitionToIndependentCareer(scout, finances);
-  const closedFinances = closeIndependentOperations(independent.finances);
+  const closedFinances = closeIndependentOperations(independent.finances, date);
   return {
     scout: {
       ...independent.scout,

@@ -28,17 +28,21 @@ export function clientFieldworkOffers(state: GameState): Offer[] {
   )
     return [];
   const jobs = finances.clientFieldwork ?? [];
-  const ids = new Set(jobs.map((job) => job.id));
+  const ids = new Set([...jobs.map((job) => job.id), ...(finances.declinedClientOfferIds ?? [])]);
   const day = today(state);
   const freshDue = addGameWeeksWithSeasonLength(day, 3, getSeasonLength(state.fixtures, day.season));
   const offers: Offer[] = [];
   const home = getScoutHomeCountry(state.scout);
   const eligibleClub = (id: string) =>
     Boolean(state.clubs[id]) && !(finances.blacklistedClubs ?? []).includes(id);
+  const rebuilding = finances.transactions.some(
+    (t) =>
+      t.referenceId?.startsWith("distress_bankruptcy_") &&
+      (t.season === day.season || t.season === day.season - 1),
+  );
   if (
-    finances.distressLevel &&
-    finances.distressLevel !== "healthy" &&
-    finances.distressLevel !== "bankruptcy"
+    finances.distressLevel !== "bankruptcy" &&
+    ((finances.distressLevel && finances.distressLevel !== "healthy") || rebuilding)
   ) {
     const club = Object.values(state.clubs)
       .filter(
@@ -157,6 +161,30 @@ function update(state: GameState, job: ClientFieldwork): GameState {
     ...state,
     finances: { ...f, clientFieldwork: f.clientFieldwork!.map((j) => (j.id === job.id ? job : j)) },
   };
+}
+
+export function declineClientOffer(state: GameState, offerId: string): GameState {
+  const finances = state.finances;
+  if (!finances || !clientFieldworkOffers(state).some((offer) => offer.id === offerId)) return state;
+  return {
+    ...state,
+    finances: { ...finances, declinedClientOfferIds: [...(finances.declinedClientOfferIds ?? []), offerId] },
+  };
+}
+
+export function withdrawClientFieldwork(state: GameState): GameState {
+  const job = active(state);
+  if (!job) return state;
+  if (later(today(state), job.due)) return advanceClientFieldwork(state);
+  return releaseEmployee(
+    update(state, {
+      ...job,
+      status: "withdrawn",
+      closed: today(state),
+      clientResponse: "You returned the commission before delivery. No fee was charged.",
+    }),
+    job,
+  );
 }
 
 export function delegateClientFieldwork(state: GameState, employeeId: string): GameState {
@@ -321,7 +349,13 @@ export function fieldworkReports(state: GameState, job: ClientFieldwork): ScoutR
 export function deliverClientFieldwork(state: GameState, reportId: string): GameState {
   const job = active(state),
     day = today(state);
-  if (!job || later(day, job.due) || !fieldworkReports(state, job).some((r) => r.id === reportId))
+  if (
+    !job ||
+    state.scout.careerPath === "club" ||
+    state.finances?.careerPath === "club" ||
+    later(day, job.due) ||
+    !fieldworkReports(state, job).some((r) => r.id === reportId)
+  )
     return state;
   const check = independentCheck(state, job, state.reports[reportId]);
   const f = ensureClientRelationship(state.finances!, job.clubId, day.week, day.season);

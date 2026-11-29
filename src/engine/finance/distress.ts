@@ -310,7 +310,7 @@ function applyDistressTransition(
 
     case "bankruptcy": {
       // Force to tier 1, lose equipment, halve reputation
-      const recovery = transitionToBankruptcyRecovery(updatedScout, updatedFinances);
+      const recovery = transitionToBankruptcyRecovery(updatedScout, updatedFinances, { season, week });
       updatedScout = {
         ...recovery.scout,
         reputation: Math.floor(recovery.scout.reputation / 2),

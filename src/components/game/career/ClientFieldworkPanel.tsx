@@ -4,7 +4,11 @@ import { useState } from "react";
 import type { GameState } from "@/engine/core/types";
 import { Button } from "@/components/ui/button";
 import { useGameStore } from "@/stores/gameStore";
-import { clientFieldworkOffers, fieldworkProspects, fieldworkReports } from "@/engine/finance/clientFieldwork";
+import {
+  clientFieldworkOffers,
+  fieldworkProspects,
+  fieldworkReports,
+} from "@/engine/finance/clientFieldwork";
 import { gameDateOrdinal } from "@/engine/core/gameDate";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { isAgencyCareer } from "@/engine/finance/agency";
@@ -57,8 +61,8 @@ export function ClientFieldworkPanel({ state }: { state: GameState }) {
           </p>
           <p className="text-sm">
             File a supported assessment of{" "}
-            {player ? `${player.firstName} ${player.lastName}` : "your assigned prospect"} by S{job.due.season} W
-            {job.due.week}.
+            {player ? `${player.firstName} ${player.lastName}` : "your assigned prospect"} by S
+            {job.due.season} W{job.due.week}.
           </p>
           <Button
             variant="outline"
@@ -101,6 +105,9 @@ export function ClientFieldworkPanel({ state }: { state: GameState }) {
               deadline still applies.
             </p>
           )}
+          <Button variant="outline" onClick={store.withdrawClientFieldwork}>
+            Return commission unpaid
+          </Button>
           {available.map((r) => (
             <Button key={r.id} onClick={() => store.deliverClientFieldwork(r.id)}>
               Send filed assessment · S{r.submittedSeason} W{r.submittedWeek}
@@ -122,7 +129,8 @@ export function ClientFieldworkPanel({ state }: { state: GameState }) {
               >
                 {offers.map((o) => (
                   <option key={o.id} value={o.id}>
-                    {state.clubs[o.clubId]?.name} · {label(o.kind)} · {o.positions.join("/") || "any position"}
+                    {state.clubs[o.clubId]?.name} · {label(o.kind)} ·{" "}
+                    {o.positions.join("/") || "any position"}
                   </option>
                 ))}
               </select>
@@ -155,6 +163,9 @@ export function ClientFieldworkPanel({ state }: { state: GameState }) {
             ) : (
               <p className="text-sm">Watch an eligible prospect to take this commission.</p>
             )}
+            <Button variant="outline" onClick={() => store.declineClientOffer(offer.id)}>
+              Decline this brief
+            </Button>
           </>
         )
       )}

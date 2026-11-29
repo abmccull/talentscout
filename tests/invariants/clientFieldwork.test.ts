@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { applyCareerPathTransition } from "@/engine/career/transitions";
 import { beforeAll, describe, expect, it } from "vitest";
 import { useGameStore } from "@/stores/gameStore";
 import type { AgencyEmployee, GameState, Observation, ScoutReport } from "@/engine/core/types";
@@ -14,20 +15,18 @@ import {
 
 let career: GameState;
 beforeAll(async () => {
-  await useGameStore
-    .getState()
-    .startNewGame({
-      scoutFirstName: "Jay",
-      scoutLastName: "Cole",
-      scoutAge: 32,
-      specialization: "youth",
-      difficulty: "normal",
-      worldSeed: "client-work",
-      startingCountry: "england",
-      selectedCountries: ["england"],
-      openingMode: "desk",
-      skillAllocations: { technicalEye: 2, psychologicalRead: 2, playerJudgment: 2, potentialAssessment: 2 },
-    });
+  await useGameStore.getState().startNewGame({
+    scoutFirstName: "Jay",
+    scoutLastName: "Cole",
+    scoutAge: 32,
+    specialization: "youth",
+    difficulty: "normal",
+    worldSeed: "client-work",
+    startingCountry: "england",
+    selectedCountries: ["england"],
+    openingMode: "desk",
+    skillAllocations: { technicalEye: 2, psychologicalRead: 2, playerJudgment: 2, potentialAssessment: 2 },
+  });
   career = useGameStore.getState().gameState!;
 });
 
@@ -47,7 +46,9 @@ function clientState() {
       context: "schoolMatch",
       notes: [],
       flaggedMoments: [],
-      attributeReadings: [{ attribute: "passing", perceivedValue: 10, confidence: 0.55, observationCount: 1 }],
+      attributeReadings: [
+        { attribute: "passing", perceivedValue: 10, confidence: 0.55, observationCount: 1 },
+      ],
     }) as Observation;
   const first = seedObs("first", youth.player.id);
   const second = seedObs("second", other.player.id);
@@ -140,7 +141,9 @@ describe("client fieldwork from actual Youth briefs", () => {
     const offer = clientFieldworkOffers(recovery).find((p) => p.kind === "grassroots")!;
     const started = acceptClientFieldwork(recovery, offer.id, playerId);
     expect(started.finances!.balance).toBe(0);
-    expect(deliverClientFieldwork(addReport(started, playerId), "draft-1").finances!.balance).toBeGreaterThan(0);
+    expect(deliverClientFieldwork(addReport(started, playerId), "draft-1").finances!.balance).toBeGreaterThan(
+      0,
+    );
   });
 });
 
@@ -175,4 +178,33 @@ it("requires a later cited personal observation on the verification branch and p
   useGameStore.setState({ gameState: structuredClone(verified) });
   useGameStore.getState().deliverClientFieldwork("draft-1");
   expect(useGameStore.getState().gameState!.finances!.balance).toBe(verified.finances!.balance);
+});
+
+it("releases staff and closes client work when the scout joins a club or withdraws", () => {
+  const { state, playerId } = clientState();
+  const accepted = delegateClientFieldwork(
+    acceptClientFieldwork(state, clientFieldworkOffers(state)[0].id, playerId),
+    "helper",
+  );
+  const hired = applyCareerPathTransition(accepted, "club");
+  expect(hired.finances!.clientFieldwork![0]).toMatchObject({
+    status: "withdrawn",
+    closed: { season: 1, week: 1 },
+  });
+  expect(clientFieldworkOffers(hired)).toEqual([]);
+  const filed = addReport(hired, playerId);
+  expect(deliverClientFieldwork(filed, "draft-1")).toBe(filed);
+  useGameStore.setState({ gameState: state });
+  const offer = clientFieldworkOffers(state)[0];
+  useGameStore.getState().declineClientOffer(offer.id);
+  const declined = useGameStore.getState().gameState!;
+  expect(clientFieldworkOffers(declined).some((item) => item.id === offer.id)).toBe(false);
+  expect(declined.finances!.balance).toBe(state.finances!.balance);
+  useGameStore.setState({ gameState: accepted });
+  useGameStore.getState().withdrawClientFieldwork();
+  const withdrawn = useGameStore.getState().gameState!;
+  expect(withdrawn.finances!.employees[0].currentAssignment).toBeUndefined();
+  expect(withdrawn.finances!.balance).toBe(state.finances!.balance);
+  expect(withdrawn.finances!.clientFieldwork![0].status).toBe("withdrawn");
+  expect(advanceClientFieldwork(withdrawn)).toBe(withdrawn);
 });
