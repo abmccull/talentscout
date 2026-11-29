@@ -18,7 +18,7 @@ Sounds like the scout who's been to every U-17 tournament in South America, who 
 |-----------|----------|-------|
 | Formal ↔ Casual | Casual — pub conversation between scouts | Football talk, not press conference talk. Contractions, sentence fragments, the way people actually discuss players |
 | Serious ↔ Playful | Serious core with playful moments | The subject matter (scouting, talent) is treated with genuine passion. Humour comes from shared obsession — inside jokes about regens, wonderkids, save-scumming |
-| Reserved ↔ Bold | Bold — makes claims, picks sides | "This is the game for people who think they could've spotted Messi at 13." Confident about what the game is and who it's for. Not afraid to be niche |
+| Reserved ↔ Bold | Bold — makes claims, picks sides | "This is the game for people who go back to watch the same teenager on a wet Wednesday." Confident about what the game is and who it's for. Not afraid to be niche |
 | Simple ↔ Sophisticated | Simple language, sophisticated knowledge | Short words, deep football intelligence. Never dumbs down the football — assumes the audience knows what a double pivot is |
 | Warm ↔ Direct | Direct with warmth underneath | Gets to the point. But there's genuine love for the game underneath every line. Not cold — just efficient, the way a scout's report is efficient |
 
@@ -33,7 +33,7 @@ Sounds like the scout who's been to every U-17 tournament in South America, who 
 - "Gem" / "hidden gem" — the unknown player who turns out to be special
 - "Your network" / "your reputation" — the progression mechanics
 - "Build your scouting empire" — the macro aspiration
-- "The next [Messi/Haaland/whoever]" — the dream scenario
+- "The player you went back to watch" — a name from your own career
 - "Deep cut" — for obscure leagues, unknown players
 - "Shortlist" — the scout's working document
 - "Before anyone else" — the competitive edge of discovery
@@ -88,7 +88,7 @@ Sounds like the scout who's been to every U-17 tournament in South America, who 
 - "Build your network. Earn your reputation. Find the wonderkid before the world does."
 - "This is the game for people who watch U-17 tournaments on purpose."
 - "Every scout has a story about the one who got away. In TalentScout, you write those stories."
-- "We built this because Football Manager never let us be the scout. So we made a whole game about it."
+- "We wanted to spend the whole match watching one player. That became the opening assignment."
 
 **Off-brand (doesn't sound like us):**
 - "TalentScout is an innovative football simulation experience for all ages." — Corporate, generic, says nothing. No soul.
@@ -202,7 +202,7 @@ Sounds like the scout who's been to every U-17 tournament in South America, who 
       { "text": "You're not the manager. You're the reason the manager has anyone worth picking.", "source": "tagline", "why": "Defines the unique positioning in one punchy line using football language" },
       { "text": "A 15-year-old in the third tier of Argentine football. Left foot like a wand. Nobody's heard of him yet. That's your job.", "source": "store description", "why": "Scene-setting, specific, puts reader in the scout's shoes, builds the fantasy" },
       { "text": "This is the game for people who watch U-17 tournaments on purpose.", "source": "social post", "why": "Self-selecting. Bold. Speaks directly to the niche with insider humour" },
-      { "text": "We built this because Football Manager never let us be the scout. So we made a whole game about it.", "source": "about/origin story", "why": "Honest indie origin. References the community's shared experience. Peer voice." }
+      { "text": "We wanted to spend the whole match watching one player. That became the opening assignment.", "source": "about/origin story", "why": "Honest indie origin. References the community's shared experience. Peer voice." }
     ],
     "off_brand": [
       { "text": "TalentScout is an innovative football simulation experience for all ages.", "source": "generic marketing", "why": "Corporate, generic, no soul, no football culture, tries to appeal to everyone" },

@@ -1,37 +1,14 @@
-# Campaign: Steam Launch
+# Freelance Youth Scout campaign
 
-## Goal
-Drive Steam wishlists pre-launch and convert to purchases on launch day through a 5-email sequence that builds anticipation, establishes credibility, and channels the audience's existing scouting obsession into action.
+Introduce the opening school match, then give players a reason to return to the same prospect. The watch, report and eventual career outcome give each message something concrete to show.
 
-## Sequence Type
-Launch
+| Campaign stage | Destination and timing |
+|---|---|
+| Supervised playtest | Share the designated playable build with the invited audience. Verify the application destination accepts and confirms applications before advertising it. |
+| Coming Soon | Use the wishlist link after the public, signed-out store page resolves to TalentScout. Use a source tag for each channel. |
+| Release week | Use the release-week draft when the date is published. Insert the confirmed date and verify the store destination. |
+| Purchasable Early Access | Use the launch email after the public store offers the Youth edition for purchase. Use the live store for current local prices. |
 
-## Emails
-5 emails over 14 days
+The current offer is a single-player Freelance Youth Scout career. The evidence for a verdict accumulates across watches. Players can tag prospects, compare up to three known names and consult their earlier reports. Direct English-speaking football-sim players and creators to actual gameplay showing those decisions.
 
-## Angle
-The Untold Role -- every football game lets you be the manager. None let you be the person who actually finds the talent. Until now.
-
-## Audience Segment
-FM players, simulation junkies, football fans who obsess over youth development and wonderkids. High jargon tolerance. Deep football knowledge.
-
-## Lead Magnet
-N/A (launch sequence -- subscribers opted in for game updates)
-
-## Paid Offer
-TalentScout -- standalone scouting simulation on Steam (price TBD)
-
-## Bridge Logic
-These are people who already spend hours scouting in FM as a sub-feature. TalentScout makes that obsession the entire game. The bridge is their own existing behaviour.
-
-## Timeline
-Day -14 through Day 0
-
-## ESP
-Manual / copy-paste (no ESP connected)
-
-## Status
-draft
-
-## Voice Notes
-Heavy football jargon, casual tone, insider-to-insider register. Short paragraphs. Sentence fragments for impact. Reference FM, wonderkids, regens, scouting reports. Assume the audience knows what all of these mean. Never sounds like a game studio marketing department.
+Track applications accepted by the provider, playtest starts, first reports filed, return visits and confirmed wishlists. Use opted-in recipients for the draft sequence. [Email sequence](../../brand/launch-email-sequence.md) · [Store copy and Early Access scope](../../STEAM_STORE_COPY.md)
