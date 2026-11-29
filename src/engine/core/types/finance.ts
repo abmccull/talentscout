@@ -176,7 +176,7 @@ export interface ClientFieldwork {
   fee: number;
   opened: GameDate;
   due: GameDate;
-  status: "active" | "delivered" | "expired";
+  status: "active" | "delivered" | "expired" | "withdrawn";
   employeeId?: string;
   delegated?: GameDate;
   staffNote?: { employeeName: string; date: GameDate; readings: string[] };
@@ -560,6 +560,7 @@ export interface FinancialRecord {
   /** Employee scouting leads kept separate from player-authored reports. */
   staffWorkProducts: StaffScoutingWorkProduct[];
   clientFieldwork?: ClientFieldwork[];
+  declinedClientOfferIds?: string[];
   /** Bounded review queue and recent consumption audit for agency analysts. */
   analystReviews: AnalystReviewArtifact[];
   /** Last employee lifecycle tick, preventing duplicate manual/batch processing. */

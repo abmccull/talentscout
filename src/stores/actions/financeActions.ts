@@ -109,7 +109,7 @@ import {
   ensureScoutingCaseForReport,
   recordMarketplaceDelivery,
 } from "@/engine/reports/scoutingCases";
-import { acceptClientFieldwork, delegateClientFieldwork, deliverClientFieldwork, requestPersonalVerification } from "@/engine/finance/clientFieldwork";
+import { acceptClientFieldwork, declineClientOffer, withdrawClientFieldwork, delegateClientFieldwork, deliverClientFieldwork, requestPersonalVerification } from "@/engine/finance/clientFieldwork";
 import { getStaffWorkReviewPreview } from "@/engine/finance/staffWorkReview";
 
 function completeFreeAgentSigning(
@@ -392,6 +392,8 @@ export function createFinanceActions(get: GetState, set: SetState) {
 
     acceptClientFieldwork: (offerId: string, playerId: string) => applyFieldwork((state) => acceptClientFieldwork(state, offerId, playerId)),
     delegateClientFieldwork: (employeeId: string) => applyFieldwork((state) => delegateClientFieldwork(state, employeeId)),
+    declineClientOffer: (offerId: string) => applyFieldwork((state) => declineClientOffer(state, offerId)),
+    withdrawClientFieldwork: () => applyFieldwork(withdrawClientFieldwork),
     verifyClientFieldwork: () => applyFieldwork(requestPersonalVerification),
     deliverClientFieldwork: (reportId: string) => applyFieldwork((state) => deliverClientFieldwork(state, reportId)),
     approveStaffWorkProduct: (workProductId: string) => {

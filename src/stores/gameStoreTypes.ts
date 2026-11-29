@@ -415,6 +415,8 @@ export interface GameStoreState {
   changeLifestyle: (level: LifestyleLevel) => void;
   acceptClientFieldwork: (offerId: string, playerId: string) => void;
   delegateClientFieldwork: (employeeId: string) => void;
+  declineClientOffer: (offerId: string) => void;
+  withdrawClientFieldwork: () => void;
   verifyClientFieldwork: () => void;
   deliverClientFieldwork: (reportId: string) => void;
   approveStaffWorkProduct: (workProductId: string) => void;
