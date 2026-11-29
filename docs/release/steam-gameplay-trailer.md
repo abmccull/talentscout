@@ -2,11 +2,11 @@
 
 ## Scouting record edition
 
-The 25.25-second master is `Deliverables/Steam/Youth-EA-candidate-a6819e8/TalentScout-Youth-scouting-record-1080p.mp4`. It contains 13,479,155 bytes and has SHA-256 `4382af82f9f97ebf5e56b822cc36302fa6e89051cc21783893ed600d9ba0603f`. The footage came from clean Youth candidate `a6819e89d8fc9f7aa8808fed7cbd20dc279d5fce`. The file decoded end to end at 1920×1080, 30 fps, with H.264 High video and 48 kHz stereo AAC. All six gameplay scenes were visually reviewed.
+Each frozen build has a media packet at `Deliverables/Steam/Youth-EA-candidate-<short-commit>/`. Use the packet whose `media-receipt.json` identifies the full commit being submitted. It contains the 1080p master `TalentScout-Youth-scouting-record-1080p.mp4`, the Watchlist, comparison and alumni screenshots, a contact sheet and a README. Match the file’s byte count and SHA-256 to the receipt before upload.
 
 A fresh scout chooses a technical lens, flags a passage and reacts to it. A caption introduces a separate career in season 31. The scout shortlists three forwards, compares their observed attributes and opens Reuben Laverack’s alumni record. That record dates his first tracked senior appearance to season 5 and his first tracked senior goal to season 7. The Watchlist, comparison and alumni screenshots sit beside the master and its capture receipt.
 
-After code freeze, the release packet pairs the final build with footage captured from that exact source revision. The master, screenshots and their verification receipt travel together outside Git.
+The first capture of this edition is preserved in the packet for `a6819e8`. Later captures retain their own source and media hashes. The files are kept outside Git.
 
 ## Original opening-watch edition
 
