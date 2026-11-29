@@ -259,6 +259,30 @@ export interface AutonomousWorldHealthSnapshot {
   visibleCareerCallbackCount: number;
 }
 
+/** A discharged bankruptcy may legitimately end an earned higher-tier career at Tier 1. */
+export function hasVerifiedOpeningTierProgression(
+  state: Pick<GameState, "scout" | "careerChronology" | "careerRecovery" | "finances">,
+  snapshots: readonly Pick<AutonomousWorldHealthSnapshot, "season" | "careerTier">[],
+): boolean {
+  if (state.scout.careerTier >= 2) return true;
+  const recovery = state.careerRecovery;
+  const episodes = [...(recovery?.history ?? []), recovery?.current];
+  if (episodes.some((episode) => episode?.kind === "bankruptcy" && episode.previousTier >= 2)) return true;
+
+  // Older episodes rotate out of the eight-entry history. The financial
+  // ledger preserves every discharge, including its exact effective date.
+  const lastQualified = snapshots.filter((snapshot) => snapshot.careerTier >= 2).at(-1);
+  const promotedAt = lastQualified
+    ? { season: lastQualified.season, week: 1 }
+    : state.careerChronology?.tierReachedAt[2];
+  if (!promotedAt || (state.careerChronology?.peakTier ?? 1) < 2) return false;
+  return state.finances?.transactions.some((entry) =>
+    entry.referenceId === `distress_bankruptcy_${entry.week}_${entry.season}`
+    && (entry.season > promotedAt.season
+      || (entry.season === promotedAt.season && entry.week >= promotedAt.week)),
+  ) ?? false;
+}
+
 interface ReportCandidate {
   playerId: string;
   player: Player;
@@ -704,33 +728,36 @@ function listingPriceForReport(report: ScoutReport): number {
   return Math.max(200, Math.round(report.qualityScore * 10));
 }
 
-function listFreshReports(telemetry: AutonomousCareerTelemetry): void {
+export function listFreshReports(telemetry: AutonomousCareerTelemetry): void {
   const store = useGameStore.getState();
   const state = store.gameState;
   if (!state || !state.finances || state.scout.careerPath !== "independent") return;
   const profile = chooserProfile(telemetry.chooserProfile);
 
   const listings = state.finances.reportListings ?? [];
-  const alreadyListedReportIds = new Set(
-    listings
-      .filter((listing) =>
-        listing.status === "active" || (listing.isExclusive && listing.status === "sold")
-      )
-      .map((listing) => listing.reportId),
-  );
+  // The weekly shop window showcases fresh report versions. A sale on an
+  // earlier listing permanently disqualifies that version from relisting.
+  const alreadyListedReportIds = new Set(listings.map((listing) => listing.reportId));
   const latestReports = selectLatestReportsByCase(Object.values(state.reports))
     .filter((report) => report.scoutId === state.scout.id)
     .filter((report) => report.qualityScore >= 45)
     .filter((report) => !alreadyListedReportIds.has(report.id));
 
-  for (const report of latestReports.slice(0, profile.reportListingLimit)) {
+  let opened = 0;
+  for (const report of latestReports) {
+    if (opened === profile.reportListingLimit) break;
     store.listReportForSale(
       report.id,
       listingPriceForReport(report),
       false,
       report.intendedClubId,
     );
-    telemetry.listedReports += 1;
+    const activeListing = useGameStore.getState().gameState?.finances?.reportListings
+      .some((listing) => listing.reportId === report.id && listing.status === "active");
+    if (activeListing) {
+      opened += 1;
+      telemetry.listedReports += 1;
+    }
   }
 
   if (store.pendingListingReportId) {
@@ -946,6 +973,16 @@ function resolveNarrativeAndConsequenceChoices(telemetry: AutonomousCareerTeleme
     .filter((decision) => decision.status === "offered")
     .sort((left, right) => left.id.localeCompare(right.id));
   for (const decision of offeredDecisions) {
+    if (refreshed.careerRecovery?.current?.decisionId === decision.id) {
+      if (refreshed.careerRecovery.current.status !== "awaitingChoice") continue;
+      // The Career panel updates the recovery episode as well as its decision.
+      // A step back has an actual cost and requires genuinely quiet weeks.
+      store.chooseCareerRecovery("stepBack");
+      if (useGameStore.getState().gameState?.careerRecovery?.current?.status === "active") {
+        recordMeaningfulDecision(telemetry, "consequenceChoices");
+      }
+      continue;
+    }
     const option = chooseAutonomousDecisionOption(
       decision,
       telemetry.chooserProfile,
@@ -985,9 +1022,12 @@ export async function driveAutonomousYouthCareerWeek(
   clearWeekSchedule();
   store.setWeeklyIntent(chooseWeeklyIntent(state, telemetry));
   store.setDelegationPolicy(chooseDelegationPolicy(state, telemetry));
-  store.autoSchedule(buildPriorities(state, telemetry));
-  completeScheduledPlacementDestinations();
-  ensureCourseStudyScheduled();
+  const recovery = state.careerRecovery?.current;
+  if (recovery?.status !== "active" || recovery.planId !== "stepBack") {
+    store.autoSchedule(buildPriorities(state, telemetry));
+    completeScheduledPlacementDestinations();
+    ensureCourseStudyScheduled();
+  }
   // Dedicated bounded scenarios can choose their next legal calendar action;
   // the ordinary soak uses the unchanged profile schedule and canonical tick.
   options.afterSchedule?.();

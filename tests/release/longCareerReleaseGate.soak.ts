@@ -31,6 +31,7 @@ import {
   collectAutonomousWorldHealth,
   createAutonomousCareerTelemetry,
   driveAutonomousYouthCareerWeek,
+  hasVerifiedOpeningTierProgression,
   stabilizeAutonomousCareerState,
 } from "./autonomousYouthCareerDriver";
 import type {
@@ -676,6 +677,7 @@ function assertAutonomousCareerHealth(
   seed: string,
   snapshots: readonly AutonomousWorldHealthSnapshot[],
   telemetry: AutonomousCareerTelemetry,
+  state: GameState,
 ): void {
   const final = snapshots.at(-1);
   if (!final) return;
@@ -697,7 +699,7 @@ function assertAutonomousCareerHealth(
     if (maxActiveLoanRatio > 0.2) failures.push(`activeLoanRatio:${maxActiveLoanRatio}`);
     if (acceptedMarketplaceDecisions <= 0) failures.push("marketplaceDecisions");
     if (!final.careerPathChosen) failures.push("careerPathChosen");
-    if (final.careerTier < 2) failures.push(`careerTier:${final.careerTier}`);
+    if (!hasVerifiedOpeningTierProgression(state, snapshots)) failures.push("openingTierProgression");
     if (final.completedCourses <= 0) failures.push("completedCourses");
     if (failures.length > 0) {
       console.info("LONG_CAREER_AUTONOMOUS_HEALTH_FAILURE", {
@@ -739,7 +741,8 @@ function assertAutonomousCareerHealth(
     final.careerPath,
     `seed ${seed} diverged from the ${telemetry.chooserProfile} chooser path`,
   ).toBe(expectedCareerPath);
-  expect(final.careerTier, `seed ${seed} did not progress beyond the opening tier gates`).toBeGreaterThanOrEqual(2);
+  expect(hasVerifiedOpeningTierProgression(state, snapshots),
+    `seed ${seed} never earned Tier 2 or lost it without a documented bankruptcy`).toBe(true);
   expect(final.completedCourses, `seed ${seed} never completed a course`).toBeGreaterThan(0);
 }
 
@@ -998,7 +1001,7 @@ async function simulateCareer(
       (_, index) => seasonCount - Math.min(seasonCount, WORLD_HISTORY_MAX_SEASONS) + index + 1,
     ),
   );
-  assertAutonomousCareerHealth(seed, worldHealth, careerTelemetry);
+  assertAutonomousCareerHealth(seed, worldHealth, careerTelemetry, stabilizedFinalState);
   const finalDigest = deterministicDigest(stabilizedFinalState);
   expect(
     serializedRoundTripDigest(stabilizedFinalState),

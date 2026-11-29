@@ -84,6 +84,19 @@ function economyState(): GameState {
 }
 
 describe("weekly economy orchestration", () => {
+  it("records the first earned independent promotion on its actual week", () => {
+    const state = economyState();
+    state.scout.reputation = 30;
+    state.scout.reportsSubmitted = 5;
+    state.finances!.balance = 2_000;
+    const promoted = processWeeklyEconomy(state, state);
+    expect(promoted.scout.careerTier).toBe(2);
+    expect(promoted.careerChronology).toMatchObject({ peakTier: 2,
+      tierReachedAt: { 2: { season: state.currentSeason, week: state.currentWeek } } });
+    const followUp = { ...promoted, currentWeek: state.currentWeek + 1 };
+    expect(processWeeklyEconomy(followUp, followUp).careerChronology?.tierReachedAt[2])
+      .toEqual({ season: state.currentSeason, week: state.currentWeek });
+  });
   it("is deterministic and does not mutate its input state", () => {
     const state = economyState();
     const snapshot = structuredClone(state);

@@ -38,6 +38,7 @@ import {
 import {
   attemptCareerTierAdvancement,
 } from "@/engine/career";
+import { createCareerChronologyState, recordCareerTierReached } from "@/engine/career/chronology";
 import {
   updateMarketTemperature,
   generateEconomicEvent,
@@ -532,7 +533,17 @@ export function processWeeklyEconomy(
       "independentMilestone",
     );
     if (advancement.decision.eligible) {
-      nextState = { ...nextState, scout: advancement.scout };
+      const chronology = nextState.careerChronology ?? createCareerChronologyState({
+        currentSeason: nextState.currentSeason,
+        careerTier: nextState.scout.careerTier,
+      });
+      nextState = {
+        ...nextState,
+        scout: advancement.scout,
+        careerChronology: recordCareerTierReached(chronology, advancement.scout.careerTier, {
+          season: nextState.currentSeason, week: nextState.currentWeek,
+        }),
+      };
       econFinances = advancement.finances as typeof econFinances;
     }
   }
