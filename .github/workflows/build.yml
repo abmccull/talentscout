@@ -97,6 +97,9 @@ jobs:
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
+      - name: Replay account conflicts across restarted Chromium profiles
+        run: node scripts/test-steam-device-recovery.mjs
+
       - name: Build production E2E artifact
         run: npm run build:e2e
 
@@ -195,6 +198,12 @@ jobs:
           SOAK_WORKER_DIRECTORY: artifacts/release/generated/long-career-workers-seed-${{ matrix.seed }}
         run: npm run test:release-soak
 
+      - name: Verify all six mature Steam slots and their recovery generations
+        if: matrix.seed == 16
+        run: |
+          INPUT=artifacts/performance/season-30-inputs
+          node scripts/test-mature-steam-capacity.mjs "$INPUT/ordinary.json.gz" "$INPUT/rollover.json.gz" "$INPUT/after-rollover.json.gz" > artifacts/performance/season-30-steam-capacity.jsonl
+
       - name: Profile the played season-30 career in Chromium
         if: matrix.seed == 16
         env:
@@ -209,7 +218,9 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: season-30-browser-profiles
-          path: artifacts/performance/season-30-browser-*.json
+          path: |
+            artifacts/performance/season-30-browser-*.json
+            artifacts/performance/season-30-steam-capacity.jsonl
           if-no-files-found: error
           retention-days: 30
 

@@ -919,6 +919,9 @@ async function simulateCareer(
       expect(portraits.violations, `seed ${seed} has invalid face ownership`).toEqual([]);
       portraitDemand.push({ season: stabilized.currentSeason, ...portraits });
       const completedSeason = stabilized.currentSeason - 1;
+      if (fixtureDirectory && seed === "release-soak-16" && completedSeason === 30) {
+        await writeFile(resolve(fixtureDirectory, "after-rollover.json.gz"), gzipSync(JSON.stringify(stabilized)));
+      }
       if (process.env.SOAK_STORAGE_CHECKPOINT_DIRECTORY && [1, 10, 30].includes(completedSeason)) {
         storageCheckpoints.push(await retainStorageCheckpoint({
           directory: process.env.SOAK_STORAGE_CHECKPOINT_DIRECTORY,

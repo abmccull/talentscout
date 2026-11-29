@@ -94,3 +94,4 @@ artifacts/soak/workers/
 /artifacts/hook-*.log
 artifacts/performance/season-30-browser-*.json
 artifacts/performance/season-30-inputs/
+artifacts/performance/season-30-steam-capacity.jsonl
