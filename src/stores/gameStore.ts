@@ -401,6 +401,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   pendingInternationalCountry: null,
 
   // Post-submit listing prompt (transient — not persisted)
+  requestedReportId: null,
   pendingListingReportId: null,
   dismissPendingListing: () => {
     useTutorialStore.getState().completeMilestone("checkedInbox");

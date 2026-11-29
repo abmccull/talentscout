@@ -1,3 +1,4 @@
+import { buildJudgmentTimeline } from "@/engine/career/judgmentTimeline";
 import { deriveProfessionalCaseAccountability } from "@/engine/reports/caseAccountability";
 import { describe, expect, it } from "vitest";
 import type { GameState, Player, PlayerMovementEvent, ScoutReport } from "@/engine/core/types";
@@ -152,4 +153,13 @@ describe("preserved decisions and non-placement career reviews", () => {
     expect(reopened.scoutingCase.reportIds).toEqual([original.id, revised.id]);
     expect(selectLatestReportsByCase([original, revised])).toEqual([revised]);
   });
+});
+
+it("links a passed-on prospect to the original report and dated outcome, and preserves uncertainty", () => {
+  const prepared = reconcileScoutingDecisionReviews(state());
+  const player = reviewedPlayer({seasonRatings:[{season:2,appearances:25,avgRating:7.2,goals:2,assists:4,cleanSheets:0}]});
+  const final = processScoutingDecisionReviews({...prepared,currentSeason:3,players:{[player.id]:player}});
+  expect(buildJudgmentTimeline(final,3)[0]).toMatchObject({reportId:"report-a",outcome:"Passed on",receipt:{season:1,week:4,action:"pass"}});
+  expect(buildJudgmentTimeline(final,2)[0].outcome).toBe("Inconclusive");
+  expect(buildJudgmentTimeline(structuredClone(final))).toEqual(buildJudgmentTimeline(final));
 });

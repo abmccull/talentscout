@@ -73,6 +73,9 @@ export function getClubScoutingBudget(club: Club): number {
 /** A club purchases a report version, regardless of how often it is listed. */
 function getPreviousReportBuyerIds(finances: FinancialRecord, reportId: string): Set<string> {
   const buyers = new Set<string>();
+  for (const work of finances.clientFieldwork ?? []) {
+    if (work.status === "delivered" && work.reportId === reportId) buyers.add(work.clubId);
+  }
   for (const listing of finances.reportListings) {
     if (listing.reportId !== reportId) continue;
     for (const bid of listing.bids) {

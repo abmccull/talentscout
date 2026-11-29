@@ -35,6 +35,7 @@ export function createNavigationActions(get: GetState, set: SetState) {
     const prospectWorkspace = currentScreen === "watchlist" || currentScreen === "scoutedArchive" || currentScreen === "playerComparison";
     set({
       currentScreen: resolvedScreen,
+      ...(resolvedScreen !== "reportHistory" && { requestedReportId: null }),
       playerProfileOrigin: resolvedScreen !== "playerProfile" ? null
         : currentScreen === "playerProfile" ? playerProfileOrigin : prospectWorkspace ? currentScreen : null,
     });
@@ -220,6 +221,14 @@ export function createNavigationActions(get: GetState, set: SetState) {
         queueGameplayAutosave(snapshotPersistedGameState(nextState, current.activeSession), set);
       }
     },
+    openFiledReport: (reportId: string) => {
+      const state = get().gameState;
+      if (!state || state.reports[reportId]?.scoutId !== state.scout.id) return;
+      set({ requestedReportId: reportId });
+      get().setScreen("reportHistory");
+      if (get().currentScreen !== "reportHistory") set({ requestedReportId: null });
+    },
+
     selectFixture: (fixtureId: string | null) => set({ selectedFixtureId: fixtureId }),
 
     tapNetworkForPlayer: (playerId: string) => {
