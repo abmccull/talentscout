@@ -165,7 +165,8 @@ jobs:
     name: Exact candidate seed ${{ matrix.seed }} x 30 seasons
     needs: quality
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.run_release_soak == true)
-    runs-on: ubuntu-latest
+    # Seed 16 uses the same Playwright browser and system packages as the quality job.
+    runs-on: ubuntu-24.04
     timeout-minutes: 360
     strategy:
       fail-fast: false
