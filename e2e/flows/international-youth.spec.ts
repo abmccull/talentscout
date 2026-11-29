@@ -30,6 +30,9 @@ test.describe("Youth geography and travel", () => {
       },
     });
 
+    await gamePage.navigateTo("settings");
+    await gamePage.page.getByRole("tab", { name: "Graphics", exact: true }).click();
+    await gamePage.page.getByRole("radio", { name: "Small", exact: true }).check();
     await gamePage.navigateTo("internationalView");
     const brazilMarker = gamePage.page.getByRole("button", {
       name: /^Brazil.*familiarity/i,
@@ -43,9 +46,17 @@ test.describe("Youth geography and travel", () => {
     const closeButton = dossier.getByRole("button", { name: "Close", exact: true });
     await expect(dossier).toBeVisible();
     await expect(closeButton).toBeFocused();
-    const closeBox = await closeButton.boundingBox();
-    expect(closeBox?.width).toBeGreaterThanOrEqual(44);
-    expect(closeBox?.height).toBeGreaterThanOrEqual(44);
+    const minimumSize = await closeButton.evaluate(async (button) => {
+      const dialog = button.closest('[role="dialog"]')!;
+      let minimum = Infinity;
+      do {
+        const { width, height } = button.getBoundingClientRect();
+        minimum = Math.min(minimum, width, height);
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      } while (dialog.getAnimations().some(animation => animation.playState === "running"));
+      return minimum;
+    });
+    expect(minimumSize).toBeGreaterThanOrEqual(44);
 
     await gamePage.page.keyboard.press("Escape");
     await expect(dossier).toBeHidden();
