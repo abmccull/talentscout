@@ -7,7 +7,7 @@ type GameWindow = Window & { __GAME_STORE__: typeof useGameStore };
 
 async function matchDigest(page: Page) {
   return page.evaluate(async () => {
-    const state = (window as GameWindow).__GAME_STORE__.getState().gameState!;
+    const state = (window as unknown as GameWindow).__GAME_STORE__.getState().gameState!;
     const bytes = new TextEncoder().encode(JSON.stringify([state.seed, state.currentSeason,
       state.currentWeek, state.scout.firstName, state.scout.lastName, state.fixtures, state.matchRatings]));
     return {
@@ -24,7 +24,7 @@ test("a compiled save worker and the direct fallback persist identical v5 career
   await gamePage.injectState({ scout: { firstName: "João", lastName: "Núñez" } });
   await gamePage.navigateTo("calendar");
   await gamePage.advanceCanonicalWeek();
-  await page.evaluate(() => (window as GameWindow).__GAME_STORE__.getState().flushGameplaySave());
+  await page.evaluate(() => (window as unknown as GameWindow).__GAME_STORE__.getState().flushGameplaySave());
   const before = await matchDigest(page);
   expect(before.players).toBeGreaterThanOrEqual(512);
   expect(before.ratedFixtures).toBeGreaterThan(0);
@@ -36,7 +36,7 @@ test("a compiled save worker and the direct fallback persist identical v5 career
   page.on("worker", worker => worker.once("close", () => closed.push(worker.url())));
 
   const observed = await page.evaluate(async () => {
-    const store = (window as GameWindow).__GAME_STORE__;
+    const store = (window as unknown as GameWindow).__GAME_STORE__;
     const native = window.Worker;
     const namedWorker = "talentscout-save-encoding";
     const snapshot = store.getState().gameState!;
@@ -122,7 +122,7 @@ test("a compiled save worker and the direct fallback persist identical v5 career
   });
 
   await gamePage.goto();
-  await page.evaluate(() => (window as GameWindow).__GAME_STORE__.getState().loadFromSlot(1));
+  await page.evaluate(() => (window as unknown as GameWindow).__GAME_STORE__.getState().loadFromSlot(1));
   expect(await matchDigest(page)).toEqual(before);
   gamePage.expectNoConsoleErrors();
 });
