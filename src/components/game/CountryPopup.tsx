@@ -12,6 +12,8 @@ import type { WorldConditionStakeholderMatrix } from "@/engine/world/worldCondit
 import type { ClubRecruitmentEcosystem } from "@/engine/world/clubRecruitmentEcosystem";
 import type { CountryCulturePresentation } from "@/components/game/world/countryCulturePresentation";
 import { Tooltip } from "@/components/ui/tooltip";
+import { LOCAL_LEAGUE_ADMISSION } from "@/engine/world/hiddenLeagueVisits";
+import { ACTIVITY_SLOT_COSTS } from "@/engine/core/calendar";
 import { WORLD_TERMS } from "@/components/game/worldTerminology";
 
 // =============================================================================
@@ -58,6 +60,8 @@ export interface CountryPopupProps {
   regionalPresence?: RegionalPresenceSnapshot;
   /** Hidden leagues discovered in this country (F13). */
   discoveredHiddenLeagues?: HiddenLeague[];
+  onScheduleHiddenLeague?: (league: HiddenLeague) => void;
+  hiddenLeagueFeedback?: string;
   culture?: CountryCulturePresentation | null;
   territoryIdentity?: TerritoryIdentity | null;
   stakeholderMatrix?: WorldConditionStakeholderMatrix | null;
@@ -152,6 +156,8 @@ export function CountryPopup({
   regionalKnowledge,
   regionalPresence,
   discoveredHiddenLeagues,
+  onScheduleHiddenLeague,
+  hiddenLeagueFeedback,
   culture,
   territoryIdentity,
   stakeholderMatrix,
@@ -723,14 +729,16 @@ export function CountryPopup({
             <p className="text-[10px] text-zinc-500 mb-1">Hidden Leagues</p>
             <div className="space-y-1">
               {discoveredHiddenLeagues.map((league) => (
-                <Tooltip key={league.id} content={`Tier ${league.tier} local competition newly accessible through your regional network.`} side="bottom">
-                <div className="flex items-center justify-between rounded bg-indigo-500/5 border border-indigo-500/10 px-2 py-1">
-                  <span className="text-[10px] text-indigo-300">{league.name}</span>
-                  <span className="text-[10px] text-indigo-400 font-mono">T{league.tier}</span>
+                <div key={league.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 py-2">
+                  <span className="text-sm text-[var(--foreground)]">{league.name}</span>
+                  {isCurrentLocation && onScheduleHiddenLeague ? (
+                    <button type="button" className="text-xs text-[var(--primary)] underline"
+                      onClick={() => onScheduleHiddenLeague(league)}>Book visit · £{LOCAL_LEAGUE_ADMISSION} · {ACTIVITY_SLOT_COSTS.grassrootsTournament} days</button>
+                  ) : <span className="text-xs text-[var(--muted-foreground)]">Travel here to scout</span>}
                 </div>
-                </Tooltip>
               ))}
             </div>
+            {hiddenLeagueFeedback && <p role="status" className="mt-1 text-xs">{hiddenLeagueFeedback}</p>}
           </div>
         )}
 

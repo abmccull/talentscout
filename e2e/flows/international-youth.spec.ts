@@ -57,6 +57,34 @@ test.describe("Youth geography and travel", () => {
     gamePage.expectNoConsoleErrors();
   });
 
+  test("books a discovered home circuit from the dossier and puts one costed visit on the Planner", async ({ gamePage }) => {
+    await gamePage.goto();
+    await gamePage.injectState({
+      currentWeek: 1, currentSeason: 1, countries: ["england"],
+      scout: { primarySpecialization: "youth", careerPath: "independent", homeCountry: "england" },
+    });
+    await gamePage.page.evaluate(() => {
+      const store = (window as any).__GAME_STORE__.getState();
+      const state = store.gameState;
+      store.loadGame({ ...state, regionalKnowledge: { ...state.regionalKnowledge, england: {
+        ...state.regionalKnowledge.england, countryId: "england", knowledgeLevel: 45,
+        discoveredLeagues: ["hl_eng_national_league"], localContacts: [], culturalInsights: [], scoutingEfficiency: 1,
+      } }, schedule: { ...state.schedule, activities: Array(7).fill(null) } });
+    });
+    await gamePage.navigateTo("internationalView");
+    await gamePage.page.getByRole("button", { name: /^England.*familiarity/i }).click();
+    const dossier = gamePage.page.getByRole("dialog", { name: "England intel dossier" });
+    const book = dossier.getByRole("button", { name: "Book visit · £40 · 3 days" });
+    await book.click();
+    await expect(dossier.getByRole("status")).toHaveText("County Grounds Alliance is booked in your Planner.");
+    await book.click();
+    await expect(dossier.getByRole("status")).toHaveText("This circuit visit is already in your Planner.");
+    await gamePage.page.keyboard.press("Escape");
+    await gamePage.navigateTo("calendar");
+    await expect(gamePage.page.getByText(/Watch County Grounds Alliance/).first()).toBeVisible();
+    gamePage.expectNoConsoleErrors();
+  });
+
   test("country browser exposes active destinations, football coverage, and earned local intelligence", async ({ gamePage }) => {
     await gamePage.goto();
     await gamePage.injectState({

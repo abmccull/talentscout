@@ -3,6 +3,7 @@
  * for steady income in exchange for regular report delivery.
  */
 
+import { economicEventPriceFactor } from "../events/economicEvents";
 import type { RNG } from "../rng/index";
 import type {
   FinancialRecord,
@@ -97,7 +98,7 @@ export function generateRetainerOffers(
     const tier = Math.min(retainerTier, indTier) as 1 | 2 | 3 | 4 | 5;
     const config = RETAINER_TIERS[tier];
 
-    const monthlyFee = rng.nextInt(config.monthlyFeeRange[0], config.monthlyFeeRange[1]);
+    const monthlyFee = Math.round(rng.nextInt(...config.monthlyFeeRange) * economicEventPriceFactor(finances));
     const offerExpiry = addGameWeeksWithSeasonLength(
       { week, season },
       3,

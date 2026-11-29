@@ -21,6 +21,7 @@ import {
 } from "@/engine/world/transferMotivation";
 import { getTransferFlowProbability } from "@/engine/world/transfers";
 import { countryKeyFromNationality, normalizeCountryKey } from "@/lib/country";
+import { economicEventPriceFactor } from "@/engine/events/economicEvents";
 import { getContractWageBaseline } from "@/engine/finance/wages";
 
 export type TransferAgreementRole = NonNullable<LoanDeal["agreedPlayingTime"]>;
@@ -28,7 +29,7 @@ export type TransferRegistrationStatus = "clear" | "conditional" | "blocked";
 
 export type TransferAgreementWorldContext =
   Pick<GameState, "players" | "clubs" | "leagues" | "currentSeason">
-  & Partial<Pick<GameState, "currentWeek" | "managerProfiles" | "fixtures" | "matchRatings">>;
+  & Partial<Pick<GameState, "currentWeek" | "managerProfiles" | "fixtures" | "matchRatings" | "finances">>;
 
 export interface ProposedTransferTerms {
   fee: number;
@@ -265,7 +266,8 @@ export function proposeTransferTerms(
       * contractFactor
       * prestigeFactor
       * roleWeight(role)
-      * pressureDiscount,
+      * pressureDiscount
+      * economicEventPriceFactor(state.finances),
     ),
   );
 

@@ -10,6 +10,7 @@
  * All functions are pure: no side effects, no mutation.
  */
 
+import { pickFreshNarrative } from "../core/narrativeDedupe";
 import type { RNG } from "@/engine/rng";
 import type {
   UnsignedYouth,
@@ -55,55 +56,59 @@ const VENUE_POOL_SIZES: Record<YouthVenueType, VenueConfig> = {
 
 const HIDDEN_INTEL_POOLS = {
   injuryProneness: {
-    low: ["The coach cannot remember the player missing a session through injury."],
-    medium: ["There have been a few minor knocks, but no clear injury pattern yet."],
-    high: ["The family and coach both mention recurring physical problems."],
+    low: ["The coach cannot remember the player missing a session through injury.", "The coach struggles to recall a week lost to a knock.", "The family say the kit bag is packed almost every week.", "Long absences barely feature in the attendance book."],
+    medium: ["There have been a few minor knocks, but no clear injury pattern yet.", "There are gaps in the training log, usually just a day or two.", "The coach recalls an occasional knock after a busy spell.", "There have been short spells on the sidelines between full training blocks."],
+    high: ["The family and coach both mention recurring physical problems.", "Another interrupted training block worries the coach.", "The family describe several spells spent watching from the rail.", "Staff keep revising the training plan around recurring knocks."],
   },
   consistency: {
-    low: ["Performance levels swing noticeably from one week to the next."],
-    medium: ["The coach sees a normal mix of strong and quiet performances."],
-    high: ["The player delivers much the same standard in training and matches every week."],
+    low: ["Performance levels swing noticeably from one week to the next.", "A strong weekend can be followed by a very quiet one.", "The coach hesitates to predict which version will turn up.", "Two observers a week apart could come away with very different notes."],
+    medium: ["The coach sees a normal mix of strong and quiet performances.", "The coach can point to good stretches and the odd flat outing.", "Most weeks sit near the middle of the coach's expectations.", "The player usually settles after an uneven opening spell."],
+    high: ["The player delivers much the same standard in training and matches every week.", "Away from home or on the training ground, the coach sees the same level.", "The coach knows what to expect before putting the name on the team sheet.", "The baseline holds even on a quiet afternoon."],
   },
   professionalism: {
-    low: ["The coach has repeatedly challenged the player's preparation and punctuality."],
-    medium: ["Training habits are acceptable, though the player still needs reminders."],
-    high: ["The player arrives early, listens closely, and takes development seriously."],
+    low: ["The coach has repeatedly challenged the player's preparation and punctuality.", "Staff have had several conversations about arriving ready to train.", "Preparation drops away without close supervision, according to the coach.", "The coach wants to see the same application between fixtures."],
+    medium: ["Training habits are acceptable, though the player still needs reminders.", "An occasional prompt keeps the player on track in training.", "The coach says the habits are forming, with reminders still useful.", "The player follows a routine most weeks but needs help when it changes."],
+    high: ["The player arrives early, listens closely, and takes development seriously.", "The coach describes a player who comes prepared with a question.", "The staff rarely have to repeat an individual training assignment.", "The family describe a regular routine around training and recovery."],
   },
   bigGameTemperament: {
-    low: ["The player has tended to withdraw when matches become emotionally demanding."],
-    medium: ["Big occasions still bring nerves, but the player usually settles into the game."],
-    high: ["The coach trusts the player most when the pressure and stakes rise."],
+    low: ["The player has tended to withdraw when matches become emotionally demanding.", "The coach recalls the player going quiet late in tight fixtures.", "The player has looked hesitant once a bigger crowd takes interest.", "When a result hangs in the balance, the coach wants more involvement."],
+    medium: ["Big occasions still bring nerves, but the player usually settles into the game.", "The first few touches can look tense before the usual rhythm returns.", "The coach gives one familiar task to settle nerves on big days.", "The family notice more nerves before kickoff than after it."],
+    high: ["The coach trusts the player most when the pressure and stakes rise.", "Late in a tight match, this is someone the coach trusts on the ball.", "The coach says pressure brings the player's voice out.", "Staff keep finding the player volunteering for responsibility in close games."],
   },
 } as const;
 
-const CHARACTER_NOTE_POOL: readonly string[] = [
-  "Supportive family — both parents attend every game",
-  "Single-parent household. Mum drives him 40 minutes each way to training.",
-  "Father was a professional footballer — the boy has football in his blood",
-  "Struggles with discipline at school but transforms on the pitch",
-  "Quiet kid, keeps to himself. On the pitch he's a different person.",
-  "Very popular in the dressing room — natural leader among his peers",
-  "Has been scouted by two other clubs already — there's competition for his signature",
-  "The family is considering moving abroad — could be now or never",
+const CHARACTER_NOTE_POOL = [
+  "The coach recommends watching a training session as well as a match.",
+  "The family suggest coming back after the next run of fixtures.",
+  "A quieter session would give the scout a chance to ask further questions.",
+  "The coach offered to compare notes after the next away game.",
+  "The family would like to hear what the scout saw on the pitch.",
+  "The coach suggests watching from the other side of the pitch next time.",
+  "The family ask how a second visit would work.",
+  "The coach wants to see how the youngster handles a new opponent.",
+  "The family ask about travel and the demands of a trial.",
+  "The coach leaves space for a follow-up after the next training block.",
+  "The player was within earshot, so the coach kept this conversation brief.",
+  "Staff suggest a midweek visit to see the player in a smaller group.",
 ] as const;
 
-const PERSONALITY_CHARACTER_NOTES: Partial<Record<PersonalityTrait, string>> = {
-  ambitious: "The family describes a player who constantly asks what the next level requires.",
-  loyal: "The coach says the player forms strong bonds and does not chase every new offer.",
-  professional: "Training habits and preparation are unusually mature for this age.",
-  temperamental: "Emotions can run hot when sessions or decisions go against the player.",
-  determined: "Setbacks tend to produce extra work rather than excuses.",
-  easygoing: "The player is relaxed and well liked, though occasionally needs pushing.",
-  leader: "Teammates naturally look to the player for direction and reassurance.",
-  introvert: "The player is quiet away from the pitch and takes time to trust new people.",
-  flair: "The coach actively gives the player freedom to improvise and try difficult actions.",
-  controversialCharacter: "Staff have needed to manage friction around the player more than once.",
-  modelCitizen: "School, family, and coaching staff all describe an exceptionally grounded youngster.",
-  pressurePlayer: "The player appears to enjoy responsibility when a match becomes tense.",
-  bigGamePlayer: "The strongest performances have tended to arrive in the biggest fixtures.",
-  inconsistent: "Staff are still trying to understand the gap between the player's best and quietest days.",
-  injuryProne: "The development plan has repeatedly been interrupted by physical complaints.",
-  lateDeveloper: "The coach believes the player is physically and technically behind the eventual timeline.",
+const PERSONALITY_CHARACTER_NOTES: Partial<Record<PersonalityTrait, readonly string[]>> = {
+  ambitious: ["The family describes a player who constantly asks what the next level requires.", "The player asks what separates this group from the next age band.", "A bigger training challenge seems to bring out the best work.", "The coach gets a question about the next squad after almost every review."],
+  loyal: ["The coach says the player forms strong bonds and does not chase every new offer.", "The family want to keep the current coach involved in any decision.", "The coach describes a player who stays to help the younger group.", "Continuity with familiar teammates matters to the player."],
+  professional: ["Training habits and preparation are unusually mature for this age.", "The coach rarely needs to check that the individual work was done.", "The training diary comes back filled in each week.", "Preparation starts well before the rest of the group arrives."],
+  temperamental: ["Emotions can run hot when sessions or decisions go against the player.", "One disputed decision can affect the next few minutes.", "Staff work on a reset routine after frustrating moments.", "The coach notices quick changes of mood during competitive drills."],
+  determined: ["Setbacks tend to produce extra work rather than excuses.", "After losing a starting place, the player asked for extra work.", "Staff recall repeated attempts at a drill others had left behind.", "A difficult afternoon tends to sharpen the next week's preparation."],
+  easygoing: ["The player is relaxed and well liked, though occasionally needs pushing.", "The coach sometimes needs to raise the challenge to sustain attention.", "Teammates describe an even mood through selection changes.", "A gentle prompt usually brings the player back into a demanding drill."],
+  leader: ["Teammates naturally look to the player for direction and reassurance.", "Instructions seem to travel through this player in small-sided games.", "The coach notices quieter teammates checking in with the player.", "After conceding, the player usually brings the group together."],
+  introvert: ["The player is quiet away from the pitch and takes time to trust new people.", "One-to-one conversations reveal more than the team talk does.", "The family say it takes a few sessions to feel at home.", "The coach gives the player time to think before a review."],
+  flair: ["The coach actively gives the player freedom to improvise and try difficult actions.", "The coach leaves room for an improvised touch in the final third.", "Predictable drills rarely show the student's whole game.", "The family remember the unexpected passes more than the finishes."],
+  controversialCharacter: ["Staff have needed to manage friction around the player more than once.", "Staff have had to mediate more than one dressing-room disagreement.", "The coach wants a clear plan for how feedback will land.", "A change in team selection can bring difficult conversations."],
+  modelCitizen: ["School, family, and coaching staff all describe an exceptionally grounded youngster.", "Staff trust the player to help new arrivals settle.", "The family and school give a consistent account of dependable habits.", "The coach puts younger trainees alongside this player by choice."],
+  pressurePlayer: ["The player appears to enjoy responsibility when a match becomes tense.", "The tightest passages tend to draw the player into the game.", "Staff hear the player asking for the ball after a setback.", "The family notice a calmer player once a match is on the line."],
+  bigGamePlayer: ["The strongest performances have tended to arrive in the biggest fixtures.", "The coach remembers the strongest display against the strongest opponent.", "Difficult trips appear to sharpen concentration.", "The family suggest checking the next cup fixture for a better look."],
+  inconsistent: ["Staff are still trying to understand the gap between the player's best and quietest days.", "The coach advises arranging two visits before forming a view.", "The same exercise can look very different across consecutive sessions.", "Staff have yet to find a routine that smooths out the quiet spells."],
+  injuryProne: ["The development plan has repeatedly been interrupted by physical complaints.", "The family count progress in full weeks of training.", "The staff keep a close eye on how the player handles a second fixture.", "The coach worries about another interrupted stretch."],
+  lateDeveloper: ["The coach believes the player is physically and technically behind the eventual timeline.", "The coach asks scouts to check the player again next season.", "Staff describe a late start to the player's physical development.", "The family talk about recent progress that peers made earlier."],
 };
 
 const HIDDEN_ATTRIBUTE_KEYS = Object.keys(HIDDEN_INTEL_POOLS) as Array<keyof typeof HIDDEN_INTEL_POOLS>;
@@ -113,6 +118,8 @@ function canonicalizeCountry(value?: string): string | undefined {
 }
 
 function resolveScoutHomeCountry(scout: Scout): string {
+  const pinned = canonicalizeCountry(scout.homeCountry);
+  if (pinned) return pinned;
   for (const [key, reputation] of Object.entries(scout.countryReputations ?? {})) {
     const countryId = canonicalizeCountry(reputation.country) ?? canonicalizeCountry(key);
     if (countryId && reputation.familiarity >= 50) {
@@ -135,8 +142,8 @@ function resolveScoutHomeCountry(scout: Scout): string {
   return "england";
 }
 
-function resolveEffectiveScoutCountry(scout: Scout, currentWeek?: number): string {
-  const abroadCountry = currentWeek != null && isScoutAbroad(scout, currentWeek)
+function resolveEffectiveScoutCountry(scout: Scout, currentWeek?: number, currentSeason?: number): string {
+  const abroadCountry = currentWeek != null && isScoutAbroad(scout, currentWeek, currentSeason)
     ? canonicalizeCountry(scout.travelBooking?.destinationCountry)
     : undefined;
 
@@ -304,7 +311,8 @@ export function getYouthVenuePool(
 ): UnsignedYouth[] {
   // Step 1: base pool — active (not placed, not retired) youth
   const activeYouth = Object.values(unsignedYouth).filter(
-    (y) => !y.placed && !y.retired,
+    (y) => !y.placed && !y.retired && y.sourceLeagueId === tournament?.sourceLeagueId
+      && (!tournament?.sourceLeagueId || y.generatedSeason === tournament.season),
   );
 
   // Step 2: targeted venues — return immediately with specific youth if found
@@ -319,12 +327,13 @@ export function getYouthVenuePool(
   // Use the scout's effective location: if abroad, use destination country;
   // otherwise use home country. This ensures scouting in Brazil finds
   // Brazilian youth, not English youth.
-  const scoutCountry = resolveEffectiveScoutCountry(scout, currentWeek);
+  const scoutCountry = resolveEffectiveScoutCountry(scout, currentWeek, tournament?.season);
   const tournamentCountries = new Set(
     (tournament?.participantCountries ?? [])
       .map((country) => canonicalizeCountry(country))
       .filter((country): country is string => !!country),
   );
+  if (tournament?.sourceLeagueId && canonicalizeCountry(tournament.country) !== scoutCountry) return [];
   const allowedCountries = tournamentCountries.size > 0
     ? tournamentCountries
     : new Set([scoutCountry]);
@@ -518,6 +527,7 @@ export function processParentCoachMeeting(
   youth: UnsignedYouth,
   date?: GameDate,
   source?: { id?: string; name: string },
+  recentLines: readonly string[] = [],
 ) {
   // Pick 1-2 hidden attributes to reveal
   const attributeCount = rng.nextInt(1, 2);
@@ -546,7 +556,7 @@ export function processParentCoachMeeting(
     return {
       playerId: youth.player.id,
       attribute: key,
-      hint: bandPool[rng.nextInt(0, bandPool.length - 1)],
+      hint: pickFreshNarrative(bandPool, recentLines, rng.nextInt(0, bandPool.length - 1)),
       reliability,
       sourceName: source?.name ?? `${youth.player.lastName} family and coaching staff`,
       sourceContactId: source?.id,
@@ -556,8 +566,7 @@ export function processParentCoachMeeting(
   });
 
   const groundedCharacterNotes = youth.player.personalityTraits
-    .map((trait) => PERSONALITY_CHARACTER_NOTES[trait])
-    .filter((note): note is string => !!note);
+    .flatMap((trait) => PERSONALITY_CHARACTER_NOTES[trait] ?? []);
   if (youth.buzzLevel >= 70) {
     groundedCharacterNotes.push(
       "The family is aware of interest from several clubs and wants a clear development plan.",
@@ -566,7 +575,7 @@ export function processParentCoachMeeting(
   const characterPool = groundedCharacterNotes.length > 0
     ? groundedCharacterNotes
     : [...CHARACTER_NOTE_POOL];
-  const characterNote = characterPool[rng.nextInt(0, characterPool.length - 1)];
+  const characterNote = pickFreshNarrative(characterPool, recentLines, rng.nextInt(0, characterPool.length - 1));
 
   const trait = checkPersonalityReveal(rng, scout, youth.player, { activityType: "parentCoachMeeting" });
   const updatedYouth = trait ? { ...youth, player: recordPersonalityReveal(youth.player, trait) } : youth;

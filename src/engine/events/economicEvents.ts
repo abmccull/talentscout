@@ -168,6 +168,11 @@ export function expireEconomicEvents(
   return { ...finances, activeEconomicEvents: active };
 }
 
+/** Isolate event shocks for consumers that already price season or window urgency. */
+export function economicEventPriceFactor(finances?: Pick<FinancialRecord, "activeEconomicEvents">): number {
+  return (finances?.activeEconomicEvents ?? []).reduce((factor, event) => factor * event.multiplier, 1);
+}
+
 /**
  * Get the combined price multiplier from market temperature and active events.
  */
@@ -180,12 +185,5 @@ export function getActiveEconomicMultiplier(finances: FinancialRecord): number {
     deadline: 1.8,
   };
 
-  let multiplier = tempMultipliers[finances.marketTemperature];
-
-  // Stack event multipliers
-  for (const event of finances.activeEconomicEvents) {
-    multiplier *= event.multiplier;
-  }
-
-  return multiplier;
+  return tempMultipliers[finances.marketTemperature] * economicEventPriceFactor(finances);
 }

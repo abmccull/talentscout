@@ -5,7 +5,7 @@
  *  - Bottom 3 clubs in the upper league get relegated:
  *      reputation -10, budget -20%, 30% chance per player to become transfer-listed.
  *  - Top 3 clubs in the lower league get promoted:
- *      reputation +10, budget +15%.
+ *      reputation +10, budget +25%.
  *
  * Standings-based pricing modifiers:
  *  - Bottom 5 clubs in any league: player prices -10%
@@ -17,6 +17,7 @@
  *  - Club.leagueId and both League.clubIds collections change atomically.
  */
 
+import { isFixtureInSeason } from "@/engine/world/fixtures";
 import type { RNG } from "@/engine/rng";
 import { deriveAnnualRecruitmentBudget } from "@/engine/finance/clubEconomics";
 import type {
@@ -54,6 +55,7 @@ export interface RelegationResult {
   /** Season whose final standings produced this result. */
   season: number;
   events: RelegationEvent[];
+  finishReputationChanges?: Record<string, number>;
   /** Player IDs flagged as available for transfer due to relegation. */
   flaggedPlayerIds: string[];
   messages: InboxMessage[];
@@ -70,7 +72,7 @@ const RELEGATION_REPUTATION_PENALTY = 10;
 const PROMOTION_REPUTATION_BONUS = 10;
 
 const RELEGATION_BUDGET_MULTIPLIER = 0.80; // lose 20%
-const PROMOTION_BUDGET_MULTIPLIER = 1.15;  // gain 15%
+const PROMOTION_BUDGET_MULTIPLIER = 1 / RELEGATION_BUDGET_MULTIPLIER;
 
 const MIN_CLUB_REPUTATION = 10;
 const MAX_CLUB_REPUTATION = 95;
@@ -266,7 +268,25 @@ export function processRelegationPromotion(
     }
   }
 
+  // Changed divisions already receive a larger reputation adjustment.
+  const moving = new Set(events.map(event => event.clubId));
+  const incompleteLeagues = new Set(Object.values(state.fixtures)
+    .filter(f => isFixtureInSeason(f, state.currentSeason) && (!f.played || f.homeGoals === undefined || f.awayGoals === undefined))
+    .map(f => f.leagueId));
+  const finishReputationChanges: Record<string, number> = {};
+  for (const league of Object.values(state.leagues)) {
+    const table = getLeagueStandingsSorted(league, state, standingsByLeague);
+    if (incompleteLeagues.has(league.id) || table.length < 2 || table.some(row => row.played === 0)) continue;
+    const quartile = Math.max(1, Math.floor(table.length / 4));
+    for (const [rank, row] of table.entries()) {
+      if (moving.has(row.clubId)) continue;
+      const change = rank === 0 ? 3 : rank < quartile ? 1 : rank >= table.length - quartile ? -1 : 0;
+      if (change !== 0) finishReputationChanges[row.clubId] = change;
+    }
+  }
+
   return {
+    finishReputationChanges,
     season: state.currentSeason,
     events,
     flaggedPlayerIds: [...new Set(flaggedPlayerIds)],
@@ -368,6 +388,16 @@ export function applyRelegationResult(
     if (event.type === "relegated") {
       appliedRelegatedClubIds.add(club.id);
     }
+  }
+
+  for (const [id, change] of Object.entries(result.finishReputationChanges ?? {})) {
+    const club = updatedClubs[id];
+    if (!club || (club.lastTableReputationSeason ?? 0) >= result.season) continue;
+    updatedClubs[id] = {
+      ...club,
+      lastTableReputationSeason: result.season,
+      reputation: Math.max(1, Math.min(100, club.reputation + change)),
+    };
   }
 
   // Flag players at relegated clubs: lower morale to make them transfer-eligible

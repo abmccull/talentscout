@@ -13,7 +13,8 @@
  * - characterReveal → hidden/personality attributes
  */
 
-import type { RNG } from "@/engine/rng";
+import { createRNG, type RNG } from "@/engine/rng";
+import { pickFreshNarrative } from "@/engine/core/narrativeDedupe";
 import type { Player, PlayerAttribute } from "@/engine/core/types";
 import type {
   ObservationOpponentContext,
@@ -22,7 +23,7 @@ import type {
   VenueAtmosphere,
 } from "./types";
 import type { ObservationSituationSnapshot } from "./situations";
-import { MOMENT_ACTIONS, type MomentAction } from "./momentActions";
+import { MOMENT_ACTIONS, momentWording, type MomentAction } from "./momentActions";
 
 // =============================================================================
 // TYPES
@@ -276,6 +277,7 @@ export function generateMoments(
   situation?: ObservationSituationSnapshot,
   opponent?: ObservationOpponentContext,
   performanceOffsets?: Readonly<Record<string, number>>,
+  wordingContext?: { sessionId: string; recent: readonly string[] },
 ): PlayerMoment[] {
   const [minMoments, maxMoments] = getMomentCountRange(venueType);
   const momentCount = rng.nextInt(minMoments, maxMoments);
@@ -314,6 +316,8 @@ export function generateMoments(
       action,
       player.name,
       quality,
+      `${wordingContext?.sessionId ?? venueType}:${player.playerId}:${phaseIndex}:${i}:${momentCount}`,
+      [...(wordingContext?.recent ?? []), ...moments.map(prior => prior.description)],
     );
 
     // --- Pressure context ---
@@ -468,12 +472,15 @@ function buildDescriptions(
   action: MomentAction,
   playerName: string,
   quality: number,
+  variationSeed: string,
+  recent: readonly string[],
 ): { description: string; vagueDescription: string } {
   const band: "high" | "medium" | "low" =
     quality >= 7 ? "high" : quality >= 5 ? "medium" : "low";
 
+  const lines = momentWording(action, band).map(line => formatMomentDescription(line, playerName));
   return {
-    description: formatMomentDescription(action.descriptions[band], playerName),
+    description: pickFreshNarrative(lines, recent, createRNG(variationSeed).nextInt(0, lines.length - 1)),
     vagueDescription: action.vague,
   };
 }

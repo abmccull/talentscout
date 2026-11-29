@@ -17,6 +17,7 @@ import type {
   UnsignedYouth,
   SubRegion,
   PlayerMovementEvent,
+  HiddenLeague,
 } from "@/engine/core/types";
 import { ALL_POSITIONS } from "@/engine/core/types";
 import { generatePlayer } from "@/engine/players/generation";
@@ -412,21 +413,24 @@ export function generateRegionalYouth(
   wonderkidMultiplier: number = 1.0,
   generationNamespace = "regional",
   opportunityMultiplier = 1,
+  league?: HiddenLeague,
 ): UnsignedYouth[] {
   // 30% chance this country produces youth this week
-  if (!rng.chance(Math.max(0.05, Math.min(0.6, 0.3 * opportunityMultiplier)))) {
+  if (!league && !rng.chance(Math.max(0.05, Math.min(0.6, 0.3 * opportunityMultiplier)))) {
     return [];
   }
 
-  const batchCount = rng.nextInt(BATCH_SIZE_RANGE[0], BATCH_SIZE_RANGE[1]);
+  const batchCount = league ? 8 : rng.nextInt(BATCH_SIZE_RANGE[0], BATCH_SIZE_RANGE[1]);
   const bias = COUNTRY_BIASES[country.name] ?? DEFAULT_BIAS;
   const result: UnsignedYouth[] = [];
 
   for (let i = 0; i < batchCount; i++) {
     const age = rng.nextInt(14, 17);
-    const pa = sampleYouthPA(rng, wonderkidMultiplier);
-    // CA is always in [10, 60] but capped at PA
-    const ca = sampleYouthCA(rng, 10, 60, pa);
+    const localAbility = league ? rng.nextInt(...league.playerQualityRange) : undefined;
+    const pa = league && localAbility !== undefined
+      ? (rng.chance(league.talentDensity) ? rng.nextInt(155, 195) : rng.nextInt(localAbility, Math.max(localAbility, 135)))
+      : sampleYouthPA(rng, wonderkidMultiplier);
+    const ca = localAbility ?? sampleYouthCA(rng, 10, 60, pa);
     const position = pickPosition(rng, bias);
 
     // Resolve a name from the country's native pool
@@ -466,6 +470,7 @@ export function generateRegionalYouth(
       country: country.key,
       venueAppearances: [],
       generatedSeason: season,
+      ...(league && { sourceLeagueId: league.id }),
       placed: false,
       retired: false,
     });

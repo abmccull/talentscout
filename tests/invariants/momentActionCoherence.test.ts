@@ -3,7 +3,7 @@ import { ALL_ATTRIBUTES, type Player } from "@/engine/core/types";
 import { generatePlayer } from "@/engine/players/generation";
 import { createRNG } from "@/engine/rng";
 import { generateMoments, selectMomentAction } from "@/engine/observation/moments";
-import { MOMENT_ACTIONS } from "@/engine/observation/momentActions";
+import { MOMENT_ACTIONS, momentWording } from "@/engine/observation/momentActions";
 import type { SessionPlayer } from "@/engine/observation/types";
 
 function subject(position: "ST" | "GK" = "ST"): Player {
@@ -29,7 +29,7 @@ function events(seed: string, player = subject(), quality?: number, focused = fa
 describe("football action evidence coherence", () => {
   it("a striker's misplaced short pass assesses passing under minimal pressure", () => {
     const passingErrors = Array.from({ length: 120 }, (_, index) => events(`short-pass-${index}`, subject(), 3))
-      .flat().filter((moment) => moment.description.includes("misplaced a short pass"));
+      .flat().filter((moment) => moment.actionId === "short-pass");
     expect(passingErrors.length).toBeGreaterThan(5);
     for (const moment of passingErrors) {
       expect(moment.attributesHinted).toEqual(["passing"]);
@@ -66,7 +66,7 @@ describe("football action evidence coherence", () => {
         for (const moment of events(`action-catalog-${index}`, subject(), quality)) {
           const band = quality >= 7 ? "high" : quality >= 5 ? "medium" : "low";
           const action = MOMENT_ACTIONS.find((candidate) =>
-            candidate.descriptions[band].replace("{playerName}", "Reece Beckham") === moment.description);
+            candidate.id === moment.actionId && momentWording(candidate, band).some(line => line.replace("{playerName}", "Reece Beckham") === moment.description));
           expect(action, moment.description).toBeDefined();
           expect(moment.attributesHinted).toEqual(action!.attributes);
           expect(moment.pressureContext).toBe(action!.pressure);
@@ -78,11 +78,21 @@ describe("football action evidence coherence", () => {
     expect(seen.size).toBe(MOMENT_ACTIONS.length);
   });
 
+  it("gives every action five distinct descriptions in each matching evidence band", () => {
+    for (const action of MOMENT_ACTIONS) {
+      for (const band of ["low", "medium", "high"] as const) {
+        const descriptions = momentWording(action, band);
+        expect(new Set(descriptions).size).toBe(5);
+        expect(descriptions.every(line => line.includes("{playerName}"))).toBe(true);
+      }
+    }
+  });
+
   it("goalkeepers are not assigned shooting, wing-crossing, or pressing-forward actions", () => {
     const keeper = subject("GK");
     for (let index = 0; index < 100; index += 1) {
       for (const moment of events(`keeper-actions-${index}`, keeper, 7)) {
-        const action = MOMENT_ACTIONS.find((candidate) => candidate.descriptions.high.replace("{playerName}", "Reece Beckham") === moment.description)!;
+        const action = MOMENT_ACTIONS.find((candidate) => candidate.id === moment.actionId && momentWording(candidate, "high").some(line => line.replace("{playerName}", "Reece Beckham") === moment.description))!;
         expect(action.outfieldOnly).not.toBe(true);
       }
     }

@@ -4,6 +4,7 @@
  */
 
 import { applySpecBonus } from "./specializationIncome";
+import { economicEventPriceFactor } from "../events/economicEvents";
 import type { RNG } from "../rng/index";
 import type {
   FinancialRecord,
@@ -100,7 +101,7 @@ export function generateConsultingOffers(
   const config = CONSULTING_CONFIGS[type];
   const repMult = 0.5 + (scout.reputation / 100) * 0.5;
   const baseFee = rng.nextInt(config.feeRange[0], config.feeRange[1]) * repMult;
-  const fee = applySpecBonus(scout.primarySpecialization, "consultingFees", baseFee);
+  const fee = applySpecBonus(scout.primarySpecialization, "consultingFees", baseFee * economicEventPriceFactor(finances));
   const deadline = addGameWeeksWithSeasonLength(
     { season, week },
     config.durationWeeks,

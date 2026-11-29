@@ -6,7 +6,7 @@ import { useTutorialStore, resolveOnboardingSequence } from "@/stores/tutorialSt
 import { useAudio } from "@/lib/audio/useAudio";
 import { GameLayout } from "./GameLayout";
 import { Globe2, MapPin, Wallet, Plane, Search, X, ChevronDown } from "lucide-react";
-import { getCountryOptions, getSecondaryCountryOptions } from "@/data/index";
+import { getCountryData, getCountryOptions, getSecondaryCountryOptions } from "@/data/index";
 import type { CountryReputation, InternationalAssignment, TravelBooking, TravelPosture } from "@/engine/core/types";
 import {
   getScoutHomeCountry,
@@ -28,6 +28,8 @@ import {
   isTravelEligibleCountry,
   type WorldCountryAvailability,
 } from "@/engine/world/countryAvailability";
+import { canScheduleActivity } from "@/engine/core/calendar";
+import { hiddenLeagueVisitActivity, LOCAL_LEAGUE_ADMISSION } from "@/engine/world/hiddenLeagueVisits";
 import { getHiddenLeaguesForCountry } from "@/engine/world/hiddenLeagues";
 import { getCountryMapLabel, getCountryMapPosition } from "@/engine/world/mapCountryRegistry";
 import { getCountryDisplayName } from "@/lib/country";
@@ -631,6 +633,7 @@ export function InternationalScreen() {
   }, []);
 
   // Popup state
+  const [hiddenLeagueFeedback, setHiddenLeagueFeedback] = useState<{ id: string; message: string } | null>(null);
   const [selectedCountry, setSelectedCountry] = useState<string | null>(null);
   const [popupPos, setPopupPos] = useState<{ x: number; y: number } | null>(null);
   const [popupAnchor, setPopupAnchor] = useState<"map" | "browser" | null>(null);
@@ -1131,6 +1134,36 @@ export function InternationalScreen() {
             regionalKnowledge={selectedRegionalKnowledge}
             regionalPresence={selectedTravelQuote?.presence}
             discoveredHiddenLeagues={selectedHiddenLeagues}
+            hiddenLeagueFeedback={hiddenLeagueFeedback && hiddenLeagueFeedback.id === selectedCountry ? hiddenLeagueFeedback.message : undefined}
+            onScheduleHiddenLeague={async league => {
+              const feedback = (message: string) => setHiddenLeagueFeedback({ id: league.countryId, message });
+              try {
+                await getCountryData(league.countryId);
+              } catch {
+                feedback("The local competition data could not be loaded. Try this visit again.");
+                return;
+              }
+              const store = useGameStore.getState();
+              const state = store.gameState;
+              if (!state) return;
+              const activity = hiddenLeagueVisitActivity(state, league);
+              if (state.schedule.activities.some(a => a?.targetId === activity.targetId)) {
+                feedback("This circuit visit is already in your Planner.");
+                return;
+              }
+              if ((state.finances?.balance ?? 0) < LOCAL_LEAGUE_ADMISSION) {
+                feedback(`This circuit visit requires £${LOCAL_LEAGUE_ADMISSION} for entry.`);
+                return;
+              }
+              const day = state.schedule.activities.findIndex((_, i) => canScheduleActivity(state.schedule, activity, i, state.scout));
+              if (day < 0) {
+                feedback("The visit needs three consecutive free days in the Planner.");
+                return;
+              }
+              store.scheduleActivity(activity, day);
+              const booked = useGameStore.getState().gameState?.schedule.activities[day]?.targetId === activity.targetId;
+              feedback(booked ? `${league.name} is booked in your Planner.` : "This visit is unavailable for this week.");
+            }}
             culture={selectedCulture}
             territoryIdentity={selectedTerritoryIdentity}
             stakeholderMatrix={selectedStakeholderMatrix}

@@ -83,6 +83,8 @@ export interface Activity {
   slots: number;
   /** ID of the target entity: match, player, contact, etc. */
   targetId?: string;
+  /** Discovered local competition to visit in person. */
+  hiddenLeagueId?: string;
   /** Explicit destination club for placement/loan activities. */
   destinationClubId?: string;
   /** How the scout frames a youth placement pitch to the destination club. */
