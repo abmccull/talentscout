@@ -48,6 +48,7 @@ TalentScout is for the person who watches the player away from the ball, keeps t
 
 - **A focused Freelance Youth Scout career** — Early Access starts with one verified specialization and starting path, built for depth rather than a menu of shallow modes.
 - **Live contextual observation** — Watch youth prospects, choose what to focus on, flag decisive moments, and build evidence under uncertainty.
+- **Watchlist and player comparison** — Keep notes and verdict tags on prospects you know. Compare up to three players’ observed ranges and evidence before filing a report. Return to earlier discoveries through the scouted archive.
 - **Evidence-backed report writing** — Turn observations and source claims into accountable recommendations with confidence, role fit, risk, and conviction.
 - **A consequential weekly planner** — Spend limited days on fieldwork, reports, relationships, travel, training, recovery, and expiring opportunities.
 - **Relationships and rival pressure** — Earn trust, maintain access, handle obligations, and compete with scouts pursuing the same openings.
@@ -60,6 +61,10 @@ TalentScout is for the person who watches the player away from the ball, keeps t
 ## Tags
 
 Sports, Simulation, Management, Singleplayer, Strategy, Football, Indie, Career, Text-Based, Procedural Generation, Replay Value
+
+## Language and community data
+
+Youth Early Access is available in English. Settings supports importing and exporting local JSON country data for new careers.
 
 ## AI-Generated Content Disclosure
 

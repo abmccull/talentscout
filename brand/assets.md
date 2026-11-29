@@ -1,23 +1,16 @@
-# Asset Registry
+# Youth Scout launch materials
 
-Last updated: 2026-02-25
+| Asset | Use |
+|---|---|
+| [Steam store copy](../STEAM_STORE_COPY.md) | Product description, system requirements and AI disclosure |
+| [Campaign brief](../campaigns/steam-launch/brief.md) | Campaign stages and destinations |
+| [Email sequence](launch-email-sequence.md) | Five campaign drafts |
+| [Social posts](social-launch-content.md) | Youth opening, comparison and long-career stories |
+| [Positioning](positioning.md) | Audience and central promise |
+| [Gameplay storyboard](../docs/trailer-storyboard.md) | Shot choices and evidence for the game trailer |
+| [Recorded trailer](../docs/release/steam-gameplay-trailer.md) | Existing master, capture history and technical receipt |
+| [Steam artwork record](../docs/release/steam-store-art-provenance.md) | Store and library assets and screenshots |
 
-## Active Assets
+The February concept-shot documents describe optional cinematic treatments. The store gameplay edit uses the actual game. Verify the current Youth build and store destination when choosing footage or a call to action.
 
-| Asset | Type | Date | Campaign | Status | Notes |
-|-------|------|------|----------|--------|-------|
-| ./brand/steam-store-copy.md | Store page | 2026-02-25 | steam-launch | Draft | Short desc, About This Game, Key Features, Early Access pitch (1,284 words, control) |
-| ./campaigns/steam-launch/store-page.md | Store page | 2026-02-25 | steam-launch | Draft | Campaign copy of store page |
-| ./brand/launch-email-sequence.md | Email sequence | 2026-02-25 | steam-launch | Draft | 5-email launch sequence, full copy + subject line variants |
-| ./campaigns/steam-launch/emails/01-announcement.md | Email | 2026-02-25 | steam-launch | Draft | Announcement email -- origin story, introduce TalentScout |
-| ./campaigns/steam-launch/emails/02-the-world.md | Email | 2026-02-25 | steam-launch | Draft | The World -- gameplay, career progression |
-| ./campaigns/steam-launch/emails/03-social-proof.md | Email | 2026-02-25 | steam-launch | Draft | Social proof -- dev team obsession, early testers |
-| ./campaigns/steam-launch/emails/04-launch-week.md | Email | 2026-02-25 | steam-launch | Draft | Launch week hype -- urgency, recap, countdown |
-| ./campaigns/steam-launch/emails/05-launch-day.md | Email | 2026-02-25 | steam-launch | Draft | Launch day -- buy now on Steam |
-| ./brand/creative-direction.md | Creative direction | 2026-02-25 | steam-launch | Draft | Trailer script, capsule art direction, 6 screenshot guides, 3 ad concepts |
-| ./brand/social-launch-content.md | Social content | 2026-02-25 | steam-launch | Draft | 25 pieces: 16 tweets (9 standalone + 7-tweet thread), 3 Reddit posts, 4 Discord messages, 1 YouTube community post, 1 Steam forum announcement |
-
-## Retired Assets
-
-| Asset | Type | Date | Retired | Reason |
-|-------|------|------|---------|--------|
+The original February creative directions, social variants, storyboards and campaign drafts are preserved in the project history. [February concepts](https://github.com/abmccull/talentscout/tree/ed3fb69a435b065a2ccdbd8a11924a409e053e60/brand) · [Prior campaign drafts](https://github.com/abmccull/talentscout/tree/ed3fb69a435b065a2ccdbd8a11924a409e053e60/campaigns/steam-launch) · [Previous storyboard](https://github.com/abmccull/talentscout/blob/ed3fb69a435b065a2ccdbd8a11924a409e053e60/docs/trailer-storyboard.md)

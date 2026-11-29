@@ -1,9 +1,11 @@
-# TalentScout Trailer — Veo 3 Shot List (Production-Ready)
+# TalentScout Trailer — Optional cinematic concept shots
 
 10 shots, each ~8 seconds. Stitch in sequence for ~80-second trailer.
 All voiceover, music, and designed sound added in post-production.
 
 ---
+
+The store gameplay trailer follows the recorded Youth career. Use these atmospheric concepts only for separately identified cinematic material. [Gameplay storyboard](../docs/trailer-storyboard.md)
 
 ## VISUAL BIBLE — Read This First
 
@@ -489,7 +491,7 @@ editing pace.
 
 Screen-capture sequence from the game build (2 sec per cut):
 1. Scouting report screen on dark background (match Shot 5's darkness)
-2. Career selection screen — four specialization paths visible
+2. Watchlist — choose two known prospects for comparison
 3. World map with scouting assignment pins across countries
 4. Calendar view populating with upcoming fixtures
 
@@ -512,9 +514,9 @@ has a different background color, the dissolve will look bad.
 Rapid gameplay montage (1.5 sec per cut):
 - Player profile with attribute estimates and uncertainty ranges
 - Shortlist screen with multiple player cards
-- Rival scout notification — "Manchester City's scout attended the same match"
+- Rival interest in the actual prospect shown in the career
 - Reputation meter visibly climbing
-- Youth tournament bracket view
+- Scouted archive with known prospects
 
 **Edit note:** Cuts are faster than Shot 6. Music is building. Energy rises.
 
@@ -522,7 +524,7 @@ Rapid gameplay montage (1.5 sec per cut):
 
 ## Shot 8 / 10 — CAREER ARC (1:00–1:08)
 
-**VO (added in post):** "Start at the bottom. Non-league pitches. Youth tournaments nobody filmed. Prove yourself one report at a time."
+**VO (added in post):** "Start at the bottom. School pitches. A teenager you want to watch again. Prove yourself one report at a time."
 
 **GAME FOOTAGE — not Veo 3.**
 
@@ -536,9 +538,9 @@ effect from the 5→6 transition — digital→analog.
 
 Career progression montage (1.5 sec per cut):
 - Early career: small match, basic report submitted
-- Feedback notification: "Good eye — the club signed him"
-- Data dashboard with statistical filters
-- Network map of contacts — agents, coaches, journalists
+- A real placement update from the captured career
+- Side-by-side comparison of two observed prospects
+- A contact from the active Youth career
 - News headline: a player you scouted making a first-team debut
 - Career tier advancing — the FINAL CUT of this montage should be a dark
   screen (news headline or milestone notification on #0A1628 background)
@@ -551,7 +553,7 @@ Career progression montage (1.5 sec per cut):
 
 ## Shot 9A / 10 — THE CLOSE pt.1 (1:08–1:16)
 
-**VO (added in post):** "Twenty-two countries. Three hundred and fifty clubs. Thousands of players who could be the next big thing. Or they could be nothing."
+**VO (added in post):** "Twenty-two countries. A notebook full of names. Thousands of players who could be the next big thing. Or they could be nothing."
 
 **TRANSITION IN from Shot 8:** 1.5-2 second crossfade dissolve. The dark game
 UI melts into this dark, rainy, amber-lit scene. We return to the same ground
@@ -669,7 +671,7 @@ Create in After Effects, CapCut, or Canva:
   **TALENTSCOUT**
   (Condensed bold sans-serif, all-caps, #F0EBE3 on #0A1628, tight letter-spacing)
 - 0:02 — Tagline fades in below title:
-  *Every club needs a manager. But someone had to find Messi first.*
+  *You spotted them first. Can you prove you were right?*
   (#8A9BAE, regular weight, sentence case)
 - 0:05 — Steam logo fades in below: "Available in Early Access"
 - 0:06 — Small text fades in at bottom: **You spotted him first.**
