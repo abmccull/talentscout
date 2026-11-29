@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-28T19:13:45.820Z",
+  "generatedAt": "2026-11-29T21:29:48.097Z",
   "mode": "strict",
   "manifestPath": "docs/steam-store-assets.json",
   "provenancePath": "docs/asset-provenance.json",
@@ -187,8 +187,8 @@
       "provenanceCovered": true,
       "status": "Passed",
       "failures": [],
-      "expectedSha256": "bbde5295b7f6d699147047c01b402947d74242211d0929a6f334657a381a4dbd",
-      "sha256": "bbde5295b7f6d699147047c01b402947d74242211d0929a6f334657a381a4dbd",
+      "expectedSha256": "53998052cf337028df754bab434474b7b4d71bba25fbcb5f8145572289b47497",
+      "sha256": "53998052cf337028df754bab434474b7b4d71bba25fbcb5f8145572289b47497",
       "png": {
         "width": 600,
         "height": 900,
@@ -233,8 +233,8 @@
       "provenanceCovered": true,
       "status": "Passed",
       "failures": [],
-      "expectedSha256": "03ccb8565872b501f74ee10e8d4829d9bf36a9b9753955f0d25038d98dde1791",
-      "sha256": "03ccb8565872b501f74ee10e8d4829d9bf36a9b9753955f0d25038d98dde1791",
+      "expectedSha256": "da8034bd4e4e057c77d55e8d761e43005a88b8b67815fc07ab1f534467878b6f",
+      "sha256": "da8034bd4e4e057c77d55e8d761e43005a88b8b67815fc07ab1f534467878b6f",
       "png": {
         "width": 1280,
         "height": 720,

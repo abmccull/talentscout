@@ -8,6 +8,7 @@ const slots = [
   { name: "small", width: 462, height: 174, titleWidth: 406 },
   { name: "main", width: 1232, height: 706, titleWidth: 930 },
   { name: "vertical", width: 748, height: 896, titleWidth: 664 },
+  { name: "library", width: 600, height: 900, titleWidth: 540, file: "steam-library-capsule-v2.png" },
 ];
 
 async function reviewedSource(directory, name, hash) {
@@ -22,12 +23,16 @@ export async function generateStoreCapsules(root) {
   const directory = join(root, "public/images/steam");
   const source = await reviewedSource(directory, "steam-store-hero-v2.png",
     "7b7f78cc0d2d4e0303a588a6a1aa45c2fe3a3c376aac0beeb9c09e4486ec8347");
-  const logo = await reviewedSource(directory, "steam-logo-transparent.png",
-    "03ccb8565872b501f74ee10e8d4829d9bf36a9b9753955f0d25038d98dde1791");
-  const title = await sharp(logo)
-    .extract({ left: 69, top: 195, width: 1142, height: 144 }).png().toBuffer();
+  const title = await reviewedSource(join(root, "scripts/art"), "talentscout-wordmark.png",
+    "5a8ab54da2390887aa3fda87b3f4b493e52e322359023f4cbc7c58b75873a2b3");
+  await sharp({ create: {
+    width: 1280, height: 720, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 },
+  } })
+    .composite([{ input: title, gravity: "centre" }])
+    .png({ compressionLevel: 9 })
+    .toFile(join(directory, "steam-logo-transparent.png"));
 
-  for (const { name, width, height, titleWidth } of slots) {
+  for (const { name, width, height, titleWidth, file } of slots) {
     const cropWidth = Math.round(1240 * width / height);
     const left = Math.max(0, Math.min(3840 - cropWidth, Math.round(1530 - cropWidth * 0.4)));
     const resizedTitle = await sharp(title).resize({ width: titleWidth }).png().toBuffer();
@@ -47,6 +52,6 @@ export async function generateStoreCapsules(root) {
         input: resizedTitle, left: Math.round((width - titleWidth) / 2), top: titleTop,
       }])
       .png({ compressionLevel: 9 })
-      .toFile(join(directory, "steam-" + name + "-capsule.png"));
+      .toFile(join(directory, file ?? "steam-" + name + "-capsule.png"));
   }
 }

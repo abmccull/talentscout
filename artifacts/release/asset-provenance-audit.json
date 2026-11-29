@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-28T18:01:40.404Z",
+  "generatedAt": "2026-11-29T21:29:49.607Z",
   "manifestPath": "docs/asset-provenance.json",
   "manifestStatus": "legacy-owner-attestation-plus-documented-original-generation",
   "status": "pass",
   "summary": {
-    "assetCount": 582,
-    "trackedCount": 582,
+    "assetCount": 583,
+    "trackedCount": 583,
     "untrackedCount": 0,
     "blockerCount": 0,
-    "totalBytes": 99166062
+    "totalBytes": 100325645
   },
   "groups": [
     {
@@ -28,7 +28,7 @@
       "id": "openai-steam-store-art",
       "rightsStatus": "approved",
       "evidenceCount": 1,
-      "assetCount": 8
+      "assetCount": 9
     },
     {
       "id": "project-rendered-steam-screenshots",
@@ -4587,80 +4587,80 @@
     },
     {
       "path": "public/images/steam/screenshots/01-dashboard.png",
-      "bytes": 479856,
-      "sha256": "367a9013ac08abefe4a60085c1fa98948234cf1735c598d7dd96fd007dc643e4",
+      "bytes": 172460,
+      "sha256": "b1afcdcfc5ffe8cdd9c9cf7c6acecedfe722d5f8f93523dc69fc68b920725265",
       "groupId": "project-rendered-steam-screenshots",
       "rightsStatus": "projectSource",
       "evidenceCount": 2
     },
     {
       "path": "public/images/steam/screenshots/02-observation.png",
-      "bytes": 872592,
-      "sha256": "bfb3c06fafdb260a4f7cc21baab4641ba8350386a276f9ffdd11aa91ea2e074b",
+      "bytes": 1210596,
+      "sha256": "af1e388316013cdd455631ea5dd44c1aea309e1fdc7128612f2176e6b1d5726f",
       "groupId": "project-rendered-steam-screenshots",
       "rightsStatus": "projectSource",
       "evidenceCount": 2
     },
     {
       "path": "public/images/steam/screenshots/03-report-writer.png",
-      "bytes": 812704,
-      "sha256": "79e700dc7d213ccf5ba77950852151d4db54915cbd99699a4827ae805c1766ef",
+      "bytes": 380931,
+      "sha256": "68106f79ae01aef15e6dbe860cc38d556d009ea97f6cd3d3b7a11ee846b16af0",
       "groupId": "project-rendered-steam-screenshots",
       "rightsStatus": "projectSource",
       "evidenceCount": 2
     },
     {
       "path": "public/images/steam/screenshots/04-prospects.png",
-      "bytes": 210008,
-      "sha256": "88d7092c707b79fb24fb420169a638a7210c622e01c3af438aa42baaea2661e6",
+      "bytes": 220558,
+      "sha256": "3fefd5539340705e40e7488b6ce10ab2a7ea23d51dfcd299ce8a4dc8a5dc830e",
       "groupId": "project-rendered-steam-screenshots",
       "rightsStatus": "projectSource",
       "evidenceCount": 2
     },
     {
       "path": "public/images/steam/screenshots/05-world-map.png",
-      "bytes": 1421686,
-      "sha256": "fad97f1b251c1cef03f4d10fe2406cecc6ed20d32514be4f9554da5f06228398",
+      "bytes": 1174141,
+      "sha256": "6dae1a751812e690a8909ea0adb1e43c95c0f590fba62df00b4f0aafe257e427",
       "groupId": "project-rendered-steam-screenshots",
       "rightsStatus": "projectSource",
       "evidenceCount": 2
     },
     {
       "path": "public/images/steam/screenshots/06-rivals.png",
-      "bytes": 752400,
-      "sha256": "4bc3e341d9ceb9dc7117b641c68bbaf7345b1ce3e647eae4d5e7a7fce0594af2",
+      "bytes": 127195,
+      "sha256": "b3745e0c7fe2a1fb96560dfb596742c973a10462483a6c94a792cefd428821b2",
       "groupId": "project-rendered-steam-screenshots",
       "rightsStatus": "projectSource",
       "evidenceCount": 2
     },
     {
       "path": "public/images/steam/screenshots/07-career-progression.png",
-      "bytes": 578001,
-      "sha256": "f3ca5f516f7c090b9d5399ed7768fd46751772d1c904c03b2989a2c8bdd0f4b8",
+      "bytes": 377783,
+      "sha256": "0df7221c27c4c4e6a5e192effdeec745837cd03c3870579dac48cb9d83f3025d",
       "groupId": "project-rendered-steam-screenshots",
       "rightsStatus": "projectSource",
       "evidenceCount": 2
     },
     {
       "path": "public/images/steam/screenshots/08-calendar.png",
-      "bytes": 340721,
-      "sha256": "475e13139df49040a694301336c97566e34a1aeaa2f6d3d8c8a8883ede99d1a2",
+      "bytes": 336128,
+      "sha256": "41ee8f217d42c89b841e8d8e68c10026e8a01393dd9aaec5395a7f3e0a1740af",
       "groupId": "project-rendered-steam-screenshots",
       "rightsStatus": "projectSource",
       "evidenceCount": 2
     },
     {
       "path": "public/images/steam/steam-header-capsule.png",
-      "bytes": 153352,
-      "sha256": "da4d5b8748b3ae7a829d9160b3d766e2251902a2d446fa403a95052b251a47c9",
+      "bytes": 696452,
+      "sha256": "a4b65634354864755a97412b283206ead4254e84179c41b709404bed2c60b7df",
       "groupId": "openai-steam-store-art",
       "rightsStatus": "approved",
       "evidenceCount": 1
     },
     {
       "path": "public/images/steam/steam-library-capsule-v2.png",
-      "bytes": 982958,
-      "sha256": "bbde5295b7f6d699147047c01b402947d74242211d0929a6f334657a381a4dbd",
+      "bytes": 813564,
+      "sha256": "53998052cf337028df754bab434474b7b4d71bba25fbcb5f8145572289b47497",
       "groupId": "openai-steam-store-art",
       "rightsStatus": "approved",
       "evidenceCount": 1
@@ -4675,16 +4675,16 @@
     },
     {
       "path": "public/images/steam/steam-logo-transparent.png",
-      "bytes": 44157,
-      "sha256": "03ccb8565872b501f74ee10e8d4829d9bf36a9b9753955f0d25038d98dde1791",
+      "bytes": 36399,
+      "sha256": "da8034bd4e4e057c77d55e8d761e43005a88b8b67815fc07ab1f534467878b6f",
       "groupId": "openai-steam-store-art",
       "rightsStatus": "approved",
       "evidenceCount": 1
     },
     {
       "path": "public/images/steam/steam-main-capsule.png",
-      "bytes": 325734,
-      "sha256": "d5e680537beca9927dc5eff2b19003b793f0e65be90bd9f4d15bab973d86d774",
+      "bytes": 1450329,
+      "sha256": "b71dbfc5b3b014c09ea37cbe4bb05ed02c933d00b9ac3aea616c144ce0a9066d",
       "groupId": "openai-steam-store-art",
       "rightsStatus": "approved",
       "evidenceCount": 1
@@ -4699,8 +4699,8 @@
     },
     {
       "path": "public/images/steam/steam-small-capsule.png",
-      "bytes": 35984,
-      "sha256": "278b776f5eb775a42512840d04b6c4b0cd5afeb73bea333b5d79e77b02430f01",
+      "bytes": 149796,
+      "sha256": "225bcd37415e6c3f62e13394668402560c8950787ccca3da244f331281fe1cff",
       "groupId": "openai-steam-store-art",
       "rightsStatus": "approved",
       "evidenceCount": 1
@@ -4709,6 +4709,14 @@
       "path": "public/images/steam/steam-store-hero-v2.png",
       "bytes": 7873060,
       "sha256": "7b7f78cc0d2d4e0303a588a6a1aa45c2fe3a3c376aac0beeb9c09e4486ec8347",
+      "groupId": "openai-steam-store-art",
+      "rightsStatus": "approved",
+      "evidenceCount": 1
+    },
+    {
+      "path": "public/images/steam/steam-vertical-capsule.png",
+      "bytes": 1023404,
+      "sha256": "d434cf7f0a2239abcf3081f2a7cd3f9c7e7d897562188f59dd84445c5ffc25ff",
       "groupId": "openai-steam-store-art",
       "rightsStatus": "approved",
       "evidenceCount": 1
