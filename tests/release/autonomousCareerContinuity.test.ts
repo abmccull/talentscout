@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openCareerSetback } from "@/engine/career/recovery";
-import type { GameState, ReportListing, ScoutReport } from "@/engine/core/types";
+import { endClubEmployment } from "@/engine/career/progression";
+import type { GameState, JobOffer, ReportListing, ScoutReport } from "@/engine/core/types";
 import { migrateSaveState } from "@/lib/db";
 import { useGameStore } from "@/stores/gameStore";
 import golden from "../fixtures/saves/v5-save-record.json";
 import {
   createAutonomousCareerTelemetry, driveAutonomousYouthCareerWeek,
-  hasVerifiedOpeningTierProgression, listFreshReports,
+  hasVerifiedOpeningTierProgression, listFreshReports, stabilizeAutonomousCareerState,
 } from "./autonomousYouthCareerDriver";
 
 const initialStore = useGameStore.getState();
@@ -53,6 +54,39 @@ describe("release career progression", () => {
     expect(hasVerifiedOpeningTierProgression(state, seen)).toBe(false);
     state.careerRecovery.current = { ...formerSetback, triggeredSeason: 11, triggeredWeek: 9 };
     expect(hasVerifiedOpeningTierProgression(state, seen)).toBe(true);
+  });
+
+  it("returns to club employment after a real exit, then renews through Career opportunities", () => {
+    const state = snapshot();
+    const offer: JobOffer = { id: "return", clubId: "club-b", tier: 2, role: "Youth Scout",
+      salary: 600, contractLength: 2, expiresWeek: state.currentWeek };
+    const old: JobOffer = { ...offer, id: "first", clubId: "club-a" };
+    state.jobOffers = [old];
+    useGameStore.setState({ gameState: state });
+    useGameStore.getState().acceptJob(old.id);
+    const employed = useGameStore.getState().gameState!;
+    expect(employed.scout.employmentContract?.status).toBe("active");
+    const released = endClubEmployment(employed.scout);
+    const dismissed = { ...employed, scout: released, jobOffers: [
+      { ...offer, id: "expired", salary: 1400, expiresWeek: state.currentWeek - 1 }, offer,
+    ] };
+    useGameStore.setState({ gameState: dismissed });
+    for (const profile of ["aggressive", "commercial"] as const) {
+      stabilizeAutonomousCareerState(createAutonomousCareerTelemetry(profile));
+      expect(useGameStore.getState().gameState!.scout.employmentContract?.status).toBe("terminated");
+    }
+    const chooser = createAutonomousCareerTelemetry("cautious");
+    stabilizeAutonomousCareerState(chooser);
+    const rehired = useGameStore.getState().gameState!;
+    expect(rehired.scout.employmentContract).toMatchObject({ clubId: "club-b", status: "active", weeklySalary: 600 });
+    const contract = rehired.scout.employmentContract!;
+    useGameStore.setState({ gameState: { ...rehired,
+      jobOffers: [old, { ...offer, id: "renewal", salary: 650, renewalOfContractId: contract.id }] } });
+    stabilizeAutonomousCareerState(chooser);
+    expect(useGameStore.getState().gameState!.scout.employmentContract)
+      .toMatchObject({ id: contract.id, clubId: "club-b", status: "active", weeklySalary: 650 });
+    stabilizeAutonomousCareerState(chooser);
+    expect(chooser).toMatchObject({ acceptedJobOffers: 1, acceptedRenewals: 1, careerPathChoices: 0 });
   });
 
   it("fills fresh listing slots after old nonexclusive sales and records only actual listings", () => {

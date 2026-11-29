@@ -1,4 +1,6 @@
 import { canResolveSeasonEvent, getSeasonEventChoiceOptions } from "@/engine/core/seasonEventEffects";
+import { canAcceptJobOffer } from "@/engine/career/progression";
+import { isCareerRecoveryBlockingOffers } from "@/engine/career/recovery";
 import { canChooseCareerPath } from "@/engine/career/pathChoice";
 import {
   deriveCareerFingerprintAuthority,
@@ -222,6 +224,8 @@ export interface AutonomousCareerTelemetry {
   declinedRetainerOffers: number;
   declinedConsultingOffers: number;
   careerPathChoices: number;
+  acceptedJobOffers: number;
+  acceptedRenewals: number;
   coursesEnrolled: number;
   openingChoices: number;
   seasonEventChoices: number;
@@ -322,6 +326,8 @@ function createTelemetry(
     declinedRetainerOffers: 0,
     declinedConsultingOffers: 0,
     careerPathChoices: 0,
+    acceptedJobOffers: 0,
+    acceptedRenewals: 0,
     coursesEnrolled: 0,
     openingChoices: 0,
     seasonEventChoices: 0,
@@ -341,6 +347,8 @@ function recordMeaningfulDecision(
     | "declinedRetainerOffers"
     | "declinedConsultingOffers"
     | "careerPathChoices"
+    | "acceptedJobOffers"
+    | "acceptedRenewals"
     | "coursesEnrolled"
     | "openingChoices"
     | "seasonEventChoices"
@@ -891,9 +899,38 @@ function chooseCareerPathIfReady(telemetry: AutonomousCareerTelemetry): void {
   const store = useGameStore.getState();
   const state = store.gameState;
   if (!state || !state.finances) return;
-  if (!canChooseCareerPath(state.scout, state.finances)) return;
-  store.chooseCareerPath(chooserProfile(telemetry.chooserProfile).preferredCareerPath);
-  recordMeaningfulDecision(telemetry, "careerPathChoices");
+  const preferredPath = chooserProfile(telemetry.chooserProfile).preferredCareerPath;
+  if (!state.scout.careerPathChosen) {
+    if (!canChooseCareerPath(state.scout, state.finances)) return;
+    store.chooseCareerPath(preferredPath);
+    const scout = useGameStore.getState().gameState?.scout;
+    if (scout?.careerPathChosen && scout.careerPath === preferredPath) {
+      recordMeaningfulDecision(telemetry, "careerPathChoices");
+    }
+    return;
+  }
+
+  if (preferredPath !== "club" || isCareerRecoveryBlockingOffers(state)) return;
+  // An employed cautious scout renews with the current club. A released scout
+  // can take a fresh offer at their level when the same Career panel allows it.
+  const employed = state.scout.careerPath === "club";
+  const contract = state.scout.employmentContract;
+  const eligible = state.jobOffers.filter((offer) => {
+    if (!canAcceptJobOffer(offer, state.currentWeek, state.currentSeason)) return false;
+    if (employed) return Boolean(offer.renewalOfContractId && offer.renewalOfContractId === contract?.id
+      && offer.clubId === state.scout.currentClubId);
+    return !offer.renewalOfContractId && offer.tier >= state.scout.careerTier;
+  });
+  const offer = eligible.sort((a, b) => b.contractLength - a.contractLength || b.salary - a.salary
+    || a.id.localeCompare(b.id))[0];
+  if (!offer) return;
+
+  store.acceptJob(offer.id);
+  const result = useGameStore.getState().gameState;
+  if (result?.scout.currentClubId === offer.clubId && result.scout.employmentContract?.status === "active"
+    && !result.jobOffers.some((pending) => pending.id === offer.id)) {
+    recordMeaningfulDecision(telemetry, employed ? "acceptedRenewals" : "acceptedJobOffers");
+  }
 }
 
 function nextCourseToEnroll(

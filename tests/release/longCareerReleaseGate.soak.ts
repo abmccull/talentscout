@@ -735,6 +735,7 @@ function assertAutonomousCareerHealth(
     `seed ${seed} never accepted an organically generated marketplace bid`,
   ).toBeGreaterThan(0);
   expect(final.careerPathChosen, `seed ${seed} never committed to a career path`).toBe(true);
+  expect(telemetry.careerPathChoices, `seed ${seed} never recorded its successful initial path choice`).toBe(1);
   const expectedCareerPath = telemetry.chooserProfile === "cautious"
     ? "club"
     : "independent";
@@ -742,6 +743,11 @@ function assertAutonomousCareerHealth(
     final.careerPath,
     `seed ${seed} diverged from the ${telemetry.chooserProfile} chooser path`,
   ).toBe(expectedCareerPath);
+  if (expectedCareerPath === "club") {
+    expect(state.scout.currentClubId).toBeTruthy();
+    expect(state.scout.employmentContract?.clubId).toBe(state.scout.currentClubId);
+    expect(["active", "expiring"]).toContain(state.scout.employmentContract?.status);
+  }
   expect(hasVerifiedOpeningTierProgression(state, snapshots),
     `seed ${seed} never earned Tier 2 or lost it without a documented bankruptcy`).toBe(true);
   expect(final.completedCourses, `seed ${seed} never completed a course`).toBeGreaterThan(0);
