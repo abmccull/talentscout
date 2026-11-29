@@ -1,3 +1,4 @@
+import { chooseAssister, recordedShots, starter, type MatchAppearance, type ScoringEvent } from "./simulatedEvents";
 /**
  * Player Match Rating Engine
  *
@@ -111,7 +112,10 @@ export function extractMatchStats(
   for (const e of playerEvents) {
     qualitySum += e.quality;
     switch (e.type) {
-      case "goal": stats.goals = (stats.goals ?? 0) + 1; break;
+      case "goal":
+        stats.goals = (stats.goals ?? 0) + 1;
+        stats.shots = (stats.shots ?? 0) + 1;
+        break;
       case "assist": stats.assists = (stats.assists ?? 0) + 1; break;
       case "shot": stats.shots = (stats.shots ?? 0) + 1; break;
       case "throughBall": stats.keyPasses = (stats.keyPasses ?? 0) + 1; break;
@@ -279,16 +283,18 @@ export function calculateAttendedMatchRatings(
 ): Record<string, PlayerMatchRating> {
   // Flatten all events across all phases
   const allEvents = phases.flatMap((p) => p.events);
-  const recordedMinutes = (playerId: string): number => {
-    const substitutionMinute = allEvents
-      .filter((event) => event.playerId === playerId && event.type === "substitution")
-      .map((event) => event.minute)
-      .sort((left, right) => left - right)[0];
-    return substitutionMinute === undefined
-      ? 90
-      : Math.max(1, Math.min(90, substitutionMinute));
-  };
-
+  const entered = new Map<string, number>();
+  const left = new Map<string, number>();
+  for (const event of allEvents) {
+    if (event.substituteId) entered.set(event.substituteId, event.minute);
+    if (event.type === "substitution" || event.card?.type === "red") {
+      left.set(event.playerId, Math.min(left.get(event.playerId) ?? 90, event.minute));
+    }
+  }
+  const participation = (id: string) => ({
+    started: !entered.has(id),
+    minutesPlayed: Math.max(0, (left.get(id) ?? 90) - (entered.get(id) ?? 0)),
+  });
   const ratings: Record<string, PlayerMatchRating> = {};
 
   for (const player of homePlayers) {
@@ -296,8 +302,7 @@ export function calculateAttendedMatchRatings(
       ...calculatePlayerMatchRating(
         player, allEvents, homeGoals, awayGoals, awayGoals, fixtureId,
       ),
-      started: true,
-      minutesPlayed: recordedMinutes(player.id),
+      ...participation(player.id),
     };
   }
 
@@ -306,8 +311,7 @@ export function calculateAttendedMatchRatings(
       ...calculatePlayerMatchRating(
         player, allEvents, awayGoals, homeGoals, homeGoals, fixtureId,
       ),
-      started: true,
-      minutesPlayed: recordedMinutes(player.id),
+      ...participation(player.id),
     };
   }
 
@@ -321,11 +325,12 @@ export function calculateAttendedMatchRatings(
 /** Stat generation templates by position. */
 function generateSyntheticStats(
   rng: RNG,
-  player: Player,
+  appearance: MatchAppearance,
   goals: number,
   assists: number,
   goalsAgainst: number,
 ): MatchPlayerStats {
+  const { player } = appearance;
   const stats: MatchPlayerStats = {};
 
   if (goals) stats.goals = goals;
@@ -375,6 +380,8 @@ function generateSyntheticStats(
       break;
   }
 
+  // The position samples describe additional attempts; every goal is also a shot.
+  stats.shots = recordedShots(rng, appearance, goals, stats.shots ?? 0);
   return stats;
 }
 
@@ -391,37 +398,28 @@ export function generateSimulatedMatchRatings(
   scorers: Array<{ playerId: string; minute: number }>,
   fixtureId: string,
 ): Record<string, PlayerMatchRating> {
-  const ratings: Record<string, PlayerMatchRating> = {};
+  const homeIds = new Set(homePlayers.map((p) => p.id));
+  const scoring = scorers.map((goal) => ({
+    ...goal,
+    assistId: chooseAssister(rng, homeIds.has(goal.playerId) ? homePlayers : awayPlayers, goal.playerId),
+  }));
+  return rateSimulatedAppearances(rng, homePlayers.map(starter), awayPlayers.map(starter), homeGoals, awayGoals, scoring, fixtureId);
+}
 
-  // Count goals per scorer (handle braces)
+export function rateSimulatedAppearances(
+  rng: RNG, home: MatchAppearance[], away: MatchAppearance[], homeGoals: number,
+  awayGoals: number, scorers: ScoringEvent[], fixtureId: string,
+): Record<string, PlayerMatchRating> {
+  const ratings: Record<string, PlayerMatchRating> = {};
   const goalsPerPlayer = new Map<string, number>();
-  for (const s of scorers) {
-    goalsPerPlayer.set(s.playerId, (goalsPerPlayer.get(s.playerId) ?? 0) + 1);
-  }
-  const assistWeights: Record<Position, number> = {
-    GK: 0, CB: 0.25, LB: 1.3, RB: 1.3, CDM: 0.7, CM: 1.3, CAM: 2, LW: 2, RW: 2, ST: 0.9,
-  };
   const assistsPerPlayer = new Map<string, number>();
-  for (const team of [homePlayers, awayPlayers]) {
-    const creators = team.filter((player) => player.position !== "GK").map((player) => ({
-      item: player.id,
-      weight: (player.attributes.passing * 0.45 + player.attributes.vision * 0.35 + player.attributes.crossing * 0.20)
-        * assistWeights[player.position],
-    }));
-    for (const scorer of team) {
-      const goalCount = goalsPerPlayer.get(scorer.id) ?? 0;
-      if (!goalCount) continue;
-      const teammates = creators.filter((creator) => creator.item !== scorer.id);
-      for (let goal = 0; goal < goalCount; goal++) {
-        if (!teammates.length || !rng.chance(0.75)) continue;
-        const id = rng.pickWeighted(teammates);
-        assistsPerPlayer.set(id, (assistsPerPlayer.get(id) ?? 0) + 1);
-      }
-    }
+  for (const { playerId, assistId } of scorers) {
+    goalsPerPlayer.set(playerId, (goalsPerPlayer.get(playerId) ?? 0) + 1);
+    if (assistId) assistsPerPlayer.set(assistId, (assistsPerPlayer.get(assistId) ?? 0) + 1);
   }
 
   const generateForTeam = (
-    players: Player[],
+    players: MatchAppearance[],
     teamGoals: number,
     opponentGoals: number,
     goalsAgainst: number,
@@ -429,7 +427,8 @@ export function generateSimulatedMatchRatings(
     const goalDiff = teamGoals - opponentGoals;
     const resultMod = clamp(goalDiff * 0.15, -0.5, 0.5);
 
-    for (const player of players) {
+    for (const appearance of players) {
+      const { player, started, entered, left } = appearance;
       const caBase = 4.5 + (player.currentAbility / 200) * 3.0;
       let rating = rng.gaussian(caBase, 0.6) + resultMod;
 
@@ -441,7 +440,7 @@ export function generateSimulatedMatchRatings(
       }
 
       const assists = assistsPerPlayer.get(player.id) ?? 0;
-      const stats = generateSyntheticStats(rng, player, playerGoals, assists, goalsAgainst);
+      const stats = generateSyntheticStats(rng, appearance, playerGoals, assists, goalsAgainst);
       rating += assists * 0.4;
 
       // Position-specific bonuses from generated stats
@@ -452,8 +451,8 @@ export function generateSimulatedMatchRatings(
       ratings[player.id] = {
         playerId: player.id,
         fixtureId,
-        started: true,
-        minutesPlayed: 90,
+        started,
+        minutesPlayed: left - entered,
         rating,
         eventCount: 0,
         stats,
@@ -462,8 +461,8 @@ export function generateSimulatedMatchRatings(
     }
   };
 
-  generateForTeam(homePlayers, homeGoals, awayGoals, awayGoals);
-  generateForTeam(awayPlayers, awayGoals, homeGoals, homeGoals);
+  generateForTeam(home, homeGoals, awayGoals, awayGoals);
+  generateForTeam(away, awayGoals, homeGoals, homeGoals);
 
   return ratings;
 }

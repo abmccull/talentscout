@@ -140,6 +140,38 @@ function buildWorld() {
 }
 
 describe("abstract competition simulation", () => {
+  it("reconciles every team's score, shot and dismissal totals with the players who appeared", () => {
+    const world = buildWorld();
+    let earlyReds = 0;
+    let substitutions = 0;
+    for (let seed = 0; seed < 48; seed++) {
+      const result = simulateAbstractCompetitionWeek({ worldSeed: "abstract-ledger-" + seed, season: 3, week: 1, ...world });
+      for (const fixture of result.fixturesPlayed) {
+        for (const clubId of [fixture.homeClubId, fixture.awayClubId]) {
+          const players = Object.values(fixture.playerRatings).filter((r) => world.players[r.playerId].clubId === clubId);
+          const goals = players.reduce((sum, r) => sum + (r.stats.goals ?? 0), 0);
+          const assists = players.reduce((sum, r) => sum + (r.stats.assists ?? 0), 0);
+          expect(goals).toBe(clubId === fixture.homeClubId ? fixture.homeGoals : fixture.awayGoals);
+          expect(assists).toBeLessThanOrEqual(goals);
+          for (const player of players) {
+            expect(player.stats.shots).toBeGreaterThanOrEqual(player.stats.goals ?? 0);
+            if (!player.started) substitutions++;
+          }
+        }
+        for (const card of result.cardEvents.filter((c) => c.fixtureId === fixture.id)) {
+          const r = fixture.playerRatings[card.playerId];
+          expect(r).toBeDefined();
+          if (card.type !== "red" || card.minute === 90) continue;
+          earlyReds++;
+          if (r.started) expect(r.minutesPlayed).toBe(card.minute);
+          else expect(r.minutesPlayed).toBeLessThan(card.minute);
+        }
+      }
+    }
+    expect(earlyReds).toBeGreaterThan(0);
+    expect(substitutions).toBeGreaterThan(0);
+  });
+
   it("generates deterministic played fixtures and explicit player participation from real club rosters", () => {
     const world = buildWorld();
     const first = simulateAbstractCompetitionWeek({

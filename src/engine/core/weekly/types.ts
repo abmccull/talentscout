@@ -84,7 +84,6 @@ export interface SimulatedFixture extends Fixture {
   awayGoals: number;
   attendance: number;
   weather: Weather;
-  scorers?: Array<{ playerId: string; minute: number }>;
   playerRatings?: Record<string, PlayerMatchRating>;
 }
 

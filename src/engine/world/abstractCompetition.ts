@@ -1,4 +1,6 @@
+import { playDiscipline, planAppearances, playGoals, recordedShots, positionGroup, type MatchAppearance, type ScoringEvent } from "../match/simulatedEvents";
 import type {
+  CardEvent,
   Club,
   DisciplinaryRecord,
   Fixture,
@@ -55,20 +57,13 @@ export interface AbstractCompetitionWeekResult {
   fixturesPlayed: AbstractPlayedFixture[];
   matchRatingsByFixture: Record<string, Record<string, PlayerMatchRating>>;
   skippedFixtureIds: string[];
+  cardEvents: CardEvent[];
 }
 
 interface ScheduledFixture {
   homeClubId: string;
   awayClubId: string;
 }
-
-interface Participant {
-  player: Player;
-  started: boolean;
-  minutesPlayed: number;
-}
-
-type PositionGroup = "gk" | "def" | "mid" | "att";
 
 interface FixtureLookupIndex {
   byPairKey: Map<string, Fixture>;
@@ -274,26 +269,6 @@ function isResolvedFixture(
   return Boolean(ratings && Object.keys(ratings).length > 0);
 }
 
-function positionGroup(position: Player["position"]): PositionGroup {
-  switch (position) {
-    case "GK":
-      return "gk";
-    case "CB":
-    case "LB":
-    case "RB":
-      return "def";
-    case "CDM":
-    case "CM":
-    case "CAM":
-      return "mid";
-    case "LW":
-    case "RW":
-    case "ST":
-    default:
-      return "att";
-  }
-}
-
 function selectionScore(player: Player): number {
   const disciplinePenalty = player.injured ? 120 : 0;
   return (
@@ -340,7 +315,7 @@ function selectParticipants(
   players: Record<string, Player>,
   rng: RNG,
   discipline: Readonly<Record<string, DisciplinaryRecord>> = {},
-): Participant[] {
+): MatchAppearance[] {
   const roster = getClubRoster(club, players, discipline);
   if (roster.length === 0) return [];
 
@@ -355,103 +330,16 @@ function selectParticipants(
   const starterIds = new Set(starters.map((player) => player.id));
   const bench = roster.filter((player) => !starterIds.has(player.id)).slice(0, 5);
 
-  const participants: Participant[] = starters.map((player) => ({
-    player,
-    started: true,
-    minutesPlayed: 90,
-  }));
-
-  const maxSubs = Math.min(3, bench.length);
-  if (maxSubs === 0) return participants;
-
-  const subCount = rng.nextInt(1, maxSubs);
-  const replacedStarterIds = new Set<string>();
-
-  for (const substitute of bench.slice(0, subCount)) {
-    const preferredGroup = positionGroup(substitute.position);
-    const candidates = participants.filter((participant) =>
-      !replacedStarterIds.has(participant.player.id)
-      && participant.started
-      && positionGroup(participant.player.position) === preferredGroup,
-    );
-    const fallback = participants.filter((participant) =>
-      !replacedStarterIds.has(participant.player.id)
-      && participant.started
-      && positionGroup(participant.player.position) !== "gk",
-    );
-    const targetPool = candidates.length > 0 ? candidates : fallback;
-    if (targetPool.length === 0) continue;
-
-    const replaced = [...targetPool].sort(
-      (left, right) =>
-        selectionScore(left.player) - selectionScore(right.player)
-        || left.player.id.localeCompare(right.player.id),
-    )[0];
-    const minute = rng.nextInt(58, 82);
-    replaced.minutesPlayed = Math.min(replaced.minutesPlayed, minute);
-    replacedStarterIds.add(replaced.player.id);
-    participants.push({
-      player: substitute,
-      started: false,
-      minutesPlayed: 90 - minute,
-    });
-  }
-
-  return participants.sort(
-    (left, right) =>
-      Number(right.started) - Number(left.started)
-      || right.minutesPlayed - left.minutesPlayed
-      || comparePlayers(left.player, right.player),
-  );
+  return planAppearances(starters, bench, rng);
 }
 
-function averageStrength(participants: readonly Participant[]): number {
+function averageStrength(participants: readonly MatchAppearance[]): number {
   if (participants.length === 0) return 80;
   const total = participants.reduce(
     (sum, participant) => sum + participant.player.currentAbility,
     0,
   );
   return total / participants.length;
-}
-
-function pickWeightedParticipant(
-  participants: readonly Participant[],
-  rng: RNG,
-  preferredGroups: readonly PositionGroup[],
-  excludePlayerId?: string,
-): Participant | undefined {
-  const weighted = participants
-    .filter((participant) =>
-      participant.minutesPlayed > 0
-      && participant.player.id !== excludePlayerId
-      && preferredGroups.includes(positionGroup(participant.player.position)),
-    )
-    .map((participant) => ({
-      item: participant,
-      weight: Math.max(
-        1,
-        participant.minutesPlayed
-        + Math.round(participant.player.currentAbility / 3)
-        + (positionGroup(participant.player.position) === "att" ? 20 : 0)
-        + (positionGroup(participant.player.position) === "mid" ? 10 : 0),
-      ),
-    }));
-
-  if (weighted.length > 0) {
-    return rng.pickWeighted(weighted);
-  }
-
-  const fallback = participants
-    .filter((participant) =>
-      participant.minutesPlayed > 0
-      && participant.player.id !== excludePlayerId,
-    )
-    .map((participant) => ({
-      item: participant,
-      weight: Math.max(1, participant.minutesPlayed + Math.round(participant.player.currentAbility / 4)),
-    }));
-
-  return fallback.length > 0 ? rng.pickWeighted(fallback) : undefined;
 }
 
 function calculateAttendance(
@@ -469,43 +357,22 @@ function calculateAttendance(
 
 function buildRatings(
   fixtureId: string,
-  teamParticipants: readonly Participant[],
-  opponentParticipants: readonly Participant[],
+  teamParticipants: readonly MatchAppearance[],
+  opponentParticipants: readonly MatchAppearance[],
   goalsFor: number,
   goalsAgainst: number,
+  goals: ScoringEvent[],
   rng: RNG,
 ): Record<string, PlayerMatchRating> {
   const statsByPlayerId = new Map<string, PlayerMatchRating["stats"]>();
-  for (const participant of teamParticipants) {
-    statsByPlayerId.set(participant.player.id, {});
-  }
-
-  for (let goalIndex = 0; goalIndex < goalsFor; goalIndex += 1) {
-    const scorer = pickWeightedParticipant(teamParticipants, rng, ["att", "mid", "def"]);
-    // A depleted club can temporarily reach a fixture without a registered
-    // participant. Keep the world transaction valid and leave the goal
-    // unattributed instead of asking the RNG to select from an empty pool.
-    if (!scorer) break;
-    const scorerStats = statsByPlayerId.get(scorer.player.id) ?? {};
-    scorerStats.goals = (scorerStats.goals ?? 0) + 1;
-    scorerStats.shots = (scorerStats.shots ?? 0) + 1 + rng.nextInt(0, 2);
-    statsByPlayerId.set(scorer.player.id, scorerStats);
-
-    if (rng.chance(0.72)) {
-      const assister = pickWeightedParticipant(
-        teamParticipants,
-        rng,
-        ["mid", "att", "def"],
-        scorer.player.id,
-      );
-      // One-player emergency squads can still produce a scorer, but there is
-      // no valid teammate to credit with an assist.
-      if (assister) {
-        const assistStats = statsByPlayerId.get(assister.player.id) ?? {};
-        assistStats.assists = (assistStats.assists ?? 0) + 1;
-        assistStats.keyPasses = (assistStats.keyPasses ?? 0) + 1 + rng.nextInt(0, 2);
-        statsByPlayerId.set(assister.player.id, assistStats);
-      }
+  for (const { player } of teamParticipants) statsByPlayerId.set(player.id, {});
+  for (const { playerId, assistId } of goals) {
+    const stats = statsByPlayerId.get(playerId)!;
+    stats.goals = (stats.goals ?? 0) + 1;
+    if (assistId) {
+      const creator = statsByPlayerId.get(assistId)!;
+      creator.assists = (creator.assists ?? 0) + 1;
+      creator.keyPasses = (creator.keyPasses ?? 0) + 1 + rng.nextInt(0, 2);
     }
   }
 
@@ -537,10 +404,12 @@ function buildRatings(
       stats.keyPasses = (stats.keyPasses ?? 0) + rng.nextInt(0, 2);
     }
 
+    stats.shots = recordedShots(rng, participant, stats.goals ?? 0, stats.shots ?? 0);
+
     const resultBonus = teamWon ? 0.45 : teamDrew ? 0.08 : -0.24;
     const abilityBonus = (participant.player.currentAbility - opponentStrength) / 135;
     const formBonus = participant.player.form * 0.07;
-    const minutesBonus = (participant.minutesPlayed / 90) * 0.33;
+    const minutesBonus = ((participant.left - participant.entered) / 90) * 0.33;
     const startBonus = participant.started ? 0.18 : 0.05;
     const goalBonus = (stats.goals ?? 0) * 0.86;
     const assistBonus = (stats.assists ?? 0) * 0.42;
@@ -575,7 +444,7 @@ function buildRatings(
       playerId: participant.player.id,
       fixtureId,
       started: participant.started,
-      minutesPlayed: participant.minutesPlayed,
+      minutesPlayed: (participant.left - participant.entered),
       rating,
       eventCount: numericStatTotal + (stats.cleanSheet === true ? 1 : 0),
       stats,
@@ -595,14 +464,15 @@ function simulateFixture(
   week: number,
   fixtureId: string,
   rng: RNG,
+  cards: CardEvent[],
   existingFixture?: Fixture,
   discipline: Readonly<Record<string, DisciplinaryRecord>> = {},
 ): AbstractPlayedFixture {
-  const homeParticipants = selectParticipants(homeClub, players, new RNG(`${fixtureId}:home`), discipline);
-  const awayParticipants = selectParticipants(awayClub, players, new RNG(`${fixtureId}:away`), discipline);
+  const homeLineup = selectParticipants(homeClub, players, new RNG(`${fixtureId}:home`), discipline);
+  const awayLineup = selectParticipants(awayClub, players, new RNG(`${fixtureId}:away`), discipline);
 
-  const homeStrength = averageStrength(homeParticipants);
-  const awayStrength = averageStrength(awayParticipants);
+  const homeStrength = averageStrength(homeLineup);
+  const awayStrength = averageStrength(awayLineup);
   const homeExpectedGoals = clamp(
     1.18 + (homeStrength - awayStrength) / 34 + 0.18,
     0.3,
@@ -616,8 +486,14 @@ function simulateFixture(
   // Do not create goals that cannot be attributed to any active participant.
   // The lifecycle/intake systems can restore the roster at the next boundary;
   // the current fixture remains deterministic and recoverable in the meantime.
-  const homeGoals = homeParticipants.length > 0 ? samplePoisson(homeExpectedGoals, rng) : 0;
-  const awayGoals = awayParticipants.length > 0 ? samplePoisson(awayExpectedGoals, rng) : 0;
+  const homeChances = homeLineup.length ? samplePoisson(homeExpectedGoals, rng) : 0;
+  const awayChances = awayLineup.length ? samplePoisson(awayExpectedGoals, rng) : 0;
+  const homeParticipants = playDiscipline(rng, fixtureId, homeLineup, cards);
+  const awayParticipants = playDiscipline(rng, fixtureId, awayLineup, cards);
+  const homeScorers = playGoals(rng, homeParticipants, homeChances);
+  const awayScorers = playGoals(rng, awayParticipants, awayChances);
+  const homeGoals = homeScorers.length;
+  const awayGoals = awayScorers.length;
   const weather = existingFixture?.weather ?? fixtureWeather(rng, week, season, league.country);
   const playerRatings = {
     ...buildRatings(
@@ -626,6 +502,7 @@ function simulateFixture(
       awayParticipants,
       homeGoals,
       awayGoals,
+      homeScorers,
       new RNG(`${fixtureId}:home-ratings`),
     ),
     ...buildRatings(
@@ -634,6 +511,7 @@ function simulateFixture(
       homeParticipants,
       awayGoals,
       homeGoals,
+      awayScorers,
       new RNG(`${fixtureId}:away-ratings`),
     ),
   };
@@ -662,6 +540,7 @@ export function simulateAbstractCompetitionWeek(
   const fixturesPlayed: AbstractPlayedFixture[] = [];
   const matchRatingsByFixture: Record<string, Record<string, PlayerMatchRating>> = {};
   const skippedFixtureIds: string[] = [];
+  const cardEvents: CardEvent[] = [];
   let fixtureLookup: FixtureLookupIndex | undefined;
   let fixtureLookupBuilt = false;
   const resolveFixtureLookup = (): FixtureLookupIndex | undefined => {
@@ -729,6 +608,7 @@ export function simulateAbstractCompetitionWeek(
         input.week,
         fixtureId,
         new RNG(fixtureSeed),
+        cardEvents,
         existingFixture,
         input.disciplinaryRecords,
       );
@@ -742,6 +622,7 @@ export function simulateAbstractCompetitionWeek(
   return {
     fixturesPlayed,
     matchRatingsByFixture,
+    cardEvents,
     skippedFixtureIds: skippedFixtureIds.sort((left, right) => left.localeCompare(right)),
   };
 }

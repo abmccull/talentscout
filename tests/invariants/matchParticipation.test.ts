@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type {
+  CardEvent,
   Club,
   LoanDeal,
   ManagerProfile,
@@ -18,6 +19,7 @@ import {
 import { calculateAttendedMatchRatings } from "@/engine/match/ratings";
 import { generatePlayer } from "@/engine/players/generation";
 import { getBestRole } from "@/engine/players/roles";
+import { playDiscipline, playGoals, planAppearances } from "@/engine/match/simulatedEvents";
 import { RNG } from "@/engine/rng";
 import { createLoanSelectionPriorityIndex } from "@/engine/world/loans";
 
@@ -284,6 +286,25 @@ describe("match participation invariants", () => {
 
     expect(ratings[home.id]).toMatchObject({ started: true, minutesPlayed: 63 });
     expect(ratings[away.id]).toMatchObject({ started: true, minutesPlayed: 90 });
+  });
+
+  it("cancels the scheduled substitution when its starter is dismissed, and credits no later shot or assist", () => {
+    const make = (id: string) => generatePlayer(new RNG(id), {
+      position: "ST", ageRange: [25, 25], abilityRange: [100, 100],
+      nationality: "English", clubId: "home",
+    });
+    const starting = make("starter");
+    const substitute = make("bench");
+    const lineup = planAppearances([starting], [substitute], new RNG("substitution"));
+    expect(lineup[1].replaces).toBe(starting.id);
+    const cardRng = new RNG("forced red");
+    cardRng.nextFloat = () => 0;
+    cardRng.nextInt = () => 2;
+    const cards: CardEvent[] = [];
+    const played = playDiscipline(cardRng, "dismissal", lineup, cards);
+    expect(cards).toMatchObject([{ type: "red", playerId: starting.id, minute: 2 }]);
+    expect(played.map((p) => p.player.id)).toEqual([starting.id]);
+    expect(playGoals(new RNG("every minute"), played, 90)).toEqual([{ playerId: starting.id, minute: 1 }]);
   });
 
   it("limits simulated card eligibility to players with a recorded appearance", () => {

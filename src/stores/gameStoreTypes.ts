@@ -209,6 +209,8 @@ export interface GameStoreState {
 
   activeMatch: {
     fixtureId: string;
+    homeStarterIds?: string[];
+    awayStarterIds?: string[];
     phases: MatchPhase[];
     currentPhase: number;
     focusSelections: FocusSelection[];

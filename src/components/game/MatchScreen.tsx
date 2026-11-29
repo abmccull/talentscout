@@ -90,35 +90,12 @@ export function MatchScreen() {
 
   // Compute running match totals before the guard clause so the useEffect
   // hooks that depend on them can be called unconditionally (Rules of Hooks).
-  const totalGoals = useMemo(() => {
-    if (!gameState || !activeMatch) return 0;
-    const fixture = gameState.fixtures[activeMatch.fixtureId];
-    if (!fixture) return 0;
-    const homeClub = getClub(fixture.homeClubId);
-    const homePlayerIds = homeClub?.playerIds ?? [];
-    let home = 0;
-    let away = 0;
-    for (let i = 0; i <= activeMatch.currentPhase && i < activeMatch.phases.length; i++) {
-      for (const event of activeMatch.phases[i].events) {
-        if (event.type === "goal") {
-          if (homePlayerIds.includes(event.playerId)) home++;
-          else away++;
-        }
-      }
-    }
-    return home + away;
-  }, [gameState, activeMatch, getClub]);
-
-  const totalShots = useMemo(() => {
-    if (!activeMatch) return 0;
-    let shots = 0;
-    for (let i = 0; i <= activeMatch.currentPhase && i < activeMatch.phases.length; i++) {
-      for (const ev of activeMatch.phases[i].events) {
-        if (ev.type === "shot") shots++;
-      }
-    }
-    return shots;
-  }, [activeMatch]);
+  const visibleEvents = useMemo(() =>
+    activeMatch?.phases.slice(0, activeMatch.currentPhase + 1).flatMap((phase) => phase.events) ?? [],
+  [activeMatch]);
+  const totalGoals = visibleEvents.filter((event) => event.type === "goal").length;
+  // Goals already trigger their own crowd reaction.
+  const totalShots = visibleEvents.filter((event) => event.type === "shot").length;
 
   // Play crowd reaction SFX when goals/shots change.
   useEffect(() => {
@@ -152,18 +129,8 @@ export function MatchScreen() {
   const isLastPhase = activeMatch.currentPhase >= activeMatch.phases.length - 1;
 
   // Running score from all phases up to and including current
-  let homeGoals = 0;
-  let awayGoals = 0;
-  for (let i = 0; i <= activeMatch.currentPhase && i < activeMatch.phases.length; i++) {
-    const phase = activeMatch.phases[i];
-    for (const event of phase.events) {
-      if (event.type === "goal") {
-        const homePlayerIds = homeClub?.playerIds ?? [];
-        if (homePlayerIds.includes(event.playerId)) homeGoals++;
-        else awayGoals++;
-      }
-    }
-  }
+  const homeGoals = visibleEvents.filter((event) => event.type === "goal" && getPlayer(event.playerId)?.clubId === fixture.homeClubId).length;
+  const awayGoals = totalGoals - homeGoals;
 
   const allInvolvedPlayerIds = currentPhase
     ? [...new Set(currentPhase.involvedPlayerIds)]
@@ -191,26 +158,32 @@ export function MatchScreen() {
     setShowPlayerPicker(true);
   };
 
-  // Build pitch player lists from club roster data
-  const homePlayers = (homeClub?.playerIds ?? []).flatMap((id) => {
+  // Show the lineup at the start of this passage; substitutions and cards
+  // witnessed during the passage take effect on the next pitch view.
+  const homeStart = activeMatch.homeStarterIds ?? homeClub?.playerIds ?? [];
+  const awayStart = activeMatch.awayStarterIds ?? awayClub?.playerIds ?? [];
+  const onPitch = new Set([...homeStart, ...awayStart]);
+  for (const phase of activeMatch.phases.slice(0, activeMatch.currentPhase)) {
+    for (const event of phase.events) {
+      if (event.type === "substitution" || event.card?.type === "red") onPitch.delete(event.playerId);
+      if (event.substituteId) onPitch.add(event.substituteId);
+    }
+  }
+  const pitchPlayers = [...onPitch].flatMap((id) => {
     const p = getPlayer(id);
-    if (!p) return [];
-    return [{ id: p.id, name: `${p.firstName} ${p.lastName}`, position: p.position }];
+    return p ? [{ id, name: p.firstName + " " + p.lastName, position: p.position, clubId: p.clubId }] : [];
   });
-
-  const awayPlayers = (awayClub?.playerIds ?? []).flatMap((id) => {
-    const p = getPlayer(id);
-    if (!p) return [];
-    return [{ id: p.id, name: `${p.firstName} ${p.lastName}`, position: p.position }];
-  });
-
-  // Build player/club maps for Commentary component
+  const homePlayers = pitchPlayers.filter((p) => p.clubId === fixture.homeClubId);
+  const awayPlayers = pitchPlayers.filter((p) => p.clubId === fixture.awayClubId);
   const playerMap: Record<string, { firstName: string; lastName: string; clubId: string }> = {};
   const clubMap: Record<string, { name: string }> = {};
-
-  for (const id of [...(homeClub?.playerIds ?? []), ...(awayClub?.playerIds ?? [])]) {
+  const seen = new Set([...onPitch, ...visibleEvents.map((e) => e.playerId)]);
+  const homePlayerIdSet = new Set<string>();
+  for (const id of seen) {
     const p = getPlayer(id);
-    if (p) playerMap[id] = { firstName: p.firstName, lastName: p.lastName, clubId: p.clubId };
+    if (!p) continue;
+    playerMap[id] = { firstName: p.firstName, lastName: p.lastName, clubId: p.clubId };
+    if (p.clubId === fixture.homeClubId) homePlayerIdSet.add(id);
   }
 
   if (homeClub) clubMap[homeClub.id] = { name: homeClub.name };
@@ -223,7 +196,6 @@ export function MatchScreen() {
   const weather = fixture.weather;
 
   // ── Match stats (derived from accumulated events) ─────────────────────
-  const homePlayerIdSet = new Set(homeClub?.playerIds ?? []);
   const matchStats = (() => {
     let homePoss = 0, awayPoss = 0;
     let homeShots = 0, awayShots = 0;

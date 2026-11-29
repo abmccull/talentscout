@@ -109,6 +109,7 @@ export interface Fixture {
   homeGoals?: number;
   awayGoals?: number;
   attendance?: number;
+  scorers?: Array<{ playerId: string; minute: number; assistId?: string }>;
   weather?: Weather;
   simulationDetail?: "full" | "abstract";
 }
