@@ -8,7 +8,7 @@ import {
   db, deleteSave, enqueueSaveSync, getSaveSyncTask, listSaveArchives, listSaves,
   loadGameWithRecovery, migrateSaveRecord, processSaveSyncTask, saveGameWithResult,
 } from "@/lib/db";
-import { gzipBytes, gunzipBytes } from "@/lib/saveCompression";
+import { gzipBytes, gunzipBytes, MAX_SAVE_LOGICAL_BYTES } from "@/lib/saveCompression";
 
 let queriedStores: Set<string> | undefined;
 db.use({
@@ -72,6 +72,24 @@ describe("schema v5 local saves", () => {
     await saveGameWithResult(4, "Verified", { ...starting, currentWeek: 3 });
     expect((await listSaveArchives(4)).map(row => row.week)).toEqual([1]);
     expect((await loadGameWithRecovery(4))?.state.currentWeek).toBe(3);
+  });
+
+  it.each(["changed", "oversized"] as const)("rejects a head with %s byte length before hashing an untrusted head", async mode => {
+    await deleteSave(4);
+    const initial = seed();
+    await saveGameWithResult(4, "Verified", { ...initial, currentWeek: 1 });
+    await saveGameWithResult(4, "Verified", { ...initial, currentWeek: 2 });
+    const head = (await db.saves.get(4))!;
+    const length = mode === "changed" ? head.compressedState.byteLength + 173 : MAX_SAVE_LOGICAL_BYTES + 1;
+    // Return a damaged read with its real database token. Keep the oversized blob out of IDB.
+    const read = vi.spyOn(db.saves, "get").mockResolvedValueOnce({ ...head, compressedState: new Uint8Array(length) });
+    const hash = vi.spyOn(crypto.subtle, "digest");
+    try {
+      await saveGameWithResult(4, "Verified", { ...initial, currentWeek: 3 });
+      expect(hash.mock.calls.map(([, bytes]) => bytes.byteLength)).not.toContain(length);
+      expect((await listSaveArchives(4)).map(row => row.week)).toEqual([1]);
+      expect((await loadGameWithRecovery(4))?.state.currentWeek).toBe(3);
+    } finally { hash.mockRestore(); read.mockRestore(); }
   });
 
   it("pins Steam conflict approval to exactly one head revision across retries", async () => {

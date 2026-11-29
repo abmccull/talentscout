@@ -7,7 +7,7 @@
 
 import Dexie, { type EntityTable } from "dexie";
 import { packRatingState, unpackRatingState } from "../../electron/save-rating-codec";
-import { gzipBytes, gunzipBytes } from "./saveCompression";
+import { gzipBytes, gunzipBytes, MAX_SAVE_LOGICAL_BYTES } from "./saveCompression";
 import type { GameState, LeaderboardEntry } from "@/engine/core/types";
 import { WATCHLIST_TAGS } from "@/engine/core/types";
 import { ALL_POSITIONS } from "@/engine/core/types/player";
@@ -372,7 +372,7 @@ async function unpackSave(raw: StoredSaveRecord): Promise<SaveRecord> {
 // Six fingerprints suffice, even for a 30-season career. On a new week we
 // can archive the exact previously validated bytes without materializing the
 // whole earlier world solely to discover that the simulation dates differ.
-type VerifiedSaveHead = { token: string; metadata: string; digest: Promise<string | null> };
+type VerifiedSaveHead = { token: string; metadata: string; byteLength: number; digest: Promise<string | null> };
 const verifiedHeads = new Map<number, VerifiedSaveHead>();
 
 function saveHeadMetadata(row: StoredSaveRecord): string {
@@ -382,7 +382,8 @@ function saveHeadMetadata(row: StoredSaveRecord): string {
 
 async function saveHeadDigest(bytes: Uint8Array): Promise<string | null> {
   try {
-    if (!globalThis.crypto?.subtle || !(bytes.buffer instanceof ArrayBuffer)) return null;
+    if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0 || bytes.byteLength > MAX_SAVE_LOGICAL_BYTES ||
+        !globalThis.crypto?.subtle || !(bytes.buffer instanceof ArrayBuffer)) return null;
     const view = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const digest = await globalThis.crypto.subtle.digest("SHA-256", view);
     return Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
@@ -391,13 +392,19 @@ async function saveHeadDigest(bytes: Uint8Array): Promise<string | null> {
 
 function rememberVerifiedHead(row: StoredSaveRecord): void {
   if (!row.headToken) return;
-  verifiedHeads.set(row.slot, { token: row.headToken, metadata: saveHeadMetadata(row), digest: saveHeadDigest(row.compressedState) });
+  verifiedHeads.set(row.slot, {
+    token: row.headToken,
+    metadata: saveHeadMetadata(row),
+    byteLength: row.compressedState.byteLength,
+    digest: saveHeadDigest(row.compressedState),
+  });
 }
 
 async function isVerifiedPriorWeek(row: StoredSaveRecord, candidate: SaveRecord): Promise<boolean> {
   if (row.week === candidate.week && row.season === candidate.season) return false;
   const known = verifiedHeads.get(row.slot);
-  if (!known || known.token !== row.headToken || known.metadata !== saveHeadMetadata(row)) return false;
+  if (!known || known.token !== row.headToken || !(row.compressedState instanceof Uint8Array) ||
+      known.byteLength !== row.compressedState.byteLength || known.metadata !== saveHeadMetadata(row)) return false;
   const [expected, actual] = await Promise.all([known.digest, saveHeadDigest(row.compressedState)]);
   return expected !== null && expected === actual;
 }
