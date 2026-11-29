@@ -54,6 +54,8 @@ export interface ScoutReport {
   submittedSeason: number;
   /** Observation records consumed by this immutable report revision. */
   evidenceObservationIds?: string[];
+  /** The recipient already credited for filing this revision. */
+  creditedClientClubId?: string;
   /** Scheduled desk preparation consumed by this authored revision. */
   preparationWorkItemId?: string;
 

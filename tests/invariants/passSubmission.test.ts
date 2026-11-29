@@ -97,3 +97,18 @@ describe("Pass for now submission authority", () => {
     expect(get().gameState!.scout.reportsSubmitted).toBe(scout.reportsSubmitted + 1);
   });
 });
+
+it("files a commissioned dossier privately until the scout chooses to send it to the client", () => {
+  const { get, set, actions, input, player } = setup();
+  const base = get().gameState!;
+  const date = { season: 1, week: 1 };
+  set({ gameState: { ...base, finances: { ...base.finances!, clientFieldwork: [{
+    id: "commission", kind: "brief", briefId: "brief-a", status: "active", opened: date, due: { season: 1, week: 4 },
+    playerId: player.id, clubId: "club-a", fee: 150,
+  }] }} });
+  actions.submitReport("recommend", "Short trial to assess work under pressure.", [], [], { ...input, recommendedAction: "inviteForTrial" });
+  const submitted = get().gameState!;
+  expect(Object.values(submitted.reports)).toHaveLength(1);
+  expect(submitted.finances!.clientRelationships).toHaveLength(0);
+  expect(get().pendingListingReportId).toBeFalsy();
+});
