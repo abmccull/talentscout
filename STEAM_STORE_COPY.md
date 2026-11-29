@@ -22,23 +22,25 @@ Attributes are not perfect facts handed to you by a database. Your readings carr
 
 ### Plan a scout's week
 
-Your calendar is a strategy screen. Match visits, academy work, travel, report writing, study, networking, recovery, and career obligations compete for limited days. Opportunities expire. Fatigue matters. Rivals do not wait for you to clear your schedule.
+Your calendar is a strategy screen. Match visits, academy work, travel, report writing, study, networking, recovery, and career obligations compete for limited days. Opportunities expire. Fatigue matters. You can book a day at a local circuit you’ve discovered. On foreign trips, repeat visits build familiarity and can earn an introduction to a local contact.
 
 ### Build a case you can defend
 
 A report is more than a rating. Connect observations, source claims, role fit, risk, and conviction into a recommendation a club can act on. Strong calls can open doors. Weak evidence, overstated certainty, or a missed warning can follow you for seasons.
 
-### Work through people, not menus
+### Keep your word on the touchline
 
-Agents, coaches, academy staff, and other football contacts remember how you treat them. Trust can unlock early leads and context. Neglect and broken promises can close a route. Rival scouts create immediate pressure around the same prospects, relationships, and opportunities.
+A rival has come to see the same prospect. Leave early to meet the family first, or stay to watch one more passage while the rival makes the introduction. A family can ask you to keep a report private or make time for a welfare visit. The promise has a deadline and the Planner gives you a way to follow through.
+
+An agent’s tip can sound convincing after one good performance. Give a named source’s claim a second watch and record whether the evidence supported it. That verdict stays with the relationship.
 
 ### Follow the careers you touched
 
-The football world keeps moving. Players develop, change clubs, go on loan, struggle, recover, and retire. Competitions and transfer activity continue beyond your desk. Your discoveries and recommendations remain part of the historical record, so a judgment made today can return years later as vindication, regret, or a second chance.
+Players develop, move clubs, go on loan and retire. Open an alumnus’s record to find the season of their first senior appearance or goal. In the career timeline, revisit a hit, a miss or a player you passed on and open the report you wrote at the time. Some careers leave the question open.
 
 ### Grow from freelance work into a career
 
-Begin at the edge of the game with limited reputation and resources. Improve through applied training, better tools, trusted outcomes, placements, and financial decisions. As your standing grows, larger responsibilities and an independent scouting operation become possible—but every step still depends on the quality of your work.
+A club can commission a report on a young player who fits its brief. You know the fee and the deadline before accepting. File an assessment you can support, then choose whether your agreement with the family allows you to send it. As your agency grows, you can assign a staff scout a second watch and weigh their observations alongside your own.
 
 TalentScout is for the person who watches the player away from the ball, keeps the old report, and wants the person who found the talent to have a story of their own.
 
@@ -78,7 +80,7 @@ TalentScout is built around a role most football games compress into a button. T
 
 ### What is playable now?
 
-The current release is the **Youth Scout Early Access build**. You begin as a freelance Youth Scout and can play an ongoing career built around weekly planning, live observation, structured evidence, report writing, contacts, rival pressure, progression, finance, training, international opportunities, and a simulated football world whose players continue to develop, move, and retire.
+You start a single-player career as a **Freelance Youth Scout**. Scout school matches and discovered circuits, manage a Watchlist, compare known prospects and deliver reports to clubs. A rival can force a decision during a watch. Family promises and client commissions create competing deadlines. With time, you can delegate a second visit and trace an earlier recommendation through the player’s senior career.
 
 This is not yet the promised full multi-specialization game. Club-employed starts, First Team Scout, Regional Expert, Data Scout, and Challenge Careers are not part of this Early Access release and are not advertised as playable content.
 
