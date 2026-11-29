@@ -18,6 +18,7 @@ import {
 import { selectStartingXI } from "@/engine/core/gameLoop";
 import { createRNG } from "@/engine/rng";
 import { generateMatchPhases } from "@/engine/match/phases";
+import { getAttendableFixture } from "@/engine/world/fixtures";
 import { getEligibleMatchRoster } from "@/engine/match/eligibleRoster";
 import {
   calculateAttendedMatchRatings,
@@ -44,7 +45,7 @@ export function createMatchActions(get: GetState, set: SetState) {
     // Youth scouts cannot attend first-team matches
     if (gameState.scout.primarySpecialization === "youth") return false;
 
-    const fixture = gameState.fixtures[fixtureId];
+    const fixture = getAttendableFixture(gameState, fixtureId);
     if (!fixture) return false;
 
     // Guard: already scheduled

@@ -82,7 +82,7 @@ import type { ActivityQualityResult, ActivityQualityTier } from "@/engine/core/a
 import { generateDirectives } from "@/engine/firstTeam";
 import { checkToolUnlocks } from "@/engine/tools";
 import { classifyStandingZone } from "@/engine/world/index";
-import { isFixtureInSeason } from "@/engine/world/fixtures";
+import { getAttendableFixture, isFixtureInSeason } from "@/engine/world/fixtures";
 import {
   deriveYouthRecruitmentBriefCapacity,
   generateSeasonTournaments,
@@ -1333,6 +1333,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         activity?.type === "attendMatch" &&
         activity.targetId &&
         !gameState.playedFixtures.includes(activity.targetId) &&
+        getAttendableFixture(gameState, activity.targetId) &&
         !pendingIds.includes(activity.targetId)
       ) {
         pendingIds.push(activity.targetId);

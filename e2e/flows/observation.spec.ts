@@ -9,7 +9,7 @@ test.describe("Planned full-game fixture and match observation flow", () => {
   );
   test.beforeEach(async ({ gamePage }) => {
     await gamePage.goto();
-    await gamePage.injectMidGameState("youth");
+    await gamePage.injectMidGameState("firstTeam");
   });
 
   test("fixture browser shows available fixtures", async ({ gamePage }) => {
@@ -26,40 +26,27 @@ test.describe("Planned full-game fixture and match observation flow", () => {
     gamePage.expectNoConsoleErrors();
   });
 
-  test("match screen renders when started via store", async ({ gamePage }) => {
-    // Check if there are any fixtures available
-    const hasFixtures = await gamePage.page.evaluate(() => {
-      const store = (window as any).__GAME_STORE__;
-      const state = store?.getState()?.gameState;
-      if (!state) return false;
-      return Object.keys(state.fixtures).length > 0;
-    });
-
-    if (hasFixtures) {
-      // Try to start a match with the first fixture
-      const started = await gamePage.page.evaluate(() => {
-        const store = (window as any).__GAME_STORE__;
-        const state = store?.getState()?.gameState;
-        const fixtureId = Object.keys(state.fixtures)[0];
-        return store.getState().scheduleMatch(fixtureId);
-      });
-
-      if (started) {
-        await gamePage.page.evaluate(() => {
-          const store = (window as any).__GAME_STORE__;
-          const state = store?.getState()?.gameState;
-          const fixtureId = Object.keys(state.fixtures)[0];
-          store.getState().startMatch(fixtureId);
-        });
-
-        await gamePage.page.waitForTimeout(500);
-
-        const screen = await gamePage.getCurrentScreen();
-        expect(screen).toBe("match");
-
-        gamePage.expectNoConsoleErrors();
-      }
-    }
+  test("schedules a first-team match, watches it and returns to the calendar", async ({ gamePage }) => {
+    const page = gamePage.page;
+    await page.locator('[data-tutorial-id="nav-fixtureBrowser"]').click();
+    await page.getByRole("spinbutton", { name: /Minimum fixture week/ }).fill("20");
+    await page.getByRole("spinbutton", { name: /Maximum fixture week/ }).fill("20");
+    await page.getByRole("button", { name: "Schedule", exact: true }).first().click();
+    await expect(page.getByText("Scheduled", { exact: true }).first()).toBeVisible();
+    await page.locator('[data-tutorial-id="nav-calendar"]').click();
+    await page.getByRole("button", { name: "Advance Week", exact: true }).click();
+    await page.getByRole("button", { name: "Advance", exact: true }).click();
+    const match = page.locator('[data-game-screen="match"]');
+    await expect(match).toBeVisible();
+    const next = match.getByRole("button", { name: "Next Phase", exact: true });
+    const finish = match.getByRole("button", { name: "End Match", exact: true });
+    for (let phase = 0; phase < 18 && !await finish.isVisible(); phase++) await next.click();
+    await finish.click();
+    const summary = page.locator('[data-game-screen="matchSummary"]');
+    await expect(summary).toBeVisible();
+    await summary.getByRole("button", { name: "Continue", exact: true }).click();
+    await expect(page.locator('[data-game-screen="calendar"]')).toBeVisible();
+    gamePage.expectNoConsoleErrors();
   });
 
   test("observation session can be started via store", async ({ gamePage }) => {

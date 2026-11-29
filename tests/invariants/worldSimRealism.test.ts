@@ -135,6 +135,34 @@ describe("core football and career realism", () => {
     expect(earlyReds).toBeGreaterThan(0);
   }, 30_000);
 
+  it("launches an eligible attended match from the planner and skips stale completed entries", () => {
+    const fixtures = generateSeasonFixtures(new RNG("attended-planner"), league, 1);
+    const [current, completed] = fixtures.filter(f => f.week === 1);
+    completed.played = true;
+    useGameStore.setState({
+      gameState: { ...initial, currentWeek: 1, fixtures: byId(fixtures), playedFixtures: [],
+        scout: { ...initial.scout, primarySpecialization: "firstTeam" },
+        schedule: { ...initial.schedule, activities: Array(7).fill(null) } },
+      activeMatch: null, weekSimulation: null,
+    });
+    const game = useGameStore.getState;
+    expect(game().scheduleMatch(completed.id)).toBe(false);
+    expect(game().scheduleMatch(current.id)).toBe(true);
+    const scheduled = game().gameState!;
+    // A previously saved plan can still point at a completed or removed fixture.
+    const activities = [...scheduled.schedule.activities];
+    activities[5] = { type: "attendMatch", slots: 1, targetId: completed.id, description: "Earlier fixture" };
+    activities[6] = { type: "attendMatch", slots: 1, targetId: "removed", description: "Withdrawn fixture" };
+    useGameStore.setState({ gameState: { ...scheduled, schedule: { ...scheduled.schedule, activities } } });
+    expect(game().getPendingMatches()).toEqual([current.id]);
+    game().requestWeekAdvance();
+    expect(game().activeMatch?.fixtureId).toBe(current.id);
+    expect(game().currentScreen).toBe("match");
+    game().endMatch();
+    expect(game().getPendingMatches()).toEqual([]);
+    expect(game().lastMatchResult?.continueScreen).toBe("calendar");
+  });
+
   it("saves exactly the goals, assists and minutes the scout witnessed", () => {
     const schedule = generateSeasonFixtures(new RNG("watched-timeline"), league, 1).slice(0, 12);
     useGameStore.setState({
