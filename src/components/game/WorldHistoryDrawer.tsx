@@ -17,6 +17,7 @@ import type {
   WorldSeasonHistory,
 } from "@/engine/world/worldHistory";
 import { WorldHistoryComparison } from "@/components/game/WorldHistoryComparison";
+import { readArchivedClubProfile } from "@/engine/world/worldHistoryClubProfiles";
 
 interface WorldHistoryDrawerProps {
   history?: WorldHistoryState;
@@ -64,14 +65,17 @@ interface SeasonStory {
 function buildSeasonStory(
   season: WorldSeasonHistory,
   leagues: Record<string, League>,
+  history: WorldHistoryState | undefined,
 ): SeasonStory {
   const champions = season.leagues.flatMap((league) => {
     const winner = season.clubs.find((club) =>
       club.leagueId === league.leagueId && club.standing?.position === 1,
     );
-    return winner
-      ? [{ leagueName: leagues[league.leagueId]?.name ?? "Historic competition", club: winner }]
-      : [];
+    if (!winner) return [];
+    return [{
+      leagueName: leagues[league.leagueId]?.name ?? "Historic competition",
+      club: { ...winner, ...readArchivedClubProfile(history, winner) },
+    }];
   });
   const performers = season.players
     .filter((player) => (player.performance?.appearances ?? 0) >= 3)
@@ -148,8 +152,8 @@ export function WorldHistoryDrawer({
   const season = seasons.find((candidate) => candidate.season === selectedSeason)
     ?? seasons[seasons.length - 1];
   const story = useMemo(
-    () => season ? buildSeasonStory(season, leagues) : undefined,
-    [season, leagues],
+    () => season ? buildSeasonStory(season, leagues, history) : undefined,
+    [season, leagues, history],
   );
 
   useEffect(() => {

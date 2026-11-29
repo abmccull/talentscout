@@ -8,6 +8,7 @@
  * creates run-to-run variation without allowing randomness to overwhelm need.
  */
 
+import { readArchivedClubDoctrine } from "./worldHistoryClubProfiles";
 import type {
   Club,
   GameState,
@@ -731,7 +732,7 @@ function resolveHistoricalRecruitmentContext(
       philosophy: archivedClub.scoutingPhilosophy,
       reputation: archivedClub.reputation,
       budget: archivedClub.budget,
-      seasonalObjective: archivedClub.recruitmentDoctrine?.seasonalObjective,
+      seasonalObjective: readArchivedClubDoctrine(archivedClub)?.seasonalObjective,
     };
   }
 

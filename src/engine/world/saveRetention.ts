@@ -8,6 +8,7 @@ import type {
 } from "@/engine/core/types";
 import type { ObservationSituationSnapshot } from "@/engine/observation/situations";
 import { compactPlayerDevelopmentHistory } from "@/engine/world/developmentEnvironment";
+import { compactArchivedClubProfiles } from "./worldHistoryClubProfiles";
 import {
   sortPlayerMovementArchiveSummaries,
   summarizePlayerMovement,
@@ -809,6 +810,11 @@ export function findSaveRetentionReferenceViolations(state: GameState): string[]
   });
 
   for (const season of state.worldHistory?.seasons ?? []) {
+    for (const club of season.clubs ?? []) {
+      if (club.profileIndex !== undefined && !state.worldHistory?.clubProfiles?.[club.profileIndex]) {
+        failures.push(`worldHistory:${season.season}:club:${club.clubId}:missing-profile:${club.profileIndex}`);
+      }
+    }
     const summaryById = new Map<string, PlayerMovementArchiveSummary>();
     for (const summary of season.playerMovementSummaries ?? []) {
       if (summaryById.has(summary.id)) {
@@ -1131,7 +1137,7 @@ export function compactLongCareerHistory(state: GameState): GameState {
     observations,
     finances,
     playerMovementHistory,
-    worldHistory,
+    worldHistory: worldHistory && compactArchivedClubProfiles(worldHistory),
     retiredPlayers,
     retiredPlayerIds,
     unsignedYouth,

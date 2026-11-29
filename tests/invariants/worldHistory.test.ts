@@ -9,6 +9,8 @@ import type {
   PlayerMovementEvent,
 } from "@/engine/core/types";
 import type { RelegationResult } from "@/engine/world/relegation";
+import { buildClubArchiveTimelines, buildManagerArchiveTimelines } from "@/engine/world/historyComparison";
+import { compactArchivedClubProfiles, readArchivedClubDoctrine, readArchivedClubProfile } from "@/engine/world/worldHistoryClubProfiles";
 import {
   WORLD_HISTORY_MAX_SEASONS,
   createEmptyWorldHistory,
@@ -235,6 +237,51 @@ function relegationResult(): RelegationResult {
 }
 
 describe("authoritative world history", () => {
+  it("retains exact manager, tactics and doctrine histories across mixed v5 records and rolling-window expiry", () => {
+    const snapshot = baseSnapshot();
+    snapshot.clubs.alpha.tacticalStyle = {
+      defensiveLine: 14, pressingIntensity: 15, tempo: 11, width: 10, directness: 9,
+      tacticalIdentity: "highPress", eventDistribution: { shot: 1.25 },
+    };
+    let original = recordCompletedSeasonWorldHistory(undefined, snapshot, 1);
+    snapshot.managerProfiles.alpha = manager("alpha", "New manager");
+    snapshot.clubs.alpha.tacticalStyle = { ...snapshot.clubs.alpha.tacticalStyle, tempo: 16 };
+    for (let season = 2; season <= WORLD_HISTORY_MAX_SEASONS; season++) {
+      original = recordCompletedSeasonWorldHistory(original, snapshot, season);
+    }
+    const custom = original.seasons[2].clubs[0].recruitmentDoctrine!;
+    Object.assign(custom, { customScoutingObjective: "Record verbatim" });
+    const compacted = compactArchivedClubProfiles(original);
+    const loaded = JSON.parse(JSON.stringify(compacted)) as typeof compacted;
+    expect(loaded.clubProfiles).toHaveLength(2);
+    expect(loaded.seasons[2].clubs[0].recruitmentDoctrine).toEqual(custom);
+    expect(compactArchivedClubProfiles(loaded)).toEqual(loaded);
+    expect(buildClubArchiveTimelines(loaded)).toEqual(buildClubArchiveTimelines(original));
+    expect(buildManagerArchiveTimelines(loaded)).toEqual(buildManagerArchiveTimelines(original));
+    for (const [i, year] of loaded.seasons.entries()) {
+      for (const [j, row] of year.clubs.entries()) {
+        const source = original.seasons[i].clubs[j];
+        const restored = readArchivedClubProfile(loaded, row);
+        expect(restored.manager).toEqual(source.manager);
+        expect(restored.tacticalStyle).toEqual(source.tacticalStyle);
+        expect(readArchivedClubDoctrine(row)).toEqual(source.recruitmentDoctrine);
+      }
+    }
+    const next = recordCompletedSeasonWorldHistory(loaded, snapshot, WORLD_HISTORY_MAX_SEASONS + 1);
+    expect(next.seasons[0].season).toBe(2);
+    expect(next.seasons.at(-1)!.clubs[0].manager).toBeDefined();
+    // A mixed row can override one historical component during a v5 upgrade.
+    const override = { ...next.seasons[0].clubs[0], manager: { ...next.clubProfiles![1].manager!, managerName: "Recorded override" } };
+    next.seasons[0].clubs = [override, ...next.seasons[0].clubs.slice(1)];
+    const rebuilt = compactArchivedClubProfiles(next);
+    expect(rebuilt.clubProfiles!.some(profile => profile.manager?.managerName === "Ada Manager")).toBe(false);
+    expect(rebuilt.clubProfiles).toHaveLength(2);
+    const first = readArchivedClubProfile(rebuilt, rebuilt.seasons[0].clubs[0]);
+    expect(first.manager?.managerName).toBe("Recorded override");
+    expect(first.tacticalStyle?.tempo).toBe(16);
+    expect(buildClubArchiveTimelines(rebuilt)).toEqual(buildClubArchiveTimelines(next));
+    expect(buildManagerArchiveTimelines(rebuilt)).toEqual(buildManagerArchiveTimelines(next));
+  });
   it("keeps a season for background and retired players even outside the public archive", () => {
     const snapshot = baseSnapshot();
     const fixtureId = "first";

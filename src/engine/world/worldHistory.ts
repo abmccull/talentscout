@@ -104,6 +104,10 @@ export interface ClubSeasonHistory {
   >;
   tacticalStyle?: TacticalStyle;
   manager?: ManagerSeasonIdentity;
+  /** Index into the parent archive's immutable historical profiles. */
+  profileIndex?: number;
+  /** Compact v1 doctrine. Older and custom snapshots can still carry recruitmentDoctrine. */
+  doctrineValues?: ArchivedDoctrineValues;
 }
 
 export interface LeagueSeasonHistory {
@@ -113,6 +117,10 @@ export interface LeagueSeasonHistory {
   clubCount: number;
   playedFixtures: number;
 }
+
+export type ArchivedClubProfile = Pick<ClubSeasonHistory, "tacticalStyle" | "manager">;
+type ArchivedDoctrine = NonNullable<ClubSeasonHistory["recruitmentDoctrine"]>;
+export type ArchivedDoctrineValues = Array<ArchivedDoctrine[keyof ArchivedDoctrine]>;
 
 export interface WorldSeasonHistory {
   season: number;
@@ -139,6 +147,7 @@ export interface WorldHistoryState {
   /** Highest completed season ever accepted, including trimmed seasons. */
   latestRecordedSeason: number;
   seasons: WorldSeasonHistory[];
+  clubProfiles?: ArchivedClubProfile[];
 }
 
 /** Minimal authoritative snapshot needed to write a season record. */
@@ -512,6 +521,7 @@ export function recordCompletedSeason(
   const nextSeason = buildSeasonRecord(snapshot, completedSeason, performances, relegationResult);
   return {
     worldHistory: {
+      ...history,
       version: WORLD_HISTORY_VERSION,
       latestRecordedSeason: completedSeason,
       seasons: [...history.seasons, nextSeason].slice(-WORLD_HISTORY_MAX_SEASONS),

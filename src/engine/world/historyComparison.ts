@@ -4,6 +4,7 @@ import type {
   PlayerSeasonPerformance,
   WorldHistoryState,
 } from "@/engine/world/worldHistory";
+import { readArchivedClubDoctrine, readArchivedClubProfile } from "./worldHistoryClubProfiles";
 
 /**
  * Player-facing archive projections.
@@ -243,7 +244,12 @@ export function buildClubArchiveTimelines(
   const rows = new Map<string, ClubArchiveSeason[]>();
 
   for (const season of [...(history?.seasons ?? [])].sort((a, b) => a.season - b.season)) {
-    for (const club of season.clubs) {
+    for (const entry of season.clubs) {
+      const club = {
+        ...entry,
+        ...readArchivedClubProfile(history, entry),
+        recruitmentDoctrine: readArchivedClubDoctrine(entry),
+      };
       const clubRows = rows.get(club.clubId) ?? [];
       clubRows.push({
         season: season.season,
@@ -320,13 +326,14 @@ export function buildManagerArchiveTimelines(
 
   for (const season of [...(history?.seasons ?? [])].sort((a, b) => a.season - b.season)) {
     for (const club of season.clubs) {
-      if (!club.manager) continue;
-      const managerRows = rows.get(club.manager.managerId) ?? [];
+      const { manager } = readArchivedClubProfile(history, club);
+      if (!manager) continue;
+      const managerRows = rows.get(manager.managerId) ?? [];
       managerRows.push({
         season: season.season,
         clubId: club.clubId,
         leagueId: club.leagueId,
-        preferredFormation: club.manager.preferredFormation,
+        preferredFormation: manager.preferredFormation,
         ...(club.standing
           ? {
               standing: {
@@ -340,8 +347,8 @@ export function buildManagerArchiveTimelines(
           : {}),
         ...(club.leagueMovement ? { leagueMovement: club.leagueMovement } : {}),
       });
-      rows.set(club.manager.managerId, managerRows);
-      names.set(club.manager.managerId, club.manager.managerName);
+      rows.set(manager.managerId, managerRows);
+      names.set(manager.managerId, manager.managerName);
     }
   }
 
