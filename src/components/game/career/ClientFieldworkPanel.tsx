@@ -8,6 +8,7 @@ import { clientFieldworkOffers, fieldworkProspects, fieldworkReports } from "@/e
 import { gameDateOrdinal } from "@/engine/core/gameDate";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { isAgencyCareer } from "@/engine/finance/agency";
+import { getCommissionDisclosureRisk } from "@/engine/youth/caseWork";
 
 export function ClientFieldworkPanel({ state }: { state: GameState }) {
   const [offerId, setOfferId] = useState("");
@@ -41,6 +42,7 @@ export function ClientFieldworkPanel({ state }: { state: GameState }) {
         : "Recruitment brief";
   const date = { season: state.currentSeason, week: state.currentWeek };
   const available = job ? fieldworkReports(state, job) : [];
+  const risk = job && getCommissionDisclosureRisk(state, job.playerId, job.clubId);
   return (
     <section aria-label="Client fieldwork" className="space-y-3 border-t border-white/15 py-4">
       <h2 className="font-editorial text-2xl">Client fieldwork</h2>
@@ -99,6 +101,12 @@ export function ClientFieldworkPanel({ state }: { state: GameState }) {
             <p className="text-sm">
               Watch the prospect in a later week and cite that observation in your filed report. The original
               deadline still applies.
+            </p>
+          )}
+          {available.length > 0 && risk && (
+            <p className="text-sm text-[var(--signal-warn)]">
+              Sending this assessment to {state.clubs[job.clubId]?.name ?? "the client"} would break your
+              confidentiality promise to {String(risk.metadata?.actorName ?? "the source")}.
             </p>
           )}
           {available.map((r) => (
