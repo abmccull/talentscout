@@ -6,6 +6,8 @@ import { useGameStore, type GameScreen } from "@/stores/gameStore";
 import { GameLayout } from "./GameLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { findReportCommission } from "@/engine/finance/clientFieldwork";
+import { getCommissionDisclosureRisk } from "@/engine/youth/caseWork";
 import { Badge } from "@/components/ui/badge";
 import { AlertTriangle, FileText, ArrowLeft, TrendingUp, Lightbulb, Target, DollarSign, X } from "lucide-react";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -794,6 +796,16 @@ export function ReportWriter() {
     if (isDirty) setDiscardDestination("playerProfile");
     else setScreen("playerProfile");
   };
+
+  const sendsToBriefClub = isIndependent && activeBrief && activeBriefClub && structuredInput && !initialAssessmentMode
+    && (assessment?.recommendation ?? recommendedAction) !== "pass"
+    && !Object.values(gameState.reports).some(r => r.scoutId === gameState.scout.id && r.playerId === player.id
+      && r.briefId === activeBrief.id && r.recommendedAction !== "pass")
+    && !findReportCommission(gameState, player.id, activeBrief.id, activeBrief.clubId);
+  const promise = sendsToBriefClub ? getCommissionDisclosureRisk(gameState, player.id, activeBrief.clubId) : undefined;
+  const deliveryNotice = sendsToBriefClub
+    ? `Filing sends this recommendation to ${activeBriefClub.name}.${promise ? ` That would break your confidentiality promise to ${promise.metadata?.actorName ?? "the source"}.` : ""}`
+    : undefined;
 
   const handleSubmit = () => {
     if (!effectiveSummary.trim() || (isYouthCase && !structuredInput && !initialAssessmentMode)) return;
@@ -1602,6 +1614,7 @@ export function ReportWriter() {
               displayQualityScore={displayQualityScore}
               craftReadLabel={craftRead.label}
               activeBriefClubName={activeBriefClub?.name}
+              deliveryNotice={deliveryNotice}
               recommendedActionLabel={recommendedAction === "pass" ? "Pass for now" : attrLabel(recommendedAction)}
               completedJudgmentCount={completedJudgmentCount}
               riskSignalCount={riskSignalCount}

@@ -20,6 +20,7 @@ interface ReportFinalReviewProps {
   displayQualityScore: number;
   craftReadLabel: string;
   activeBriefClubName?: string;
+  deliveryNotice?: string;
   recommendedActionLabel: string;
   completedJudgmentCount: number;
   riskSignalCount: number;
@@ -50,6 +51,7 @@ export function ReportFinalReview({
   displayQualityScore,
   craftReadLabel,
   activeBriefClubName,
+  deliveryNotice,
   recommendedActionLabel,
   completedJudgmentCount,
   riskSignalCount,
@@ -80,6 +82,7 @@ export function ReportFinalReview({
         craftReadLabel={craftReadLabel}
         isYouthCase={isYouthCase}
         activeBriefClubName={activeBriefClubName}
+        deliveryNotice={deliveryNotice}
         recommendedActionLabel={recommendedActionLabel}
         completedJudgmentCount={completedJudgmentCount}
         riskSignalCount={riskSignalCount}
@@ -112,6 +115,7 @@ function CardLike({
   craftReadLabel,
   isYouthCase,
   activeBriefClubName,
+  deliveryNotice,
   recommendedActionLabel,
   completedJudgmentCount,
   riskSignalCount,
@@ -301,6 +305,7 @@ function CardLike({
               </ul>
             </div>
           )}
+          {deliveryNotice && <p className="mt-4 text-sm" role="status">{deliveryNotice}</p>}
           <div className="mt-4 grid grid-cols-2 gap-2" data-tutorial-id="report-submit">
             <Button className="min-h-11" variant="outline" onClick={handleBack}>
               {cancelLabel}

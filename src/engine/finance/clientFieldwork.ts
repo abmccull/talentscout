@@ -324,6 +324,16 @@ function independentCheck(state: GameState, job: ClientFieldwork, report: ScoutR
   );
 }
 
+/** Filing for this commission remains private until the scout explicitly sends it. */
+export function findReportCommission(
+  state: GameState, playerId: string, briefId?: string, intendedClubId?: string,
+) {
+  const job = active(state);
+  return job && job.playerId === playerId &&
+    (!intendedClubId || intendedClubId === job.clubId) &&
+    (!briefId || !job.briefId || briefId === job.briefId) ? job : undefined;
+}
+
 export function fieldworkReports(state: GameState, job: ClientFieldwork): ScoutReport[] {
   return Object.values(state.reports).filter(
     (r) =>

@@ -34,6 +34,7 @@ import {
   calculatePublicRevisionReputationCost,
   scaleReputationChange,
 } from "@/engine/core/difficulty";
+import { findReportCommission } from "@/engine/finance/clientFieldwork";
 import { generateReportContent, prepareReportSubmission } from "@/engine/reports/reporting";
 import { reportEvidenceDescriptors, reportPreparationBonus, reportSubmissionQuality } from "@/engine/reports/reportQuality";
 import {
@@ -664,12 +665,9 @@ export function createReportActions(get: GetState, set: SetState) {
       const intendedClientClubId = resolveReportClientClubId(
         scoredReport,
         gameState.youthRecruitmentBriefs,
-        player.clubId,
+        gameState.scout.primarySpecialization === "youth" ? undefined : player.clubId,
       );
-      const commissioned = updatedFinances?.clientFieldwork?.find(job =>
-        job.status === "active" && job.playerId === canonicalPlayerId &&
-        (!scoredReport.intendedClubId || scoredReport.intendedClubId === job.clubId) &&
-        (!scoredReport.briefId || !job.briefId || scoredReport.briefId === job.briefId));
+      const commissioned = findReportCommission(gameState, canonicalPlayerId, scoredReport.briefId, scoredReport.intendedClubId);
       if (isFirstProfessionalReport && updatedFinances && intendedClientClubId && !commissioned) {
         // W3a: record report-credit deliverables against the intended client,
         // not the current registration of the player.
