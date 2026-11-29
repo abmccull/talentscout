@@ -1273,6 +1273,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const provider = await getActiveSaveProvider();
     const saveSyncStatus = await provider.retryPendingSync();
     set({ saveSyncStatus });
+    const slot = saveSyncStatus.conflictSlots?.[0];
+    if (slot !== undefined) {
+      const conflict = await provider.checkConflict(slotNumberToSaveName(slot));
+      if (conflict) set({ saveConflict: { slot, conflict } });
+      await get().refreshSaveSlots();
+    }
   },
 
   dismissSaveConflict: () => {
@@ -1286,11 +1292,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
       if (!isCurrent()) return;
       const slotName = slotNumberToSaveName(slot);
       const prompt = get().saveConflict;
-      const resolved = await provider.resolveConflict(slotName, preferredSource, prompt?.slot === slot ? prompt.conflict : undefined);
+      const reviewed = prompt?.slot === slot ? prompt.conflict : undefined;
+      const resolved = reviewed && (reviewed.local.deleted || reviewed.cloud.deleted || reviewed.local.steamDigest)
+        ? await provider.resolveBranchChoice(slotName, preferredSource, reviewed)
+        : await provider.resolveConflict(slotName, preferredSource, reviewed);
       if (!isCurrent()) return;
-      get().loadGame(loadResultGameState(resolved));
+      if (resolved) get().loadGame(loadResultGameState(resolved));
       set({ saveConflict: null });
       await get().refreshSaveSlots();
+      const next = await provider.checkConflict(slotName);
+      if (next && isCurrent()) set({ saveConflict: { slot, conflict: next } });
     });
   },
 

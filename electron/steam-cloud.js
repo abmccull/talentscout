@@ -105,7 +105,7 @@ function validateRow(row) {
   if (!row || !Number.isInteger(row.slot) || row.slot < 0 || row.slot > 5 ||
       typeof row.digest !== "string" || !/^[a-f0-9]{64}$/.test(row.digest) ||
       typeof row.contentDigest !== "string" || !/^[a-f0-9]{64}$/.test(row.contentDigest) || !Number.isSafeInteger(row.bytes) ||
-      row.bytes < 1 || row.bytes > STEAM_USER_QUOTA_BYTES) throw new Error("Invalid Steam Cloud index entry.");
+      row.bytes < 1 || row.bytes > ACCOUNT_BYTES) throw new Error("Invalid Steam Cloud index entry.");
   return { ...slotMetadata({ ...row, schemaVersion: 5 }, row.slot), bytes: row.bytes, digest: row.digest,
     contentDigest: row.contentDigest, ...(row.requiresReview === true ? { requiresReview: true } : {}) };
 }
@@ -261,4 +261,202 @@ function commitSlot(cloud, slot, binary, encoding, expectedDigest) {
   if (!cloud.writeFile(INDEX_FILE, finalIndex)) throw new Error("Steam Cloud metadata finalization remains queued.");
 }
 
-module.exports = { assertCloudEnabled, listMetadata, readSlot, commitSlot, unpack, STEAM_USER_QUOTA_BYTES, INDEX_FILE };
+const legacy = { assertCloudEnabled, listMetadata, readSlot, commitSlot, unpack, STEAM_USER_QUOTA_BYTES, INDEX_FILE };
+
+// Separate immutable filenames make a simultaneous Steam write recoverable even when
+// two clients inspected the same slot before Steam propagated the other client's change.
+const ACCOUNT_BYTES = 256 * 1024 * 1024;
+const ACCOUNT_FILES = 64;
+const REVISION_INDEX = "talentscout_revisions.json";
+const HEX = "[a-f0-9]{64}";
+const REVISION_NAME = new RegExp(`^tsv5_([0-5])_([sd])_(${HEX})_(root|${HEX}(?:-${HEX})?)\\.json$`);
+const LEGACY_BASE = new RegExp(`^tsv5_base_([0-5])_(${HEX})\\.json$`);
+
+function readCache(cloud, files) {
+  try {
+    const raw = readBounded(cloud, files, REVISION_INDEX, INDEX_LIMIT - 1);
+    const data = raw && JSON.parse(raw);
+    if (!Array.isArray(data)) return [];
+    return data.filter(row => row && typeof row.digest === "string");
+  } catch {
+    // This file is a replaceable preview cache. Revision files remain authoritative.
+    return [];
+  }
+}
+
+function revisionInventory(cloud) {
+  assertCloudEnabled(cloud);
+  const files = inventory(cloud);
+  const revisions = [];
+  const hidden = new Set();
+  const cache = readCache(cloud, files);
+  for (const [name, bytes] of files) {
+    const base = LEGACY_BASE.exec(name);
+    if (base) hidden.add(base[1] + ":" + base[2]);
+    const match = REVISION_NAME.exec(name);
+    if (!match) continue;
+    const [, slot, kind, id, parentIds] = match;
+    const parents = parentIds === "root" ? [] : parentIds.split("-");
+    for (const parent of parents) hidden.add(slot + ":" + parent);
+    revisions.push({ slot: Number(slot), name, bytes, kind, id, parents });
+  }
+  if ([...files.keys()].some(name => /^talentscout_[0-5]\.json$/.test(name))) {
+    const legacyRows = readIndex(cloud, files).entries;
+    for (let slot = 0; slot < 6; slot++) {
+      const name = slotFile(slot);
+      if (!files.has(name)) continue;
+      const row = legacyRows.find(entry => entry.slot === slot);
+      const meta = row && row.bytes === files.get(name) ? row : metadataFromWire(readBounded(cloud, files, name, ACCOUNT_BYTES), slot, true);
+      revisions.push({ slot, name, bytes: files.get(name), kind: "legacy", id: meta.digest, parents: [], meta });
+    }
+  }
+  return { files, revisions, heads: revisions.filter(node => !hidden.has(node.slot + ":" + node.id)), cache };
+}
+
+function verifiedWire(cloud, state, node, reserve = () => {}) {
+  reserve(node.bytes);
+  const wire = readBounded(cloud, state.files, node.name, ACCOUNT_BYTES);
+  const actual = node.kind === "legacy" ? digest(wire) : revisionId(node.slot, node.kind, node.parents, wire);
+  if (actual !== node.id) throw revisionConflict("The cloud revision changed during the read. Refresh your saves.");
+  return wire;
+}
+
+function revisionId(slot, kind, parents, wire) {
+  return digest([slot, kind, parents.join("-"), digest(wire)].join(":"));
+}
+
+function preview(cloud, state, node) {
+  if (node.meta) return node.meta;
+  const cached = state.cache.find(row => row.digest === node.id && row.slot === node.slot && !row.deleted && node.kind === "s");
+  if (cached) {
+    try { return { ...validateRow({ ...cached, bytes: node.bytes }) }; } catch { /* rebuild */ }
+  }
+  const wire = verifiedWire(cloud, state, node);
+  if (node.kind === "d") {
+    const { savedAt } = JSON.parse(wire);
+    return { slot: node.slot, digest: node.id, deleted: true, savedAt, contentDigest: "",
+      name: "Deleted from Steam", scoutName: "", season: 0, week: 0, specialization: "", reputation: 0 };
+  }
+  return { ...metadataFromWire(wire, node.slot, false), digest: node.id };
+}
+
+function listRevisions(cloud) {
+  const state = revisionInventory(cloud);
+  const result = state.heads.map(node => {
+    const { bytes: _bytes, ...row } = preview(cloud, state, node);
+    return { ...row, requiresReview: Boolean(row.requiresReview || state.heads.some(other => other.slot === node.slot && other !== node)) };
+  });
+  // A stolen or missing preview cache must not repeatedly download every mature save.
+  // Publish validated metadata once. The inventory still owns the list of head IDs.
+  const active = result.filter(row => !row.deleted && state.heads.some(node => node.id === row.digest && node.kind === "s"));
+  const stale = active.some(row => !state.cache.some(cached => cached.digest === row.digest && cached.slot === row.slot &&
+    cached.contentDigest === row.contentDigest && cached.savedAt === row.savedAt));
+  if (stale) {
+    const cache = JSON.stringify(active.map(({ requiresReview: _review, ...entry }) => entry));
+    if (Buffer.byteLength(cache) < INDEX_LIMIT) {
+      try {
+        revisionBudget(state.files, [[REVISION_INDEX, Buffer.byteLength(cache)]], "index");
+        cloud.writeFile(REVISION_INDEX, cache);
+      } catch { /* A full or read-only cloud can still be browsed. */ }
+    }
+  }
+  return result;
+}
+
+function readRevision(cloud, slot, reserve = () => {}, expectedDigest) {
+  slotFile(slot);
+  assertExpectedDigest(expectedDigest);
+  const state = revisionInventory(cloud);
+  const options = state.heads.filter(node => node.slot === slot);
+  if (expectedDigest === undefined && options.length > 1) throw revisionConflict("Choose which Steam career to open.");
+  const node = expectedDigest === undefined ? options[0] : options.find(entry => entry.id === expectedDigest);
+  if (!node && expectedDigest !== undefined) throw revisionConflict("The reviewed cloud career changed.");
+  return !node || node.kind === "d" ? null : readGzip(verifiedWire(cloud, state, node, reserve));
+}
+
+function revisionBudget(files, additions, slot, reserveDeletion = false) {
+  const staged = new Map(files);
+  for (const [file, size] of additions) staged.set(file, size);
+  // A normal full account can still stage one compact tombstone per logical slot.
+  const reserveFiles = reserveDeletion ? 6 : 0;
+  const reserveBytes = reserveDeletion ? INDEX_LIMIT : 0;
+  if (staged.size + reserveFiles > ACCOUNT_FILES || [...staged.values()].reduce((sum, size) => sum + size, 0) + reserveBytes > ACCOUNT_BYTES) {
+    throw new Error(`Steam Cloud capacity is full for slot ${slot}. Your career is safe on this device. Free space or keep playing locally.`);
+  }
+}
+
+
+function commitRevision(cloud, slot, binary, encoding, guard, deletedAt) {
+  slotFile(slot);
+  const state = revisionInventory(cloud);
+  const heads = state.heads.filter(node => node.slot === slot);
+  const reviewed = typeof guard === "string" && guard.startsWith("review:");
+  const token = reviewed ? guard.slice(7) : guard;
+  if (token !== undefined && token !== "empty" && !(typeof token === "string" && new RegExp(`^${HEX}(?:,${HEX})?$`).test(token))) {
+    throw new Error("Invalid expected Steam Cloud revision.");
+  }
+  const parents = token && token !== "empty" ? [...new Set(token.split(","))].sort() : [];
+  const kind = binary === null ? "d" : "s";
+  let wire;
+  let row;
+  if (binary === null) {
+    if (!Number.isSafeInteger(deletedAt) || deletedAt < 0) throw new Error("Invalid Steam deletion date.");
+    wire = JSON.stringify({ savedAt: deletedAt });
+  } else {
+    if (encoding !== "gzip" && encoding !== "utf8") throw new Error("Invalid Steam Cloud transfer encoding.");
+    const source = decodeUtf8SavePayload(encoding === "gzip" ? unpack(binary) : binary);
+    const record = JSON.parse(source);
+    const meta = slotMetadata(record, slot);
+    if (!record.state || typeof record.state !== "object" || Array.isArray(record.state)) throw new Error("Missing Steam Cloud save state.");
+    const packed = packSaveRecord(record);
+    wire = PREFIX + gzipSync(packed === record ? source : JSON.stringify(packed), { level: 6 }).toString("base64");
+    row = { ...meta, contentDigest: contentDigest(packed) };
+  }
+  const id = revisionId(slot, kind, parents, wire);
+  const name = `tsv5_${slot}_${kind}_${id}_${parents.join("-") || "root"}.json`;
+  if (heads.some(node => node.id === id)) {
+    if (heads.length > 1) throw revisionConflict("Two devices changed this slot. Both versions are preserved.");
+    return id;
+  }
+  if (!heads.length && !parents.length && binary === null) return "empty";
+  if (parents.some(parent => !heads.some(node => node.id === parent)) ||
+      (!reviewed && parents.length !== heads.length) || (!parents.length && heads.length)) {
+    throw revisionConflict("A different career is saved in this Steam slot. Review both versions.");
+  }
+  const bases = heads.filter(node => parents.includes(node.id));
+  // A v5 fixed-name slot can be edited by an older installation; verify its bytes
+  // and retain its acknowledged digest so a compacted descendant does not resurrect it.
+  for (const base of bases.filter(node => node.kind === "legacy")) verifiedWire(cloud, state, base);
+  const legacyMarkers = bases.filter(node => node.kind === "legacy").map(node => `tsv5_base_${slot}_${node.id}.json`);
+  revisionBudget(state.files, [[name, Buffer.byteLength(wire)], [REVISION_INDEX, INDEX_LIMIT - 1],
+    ...legacyMarkers.map(marker => [marker, 1])], slot, binary !== null);
+  if (!cloud.writeFile(name, wire)) throw new Error("Steam Cloud refused the new revision. The existing career is preserved.");
+  // The payload itself commits the revision. Index writes are only an optimization.
+  for (const marker of legacyMarkers) {
+    if (!cloud.writeFile(marker, "1")) throw new Error("Steam Cloud could not finish indexing this revision.");
+  }
+  const published = revisionInventory(cloud);
+  const added = published.heads.find(node => node.id === id);
+  if (!added || verifiedWire(cloud, published, added) !== wire) throw revisionConflict("The published revision could not be verified.");
+  // Remove only older, observed ancestors of the parents we actually reviewed.
+  // Keep a generation of recovery and all leaves, including simultaneously published siblings.
+  const obsolete = new Set(bases.flatMap(base => base.parents));
+  for (const node of published.revisions) {
+    // A power loss can interrupt legacy base-marker publication. Keep its first
+    // descendant until the marker exists so replay cannot resurrect that root.
+    const needsLegacyMarker = node.parents.some(parent => published.revisions.some(base =>
+      base.slot === slot && base.kind === "legacy" && base.id === parent) &&
+      !published.files.has(`tsv5_base_${slot}_${parent}.json`));
+    if (!needsLegacyMarker && node.slot === slot && node.kind !== "legacy" && obsolete.has(node.id) &&
+        !published.heads.some(head => head === node || head.parents.includes(node.id))) cloud.deleteFile(node.name);
+  }
+  const fork = published.heads.filter(node => node.slot === slot).length > 1;
+  const cache = published.cache.filter(entry => published.heads.some(head => head.id === entry.digest && head.id !== id));
+  if (row) cache.push({ ...row, digest: id });
+  const serialized = JSON.stringify(cache);
+  if (Buffer.byteLength(serialized) < INDEX_LIMIT) cloud.writeFile(REVISION_INDEX, serialized);
+  if (fork && !reviewed) throw revisionConflict("Two devices changed this slot. Both revisions are preserved.");
+  return id;
+}
+
+module.exports = { ...legacy, commitRevision, readRevision, listRevisions, ACCOUNT_BYTES, ACCOUNT_FILES };

@@ -386,15 +386,13 @@ Click **Publish** after the achievement configuration is complete.
 Go to **Cloud** -> **Settings** and configure:
 
 1. **Enable Steam Cloud:** Yes
-2. **Byte quota per user:** 12582912 (12 MiB)
-3. **File count quota per user:** 10
+2. **Byte quota per user:** 268435456 (256 MiB release target)
+3. **File count quota per user:** 64
 4. **Root path override:** leave empty
 
 Click **Publish**.
 
-The game writes six compressed slot files, `talentscout_0.json` through `talentscout_5.json`, and a `talentscout_meta_index.json` sidecar. The byte quota applies to their combined size and any other files in the account's app storage.
-
-Two measured late-season careers used about 11.65 MB combined on the wire. Six independent careers of similar size exceed the 12 MiB account allowance. Record the configured portal quota and the two-device verification result with the release evidence. An over-budget sync remains queued and preserves its local and existing cloud copies.
+The game stores six logical slots with an immutable compressed file for each saved generation. Each account needs space for six mature saves, recovery generations, concurrent edits and preview metadata. The 256 MiB and 64-file figures are candidate targets. Record the published byte and file settings and verify an offline save and deletion against a newer career on two signed clients. An over-budget operation remains queued on the device.
 
 ---
 

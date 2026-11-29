@@ -156,13 +156,17 @@ handle writing and reading serialised game state for each slot.
 
 ### File Naming Convention
 
-Schema v5 writes the autosave to `talentscout_0.json` and the five manual slots to `talentscout_1.json` through `talentscout_5.json`. Each file contains a `TSGZ1:` prefix followed by base64-encoded gzip data. The shared `talentscout_meta_index.json` holds previews and records pending two-file updates for recovery.
+The v5 autosave and five manual slots use immutable per-revision files. Each career contains a `TSGZ1:` prefix followed by base64-encoded gzip data. Revision filenames identify their parents, which lets a second device recover competing saves even if the preview cache is stale. The game can still read the previous six fixed-name v5 slots and their metadata index.
 
 ### Per-user quota
 
-Configure 12,582,912 bytes (12 MiB) and 10 files per user in Steamworks Cloud settings. All saves share that byte allowance. Before uploading, the game counts the encoded slot, the index, and other files in the account's app storage. If an upload exceeds the budget, the local save remains available and its sync request stays queued.
+The release target is 268,435,456 bytes (256 MiB) and 64 files per account. A measured late-season slot used 13,475,142 bytes. Six such careers with one recovery generation each consume about 162 MB before concurrent changes. Verify the actual published limits in the Partner portal and attach the readback to the candidate.
 
-The six local slots can hold independent careers. Two measured late-season careers occupied 5,403,390 and 6,245,414 bytes on the wire. Together they fit under 12 MiB. Six careers of similar size would exceed it. The installed Steamworks binding can list file sizes and check whether cloud storage is enabled. The game enforces a fixed 12 MiB budget. Verify the configured byte and file limits in the Partner portal, and record a live two-device save and reload before release.
+The local Steam file-driver replay for seed 16 reached 160,260,631 bytes in 13 files with six season-30/week-46 saves and six week-40 recoveries. The season-31 rollover autosave also loaded. To repeat the byte-for-byte check, run `node --expose-gc scripts/test-mature-steam-capacity.mjs <prior-state.json> <current-state.json> <rollover-state.json>` against expanded GameState exports. The driver reserves six filenames and 4 KiB for deletion markers during normal writes.
+
+Each revision has an immutable filename containing its slot, parent revisions and content identity. The preview index can be rebuilt from the inventory. Existing fixed-name v5 careers are read in place. An offline save or delete based on an older generation prompts the player to choose between the conflicting careers. A full account leaves local progress and outstanding sync work intact.
+
+Test all six mature slots on two signed clients, then interrupt a save, fill the byte and file limits separately, and recover the local and remote careers. Record the slot list and restored season/week from both machines.
 
 ### Steamworks Dashboard Setup
 
@@ -353,7 +357,7 @@ After generating a production build:
 - [ ] `steam_appid.txt` contains your real App ID (not `480`).
 - [ ] For Youth Scout Early Access, all 59 scoped achievements from `docs/achievements_import_youth_early_access.vdf` are created in the Steamworks dashboard with matching API names.
 - [ ] The 9 future-build-only achievements remain reserved until a later full-build import.
-- [ ] Cloud save quota is set to at least 12 MB.
+- [ ] Cloud save quota is set to 256 MiB with 64 files per account.
 - [ ] `electron/rich_presence.vdf` has been uploaded to the dashboard.
 - [ ] SDK redistribution binaries are bundled via `extraFiles`.
 - [ ] `resetAllAchievements()` is not callable in production builds (it is a no-op in the `NoopSteamInterface`; ensure the Electron bridge does not expose it to release builds, or gate it behind a dev flag).

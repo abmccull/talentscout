@@ -146,6 +146,7 @@ describe("Electron desktop trust boundary", () => {
       "steam:commitCloudSaveTransfer",
       "steam:deleteCloudSave",
       "steam:finishCloudLoadTransfer",
+      "steam:getCloudAccount",
       "steam:getPlayerName",
       "steam:isAvailable",
       "steam:listCloudSaveMetadata",

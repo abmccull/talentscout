@@ -195,6 +195,7 @@ export function MainMenu() {
   };
 
   const formatDate = (timestamp: number) => {
+    if (timestamp === 0) return "Date unavailable";
     const d = new Date(timestamp);
     return d.toLocaleDateString(undefined, {
       month: "short",
@@ -588,7 +589,7 @@ export function MainMenu() {
                   Save Conflict Detected
                 </h2>
                 <p className="text-xs leading-relaxed text-amber-200/90">
-                  Local and {getSaveSourceLabel(saveConflict.conflict.cloud.source)} saves diverged for this career. Choose which copy to load — the other version will be kept safely in Recovery.
+                  Two changes were made to this career. Choose the version to keep. The other playable career will remain in Recovery.
                 </p>
               </div>
             </div>
@@ -605,7 +606,7 @@ export function MainMenu() {
             <div className="grid gap-2.5 sm:grid-cols-2">
               <div className="rounded-lg border border-zinc-800 bg-[#0c0c0c] p-3">
                 <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-zinc-400">
-                  Local
+                  {saveConflict.conflict.local.steamDigest ? "Steam version" : "This device"}
                 </p>
                 <p className="mt-1.5 text-xs text-zinc-100">
                   {saveConflict.conflict.local.preview}
@@ -637,7 +638,7 @@ export function MainMenu() {
                 {isResolvingSaveConflict ? (
                   <Loader2 size={14} className="mr-1.5 animate-spin" aria-hidden="true" />
                 ) : null}
-                Keep Local
+                {saveConflict.conflict.local.deleted ? "Confirm deletion" : saveConflict.conflict.local.steamDigest ? "Keep first version" : "Keep Local"}
               </Button>
               <Button
                 size="sm"
@@ -645,7 +646,7 @@ export function MainMenu() {
                 disabled={isResolvingSaveConflict}
                 onClick={() => void handleResolveConflict(saveConflict.conflict.cloud.source)}
               >
-                Use {getSaveSourceLabel(saveConflict.conflict.cloud.source)}
+                {saveConflict.conflict.cloud.deleted ? "Confirm cloud deletion" : `Use ${getSaveSourceLabel(saveConflict.conflict.cloud.source)}`}
               </Button>
               <Button
                 size="sm"

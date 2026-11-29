@@ -125,7 +125,17 @@ export interface LocalSaveLoadResult {
 export type SaveSyncTarget = "steam" | "supabase";
 export type SaveSyncTaskStatus = "pending" | "failed";
 
+export interface SteamSyncBase {
+  slot: number;
+  account: string;
+  digest: string;
+}
+
 interface SaveSyncQueueRecordBase {
+  /** Remote generation on which this mutation was based, independent of wall-clock ordering. */
+  expectedSteamDigest?: string;
+  steamGuardReviewed?: boolean;
+  steamAccount?: string;
   id: string;
   slot: number;
   target: SaveSyncTarget;
@@ -143,13 +153,13 @@ export interface SaveUploadSyncQueueRecord extends SaveSyncQueueRecordBase {
   /** Revision observed when this coalescing mirror intent was last updated. */
   sourceStorageRevision: number;
   sourceSavedAt: number;
-  /** Remote version explicitly reviewed when resolving a Steam conflict. */
-  expectedSteamDigest?: string;
+
 }
 
 export interface SaveDeleteSyncQueueRecord extends SaveSyncQueueRecordBase {
   operation: "delete";
   deletedAt: number;
+  previousPreview?: Pick<SaveListEntry, "scoutName" | "season" | "week" | "reputation">;
 }
 
 /** One coalescing upload or delete intent per backend and slot. */
@@ -188,6 +198,7 @@ const db = new Dexie("TalentScoutDB") as Dexie & {
   saveMetadata: EntityTable<SaveListEntry, "slot">;
   saveArchives: EntityTable<StoredSaveArchive, "id">;
   archiveMetadata: EntityTable<ArchiveMetadata, "id">;
+  steamSyncBases: EntityTable<SteamSyncBase, "slot">;
   saveSyncIntents: EntityTable<SaveSyncQueueRecord, "id">;
   leaderboard: EntityTable<LeaderboardRecord, "id">;
   mods: EntityTable<ModRecord, "countryKey">;
@@ -250,6 +261,14 @@ db.version(6).stores({
   });
   await transaction.table("saveMetadata").bulkPut(entries);
 });
+
+// Remote acknowledgement metadata only. All portable careers remain schema v5.
+db.version(7).stores({ steamSyncBases: "slot" });
+
+export async function rememberSteamBase(slot: number, account: string, digest: string): Promise<void> {
+  await db.steamSyncBases.put({ slot, account, digest });
+}
+
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -706,7 +725,7 @@ export async function listSaves(): Promise<SaveListEntry[]> {
 export async function deleteSave(slot: number): Promise<void> {
   await orderedSlotWrite(slot, () => db.transaction(
     "rw",
-    [db.saves, db.saveMetadata, db.saveArchives, db.archiveMetadata, db.saveSyncIntents, db.table("saveSyncQueue")],
+    [db.saves, db.saveMetadata, db.saveArchives, db.archiveMetadata, db.saveSyncIntents, db.steamSyncBases, db.table("saveSyncQueue")],
     async () => {
       await db.saves.delete(slot);
       await db.saveMetadata.delete(slot);
@@ -714,6 +733,7 @@ export async function deleteSave(slot: number): Promise<void> {
       await db.archiveMetadata.where("slot").equals(slot).delete();
       await db.table("saveSyncQueue").where("slot").equals(slot).delete();
       await db.saveSyncIntents.where("slot").equals(slot).delete();
+      await db.steamSyncBases.delete(slot);
     },
   ));
 }
@@ -754,6 +774,7 @@ export interface ConflictResolutionCommit {
   conflictId: string;
   slot: number;
   expectedLocalTimestamp: number;
+  steam?: { account: string; guard: string };
   selectedSource: SaveArchiveSource;
   losingSource: SaveArchiveSource;
   selected: SaveRecord;
@@ -761,6 +782,7 @@ export interface ConflictResolutionCommit {
 }
 
 export interface ConflictResolutionCommitResult {
+  sync?: SaveSyncQueueRecord;
   applied: boolean;
   selected: SaveRecord;
   archive: SaveArchiveSummary;
@@ -778,7 +800,9 @@ export async function commitConflictResolution(
   const selected = migrateSaveRecord({ ...input.selected, slot: input.slot });
   const losing = migrateSaveRecord({ ...input.losing, slot: input.slot });
 
-  return orderedSlotWrite(input.slot, () => db.transaction("rw", [db.saves, db.saveMetadata, db.saveArchives, db.archiveMetadata], async () => {
+  return orderedSlotWrite(input.slot, () => db.transaction("rw", [db.saves, db.saveMetadata, db.saveArchives, db.archiveMetadata, db.saveSyncIntents, db.steamSyncBases], async () => {
+    const pending = input.steam ? await db.saveSyncIntents.get(syncTaskId("steam", input.slot)) : undefined;
+    if (pending?.steamAccount && pending.steamAccount !== input.steam?.account) throw new Error("Sign in to the original Steam account.");
     const priorArchive = await db.saveArchives.get(archiveId);
     if (priorArchive) {
       const currentRaw = await db.saves.get(input.slot);
@@ -787,6 +811,7 @@ export async function commitConflictResolution(
       }
       return {
         applied: false,
+        sync: pending,
         selected: await unpackSave(currentRaw),
         archive: archiveSummary(priorArchive),
       };
@@ -818,10 +843,12 @@ export async function commitConflictResolution(
       storageRevision: await nextStorageRevision(input.slot, current),
     };
     await putSave(await packSave(promoted));
+    const sync = input.steam ? await enqueueSaveSync(promoted, "steam", input.steam.guard, input.steam.account) : undefined;
     await pruneArchives(input.slot);
 
     return {
       applied: true,
+      sync,
       selected: promoted,
       archive,
     };
@@ -886,6 +913,7 @@ export async function enqueueSaveSync(
   record: SaveRecord,
   target: SaveSyncTarget,
   expectedSteamDigest?: string,
+  steamAccount?: string,
 ): Promise<SaveSyncQueueRecord> {
   const slot = record.slot;
   if (!Number.isInteger(slot) || slot < 0 || slot > MAX_MANUAL_SLOTS) {
@@ -894,7 +922,7 @@ export async function enqueueSaveSync(
 
   return db.transaction(
     "rw",
-    [db.saveMetadata, db.saveSyncIntents],
+    [db.saveMetadata, db.saveSyncIntents, db.steamSyncBases],
     async () => {
       const head = await db.saveMetadata.get(slot);
       if (!head || head.unavailable || !Number.isSafeInteger(head.storageRevision)) {
@@ -905,9 +933,13 @@ export async function enqueueSaveSync(
       const id = syncTaskId(target, slot);
       const existing = await db.saveSyncIntents.get(id);
       const exactRevision = record.storageRevision === head.storageRevision && record.savedAt === head.savedAt;
-      const priorDigest = existing?.operation === "upload" && existing.sourceStorageRevision === head.storageRevision
-        && existing.sourceSavedAt === head.savedAt ? existing.expectedSteamDigest : undefined;
-      const digest = target === "steam" ? (exactRevision ? expectedSteamDigest : undefined) ?? priorDigest : undefined;
+      const base = target === "steam" ? await db.steamSyncBases.get(slot) : undefined;
+      const account = expectedSteamDigest ? steamAccount
+        : existing ? existing.steamAccount : base?.account ?? steamAccount;
+      const sameRequest = existing?.operation === "upload" && existing.sourceStorageRevision === head.storageRevision;
+      const reuse = existing && (!existing.steamGuardReviewed || sameRequest);
+      const digest = (exactRevision ? expectedSteamDigest : undefined) ?? (reuse ? existing.expectedSteamDigest : base?.digest);
+      const reviewed = Boolean(exactRevision && expectedSteamDigest || sameRequest && existing?.steamGuardReviewed);
       const task: SaveUploadSyncQueueRecord = {
         id,
         slot,
@@ -922,7 +954,7 @@ export async function enqueueSaveSync(
         mutationId: createSyncMutationId("upload", target, slot, now),
         sourceStorageRevision: head.storageRevision!,
         sourceSavedAt: head.savedAt,
-        ...(digest ? { expectedSteamDigest: digest } : {}),
+        ...(target === "steam" ? { ...(digest ? { expectedSteamDigest: digest } : {}), steamGuardReviewed: reviewed, steamAccount: account } : {}),
       };
       await db.saveSyncIntents.put(task);
       return task;
@@ -938,12 +970,14 @@ export async function enqueueSaveSync(
 export async function deleteSaveAndEnqueueRemoteDeletes(
   slot: number,
   requestedTargets: readonly SaveSyncTarget[],
+  steamAccount?: string,
 ): Promise<SaveDeleteSyncQueueRecord[]> {
   return orderedSlotWrite(slot, () => db.transaction(
     "rw",
-    [db.saves, db.saveMetadata, db.saveArchives, db.archiveMetadata, db.saveSyncIntents, db.table("saveSyncQueue")],
+    [db.saves, db.saveMetadata, db.saveArchives, db.archiveMetadata, db.saveSyncIntents, db.steamSyncBases, db.table("saveSyncQueue")],
     async () => {
       const existing = await db.saveSyncIntents.where("slot").equals(slot).toArray();
+      const previous = await db.saveMetadata.get(slot);
       const targets = new Set<SaveSyncTarget>(requestedTargets);
       for (const task of existing) targets.add(task.target);
 
@@ -952,6 +986,7 @@ export async function deleteSaveAndEnqueueRemoteDeletes(
       for (const target of targets) {
         const id = syncTaskId(target, slot);
         const priorStored = existing.find((task) => task.id === id);
+        const base = target === "steam" ? await db.steamSyncBases.get(slot) : undefined;
         const tombstone: SaveDeleteSyncQueueRecord = priorStored?.operation === "delete"
           ? {
               ...priorStored,
@@ -966,6 +1001,11 @@ export async function deleteSaveAndEnqueueRemoteDeletes(
               operation: "delete",
               mutationId: createSyncMutationId("delete", target, slot, now),
               deletedAt: now,
+              ...(previous ? { previousPreview: { scoutName: previous.scoutName, season: previous.season, week: previous.week, reputation: previous.reputation } } : {}),
+              ...(target === "steam" ? {
+                expectedSteamDigest: priorStored && !priorStored.steamGuardReviewed ? priorStored.expectedSteamDigest : base?.digest,
+                steamAccount: priorStored ? priorStored.steamAccount : base?.account ?? steamAccount,
+              } : {}),
               status: "pending",
               attempts: 0,
               createdAt: now,
@@ -1028,8 +1068,9 @@ async function hydrateSaveSyncTask(
     }
     let pointer = task;
     if (head.storageRevision !== task.sourceStorageRevision) {
-      const { expectedSteamDigest: _digest, ...prior } = task;
-      pointer = { ...prior, sourceStorageRevision: head.storageRevision!, sourceSavedAt: head.savedAt };
+      const { expectedSteamDigest, ...prior } = task;
+      pointer = { ...prior, ...(!task.steamGuardReviewed && task.steamAccount && expectedSteamDigest ? { expectedSteamDigest } : {}),
+        steamGuardReviewed: false, sourceStorageRevision: head.storageRevision!, sourceSavedAt: head.savedAt };
       await db.saveSyncIntents.put(pointer);
     }
     return { status: "upload" as const, task: pointer, head };
@@ -1045,7 +1086,7 @@ async function hydrateSaveSyncTask(
  */
 export async function processSaveSyncTask(
   taskId: string,
-  execute: (task: ExecutableSaveSyncTask) => Promise<void>,
+  execute: (task: ExecutableSaveSyncTask) => Promise<SteamSyncBase | void>,
 ): Promise<"synced" | "failed" | "superseded" | "missing"> {
   const stored = await db.saveSyncIntents.get(taskId);
   if (!stored) return "missing";
@@ -1054,12 +1095,19 @@ export async function processSaveSyncTask(
     const hydration = await hydrateSaveSyncTask(taskId, mutationId);
     if (hydration.status !== "ready") return hydration.status;
     const task = hydration.task;
-    await execute(task);
-    return db.transaction("rw", db.saveMetadata, db.saveSyncIntents, async () => {
+    const ack = await execute(task);
+    return db.transaction("rw", [db.saveMetadata, db.saveSyncIntents, db.steamSyncBases], async () => {
       const latestStored = await db.saveSyncIntents.get(taskId);
+      if (ack) await db.steamSyncBases.put(ack);
       if (!latestStored) return "missing" as const;
       const latest = latestStored;
-      if (latest.mutationId !== mutationId) return "superseded" as const;
+      if (latest.mutationId !== mutationId) {
+        if (ack && latest.expectedSteamDigest === task.expectedSteamDigest &&
+            (!latest.steamAccount || latest.steamAccount === ack.account)) {
+          await db.saveSyncIntents.update(taskId, { expectedSteamDigest: ack.digest, steamAccount: ack.account });
+        }
+        return "superseded" as const;
+      }
 
       if (task.operation === "upload") {
         if (latest.operation !== "upload") return "superseded" as const;
@@ -1080,9 +1128,9 @@ export async function processSaveSyncTask(
           );
         }
         if (currentRevision > task.sourceStorageRevision) {
-          const { expectedSteamDigest: _digest, ...prior } = latest;
           const rebased: SaveUploadSyncQueueRecord = {
-            ...prior,
+            ...latest,
+            ...(ack ? { expectedSteamDigest: ack.digest, steamAccount: ack.account } : {}),
             status: "pending",
             sourceStorageRevision: currentRevision,
             sourceSavedAt: rawHead.savedAt,
@@ -1327,3 +1375,47 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
 }
 
 export { db };
+
+/** The archive, reviewed choice and its mirror intent commit together, even when
+ * the local side was deleted or both competing copies live on Steam. */
+export async function commitSteamBranchChoice(input: {
+  slot: number; guard: string; account: string;
+  expectedLocalRevision?: number; expectedDeleteIntent?: string;
+  selected: SaveRecord | null; losing: SaveRecord | null; losingSource: "local" | "steam";
+  selectedDeletedAt: number;
+}): Promise<SaveSyncQueueRecord> {
+  const { slot } = input;
+  return orderedSlotWrite(slot, () => db.transaction("rw",
+    [db.saves, db.saveMetadata, db.saveArchives, db.archiveMetadata, db.saveSyncIntents], async () => {
+      const head = await db.saveMetadata.get(slot);
+      const id = syncTaskId("steam", slot);
+      const pending = await db.saveSyncIntents.get(id);
+      if (head?.storageRevision !== input.expectedLocalRevision ||
+          (pending?.operation === "delete" ? pending.mutationId : undefined) !== input.expectedDeleteIntent) {
+        throw new Error("The local slot changed while the decision was open.");
+      }
+      if (pending?.steamAccount && pending.steamAccount !== input.account) throw new Error("Sign in to the original Steam account.");
+      const now = Date.now();
+      if (input.losing) {
+        const archiveId = `branch:${slot}:${input.guard}:${input.losing.savedAt}:${input.losing.storageRevision ?? 0}`;
+        await putArchive({ id: archiveId, slot, kind: "conflict-loser", source: input.losingSource,
+          createdAt: now, reason: "Preserved by the Steam recovery decision", conflictId: archiveId }, await packSave(input.losing));
+      }
+      const operation = input.selected ? "upload" : "delete";
+      const base = { id, slot, target: "steam" as const, status: "pending" as const, attempts: 0, createdAt: now, updatedAt: now,
+        mutationId: createSyncMutationId(operation, "steam", slot, now), steamAccount: input.account, expectedSteamDigest: input.guard, steamGuardReviewed: true };
+      let task: SaveSyncQueueRecord;
+      if (input.selected) {
+        const revision = await nextStorageRevision(slot, head);
+        await putSave(await packSave({ ...input.selected, storageRevision: revision }));
+        task = { ...base, operation: "upload", sourceStorageRevision: revision, sourceSavedAt: input.selected.savedAt };
+      } else {
+        await db.saves.delete(slot);
+        await db.saveMetadata.delete(slot);
+        task = { ...base, operation: "delete", deletedAt: input.selectedDeletedAt };
+      }
+      await db.saveSyncIntents.put(task);
+      await pruneArchives(slot);
+      return task;
+    }));
+}

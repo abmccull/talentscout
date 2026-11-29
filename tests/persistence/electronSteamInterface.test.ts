@@ -37,12 +37,12 @@ describe("ElectronSteamInterface cloud lifecycle", () => {
 
     await steam.setCloudSave(3, "save-data");
     await expect(steam.getCloudSave(3)).resolves.toBe("save-data");
-    await steam.deleteCloudSave(3);
+    await steam.deleteCloudSave(3, "reviewed", 200);
 
-    expect(setCloudSave).toHaveBeenCalledWith("3", expect.any(Uint8Array), "gzip", undefined);
+    expect(setCloudSave).toHaveBeenCalledWith("3", expect.any(Uint8Array), "gzip", undefined, undefined);
     expect(new TextDecoder().decode(await gunzipBytes(setCloudSave.mock.calls[0][1]))).toBe("save-data");
     expect(getCloudSave).toHaveBeenCalledWith("3", "gzip", undefined);
     await expect(steam.listCloudSaveMetadata()).resolves.toEqual([]);
-    expect(deleteCloudSave).toHaveBeenCalledWith("3");
+    expect(deleteCloudSave).toHaveBeenCalledWith("3", "reviewed", 200, undefined);
   });
 });
