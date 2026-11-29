@@ -666,7 +666,11 @@ export function createReportActions(get: GetState, set: SetState) {
         gameState.youthRecruitmentBriefs,
         player.clubId,
       );
-      if (isFirstProfessionalReport && updatedFinances && intendedClientClubId) {
+      const commissioned = updatedFinances?.clientFieldwork?.find(job =>
+        job.status === "active" && job.playerId === canonicalPlayerId &&
+        (!scoredReport.intendedClubId || scoredReport.intendedClubId === job.clubId) &&
+        (!scoredReport.briefId || !job.briefId || scoredReport.briefId === job.briefId));
+      if (isFirstProfessionalReport && updatedFinances && intendedClientClubId && !commissioned) {
         // W3a: record report-credit deliverables against the intended client,
         // not the current registration of the player.
         updatedFinances = recordRetainerReportDelivery(
@@ -690,6 +694,7 @@ export function createReportActions(get: GetState, set: SetState) {
             gameState.currentWeek,
             gameState.currentSeason,
           );
+          scoredReport = { ...scoredReport, creditedClientClubId: intendedClientClubId };
           updatedFinances = recordClientDelivery(
             updatedFinances,
             intendedClientClubId,
@@ -717,7 +722,7 @@ export function createReportActions(get: GetState, set: SetState) {
       // The first report returns to its booked follow-up in Planner; listing stays optional.
       const shouldOfferMarketplaceListing = isFirstProfessionalReport
         && gameState.scout.careerPath === "independent"
-        && !isOpeningReport;
+        && !isOpeningReport && !commissioned;
       const revisionCostMessage: InboxMessage | null = publicRevisionCost > 0
         ? {
             id: `public-revision-cost-${scoredReport.id}`,

@@ -1,6 +1,8 @@
 import type { ClientFieldwork, GameDate, GameState, Position, ScoutReport } from "../core/types";
 import { addGameWeeksWithSeasonLength, gameDateOrdinal, getSeasonLength } from "../core/gameDate";
 import { ensureClientRelationship } from "./clientRelationships";
+import { recordRetainerDelivery } from "./retainers";
+import { recordConsultingReportDelivery } from "./consulting";
 import { isAgencyCareer } from "./agency";
 import { observePlayerLight } from "../scout/perception";
 import { createRNG } from "../rng";
@@ -357,8 +359,13 @@ export function deliverClientFieldwork(state: GameState, reportId: string): Game
     !fieldworkReports(state, job).some((r) => r.id === reportId)
   )
     return state;
-  const check = independentCheck(state, job, state.reports[reportId]);
-  const f = ensureClientRelationship(state.finances!, job.clubId, day.week, day.season);
+  const report = state.reports[reportId];
+  const check = independentCheck(state, job, report);
+  const previousCredit = report.creditedClientClubId === job.clubId;
+  const player = resolvePlayerEntity(state, job.playerId)?.player;
+  const retainer = player ? recordRetainerDelivery(state.finances!, job.clubId, report, player) : state.finances!;
+  const consulting = recordConsultingReportDelivery(retainer, job.clubId, report, player);
+  const f = ensureClientRelationship(consulting, job.clubId, day.week, day.season);
   const fee = job.fee,
     gain = check ? 8 : 5;
   const clientResponse = check
@@ -386,8 +393,8 @@ export function deliverClientFieldwork(state: GameState, reportId: string): Game
           ? r
           : {
               ...r,
-              satisfaction: Math.min(100, r.satisfaction + gain),
-              totalReportsDelivered: r.totalReportsDelivered + 1,
+              satisfaction: Math.min(100, r.satisfaction + gain - (previousCredit ? 3 : 0)),
+              totalReportsDelivered: r.totalReportsDelivered + (previousCredit ? 0 : 1),
               totalRevenue: r.totalRevenue + fee,
               status: "active",
               lastInteractionWeek: day.week,
