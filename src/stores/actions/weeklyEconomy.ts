@@ -28,6 +28,7 @@ import {
   processAgencyOperatingPolicyWeek,
 } from "@/engine/finance";
 import { expireRetainerOffers } from "@/engine/finance/retainers";
+import { advanceClientFieldwork } from "@/engine/finance/clientFieldwork";
 import { expireConsultingOffers } from "@/engine/finance/consulting";
 import { creditForRetainerCompleted } from "@/engine/finance/creditScore";
 import {
@@ -607,5 +608,5 @@ export function processWeeklyEconomy(
     transactionReferenceIds.add(lifestyleReferenceId);
   }
 
-  return { ...nextState, finances: econFinances };
+  return advanceClientFieldwork({ ...nextState, finances: econFinances });
 }

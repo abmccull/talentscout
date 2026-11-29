@@ -1,5 +1,7 @@
 "use client";
 
+import { JudgmentTimeline } from "./career/JudgmentTimeline";
+
 import { useGameStore } from "@/stores/gameStore";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, Award, ChevronDown } from "lucide-react";
@@ -288,6 +290,7 @@ export function SeasonAwardsScreen() {
             <ArrowRight aria-hidden="true" size={18} />
           </Button>
         </header>
+        <JudgmentTimeline state={gameState} season={season} />
         <ScoutAwards awards={scoutAwards} />
         <LeagueAwards awards={leagueAwards} />
         <SeasonStatistics stats={stats} />

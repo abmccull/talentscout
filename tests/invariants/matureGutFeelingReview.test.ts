@@ -97,3 +97,26 @@ describe("retrospective youth hunches", () => {
     expect(callbacks[0].body).not.toContain("19 senior appearances");
   });
 });
+
+it("closes the hunch on confirmed retirement even when the record cannot support a verdict", () => {
+  const state = reviewState(5, 31, 65, 0);
+  state.worldHistory.seasons[0].players[0].status = "retired";
+  const first = evaluateMatureGutFeelings(state, 5);
+  expect(first.gutFeelings[0].reviewOutcome).toBe("inconclusive");
+  expect(first.gutFeelings[0].wasAccurate).toBeUndefined();
+  expect(first.inbox).toHaveLength(1);
+  expect(evaluateMatureGutFeelings(first, 5)).toBe(first);
+});
+
+
+it("records a missed generational prediction once when every season shows zero senior appearances", () => {
+  const state = reviewState(4, 31, 65, 0);
+  const finalSeason = state.worldHistory.seasons[0];
+  state.worldHistory.seasons = [1, 2, 3, 4].map((season) => ({
+    ...finalSeason, season, players: finalSeason.players.map((p) => ({ ...p, status: season === 4 ? "retired" : "contracted" })),
+  }));
+  const first = evaluateMatureGutFeelings(state, 4);
+  expect(first.gutFeelings[0]).toMatchObject({ reviewOutcome: "missed", wasAccurate: false });
+  expect(first.inbox[0].title).toContain("Missed Call");
+  expect(evaluateMatureGutFeelings(first, 4)).toBe(first);
+});

@@ -109,6 +109,7 @@ import {
   ensureScoutingCaseForReport,
   recordMarketplaceDelivery,
 } from "@/engine/reports/scoutingCases";
+import { acceptClientFieldwork, delegateClientFieldwork, deliverClientFieldwork, requestPersonalVerification } from "@/engine/finance/clientFieldwork";
 import { getStaffWorkReviewPreview } from "@/engine/finance/staffWorkReview";
 
 function completeFreeAgentSigning(
@@ -141,6 +142,12 @@ function completeFreeAgentSigning(
 }
 
 export function createFinanceActions(get: GetState, set: SetState) {
+  function applyFieldwork(action: (state: GameState) => GameState) {
+    const state = get().gameState;
+    if (!state) return;
+    const next = action(state);
+    if (state !== next) set({ gameState: next });
+  }
   function settleMarketplaceBid(bidId: string, exclusiveOnly: boolean) {
     const { gameState } = get();
     if (!gameState || !gameState.finances) return;
@@ -383,6 +390,10 @@ export function createFinanceActions(get: GetState, set: SetState) {
       }
     },
 
+    acceptClientFieldwork: (offerId: string, playerId: string) => applyFieldwork((state) => acceptClientFieldwork(state, offerId, playerId)),
+    delegateClientFieldwork: (employeeId: string) => applyFieldwork((state) => delegateClientFieldwork(state, employeeId)),
+    verifyClientFieldwork: () => applyFieldwork(requestPersonalVerification),
+    deliverClientFieldwork: (reportId: string) => applyFieldwork((state) => deliverClientFieldwork(state, reportId)),
     approveStaffWorkProduct: (workProductId: string) => {
       const { gameState } = get();
       if (!gameState?.finances) return;
@@ -788,7 +799,7 @@ export function createFinanceActions(get: GetState, set: SetState) {
 
     assignAgencyEmployee: (employeeId: string, assignment: EmployeeAssignment) => {
       const { gameState } = get();
-      if (!gameState?.finances) return;
+      if (!gameState?.finances || assignment.fieldworkId) return;
       const updated = {
         ...gameState.finances,
         employees: gameState.finances.employees.map((emp) =>

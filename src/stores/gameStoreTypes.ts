@@ -411,6 +411,10 @@ export interface GameStoreState {
     focusRegionId?: string,
   ) => void;
   changeLifestyle: (level: LifestyleLevel) => void;
+  acceptClientFieldwork: (offerId: string, playerId: string) => void;
+  delegateClientFieldwork: (employeeId: string) => void;
+  verifyClientFieldwork: () => void;
+  deliverClientFieldwork: (reportId: string) => void;
   approveStaffWorkProduct: (workProductId: string) => void;
   rejectStaffWorkProduct: (workProductId: string) => void;
   listReportForSale: (
@@ -505,6 +509,8 @@ export interface GameStoreState {
   setPendingRivalOpportunityId: (opportunityId: string | null) => void;
   pendingInternationalCountry: string | null;
   setPendingInternationalCountry: (country: string | null) => void;
+  requestedReportId: string | null;
+  openFiledReport: (reportId: string) => void;
   pendingListingReportId: string | null;
   dismissPendingListing: () => void;
 

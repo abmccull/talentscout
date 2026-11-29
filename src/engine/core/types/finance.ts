@@ -166,7 +166,30 @@ export interface AgencyEmployee {
   activeTraining?: EmployeeTraining;
 }
 
+export interface ClientFieldwork {
+  id: string;
+  kind: "brief" | "repeat" | "grassroots";
+  briefId?: string;
+  parentId?: string;
+  clubId: string;
+  playerId: string;
+  fee: number;
+  opened: GameDate;
+  due: GameDate;
+  status: "active" | "delivered" | "expired";
+  employeeId?: string;
+  delegated?: GameDate;
+  staffNote?: { employeeName: string; date: GameDate; readings: string[] };
+  verifyingFrom?: GameDate;
+  verifiedObservationId?: string;
+  reportId?: string;
+  closed?: GameDate;
+  clientResponse?: string;
+}
+
 export interface EmployeeAssignment {
+  /** Reserved until the named client watch has been filed or the commission closes. */
+  fieldworkId?: string;
   type: "scoutRegion" | "scoutPlayer" | "analyzeReports" | "manageClients" | "adminDuties" | "idle";
   targetRegion?: string;
   targetPlayerId?: string;
@@ -536,6 +559,7 @@ export interface FinancialRecord {
   employees: AgencyEmployee[];
   /** Employee scouting leads kept separate from player-authored reports. */
   staffWorkProducts: StaffScoutingWorkProduct[];
+  clientFieldwork?: ClientFieldwork[];
   /** Bounded review queue and recent consumption audit for agency analysts. */
   analystReviews: AnalystReviewArtifact[];
   /** Last employee lifecycle tick, preventing duplicate manual/batch processing. */

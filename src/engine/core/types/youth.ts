@@ -69,6 +69,8 @@ export interface GutFeeling {
   /** Noisy tier implied by the instinct; may differ from engine truth. */
   perceivedTier?: WonderkidTier;
   wasAccurate?: boolean;
+  /** Terminal result even when incomplete competitive archives preclude grading the hunch. */
+  reviewOutcome?: "vindicated" | "missed" | "inconclusive";
   week: number;
   season: number;
 }

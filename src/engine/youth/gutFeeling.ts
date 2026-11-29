@@ -40,15 +40,14 @@ function achievedTier(currentAbility: number): WonderkidTier {
 
 /** Review the season that just ended, using the achieved level and senior record archived at that date. */
 export function evaluateMatureGutFeelings(state: GameState, completedSeason: number): GameState {
-  if (!state.gutFeelings?.some((hunch) => hunch.perceivedTier && hunch.wasAccurate === undefined)) return state;
+  if (!state.gutFeelings?.some((hunch) => hunch.perceivedTier && hunch.wasAccurate === undefined && !hunch.reviewOutcome)) return state;
   const archive = state.worldHistory?.seasons.find((season) => season.season === completedSeason);
-  if (!archive) return state;
-  const players = new Map(archive.players.map((player) => [player.playerId, player]));
-  const upperLeagues = new Set(archive.leagues.filter((league) => league.tier > 0 && league.tier <= 2)
+  const players = new Map((archive?.players ?? []).map((player) => [player.playerId, player]));
+  const upperLeagues = new Set((archive?.leagues ?? []).filter((league) => league.tier > 0 && league.tier <= 2)
     .map((league) => league.leagueId));
-  const upperClubs = new Set(archive.clubs.filter((club) => upperLeagues.has(club.leagueId)).map((club) => club.clubId));
+  const upperClubs = new Set((archive?.clubs ?? []).filter((club) => upperLeagues.has(club.leagueId)).map((club) => club.clubId));
   const signingWeeks = new Map<string, number>();
-  for (const move of readArchivedMovements(archive)) {
+  for (const move of (archive ? readArchivedMovements(archive) : [])) {
     if (move.toClubId && upperClubs.has(move.toClubId)
       && (move.type === "youthSigning" || move.type === "permanentTransfer" || move.type === "freeAgentSigning" || move.type === "loanBuyOption")) {
       signingWeeks.set(move.playerId, Math.max(signingWeeks.get(move.playerId) ?? 0, move.week));
@@ -57,9 +56,41 @@ export function evaluateMatureGutFeelings(state: GameState, completedSeason: num
   const messages: InboxMessage[] = [];
   const existingMessages = new Set(state.inbox.map((message) => message.id));
   const gutFeelings = state.gutFeelings.map((hunch) => {
-    if (!hunch.perceivedTier || hunch.wasAccurate !== undefined
+    if (!hunch.perceivedTier || hunch.wasAccurate !== undefined || hunch.reviewOutcome
       || hunch.season < 1 || hunch.week < 1 || hunch.season > completedSeason) return hunch;
     const record = players.get(hunch.playerId);
+    const retired = state.retiredPlayers?.[hunch.playerId];
+    if (record?.status === "retired" || retired) {
+      const seasons = state.worldHistory?.seasons.filter((s) =>
+        s.season >= hunch.season && s.season <= completedSeason) ?? [];
+      const samples = seasons.flatMap((s) => {
+        const row = s.players.find((candidate) => candidate.playerId === hunch.playerId);
+        return row?.performance && Number.isFinite(row.currentAbility) ? [{ season: s.season, row }] : [];
+      });
+      const fullRecord = new Set(samples.map((sample) => sample.season)).size === completedSeason - hunch.season + 1;
+      const playing = samples.filter(({ season, row }) =>
+        (season > hunch.season || hunch.week === 1) && (row.performance?.appearances ?? 0) >= 5);
+      const peak = playing.length ? achievedTier(Math.max(...playing.map(({row}) => row.currentAbility))) : undefined;
+      const confirmedNoAppearances = fullRecord && samples.every(({row}) => row.performance?.appearances === 0);
+      const observedMiss = peak && HUNCH_TIERS.indexOf(peak) > HUNCH_TIERS.indexOf(hunch.perceivedTier);
+      let outcome: NonNullable<GutFeeling["reviewOutcome"]> = "inconclusive";
+      if (peak && (fullRecord || observedMiss)) outcome = peak === hunch.perceivedTier ? "vindicated" : "missed";
+      else if (confirmedNoAppearances && hunch.perceivedTier !== "journeyman") outcome = "missed";
+      const name = [record?.firstName ?? retired?.firstName, record?.lastName ?? retired?.lastName].filter(Boolean).join(" ") || "Your former prospect";
+      const id = `hunch-review-${hunch.id}-${hunch.playerId}-s${hunch.season}w${hunch.week}`;
+      if (!existingMessages.has(id)) {
+        existingMessages.add(id);
+        const detail = outcome === "inconclusive" ? "The surviving senior records are too limited to grade your prediction."
+          : peak ? `The best documented senior season showed the level of ${HUNCH_TIER_LABEL[peak]}.`
+          : "The complete season records show no senior appearances after your call.";
+        messages.push({ id, week: state.currentWeek, season: state.currentSeason, type: "feedback",
+          title: `${outcome === "vindicated" ? "Vindicated Hunch" : outcome === "missed" ? "Missed Call" : "Hunch closed"}: ${name}`,
+          body: `${name} has retired. In Season ${hunch.season}, Week ${hunch.week}, you saw ${HUNCH_TIER_LABEL[hunch.perceivedTier]}. ${detail}`,
+          read: false, actionRequired: false, relatedId: hunch.playerId, relatedEntityType: "player" });
+      }
+      return outcome === "inconclusive" ? { ...hunch, reviewOutcome: outcome } :
+        { ...hunch, reviewOutcome: outcome, wasAccurate: outcome === "vindicated" };
+    }
     if (!record || !Number.isFinite(record.currentAbility)) return hunch;
     const elapsed = completedSeason - hunch.season;
     const signingWeek = signingWeeks.get(hunch.playerId);

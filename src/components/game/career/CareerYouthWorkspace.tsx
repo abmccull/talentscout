@@ -1,5 +1,8 @@
 "use client";
 
+import { ClientFieldworkPanel } from "./ClientFieldworkPanel";
+import { JudgmentTimeline } from "./JudgmentTimeline";
+
 import type { ComponentProps } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -588,6 +591,7 @@ export function CareerYouthWorkspace({
                   })}
                 </div>
               </section>
+              <JudgmentTimeline state={gameState} />
               <ConsequenceCinema {...consequenceCinemaProps} />
               <div className="grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(300px,0.75fr)]">
                 <Card className="border-white/10 bg-[#11161c]/95">
@@ -683,6 +687,7 @@ export function CareerYouthWorkspace({
             </TabsContent>
 
             <TabsContent value="finances" className="mt-0 space-y-5">
+              <ClientFieldworkPanel state={gameState} />
               <h2 className="sr-only">Career finances</h2>
               {!finances ? (
                 <Card className="border-white/10 bg-[#11161c]/95">

@@ -499,6 +499,7 @@ export function processEmployeeWork(
       continue;
     }
 
+    if (emp.currentAssignment?.fieldworkId) continue;
     if (!emp.currentAssignment || emp.currentAssignment.type === "idle") {
       result.logEntries.push({ week, season, action: `${emp.name} is idle — no assignment.` });
       continue;

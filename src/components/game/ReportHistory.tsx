@@ -813,7 +813,10 @@ export function ReportHistory() {
     approveStaffWorkProduct: state.approveStaffWorkProduct,
     rejectStaffWorkProduct: state.rejectStaffWorkProduct,
   })));
-  const [selectedReport, setSelectedReport] = useState<ScoutReport | null>(null);
+  const [selectedReport, setSelectedReport] = useState<ScoutReport | null>(() => {
+    const requested = useGameStore.getState().requestedReportId;
+    return requested ? gameState?.reports[requested] ?? null : null;
+  });
   const [listingReport, setListingReport] = useState<ScoutReport | null>(null);
   const [expandedBidsListingId, setExpandedBidsListingId] = useState<string | null>(null);
   const [expandedJournalId, setExpandedJournalId] = useState<string | null>(null);
