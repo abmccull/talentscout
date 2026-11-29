@@ -52,6 +52,17 @@ function club(
 }
 
 describe("club economics", () => {
+  it("preserves valid saved financial terms without manufacturing optional fields on every row", () => {
+    const obligation: ClubFinancialObligation = {
+      id: "agreement", playerId: "player", type: "sellOnClause",
+      createdWeek: 1, createdSeason: 1, status: "settled",
+    };
+    const stored = club("a", { financialObligations: [obligation] });
+    const normalized = normalizeClubEconomics(stored, {});
+    expect(normalized.financialObligations?.[0]).toBe(obligation);
+    expect(normalized.financialObligations?.[0]).not.toHaveProperty("percentage");
+  });
+
   it("keeps approved replacement capacity after departures without a yearly payroll growth ratchet", () => {
     const approved = club("a", { reputation: 13, budget: 100_000, weeklyWageBudget: 15_400 });
     const thin = { p: player("p", "a", 1_000) };

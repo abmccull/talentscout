@@ -110,6 +110,20 @@ function getWorker(): Worker | null {
   return worker;
 }
 
+/** Seed the worker while the player is at the desk. FIFO worker messages ensure
+ * the snapshot arrives before the first patch, even during worker startup. */
+export function primeWeeklySimulationWorker(state: WeeklyWorkerInput["gameState"]): void {
+  if (workerBaseState || pendingTransactions.size) return;
+  const activeWorker = getWorker();
+  if (!activeWorker) return;
+  try {
+    activeWorker.postMessage({ kind: "weekly-prime", gameState: state });
+    workerBaseState = state;
+  } catch {
+    disposeWorker();
+  }
+}
+
 /** Start loading the simulation bundle before the player advances their first week. */
 export function warmWeeklySimulationWorker(): void {
   getWorker();

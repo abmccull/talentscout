@@ -123,6 +123,7 @@ export type WeeklyValueDelta =
   | { kind: "replace"; value: unknown }
   | { kind: "record"; delta: WeeklyRecordDelta }
   | { kind: "array"; delta: WeeklyArrayDelta }
+  | { kind: "row-fields"; rows: Array<[number, Record<string, unknown>]> }
   | {
       kind: "array-window";
       dropFirst: number;

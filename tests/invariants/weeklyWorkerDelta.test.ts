@@ -6,6 +6,16 @@ import {
 } from "@/stores/actions/weeklyHeadlessTransaction";
 
 describe("weekly worker state delta", () => {
+  it("sends only amended obligations for a mature club and preserves the complete local ledger", () => {
+    const obligations = Array.from({ length: 100 }, (_, index) => ({ id: String(index), amount: 1000 }));
+    const revised = obligations.map((row, index) => index === 45 ? { ...row, amount: 700 } : row);
+    const base = { clubs: { first: { financialObligations: obligations, budget: 50 } } } as unknown as GameState;
+    const next = { clubs: { first: { financialObligations: revised, budget: 49 } } } as unknown as GameState;
+    const compact = compactWeeklyWorkerCommit(base, { patch: { gameState: next }, tutorialCommands: [] }, 0);
+    expect(JSON.stringify(compact.gameState).length).toBeLessThan(700);
+    expect(materializeWeeklyWorkerCommit(base, structuredClone(compact)).patch.gameState).toStrictEqual(next);
+  });
+
   it("retains field presence and record iteration order without serializing gameplay commits", () => {
     const source = { players: { a: { id: "a" }, b: { id: "b" } }, currentWeek: 1 } as unknown as GameState;
     const next = { ...source, players: { b: source.players.b, a: { ...source.players.a, note: undefined } }, currentWeek: 2 };

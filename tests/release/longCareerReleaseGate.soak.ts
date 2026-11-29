@@ -4,6 +4,7 @@ import { collectGameSystemsHealth, GAME_SYSTEMS_CHECKPOINTS, type GameSystemsHea
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
+import { gzipSync } from "node:zlib";
 import { getHeapStatistics } from "node:v8";
 import { describe, expect, it, vi } from "vitest";
 import type { GameState } from "@/engine/core/types";
@@ -831,6 +832,16 @@ async function simulateCareer(
   while ((useGameStore.getState().gameState?.currentSeason ?? 0) <= seasonCount) {
     const before = useGameStore.getState().gameState;
     if (!before) throw new Error(`Seed ${seed} lost game state`);
+    const fixtureDirectory = process.env.SOAK_MATURE_FIXTURE_DIRECTORY;
+    if (fixtureDirectory && seed === "release-soak-16" && before.currentSeason === 30) {
+      const rollover = getSeasonLength(before.fixtures, before.currentSeason);
+      if (before.currentWeek === 40 || before.currentWeek === rollover) {
+        const kind = before.currentWeek === rollover ? "rollover" : "ordinary";
+        await mkdir(fixtureDirectory, { recursive: true });
+        const path = resolve(fixtureDirectory, kind + ".json.gz");
+        await writeFile(path, gzipSync(JSON.stringify(before)));
+      }
+    }
     const started = performance.now();
     const cpuStarted = process.cpuUsage();
     const driverTiming = await driveAutonomousYouthCareerWeek(careerTelemetry);

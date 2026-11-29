@@ -884,13 +884,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     icon: "🙈",
     hidden: true,
     check: (state) => {
-      for (const report of Object.values(state.reports)) {
-        const hasObservation = Object.values(state.observations).some(
-          (obs) => obs.playerId === report.playerId,
-        );
-        if (!hasObservation) return true;
-      }
-      return false;
+      const observedPlayers = new Set(Object.values(state.observations).map((observation) => observation.playerId));
+      return Object.values(state.reports).some((report) => !observedPlayers.has(report.playerId));
     },
   },
   {

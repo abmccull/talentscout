@@ -343,7 +343,9 @@ async function unpackSave(raw: StoredSaveRecord): Promise<SaveRecord> {
   const { compressedState, logicalBytes, headToken: _headToken, ...metadata } = raw;
   const bytes = await waitForCodec(gunzipBytes(compressedState, logicalBytes));
   if (bytes.length !== logicalBytes) throw new SaveMigrationError("CORRUPT_SAVE", "The save length does not match its metadata.");
-  return migrateSaveRecord({ ...metadata, state: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) });
+  // JSON.parse owns the entire tree. Preserve validation and normalization without
+  // copying a mature career a second time just to read or journal it.
+  return normalizeSaveRecord({ ...metadata, state: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) }, true);
 }
 
 async function putSave(row: StoredSaveRecord): Promise<void> {
@@ -1084,6 +1086,10 @@ export async function processSaveSyncTask(
 
 /** Validate a complete v5 record and derive its display metadata from the career. */
 export function migrateSaveRecord(raw: unknown): SaveRecord {
+  return normalizeSaveRecord(raw, false);
+}
+
+function normalizeSaveRecord(raw: unknown, ownsData: boolean): SaveRecord {
   const envelope = migrateSaveEnvelope(raw);
   const requiredMetadata = [
     "slot",
@@ -1133,7 +1139,7 @@ export function migrateSaveRecord(raw: unknown): SaveRecord {
     throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: storageRevision must be a non-negative integer");
   }
 
-  const state = migrateSaveState(record.state);
+  const state = normalizeSaveState(record.state, ownsData);
   return {
     ...record,
     season: state.currentSeason,
@@ -1174,6 +1180,10 @@ function invalidState(reason: string): never {
 
 /** Validate an already-decoded v5 state and give the caller a private copy. */
 export function migrateSaveState(raw: unknown): GameState {
+  return normalizeSaveState(raw, false);
+}
+
+function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
   try {
     raw = unpackRatingState(raw);
   } catch {
@@ -1240,7 +1250,7 @@ export function migrateSaveState(raw: unknown): GameState {
   if (errors.length) return invalidState(errors.join(", "));
   let loaded: GameState;
   try {
-    loaded = structuredClone(state);
+    loaded = ownsData ? state : structuredClone(state);
   } catch {
     return invalidState("game state is not cloneable");
   }

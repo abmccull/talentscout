@@ -10,7 +10,7 @@ import { resolveGameScreenForBuild } from "@/stores/gameScreenScope";
 import { SettingsApplier } from "@/components/game/SettingsApplier";
 import { useKeyboardNav, setFeedbackOpenHandler, setQuickSaveHandler } from "@/lib/useKeyboardNav";
 import { ScreenErrorBoundary } from "@/components/game/ScreenErrorBoundary";
-import { warmWeeklySimulationWorker } from "@/lib/weeklySimulationWorkerClient";
+import { primeWeeklySimulationWorker, warmWeeklySimulationWorker } from "@/lib/weeklySimulationWorkerClient";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { selectNextCareerMoment } from "@/engine/career/careerMoments";
 
@@ -530,6 +530,8 @@ export default function Home() {
     if (!activeCareerId || typeof window === "undefined") return;
     warmWeeklySimulationWorker();
     const prefetch = () => {
+      const career = useGameStore.getState().gameState;
+      if (career) primeWeeklySimulationWorker(career);
       void Promise.all([
         import("@/components/game/CalendarScreen"),
         import("@/components/game/YouthScoutingScreen"),

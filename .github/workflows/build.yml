@@ -37,7 +37,7 @@ permissions:
 
 jobs:
   # ------------------------------------------------------------------
-  # Quality gate — must pass before any build starts
+  # Quality gate â€” must pass before any build starts
   # ------------------------------------------------------------------
   quality:
     name: Release quality gate
@@ -149,6 +149,7 @@ jobs:
             artifacts/coverage/critical/coverage-summary.json
             artifacts/coverage/retention/coverage-summary.json
             artifacts/performance/low-end-emulation-profile.json
+            artifacts/performance/season-rollover-emulation-profile.json
             artifacts/release/generated/replayability-release-summary.json
           if-no-files-found: ignore
           retention-days: 14
@@ -183,6 +184,7 @@ jobs:
           SOAK_SEED_START: ${{ matrix.seed }}
           SOAK_SEASONS: "30"
           SOAK_CONCURRENCY: "1"
+          SOAK_MATURE_FIXTURE_DIRECTORY: artifacts/performance/season-30-inputs
           SOAK_SKIP_DETERMINISM_REPLAY: ${{ matrix.seed != 1 }}
           SOAK_MAX_SINGLE_BATCH_CPU_MS: "45000"
           SOAK_MAX_SINGLE_BATCH_WALL_MS: "60000"
@@ -192,6 +194,24 @@ jobs:
           SOAK_OUTPUT: artifacts/release/generated/long-career-shards/long-career-release-summary-seed-${{ matrix.seed }}.json
           SOAK_WORKER_DIRECTORY: artifacts/release/generated/long-career-workers-seed-${{ matrix.seed }}
         run: npm run test:release-soak
+
+      - name: Profile the played season-30 career in Chromium
+        if: matrix.seed == 16
+        env:
+          MATURE_FIXTURE_DIRECTORY: artifacts/performance/season-30-inputs
+        run: |
+          npx playwright install --with-deps chromium
+          npm run build:e2e
+          npx playwright test e2e/performance/played-career.spec.ts --workers=1
+
+      - name: Retain mature browser profiles
+        if: always() && matrix.seed == 16
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: season-30-browser-profiles
+          path: artifacts/performance/season-30-browser-*.json
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload exact-candidate seed evidence
         if: always()

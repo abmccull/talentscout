@@ -18,8 +18,12 @@ let cachedGameState: WeeklyWorkerInput["gameState"] | null = null;
 
 workerScope.addEventListener(
   "message",
-  async (event: MessageEvent<WeeklyWorkerWireRequest>) => {
+  async (event: MessageEvent<WeeklyWorkerWireRequest | { kind: "weekly-prime"; gameState: WeeklyWorkerInput["gameState"] }>) => {
     const request = event.data;
+    if (request?.kind === "weekly-prime") {
+      cachedGameState = request.gameState;
+      return;
+    }
     if (
       request?.kind !== "weekly-transaction-request"
       || request.protocolVersion !== WEEKLY_TRANSACTION_PROTOCOL_VERSION

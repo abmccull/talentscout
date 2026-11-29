@@ -121,11 +121,8 @@ function normalizeObligation(
     ? obligation.status
     : "active";
 
-  return {
-    ...obligation,
+  const fields = {
     id: obligation.id || `${clubId}_obligation_${index}`,
-    playerId: obligation.playerId,
-    type: obligation.type,
     amount: normalizedAmount,
     percentage: Number.isFinite(obligation.percentage)
       ? Math.max(0, obligation.percentage ?? 0)
@@ -138,6 +135,15 @@ function normalizeObligation(
       : currentSeason,
     status: normalizedStatus,
   };
+  // Loaded JSON omits unset optional fields. Preserve these rows and their
+  // references when the numeric terms already satisfy the contract.
+  const keys = Object.keys(fields) as (keyof typeof fields)[];
+  if (keys.every(key => fields[key] === obligation[key])) return obligation;
+  const result = { ...obligation };
+  for (const key of keys) {
+    if (fields[key] !== obligation[key]) Object.assign(result, { [key]: fields[key] });
+  }
+  return result;
 }
 
 export function getClubWeeklyWageCommitment(

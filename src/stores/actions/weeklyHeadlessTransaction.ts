@@ -198,6 +198,35 @@ function createArrayWindowDelta(
   return null;
 }
 
+// Many transfer obligations advance the same few counters each week. Sending
+// the complete terms and participant identities for every row dominated the
+// transfer size on a real season-30 save. Keep row order and own-key semantics.
+function diffLedgerRows(source: unknown[], next: unknown[]): WeeklyValueDelta | null {
+  if (source.length !== next.length) return null;
+  const rows: Array<[number, Record<string, unknown>]> = [];
+  for (let i = 0; i < next.length; i++) {
+    const before = source[i];
+    const after = next[i];
+    if (before === after) continue;
+    if (!isPlainRecord(before) || !isPlainRecord(after) || before.id !== after.id) return null;
+    const keys = Object.keys(after);
+    const previousKeys = Object.keys(before);
+    if (keys.length !== previousKeys.length) return null;
+    const fields: Record<string, unknown> = Object.create(null);
+    let count = 0;
+    for (let j = 0; j < keys.length; j++) {
+      const key = keys[j];
+      if (key !== previousKeys[j]) return null;
+      if (areEquivalentWorkerValues(before[key], after[key])) continue;
+      fields[key] = after[key];
+      count++;
+    }
+    if (count * 2 > keys.length) return null;
+    if (count) rows.push([i, fields]);
+  }
+  return { kind: "row-fields", rows };
+}
+
 function createValueDelta(
   source: unknown,
   next: unknown,
@@ -207,6 +236,16 @@ function createValueDelta(
   if (Array.isArray(source) && Array.isArray(next)) {
     const windowDelta = createArrayWindowDelta(source, next);
     if (windowDelta) return windowDelta;
+    // Mature clubs and players keep long ledgers. At the entity boundary only
+    // changed rows need crossing; the rows themselves remain atomic.
+    if (depth >= MAX_WEEKLY_DELTA_DEPTH && next.length >= 8) {
+      const rows = diffLedgerRows(source, next);
+      if (rows?.kind === "row-fields") return rows.rows.length ? rows : null;
+      const delta = createArrayDelta(source, next);
+      const count = Object.keys(delta.changedEntries).length;
+      if (!count && source.length === next.length) return null;
+      return count < next.length / 2 ? { kind: "array", delta } : { kind: "replace", value: next };
+    }
   }
   if (depth >= MAX_WEEKLY_DELTA_DEPTH) {
     return areEquivalentWorkerValues(source, next)
@@ -242,6 +281,15 @@ function createValueDelta(
 
 function materializeValueDelta(source: unknown, delta: WeeklyValueDelta): unknown {
   if (delta.kind === "replace") return delta.value;
+  if (delta.kind === "row-fields") {
+    if (!Array.isArray(source)) throw new Error("Cannot materialize a row delta on a non-array.");
+    const next = source.slice();
+    for (const [i, changes] of delta.rows) {
+      if (!isPlainRecord(source[i])) throw new Error("Ledger row is missing from the source state.");
+      next[i] = { ...source[i], ...changes };
+    }
+    return next;
+  }
   if (delta.kind === "array-window") {
     if (!Array.isArray(source)) throw new Error("Cannot materialize array-window delta.");
     return [...source.slice(delta.dropFirst), ...delta.append];
