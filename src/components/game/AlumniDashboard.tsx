@@ -39,6 +39,7 @@ import {
 } from "@/engine/reports/scoutingCaseTimeline";
 import { ScoutingCaseTimelineView } from "./ScoutingCaseTimeline";
 import { projectCareerInterventionPortfolio } from "@/engine/career/careerInterventionPortfolio";
+import { alumniRecordHeadline } from "./alumniRecordHeadline";
 
 // ─── Milestone config ─────────────────────────────────────────────────────────
 
@@ -173,7 +174,7 @@ function AlumniCard({
   const [expanded, setExpanded] = useState(false);
   const [activeTab, setActiveTab] = useState<"casebook" | "milestones" | "timeline" | "stats">("milestones");
   const milestoneCount = record.milestones.length;
-  const latestRecordedEvent = record.careerUpdates?.at(-1)?.description ?? record.milestones.at(-1)?.description;
+  const latestRecordedEvent = alumniRecordHeadline(record);
   const status = record.currentStatus ?? "academy";
   const caseTimeline = expanded && activeTab === "casebook" && caseId
     ? getCaseTimeline(caseId)
