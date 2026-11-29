@@ -20,6 +20,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { ScreenBackground } from "@/components/ui/screen-background";
+import { saveConflictCopy } from "./saveConflictCopy";
 import { APP_VERSION_LABEL } from "@/config/version";
 import { AuthModal } from "./AuthModal";
 import { SUPABASE_CONFIGURED } from "@/lib/supabaseConfiguration";
@@ -262,6 +263,8 @@ export function MainMenu() {
       </main>
     );
   }
+
+  const conflictCopy = saveConflict && saveConflictCopy(saveConflict.conflict, getSaveSourceLabel(saveConflict.conflict.cloud.source));
 
   return (
     <main className="relative isolate flex min-h-dvh flex-col items-start justify-center bg-[var(--background)] px-6 py-10 sm:px-12 lg:px-24">
@@ -561,7 +564,7 @@ export function MainMenu() {
         onClose={() => setShowAuthModal(false)}
       />
 
-      {saveConflict && (
+      {saveConflict && conflictCopy && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
           role="dialog"
@@ -589,7 +592,7 @@ export function MainMenu() {
                   Save Conflict Detected
                 </h2>
                 <p className="text-xs leading-relaxed text-amber-200/90">
-                  Two changes were made to this career. Choose the version to keep. The other playable career will remain in Recovery.
+                  {conflictCopy.description}
                 </p>
               </div>
             </div>
@@ -638,7 +641,7 @@ export function MainMenu() {
                 {isResolvingSaveConflict ? (
                   <Loader2 size={14} className="mr-1.5 animate-spin" aria-hidden="true" />
                 ) : null}
-                {saveConflict.conflict.local.deleted ? "Confirm deletion" : saveConflict.conflict.local.steamDigest ? "Keep first version" : "Keep Local"}
+                {conflictCopy.keep}
               </Button>
               <Button
                 size="sm"
@@ -646,7 +649,7 @@ export function MainMenu() {
                 disabled={isResolvingSaveConflict}
                 onClick={() => void handleResolveConflict(saveConflict.conflict.cloud.source)}
               >
-                {saveConflict.conflict.cloud.deleted ? "Confirm cloud deletion" : `Use ${getSaveSourceLabel(saveConflict.conflict.cloud.source)}`}
+                {conflictCopy.useCloud}
               </Button>
               <Button
                 size="sm"
@@ -684,7 +687,7 @@ function InlineDeleteConfirm({
   return (
     <div className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2">
       <p className="flex-1 text-xs text-amber-200">
-        Delete {label} permanently?
+        Delete {label} and its recovery copies from this device? Cloud deletion will be queued if sync is enabled.
       </p>
       <Button
         size="sm"

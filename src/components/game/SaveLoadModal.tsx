@@ -1,5 +1,8 @@
 "use client";
 
+import type { SaveConflict } from "@/lib/saveProvider";
+import { saveConflictCopy } from "./saveConflictCopy";
+
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useGameStore, type SaveSlotSummary } from "@/stores/gameStore";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -165,28 +168,21 @@ function InlineConfirm({
 }
 
 function ConflictResolution({
-  localPreview,
-  localDeleted, cloudDeleted, localOnSteam,
-  localTimestamp,
-  cloudPreview,
-  cloudTimestamp,
+  conflict,
   cloudSourceLabel,
   onKeepLocal,
   onUseCloud,
   onCancel,
   isLoading,
 }: {
-  localPreview: string;
-  localDeleted?: boolean; cloudDeleted?: boolean; localOnSteam?: boolean;
-  localTimestamp: number;
-  cloudPreview: string;
-  cloudTimestamp: number;
+  conflict: SaveConflict;
   cloudSourceLabel: string;
   onKeepLocal: () => void;
   onUseCloud: () => void;
   onCancel: () => void;
   isLoading: boolean;
 }) {
+  const copy = saveConflictCopy(conflict, cloudSourceLabel);
   return (
     <div className="space-y-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-3">
       <div className="flex items-start gap-2">
@@ -197,24 +193,24 @@ function ConflictResolution({
         />
         <div className="space-y-1">
           <p className="text-xs font-medium text-amber-100">
-            Two changes were made to this career.
+            Choose what to keep in this slot.
           </p>
           <p className="text-xs text-amber-200/90">
-            Pick the source of truth. The unselected version will remain available in Recovery.
+            {copy.description}
           </p>
         </div>
       </div>
 
       <div className="grid gap-2 md:grid-cols-2">
         <div className="rounded border border-zinc-800 bg-[#0c0c0c] p-2.5">
-          <p className="text-[10px] uppercase tracking-[0.14em] text-zinc-500">{localOnSteam ? "Steam version" : "This device"}</p>
-          <p className="mt-1 text-xs text-zinc-200">{localPreview}</p>
-          <p className="mt-1 text-[11px] text-zinc-500">{formatDate(localTimestamp)}</p>
+          <p className="text-[10px] uppercase tracking-[0.14em] text-zinc-500">{conflict.local.steamDigest ? "Steam version" : "This device"}</p>
+          <p className="mt-1 text-xs text-zinc-200">{conflict.local.preview}</p>
+          <p className="mt-1 text-[11px] text-zinc-500">{formatDate(conflict.local.timestamp)}</p>
         </div>
         <div className="rounded border border-zinc-800 bg-[#0c0c0c] p-2.5">
           <p className="text-[10px] uppercase tracking-[0.14em] text-zinc-500">{cloudSourceLabel}</p>
-          <p className="mt-1 text-xs text-zinc-200">{cloudPreview}</p>
-          <p className="mt-1 text-[11px] text-zinc-500">{formatDate(cloudTimestamp)}</p>
+          <p className="mt-1 text-xs text-zinc-200">{conflict.cloud.preview}</p>
+          <p className="mt-1 text-[11px] text-zinc-500">{formatDate(conflict.cloud.timestamp)}</p>
         </div>
       </div>
 
@@ -227,7 +223,7 @@ function ConflictResolution({
           className="h-8 text-xs"
         >
           {isLoading ? <Loader2 size={12} className="mr-1 animate-spin" /> : null}
-          {localDeleted ? "Confirm deletion" : localOnSteam ? "Keep first version" : "Keep Local"}
+          {copy.keep}
         </Button>
         <Button
           size="sm"
@@ -236,7 +232,7 @@ function ConflictResolution({
           onClick={onUseCloud}
           className="h-8 text-xs"
         >
-          {cloudDeleted ? "Confirm cloud deletion" : `Use ${cloudSourceLabel}`}
+          {copy.useCloud}
         </Button>
         <Button
           size="sm"
@@ -720,7 +716,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
                       {/* Inline confirm: delete */}
                       {confirm?.type === "delete" && confirm.slot === slot && (
                         <InlineConfirm
-                          message="Delete this save permanently?"
+                          message="Delete this save and its recovery copies from this device? Cloud deletion will be queued if sync is enabled."
                           onConfirm={() => void confirmDelete()}
                           onCancel={() => setConfirm(null)}
                           isLoading={false}
@@ -842,11 +838,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
                 )}
                 {autosaveConflict && (
                   <ConflictResolution
-                    localPreview={autosaveConflict.local.preview}
-                    localDeleted={autosaveConflict.local.deleted} cloudDeleted={autosaveConflict.cloud.deleted} localOnSteam={Boolean(autosaveConflict.local.steamDigest)}
-                    localTimestamp={autosaveConflict.local.timestamp}
-                    cloudPreview={autosaveConflict.cloud.preview}
-                    cloudTimestamp={autosaveConflict.cloud.timestamp}
+                    conflict={autosaveConflict}
                     cloudSourceLabel={getSaveSourceLabel(autosaveConflict.cloud.source)}
                     isLoading={isResolvingSaveConflict}
                     onKeepLocal={() => void handleResolveConflict(AUTOSAVE_SLOT, "local")}
@@ -938,11 +930,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
 
                       {slotConflict && (
                         <ConflictResolution
-                          localPreview={slotConflict.local.preview}
-                    localDeleted={slotConflict.local.deleted} cloudDeleted={slotConflict.cloud.deleted} localOnSteam={Boolean(slotConflict.local.steamDigest)}
-                          localTimestamp={slotConflict.local.timestamp}
-                          cloudPreview={slotConflict.cloud.preview}
-                          cloudTimestamp={slotConflict.cloud.timestamp}
+                          conflict={slotConflict}
                           cloudSourceLabel={getSaveSourceLabel(slotConflict.cloud.source)}
                           isLoading={isResolvingSaveConflict}
                           onKeepLocal={() => void handleResolveConflict(slot, "local")}
@@ -956,7 +944,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
                       {/* Inline confirm: delete */}
                       {isConfirmingDelete && (
                         <InlineConfirm
-                          message="Delete this save permanently?"
+                          message="Delete this save and its recovery copies from this device? Cloud deletion will be queued if sync is enabled."
                           onConfirm={() => void confirmDelete()}
                           onCancel={() => setConfirm(null)}
                           isLoading={false}
