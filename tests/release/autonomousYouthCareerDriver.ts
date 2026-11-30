@@ -1,9 +1,9 @@
 import { canResolveSeasonEvent, getSeasonEventChoiceOptions } from "@/engine/core/seasonEventEffects";
 import { canAcceptJobOffer } from "@/engine/career/progression";
-import { countPlacementPositionCompetition, getProspectOffers } from "@/engine/youth/placementOffers";
+import { countPlacementPositionCompetition, getProspectOffers, hasPlacementMandate } from "@/engine/youth/placementOffers";
 import { createRNG } from "@/engine/rng";
 import { isCareerRecoveryBlockingOffers } from "@/engine/career/recovery";
-import { canChooseCareerPath } from "@/engine/career/pathChoice";
+import { attemptCareerTierAdvancement, canChooseCareerPath } from "@/engine/career/pathChoice";
 import {
   deriveCareerFingerprintAuthority,
   deriveCareerFingerprintProjection,
@@ -30,8 +30,8 @@ import type { DelegationPolicyId, WeeklyIntentId } from "@/engine/core/weeklyStr
 import { reconcileInboxActionRequirements } from "@/engine/world/inboxActionAuthority";
 import { useGameStore } from "@/stores/gameStore";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
-import { getScheduledActivityInstances } from "@/engine/core/calendar";
-import { isGameDateAtOrAfter } from "@/engine/core/gameDate";
+import { canScheduleActivity, getScheduledActivityInstances, removeActivity } from "@/engine/core/calendar";
+import { addGameWeeks, gameDateOrdinal, isGameDateAtOrAfter } from "@/engine/core/gameDate";
 import { getPlacementPitchOptions } from "@/engine/youth/placement";
 
 const INTENT_ROTATION: WeeklyIntentId[] = [
@@ -411,6 +411,41 @@ function scoreText(...parts: Array<string | undefined>): string {
     .toLowerCase();
 }
 
+function needsBroaderEmploymentPortfolio(state: GameState, profile: AutonomousCareerChooserProfileId): boolean {
+  if (profile !== "cautious" || state.scout.careerPath !== "independent" || state.scout.careerPathChosen
+    || state.scout.careerTier !== 1 || !state.scout.reportsSubmitted || !state.finances) return false;
+  return attemptCareerTierAdvancement(state.scout, state.finances, "independentMilestone", state).decision.blockers.includes("reports");
+}
+
+/** A scout preparing for employment can use a genuine day on an under-covered case. */
+export function planEmploymentPortfolioFollowUp(state: GameState, profile: AutonomousCareerChooserProfileId, available: Activity[]) {
+  if (!needsBroaderEmploymentPortfolio(state, profile) || isWeekPlanningLocked(state)) return;
+  const followUp = available.find(activity => activity.type === "followUpSession");
+  if (!followUp?.targetPool) return;
+  const filed = new Set(Object.values(state.reports).filter(report => report.scoutId === state.scout.id).map(report => report.playerId));
+  const youth = new Set(Object.values(state.unsignedYouth).filter(person => !person.placed && !person.retired).map(person => person.player.id));
+  const observed = new Map<string, Observation[]>();
+  for (const observation of Object.values(state.observations)) {
+    if (observation.scoutId !== state.scout.id || filed.has(observation.playerId) || !youth.has(observation.playerId)) continue;
+    const prior = observed.get(observation.playerId) ?? [];
+    prior.push(observation);
+    observed.set(observation.playerId, prior);
+  }
+  const options = followUp.targetPool.map(target => ({ target, sources: getFreshReportObservationIds(observed.get(target.id) ?? []).length }))
+    .filter(option => option.sources > 0 && option.sources < 3)
+    .sort((a, b) => b.sources - a.sources || a.target.id.localeCompare(b.target.id));
+  const target = options[0]?.target;
+  if (!target || state.schedule.activities.some(activity => activity?.type === "followUpSession" && activity.targetId === target.id)) return;
+  const activity: Activity = { type: "followUpSession", slots: followUp.slots, targetId: target.id, description: `Follow up on ${target.name}` };
+  const replaceDay = state.schedule.activities.findIndex(booked => booked?.type === "followUpSession" && booked.slots === 1
+    && !booked.eyeTestFollowUp && !booked.scoutPractice && !booked.caseObligationId && !booked.briefId
+    && !booked.scoutingQuestionId && !booked.scoutingQuestionIds?.length && !!booked.targetId && filed.has(booked.targetId));
+  const dayIndex = replaceDay >= 0 ? replaceDay : state.schedule.activities.findIndex(booked => !booked);
+  if (dayIndex < 0) return;
+  const schedule = replaceDay >= 0 ? removeActivity(state.schedule, replaceDay) : state.schedule;
+  if (canScheduleActivity(schedule, activity, dayIndex, state.scout)) return { dayIndex, activity };
+}
+
 function profileChoiceScore(
   text: string,
   profileId: AutonomousCareerChooserProfileId,
@@ -708,7 +743,11 @@ function authorReports(telemetry: AutonomousCareerTelemetry): void {
   if (!state) return;
 
   const maxReportsThisWeek = state.scout.careerPathChosen ? 2 : 1;
-  const candidates = getReportCandidates(state).slice(0, maxReportsThisWeek);
+  const ready = getReportCandidates(state);
+  if (needsBroaderEmploymentPortfolio(state, telemetry.chooserProfile)) {
+    ready.sort((a, b) => Number(!!a.priorReport) - Number(!!b.priorReport));
+  }
+  const candidates = ready.slice(0, maxReportsThisWeek);
   for (const candidate of candidates) {
     const beforeCount = Object.keys(state.reports).length;
     const submission = buildReportSubmission(candidate);
@@ -1058,11 +1097,25 @@ function diagnosticNow(): number {
 }
 
 /** Uses only the same family priority and club terms printed in the Prospects comparison. */
-export function adviseAutonomousPlacementFamilies(state: GameState): void {
-  const ids = new Set(Object.values(state.placementReports ?? {}).filter(report => report.offer?.status === "open").map(report => report.unsignedYouthId));
+export function adviseAutonomousPlacementFamilies(state: GameState, profile: AutonomousCareerChooserProfileId): void {
+  const reports = Object.values(state.placementReports ?? {});
+  const ids = new Set(reports.filter(report => report.offer?.status === "open").map(report => report.unsignedYouthId));
   for (const youthId of ids) {
     const offers = getProspectOffers(state, youthId);
     if (!offers.length || offers.some(report => report.offer.advice)) continue;
+    if (profile === "cautious") {
+      const first = offers.map(report => report.offer).sort((a, b) => a.openedSeason - b.openedSeason || a.openedWeek - b.openedWeek)[0];
+      const meeting = addGameWeeks(state.fixtures, { season: first.openedSeason, week: first.openedWeek }, 2);
+      const deadline = Math.min(gameDateOrdinal(meeting), ...offers.map(({ offer }) =>
+        gameDateOrdinal({ season: offer.expiresSeason, week: offer.expiresWeek })));
+      const nextWeek = addGameWeeks(state.fixtures, { season: state.currentSeason, week: state.currentWeek }, 1);
+      const canCompare = gameDateOrdinal(nextWeek) <= deadline && reports.some(report =>
+        report.unsignedYouthId === youthId && report.clubResponse === "pending" && !report.offer
+        && report.deliveryId && !offers.some(open => open.targetClubId === report.targetClubId)
+        && hasPlacementMandate(state, report)
+        && gameDateOrdinal({ season: report.responseDueSeason ?? report.season, week: report.responseDueWeek ?? report.week + 1 }) <= deadline);
+      if (canCompare) continue;
+    }
     const priority = offers[0].offer.priority;
     const rank = (report: (typeof offers)[number]) => {
       const terms = report.offer.terms;
@@ -1089,7 +1142,7 @@ export async function driveAutonomousYouthCareerWeek(
     throw new Error("Autonomous driver lost game state before scheduling.");
   }
 
-  if (options.placementAdvice !== "deferToFamily") adviseAutonomousPlacementFamilies(state);
+  if (options.placementAdvice !== "deferToFamily") adviseAutonomousPlacementFamilies(state, telemetry.chooserProfile);
   clearWeekSchedule();
   store.setWeeklyIntent(chooseWeeklyIntent(state, telemetry));
   store.setDelegationPolicy(chooseDelegationPolicy(state, telemetry));
@@ -1098,6 +1151,14 @@ export async function driveAutonomousYouthCareerWeek(
     store.autoSchedule(buildPriorities(state, telemetry));
     completeScheduledPlacementDestinations();
     ensureCourseStudyScheduled();
+    const planned = useGameStore.getState().gameState;
+    if (planned && needsBroaderEmploymentPortfolio(planned, telemetry.chooserProfile)) {
+      const visit = planEmploymentPortfolioFollowUp(planned, telemetry.chooserProfile, store.getAvailableCalendarActivities());
+      if (visit) {
+        if (planned.schedule.activities[visit.dayIndex]) store.unscheduleActivity(visit.dayIndex);
+        store.scheduleActivity(visit.activity, visit.dayIndex);
+      }
+    }
   }
   // Dedicated bounded scenarios can choose their next legal calendar action;
   // the ordinary soak uses the unchanged profile schedule and canonical tick.

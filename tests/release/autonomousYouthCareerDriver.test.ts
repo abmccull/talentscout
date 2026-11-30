@@ -17,6 +17,7 @@ import { createWeeklyActions } from "@/stores/actions/weeklyActions";
 import { createWeekSchedule } from "@/engine/core/calendar";
 import type { GameStoreState, SetState } from "@/stores/actions/types";
 import {
+  adviseAutonomousPlacementFamilies,
   authorAutonomousReportForPlayer,
   chooseAutonomousOptionIndex,
   chooseAutonomousPlacementDestination,
@@ -55,6 +56,42 @@ function placementState(): GameState {
 }
 
 describe("autonomous placement audience", () => {
+  it("lets a cautious scout compare timely competing replies and advises before the meeting or expiry", () => {
+    const state = placementState();
+    state.scout.careerPath = "independent";
+    state.fixtures = {};
+    const pending = { id: "other", scoutId: "scout", unsignedYouthId: "youth", targetClubId: "need",
+      season: 1, week: 3, conviction: "note", qualityScore: 50, responseDueWeek: 4, responseDueSeason: 1,
+      clubResponse: "pending", deliveryId: "delivered", proposalMandate: { path: "independent" } } as const;
+    state.placementReports = { other: { ...pending }, first: { ...pending, id: "first", targetClubId: "quality",
+      offer: { status: "open", openedWeek: 3, openedSeason: 1, expiresWeek: 7, expiresSeason: 1,
+        priority: "minutes", terms: { route: "academy", position: "CM", competingPlayers: 5, coachingRating: 20,
+          domestic: true, support: "", reviewAfterSeasons: 1, expectedMinutes: 100, targetSeason: 1, wage: 25 } } } };
+    const advise = vi.spyOn(useGameStore.getState(), "adviseYouthPlacement").mockImplementation(() => {});
+    adviseAutonomousPlacementFamilies(state, "cautious");
+    expect(advise).not.toHaveBeenCalled();
+    adviseAutonomousPlacementFamilies(state, "aggressive");
+    expect(advise).toHaveBeenLastCalledWith("youth", { kind: "recommend", offerId: "first" });
+    const offer = state.placementReports.first.offer!;
+    state.placementReports.other.offer = { ...offer, terms: { ...offer.terms, expectedMinutes: 350 } };
+    adviseAutonomousPlacementFamilies(state, "cautious");
+    expect(advise).toHaveBeenLastCalledWith("youth", { kind: "recommend", offerId: "other" });
+    delete state.placementReports.other.offer;
+    state.currentWeek = 5;
+    adviseAutonomousPlacementFamilies(state, "cautious");
+    state.currentWeek = 3;
+    offer.expiresWeek = 3;
+    adviseAutonomousPlacementFamilies(state, "cautious");
+    offer.expiresWeek = 7;
+    state.placementReports.other.responseDueWeek = 6;
+    adviseAutonomousPlacementFamilies(state, "cautious");
+    state.placementReports.other.responseDueWeek = 4;
+    state.placementReports.other.scoutId = "stranger";
+    adviseAutonomousPlacementFamilies(state, "cautious");
+    expect(advise).toHaveBeenCalledTimes(6);
+    expect(advise.mock.calls.slice(2)).toEqual(Array(4).fill(["youth", { kind: "recommend", offerId: "first" }]));
+  });
+
   it("uses a current public position need from the UI's legal shortlist without reading hidden ability", () => {
     const state = placementState();
     for (const key of ["currentAbility", "potentialAbility", "attributes"]) {
