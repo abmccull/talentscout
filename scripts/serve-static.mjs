@@ -42,6 +42,7 @@ const contentTypes = {
   ".svg": "image/svg+xml",
   ".txt": "text/plain; charset=utf-8",
   ".webp": "image/webp",
+  ".glb": "model/gltf-binary",
   ".woff": "font/woff",
   ".woff2": "font/woff2",
 };

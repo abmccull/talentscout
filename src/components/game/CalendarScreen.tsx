@@ -45,6 +45,7 @@ import {
   isDeadlineDayPressure,
 } from "@/engine/core/transferWindow";
 import { canScheduleActivity, countOpenScheduleDays, isForcedRestRequired, isPlacementAudienceEdit, removeActivity } from "@/engine/core/calendar";
+import { canBookGroundTarget, otherActivityGrounds } from "@/engine/world/observationBooking";
 import { ACTIVITY_DISPLAY } from "./calendar/ActivityCard";
 import { ActivityPanel } from "./calendar/ActivityPanel";
 import { PlannerCompareTray } from "./calendar/PlannerCompareTray";
@@ -422,7 +423,7 @@ export function CalendarScreen() {
 
   const planningLocked = isWeekPlanningLocked(gameState);
   const canScheduleAt = (activity: Activity, dayIndex: number): boolean => {
-    if (planningLocked) return false;
+    if (planningLocked || !canBookGroundTarget(gameState, activity)) return false;
     const baseSchedule = isPlacementAudienceEdit(schedule.activities[dayIndex], activity)
       ? removeActivity(schedule, dayIndex)
       : schedule;
@@ -449,7 +450,9 @@ export function CalendarScreen() {
     playSFX("calendar-slide");
     const day = translateDayLabel(DAY_KEYS[dayIndex]);
     const club = activity.destinationClubId && gameState.clubs[activity.destinationClubId];
+    const ground = useGameStore.getState().gameState?.schedule.activities[dayIndex]?.observationGround;
     announcePlannerReceipt(club ? `Pitch to ${club.name} confirmed for ${day}.`
+      : ground ? `${ground.groundName} · ${ground.pitchName} booked for ${day}.`
       : `${ACTIVITY_DISPLAY[activity.type]?.label ?? "Activity"} scheduled for ${day}.`);
     return true;
   };
@@ -901,6 +904,7 @@ export function CalendarScreen() {
                 onClose={() => setShowMobileOpportunitySheet(false)}
               >
                 <ActivityPanel
+                  getGroundOptions={activity => otherActivityGrounds(gameState, activity)}
                   activities={engineActivities}
                   specialization={scout.primarySpecialization}
                   canScheduleAt={canScheduleAt}
@@ -957,6 +961,7 @@ export function CalendarScreen() {
                 </div>
               </div>
               <ActivityPanel
+                  getGroundOptions={activity => otherActivityGrounds(gameState, activity)}
                 activities={engineActivities}
                 specialization={scout.primarySpecialization}
                 canScheduleAt={canScheduleAt}

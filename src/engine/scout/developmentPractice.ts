@@ -4,7 +4,7 @@ import { getScoutingSourceKey } from "./abilityProjection";
 import { awardDevelopmentLesson, DEVELOPMENT_FOCUSES } from "./development";
 
 import { isFirsthandVisit } from "./firsthandVisit";
-import { nextPracticeExercise, validPracticeAnswer, type PracticeCommitment } from "./practiceExercises";
+import { exerciseAtSettlement, nextPracticeExercise, validPracticeAnswer, type PracticeCommitment } from "./practiceExercises";
 
 const relevantDomain: Partial<Record<ScoutSkill, string>> = {
   technicalEye: "technical",
@@ -106,12 +106,13 @@ export function resolveCasePractice(state: GameState): GameState {
       : independent || followUp ? "Compared observations from independent sources." : "Revisited the limits of a single observation.";
     const xp = (independent || staffNote || followUp ? 4 : 2) - (next.scout.fatigue >= 70 ? 1 : 0);
     const commitment = activity.scoutPractice.exercise;
-    const exercise = commitment && activity.type === "study" ? nextPracticeExercise(next, skill) : undefined;
+    const exercise = commitment && activity.type === "study" ? exerciseAtSettlement(next, skill, commitment.exerciseId) : undefined;
     const checked = exercise && commitment && validPracticeAnswer(exercise, commitment);
     const drillFeedback = checked ? ` Practice example: you chose “${exercise.options[commitment.answer]}”. ${exercise.feedback}` : "";
     let scout = awardDevelopmentLesson(next.scout, {
       id: `study:${sourceIdentity(source)}`, season: state.currentSeason, week: state.currentWeek,
       source: "study", playerId: source.playerId,
+      ...(checked && exercise.resolution && { practiceFilm: exercise.resolution }),
       description: `${name} · ${focus.label}. ${practice} Source: season ${source.season}, week ${source.week}.${drillFeedback}`,
       skillXp: { [skill]: xp },
     });

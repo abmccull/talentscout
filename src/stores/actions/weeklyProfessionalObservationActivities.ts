@@ -186,6 +186,7 @@ export function processWeeklyProfessionalObservationActivities(
           effectiveScoutCountry,
         ),
         extraCandidates,
+        gameState.schedule.activities[day]?.groundRoster,
       );
       const updatedYouth = { ...stateWithScheduleApplied.unsignedYouth };
       const prioritizedPool = prioritizeFocusedYouth([...venuePool], "academyVisit");
@@ -358,6 +359,7 @@ export function processWeeklyProfessionalObservationActivities(
           effectiveScoutCountry,
         ),
         extraCandidates,
+        gameState.schedule.activities[day]?.groundRoster,
       );
       const updatedYouth = { ...stateWithScheduleApplied.unsignedYouth };
       const prioritizedPool = prioritizeFocusedYouth([...venuePool], "youthTournament");
@@ -505,15 +507,17 @@ export function processWeeklyProfessionalObservationActivities(
   }
 
   // --- Training Visit: base 1-2, modified by quality ---
-  if (weekResult.trainingVisitsExecuted > 0) {
+  for (const { activity, day, activityInstanceId } of weekResult.trainingVisitsExecuted > 0 ? unobservedDays("trainingVisit") : []) {
     const qr = qualityMap.get("trainingVisit");
-    const discMod = (qr?.discoveryModifier ?? 0) + choiceDiscoveryMod("trainingVisit");
+    const decision = input.venueDays?.get(day);
+    const discMod = (qr?.discoveryModifier ?? 0) + (decision?.discovery ?? choiceDiscoveryMod("trainingVisit"));
     const [rangeMin, rangeMax] = adjustedRange(1, 2, discMod);
     const clubId = currentScout.currentClubId;
     const candidatePool = clubId
       ? allPlayers.filter((p) => p.clubId === clubId)
       : allPlayers;
-    const pool = candidatePool.length > 0 ? [...candidatePool] : [...allPlayers];
+    const pool = activity.groundRoster ? activity.groundRoster.map(id => stateWithScheduleApplied.players[id])
+      .filter((p): p is Player => !!p) : candidatePool.length > 0 ? [...candidatePool] : [...allPlayers];
     const prioritizedPlayers = prioritizeFocusedPlayers(
       actObsRng.shuffle(pool),
       "trainingVisit",
@@ -524,7 +528,7 @@ export function processWeeklyProfessionalObservationActivities(
     for (let i = 0; i < count; i++) {
       const player = prioritizedPlayers[i];
 
-      const obs = observePlayerLight(actObsRng, player, currentScout, "trainingGround", playerEvidence(player.id), extraAttrsPerSession);
+      const obs = observePlayerLight(actObsRng, player, currentScout, "trainingGround", playerEvidence(player.id), extraAttrsPerSession, activityInstanceId);
       obs.week = stateWithScheduleApplied.currentWeek;
       obs.season = stateWithScheduleApplied.currentSeason;
       recordObservation(obs);
@@ -545,7 +549,7 @@ export function processWeeklyProfessionalObservationActivities(
       const club = player.clubId ? stateWithScheduleApplied.clubs[player.clubId] : undefined;
       const narrativePrefix = qr && i === 0 ? `${qr.narrative}\n\n` : "";
       actObsMessages.push({
-        id: `obs-training-${player.id}-w${stateWithScheduleApplied.currentWeek}`,
+        id: `obs-training-${activityInstanceId}-${player.id}-w${stateWithScheduleApplied.currentWeek}`,
         week: stateWithScheduleApplied.currentWeek,
         season: stateWithScheduleApplied.currentSeason,
         type: "feedback" as const,
@@ -558,11 +562,11 @@ export function processWeeklyProfessionalObservationActivities(
       });
     }
 
-    const focusTargetIds = focusPlayers("trainingVisit");
-    const focusRepeats = focusDepth("trainingVisit");
+    const focusTargetIds = decision?.focusedPlayers ?? focusPlayers("trainingVisit");
+    const focusRepeats = decision?.focusDepth ?? focusDepth("trainingVisit");
     if (focusTargetIds.length > 0 && focusRepeats > 0) {
       const focusedPlayers = focusTargetIds
-        .map((id) => prioritizedPlayers.find((p) => p.id === id) ?? stateWithScheduleApplied.players[id])
+        .map((id) => prioritizedPlayers.find((p) => p.id === id))
         .filter((p): p is Player => !!p);
 
       for (let repeat = 0; repeat < focusRepeats && focusedPlayers.length > 0; repeat++) {
@@ -573,7 +577,7 @@ export function processWeeklyProfessionalObservationActivities(
           currentScout,
           "trainingGround",
           playerEvidence(focusedPlayer.id),
-          extraAttrsPerSession,
+          extraAttrsPerSession, activityInstanceId,
         );
         focusObs.week = stateWithScheduleApplied.currentWeek;
         focusObs.season = stateWithScheduleApplied.currentSeason;

@@ -20,7 +20,7 @@ export function reviewableFootage(state: GameState, claim: ScoutEvidenceClaim) {
       if (cue.sessionId !== entry.sessionId || !comparable(claim, cue)) continue;
       if (direction && direction !== cue.direction) return;
       direction = cue.direction;
-      samples.set(entry.sessionId, cue);
+      samples.set(cue.watchSourceId ?? entry.watchSourceId ?? `session:${entry.sessionId}`, cue);
     }
   }
   if (samples.size < 2 || !direction) return;

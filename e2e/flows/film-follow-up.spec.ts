@@ -3,6 +3,7 @@ import type { useGameStore } from "../../src/stores/gameStore";
 import { dismissCareerMomentOverlays, expect, test } from "../fixtures";
 import { fileFilmReflection, finishFilmWatch, saveFilmMark } from "../helpers/eyeTestWatch";
 import { readNativeSave } from "../helpers/native-save";
+import { playEyeTestClip, projectEyeTestPoint } from "../../src/engine/observation/eyeTestPossessions";
 
 type TestWindow = Window & { __GAME_STORE__: typeof useGameStore };
 
@@ -32,6 +33,30 @@ test("a scout plans a test from their dossier and can leave it honestly untested
 
   const note = page.getByTestId("witnessed-frame").filter({ hasText: question });
   await expect(note).toContainText("Your original read");
+  const archived = await page.evaluate(() => {
+    const state = (window as unknown as TestWindow).__GAME_STORE__.getState().gameState!;
+    const entry = Object.values(state.reflectionJournal).find(entry => entry.eyeTestMarks?.some(mark => !mark.contextual))!;
+    const clip = entry.eyeTestClips![0];
+    if (clip.v !== 2) throw new Error("Expected a recorded venue");
+    return { id: clip.id, ground: clip.ground.groundName, xp: state.scout.skillXp,
+      observations: Object.keys(state.observations).length };
+  });
+  const replay = note.getByText("Replay marked passage", { exact: true });
+  await replay.click();
+  const passage = note.locator("[data-clip-id]");
+  await expect(passage).toHaveAttribute("data-clip-id", archived.id);
+  await expect(passage).toContainText(archived.ground);
+  await passage.getByRole("combobox", { name: "Camera angle" }).selectOption("tactical");
+  const time = note.getByRole("slider", { name: "Film time" });
+  await time.focus();
+  await time.press("End");
+  await note.getByRole("button", { name: "Return to my mark" }).click();
+  const afterReplay = await page.evaluate(() => {
+    const state = (window as unknown as TestWindow).__GAME_STORE__.getState().gameState!;
+    return { observations: Object.keys(state.observations).length, xp: state.scout.skillXp };
+  });
+  expect(afterReplay).toEqual({ xp: archived.xp, observations: archived.observations });
+  await replay.click();
   await expect(note.getByRole("button", { name: "Plan this test" })).toBeVisible();
   await expect(note.getByRole("combobox", { name: "Return match" })).toBeHidden();
   await note.getByText("Choose match or viewing angle", { exact: true }).click();
@@ -81,10 +106,14 @@ test("a scout plans a test from their dossier and can leave it honestly untested
   await live.getByRole("button", { name: "Frame transcript" }).click();
   const transcript = live.getByRole("region", { name: "Live frame transcript", exact: true });
   await expect(transcript).toBeVisible();
-  const ball = await live.getByRole("group", { name: "Live passage pitch" }).locator(":scope > span[aria-hidden=true]").evaluate(node => {
-    const style = (node as HTMLElement).style;
-    return [Math.round(parseFloat(style.left)), Math.round(parseFloat(style.top))];
+  const clip = await page.evaluate(() => {
+    const session = (window as unknown as TestWindow).__GAME_STORE__.getState().activeSession!;
+    return session.recordedFilm?.[session.currentPhaseIndex];
   });
+  if (!clip) throw Error("The return visit has no recorded passage");
+  const frame = Number(await live.getByRole("slider", { name: "Passage frame" }).inputValue());
+  const point = playEyeTestClip(clip).frames[frame].ball;
+  const ball = projectEyeTestPoint(point, "goalEnd").map(Math.round);
   await expect(transcript).toContainText(`Ball position ${ball[0]}% across and ${ball[1]}% down`);
   await page.screenshot({ path: testInfo.outputPath("designed-return-watch.png") });
   await finishFilmWatch(page);

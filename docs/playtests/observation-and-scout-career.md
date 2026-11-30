@@ -37,6 +37,20 @@ Use the same passage twice with contrasting opponent pressure in the second sess
 
 During the first session count actions between selecting a shirt and saving the frame, and between arriving in Planner with an existing booking and filling its open days. The intended short route takes one action at each point. Record voluntary exploration separately. Report actual elapsed times, drop-offs and reasons for continuing before setting a pacing target.
 
+## Grounds, movement and film recall
+
+Recruit four newcomers and four experienced football players, coaches or scouts for the three evenings above. Keep the first encounter short. Before revealing a transcript or interpretation, ask “Where did the player look, where did the ball go, and what would you want to see again?” Accept ordinary language. Record the shirt and instant the participant points to. Give participants who choose the accessible presentation the same task through its controls.
+
+| Task | What to record |
+| --- | --- |
+| Show two different academy grounds, then revisit one in different light. Hide names for the recognition question. | Which place did the scout recognize? What fixed landmark, surface or stand gave it away? |
+| Counterbalance a London street game and a São Paulo street game. Later show a second street venue from one of the same cities. | Ask how the space changed the action they looked for. Record named physical details and any mistaken assumptions about the players. |
+| Move from a park match to indoor futsal and then to an outdoor tournament. | Which carry, pass, cover run or first touch did they follow? Did the ball, space and available options make visual sense? |
+| Replay a marked action from another angle, then watch the same prospect in a separate match. | Can they recover the original moment and explain which visit supplies independent evidence? Record whether they revised their judgment spontaneously. |
+| Offer a choice between another watch, using the suggested Planner week and finishing for the evening. | Record the voluntary choice separately from moderator tasks, the elapsed time to first mark and first week, assistance, and unwanted steps. |
+
+Before opening the update to players, look for at least three of the four people in **each** experience group to identify an actor and a visible action unaided and recognize a returning ground by a physical feature. Ask each experienced participant to compare a prospect across venues. At least three should independently name a credible reason why the change in space, pressure or surface limits their conclusion. Record individual failures and reasons beside the timings. A forced replay, click or prompted answer does not count as a voluntary return. Capture release build, viewport, input, presentation and ground/pitch IDs with each anonymized observation.
+
 ## Reproduce the calendar comparison
 
 Set `SCOUT_ASSISTED_WEEK_OUTPUT` to a writable JSON file path, then run `npx vitest run --config vitest.release-soak.config.ts tests/release/assistedWeeks.soak.ts`. The two careers use the same seed, starting skills and client decisions. One uses the suggested week and the other books its activities individually. The receipt records all twelve weeks, the players reported on, client fees, skill experience and the reconciled cash ledger. Measure perceived effort and enjoyment separately with the participants above.

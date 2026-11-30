@@ -1,0 +1,156 @@
+import { EYE_TEST_PATTERNS, type EyeTestClip as ArchivedClip } from "./legacyEyeTestFilm";
+import type { EyeTestClipV2 } from "./touchlineFilmTypes";
+import { TOUCHLINE_FAMILIES } from "./touchlinePassages";
+import type { GroundSnapshot } from "../world/observationGroundTypes";
+
+/** Future scenery can still use the archived field diagram and transcript. */
+export function canRenderGroundRecipe(ground: unknown): ground is GroundSnapshot {
+  if (
+    !object(ground) ||
+    ground.version !== 1 ||
+    typeof ground.layout !== "string" ||
+    typeof ground.landmark !== "string"
+  )
+    return false;
+  const supported = (key: string, values: readonly string[]) => values.some((value) => value === ground[key]);
+  const dimensions = ["lengthM", "widthM", "goalWidthM", "goalHeightM"].every((key) => {
+    const value = ground[key];
+    return typeof value === "number" && value > 0 && Number.isFinite(value);
+  });
+  return (
+    dimensions &&
+    supported("palette", ["brick", "slate", "ochre", "terracotta", "teal", "concrete", "timber", "sand"]) &&
+    supported("landmarkKind", [
+      "arches",
+      "bridge",
+      "tower",
+      "sheds",
+      "trees",
+      "flats",
+      "ridge",
+      "courtyard",
+      "pavilion",
+      "cranes",
+      "steps",
+      "louvres",
+    ]) &&
+    supported("surface", ["grass", "artificial", "concrete", "asphalt", "clay", "wood", "resin"]) &&
+    supported("enclosure", ["open", "mesh", "boards", "walled", "hall"]) &&
+    supported("stand", ["none", "rail", "terrace", "covered", "gallery"])
+  );
+}
+
+function object(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+function point(value: unknown) {
+  return Array.isArray(value) && value.length === 2 && value.every(Number.isFinite);
+}
+
+/** Decide whether this decoder can faithfully reconstruct a saved recording before exposing a replay control. */
+export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | EyeTestClipV2 {
+  if (!object(value) || typeof value.id !== "string" || !Array.isArray(value.actors) || !value.actors.length)
+    return false;
+  const actors = value.actors;
+  if (
+    !actors.every(
+      (a) =>
+        object(a) &&
+        typeof a.id === "string" &&
+        typeof a.name === "string" &&
+        typeof a.position === "string" &&
+        Number.isFinite(a.shirt) &&
+        (a.side === "light" || a.side === "dark"),
+    )
+  )
+    return false;
+  const ids = new Set(actors.map((a) => a.id));
+  if (ids.size !== actors.length) return false;
+  if (value.v === 1) {
+    if (
+      !EYE_TEST_PATTERNS.some((p) => p === value.pattern) ||
+      !actors.every(
+        (a) =>
+          Number.isFinite(a.stride) &&
+          (a.role === undefined || ["passer", "runner", "outlet", "marker", "cover"].includes(a.role)),
+      )
+    )
+      return false;
+    const response = value.response;
+    if (
+      response &&
+      (!object(response) ||
+        !["original", "runner", "outlet", "intercepted", "held", "keeper"].some((end) => end === response.ending))
+    )
+      return false;
+    if (
+      object(response) &&
+      response.ending !== "original" &&
+      !["passer", "runner", "outlet", "marker"].every((role) => actors.some((a) => a.role === role))
+    )
+      return false;
+    return true;
+  }
+  if (
+    value.v !== 2 ||
+    !TOUCHLINE_FAMILIES.some((f) => f === value.family) ||
+    !object(value.ground) ||
+    !object(value.tracks)
+  )
+    return false;
+  const tracks = value.tracks;
+  if (
+    !(
+      typeof value.ground.lengthM === "number" &&
+      Number.isFinite(value.ground.lengthM) &&
+      value.ground.lengthM > 0 &&
+      typeof value.ground.widthM === "number" &&
+      Number.isFinite(value.ground.widthM) &&
+      value.ground.widthM > 0 &&
+      Number.isFinite(value.initialBallHeight) &&
+      ids.has(value.firstOwner)
+    )
+  )
+    return false;
+  if (
+    !actors.every((a) => {
+      const track = tracks[a.id];
+      return Array.isArray(track) && track.length === 5 && track.every(point);
+    })
+  )
+    return false;
+  if (
+    !Array.isArray(value.events) ||
+    !value.events.every(
+      (e) =>
+        object(e) &&
+        ids.has(e.actorId) &&
+        Number.isFinite(e.at) &&
+        Number.isFinite(e.span) &&
+        Array.isArray(e.classifications) &&
+        typeof e.description === "string",
+    )
+  )
+    return false;
+  if (
+    !Array.isArray(value.ballTravel) ||
+    !value.ballTravel.every(
+      (j) =>
+        object(j) &&
+        ids.has(j.fromId) &&
+        (j.toId === undefined || ids.has(j.toId)) &&
+        point(j.from) &&
+        point(j.to) &&
+        [j.start, j.end, j.startHeight, j.endHeight, j.lift, j.drag].every(Number.isFinite),
+    )
+  )
+    return false;
+  const restart = value.restart;
+  return (
+    !restart ||
+    (object(restart) &&
+      point(restart.spot) &&
+      ids.has(restart.takerId) &&
+      [restart.outAt, restart.readyAt, restart.takenAt].every(Number.isFinite))
+  );
+}

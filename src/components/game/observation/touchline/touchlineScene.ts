@@ -1,0 +1,295 @@
+import {
+  AmbientLight, BufferGeometry, CanvasTexture, CircleGeometry, Color, DirectionalLight, Fog,
+  Float32BufferAttribute, HemisphereLight, InstancedMesh, LineBasicMaterial, LineSegments, SkinnedMesh,
+  Material, Mesh, MeshBasicMaterial, PerspectiveCamera, RingGeometry, Scene, Texture,
+  Vector3, WebGLRenderer, SRGBColorSpace, LinearFilter, PCFShadowMap,
+} from "three";
+import { sampleTouchlineFilm, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
+import type { GroundSnapshot } from "@/engine/world/observationGrounds";
+import { createFootballer, createGroundScene, createMatchBall, loadFootballerModel, type FootballerPose } from "./touchlineAssets";
+import { clearSightline, frameCamera, type LensAngle } from "./filmCamera";
+
+interface Footprint {
+  id: string;
+  headY: number;
+  footY: number;
+  x: number;
+  depth: number;
+}
+
+function paletteIdentity(identity: string): number {
+  let value = 0;
+  for (let i = 0; i < identity.length; i++) value = (value * 31 + identity.charCodeAt(i)) >>> 0;
+  return value;
+}
+
+const ACTION: Record<string, FootballerPose["action"]> = {
+  run: "run", idle: "idle", open: "turn", scan: "scan", receive: "receive", kick: "pass",
+  jockey: "shield", header: "jump", dive: "dive", catch: "catch", throw: "throw",
+};
+
+function paintSky(ground: GroundSnapshot, scene: Scene) {
+  const evening = ground.light === "floodlights";
+  const covered = ground.weather === "rain" || ground.weather === "overcast";
+  const top = ground.indoor ? "#655e58" : evening ? "#213148" : covered ? "#a5b5b9" : "#85acba";
+  const horizon = ground.indoor ? "#c3b091" : evening ? "#9b8884" : "#e4e2ce";
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 192;
+  const ctx = canvas.getContext("2d")!;
+  const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  sky.addColorStop(0, top);
+  sky.addColorStop(0.48, horizon);
+  sky.addColorStop(1, horizon);
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (!ground.indoor) {
+    let seed = paletteIdentity(ground.groundId + ground.weather);
+    const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let band = 0; band < (covered ? 95 : 38); band++) {
+      const x = random() * 580 - 34, y = random() * 85 - 10, width = 18 + random() * 90;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(width, 3 + random() * 11);
+      const haze = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      haze.addColorStop(0, evening ? "rgba(215,185,165,0.11)" : "rgba(246,242,227,0.21)");
+      haze.addColorStop(1, "rgba(246,242,227,0)");
+      ctx.fillStyle = haze;
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+    }
+  }
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.minFilter = LinearFilter;
+  scene.background = texture;
+  scene.fog = new Fog(horizon, ground.indoor ? 57 : 75, ground.indoor ? 125 : 175);
+  scene.add(new HemisphereLight(evening ? "#bbd0e6" : "#e4ebf3", "#899377", 1.53));
+  const sun = new DirectionalLight(ground.indoor ? "#ffebc9" : "#fff0ce", covered ? 1.58 : 2.35);
+  sun.position.set(-21, 32, 15);
+  sun.castShadow = true;
+  sun.shadow.camera.left = sun.shadow.camera.bottom = -21;
+  sun.shadow.camera.right = sun.shadow.camera.top = 21;
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 88;
+  sun.shadow.mapSize.set(1024,1024);
+  sun.shadow.normalBias = .035;
+  sun.shadow.bias = -.00035;
+  sun.shadow.radius = 2.4;
+  scene.add(sun, sun.target);
+  scene.add(new AmbientLight(new Color("#c4d5e4"), 0.2));
+  return { texture, sun };
+}
+
+function groundShadow(): Mesh {
+  const geometry = new CircleGeometry(1, 22);
+  geometry.rotateX(-Math.PI / 2);
+  const material = new MeshBasicMaterial({ color: "#18231b", transparent: true, opacity: 0.26, depthWrite: false });
+  const disk = new Mesh(geometry, material);
+  disk.scale.set(0.43, 1, 0.24);
+  disk.renderOrder = 2;
+  return disk;
+}
+
+function precipitation(ground: GroundSnapshot) {
+  if (ground.indoor || (ground.weather !== "rain" && ground.weather !== "snow")) return;
+  const rain = ground.weather === "rain";
+  const count = rain ? 128 : 84;
+  const data = new Float32Array(count * 6);
+  const geometry = new BufferGeometry();
+  const attr = new Float32BufferAttribute(data, 3);
+  geometry.setAttribute("position", attr);
+  const weather = new LineSegments(geometry, new LineBasicMaterial({ color: "#e4eff0", transparent: true,
+    opacity: rain ? 0.36 : 0.76, depthWrite: false }));
+  weather.frustumCulled = false;
+  return { weather, update(t: number, x: number, z: number) {
+    weather.position.set(x, 0, z);
+    for (let i = 0; i < count; i++) {
+      const fall = ((i * 0.618033989 + t * (rain ? 0.9 : 0.14)) % 1) * 11;
+      const px = (i * 13.17 % 26) - 13 + (rain ? fall * 0.14 : Math.sin(t + i) * 0.28);
+      const pz = (i * 8.8 % 19) - 9.5;
+      attr.setXYZ(i * 2, px, 11 - fall, pz);
+      attr.setXYZ(i * 2 + 1, px + 0.03, 11 - fall - (rain ? 0.40 : 0.06), pz);
+    }
+    attr.needsUpdate = true;
+  } };
+}
+
+/** Dispose all scene-owned resources, including per-ground instance matrices and jersey textures. */
+function releaseScene(scene: Scene) {
+  const geometries = new Set<BufferGeometry>();
+  const materials = new Set<Material>();
+  const textures = new Set<Texture>();
+  scene.traverse(object => {
+    const item = object as Mesh;
+    if (item.geometry) geometries.add(item.geometry);
+    if (item.material) (Array.isArray(item.material) ? item.material : [item.material]).forEach(m => materials.add(m));
+    if (item instanceof InstancedMesh) item.dispose();
+    if (item instanceof SkinnedMesh) item.skeleton.dispose();
+    if (item instanceof DirectionalLight) item.shadow.dispose();
+  });
+  for (const material of materials) {
+    Object.values(material).forEach(value => { if (value instanceof Texture) textures.add(value); });
+    material.dispose();
+  }
+  geometries.forEach(value => value.dispose());
+  textures.forEach(value => value.dispose());
+  scene.clear();
+}
+
+export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeTestPossession, signal: AbortSignal) {
+  if (film.clip.v !== 2) throw new Error("A physical pitch is required");
+  await loadFootballerModel();
+  signal.throwIfAborted();
+  const context = canvas.getContext("webgl2", { alpha: false, antialias: true, powerPreference: "default" });
+  if (!context) throw new Error("WebGL 2 unavailable");
+  const renderer = new WebGLRenderer({ canvas, context });
+  renderer.outputColorSpace = SRGBColorSpace;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  const scene = new Scene();
+  const ground = film.clip.ground;
+  const camera = new PerspectiveCamera(39, 1.9, 0.15, 275);
+  let sky: Texture | undefined;
+  try {
+    const lighting = paintSky(ground, scene);
+    sky = lighting.texture;
+    const startingBall = sampleTouchlineFilm(film, 0).ball;
+    lighting.sun.target.position.set(startingBall.x, 0, startingBall.z);
+    lighting.sun.position.x += startingBall.x;
+    lighting.sun.position.z += startingBall.z;
+    if (canvas.clientWidth < 520) lighting.sun.shadow.mapSize.set(512, 512);
+    scene.add(createGroundScene(ground));
+    const drops = precipitation(ground);
+    if (drops) scene.add(drops.weather);
+    const ball = createMatchBall(ground.ball === "lowBounce");
+    const sharedShadow = groundShadow();
+    const ballShade = sharedShadow.clone();
+    ballShade.scale.set(0.16, 1, 0.11);
+    scene.add(ball, ballShade);
+    const skin = [0xcf9a73, 0xad7755, 0x84553d, 0xdeae89, 0x73503f, 0xb58467];
+    const players = film.clip.actors.map(actor => {
+      const identity = paletteIdentity(actor.id);
+      const keeper = actor.position === "GK";
+      const dark = actor.side === "dark";
+      const model = createFootballer({ identity: actor.id, number: actor.shirt, keeper,
+        shirt: keeper ? (dark ? 0xb08a4c : 0x68618e) : (dark ? 0x194d43 : 0xece7d7),
+        shorts: dark ? 0x1c3536 : 0x424955, socks: dark ? 0x326950 : 0xe8dfca,
+        skin: skin[identity % skin.length], hair: [0x33291f, 0x251e1c, 0x65503b, 0x734d35][(identity >>> 4) % 4] });
+      const shadow = sharedShadow.clone();
+      scene.add(model.root, shadow);
+      return { model, actor, shadow };
+    });
+    const outline = new Mesh(new RingGeometry(0.59, 0.63, 48),
+      new MeshBasicMaterial({ color: 0xf3c66b, transparent: true, depthWrite: false, opacity: 0.92 }));
+    outline.rotation.x = -Math.PI / 2;
+    outline.renderOrder = 3;
+    scene.add(outline);
+    const projection = new Vector3();
+    // Rebuild the same restrained pan on replay, including when seeking directly to a mark.
+    const spacing = 0.25;
+    const initial = sampleTouchlineFilm(film, 0);
+    const focals = [initial.ball];
+    const castPositions = [initial];
+    const cameraSides = new Map<string, number>();
+    const expiry = film.frames.at(-1)!.seconds;
+    for (let t = spacing; t <= expiry; t += spacing) {
+      const at = sampleTouchlineFilm(film, t);
+      if (Number.isInteger(t * 2)) castPositions.push(at);
+      const position = at.ball;
+      const prev = focals.at(-1)!;
+      const gain = 1 - Math.exp(-spacing / 0.45);
+      focals.push({ x: prev.x + (position.x - prev.x) * gain,
+        y: 0, z: prev.z + (position.z - prev.z) * gain });
+    }
+    let footprints: Footprint[] = [];
+    let width = 1;
+    let height = 1;
+    let lastShadowAt = -10;
+    function resize(w: number, h: number) {
+      width = Math.max(1, Math.round(w));
+      height = Math.max(1, Math.round(h));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, width < 700 ? 1.5 : 1.25));
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      cameraSides.clear();
+    }
+    function draw(seconds: number, selectedId: string | null, angle: LensAngle) {
+      const sample = sampleTouchlineFilm(film, seconds);
+      const frameIndex = Math.min(focals.length - 1, Math.floor(seconds / spacing));
+      const previous = focals[frameIndex];
+      const gain = 1 - Math.exp(-(seconds - frameIndex * spacing) / 0.45);
+      const previousBall = { x: previous.x + (sample.ball.x - previous.x) * gain, z: previous.z + (sample.ball.z - previous.z) * gain };
+      const key = JSON.stringify([angle,selectedId]);
+      let side = cameraSides.get(key);
+      if (side === undefined) {
+        side = clearSightline(angle, castPositions, selectedId, ground.lengthM, ground.widthM, camera.aspect);
+        cameraSides.set(key, side);
+      }
+      const aim = frameCamera(angle, sample.ball, selectedId ? sample.actors[selectedId] : undefined,
+        previousBall, ground.lengthM, ground.widthM, camera.aspect, side, selectedId && initial.actors[selectedId] || initial.ball);
+      if (camera.fov !== aim.fov || camera.near !== aim.near) {
+        camera.fov = aim.fov; camera.near = aim.near; camera.updateProjectionMatrix();
+      }
+      camera.position.set(aim.position.x, aim.position.y, aim.position.z);
+      camera.lookAt(aim.target.x, aim.target.y, aim.target.z);
+      camera.updateMatrixWorld(true);
+      outline.visible = false;
+      footprints = [];
+      for (const { actor, model, shadow } of players) {
+        const state = sample.actors[actor.id];
+        if (!state) { model.root.visible = shadow.visible = false; continue; }
+        model.root.visible = shadow.visible = true;
+        model.root.position.set(state.x, 0, state.z);
+        model.root.rotation.y = Math.PI / 2 - state.heading;
+        model.pose({ action: ACTION[state.pose] ?? "idle", phase: state.phase * Math.PI * 2,
+          stride: Math.min(1, state.speed / 4.4), actionProgress: state.phase,
+          look: -state.headTurn, side: state.foot === "left" ? -1 : 1 });
+        shadow.position.set(state.x, 0.014, state.z);
+        shadow.rotation.y = model.root.rotation.y;
+        if (actor.id === selectedId) {
+          outline.visible = true;
+          outline.position.set(state.x, 0.032, state.z);
+        }
+        projection.set(state.x, 0, state.z).project(camera);
+        const footY = (1 - projection.y) * height / 2;
+        projection.set(state.x, 1.8, state.z).project(camera);
+        if (projection.z > -1 && projection.z < 1) footprints.push({ id: actor.id, x: (projection.x + 1) * width / 2,
+          footY, headY: (1 - projection.y) * height / 2, depth: projection.z });
+      }
+      ball.position.set(sample.ball.x, Math.max(0.11, sample.ball.y), sample.ball.z);
+      ball.rotation.set(sample.ball.z * 2.6, 0, -sample.ball.x * 2.6);
+      ballShade.position.set(sample.ball.x, 0.022, sample.ball.z);
+      drops?.update(seconds, aim.target.x, aim.target.z);
+      if (Math.abs(seconds - lastShadowAt) >= 0.04) {
+        renderer.shadowMap.needsUpdate = true;
+        lastShadowAt = seconds;
+      }
+      renderer.render(scene, camera);
+    }
+    function pick(x: number, y: number): string | undefined {
+      let hit: Footprint | undefined;
+      let best = Infinity;
+      for (const body of footprints) {
+        const centre = (body.headY + body.footY) / 2;
+        const halfH = Math.max(13, Math.abs(body.footY - body.headY) / 2);
+        const distance = Math.hypot((x - body.x) / Math.max(12, halfH * 0.64), (y - centre) / (halfH + 5));
+        if (distance <= 1 && (distance < best || (distance === best && body.depth < hit!.depth))) { hit = body; best = distance; }
+      }
+      return hit?.id;
+    }
+    return { resize, draw, pick, dispose(releaseContext = false) {
+      sky?.dispose();
+      releaseScene(scene);
+      renderer.dispose();
+      if (releaseContext) renderer.forceContextLoss();
+    } };
+  } catch (error) {
+    sky?.dispose();
+    releaseScene(scene);
+    renderer.dispose();
+    throw error;
+  }
+}

@@ -408,6 +408,10 @@ export interface Player {
 // =============================================================================
 
 export interface PlayerMatchRating {
+  /** The recorded side survives transfers. Substitution entry is measured from kick-off. */
+  fixtureSide?: "home" | "away";
+  fixturePosition?: Position;
+  enteredMinute?: number;
   playerId: string;
   fixtureId: string;
   started?: boolean;

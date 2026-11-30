@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { GameState, ReflectionJournalEntry, ScoutSkill } from "@/engine/core/types";
 import { getCheckedSources, getCoachingPatterns, getPreReceptionSheet, getReviewedCalls } from "@/engine/scout/careerCoaching";
-import { nextPracticeExercise, validPracticeAnswer } from "@/engine/scout/practiceExercises";
+import { exerciseAtSettlement, nextPracticeExercise, validPracticeAnswer } from "@/engine/scout/practiceExercises";
+import { createTrainingFilm, eyeTestFrameAt, playEyeTestClip, type EyeTestClip } from "@/engine/observation/eyeTestPossessions";
 
 function history() {
   return {
@@ -85,7 +86,15 @@ describe("scout coaching", () => {
         expect(used).not.toContain(exercise.id);
         expect(nextPracticeExercise(state,skill)).toEqual(exercise);
         expect(validPracticeAnswer(exercise,{exerciseId:exercise.id, answer:50})).toBe(false);
-        if(exercise.preview) expect(exercise.preview.frames.at(-1)!.ownerId).not.toBe(`training-shirt-${exercise.answer+1}`);
+        if(exercise.preview) {
+          const { clip, actorId, seconds } = exercise.resolution!;
+          expect(clip).toMatchObject({ v: 2, sourceId: expect.stringMatching(/^practice:/) });
+          expect(exercise.preview.frames.at(-1)!.seconds).toBeLessThan(seconds);
+          expect(exercise.feedback).toContain(`At ${seconds}s`);
+          const outcome = eyeTestFrameAt(playEyeTestClip(clip), seconds);
+          expect(outcome.facts[actorId]).toBeDefined();
+          expect(clip.actors.every(actor => actor.contextual)).toBe(true);
+        }
         used.push(exercise.id);
         state.scout.development.completedExercises=[...used];
         exercise=nextPracticeExercise(state,skill);
@@ -96,10 +105,12 @@ describe("scout coaching", () => {
 
   it("allows a trained scout to compare three actual marked receivers and excludes borrowed or unmarked accounts",() => {
     const state=history();
-    const base=nextPracticeExercise(state,"tacticalUnderstanding")!.preview!.clip;
+    // These notebook pages were saved before v2. They retain the original five-stop film geometry.
+    const base=exerciseAtSettlement(state, "tacticalUnderstanding", "film:0")!.preview!.clip;
+    expect(base.v).toBe(1);
     const receivers = ["a","b","c","uncited"];
     for(const playerId of receivers) {
-      const clip={...base, id:playerId, pattern:"supportAngle" as const, actors:base.actors.map(a=>a.role === "runner" ? {...a,id:playerId} : a)};
+      const clip={...base, id:playerId, pattern:"supportAngle" as const, actors:base.actors.map(a=>a.role === "runner" ? {...a,id:playerId} : a)} as EyeTestClip;
       state.reflectionJournal[playerId]={ id:playerId, week:2, season:1, eyeTestClips:[clip],
         eyeTestMarks:playerId === "uncited" ? [] : [{playerId,clipId:clip.id}] } as ReflectionJournalEntry;
     }
@@ -124,5 +135,25 @@ describe("scout coaching", () => {
     expect(getCheckedSources(state)).toEqual([expect.objectContaining({ id:"checked", author:"Lee", checked:"Closed the lane." })]);
     state.scout.skills.psychologicalRead=11;
     expect(getCheckedSources(state)).toEqual([]);
+  });
+
+  it("reopens an archived first-hand reception between stops at the dated contact", () => {
+    const state = history();
+    const clip = createTrainingFilm("archived-receiver", 0);
+    // Use a recorded passage with an identified, personally marked receiver as a compacted game fixture.
+    clip.sourceId = "fixture:past-match";
+    clip.id = clip.sourceId + "/film/2/0";
+    const transfer = clip.ballTravel.find(journey => journey.toId && journey.toId !== journey.fromId)!;
+    const actor = clip.actors.find(actor => actor.id === transfer.toId)!;
+    delete actor.contextual;
+    state.reports = { filed: { id: "filed", playerId: actor.id, scoutId: "scout", evidenceAssessment: {
+      filedFilm: [clip], witnessedMarks: [{ id: "mark", playerId: actor.id, clipId: clip.id }],
+    } } } as unknown as GameState["reports"];
+    const [row] = getPreReceptionSheet(state);
+    expect(row.playerId).toBe(actor.id);
+    expect(row.atSeconds).toBe(Math.ceil(transfer.end * 20) / 20);
+    const film = playEyeTestClip(clip);
+    expect(row.frame).toBe(eyeTestFrameAt(film, row.atSeconds - 0.5).facts[actor.id].description);
+    expect(row.received).toBe(eyeTestFrameAt(film, row.atSeconds).facts[actor.id].description);
   });
 });

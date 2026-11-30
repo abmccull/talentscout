@@ -220,11 +220,11 @@ it("forks a real contested watch into an early introduction with delegated verif
     const s = store().activeSession!;
     const phase = s.phases[s.currentPhaseIndex];
     if (phase.isHalfTime) store().setSessionHalftimeApproach("challenge");
-    const frameIndex = 2;
-    const fact = resolveEyeTestFact(s, phase.index, frameIndex, player.id)!;
+    const frames = [2, 3, 1, 4, 0].map(frameIndex => ({frameIndex, fact: resolveEyeTestFact(s, phase.index, frameIndex, player.id)!}));
+    const {frameIndex, fact} = frames.find(frame => frame.fact.classifications.some(read => read !== "noConclusion")) ?? frames[0];
     expect(store().markEyeTestObservation({
       playerId: player.id, phaseIndex: phase.index, frameIndex, factId: fact.id,
-      interpretation: fact.classifications.find((classification) => classification !== "noConclusion")!,
+      interpretation: fact.classifications.find((classification) => classification !== "noConclusion") ?? "noConclusion",
       confidence: "tentative", reaction: "needs_more_data", nextTest: "Look again under pressure.",
     })).toBe(true);
   }

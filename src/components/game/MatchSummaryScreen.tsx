@@ -1,5 +1,7 @@
 "use client";
 
+import { OfficialMatchFilm } from "./observation/OfficialMatchFilm";
+
 import { useState } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { GameLayout } from "./GameLayout";
@@ -252,6 +254,8 @@ export function MatchSummaryScreen() {
               </div>
             </CardContent>
           </Card>
+
+          {fixture?.attendedFilm?.length ? <OfficialMatchFilm fixture={fixture} /> : null}
 
           {/* Match Ratings section */}
           {ratingsEntries.length > 0 && (

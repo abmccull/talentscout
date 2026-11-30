@@ -371,6 +371,8 @@ export interface AtmosphereEvent {
  * are easier or harder to observe accurately.
  */
 export interface VenueAtmosphere {
+  /** Whether the play takes place inside a weatherproof hall. */
+  indoor?: boolean;
   /** Type identifier for the venue (maps to YouthVenueType or ActivityType). */
   venueType: string;
   /**
@@ -562,6 +564,10 @@ export interface SessionPlayer {
   naturalRole?: PlayerRole;
   /** Private, blended first-touch and decision skill for generating visible play. */
   receivingCraft?: number;
+  /** Inputs at kick-off. The recording keeps visible touches and runs only. */
+  playingFoot?: "left" | "right" | "both";
+  matchForm?: number;
+  runningPace?: number;
   clubStyle?: { pressingIntensity: number; width: number };
   /** Whether the scout currently has a focus token allocated to this player. */
   isFocused: boolean;
@@ -583,6 +589,9 @@ export interface SessionPlayer {
  * into a SessionResult when state reaches 'complete'.
  */
 export interface ObservationSession {
+  /** Recorded once for a new watch. An earlier save can still finish its original film. */
+  recordedFilm?: import("./touchlineFilmTypes").EyeTestClipV2[];
+  observationGround?: import("../world/observationGrounds").GroundSnapshot;
   /** Absent on a legacy watch in progress: finish using its original evidence rules. */
   eyeTestVersion?: 1;
   /** Missing on older in-progress watches, whose original footage must stay reproducible. */
@@ -677,6 +686,7 @@ export interface ObservationSession {
  * Passed to the session factory function.
  */
 export interface SessionConfig {
+  observationGround?: import("../world/observationGrounds").GroundSnapshot;
   eyeTestFollowUp?: import("../core/types/scouting").PlannedEyeTest;
   /** The scheduled activity type determining mode and phase count. */
   activityType: ActivityType;

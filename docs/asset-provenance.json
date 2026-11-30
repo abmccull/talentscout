@@ -5,6 +5,17 @@
   "reviewInstructions": "The release owner attested commercial ownership on 2026-07-13. Re-review any replaced or newly added asset and attach its source evidence before release.",
   "assetGroups": [
     {
+      "id": "touchline-original-3d",
+      "paths": ["public/models/touchline/footballer-v1.glb"],
+      "source": ["src/components/game/observation/touchline/footballerMesh.mjs", "scripts/build-touchline-footballer.mjs"],
+      "generator": "Project-authored parametric mesh and GLB exporter",
+      "rightsStatus": "projectSource",
+      "evidence": ["docs/release/touchline-footballer-provenance.md"],
+      "sha256": {
+        "public/models/touchline/footballer-v1.glb": "37788810c05983982b1790ea645f32e805acec32753aef6a32889b1af1026a6e"
+      }
+    },
+    {
       "id": "openai-scouting-interiors",
       "paths": [
         "public/images/backgrounds/reports-desk.png",

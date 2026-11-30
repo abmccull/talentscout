@@ -188,7 +188,7 @@ function emptySignal(): Record<AttributeDomain, number> {
 
 function weatherClass(weather?: string): string {
   if (weather === "heavy_rain" || weather === "snow" || weather === "windy") return "adverse";
-  if (weather === "light_rain" || weather === "cold" || weather === "hot") return "testing";
+  if (weather === "rain" || weather === "light_rain" || weather === "cold" || weather === "hot") return "testing";
   return "standard";
 }
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { groundActivityLabel } from "@/engine/world/observationBooking";
+
 import {
   memo,
   useState,
@@ -1279,7 +1281,7 @@ export function ObservationScreen() {
             </div>
             {state === "active" && (
               <p className="mt-0.5 text-meta capitalize text-zinc-400">
-                {activeSession.activityType.replace(/([A-Z])/g, " $1").trim()}
+                {activeSession.observationGround ? groundActivityLabel(activeSession.activityType, activeSession.observationGround.setting) + " · " + activeSession.observationGround.groundName : activeSession.activityType.replace(/([A-Z])/g, " $1").trim()}
                 {mode === "fullObservation" && activeSession.venueAtmosphere?.weather
                   ? ` · ${formatSituationLabel(activeSession.venueAtmosphere.weather)}`
                   : ""}

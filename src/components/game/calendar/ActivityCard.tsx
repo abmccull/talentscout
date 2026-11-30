@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import type { Activity, ActivityType } from "@/engine/core/types";
 import {
@@ -189,7 +189,11 @@ export const ACTIVITY_DISPLAY: Record<
   },
 };
 
+import { groundSettingNames } from "@/engine/world/observationBooking";
+import type { GroundSnapshot } from "@/engine/world/observationGroundTypes";
+
 interface ActivityCardProps {
+  getGroundOptions?: (activity: Activity) => GroundSnapshot[];
   activity: Activity;
   canScheduleAt: (activity: Activity, dayIndex: number) => boolean;
   onSchedule: (activity: Activity, dayIndex: number) => void;
@@ -202,6 +206,7 @@ interface ActivityCardProps {
 export function ActivityCard({
   activity,
   canScheduleAt,
+  getGroundOptions,
   onSchedule,
   highlighted,
   isSelected,
@@ -209,6 +214,10 @@ export function ActivityCard({
   openDayCount,
 }: ActivityCardProps) {
   const display = ACTIVITY_DISPLAY[activity.type];
+  const [browsingPlaces, setBrowsingPlaces] = useState(false);
+  const ground = activity.observationGround;
+  const groundOptions = (browsingPlaces || isSelected) && ground ? getGroundOptions?.(activity) : undefined;
+  const displayName = ground && (ground.setting === "park" || ground.setting === "futsal") ? groundSettingNames[ground.setting] : display.label;
   const Icon = display.icon;
   const guide = getActivityGuide(activity);
   const returns = getBestReturns(activity);
@@ -270,7 +279,7 @@ export function ActivityCard({
 
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2">
-            <h3 className={`text-sm font-semibold ${display.color}`}>{display.label}</h3>
+            <h3 className={`text-sm font-semibold ${display.color}`}>{displayName}</h3>
             {targetPoolLabel && (
               <Badge variant="secondary" className="border-white/10 bg-white/5 text-xs text-zinc-300">
                 {targetPoolLabel}
@@ -278,7 +287,9 @@ export function ActivityCard({
             )}
           </span>
           <span className="mt-1 block truncate text-xs text-zinc-300">
-            {activity.description || guide.context}
+            {ground
+              ? [activity.targetId ? activity.description : "", ground.groundName, ground.pitchName, ground.locality].filter(Boolean).join(" · ")
+              : activity.description || guide.context}
           </span>
           <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
             <span>{opportunityCost}</span>
@@ -298,6 +309,27 @@ export function ActivityCard({
         </span>
       </button>
 
+      {ground && !isSelected && !activity.targetId && !activity.eyeTestFollowUp && (
+        <button type="button" className="mx-3 mb-1 min-h-11 text-sm underline sm:mx-4"
+          aria-expanded={browsingPlaces} onClick={() => setBrowsingPlaces(open => !open)}>
+          {browsingPlaces ? "Hide venue choices" : "Other venues"}
+        </button>
+      )}
+      {ground && groundOptions && groundOptions.length > 1 && onSelect && (
+            <label className="mx-3 mb-3 block text-sm text-zinc-200 sm:mx-4">
+              Observation venue
+              <select aria-label="Observation venue" value={ground.setting + ":" + ground.pitchId}
+                className="mt-1 block min-h-11 w-full rounded border border-white/20 bg-zinc-950 px-2 text-sm text-zinc-100"
+                onChange={event => {
+                  const choice = groundOptions.find(place => place.setting + ":" + place.pitchId === event.target.value);
+                  if (choice) onSelect({ ...activity, observationGround: choice });
+                }}>
+                {groundOptions.map(place => <option key={place.setting + ":" + place.pitchId} value={place.setting + ":" + place.pitchId}>
+                  {groundSettingNames[place.setting]} · {place.groundName} · {place.pitchName} ({place.locality})
+                </option>)}
+              </select>
+            </label>
+      )}
       {isSelected && (
         <div className="border-t border-blue-400/20 px-3 pb-4 pt-3 sm:px-4">
           <div className="grid gap-2 md:grid-cols-2">

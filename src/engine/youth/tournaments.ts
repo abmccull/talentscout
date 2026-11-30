@@ -8,6 +8,7 @@
  * All functions are pure: no side effects, no mutation.
  */
 
+import { bookTournamentEdition } from "./tournamentGround";
 import type { RNG } from "@/engine/rng";
 import type {
   Scout,
@@ -384,6 +385,7 @@ export function generateSeasonTournaments(
     tournaments[id] = {
       id,
       name: tmpl.name,
+      groundAssignment: bookTournamentEdition({ id, country: tmpl.country, season, startWeek: tmpl.startWeek }, tmpl.subRegionName),
       country: tmpl.country,
       countryKey: tmpl.country,
       participantCountries: [tmpl.country],
@@ -423,6 +425,7 @@ export function generateSeasonTournaments(
     tournaments[id] = {
       id,
       name: tmpl.name,
+      groundAssignment: bookTournamentEdition({ id, country: hostCountry, season, startWeek: tmpl.startWeek }),
       country: hostCountry,
       countryKey: hostCountry,
       participantCountries: getParticipantCountriesForConfederation(tmpl.confederation),
@@ -532,6 +535,7 @@ export function generateGrassrootsTournament(
   return {
     id,
     name,
+    groundAssignment: bookTournamentEdition({ id, country: countryKey, season, startWeek }, subRegionName),
     country: countryKey,
     countryKey,
     participantCountries: [countryKey],
@@ -657,6 +661,7 @@ export function createAgencyShowcase(
   const tournament: TournamentEvent = {
     id,
     name: "Agency Youth Showcase",
+    groundAssignment: bookTournamentEdition({ id, country: scoutCountry, season, startWeek }),
     country: scoutCountry,
     countryKey: scoutCountry,
     participantCountries: [scoutCountry],

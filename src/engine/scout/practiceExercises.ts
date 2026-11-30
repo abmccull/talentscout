@@ -1,5 +1,5 @@
-import type { GameState, ScoutSkill } from "../core/types";
-import { playEyeTestClip, type EyeTestActor, type EyeTestClip, type EyeTestPossession } from "../observation/eyeTestPossessions";
+import type { GameState, ScoutDevelopmentLesson, ScoutSkill } from "../core/types";
+import { createTrainingFilm, eyeTestFrameAt, playEyeTestClip, type EyeTestActor, type EyeTestClip, type EyeTestPossession } from "../observation/eyeTestPossessions";
 import { createRNG } from "../rng";
 
 export type PracticeTrack = "film" | "pathway" | "sources";
@@ -13,6 +13,7 @@ export interface PracticeExercise {
   answer: number;
   feedback: string;
   preview?: EyeTestPossession;
+  resolution?: ScoutDevelopmentLesson["practiceFilm"];
 }
 
 function trackFor(skill: ScoutSkill): PracticeTrack {
@@ -40,8 +41,8 @@ const tapeActors: EyeTestActor[] = (["passer","runner","outlet","marker","cover"
 }));
 const tapePatterns = ["supportAngle","looseTouch","pressEscape","decoyRun","recoveryRun","lateCover"] as const;
 
-/** A teaching example is a separate anonymous recording. It never enters a prospect dossier or report. */
-export function nextPracticeExercise(state: Pick<GameState,"scout"|"seed">, skill: ScoutSkill): PracticeExercise | undefined {
+/** Finish the same question if an older save already booked a v1 training tape. */
+function legacyExercise(state: Pick<GameState,"scout"|"seed">, skill: ScoutSkill): PracticeExercise | undefined {
   const track = trackFor(skill);
   const count = track === "film" ? tapePatterns.length : caseFiles[track].length;
   const ids = createRNG(`${state.seed}/training/${track}`).shuffle(Array.from({length:count}, (_,i) => i));
@@ -66,6 +67,69 @@ export function nextPracticeExercise(state: Pick<GameState,"scout"|"seed">, skil
   const [prompt, question, correct, other, feedback] = caseFiles[track][index];
   const answer = index % 2;
   return { id, track, prompt, question, feedback, options: answer === 0 ? [correct, other] : [other, correct], answer };
+}
+
+/** A held-out match with anonymous shirts is available as optional study. Its frames cannot enter the field notebook. */
+export function nextPracticeExercise(state: Pick<GameState, "scout" | "seed">, skill: ScoutSkill): PracticeExercise | undefined {
+  if (trackFor(skill) !== "film") return legacyExercise(state, skill);
+  const completed = new Set(state.scout.development?.completedExercises ?? []);
+  const sequence = createRNG(`${state.seed}/training/v2`).shuffle(Array.from({ length: 12 }, (_, i) => i));
+  const index = sequence.find(i => !completed.has(`film:v2:${i}`));
+  if (index === undefined) return;
+  const clip = createTrainingFilm(state.seed, index);
+  const film = playEyeTestClip(clip);
+  const { frames } = film;
+  const bib = (actor: EyeTestActor) => `${actor.side === "dark" ? "Dark" : "Light"} shirt ${actor.shirt}`;
+  const random = createRNG(clip.id + "/options");
+  // Some lessons follow the runner, defender or keeper while the ball is elsewhere.
+  const offBall = index % 2 === 1 && clip.events.find(event => event.at >= 3 &&
+    ["jockey", "run", "open", "scan", "catch", "dive", "header"].includes(event.kind));
+  if (offBall) {
+    const outcome = eyeTestFrameAt(film, offBall.at);
+    const subject = clip.actors.find(actor => actor.id === offBall.actorId)!;
+    const descriptions = {
+      run: "makes the run", open: "opens their body", scan: "checks over their shoulder", jockey: "changes their defensive stance",
+      header: "meets the ball in the air", dive: "goes to ground", catch: "meets the ball with both hands",
+    };
+    const action = descriptions[offBall.kind as keyof typeof descriptions];
+    const preview = frames.filter(frame => frame.seconds < outcome.seconds - 0.5);
+    const peers = clip.actors.filter(actor => actor.id !== subject.id && actor.side === subject.side);
+    const options = random.shuffle([bib(subject), ...random.shuffle(peers).slice(0, 2).map(bib)]);
+    return {
+      id: `film:v2:${index}`, track: "film", preview: { clip, frames: preview },
+      resolution: { clip, actorId: subject.id, seconds: outcome.seconds }, options, answer: options.indexOf(bib(subject)),
+      prompt: `The film pauses at ${preview.at(-1)!.seconds}s. Follow the shape of the ${subject.side} shirts.`,
+      question: `Which ${subject.side} shirt ${action} at ${outcome.seconds}s?`,
+      feedback: `At ${outcome.seconds}s, ${bib(subject).toLowerCase()} ${offBall.description}`,
+    };
+  }
+  // Ask about the next observable touch. If possession never changes, a continuation is a valid answer.
+  const receiptIndex = frames.findIndex((frame,i) => i >= 2 && frame.ownerId && frame.ownerId !== frames[i-1].ownerId);
+  const outcomeIndex = receiptIndex >= 2 ? receiptIndex : frames.length - 1;
+  const outcome = frames[outcomeIndex];
+  const before = frames[outcomeIndex - 1];
+  const closest = [...clip.actors].sort((a, b) => {
+    const distance = (id: string) => Math.hypot((outcome.positions[id][0] - outcome.ball[0]) * clip.ground.lengthM,
+      (outcome.positions[id][1] - outcome.ball[1]) * clip.ground.widthM);
+    return distance(a.id) - distance(b.id);
+  });
+  const owner = closest.find(actor => actor.id === outcome.ownerId);
+  const options = random.shuffle([
+    ...(owner ? [owner] : []), ...closest.filter(actor => actor.id !== owner?.id).slice(0, owner ? 2 : 3),
+  ].map(bib));
+  options.push("The ball is still free");
+  return {
+    id: `film:v2:${index}`, track: "film", preview: { clip, frames: frames.slice(0, outcomeIndex) },
+    resolution: { clip, actorId: owner?.id ?? closest[0].id, seconds: outcome.seconds },
+    prompt: `Watch through ${before.seconds}s. Follow the nearest defender and the first available passing option.`,
+    question: `Who will have the ball at ${outcome.seconds}s?`, options, answer: owner ? options.indexOf(bib(owner)) : options.length - 1,
+    feedback: owner ? `At ${outcome.seconds}s, ${bib(owner).toLowerCase()} has the ball. ${outcome.facts[owner.id].description}`
+      : `At ${outcome.seconds}s the ball is free. ${outcome.facts[closest[0].id].description}`,
+  };
+}
+
+export function exerciseAtSettlement(state: Pick<GameState, "scout" | "seed">, skill: ScoutSkill, id: string) {
+  return /^film:[0-5]$/.test(id) ? legacyExercise(state, skill) : nextPracticeExercise(state, skill);
 }
 
 export function validPracticeAnswer(exercise: PracticeExercise | undefined, commitment?: PracticeCommitment): boolean {

@@ -1,8 +1,9 @@
 import type { GameState, PlayerMovementEvent, Position, ScoutSkill } from "../core/types";
 import type { AcademyRecommendationReview } from "../youth/recommendationReviews";
-import { playEyeTestClip } from "../observation/eyeTestPossessions";
+import { eyeTestFrameAt, isPlayableEyeTestClip, playEyeTestClip, type EyeTestClip, type EyeTestPossession } from "../observation/eyeTestPossessions";
 import { playedForPlacementClub, attributablePlacementSeason } from "./forecastAffiliation";
 import { isFirsthandVisit } from "./firsthandVisit";
+import { savedFilmList } from "../observation/frameComparison";
 import { SUSTAINED_SENIOR_MINUTES } from "./placementLearning";
 
 const units: Record<Position, string> = {
@@ -111,25 +112,48 @@ export function getCoachingPatterns(calls: readonly ReviewedCall[]) {
 
 /** The tape deck only presents a captured passage that the scout actually marked. */
 export type ReceptionFilter = "all" | "marked" | "space";
+
+function findReception(film: EyeTestPossession, actorId: string, filter: ReceptionFilter) {
+  const { clip, frames } = film;
+  const accepts = (pressured: boolean) => filter === "all" || (filter === "marked") === pressured;
+  if (clip.v === 2) {
+    for (const journey of clip.ballTravel) {
+      if (journey.toId !== actorId || journey.fromId === actorId) continue;
+      // The first available witness instant on/after contact, including a one-touch layoff between two stops.
+      const received = eyeTestFrameAt(film, Math.ceil(journey.end * 20) / 20);
+      if (accepts(received.facts[actorId].classifications.includes("pressureResponse"))) {
+        return { before: eyeTestFrameAt(film, received.seconds - 0.5), received };
+      }
+    }
+    return;
+  }
+  const index = frames.findIndex((frame, i) => i > 0 && frame.ownerId === actorId && frames[i - 1].ownerId !== actorId
+    && accepts(frame.facts[actorId].classifications.includes("pressureResponse")));
+  if (index > 0) return { before: frames[index - 1], received: frames[index] };
+}
+
 export function getPreReceptionSheet(state: GameState, filter: ReceptionFilter = "all") {
   if (state.scout.skills.tacticalUnderstanding < 15) return [];
-  const entries = Object.values(state.reflectionJournal ?? {}).sort((a,b) => b.season - a.season || b.week - a.week || a.id.localeCompare(b.id));
-  const rows: { playerId: string; name: string; frame: string; received: string; date: string }[] = [];
-  for (const entry of entries) {
-    for (const clip of entry.eyeTestClips ?? []) {
-      const marked = (entry.eyeTestMarks ?? []).filter(m => !m.contextual && m.clipId === clip.id && !rows.some(row => row.playerId === m.playerId));
-      if (!marked.length) continue;
-      const { frames } = playEyeTestClip(clip);
+  const entries = Object.values(state.reflectionJournal ?? {});
+  const archived = Object.values(state.reports ?? {}).filter(report => report.scoutId === state.scout.id)
+    .flatMap(report => savedFilmList(report.evidenceAssessment?.filedFilm).flatMap(clip => {
+      if (clip?.v !== 2 || !isPlayableEyeTestClip(clip)) return [];
+      const marks = report.evidenceAssessment?.witnessedMarks?.filter(mark => !mark.contextual && mark.clipId === clip.id && mark.playerId === report.playerId) ?? [];
+      return marks.length ? [{ id: report.id, season: clip.ground.season, week: clip.ground.week, eyeTestMarks: marks, eyeTestClips: [clip] }] : [];
+    }));
+  const tapes = [...entries, ...archived].sort((a,b) => b.season - a.season || b.week - a.week || a.id.localeCompare(b.id));
+  const rows: { playerId: string; name: string; frame: string; received: string; date: string; clip: EyeTestClip; atSeconds: number }[] = [];
+  for (const entry of tapes) {
+    for (const clip of savedFilmList(entry.eyeTestClips)) {
+      const marked = (entry.eyeTestMarks ?? []).filter(m => !m.contextual && m.clipId === clip?.id && !rows.some(row => row.playerId === m.playerId));
+      if (!marked.length || !isPlayableEyeTestClip(clip)) continue;
+      const film = playEyeTestClip(clip);
       for (const actor of clip.actors) {
-        if (!marked.some(mark => mark.playerId === actor.id) || rows.some(row => row.playerId === actor.id)) continue;
-        const reception = frames.findIndex((frame, index) => {
-          if (index === 0 || frame.ownerId !== actor.id || frames[index - 1].ownerId === actor.id) return false;
-          const underPressure = frame.facts[actor.id].classifications.includes("pressureResponse");
-          return filter === "all" || (filter === "marked" ? underPressure : !underPressure);
-        });
-        if (reception < 1) continue;
-        const before = frames[reception-1], received = frames[reception];
-        rows.push({ playerId: actor.id, name: actor.name, frame: before.facts[actor.id].description,
+        if (actor.contextual || !marked.some(mark => mark.playerId === actor.id) || rows.some(row => row.playerId === actor.id)) continue;
+        const pair = findReception(film, actor.id, filter);
+        if (!pair) continue;
+        const { before, received } = pair;
+        rows.push({ playerId: actor.id, name: actor.name, frame: before.facts[actor.id].description, clip, atSeconds: received.seconds,
           received: received.facts[actor.id].description, date: `Season ${entry.season}, week ${entry.week} · ${before.seconds}s to ${received.seconds}s` });
         if (rows.length === 3) return rows;
       }

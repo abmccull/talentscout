@@ -357,6 +357,7 @@ function calculateAttendance(
 
 function buildRatings(
   fixtureId: string,
+  fixtureSide: "home" | "away",
   teamParticipants: readonly MatchAppearance[],
   opponentParticipants: readonly MatchAppearance[],
   goalsFor: number,
@@ -443,7 +444,8 @@ function buildRatings(
     ratings[participant.player.id] = {
       playerId: participant.player.id,
       fixtureId,
-      started: participant.started,
+      started: participant.started, fixtureSide, fixturePosition: participant.player.position,
+      ...(!participant.started ? { enteredMinute: participant.entered } : {}),
       minutesPlayed: (participant.left - participant.entered),
       rating,
       eventCount: numericStatTotal + (stats.cleanSheet === true ? 1 : 0),
@@ -497,7 +499,7 @@ function simulateFixture(
   const weather = existingFixture?.weather ?? fixtureWeather(rng, week, season, league.country);
   const playerRatings = {
     ...buildRatings(
-      fixtureId,
+      fixtureId, "home",
       homeParticipants,
       awayParticipants,
       homeGoals,
@@ -506,7 +508,7 @@ function simulateFixture(
       new RNG(`${fixtureId}:home-ratings`),
     ),
     ...buildRatings(
-      fixtureId,
+      fixtureId, "away",
       awayParticipants,
       homeParticipants,
       awayGoals,

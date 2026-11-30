@@ -293,6 +293,7 @@ export function calculateAttendedMatchRatings(
   }
   const participation = (id: string) => ({
     started: !entered.has(id),
+    ...(entered.has(id) ? { enteredMinute: entered.get(id) } : {}),
     minutesPlayed: Math.max(0, (left.get(id) ?? 90) - (entered.get(id) ?? 0)),
   });
   const ratings: Record<string, PlayerMatchRating> = {};
@@ -302,6 +303,7 @@ export function calculateAttendedMatchRatings(
       ...calculatePlayerMatchRating(
         player, allEvents, homeGoals, awayGoals, awayGoals, fixtureId,
       ),
+      fixtureSide: "home", fixturePosition: player.position,
       ...participation(player.id),
     };
   }
@@ -311,6 +313,7 @@ export function calculateAttendedMatchRatings(
       ...calculatePlayerMatchRating(
         player, allEvents, awayGoals, homeGoals, homeGoals, fixtureId,
       ),
+      fixtureSide: "away", fixturePosition: player.position,
       ...participation(player.id),
     };
   }
@@ -419,6 +422,7 @@ export function rateSimulatedAppearances(
   }
 
   const generateForTeam = (
+    fixtureSide: "home" | "away",
     players: MatchAppearance[],
     teamGoals: number,
     opponentGoals: number,
@@ -451,7 +455,8 @@ export function rateSimulatedAppearances(
       ratings[player.id] = {
         playerId: player.id,
         fixtureId,
-        started,
+        started, fixtureSide, fixturePosition: player.position,
+        ...(!started ? { enteredMinute: entered } : {}),
         minutesPlayed: left - entered,
         rating,
         eventCount: 0,
@@ -461,8 +466,8 @@ export function rateSimulatedAppearances(
     }
   };
 
-  generateForTeam(home, homeGoals, awayGoals, awayGoals);
-  generateForTeam(away, awayGoals, homeGoals, homeGoals);
+  generateForTeam("home", home, homeGoals, awayGoals, awayGoals);
+  generateForTeam("away", away, awayGoals, homeGoals, homeGoals);
 
   return ratings;
 }

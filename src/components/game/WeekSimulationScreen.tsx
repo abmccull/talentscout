@@ -12,6 +12,7 @@ import { ScreenBackground } from "@/components/ui/screen-background";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import type { DayResult, GameState, ScoutSkill } from "@/engine/core/types";
 import { ACTIVITY_MODE_MAP, INTERACTIVE_ACTIVITIES } from "@/engine/observation/types";
+import { groundActivityLabel } from "@/engine/world/observationBooking";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { useAudio } from "@/lib/audio/useAudio";
@@ -174,13 +175,15 @@ export function buildInteractivePlayerPool(
 ): SessionPlayerPoolEntry[] {
   if (!dayResult?.activity || !gameState) return [];
 
+  const groundRoster = dayResult.activity.groundRoster;
+  const present = groundRoster && new Set(groundRoster);
   const poolById = new Map<string, SessionPlayerPoolEntry>();
   const addPlayer = (
     playerId: string | undefined,
     name: string | undefined,
     position: string | undefined,
   ) => {
-    if (!playerId || !name || !position) return;
+    if (!playerId || !name || !position || (present && !present.has(playerId))) return;
     if (!poolById.has(playerId)) {
       poolById.set(playerId, { playerId, name, position });
     }
@@ -215,6 +218,18 @@ export function buildInteractivePlayerPool(
     }
   }
 
+  if (groundRoster) {
+    const known = new Set([...(gameState.watchlist ?? []), ...(gameState.discoveryRecords ?? []).map(d => d.playerId),
+      ...Object.values(gameState.observations ?? {}).map(o => o.playerId), ...Object.values(gameState.reports ?? {}).map(r => r.playerId)]);
+    const hostIntroduction = dayResult.activity.observationGround?.setting === "training" || dayResult.activity.observationGround?.setting === "academy";
+    // The scheduled academy host introduces two participants. Other unrecognized shirts stay anonymous on film.
+    const named = hostIntroduction ? groundRoster.slice(0, 2) : [];
+    for (const id of groundRoster.filter(id => known.has(id) || named.includes(id))) {
+      const player = resolvePlayerEntity(gameState, id)?.player;
+      if (player) addPlayer(player.id, player.firstName + " " + player.lastName, player.position);
+    }
+    return [...poolById.values()];
+  }
   if (dayResult.activity.type === "attendMatch" && targetId) {
     const ratings = gameState.matchRatings[targetId];
     for (const playerId of Object.keys(ratings ?? {})) {
@@ -404,7 +419,7 @@ export function DayCard({
   onLaunchInteractiveSession,
 }: DayCardProps) {
   const activityLabel = dayResult.activity
-    ? getActivityLabel(dayResult.activity.type)
+    ? dayResult.activity.observationGround ? groundActivityLabel(dayResult.activity.type, dayResult.activity.observationGround.setting) : getActivityLabel(dayResult.activity.type)
     : "Free Day";
 
   const xpEntries = Object.entries(dayResult.xpGained) as [ScoutSkill, number][];
@@ -473,6 +488,9 @@ export function DayCard({
           <div className="min-w-0">
             <p className="text-xs text-zinc-400">{dayResult.dayName}</p>
             <CardTitle className="mt-1 font-editorial text-2xl text-white">{activityLabel}</CardTitle>
+            {dayResult.activity?.observationGround && (
+              <p className="mt-1 text-sm text-zinc-300">{dayResult.activity.observationGround.groundName} · {dayResult.activity.observationGround.pitchName}</p>
+            )}
             {!dayResult.activity && <p className="mt-1 text-xs text-zinc-400">Protected recovery time</p>}
           </div>
           {dayResult.activity && (
@@ -930,7 +948,7 @@ export function WeekSimulationScreen() {
                 {DAY_NAMES.map((dayName, i) => {
                   const dayResult = dayResults[i];
                   const activityLabel = dayResult
-                    ? getActivityLabel(dayResult.activity?.type)
+                    ? dayResult.activity?.observationGround ? groundActivityLabel(dayResult.activity.type, dayResult.activity.observationGround.setting) : getActivityLabel(dayResult.activity?.type)
                     : "Free Day";
 
                   let status: "past" | "current" | "future";

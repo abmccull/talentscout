@@ -37,9 +37,11 @@ export function ScreenMusicRuntime() {
     })?.cue;
   });
 
+  const observationGround = useGameStore(state => state.activeSession?.observationGround);
   useScreenMusic({
     screen: currentScreen,
     weather: matchWeather,
+    ground: observationGround,
     narrativeMoment,
     careerMomentCue,
     isTraveling,

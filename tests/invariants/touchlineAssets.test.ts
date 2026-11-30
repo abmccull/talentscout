@@ -1,0 +1,125 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import * as T from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { GROUND_LAYOUTS } from "@/engine/world/observationGroundLayouts";
+import { resolveGroundBooking, type GroundSetting, type GroundSnapshot } from "@/engine/world/observationGrounds";
+import {
+  createFootballer,
+  createGroundScene,
+  createMatchBall,
+} from "@/components/game/observation/touchline/touchlineAssets";
+import { footballerBuffers, joints } from "@/components/game/observation/touchline/footballerMesh.mjs";
+
+const path = "public/models/touchline/footballer-v1.glb";
+const figurePal = { shirt: 0x265041, shorts: 0x1b3131, skin: 0xa67862, identity: "prospect-a" };
+function liveSignature(venue: GroundSnapshot) {
+  const scenery = createGroundScene(venue),
+    drawCalls = scenery.children.length;
+  const hash = createHash("sha256");
+  scenery.traverse((item) => {
+    const mesh = item as T.Mesh;
+    if (mesh.geometry) {
+      for (const attr of ["position", "color"]) {
+        const arr = mesh.geometry.getAttribute(attr)?.array;
+        if (arr) hash.update(new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength));
+      }
+      if (mesh instanceof T.InstancedMesh) {
+        hash.update(new Uint8Array(mesh.instanceMatrix.array.buffer));
+        if (mesh.instanceColor) hash.update(new Uint8Array(mesh.instanceColor.array.buffer));
+        mesh.dispose();
+      }
+      mesh.geometry.dispose();
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        if ("map" in m) (m.map as T.Texture | null)?.dispose();
+        m.dispose();
+      }
+    }
+  });
+  return { drawCalls, signature: hash.digest("hex") };
+}
+
+describe("offline observation art", () => {
+  it("loads the shipped skin in Three and matches the deterministic source mesh and rights digest", async () => {
+    const bytes = readFileSync(path);
+    const manifest = JSON.parse(readFileSync("docs/asset-provenance.json", "utf8"));
+    const record = manifest.assetGroups.find((g: { id: string }) => g.id === "touchline-original-3d");
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(record.sha256[path]);
+    const gltf = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, "");
+    const body = gltf.scene.getObjectByName("TouchlineKit") as T.SkinnedMesh;
+    expect(body.skeleton.bones.map((b) => b.name)).toEqual(joints.map((j) => j[0]));
+    expect(body.geometry.index?.count).toBe(footballerBuffers().indices.length);
+    expect(Array.from(body.geometry.getAttribute("position").array)).toEqual(
+      Array.from(footballerBuffers().positions),
+    );
+    expect(body.geometry.getAttribute("_zone").count).toBe(body.geometry.getAttribute("position").count);
+    body.geometry.computeBoundingBox();
+    expect(body.geometry.boundingBox!.max.y).toBeGreaterThan(1.7);
+    expect(body.geometry.boundingBox!.max.y).toBeLessThan(1.9);
+    expect(gltf.animations[0].tracks[0].name).toContain("head");
+  });
+  it("articulates ankle, shoulder and head independently with a repeatable planted posture", () => {
+    const { root, pose } = createFootballer(figurePal),
+      ankle = root.getObjectByName("ankleR")!,
+      hand = root.getObjectByName("handR")!;
+    const read = (object: T.Object3D) => object.getWorldPosition(new T.Vector3());
+    const start = read(ankle),
+      startHand = read(hand);
+    pose({ phase: 1.7, stride: 0.05, action: "shoot", actionProgress: 0.64, side: 1 });
+    expect(read(ankle).distanceTo(start)).toBeGreaterThan(0.22);
+    pose({ phase: 1.7, stride: 0.05, action: "throw", actionProgress: 0.64, side: 1 });
+    expect(read(hand).distanceTo(startHand)).toBeGreaterThan(0.22);
+    pose({ phase: 0, stride: 0 });
+    expect(read(ankle).distanceTo(start)).toBeLessThan(0.00001);
+    pose({ phase: 0, stride: 0, look: 0.6 });
+    expect(root.getObjectByName("head")!.rotation.y).toBeGreaterThan(0.4);
+    expect(read(ankle).distanceTo(start)).toBeLessThan(0.00001);
+    const other = createFootballer({ ...figurePal, identity: "prospect-b" });
+    expect(other.root.getObjectByName("matchKit")!.scale.toArray()).not.toEqual(
+      root.getObjectByName("matchKit")!.scale.toArray(),
+    );
+  });
+  it("builds materially different geometry for every pitch layout within a bounded draw-call budget", () => {
+    const layouts = new Set<string>();
+    for (const [category, pitches] of Object.entries(GROUND_LAYOUTS)) {
+      const setting = (
+        category === "festival" ? "tournament" : category === "stadium" ? "academy" : category
+      ) as GroundSetting;
+      const base = resolveGroundBooking({
+        setting,
+        country: "england",
+        subRegionName: "London",
+        seed: 12,
+        season: 1,
+        week: 12,
+      });
+      for (const pitch of pitches) {
+        // Deliberately reuse identical IDs and conditions to isolate authored geometric differences.
+        const { signature, drawCalls } = liveSignature({ ...base, ...pitch, layout: pitch.id });
+        expect(drawCalls).toBeLessThan(16);
+        expect(layouts.has(signature)).toBe(false);
+        layouts.add(signature);
+      }
+    }
+    expect(layouts.size).toBe(Object.values(GROUND_LAYOUTS).flat().length);
+    expect(layouts.size).toBeGreaterThanOrEqual(21);
+  }, 30000);
+  it("reconstructs a saved ground identically and uses separate locations and ball dimensions", () => {
+    const input = {
+      setting: "street" as const,
+      country: "england",
+      subRegionName: "London",
+      season: 3,
+      week: 12,
+      seed: 515,
+    };
+    const ground = resolveGroundBooking(input);
+    expect(liveSignature(JSON.parse(JSON.stringify(ground)))).toEqual(liveSignature(ground));
+    const brasil = resolveGroundBooking({ ...input, subRegionName: "São Paulo", country: "brazil" });
+    expect(liveSignature(brasil).signature).not.toEqual(liveSignature(ground).signature);
+    expect(new T.Box3().setFromObject(createMatchBall(true)).getSize(new T.Vector3()).x).toBeLessThan(
+      new T.Box3().setFromObject(createMatchBall()).getSize(new T.Vector3()).x,
+    );
+  });
+});

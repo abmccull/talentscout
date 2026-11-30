@@ -339,6 +339,8 @@ export type ObservationHalftimeApproach = "confirm" | "challenge" | "broaden";
 export interface EyeTestMarkInput {
   phaseIndex: number;
   frameIndex: number;
+  /** Exact time on a v2 passage. Legacy marks identify a two-second stop. */
+  atSeconds?: number;
   playerId: string;
   factId: string;
   interpretation: EvidenceClassificationId;
@@ -479,6 +481,8 @@ export interface StructuredAssessmentScore {
 /** Authoritative judgment state for both an initial read and a formal report. */
 export interface StructuredScoutingAssessment {
   frameComparison?: FiledFrameComparison;
+  /** One immutable passage per cited clip, shared across marks and comparison frames. */
+  filedFilm?: import("../../observation/eyeTestPossessions").EyeTestClip[];
   /** Cited firsthand frames as they stood at filing. Private notebook notes are never sent. */
   witnessedMarks?: Omit<EyeTestMark, "note">[];
   version: 1;
@@ -518,7 +522,7 @@ export interface FrameComparisonInput {
 
 /** Public, immutable citations keep just the witnessed action and its original read. */
 export type FiledFrameCitation = Pick<EyeTestMark,
-  "id" | "clipId" | "phaseIndex" | "frameIndex" | "playerId" | "description" | "interpretation" | "confidence"> & {
+  "id" | "clipId" | "phaseIndex" | "frameIndex" | "atSeconds" | "playerId" | "description" | "interpretation" | "confidence"> & {
     observedAt?: ScoutingEvidenceCard["observedAt"];
     still?: {
       viewpoint: "touchline" | "goalEnd";

@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { eyeTestPractice } from "@/engine/observation/eyeTestNotebook";
-import { fileFrameComparison, reportCardsForPlayer } from "@/engine/observation/frameComparison";
+import { fileFrameComparison, illustrateFrame, playerFilmNotebook, recordedFilmForSource, reportCardsForPlayer } from "@/engine/observation/frameComparison";
 import { reviewEyeTestFollowUp } from "@/engine/observation/eyeTestRetest";
 import { isHalfTimePhase } from "@/engine/observation/session";
 import { findTouchlineEncounter } from "@/engine/rivals/touchlineEncounter";
@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { executeInsightAction } from "@/engine/insight/actions";
 import { createRNG } from "@/engine/rng";
 import type { EyeTestMarkInput } from "@/engine/core/types";
-import { getEyeTestPossession, playEyeTestClip, resolveEyeTestFact } from "@/engine/observation/eyeTestPossessions";
+import { eyeTestFrameAt, getEyeTestPossession, playEyeTestClip, projectEyeTestPoint, resolveEyeTestFact } from "@/engine/observation/eyeTestPossessions";
 import { buildInitialAssessment, buildSessionEvidenceCards, getEvidenceClaimOptions,
   getEvidenceNextTestOptions, getEvidenceUnknownOptions } from "@/engine/scout/evidenceModel";
 import { useGameStore } from "@/stores/gameStore";
@@ -149,7 +149,15 @@ describe("field notebook", () => {
   it("spends a real Planner day testing the original question, and preserves the untested outcome", async () => {
     const opening = await open();
     const target = opening.players[1];
-    const first = markFor(target.playerId);
+    const originalFilm = getEyeTestPossession(opening, 0)!;
+    expect(originalFilm.clip.v).toBe(2);
+    const atSeconds = 3.35;
+    const recorded = eyeTestFrameAt(originalFilm, atSeconds);
+    const fact = recorded.facts[target.playerId];
+    const first = { ...markFor(target.playerId, 1), atSeconds, factId: fact.id,
+      interpretation: fact.classifications.find(c => c !== "noConclusion") ?? "noConclusion" as const };
+    expect(store().markEyeTestObservation({ ...first, atSeconds: 3.7 })).toBe(false);
+    expect(store().markEyeTestObservation({ ...first, frameIndex: 2 })).toBe(false);
     store().markEyeTestObservation(first);
     finishWatch();
     store().endObservationSession(null);
@@ -220,10 +228,44 @@ describe("field notebook", () => {
     expect(still.attackingSide).toBe("light");
     expect(still.shirts.some(shirt => shirt.selected)).toBe(true);
     expect(JSON.stringify(filed.evidenceAssessment)).not.toContain("PRIVATE");
-    await saveGame(4, "Tested from the planner", store().gameState!);
+    const filedFilm = filed.evidenceAssessment!.filedFilm!;
+    const original = filed.evidenceAssessment!.frameComparison!.original;
+    expect(original).toMatchObject({ atSeconds, description: fact.description });
+    expect(original.still?.ball).toEqual(projectEyeTestPoint(recorded.ball, originalFilm.clip.viewpoint));
+    expect(illustrateFrame(original, completed.reflectionJournal)).toEqual(original);
+    expect(filedFilm.filter(clip => clip.id === original.clipId)).toHaveLength(1);
+    expect(filedFilm.find(clip => clip.id === original.clipId)).toEqual(originalFilm.clip);
+    const game = store().gameState!;
+    // A filed passage must survive loss of even the complete original notebook entry.
+    const compacted = { ...game, reflectionJournal: { ...game.reflectionJournal } };
+    delete compacted.reflectionJournal[opening.id];
+    await saveGame(4, "Tested from the planner", compacted);
     const restored = (await loadGame(4))!;
     expect(restored.reflectionJournal[session.id].eyeTestFollowUp).toEqual(review);
     expect(restored.reports[filed.id].evidenceAssessment?.frameComparison).toEqual(filed.evidenceAssessment?.frameComparison);
+    const retained = playerFilmNotebook(restored.reflectionJournal, Object.values(restored.reports), new Set([target.playerId]), restored.scout.id);
+    const row = retained.find(row => row.mark.id === original.id)!;
+    expect(row.inNotebook).toBe(false);
+    expect(eyeTestFrameAt(playEyeTestClip(row.clip!), atSeconds)).toEqual(recorded);
+    expect(recordedFilmForSource(restored, opening.watchSourceId!)).toContainEqual(originalFilm.clip);
+    const damaged = { ...restored.reports[filed.id], evidenceAssessment: {
+      ...restored.reports[filed.id].evidenceAssessment!,
+      filedFilm: [null, { v: 99, id: original.clipId }],
+    } } as unknown as typeof filed;
+    const textOnly = playerFilmNotebook({}, [damaged], new Set([target.playerId]), restored.scout.id);
+    expect(textOnly.find(entry => entry.mark.id === original.id)).toMatchObject({ mark: { description: fact.description }, clip: undefined });
+    expect(recordedFilmForSource({ reports: { damaged }, reflectionJournal: {} }, opening.watchSourceId!)).toEqual([]);
+    expect(playerFilmNotebook({}, [{ ...filed, scoutId: "another-scout" }], new Set([target.playerId]), restored.scout.id)).toEqual([]);
+    // Opening an alias for the very same source after compaction cannot make a fresh visit.
+    const repeat = { ...opening, id: "other-camera-session", state: "reflection" as const,
+      eyeTestMarks: [row.mark], evidenceDecisions: { [row.mark.id]: { cueId: row.mark.id, classification: row.mark.interpretation } } };
+    useGameStore.setState({ gameState: restored, activeSession: repeat, sessionReturnScreen: "calendar", lastReflectionResult: null });
+    store().endObservationSession();
+    const screened = store().gameState!;
+    expect(screened.observations).toEqual(restored.observations);
+    expect(screened.scout.skillXp).toEqual(restored.scout.skillXp);
+    expect(screened.scout.insightState).toEqual(restored.scout.insightState);
+    expect(screened.reflectionJournal[repeat.id]).toBeUndefined();
   }, 30_000);
 
   it("lets a returning scout recommend someone other than the contact's named lead", async () => {

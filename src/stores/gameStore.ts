@@ -1,3 +1,4 @@
+import { withActivityGround } from "@/engine/world/observationBooking";
 import { reportRendererError } from "@/lib/reportRendererError";
 import { revealGamePortraits, revealKnownGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import { create } from "zustand";
@@ -1552,7 +1553,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         hasPlacementRecipient: playerId => Boolean(getPlacementPitchOptions(gameState, playerId)?.clubs.length),
       },
     );
-    if (gameState.scout.careerPath !== "club" || !ordinary.some(activity => activity.type !== "rest")) return ordinary;
+    if (gameState.scout.careerPath !== "club" || !ordinary.some(activity => activity.type !== "rest")) return ordinary.map(activity => withActivityGround(gameState, activity));
     for (const brief of Object.values(gameState.youthRecruitmentBriefs)) {
       const choice = brief.employerChoice;
       if ((choice?.kind !== "trial" && choice?.kind !== "observe") || !choice.playerId || !isLiveEmployerVacancy(gameState, brief)) continue;
@@ -1567,7 +1568,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         description: `Watch ${youth.player.firstName} ${youth.player.lastName} for the academy brief`,
       });
     }
-    return ordinary;
+    return ordinary.map(activity => withActivityGround(gameState, activity));
   },
 
   submitToLeaderboard: async () => {

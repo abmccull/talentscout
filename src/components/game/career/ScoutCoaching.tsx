@@ -11,23 +11,7 @@ import { Button } from "@/components/ui/button";
 import { DAY_LABELS } from "../calendar/activityPlanning";
 import { SKILL_LABELS } from "./careerScreenModel";
 
-import { FilmPitch } from "../observation/FilmPitch";
-import type { EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
-
-function StudyFilm({ preview }: { preview: EyeTestPossession }) {
-  const [frame, setFrame] = useState(0);
-  const seconds = preview.frames[frame]?.seconds ?? 0;
-  return <div className="max-w-xl space-y-2">
-    <FilmPitch possession={preview} seconds={seconds} selectedId={null} label="Practice before the pass" />
-    {preview.frames.length > 1 && <label className="flex items-center gap-3">Replay the approach
-      <input type="range" min={0} max={preview.frames.length - 1} value={frame}
-        aria-valuetext={`${seconds} seconds`} onChange={event => setFrame(Number(event.target.value))} />
-    </label>}
-    <details><summary className="cursor-pointer py-1">Read this frame</summary>
-      <ul>{Object.values(preview.frames[frame].facts).map(f => <li key={f.id}>{f.description}</li>)}</ul>
-    </details>
-  </div>;
-}
+import { ArchivedFilmReplay, OriginalReportFilm, StudyFilmPlayer } from "../observation/ArchivedFilmReplay";
 
 export function ScoutCoaching({ gameState, dayIndex, onFeedback }: {
   gameState: GameState; dayIndex?: number; onFeedback: (feedback: string) => void;
@@ -35,6 +19,7 @@ export function ScoutCoaching({ gameState, dayIndex, onFeedback }: {
   const schedulePractice = useGameStore(s => s.scheduleScoutPractice);
   const openReport = useGameStore(s => s.openFiledReport);
   const [showTools, setShowTools] = useState(false);
+  const [studyOpen, setStudyOpen] = useState(false);
   const [receptionFilter, setReceptionFilter] = useState<ReceptionFilter>("all");
   const [answer, setAnswer] = useState<{ id: string; index: number }>();
   const calls = useMemo(() => getReviewedCalls(gameState), [gameState]);
@@ -67,9 +52,9 @@ export function ScoutCoaching({ gameState, dayIndex, onFeedback }: {
       <h3 className="text-sm font-semibold">Suggested practice</h3>
       <p className="text-sm text-zinc-200">Study {suggested.prospect.name} on {DAY_LABELS[dayIndex]} to practise {SKILL_LABELS[suggested.skill].toLowerCase()}. One study day, no fee.</p>
       <Button type="button" onClick={() => study(false)}>Book suggested study</Button>
-      {exercise && <details className="text-sm">
+      {exercise && <details className="text-sm" onToggle={event => setStudyOpen(event.currentTarget.open)}>
         <summary className="cursor-pointer py-2 text-[var(--primary)]">Try an unfamiliar example during that study</summary>
-        {exercise.preview && <StudyFilm key={exercise.id} preview={exercise.preview} />}
+        {studyOpen && exercise.preview && <StudyFilmPlayer key={exercise.id} film={exercise.preview} />}
         <p className="my-2 leading-relaxed">{exercise.prompt}</p>
         <fieldset className="space-y-1"><legend className="font-medium">{exercise.question}</legend>
           {exercise.options.map((option,index) => <label key={option} className="flex min-h-10 cursor-pointer items-center gap-2">
@@ -87,6 +72,7 @@ export function ScoutCoaching({ gameState, dayIndex, onFeedback }: {
       {calls.length > 0 && <ul className="max-h-64 space-y-2 overflow-auto">{calls.map(c => <li key={c.reportId}>
         <button type="button" onClick={() => openReport(c.reportId)} className="min-h-9 text-left text-[var(--primary)] underline">{resolvePlayerDisplayName(gameState, c.playerId)} · Season {c.season}, week {c.week}</button>
         <p>{c.group}. {c.explanation} Reviewed in season {c.reviewedSeason}, week {c.reviewedWeek} · {c.verdict === "open" ? "still open" : c.verdict}.</p>
+        <OriginalReportFilm report={gameState.reports[c.reportId]} playerId={c.playerId} />
       </li>)}</ul>}
     </details>
     <details className="space-y-3 text-sm" onToggle={event => setShowTools(event.currentTarget.open)}>
@@ -100,7 +86,9 @@ export function ScoutCoaching({ gameState, dayIndex, onFeedback }: {
           </select>
         </label>}
         {skills.tacticalUnderstanding < 15 ? <p>Reach Tactical Understanding 15 to line up the last step before a pass for three different players you marked.</p>
-          : film.length ? <ul className="grid gap-3 sm:grid-cols-3">{film.map(row => <li key={row.playerId}><strong>{row.name}</strong><p>{row.date}</p><p>{row.frame}</p><p>{row.received}</p></li>)}</ul>
+          : film.length ? <ul className="grid gap-3 sm:grid-cols-3">{film.map(row => <li key={row.playerId}><strong>{row.name}</strong><p>{row.date}</p><p>{row.frame}</p><p>{row.received}</p>
+            <ArchivedFilmReplay clip={row.clip} mark={{ clipId: row.clip.id, playerId: row.playerId,
+              atSeconds: row.atSeconds, frameIndex: Math.floor(row.atSeconds / 2) }} /></li>)}</ul>
             : <p>No marked receivers match this situation yet. Keep a passage where someone you mark receives the ball.</p>}
         <h4 className="font-medium">How club promises held up</h4>
         {skills.potentialAssessment < 12 ? <p>Reach Potential Assessment 12 to compare clubs’ promised pathways with recorded opportunities across your placements.</p>

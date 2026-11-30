@@ -1,5 +1,7 @@
 "use client";
 
+import { OfficialMatchFilm } from "./observation/OfficialMatchFilm";
+
 import { useState, useMemo, useEffect } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { GameLayout } from "./GameLayout";
@@ -14,6 +16,7 @@ import { isFixtureInSeason } from "@/engine/world/fixtures";
 export function FixtureBrowser() {
   const { gameState, scheduleMatch, getClub, getLeague, setScreen, pendingFixtureClubFilter, setPendingFixtureClubFilter } = useGameStore();
 
+  const [filmId, setFilmId] = useState<string | null>(null);
   const [leagueFilter, setLeagueFilter] = useState("");
   const [weekMin, setWeekMin] = useState("");
   const [weekMax, setWeekMax] = useState("");
@@ -159,6 +162,10 @@ export function FixtureBrowser() {
           </div>
         </div>
 
+        {filmId && gameState.fixtures[filmId]?.attendedFilm?.length ? (
+          <OfficialMatchFilm initialOpen key={filmId} fixture={gameState.fixtures[filmId]} />
+        ) : null}
+
         {/* Table */}
         <div className="rounded-lg border border-[#27272a] overflow-hidden" data-tutorial-id="fixture-calendar">
           {fixtures.length === 0 ? (
@@ -236,6 +243,10 @@ export function FixtureBrowser() {
                             : "—"}
                         </td>
                         <td className="px-4 py-3">
+                          {f.attendedFilm?.length ? <Button size="sm" variant="secondary"
+                            aria-pressed={filmId === f.id} onClick={() => setFilmId(filmId === f.id ? null : f.id)}>
+                            Match film
+                          </Button> : null}
                           {!f.played && f.week === gameState.currentWeek && gameState.scout.primarySpecialization !== "youth" && (() => {
                             const scheduled = gameState.schedule.activities.some(
                               (a) => a !== null && a.type === "attendMatch" && a.targetId === f.id,

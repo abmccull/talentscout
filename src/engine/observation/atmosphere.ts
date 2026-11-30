@@ -266,8 +266,9 @@ const TRIAL_MATCH_DESCRIPTIONS = [
  * Creates a VenueAtmosphere for the given venue type.
  * Weather is randomly selected; description is drawn from a pool of variants.
  */
-export function createVenueAtmosphere(venueType: string, rng: RNG): VenueAtmosphere {
-  const weather = rng.pick(WEATHER_CONDITIONS) as WeatherCondition;
+export function createVenueAtmosphere(venueType: string, rng: RNG, groundWeather?: WeatherCondition): VenueAtmosphere {
+  const sample = rng.pick(WEATHER_CONDITIONS) as WeatherCondition;
+  const weather = groundWeather ?? sample;
 
   switch (venueType) {
     case "schoolMatch":
@@ -457,6 +458,7 @@ export function generateAtmosphereEvent(
   const candidates: Array<{ item: AtmosphereEventTemplate; weight: number }> = [];
 
   for (const template of OBSERVATION_ATMOSPHERE_EVENT_TEMPLATES) {
+    if (atmosphere.indoor && ["rain_starts", "waterlogged_pitch", "wind_gusts"].includes(template.id)) continue;
     let weight = 1;
 
     switch (template.id) {

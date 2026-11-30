@@ -13,6 +13,7 @@ const coreFiles = [
   "e2e/flows/career-client-work.spec.ts",
   "e2e/flows/scouting-judgment.spec.ts",
   "e2e/flows/film-follow-up.spec.ts",
+  "e2e/flows/observation-grounds.spec.ts",
   "e2e/flows/report-frame-comparison.spec.ts",
   "e2e/flows/scout-development.spec.ts",
   "e2e/flows/report-marketplace.spec.ts",

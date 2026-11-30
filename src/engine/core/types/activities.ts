@@ -88,6 +88,10 @@ export interface Activity {
   targetId?: string;
   /** Case file chosen when booking a focused study or an independent follow-up. */
   scoutPractice?: { skill: ScoutSkill; observationId: string; comparisonObservationId?: string; exercise?: { exerciseId: string; answer: number } };
+  /** Player ids on that day's official team sheet, including guests and opposing players. */
+  groundRoster?: string[];
+  /** Dated physical pitch booked for this outing. */
+  observationGround?: import("../../world/observationGrounds").GroundSnapshot;
   /** Discovered local competition to visit in person. */
   hiddenLeagueId?: string;
   /** Explicit destination club for placement/loan activities. */

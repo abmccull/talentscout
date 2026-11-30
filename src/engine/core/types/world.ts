@@ -107,6 +107,8 @@ export interface Fixture {
   season?: number;
   week: number;
   played: boolean;
+  /** A few short passages retained only for league fixtures the scout personally attended. */
+  attendedFilm?: import("../../observation/touchlineFilmTypes").EyeTestClipV2[];
   homeGoals?: number;
   awayGoals?: number;
   attendance?: number;
@@ -133,6 +135,8 @@ export type TournamentCategory = "named" | "grassroots" | "international" | "age
 export type TournamentPrestige = "local" | "regional" | "national" | "international";
 
 export interface TournamentEvent {
+  /** Venue for this edition, including the allocated group and finals pitches. */
+  groundAssignment?: import("../../world/observationGrounds").TournamentGroundAssignment;
   id: string;
   sourceLeagueId?: string;
   name: string;

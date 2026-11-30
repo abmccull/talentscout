@@ -1,0 +1,103 @@
+import type { Activity, ActivityType, GameState } from "../core/types";
+import { bookTournamentEdition } from "../youth/tournamentGround";
+import { normalizeCountryKey } from "@/lib/country";
+import { getObservationVenueCountry, getPlayerScoutingCountry } from "./regionalPresence";
+import { getScoutHomeCountry, isScoutAbroad } from "./travel";
+import {
+  bookTournamentGround, listObservationGrounds, resolveGroundBooking,
+  type GroundBookingInput, type GroundSetting, type GroundSnapshot,
+} from "./observationGrounds";
+
+const activityGrounds: Partial<Record<ActivityType, GroundSetting>> = {
+  schoolMatch: "grassroots", trainingVisit: "training", academyVisit: "academy",
+  academyTrialDay: "academy", youthTournament: "tournament", grassrootsTournament: "tournament",
+  youthFestival: "tournament", agencyShowcase: "tournament", streetFootball: "street",
+  reserveMatch: "academy", attendMatch: "academy", scoutingMission: "grassroots", trialMatch: "academy",
+};
+
+export const groundSettingNames: Record<GroundSetting, string> = {
+  training: "Training ground", academy: "Academy match", tournament: "Youth tournament",
+  street: "Street football", park: "Park match", grassroots: "Grassroots match", futsal: "Indoor futsal",
+};
+
+export function groundActivityLabel(type: ActivityType, setting: GroundSetting): string {
+  if (type === "attendMatch") return "League match";
+  if (type === "reserveMatch") return "Reserve match";
+  if (type === "academyTrialDay") return "Academy trial";
+  return groundSettingNames[setting];
+}
+
+export function canBookGroundTarget(state: GameState, activity: Activity): boolean {
+  if (activity.type !== "followUpSession" || !activity.targetId || !activity.eyeTestFollowUp) return true;
+  const location = isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
+    ? state.scout.travelBooking?.destinationCountry : getScoutHomeCountry(state.scout);
+  const country = getPlayerScoutingCountry(state, activity.targetId);
+  return !country || normalizeCountryKey(location) === normalizeCountryKey(country);
+}
+
+function groundRequest(state: GameState, activity: Activity, day = 0) {
+  const targetId = activity.targetId;
+  const tournament = targetId ? state.youthTournaments?.[targetId] : undefined;
+  const fixture = targetId ? state.fixtures?.[targetId] : undefined;
+  const clubId = fixture?.homeClubId ?? (targetId && state.clubs?.[targetId] ? targetId : undefined)
+    ?? (activity.employerTrialBriefId ? state.scout.currentClubId : undefined);
+  const host = getObservationVenueCountry(state, targetId)
+    ?? (clubId ? getObservationVenueCountry(state, clubId) : undefined);
+  const destination = isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
+    ? state.scout.travelBooking?.destinationCountry : undefined;
+  const preferred = activity.observationGround;
+  const localMatch = activity.type === "schoolMatch" && !tournament && !fixture;
+  const setting = tournament ? "tournament" : activity.eyeTestFollowUp
+    ? activity.eyeTestFollowUp.match === "fullPitch" ? "academy" : "park"
+    : localMatch && preferred && ["grassroots", "park", "futsal"].includes(preferred.setting)
+      ? preferred.setting : activityGrounds[activity.type];
+  if (!setting) return;
+  const input: GroundBookingInput = {
+    country: host ?? destination ?? getScoutHomeCountry(state.scout), setting,
+    seed: fixture?.id ?? tournament?.id ?? [state.seed, state.currentSeason, state.currentWeek, activity.type, clubId ?? ""].join(":"),
+    subRegionName: targetId && state.subRegions?.[targetId] ? state.subRegions[targetId].name : undefined,
+    season: fixture?.season ?? state.currentSeason, week: fixture?.week ?? state.currentWeek, day: fixture ? 0 : day, clubId,
+    weather: fixture?.weather, ...(activity.eyeTestFollowUp?.match === "fullPitch" ? { format: "elevenAside" as const } : {}), ...(fixture ? { format: "elevenAside", seniorFixture: true, attendance: fixture.attendance } as const : {}),
+    stage: tournament && state.currentWeek === tournament.endWeek && (tournament.endWeek > tournament.startWeek || day >= 5) ? "final" : "group",
+  };
+  return { input, tournament, localMatch, fixedHost: Boolean(tournament || fixture || clubId) };
+}
+
+/** A fixed host outranks the travel itinerary. Player nationality never selects a venue. */
+export function resolveActivityGround(state: GameState, activity: Activity, day = 0): GroundSnapshot | undefined {
+  const request = groundRequest(state, activity, day);
+  if (!request) return;
+  const { input, tournament, fixedHost } = request;
+  if (tournament) {
+    const edition = tournament.groundAssignment && tournament.groundAssignment.country === normalizeCountryKey(input.country)
+      ? tournament.groundAssignment : bookTournamentEdition({ ...tournament, country: input.country },
+      tournament.subRegionId ? state.subRegions?.[tournament.subRegionId]?.name : undefined);
+    return bookTournamentGround(edition, input);
+  }
+  const selected = activity.observationGround;
+  const country = normalizeCountryKey(input.country) ?? input.country;
+  // A saved recommendation for a previous trip cannot move a domestic watch overseas.
+  if (selected && !fixedHost && selected.country === country) {
+    const eligible = listObservationGrounds(input).find(place => place.pitchId === selected.pitchId && place.groundId === selected.groundId);
+    if (eligible) return eligible;
+  }
+  if (input.clubId && !state.fixtures?.[activity.targetId ?? ""] && selected) {
+    const campusPitch = listObservationGrounds(input).find(place => place.pitchId === selected.pitchId);
+    if (campusPitch) return campusPitch;
+  }
+  return resolveGroundBooking(input);
+}
+
+export function withActivityGround(state: GameState, activity: Activity, day?: number): Activity {
+  const ground = resolveActivityGround(state, activity, day);
+  return ground ? { ...activity, observationGround: ground } : activity;
+}
+
+
+/** Same day/slot costs and entry requirements as the activity. Only the public fixture changes. */
+export function otherActivityGrounds(state: GameState, activity: Activity): GroundSnapshot[] {
+  const request = groundRequest(state, activity);
+  if (!request || request.tournament || state.fixtures?.[activity.targetId ?? ""] || activity.eyeTestFollowUp) return [];
+  const settings: GroundSetting[] = request.localMatch ? ["grassroots", "park", "futsal"] : [request.input.setting];
+  return settings.flatMap(setting => listObservationGrounds({ ...request.input, setting }));
+}

@@ -10,11 +10,13 @@ import {
   SPECIALIZATION_THEMES,
   type ActivityCategory,
 } from "@/engine/core/activityMetadata";
+import type { GroundSnapshot } from "@/engine/world/observationGroundTypes";
 import { ActivityCard } from "./ActivityCard";
 import { activityPlanningKey } from "./activityPlanning";
 
 interface ActivityPanelProps {
   activities: Activity[];
+  getGroundOptions?: (activity: Activity) => GroundSnapshot[];
   specialization: Specialization;
   canScheduleAt: (activity: Activity, dayIndex: number) => boolean;
   onSchedule: (activity: Activity, dayIndex: number) => void;
@@ -37,6 +39,7 @@ const CATEGORY_HELP: Record<ActivityCategory, string> = {
 
 export function ActivityPanel({
   activities,
+  getGroundOptions,
   specialization,
   canScheduleAt,
   onSchedule,
@@ -245,7 +248,8 @@ export function ActivityPanel({
               return (
                 <ActivityCard
                   key={key}
-                  activity={activity}
+                  activity={selectedActivityKey === key && selectedActivity ? selectedActivity : activity}
+                  getGroundOptions={getGroundOptions}
                   canScheduleAt={canScheduleAt}
                   onSchedule={onSchedule}
                   highlighted={

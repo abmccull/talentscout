@@ -11,12 +11,13 @@ interface Props {
   fact: EyeTestFact;
   phaseIndex: number;
   frameIndex: number;
+  atSeconds?: number;
   existing?: EyeTestMark;
   onSave: (input: EyeTestMarkInput) => boolean;
   onClose: () => void;
 }
 
-export function FrameMarkForm({ actor, fact, phaseIndex, frameIndex, existing, onSave, onClose }: Props) {
+export function FrameMarkForm({ actor, fact, phaseIndex, frameIndex, atSeconds, existing, onSave, onClose }: Props) {
   const [interpretation, setInterpretation] = useState<EvidenceClassificationId>(existing?.interpretation ?? "noConclusion");
   const [confidence, setConfidence] = useState<EyeTestMarkInput["confidence"]>(existing?.confidence ?? "tentative");
   const [reaction, setReaction] = useState<EyeTestMarkInput["reaction"]>(existing?.reaction ?? "interesting");
@@ -26,7 +27,7 @@ export function FrameMarkForm({ actor, fact, phaseIndex, frameIndex, existing, o
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const accepted = onSave({ phaseIndex, frameIndex, playerId: actor.id, factId: fact.id, interpretation,
+    const accepted = onSave({ phaseIndex, frameIndex, ...(atSeconds !== undefined && { atSeconds }), playerId: actor.id, factId: fact.id, interpretation,
       reaction, confidence, nextTest: nextTest.trim(), note: note.trim() || undefined });
     if (!accepted) setRejected(true);
   }
@@ -38,9 +39,9 @@ export function FrameMarkForm({ actor, fact, phaseIndex, frameIndex, existing, o
       onClose();
     }
   }} className="mt-2 border-t border-[var(--border)] pt-3" aria-label="Record your observation" data-tutorial-id="observation-reactions">
-    <h3 className="font-semibold text-[var(--foreground)]">Your mark · {actor.name} · {frameIndex * 2}s</h3>
+    <h3 className="font-semibold text-[var(--foreground)]">Your mark · {actor.name} · {atSeconds ?? frameIndex * 2}s</h3>
     <p className="mt-1 text-sm text-[var(--muted-foreground)]">{fact.description}</p>
-    {existing && existing.frameIndex !== frameIndex && <p className="mt-1 text-sm">Saving this frame replaces your {existing.frameIndex * 2}s mark for this shirt in this passage.</p>}
+    {existing && (existing.atSeconds ?? existing.frameIndex * 2) !== (atSeconds ?? frameIndex * 2) && <p className="mt-1 text-sm">Saving this frame replaces your {existing.atSeconds ?? existing.frameIndex * 2}s mark for this shirt in this passage.</p>}
     {actor.contextual && <p className="mt-1 text-sm text-[var(--muted-foreground)]">Unidentified player · This mark stays in the watch notebook.</p>}
     <div className="mt-3 grid grid-cols-2 gap-2">
       <label className="col-span-2 text-xs text-[var(--muted-foreground)]">What might it show?

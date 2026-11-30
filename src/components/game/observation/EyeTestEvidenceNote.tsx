@@ -3,6 +3,9 @@ import { useState } from "react";
 import { FOLLOW_UP_CONDITIONS, RETURN_MATCHES, WATCH_POSITIONS, suggestedReturnMatch, type getReturnMatchOpponents } from "@/engine/observation/eyeTestFollowUp";
 import type { Activity } from "@/engine/core/types";
 import { Button } from "@/components/ui/button";
+import { markTime } from "@/engine/observation/frameComparison";
+import type { EyeTestClip } from "@/engine/observation/eyeTestPossessions";
+import { ArchivedFilmReplay } from "./ArchivedFilmReplay";
 
 const labels: Record<EyeTestMark["interpretation"], string> = {
   technicalExecution: "technical execution", decisionMaking: "choice of action",
@@ -11,8 +14,9 @@ const labels: Record<EyeTestMark["interpretation"], string> = {
   physicalRepeatability: "repeat physical effort", anomaly: "an unusual action", noConclusion: "insufficient evidence",
 };
 
-export function EyeTestEvidenceNote({ mark, actor, privateNotebook = false, planTest, returnOpponents }: {
+export function EyeTestEvidenceNote({ mark, actor, privateNotebook = false, planTest, returnOpponents, clip }: {
   mark: EyeTestMark; actor?: string; privateNotebook?: boolean;
+  clip?: EyeTestClip;
   planTest?: (followUp: NonNullable<Activity["eyeTestFollowUp"]>) => void;
   returnOpponents?: ReturnType<typeof getReturnMatchOpponents>;
 }) {
@@ -21,8 +25,9 @@ export function EyeTestEvidenceNote({ mark, actor, privateNotebook = false, plan
   const [viewpoint, setViewpoint] = useState<keyof typeof WATCH_POSITIONS>("touchline");
   const match = chosenMatch ?? suggestedReturnMatch(condition);
   return <div className="space-y-1 border-l-2 border-[var(--border)] pl-3 text-sm" data-testid="witnessed-frame">
-    <p className="font-semibold">{actor && actor + " · "}Passage {mark.phaseIndex + 1}, {mark.frameIndex * 2}s</p>
+    <p className="font-semibold">{actor && actor + " · "}Passage {mark.phaseIndex + 1}, {markTime(mark)}s</p>
     <p>{mark.description}</p>
+    {clip && <ArchivedFilmReplay clip={clip} mark={mark} />}
     <p className="text-[var(--muted-foreground)]">Your original read · {labels[mark.interpretation]} · {mark.confidence} confidence</p>
     {mark.nextTest && <p>Next watch · {mark.nextTest}</p>}
     {privateNotebook && mark.note && <p className="italic">Private note · {mark.note}</p>}

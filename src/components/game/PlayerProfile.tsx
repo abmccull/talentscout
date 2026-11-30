@@ -1,6 +1,7 @@
 "use client";
 
 import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
+import { playerFilmNotebook } from "@/engine/observation/frameComparison";
 import { useGameStore } from "@/stores/gameStore";
 import { getFreshReportObservationIds } from "@/engine/reports/reportAccountability";
 import { GameLayout } from "./GameLayout";
@@ -411,6 +412,7 @@ export function PlayerProfile() {
     .flatMap((entry) => entry.evidenceCards ?? [])
     .filter((card) => relatedPlayerIds.has(card.playerId));
   const reportableEvidenceCount = reportableCards.length;
+  const notebook = activeTab === "evidence" ? playerFilmNotebook(gameState.reflectionJournal ?? {}, reports, relatedPlayerIds, gameState.scout.id) : [];
   const needsReportableYouthEvidence = specialization === "youth"
     && reportableEvidenceCount === 0;
   const canStartReport = !isRetired
@@ -1492,10 +1494,10 @@ export function PlayerProfile() {
         >
           {/* Attribute table */}
           <div className={activeTab === "evidence" ? "space-y-4 lg:col-span-2" : "hidden"}>
-            {reportableCards.some(card => card.eyeTestMark) && <section className="space-y-3" aria-label="Witnessed actions">
+            {notebook.length > 0 && <section className="space-y-3" aria-label="Witnessed actions">
               <h3 className="font-semibold">Witnessed actions</h3>
-              {reportableCards.map(card => card.eyeTestMark && <EyeTestEvidenceNote key={card.id} mark={card.eyeTestMark} privateNotebook returnOpponents={returnOpponents}
-                planTest={isRetired ? undefined : followUp => {
+              {notebook.map(({ mark, clip, inNotebook }) => <EyeTestEvidenceNote key={mark.id} mark={mark} clip={clip} privateNotebook={inNotebook} returnOpponents={returnOpponents}
+                planTest={isRetired || !inNotebook ? undefined : followUp => {
                   setPendingCalendarActivity({ type: "followUpSession", targetId: canonicalPlayerId, eyeTestFollowUp: followUp,
                     label: (followUp.match === "smallSided" ? "Small-sided return watch" : "Full-pitch return watch") + " · " + player.firstName + " " + player.lastName });
                   setScreen("calendar");

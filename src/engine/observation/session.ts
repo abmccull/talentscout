@@ -229,7 +229,11 @@ export function createSession(
   const emptyPhases = buildEmptyPhases(phaseCount, mode, config.seed).map((phase) => returnMatch
     ? { ...phase, minute: (returnMatch === "smallSided" ? [8,24] : [18,66])[phase.index] }
     : phase);
-  const phases = markHalftimePhase(emptyPhases, mode);
+  const phases = markHalftimePhase(emptyPhases, mode).map(phase => {
+    if (config.observationGround?.setting !== "futsal") return phase;
+    // Indoor matches consist of two 20-minute halves. Keep the phase order and halftime break.
+    return { ...phase, minute: Math.max(1, Math.min(40, Math.round(phase.minute * 40 / 90))) };
+  });
 
   const tokensPerHalf = TOKENS_PER_HALF[mode];
   const identitySuffix =
@@ -265,6 +269,7 @@ export function createSession(
   return {
     id: sessionId,
     activityInstanceId: config.activityInstanceId,
+    ...(config.observationGround ? { observationGround: config.observationGround } : {}),
     ...(config.eyeTestFollowUp ? { eyeTestFollowUp: config.eyeTestFollowUp } : {}),
     targetPlayerId: config.targetPlayerId,
     mode,

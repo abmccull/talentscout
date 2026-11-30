@@ -24,6 +24,7 @@ import { DAY_LABELS } from "../calendar/activityPlanning";
 import { SKILL_LABELS } from "./careerScreenModel";
 
 import { ScoutCoaching } from "./ScoutCoaching";
+import { ArchivedFilmReplay } from "../observation/ArchivedFilmReplay";
 
 const selectClass = "min-h-11 w-full rounded-md border border-white/20 bg-[var(--background)] px-3 py-2 text-sm text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]";
 const studyActivity = { type: "study" as const, slots: ACTIVITY_SLOT_COSTS.study, description: "Case study" };
@@ -57,6 +58,10 @@ export function DevelopmentLessons({
               <span className="text-xs text-[var(--muted-foreground)]">Season {lesson.season} · Week {lesson.week}</span>
             </div>
             <p className="leading-relaxed text-zinc-200">{lesson.description}</p>
+            {lesson.practiceFilm && <ArchivedFilmReplay clip={lesson.practiceFilm.clip} mark={{
+              clipId: lesson.practiceFilm.clip.id, playerId: lesson.practiceFilm.actorId,
+              atSeconds: lesson.practiceFilm.seconds, frameIndex: Math.floor(lesson.practiceFilm.seconds / 2),
+            }} />}
             {gains.length > 0 && <p className="text-xs text-emerald-200">{gains.join(" · ")}</p>}
             {linkToRecord && (report || player) && (
               <button

@@ -8,6 +8,7 @@ import { getReportMarketAudience } from "@/engine/reports/reportAudience";
 import { GameLayout } from "./GameLayout";
 import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
 import { FiledFrameReview } from "./observation/ReportFrameComparison";
+import { archiveCitedFilm, findSavedFilm } from "@/engine/observation/frameComparison";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -109,6 +110,7 @@ function formatValue(n: number): string {
 
 interface ReportDetailModalProps {
   report: ScoutReport;
+  journal: Record<string, ReflectionJournalEntry>;
   playerName: string;
   transferRecord?: TransferRecord;
   brief?: YouthRecruitmentBrief;
@@ -122,6 +124,7 @@ interface ReportDetailModalProps {
 
 function ReportDetailModal({
   report,
+  journal,
   playerName,
   transferRecord,
   brief,
@@ -133,6 +136,7 @@ function ReportDetailModal({
   onClose,
 }: ReportDetailModalProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const film = report.evidenceAssessment?.filedFilm ?? (report.evidenceAssessment ? archiveCitedFilm(report.evidenceAssessment, journal) : []);
   const canRevisit = useGameStore(s => Boolean(s.gameState?.players[report.playerId]));
 
   useEffect(() => {
@@ -289,10 +293,11 @@ function ReportDetailModal({
                 </div>
               </div>
 
-              {report.evidenceAssessment.frameComparison && <div className="mt-4"><FiledFrameReview comparison={report.evidenceAssessment.frameComparison} /></div>}
+              {report.evidenceAssessment.frameComparison && <div className="mt-4"><FiledFrameReview comparison={report.evidenceAssessment.frameComparison} film={film} /></div>}
               {report.evidenceAssessment.witnessedMarks?.length ? <div className="mt-4 space-y-2">
                 <h4 className="font-semibold">Actions cited at filing</h4>
-                {report.evidenceAssessment.witnessedMarks.map(mark => <EyeTestEvidenceNote key={mark.id} mark={mark} />)}
+                {report.evidenceAssessment.witnessedMarks.map(mark => <EyeTestEvidenceNote key={mark.id} mark={mark}
+                  clip={findSavedFilm(film, mark.clipId)} />)}
               </div> : null}
               <div className="mt-4 grid gap-3 lg:grid-cols-2">
                 <div className="rounded-lg border border-white/10 bg-black/20 p-3">
@@ -2202,6 +2207,7 @@ export function ReportHistory() {
       {selectedReport && (
         <ReportDetailModal
           report={selectedReport}
+          journal={gameState.reflectionJournal ?? {}}
           playerName={selectedPlayerName}
           transferRecord={transferByReportId.get(selectedReport.id)}
           brief={selectedBrief}

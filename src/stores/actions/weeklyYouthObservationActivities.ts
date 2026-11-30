@@ -319,6 +319,8 @@ export function processWeeklyYouthObservationActivities(
 
     for (const day of slotIndexes) {
       const key = getInteractiveActivityCompletionKey(activity, day);
+      const place = gameState.schedule.activities[day]?.observationGround;
+      const venueName = tournament?.name ?? place?.groundName ?? venues[type][1];
       if (completedInteractiveIds.has(key)) {
         for (const observation of liveEvidence.filter((item) => item.activityInstanceId === key)) {
           const youth = resolveTargetYouth(observation.playerId);
@@ -345,6 +347,7 @@ export function processWeeklyYouthObservationActivities(
         equipmentDiscoveryBonus, week, tournament,
         buildScoutQualityDataForState(stateWithScheduleApplied, tournament?.country ?? effectiveScoutCountry),
         extraCandidates + Math.max(0, wasPreviewed ? modifier : fallbackModifier),
+        gameState.schedule.activities[day]?.groundRoster,
       ) : [];
       const previewPool = Array.from(previewByPlayer.keys()).flatMap((id) => {
         const youth = resolveTargetYouth(id);
@@ -382,8 +385,8 @@ export function processWeeklyYouthObservationActivities(
         const narrative = index === 0 && qr ? qr.narrative + "\n\n" : "";
         actObsMessages.push({
           id: `venue-${week}-${key}-${youth.player.id}`, week, season,
-          type: "feedback", title: `${tournament?.name ?? venues[type][1]}${tierLabel ? " (" + tierLabel + ")" : ""}: ${name}`,
-          body: `${narrative}You watched ${name}, age ${youth.player.age}, at ${tournament?.name ?? venues[type][1]}. ${observation.attributeReadings.length} attributes assessed.${top ? " Notable: " + top + "." : ""}`,
+          type: "feedback", title: `${venueName}${tierLabel ? " (" + tierLabel + ")" : ""}: ${name}`,
+          body: `${narrative}You watched ${name}, age ${youth.player.age}, at ${venueName}. ${observation.attributeReadings.length} attributes assessed.${top ? " Notable: " + top + "." : ""}`,
           read: false, actionRequired: false, relatedId: youth.player.id, relatedEntityType: "player",
         });
       }

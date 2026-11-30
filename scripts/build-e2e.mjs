@@ -36,7 +36,7 @@ function compiledRuntimeFiles(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = resolve(directory, entry.name);
     if (entry.isDirectory()) return compiledRuntimeFiles(path);
-    if (!entry.isFile() || !/\.(?:html|js|css|json|wasm|txt)$/.test(entry.name)) return [];
+    if (!entry.isFile() || !/\.(?:html|js|css|json|wasm|glb|txt)$/.test(entry.name)) return [];
     const bytes = readFileSync(path);
     return [{ path: relative(e2eOutput, path).replaceAll("\\", "/"),
       bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") }];

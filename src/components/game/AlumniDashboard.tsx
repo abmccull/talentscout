@@ -41,6 +41,7 @@ import { ScoutingCaseTimelineView } from "./ScoutingCaseTimeline";
 import { projectCareerInterventionPortfolio } from "@/engine/career/careerInterventionPortfolio";
 import { AlumniAftercareHistory } from "./youth/PlacementAftercare";
 import { alumniRecordHeadline } from "./alumniRecordHeadline";
+import { OriginalReportFilm } from "./observation/ArchivedFilmReplay";
 
 // ─── Milestone config ─────────────────────────────────────────────────────────
 
@@ -155,6 +156,7 @@ function SeasonStatsTable({ stats }: { stats: AlumniSeasonStats[] }) {
 
 interface AlumniCardProps {
   record: AlumniRecord;
+  originalReport?: import("@/engine/core/types").ScoutReport;
   playerName: string;
   placedClubName: string;
   currentClubName: string;
@@ -165,6 +167,7 @@ interface AlumniCardProps {
 
 function AlumniCard({
   record,
+  originalReport,
   playerName,
   placedClubName,
   currentClubName,
@@ -243,6 +246,7 @@ function AlumniCard({
       {expanded && (
         <div className="border-t border-[var(--border)] pb-6 pt-5">
           <AlumniAftercareHistory record={record} />
+          <OriginalReportFilm report={originalReport} playerId={record.playerId} />
           <PlayerAgeTimeline playerId={record.playerId} compact className="mb-5 max-w-md border-b border-[var(--border)] pb-5" />
           {/* Tab navigation */}
           <div className="mb-3 flex flex-wrap gap-1">
@@ -531,6 +535,7 @@ export function AlumniDashboard() {
                 <AlumniCard
                   key={record.id}
                   record={record}
+                  originalReport={record.originatingReportId ? gameState.reports[record.originatingReportId] : undefined}
                   playerName={getPlayerName(record.playerId)}
                   placedClubName={getClubName(record.placedClubId)}
                   currentClubName={getClubName(record.currentClubId)}

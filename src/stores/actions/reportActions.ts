@@ -13,7 +13,7 @@ import {
   snapshotPersistedGameState,
 } from "./persistGameplayAutosave";
 import { bookOpeningFollowUp, reconcileOpeningReportStage } from "@/engine/youth/openingFollowUp";
-import { illustrateFrame, reportCardsForPlayer } from "@/engine/observation/frameComparison";
+import { archiveCitedFilm, illustrateFrame, reportCardsForPlayer } from "@/engine/observation/frameComparison";
 import type {
   ConvictionLevel,
   FinancialRecord,
@@ -204,6 +204,10 @@ export function createReportActions(get: GetState, set: SetState) {
       }
       const evidenceAssessment = initialAssessmentResult?.assessment
         ?? formalAssessmentResult?.assessment;
+      if (evidenceAssessment) {
+        const film = archiveCitedFilm(evidenceAssessment, gameState.reflectionJournal ?? {});
+        if (film.length) evidenceAssessment.filedFilm = film;
+      }
       if (evidenceAssessment?.frameComparison) {
         const comparison = evidenceAssessment.frameComparison;
         const journal = gameState.reflectionJournal;

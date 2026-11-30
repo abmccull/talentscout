@@ -1,0 +1,95 @@
+export type FilmAngle = "touchline" | "goalEnd" | "wide" | "tactical";
+export type LensAngle = Exclude<FilmAngle, "tactical">;
+
+export interface PlaybackClock {
+  startedAt: number;
+  startSeconds: number;
+  endSeconds: number;
+  rate?: number;
+}
+
+export function clockSeconds(clock: PlaybackClock, now: number): number {
+  return Math.min(clock.endSeconds, clock.startSeconds + Math.max(0, now - clock.startedAt) * (clock.rate ?? 1) / 1000);
+}
+
+interface PlanPoint { x: number; z: number }
+
+/** All angles use the same sampled metre coordinates. Positive X attacks right
+ * from the touchline and away from our goal-end camera. */
+export function frameCamera(angle: LensAngle, ball: PlanPoint, tracked: PlanPoint | undefined,
+  anchor: PlanPoint, lengthM: number, widthM: number, aspect: number, lateral?: number,
+  tripod: PlanPoint = tracked ?? ball) {
+  const focus = tracked ?? ball;
+  // Let nearby play lead the shot while keeping a tracked off-ball run in view.
+  const lead = (delta: number, limit: number) => Math.max(-limit, Math.min(limit, delta));
+  const x = focus.x + lead(anchor.x - focus.x, 5) * 0.55;
+  const z = focus.z + lead(anchor.z - focus.z, 3) * 0.55;
+  const wide = angle === "wide";
+  const behind = angle === "goalEnd";
+  const fieldScale = Math.min(lengthM / 65, widthM / 40, 1);
+  const span = wide ? 16 + fieldScale * 14 : 7.2 + fieldScale * 2.65;
+  const goalLine = -lengthM / 2 - 2.5;
+  const touchline = widthM / 2 + 1.8;
+  const depth = behind ? tripod.x - goalLine : touchline - tripod.z;
+  // A fixed place for the scout. Pan towards the followed player and use a
+  // longer lens across a big pitch, rather than carrying the camera onto it.
+  const bound = (v: number, half: number) => Math.max(-half, Math.min(half, v));
+  const position = {
+    x: behind ? goalLine : bound(tripod.x + depth * (lateral ?? -.24), lengthM / 2 - 1),
+    y: wide ? 4 + fieldScale * 4 : Math.min(4.6, 2.5 + depth * .043),
+    z: behind ? bound(tripod.z + depth * (lateral ?? .41), widthM / 2 - 1) : touchline,
+  };
+  // The lens can sit beyond a cage or sports hall. Start the camera frustum
+  // just inside the near fence, keeping fences across the play in the shot.
+  const clearance = (value: number, target: number, half: number) =>
+    Math.abs(value) > half && value !== target ? (Math.abs(value) - half) / Math.abs(target - value) : 0;
+  const entrance = Math.max(clearance(position.x, x, lengthM / 2 + 0.38), clearance(position.z, z, widthM / 2 + 0.38));
+  const lensToFocus = Math.hypot(position.x - x, position.y - .96, position.z - z);
+  const verticalSpan = span * (wide ? .95 : .66) * Math.max(1, 1.72 / Math.max(aspect, .8));
+  const fieldOfView = 2 * Math.atan2(verticalSpan / 2, lensToFocus) * 180 / Math.PI;
+  return {
+    target: { x, y: wide ? 0.65 : 0.96, z },
+    position,
+    near: Math.max(.15, Math.min(lensToFocus - 1.5, entrance * lensToFocus)),
+    fov: Math.max(3.5, Math.min(80, fieldOfView)),
+  };
+}
+
+interface SampledShirts {
+  actors: Record<string, PlanPoint>;
+  ball: PlanPoint;
+  ownerId?: string;
+}
+
+/** Pick one shoulder of the same camera position for the whole take. Bodies
+ * sometimes cross, but a defender should not cover the tracked shirt for an
+ * entire passage. This only reads positions visible in this recording. */
+export function clearSightline(angle: LensAngle, samples: readonly SampledShirts[], selectedId: string | null,
+  lengthM: number, widthM: number, aspect: number): number {
+  const sides = angle === "goalEnd" ? [.41, -.41, .68, -.68, .07] : [-.24, .24, -.53, .53, .04];
+  let winner = sides[0], best = Infinity;
+  for (const side of sides) {
+    let cost = 0;
+    const opening = samples[0];
+    const tripod = selectedId && opening.actors[selectedId] || opening.ball;
+    for (const sample of samples) {
+      const id = selectedId ?? sample.ownerId;
+      const target = id ? sample.actors[id] : sample.ball;
+      if (!target) continue;
+      const { position: camera } = frameCamera(angle, sample.ball, target, sample.ball, lengthM, widthM, aspect, side, tripod);
+      const dx = camera.x - target.x, dz = camera.z - target.z, distance = Math.hypot(dx, dz);
+      for (const [otherId, body] of Object.entries(sample.actors)) {
+        if (id === otherId) continue;
+        const x = body.x - target.x, z = body.z - target.z;
+        const fraction = (x * dx + z * dz) / (distance * distance);
+        if (fraction <= 0 || fraction >= 1) continue;
+        const across = Math.abs(x * dz - z * dx) / distance;
+        const torso = 0.95 * (1 - fraction) + camera.y * fraction;
+        if (across <= .62 && torso <= 1.92) cost += (1 - across / .62) * 2;
+        if (across <= .48 && camera.y * fraction <= 1.82) cost += 1 - across / .48;
+      }
+    }
+    if (cost < best) { best = cost; winner = side; }
+  }
+  return winner;
+}

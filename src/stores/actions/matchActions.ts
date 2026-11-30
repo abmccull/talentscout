@@ -1,3 +1,8 @@
+import { createLoanSelectionPriorityIndex } from "@/engine/world/loans";
+import { resolveActivityGround } from "@/engine/world/observationBooking";
+import { buildOfficialFilmSheet } from "@/engine/observation/officialFilmSheet";
+import { recordOfficialHighlights } from "@/engine/observation/eyeTestPossessions";
+import { filmPlayer } from "@/engine/observation/filmPlayer";
 import type { GetState, SetState } from "./types";
 import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import { queueGameplayAutosave, snapshotPersistedGameState } from "./persistGameplayAutosave";
@@ -88,18 +93,19 @@ export function createMatchActions(get: GetState, set: SetState) {
     const awayClub = gameState.clubs[fixture.awayClubId];
     if (!homeClub || !awayClub) return;
 
+    const loanPriorities = createLoanSelectionPriorityIndex(gameState.activeLoans ?? []);
     const homePlayers = selectStartingXI(
       homeClub,
       gameState.players,
       gameState.disciplinaryRecords,
-      undefined,
+      loanPriorities,
       gameState.managerProfiles[homeClub.id],
     );
     const awayPlayers = selectStartingXI(
       awayClub,
       gameState.players,
       gameState.disciplinaryRecords,
-      undefined,
+      loanPriorities,
       gameState.managerProfiles[awayClub.id],
     );
 
@@ -415,6 +421,19 @@ export function createMatchActions(get: GetState, set: SetState) {
       awayGoals,
       activeMatch.fixtureId,
     );
+
+    const booking = gameState.schedule.activities.find(a => a?.targetId === fixture.id && a.type === "attendMatch");
+    const ground = booking?.observationGround ?? resolveActivityGround(gameState,
+      { type: "attendMatch", targetId: fixture.id, description: "", slots: 1 });
+    if (ground) {
+      const sheet = buildOfficialFilmSheet(updatedFixture, attendedRatings, activeMatch.homeStarterIds ?? [], activeMatch.awayStarterIds ?? []);
+      const cast = [...homePlayers, ...awayPlayers].map(p => filmPlayer(p, gameState.clubs));
+      const knownIds = new Set([...activeMatch.focusSelections.map(s => s.playerId), ...(gameState.watchlist ?? []),
+        ...Object.values(newObservations).map(o => o.playerId), ...Object.values(gameState.reports ?? {}).map(r => r.playerId)]);
+      const film = recordOfficialHighlights(sheet, ground, cast, knownIds);
+      if (film.length) updatedGameState = { ...updatedGameState,
+        fixtures: { ...updatedGameState.fixtures, [fixture.id]: { ...updatedFixture, attendedFilm: film } } };
+    }
 
     // Store ratings in gameState.matchRatings and update player form
     const ratingPlayers = { ...updatedGameState.players };

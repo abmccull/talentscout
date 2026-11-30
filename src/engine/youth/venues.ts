@@ -308,10 +308,12 @@ export function getYouthVenuePool(
   /** Scout quality data for quality-weighted pool selection. */
   scoutQualityData?: ScoutQualityData,
   extraCandidates = 0,
+  groundRoster?: readonly string[],
 ): UnsignedYouth[] {
+  const roster = groundRoster && new Set(groundRoster);
   // Step 1: base pool — active (not placed, not retired) youth
   const activeYouth = Object.values(unsignedYouth).filter(
-    (y) => !y.placed && !y.retired && y.sourceLeagueId === tournament?.sourceLeagueId
+    (y) => !y.placed && !y.retired && (!roster || roster.has(y.player.id)) && y.sourceLeagueId === tournament?.sourceLeagueId
       && (!tournament?.sourceLeagueId || y.generatedSeason === tournament.season),
   );
 

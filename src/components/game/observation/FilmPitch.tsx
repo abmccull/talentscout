@@ -1,7 +1,9 @@
 "use client";
 
-import { useRef, type KeyboardEvent } from "react";
-import { pitchOrientationLabel, projectEyeTestPoint, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { canRenderGroundRecipe, pitchOrientationLabel, projectEyeTestPoint, sampleTouchlineFilm, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
+import { TouchlineSurface } from "./touchline/TouchlineSurface";
+import type { FilmAngle, PlaybackClock } from "./touchline/filmCamera";
 
 const pointAt = (from: readonly number[], to: readonly number[], ratio: number) =>
   [from[0] + (to[0] - from[0]) * ratio, from[1] + (to[1] - from[1]) * ratio];
@@ -12,20 +14,47 @@ interface FilmPitchProps {
   selectedId: string | null;
   onSelect?: (id: string) => void;
   label: string;
+  clock?: PlaybackClock;
+  fitWorkspace?: boolean;
 }
 
 /** The alternate transcript receives the very same frames and ball coordinates. */
-export function FilmPitch({ possession, seconds, selectedId, onSelect, label }: FilmPitchProps) {
+export function FilmPitch(props: FilmPitchProps) {
+  if (!props.possession.frames.length) return <p className="py-2 text-sm text-[var(--muted-foreground)]">
+    The film for this passage is unavailable.
+  </p>;
+  return <RecordedPitch key={props.possession.clip.id} {...props} />;
+}
+
+function RecordedPitch({ possession, seconds, selectedId, onSelect, label, clock, fitWorkspace }: FilmPitchProps) {
   const { clip, frames } = possession;
+  const [angle, setAngle] = useState<FilmAngle>(clip.viewpoint ?? "touchline");
+  const [renderState, setRenderState] = useState<"loading" | "ready" | "unavailable">("loading");
+  const physicalGround = clip.v === 2 && canRenderGroundRecipe(clip.ground) ? clip.ground : undefined;
+  const cinematic = physicalGround && angle !== "tactical";
+  const board = !cinematic || renderState !== "ready";
+  const viewpoint = clip.v === 2 && angle !== "tactical" ? (angle === "goalEnd" ? angle : "touchline") : clip.viewpoint;
   const index = Math.min(frames.length - 1, Math.floor(seconds / 2));
   const current = frames[index];
   const next = frames[Math.min(index + 1, frames.length - 1)];
   const ratio = Math.min(1, Math.max(0, (seconds - current.seconds) / 2));
-  const goalEnd = clip.viewpoint === "goalEnd";
-  const ball = projectEyeTestPoint(pointAt(current.ball, next.ball, ratio), clip.viewpoint);
+  const goalEnd = viewpoint === "goalEnd";
+  const physical = board && clip.v === 2 ? sampleTouchlineFilm(possession, seconds) : undefined;
+  const toBoard = (point: { x: number; z: number }) => clip.v === 2
+    ? [50 + point.x / clip.ground.lengthM * 100, 50 + point.z / clip.ground.widthM * 100] : [50, 50];
+  const ball = projectEyeTestPoint(physical ? toBoard(physical.ball) : pointAt(current.ball, next.ball, ratio), viewpoint);
   const roster = useRef<HTMLDivElement>(null);
-  const ordered = clip.actors;
+  const ordered = useMemo(() => [...clip.actors].sort((a, b) => Number(Boolean(a.contextual)) - Number(Boolean(b.contextual))), [clip.actors]);
   const hasSelection = ordered.some(actor => actor.id === selectedId);
+  useEffect(() => {
+    const strip = roster.current;
+    const button = strip?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+    if (!strip || !button) return;
+    const { left, right } = button.getBoundingClientRect();
+    const bounds = strip.getBoundingClientRect();
+    if (left < bounds.left) strip.scrollLeft -= bounds.left - left;
+    else if (right > bounds.right) strip.scrollLeft += right - bounds.right;
+  }, [selectedId]);
 
   function navigate(event: KeyboardEvent<HTMLButtonElement>, actorIndex: number) {
     const keys = ["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End"];
@@ -39,12 +68,21 @@ export function FilmPitch({ possession, seconds, selectedId, onSelect, label }: 
     roster.current?.querySelectorAll<HTMLButtonElement>("[data-observation-pitch-marker]")[target]?.focus({ preventScroll: true });
   }
 
-  return <div>
-    <div className="mb-1 flex items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
-      <span>{label}{clip.venue && ` · ${clip.venue === "smallSided" ? "Small-sided game" : "Full-pitch game"}`}</span>
-      <span>{pitchOrientationLabel(clip.viewpoint, clip.attackingSide ?? "dark")}</span>
+  return <div data-film-seconds={seconds} data-clip-id={clip.id}>
+    <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-[var(--muted-foreground)]">
+      <span>{label} · {physicalGround ? <><strong className="font-semibold text-[var(--foreground)]">{physicalGround.groundName}</strong>{" · "}{physicalGround.pitchName} · {physicalGround.locality}</>
+        : clip.v === 2 ? "Recorded pitch" : clip.venue === "smallSided" ? "Small-sided game" : "Full-pitch game"}</span>
+      {physicalGround ? <label className="inline-flex min-h-11 items-center gap-1.5">Camera
+        <select aria-label="Camera angle" value={angle}
+          onChange={event => { if (angle === "tactical") setRenderState("loading"); setAngle(event.target.value as FilmAngle); }}
+          className="min-h-11 rounded border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--foreground)]">
+          <option value="touchline">Touchline</option><option value="goalEnd">Behind the goal</option>
+          <option value="wide">Wide touchline</option><option value="tactical">Tactical board</option>
+        </select>
+      </label> : <span>{pitchOrientationLabel(viewpoint, clip.attackingSide ?? "dark")}</span>}
     </div>
-    <div className="relative isolate aspect-[1.9] w-full overflow-hidden rounded border border-[#607967] bg-[#294335]" role="group" aria-label={`${label} pitch`}>
+    <div className={`relative isolate aspect-[1.9] w-full overflow-hidden rounded border border-[#607967] bg-[#294335] ${fitWorkspace ? "lg:max-h-[max(13rem,calc(100dvh-27rem))]" : ""}`} role="group" aria-label={`${label} pitch`}>
+      {board && <div className="absolute inset-0" data-testid="touchline-tactical-board">
       <div aria-hidden="true" className="pointer-events-none absolute inset-[4%] border border-[#68816e]">
         <div className={goalEnd ? "absolute top-1/2 w-full border-t border-[#68816e]" : "absolute left-1/2 h-full border-l border-[#68816e]"} />
         <div className={`absolute left-1/2 top-1/2 h-1/3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#68816e] ${goalEnd ? "w-1/4" : "aspect-square"}`} />
@@ -52,7 +90,8 @@ export function FilmPitch({ possession, seconds, selectedId, onSelect, label }: 
         <div className={goalEnd ? "absolute bottom-0 left-1/4 h-[14%] w-1/2 border-x border-t border-[#68816e]" : "absolute right-0 top-1/4 h-1/2 w-[14%] border-y border-l border-[#68816e]"} />
       </div>
       {clip.actors.map(actor => {
-        const [x,y] = projectEyeTestPoint(pointAt(current.positions[actor.id], next.positions[actor.id], ratio), clip.viewpoint);
+        const recorded = physical?.actors[actor.id];
+        const [x,y] = projectEyeTestPoint(recorded ? toBoard(recorded) : pointAt(current.positions[actor.id], next.positions[actor.id], ratio), viewpoint);
         const selected = actor.id === selectedId;
         const tokenClass = `inline-flex size-[1.4rem] items-center justify-center border text-xs font-bold leading-none sm:size-7 ${actor.side === "dark" ? "rounded-full border-white/70 bg-[#16271f] text-white" : "rounded-[3px] border-[#16271f] bg-[#e0e6dc] text-[#16271f]"} ${selected ? "outline outline-2 outline-offset-2 outline-[#f3cb70]" : ""}`;
         const style = { left: `${x}%`, top: `${y}%`, zIndex: selected ? 2 : undefined };
@@ -64,14 +103,21 @@ export function FilmPitch({ possession, seconds, selectedId, onSelect, label }: 
         </button>;
       })}
       <span aria-hidden="true" className="pointer-events-none absolute z-[3] size-2.5 rounded-full border-2 border-[#213026] bg-[#ffe6a0] shadow-sm"
-        style={{ left: `${ball[0]}%`, top: `${ball[1]}%`, transform: current.ownerId ? "translate(45%, 45%)" : "translate(-50%, -50%)" }} />
+        style={{ left: `${ball[0]}%`, top: `${ball[1]}%`, transform: !physical && current.ownerId ? "translate(45%, 45%)" : "translate(-50%, -50%)" }} />
+      </div>}
+      {cinematic && <TouchlineSurface possession={possession} seconds={seconds} selectedId={selectedId}
+        angle={angle} clock={clock} onSelect={onSelect} onRenderState={setRenderState} />}
     </div>
-    {onSelect && <div className="mt-2 flex flex-wrap gap-x-2 gap-y-1" ref={roster} data-tutorial-id="observation-film-actors" role="group" aria-label="Players in view">
+    {clip.v === 2 && <div className="mt-1 flex flex-wrap justify-between gap-x-2 text-xs text-[var(--muted-foreground)]">
+      <span>{clip.officialFixture && "Reconstructed passage · "}{clip.venue === "smallSided" ? "Small-sided game" : "Full-pitch game"}{physicalGround && ` · ${physicalGround.playersPerSide} a side · ${physicalGround.surface} · ${physicalGround.indoor ? "indoors" : physicalGround.weather}`}</span>
+      <span>{!physicalGround ? "Tactical view · venue artwork unavailable" : cinematic && renderState === "unavailable" ? "Tactical view · 3D unavailable" : pitchOrientationLabel(viewpoint, clip.attackingSide)}</span>
+    </div>}
+    {onSelect && <div className="mt-2 flex max-w-full gap-x-2 overflow-x-auto overscroll-x-contain" ref={roster} data-tutorial-id="observation-film-actors" role="group" aria-label="Players in view">
       {ordered.map((actor,index) => <button type="button" key={actor.id} data-observation-pitch-marker data-unidentified-shirt={actor.contextual || undefined}
         onClick={() => onSelect(actor.id)} onKeyDown={event => navigate(event, index)}
         aria-label={actor.contextual ? `Track unidentified ${actor.side} shirt ${actor.shirt}` : `Track ${actor.name}, ${actor.position}, ${actor.side} shirt ${actor.shirt}`}
         aria-pressed={actor.id === selectedId} tabIndex={actor.id === selectedId || (!hasSelection && index === 0) ? 0 : -1}
-        className={`flex min-h-11 items-center gap-2 border-b-2 px-1 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)] ${actor.id === selectedId ? "border-[var(--primary)] text-[var(--foreground)]" : "border-transparent text-[var(--muted-foreground)]"}`}>
+        className={`flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-1 text-sm focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-[var(--primary)] ${actor.id === selectedId ? "border-[var(--primary)] text-[var(--foreground)]" : "border-transparent text-[var(--muted-foreground)]"}`}>
         <span className={`inline-flex size-5 items-center justify-center border text-xs font-bold ${actor.side === "dark" ? "rounded-full border-white/60 bg-[#16271f] text-white" : "rounded-sm border-[#212f24] bg-[#e0e6dc] text-[#16271f]"}`}>{actor.shirt}</span>{actor.contextual ? "Unidentified · " + actor.side : actor.name}
       </button>)}
     </div>}

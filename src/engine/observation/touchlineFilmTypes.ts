@@ -1,0 +1,118 @@
+import type { EvidenceClassificationId } from "../core/types";
+import type { GroundSnapshot } from "../world/observationGroundTypes";
+import type { EyeTestActor } from "./legacyEyeTestFilm";
+
+export type GroundPoint = readonly [number, number];
+export type RunTrack = readonly [GroundPoint, GroundPoint, GroundPoint, GroundPoint, GroundPoint];
+export type FilmRole = "passer" | "runner" | "outlet" | "marker" | "cover" | "keeper";
+export type BodyPose =
+  | "idle"
+  | "run"
+  | "open"
+  | "scan"
+  | "receive"
+  | "kick"
+  | "jockey"
+  | "header"
+  | "dive"
+  | "catch"
+  | "throw";
+export type ActionFamily =
+  | "receiveUnderPressure"
+  | "decoyRun"
+  | "delayTwoOnOne"
+  | "supportAngle"
+  | "pressEscape"
+  | "recoveryRun"
+  | "farPostCover"
+  | "looseBallRecovery"
+  | "cutbackFinish"
+  | "aerialDuel"
+  | "keeperLowCross"
+  | "keeperDistribution";
+
+export interface FilmEvent {
+  at: number;
+  actorId: string;
+  kind: BodyPose;
+  description: string;
+  classifications: readonly EvidenceClassificationId[];
+  /** The football action's visible duration, centered on contact, in seconds. */
+  span: number;
+  turn?: number;
+  /** Recorded body bearing at the action, measured from the pitch length axis. */
+  facing?: number;
+}
+
+export interface BallJourney {
+  start: number;
+  end: number;
+  fromId: string;
+  toId?: string;
+  from: GroundPoint;
+  to: GroundPoint;
+  startHeight: number;
+  endHeight: number;
+  /** Apex above the linear interpolation of the two contact heights. */
+  lift: number;
+  /** Weight of rolling deceleration along the ground. */
+  drag: number;
+  landing: "boot" | "hands" | "head" | "free";
+}
+
+/** A bounded physical recording in pitch metres. It contains everything needed to replay the action. */
+export interface EyeTestClipV2 {
+  v: 2;
+  id: string;
+  sourceId: string;
+  /** Football between recorded scoring incidents, reconstructed against the fixture's eligible appearances. */
+  officialFixture?: {
+    id: string;
+    homeClubId: string;
+    awayClubId: string;
+    minute: number;
+    basis: "matchSheet" | "kickoffSheet";
+    goalContext?: { minute: number; scorerId: string; assistId?: string };
+  };
+  minute: number;
+  family: ActionFamily;
+  pattern: ActionFamily;
+  duration: 8;
+  attackingSide: "dark" | "light";
+  mirrored: boolean;
+  venue: "smallSided" | "fullPitch";
+  viewpoint?: "touchline" | "goalEnd";
+  response?: never;
+  ground: GroundSnapshot;
+  actors: EyeTestActor[];
+  tracks: Record<string, RunTrack>;
+  firstOwner: string;
+  initialBallHeight: number;
+  contactFeet?: Record<string, "left" | "right">;
+  ballTravel: BallJourney[];
+  events: FilmEvent[];
+  restart?: {
+    kind: "kickIn" | "throwIn";
+    takerId: string;
+    outAt: number;
+    readyAt: number;
+    takenAt: number;
+    spot: GroundPoint;
+  };
+}
+
+export interface TouchlineActorPose {
+  x: number;
+  z: number;
+  heading: number;
+  headTurn: number;
+  speed: number;
+  pose: BodyPose;
+  phase: number;
+  foot: "left" | "right";
+}
+export interface TouchlineSample {
+  actors: Record<string, TouchlineActorPose>;
+  ball: { x: number; y: number; z: number };
+  ownerId?: string;
+}

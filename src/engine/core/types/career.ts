@@ -78,6 +78,12 @@ export interface HomeBaseRelocationRecord {
 }
 
 export interface ScoutDevelopmentLesson {
+  /** Held-out teaching film. Anonymous practice actors never enter a real prospect's dossier. */
+  practiceFilm?: {
+    clip: import("../../observation/eyeTestPossessions").EyeTestClip;
+    actorId: string;
+    seconds: number;
+  };
   id: string;
   season: number;
   week: number;

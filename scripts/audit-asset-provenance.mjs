@@ -50,7 +50,7 @@ async function walk(directory) {
 }
 
 const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-const assetRoots = [resolve(root, "public/images"), resolve(root, "public/audio")];
+const assetRoots = ["public/images", "public/audio", "public/models"].map((path) => resolve(root, path));
 const assetFiles = [];
 for (const assetRoot of assetRoots) {
   try {
@@ -68,7 +68,7 @@ const auditedAssets = [];
 for (const absolutePath of assetFiles.sort()) {
   const path = normalizePath(relative(root, absolutePath));
   const extension = extname(path).toLowerCase();
-  if (![".png", ".jpg", ".jpeg", ".webp", ".svg", ".mp3", ".wav", ".ogg"].includes(extension)) {
+  if (![".png", ".jpg", ".jpeg", ".webp", ".svg", ".mp3", ".wav", ".ogg", ".glb"].includes(extension)) {
     continue;
   }
   const contents = await readFile(absolutePath);
@@ -87,6 +87,7 @@ for (const absolutePath of assetFiles.sort()) {
 const blockingStatuses = new Set(["reviewRequired", "rejected", "untracked"]);
 const blockers = auditedAssets.filter((asset) =>
   blockingStatuses.has(asset.rightsStatus)
+  || (asset.path.endsWith(".glb") && groups.find(group => group.id === asset.groupId)?.sha256?.[asset.path] !== asset.sha256)
   || (asset.rightsStatus === "approved" && asset.evidenceCount === 0),
 );
 const groupSummary = groups.map((group) => ({

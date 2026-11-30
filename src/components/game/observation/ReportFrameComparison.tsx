@@ -5,9 +5,10 @@ import type {
   FiledFrameCitation, FiledFrameComparison, FrameComparisonInput, ReflectionJournalEntry, ScoutingEvidenceCard,
 } from "@/engine/core/types";
 import {
-  comparisonWatchOrder, fileFrameComparison, FRAME_READ_LABELS, illustrateFrame, isSeparateComparisonWatch, isWitnessedFrame, watchedSource,
+  comparisonWatchOrder, fileFrameComparison, findSavedFilm, FRAME_READ_LABELS, illustrateFrame, isSeparateComparisonWatch, isWitnessedFrame, markTime, savedFilmList, watchedSource,
 } from "@/engine/observation/frameComparison";
-import { pitchOrientationLabel } from "@/engine/observation/eyeTestPossessions";
+import { pitchOrientationLabel, type EyeTestClip } from "@/engine/observation/eyeTestPossessions";
+import { ArchivedFilmReplay } from "./ArchivedFilmReplay";
 import { DAY_LABELS } from "../calendar/activityPlanning";
 import { Button } from "@/components/ui/button";
 
@@ -25,6 +26,7 @@ function watchDate(date?: ScoutingEvidenceCard["observedAt"]) {
 function Still({ frame }: { frame: FiledFrameCitation }) {
   if (!frame.still) return null;
   const { shirts, ball, viewpoint } = frame.still;
+  if (!Array.isArray(ball) || !Array.isArray(shirts) || !shirts.every(shirt => Array.isArray(shirt?.point))) return null;
   return <><div aria-hidden="true" className="relative my-2 aspect-[1.9] overflow-hidden rounded border border-[#607967] bg-[#294335]">
     <div className="absolute inset-[4%] border border-[#68816e]"><div className={viewpoint === "goalEnd"
       ? "absolute top-1/2 w-full border-t border-[#68816e]" : "absolute left-1/2 h-full border-l border-[#68816e]"} /></div>
@@ -41,7 +43,9 @@ function Still({ frame }: { frame: FiledFrameCitation }) {
   </>;
 }
 
-export function FiledFrameReview({ comparison, showVerdict = true }: { comparison: FiledFrameComparison; showVerdict?: boolean }) {
+export function FiledFrameReview({ comparison, showVerdict = true, film }: {
+  comparison: FiledFrameComparison; showVerdict?: boolean; film?: readonly EyeTestClip[];
+}) {
   const knownFirst = [comparison.support, comparison.challenge].every(frame => !frame
     || comparisonWatchOrder(comparison.original.observedAt, frame.observedAt) > 0);
   return <section aria-label="Witnessed frame comparison" className="space-y-3">
@@ -49,12 +53,13 @@ export function FiledFrameReview({ comparison, showVerdict = true }: { compariso
       {ROLES.map(([role,label]) => {
         const frame = comparison[role];
         if (!frame) return null;
-        return <figure key={role} className="min-w-0 border-l-2 border-[var(--border)] pl-3">
+        return <figure key={role} className="min-w-0 border-l-2 border-[var(--border)] pl-3 sm:has-[[data-film-replay][open]]:col-span-full">
           <figcaption className="font-semibold">{role === "original" && !knownFirst ? "Frame under review" : label}</figcaption>
           <p className="text-sm text-[var(--muted-foreground)]">{role !== "original" &&
             (comparisonWatchOrder(comparison.original.observedAt, frame.observedAt) > 0 ? "Later watch · " : "Another watch · ")}
-            {watchDate(frame.observedAt)}Passage {frame.phaseIndex + 1} · {frame.frameIndex * 2}s</p>
+            {watchDate(frame.observedAt)}Passage {frame.phaseIndex + 1} · {markTime(frame)}s</p>
           <Still frame={frame} />
+          <ArchivedFilmReplay mark={frame} clip={findSavedFilm(film, frame.clipId)} />
           {frame.still && <p className="text-xs text-[var(--muted-foreground)]">{pitchOrientationLabel(frame.still.viewpoint, frame.still.attackingSide)}</p>}
           <p className="text-sm">{frame.description}</p>
           <p className="mt-1 text-sm text-[var(--muted-foreground)]">At the time · {FRAME_READ_LABELS[frame.interpretation]} · {frame.confidence}</p>
@@ -68,7 +73,7 @@ export function FiledFrameReview({ comparison, showVerdict = true }: { compariso
 
 function frameLabel(card: ScoutingEvidenceCard) {
   const mark = card.eyeTestMark!;
-  return `${watchDate(card.observedAt)}Passage ${mark.phaseIndex + 1}, ${mark.frameIndex * 2}s · ${mark.description}`;
+  return `${watchDate(card.observedAt)}Passage ${mark.phaseIndex + 1}, ${markTime(mark)}s · ${mark.description}`;
 }
 
 export function ReportFrameComparison({ cards, journal, attachment, onAttach }: {
@@ -87,6 +92,11 @@ export function ReportFrameComparison({ cards, journal, attachment, onAttach }: 
   const original = frames.find(card => card.id === draft.originalId);
   const later = original ? frames.filter(card => isSeparateComparisonWatch(original, card)) : [];
   const { supportId, challengeId } = draft;
+  const previewFilm = useMemo(() => {
+    if (!open) return [];
+    const ids = new Set(frames.filter(card => [draft.originalId, supportId, challengeId].includes(card.id)).map(card => card.eyeTestMark.clipId));
+    return Object.values(journal ?? {}).flatMap(entry => savedFilmList(entry.eyeTestClips).filter(clip => ids.has(clip?.id)));
+  }, [open, frames, draft.originalId, supportId, challengeId, journal]);
   const preview = useMemo(() => {
     if (!open || !original) return;
     const comparison = fileFrameComparison({ originalId: original.id, supportId, challengeId, verdict: "open" }, frames, original.playerId);
@@ -117,7 +127,7 @@ export function ReportFrameComparison({ cards, journal, attachment, onAttach }: 
             {later.filter(card => card.id !== draft[key === "supportId" ? "challengeId" : "supportId"]).map(card => <option key={card.id} value={card.id}>{frameLabel(card)}</option>)}
           </select></label>)}
       </div>}
-      {preview && <FiledFrameReview comparison={preview} showVerdict={false} />}
+      {preview && <FiledFrameReview comparison={preview} film={previewFilm} showVerdict={false} />}
       {(draft.supportId || draft.challengeId) && <>
         <label className="block">My judgment now<select className={selectClass} value={draft.verdict} onChange={event => change({
           ...draft, verdict: event.target.value as FrameComparisonInput["verdict"], revisedRead: undefined,

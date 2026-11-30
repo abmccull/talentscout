@@ -24,6 +24,7 @@ import { buildSessionEvidenceCards } from "@/engine/scout/evidenceModel";
 import { isOpeningDiscoverySession } from "@/engine/youth/openingCase";
 import { useGameStore } from "@/stores/gameStore";
 import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
+import { captureEyeTestClip } from "@/engine/observation/eyeTestPossessions";
 
 // =============================================================================
 // PROP TYPES
@@ -116,6 +117,7 @@ function EvidenceSynthesisPanel({
     <h2 className="font-semibold">Your witnessed actions</h2>
     {(session.eyeTestMarks ?? []).length
       ? session.eyeTestMarks!.map(mark => <EyeTestEvidenceNote key={mark.id} mark={mark}
+          clip={captureEyeTestClip(session, mark.phaseIndex)}
           actor={session.players.find(player => player.playerId === mark.playerId)?.name} privateNotebook />)
       : <p className="text-sm text-[var(--muted-foreground)]">No action marked on this visit. You can finish the watch and schedule another look.</p>}
   </section>;

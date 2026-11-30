@@ -1,0 +1,311 @@
+import { describe, expect, it } from "vitest";
+import { recordPassage } from "@/engine/observation/recordTouchlineFilm";
+import { createRNG } from "@/engine/rng";
+import { createSession } from "@/engine/observation/session";
+import {
+  TOUCHLINE_FAMILIES,
+  captureEyeTestClip,
+  createTrainingFilm,
+  eyeTestFrameAt,
+  getEyeTestPossession,
+  isPlayableEyeTestClip,
+  canRenderGroundRecipe,
+  recordOfficialHighlights,
+  playEyeTestClip,
+  recordEyeTestFilm,
+  resolveEyeTestFact,
+  sampleTouchlineFilm,
+} from "@/engine/observation/eyeTestPossessions";
+import type { EyeTestClipV2 } from "@/engine/observation/eyeTestPossessions";
+import type { SessionPlayer } from "@/engine/observation/types";
+import { resolveGroundBooking } from "@/engine/world/observationGrounds";
+import type { GroundSetting } from "@/engine/world/observationGroundTypes";
+import { buildOfficialFilmSheet, officialPassageAt } from "@/engine/observation/officialFilmSheet";
+import type { Fixture, PlayerMatchRating } from "@/engine/core/types";
+
+const settings: GroundSetting[] = ["academy", "tournament", "training", "street", "park", "grassroots", "futsal"];
+const ground = (setting: GroundSetting) =>
+  resolveGroundBooking({
+    setting,
+    country: "england",
+    subRegionName: "London",
+    seed: "cup",
+    season: 2,
+    week: 7,
+    day: 2,
+  });
+const makePlayer = (id: string, position: string, clubId: string): SessionPlayer => ({
+  playerId: id,
+  position,
+  clubId,
+  name: "Player " + id,
+  isFocused: false,
+  focusedPhases: [],
+  focusHistory: [],
+  receivingCraft: 14,
+});
+const players = [
+  makePlayer("lee", "CM", "a"),
+  makePlayer("lo", "LW", "a"),
+  makePlayer("kay", "GK", "b"),
+  makePlayer("moss", "CB", "b"),
+];
+
+describe("physical touchline recordings", () => {
+  it("preserves a written receipt when a future format or incomplete archived film cannot be decoded", () => {
+    const good = createTrainingFilm("stable", 0);
+    expect(isPlayableEyeTestClip(good)).toBe(true);
+    const future = { ...good, v: 99 };
+    expect(isPlayableEyeTestClip(future)).toBe(false);
+    const incomplete = { ...good, tracks: {} };
+    expect(isPlayableEyeTestClip(incomplete)).toBe(false);
+    expect(playEyeTestClip(incomplete).frames).toEqual([]);
+    expect(isPlayableEyeTestClip({ ...good, events: [{}] })).toBe(false);
+    expect(canRenderGroundRecipe(good.ground)).toBe(true);
+    const futureScenery = { ...good, ground: { ...good.ground, version: 9 } };
+    expect(isPlayableEyeTestClip(futureScenery)).toBe(true);
+    expect(canRenderGroundRecipe(futureScenery.ground)).toBe(false);
+  });
+  it("reconstructs only the actual eligible shirts at each match minute, even after a player's transfer", () => {
+    const fixture: Fixture = {
+      id: "cup-32",
+      homeClubId: "east",
+      awayClubId: "west",
+      leagueId: "l",
+      week: 4,
+      played: true,
+      scorers: [{ minute: 49, playerId: "h8", assistId: "h4" }],
+    };
+    const cast: SessionPlayer[] = [];
+    const ratings: Record<string, PlayerMatchRating & { fixtureSide: "home" | "away"; enteredMinute?: number }> =
+      {};
+    for (const side of ["home", "away"] as const)
+      for (let i = 0; i < (side === "home" ? 12 : 11); i++) {
+        const id = (side === "home" ? "h" : "a") + i;
+        cast.push(
+          makePlayer(id, i === 0 ? "GK" : "CM", side === "home" ? "transferred-away" : "transferred-home"),
+        );
+        ratings[id] = {
+          fixtureSide: side,
+          fixtureId: fixture.id,
+          playerId: id,
+          started: i < 11,
+          minutesPlayed: i === 10 && side === "home" ? 51 : i === 11 ? 39 : 90,
+          rating: 6.5,
+          eventCount: 0,
+          stats: {},
+          source: "simulated",
+          ...(i === 11 ? { enteredMinute: 51 } : {}),
+        };
+      }
+    const sheet = buildOfficialFilmSheet(fixture, ratings, [], []);
+    expect(officialPassageAt(sheet, 0, 49).minute).not.toBe(49);
+    const highlights = recordOfficialHighlights(
+      sheet,
+      ground("academy"),
+      cast,
+      new Set(cast.map((p) => p.playerId)),
+    );
+    expect(highlights).toHaveLength(3);
+    for (const clip of highlights) {
+      expect(clip.actors.find((a) => a.id === "h5")?.side).toBe("dark");
+      expect(clip.actors.some((a) => a.id === "h11")).toBe(clip.minute >= 51);
+      expect(clip.actors.some((a) => a.id === "h10")).toBe(clip.minute < 51);
+      expect(clip.actors).toHaveLength(22);
+      expect(["cutbackFinish", "keeperLowCross", "aerialDuel"]).not.toContain(clip.family);
+      expect(clip.officialFixture?.id).toBe(fixture.id);
+    }
+    expect(highlights.find((c) => c.officialFixture?.goalContext)?.officialFixture?.goalContext).toEqual({
+      minute: 49,
+      scorerId: "h8",
+      assistId: "h4",
+    });
+    expect(buildOfficialFilmSheet(fixture, undefined, [], []).appearances).toHaveLength(0);
+  });
+  it("uses the same physical team sheet while limiting new and archived names to the scout's recognized subjects", () => {
+    const base = createSession(
+      {
+        activityType: "schoolMatch",
+        specialization: "youth",
+        playerPool: players,
+        seed: "scout-A",
+        week: 1,
+        season: 1,
+      },
+      createRNG("program"),
+    );
+    const session = { ...base, watchSourceId: "fixture:shared", players: [players[0]] };
+    const first = recordEyeTestFilm(session, ground("academy"), players);
+    const film = getEyeTestPossession(first, 0)!;
+    const named = film.clip.actors.filter((a) => !a.contextual);
+    expect(named.map((a) => a.id)).toEqual([players[0].playerId]);
+    const unknown = film.clip.actors.find((a) => a.id === players[1].playerId)!;
+    expect(unknown.name).toMatch(/^(Dark|Light) shirt \d+$/);
+    expect(unknown.age).toBeUndefined();
+    expect(film.frames[3].facts[unknown.id].contextual).toBe(true);
+    expect(JSON.stringify(film.frames)).not.toContain(players[1].name);
+    const second = recordEyeTestFilm(
+      { ...session, id: "scout-B", players: [players[1]] },
+      ground("academy"),
+      players,
+      first.recordedFilm,
+    );
+    const replay = getEyeTestPossession(second, 0)!;
+    expect(replay.clip.actors.filter((a) => !a.contextual).map((a) => a.id)).toEqual([players[1].playerId]);
+    expect(replay.frames.map((f) => [f.positions, f.ownerId, f.ball])).toEqual(
+      film.frames.map((f) => [f.positions, f.ownerId, f.ball]),
+    );
+    expect(replay.clip.id).toBe(film.clip.id);
+    expect(JSON.stringify(replay.frames)).not.toContain(players[0].name);
+  });
+  it("keeps three different football outcomes for each of the twelve action families", () => {
+    for (const [i, family] of TOUCHLINE_FAMILIES.entries()) {
+      const endings = new Set<string>();
+      for (let j = 0; j < 96 && endings.size < 3; j++) {
+        const clip = createTrainingFilm("course-" + j, i);
+        expect(clip.family).toBe(family);
+        const key = (id?: string) => {
+          const actor = clip.actors.find((p) => p.id === id);
+          return actor?.role ?? actor?.position ?? "free";
+        };
+        const travels = clip.ballTravel.map((j) => [
+          key(j.fromId),
+          key(j.toId),
+          j.landing,
+          Math.round(j.lift * 10),
+        ]);
+        endings.add(JSON.stringify(travels));
+      }
+      expect(endings.size, family).toBeGreaterThanOrEqual(3);
+    }
+  });
+  it("uses legal teams for every venue and no standing goalkeeper in an informal street game", () => {
+    for (const setting of settings) {
+      const g = ground(setting);
+      for (let index = 0; index < 14; index++) {
+        const clip = recordPassage({
+          ground: g,
+          players,
+          sourceId: "fixture:mix",
+          phaseIndex: index,
+          minute: index * 5,
+        });
+        for (const side of ["dark", "light"]) {
+          const team = clip.actors.filter((a) => a.side === side);
+          expect(team).toHaveLength(g.playersPerSide);
+          expect(new Set(team.map((a) => a.shirt)).size).toBe(team.length);
+        }
+        if (g.indoor) {
+          expect(clip.actors.filter((a) => a.position === "GK")).toHaveLength(2);
+          expect(["farPostCover", "aerialDuel"]).not.toContain(clip.family);
+          expect(clip.actors).toHaveLength(10);
+        }
+        if (setting === "street") expect(clip.family).not.toMatch(/keeper|cutbackFinish/);
+        expect(JSON.stringify(clip)).not.toMatch(
+          /potentialAbility|receivingCraft|classifications.*potentialAssessment|performanceOffsets/,
+        );
+      }
+    }
+  });
+  it("places actions, physical ball contacts, frame facts and exact-time marks on the same timeline", () => {
+    const clip = createTrainingFilm("under-a-press", 0);
+    const film = playEyeTestClip(clip);
+    for (const j of clip.ballTravel) {
+      const release = sampleTouchlineFilm(film, j.start);
+      expect(Math.hypot(release.ball.x - j.from[0], release.ball.z - j.from[1])).toBeLessThan(0.002);
+      const end = sampleTouchlineFilm(film, j.end);
+      expect(Math.hypot(end.ball.x - j.to[0], end.ball.z - j.to[1])).toBeLessThan(0.002);
+      if (j.toId)
+        expect(Math.hypot(end.ball.x - end.actors[j.toId].x, end.ball.z - end.actors[j.toId].z)).toBeLessThan(
+          0.55,
+        );
+    }
+    const scan = clip.events.find((e) => e.kind === "scan")!;
+    const observed = sampleTouchlineFilm(film, scan.at);
+    expect(Math.abs(observed.actors[scan.actorId].headTurn)).toBeGreaterThan(0.8);
+    expect(eyeTestFrameAt(film, scan.at + 0.01).facts[scan.actorId].description).toContain("turns their head");
+    expect(eyeTestFrameAt(film, 0.9).facts[scan.actorId].description).not.toContain("turns their head");
+    const still = eyeTestFrameAt(film, scan.at);
+    expect(still.seconds).toBe(scan.at);
+    expect(still.positions[scan.actorId][0]).toBeCloseTo(
+      50 + (observed.actors[scan.actorId].x * 100) / clip.ground.lengthM,
+      2,
+    );
+    const preview = { clip, frames: film.frames.slice(0, 2) };
+    expect(sampleTouchlineFilm(preview, 8)).toEqual(sampleTouchlineFilm(film, 2));
+    expect(eyeTestFrameAt(preview, 8)).toEqual(eyeTestFrameAt(film, 2));
+  });
+  it("uses actual out-of-play, stationary kick-ins on futsal courts and in-play rebounds on boarded street courts", () => {
+    const hall = ground("futsal"),
+      cage = { ...ground("street"), boundary: "boards" as const };
+    let restart: EyeTestClipV2 | undefined, rebound: EyeTestClipV2 | undefined;
+    for (let i = 0; i < 60 && !(restart && rebound); i++) {
+      for (const surface of [hall, cage]) {
+        const clip = recordPassage({
+          sourceId: "practice:" + i,
+          players,
+          ground: surface,
+          minute: 1,
+          phaseIndex: 0,
+          practiceFamily: "looseBallRecovery",
+        });
+        if (clip.restart) restart = clip;
+        if (clip.events.some((e) => e.description.includes("rebound off"))) rebound = clip;
+      }
+    }
+    expect(restart?.restart?.kind).toBe("kickIn");
+    const r = restart!.restart!,
+      film = playEyeTestClip(restart!);
+    expect(sampleTouchlineFilm(film, r.readyAt + 0.1).ball).toEqual(
+      sampleTouchlineFilm(film, r.takenAt - 0.1).ball,
+    );
+    expect(Math.abs(r.spot[1])).toBe(hall.widthM / 2);
+    expect(Math.abs(sampleTouchlineFilm(film, r.outAt).ball.z)).toBeGreaterThan(hall.widthM / 2);
+    expect(restart!.actors.find((a) => a.id === restart!.ballTravel[1].fromId)!.side).not.toBe(
+      restart!.actors.find((a) => a.id === r.takerId)!.side,
+    );
+    expect(rebound).toBeDefined();
+    expect(rebound!.restart).toBeUndefined();
+    expect(rebound!.ballTravel.every((j) => Math.abs(j.to[1]) <= cage.widthM / 2)).toBe(true);
+  });
+  it("reconstructs the exact same place, players, evidence and source on reload, despite later changes in skill, camera and ground", () => {
+    const base = createSession(
+      {
+        activityType: "schoolMatch",
+        specialization: "youth",
+        playerPool: players.map((p) => ({ playerId: p.playerId, name: p.name, position: p.position })),
+        seed: "witness",
+        countryId: "england",
+        week: 2,
+        season: 1,
+      },
+      createRNG("witness"),
+    );
+    const session = { ...base, players, watchSourceId: "fixture:match-617" };
+    const recorded = recordEyeTestFilm(session, ground("academy"));
+    const first = getEyeTestPossession(recorded, 0)!;
+    expect(first.clip.v).toBe(2);
+    const inverted = recordEyeTestFilm(
+      {
+        ...session,
+        id: "different-observer",
+        players: [...players].reverse().map((p) => ({ ...p, receivingCraft: 1 })),
+        scoutingQuestionId: "projection",
+      },
+      ground("futsal"),
+      undefined,
+      JSON.parse(JSON.stringify(recorded.recordedFilm)),
+    );
+    expect(getEyeTestPossession(inverted, 0)).toEqual(first);
+    expect(resolveEyeTestFact(inverted, 0, 1, players[0].playerId, 2.65)).toEqual(
+      eyeTestFrameAt(first, 2.65).facts[players[0].playerId],
+    );
+    expect(resolveEyeTestFact(inverted, 0, 0, players[0].playerId, 2.65)).toBeUndefined();
+    expect(captureEyeTestClip(session, 0)?.v).toBe(1);
+    const fresh = recordEyeTestFilm(
+      { ...session, id: "camera-B", players: [...players].reverse() },
+      ground("academy"),
+    );
+    expect(fresh.recordedFilm).toEqual(recorded.recordedFilm);
+  });
+});

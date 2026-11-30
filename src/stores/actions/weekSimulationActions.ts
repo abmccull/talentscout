@@ -388,6 +388,7 @@ export function createWeekSimulationActions(
               tournament?.country ?? effectiveScoutCountry,
             ),
             extraCandidates,
+            gameState.schedule.activities[daySlot]?.groundRoster,
           );
           const quality = qualityByDay.get(daySlot);
           const discoveryMod = quality?.discoveryModifier ?? 0;
@@ -550,6 +551,7 @@ export function createWeekSimulationActions(
             effectiveScoutCountry,
           ),
           extraCandidates,
+          dayResult.activity.groundRoster,
         );
         const count = Math.min(pool.length, previewRng.nextInt(cfg.min, cfg.max) + extraCandidates);
         if (count === 0) continue;

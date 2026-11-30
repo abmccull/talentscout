@@ -1,17 +1,23 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-29T21:29:49.607Z",
+  "generatedAt": "2026-11-30T17:32:18.514Z",
   "manifestPath": "docs/asset-provenance.json",
   "manifestStatus": "legacy-owner-attestation-plus-documented-original-generation",
   "status": "pass",
   "summary": {
-    "assetCount": 583,
-    "trackedCount": 583,
+    "assetCount": 584,
+    "trackedCount": 584,
     "untrackedCount": 0,
     "blockerCount": 0,
-    "totalBytes": 100325645
+    "totalBytes": 100491805
   },
   "groups": [
+    {
+      "id": "touchline-original-3d",
+      "rightsStatus": "projectSource",
+      "evidenceCount": 1,
+      "assetCount": 1
+    },
     {
       "id": "openai-scouting-interiors",
       "rightsStatus": "approved",
@@ -4719,6 +4725,14 @@
       "sha256": "d434cf7f0a2239abcf3081f2a7cd3f9c7e7d897562188f59dd84445c5ffc25ff",
       "groupId": "openai-steam-store-art",
       "rightsStatus": "approved",
+      "evidenceCount": 1
+    },
+    {
+      "path": "public/models/touchline/footballer-v1.glb",
+      "bytes": 166160,
+      "sha256": "37788810c05983982b1790ea645f32e805acec32753aef6a32889b1af1026a6e",
+      "groupId": "touchline-original-3d",
+      "rightsStatus": "projectSource",
       "evidenceCount": 1
     }
   ]

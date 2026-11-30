@@ -355,7 +355,7 @@ export function generateSubRegions(country: string): SubRegion[] {
     ],
     Germany: [
       "Bavaria", "North Rhine-Westphalia", "Saxony",
-      "Hamburg", "Berlin", "Baden-Württemberg",
+      "Hamburg", "Berlin", "Baden-Württemberg", "Lower Saxony",
     ],
     France: [
       "Île-de-France", "Provence", "Rhône-Alpes",

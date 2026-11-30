@@ -1,8 +1,8 @@
 import type {
   EvidenceClassificationId, EyeTestMark, FiledFrameCitation, FiledFrameComparison,
-  FrameComparisonInput, ReflectionJournalEntry, ScoutingEvidenceCard,
+  FrameComparisonInput, GameState, ReflectionJournalEntry, ScoutReport, ScoutingEvidenceCard, StructuredScoutingAssessment,
 } from "../core/types";
-import { playEyeTestClip, projectEyeTestPoint } from "./eyeTestPossessions";
+import { eyeTestFrameAt, isPlayableEyeTestClip, playEyeTestClip, projectEyeTestPoint, type EyeTestClip } from "./eyeTestPossessions";
 
 export const FRAME_READ_LABELS: Record<EvidenceClassificationId, string> = {
   noConclusion: "Insufficient evidence", offBallMovement: "Movement off the ball",
@@ -46,16 +46,91 @@ export function isWitnessedFrame(card: ScoutingEvidenceCard): card is ScoutingEv
 }
 
 function cite(mark: EyeTestMark, observedAt?: ScoutingEvidenceCard["observedAt"]): FiledFrameCitation {
-  const { id, clipId, phaseIndex, frameIndex, playerId, description, interpretation, confidence } = mark;
-  return { id, clipId, phaseIndex, frameIndex, playerId, description, interpretation, confidence, ...(observedAt && { observedAt }) };
+  const { id, clipId, phaseIndex, frameIndex, atSeconds, playerId, description, interpretation, confidence } = mark;
+  return { id, clipId, phaseIndex, frameIndex, playerId, description, interpretation, confidence,
+    ...(atSeconds !== undefined && { atSeconds }), ...(observedAt && { observedAt }) };
+}
+
+export function markTime(mark: Pick<EyeTestMark, "frameIndex" | "atSeconds">): number {
+  return mark.atSeconds ?? mark.frameIndex * 2;
+}
+
+/** Historical saves may have a transcript without a usable recording. */
+export function savedFilmList(value?: readonly EyeTestClip[]): readonly EyeTestClip[] {
+  return Array.isArray(value) ? value : [];
+}
+
+export function findSavedFilm(captures: readonly EyeTestClip[] | undefined, clipId: string) {
+  return savedFilmList(captures).find(clip => clip?.id === clipId && isPlayableEyeTestClip(clip));
+}
+
+/** Return the original captures for a rebooked event, including those retained only on filed reports. */
+export function recordedFilmForSource(state: Pick<GameState, "reflectionJournal" | "reports">, sourceId: string): EyeTestClip[] {
+  const retained = new Map<string, EyeTestClip>();
+  for (const entry of Object.values(state.reflectionJournal ?? {})) {
+    if ((entry.watchSourceId ?? "session:" + entry.sessionId) !== sourceId) continue;
+    for (const clip of savedFilmList(entry.eyeTestClips)) if (isPlayableEyeTestClip(clip)) retained.set(clip.id, clip);
+  }
+  for (const report of Object.values(state.reports ?? {})) {
+    for (const clip of savedFilmList(report.evidenceAssessment?.filedFilm)) {
+      if (clip?.v === 2 && clip.sourceId === sourceId && !retained.has(clip.id) && isPlayableEyeTestClip(clip)) retained.set(clip.id, clip);
+    }
+  }
+  return [...retained.values()];
+}
+
+/** A retired prospect keeps the footage on their filed reports even after notebook housekeeping. */
+export function playerFilmNotebook(
+  journal: Record<string, ReflectionJournalEntry>, reports: readonly ScoutReport[], playerIds: ReadonlySet<string>, scoutId: string,
+) {
+  const rows = new Map<string, { mark: EyeTestMark; clip?: EyeTestClip; inNotebook: boolean }>();
+  for (const entry of Object.values(journal)) {
+    for (const card of entry.evidenceCards ?? []) {
+      const mark = card.eyeTestMark;
+      if (!mark || mark.contextual || !playerIds.has(mark.playerId)) continue;
+      rows.set(mark.id, { mark, clip: findSavedFilm(entry.eyeTestClips, mark.clipId), inNotebook: true });
+    }
+  }
+  for (const report of reports) {
+    if (!playerIds.has(report.playerId) || report.scoutId !== scoutId) continue;
+    const assessment = report.evidenceAssessment;
+    for (const mark of assessment?.witnessedMarks ?? []) {
+      if (mark.contextual || mark.playerId !== report.playerId) continue;
+      const stored = rows.get(mark.id);
+      if (stored?.clip) continue;
+      const clip = findSavedFilm(assessment?.filedFilm, mark.clipId);
+      rows.set(mark.id, stored ? { ...stored, clip } : { mark, clip, inNotebook: false });
+    }
+  }
+  return [...rows.values()];
+}
+
+/** Preserve exactly the passages cited in this report. No annotations or private notes travel with the film. */
+export function archiveCitedFilm(assessment: StructuredScoutingAssessment, journal: Record<string, ReflectionJournalEntry>): EyeTestClip[] {
+  const comparison = assessment.frameComparison;
+  const ids = new Set((assessment.witnessedMarks ?? []).map(mark => mark.clipId));
+  for (const frame of [comparison?.original, comparison?.support, comparison?.challenge]) {
+    if (frame) ids.add(frame.clipId);
+  }
+  const found: EyeTestClip[] = [];
+  for (const entry of Object.values(journal)) {
+    if (!ids.size) break;
+    for (const clip of savedFilmList(entry.eyeTestClips)) {
+      if (ids.has(clip?.id) && isPlayableEyeTestClip(clip)) { found.push(clip); ids.delete(clip.id); }
+    }
+  }
+  return found;
 }
 
 /** Store one visible frame per citation so later journal compaction cannot change the report. */
 export function illustrateFrame(citation: FiledFrameCitation, journal?: Record<string, ReflectionJournalEntry>): FiledFrameCitation {
   for (const entry of Object.values(journal ?? {})) {
-    const clip = entry.eyeTestClips?.find(item => item.id === citation.clipId && item.v === 1);
+    const clip = findSavedFilm(entry.eyeTestClips, citation.clipId);
     if (!clip) continue;
-    const frame = playEyeTestClip(clip).frames[citation.frameIndex];
+    const film = playEyeTestClip(clip);
+    const frame = clip.v === 2 && citation.atSeconds !== undefined
+      ? eyeTestFrameAt(film, citation.atSeconds)
+      : film.frames[citation.frameIndex];
     if (!frame?.facts[citation.playerId]) return citation;
     return { ...citation, still: {
       viewpoint: clip.viewpoint ?? "touchline",

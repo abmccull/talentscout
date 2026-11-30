@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { Activity } from "@/engine/core/types";
 import { X } from "lucide-react";
 import { YouthPortraitWithFallback } from "@/components/game/YouthPortrait";
+import { groundActivityLabel } from "@/engine/world/observationBooking";
 import { ACTIVITY_DISPLAY } from "./ActivityCard";
 
 interface PlannerWeekStripProps {
@@ -243,9 +244,9 @@ export function PlannerWeekStrip({
                     )}
                     <div className="min-w-0">
                       <p className={`text-sm font-semibold ${openingShell ? "text-[color:var(--primary)]" : display.color}`}>
-                        {activity.targetId ? playerNames[activity.targetId] ?? display.label : display.label}
+                        {activity.observationGround ? groundActivityLabel(activity.type, activity.observationGround.setting) : activity.targetId ? playerNames[activity.targetId] ?? display.label : display.label}
                       </p>
-                      <p className="mt-1 line-clamp-3 text-xs leading-5 text-zinc-300">{activity.description}</p>
+                      <p className="mt-1 line-clamp-3 text-xs leading-5 text-zinc-300">{activity.observationGround ? [activity.targetId ? activity.description : "", activity.observationGround.groundName, activity.observationGround.pitchName].filter(Boolean).join(" · ") : activity.description}</p>
                     </div>
                   </div>
                   {activity.type === "writePlacementReport" && activity.targetId && !activity.destinationClubId

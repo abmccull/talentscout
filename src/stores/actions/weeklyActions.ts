@@ -1,3 +1,5 @@
+import { canBookGroundTarget } from "@/engine/world/observationBooking";
+import { dateScheduleGrounds } from "./bookObservationSchedule";
 import { processScoutingDecisionReviews } from "@/engine/youth/decisionReviews";
 /**
  * Weekly cycle, calendar scheduling, match, day simulation, and season
@@ -324,6 +326,7 @@ export function createWeeklyActions(
         };
       }
     }
+    if (!canBookGroundTarget(gameState, effectiveActivity)) return;
     if (!canScheduleActivity(
       baseSchedule,
       effectiveActivity,
@@ -343,7 +346,7 @@ export function createWeeklyActions(
       if (!prepared) return;
       preparedState = prepared;
     }
-    const schedule = addActivity(baseSchedule, effectiveActivity, dayIndex);
+    const schedule = dateScheduleGrounds(preparedState, addActivity(baseSchedule, effectiveActivity, dayIndex));
     const nextState = { ...preparedState, schedule };
     set({
       gameState: nextState,
