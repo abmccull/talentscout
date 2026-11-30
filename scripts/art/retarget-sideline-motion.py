@@ -27,6 +27,60 @@ def pack_rotation(rotation):
     return [round(component * 32767) for component in (rotation.x, rotation.y, rotation.z, rotation.w)]
 
 
+def pose_at(clip, joints, key):
+    bind = {joint: Vector((x, y, z)) for joint, _, x, y, z in joints}
+    rotations, points = {}, {}
+    for joint, parent, *_ in joints:
+        local = unpack_rotation(clip["rotations"][joint][key*4:key*4+4])
+        rotations[joint] = rotations[parent] @ local if parent else local
+        points[joint] = points[parent] + rotations[parent] @ (bind[joint] - bind[parent]) if parent else bind[joint]
+    return rotations, points
+
+
+def fit_claps(clip, joints):
+    # Two measured palm closures in the source capture. Different arm lengths
+    # and palm widths on this rig require a small reach adjustment at each beat.
+    contacts = (148, 168)
+    first = clip["extras"]["sourceFrames"][0]
+    for key, time in enumerate(clip["times"]):
+        nearest = min(abs(first + time * 60 - contact) for contact in contacts)
+        weight = max(0, 1 - nearest / 10)
+        weight = weight * weight * (3 - 2 * weight)
+        if weight <= 0:
+            continue
+        rotation, point = pose_at(clip, joints, key)
+        # Inside edges of the bare hands, 45 mm below the wrist on this mesh.
+        palms = [point["hand" + side] + rotation["hand" + side] @ Vector((x, -0.045, 0.02655))
+                 for side, x in (("L", 0.04465), ("R", -0.04465))]
+        apart = palms[1] - palms[0]
+        if apart.length <= 0.005:
+            continue
+        # Keep 5 mm between the sampled vertices to account for the rest of
+        # the palm surface, and bound the correction per arm to six centimetres.
+        shift = apart.normalized() * min(0.060, (apart.length - 0.005) / 2) * weight
+        for side, offset in (("L", shift), ("R", -shift)):
+            s, e, w = "shoulder" + side, "elbow" + side, "hand" + side
+            upper, lower = point[e] - point[s], point[w] - point[e]
+            target = (point[w] + offset) - point[s]
+            direction = target.normalized()
+            distance = min(target.length, upper.length + lower.length - 0.00001)
+            bend = (upper - direction * upper.dot(direction)).normalized()
+            along = (upper.length_squared + distance**2 - lower.length_squared) / (2 * distance)
+            aim = along * direction + (max(0, upper.length_squared - along**2)**0.5) * bend
+            shoulder_turn = upper.rotation_difference(aim)
+            upper_rot = shoulder_turn @ rotation[s]
+            forearm = shoulder_turn @ lower
+            lower_rot = forearm.rotation_difference(distance * direction - aim) @ shoulder_turn @ rotation[e]
+            # Leave the captured wrist orientation intact as the elbow folds.
+            for name, fitted in [(s, rotation["chest"].inverted() @ upper_rot),
+                                 (e, upper_rot.inverted() @ lower_rot), (w, lower_rot.inverted() @ rotation[w])]:
+                source = unpack_rotation(clip["rotations"][name][key*4:key*4+4])
+                if fitted.dot(source) < 0:
+                    fitted.negate()
+                clip["rotations"][name][key*4:key*4+4] = pack_rotation(fitted)
+    clip["extras"]["palmContactFrames"] = list(contacts)
+
+
 def stand_camera_operator(film, watch):
     # Keep the actual seated operator's eyeline, arm and shoulder performance,
     # transferring it to the standing take's lower body and ground contact.
@@ -83,19 +137,15 @@ for name, source, filename in [
         "sourceTake": filename, "sourceFrames": [first, last], "sourceFps": 60,
         "sourceSHA256": hashlib.sha256(path.read_bytes()).hexdigest(),
     }
+    if name == "applaud":
+        fit_claps(clip, joints)
     if name == "film":
         stand_camera_operator(clip, clips[0])
         clip["extras"]["phoneGrip"] = args.phone_grip
     if name == "point":
         # Align a stationary coach to the runner while the feet stay planted.
         key = round((len(clip["times"]) - 1) * 0.57)
-        rotations = {}
-        points = {}
-        bind = {joint: Vector((x, y, z)) for joint, _, x, y, z in joints}
-        for joint, parent, *_ in joints:
-            local = unpack_rotation(clip["rotations"][joint][key*4:key*4+4])
-            rotations[joint] = rotations[parent] @ local if parent else local
-            points[joint] = points[parent] + rotations[parent] @ (bind[joint] - bind[parent]) if parent else bind[joint]
+        _, points = pose_at(clip, joints, key)
         direction = points["handL"] - points["shoulderL"]
         clip["extras"]["pointBearing"] = round(atan2(direction.x, direction.z), 4)
     clips.append(clip)

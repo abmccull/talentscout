@@ -41,6 +41,25 @@ describe("the touchline coat and captured gestures", () => {
         const separation = positions.map(([l, r]) => l.distanceTo(r));
         expect(Math.min(...separation)).toBeLessThan(0.24);
         expect(Math.max(...separation) - Math.min(...separation)).toBeGreaterThan(0.10);
+        const geometry = mesh.geometry;
+        const skin = geometry.getAttribute("skinIndex"), weight = geometry.getAttribute("skinWeight");
+        const palms = wrists.map(hand => {
+          const bone = mesh.skeleton.bones.indexOf(hand);
+          return Array.from({ length: skin.count }, (_, index) => index).filter(index =>
+            geometry.getAttribute("_zone").getX(index) === 2 && geometry.getAttribute("position").getY(index) < 0.929 &&
+            [0, 1, 2, 3].some(slot => skin.getComponent(index, slot) === bone && weight.getComponent(index, slot) > 0.5));
+        });
+        const palmGap = (sourceFrame: number) => {
+          mixer.setTime((sourceFrame - 102) / 60);
+          gltf.scene.updateMatrixWorld(true);
+          const [left, right] = palms.map(vertices => vertices.map(index => mesh.getVertexPosition(index, new Vector3())));
+          return Math.min(...left.flatMap(a => right.map(b => a.distanceTo(b))));
+        };
+        // Both hits of the double clap must bring bare palms together and
+        // separate again between beats, independently of wrist spacing.
+        expect(palmGap(148)).toBeLessThan(0.015);
+        expect(palmGap(158)).toBeGreaterThan(0.05);
+        expect(palmGap(168)).toBeLessThan(0.015);
       }
       if (clip.name === "film" || clip.name === "point") {
         expect(Math.max(...heights)).toBeGreaterThan(1.14);

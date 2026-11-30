@@ -77,9 +77,9 @@ describe("the rendered sideline", () => {
     const actors = directSideline(clip);
     const coach = actors.find(person => person.role === "coach")!;
     coach.yaw = 0;
-    coach.cue = { gesture: "point", start: 2, duration: 2, strength: 1, target: [coach.x, coach.z + 12] };
+    coach.cue = { gesture: "point", start: 2, duration: 2, target: [coach.x, coach.z + 12] };
     const operator = actors.find(person => person.hasPhone)!;
-    operator.cue = { gesture: "film", start: 1, duration: 4, strength: 1 };
+    operator.cue = { gesture: "film", start: 1, duration: 4 };
     const cast = createSidelineFigures(model, actors);
     const camera = new PerspectiveCamera(70, 2, 0.1, 200);
     camera.position.set(0, 2, clip.ground.widthM / 2);

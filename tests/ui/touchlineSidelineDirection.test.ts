@@ -92,6 +92,26 @@ describe("people at a recorded touchline", () => {
     expect(directSideline(distribution).some(actor => actor.cue?.gesture === "applaud")).toBe(false);
   });
 
+  it("reaches the captured palm-to-palm pose at both claps in quiet and busy venues", () => {
+    const settings: GroundSetting[] = ["grassroots", "park", "tournament", "futsal"];
+    for (const setting of settings) {
+      const clip = record(setting, "keeperLowCross");
+      const clappers = directSideline(clip).filter(actor => actor.cue?.gesture === "applaud");
+      expect(clappers.length, setting).toBeGreaterThan(0);
+      for (const actor of clappers) {
+        const { start, duration } = actor.cue!;
+        for (const contact of [0.52, 0.75]) {
+          const pose = sampleSidelineActor(actor, start + contact * duration);
+          expect(pose.gesture).toBe("applaud");
+          expect(pose.phase).toBeCloseTo(contact);
+          expect(pose.weight).toBe(1);
+        }
+        expect(sampleSidelineActor(actor, start + 0.06).weight).toBeLessThan(0.2);
+        expect(sampleSidelineActor(actor, start + duration - 0.06).weight).toBeLessThan(0.2);
+      }
+    }
+  });
+
   it("points after an observable off-ball run and stays quiet for a still player or carrier", () => {
     const clip = record("training");
     const run = clip.events.find(event => event.kind === "run")!;

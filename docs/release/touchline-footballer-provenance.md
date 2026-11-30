@@ -52,7 +52,7 @@ The sideline character wears an original hooded zip jacket, trousers and trainer
 | Game action | Rokoko Default take | Source frames at 60 fps | Use |
 | --- | --- | --- | --- |
 | Watch | 03 · Standing Looking Around | 1728–1968 | The feet stay planted while the spectator looks across the pitch. The ends blend for continuous playback. |
-| Applaud | 04 · Clap Twice Hand Up | 102–190 | The raised arms close into two claps and open again. |
+| Applaud | 04 · Clap Twice Hand Up | 102–190 | The arms close into two claps at source frames 148 and 168. A short shoulder and elbow adjustment brings the coat rig's palms together at each beat. |
 | Film | 04 · Sitting Phone Video | 60–210 | The captured left-hand camera pan and upper body are fitted over the standing watch's legs. |
 | Point | 03 · Stand Point And Walk | 181–269 | The coach extends the left arm and withdraws it before walking. The clip records the reach direction for positioning the coach. |
 

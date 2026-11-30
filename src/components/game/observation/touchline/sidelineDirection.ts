@@ -10,7 +10,6 @@ interface GestureCue {
   gesture: Exclude<SidelineGesture, "watch">;
   start: number;
   duration: number;
-  strength: number;
   target?: GroundPoint;
 }
 
@@ -111,14 +110,14 @@ export function directSideline(clip: EyeTestClipV2): SidelineActor[] {
     let cue: GestureCue | undefined;
     if (hasPhone) {
       // A parent records on their own clock, including in a passage where nothing happens.
-      cue = { gesture: "film", start: timing.nextFloat(0.2, 0.9), duration: timing.nextFloat(5.4, 6.8), strength: 1 };
+      cue = { gesture: "film", start: timing.nextFloat(0.2, 0.9), duration: timing.nextFloat(5.4, 6.8) };
     } else if (role === "coach" && run) {
       cue = { gesture: "point", start: run.at + timing.nextFloat(0.18, 0.45), duration: 1.7,
-        strength: 1, target: run.target };
+        target: run.target };
     } else if (saved && role !== "coach" && role !== "assistant") {
       const festival = ground.setting === "tournament";
       cue = { gesture: "applaud", start: saved.end + timing.nextFloat(0.24, 0.77),
-        duration: timing.nextFloat(1.35, festival ? 2.1 : 1.75), strength: festival ? 1 : 0.84, target: saved.to };
+        duration: timing.nextFloat(1.35, festival ? 2.1 : 1.75), target: saved.to };
     }
     actors.push({ id, role, hasPhone, x, y, z, yaw: Math.atan2(ball[0] - x, ball[1] - z),
       idleOffset: site.next(), idleDuration: site.nextFloat(5.2, 7.4), cue });
@@ -137,7 +136,8 @@ export function sampleSidelineActor(actor: SidelineActor, seconds: number, ball?
   }
   const phase = (t - cue.start) / cue.duration;
   const edge = Math.min(1, (t - cue.start) / 0.32, (cue.start + cue.duration - t) / 0.32);
-  const weight = edge * edge * (3 - 2 * edge) * cue.strength;
+  // Blend only the approach and release. Both palm contacts need the complete captured pose.
+  const weight = edge * edge * (3 - 2 * edge);
   const targetYaw = cue.target ? Math.atan2(cue.target[0] - actor.x, cue.target[1] - actor.z) : yaw;
   const turn = Math.atan2(Math.sin(targetYaw - yaw), Math.cos(targetYaw - yaw));
   return { gesture: cue.gesture, phase, watchPhase, weight, yaw: yaw + turn * weight };

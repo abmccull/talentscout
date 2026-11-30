@@ -40,7 +40,7 @@
       "rightsStatus": "approved",
       "evidence": ["docs/release/touchline-footballer-provenance.md"],
       "sha256": {
-        "public/models/touchline/sideline-v1.glb": "d1da7497b808ed3d25e00c13cdf9a509b38812a2bf12f685b2074aad01423ea3"
+        "public/models/touchline/sideline-v1.glb": "bb8982c0eee47aeb488954737291b7f92af35dbe6fc7b63313c0858c3de2cfb5"
       }
     },
     {
