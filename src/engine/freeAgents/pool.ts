@@ -194,6 +194,8 @@ export function tickFreeAgentPool(
   rng: RNG,
   options: {
     allowMidSeasonReleases?: boolean;
+    /** Ordered pre-movement roster shared by the weekly simulation phases. */
+    activePlayers?: readonly Player[];
     /**
      * Players leaving this tick (retirements, contract releases, etc.). Excluded
      * from competitive registered/GK counts so emergency restock sees the
@@ -365,7 +367,7 @@ export function tickFreeAgentPool(
 
   // 6. Mid-season trickle — random releases from clubs
   if (options.allowMidSeasonReleases !== false) {
-    for (const player of Object.values(state.players)) {
+    for (const player of options.activePlayers ?? Object.values(state.players)) {
       const ownerClubId = player.contractClubId ?? player.loanParentClubId ?? player.clubId;
       if (!ownerClubId || player.onLoan || player.clubId !== ownerClubId) continue;
       if (player.currentAbility > MID_SEASON_RELEASE_CA_CEILING) continue;

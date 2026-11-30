@@ -85,6 +85,8 @@ export function MentorOverlay() {
   const currentGameScreen = useGameStore((s) => s.currentScreen);
   const setScreen = useGameStore((s) => s.setScreen);
   const observationState = useGameStore((s) => s.activeSession?.state ?? null);
+  const watchingFilm = useGameStore((s) => s.currentScreen === "observation"
+    && s.activeSession?.eyeTestVersion === 1 && s.activeSession.state === "active");
   const observationPhaseIndex = useGameStore(
     (s) => s.activeSession?.currentPhaseIndex ?? null,
   );
@@ -232,14 +234,14 @@ export function MentorOverlay() {
     );
     // Off-screen guidance is the route back to the task, so keep its return
     // action visible. In-task guidance must never obstruct the required input.
-    const markingFilm = el?.matches('form[data-tutorial-id="observation-reactions"]') === true;
-    setNeedsCompact(canCollapse && !isOffGuidedScreen && (markingFilm || viewport.width < 768 || !safePosition));
+    // Any shirt can be the scout's next subject, including during half-time.
+    setNeedsCompact(canCollapse && !isOffGuidedScreen && (watchingFilm || viewport.width < 768 || !safePosition));
     setCompactPos(placeCompactMentor(rect, viewport));
     setPopupPos(safePosition || {
       top: Math.max(8, (viewport.height - cardHeight) / 2),
       left: Math.max(8, (viewport.width - cardWidth) / 2),
     });
-  }, [targetSelectorKey, preferredSide, canCollapse, isOffGuidedScreen]);
+  }, [targetSelectorKey, preferredSide, canCollapse, isOffGuidedScreen, watchingFilm]);
 
   useEffect(() => {
     if (activeMode.kind === "none") return;

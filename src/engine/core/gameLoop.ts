@@ -1191,7 +1191,7 @@ export function selectOpportunityDrivenTransfers(
  * Clubs buy/sell players probabilistically based on their philosophy,
  * budget, and squad needs.
  */
-function processAITransfers(state: GameState, rng: RNG): Transfer[] {
+function processAITransfers(state: GameState, rng: RNG, players: readonly Player[]): Transfer[] {
   const transfers: Transfer[] = [];
   // Track cumulative spending per club to prevent budget overspending
   const spentBudget = new Map<string, number>();
@@ -1205,7 +1205,7 @@ function processAITransfers(state: GameState, rng: RNG): Transfer[] {
     recruitmentDrivenTransfers.map((transfer) => transfer.playerId),
   );
 
-  for (const player of Object.values(state.players)) {
+  for (const player of players) {
     if (reservedPlayerIds.has(player.id)) continue;
     const motivation = assessTransferMotivation(player, state);
     if (!motivation.willingToMove) continue;
@@ -2036,13 +2036,14 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
   const transferWindowOpen = state.transferWindow
     ? isTransferWindowOpen([state.transferWindow], state.currentWeek)
     : false;
-  const transfers = transferWindowOpen ? processAITransfers(state, rng) : [];
+  const transfers = transferWindowOpen ? processAITransfers(state, rng, playerInputs.players) : [];
 
   const loanPhase = runWeeklyLoanPhase(
     state,
     rng,
     fixturesPlayed,
     transferWindowOpen,
+    playerInputs.players,
   );
 
   // 5. Injuries
@@ -2173,7 +2174,7 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
 
   // 12. Player retirement (season-end only)
   const playerRetirements = endOfSeasonTriggered
-    ? Object.values(state.players).reduce<NonNullable<TickResult["playerRetirements"]>>(
+    ? playerInputs.players.reduce<NonNullable<TickResult["playerRetirements"]>>(
         (result, player) => {
           const ownerClubId = player.contractClubId ?? player.loanParentClubId ?? player.clubId;
           if (!ownerClubId || player.age < 31) return result;
@@ -2423,6 +2424,7 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
       rng,
       {
         allowMidSeasonReleases: !endOfSeasonTriggered,
+        activePlayers: playerInputs.players,
         pendingOutflowPlayerIds,
         additionalClaimAgents: contractExpiryResult?.releasedPlayers,
       },

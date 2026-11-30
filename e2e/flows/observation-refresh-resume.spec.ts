@@ -39,7 +39,7 @@ test("opening watch resumes saved decisions through real browser reloads", async
     const state = (window as any).__GAME_STORE__.getState();
     return state.activeSession.players.find((actor: any) => actor.playerId !== state.gameState.openingCase.playerId);
   });
-  await saveFilmMark(page, {
+  const openingFrame = await saveFilmMark(page, {
     playerName: secondActor.name, note: "Watch the recovery run", nextTest: "Check movement against fresh legs.",
   });
   const mentorBeforeReload = page.getByRole("complementary", { name: /^Mentor: / });
@@ -67,15 +67,16 @@ test("opening watch resumes saved decisions through real browser reloads", async
 
   const controls = page.getByTestId("mobile-observation-controls");
   await controls.getByRole("button", { name: "Next phase", exact: true }).click();
-  await saveFilmMark(page, { playerName: secondActor.name, nextTest: "Check the next run under pressure." });
+  await expect(page.getByRole("button", { name: "Show mentor help", exact: true })).toBeVisible();
+  const nextPassageFrame = await saveFilmMark(page, { playerName: secondActor.name, nextTest: "Check the next run under pressure." });
   await page.getByRole("button", { name: /^Confirm the first read/ }).click();
   await checkpointAndReload(page);
   await expect.poll(() => page.evaluate(() => {
     const session = (window as any).__GAME_STORE__.getState().activeSession;
     return { phase: session.currentPhaseIndex, approach: session.halftimeApproach, marks: session.eyeTestMarks };
   })).toMatchObject({ phase: 1, approach: "confirm", marks: [
-    { playerId: secondActor.playerId, frameIndex: 1, phaseIndex: 0, note: "Watch the recovery run" },
-    { playerId: secondActor.playerId, frameIndex: 1, phaseIndex: 1, nextTest: "Check the next run under pressure." },
+    { playerId: secondActor.playerId, frameIndex: openingFrame, phaseIndex: 0, note: "Watch the recovery run" },
+    { playerId: secondActor.playerId, frameIndex: nextPassageFrame, phaseIndex: 1, nextTest: "Check the next run under pressure." },
   ] });
   await controls.getByRole("button", { name: "Next phase", exact: true }).click();
   await controls.getByRole("button", { name: "Reflect on the watch", exact: true }).click();

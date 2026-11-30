@@ -385,6 +385,7 @@ export function processAILoanDeals(
   season: number,
   rng: RNG,
   seasonLength = LEGACY_SEASON_LENGTH_WEEKS,
+  activePlayers: readonly Player[] = Object.values(state.players),
 ): {
   deals: LoanDeal[];
   messages: InboxMessage[];
@@ -572,7 +573,7 @@ export function processAILoanDeals(
   const scoutedPlayerIds = new Set(
     Object.values(state.reports).map((report) => report.playerId),
   );
-  for (const player of Object.values(state.players)) {
+  for (const player of activePlayers) {
     if (reservedPlayerIds.has(player.id)) continue;
     const ownerClubId = player.contractClubId ?? player.loanParentClubId ?? player.clubId;
     const club = state.clubs[ownerClubId];

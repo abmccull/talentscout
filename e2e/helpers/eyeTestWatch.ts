@@ -33,8 +33,10 @@ export async function saveFilmMark(page: Page, options: {
   await form.getByLabel("Initial impression").selectOption(read === "noConclusion" ? "needs_more_data" : "promising");
   await form.getByLabel("Notebook annotation").fill(options.note ?? "Compare this movement with the next watch.");
   await form.getByLabel("What would you test next?").fill(options.nextTest ?? "Repeat against a different press.");
+  const frameIndex = Number(await pitch.getByRole("slider", { name: "Passage frame" }).inputValue());
   await form.getByRole("button", { name: "Save mark" }).click();
   await expect(pitch.getByRole("status")).toContainText("Mark saved");
+  return frameIndex;
 }
 
 /** Move through every remaining passage and make the half-time decision in the UI. */
