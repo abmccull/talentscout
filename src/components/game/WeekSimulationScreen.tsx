@@ -214,7 +214,15 @@ export function buildInteractivePlayerPool(
     }
   }
 
-  if (poolById.size === 0) {
+  if (dayResult.activity.type === "attendMatch" && targetId) {
+    const ratings = gameState.matchRatings[targetId];
+    for (const playerId of Object.keys(ratings ?? {})) {
+      const player = resolvePlayerEntity(gameState, playerId)?.player;
+      if (player) addPlayer(player.id, player.firstName + " " + player.lastName, player.position);
+    }
+  }
+
+  if (poolById.size === 0 && !dayResult.activity.eyeTestFollowUp && ACTIVITY_MODE_MAP[dayResult.activity.type] !== "fullObservation") {
     const knownIds = new Set([
       ...gameState.watchlist,
       ...gameState.discoveryRecords.map((entry) => entry.playerId),
@@ -803,7 +811,8 @@ export function WeekSimulationScreen() {
   );
   const interactiveSessionCompleted = !!currentActivityInstanceKey
     && completedInteractiveSet.has(currentActivityInstanceKey);
-  const activityMode = currentDayResult?.activity && ACTIVITY_MODE_MAP[currentDayResult.activity.type];
+  const activityMode = currentDayResult?.activity?.eyeTestFollowUp ? "fullObservation"
+    : currentDayResult?.activity && ACTIVITY_MODE_MAP[currentDayResult.activity.type];
   const canLaunchInteractiveSession = interactiveActivitySupported
     && (interactivePlayerPool.length > 0 || Boolean(activityMode && activityMode !== "fullObservation"))
     && !interactiveSessionCompleted;

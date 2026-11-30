@@ -109,7 +109,7 @@ describe("autonomous placement audience", () => {
     const get = planner(initial);
     completeScheduledPlacementDestinations();
     const filled = get().gameState!.schedule;
-    expect(filled.activities[1]).toEqual({ ...original, destinationClubId: "need" });
+    expect(filled.activities[1]).toEqual({ ...original, destinationClubId: "need", placementSourceReportId: "report" });
     expect(filled.activities[2]).toBe(initial.schedule.activities[2]);
     expect(initial.schedule.activities[1]).toBe(original);
     completeScheduledPlacementDestinations();

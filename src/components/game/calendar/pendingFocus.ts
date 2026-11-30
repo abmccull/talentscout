@@ -14,8 +14,9 @@ export function resolvePendingFeaturedActivity(
   const target = {
     targetId: pending.targetId, description: pending.label,
     scoutingQuestionId: pending.scoutingQuestionId, scoutingQuestionIds: pending.scoutingQuestionIds,
+    ...(pending.eyeTestFollowUp ? { eyeTestFollowUp: pending.eyeTestFollowUp } : {}),
   };
-  if (match && pending.type === "followUpSession") {
+  if (match && (pending.type === "followUpSession" || pending.type === "writePlacementReport" || pending.type === "academyTrialDay")) {
     return { ...match, ...target, targetPool: undefined };
   }
   if (match) return match;

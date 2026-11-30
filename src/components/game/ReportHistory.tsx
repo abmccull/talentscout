@@ -4,7 +4,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
 import { useGameStore } from "@/stores/gameStore";
+import { getReportMarketAudience } from "@/engine/reports/reportAudience";
 import { GameLayout } from "./GameLayout";
+import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -130,6 +132,7 @@ function ReportDetailModal({
   onClose,
 }: ReportDetailModalProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const canRevisit = useGameStore(s => Boolean(s.gameState?.players[report.playerId]));
 
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
@@ -285,6 +288,10 @@ function ReportDetailModal({
                 </div>
               </div>
 
+              {report.evidenceAssessment.witnessedMarks?.length ? <div className="mt-4 space-y-2">
+                <h4 className="font-semibold">Actions cited at filing</h4>
+                {report.evidenceAssessment.witnessedMarks.map(mark => <EyeTestEvidenceNote key={mark.id} mark={mark} />)}
+              </div> : null}
               <div className="mt-4 grid gap-3 lg:grid-cols-2">
                 <div className="rounded-lg border border-white/10 bg-black/20 p-3">
                   <p className="text-xs font-semibold uppercase tracking-wider text-emerald-200">Supported claims</p>
@@ -428,6 +435,16 @@ function ReportDetailModal({
                           <p className="mt-3 text-2xl font-bold text-violet-200">{review.overallScore ?? "—"}<span className="text-sm text-zinc-500">/100</span></p>
                         )}
                         <ul className="mt-2 space-y-1 text-xs leading-4 text-zinc-300">{(review.findings ?? []).slice(0, 4).map((finding) => <li key={finding}>{finding}</li>)}</ul>
+                        {review.playerFacingDimensions?.filter(dimension => dimension.key === "offeredPathway").map(dimension =>
+                          <div key={dimension.key} className="mt-3 space-y-2 text-sm">
+                            <p className="font-semibold">{dimension.label}</p><p>{dimension.summary}</p>
+                            {canRevisit && dimension.status !== "positive" && <Button variant="outline" onClick={() => {
+                              const store = useGameStore.getState();
+                              onClose();
+                              store.setPendingCalendarActivity({ type: "followUpSession", targetId: report.playerId, label: playerName + " · pathway follow-up" });
+                              store.setScreen("calendar");
+                            }}>Plan a pathway follow-up</Button>}
+                          </div>)}
                       </>
                     ) : (
                       <p className="mt-3 text-xs text-zinc-400">Due Season {review.dueSeason}, Week {review.dueWeek}. The original judgment stays open until real career evidence exists.</p>
@@ -559,6 +576,15 @@ function ReportDetailModal({
   );
 }
 
+function useListingAudience(reportId: string, exclusive: boolean) {
+  const state = useGameStore(store => store.gameState);
+  const report = state?.reports[reportId];
+  if (!state || !report) return { restriction: "The report is unavailable.", label: undefined };
+  const audience = getReportMarketAudience(state, report, undefined, exclusive);
+  const club = audience.targetClubId && state.clubs[audience.targetClubId];
+  return { restriction: audience.restriction, label: club ? "Only " + club.name + " may buy this report." : undefined };
+}
+
 interface ListForSaleModalProps {
   reportId: string;
   playerName: string;
@@ -566,10 +592,11 @@ interface ListForSaleModalProps {
   onClose: () => void;
 }
 
-function ListForSaleModal({ reportId: _reportId, playerName, onConfirm, onClose }: ListForSaleModalProps) {
+function ListForSaleModal({ reportId, playerName, onConfirm, onClose }: ListForSaleModalProps) {
   const [priceInput, setPriceInput] = useState("");
   const [isExclusive, setIsExclusive] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const audience = useListingAudience(reportId, isExclusive);
 
   function handleConfirm() {
     const parsed = parseInt(priceInput, 10);
@@ -643,7 +670,8 @@ function ListForSaleModal({ reportId: _reportId, playerName, onConfirm, onClose 
               Exclusive listing (sold to one club only)
             </label>
           </div>
-          {!isExclusive && (
+          {(audience.restriction || audience.label) && <p role="status" className="text-sm">{audience.restriction ?? audience.label}</p>}
+          {!isExclusive && !audience.label && (
             <p className="text-xs text-zinc-400">
               Up to three clubs can buy this report. The second pays 65% of its original offer and the third pays 40%.
               Once a copy sells, closing the listing ends sales for this version.
@@ -662,6 +690,7 @@ function ListForSaleModal({ reportId: _reportId, playerName, onConfirm, onClose 
             <Button
               size="sm"
               onClick={handleConfirm}
+              disabled={Boolean(audience.restriction)}
               className="flex-1"
             >
               List for Sale
@@ -699,6 +728,7 @@ function PostSubmitListingPrompt({
   const exclusivePrice = Math.round(suggestedPrice * 2.0);
 
   const displayPrice = isExclusive ? exclusivePrice : suggestedPrice;
+  const audience = useListingAudience(report.id, isExclusive);
 
   return (
     <Card className="border-emerald-500/30 bg-emerald-950/10 mb-6">
@@ -757,9 +787,9 @@ function PostSubmitListingPrompt({
               </p>
             </div>
             <p className="text-xs text-zinc-600 -mt-1 mb-2">
-              {isExclusive
+              {audience.restriction ?? audience.label ?? (isExclusive
                 ? "One buyer only — higher price per sale, no competing bids."
-                : "Multiple clubs can bid — lower per-sale price but total revenue often higher."}
+                : "Multiple clubs can bid — lower per-sale price but total revenue often higher.")}
             </p>
             <div className="flex gap-2">
               <Button
@@ -768,6 +798,7 @@ function PostSubmitListingPrompt({
                   const parsed = parseInt(price, 10);
                   if (!isNaN(parsed) && parsed > 0) onList(parsed, isExclusive);
                 }}
+                disabled={Boolean(audience.restriction)}
               >
                 List Now
               </Button>

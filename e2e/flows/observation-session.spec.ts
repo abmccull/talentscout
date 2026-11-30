@@ -1,4 +1,18 @@
-import { test, expect } from "../fixtures";
+import { saveFilmMark } from "../helpers/eyeTestWatch";
+import { test, expect, type GamePage } from "../fixtures";
+
+/** Represent a watch already underway when a v5 career updates to the film controls. */
+async function restoreLegacyWatch(gamePage: GamePage) {
+  await gamePage.startObservationSession("schoolMatch");
+  await gamePage.page.evaluate(() => {
+    const store = (window as any).__GAME_STORE__;
+    const legacy = { ...store.getState().activeSession };
+    delete legacy.eyeTestVersion;
+    delete legacy.eyeTestMarks;
+    store.setState({ activeSession: legacy, gameState: { ...store.getState().gameState, activeObservationSession: legacy } });
+  });
+}
+
 
 test.describe("Observation Session — Full Lifecycle", () => {
   test.beforeEach(async ({ gamePage }) => {
@@ -64,8 +78,8 @@ test.describe("Observation Session — Full Lifecycle", () => {
     expect(afterEnd).toBeNull();
   });
 
-  test("focus token allocation and removal", async ({ gamePage }) => {
-    await gamePage.startObservationSession("schoolMatch");
+  test("legacy v5 watch retains focus token allocation and removal", async ({ gamePage }) => {
+    await restoreLegacyWatch(gamePage);
 
     // Begin session
     await gamePage.page.evaluate(() => {
@@ -111,8 +125,8 @@ test.describe("Observation Session — Full Lifecycle", () => {
     }
   });
 
-  test("lens switching between attribute domains", async ({ gamePage }) => {
-    await gamePage.startObservationSession("schoolMatch");
+  test("legacy v5 watch retains lens switching between attribute domains", async ({ gamePage }) => {
+    await restoreLegacyWatch(gamePage);
 
     await gamePage.page.evaluate(() => {
       const store = (window as any).__GAME_STORE__;
@@ -183,26 +197,17 @@ test.describe("Observation Session — Full Lifecycle", () => {
     });
     await gamePage.page.waitForTimeout(200);
 
-    // Flag a moment from the current phase
-    const flagged = await gamePage.page.evaluate(() => {
-      const store = (window as any).__GAME_STORE__;
-      const s = store.getState().activeSession;
-      const phase = s?.phases?.[s.currentPhaseIndex];
-      if (!phase?.moments?.length) return false;
-      store.getState().flagSessionMoment(phase.moments[0].id, "promising");
-      return true;
-    });
+    await saveFilmMark(gamePage.page);
+    const session = await gamePage.getActiveSession();
+    expect(session?.flaggedMoments).toBe(1);
+    expect(await gamePage.page.evaluate(() => (window as any).__GAME_STORE__.getState().activeSession.eyeTestMarks[0].reaction)).toBe("promising");
 
-    if (flagged) {
-      const session = await gamePage.getActiveSession();
-      expect(session!.flaggedMoments).toBeGreaterThan(0);
-    }
   });
 
-  test("phase advancement and half-time token refresh", async ({ gamePage }) => {
+  test("legacy v5 watch retains phase advancement and half-time token refresh", async ({ gamePage }) => {
     test.setTimeout(60_000);
 
-    await gamePage.startObservationSession("schoolMatch");
+    await restoreLegacyWatch(gamePage);
 
     await gamePage.page.evaluate(() => {
       const store = (window as any).__GAME_STORE__;

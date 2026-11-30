@@ -29,6 +29,7 @@ import {
   calculateAssessmentPracticeXp,
 } from "@/engine/scout/evidenceModel";
 import { applyScoutSkillXp } from "@/engine/scout/progression";
+import { forecastWatchSources } from "@/engine/scout/placementLearning";
 import { createRNG } from "@/engine/rng";
 import {
   calculatePublicRevisionReputationCost,
@@ -431,6 +432,9 @@ export function createReportActions(get: GetState, set: SetState) {
       }
 
       report = attachReportEvidence(report, observations, previousReport);
+      if (report.seniorMinutesForecast) {
+        report = { ...report, forecastWatchSourceIds: forecastWatchSources(report, availableEvidenceCards) };
+      }
       // Immutable revision IDs also make stale concurrent submissions safe.
       if (gameState.reports[report.id]) {
         set({ currentScreen: "reportHistory" });

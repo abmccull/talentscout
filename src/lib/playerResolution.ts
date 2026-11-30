@@ -69,7 +69,9 @@ export function resolvePlayerEntity(
 /** Entity IDs the scout can already identify from their own career. World rosters alone reveal nobody. */
 export function knownScoutingIds(state: GameState): Set<string> {
   const ids = new Set(state.watchlist ?? []);
-  if (state.openingCase?.playerId) ids.add(state.openingCase.playerId);
+  if (state.openingCase?.playerId && (
+    state.openingCase.stage !== "observation" || state.activeObservationSession?.eyeTestVersion !== 1
+  )) ids.add(state.openingCase.playerId);
   for (const youth of Object.values(state.unsignedYouth)) {
     if (youth.discoveredBy?.includes(state.scout.id)) ids.add(youth.id);
   }

@@ -8,11 +8,12 @@ import type { Activity, GameState, RecommendationReview, ScoutReport } from "@/e
 import { getAvailableActivities, getScheduledActivityInstances } from "@/engine/core/calendar";
 import { getSeasonLength } from "@/engine/core/gameDate";
 import {
-  SCOUTING_QUESTIONS, buildSessionEvidenceCards, getEvidenceClaimOptions,
+  getEvidenceClaimOptions,
   getEvidenceNextTestOptions, getEvidenceUnknownOptions,
 } from "@/engine/scout/evidenceModel";
 import { indexLatestPlayerReports } from "@/engine/reports/reportAccountability";
 import { getEligibleClubsForPlacement } from "@/engine/youth/placement";
+import { resolveEyeTestFact } from "@/engine/observation/eyeTestPossessions";
 import { useGameStore } from "@/stores/gameStore";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import {
@@ -112,25 +113,23 @@ function finishOpeningAndPass() {
   const opening = stateNow().openingCase!;
   const setup = store.activeSession;
   expect(setup?.state).toBe("setup");
-  const question = SCOUTING_QUESTIONS.find((entry) => entry.id === setup!.scoutingQuestionId)!;
   store.beginSession();
   for (let step = 0; step < setup!.phases.length; step += 1) {
-    let session = useGameStore.getState().activeSession!;
+    const session = useGameStore.getState().activeSession!;
     const phase = session.phases[session.currentPhaseIndex];
     if (phase.isHalfTime) store.setSessionHalftimeApproach("challenge");
-    if (!session.players.find((entry) => entry.playerId === opening.playerId)?.isFocused) {
-      store.allocateSessionFocus(opening.playerId, question.lens);
-    }
-    session = useGameStore.getState().activeSession!;
-    const moment = phase.moments.find((entry) => entry.playerId === opening.playerId)!;
-    const cue = session.cueReadings?.find((entry) => entry.momentId === moment.id);
-    store.flagSessionMoment(moment.id, cue?.direction === "positive" ? "promising"
-      : cue?.direction === "negative" ? "concerning" : "needs_more_data");
+    const frameIndex = 2;
+    const fact = resolveEyeTestFact(session, phase.index, frameIndex, opening.playerId);
+    expect(fact).toBeDefined();
+    expect(store.markEyeTestObservation({
+      phaseIndex: phase.index, frameIndex, playerId: opening.playerId, factId: fact!.id,
+      interpretation: fact!.classifications[0], confidence: "tentative", reaction: "needs_more_data",
+      nextTest: "Watch this behaviour again against a different opponent.",
+    })).toBe(true);
     store.advanceSessionPhase();
   }
   const reflection = useGameStore.getState().activeSession!;
   expect(reflection.state).toBe("reflection");
-  for (const card of buildSessionEvidenceCards(reflection)) store.classifySessionEvidence(card.id, card.classification);
   store.endObservationSession();
   expect(useGameStore.getState().activeSession).toBeNull();
   const cards = Object.values(stateNow().reflectionJournal).flatMap((entry) => entry.evidenceCards ?? [])
@@ -296,8 +295,13 @@ export async function runYouthConsequenceScenario(seed: string, outputPath: stri
     const maxTicks = maxPreparationWeeks + seasonLength * 2 + 4;
     let finishedAtTick: number | undefined;
     while (ticks < maxTicks) {
-      await driveAutonomousYouthCareerWeek(telemetry, { afterSchedule: () => {
+      await driveAutonomousYouthCareerWeek(telemetry, { placementAdvice: "deferToFamily", afterSchedule: () => {
         const store = useGameStore.getState();
+        for (const attempt of attempts) {
+          const delivery = Object.values(stateNow().placementReports).find(pitch => pitch.reportId === attempt.report.id
+            && pitch.targetClubId === attempt.destinationClubId && pitch.offer?.status === "open" && !pitch.offer.advice);
+          if (delivery) store.adviseYouthPlacement(delivery.unsignedYouthId, { kind: "recommend", offerId: delivery.id });
+        }
         // The scenario owns a bounded pitch policy; ordinary profile runs do
         // not use this callback. All other work, costs and weekly systems run.
         for (const { activity, dayIndex } of getScheduledActivityInstances(stateNow().schedule)) {

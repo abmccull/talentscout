@@ -155,8 +155,9 @@ describe("unsigned-youth population integrity", () => {
     });
     const initial = useGameStore.getState().gameState!;
     const initialReputation = initial.scout.reputation;
-    const [youthId, youth] = Object.entries(initial.unsignedYouth)[0];
-    const targetClub = Object.values(initial.clubs)[0];
+    const [youthId, youth] = Object.entries(initial.unsignedYouth).find(([, prospect]) => prospect.country.toLowerCase() === "england")!;
+    const { getEligibleClubsForPlacement } = await import("@/engine/youth/placement");
+    const [targetClub, otherClub] = getEligibleClubsForPlacement(youth, Object.values(initial.clubs), initial.scout, initial.leagues);
     const reportId = "report-accepted-placement";
     const caseId = "case-accepted-placement";
     const placementId = "placement-accepted-placement";
@@ -238,10 +239,36 @@ describe("unsigned-youth population integrity", () => {
       },
     });
 
+    // Two genuine recipients can act on the same authored general report.
+    const seeded = useGameStore.getState().gameState!;
+    const otherId = "second-academy-pitch";
+    const { recordDirectPlacementDelivery } = await import("@/engine/reports/scoutingCases");
+    const competitor = recordDirectPlacementDelivery({
+      scoutingCases: seeded.scoutingCases, reportDeliveries: seeded.reportDeliveries,
+      report: seeded.reports[reportId], seasonLength: 46,
+      placementReport: { ...seeded.placementReports[placementId], id: otherId, targetClubId: otherClub.id, deliveryId: undefined },
+    });
+    useGameStore.setState({ gameState: { ...seeded, scoutingCases: competitor.scoutingCases,
+      reportDeliveries: competitor.reportDeliveries, placementReports: { ...seeded.placementReports, [otherId]: competitor.placementReport } } });
     await useGameStore.getState().batchAdvance(1);
 
+    const offered = useGameStore.getState().gameState!;
+    expect(offered.placementReports[placementId].offer?.status).toBe("open");
+    expect(offered.placementReports[otherId].offer?.status).toBe("open");
+    expect(offered.unsignedYouth[youthId]).toBeDefined();
+    expect(offered.alumniRecords.filter(row => row.playerId === youth.player.id)).toHaveLength(0);
+    const { advisePlacement } = await import("@/engine/youth/placementOffers");
+    useGameStore.setState({ gameState: advisePlacement(offered, youthId, { kind: "recommend", offerId: placementId }) });
+    await useGameStore.getState().batchAdvance(1);
     const after = useGameStore.getState().gameState!;
     expect(after.placementReports[placementId].clubResponse).toBe("accepted");
+    expect(after.reports[reportId].clubResponse).toBe("signed");
+    expect(after.placementReports[otherId]).toMatchObject({ clubResponse: "closed", offer: { status: "withdrawn" } });
+    expect(after.reportDeliveries[competitor.delivery.id].status).toBe("resolved");
+    expect(after.reportDeliveries[competitor.delivery.id].decisionId).toBeUndefined();
+    expect(Object.values(after.clubDecisions).filter(decision => decision.placementReportId === otherId)).toHaveLength(0);
+    const signed = after.playerMovementHistory.find(move => move.playerId === youth.player.id && move.type === "youthSigning")!;
+    expect(after.finances?.transactions.filter(tx => tx.referenceId?.startsWith(`youth-placement:${signed.id}:`))).toHaveLength(1);
     expect(after.unsignedYouth[youthId]).toBeUndefined();
     expect(after.players[youth.player.id]).toMatchObject({
       id: youth.player.id,
@@ -257,7 +284,9 @@ describe("unsigned-youth population integrity", () => {
       playerId: youth.player.id,
       placementReportId: placementId,
     }));
-    expect(after.scout.reputation).toBe(initialReputation + 5);
+    expect(after.scout.reputation).toBeGreaterThanOrEqual(initialReputation + 5);
+    expect(after.playerMovementHistory.filter(move => move.playerId === youth.player.id && move.type === "youthSigning")).toHaveLength(1);
+    expect(after.alumniRecords.filter(row => row.playerId === youth.player.id)).toHaveLength(1);
     expect(after.inbox).toContainEqual(expect.objectContaining({
       id: `placement-accepted-${placementId}`,
       body: expect.stringContaining("increased by 5.0 reputation"),

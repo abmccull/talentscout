@@ -26,6 +26,7 @@ import type {
   PlayerMoment,
 } from "@/engine/observation/types";
 import { getCountryDisplayName } from "@/lib/country";
+import { eyeTestCard } from "../observation/eyeTestNotebook";
 import { getSupportedCueClassifications, getSupportedMomentClassifications } from "./cueSemantics";
 
 export interface ScoutingQuestionDefinition {
@@ -272,6 +273,7 @@ export interface ResolveSessionCueInput {
 
 /** Resolve every live cue from the same seed and player actions. */
 export function resolveSessionCueReadings(input: ResolveSessionCueInput): ScoutCueReading[] {
+  if (input.session.eyeTestVersion === 1) return (input.session.eyeTestMarks ?? []).filter((mark) => !mark.contextual).map((mark) => eyeTestCard(input.session, mark));
   const definition = questionDefinition(input.questionId);
   const regionalKnowledge = clamp(input.regionalKnowledgeLevel ?? 0, 0, 100);
   const halftimeIndex = input.session.phases.findIndex((phase) => phase.isHalfTime);
@@ -375,6 +377,7 @@ export function resolveSessionCueReadings(input: ResolveSessionCueInput): ScoutC
 
 /** Convert flagged cue reads into durable evidence cards. */
 export function buildSessionEvidenceCards(session: ObservationSession): ScoutingEvidenceCard[] {
+  if (session.eyeTestVersion === 1) return (session.eyeTestMarks ?? []).filter((mark) => !mark.contextual).map((mark) => eyeTestCard(session, mark));
   const cueByMoment = new Map((session.cueReadings ?? []).map((cue) => [cue.momentId, cue]));
   return session.flaggedMoments.flatMap((flagged) => {
     const savedCue = cueByMoment.get(flagged.moment.id);
@@ -731,6 +734,15 @@ function scoreAssessment(
   };
 }
 
+function witnessedMarks(cards: ScoutingEvidenceCard[]) {
+  return cards.flatMap(({ eyeTestMark }) => {
+    if (!eyeTestMark) return [];
+    const { note, ...citation } = eyeTestMark;
+    void note;
+    return [{ ...citation, supported: [...citation.supported] }];
+  });
+}
+
 export interface InitialAssessmentBuildResult {
   valid: boolean;
   errors: string[];
@@ -789,6 +801,7 @@ export function buildInitialAssessment(
     assessment: {
       version: 1,
       kind: "initial",
+      ...(card.eyeTestMark ? { witnessedMarks: witnessedMarks([card]) } : {}),
       questionId: card.questionId,
       evidenceIds: [card.id],
       claims: [structuredClaim],
@@ -1046,6 +1059,7 @@ export function buildFormalAssessment(
     assessment: {
       version: 1,
       kind: "formal",
+      ...(usedCards.some((card) => card.eyeTestMark) ? { witnessedMarks: witnessedMarks(usedCards) } : {}),
       questionId: usedCards[0]?.questionId ?? nextTest.questionId,
       evidenceIds: usedCards.map((card) => card.id),
       claims,

@@ -4,6 +4,7 @@
 
 import { test as base, expect, type Page } from "@playwright/test";
 import { mobileNavItem, navItem, SELECTORS } from "./helpers/selectors";
+import { saveFilmMark } from "./helpers/eyeTestWatch";
 import {
   navigateToGame,
   injectGameState,
@@ -661,15 +662,19 @@ export class GamePage {
     await beginObservation.waitFor({ state: "visible", timeout: 10_000 });
     await beginObservation.click();
 
+    await this.page.getByTestId("active-observation-layout").waitFor({ state: "visible" });
+    const filmWatch = await this.page.getByRole("group", { name: "Passage playback" }).isVisible();
+    if (filmWatch) await saveFilmMark(this.page);
     const technicalLens = this.page.getByRole("button", { name: /^Use technical lens for / }).first();
     if (await technicalLens.isVisible({ timeout: 1_000 }).catch(() => false)) {
       await technicalLens.click();
     }
 
-    const focusedPlayerName = await this.page.getByRole("button", { name: /^Remove focus from / }).first()
+    const removeFocus = this.page.getByRole("button", { name: /^Remove focus from / }).first();
+    const focusedPlayerName = await removeFocus.isVisible() ? await removeFocus
       .getAttribute("aria-label")
       .then((label) => label?.replace(/^Remove focus from /, "") ?? null)
-      .catch(() => null);
+      .catch(() => null) : null;
 
     let reachedReflection = false;
     for (let step = 0; step < 30; step++) {
@@ -684,10 +689,12 @@ export class GamePage {
             has: this.page.getByRole("heading", { level: 3, name: focusedPlayerName, exact: true }),
           }).getByRole("button", { name: /^Flag (standout|this) moment$/ }).first()
         : this.page.getByRole("button", { name: /^Flag (standout|this) moment$/ }).first();
-      if (await flagMoment.isVisible({ timeout: 300 }).catch(() => false)) {
+      if (!filmWatch && await flagMoment.isVisible({ timeout: 300 }).catch(() => false)) {
         await flagMoment.click();
         await this.page.locator('[data-tutorial-id="observation-promising-reaction"]:visible').first().click();
       }
+      const stay = this.page.getByRole("region", { name: "Touchline decision" }).getByRole("button", { name: "Stay and watch" });
+      if (await stay.isVisible()) await stay.click();
       const halftimeApproach = this.page.getByRole("button", { name: /^Confirm the first read\b/ });
       if (
         await halftimeApproach.isVisible({ timeout: 300 }).catch(() => false)

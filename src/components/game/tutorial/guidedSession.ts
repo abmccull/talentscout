@@ -201,12 +201,12 @@ const YOUTH_GUIDED_MILESTONES: GuidedMilestoneDefinition[] = [
   },
   {
     id: "focusedPlayer",
-    target: ["observation-focus-lens", "observation-focus-panel"],
+    target: ["observation-film-actors", "observation-focus-lens", "observation-focus-panel"],
     title: "Focus on a youth prospect",
     mentorText:
-      "Choose your prospect in Players in view, then choose a lens under Your attention. Stay with a player long enough to test your first impression.",
+      "Choose any named shirt in Players in view. Follow what that player does before and after the ball moves.",
     mentorTextFreelance:
-      "Choose a prospect, then a lens under Your attention. Focus trades a broad look for a cleaner read.",
+      "Choose any named shirt in Players in view. You can pause or step through the same action in the frame transcript.",
     position: "left",
     interactive: true,
     screen: "observation",
@@ -220,11 +220,9 @@ const YOUTH_GUIDED_MILESTONES: GuidedMilestoneDefinition[] = [
     ],
     title: "Record a useful moment",
     mentorText:
-      "Flag an action from your lead and choose an honest reaction: promising, concerning, or interesting. " +
-      "One moment can give you a question to test. It does not settle the player's future.",
+      "Choose a frame and record what you saw. Add your interpretation, your confidence and what you would watch next.",
     mentorTextFreelance:
-      "Keep a moment from your lead while it is fresh. Choose the reaction the evidence deserves. " +
-      "A concern can be as useful as a promising action when deciding whether to watch again.",
+      "Mark an action if you saw something worth following. You can record an uncertainty or finish this visit without a mark.",
     position: "left",
     interactive: true,
     screen: "observation",

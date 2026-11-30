@@ -1,5 +1,6 @@
 "use client";
 
+import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
 import { useGameStore } from "@/stores/gameStore";
 import { getFreshReportObservationIds } from "@/engine/reports/reportAccountability";
 import { GameLayout } from "./GameLayout";
@@ -404,9 +405,10 @@ export function PlayerProfile() {
 
   // Specialization-specific data
   const specialization = gameState.scout.primarySpecialization;
-  const reportableEvidenceCount = Object.values(gameState.reflectionJournal ?? {})
+  const reportableCards = Object.values(gameState.reflectionJournal ?? {})
     .flatMap((entry) => entry.evidenceCards ?? [])
-    .filter((card) => relatedPlayerIds.has(card.playerId)).length;
+    .filter((card) => relatedPlayerIds.has(card.playerId));
+  const reportableEvidenceCount = reportableCards.length;
   const needsReportableYouthEvidence = specialization === "youth"
     && reportableEvidenceCount === 0;
   const canStartReport = !isRetired
@@ -1488,6 +1490,15 @@ export function PlayerProfile() {
         >
           {/* Attribute table */}
           <div className={activeTab === "evidence" ? "space-y-4 lg:col-span-2" : "hidden"}>
+            {reportableCards.some(card => card.eyeTestMark) && <section className="space-y-3" aria-label="Witnessed actions">
+              <h3 className="font-semibold">Witnessed actions</h3>
+              {reportableCards.map(card => card.eyeTestMark && <EyeTestEvidenceNote key={card.id} mark={card.eyeTestMark} privateNotebook
+                planTest={isRetired ? undefined : followUp => {
+                  setPendingCalendarActivity({ type: "followUpSession", targetId: canonicalPlayerId, eyeTestFollowUp: followUp,
+                    label: "Test the earlier read · " + player.firstName + " " + player.lastName });
+                  setScreen("calendar");
+                }} />)}
+            </section>}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wider text-zinc-500">
                 Scouting Data

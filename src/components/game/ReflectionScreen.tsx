@@ -21,6 +21,9 @@ import type { EvidenceClassificationId, ScoutCueReading } from "@/engine/core/ty
 import { resolveObservationSignalAssessment } from "@/engine/observation/questions";
 import { describeFlaggedMoment } from "@/engine/observation/momentReading";
 import { buildSessionEvidenceCards } from "@/engine/scout/evidenceModel";
+import { isOpeningDiscoverySession } from "@/engine/youth/openingCase";
+import { useGameStore } from "@/stores/gameStore";
+import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
 
 // =============================================================================
 // PROP TYPES
@@ -31,7 +34,7 @@ interface ReflectionScreenProps {
   reflectionResult: ReflectionResult;
   onAddNote: (note: string) => void;
   onClassifyEvidence: (cueId: string, classification: EvidenceClassificationId) => void;
-  onComplete: () => void;
+  onComplete: (leadPlayerId?: string | null) => void;
 }
 
 // =============================================================================
@@ -109,6 +112,13 @@ function EvidenceSynthesisPanel({
   onClassify: ReflectionScreenProps["onClassifyEvidence"];
 }) {
   const cues = useMemo(() => buildSessionEvidenceCards(session), [session]);
+  if (session.eyeTestVersion === 1) return <section aria-label="Your witnessed actions" className="space-y-3">
+    <h2 className="font-semibold">Your witnessed actions</h2>
+    {(session.eyeTestMarks ?? []).length
+      ? session.eyeTestMarks!.map(mark => <EyeTestEvidenceNote key={mark.id} mark={mark}
+          actor={session.players.find(player => player.playerId === mark.playerId)?.name} privateNotebook />)
+      : <p className="text-sm text-[var(--muted-foreground)]">No action marked on this visit. You can finish the watch and schedule another look.</p>}
+  </section>;
   if (cues.length === 0) return null;
 
   return (
@@ -238,6 +248,13 @@ export function ReflectionScreen({
   onComplete,
 }: ReflectionScreenProps) {
   const [noteInput, setNoteInput] = useState("");
+  const openingPool = useGameStore(s => s.gameState?.openingCase?.playerPoolIds);
+  const isOpeningFilm = session.eyeTestVersion === 1 && isOpeningDiscoverySession(session);
+  const markedIds = new Set(session.eyeTestMarks?.map(mark => mark.playerId));
+  const eligibleLeads = isOpeningFilm ? session.players.filter(player =>
+    markedIds.has(player.playerId) && openingPool?.includes(player.playerId)) : [];
+  const [lead, setLead] = useState<string | undefined>();
+  const chosenLead = lead ?? (eligibleLeads.length === 1 ? eligibleLeads[0].playerId : "");
   const completeButtonRef = useRef<HTMLButtonElement>(null);
   const flaggedCueIds = useMemo(() => {
     const momentIds = new Set(session.flaggedMoments.map((flagged) => flagged.moment.id));
@@ -245,20 +262,20 @@ export function ReflectionScreen({
       .filter((cue) => momentIds.has(cue.momentId))
       .map((cue) => cue.id);
   }, [session.cueReadings, session.flaggedMoments]);
-  const requiresEvidenceInterpretation = session.specialization === "youth"
+  const requiresEvidenceInterpretation = session.eyeTestVersion !== 1 && session.specialization === "youth"
     && flaggedCueIds.length > 0
     && !flaggedCueIds.some((cueId) => session.evidenceDecisions?.[cueId]);
-  const signalAssessment = session.mode === "fullObservation"
+  const signalAssessment = session.eyeTestVersion !== 1 && session.mode === "fullObservation"
     ? resolveObservationSignalAssessment(session)
     : null;
 
   useEffect(() => {
-    if (requiresEvidenceInterpretation) return;
+    if (requiresEvidenceInterpretation || session.eyeTestVersion === 1) return;
     const frame = requestAnimationFrame(() => {
       completeButtonRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
     });
     return () => cancelAnimationFrame(frame);
-  }, [requiresEvidenceInterpretation]);
+  }, [requiresEvidenceInterpretation, session.eyeTestVersion]);
 
   const {
     sessionSummary,
@@ -469,7 +486,7 @@ export function ReflectionScreen({
       )}
 
       {/* ── Flagged Moments Review ── */}
-      <section aria-labelledby="flagged-moments-heading">
+      {session.eyeTestVersion !== 1 && <section aria-labelledby="flagged-moments-heading">
         <div className="mb-3 flex items-center gap-2">
           <Flag size={13} className="text-quiet" aria-hidden="true" />
           <h2
@@ -489,7 +506,7 @@ export function ReflectionScreen({
             <MomentTimeline session={session} />
           </CardContent>
         </Card>
-      </section>
+      </section>}
 
       {/* ── Notes ── */}
       <section aria-labelledby="notes-heading">
@@ -551,12 +568,20 @@ export function ReflectionScreen({
       </section>
 
       {/* ── Complete Button ── */}
+      {isOpeningFilm && eligibleLeads.length > 0 && <label className="block text-sm font-medium">
+        Who earned another watch?
+        <select className="mt-1 block min-h-11 w-full rounded border border-[var(--border)] bg-[var(--background)] px-3"
+          value={chosenLead} onChange={event => setLead(event.target.value)}>
+          <option value="">Leave the lead open</option>
+          {eligibleLeads.map(player => <option key={player.playerId} value={player.playerId}>{player.name} · {player.position}</option>)}
+        </select>
+      </label>}
       <div className="pt-2">
         <Button
           ref={completeButtonRef}
           size="lg"
           className="w-full"
-          onClick={onComplete}
+          onClick={() => onComplete(isOpeningFilm ? chosenLead || null : undefined)}
           disabled={requiresEvidenceInterpretation}
           data-tutorial-id="observation-complete-reflection"
         >

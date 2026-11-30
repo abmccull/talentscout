@@ -39,6 +39,8 @@ import type {
   QuickScoutPriorities,
   RetainerContract,
   RivalScout,
+  ScoutSkill,
+  ScoutDevelopmentLesson,
   ScoutPerformanceSnapshot,
   ScoutReport,
   EvidenceClassificationId,
@@ -85,7 +87,7 @@ import type {
  * Action factories depend on this type-only module instead of importing the
  * store implementation that composes them, preventing an implementation cycle.
  */
-export interface PendingCalendarActivity extends Pick<Activity, "scoutingQuestionId" | "scoutingQuestionIds"> {
+export interface PendingCalendarActivity extends Pick<Activity, "scoutingQuestionId" | "scoutingQuestionIds" | "eyeTestFollowUp"> {
   type: string;
   targetId: string;
   label: string;
@@ -153,6 +155,7 @@ export interface SaveConflictState {
 }
 
 export interface WeekSummary {
+  developmentLessons?: ScoutDevelopmentLesson[];
   /**
    * Screen that should open after the player acknowledges this summary.
    * End-of-season processing uses this to preserve the causal order:
@@ -193,6 +196,8 @@ export interface ClubStanding {
 }
 
 export interface GameStoreState {
+  adviseYouthPlacement: (youthId: string, advice: { kind: "recommend"; offerId: string } | { kind: "wait" | "decline" }) => void;
+  chooseAcademyCandidate: (briefId: string, choice: import("@/engine/youth/employerVacancy").VacancyChoice, playerId?: string) => void;
   currentScreen: GameScreen;
   setScreen: (screen: GameScreen) => void;
   openDashboardTarget: (target: DashboardActionTarget) => void;
@@ -279,6 +284,8 @@ export interface GameStoreState {
   resolveSaveConflict: (slot: number, preferredSource: SaveSource) => Promise<void>;
 
   scheduleActivity: (activity: Activity, dayIndex: number) => void;
+  setScoutDevelopmentFocus: (skill: ScoutSkill) => void;
+  scheduleScoutPractice: (playerId: string, dayIndex: number) => boolean;
   unscheduleActivity: (dayIndex: number) => void;
   setWeeklyIntent: (intentId: WeeklyIntentId) => void;
   setDelegationPolicy: (policyId: DelegationPolicyId) => void;
@@ -340,6 +347,7 @@ export interface GameStoreState {
   advanceSessionPhase: () => void;
   allocateSessionFocus: (playerId: string, lens: LensType) => void;
   removeSessionFocus: (playerId: string) => void;
+  markEyeTestObservation: (input: import("@/engine/core/types").EyeTestMarkInput) => boolean;
   flagSessionMoment: (
     momentId: string,
     reaction: SessionFlaggedMoment["reaction"],
@@ -353,7 +361,7 @@ export interface GameStoreState {
   selectDataPoint: (pointId: string) => void;
   selectStrategicChoice: (choiceId: string) => void;
   addSessionNote: (note: string) => void;
-  endObservationSession: () => void;
+  endObservationSession: (openingLeadPlayerId?: string | null) => void;
   resolveOpeningDiscoveryChoice: (choiceId: OpeningCaseChoiceId) => void;
 
   useInsight: (actionId: InsightActionId) => boolean;

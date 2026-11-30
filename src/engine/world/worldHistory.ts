@@ -225,8 +225,11 @@ function collectPlayerPerformance(
       }
       totals.appearances++;
       if (rating.started === true) totals.starts++;
-      if (typeof rating.minutesPlayed === "number") totals.minutesPlayed += rating.minutesPlayed;
-      else totals.appearancesWithoutMinutes++;
+      if (typeof rating.minutesPlayed === "number" && Number.isFinite(rating.minutesPlayed) && rating.minutesPlayed >= 0) {
+        totals.minutesPlayed += rating.minutesPlayed;
+      } else {
+        totals.appearancesWithoutMinutes++;
+      }
       totals.ratingTotal += rating.rating;
       totals.goals += rating.stats.goals ?? 0;
       totals.assists += rating.stats.assists ?? 0;
@@ -544,6 +547,7 @@ export function recordPlayerSeasonRatings(
   players: Record<string, Player>,
   performances: ReadonlyMap<string, PlayerSeasonPerformance>,
   season: number,
+  trackedMinuteIds?: ReadonlySet<string>,
 ): Record<string, Player> {
   let updated = players;
   for (const [playerId, performance] of performances) {
@@ -555,6 +559,8 @@ export function recordPlayerSeasonRatings(
       ...player,
       seasonRatings: [...prior, {
         season, avgRating: performance.averageRating, appearances: performance.appearances,
+        ...(trackedMinuteIds?.has(playerId) && performance.minutesPlayed !== undefined
+          ? { minutesPlayed: performance.minutesPlayed } : {}),
         goals: performance.goals, assists: performance.assists, cleanSheets: performance.cleanSheets,
       }],
     };

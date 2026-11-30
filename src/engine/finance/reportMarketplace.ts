@@ -466,6 +466,7 @@ function generateBidsForListing(
     demandMultiplier: number;
   } = { valueMultiplier: 1, demandMultiplier: 1 },
   marketTemperature: MarketTemperature = "normal",
+  exclusiveAudience?: { targetClubId?: string; restriction?: string },
 ): { bids: MarketplaceBid[]; inboxMessages: InboxMessage[] } {
   const newBids: MarketplaceBid[] = [];
   const messages: InboxMessage[] = [];
@@ -639,8 +640,9 @@ function generateBidsForListing(
     const pendingBids = listing.bids.filter((b) => b.status === "pending").length + newBids.length;
     const hasCompetition = acceptedBids === 0 && previousBuyerIds.size === 0 && pendingBids >= 2;
 
-    if (hasCompetition) {
+    if (hasCompetition && !exclusiveAudience?.restriction) {
       for (const club of candidateClubs) {
+        if (exclusiveAudience?.targetClubId && exclusiveAudience.targetClubId !== club.id) continue;
         if (previousBuyerIds.has(club.id)) continue;
         // Skip if club already has a pending bid (including upgrade bids)
         const hasPending = [...listing.bids, ...newBids].some(
@@ -722,6 +724,7 @@ export function processMarketplaceBids(
     valueMultiplier: number;
     demandMultiplier: number;
   } = { valueMultiplier: 1, demandMultiplier: 1 },
+  audienceFor?: (report: ScoutReport, targetId: string | undefined, exclusive: boolean) => { targetClubId?: string; restriction?: string },
 ): { finances: FinancialRecord; inboxMessages: InboxMessage[] } {
   let updatedFinances = finances;
   const allInboxMessages: InboxMessage[] = [];
@@ -752,15 +755,18 @@ export function processMarketplaceBids(
       { week: listing.biddingEndsWeek, season: listing.biddingEndsSeason },
     )) continue;
 
-    // Generate new bids
-    const { bids: newBids, inboxMessages } = generateBidsForListing(
-      rng, listing, report, clubs, marketplacePlayers, scout, week, season,
+    const audience = audienceFor?.(report, listing.targetClubId, listing.isExclusive);
+    const exclusiveAudience = listing.isExclusive ? audience : audienceFor?.(report, listing.targetClubId, true);
+    const offerListing = audience?.targetClubId ? { ...listing, targetClubId: audience.targetClubId } : listing;
+    const { bids: newBids, inboxMessages } = audience?.restriction ? { bids: [], inboxMessages: [] } : generateBidsForListing(
+      rng, offerListing, report, clubs, marketplacePlayers, scout, week, season,
       updatedFinances.clientRelationships,
       getPreviousReportBuyerIds(updatedFinances, listing.reportId),
       firstBidGuaranteeAvailable,
       seasonLength,
       { ...marketContext, valueMultiplier: marketContext.valueMultiplier * economicEventPriceFactor(updatedFinances) },
       updatedFinances.marketTemperature,
+      exclusiveAudience,
     );
 
     if (newBids.length > 0) {
@@ -783,6 +789,11 @@ export function processMarketplaceBids(
         if (l.id !== listing.id) return l;
         let changed = false;
         const updatedBids = l.bids.map((b) => {
+          const rights = b.isExclusiveUpgrade ? exclusiveAudience : audience;
+          if (b.status === "pending" && (rights?.restriction || (rights?.targetClubId && rights.targetClubId !== b.clubId))) {
+            changed = true;
+            return { ...b, status: "declined" as const };
+          }
           if (
             b.status === "pending"
             && isGameDateAtOrAfter(

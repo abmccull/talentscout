@@ -6,6 +6,10 @@
  * NPC scout territory assignment, manager/board meetings,
  * specialization unlocks, international travel, and narrative events.
  */
+import { isWeekPlanningLocked } from "@/engine/core/quickScout";
+import { DEVELOPMENT_FOCUSES } from "@/engine/scout/development";
+import { planCasePractice } from "@/engine/scout/developmentPractice";
+import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { isSpecializationAvailableForBuild } from "../gameScreenScope";
 import type { GetState, SetState } from "./types";
 import { clearTerminalNarrativeInboxActions } from "./narrativeInboxState";
@@ -13,6 +17,7 @@ import type {
   GameState,
   InboxMessage,
   Specialization,
+  ScoutSkill,
   ActionableGossipItem,
   GossipAction,
   ChainConsequence,
@@ -508,6 +513,28 @@ export function applyRivalPoachBidConcession(
 
 export function createProgressionActions(get: GetState, set: SetState) {
   return {
+    setScoutDevelopmentFocus: (skill: ScoutSkill) => {
+      const state = get().gameState;
+      if (!state || isWeekPlanningLocked(state) || state.scout.development?.focus === skill
+        || !DEVELOPMENT_FOCUSES.some((focus) => focus.skill === skill)) return;
+      const development = { lessons: [], ...state.scout.development, focus: skill };
+      set({ gameState: { ...state, scout: { ...state.scout, development } } });
+    },
+    scheduleScoutPractice: (playerId: string, dayIndex: number) => {
+      const state = get().gameState;
+      if (!state || !Number.isInteger(dayIndex) || dayIndex < 0 || dayIndex >= 7
+        || isWeekPlanningLocked(state) || state.schedule.activities[dayIndex]) return false;
+      const entity = resolvePlayerEntity(state, playerId);
+      const focus = DEVELOPMENT_FOCUSES.find((item) => item.skill === state.scout.development?.focus);
+      if (!entity || !focus) return false;
+      const activity = planCasePractice(state, {
+        type: "study", slots: 1, targetId: entity.playerId,
+        description: `Case study · ${entity.player.firstName} ${entity.player.lastName} · ${focus.label}`,
+      });
+      if (!activity.scoutPractice) return false;
+      get().scheduleActivity(activity, dayIndex);
+      return get().gameState?.schedule.activities[dayIndex]?.scoutPractice?.observationId === activity.scoutPractice.observationId;
+    },
     resolveRivalOrganizationOpportunity: (
       opportunityId: string,
       response: "exploit" | "decline",

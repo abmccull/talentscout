@@ -2,6 +2,8 @@
 
 import { ClientFieldworkPanel } from "./ClientFieldworkPanel";
 import { JudgmentTimeline } from "./JudgmentTimeline";
+import { CareerPathChoicePanel } from "./CareerPathChoicePanel";
+import { ScoutDevelopmentPanel } from "./ScoutDevelopmentPanel";
 
 import type { ComponentProps } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -278,32 +280,7 @@ export function CareerYouthWorkspace({
                 </WorkspaceDisclosure>
               )}
 
-              {showPathChoice && finances && (
-                <Card className="border-amber-400/25 bg-amber-400/[0.06]">
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-base text-amber-200">Choose your career path</CardTitle>
-                    <p className="text-sm leading-6 text-zinc-300">This determines how you earn, who you answer to, and which long-term opportunities become available.</p>
-                  </CardHeader>
-                  <CardContent className="grid gap-3 sm:grid-cols-2">
-                    <button
-                      type="button"
-                      onClick={onChooseClubPath}
-                      className="min-h-24 rounded-xl border border-sky-400/25 bg-sky-400/[0.06] p-4 text-left transition hover:bg-sky-400/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"
-                    >
-                      <span className="font-semibold text-sky-200">Club Scout</span>
-                      <span className="mt-1 block text-sm leading-5 text-zinc-400">Stable salary, internal influence, and an employer&apos;s priorities.</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onChooseIndependentPath}
-                      className="min-h-24 rounded-xl border border-emerald-400/25 bg-emerald-400/[0.06] p-4 text-left transition hover:bg-emerald-400/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"
-                    >
-                      <span className="font-semibold text-emerald-200">Independent Scout</span>
-                      <span className="mt-1 block text-sm leading-5 text-zinc-400">Sell expertise, build retainers, and own the financial risk.</span>
-                    </button>
-                  </CardContent>
-                </Card>
-              )}
+              <CareerPathChoicePanel gameState={gameState} eligible={showPathChoice} onClub={onChooseClubPath} onIndependent={onChooseIndependentPath} />
 
               {leadershipPortfolioProps && <LeadershipPortfolioPanel {...leadershipPortfolioProps} />}
 
@@ -437,11 +414,12 @@ export function CareerYouthWorkspace({
 
             <TabsContent value="development" className="mt-0 space-y-5" data-tutorial-id="career-skills">
               <h2 className="sr-only">Scout development</h2>
+              <ScoutDevelopmentPanel gameState={gameState} />
               <div className="grid gap-5 xl:grid-cols-2">
                 <Card className="border-white/10 bg-[#11161c]/95">
                   <CardHeader className="pb-3">
                     <CardTitle className="text-base">Scouting skills</CardTitle>
-                    <p className="text-sm text-zinc-400">Skills improve through relevant weekly work. The thin bar is XP toward the next level.</p>
+                    <p className="text-sm text-zinc-400">Skills improve through relevant weekly work.</p>
                   </CardHeader>
                   <CardContent className="grid gap-4 sm:grid-cols-2">
                     {skillEntries.map(([skill, value]) => {
@@ -453,11 +431,14 @@ export function CareerYouthWorkspace({
                             <span className="font-medium text-zinc-200">{SKILL_LABELS[skill]}</span>
                             <span className="font-mono font-bold text-white">{value}/20</span>
                           </div>
-                          <Progress aria-label={SKILL_LABELS[skill]} value={value} max={20} indicatorClassName={value >= 15 ? "bg-emerald-400" : value >= 10 ? "bg-amber-400" : "bg-sky-400"} className="mt-3" />
-                          <div className="mt-2 flex items-center justify-between text-[11px] text-zinc-400">
-                            <span>{xp}/{threshold} XP</span>
-                            <span>{value >= 20 ? "Mastered" : `${Math.max(0, threshold - xp)} to level`}</span>
-                          </div>
+                          {value >= 20 ? (
+                            <p className="mt-2 text-xs text-emerald-200">Mastered</p>
+                          ) : (
+                            <>
+                              <Progress aria-label={`${SKILL_LABELS[skill]} XP`} value={xp} max={threshold} className="mt-3" />
+                              <p className="mt-2 text-xs text-[var(--muted-foreground)]">{xp}/{threshold} XP toward level {value + 1}</p>
+                            </>
+                          )}
                         </div>
                       );
                     })}

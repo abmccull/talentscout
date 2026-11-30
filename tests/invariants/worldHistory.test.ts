@@ -305,6 +305,11 @@ describe("authoritative world history", () => {
     expect(retired.veteran.seasonRatings).toEqual([
       { season: 1, appearances: 1, goals: 1, assists: 0, cleanSheets: 0, avgRating: 7 },
     ]);
+    const tracked = new Set(["veteran", omitted!]);
+    const trackedRetiree = recordPlayerSeasonRatings(snapshot.retiredPlayers, closed.performances, 1, tracked);
+    expect(trackedRetiree.veteran.seasonRatings[0].minutesPlayed).toBe(20);
+    const trackedActive = recordPlayerSeasonRatings(snapshot.players, closed.performances, 1, tracked);
+    expect(trackedActive[omitted!].seasonRatings[0].minutesPlayed).toBeUndefined();
     const replay = recordCompletedSeason(closed.worldHistory, { ...snapshot, matchRatings: {} }, 1);
     expect(recordPlayerSeasonRatings(active, replay.performances, 1)).toBe(active);
     expect(recordPlayerSeasonRatings(retired, replay.performances, 1)).toBe(retired);

@@ -221,7 +221,7 @@ export function createSession(
   rng: RNG,
 ): ObservationSession {
   const mode: ObservationMode =
-    ACTIVITY_MODE_MAP[config.activityType] ?? "fullObservation";
+    config.eyeTestFollowUp ? "fullObservation" : (ACTIVITY_MODE_MAP[config.activityType] ?? "fullObservation");
 
   const phaseCount = resolvePhaseCount(config.activityType, rng);
   const emptyPhases = buildEmptyPhases(phaseCount, mode, config.seed);
@@ -258,6 +258,7 @@ export function createSession(
   return {
     id: sessionId,
     activityInstanceId: config.activityInstanceId,
+    ...(config.eyeTestFollowUp ? { eyeTestFollowUp: config.eyeTestFollowUp } : {}),
     targetPlayerId: config.targetPlayerId,
     mode,
     activityType: config.activityType,
@@ -492,7 +493,7 @@ export function classifySessionEvidence(
   cueId: string,
   classification: EvidenceClassificationId,
 ): ObservationSession {
-  if (session.state !== "reflection") return session;
+  if (session.state !== "reflection" || session.eyeTestVersion === 1) return session;
   const cue = session.cueReadings?.find((candidate) => candidate.id === cueId);
   if (!cue || !getSupportedCueClassifications(cue).includes(classification)
     || (classification !== "noConclusion" && !cue.suggestedClassifications.includes(classification))) return session;
@@ -881,8 +882,9 @@ export function addReflectionNote(
  * autosave or preview purposes.
  */
 export function getSessionResult(session: ObservationSession): SessionResult {
-  const focusedPlayerIds = Array.from(
-    new Set(
+  const focusedPlayerIds = session.eyeTestVersion === 1
+    ? [...new Set((session.eyeTestMarks ?? []).filter((mark) => !mark.contextual).map((mark) => mark.playerId))]
+    : Array.from(new Set(
       session.players
         .filter((player) => player.focusedPhases.length > 0)
         .map((player) => player.playerId),

@@ -38,7 +38,13 @@ export interface AttributeAssessment {
   domain: AttributeDomain;
 }
 
+export type SeniorMinutesForecast = "debut" | "sustainedMinutes";
+
 export interface ScoutReport {
+  /** A dated forecast of senior opportunity during the first two academy seasons. */
+  seniorMinutesForecast?: SeniorMinutesForecast;
+  /** Independent firsthand fixtures, activities or sessions actually cited when this report was filed. */
+  forecastWatchSourceIds?: string[];
   id: string;
   /** Stable causal case that owns every revision, delivery, and later outcome. */
   caseId?: string;
@@ -54,6 +60,8 @@ export interface ScoutReport {
   submittedSeason: number;
   /** Observation records consumed by this immutable report revision. */
   evidenceObservationIds?: string[];
+  /** Known fixture/appointment identities already consumed across this case's revisions. */
+  evidenceWatchSourceIds?: string[];
   /** The recipient already credited for filing this revision. */
   creditedClientClubId?: string;
   /** Scheduled desk preparation consumed by this authored revision. */
@@ -347,6 +355,7 @@ export interface ReportRiskAssessment {
 
 /** Player-authored professional context attached to a generated report draft. */
 export interface StructuredReportInput {
+  seniorMinutesForecast?: SeniorMinutesForecast;
   briefId: string;
   intendedClubId: string;
   intendedAudience: NonNullable<ScoutReport["intendedAudience"]>;
@@ -394,6 +403,13 @@ export interface YouthRecruitmentBrief {
   status: "open" | "fulfilled" | "expired";
   assignedCaseId?: string;
   fulfilledByPlayerId?: string;
+  /** The employed scout's advice for this particular vacancy. */
+  employerChoice?: {
+    kind: "recommend" | "trial" | "observe" | "leaveOpen";
+    playerId?: string;
+    week: number;
+    season: number;
+  };
   /** Last strict settlement checks that prevented this accepted case from closing the brief. */
   fulfillmentFailures?: string[];
 }
@@ -407,7 +423,8 @@ export type RecommendationReviewDimensionKey =
   | "supportAdaptationFit"
   | "pathwayQuality"
   | "revisionQuality"
-  | "interventionFollowThrough";
+  | "interventionFollowThrough"
+  | "offeredPathway";
 
 export type RecommendationReviewDimensionStatus =
   | "positive"

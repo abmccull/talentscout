@@ -843,6 +843,7 @@ export function getAvailableActivities(
   opportunityContext?: {
     currentSeason: number;
     consequenceState?: GameState["consequenceState"];
+    hasPlacementRecipient?: (playerId: string) => boolean;
   },
 ): Activity[] {
   const activities: Activity[] = [];
@@ -1136,7 +1137,7 @@ export function getAvailableActivities(
     const latestReports = indexLatestPlayerReports(Object.values(reports ?? {}), scout.id);
     const pitchPool = youthPool.filter((target) => {
       const report = latestReports.get(target.id);
-      return report && report.recommendedAction !== "pass";
+      return report && (opportunityContext?.hasPlacementRecipient?.(target.id) ?? report.recommendedAction !== "pass");
     });
     if (pitchPool.length > 0) {
       activities.push({

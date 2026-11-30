@@ -1,3 +1,4 @@
+import { fileFilmReflection, finishFilmWatch, saveFilmMark } from "../helpers/eyeTestWatch";
 import { readNativeSave } from "../helpers/native-save";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
@@ -34,10 +35,13 @@ test("opening watch resumes saved decisions through real browser reloads", async
 
   await checkpointAndReload(page);
   await expect(page.getByRole("button", { name: "Watch the match", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: /^Use technical lens for / }).click();
-  await expect(page.getByRole("button", { name: /^Remove focus from / }).first()).toBeVisible();
-  // A generated first passage may already offer a useful moment. Preserve the
-  // actual guide instruction instead of assuming the scout must wait for one.
+  const secondActor = await page.evaluate(() => {
+    const state = (window as any).__GAME_STORE__.getState();
+    return state.activeSession.players.find((actor: any) => actor.playerId !== state.gameState.openingCase.playerId);
+  });
+  await saveFilmMark(page, {
+    playerName: secondActor.name, note: "Watch the recovery run", nextTest: "Check movement against fresh legs.",
+  });
   const mentorBeforeReload = page.getByRole("complementary", { name: /^Mentor: / });
   await expect(mentorBeforeReload).toBeVisible();
   const mentorLabel = await mentorBeforeReload.getAttribute("aria-label");
@@ -63,26 +67,22 @@ test("opening watch resumes saved decisions through real browser reloads", async
 
   const controls = page.getByTestId("mobile-observation-controls");
   await controls.getByRole("button", { name: "Next phase", exact: true }).click();
-  // Any observed passage can be saved; the generated opening need not contain
-  // an exceptional performance to test durable scouting decisions.
-  await page.locator('[data-tutorial-id="observation-flag-moment"]:visible').first().click();
-  await page.locator('[data-tutorial-id="observation-promising-reaction"]:visible').click();
-  await page.getByRole("button", { name: /^Confirm the first read\b/ }).click();
+  await saveFilmMark(page, { playerName: secondActor.name, nextTest: "Check the next run under pressure." });
+  await page.getByRole("button", { name: /^Confirm the first read/ }).click();
   await checkpointAndReload(page);
-  await expect(page.locator('[data-tutorial-id="observation-evidence-feed"]').getByLabel("Flagged", { exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => {
     const session = (window as any).__GAME_STORE__.getState().activeSession;
-    return { phase: session.currentPhaseIndex, approach: session.halftimeApproach, reaction: session.flaggedMoments[0]?.reaction };
-  })).toEqual({ phase: 1, approach: "confirm", reaction: "promising" });
-
+    return { phase: session.currentPhaseIndex, approach: session.halftimeApproach, marks: session.eyeTestMarks };
+  })).toMatchObject({ phase: 1, approach: "confirm", marks: [
+    { playerId: secondActor.playerId, frameIndex: 1, phaseIndex: 0, note: "Watch the recovery run" },
+    { playerId: secondActor.playerId, frameIndex: 1, phaseIndex: 1, nextTest: "Check the next run under pressure." },
+  ] });
   await controls.getByRole("button", { name: "Next phase", exact: true }).click();
   await controls.getByRole("button", { name: "Reflect on the watch", exact: true }).click();
   await checkpointAndReload(page);
-  const interpretation = page.getByRole("group", { name: "What did this passage show?" });
-  await expect(interpretation).toBeVisible();
-  await interpretation.getByRole("radio").first().check();
-  await checkpointAndReload(page);
-  await expect(interpretation.getByRole("radio").first()).toBeChecked();
+  const reflection = page.getByRole("region", { name: "Your witnessed actions" });
+  await expect(reflection).toContainText("Watch the recovery run");
+  await expect(reflection).toContainText("Check the next run under pressure.");
   await page.getByRole("button", { name: "Complete Reflection", exact: true }).click();
   await gamePage.waitForScreen("openingDiscovery");
   await page.getByRole("button", { name: /Keep the name private/ }).click();
@@ -96,5 +96,51 @@ test("opening watch resumes saved decisions through real browser reloads", async
     const state = (window as any).__GAME_STORE__.getState().gameState;
     return state.consequenceState.decisions[state.openingCase.decisionId]?.selectedOptionId;
   })).toBe("protect");
+  gamePage.expectNoConsoleErrors();
+});
+
+
+test("a trained scout compares the same named player in two independent watches", async ({ page, gamePage }) => {
+  test.setTimeout(120_000);
+  await gamePage.goto();
+  await gamePage.injectMidGameState("youth");
+  await page.evaluate(() => {
+    const store = (window as any).__GAME_STORE__;
+    const gameState = store.getState().gameState;
+    const scout = gameState.scout;
+    store.setState({ gameState: { ...gameState, scout: { ...scout, skills: {
+      ...scout.skills, tacticalUnderstanding: 12, physicalAssessment: 10,
+    } } } });
+  });
+  const startFixture = async (activityId: string) => {
+    const actorName = await page.evaluate(id => {
+      const state = (window as any).__GAME_STORE__.getState();
+      const players = Object.values(state.gameState.players) as Array<{
+        id: string; clubId: string; position: string; firstName: string; lastName: string;
+      }>;
+      const clubs = [...new Set(players.filter(p => p.clubId).map(p => p.clubId))].slice(0, 2);
+      const actors = clubs.flatMap(club => players.filter(p => p.clubId === club && p.position !== "GK").slice(0, 3))
+        .map(p => ({ playerId: p.id, position: p.position, name: p.firstName + " " + p.lastName }));
+      state.startObservationSession("schoolMatch", actors, actors[0].playerId, { activityInstanceId: id });
+      return actors[0].name;
+    }, activityId);
+    await page.getByRole("button", { name: "Begin Observation" }).click();
+    return actorName;
+  };
+  const name = await startFixture("comparison-first-fixture");
+  await saveFilmMark(page, { playerName: name });
+  await expect(page.getByText(/Known age context/)).toContainText(name);
+  await expect(page.getByRole("button", { name: "Compare earlier passage" })).toHaveCount(0);
+  await finishFilmWatch(page);
+  await fileFilmReflection(page);
+  await startFixture("comparison-second-fixture");
+  await page.getByRole("group", { name: "Players in view" }).getByRole("button").filter({ hasText: name }).click();
+  await page.getByRole("button", { name: "Compare earlier passage" }).click();
+  await page.getByRole("button", { name: "Frame transcript" }).click();
+  const firstWatch = page.getByRole("region", { name: /^Earlier watch/ });
+  const liveWatch = page.getByRole("region", { name: "Live frame transcript" });
+  for (const text of [liveWatch, firstWatch]) await expect(text).toContainText(name);
+  await page.getByRole("button", { name: "Next frame" }).click();
+  for (const text of [liveWatch, firstWatch]) await expect(text.getByRole("heading")).toContainText("2s");
   gamePage.expectNoConsoleErrors();
 });

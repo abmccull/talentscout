@@ -443,6 +443,8 @@ export interface MatchFormEntry {
 }
 
 export interface SeasonRatingRecord {
+  /** Recorded for referenced careers when the senior competition ledger includes actual minutes. */
+  minutesPlayed?: number;
   season: number;
   avgRating: number;
   appearances: number;

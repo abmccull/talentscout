@@ -1,3 +1,4 @@
+import { canRunEmployerTrial } from "@/engine/youth/employerVacancy";
 import type { GetState, SetState } from "./types";
 import type { GameScreen } from "../gameStoreTypes";
 import type {
@@ -364,6 +365,7 @@ export function createWeekSimulationActions(
 
       for (const instance of getScheduledActivityInstances(gameState.schedule)) {
         if (!(YOUTH_VENUE_TYPES as readonly string[]).includes(instance.activity.type)) continue;
+        if (!canRunEmployerTrial(gameState, instance.activity)) continue;
         const venueType = instance.activity.type as YouthVenueType;
         hasVenue = true;
         const tournament = instance.activity.targetId ? gameState.youthTournaments?.[instance.activity.targetId] : undefined;
@@ -377,7 +379,7 @@ export function createWeekSimulationActions(
             updatedUnsignedYouth,
             currentScout,
             undefined,
-            undefined,
+            instance.activity.employerTrialBriefId ? instance.activity.targetId : undefined,
             youthBonus,
             gameState.currentWeek,
             tournament,

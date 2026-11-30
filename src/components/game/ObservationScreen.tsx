@@ -64,6 +64,9 @@ import {
 import { YouthPortraitWithFallback } from "./YouthPortrait";
 import { ObservationPitch } from "./observation/ObservationPitch";
 import { LeaveObservationButton } from "./observation/LeaveObservationButton";
+import { FOLLOW_UP_CONDITIONS } from "@/engine/observation/eyeTestFollowUp";
+import { notebookInsightBlockReason, notebookInsightScope } from "@/engine/insight/notebookInsight";
+import { useTutorialStore } from "@/stores/tutorialStore";
 import { findTouchlineEncounter } from "@/engine/rivals/touchlineEncounter";
 import { QuestionFocusGuide, QuestionLensMatch } from "./observation/QuestionFocusGuide";
 import {
@@ -675,21 +678,32 @@ const SetupView = memo(function SetupView({ session, onBegin, onQuestionChange }
           <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url('${background}')` }} aria-hidden="true" />
           <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/25 to-black/10" aria-hidden="true" />
           <div className="relative flex items-end gap-4">
-            <YouthPortraitWithFallback playerId={lead.playerId} size={96} alt={lead.name} className="h-24 w-24 shrink-0 rounded-none ring-0 ring-offset-0" />
+            {session.eyeTestVersion === 1 ? (
+              <div>
+                <h2 className="font-editorial text-2xl text-white sm:text-3xl">Players on the pitch</h2>
+                <ul className="mt-3 space-y-1 text-sm text-white/85">
+                  {[...players].sort((left, right) => left.name.localeCompare(right.name)).map((player) => (
+                    <li key={player.playerId}>{player.name} · {player.position}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : <><YouthPortraitWithFallback playerId={lead.playerId} size={96} alt={lead.name} className="h-24 w-24 shrink-0 rounded-none ring-0 ring-offset-0" />
             <div>
               <p className="dossier-eyebrow text-white/70">Your lead</p>
               <h2 className="mt-1 font-editorial text-2xl text-white sm:text-3xl">{lead.name}</h2>
               <p className="mt-1 text-sm text-white/75">{lead.position} · First encounter</p>
-            </div>
+            </div></>}
           </div>
         </section>
         <div className="px-5 pb-28 pt-5 sm:px-8 sm:py-8 lg:px-10 xl:px-14">
           <div className="mx-auto max-w-2xl">
             <p className="dossier-eyebrow text-zinc-400">{prologue ? `${prologue.venueLabel} · ${MODE_LABELS[mode]}` : "10:42 · Local school ground"}</p>
             <h2 className="mt-3 font-editorial text-3xl leading-tight text-[var(--foreground)] sm:text-4xl">{prologue?.title ?? "The match started early."}</h2>
-            <p className="mt-4 text-sm leading-7 text-zinc-300">{prologue?.premise ?? `No academy scout is here yet. ${lead.name} was mentioned quietly, but the source only saw one previous match. Watch the play and decide whether the name deserves another look.`}</p>
+            <p className="mt-4 text-sm leading-7 text-zinc-300">{prologue?.premise ?? (session.eyeTestVersion === 1
+              ? "The school coach has invited you down to the touchline. You have time for three passages. Follow whoever interests you, then decide whether anyone deserves another visit."
+              : `No academy scout is here yet. ${lead.name} was mentioned quietly, but the source only saw one previous match. Watch the play and decide whether the name deserves another look.`)}</p>
             <details className="mt-3 text-sm text-quiet"><summary className="min-h-11 cursor-pointer py-3">The contact’s note</summary><blockquote className="border-l-2 border-[var(--signal-moment)] pl-4 text-sm italic leading-7 text-zinc-300">
-              “{prologue?.pressure ?? "Don't ask me if he's a star. I'm telling you nobody important has written the name down yet."}”
+              “{prologue?.pressure ?? (session.eyeTestVersion === 1 ? "Watch the players away from the ball as well. You can always come back for a second look." : "Don't ask me if he's a star. I'm telling you nobody important has written the name down yet.")}”
               <footer className="mt-1 text-xs not-italic text-zinc-400">— {prologue?.sourceContactName ?? session.sourceContactName ?? "Tommy Reyes"}{!prologue && ", 14 minutes ago"}</footer>
             </blockquote></details>
             <dl className="mt-5 flex flex-wrap gap-x-8 gap-y-3 text-sm">
@@ -712,9 +726,14 @@ const SetupView = memo(function SetupView({ session, onBegin, onQuestionChange }
       <h2 className="text-lg font-semibold text-zinc-100 mb-1">
         {MODE_LABELS[mode]}
       </h2>
+      {session.eyeTestFollowUp && <section className="mb-4 max-w-md border-l-2 border-[var(--primary)] px-4 py-1 text-left" aria-label="Your planned test">
+        <h3 className="font-semibold text-zinc-100">Your planned test · {FOLLOW_UP_CONDITIONS[session.eyeTestFollowUp.condition]}</h3>
+        {session.eyeTestFollowUp.question && <p className="mt-1 text-sm text-zinc-300">{session.eyeTestFollowUp.question}</p>}
+        <p className="mt-1 text-sm text-zinc-400">Watch {players.find((p) => p.playerId === session.eyeTestFollowUp?.playerId)?.name ?? "the prospect"} and mark a frame if that condition occurs.</p>
+      </section>}
       <p className="text-sm text-zinc-400 mb-2">
         {session.phases.length} phase{session.phases.length !== 1 ? "s" : ""}
-        {session.focusTokens.total > 0 &&
+        {session.eyeTestVersion !== 1 && session.focusTokens.total > 0 &&
           ` · ${session.focusTokens.total} focus token${session.focusTokens.total !== 1 ? "s" : ""} per half`}
       </p>
 
@@ -816,7 +835,7 @@ const SetupView = memo(function SetupView({ session, onBegin, onQuestionChange }
 
 interface ReflectionViewProps {
   session: ObservationSession;
-  onComplete: () => void;
+  onComplete: (openingLeadPlayerId?: string | null) => void;
 }
 
 const ReflectionView = memo(function ReflectionView({ session, onComplete }: ReflectionViewProps) {
@@ -891,7 +910,7 @@ const ReflectionView = memo(function ReflectionView({ session, onComplete }: Ref
         {/* Session Notes */}
         <SessionNoteInput />
 
-        <Button onClick={onComplete} className="w-full">
+        <Button onClick={() => onComplete()} className="w-full">
           Complete Session
         </Button>
       </div>
@@ -1021,6 +1040,7 @@ export function ObservationScreen() {
   );
   const openingPhaseRequiresFlag = Boolean(
     isOpeningDiscoverySession(activeSession)
+    && activeSession?.eyeTestVersion !== 1
     && activeSession?.mode === "fullObservation"
     && gameState?.veteranPrologue?.activityInstanceId !== activeSession?.activityInstanceId
     && activeSession?.currentPhaseIndex === 1
@@ -1053,6 +1073,13 @@ export function ObservationScreen() {
         activeSession.mode,
       )
     : [];
+  const insightScope = showInsightOverlay && activeSession?.eyeTestVersion === 1 && gameState
+    ? notebookInsightScope(activeSession, gameState.scout.id, Object.values(gameState.observations))
+    : undefined;
+  const availableInsights = insightScope ? insightActions.map((row) => {
+    const reason = notebookInsightBlockReason(row.action.id, insightScope);
+    return reason ? { ...row, canUse: false, reason } : row;
+  }) : insightActions;
   const firstSessionPlayerId = activeSession?.players[0]?.playerId ?? null;
   const openingTargetId = isOpeningDiscoverySession(activeSession)
     ? firstSessionPlayerId
@@ -1062,9 +1089,9 @@ export function ObservationScreen() {
   useEffect(() => {
     setShowInsightOverlay(false);
     setSelectedPitchPlayerId(
-      openingTargetId ?? firstSessionPlayerId,
+      activeSession?.eyeTestVersion === 1 ? null : openingTargetId ?? firstSessionPlayerId,
     );
-  }, [activeSession?.id, openingTargetId, firstSessionPlayerId]);
+  }, [activeSession?.id, activeSession?.eyeTestVersion, openingTargetId, firstSessionPlayerId]);
 
   const closeInsightOverlay = useCallback(() => {
     setShowInsightOverlay(false);
@@ -1147,6 +1174,11 @@ export function ObservationScreen() {
   const handlePitchPlayerSelect = useCallback((playerId: string) => {
     playSFX("click");
     setSelectedPitchPlayerId(playerId);
+    const session = useGameStore.getState().activeSession;
+    if (session?.eyeTestVersion === 1 && isOpeningDiscoverySession(session)
+      && session.players.some((player) => player.playerId === playerId)) {
+      useTutorialStore.getState().completeMilestone("focusedPlayer");
+    }
   }, [playSFX]);
 
   const handleHalftimeApproach = useCallback((approach: ObservationHalftimeApproach) => {
@@ -1175,8 +1207,8 @@ export function ObservationScreen() {
     [],
   );
 
-  const handleCompleteReflection = useCallback(() => {
-    useGameStore.getState().endObservationSession();
+  const handleCompleteReflection = useCallback((openingLeadPlayerId?: string | null) => {
+    useGameStore.getState().endObservationSession(openingLeadPlayerId);
   }, []);
 
   const handleContinue = useCallback(() => {
@@ -1282,7 +1314,7 @@ export function ObservationScreen() {
                   <ObservationPitch session={activeSession} phase={currentPhase} selectedPlayerId={selectedPitchPlayerId} onSelectPlayer={handlePitchPlayerSelect} />
                 </div>
                 <aside className="flex min-h-0 min-w-0 flex-col bg-[var(--background)] pb-6 lg:overflow-y-auto" aria-label="Your scouting notebook" ref={notebookRef}>
-                  <FocusPanel session={activeSession} onAllocateFocus={handleAllocateFocus} onRemoveFocus={handleRemoveFocus} selectedPlayerId={selectedPitchPlayerId} />
+                  {activeSession.eyeTestVersion !== 1 && <FocusPanel session={activeSession} onAllocateFocus={handleAllocateFocus} onRemoveFocus={handleRemoveFocus} selectedPlayerId={selectedPitchPlayerId} />}
                   {isHalfTime && <HalftimeApproachPanel selected={activeSession.halftimeApproach} onSelect={handleHalftimeApproach} />}
                   <section className="border-t border-white/10 px-4 py-3 sm:px-6 sm:py-5" aria-labelledby="observation-evidence-heading" data-tutorial-id="observation-evidence-feed">
                     <div className="flex items-start justify-between gap-3">
@@ -1293,8 +1325,13 @@ export function ObservationScreen() {
                       <span className="mt-1 text-sm tabular-nums text-zinc-400">{currentPhase.minute}′</span>
                     </div>
                     <p className="mt-2 hidden text-xs leading-5 text-zinc-400 sm:block">A first impression. Test it before you make a claim.</p>
-                    <PhaseContent phase={currentPhase} session={activeSession} flaggedMomentIds={flaggedMomentIds} hasPhaseFlag={hasPhaseFlag} requiredLeadId={openingPhaseRequiresFlag ? gameState?.openingCase?.playerId : undefined} onAllocateFocus={handleAllocateFocus} onFlagMoment={handleFlagMoment} onDialogueChoice={handleDialogueChoice} onDataPointSelect={handleDataPointSelect} onStrategicChoice={handleStrategicChoice} />
+                    {activeSession.eyeTestVersion === 1 ? (
+                      activeSession.eyeTestMarks?.length
+                        ? <p className="text-sm text-zinc-300">{activeSession.eyeTestMarks.at(-1)?.description}</p>
+                        : <p className="text-sm text-zinc-300">Select a shirt and save a frame, or keep watching until you have a reason to follow someone.</p>
+                    ) : <PhaseContent phase={currentPhase} session={activeSession} flaggedMomentIds={flaggedMomentIds} hasPhaseFlag={hasPhaseFlag} requiredLeadId={openingPhaseRequiresFlag ? gameState?.openingCase?.playerId : undefined} onAllocateFocus={handleAllocateFocus} onFlagMoment={handleFlagMoment} onDialogueChoice={handleDialogueChoice} onDataPointSelect={handleDataPointSelect} onStrategicChoice={handleStrategicChoice} />}
                   </section>
+                  {activeSession.eyeTestVersion === 1 && <div id="eye-test-notebook-editor" className="empty:hidden px-4 sm:px-6" />}
                   {activeSession.flaggedMoments.length > 0 && (
                     <details className="border-t border-white/10 px-4 py-4 sm:px-6">
                       <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-zinc-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]">In your notebook · {activeSession.flaggedMoments.length} {activeSession.flaggedMoments.length === 1 ? "moment" : "moments"}</summary>
@@ -1325,7 +1362,7 @@ export function ObservationScreen() {
                     </section>
                   ) : (
                   <div className="flex items-center justify-between gap-3">
-                    <div className="hidden text-xs leading-5 text-zinc-400 sm:block"><span className="font-medium text-zinc-200">Passage {activeSession.currentPhaseIndex + 1} of {activeSession.phases.length}</span><br />{activeSession.flaggedMoments.length} recorded · {activeSession.focusTokens.available} focus remaining</div>
+                    <div className="hidden text-xs leading-5 text-zinc-400 sm:block"><span className="font-medium text-zinc-200">Passage {activeSession.currentPhaseIndex + 1} of {activeSession.phases.length}</span><br />{activeSession.flaggedMoments.length} recorded · {activeSession.eyeTestVersion === 1 ? "from your watch" : `${activeSession.focusTokens.available} focus remaining`}</div>
                     <div className="flex w-full items-center gap-2 sm:w-auto">
                       {!isOpeningWatch && <LeaveObservationButton session={activeSession} />}
                       {insightActions.length > 0 && <Button variant="outline" className="min-h-11 shrink-0 gap-2 text-zinc-300" onClick={openInsightOverlay} aria-label="Use Insight action"><Zap size={14} aria-hidden="true" /><span className="hidden min-[430px]:inline">Insight</span><span className="tabular-nums">{insightState.points}</span></Button>}
@@ -1401,7 +1438,7 @@ export function ObservationScreen() {
                 </p>
                 {gameState ? (
                   <div className="space-y-2">
-                    {insightActions.map(({ action, cost, canUse, reason }) => (
+                    {availableInsights.map(({ action, cost, canUse, reason }) => (
                       <button
                         key={action.id}
                         onClick={() => handleUseInsight(action.id)}

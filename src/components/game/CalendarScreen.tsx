@@ -8,6 +8,7 @@ import {
   WeekAdvanceConfirmDialog,
 } from "./settings/useGuardedWeekAdvance";
 import { GameLayout } from "./GameLayout";
+import { DevelopmentLessons } from "./career/ScoutDevelopmentPanel";
 import { isYouthOpeningShell } from "@/lib/youthFirstHour";
 import { openingFollowUpDayIndex } from "@/engine/youth/openingFollowUp";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -156,7 +157,7 @@ export function CalendarScreen() {
 
   // Click-to-place: selected activity + pending day for targetPool activities
   const [selectedActivity, setSelectedActivity] = useState<Activity | null>(() =>
-    pendingCalendarActivity?.type === "followUpSession"
+    pendingCalendarActivity && ["followUpSession", "writePlacementReport", "academyTrialDay"].includes(pendingCalendarActivity.type)
       ? resolvePendingFeaturedActivity(getAvailableCalendarActivities(), pendingCalendarActivity, gameState?.players)
       : null,
   );
@@ -520,6 +521,11 @@ export function CalendarScreen() {
   const handleDaySlotClick = (dayIndex: number) => {
     if (!selectedActivity) return;
     if (!canScheduleAt(selectedActivity, dayIndex)) return;
+    if (selectedActivity.type === "writePlacementReport" && selectedActivity.targetId && !selectedActivity.destinationClubId) {
+      setSelectedPendingDay(dayIndex);
+      setPlacementYouthId(selectedActivity.targetId);
+      return;
+    }
 
     if (selectedActivity.targetPool && selectedActivity.targetPool.length > 0) {
       // Defer to TargetPicker modal
@@ -698,6 +704,12 @@ export function CalendarScreen() {
                   </div>
                 )}
                 {/* Finance summary */}
+                {lastWeekSummary.developmentLessons && lastWeekSummary.developmentLessons.length > 0 && (
+                  <section aria-label="This week’s scout development">
+                    <h3 className="text-sm font-semibold">This week’s lessons</h3>
+                    <DevelopmentLessons lessons={lastWeekSummary.developmentLessons} gameState={gameState} />
+                  </section>
+                )}
                 {lastWeekSummary.financeSummary && (
                   <div className="rounded-md border border-[#27272a] px-3 py-2 text-xs">
                     <p className="text-zinc-500 mb-1">Monthly Pay</p>
@@ -1380,6 +1392,7 @@ export function CalendarScreen() {
                             ...selectedActivity,
                             targetId: placementYouthId,
                             destinationClubId: option.club.id,
+                            placementSourceReportId: pitchOptions?.reportByClubId[option.club.id]?.id,
                             placementPitchPosture,
                             placementSupportCondition,
                             targetPool: undefined,

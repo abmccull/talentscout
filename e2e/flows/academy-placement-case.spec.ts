@@ -181,6 +181,13 @@ test.describe("Academy placement case", () => {
 
     await gamePage.navigateTo("calendar");
     await gamePage.advanceCanonicalWeek();
+    await gamePage.setScreen("youthScouting");
+    const advice = gamePage.page.getByRole("button", { name: `Recommend ${setup.clubName}`, exact: true });
+    await expect(advice).toBeEnabled();
+    await advice.click();
+    await expect(advice).toBeDisabled();
+    await gamePage.setScreen("calendar");
+    await gamePage.advanceCanonicalWeek();
     const resolved = await gamePage.page.evaluate(({ briefId }) => {
       const state = (window as any).__GAME_STORE__.getState().gameState;
       const placement = Object.values(state.placementReports).at(-1) as any;
@@ -195,6 +202,7 @@ test.describe("Academy placement case", () => {
         decisionTotal: decision?.scoreBreakdown?.total,
         presentationScore: decision?.scoreBreakdown?.presentation,
         briefStatus: state.youthRecruitmentBriefs[briefId]?.status,
+        fulfilledBriefIds: Object.values(state.youthRecruitmentBriefs).filter((entry: any) => entry.status === "fulfilled").map((entry: any) => entry.id),
         briefFailures: state.youthRecruitmentBriefs[briefId]?.fulfillmentFailures ?? [],
         reviewCheckpoints: reviews.map((review) => review.checkpoint).sort(),
         placementMessageBody: placementMessage?.body,
@@ -210,6 +218,7 @@ test.describe("Academy placement case", () => {
     expect(resolved.reasons.some((reason: string) => reason.includes("Pathway-led presentation"))).toBe(true);
     expect(resolved.reasons.some((reason: string) => /fit \d+\/100/.test(reason))).toBe(true);
     expect(resolved.briefStatus, resolved.briefFailures.join(", ")).toBe("fulfilled");
+    expect(resolved.fulfilledBriefIds).toEqual([setup.briefId]);
     expect(resolved.reviewCheckpoints).toEqual(["oneSeason", "twoSeasons"]);
     expect(resolved.placementMessageBody).toContain("increased by 5.0 reputation");
     expect(resolved.reputation).toBeGreaterThan(pending.reputation);

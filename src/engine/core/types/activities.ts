@@ -1,5 +1,7 @@
 /** Scouting activities, scheduling targets, and the decisions attached to a visit. */
 
+import type { ScoutSkill } from "./careerProfile";
+
 /** The question the scout deliberately carries into an observation. */
 export type ScoutingQuestionId =
   | "execution"
@@ -83,14 +85,21 @@ export interface Activity {
   slots: number;
   /** ID of the target entity: match, player, contact, etc. */
   targetId?: string;
+  /** Case file chosen when booking a focused study or an independent follow-up. */
+  scoutPractice?: { skill: ScoutSkill; observationId: string; comparisonObservationId?: string };
   /** Discovered local competition to visit in person. */
   hiddenLeagueId?: string;
   /** Explicit destination club for placement/loan activities. */
   destinationClubId?: string;
+  /** A targeted trial authorized by the scout's current employing academy. */
+  employerTrialBriefId?: string;
+  /** The original personally witnessed action and the conditions chosen for a return visit. */
+  eyeTestFollowUp?: { markId: string; condition: "underPressure" | "withoutBall" | "repeatEffort" | "open" };
   /** How the scout frames a youth placement pitch to the destination club. */
   placementPitchPosture?: PlacementPitchPosture;
   /** Safeguard or pathway commitment attached to a youth placement pitch. */
   placementSupportCondition?: PlacementSupportCondition;
+  placementSourceReportId?: string;
   /** Binds a completed workday to the player and creditor of a specific case promise. */
   caseObligationId?: string;
   /** Recruitment brief this scheduled work advances. */

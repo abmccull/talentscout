@@ -129,6 +129,7 @@ export function generateYouthRecruitmentBriefs(
   seasonLength = 38,
   rootSeed = `academy-briefs-s${season}`,
   runManifest?: Pick<RunManifest, "manifestVersion" | "contentDefinitionIds">,
+  employerClubId?: string,
 ): YouthRecruitmentBrief[] {
   const open = Object.values(existing).filter((brief) => brief.status === "open");
   let slots = Math.max(0, maximumOpen - open.length);
@@ -174,7 +175,8 @@ export function generateYouthRecruitmentBriefs(
       tie: rng.next(),
     }))
     .sort((left, right) =>
-      right.identity.opportunityScore - left.identity.opportunityScore
+      Number(right.club.id === employerClubId) - Number(left.club.id === employerClubId)
+      || right.identity.opportunityScore - left.identity.opportunityScore
       || right.club.youthAcademyRating - left.club.youthAcademyRating
       || right.tie - left.tie
       || left.club.id.localeCompare(right.club.id)

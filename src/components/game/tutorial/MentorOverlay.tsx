@@ -232,7 +232,8 @@ export function MentorOverlay() {
     );
     // Off-screen guidance is the route back to the task, so keep its return
     // action visible. In-task guidance must never obstruct the required input.
-    setNeedsCompact(canCollapse && !isOffGuidedScreen && (viewport.width < 768 || !safePosition));
+    const markingFilm = el?.matches('form[data-tutorial-id="observation-reactions"]') === true;
+    setNeedsCompact(canCollapse && !isOffGuidedScreen && (markingFilm || viewport.width < 768 || !safePosition));
     setCompactPos(placeCompactMentor(rect, viewport));
     setPopupPos(safePosition || {
       top: Math.max(8, (viewport.height - cardHeight) / 2),

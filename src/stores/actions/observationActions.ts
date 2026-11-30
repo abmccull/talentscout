@@ -5,6 +5,7 @@
  * investigation, quickInteraction), focus allocation, moment flagging,
  * reflection generation, insight spending, and session lifecycle.
  */
+import { canRunEmployerTrial } from "@/engine/youth/employerVacancy";
 import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import type { GetState, SetState } from "./types";
 import {
@@ -21,6 +22,7 @@ import type {
 } from "@/engine/observation/types";
 import type { InsightActionId } from "@/engine/insight/types";
 import { ACTIVITY_MODE_MAP } from "@/engine/observation/types";
+import { notebookInsightBlockReason, notebookInsightScope } from "@/engine/insight/notebookInsight";
 import { INSIGHT_FATIGUE_COST } from "@/engine/insight/types";
 import type {
   ActivityType,
@@ -60,6 +62,7 @@ import { populateFullObservationPhases } from "@/engine/observation/fullObservat
 import { collectAnalysisSubjects, populateAnalysisPhases } from "@/engine/observation/analysis";
 import { collectIndirectSessionNotes, indirectSessionObservation } from "@/engine/observation/sessionDossier";
 import { processParentCoachMeeting } from "@/engine/youth/venues";
+import { projectAfterHandwrittenWatch } from "@/engine/scout/abilityProjection";
 import { recordPersonalityReveal } from "@/engine/players/personalityReveal";
 import { gameDateOrdinal } from "@/engine/core/gameDate";
 import { getCountryDataSync } from "@/data/countryRegistry";
@@ -112,6 +115,7 @@ import { resolvePersistedCountryCalendarEffects } from "@/engine/world/footballC
 import { countryKeyFromNationality, normalizeCountryKey } from "@/lib/country";
 import {
   claimOpeningDiscovery,
+  claimMarkedOpeningDiscovery,
   isOpeningDiscoverySession,
   resolveOpeningCaseChoice as resolveOpeningCaseChoiceEngine,
   shapeOpeningObservationSession,
@@ -119,6 +123,11 @@ import {
 } from "@/engine/youth/openingCase";
 import { shapeVeteranPrologueSession } from "@/engine/youth/veteranPrologueSession";
 import { deriveScoutingCaseObservationFocus } from "@/engine/reports/caseQuestions";
+import { captureEyeTestClip } from "@/engine/observation/eyeTestPossessions";
+import { plannedEyeTest, reviewEyeTestFollowUp } from "@/engine/observation/eyeTestRetest";
+import { eyeTestPractice, recordEyeTestMark, skillForEyeTestMark } from "@/engine/observation/eyeTestNotebook";
+import { recordJudgmentPractice } from "@/engine/scout/development";
+import type { EyeTestMarkInput } from "@/engine/core/types";
 import { describeFlaggedMoment } from "@/engine/observation/momentReading";
 
 const INVESTIGATION_CONTACT_TYPES: Partial<
@@ -173,7 +182,9 @@ function resolveInvestigationContact(
 function serializeReflectionHypotheses(
   session: ObservationSession,
 ): ReflectionHypothesisRecord[] {
-  return session.hypotheses.map((hypothesis) => ({
+  const hypotheses = session.eyeTestVersion === 1 ? session.hypotheses.filter((hypothesis) =>
+    hypothesis.evidence.some((evidence) => evidence.sourceId === session.id)) : session.hypotheses;
+  return hypotheses.map((hypothesis) => ({
     ...hypothesis,
     evidence: hypothesis.evidence.map((item) => ({ ...item })),
   }));
@@ -224,7 +235,7 @@ function serializeFlaggedMoments(
 function retainedMomentCue(session: ObservationSession, flagged: SessionFlaggedMoment) {
   const focused = session.players.some((player) => player.playerId === flagged.moment.playerId
     && player.focusedPhases.includes(flagged.phaseIndex));
-  return focused ? session.cueReadings?.find((cue) => cue.momentId === flagged.moment.id
+  return focused || session.eyeTestVersion === 1 ? session.cueReadings?.find((cue) => cue.momentId === flagged.moment.id
     && cue.playerId === flagged.moment.playerId) : undefined;
 }
 
@@ -367,6 +378,34 @@ function buildInteractiveObservationBatch(
       const observation = indirectSessionObservation(session, player, gameState.scout, context, notes);
       observations[observation.id] = observation;
       observationIds.push(observation.id);
+      continue;
+    }
+    if (session.eyeTestVersion === 1) {
+      const marked = (session.eyeTestMarks ?? []).filter((mark) => mark.playerId === sessionPlayer.playerId);
+      if (!marked.length) continue;
+      const id = `observation:${session.id}:${player.id}`;
+      const observation: Observation = {
+        id, playerId: player.id, scoutId: gameState.scout.id,
+        sourceSessionId: session.id, activityInstanceId: session.activityInstanceId,
+        week: session.startedAtWeek, season: session.startedAtSeason, context, situation: session.situation,
+        watchSourceId: session.watchSourceId,
+        ...(session.watchSourceId?.startsWith("fixture:") ? { matchId: session.watchSourceId.slice(8) } : {}),
+        eyeTestMarkIds: marked.map((mark) => mark.id),
+        firsthandSkills: [...new Set(marked.filter((mark) => mark.interpretation !== "noConclusion"
+          && mark.supported.includes(mark.interpretation)).map(skillForEyeTestMark))],
+        notes: marked.map((mark) => mark.description), attributeReadings: [], flaggedMoments: [],
+      };
+      const abilityReading = projectAfterHandwrittenWatch(player, gameState.scout, existingObservations, observation);
+      observations[id] = abilityReading ? { ...observation, abilityReading } : observation;
+      observationIds.push(id);
+      const youth = Object.values(unsignedYouth).find((entry) => entry.player.id === player.id);
+      if (youth && !youth.discoveredBy.includes(gameState.scout.id)) {
+        unsignedYouth[youth.id] = { ...youth, discoveredBy: [...youth.discoveredBy, gameState.scout.id] };
+      }
+      const preview = Object.values(nextSimulatedYouth ?? {}).find((entry) => entry.player.id === player.id);
+      if (nextSimulatedYouth && preview && !preview.discoveredBy.includes(gameState.scout.id)) {
+        nextSimulatedYouth[preview.id] = { ...preview, discoveredBy: [...preview.discoveredBy, gameState.scout.id] };
+      }
       continue;
     }
     const focusedPhases = new Set(sessionPlayer.focusedPhases);
@@ -527,7 +566,7 @@ function buildReflectionJournalEntry(
   const gutFeelingPlayerId = reflectionResult?.gutFeelingCandidate?.playerId;
   const playerIds = Array.from(new Set([
     ...observedPlayerIds,
-    ...session.focusTokens.allocations.map((allocation) => allocation.playerId),
+    ...(session.eyeTestVersion === 1 ? [] : session.focusTokens.allocations.map((allocation) => allocation.playerId)),
     ...session.flaggedMoments.map((flaggedMoment) => flaggedMoment.moment.playerId),
     ...hypotheses.map((hypothesis) => hypothesis.playerId),
     ...(gutFeelingPlayerId ? [gutFeelingPlayerId] : []),
@@ -556,6 +595,13 @@ function buildReflectionJournalEntry(
     flaggedMoments,
     observationIds,
     evidenceVersion: 1,
+    ...(session.eyeTestVersion === 1 ? {
+      watchSourceId: session.watchSourceId,
+      ...(session.eyeTestFollowUp ? { eyeTestFollowUp: reviewEyeTestFollowUp(session) } : {}),
+      eyeTestMarks: session.eyeTestMarks ?? [],
+      eyeTestClips: [...new Set((session.eyeTestMarks ?? []).map((mark) => mark.phaseIndex))]
+        .flatMap((index) => captureEyeTestClip(session, index) ?? []),
+    } : {}),
     touchlineDecision: session.touchlineDecision,
     scoutingQuestionId: session.scoutingQuestionId,
     evidenceCards,
@@ -601,6 +647,7 @@ function buildInsightPlayerIndex(
 }
 
 function resolveInsightTargetPlayerId(session: ObservationSession): string | undefined {
+  if (session.eyeTestVersion === 1) return session.eyeTestMarks?.filter((mark) => !mark.contextual).at(-1)?.playerId;
   return session.focusTokens.allocations[0]?.playerId
     ?? session.players.find((player) => player.isFocused)?.playerId
     ?? session.players[0]?.playerId;
@@ -819,6 +866,7 @@ export function createObservationActions(get: GetState, set: SetState) {
       const scheduledActivity = activityInstanceId
         ? resolveObservationActivity(gameState, activityType as ActivityType, targetId, activityInstanceId)?.activity
         : undefined;
+      if (scheduledActivity && !canRunEmployerTrial(gameState, scheduledActivity)) return;
       const countryId = getObservationVenueCountry(gameState, scheduledActivity?.targetId)
         ?? (targetId ? getPlayerScoutingCountry(gameState, canonicalTargetId ?? targetId) : undefined)
         ?? (isScoutAbroad(gameState.scout, gameState.currentWeek)
@@ -853,7 +901,12 @@ export function createObservationActions(get: GetState, set: SetState) {
         scheduledActivity?.scoutingQuestionIds ?? caseFocus?.scoutingQuestionIds,
       );
 
+      const bookedPlayer = scheduledActivity?.eyeTestFollowUp && scheduledActivity.targetId
+        ? resolveSessionPlayerProfile(gameState, simulatedYouth, scheduledActivity.targetId) : undefined;
+      const followUp = bookedPlayer && scheduledActivity ? plannedEyeTest(gameState, scheduledActivity, bookedPlayer.id) : undefined;
+      if (scheduledActivity?.eyeTestFollowUp && !followUp) return;
       const config = {
+        eyeTestFollowUp: followUp,
         activityType: activityType as ActivityType,
         activityInstanceId,
         specialization: gameState.scout.primarySpecialization,
@@ -923,6 +976,18 @@ export function createObservationActions(get: GetState, set: SetState) {
           : shapeOpeningObservationSession(session, openingLead);
       }
 
+      if (session.mode === "fullObservation") {
+        const fixtureId = scheduledActivity?.targetId && gameState.fixtures[scheduledActivity.targetId]?.id;
+        const watchSourceId = fixtureId ? "fixture:" + fixtureId : scheduledActivity
+          ? ["activity", gameState.currentSeason, gameState.currentWeek, scheduledActivity.instanceId ?? activityInstanceId].join(":")
+          : "session:" + session.id;
+        session = {
+          ...session, eyeTestVersion: 1, eyeTestMarks: [], watchSourceId,
+          players: session.players.map((participant) => ({
+            ...participant, age: playerProfiles[participant.playerId]?.age, clubId: playerProfiles[participant.playerId]?.clubId,
+          })),
+        };
+      }
       const initialQuestion = session.scoutingQuestionId
         ?? session.questionOptions?.[0]?.id
         ?? getDefaultScoutingQuestion(session.specialization);
@@ -1060,10 +1125,25 @@ export function createObservationActions(get: GetState, set: SetState) {
       commitSessionUpdate(updatedSession, gameState);
     },
 
+    markEyeTestObservation: (input: EyeTestMarkInput) => {
+      const { activeSession, gameState } = get();
+      if (!activeSession || !gameState) return false;
+      const updated = recordEyeTestMark(activeSession, input);
+      if (updated === activeSession) return false;
+      commitSessionUpdate(updated, gameState);
+      if (isOpeningDiscoverySession(updated)) {
+        const guide = useTutorialStore.getState();
+        guide.completeMilestone("focusedPlayer");
+        guide.completeMilestone("flaggedBreakthrough");
+      }
+      return true;
+    },
+
     flagSessionMoment: (momentId: string, reaction: SessionFlaggedMoment['reaction']) => {
       const { activeSession, gameState } = get();
       if (!activeSession) return;
       const currentPhase = activeSession.phases[activeSession.currentPhaseIndex];
+      if (activeSession.eyeTestVersion === 1) return;
       const requestedMoment = currentPhase?.moments.find((moment) => moment.id === momentId);
       const existingPhaseFlag = activeSession.flaggedMoments.find(
         (flagged) => flagged.phaseIndex === activeSession.currentPhaseIndex,
@@ -1132,7 +1212,7 @@ export function createObservationActions(get: GetState, set: SetState) {
       commitSessionUpdate(updatedSession, gameState);
     },
 
-    endObservationSession: () => {
+    endObservationSession: (openingLeadPlayerId?: string | null) => {
       const {
         activeSession,
         gameState,
@@ -1182,13 +1262,15 @@ export function createObservationActions(get: GetState, set: SetState) {
             simulatedYouth: weekSimulation?.youthVenueResults?.updatedUnsignedYouth,
           };
 
-      // Accumulate insight points
-      const scout = didCompleteLifecycle
-        ? applyScoutSkillXp(
-            gameState.scout,
-            calculateEvidencePracticeXp(evidenceCards),
-          )
-        : gameState.scout;
+      let scout = gameState.scout;
+      if (didCompleteLifecycle) {
+        if (completed.eyeTestVersion === 1) {
+          const practice = eyeTestPractice(completed, gameState.reflectionJournal ?? {});
+          if (practice) scout = recordJudgmentPractice(scout, practice);
+        } else {
+          scout = applyScoutSkillXp(scout, calculateEvidencePracticeXp(evidenceCards));
+        }
+      }
       const currentInsight = normalizeInsightState(
         scout.insightState ?? createInsightState(),
       );
@@ -1265,17 +1347,21 @@ export function createObservationActions(get: GetState, set: SetState) {
       const openingDiscoveryCompleted = didCompleteLifecycle
         && isOpeningDiscoverySession(completed);
       const nextGameState = openingDiscoveryCompleted
-        ? claimOpeningDiscovery(synchronizedState)
+        ? completed.eyeTestVersion === 1
+          ? claimMarkedOpeningDiscovery(synchronizedState, completed, openingLeadPlayerId)
+          : claimOpeningDiscovery(synchronizedState)
         : synchronizedState;
 
+      const openingWithoutLead = openingDiscoveryCompleted && !nextGameState.openingCase;
+      if (openingWithoutLead) useTutorialStore.getState().skipGuidedSession();
       set({
         activeSession: null,
         sessionReturnScreen: null,
         lastReflectionResult: null,
         selectedPlayerId: openingDiscoveryCompleted
-          ? gameState.openingCase?.playerId ?? get().selectedPlayerId
+          ? nextGameState.openingCase?.playerId ?? null
           : get().selectedPlayerId,
-        currentScreen: openingDiscoveryCompleted
+        currentScreen: openingWithoutLead ? "calendar" : openingDiscoveryCompleted
           ? "openingDiscovery" as GameScreen
           : requestedNextScreen,
         weekSimulation: weekSimulation?.youthVenueResults && observationBatch.simulatedYouth
@@ -1329,6 +1415,8 @@ export function createObservationActions(get: GetState, set: SetState) {
       // Check if can use
       const check = canUseInsight(insightState, actionId, scout, activeSession.mode);
       if (!check.canUse) return false;
+      const observationHistory = activeSession.eyeTestVersion === 1 ? Object.values(gameState.observations) : undefined;
+      if (observationHistory && notebookInsightBlockReason(actionId, notebookInsightScope(activeSession, scout.id, observationHistory))) return false;
 
       // Spend IP and check for fizzle
       const rng = createRNG(`${gameState.seed}-insight-${gameState.currentWeek}-${actionId}`);
@@ -1351,7 +1439,7 @@ export function createObservationActions(get: GetState, set: SetState) {
       const context = {
         scout,
         session: activeSession,
-        targetPlayerId,
+        targetPlayerId, observationHistory,
         players,
         contacts: gameState.contacts,
         subRegionId: resolveInsightSubRegionId(

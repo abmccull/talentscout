@@ -550,6 +550,8 @@ export interface SessionPhase {
  * The full PlayerProfile lives in GameState; this is a lightweight session view.
  */
 export interface SessionPlayer {
+  clubId?: string;
+  age?: number;
   /** Reference to the PlayerProfile id in GameState. */
   playerId: string;
   /** Display name for the session UI. */
@@ -578,6 +580,11 @@ export interface SessionPlayer {
  * into a SessionResult when state reaches 'complete'.
  */
 export interface ObservationSession {
+  /** Absent on a legacy watch in progress: finish using its original evidence rules. */
+  eyeTestVersion?: 1;
+  eyeTestFollowUp?: import("../core/types/scouting").PlannedEyeTest;
+  watchSourceId?: string;
+  eyeTestMarks?: import("../core/types/scouting").EyeTestMark[];
   touchlineDecision?: import("../core/types/youth").TouchlineDecision;
   /** Prospect explicitly associated with the activity. General briefings have no subject. */
   targetPlayerId?: string;
@@ -663,6 +670,7 @@ export interface ObservationSession {
  * Passed to the session factory function.
  */
 export interface SessionConfig {
+  eyeTestFollowUp?: import("../core/types/scouting").PlannedEyeTest;
   /** The scheduled activity type determining mode and phase count. */
   activityType: ActivityType;
   /** Scheduled activity instance key (calendar instanceId or deterministic fallback). */

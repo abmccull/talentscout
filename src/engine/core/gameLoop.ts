@@ -163,6 +163,7 @@ import {
 } from "../recruitment";
 import { processLoanOutcomeReputation } from "../firstTeam/loanIntegration";
 import { applyScoutSkillXp } from "../scout/progression";
+import { settleAlumniDebuts } from "../scout/placementLearning";
 import { applyFixtureResults, getSeasonLength, getWeekFixtureIds, isGameDateAtOrAfter } from "./gameDate";
 import { selectLatestReportsByCaseOpenedInRange } from "../reports/reportAccountability";
 import { recordCompletedSeason, recordPlayerSeasonRatings } from "../world/worldHistory";
@@ -3125,7 +3126,7 @@ export function advanceWeek(
       100,
     ),
   };
-  const updatedScout = applyScoutSkillXp(
+  let updatedScout = applyScoutSkillXp(
     reputationUpdatedScout,
     {
       [seasonScout.primarySpecialization === "youth"
@@ -3133,6 +3134,12 @@ export function advanceWeek(
         : "playerJudgment"]: (tickResult.loanOutcomeXp ?? 0) + loanClosureSettlement.xpAward,
     },
   );
+
+  if (tickResult.alumniMilestones?.some((event) => event.type === "firstTeamDebut")) {
+    const settled = settleAlumniDebuts(updatedScout, state, updatedAlumniRecords);
+    updatedScout = settled.scout;
+    updatedAlumniRecords = settled.records;
+  }
 
   // ---- A4: Satisfaction history: accumulate deltas with a rolling cap ----
   let allDeltas: BoardSatisfactionDelta[] = [...tickResult.satisfactionDeltas];
@@ -3233,8 +3240,8 @@ export function advanceWeek(
       state.currentSeason,
       tickResult.relegationResult,
     );
-    updatedPlayers = recordPlayerSeasonRatings(updatedPlayers, performances, state.currentSeason);
-    updatedRetiredPlayers = recordPlayerSeasonRatings(updatedRetiredPlayers, performances, state.currentSeason);
+    updatedPlayers = recordPlayerSeasonRatings(updatedPlayers, performances, state.currentSeason, historicallyRelevantPlayerIds);
+    updatedRetiredPlayers = recordPlayerSeasonRatings(updatedRetiredPlayers, performances, state.currentSeason, historicallyRelevantPlayerIds);
 
     // Age unsigned youth +1 year at season end
     // (youthAgingResult pool updates and retirements were already applied above)

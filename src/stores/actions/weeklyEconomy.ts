@@ -1,4 +1,5 @@
 import type { GameState } from "@/engine/core/types";
+import { getReportMarketAudience } from "@/engine/reports/reportAudience";
 import { createRNG } from "@/engine/rng";
 import { getSeasonLength } from "@/engine/core/gameLoop";
 import { isFinancialPeriodClose } from "@/engine/core/annualization";
@@ -145,6 +146,7 @@ export function processWeeklyEconomy(
           marketplaceConditions.opportunityMultiplier
           * agencyPolicyModifiers.marketplaceDemandMultiplier,
       },
+      (report, target, exclusive) => getReportMarketAudience(nextState, report, target, exclusive),
     );
     econFinances = bidResult.finances;
     if (bidResult.inboxMessages.length > 0) {
@@ -532,6 +534,7 @@ export function processWeeklyEconomy(
       nextState.scout,
       econFinances,
       "independentMilestone",
+      nextState,
     );
     if (advancement.decision.eligible) {
       const chronology = nextState.careerChronology ?? createCareerChronologyState({

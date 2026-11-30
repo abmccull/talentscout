@@ -32,10 +32,12 @@ describe("calendar pending focus", () => {
     })).toBeNull();
   });
   it("prefills the requested youth from the pool and follows a signed player from their dossier", () => {
-    const pending = { type: "followUpSession", targetId: "p2", label: "Follow-up with Jae" };
+    const pending = { type: "followUpSession", targetId: "p2", label: "Follow-up with Jae",
+      eyeTestFollowUp: { markId: "watch-a:p2", condition: "underPressure" as const } };
     const pooled: Activity = { type: "followUpSession", slots: 1, description: "Follow up",
       targetPool: [{ id: "p1", name: "Ben" }, { id: "p2", name: "Jae" }] };
     expect(resolvePendingFeaturedActivity([pooled], pending)).toMatchObject({
+      eyeTestFollowUp: pending.eyeTestFollowUp,
       targetId: "p2", targetPool: undefined, description: pending.label,
     });
     const players = { p2: { id: "p2" } as Player };

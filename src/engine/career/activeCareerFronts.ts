@@ -29,7 +29,7 @@ import {
 } from "@/engine/world/developmentEnvironment";
 
 export type ActiveCareerFrontKind = "stalledPathway";
-export type ActiveCareerFrontTrigger = "released" | "restrictedEnvironment";
+export type ActiveCareerFrontTrigger = "released" | "restrictedEnvironment" | "missedOfferProjection";
 export type ActiveCareerFrontUrgency = "watch" | "pressing" | "critical";
 export type ActiveCareerFrontDecisionStatus =
   | "unaddressed"
@@ -188,6 +188,7 @@ function activeFrontForAlumni(input: {
   elapsedWeeks: number;
   appearances: number;
   projection: PlayerDevelopmentEnvironmentProjection;
+  offerShortfall?: string;
 }): ActiveCareerFront | undefined {
   const { state, record, player, elapsedWeeks, appearances, projection } = input;
   if (elapsedWeeks < MIN_PATHWAY_AGE_WEEKS || record.currentStatus === "retired") {
@@ -199,11 +200,11 @@ function activeFrontForAlumni(input: {
   const restricted = (
     projection.band === "restricted" || projection.band === "adverse"
   ) && Boolean(visiblePathwayRisk) && appearances <= 3;
-  if (!released && !restricted) return undefined;
+  if (!released && !restricted && !input.offerShortfall) return undefined;
 
   const trigger: ActiveCareerFrontTrigger = released
     ? "released"
-    : "restrictedEnvironment";
+    : input.offerShortfall ? "missedOfferProjection" : "restrictedEnvironment";
   const clubId = player.clubId || record.currentClubId || record.placedClubId || undefined;
   const clubName = clubId ? state.clubs[clubId]?.name ?? projection.clubName : projection.clubName;
   const name = playerName(player);
@@ -224,7 +225,7 @@ function activeFrontForAlumni(input: {
   );
   const premise = released
     ? `${name} has left ${clubName}. The route created by your recommendation has broken before it became a stable senior pathway.`
-    : `${name}'s route at ${clubName} has stalled. ${risk?.summary ?? projection.summary}`;
+    : input.offerShortfall ?? `${name}'s route at ${clubName} has stalled. ${risk?.summary ?? projection.summary}`;
   const stakes = released
     ? [
         "A player you placed needs a credible route back into structured football.",
@@ -232,7 +233,7 @@ function activeFrontForAlumni(input: {
         "How you respond will be compared with the next eight weeks of the player's career.",
       ]
     : [
-        `Only ${appearances} appearance${appearances === 1 ? "" : "s"} are recorded in the latest season sample.`,
+        `${appearances} appearance${appearances === 1 ? "" : "s"} are recorded in the latest season sample.`,
         "Pushing now may protect the player while straining the club relationship.",
         "Waiting protects access but keeps your reputation attached to the current timetable.",
       ];
@@ -287,10 +288,17 @@ export function projectActiveCareerFronts(
   const fronts: ActiveCareerFront[] = [];
 
   for (const record of state.alumniRecords ?? []) {
+    const recentReview = record.caseId && state.scoutingCases?.[record.caseId]?.reviewIds
+      ?.map(id => state.recommendationReviews?.[id]).filter(review => review?.status === "complete"
+        && review.clubId === record.placedClubId && review.playerId === record.playerId)
+      .sort((a, b) => b.dueSeason - a.dueSeason || b.dueWeek - a.dueWeek)[0];
+    const offerShortfall = recentReview && recentReview.playerFacingDimensions?.find(d =>
+      d.key === "offeredPathway" && d.status === "negative")?.summary;
     if (
       record.currentStatus !== "released"
       && record.currentStatus !== "academy"
       && record.currentStatus !== "loaned"
+      && !(offerShortfall && record.currentStatus === "firstTeam")
     ) continue;
     const elapsedWeeks = gameWeeksBetweenWithCalendar(
       calendar,
@@ -304,7 +312,7 @@ export function projectActiveCareerFronts(
     const appearances = latestSeasonAppearances(record);
     // Appearance volume is the cheapest pathway-health evidence. Avoid the
     // full fixture/club index when a contracted player's route is visibly live.
-    if (!released && appearances > 3) continue;
+    if (!released && !offerShortfall && appearances > 3) continue;
     if (options.onlyUnaddressed && decisionStatus(state, player.id, record.id).status !== "unaddressed") {
       continue;
     }
@@ -322,6 +330,7 @@ export function projectActiveCareerFronts(
       elapsedWeeks,
       appearances,
       projection,
+      offerShortfall: offerShortfall || undefined,
     });
     if (front) fronts.push(front);
   }

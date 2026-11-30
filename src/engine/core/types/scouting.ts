@@ -1,7 +1,7 @@
 /** Scouting observations, evidence, sources, analysts and department staff. */
 
 import type { ActivityType, ScoutingQuestionId } from "./activities";
-import type { Specialization } from "./careerProfile";
+import type { ScoutSkill, Specialization } from "./careerProfile";
 import type { ContactInteraction, GossipItem } from "./networkDepth";
 import type {
   GameDate,
@@ -65,9 +65,17 @@ export interface AttributeReading {
 }
 
 export interface Observation {
+  /** Underlying match or appointment for a firsthand watch. */
+  watchSourceId?: string;
   id: string;
   playerId: string;
   scoutId: string;
+  /** A completed case study used this observation as its source. */
+  studiedForDevelopment?: boolean;
+  /** Domains supported by the scout's personally marked actions; never an attribute rating. */
+  firsthandSkills?: ScoutSkill[];
+  /** Factual notebook marks underlying a firsthand watch. */
+  eyeTestMarkIds?: string[];
   /** Interactive session that produced this evidence, when applicable. */
   sourceSessionId?: string;
   /** Scheduled activity instance that produced this evidence. */
@@ -327,6 +335,44 @@ export type EvidenceConfidenceBand =
 
 export type ObservationHalftimeApproach = "confirm" | "challenge" | "broaden";
 
+/** A scout's own annotation. Frame and fact are validated against the saved possession. */
+export interface EyeTestMarkInput {
+  phaseIndex: number;
+  frameIndex: number;
+  playerId: string;
+  factId: string;
+  interpretation: EvidenceClassificationId;
+  confidence: EvidenceConfidenceBand;
+  reaction: "promising" | "concerning" | "interesting" | "needs_more_data";
+  nextTest: string;
+  note?: string;
+}
+
+export interface PlannedEyeTest {
+  markId: string;
+  playerId: string;
+  condition: NonNullable<import("./activities").Activity["eyeTestFollowUp"]>["condition"];
+  question: string;
+  originalSource: string;
+  originalInterpretation: EvidenceClassificationId;
+  originalReaction: EyeTestMarkInput["reaction"];
+}
+
+export interface EyeTestFollowUpReview extends PlannedEyeTest {
+  outcome: "untested" | "retained" | "revised" | "withheld";
+  markIds: string[];
+}
+
+export interface EyeTestMark extends EyeTestMarkInput {
+  /** An unidentified shirt can be annotated only as part of the passage. */
+  contextual?: true;
+  id: string;
+  clipId: string;
+  description: string;
+  /** Interpretations this particular action can support. A scout may record a different opinion. */
+  supported: EvidenceClassificationId[];
+}
+
 /** Player-visible factor trail for one deterministic cue resolution. */
 export interface ScoutCueFactorBreakdown {
   domainSkill: number;
@@ -342,6 +388,8 @@ export interface ScoutCueFactorBreakdown {
 
 /** A possible cue during a live session. It never exposes hidden player truth. */
 export interface ScoutCueReading {
+  watchSourceId?: string;
+  eyeTestMark?: EyeTestMark;
   id: string;
   /** Catalog action that supports this cue; absent in older saved evidence. */
   actionId?: string;
@@ -425,6 +473,8 @@ export interface StructuredAssessmentScore {
 
 /** Authoritative judgment state for both an initial read and a formal report. */
 export interface StructuredScoutingAssessment {
+  /** Cited firsthand frames as they stood at filing. Private notebook notes are never sent. */
+  witnessedMarks?: Omit<EyeTestMark, "note">[];
   version: 1;
   kind: "initial" | "formal";
   questionId: ScoutingQuestionId;

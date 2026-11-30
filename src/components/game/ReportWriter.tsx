@@ -1,4 +1,5 @@
 "use client";
+import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { setEscapeGuardHandler } from "@/lib/useKeyboardNav";
 import { useDialogFocusTrap } from "@/lib/a11y/useDialogFocusTrap";
@@ -11,6 +12,7 @@ import { getCommissionDisclosureRisk } from "@/engine/youth/caseWork";
 import { Badge } from "@/components/ui/badge";
 import { AlertTriangle, FileText, ArrowLeft, TrendingUp, Lightbulb, Target, DollarSign, X } from "lucide-react";
 import { Tooltip } from "@/components/ui/tooltip";
+import { forecastWatchSources, SUSTAINED_SENIOR_MINUTES } from "@/engine/scout/placementLearning";
 import type {
   ConvictionLevel,
   AttributeReading,
@@ -130,6 +132,7 @@ export function ReportWriter() {
   const t = useTranslations("report");
   const tc = useTranslations("common");
   const [isDirty, setIsDirty] = useState(false);
+  const [seniorMinutesForecast, setSeniorMinutesForecast] = useState<StructuredReportInput["seniorMinutesForecast"]>();
   const [reviewSectionId, setReviewSectionId] = useState<string | null>(null);
   const [conviction, setConviction] = useState<ConvictionLevel>("note");
   const [summary, setSummary] = useState("");
@@ -265,9 +268,12 @@ export function ReportWriter() {
     return Object.values(gameState.youthRecruitmentBriefs)
       .filter((brief) =>
         brief.status === "open"
+        && (gameState.scout.careerPath !== "club" || brief.clubId === gameState.scout.currentClubId)
       )
       .sort((left, right) =>
-        Number(
+        Number(right.employerChoice?.kind === "recommend" && right.employerChoice.playerId === player.id)
+        - Number(left.employerChoice?.kind === "recommend" && left.employerChoice.playerId === player.id)
+        || Number(
           right.requiredPositions.includes(player.position)
           || player.secondaryPositions.some((position) => right.requiredPositions.includes(position)),
         ) - Number(
@@ -409,6 +415,10 @@ export function ReportWriter() {
     setEstimatedWeeklyWage(Math.min(activeBrief.weeklyWageBudget, Math.max(150, Math.round(activeBrief.weeklyWageBudget * 0.75))));
   }, [activeBrief, compatibleRoles, gameState, player]);
 
+  useEffect(() => {
+    setSeniorMinutesForecast(undefined);
+  }, [player?.id, activeBrief?.id]);
+
   const selectedRiskAssessments = useMemo<ReportRiskAssessment[]>(() =>
     YOUTH_REPORT_RISK_OPTIONS.flatMap((option) => {
       const draft = riskDrafts[option.id];
@@ -433,6 +443,7 @@ export function ReportWriter() {
       presentationApproach,
       recruitmentNeed,
       recommendedAction,
+      seniorMinutesForecast,
       selectedRiskAssessments,
       estimatedWeeklyWage,
       verificationDeadline,
@@ -450,6 +461,7 @@ export function ReportWriter() {
     presentationApproach,
     projectedRole,
     recommendedAction,
+    seniorMinutesForecast,
     recruitmentNeed,
     selectedRiskAssessments,
     verificationDeadline,
@@ -499,6 +511,9 @@ export function ReportWriter() {
     ? initialAssessmentConviction(initialAssessmentInput?.confidence)
     : conviction;
   const assessment = initialAssessmentMode ? initialAssessmentResult?.assessment : formalAssessmentResult?.assessment;
+  const forecastWatches = player && seniorMinutesForecast
+    ? forecastWatchSources({ playerId: player.id, seniorMinutesForecast, evidenceAssessment: assessment }, initialAssessmentCards)
+    : [];
   const totalReportQualityBonus = gameState ? reportPreparationBonus({
     scout: gameState.scout,
     equipmentBonus: equipmentReportQualityBonus,
@@ -1161,6 +1176,29 @@ export function ReportWriter() {
                   </div>
                 </fieldset>
 
+                <label className="block space-y-1 text-sm text-white">
+                  <span className="block font-semibold">Senior opportunity forecast</span>
+                  <span className="block text-xs text-[var(--muted-foreground)]">Predict a senior debut within two years or regular minutes in either of the next two season summaries. Cite your own marks from two separate watches.</span>
+                  <select
+                    className="w-full rounded border border-white/15 bg-[var(--surface)] p-2"
+                    value={seniorMinutesForecast ?? ""}
+                    onChange={(event) => {
+                      setIsDirty(true);
+                      const value = event.currentTarget.value;
+                      setSeniorMinutesForecast(value === "debut" || value === "sustainedMinutes" ? value : undefined);
+                    }}
+                  >
+                    <option value="">Leave open</option>
+                    <option value="debut">A first recorded senior appearance</option>
+                    <option value="sustainedMinutes">{SUSTAINED_SENIOR_MINUTES} senior minutes in one season</option>
+                  </select>
+                  {seniorMinutesForecast && (
+                    <span className="block text-xs text-[var(--muted-foreground)]" role="status">
+                      {forecastWatches.length} of 2 supporting watches cited in this report.
+                    </span>
+                  )}
+                </label>
+
                 <WorkspaceDisclosure
                   id="report-section-framing"
                   data-testid="report-presentation-room"
@@ -1368,6 +1406,7 @@ export function ReportWriter() {
                                 ))}
                               </select>
                             </label>
+                            {selectedCard?.eyeTestMark && <EyeTestEvidenceNote mark={selectedCard.eyeTestMark} />}
                             {selectedCard && (
                               <fieldset className="space-y-2">
                                 <legend className="text-meta font-medium text-zinc-400">Interpretation</legend>

@@ -387,6 +387,7 @@ describe("analyst review integrity", () => {
         "academyVisit",
         [],
       ),
+      matchId: "original-fixture",
       week: 1,
       season: 1,
     };
@@ -493,5 +494,20 @@ describe("analyst review integrity", () => {
       (review) => review.id === secondReview.id,
     )?.status).toBe("available");
     expect(Object.values(store.gameState!.reports)).toHaveLength(1);
+
+    const replay = { ...observation, id: "replayed-watch", sourceSessionId: "new-session", week: 2 };
+    const originalXp = store.gameState!.scout.skillXp;
+    store = { ...store, selectedPlayerId: player.id, currentScreen: "reportWriter",
+      gameState: { ...store.gameState!, currentWeek: 2, observations: { [replay.id]: replay } } };
+    actions.submitReport("recommend", summary, strengths, weaknesses);
+    expect(Object.values(store.gameState!.reports)).toHaveLength(1);
+    expect(store.gameState!.scout.skillXp).toEqual(originalXp);
+    expect(store.gameState!.finances!.analystReviews.find(review => review.id === secondReview.id)?.status).toBe("available");
+
+    const newWatch = { ...replay, id: "independent-watch", matchId: "next-fixture" };
+    store = { ...store, gameState: { ...store.gameState!, observations: { [replay.id]: replay, [newWatch.id]: newWatch } } };
+    actions.submitReport("recommend", summary, strengths, weaknesses);
+    expect(Object.values(store.gameState!.reports)).toHaveLength(2);
+    expect(store.gameState!.finances!.analystReviews.find(review => review.id === secondReview.id)?.status).toBe("consumed");
   });
 });

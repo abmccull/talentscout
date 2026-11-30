@@ -1,3 +1,4 @@
+import { saveFilmMark } from "../helpers/eyeTestWatch";
 import { test, expect, type GamePage } from "../fixtures";
 import { readNativeSave } from "../helpers/native-save";
 import type { ScoutEvidenceClaim } from "../../src/engine/core/types";
@@ -23,8 +24,7 @@ test.describe("scouting judgment in the rendered career", () => {
     test(choice + " after flagging a contested prospect", async ({ gamePage, page }) => {
       await seedCareer(gamePage);
       await page.setViewportSize({ width: choice === "Stay and watch" ? 1280 : 390, height: 800 });
-      // Seed an in-progress, focused watch from actual generated moments. The player
-      // still has to flag that moment and choose how to respond using the live UI.
+      // A real rival is pursuing this known youth when the scout opens the watch.
       const target = await page.evaluate(() => {
         const store = (window as unknown as TestWindow).__GAME_STORE__;
         const game = store.getState().gameState!;
@@ -39,24 +39,11 @@ test.describe("scouting judgment in the rendered career", () => {
         const name = player.firstName + " " + player.lastName;
         store.getState().startObservationSession("schoolMatch", [{ playerId: player.id, name, position: player.position }], player.id);
         store.getState().beginSession();
-        store.getState().allocateSessionFocus(player.id, "mental");
         const session = store.getState().activeSession!;
-        const phaseIndex = session.phases.findIndex((p, i) => i < session.phases.length - 1 && p.moments.some(m => m.playerId === player.id));
-        if (phaseIndex < 0) throw Error("Seeded watch contains no eligible passage");
-        const phase = session.phases[phaseIndex];
-        const moment = phase.moments.find(m => m.playerId === player.id)!;
-        const ready = { ...session, currentPhaseIndex: phaseIndex,
-          players: session.players.map(p => ({ ...p, isFocused: true, focusedPhases: [phaseIndex] })),
-          cueReadings: session.cueReadings?.map(cue => cue.momentId === moment.id
-            ? { ...cue, clarity: "strong" as const, summary: "Composed under pressure" } : cue),
-        };
-        store.setState({ activeSession: ready, gameState: { ...store.getState().gameState!, activeObservationSession: ready } });
-        return { name, rival: rival.name, phase: phaseIndex, count: ready.phases.length };
+        return { name, rival: rival.name, phase: session.currentPhaseIndex, count: session.phases.length };
       });
       await expect(page.getByRole("region", { name: "Touchline decision" })).toHaveCount(0);
-      const article = page.getByRole("article").filter({ has: page.getByRole("heading", { name: target.name, exact: true }) }).first();
-      await article.getByRole("button", { name: /^Flag (?:this|standout) moment$/ }).click();
-      await article.getByRole("button", { name: "Promising", exact: true }).click();
+      await saveFilmMark(page, { playerName: target.name });
       const prompt = page.getByRole("region", { name: "Touchline decision" });
       await expect(prompt).toContainText(target.rival);
       const action = prompt.getByRole("button", { name: choice });

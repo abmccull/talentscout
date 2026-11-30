@@ -26,7 +26,7 @@ describe("guided milestone blocker copy", () => {
       currentScreen: "observation",
       observationState: "active",
       observationPhaseIndex: 0,
-    })).toBe("Flag a moment from your lead, then choose the reaction the evidence deserves.");
+    })).toBe("Choose a shirt and frame to mark what you saw. You can also leave this passage open.");
   });
 
   it("keeps classification neutral in later phases", () => {
@@ -35,7 +35,7 @@ describe("guided milestone blocker copy", () => {
       currentScreen: "observation",
       observationState: "active",
       observationPhaseIndex: 1,
-    })).toBe("Flag a moment from your lead, then choose the reaction the evidence deserves.");
+    })).toBe("Choose a shirt and frame to mark what you saw. You can also leave this passage open.");
   });
 
   it("names the exact reflection action when the session is blocked there", () => {
@@ -53,7 +53,7 @@ describe("guided milestone blocker copy", () => {
       observationState: "active",
       observationIsHalfTime: true,
       observationHalftimeApproach: null,
-    })).toBe("Choose how to watch the second half: confirm, challenge, or broaden. Focus resets at halftime, so reapply a lens before the next phase.");
+    })).toBe("Choose whether to confirm, challenge, or broaden your watch for the second half.");
 
     expect(getGuidedMilestoneInstruction({
       milestoneId: "completedMatch",
@@ -61,7 +61,7 @@ describe("guided milestone blocker copy", () => {
       observationState: "active",
       observationIsHalfTime: true,
       observationHalftimeApproach: "challenge",
-    })).toBe("Focus resets at halftime. Reapply a lens to the player you want to watch, then select Next phase.");
+    })).toBe("Continue to the next passage and look for something that could change your first impression.");
   });
 
   it("names the discovery call between Watch complete and the first report", () => {

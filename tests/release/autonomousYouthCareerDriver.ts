@@ -1,5 +1,7 @@
 import { canResolveSeasonEvent, getSeasonEventChoiceOptions } from "@/engine/core/seasonEventEffects";
 import { canAcceptJobOffer } from "@/engine/career/progression";
+import { countPlacementPositionCompetition, getProspectOffers } from "@/engine/youth/placementOffers";
+import { createRNG } from "@/engine/rng";
 import { isCareerRecoveryBlockingOffers } from "@/engine/career/recovery";
 import { canChooseCareerPath } from "@/engine/career/pathChoice";
 import {
@@ -497,8 +499,14 @@ export function chooseAutonomousPlacementDestination(state: GameState, playerId:
     && (brief.expiresSeason > state.currentSeason ||
       (brief.expiresSeason === state.currentSeason && brief.expiresWeek > state.currentWeek))
     && brief.requiredPositions.some((position) => position === youth.player.position || youth.player.secondaryPositions.includes(position)));
-  // Retain the shortlist's own-club/route ordering inside the need tier.
-  return eligible.find((club) => needsPosition(club.id))?.id ?? eligible[0]?.id;
+  const ranked = eligible.map(club => {
+    const competing = countPlacementPositionCompetition(state, club, youth.player.position);
+    const score = (needsPosition(club.id) ? 35 : 0) + club.youthAcademyRating
+      - Math.min(8, competing) * (youth.player.age >= 16 ? 5 : 2);
+    const tie = createRNG([state.seed, youth.player.id, club.id, "same-route-fit"].join("/")).next();
+    return { id: club.id, score, tie };
+  });
+  return ranked.sort((a, b) => b.score - a.score || b.tie - a.tie)[0]?.id;
 }
 
 /** Finish an already selected pitch; never create additional work or add resources. */
@@ -901,7 +909,7 @@ function chooseCareerPathIfReady(telemetry: AutonomousCareerTelemetry): void {
   if (!state || !state.finances) return;
   const preferredPath = chooserProfile(telemetry.chooserProfile).preferredCareerPath;
   if (!state.scout.careerPathChosen) {
-    if (!canChooseCareerPath(state.scout, state.finances)) return;
+    if (!canChooseCareerPath(state.scout, state.finances, state)) return;
     store.chooseCareerPath(preferredPath);
     const scout = useGameStore.getState().gameState?.scout;
     if (scout?.careerPathChosen && scout.careerPath === preferredPath) {
@@ -1047,9 +1055,27 @@ function diagnosticNow(): number {
     : Date.now();
 }
 
+/** Uses only the same family priority and club terms printed in the Prospects comparison. */
+export function adviseAutonomousPlacementFamilies(state: GameState): void {
+  const ids = new Set(Object.values(state.placementReports ?? {}).filter(report => report.offer?.status === "open").map(report => report.unsignedYouthId));
+  for (const youthId of ids) {
+    const offers = getProspectOffers(state, youthId);
+    if (!offers.length || offers.some(report => report.offer.advice)) continue;
+    const priority = offers[0].offer.priority;
+    const rank = (report: (typeof offers)[number]) => {
+      const terms = report.offer.terms;
+      if (priority === "minutes") return terms.expectedMinutes - terms.competingPlayers;
+      if (priority === "coaching") return terms.coachingRating;
+      return terms.domestic ? 2 : terms.support === "Family liaison requested" ? 1 : 0;
+    };
+    const preferred = [...offers].sort((a, b) => rank(b) - rank(a) || a.targetClubId.localeCompare(b.targetClubId))[0];
+    useGameStore.getState().adviseYouthPlacement(youthId, { kind: "recommend", offerId: preferred.id });
+  }
+}
+
 export async function driveAutonomousYouthCareerWeek(
   telemetry: AutonomousCareerTelemetry,
-  options: { afterSchedule?: () => void } = {},
+  options: { afterSchedule?: () => void; placementAdvice?: "familyPriority" | "deferToFamily" } = {},
 ): Promise<AutonomousCareerWeekTiming> {
   const startedAtMs = diagnosticNow();
   stabilizeAutonomousCareerState(telemetry);
@@ -1061,6 +1087,7 @@ export async function driveAutonomousYouthCareerWeek(
     throw new Error("Autonomous driver lost game state before scheduling.");
   }
 
+  if (options.placementAdvice !== "deferToFamily") adviseAutonomousPlacementFamilies(state);
   clearWeekSchedule();
   store.setWeeklyIntent(chooseWeeklyIntent(state, telemetry));
   store.setDelegationPolicy(chooseDelegationPolicy(state, telemetry));

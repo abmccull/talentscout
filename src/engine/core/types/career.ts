@@ -77,6 +77,25 @@ export interface HomeBaseRelocationRecord {
   convertedOfficeId: string;
 }
 
+export interface ScoutDevelopmentLesson {
+  id: string;
+  season: number;
+  week: number;
+  playerId: string;
+  reportId?: string;
+  source: "study" | "watch" | "outcome";
+  description: string;
+  skillXp: Partial<Record<ScoutSkill, number>>;
+}
+
+export interface ScoutDevelopment {
+  focus?: ScoutSkill;
+  /** Recent entries for display. Settlement is guarded separately from this list. */
+  lessons: ScoutDevelopmentLesson[];
+  /** Only current week watches are eligible, even after a saved week is reopened. */
+  watchWeek?: { season: number; week: number; playerIds: string[]; sessionIds: string[] };
+}
+
 export interface Scout {
   id: string;
   firstName: string;
@@ -157,6 +176,7 @@ export interface Scout {
 
   /** Accumulated XP toward next skill level-up. Threshold = currentLevel * 10. */
   skillXp: Partial<Record<ScoutSkill, number>>;
+  development?: ScoutDevelopment;
   /** Accumulated XP toward next attribute level-up. Threshold = currentLevel * 10. */
   attributeXp: Partial<Record<ScoutAttribute, number>>;
   /** Insight Points state for eureka-moment actions. */

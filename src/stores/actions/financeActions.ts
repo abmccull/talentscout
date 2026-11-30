@@ -9,6 +9,7 @@ import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration"
  * transfer negotiations, free agent negotiations, and player loan management.
  */
 import type { GetState, SetState } from "./types";
+import { getReportMarketAudience } from "@/engine/reports/reportAudience";
 import type { GameScreen } from "../gameStoreTypes";
 import type {
   InboxMessage,
@@ -161,7 +162,8 @@ export function createFinanceActions(get: GetState, set: SetState) {
     const offered = listing.bids.find(candidate => candidate.id === bidId);
     if (!offered || offered.status !== "pending" || (exclusiveOnly && !offered.isExclusiveUpgrade)) return;
     const buyer = gameState.clubs[offered.clubId];
-    if (!buyer) return;
+    if (!buyer || (listing.targetClubId && listing.targetClubId !== buyer.id)) return;
+    if (getReportMarketAudience(gameState, listedReport, buyer.id, listing.isExclusive || !!offered.isExclusiveUpgrade).restriction) return;
     const updated = acceptBid(gameState.finances, listing.id, bidId, gameState.currentWeek, gameState.currentSeason);
     if (updated === gameState.finances) return;
     const settled = updated.reportListings.find(candidate => candidate.id === listing.id);
@@ -282,7 +284,7 @@ export function createFinanceActions(get: GetState, set: SetState) {
     chooseCareerPath: (path: CareerPath) => {
       const { gameState } = get();
       if (!gameState || !gameState.finances) return;
-      if (!canChooseCareerPath(gameState.scout, gameState.finances)) return;
+      if (!canChooseCareerPath(gameState.scout, gameState.finances, gameState)) return;
 
       if (path === "club") {
         const currentTierOffers = gameState.jobOffers.filter(
@@ -572,13 +574,15 @@ export function createFinanceActions(get: GetState, set: SetState) {
       const report = gameState.reports[reportId];
       if (!report || report.scoutId !== gameState.scout.id) return;
       if ((report.recommendedAction as string | undefined) === "pass") return;
+      const audience = getReportMarketAudience(gameState, report, targetClubId, isExclusive);
+      if (audience.restriction) return;
       const linked = ensureScoutingCaseForReport(gameState.scoutingCases ?? {}, report);
       const existingListingIds = new Set(
         gameState.finances.reportListings.map((listing) => listing.id),
       );
       const updated = listReport(
         gameState.finances, reportId, price, isExclusive,
-        targetClubId, gameState.currentWeek, gameState.currentSeason,
+        audience.targetClubId, gameState.currentWeek, gameState.currentSeason,
         linked.scoutingCase.id,
         getSeasonLength(gameState.fixtures, gameState.currentSeason),
       );
