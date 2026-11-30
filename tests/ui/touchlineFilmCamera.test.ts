@@ -1,8 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector3 } from "three";
-import { clearSightline, clockSeconds, frameCamera, type LensAngle } from "@/components/game/observation/touchline/filmCamera";
+import { cameraPan, clearSightline, clockSeconds, frameCamera, type LensAngle } from "@/components/game/observation/touchline/filmCamera";
 
 describe("touchline footage", () => {
+  it("pans continuously through a change of direction and holds the framing across a small boot touch", () => {
+    const positions = [0, 0, 4, 4, 1, 1].map(x => ({ x, z: 2 }));
+    const sample = (time: number) => cameraPan(positions, time);
+    const atTurn = sample(3);
+    const dt = .001;
+    const before = (atTurn.x - sample(3 - dt).x) / dt;
+    const after = (sample(3 + dt).x - atTurn.x) / dt;
+    expect(after).toBeCloseTo(before, 2);
+    expect(sample(0).x).toBeCloseTo(0);
+    expect(sample(5).x).toBeCloseTo(1);
+    const seat = { x: 0, z: 0 };
+    const frame = (x: number) => frameCamera("touchline", { x, z: 2 }, undefined, atTurn, 60, 32, 1.9, -.24, seat);
+    expect(frame(atTurn.x + .2).target.x).toBeCloseTo(frame(atTurn.x - .2).target.x);
+    expect(frame(18).target.x).toBeGreaterThan(15);
+  });
   it("keeps the tracked player's head and boots in frame when the ball goes elsewhere", () => {
     const tracked = { x: 25, z: -17 };
     const ball = { x: -18, z: 11 };

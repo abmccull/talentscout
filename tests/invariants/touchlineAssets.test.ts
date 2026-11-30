@@ -59,6 +59,42 @@ describe("offline observation art", () => {
     expect(body.geometry.boundingBox!.max.y).toBeLessThan(1.9);
     expect(gltf.animations[0].tracks[0].name).toContain("head");
   });
+  it("plays measured boot and keeper contacts and closes both in-place gait loops", async () => {
+    const gltf = await new GLTFLoader().parseAsync(Uint8Array.from(readFileSync(path)).buffer, "");
+    const mixer = new T.AnimationMixer(gltf.scene);
+    const expectedTracks = ["pelvis.position", ...joints.map(([joint]) => `${joint}.quaternion`)].sort();
+    const contacts = [
+      ["pass", "ankleR", 31 / 60, 0.07, 0.16],
+      ["shoot", "ankleL", 37 / 60, 0.07, 0.18],
+      ["dribble", "ankleR", 20 / 60, 0.07, 0.16],
+      ["defend", "ankleR", 27 / 60, 0.08, 0.18],
+      ["dive", "handL", 28 / 60, 1.55, 1.85],
+      ["catch", "handR", 43 / 60, 0.25, 0.50],
+    ] as const;
+    for (const [name, joint, seconds, minHeight, maxHeight] of contacts) {
+      const clip = T.AnimationClip.findByName(gltf.animations, name);
+      expect(clip.tracks.map((track) => track.name).sort()).toEqual(expectedTracks);
+      mixer.clipAction(clip).play();
+      mixer.setTime(seconds);
+      const bone = gltf.scene.getObjectByName(joint)!;
+      const contact = bone.getWorldPosition(new T.Vector3());
+      expect(contact.y).toBeGreaterThan(minHeight);
+      expect(contact.y).toBeLessThan(maxHeight);
+      mixer.setTime(Math.max(0, seconds - 0.2));
+      expect(contact.distanceTo(bone.getWorldPosition(new T.Vector3()))).toBeGreaterThan(0.07);
+      mixer.stopAllAction();
+    }
+    for (const name of ["jog", "walk"]) {
+      const clip = T.AnimationClip.findByName(gltf.animations, name);
+      expect(clip.tracks.map((track) => track.name).sort()).toEqual(expectedTracks);
+      for (const track of clip.tracks) {
+        const size = track.getValueSize();
+        const first = track.values.slice(0, size);
+        const last = track.values.slice(-size);
+        expect(Array.from(last)).toEqual(Array.from(first));
+      }
+    }
+  });
   it("articulates ankle, shoulder and head independently with a repeatable planted posture", () => {
     const { root, pose } = createFootballer(figurePal),
       ankle = root.getObjectByName("ankleR")!,

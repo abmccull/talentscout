@@ -1,7 +1,9 @@
 import type { EvidenceClassificationId } from "../core/types";
 import type { EyeTestActor, EyeTestFact, EyeTestFrame } from "./legacyEyeTestFilm";
 import type {
+  CapturedMotion,
   EyeTestClipV2,
+  GroundCarry,
   GroundPoint,
   RunTrack,
   TouchlineActorPose,
@@ -13,6 +15,11 @@ export const within = (value: number, min: number, max: number) => Math.max(min,
 export const evidenceTime = (seconds: number) =>
   Math.round(within(Number.isFinite(seconds) ? seconds : 0, 0, 8) * 20) / 20;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Distance covered by a full pair of steps, in pitch metres. */
+export const strideCycleMetres = (speed: number) => within(0.82 + 0.43 * speed, 0.95, 3.8);
+const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+const smooth = (u: number) => u * u * (3 - 2 * u);
 
 /** Cubic Hermite interpolation gives a planted change of direction without teleporting at a key. */
 export function trackPosition(track: RunTrack, seconds: number): GroundPoint {
@@ -46,7 +53,30 @@ function locomotion(clip: EyeTestClipV2, actor: EyeTestActor, t: number) {
     dz = to[1] - from[1];
   const dt = Math.min(8, t + 0.05) - Math.max(0, t - 0.05);
   const speed = Math.hypot(dx, dz) / dt;
-  return { x, z, speed, heading: speed > 0.16 ? Math.atan2(dz, dx) : actor.side === "dark" ? 0 : Math.PI };
+  const teamHeading = actor.side === "dark" ? 0 : Math.PI;
+  const heading = clip.groundCarries ? runningBearing(track, t, teamHeading)
+    : speed > 0.16 ? Math.atan2(dz, dx) : teamHeading;
+  return { x, z, speed, heading };
+}
+
+// A stopped player stays facing the last run. At a reversal they turn their hips over several steps.
+// The four bearings belong to the immutable recorded track and are reused while scrubbing or replaying.
+const trackBearings = new WeakMap<RunTrack, number[]>();
+function runningBearing(track: RunTrack, t: number, teamHeading: number) {
+  let bearings = trackBearings.get(track);
+  if (!bearings) {
+    bearings = [];
+    for (let i = 0; i < track.length - 1; i++) {
+      const dx = track[i + 1][0] - track[i][0], dz = track[i + 1][1] - track[i][1];
+      bearings[i] = Math.hypot(dx, dz) > 0.12 ? Math.atan2(dz, dx) : bearings[i - 1] ?? teamHeading;
+    }
+    trackBearings.set(track, bearings);
+  }
+  const boundary = Math.round(t / 2);
+  if (boundary <= 0) return bearings[0];
+  if (boundary >= 4) return bearings[3];
+  const w = smooth(within((t - boundary * 2 + 0.46) / 0.92, 0, 1));
+  return bearings[boundary - 1] + angleDelta(bearings[boundary - 1], bearings[boundary]) * w;
 }
 
 /** Horizontal boot and glove positions are deterministic in metres and are shared by event and ball samplers. */
@@ -56,17 +86,63 @@ export function contactPoint(
   t: number,
   height: number,
   bearing?: number,
+  reachSide?: "left" | "right",
 ): GroundPoint {
   const move = locomotion(clip, actor, t);
   const { x, z } = move;
   const heading = bearing ?? move.heading;
   const lead = height > 1.35 ? 0.09 : height > 0.42 ? 0.32 : 0.24;
   const foot = clip.contactFeet?.[actor.id] ?? (actor.shirt % 2 ? "right" : "left");
-  const lateral = height > 0.42 ? 0 : foot === "right" ? -0.1 : 0.1;
+  const lateral = reachSide ? (reachSide === "right" ? -0.27 : 0.27) : height > 0.42 ? 0 : foot === "right" ? -0.1 : 0.1;
   return [
     rounded(x + lead * Math.cos(heading) - lateral * Math.sin(heading)),
     rounded(z + lead * Math.sin(heading) + lateral * Math.cos(heading)),
   ];
+}
+
+export function recordGroundCarries(clip: EyeTestClipV2): GroundCarry[] {
+  const carries: GroundCarry[] = [];
+  const players = new Map(clip.actors.map(actor => [actor.id, actor]));
+  let holder: string | undefined = clip.firstOwner;
+  let start = 0, grounded = clip.initialBallHeight < 0.2;
+  let received: GroundPoint | undefined;
+  function record(end: number, release?: GroundPoint) {
+    const actor = holder && players.get(holder);
+    if (!actor || !grounded || end - start < 0.02) return;
+    const touches = [{ at: start, point: received ?? contactPoint(clip, actor, start, 0.11) }];
+    // Take another touch after gaining ground. A player waiting over a stationary ball does not dribble in place.
+    let last = trackPosition(clip.tracks[actor.id], start);
+    const cadence = clip.ground.indoor ? 0.57 : 0.78;
+    for (let t = start + cadence; t < end - 0.48; t += cadence) {
+      const position = trackPosition(clip.tracks[actor.id], t);
+      if (Math.hypot(position[0] - last[0], position[1] - last[1]) < 0.48) continue;
+      const at = rounded(t);
+      touches.push({ at, point: contactPoint(clip, actor, at, 0.11) });
+      last = position;
+    }
+    touches.push({ at: end, point: release ?? contactPoint(clip, actor, end, 0.11) });
+    carries.push({ actorId: actor.id, touches });
+  }
+  for (const leg of clip.ballTravel) {
+    if (leg.fromId === holder) record(leg.start, leg.from);
+    holder = leg.toId;
+    grounded = leg.landing === "boot";
+    start = leg.end;
+    received = leg.to;
+  }
+  record(clip.duration);
+  return carries;
+}
+
+function gaitAt(track: RunTrack, x: number, z: number, t: number, shirt: number) {
+  const segment = Math.min(3, Math.floor(t / 2));
+  let cycles = (shirt % 4) / 4;
+  for (let j = 0; j <= segment; j++) {
+    const distance = Math.hypot(track[j + 1][0] - track[j][0], track[j + 1][1] - track[j][1]);
+    const moved = j < segment ? distance : Math.hypot(x - track[j][0], z - track[j][1]);
+    cycles += moved / strideCycleMetres(distance / 2);
+  }
+  return cycles % 1;
 }
 
 function playerPose(clip: EyeTestClipV2, actor: EyeTestActor, t: number): TouchlineActorPose {
@@ -80,6 +156,9 @@ function playerPose(clip: EyeTestClipV2, actor: EyeTestActor, t: number): Touchl
   let travel = Math.hypot(move.x - track[i][0], move.z - track[i][1]);
   for (let p = 1; p <= i; p++) travel += Math.hypot(track[p][0] - track[p - 1][0], track[p][1] - track[p - 1][1]);
   let phase = (travel / 1.55 + (actor.shirt % 4) / 4) % 1;
+  const gaitPhase = clip.groundCarries && gaitAt(track, move.x, move.z, t, actor.shirt);
+  let motion: CapturedMotion | undefined;
+  let reachSide: "left" | "right" | undefined;
   let best = Infinity;
   for (const event of clip.events) {
     if (event.actorId !== actor.id) continue;
@@ -89,8 +168,18 @@ function playerPose(clip: EyeTestClipV2, actor: EyeTestActor, t: number): Touchl
     pose = event.kind;
     phase = within((t - event.at) / event.span + 0.5, 0, 1);
     headTurn = (event.turn ?? 0) * Math.sin(phase * Math.PI);
+    reachSide = event.reachSide;
     const delta = (event.facing ?? move.heading) - move.heading;
     bodyHeading = move.heading + Math.atan2(Math.sin(delta), Math.cos(delta)) * Math.sin(phase * Math.PI);
+    if (gaitPhase !== undefined) {
+      const kind = event.capture === "saveAttempt" ? "save" : event.capture ??
+        (pose === "kick" ? "pass" : pose === "receive" ? "receive" : undefined);
+      motion = kind && {
+        kind, phase,
+        weight: smooth(within((1 - distance) * 3, 0, 1)),
+        ...(event.capture !== "saveAttempt" && { contactAt: event.at }),
+      };
+    }
   }
   return {
     ...move,
@@ -98,16 +187,39 @@ function playerPose(clip: EyeTestClipV2, actor: EyeTestActor, t: number): Touchl
     headTurn,
     pose,
     phase,
-    foot: clip.contactFeet?.[actor.id] ?? (actor.shirt % 2 ? "right" : "left"),
+    foot: reachSide ?? clip.contactFeet?.[actor.id] ?? (actor.shirt % 2 ? "right" : "left"),
+    ...(gaitPhase !== undefined && { gaitPhase, motion }),
   };
 }
 
-export function sampleRecordedFilm(clip: EyeTestClipV2, seconds: number): TouchlineSample {
+function sampleCarry(clip: EyeTestClipV2, holder: string, t: number, pose: TouchlineActorPose) {
+  const carry = clip.groundCarries?.find(c => c.actorId === holder && t >= c.touches[0].at && t <= c.touches[c.touches.length - 1].at);
+  if (!carry) return;
+  const next = carry.touches.findIndex((touch, i) => i > 0 && touch.at >= t);
+  if (next < 1) return;
+  const previous = carry.touches[next - 1], following = carry.touches[next];
+  const u = (t - previous.at) / (following.at - previous.at);
+  const roll = u + (clip.ground.indoor ? 0.38 : 0.65) * u * (1 - u);
+  if (!pose.motion && carry.touches.length > 2) {
+    const contact = u < 0.5 ? next - 1 : next;
+    // Only the interior knots are deliberate dribbles. The endpoints are receptions, releases, or a cut.
+    const envelope = Math.min(t - carry.touches[0].at, carry.touches[carry.touches.length - 1].at - t) / 0.35;
+    const phase = (u + 0.5) % 1;
+    // Each captured touch is a one-shot. Return to gait across the seam between its recovery and the next approach.
+    const touchWeight = smooth(within(Math.min(phase, 1 - phase) / 0.2, 0, 1));
+    pose.motion = { kind: "dribble", phase, weight: smooth(within(envelope, 0, 1)) * touchWeight,
+      ...(contact > 0 && contact < carry.touches.length - 1 && { contactAt: carry.touches[contact].at }) };
+  }
+  return { x: lerp(previous.point[0], following.point[0], roll), z: lerp(previous.point[1], following.point[1], roll), y: 0.11 };
+}
+
+function samplePlay(clip: EyeTestClipV2, seconds: number): TouchlineSample {
   const t = within(seconds, 0, 8);
   const actors: TouchlineSample["actors"] = {};
   let holder: string | undefined = clip.firstOwner,
     height = clip.initialBallHeight;
   let free: GroundPoint | undefined;
+  let gloveContact: number | undefined;
   for (const actor of clip.actors) actors[actor.id] = playerPose(clip, actor, t);
   if (clip.restart && t >= clip.restart.outAt && t < clip.restart.takenAt) {
     const restart = clip.restart;
@@ -137,20 +249,115 @@ export function sampleRecordedFilm(clip: EyeTestClipV2, seconds: number): Touchl
     holder = journey.toId;
     free = journey.to;
     height = journey.endHeight;
+    gloveContact = journey.landing === "hands" ? journey.end : undefined;
     // A header or a parry knocks the ball away. Never attach a waiting ball to a running forehead.
     if (journey.landing === "head") height = lerp(height, 0.11, within((t - journey.end) / 0.45, 0, 1));
   }
   if (holder) {
+    const rolling = sampleCarry(clip, holder, t, actors[holder]);
+    if (rolling) return { actors, ball: rolling, ownerId: holder };
     const actor = clip.actors.find((player) => player.id === holder)!;
+    // Bring a held save from the contact point into the chest. A parry already has an outgoing journey.
+    if (clip.groundCarries && gloveContact !== undefined && free) {
+      const gather = smooth(within((t - gloveContact) / 0.62, 0, 1));
+      const [x,z] = contactPoint(clip, actor, t, 0.94, actors[holder].heading);
+      return { actors, ball: { x: lerp(free[0],x,gather), y: lerp(height,0.94,gather), z: lerp(free[1],z,gather) }, ownerId: holder };
+    }
     const [x, z] = contactPoint(clip, actor, t, height, actors[holder].heading);
     return { actors, ball: { x, y: height, z }, ownerId: holder };
   }
   return { actors, ball: { x: free![0], z: free![1], y: 0.11 } };
 }
 
+function faceThePlay(clip: EyeTestClipV2, sample: TouchlineSample) {
+  for (const actor of clip.actors) {
+    if (actor.position !== "GK" && actor.role !== "marker" && actor.role !== "cover") continue;
+    const pose = sample.actors[actor.id];
+    if (pose.motion || sample.ownerId === actor.id || !["jockey", "run", "idle"].includes(pose.pose)) continue;
+    const dx = sample.ball.x - pose.x, dz = sample.ball.z - pose.z;
+    const distance = Math.hypot(dx, dz);
+    const engagement = actor.position === "GK" ? 1 : within((7 - distance) / 4, 0, 1) * within((4.4 - pose.speed) / 1.6, 0, 1);
+    if (engagement === 0 || distance < 0.2) continue;
+    pose.heading += angleDelta(pose.heading, Math.atan2(dz, dx)) * engagement;
+    // Reverse the bounded lateral shuffle on the return step, avoiding the pose discontinuity of a hard loop.
+    pose.motion = { kind: "defend", phase: 1 - Math.abs(2 * pose.gaitPhase! - 1), weight: engagement };
+  }
+}
+
+interface BearingTrack {
+  times: number[];
+  angles: Record<string, number[]>;
+}
+const filmedBearings = new WeakMap<EyeTestClipV2["tracks"], BearingTrack>();
+
+/** Fit bounded hip rotation through every recorded contact. In particular, looking across the -π/π
+ * boundary while backpedalling must not flip the mesh. Playback is a lookup and works after seeking backwards. */
+function recordedBearings(clip: EyeTestClipV2): BearingTrack {
+  const cached = filmedBearings.get(clip.tracks);
+  if (cached) return cached;
+  const contacts = clip.events.filter(event => event.facing !== undefined);
+  const times = [...new Set([...Array.from({ length: 97 }, (_, i) => i / 12), ...contacts.map(e => e.at)])].sort((a,b) => a - b);
+  const angles: Record<string, number[]> = Object.fromEntries(clip.actors.map(actor => [actor.id, []]));
+  for (const at of times) {
+    const sample = samplePlay(clip, at);
+    faceThePlay(clip, sample);
+    for (const actor of clip.actors) angles[actor.id].push(sample.actors[actor.id].heading);
+  }
+  for (const actor of clip.actors) {
+    const path = angles[actor.id];
+    let first = 0;
+    const locks = contacts.filter(e => e.actorId === actor.id).map(e => {
+      const index = times.indexOf(e.at);
+      path[index] = e.facing!;
+      return index;
+    }).sort((a,b) => a - b);
+    // The tail has no required final angle. A locked landmark can be approached early if the player needs to turn.
+    for (const last of [...locks, times.length - 1]) {
+      if (first === last) continue;
+      const locked = locks.includes(last);
+      const target = path[first] + angleDelta(path[first], path[last]);
+      const rate = Math.max(5.4, Math.abs(target - path[first]) / (times[last] - times[first]));
+      for (let i = first + 1; i <= last; i++) {
+        const step = rate * (times[i] - times[i - 1]);
+        let angle = path[i - 1] + within(angleDelta(path[i - 1], path[i]), -step, step);
+        if (locked) {
+          const remaining = rate * (times[last] - times[i]);
+          angle = within(angle, target - remaining, target + remaining);
+        }
+        path[i] = angle;
+      }
+      first = last;
+    }
+  }
+  const curve = { times, angles };
+  filmedBearings.set(clip.tracks, curve);
+  return curve;
+}
+
+export function sampleRecordedFilm(clip: EyeTestClipV2, seconds: number): TouchlineSample {
+  const t = within(seconds, 0, 8);
+  const sample = samplePlay(clip, t);
+  if (!clip.groundCarries) return sample;
+  faceThePlay(clip, sample);
+  const { times, angles } = recordedBearings(clip);
+  let low = 0, high = times.length - 1;
+  while (high - low > 1) {
+    const mid = (low + high) >>> 1;
+    if (t >= times[mid]) low = mid;
+    else high = mid;
+  }
+  const u = (t - times[low]) / (times[high] - times[low]);
+  for (const actor of clip.actors) {
+    const path = angles[actor.id];
+    sample.actors[actor.id].heading = path[low] + angleDelta(path[low], path[high]) * u;
+  }
+  return sample;
+}
+
 export function recordedFrame(clip: EyeTestClipV2, elapsed: number): EyeTestFrame {
   const t = evidenceTime(elapsed);
-  const sample = sampleRecordedFilm(clip, t);
+  // The written record needs the ball and ground positions, and does not need to decode the camera-facing body poses.
+  const sample = samplePlay(clip, t);
   // Positions for the transcript and diagrams are in pitch percentages. Their source is the exact same sample as film.
   const toPitch = (x: number, z: number): GroundPoint => [
     rounded(within(50 + (x * 100) / clip.ground.lengthM, 0, 100)),

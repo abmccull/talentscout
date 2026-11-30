@@ -99,6 +99,12 @@ export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | E
   )
     return false;
   const tracks = value.tracks;
+  if (value.groundCarries !== undefined && (!Array.isArray(value.groundCarries) || !value.groundCarries.every(
+    carry => object(carry) && ids.has(carry.actorId) && Array.isArray(carry.touches) &&
+      carry.touches.length >= 2 && carry.touches.every((touch, index, all) =>
+        object(touch) && typeof touch.at === "number" && Number.isFinite(touch.at) && touch.at >= 0 && touch.at <= 8 &&
+        (index === 0 || touch.at > all[index - 1].at) && point(touch.point))
+  ))) return false;
   if (
     !(
       typeof value.ground.lengthM === "number" &&
@@ -125,8 +131,11 @@ export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | E
       (e) =>
         object(e) &&
         ids.has(e.actorId) &&
-        Number.isFinite(e.at) &&
-        Number.isFinite(e.span) &&
+        typeof e.at === "number" && Number.isFinite(e.at) && e.at >= 0 && e.at <= 8 &&
+        typeof e.span === "number" && Number.isFinite(e.span) && e.span > 0 &&
+        (e.facing === undefined || Number.isFinite(e.facing)) &&
+        (e.capture === undefined || ["shoot", "save", "saveAttempt"].some(kind => kind === e.capture)) &&
+        (e.reachSide === undefined || e.reachSide === "left" || e.reachSide === "right") &&
         Array.isArray(e.classifications) &&
         typeof e.description === "string",
     )

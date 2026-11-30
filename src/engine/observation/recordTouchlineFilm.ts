@@ -4,7 +4,7 @@ import type { EyeTestActor } from "./legacyEyeTestFilm";
 import type { SessionPlayer } from "./types";
 import type { ActionFamily, BodyPose, EyeTestClipV2, FilmRole, GroundPoint, RunTrack } from "./touchlineFilmTypes";
 import { getPassage, TOUCHLINE_FAMILIES } from "./touchlinePassages";
-import { contactPoint, rounded, within } from "./touchlineMotion";
+import { contactPoint, recordGroundCarries, rounded, trackPosition, within } from "./touchlineMotion";
 import type { OfficialAppearance, OfficialFilmSheet } from "./officialFilmSheet";
 
 const positionPreferences = {
@@ -159,14 +159,18 @@ function supportingTrack(actor: EyeTestActor, ground: GroundSnapshot): RunTrack 
     ? -dir * (ground.lengthM / 2 - 1.5)
     : ground.lengthM * dir * ((actor.shirt % 4) * 0.15 - 0.38);
   const z = goalkeeper ? 0 : ground.widthM * (((actor.shirt * 7) % 13) / 14 - 0.42);
-  const step = goalkeeper ? 0.18 : 0.6;
-  return [
-    [x, z],
-    [x + dir * step, z],
-    [x + dir * step * 2, z + 0.4],
-    [x + dir * step * 3, z + 0.7],
-    [x + dir * step * 4, z + 0.4],
+  if (goalkeeper) return [[x, z], [x + dir * 0.3, z + 0.9], [x + dir * 0.55, z + 1.15],
+    [x + dir * 0.7, z + 0.3], [x + dir * 0.5, z - 0.45]];
+  // A nearby shirt offers a diagonal, a wide shirt checks back and a deeper shirt covers.
+  // Different timings prevent the supporting line from sliding together as one unit.
+  const inside = z >= 0 ? -1 : 1;
+  const support: RunTrack[] = [
+    [[0, 0], [0.8, 0.2], [1.9, 1.6], [3.5, 2.2], [3.7, 2.4]],
+    [[0, 0], [1.2, 0.8], [1.6, 1.1], [-0.3, 1.3], [-1.2, 2]],
+    [[0, 0], [-0.1, 0.2], [-0.6, 1.3], [-0.8, 2.6], [-0.2, 3.1]],
   ];
+  return mapTrack(support[actor.shirt % support.length], ([forward, across]) =>
+    [x + forward * dir, z + across * inside]);
 }
 function activeFamily(seed: string, ground: GroundSnapshot, phase: number) {
   const candidates = TOUCHLINE_FAMILIES.filter((family) => alternativeFamily(ground, family));
@@ -333,6 +337,7 @@ export function recordPassage(input: FilmRecordingInput): EyeTestClipV2 {
     ),
     ballTravel: [],
     events: [],
+    groundCarries: [],
   };
   function actorFor(role: FilmRole) {
     const actor = cast[role];
@@ -468,7 +473,8 @@ export function recordPassage(input: FilmRecordingInput): EyeTestClipV2 {
     const heading = pass.flight === "header";
     const hands = pass.flight === "throw" || (from.position === "GK" && prev?.landing === "hands");
     // A redirect takes place exactly at the contact with the incoming ball.
-    const at = heading && prev?.landing === "head" ? prev.end : Math.max(pass.at, (prev?.end ?? -1) + 0.14);
+    const parry = from.position === "GK" && prev?.landing === "hands" && pass.flight === "spill";
+    const at = prev && ((heading && prev.landing === "head") || parry) ? prev.end : Math.max(pass.at, (prev?.end ?? -1) + 0.14);
     if (i === 0 && hands) heldHeight = 0.94;
     const startHeight = heading ? 1.73 : hands && pass.flight !== "spill" ? 0.94 : heldHeight;
     const fromPoint = contactPoint(clip, from, at, startHeight);
@@ -544,24 +550,42 @@ export function recordPassage(input: FilmRecordingInput): EyeTestClipV2 {
               : pass.flight === "lowCross"
                 ? "sends a low ball back across the goal area."
                 : "plays the ball along the ground.";
-    add(at, from, kind, text, 0.74);
+    if (!parry) add(at, from, kind, text, 0.74);
+    if (pass.flight === "shot") clip.events[clip.events.length - 1].capture = "shoot";
     if (receiver && !(pass.catch === "head" && script.passes[i + 1]?.flight === "header")) {
       const intercepted = receiver.side !== from.side && receiver.position !== "GK";
       const action: BodyPose = pass.catch === "hands" ? "catch" : pass.catch === "head" ? "header" : "receive";
       const description =
         pass.catch === "hands"
-          ? "reaches the ball with both hands."
+          ? script.passes[i + 1]?.flight === "spill"
+            ? "meets the ball with a glove and knocks it back into play."
+            : "reaches the ball and gathers it in."
           : pass.catch === "head"
             ? "makes head contact with the dropping ball."
             : intercepted
               ? "steps onto an opponent's ball and changes possession."
               : "meets the ball with a boot.";
-      add(end, receiver, action, description, 0.78);
+      const reaching = receiver.position === "GK" && (pass.flight === "shot" || pass.flight === "lowCross");
+      add(end, receiver, reaching ? "dive" : action, description,
+        reaching ? within((end - at - 0.09) * 2, 0.4, 1.1) : 0.78);
+      if (reaching) clip.events[clip.events.length - 1].capture = "save";
+    }
+    if (!receiver && pass.flight === "shot" && cast.keeper) {
+      const keeper = cast.keeper;
+      add(end, keeper, "dive", "pushes off and reaches across the line of the shot; the ball passes beyond their hands.",
+        within((end - at - 0.09) * 2, 0.4, 1.1), ["physicalExecution"]);
+      const attempt = clip.events[clip.events.length - 1];
+      attempt.capture = "saveAttempt";
+      attempt.facing = rounded(Math.atan2(fromPoint[1] - toPoint[1], fromPoint[0] - toPoint[0]));
+      const base = trackPosition(tracks[keeper.id], at);
+      const lateralStep = -(toPoint[0] - base[0]) * Math.sin(attempt.facing) + (toPoint[1] - base[1]) * Math.cos(attempt.facing);
+      attempt.reachSide = lateralStep < 0 ? "right" : "left";
     }
     heldHeight = pass.catch === "hands" ? endHeight : 0.11;
   }
   clip.events.sort((a, b) => a.at - b.at);
   orientContacts(clip);
+  clip.groundCarries = recordGroundCarries(clip);
   return clip;
 }
 
@@ -576,7 +600,7 @@ function orientContacts(clip: EyeTestClipV2) {
     const previous = clip.ballTravel[index - 1];
     const redirect = previous?.toId === journey.fromId && Math.abs(previous.end - journey.start) < 0.002;
     if (start) {
-      start.facing = rounded(
+      if (!(redirect && previous.landing === "hands")) start.facing = rounded(
         redirect && previous.landing === "head"
           ? Math.atan2(previous.from[1] - previous.to[1], previous.from[0] - previous.to[0])
           : outgoing,
@@ -594,7 +618,22 @@ function orientContacts(clip: EyeTestClipV2) {
     if (!journey.toId) continue;
     const receive = eventsAt(journey.toId, journey.end);
     if (!receive) continue;
-    receive.facing = rounded(Math.atan2(journey.from[1] - journey.to[1], journey.from[0] - journey.to[0]));
-    journey.to = contactPoint(clip, shirts.get(journey.toId)!, journey.end, journey.endHeight, receive.facing);
+    const incoming = Math.atan2(journey.from[1] - journey.to[1], journey.from[0] - journey.to[0]);
+    let facing = incoming;
+    // See the arriving pass over one shoulder while keeping the exit in view.
+    // This bearing also sets the physical first-touch point used by the ball.
+    if (receive.kind === "receive" && clip.family === "receiveUnderPressure" && index === 0) {
+      const next = trackPosition(clip.tracks[journey.toId], Math.min(8, journey.end + 1));
+      const centre = trackPosition(clip.tracks[journey.toId], journey.end);
+      const exit = Math.atan2(next[1] - centre[1], next[0] - centre[0]);
+      facing += Math.atan2(Math.sin(exit - incoming), Math.cos(exit - incoming)) * 0.44;
+    }
+    receive.facing = rounded(facing);
+    if (receive.capture === "save") {
+      const set = trackPosition(clip.tracks[journey.toId], journey.start);
+      const lateral = -(journey.to[0] - set[0]) * Math.sin(facing) + (journey.to[1] - set[1]) * Math.cos(facing);
+      receive.reachSide = lateral < 0 ? "right" : "left";
+    }
+    journey.to = contactPoint(clip, shirts.get(journey.toId)!, journey.end, journey.endHeight, receive.facing, receive.reachSide);
   }
 }

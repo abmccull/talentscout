@@ -31,6 +31,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { captureTouchlinePassage } from "./lib/capture-touchline-passage.mjs";
 
 const ROOT = process.cwd();
 const DIST_DIR = path.resolve(ROOT, "dist");
@@ -409,11 +410,30 @@ async function createOfflineCareer(page, openingScreenshot) {
     const response = await fetch("app://host/models/touchline/footballer-v1.glb");
     const bytes = new Uint8Array(await response.arrayBuffer());
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-    return {status:response.status, mime:response.headers.get("content-type"), bytes:bytes.length,
-      magic:String.fromCharCode(...bytes.slice(0,4)), sha256:Array.from(digest, byte=>byte.toString(16).padStart(2,"0")).join("")};
+    const header = new DataView(bytes.buffer);
+    const document = header.byteLength >= 20 && header.getUint32(16, true) === 0x4e4f534a
+      ? JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + header.getUint32(12, true))))
+      : {};
+    const capturedClips = (document.animations ?? [])
+      .filter(animation => animation.extras?.sourceFps > 0 && animation.extras.sourceFrames?.length === 2
+        && animation.channels.some(channel => channel.target.path === "rotation"
+          && document.accessors[animation.samplers[channel.sampler].input].count > 2))
+      .map(animation => animation.name);
+    return {
+      status: response.status, mime: response.headers.get("content-type"), bytes: bytes.length,
+      magic: String.fromCharCode(...bytes.slice(0, 4)),
+      sha256: Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join(""),
+      capturedClips,
+    };
   });
   const renderState = await scene.getAttribute("data-render-state");
-  if(openingScreenshot) await pitch.screenshot({path:openingScreenshot});
+  let playback;
+  if (openingScreenshot) {
+    await pitch.screenshot({ path: openingScreenshot });
+    if (renderState === "ready") {
+      playback = await captureTouchlinePassage(pitch, scene, path.join(path.dirname(openingScreenshot), "offline-opening-motion.webm"));
+    }
+  }
   await pitch.locator("[data-observation-pitch-marker]:not([data-unidentified-shirt])").first().click();
   await pitch.getByRole("button", { name: "Next frame" }).click();
   await pitch.getByRole("button", { name: "Interpret this frame" }).click();
@@ -452,7 +472,7 @@ async function createOfflineCareer(page, openingScreenshot) {
     timeout: 60_000,
   });
   await page.getByText("Offline Verifier", { exact: true }).waitFor({ timeout: 30_000 });
-  return {model,renderState};
+  return { model, renderState, playback };
 }
 
 async function packagedWeeklyWorkerProbe(page) {
@@ -1021,6 +1041,14 @@ async function main() {
     evidence.controls.packagedOfflineTouchlineFilm=control(
       film.model.status===200 && film.model.mime==="model/gltf-binary" && film.model.magic==="glTF"
         && film.model.sha256===expectedModelHash && film.renderState==="ready"?"Passed":"Failed",film);
+    const sampledClips = film.playback?.sampledClips ?? [];
+    evidence.controls.packagedOfflineTouchlineMotion = control(
+      film.playback?.advancingSamples > 1 && film.playback.bytes > 0
+        && sampledClips.some(name => ["pass", "shoot", "dribble", "defend", "dive", "catch"].includes(name))
+        && sampledClips.every(clip => film.model.capturedClips.includes(clip)) ? "Passed" : "Failed",
+      { sampledClips, advancingSamples: film.playback?.advancingSamples ?? 0,
+        capturedClips: film.model.capturedClips, video: "offline-opening-motion.webm" },
+    );
     const weeklyWorker = await packagedWeeklyWorkerProbe(firstRun.page);
     await openSettings(firstRun.page);
     await quickSaveToFirstSlot(firstRun.page);

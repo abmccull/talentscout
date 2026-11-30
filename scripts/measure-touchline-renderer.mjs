@@ -5,6 +5,7 @@ import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { captureTouchlinePassage } from "./lib/capture-touchline-passage.mjs";
 
 const { values } = parseArgs({ options: {
   dir: { type: "string", default: "out" },
@@ -67,33 +68,6 @@ async function probeGeometry(canvas) {
   });
 }
 
-/** Capture the same frames presented by the application, after the benchmark has finished. */
-async function recordPassage(pitch, canvas, destination) {
-  const timeline = pitch.getByRole("slider", { name: "Passage frame" });
-  await timeline.focus();
-  await timeline.press("End");
-  const footage = canvas.evaluate(node => {
-    const stream = node.captureStream(30);
-    const recorder = new MediaRecorder(stream, { mimeType: "video/webm;codecs=vp9", videoBitsPerSecond: 3200000 });
-    return new Promise((resolve, reject) => {
-      const chunks = [];
-      recorder.addEventListener("dataavailable", event => chunks.push(event.data));
-      recorder.addEventListener("error", event => reject(event.error));
-      recorder.addEventListener("stop", async () => {
-        stream.getTracks().forEach(track => track.stop());
-        const reader = new FileReader();
-        reader.onerror = () => reject(reader.error);
-        reader.onload = () => resolve(reader.result.split(",")[1]);
-        reader.readAsDataURL(new Blob(chunks, { type: "video/webm" }));
-      });
-      recorder.start(500);
-      setTimeout(() => recorder.stop(), 8350);
-    });
-  });
-  await pitch.getByRole("button", { name: "Replay passage", exact: true }).click();
-  await writeFile(destination, Buffer.from(await footage, "base64"));
-}
-
 const server = spawn(process.execPath, ["scripts/serve-static.mjs", "--dir", values.dir, "--port", values.port],
   { windowsHide: true, stdio: ["ignore", "pipe", "inherit"] });
 let browser;
@@ -132,7 +106,7 @@ try {
       await pitch.getByRole("button", { name: "Mark this frame", exact: true }).click();
       await expect(pitch.getByRole("status")).toContainText("Mark saved");
       await page.screenshot({ path: path.join(output, profile.name + "-watch.png") });
-      if (profile.name === "desktop") await recordPassage(pitch, canvas, path.join(output, "opening-passage.webm"));
+      if (profile.name === "desktop") await captureTouchlinePassage(pitch, canvas, path.join(output, "opening-passage.webm"));
       const bridge = await page.evaluate(() => typeof window.__GAME_STORE__);
       const passed = measurement.fps >= profile.target * 0.98 && exceptions.length === 0 && bridge === "undefined";
       receipt.profiles.push({ ...profile, ...measurement, bridge, exceptions, blockedExternalHosts: [...new Set(external)], passed });

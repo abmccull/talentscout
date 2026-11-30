@@ -1,18 +1,26 @@
 {
   "schemaVersion": 1,
   "status": "legacy-owner-attestation-plus-documented-original-generation",
-  "lastReviewed": "2026-11-28",
+  "lastReviewed": "2026-11-30",
   "reviewInstructions": "The release owner attested commercial ownership on 2026-07-13. Re-review any replaced or newly added asset and attach its source evidence before release.",
   "assetGroups": [
     {
       "id": "touchline-original-3d",
       "paths": ["public/models/touchline/footballer-v1.glb"],
-      "source": ["src/components/game/observation/touchline/footballerMesh.mjs", "scripts/build-touchline-footballer.mjs"],
-      "generator": "Project-authored parametric mesh and GLB exporter",
-      "rightsStatus": "projectSource",
+      "source": [
+        "src/components/game/observation/touchline/footballerMesh.mjs",
+        "scripts/build-touchline-footballer.mjs",
+        "scripts/art/retarget-touchline-motion.py",
+        "scripts/art/import-cmu-capture.py",
+        "scripts/art/touchline-motion-library.json.gz",
+        "https://andersonrohr.gumroad.com/l/mocap_pack5",
+        "https://mocap.cs.cmu.edu/search.php?subjectnumber=16"
+      ],
+      "generator": "Project-authored parametric mesh with Blender-retargeted Anderson Rohr football and CMU locomotion captures",
+      "rightsStatus": "approved",
       "evidence": ["docs/release/touchline-footballer-provenance.md"],
       "sha256": {
-        "public/models/touchline/footballer-v1.glb": "37788810c05983982b1790ea645f32e805acec32753aef6a32889b1af1026a6e"
+        "public/models/touchline/footballer-v1.glb": "701f7adc193b427460ea14a827252e595d3de45dcb671682d864e3482c53858b"
       }
     },
     {

@@ -146,3 +146,33 @@ test("switching angle and losing the graphics context preserves the original sel
   await expect(pitch.getByRole("slider", { name: "Passage frame" })).toHaveValue("1");
   expect(await snapshot()).toEqual(saved);
 });
+
+test("the opening watch plays captured football motion and returns to the identical pose when scrubbed", async ({ page }) => {
+  await page.goto("/play");
+  await page.getByRole("button", { name: "Start Youth Scout Career", exact: true }).click();
+  await page.locator("#scout-first-name").fill("Casey");
+  await page.locator("#scout-last-name").fill("Vale");
+  await page.getByRole("button", { name: /Projection Specialist/ }).click();
+  await page.getByRole("button", { name: "Customize scout first", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByLabel("World Seed", { exact: true }).fill("touchline-motion-check");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Begin Career", exact: true }).click();
+  await page.getByRole("button", { name: "Watch the match", exact: true }).click();
+  const pitch = page.getByTestId("observation-pitch");
+  const canvas = pitch.getByTestId("touchline-film-canvas");
+  await expect(canvas).toHaveAttribute("data-render-state", "ready", { timeout: 20_000 });
+  await pitch.getByRole("button", { name: "Play passage", exact: true }).click();
+  await expect(canvas).toHaveAttribute("data-motion-clips", /\b(pass|dribble|shoot|defend|catch|dive)\b/, { timeout: 8000 });
+  const slider = pitch.getByRole("slider", { name: "Passage frame" });
+  await slider.press("End");
+  await pitch.getByRole("button", { name: "Previous frame", exact: true }).click();
+  const seconds = await slider.inputValue();
+  const pose = await canvas.screenshot();
+  await pitch.getByRole("button", { name: "Previous frame", exact: true }).click();
+  const otherPose = await canvas.screenshot();
+  expect(otherPose.equals(pose)).toBe(false);
+  await pitch.getByRole("button", { name: "Next frame", exact: true }).click();
+  await expect(slider).toHaveValue(seconds);
+  expect((await canvas.screenshot()).equals(pose)).toBe(true);
+});

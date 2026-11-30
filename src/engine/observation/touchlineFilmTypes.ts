@@ -42,6 +42,23 @@ export interface FilmEvent {
   turn?: number;
   /** Recorded body bearing at the action, measured from the pitch length axis. */
   facing?: number;
+  /** A physical distinction the pose alone cannot express (a placed pass versus a shot, or a dive that misses). */
+  capture?: "shoot" | "save" | "saveAttempt";
+  reachSide?: "left" | "right";
+}
+
+/** The ball rolls freely between these recorded touches during one player's ground possession. */
+export interface GroundCarry {
+  actorId: string;
+  touches: { at: number; point: GroundPoint }[];
+}
+
+export interface CapturedMotion {
+  kind: "pass" | "shoot" | "receive" | "dribble" | "defend" | "save";
+  phase: number;
+  weight: number;
+  /** World time of the corresponding boot or glove contact. An attempted save has no contact. */
+  contactAt?: number;
 }
 
 export interface BallJourney {
@@ -91,6 +108,8 @@ export interface EyeTestClipV2 {
   contactFeet?: Record<string, "left" | "right">;
   ballTravel: BallJourney[];
   events: FilmEvent[];
+  /** Absent on older films, which replay with their original possession and pose sampler. */
+  groundCarries?: GroundCarry[];
   restart?: {
     kind: "kickIn" | "throwIn";
     takerId: string;
@@ -109,6 +128,8 @@ export interface TouchlineActorPose {
   speed: number;
   pose: BodyPose;
   phase: number;
+  gaitPhase?: number;
+  motion?: CapturedMotion;
   foot: "left" | "right";
 }
 export interface TouchlineSample {

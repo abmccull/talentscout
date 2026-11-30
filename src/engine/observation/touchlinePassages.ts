@@ -35,10 +35,10 @@ const passages: Record<ActionFamily, (branch: number) => Passage> = {
   receiveUnderPressure(b) {
     return { origin: "centre", tracks: {
       passer: track(-11,5,-10,5,-8,5,-5,6,-4,7),
-      runner: track(-2,-3,-1,-2,0,-2,b===0?4:1,b===0?-5:-1,b===0?7:2,-3),
-      marker: track(7,-4,4,-3,1,-2,b===0?1:2,-1,3,-2),
+      runner: track(-2.7,-3.4,-1.2,-2.5,0,-2.1,b===0?4.6:1.2,b===0?-5.6:-1.5,b===0?8:2.2,b===0?-6.8:-2.4),
+      marker: track(7,-4,4.6,-3.2,0.9,-2.3,b===0?-0.4:1.5,b===0?-1.1:-1.6,b===0?3.8:3,b===0?-4.8:-2),
       outlet: track(4,8,5,8,7,7,8,6,9,6),
-    }, passes: [pass(2.25,"passer","runner"),pass(4.35,"runner",b===0?"outlet":b===1?"passer":"marker")],
+    }, passes: [pass(2.25,"passer","runner"),pass(5.05,"runner",b===0?"outlet":b===1?"passer":"marker")],
       beats: [beat(1.45,"runner","scan","turns their head away from the approaching ball before the pass.","preReceiveDecision"),
         beat(3.7,"runner",b===0?"open":"jockey",b===0?"opens their hips and steps across the approaching defender.":"keeps their near shoulder between the ball and the defender.","pressureResponse")] };
   },
@@ -119,7 +119,7 @@ const passages: Record<ActionFamily, (branch: number) => Passage> = {
       passer: track(-7,9,-5,10,-2,9,-1,8,-1,7),
       runner: track(-13,-1,-11,0,-9,1,-7,2,-6,1),
       marker: track(-6,5,-5,5,-4,5,-5,3,-6,2),
-      keeper: track(-1,0,-1,1,-1,2,-1,1,-1,0),
+      keeper: track(-1,0,-1.2,0.6,-1.5,1.5,-1.6,0.1,-1,b===2?0.5:-2.4),
     },passes:[pass(3.65,"passer",b===2?"marker":"runner","lowCross"),...(b===2?[]:[pass(6.0,"runner",b===0?"keeper":[1,-4],"shot",b===0?"hands":undefined)])],
       beats:[beat(3.05,"runner","jockey","checks the forward run and lets the near-post defender go past.","offBallMovement","preReceiveDecision")]};
   },
@@ -139,7 +139,7 @@ const passages: Record<ActionFamily, (branch: number) => Passage> = {
       cover: track(-6,-1,-5,-2,-4,-1,-3,-1,-2,0),
       keeper: track(-1,1,-1,1,-1.7,2,-2.7,2,-2,1),
     },passes:[pass(3.7,"passer","keeper","lowCross","hands"),...(b===0?[]:[pass(5.8,"keeper",b===1?"cover":"runner","spill")])],
-      beats:[beat(4.1,"keeper","dive","drops toward the low cross with both arms extended.","physicalExecution","technicalExecution")]};
+      beats:[beat(3.35,"keeper","jockey","takes a short step across the goalmouth and squares up to the wide player.","offBallMovement")]};
   },
   keeperDistribution(b) {
     return {origin:"ownGoal",tracks:{

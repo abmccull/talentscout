@@ -16,6 +16,26 @@ export function clockSeconds(clock: PlaybackClock, now: number): number {
 
 interface PlanPoint { x: number; z: number }
 
+/** A scout pans through a touch and catches up on a pass. A cubic spline over the
+ * recorded ball positions gives the same continuous pan when seeking or replaying. */
+export function cameraPan(points: readonly PlanPoint[], timeInSamples: number): PlanPoint {
+  const t = Math.max(0, Math.min(points.length - 1, timeInSamples));
+  const index = Math.floor(t);
+  const u = t - index;
+  const u2 = u * u;
+  const u3 = u2 * u;
+  const a = points[Math.max(0, index - 1)];
+  const b = points[index];
+  const c = points[Math.min(points.length - 1, index + 1)];
+  const d = points[Math.min(points.length - 1, index + 2)];
+  const w0 = (1 - u) ** 3 / 6;
+  const w1 = (3 * u3 - 6 * u2 + 4) / 6;
+  const w2 = (-3 * u3 + 3 * u2 + 3 * u + 1) / 6;
+  const w3 = u3 / 6;
+  return { x: a.x * w0 + b.x * w1 + c.x * w2 + d.x * w3,
+    z: a.z * w0 + b.z * w1 + c.z * w2 + d.z * w3 };
+}
+
 /** All angles use the same sampled metre coordinates. Positive X attacks right
  * from the touchline and away from our goal-end camera. */
 export function frameCamera(angle: LensAngle, ball: PlanPoint, tracked: PlanPoint | undefined,
@@ -24,8 +44,8 @@ export function frameCamera(angle: LensAngle, ball: PlanPoint, tracked: PlanPoin
   const focus = tracked ?? ball;
   // Let nearby play lead the shot while keeping a tracked off-ball run in view.
   const lead = (delta: number, limit: number) => Math.max(-limit, Math.min(limit, delta));
-  const x = focus.x + lead(anchor.x - focus.x, 5) * 0.55;
-  const z = focus.z + lead(anchor.z - focus.z, 3) * 0.55;
+  const x = focus.x + lead(anchor.x - focus.x, tracked ? 5 : 2.4) * (tracked ? .55 : 1);
+  const z = focus.z + lead(anchor.z - focus.z, tracked ? 3 : 1.6) * (tracked ? .55 : 1);
   const wide = angle === "wide";
   const behind = angle === "goalEnd";
   const fieldScale = Math.min(lengthM / 65, widthM / 40, 1);

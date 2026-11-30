@@ -1,5 +1,6 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 import { footballerBuffers, joints, parts } from "../src/components/game/observation/touchline/footballerMesh.mjs";
 
 const source = footballerBuffers();
@@ -72,8 +73,43 @@ const rotations = append(
   5126,
   4,
 );
+// The checked-in, character-specific bake keeps the normal build independent
+// of Blender and the private source captures. Missing tracks fail the build.
+const library = JSON.parse(
+  gunzipSync(await readFile(new URL("./art/touchline-motion-library.json.gz", import.meta.url))).toString("utf8"),
+);
+const required = ["pass", "shoot", "dribble", "defend", "dive", "catch", "jog", "walk"];
+if (library.version !== 1 || library.clips.length !== required.length ||
+    !required.every((name) => library.clips.some((clip) => clip.name === name))) {
+  throw new Error("Incomplete touchline motion library");
+}
+const capturedAnimations = library.clips.map((clip) => {
+  const count = clip.times.length;
+  const input = append(Float32Array.from(clip.times), "SCALAR", 5126, 1, { min: [0], max: [Math.fround(clip.times.at(-1))] });
+  const samplers = [], channels = [];
+  function track(node, path, type, arity, packed, scale) {
+    if (packed?.length !== count * arity) throw new Error(`Invalid ${clip.name} ${path} on ${joints[node][0]}`);
+    const values = Float32Array.from(packed, (n) => n / scale);
+    if (path === "rotation") {
+      for (let i = 0; i < values.length; i += 4) {
+        const norm = Math.hypot(values[i], values[i+1], values[i+2], values[i+3]);
+        if (norm < 0.999 || norm > 1.001) throw new Error(`Non-unit quaternion on ${clip.name}`);
+        for (let k = 0; k < 4; k++) values[i+k] /= norm;
+      }
+    }
+    channels.push({ sampler: samplers.length, target: { node, path } });
+    samplers.push({ input, output: append(values, type, 5126, arity), interpolation: "LINEAR" });
+  }
+  track(0, "translation", "VEC3", 3, clip.translation, 10000);
+  joints.forEach(([name], node) => track(node, "rotation", "VEC4", 4, clip.rotations[name], 32767));
+  return { name: clip.name, extras: clip.extras, channels, samplers };
+});
 const gltf = {
-  asset: { version: "2.0", generator: "Talent Scout / build-touchline-footballer", copyright: "Talent Scout" },
+  asset: {
+    version: "2.0",
+    generator: "Talent Scout / build-touchline-footballer",
+    copyright: "Character: Talent Scout. Football motion capture: Anderson Rohr. Locomotion: CMU Graphics Lab Motion Capture Database, funded by NSF EIA-0196217.",
+  },
   scene: 0,
   scenes: [{ nodes: [0, joints.length] }],
   nodes,
@@ -92,6 +128,7 @@ const gltf = {
       samplers: [{ input: times, output: rotations, interpolation: "LINEAR" }],
       channels: [{ sampler: 0, target: { node: 3, path: "rotation" } }],
     },
+    ...capturedAnimations,
   ],
   accessors,
   bufferViews: views,

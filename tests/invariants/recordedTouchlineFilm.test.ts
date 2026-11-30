@@ -278,6 +278,106 @@ describe("physical touchline recordings", () => {
     expect(rebound!.restart).toBeUndefined();
     expect(rebound!.ballTravel.every((j) => Math.abs(j.to[1]) <= cage.widthM / 2)).toBe(true);
   });
+  it("records a touch, a rolling ball between touches, and a reproducible strike in the opening watch", () => {
+    const clip = recordPassage({ sourceId: "opening:motion", minute: 3, phaseIndex: 0,
+      openingLead: "lee", players, ground: ground("academy") });
+    expect(clip.family).toBe("receiveUnderPressure");
+    const film = playEyeTestClip(clip);
+    const openingPass = clip.ballTravel[0];
+    expect(openingPass.toId).toBe("lee");
+    for (const [at, id, kind] of [[openingPass.start, openingPass.fromId, "pass"], [openingPass.end, "lee", "receive"]] as const) {
+      const pose = sampleTouchlineFilm(film, at).actors[id];
+      expect(pose.motion).toMatchObject({ kind, phase: 0.5, weight: 1, contactAt: at });
+      expect(pose.gaitPhase).toBeGreaterThanOrEqual(0);
+    }
+    const carry = clip.groundCarries!.find(c => c.touches.length >= 3)!;
+    expect(carry).toBeDefined();
+    const [depart, touch] = carry.touches;
+    const impact = sampleTouchlineFilm(film, touch.at);
+    expect([impact.ball.x, impact.ball.z]).toEqual(touch.point);
+    expect(impact.actors[carry.actorId].motion).toMatchObject({ kind: "dribble", phase: 0.5, contactAt: touch.at });
+    const middle = sampleTouchlineFilm(film, (depart.at + touch.at) / 2);
+    for (const offset of [-0.001, 0, 0.001]) {
+      const seam = sampleTouchlineFilm(film, (depart.at + touch.at) / 2 + offset).actors[carry.actorId];
+      expect(seam.motion?.weight ?? 0).toBeLessThan(0.002);
+    }
+    const leg = Math.hypot(touch.point[0] - depart.point[0], touch.point[1] - depart.point[1]);
+    expect(Math.hypot(middle.ball.x - depart.point[0], middle.ball.z - depart.point[1])).toBeGreaterThan(leg * 0.55);
+    const copy = playEyeTestClip(JSON.parse(JSON.stringify(clip)));
+    for (const time of [8, 3.13, openingPass.start, touch.at, 0, openingPass.end]) {
+      expect(sampleTouchlineFilm(copy, time)).toEqual(sampleTouchlineFilm(film, time));
+    }
+    const archived = { ...clip, groundCarries: undefined };
+    expect(isPlayableEyeTestClip(archived)).toBe(true);
+    expect(sampleTouchlineFilm(playEyeTestClip(archived), touch.at).actors[carry.actorId].motion).toBeUndefined();
+    expect(isPlayableEyeTestClip({ ...clip, groundCarries: [{ actorId: "lee", touches: [] }] })).toBe(false);
+    for (const malformed of [{ span: 0 }, { capture: "unknown" }, { reachSide: "central" }]) {
+      expect(isPlayableEyeTestClip({ ...clip, events: [{ ...clip.events[0], ...malformed }] })).toBe(false);
+    }
+  });
+  it("turns continuously through pressure, changes of possession and the keeper's reach on a seekable clock", () => {
+    for (const [seed, family] of [["review2", "supportAngle"], ["review1", "decoyRun"], ["review0", "farPostCover"], ["review1", "cutbackFinish"]] as const) {
+      const film = playEyeTestClip(createTrainingFilm(seed, TOUCHLINE_FAMILIES.indexOf(family)));
+      let previous = sampleTouchlineFilm(film, 0);
+      let maxTurn = 0;
+      for (let frame = 1; frame <= 240; frame++) {
+        const current = sampleTouchlineFilm(film, frame / 30);
+        for (const [id, pose] of Object.entries(current.actors)) {
+          const delta = pose.heading - previous.actors[id].heading;
+          maxTurn = Math.max(maxTurn, Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))));
+        }
+        previous = current;
+      }
+      expect(maxTurn, family).toBeLessThan(Math.PI / 3);
+    }
+  });
+  it("times a keeper's push-off to the shot and assigns glove contact only when the keeper reaches the ball", () => {
+    const outcomes = new Set<string>();
+    for (let seed = 0; seed < 64 && outcomes.size < 2; seed++) {
+      const clip = createTrainingFilm("keepers-" + seed, TOUCHLINE_FAMILIES.indexOf("cutbackFinish"));
+      const strike = clip.events.find(e => e.capture === "shoot");
+      if (!strike) continue;
+      const shot = clip.ballTravel.find(j => j.start === strike.at)!;
+      const save = clip.events.find(e => e.capture === "save" || e.capture === "saveAttempt")!;
+      const film = playEyeTestClip(clip);
+      expect(save.at).toBe(shot.end);
+      expect(save.at - save.span / 2).toBeGreaterThanOrEqual(strike.at);
+      const catchMoment = sampleTouchlineFilm(film, save.at);
+      const keeper = catchMoment.actors[save.actorId];
+      expect(keeper.motion).toMatchObject({ kind: "save", phase: 0.5, weight: 1 });
+      expect(keeper.foot).toBe(save.reachSide);
+      if (shot.toId) {
+        outcomes.add("caught");
+        expect(keeper.motion!.contactAt).toBe(save.at);
+        expect(catchMoment.ownerId).toBe(save.actorId);
+        expect([catchMoment.ball.x, catchMoment.ball.z]).toEqual(shot.to);
+      } else {
+        outcomes.add("missed");
+        expect(keeper.motion!.contactAt).toBeUndefined();
+        expect(catchMoment.ownerId).toBeUndefined();
+      }
+    }
+    expect(outcomes.size).toBe(2);
+  });
+  it("deflects low crosses straight from the glove and gathers a clean save up to chest height", () => {
+    const outcomes = new Set<string>();
+    for (let seed = 0; seed < 50 && outcomes.size < 2; seed++) {
+      const clip = createTrainingFilm("crosses-" + seed, TOUCHLINE_FAMILIES.indexOf("keeperLowCross"));
+      const [incoming, deflection] = clip.ballTravel;
+      const film = playEyeTestClip(clip);
+      if (deflection) {
+        outcomes.add("parry");
+        expect(deflection.start).toBe(incoming.end);
+        expect(deflection.from).toEqual(incoming.to);
+        expect(deflection.startHeight).toBe(incoming.endHeight);
+        expect(sampleTouchlineFilm(film, deflection.start + 0.015).ownerId).toBeUndefined();
+      } else {
+        outcomes.add("gather");
+        expect(sampleTouchlineFilm(film, incoming.end + 0.7).ball.y).toBeCloseTo(0.94);
+      }
+    }
+    expect(outcomes.size).toBe(2);
+  });
   it("reconstructs the exact same place, players, evidence and source on reload, despite later changes in skill, camera and ground", () => {
     const base = createSession(
       {

@@ -5,9 +5,10 @@ import {
   Vector3, WebGLRenderer, SRGBColorSpace, LinearFilter, PCFShadowMap,
 } from "three";
 import { sampleTouchlineFilm, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
+import { createFilmPoseSampler } from "./filmFootballer";
 import type { GroundSnapshot } from "@/engine/world/observationGrounds";
-import { createFootballer, createGroundScene, createMatchBall, loadFootballerModel, type FootballerPose } from "./touchlineAssets";
-import { clearSightline, frameCamera, type LensAngle } from "./filmCamera";
+import { createFootballer, createGroundScene, createMatchBall, loadFootballerModel } from "./touchlineAssets";
+import { cameraPan, clearSightline, frameCamera, type LensAngle } from "./filmCamera";
 
 interface Footprint {
   id: string;
@@ -22,11 +23,6 @@ function paletteIdentity(identity: string): number {
   for (let i = 0; i < identity.length; i++) value = (value * 31 + identity.charCodeAt(i)) >>> 0;
   return value;
 }
-
-const ACTION: Record<string, FootballerPose["action"]> = {
-  run: "run", idle: "idle", open: "turn", scan: "scan", receive: "receive", kick: "pass",
-  jockey: "shield", header: "jump", dive: "dive", catch: "catch", throw: "throw",
-};
 
 function paintSky(ground: GroundSnapshot, scene: Scene) {
   const evening = ground.light === "floodlights";
@@ -181,6 +177,8 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
       scene.add(model.root, shadow);
       return { model, actor, shadow };
     });
+    const poseActor = createFilmPoseSampler(film);
+    const visibleMotions = new Set<string>();
     const outline = new Mesh(new RingGeometry(0.59, 0.63, 48),
       new MeshBasicMaterial({ color: 0xf3c66b, transparent: true, depthWrite: false, opacity: 0.92 }));
     outline.rotation.x = -Math.PI / 2;
@@ -197,11 +195,7 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     for (let t = spacing; t <= expiry; t += spacing) {
       const at = sampleTouchlineFilm(film, t);
       if (Number.isInteger(t * 2)) castPositions.push(at);
-      const position = at.ball;
-      const prev = focals.at(-1)!;
-      const gain = 1 - Math.exp(-spacing / 0.45);
-      focals.push({ x: prev.x + (position.x - prev.x) * gain,
-        y: 0, z: prev.z + (position.z - prev.z) * gain });
+      focals.push(at.ball);
     }
     let footprints: Footprint[] = [];
     let width = 1;
@@ -218,10 +212,7 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     }
     function draw(seconds: number, selectedId: string | null, angle: LensAngle) {
       const sample = sampleTouchlineFilm(film, seconds);
-      const frameIndex = Math.min(focals.length - 1, Math.floor(seconds / spacing));
-      const previous = focals[frameIndex];
-      const gain = 1 - Math.exp(-(seconds - frameIndex * spacing) / 0.45);
-      const previousBall = { x: previous.x + (sample.ball.x - previous.x) * gain, z: previous.z + (sample.ball.z - previous.z) * gain };
+      const pan = cameraPan(focals, seconds / spacing);
       const key = JSON.stringify([angle,selectedId]);
       let side = cameraSides.get(key);
       if (side === undefined) {
@@ -229,7 +220,7 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
         cameraSides.set(key, side);
       }
       const aim = frameCamera(angle, sample.ball, selectedId ? sample.actors[selectedId] : undefined,
-        previousBall, ground.lengthM, ground.widthM, camera.aspect, side, selectedId && initial.actors[selectedId] || initial.ball);
+        pan, ground.lengthM, ground.widthM, camera.aspect, side, selectedId && initial.actors[selectedId] || initial.ball);
       if (camera.fov !== aim.fov || camera.near !== aim.near) {
         camera.fov = aim.fov; camera.near = aim.near; camera.updateProjectionMatrix();
       }
@@ -238,15 +229,12 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
       camera.updateMatrixWorld(true);
       outline.visible = false;
       footprints = [];
+      visibleMotions.clear();
       for (const { actor, model, shadow } of players) {
         const state = sample.actors[actor.id];
         if (!state) { model.root.visible = shadow.visible = false; continue; }
         model.root.visible = shadow.visible = true;
-        model.root.position.set(state.x, 0, state.z);
-        model.root.rotation.y = Math.PI / 2 - state.heading;
-        model.pose({ action: ACTION[state.pose] ?? "idle", phase: state.phase * Math.PI * 2,
-          stride: Math.min(1, state.speed / 4.4), actionProgress: state.phase,
-          look: -state.headTurn, side: state.foot === "left" ? -1 : 1 });
+        const use = poseActor(model, actor.id, state, seconds);
         shadow.position.set(state.x, 0.014, state.z);
         shadow.rotation.y = model.root.rotation.y;
         if (actor.id === selectedId) {
@@ -256,9 +244,19 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
         projection.set(state.x, 0, state.z).project(camera);
         const footY = (1 - projection.y) * height / 2;
         projection.set(state.x, 1.8, state.z).project(camera);
-        if (projection.z > -1 && projection.z < 1) footprints.push({ id: actor.id, x: (projection.x + 1) * width / 2,
-          footY, headY: (1 - projection.y) * height / 2, depth: projection.z });
+        const headY = (1 - projection.y) * height / 2;
+        const x = (projection.x + 1) * width / 2;
+        if (projection.z > -1 && projection.z < 1) {
+          footprints.push({ id: actor.id, x, footY, headY, depth: projection.z });
+          if (x >= 0 && x <= width && Math.min(headY,footY) < height && Math.max(headY,footY) > 0) {
+            if (use) visibleMotions.add(use);
+            if (model.root.userData.walking) visibleMotions.add("walk");
+            if (model.root.userData.jogging) visibleMotions.add("jog");
+          }
+        }
       }
+      const usedClips = Array.from(visibleMotions).sort().join(" ");
+      if (canvas.dataset.motionClips !== usedClips) canvas.dataset.motionClips = usedClips;
       ball.position.set(sample.ball.x, Math.max(0.11, sample.ball.y), sample.ball.z);
       ball.rotation.set(sample.ball.z * 2.6, 0, -sample.ball.x * 2.6);
       ballShade.position.set(sample.ball.x, 0.022, sample.ball.z);
@@ -281,6 +279,7 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
       return hit?.id;
     }
     return { resize, draw, pick, dispose(releaseContext = false) {
+      delete canvas.dataset.motionClips;
       sky?.dispose();
       releaseScene(scene);
       renderer.dispose();
