@@ -6,6 +6,7 @@
  */
 
 import type { Page } from "@playwright/test";
+import type { ScoutSkill } from "@/engine/core/types";
 
 export interface GameStateOverrides {
   currentWeek?: number;
@@ -19,6 +20,7 @@ export interface GameStateOverrides {
     careerPath: string;
     currentClubId: string | null;
     reputation: number;
+    skillXp: Partial<Record<ScoutSkill, number>>;
     salary: number;
     fatigue: number;
     age: number;
