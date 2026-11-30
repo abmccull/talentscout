@@ -451,9 +451,9 @@ export function CalendarScreen() {
     const day = translateDayLabel(DAY_KEYS[dayIndex]);
     const club = activity.destinationClubId && gameState.clubs[activity.destinationClubId];
     const ground = useGameStore.getState().gameState?.schedule.activities[dayIndex]?.observationGround;
+    const confirmation = `${ACTIVITY_DISPLAY[activity.type]?.label ?? "Activity"} scheduled for ${day}.`;
     announcePlannerReceipt(club ? `Pitch to ${club.name} confirmed for ${day}.`
-      : ground ? `${ground.groundName} · ${ground.pitchName} booked for ${day}.`
-      : `${ACTIVITY_DISPLAY[activity.type]?.label ?? "Activity"} scheduled for ${day}.`);
+      : ground ? `${confirmation} ${ground.groundName} · ${ground.pitchName}.` : confirmation);
     return true;
   };
 

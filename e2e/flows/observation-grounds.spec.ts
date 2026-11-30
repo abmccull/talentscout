@@ -80,6 +80,10 @@ test("a freelance scout books indoor futsal through the ordinary Planner and wat
   });
   expect(paid).toMatchObject({ slots: ACTIVITY_SLOT_COSTS.schoolMatch, week: 8,
     ground: { setting: "futsal", indoor: true, playersPerSide: 5 } });
+  const announcement = page.locator('[data-tutorial-id="calendar-grid"]').getByRole("status");
+  await expect(announcement).toContainText(/School Match scheduled for Mon/i);
+  await expect(announcement).toContainText(paid.ground!.groundName);
+  await expect(announcement).toContainText(paid.ground!.pitchName);
   await page.getByRole("button", { name: "Plan my open days", exact: true }).click();
   await page.getByRole("button", { name: /^Advance Week$/ }).click();
   const openDays = page.getByRole("button", { name: "Advance", exact: true });
