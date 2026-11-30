@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { GameState, SeasonEvent } from "@/engine/core/types";
+import type { GameState, Observation, SeasonEvent } from "@/engine/core/types";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SeasonTimeline } from "@/components/game/SeasonTimeline";
@@ -14,7 +14,7 @@ import goldenSave from "../fixtures/saves/v5-save-record.json";
 import type { DecisionRecord } from "@/engine/consequences/types";
 import { useGameStore } from "@/stores/gameStore";
 import { createWeeklyActions } from "@/stores/actions/weeklyActions";
-import { createWeekSchedule } from "@/engine/core/calendar";
+import { createWeekSchedule, getAvailableActivities } from "@/engine/core/calendar";
 import type { GameStoreState, SetState } from "@/stores/actions/types";
 import {
   adviseAutonomousPlacementFamilies,
@@ -160,9 +160,22 @@ describe("autonomous placement audience", () => {
       ...base, ...caseData,
       scout: { ...base.scout, id: "scout", fatigue: 0, primarySpecialization: "youth" as const },
       schedule: createWeekSchedule(3, 1),
-      observations: { first: { id: "first", playerId: "player" } as GameState["observations"][string] },
+      observations: { first: { id: "first", playerId: "player", scoutId: "scout", season: 1, week: 1,
+        context: "schoolMatch", attributeReadings: [], notes: [], flaggedMoments: [
+          { phase: 1, description: "Found a teammate under pressure.", attribute: "passing", positive: true },
+        ] } satisfies Observation },
     };
-    let get = planner(gameState);
+    const manualPitchTargets = (state: GameState) => getAvailableActivities(state.scout, state.currentWeek,
+      [], [], state.subRegions, state.observations, state.unsignedYouth, state.players, undefined,
+      state.youthTournaments, state.reports, { currentSeason: state.currentSeason })
+      .find(activity => activity.type === "writePlacementReport")?.targetPool?.map(target => target.id) ?? [];
+    const unrelated = { ...gameState, observations: { first: { ...gameState.observations.first, scoutId: "another-scout" } } };
+    expect(manualPitchTargets(unrelated)).not.toContain("player");
+    let get = planner(unrelated);
+    get().autoSchedule();
+    expect(get().gameState!.schedule.activities.some(activity => activity?.type === "writePlacementReport")).toBe(false);
+    expect(manualPitchTargets(gameState)).toContain("player");
+    get = planner(gameState);
     get().autoSchedule();
     const pitch = get().gameState!.schedule.activities.find((activity) => activity?.type === "writePlacementReport");
     expect(pitch?.targetId).toBe("player");
