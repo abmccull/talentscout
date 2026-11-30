@@ -125,7 +125,7 @@ describe("captured motion on the match kit", () => {
 
   it("settles the distribution elbow when a catch overlaps the throwing windup", () => {
     const player = createFootballer({ ...kit, keeper: true }, library);
-    const film = playEyeTestClip(createTrainingFilm("review6", TOUCHLINE_FAMILIES.indexOf("keeperDistribution")));
+    const film = playEyeTestClip(createTrainingFilm("review6", TOUCHLINE_FAMILIES.indexOf("looseBallRecovery")));
     const pose = createFilmPoseSampler(film);
     const time = 6.0514811;
     const before = sampleTouchlineFilm(film, time - 0.001);
