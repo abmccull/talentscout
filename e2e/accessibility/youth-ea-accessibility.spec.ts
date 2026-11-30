@@ -209,12 +209,12 @@ test.describe("Youth Early Access accessibility", () => {
       await expect(bar).toHaveAttribute("aria-valuemax", "20");
       await expect(bar).toHaveAttribute("aria-valuenow", String(await gamePage.getGameStateValue(key)));
     }
-    for (const [name, skill] of [
-      ["Player Judgment", "playerJudgment"],
-      ["Potential Assessment", "potentialAssessment"],
-    ]) {
+    for (const [name, skill, xp] of [
+      ["Player Judgment", "playerJudgment", 4],
+      ["Potential Assessment", "potentialAssessment", 7],
+    ] as const) {
       const level = Number(await gamePage.getGameStateValue(`scout.skills.${skill}`));
-      const xp = Number(await gamePage.getGameStateValue(`scout.skillXp.${skill}`) ?? 0);
+      expect(await gamePage.getGameStateValue(`scout.skillXp.${skill}`)).toBe(xp);
       const progress = page.getByRole("progressbar", { name: `${name} XP`, exact: true });
       await expect(progress).toHaveAttribute("aria-valuemin", "0");
       await expect(progress).toHaveAttribute("aria-valuemax", String(level * 10));

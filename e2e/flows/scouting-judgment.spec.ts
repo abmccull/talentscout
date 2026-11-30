@@ -9,10 +9,10 @@ import type { StoreApi } from "zustand";
 type Bridge = StoreApi<GameStoreState>;
 type TestWindow = Window & { __GAME_STORE__: Bridge };
 
-async function seedCareer(gamePage: GamePage) {
+async function seedCareer(gamePage: GamePage, worldSeed?: string) {
   gamePage.page.setDefaultTimeout(15_000);
   await gamePage.goto();
-  await gamePage.injectState({ currentSeason: 1, currentWeek: 8, scout: { primarySpecialization: "youth" } });
+  await gamePage.injectState({ currentSeason: 1, currentWeek: 8, worldSeed, scout: { primarySpecialization: "youth" } });
 }
 
 test.describe("scouting judgment in the rendered career", () => {
@@ -21,8 +21,13 @@ test.describe("scouting judgment in the rendered career", () => {
   test.use({ hasTouch: true });
 
   for (const choice of ["Stay and watch", "Take the introduction"] as const) {
-    test(choice + " after flagging a contested prospect", async ({ gamePage, page }) => {
-      await seedCareer(gamePage);
+    test(choice + " after flagging a contested prospect", async ({ gamePage, page }, testInfo) => {
+      const sample = [
+        { seed: "e2e-seed-42", cpuRate: 4 },
+        { seed: "touchline-wet-ground", cpuRate: 1 },
+        { seed: "touchline-late-kickoff", cpuRate: 6 },
+      ][testInfo.repeatEachIndex % 3];
+      await seedCareer(gamePage, sample.seed);
       await page.setViewportSize({ width: choice === "Stay and watch" ? 1280 : 390, height: 800 });
       // A real rival is pursuing this known youth when the scout opens the watch.
       const target = await page.evaluate(() => {
@@ -45,7 +50,7 @@ test.describe("scouting judgment in the rendered career", () => {
       await expect(page.getByRole("region", { name: "Touchline decision" })).toHaveCount(0);
       if (choice === "Stay and watch") {
         const device = await page.context().newCDPSession(page);
-        await device.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+        await device.send("Emulation.setCPUThrottlingRate", { rate: sample.cpuRate });
         // Sample focus immediately after React handles the real submit, before any queued animation frame.
         await page.evaluate(() => {
           document.addEventListener("submit", () => {
