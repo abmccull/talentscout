@@ -24,7 +24,7 @@ export type InboxMessageType =
   | "performance"
   | "health";
 
-export type InboxRelatedEntity = "player" | "report" | "contact" | "jobOffer" | "tool" | "narrative" | "directive" | "transfer" | "prediction" | "analyst" | "bid" | "seasonEvent" | "assignment" | "gossip";
+export type InboxRelatedEntity = "player" | "report" | "contact" | "jobOffer" | "tool" | "narrative" | "directive" | "transfer" | "prediction" | "analyst" | "bid" | "seasonEvent" | "assignment" | "gossip" | "placementOffer";
 
 export interface InboxMessage {
   id: string;

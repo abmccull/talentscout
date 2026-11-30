@@ -550,6 +550,8 @@ export interface SessionPhase {
  * The full PlayerProfile lives in GameState; this is a lightweight session view.
  */
 export interface SessionPlayer {
+  clubId?: string;
+  age?: number;
   /** Reference to the PlayerProfile id in GameState. */
   playerId: string;
   /** Display name for the session UI. */
@@ -558,6 +560,9 @@ export interface SessionPlayer {
   position: string;
   /** Optional tactical role snapshot used only to tailor observation questions. */
   naturalRole?: PlayerRole;
+  /** Private, blended first-touch and decision skill for generating visible play. */
+  receivingCraft?: number;
+  clubStyle?: { pressingIntensity: number; width: number };
   /** Whether the scout currently has a focus token allocated to this player. */
   isFocused: boolean;
   /** Phase indices (0-based) during which the scout focused on this player. */
@@ -578,6 +583,15 @@ export interface SessionPlayer {
  * into a SessionResult when state reaches 'complete'.
  */
 export interface ObservationSession {
+  /** Absent on a legacy watch in progress: finish using its original evidence rules. */
+  eyeTestVersion?: 1;
+  /** Missing on older in-progress watches, whose original footage must stay reproducible. */
+  contextualFilm?: true;
+  /** The itinerary day for this particular watch, if it was actually booked. */
+  watchedDayIndex?: number;
+  eyeTestFollowUp?: import("../core/types/scouting").PlannedEyeTest;
+  watchSourceId?: string;
+  eyeTestMarks?: import("../core/types/scouting").EyeTestMark[];
   touchlineDecision?: import("../core/types/youth").TouchlineDecision;
   /** Prospect explicitly associated with the activity. General briefings have no subject. */
   targetPlayerId?: string;
@@ -663,6 +677,7 @@ export interface ObservationSession {
  * Passed to the session factory function.
  */
 export interface SessionConfig {
+  eyeTestFollowUp?: import("../core/types/scouting").PlannedEyeTest;
   /** The scheduled activity type determining mode and phase count. */
   activityType: ActivityType;
   /** Scheduled activity instance key (calendar instanceId or deterministic fallback). */

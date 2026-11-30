@@ -8,6 +8,7 @@
  */
 
 import type {
+  AlumniSeasonStats,
   ClubDecision,
   ConvictionLevel,
   Injury,
@@ -122,6 +123,8 @@ export interface CompleteAcademyRecommendationReviewInput {
   review: RecommendationReview;
   scoutingCase: ScoutingCase;
   report: ScoutReport;
+  /** Dated minutes captured for this exact placement. Old saves can lack them. */
+  alumniStats?: AlumniSeasonStats[];
   /** Every preserved report revision for this case, when available. */
   caseReports?: ScoutReport[];
   placementReport: PlacementReport;
@@ -1060,7 +1063,40 @@ function findingsFor(
   return findings;
 }
 
-/** Complete one scheduled checkpoint. Future data is excluded at the due date. */
+/** Compare only the chosen route against attributable minutes in the season named in its offer. */
+export function reviewOfferedPathway(
+  placement: PlacementReport, player: Player, ratings: readonly SeasonRatingRecord[],
+  movements: readonly PlayerMovementEvent[], pathway: AcademyPathwayStatus, alumniStats: readonly AlumniSeasonStats[] = [],
+): RecommendationReviewDimension | undefined {
+  const offer = placement.offer;
+  if (offer?.status !== "signed") return undefined;
+  const terms = offer.terms;
+  const record = ratings.find(entry => entry.season === terms.targetSeason);
+  // A season aggregate cannot separate minutes at two teams once a player moved.
+  const changedTeam = movements.some(move => move.season <= terms.targetSeason
+    && !["youthSigning", "contractRenewal"].includes(move.type));
+  const signing = movements.find(move => move.type === "youthSigning" && move.toClubId === placement.targetClubId);
+  const archived = alumniStats.find(entry => entry.season === terms.targetSeason && entry.source === "canonicalCompetition"
+    && entry.clubId === placement.targetClubId);
+  const actual = changedTeam ? undefined : archived?.postPlacementMinutes
+    ?? (signing && terms.targetSeason > signing.season ? record?.minutesPlayed : undefined);
+  const target = terms.expectedMinutes;
+  const promise = `The club undertook to review the ${terms.position} pathway after one season. Its ${terms.route === "seniorBench" ? "senior bench" : "academy"} plan estimated ${target} senior minutes in season ${terms.targetSeason}.`;
+  const playingRole = `Current recorded position: ${player.position}. Recorded pathway at this checkpoint: ${pathway}.`;
+  let status: RecommendationReviewDimension["status"] = "insufficientEvidence";
+  let observation = "Attributable senior minutes for that season are unavailable.";
+  if (actual !== undefined) {
+    observation = `${actual} senior minutes were recorded for the chosen destination.`;
+    if (target > 0) status = actual >= target ? "positive" : "negative";
+    else if (actual > 0) status = "positive";
+    else observation += " A senior appearance was not part of the academy projection.";
+  }
+  return {
+    key: "offeredPathway", label: "Offered and actual pathway", status, evidenceLevel: actual === undefined ? "limited" : "full",
+    summary: `${promise} ${observation} ${playingRole}`,
+  };
+}
+
 export function completeAcademyRecommendationReview(
   input: CompleteAcademyRecommendationReviewInput,
 ): CompleteAcademyRecommendationReviewResult {
@@ -1231,6 +1267,9 @@ export function completeAcademyRecommendationReview(
     revisions,
     careerInterventions: input.careerInterventions ?? [],
   });
+  const offerReview = reviewOfferedPathway(input.placementReport, input.player, ratings, movements, pathway.status,
+    input.alumniStats?.filter(entry => entry.season < dueDate.season));
+  if (offerReview) playerFacingDimensions.push(offerReview);
   const verdict = verdictFor(overallScore, pathway.status);
   const findings = [
     ...playerFacingDimensions.map((dimension) => `${dimension.label}: ${dimension.summary}`),

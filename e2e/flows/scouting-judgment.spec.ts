@@ -1,3 +1,4 @@
+import { saveFilmMark } from "../helpers/eyeTestWatch";
 import { test, expect, type GamePage } from "../fixtures";
 import { readNativeSave } from "../helpers/native-save";
 import type { ScoutEvidenceClaim } from "../../src/engine/core/types";
@@ -8,10 +9,10 @@ import type { StoreApi } from "zustand";
 type Bridge = StoreApi<GameStoreState>;
 type TestWindow = Window & { __GAME_STORE__: Bridge };
 
-async function seedCareer(gamePage: GamePage) {
+async function seedCareer(gamePage: GamePage, worldSeed?: string) {
   gamePage.page.setDefaultTimeout(15_000);
   await gamePage.goto();
-  await gamePage.injectState({ currentSeason: 1, currentWeek: 8, scout: { primarySpecialization: "youth" } });
+  await gamePage.injectState({ currentSeason: 1, currentWeek: 8, worldSeed, scout: { primarySpecialization: "youth" } });
 }
 
 test.describe("scouting judgment in the rendered career", () => {
@@ -20,11 +21,15 @@ test.describe("scouting judgment in the rendered career", () => {
   test.use({ hasTouch: true });
 
   for (const choice of ["Stay and watch", "Take the introduction"] as const) {
-    test(choice + " after flagging a contested prospect", async ({ gamePage, page }) => {
-      await seedCareer(gamePage);
+    test(choice + " after flagging a contested prospect", async ({ gamePage, page }, testInfo) => {
+      const sample = [
+        { seed: "e2e-seed-42", cpuRate: 4 },
+        { seed: "touchline-wet-ground", cpuRate: 1 },
+        { seed: "touchline-late-kickoff", cpuRate: 6 },
+      ][testInfo.repeatEachIndex % 3];
+      await seedCareer(gamePage, sample.seed);
       await page.setViewportSize({ width: choice === "Stay and watch" ? 1280 : 390, height: 800 });
-      // Seed an in-progress, focused watch from actual generated moments. The player
-      // still has to flag that moment and choose how to respond using the live UI.
+      // A real rival is pursuing this known youth when the scout opens the watch.
       const target = await page.evaluate(() => {
         const store = (window as unknown as TestWindow).__GAME_STORE__;
         const game = store.getState().gameState!;
@@ -39,28 +44,32 @@ test.describe("scouting judgment in the rendered career", () => {
         const name = player.firstName + " " + player.lastName;
         store.getState().startObservationSession("schoolMatch", [{ playerId: player.id, name, position: player.position }], player.id);
         store.getState().beginSession();
-        store.getState().allocateSessionFocus(player.id, "mental");
         const session = store.getState().activeSession!;
-        const phaseIndex = session.phases.findIndex((p, i) => i < session.phases.length - 1 && p.moments.some(m => m.playerId === player.id));
-        if (phaseIndex < 0) throw Error("Seeded watch contains no eligible passage");
-        const phase = session.phases[phaseIndex];
-        const moment = phase.moments.find(m => m.playerId === player.id)!;
-        const ready = { ...session, currentPhaseIndex: phaseIndex,
-          players: session.players.map(p => ({ ...p, isFocused: true, focusedPhases: [phaseIndex] })),
-          cueReadings: session.cueReadings?.map(cue => cue.momentId === moment.id
-            ? { ...cue, clarity: "strong" as const, summary: "Composed under pressure" } : cue),
-        };
-        store.setState({ activeSession: ready, gameState: { ...store.getState().gameState!, activeObservationSession: ready } });
-        return { name, rival: rival.name, phase: phaseIndex, count: ready.phases.length };
+        return { name, rival: rival.name, phase: session.currentPhaseIndex, count: session.phases.length };
       });
       await expect(page.getByRole("region", { name: "Touchline decision" })).toHaveCount(0);
-      const article = page.getByRole("article").filter({ has: page.getByRole("heading", { name: target.name, exact: true }) }).first();
-      await article.getByRole("button", { name: /^Flag (?:this|standout) moment$/ }).click();
-      await article.getByRole("button", { name: "Promising", exact: true }).click();
+      if (choice === "Stay and watch") {
+        const device = await page.context().newCDPSession(page);
+        await device.send("Emulation.setCPUThrottlingRate", { rate: sample.cpuRate });
+        // Sample focus immediately after React handles the real submit, before any queued animation frame.
+        await page.evaluate(() => {
+          document.addEventListener("submit", () => {
+            document.documentElement.dataset.markFocusReturned = String(
+              document.activeElement?.hasAttribute("data-observation-interpret"),
+            );
+          }, { once: true });
+        });
+      }
+      await saveFilmMark(page, { playerName: target.name });
       const prompt = page.getByRole("region", { name: "Touchline decision" });
       await expect(prompt).toContainText(target.rival);
       const action = prompt.getByRole("button", { name: choice });
-      if (choice === "Stay and watch") { await action.focus(); await page.keyboard.press("Enter"); }
+      if (choice === "Stay and watch") {
+        await expect(page.locator("html")).toHaveAttribute("data-mark-focus-returned", "true");
+        await action.focus();
+        await expect(action).toBeFocused();
+        await page.keyboard.press("Enter");
+      }
       else { await action.tap(); }
       await expect(prompt).toHaveCount(0);
       const saved = await gamePage.getActiveSession();

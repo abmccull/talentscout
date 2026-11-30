@@ -36,6 +36,7 @@ export function createNavigationActions(get: GetState, set: SetState) {
     set({
       currentScreen: resolvedScreen,
       ...(resolvedScreen !== "reportHistory" && { requestedReportId: null }),
+      ...(resolvedScreen !== "career" && { requestedClientWork: null }),
       playerProfileOrigin: resolvedScreen !== "playerProfile" ? null
         : currentScreen === "playerProfile" ? playerProfileOrigin : prospectWorkspace ? currentScreen : null,
     });
@@ -220,6 +221,12 @@ export function createNavigationActions(get: GetState, set: SetState) {
       if (nextState && nextState !== current.gameState) {
         queueGameplayAutosave(snapshotPersistedGameState(nextState, current.activeSession), set);
       }
+    },
+    openCareerClientWork: (offerId?: string, playerId?: string) => {
+      const state = get().gameState;
+      if (!state || state.scout.primarySpecialization !== "youth" || state.scout.careerPath === "club") return;
+      set({ requestedClientWork: { offerId, playerId } });
+      openScreen("career");
     },
     openFiledReport: (reportId: string) => {
       const state = get().gameState;

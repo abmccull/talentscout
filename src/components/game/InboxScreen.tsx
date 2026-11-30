@@ -655,6 +655,12 @@ function MessageItem({
                   </Button>
                 </div>
               )}
+              {message.relatedEntityType === "placementOffer" && message.actionRequired && (
+                <Button size="sm" variant="outline" className="mt-3"
+                  onClick={(event) => { event.stopPropagation(); onOpenScreen?.("youthScouting"); }}>
+                  Compare placement offers
+                </Button>
+              )}
               {message.relatedEntityType === "jobOffer" && (
                 <div className="mt-3">
                   <Button

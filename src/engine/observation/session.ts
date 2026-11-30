@@ -32,7 +32,7 @@ import type {
 } from "@/engine/core/types";
 import { ACTIVITY_MODE_MAP, VENUE_PHASE_RANGES } from "@/engine/observation/types";
 import { getStrategicChoiceResolutions } from "@/engine/observation/quickInteraction";
-import { createObservationSituation } from "@/engine/observation/situations";
+import { createObservationSituation, createReturnGameSituation } from "@/engine/observation/situations";
 import { getSupportedCueClassifications } from "@/engine/scout/cueSemantics";
 import {
   buildContextualScoutingQuestions,
@@ -221,10 +221,14 @@ export function createSession(
   rng: RNG,
 ): ObservationSession {
   const mode: ObservationMode =
-    ACTIVITY_MODE_MAP[config.activityType] ?? "fullObservation";
+    config.eyeTestFollowUp ? "fullObservation" : (ACTIVITY_MODE_MAP[config.activityType] ?? "fullObservation");
 
-  const phaseCount = resolvePhaseCount(config.activityType, rng);
-  const emptyPhases = buildEmptyPhases(phaseCount, mode, config.seed);
+  // A return visit tests one question in two independent possessions within one calendar slot.
+  const returnMatch = config.eyeTestFollowUp?.match;
+  const phaseCount = returnMatch ? 2 : resolvePhaseCount(config.activityType, rng);
+  const emptyPhases = buildEmptyPhases(phaseCount, mode, config.seed).map((phase) => returnMatch
+    ? { ...phase, minute: (returnMatch === "smallSided" ? [8,24] : [18,66])[phase.index] }
+    : phase);
   const phases = markHalftimePhase(emptyPhases, mode);
 
   const tokensPerHalf = TOKENS_PER_HALF[mode];
@@ -233,7 +237,7 @@ export function createSession(
       ? `instance-${config.activityInstanceId}`
       : `session-${config.week}-${config.season}`;
   const sessionId = makeId(config.seed, identitySuffix);
-  const situation = createObservationSituation({
+  const situationInput = {
     activityType: config.activityType,
     seed: config.seed,
     venueType: config.venueType,
@@ -241,7 +245,10 @@ export function createSession(
     culturalInsights: config.culturalInsights,
     calendarEffects: config.culturalCalendarEffects,
     travelPosture: config.travelPosture,
-  });
+  };
+  const situation = config.eyeTestFollowUp?.match
+    ? createReturnGameSituation(situationInput, config.eyeTestFollowUp.match)
+    : createObservationSituation(situationInput);
   const players = buildSessionPlayers(config);
   const targetPlayer = players.find((player) => player.playerId === config.targetPlayerId)
     ?? players[0];
@@ -258,6 +265,7 @@ export function createSession(
   return {
     id: sessionId,
     activityInstanceId: config.activityInstanceId,
+    ...(config.eyeTestFollowUp ? { eyeTestFollowUp: config.eyeTestFollowUp } : {}),
     targetPlayerId: config.targetPlayerId,
     mode,
     activityType: config.activityType,
@@ -492,7 +500,7 @@ export function classifySessionEvidence(
   cueId: string,
   classification: EvidenceClassificationId,
 ): ObservationSession {
-  if (session.state !== "reflection") return session;
+  if (session.state !== "reflection" || session.eyeTestVersion === 1) return session;
   const cue = session.cueReadings?.find((candidate) => candidate.id === cueId);
   if (!cue || !getSupportedCueClassifications(cue).includes(classification)
     || (classification !== "noConclusion" && !cue.suggestedClassifications.includes(classification))) return session;
@@ -881,8 +889,9 @@ export function addReflectionNote(
  * autosave or preview purposes.
  */
 export function getSessionResult(session: ObservationSession): SessionResult {
-  const focusedPlayerIds = Array.from(
-    new Set(
+  const focusedPlayerIds = session.eyeTestVersion === 1
+    ? [...new Set((session.eyeTestMarks ?? []).filter((mark) => !mark.contextual).map((mark) => mark.playerId))]
+    : Array.from(new Set(
       session.players
         .filter((player) => player.focusedPhases.length > 0)
         .map((player) => player.playerId),
@@ -1001,8 +1010,9 @@ export function isHalfTimePhase(
     return true;
   }
 
-  // Fallback: structural midpoint calculation.
-  if (session.mode !== "fullObservation") {
+  // A short practice visit has two passages and no halftime decision.
+  // Older full-match saves can still infer their missing halftime flag.
+  if (session.mode !== "fullObservation" || session.phases.length < 3) {
     return false;
   }
 

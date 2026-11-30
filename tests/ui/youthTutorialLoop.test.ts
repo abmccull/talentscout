@@ -14,6 +14,9 @@ const YOUTH_SCREEN_SOURCES: Record<string, string[]> = {
   observation: [
     "src/components/game/ObservationScreen.tsx",
     "src/components/game/ReflectionScreen.tsx",
+    "src/components/game/observation/FilmPitch.tsx",
+    "src/components/game/observation/ObservationPitch.tsx",
+    "src/components/game/observation/FrameMarkForm.tsx",
   ],
   openingDiscovery: ["src/components/game/OpeningDiscoveryScreen.tsx"],
   reportWriter: [
@@ -84,13 +87,13 @@ describe("youth day-to-day guided loop", () => {
       milestoneId: "focusedPlayer",
       currentScreen: "observation",
       isYouthDiscoveryHook: true,
-    })).toBe("Choose your prospect in Players in view, then choose a lens under Your attention.");
+    })).toBe("Choose any named shirt in Players in view. Pause or step through its movement.");
     expect(getGuidedMilestoneInstruction({
       milestoneId: "flaggedBreakthrough",
       currentScreen: "observation",
       observationPhaseIndex: 1,
       isYouthDiscoveryHook: true,
-    })).toBe("Flag a moment from your lead, then choose the reaction the evidence deserves.");
+    })).toBe("Choose a shirt and frame to mark what you saw. You can also leave this passage open.");
     expect(getGuidedMilestoneInstruction({
       milestoneId: "completedMatch",
       currentScreen: "observation",

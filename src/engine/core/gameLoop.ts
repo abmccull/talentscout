@@ -163,6 +163,7 @@ import {
 } from "../recruitment";
 import { processLoanOutcomeReputation } from "../firstTeam/loanIntegration";
 import { applyScoutSkillXp } from "../scout/progression";
+import { settleAlumniDebuts } from "../scout/placementLearning";
 import { applyFixtureResults, getSeasonLength, getWeekFixtureIds, isGameDateAtOrAfter } from "./gameDate";
 import { selectLatestReportsByCaseOpenedInRange } from "../reports/reportAccountability";
 import { recordCompletedSeason, recordPlayerSeasonRatings } from "../world/worldHistory";
@@ -1190,7 +1191,7 @@ export function selectOpportunityDrivenTransfers(
  * Clubs buy/sell players probabilistically based on their philosophy,
  * budget, and squad needs.
  */
-function processAITransfers(state: GameState, rng: RNG): Transfer[] {
+function processAITransfers(state: GameState, rng: RNG, players: readonly Player[]): Transfer[] {
   const transfers: Transfer[] = [];
   // Track cumulative spending per club to prevent budget overspending
   const spentBudget = new Map<string, number>();
@@ -1204,7 +1205,7 @@ function processAITransfers(state: GameState, rng: RNG): Transfer[] {
     recruitmentDrivenTransfers.map((transfer) => transfer.playerId),
   );
 
-  for (const player of Object.values(state.players)) {
+  for (const player of players) {
     if (reservedPlayerIds.has(player.id)) continue;
     const motivation = assessTransferMotivation(player, state);
     if (!motivation.willingToMove) continue;
@@ -2035,13 +2036,14 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
   const transferWindowOpen = state.transferWindow
     ? isTransferWindowOpen([state.transferWindow], state.currentWeek)
     : false;
-  const transfers = transferWindowOpen ? processAITransfers(state, rng) : [];
+  const transfers = transferWindowOpen ? processAITransfers(state, rng, playerInputs.players) : [];
 
   const loanPhase = runWeeklyLoanPhase(
     state,
     rng,
     fixturesPlayed,
     transferWindowOpen,
+    playerInputs.players,
   );
 
   // 5. Injuries
@@ -2172,7 +2174,7 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
 
   // 12. Player retirement (season-end only)
   const playerRetirements = endOfSeasonTriggered
-    ? Object.values(state.players).reduce<NonNullable<TickResult["playerRetirements"]>>(
+    ? playerInputs.players.reduce<NonNullable<TickResult["playerRetirements"]>>(
         (result, player) => {
           const ownerClubId = player.contractClubId ?? player.loanParentClubId ?? player.clubId;
           if (!ownerClubId || player.age < 31) return result;
@@ -2422,6 +2424,7 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
       rng,
       {
         allowMidSeasonReleases: !endOfSeasonTriggered,
+        activePlayers: playerInputs.players,
         pendingOutflowPlayerIds,
         additionalClaimAgents: contractExpiryResult?.releasedPlayers,
       },
@@ -3125,7 +3128,7 @@ export function advanceWeek(
       100,
     ),
   };
-  const updatedScout = applyScoutSkillXp(
+  let updatedScout = applyScoutSkillXp(
     reputationUpdatedScout,
     {
       [seasonScout.primarySpecialization === "youth"
@@ -3133,6 +3136,12 @@ export function advanceWeek(
         : "playerJudgment"]: (tickResult.loanOutcomeXp ?? 0) + loanClosureSettlement.xpAward,
     },
   );
+
+  if (tickResult.alumniMilestones?.some((event) => event.type === "firstTeamDebut")) {
+    const settled = settleAlumniDebuts(updatedScout, state, updatedAlumniRecords);
+    updatedScout = settled.scout;
+    updatedAlumniRecords = settled.records;
+  }
 
   // ---- A4: Satisfaction history: accumulate deltas with a rolling cap ----
   let allDeltas: BoardSatisfactionDelta[] = [...tickResult.satisfactionDeltas];
@@ -3233,8 +3242,8 @@ export function advanceWeek(
       state.currentSeason,
       tickResult.relegationResult,
     );
-    updatedPlayers = recordPlayerSeasonRatings(updatedPlayers, performances, state.currentSeason);
-    updatedRetiredPlayers = recordPlayerSeasonRatings(updatedRetiredPlayers, performances, state.currentSeason);
+    updatedPlayers = recordPlayerSeasonRatings(updatedPlayers, performances, state.currentSeason, historicallyRelevantPlayerIds);
+    updatedRetiredPlayers = recordPlayerSeasonRatings(updatedRetiredPlayers, performances, state.currentSeason, historicallyRelevantPlayerIds);
 
     // Age unsigned youth +1 year at season end
     // (youthAgingResult pool updates and retirements were already applied above)

@@ -11,8 +11,8 @@ import {
   getEvidenceClaimOptions,
   getEvidenceUnknownOptions,
   getEvidenceNextTestOptions,
-  SCOUTING_QUESTIONS,
 } from "@/engine/scout/evidenceModel";
+import { resolveEyeTestFact } from "@/engine/observation/eyeTestPossessions";
 import { findTouchlineEncounter } from "@/engine/rivals/touchlineEncounter";
 import { getCommissionDisclosureRisk } from "@/engine/youth/caseWork";
 import { clientFieldworkOffers } from "@/engine/finance/clientFieldwork";
@@ -217,18 +217,16 @@ it("forks a real contested watch into an early introduction with delegated verif
   store().setSessionScoutingQuestion("execution");
   store().beginSession();
   function flagPassage() {
-    let s = store().activeSession!;
+    const s = store().activeSession!;
     const phase = s.phases[s.currentPhaseIndex];
     if (phase.isHalfTime) store().setSessionHalftimeApproach("challenge");
-    const lens = SCOUTING_QUESTIONS.find((q) => q.id === s.scoutingQuestionId)!.lens;
-    if (!s.players.find((p) => p.playerId === player.id)?.isFocused)
-      store().allocateSessionFocus(player.id, lens);
-    s = store().activeSession!;
-    const candidates = (s.cueReadings ?? []).filter(
-      (c) => c.phaseIndex === s.currentPhaseIndex && c.playerId === player.id,
-    );
-    const cue = candidates.find((c) => c.clarity !== "glimpse" && c.clarity !== "missed") ?? candidates[0];
-    if (cue) store().flagSessionMoment(cue.momentId, "needs_more_data");
+    const frameIndex = 2;
+    const fact = resolveEyeTestFact(s, phase.index, frameIndex, player.id)!;
+    expect(store().markEyeTestObservation({
+      playerId: player.id, phaseIndex: phase.index, frameIndex, factId: fact.id,
+      interpretation: fact.classifications.find((classification) => classification !== "noConclusion")!,
+      confidence: "tentative", reaction: "needs_more_data", nextTest: "Look again under pressure.",
+    })).toBe(true);
   }
   for (let i = 0; i < 3 && store().activeSession?.state === "active"; i++) {
     flagPassage();

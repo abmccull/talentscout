@@ -1,5 +1,6 @@
 import type { ClientFieldwork, GameDate, GameState, Position, ScoutReport } from "../core/types";
 import { addGameWeeksWithSeasonLength, gameDateOrdinal, getSeasonLength } from "../core/gameDate";
+import { placementReferralOffers } from "../youth/placementAftercare";
 import { ensureClientRelationship } from "./clientRelationships";
 import { recordRetainerDelivery } from "./retainers";
 import { recordConsultingReportDelivery } from "./consulting";
@@ -9,10 +10,13 @@ import { createRNG } from "../rng";
 import { getScoutHomeCountry } from "../world/travel";
 import { normalizeCountryKey } from "@/lib/country";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
+import { getCommissionDisclosureRisk } from "../youth/caseWork";
+import { isFirsthandVisit } from "../scout/firsthandVisit";
 
 type Offer = Pick<ClientFieldwork, "id" | "kind" | "clubId" | "briefId" | "parentId" | "fee" | "due"> & {
   positions: Position[];
   maxAge: number;
+  reason?: string;
   excludedPlayerId?: string;
   country?: string;
 };
@@ -65,6 +69,10 @@ export function clientFieldworkOffers(state: GameState): Offer[] {
         due: freshDue,
       });
   }
+  for (const referral of placementReferralOffers(state)) {
+    if (!eligibleClub(referral.clubId)) continue;
+    offers.push({ ...referral, kind: "repeat", maxAge: 21, fee: 225, due: freshDue });
+  }
   for (const job of jobs) {
     if (job.kind !== "brief" || job.status !== "delivered" || !eligibleClub(job.clubId) || !job.closed)
       continue;
@@ -104,35 +112,45 @@ export function clientFieldworkOffers(state: GameState): Offer[] {
   return offers.filter((offer) => !ids.has(offer.id));
 }
 
-/** Only players that this scout has actually watched are possible assignments. */
-export function fieldworkProspects(state: GameState, offer: Offer) {
+/** Build the observed roster once when the Planner is comparing several paid briefs. */
+function observedFieldworkPlayers(state: GameState) {
   const observedIds = new Set(
     Object.values(state.observations)
       .filter((o) => o.scoutId === state.scout.id)
       .map((o) => o.playerId),
   );
-  return [...observedIds].flatMap((id) => {
-    const entity = resolvePlayerEntity(state, id);
-    const club = entity?.player.clubId ? state.clubs[entity.player.clubId] : undefined;
-    const country = entity?.unsignedYouth?.country ?? (club && state.leagues[club.leagueId]?.country);
-    if (
-      !entity ||
-      (offer.country && normalizeCountryKey(country) !== normalizeCountryKey(offer.country)) ||
-      entity.isRetired ||
-      entity.playerId === offer.excludedPlayerId ||
-      entity.player.age > offer.maxAge ||
-      entity.player.clubId === offer.clubId ||
-      (offer.positions.length && !offer.positions.includes(entity.player.position))
-    )
-      return [];
-    return [
-      {
-        id: entity.playerId,
-        name: `${entity.player.firstName} ${entity.player.lastName}`,
-        position: entity.player.position,
-      },
-    ];
+  const unsigned = new Map(Object.values(state.unsignedYouth).map(y => [y.player.id, y]));
+  return [...observedIds].flatMap(id => {
+    const senior = state.players[id];
+    const youth = !senior && !state.retiredPlayers?.[id] ? unsigned.get(id) ?? state.unsignedYouth[id] : undefined;
+    const player = senior ?? youth?.player;
+    if (!player || youth?.retired || youth?.placed) return [];
+    const club = state.clubs[player.clubId];
+    return [{ player, country: youth?.country ?? (club && state.leagues[club.leagueId]?.country) }];
   });
+}
+
+function matchesFieldworkOffer({ player, country }: ReturnType<typeof observedFieldworkPlayers>[number], offer: Offer) {
+  return (!offer.country || normalizeCountryKey(country) === normalizeCountryKey(offer.country))
+    && player.id !== offer.excludedPlayerId && player.age <= offer.maxAge && player.clubId !== offer.clubId
+    && (!offer.positions.length || offer.positions.includes(player.position));
+}
+
+/** Only players that this scout has actually watched are possible assignments. */
+export function fieldworkProspects(state: GameState, offer: Offer) {
+  return observedFieldworkPlayers(state).filter(p => matchesFieldworkOffer(p, offer)).map(({ player }) => ({
+    id: player.id, name: player.firstName + " " + player.lastName, position: player.position,
+  }));
+}
+
+export function findAvailableFieldwork(state: GameState) {
+  const offers = clientFieldworkOffers(state);
+  if (!offers.length) return;
+  const roster = observedFieldworkPlayers(state);
+  for (const offer of offers) {
+    const target = roster.find(p => matchesFieldworkOffer(p, offer) && !getCommissionDisclosureRisk(state, p.player.id, offer.clubId));
+    if (target) return { offer, playerId: target.player.id };
+  }
 }
 
 export function acceptClientFieldwork(state: GameState, offerId: string, playerId: string): GameState {
@@ -318,7 +336,9 @@ function independentCheck(state: GameState, job: ClientFieldwork, report: ScoutR
         (o) =>
           o?.playerId === job.playerId &&
           o.scoutId === state.scout.id &&
+          isFirsthandVisit(o) &&
           later(o, from) &&
+          !later(o, { season: report.submittedSeason, week: report.submittedWeek }) &&
           !later(o, today(state)),
       )
   );

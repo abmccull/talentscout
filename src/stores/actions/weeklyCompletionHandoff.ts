@@ -68,7 +68,11 @@ export function completeWeeklyHandoff(
   const youthActivityCount = getScheduledActivityInstances(beforeWeek.schedule).filter(
     ({ activity }) => YOUTH_SUMMARY_ACTIVITY_TYPES.has(activity.type),
   ).length;
+  const lessons = (state.scout.development?.lessons ?? []).filter((lesson) =>
+    (lesson.source === "watch" && lesson.season === beforeWeek.currentSeason && lesson.week === beforeWeek.currentWeek)
+    || !beforeWeek.scout.development?.lessons.some((previous) => previous.id === lesson.id));
   const weekSummary: WeekSummary = {
+    ...(lessons.length > 0 && { developmentLessons: lessons }),
     continueScreen:
       input.tickResult.endOfSeasonTriggered && state.seasonAwardsData
         ? "seasonAwards"

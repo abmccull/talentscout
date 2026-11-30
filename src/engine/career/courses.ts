@@ -320,7 +320,7 @@ export function getCourseStudyWeeksPlanned(
 export function countScheduledStudySessions(
   schedule?: WeekSchedule | null,
 ): number {
-  return (schedule?.activities ?? []).filter((activity) => activity?.type === "study").length;
+  return (schedule?.activities ?? []).filter((activity) => activity?.type === "study" && !activity.scoutPractice).length;
 }
 
 export function getCourseStudyProgress(

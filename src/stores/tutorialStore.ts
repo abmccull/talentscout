@@ -712,19 +712,23 @@ export const useTutorialStore = create<TutorialState>((set, get) => ({
     }
     const started = session.state !== "setup";
     milestones.attendedMatch = started;
-    milestones.focusedPlayer = started && session.players.some((player) =>
+    const hasFilmMark = started && (session.eyeTestMarks ?? []).some((mark) =>
+      mark.phaseIndex <= session.currentPhaseIndex && (mark.contextual
+        || session.players.some((player) => player.playerId === mark.playerId)));
+    milestones.focusedPlayer = session.eyeTestVersion === 1 ? hasFilmMark : started && session.players.some((player) =>
       player.isFocused
       || (player.focusedPhases ?? []).some((phase) => phase <= session.currentPhaseIndex)
       || (player.focusHistory ?? []).some((entry) => entry.phaseIndex <= session.currentPhaseIndex),
     );
-    milestones.flaggedBreakthrough = started && session.flaggedMoments.some((flag) =>
+    milestones.flaggedBreakthrough = session.eyeTestVersion === 1 ? hasFilmMark : started && session.flaggedMoments.some((flag) =>
       flag.phaseIndex <= session.currentPhaseIndex
       && flag.moment.playerId === opening.playerId,
     );
     // Reflection has not yet committed the completed match or discovery choice.
     set({
       guidedMilestones: milestones,
-      currentGuidedTask: nextMilestone(milestones, "discoveryHook"),
+      currentGuidedTask: session.eyeTestVersion === 1 && session.state === "reflection"
+        ? "completedMatch" : nextMilestone(milestones, "discoveryHook"),
       guidedSessionActive: true,
     });
     persistAll(get());

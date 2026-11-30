@@ -1,4 +1,5 @@
 import type { GameState } from "@/engine/core/types";
+import { getReportMarketAudience } from "@/engine/reports/reportAudience";
 import { createRNG } from "@/engine/rng";
 import { getSeasonLength } from "@/engine/core/gameLoop";
 import { isFinancialPeriodClose } from "@/engine/core/annualization";
@@ -29,6 +30,7 @@ import {
 } from "@/engine/finance";
 import { expireRetainerOffers } from "@/engine/finance/retainers";
 import { advanceClientFieldwork } from "@/engine/finance/clientFieldwork";
+import { completeStaffPlacementChecks } from "@/engine/finance/placementCheckAssignment";
 import { expireConsultingOffers } from "@/engine/finance/consulting";
 import { creditForRetainerCompleted } from "@/engine/finance/creditScore";
 import {
@@ -145,6 +147,7 @@ export function processWeeklyEconomy(
           marketplaceConditions.opportunityMultiplier
           * agencyPolicyModifiers.marketplaceDemandMultiplier,
       },
+      (report, target, exclusive) => getReportMarketAudience(nextState, report, target, exclusive),
     );
     econFinances = bidResult.finances;
     if (bidResult.inboxMessages.length > 0) {
@@ -532,6 +535,7 @@ export function processWeeklyEconomy(
       nextState.scout,
       econFinances,
       "independentMilestone",
+      nextState,
     );
     if (advancement.decision.eligible) {
       const chronology = nextState.careerChronology ?? createCareerChronologyState({
@@ -608,5 +612,7 @@ export function processWeeklyEconomy(
     transactionReferenceIds.add(lifestyleReferenceId);
   }
 
-  return advanceClientFieldwork({ ...nextState, finances: econFinances });
+  return completeStaffPlacementChecks(advanceClientFieldwork({ ...nextState, finances: econFinances }), {
+    week: rngContext.currentWeek, season: rngContext.currentSeason,
+  });
 }

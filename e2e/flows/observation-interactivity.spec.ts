@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { finishFilmWatch, fileFilmReflection } from "../helpers/eyeTestWatch";
 import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "../fixtures";
 
@@ -15,78 +16,39 @@ test.describe("interactive observation pitch", () => {
     await expect(gamePage.page.getByTestId("observation-pitch")).toBeVisible();
   });
 
-  test("single portrait strip and inline lenses allocate and release focus with keyboard parity", async ({ gamePage }) => {
+  test("keyboard scout can choose a shirt, read a frame, and record an independent judgment", async ({ gamePage }) => {
     const page = gamePage.page;
-    const sessionPlayerCount = await page.evaluate(() =>
-      (window as any).__GAME_STORE__.getState().activeSession.players.length,
-    );
-    const players = page.getByRole("list", { name: "Players on the observation pitch" }).getByRole("button", { name: /^Track / });
-    await expect(page.getByRole("group", { name: "Players in view", exact: true })).toBeVisible();
-    await expect(players).toHaveCount(sessionPlayerCount);
-    // One control per subject, with no duplicate floating pitch subjects.
-    await expect(page.locator('[data-testid="observation-pitch"] button[aria-label^="Track "]')).toHaveCount(sessionPlayerCount);
-    await expect(page.locator('[aria-label^="Observation pitch at "] button')).toHaveCount(0);
+    const pitch = page.getByTestId("observation-pitch");
+    const players = pitch.getByRole("group", { name: "Players in view" }).getByRole("button");
+    const count = await page.evaluate(() => (window as any).__GAME_STORE__.getState().activeSession.players.length);
+    await expect(pitch.locator("[data-observation-pitch-marker]:not([data-unidentified-shirt])")).toHaveCount(count);
     await expect(page.locator('[data-observation-pitch-marker][tabindex="0"]')).toHaveCount(1);
-
-    const firstPlayer = players.first();
-    await firstPlayer.focus();
-    if (sessionPlayerCount > 1) {
+    const mark = pitch.getByRole("button", { name: "Interpret this frame" });
+    await expect(mark).toBeDisabled();
+    await players.first().focus();
+    if (count > 1) {
       await page.keyboard.press("ArrowRight");
       await expect(players.nth(1)).toBeFocused();
       await expect(players.nth(1)).toHaveAttribute("aria-pressed", "true");
       await page.keyboard.press("Home");
-      await expect(firstPlayer).toBeFocused();
+      await expect(players.first()).toBeFocused();
     }
     await page.keyboard.press("Enter");
-    await expect(firstPlayer).toHaveAttribute("aria-pressed", "true");
-    await page.keyboard.press("Tab");
-    const technicalLens = page.getByRole("button", { name: /^Use technical lens for / }).first();
-    await expect(technicalLens).toBeFocused();
-    // Inline controls retain Escape ownership and do not create a modal.
-    await page.keyboard.press("Escape");
-    await expect(technicalLens).toBeFocused();
-    await expect(page.getByRole("dialog", { name: "Choose your focus" })).toHaveCount(0);
-    const lensBox = await technicalLens.boundingBox();
-    expect(lensBox?.width).toBeGreaterThanOrEqual(44);
-    expect(lensBox?.height).toBeGreaterThanOrEqual(44);
+    await expect(players.first()).toHaveAttribute("aria-pressed", "true");
+    await pitch.getByRole("button", { name: "Next frame" }).click();
+    await expect(pitch.getByRole("slider", { name: "Passage frame" })).toHaveValue("1");
+    await mark.focus();
     await page.keyboard.press("Enter");
-
-    const readFocus = () => page.evaluate(() => {
-      const session = (window as any).__GAME_STORE__.getState().activeSession;
-      const focused = session.players.filter((player: any) => player.isFocused);
-      return {
-        focusedCount: focused.length,
-        playerName: focused[0]?.name,
-        lens: focused[0]?.currentLens,
-        available: session.focusTokens.available,
-        total: session.focusTokens.total,
-      };
+    const form = page.getByRole("form", { name: "Record your observation" });
+    await expect(form.getByLabel("What might it show?")).toBeFocused();
+    await form.getByLabel("What might it show?").selectOption("noConclusion");
+    await form.getByLabel("What would you test next?").fill("Watch against a narrower defence.");
+    await form.getByRole("button", { name: "Save mark" }).click();
+    await expect(mark).toBeFocused();
+    await expect(pitch.getByRole("status")).toContainText("Mark saved");
+    expect(await page.evaluate(() => (window as any).__GAME_STORE__.getState().activeSession.eyeTestMarks[0])).toMatchObject({
+      frameIndex: 1, interpretation: "noConclusion", nextTest: "Watch against a narrower defence.",
     });
-    const focusedState = await readFocus();
-    expect(focusedState.focusedCount).toBe(1);
-    expect(focusedState.lens).toBe("technical");
-    expect(focusedState.available).toBe(focusedState.total - 1);
-    const panel = page.locator('[data-tutorial-id="observation-focus-panel"]');
-    await expect(panel).toContainText("Technical focus");
-    await expect(firstPlayer).toHaveAttribute("aria-label", /focus active/);
-    const removeFocus = page.getByRole("button", { name: `Remove focus from ${focusedState.playerName}` });
-    await expect(removeFocus).toBeFocused();
-    const removeFocusBox = await removeFocus.boundingBox();
-    expect(removeFocusBox?.width).toBeGreaterThanOrEqual(44);
-    expect(removeFocusBox?.height).toBeGreaterThanOrEqual(44);
-    await expect(panel.getByRole("combobox")).toHaveCount(0);
-    await page.keyboard.press("Enter");
-    // Release deliberately does not refund an attention token in this half.
-    await expect.poll(readFocus).toMatchObject({ focusedCount: 0, available: focusedState.available });
-    if (focusedState.available > 0) {
-      await expect(technicalLens).toBeFocused();
-      await page.keyboard.press("Enter");
-      await expect(removeFocus).toBeFocused();
-      await expect.poll(readFocus).toMatchObject({ focusedCount: 1, lens: "technical", available: focusedState.total - 2 });
-    } else {
-      await expect(page.getByRole("heading", { name: "Your attention", exact: true })).toBeFocused();
-      await expect(panel).toContainText("No focus remaining this half");
-    }
 
     const layoutWidths = await page.evaluate(() => {
       const layout = document.querySelector<HTMLElement>('[data-testid="active-observation-layout"]');
@@ -106,37 +68,36 @@ test.describe("interactive observation pitch", () => {
     expect(controlsBox!.y + controlsBox!.height).toBeLessThanOrEqual(844 + 1);
     await expect(controls.getByRole("button", { name: "Next phase", exact: true })).toBeVisible();
 
-    const motion = await page.locator('[data-testid="observation-pitch"] [class*="motion-reduce:transition-none"]')
-      .evaluateAll((nodes) => nodes.map((node) => ({
-        animation: getComputedStyle(node).animationName,
-        transition: getComputedStyle(node).transitionDuration,
-        transitionProperty: getComputedStyle(node).transitionProperty,
-      })));
-    expect(motion.length).toBeGreaterThan(0);
-    // The global reduced-motion duration must not mask transition-property:none.
-    expect(motion.every((style) => style.animation === "none" && (style.transitionProperty === "none" || style.transition.split(",").every((duration) => parseFloat(duration) === 0)))).toBe(true);
+    const frame = pitch.getByRole("slider", { name: "Passage frame" });
+    await expect(frame).toHaveValue("1");
+    await expect(pitch.getByRole("button", { name: "Play passage" })).toBeVisible();
     const axe = await new AxeBuilder({ page }).analyze();
     expect(axe.violations.filter((violation) => violation.impact === "serious" || violation.impact === "critical")).toEqual([]);
     gamePage.expectNoConsoleErrors();
   });
 
-  test("portrait subjects are touch-selectable and update inline focus controls", async ({ gamePage }) => {
+  test("touch selection opens the correct player's mark editor and transcript", async ({ gamePage }) => {
     const page = gamePage.page;
-    const players = page.getByRole("list", { name: "Players on the observation pitch" }).getByRole("button", { name: /^Track / });
-    const portrait = players.nth((await players.count()) > 1 ? 1 : 0);
-    await portrait.tap();
-    await expect(portrait).toHaveAttribute("aria-pressed", "true");
-    const selectedName = (await portrait.getAttribute('aria-label'))?.match(/^Track (.+?), /)?.[1];
-    expect(selectedName).toBeTruthy();
-    const lens = page.getByRole("button", { name: /^Use technical lens for / });
-    await expect(lens).toBeVisible();
-    await expect(lens).toHaveAttribute("aria-label", `Use technical lens for ${selectedName}`);
-    await lens.tap();
-    await expect(page.getByRole("button", { name: /^Remove focus from / })).toBeVisible();
-    await expect(portrait).toHaveAttribute("aria-label", /focus active/);
-    await expect(page.getByRole("dialog", { name: "Choose your focus" })).toHaveCount(0);
+    const pitch = page.getByTestId("observation-pitch");
+    const players = pitch.getByRole("group", { name: "Players in view" }).getByRole("button");
+    const shirt = players.nth((await players.count()) > 1 ? 1 : 0);
+    await shirt.tap();
+    await expect(shirt).toHaveAttribute("aria-pressed", "true");
+    const selectedName = (await shirt.getAttribute("aria-label"))!.match(/^Track (.+?), /)![1];
+    const transcript = pitch.getByRole("button", { name: "Frame transcript" });
+    await transcript.tap();
+    await expect(transcript).toHaveAttribute("aria-expanded", "true");
+    await pitch.getByRole("button", { name: "Interpret this frame" }).tap();
+    const form = page.getByRole("form", { name: "Record your observation" });
+    await expect(form.getByRole("heading")).toContainText(selectedName);
+    const box = await form.getByRole("button", { name: "Save mark" }).boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+    expect(box?.width).toBeGreaterThanOrEqual(44);
+    await form.getByRole("button", { name: "Cancel" }).tap();
+    await expect(form).toHaveCount(0);
     gamePage.expectNoConsoleErrors();
   });
+
   test("tablet action controls sit on the watch floor without overflowing", async ({ gamePage }) => {
     const page = gamePage.page;
 
@@ -162,6 +123,39 @@ test.describe("interactive observation pitch", () => {
 
     gamePage.expectNoConsoleErrors();
   });
+});
+
+test("an unidentified shirt can be marked without creating a prospect", async ({ gamePage, page }) => {
+  await gamePage.goto();
+  await gamePage.injectMidGameState("youth");
+  const initial = await page.evaluate(() => {
+    const store = (window as any).__GAME_STORE__.getState();
+    const state = store.gameState;
+    const player = (Object.values(state.players) as Array<{ id: string; firstName: string; lastName: string; position: string }>)[0];
+    store.startObservationSession("schoolMatch", [{ playerId: player.id, name: `${player.firstName} ${player.lastName}`, position: player.position }], player.id);
+    return { observations: Object.keys(state.observations), insight: state.scout.insightState?.points ?? 0,
+      lessons: state.scout.development?.lessons ?? [], discoveries: state.discoveryRecords };
+  });
+  await page.getByRole("button", { name: "Begin Observation" }).click();
+  const pitch = page.getByTestId("observation-pitch");
+  await pitch.getByRole("button", { name: /^Track unidentified/ }).first().click();
+  await pitch.getByRole("button", { name: "Interpret this frame" }).click();
+  const form = page.getByRole("form", { name: "Record your observation" });
+  await form.getByLabel("Notebook annotation").fill("A light shirt cut off the near pass.");
+  await form.getByRole("button", { name: "Save mark" }).click();
+  await finishFilmWatch(page);
+  await fileFilmReflection(page);
+  const result = await page.evaluate(() => {
+    const state = (window as any).__GAME_STORE__.getState().gameState;
+    return {
+      initial: { observations: Object.keys(state.observations), insight: state.scout.insightState?.points ?? 0,
+        lessons: state.scout.development?.lessons ?? [], discoveries: state.discoveryRecords },
+      marks: (Object.values(state.reflectionJournal) as Array<{ eyeTestMarks?: { contextual?: true; note?: string }[] }>).flatMap(entry => entry.eyeTestMarks ?? []),
+    };
+  });
+  expect(result.marks).toContainEqual(expect.objectContaining({ contextual: true, note: "A light shirt cut off the near pass." }));
+  expect(result.initial).toEqual(initial);
+  gamePage.expectNoConsoleErrors();
 });
 
 test.describe("observation choice and insight integrity", () => {
@@ -429,67 +423,23 @@ test.describe("normal-motion mobile workspace anchoring", () => {
     expect.soft(Math.abs(edge === "top" ? box.y : box.bottom - 844)).toBeLessThanOrEqual(1);
   }
 
-  async function scrollContent(page: Page, screen: Locator) {
-    // Overhaul Watch/Planner keep chrome fixed and scroll an inner overflow
-    // region (or #game-main). Drive that scroller directly so anchoring tests
-    // measure real content movement instead of hoping the outer screen
-    // translateY-shifts by 100px.
-    const before = await page.evaluate(() => {
-      const main = document.querySelector("#game-main") as HTMLElement | null;
-      const nested = document.querySelector(
-        '[data-game-screen="observation"] .overflow-y-auto, [data-game-screen="calendar"] .overflow-y-auto',
-      ) as HTMLElement | null;
-      const scroller = (nested && nested.scrollHeight > nested.clientHeight + 40)
-        ? nested
-        : (main && main.scrollHeight > main.clientHeight + 40)
-          ? main
-          : (document.scrollingElement as HTMLElement | null);
-      if (!scroller) return { top: 0, mode: "none" as const };
-      scroller.scrollTo({ top: 0, left: 0, behavior: "auto" });
-      return {
-        top: scroller.scrollTop,
-        mode: scroller === nested ? "nested" : scroller === main ? "main" : "document",
-      };
+  async function scrollContent(screen: Locator) {
+    // Keep the same node for both measurements even with nested notebook / film panes.
+    return screen.evaluate((root) => {
+      const candidates = [
+        ...root.querySelectorAll<HTMLElement>(".overflow-y-auto"),
+        document.getElementById("game-main"),
+        document.scrollingElement,
+      ].filter((node): node is HTMLElement => node instanceof HTMLElement && !!node.clientHeight);
+      const room = (node: HTMLElement) => node.scrollHeight - node.clientHeight;
+      const target = candidates.sort((a, b) => room(b) - room(a))[0];
+      if (!target || room(target) < 100) throw new Error("The seeded workspace needs a scrollable content pane");
+      target.scrollTop = 0;
+      const beforeTop = target.scrollTop;
+      target.scrollTop = 600;
+      if (target.scrollTop - beforeTop < 100) throw new Error("The content pane did not scroll");
+      return { beforeTop, afterTop: target.scrollTop };
     });
-    await page.evaluate(() => {
-      const main = document.querySelector("#game-main") as HTMLElement | null;
-      const nested = document.querySelector(
-        '[data-game-screen="observation"] .overflow-y-auto, [data-game-screen="calendar"] .overflow-y-auto',
-      ) as HTMLElement | null;
-      const scroller = (nested && nested.scrollHeight > nested.clientHeight + 40)
-        ? nested
-        : (main && main.scrollHeight > main.clientHeight + 40)
-          ? main
-          : (document.scrollingElement as HTMLElement | null);
-      scroller?.scrollBy({ top: 600, left: 0, behavior: "auto" });
-    });
-    await expect.poll(() => page.evaluate(() => {
-      const main = document.querySelector("#game-main") as HTMLElement | null;
-      const nested = document.querySelector(
-        '[data-game-screen="observation"] .overflow-y-auto, [data-game-screen="calendar"] .overflow-y-auto',
-      ) as HTMLElement | null;
-      const scroller = (nested && nested.scrollHeight > nested.clientHeight + 40)
-        ? nested
-        : (main && main.scrollHeight > main.clientHeight + 40)
-          ? main
-          : (document.scrollingElement as HTMLElement | null);
-      return scroller?.scrollTop ?? 0;
-    })).toBeGreaterThan(before.top + 100);
-    const afterTop = await page.evaluate(() => {
-      const main = document.querySelector("#game-main") as HTMLElement | null;
-      const nested = document.querySelector(
-        '[data-game-screen="observation"] .overflow-y-auto, [data-game-screen="calendar"] .overflow-y-auto',
-      ) as HTMLElement | null;
-      const scroller = (nested && nested.scrollHeight > nested.clientHeight + 40)
-        ? nested
-        : (main && main.scrollHeight > main.clientHeight + 40)
-          ? main
-          : (document.scrollingElement as HTMLElement | null);
-      return scroller?.scrollTop ?? 0;
-    });
-    // Keep screen in the signature for call-site compatibility.
-    void screen;
-    return { beforeTop: before.top, afterTop, mode: before.mode };
   }
 
   test("normal motion keeps the Watch phase bar on screen before and after scrolling", async ({ gamePage }, testInfo) => {
@@ -502,9 +452,10 @@ test.describe("normal-motion mobile workspace anchoring", () => {
     const header = page.getByRole("banner");
     const nextPhase = controls.getByRole("button", { name: "Next phase", exact: true });
     await expect(nextPhase).toBeEnabled();
+    await page.getByRole("button", { name: "Frame transcript" }).click();
     const before = { controls: await bounds(controls), header: await bounds(header) };
     await testInfo.attach("watch-before-scroll", { body: await page.screenshot(), contentType: "image/png" });
-    const scrolling = await scrollContent(page, screen);
+    const scrolling = await scrollContent(screen);
     const after = { controls: await bounds(controls), header: await bounds(header) };
     await testInfo.attach("watch-after-scroll", { body: await page.screenshot(), contentType: "image/png" });
     await testInfo.attach("normal-motion-watch-geometry", {
@@ -532,7 +483,7 @@ test.describe("normal-motion mobile workspace anchoring", () => {
     const header = page.getByRole("banner");
     const navigation = page.getByRole("navigation", { name: "Youth Scout workspace", exact: true });
     const before = { header: await bounds(header), navigation: await bounds(navigation) };
-    const scrolling = await scrollContent(page, screen);
+    const scrolling = await scrollContent(screen);
     const after = { header: await bounds(header), navigation: await bounds(navigation) };
     await testInfo.attach("workspace-after-scroll", { body: await page.screenshot(), contentType: "image/png" });
     await testInfo.attach("normal-motion-workspace-geometry", {

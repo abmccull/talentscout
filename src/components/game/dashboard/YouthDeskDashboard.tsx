@@ -5,6 +5,7 @@ import { GameLayout } from "@/components/game/GameLayout";
 import { ScoutAvatar } from "@/components/game/ScoutAvatar";
 import CareerEraThread from "@/components/game/workspace/CareerEraThread";
 import { YouthActiveCaseBoard } from "@/components/game/workspace/desk/YouthActiveCaseBoard";
+import { PlacementAftercare } from "@/components/game/youth/PlacementAftercare";
 import type { GameState } from "@/engine/core/types";
 import { isYouthFirstHour } from "@/lib/youthFirstHour";
 import { DashboardCommandCenter } from "./DashboardCommandCenter";
@@ -157,6 +158,7 @@ export function YouthDeskDashboard({
             />
           </section>
 
+          <PlacementAftercare state={gameState} />
           {!firstHour && dashboardWorkspace && (
             <DashboardCommandCenter
               model={dashboardWorkspace}

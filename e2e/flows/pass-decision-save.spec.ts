@@ -1,3 +1,4 @@
+import { saveFilmMark, finishFilmWatch, fileFilmReflection } from "../helpers/eyeTestWatch";
 import { readNativeSave } from "../helpers/native-save";
 import type { Page } from "@playwright/test";
 import type { GameState } from "../../src/engine/core/types";
@@ -51,16 +52,9 @@ test("a real observed Pass for now survives autosave and reload without recruitm
 
   // Earn the evidence through the existing opening UI, without modifying the session.
   await page.getByRole("button", { name: "Watch the match", exact: true }).click();
-  await page.getByRole("button", { name: /^Use technical lens for / }).click();
-  const controls = page.getByTestId("mobile-observation-controls");
-  await controls.getByRole("button", { name: "Next phase", exact: true }).click();
-  await page.locator('[data-tutorial-id="observation-flag-moment"]:visible').first().click();
-  await page.locator('[data-tutorial-id="observation-promising-reaction"]:visible').click();
-  await page.getByRole("button", { name: /^Try to prove yourself wrong/ }).click();
-  await controls.getByRole("button", { name: "Next phase", exact: true }).click();
-  await controls.getByRole("button", { name: "Reflect on the watch", exact: true }).click();
-  await page.getByRole("group", { name: "What did this passage show?" }).getByRole("radio").first().check();
-  await page.getByRole("button", { name: "Complete Reflection", exact: true }).click();
+  await saveFilmMark(page);
+  await finishFilmWatch(page, "challenge");
+  await fileFilmReflection(page);
   await gamePage.waitForScreen("openingDiscovery");
   await page.getByRole("button", { name: /Keep the name private/ }).click();
   await gamePage.waitForScreen("reportWriter");

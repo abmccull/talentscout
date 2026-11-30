@@ -1,4 +1,5 @@
 import { canResolveSeasonEvent } from "@/engine/core/seasonEventEffects";
+import { hasPlacementMandate } from "@/engine/youth/placementOffers";
 import { gameWeeksBetween, getSeasonLength } from "@/engine/core/gameDate";
 import type { GameState, InboxMessage } from "@/engine/core/types";
 import type { DecisionRecord } from "@/engine/consequences/types";
@@ -22,6 +23,13 @@ function hasLiveRelatedAction(state: GameState, message: InboxMessage): boolean 
   const relatedId = message.relatedId;
   if (!relatedId) return undefined;
   const kind = message.relatedEntityType;
+  if (kind === "placementOffer") {
+    const report = message.relatedId && state.placementReports?.[message.relatedId];
+    if (!report || !state.unsignedYouth?.[report.unsignedYouthId] || report.clubResponse !== "pending"
+      || report.offer?.status !== "open" || report.offer.advice || !hasPlacementMandate(state, report)) return false;
+    return state.currentSeason < report.offer.expiresSeason
+      || (state.currentSeason === report.offer.expiresSeason && state.currentWeek <= report.offer.expiresWeek);
+  }
 
   if (kind === "jobOffer" || message.type === "jobOffer") {
     return state.jobOffers.some((offer) => offer.id === relatedId);

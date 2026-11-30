@@ -262,6 +262,38 @@ function openingYouthVenue(activityType?: ActivityType): YouthVenueType {
   }
 }
 
+/** The opening contact supplied a cast. Only the scout can name a lead from a firsthand watch. */
+export function claimMarkedOpeningDiscovery(
+  state: GameState, session: ObservationSession, selectedPlayerId?: string | null,
+): GameState {
+  const opening = state.openingCase;
+  if (!opening || opening.stage !== "observation") return state;
+  const marked = new Set((session.eyeTestMarks ?? []).map((mark) => mark.playerId));
+  const eligible = Object.values(state.unsignedYouth).filter((candidate) =>
+    marked.has(candidate.player.id) && opening.playerPoolIds.includes(candidate.player.id)
+    && !candidate.placed && !candidate.retired);
+  const playerId = selectedPlayerId === undefined && eligible.length === 1 ? eligible[0].player.id : selectedPlayerId;
+  const youth = eligible.find((candidate) => candidate.player.id === playerId);
+  if (!youth) {
+    const id = `opening-follow-up:${opening.id}`;
+    return {
+      ...state, openingCase: undefined, veteranPrologue: undefined, guidedSessionRequested: false,
+      inbox: [...state.inbox, {
+          id, week: state.currentWeek, season: state.currentSeason, type: "event", read: false,
+          title: "Another look is still open",
+          body: "You finished the watch without selecting a prospect to follow. Book another youth venue in the Planner when your other work allows.",
+          actionRequired: false,
+      }],
+    };
+  }
+  // Alternative leads are independent of a veteran brief about the contact's original prospect.
+  const selected = opening.playerId === playerId ? state : {
+    ...state, veteranPrologue: undefined,
+    openingCase: { ...opening, youthId: youth.id, playerId: youth.player.id, briefId: undefined, clubId: undefined },
+  };
+  return claimOpeningDiscovery(selected);
+}
+
 /** Claim the lead exactly once after a completed observation session. */
 export function claimOpeningDiscovery(state: GameState): GameState {
   const openingCase = state.openingCase;

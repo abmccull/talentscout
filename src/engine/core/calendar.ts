@@ -176,6 +176,7 @@ export const ACTIVITY_SLOT_COSTS: Record<ActivityType, number> = {
   networkMeeting:     1,
   trainingVisit:      2,
   travel:             1, // up to 2 — set on the Activity itself for long-haul
+  placementCheck:     1,
   study:              1,
   rest:               1, // rest occupies a day but reduces fatigue
   academyVisit:       2,
@@ -227,6 +228,7 @@ export const ACTIVITY_FATIGUE_COSTS: Record<ActivityType, number> = {
   networkMeeting:     3,
   trainingVisit:      8,
   travel:             6, // per travel block
+  placementCheck:     3,
   study:              3,
   rest:               -15, // rest reduces fatigue
   academyVisit:       8,
@@ -761,7 +763,8 @@ export function removeActivity(
 }
 
 function collectObservationSummary(
-  observations?: Record<string, Observation>,
+  observations: Record<string, Observation> | undefined,
+  scoutId: string,
 ): {
   countsByPlayerId: Map<string, number>;
   bestAbilityByPlayerId: Map<string, AbilityReading>;
@@ -769,6 +772,7 @@ function collectObservationSummary(
   const counts = new Map<string, number>();
   const bestAbilityByPlayerId = new Map<string, AbilityReading>();
   for (const obs of Object.values(observations ?? {})) {
+    if (obs.scoutId !== scoutId) continue;
     counts.set(obs.playerId, (counts.get(obs.playerId) ?? 0) + 1);
     if (!obs.abilityReading) continue;
     const best = bestAbilityByPlayerId.get(obs.playerId);
@@ -843,6 +847,7 @@ export function getAvailableActivities(
   opportunityContext?: {
     currentSeason: number;
     consequenceState?: GameState["consequenceState"];
+    hasPlacementRecipient?: (playerId: string) => boolean;
   },
 ): Activity[] {
   const activities: Activity[] = [];
@@ -850,7 +855,7 @@ export function getAvailableActivities(
   const {
     countsByPlayerId: observedCounts,
     bestAbilityByPlayerId,
-  } = collectObservationSummary(observations);
+  } = collectObservationSummary(observations, scout.id);
   const reportCandidates = topObservedPlayers(
     new Map(
       [...observedCounts.entries()].filter(([playerId]) => players?.[playerId] !== undefined),
@@ -903,13 +908,18 @@ export function getAvailableActivities(
   }
 
   // Write report (deduplicated — one card, target picker selects player)
-  if (reportCandidates.length > 0) {
+  const unsignedForWriting = scout.primarySpecialization === "youth"
+    ? observedUnsignedYouth(observedCounts, unsignedYouth) : [];
+  const unsignedById = new Map(unsignedForWriting.map(({ youth }) => [youth.player.id, youth.player]));
+  const writingPool = [...reportCandidates, ...unsignedForWriting.filter(({ youth }) => !players?.[youth.player.id])
+    .map(({ youth, observations: count }) => ({ playerId: youth.player.id, observations: count }))];
+  if (writingPool.length > 0) {
     activities.push({
       type: "writeReport",
       slots: ACTIVITY_SLOT_COSTS.writeReport,
       description: "Write a scouting report on an observed player",
-      targetPool: reportCandidates.map((c) => {
-        const p = players?.[c.playerId];
+      targetPool: writingPool.map((c) => {
+        const p = players?.[c.playerId] ?? unsignedById.get(c.playerId);
         const bestAbility = bestAbilityByPlayerId.get(c.playerId);
         return {
           id: c.playerId,
@@ -1076,7 +1086,7 @@ export function getAvailableActivities(
       })
     : [];
   // This is the searchable picker's complete source, not a top-five preview.
-  const targetedYouth = observedUnsignedYouth(observedCounts, unsignedYouth);
+  const targetedYouth = scout.primarySpecialization === "youth" ? unsignedForWriting : observedUnsignedYouth(observedCounts, unsignedYouth);
 
   if (targetedYouth.length > 0 || activeProfessionalCaseOpportunities.length > 0) {
     const youthPoolByPlayerId = new Map<string, TargetOption>();
@@ -1136,7 +1146,7 @@ export function getAvailableActivities(
     const latestReports = indexLatestPlayerReports(Object.values(reports ?? {}), scout.id);
     const pitchPool = youthPool.filter((target) => {
       const report = latestReports.get(target.id);
-      return report && report.recommendedAction !== "pass";
+      return report && (opportunityContext?.hasPlacementRecipient?.(target.id) ?? report.recommendedAction !== "pass");
     });
     if (pitchPool.length > 0) {
       activities.push({

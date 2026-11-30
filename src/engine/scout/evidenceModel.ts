@@ -1,3 +1,4 @@
+import { fileFrameComparison } from "../observation/frameComparison";
 import type {
   EvidenceClassificationId,
   EvidenceConfidenceBand,
@@ -26,6 +27,7 @@ import type {
   PlayerMoment,
 } from "@/engine/observation/types";
 import { getCountryDisplayName } from "@/lib/country";
+import { eyeTestCard } from "../observation/eyeTestNotebook";
 import { getSupportedCueClassifications, getSupportedMomentClassifications } from "./cueSemantics";
 
 export interface ScoutingQuestionDefinition {
@@ -272,6 +274,7 @@ export interface ResolveSessionCueInput {
 
 /** Resolve every live cue from the same seed and player actions. */
 export function resolveSessionCueReadings(input: ResolveSessionCueInput): ScoutCueReading[] {
+  if (input.session.eyeTestVersion === 1) return (input.session.eyeTestMarks ?? []).filter((mark) => !mark.contextual).map((mark) => eyeTestCard(input.session, mark));
   const definition = questionDefinition(input.questionId);
   const regionalKnowledge = clamp(input.regionalKnowledgeLevel ?? 0, 0, 100);
   const halftimeIndex = input.session.phases.findIndex((phase) => phase.isHalfTime);
@@ -375,6 +378,7 @@ export function resolveSessionCueReadings(input: ResolveSessionCueInput): ScoutC
 
 /** Convert flagged cue reads into durable evidence cards. */
 export function buildSessionEvidenceCards(session: ObservationSession): ScoutingEvidenceCard[] {
+  if (session.eyeTestVersion === 1) return (session.eyeTestMarks ?? []).filter((mark) => !mark.contextual).map((mark) => eyeTestCard(session, mark));
   const cueByMoment = new Map((session.cueReadings ?? []).map((cue) => [cue.momentId, cue]));
   return session.flaggedMoments.flatMap((flagged) => {
     const savedCue = cueByMoment.get(flagged.moment.id);
@@ -731,6 +735,15 @@ function scoreAssessment(
   };
 }
 
+function witnessedMarks(cards: ScoutingEvidenceCard[]) {
+  return cards.flatMap(({ eyeTestMark }) => {
+    if (!eyeTestMark) return [];
+    const { note, ...citation } = eyeTestMark;
+    void note;
+    return [{ ...citation, supported: [...citation.supported] }];
+  });
+}
+
 export interface InitialAssessmentBuildResult {
   valid: boolean;
   errors: string[];
@@ -755,6 +768,8 @@ export function buildInitialAssessment(
   const nextTest = nextTests.find((candidate) => candidate.id === input.nextTestId);
   if (!nextTest) errors.push("Choose the next test for this read.");
   if (!card || !claim || !unknown || !nextTest) return { valid: false, errors };
+  const frameComparison = input.frameComparison && fileFrameComparison(input.frameComparison, availableCards, card.playerId);
+  if (input.frameComparison && !frameComparison) return { valid: false, errors: ["Choose marked frames from separate watches for this comparison."] };
 
   const score = scoreAssessment([card], claim, input.confidence, input.recommendation);
   const confidenceGap = CONFIDENCE_VALUE[input.confidence] - card.confidence;
@@ -789,6 +804,8 @@ export function buildInitialAssessment(
     assessment: {
       version: 1,
       kind: "initial",
+      ...(frameComparison && { frameComparison }),
+      ...(card.eyeTestMark ? { witnessedMarks: witnessedMarks([card]) } : {}),
       questionId: card.questionId,
       evidenceIds: [card.id],
       claims: [structuredClaim],
@@ -946,6 +963,8 @@ export function buildFormalAssessment(
   const errors: string[] = [];
   if (input.evidenceVersion !== 1) return { valid: false, errors: ["Structured evidence is required."] };
   const cardById = new Map(availableCards.map((card) => [card.id, card]));
+  const frameComparison = input.frameComparison && fileFrameComparison(input.frameComparison, availableCards, availableCards[0]?.playerId ?? "");
+  if (input.frameComparison && !frameComparison) return { valid: false, errors: ["Choose marked frames from separate watches for this comparison."] };
   const claims: StructuredScoutingClaim[] = [];
   const collectedUnknowns: StructuredScoutingUnknown[] = [];
 
@@ -1046,6 +1065,8 @@ export function buildFormalAssessment(
     assessment: {
       version: 1,
       kind: "formal",
+      ...(frameComparison && { frameComparison }),
+      ...(usedCards.some((card) => card.eyeTestMark) ? { witnessedMarks: witnessedMarks(usedCards) } : {}),
       questionId: usedCards[0]?.questionId ?? nextTest.questionId,
       evidenceIds: usedCards.map((card) => card.id),
       claims,

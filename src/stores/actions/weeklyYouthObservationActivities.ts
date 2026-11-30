@@ -1,3 +1,4 @@
+import { canRunEmployerTrial } from "@/engine/youth/employerVacancy";
 import type { VenueDayModifiers } from "./weeklyActivityModifiers";
 import type {
   Activity,
@@ -309,6 +310,7 @@ export function processWeeklyYouthObservationActivities(
   const liveEvidence = Object.values(gameState.observations).filter((item) => item.week === week && item.season === season && item.sourceSessionId);
   for (const { activity, slotIndexes } of scheduled) {
     if (!isVenue(activity.type) || !venues[activity.type][0]) continue;
+    if (!canRunEmployerTrial(stateWithScheduleApplied, activity)) continue;
     const type = activity.type;
     const venue = type === "agencyShowcase" ? "youthFestival" : type;
     const context = mapVenueTypeToContext(venue);
@@ -339,7 +341,7 @@ export function processWeeklyYouthObservationActivities(
       const fallbackModifier = (qr?.discoveryModifier ?? 0) + modifier;
       const needsAdditionalCandidates = !wasPreviewed || modifier > 0;
       const pool = needsAdditionalCandidates ? getYouthVenuePool(
-        actObsRng, venue, updatedUnsignedYouthObs, currentScout, undefined, undefined,
+        actObsRng, venue, updatedUnsignedYouthObs, currentScout, undefined, activity.employerTrialBriefId ? activity.targetId : undefined,
         equipmentDiscoveryBonus, week, tournament,
         buildScoutQualityDataForState(stateWithScheduleApplied, tournament?.country ?? effectiveScoutCountry),
         extraCandidates + Math.max(0, wasPreviewed ? modifier : fallbackModifier),
@@ -410,6 +412,14 @@ export function processWeeklyYouthObservationActivities(
   for (const { activity, dayIndex } of scheduled) {
     const key = getInteractiveActivityCompletionKey(activity, dayIndex);
     if (!activity.targetId || completedInteractiveIds.has(key)) continue;
+    if (activity.eyeTestFollowUp) {
+      actObsMessages.push({
+        id: `untested-watch-${season}-${week}-${key}`, week, season, type: "feedback",
+        title: "Follow-up condition still open",
+        body: "The scheduled visit finished. You kept no firsthand frames to test your original question.",
+        relatedId: activity.targetId, relatedEntityType: "player", actionRequired: false, read: false,
+      });
+    }
     const youth = resolveTargetYouth(activity.targetId);
     if (!youth || youth.placed || youth.retired) {
       const player = stateWithScheduleApplied.players[activity.targetId];

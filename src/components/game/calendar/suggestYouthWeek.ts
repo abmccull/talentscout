@@ -1,0 +1,99 @@
+import { addActivity, canScheduleActivity, getScheduledActivityInstances } from "@/engine/core/calendar";
+import { isWeekPlanningLocked } from "@/engine/core/quickScout";
+import type { Activity, GameState } from "@/engine/core/types";
+import { INTERACTIVE_ACTIVITIES } from "@/engine/observation/types";
+import { fieldworkReports, findAvailableFieldwork } from "@/engine/finance/clientFieldwork";
+import { resolvePlayerEntity } from "@/lib/playerResolution";
+import { getFreshReportObservationIds, getLatestReportInScope } from "@/engine/reports/reportAccountability";
+
+export interface SuggestedDay {
+  day: number;
+  activity: Activity;
+}
+
+type PlannerWork =
+  | { kind: "report"; playerId: string; label: string }
+  | { kind: "client"; offerId?: string; playerId?: string; label: string };
+
+function preparedSubject(state: GameState, targetId?: string) {
+  for (const item of Object.values(state.reportWorkItems ?? {})) {
+    if (item.status !== "ready" || item.scoutId !== state.scout.id || (targetId && item.playerId !== targetId)) continue;
+    const retained = item.freshObservationIds.map(id => state.observations[id])
+      .filter(o => o?.scoutId === state.scout.id && o.playerId === item.playerId);
+    if (!retained.length) continue;
+    const previous = getLatestReportInScope(Object.values(state.reports), state.scout.id, item.playerId);
+    if (!getFreshReportObservationIds(retained, previous).length) continue;
+    const entity = resolvePlayerEntity(state, item.playerId);
+    if (entity && !entity.isRetired && !entity.unsignedYouth?.placed) return entity;
+  }
+}
+
+/** A shortcut opens the real writer or client desk. Filing and delivery still need the scout's decision. */
+export function nextPlannerWork(state: GameState): PlannerWork | undefined {
+  if (state.scout.primarySpecialization !== "youth" || isWeekPlanningLocked(state)) return;
+  const job = state.finances?.clientFieldwork?.find(j => j.status === "active");
+  if (job && fieldworkReports(state, job).length) return { kind: "client", label: "Review report for " + (state.clubs[job.clubId]?.name ?? "your client") };
+  const entity = preparedSubject(state, job?.playerId);
+  if (entity) {
+    return { kind: "report", playerId: entity.playerId, label: "Open prepared report · " + entity.player.firstName + " " + entity.player.lastName };
+  }
+  if (job) return { kind: "client", label: "Review commission" };
+  if (!Object.values(state.observations).some(o => o.scoutId === state.scout.id)) return;
+  const match = findAvailableFieldwork(state);
+  if (match) return { kind: "client", offerId: match.offer.id, playerId: match.playerId,
+    label: `View £${match.offer.fee} brief · ${state.clubs[match.offer.clubId].name}` };
+}
+
+/** Fill the gaps around the scout's own bookings. Keep at most one new interactive session. */
+export function suggestYouthWeek(state: GameState, available: readonly Activity[]): SuggestedDay[] {
+  if (state.scout.primarySpecialization !== "youth" || isWeekPlanningLocked(state)) return [];
+  let schedule = state.schedule;
+  const booked = getScheduledActivityInstances(schedule).map(({ activity }) => activity);
+  const suggestions: SuggestedDay[] = [];
+
+  function place(activity: Activity | undefined): boolean {
+    if (!activity) return false;
+    const day = schedule.activities.findIndex((_, index) => canScheduleActivity(schedule, activity, index, state.scout));
+    if (day < 0) return false;
+    schedule = addActivity(schedule, activity, day);
+    suggestions.push({ day, activity });
+    return true;
+  }
+
+  const option = (type: Activity["type"]) => available.find(activity => activity.type === type && !activity.hiddenLeagueId);
+  const client = state.finances?.clientFieldwork?.find(job => job.status === "active");
+  const rest = option("rest");
+  if (state.scout.fatigue >= 70) place(rest);
+  if (!booked.some(activity => INTERACTIVE_ACTIVITIES.has(activity.type))) {
+    // Preparation for an accepted commission takes precedence over another speculative lead.
+    const clientTarget = client && !client.employeeId && !client.verifiedObservationId ? client.playerId : undefined;
+    const followUp = option("followUpSession");
+    const followed = followUp?.targetPool?.filter(target => state.watchlist.includes(target.id)) ?? [];
+    // Alternate finding new prospects with returning to the shortlist. A paid client takes priority.
+    const rotatingTarget = state.currentWeek % 2 === 0 && followed.length > 0
+      ? followed[(Math.floor(state.currentWeek / 2) - 1) % followed.length]?.id : undefined;
+    const playerId = clientTarget ?? rotatingTarget;
+    const target = playerId && followUp?.targetPool?.find(entry => entry.id === playerId);
+    const visit = target && followUp ? { ...followUp, targetId: target.id, targetPool: undefined } : undefined;
+    if (!place(visit)) {
+      if (!place(option("schoolMatch"))) place(option("streetFootball"));
+    }
+  }
+  const hasPreparedWork = preparedSubject(state, client?.playerId);
+  if (!hasPreparedWork && !(client && fieldworkReports(state, client).length) && !booked.some(activity => activity.type === "writeReport" && (!client || activity.targetId === client.playerId))) {
+    const writing = option("writeReport");
+    const seen = new Set(Object.values(state.observations).filter(o => o.scoutId === state.scout.id).map(o => o.playerId));
+    const reported = new Set(Object.values(state.reports).filter(r => r.scoutId === state.scout.id).map(r => r.playerId));
+    const target = writing?.targetPool?.find(entry => client ? entry.id === client.playerId : seen.has(entry.id) && !reported.has(entry.id));
+    if (target && writing) place({ ...writing, targetId: target.id, targetPool: undefined });
+  }
+  if (!booked.some(activity => activity.type === "study")) place(option("study"));
+  // Rest is a real calendar activity and can be swapped out in the Planner before advancing.
+  for (let day = 0; rest && day < schedule.activities.length; day++) {
+    if (canScheduleActivity(schedule, rest, day, state.scout)) {
+      schedule = addActivity(schedule, rest, day);
+      suggestions.push({ day, activity: rest });
+    }
+  }
+  return suggestions;
+}

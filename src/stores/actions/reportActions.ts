@@ -13,6 +13,7 @@ import {
   snapshotPersistedGameState,
 } from "./persistGameplayAutosave";
 import { bookOpeningFollowUp, reconcileOpeningReportStage } from "@/engine/youth/openingFollowUp";
+import { illustrateFrame, reportCardsForPlayer } from "@/engine/observation/frameComparison";
 import type {
   ConvictionLevel,
   FinancialRecord,
@@ -29,6 +30,7 @@ import {
   calculateAssessmentPracticeXp,
 } from "@/engine/scout/evidenceModel";
 import { applyScoutSkillXp } from "@/engine/scout/progression";
+import { forecastWatchSources } from "@/engine/scout/placementLearning";
 import { createRNG } from "@/engine/rng";
 import {
   calculatePublicRevisionReputationCost,
@@ -136,9 +138,7 @@ export function createReportActions(get: GetState, set: SetState) {
 
       const player = resolvedPlayer.player;
       const canonicalPlayerId = resolvedPlayer.playerId;
-      const availableEvidenceCards = Object.values(gameState.reflectionJournal ?? {})
-        .flatMap((entry) => entry.evidenceCards ?? [])
-        .filter((card) => card.playerId === canonicalPlayerId);
+      const availableEvidenceCards = reportCardsForPlayer(gameState.reflectionJournal, canonicalPlayerId);
       const initialAssessmentResult = initialAssessment
         ? buildInitialAssessment(
             initialAssessment,
@@ -204,6 +204,13 @@ export function createReportActions(get: GetState, set: SetState) {
       }
       const evidenceAssessment = initialAssessmentResult?.assessment
         ?? formalAssessmentResult?.assessment;
+      if (evidenceAssessment?.frameComparison) {
+        const comparison = evidenceAssessment.frameComparison;
+        const journal = gameState.reflectionJournal;
+        comparison.original = illustrateFrame(comparison.original, journal);
+        if (comparison.support) comparison.support = illustrateFrame(comparison.support, journal);
+        if (comparison.challenge) comparison.challenge = illustrateFrame(comparison.challenge, journal);
+      }
       const authoritativeSummary = evidenceAssessment?.generatedSummary ?? summary;
       const isPass = (evidenceAssessment?.recommendation ?? structured?.recommendedAction) === "pass";
       // Passing is a private allocation of attention, never a table-pound or
@@ -431,6 +438,9 @@ export function createReportActions(get: GetState, set: SetState) {
       }
 
       report = attachReportEvidence(report, observations, previousReport);
+      if (report.seniorMinutesForecast) {
+        report = { ...report, forecastWatchSourceIds: forecastWatchSources(report, availableEvidenceCards) };
+      }
       // Immutable revision IDs also make stale concurrent submissions safe.
       if (gameState.reports[report.id]) {
         set({ currentScreen: "reportHistory" });

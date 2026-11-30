@@ -110,6 +110,7 @@ export function getObservationSourceFamily(
  * player records created from one session or fixture share a key.
  */
 export function getObservationIndependenceKey(observation: Observation): string {
+  if (observation.watchSourceId) return observation.watchSourceId;
   if (observation.sourceSessionId) return `session:${observation.sourceSessionId}`;
   if (observation.matchId) return `match:${observation.matchId}`;
   if (observation.activityInstanceId) return `activity:${observation.activityInstanceId}`;

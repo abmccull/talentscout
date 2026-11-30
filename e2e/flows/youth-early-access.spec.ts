@@ -1,3 +1,4 @@
+import { saveFilmMark, finishFilmWatch, fileFilmReflection } from "../helpers/eyeTestWatch";
 import type { Page } from "@playwright/test";
 import type { GamePage } from "../fixtures";
 import { test, expect } from "../fixtures";
@@ -64,19 +65,9 @@ async function createListedFirstReport(gamePage: GamePage, scoutLastName: string
   // after its observation, access decision, and initial assessment.
   await expect(page.locator('[data-tutorial-id="nav-calendar"]')).toHaveCount(0);
   await page.getByRole("button", { name: "Watch the match", exact: true }).click();
-  await page.getByRole("button", { name: /^Use technical lens for / }).click();
-  await expect(page.getByRole("button", { name: /^Remove focus from / }).first()).toBeVisible();
-
-  const watchControls = page.getByTestId("mobile-observation-controls");
-  await watchControls.getByRole("button", { name: "Next phase", exact: true }).click();
-  await page.locator('[data-tutorial-id="observation-flag-moment"]:visible').click();
-  await page.locator('[data-tutorial-id="observation-promising-reaction"]:visible').click();
-  await page.getByRole("button", { name: /^Confirm the first read\b/ }).click();
-  await watchControls.getByRole("button", { name: "Next phase", exact: true }).click();
-  await watchControls.getByRole("button", { name: "Reflect on the watch", exact: true }).click();
-  await page.getByRole("group", { name: "What did this passage show?" })
-    .getByRole("radio").first().check();
-  await page.getByRole("button", { name: "Complete Reflection", exact: true }).click();
+  await saveFilmMark(page);
+  await finishFilmWatch(page, "confirm");
+  await fileFilmReflection(page);
   await gamePage.waitForScreen("openingDiscovery");
 
   const sessionOutcome = await gamePage.page.evaluate(() => {
@@ -98,8 +89,10 @@ async function createListedFirstReport(gamePage: GamePage, scoutLastName: string
       observationCount: observations.length,
       discoveryCount: (state?.discoveryRecords ?? []).length,
       interactiveObservationCount: interactiveObservations.length,
-      focusedObservationCount: interactiveObservations.filter(
-        (observation) => observation.focusLens === "technical",
+      markedPlayerObservations: interactiveObservations.filter((observation) =>
+        journalEntries.some((entry) => entry.eyeTestMarks?.some((mark: any) =>
+          mark.playerId === observation.playerId && observation.eyeTestMarkIds?.includes(mark.id),
+        )),
       ).length,
       replacedFallbackObservationCount: replacedFallbackObservations.length,
       durableFlagCount: journalEntries.reduce(
@@ -123,7 +116,7 @@ async function createListedFirstReport(gamePage: GamePage, scoutLastName: string
     sessionOutcome.observationCount > 0 || sessionOutcome.discoveryCount > 0,
   ).toBe(true);
   expect(sessionOutcome.interactiveObservationCount).toBeGreaterThan(0);
-  expect(sessionOutcome.focusedObservationCount).toBeGreaterThan(0);
+  expect(sessionOutcome.markedPlayerObservations).toBeGreaterThan(0);
   expect(sessionOutcome.replacedFallbackObservationCount).toBe(0);
   expect(sessionOutcome.durableFlagCount).toBeGreaterThan(0);
   expect(sessionOutcome.linkedObservationCount).toBe(

@@ -1,7 +1,9 @@
+import { finishFilmWatch, saveFilmMark } from "../helpers/eyeTestWatch";
 import { readNativeSave } from "../helpers/native-save";
 import AxeBuilder from "@axe-core/playwright";
 import { dismissCareerMomentOverlays, expect, test, type GamePage } from "../fixtures";
 import { firstLoopTelemetry } from "../helpers/firstLoopTelemetry";
+import type { GameState } from "../../src/engine/core/types";
 
 test.describe("guided opening discovery hook", () => {
   test.setTimeout(120_000);
@@ -12,6 +14,55 @@ test.describe("guided opening discovery hook", () => {
       localStorage.removeItem("talentscout_player_experience");
     });
   });
+
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+    test(`a newcomer carries one witnessed action into the career without an interpretation form at ${viewport.width}px`, async ({ page, gamePage }, testInfo) => {
+      await page.setViewportSize(viewport);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto("/play");
+      await page.getByRole("button", { name: "Start Youth Scout Career", exact: true }).click();
+      await page.locator("#scout-first-name").fill("Casey");
+      await page.locator("#scout-last-name").fill("Vale");
+      await page.getByRole("button", { name: /Projection Specialist/ }).click();
+      await page.getByRole("button", { name: "Take the call", exact: true }).click();
+      await page.getByRole("button", { name: "Watch the match", exact: true }).click();
+
+      const pitch = page.getByTestId("observation-pitch");
+      const shirt = pitch.locator("[data-observation-pitch-marker]:not([data-unidentified-shirt])").first();
+      const selectedName = (await shirt.getAttribute("aria-label"))!.match(/^Track (.+?),/)![1];
+      const quickMark = pitch.getByRole("button", { name: "Mark this frame", exact: true });
+      await expect(quickMark).toBeDisabled();
+      const help = pitch.getByRole("button", { name: "How to watch", exact: true });
+      await expect(help).toHaveAttribute("aria-expanded", "false");
+      await shirt.click();
+      await pitch.getByRole("button", { name: "Next frame", exact: true }).click();
+      await quickMark.focus();
+      await page.keyboard.press("Enter");
+      await expect(pitch.getByRole("status")).toContainText("Mark saved");
+      await expect(page.getByRole("form", { name: "Record your observation" })).toHaveCount(0);
+      await expect(quickMark).toBeDisabled();
+      await expect(pitch.getByRole("button", { name: "Interpret this frame", exact: true })).toBeFocused();
+      await page.screenshot({ path: testInfo.outputPath("quick-observation.png") });
+      const accessibility = await new AxeBuilder({ page }).include('[data-testid="active-observation-layout"]').analyze();
+      expect(accessibility.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([]);
+
+      await finishFilmWatch(page);
+      const witnessed = page.getByRole("region", { name: "Your witnessed actions" });
+      await expect(witnessed.getByTestId("witnessed-frame")).toHaveCount(1);
+      await expect(witnessed).toContainText(selectedName);
+      await page.getByRole("button", { name: "Complete Reflection", exact: true }).click();
+      await gamePage.waitForScreen("openingDiscovery");
+      await expect.poll(async () => {
+        const save = await readNativeSave(page, 0, ["reflectionJournal"]);
+        const journal: GameState["reflectionJournal"] = save?.state.reflectionJournal ?? {};
+        return Object.values(journal).flatMap(entry => entry.eyeTestMarks ?? []);
+      }, { timeout: 20_000 }).toEqual([expect.objectContaining({
+        frameIndex: 1, interpretation: "noConclusion", confidence: "tentative", nextTest: "",
+        description: expect.stringMatching(/\S/),
+      })]);
+      gamePage.expectNoConsoleErrors();
+    });
+  }
 
   test("quick start reaches an uncertain discovery and persistent consequence through real UI", async ({ page, gamePage }, testInfo) => {
     const telemetry = firstLoopTelemetry(page, "guided-opening");
@@ -94,27 +145,23 @@ test.describe("guided opening discovery hook", () => {
     await gamePage.waitForScreen("observation", 60_000);
     await telemetry.mark("first-watch");
     await expect(page.getByRole("heading", { name: "The match started early." })).toBeVisible();
-    await expect(page.getByText(/No academy scout is here yet\./i)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Players on the pitch" })).toBeVisible();
+    await expect(page.getByText("Your lead", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /End (Session )?Early/i })).toHaveCount(0);
 
     await page.getByRole("button", { name: "Watch the match" }).click();
-    const technicalLens = page.getByRole("button", { name: /^Use technical lens for / });
-    await technicalLens.focus();
-    // Escape belongs to the control that owns focus; an inline lens is not a modal.
-    await expect(technicalLens).toBeFocused();
+    const actors = page.getByRole("group", { name: "Players in view" }).getByRole("button");
+    const mark = page.getByRole("button", { name: "Interpret this frame" });
+    await expect(mark).toBeDisabled();
+    await actors.first().focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(actors.nth(1)).toBeFocused();
+    await expect(actors.nth(1)).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Next frame" }).click();
+    await mark.click();
+    await expect(page.getByLabel("What might it show?")).toBeFocused();
     await page.keyboard.press("Escape");
-    await expect(technicalLens).toBeFocused();
-    await expect(page.getByRole("dialog", { name: "Choose your focus" })).toHaveCount(0);
-    await page.keyboard.press("Enter");
-    const releaseFocus = page.getByRole("button", { name: /^Remove focus from / }).first();
-    await expect(releaseFocus).toBeFocused();
-    await expect.poll(() => page.evaluate(() => {
-      const state = (window as any).__GAME_STORE__.getState();
-      const target = state.activeSession.players.find(
-        (player: any) => player.playerId === state.gameState.openingCase.playerId,
-      );
-      return { focused: target?.isFocused, lens: target?.currentLens };
-    })).toEqual({ focused: true, lens: "technical" });
+    await expect(mark).toBeFocused();
 
     // The Watch room omits workspace navigation at both viewport sizes.
     await expect(page.locator('[data-tutorial-id="nav-calendar"]')).toHaveCount(0);
@@ -130,95 +177,36 @@ test.describe("guided opening discovery hook", () => {
     await expect(returnToStep).toBeVisible();
     await returnToStep.click();
     await gamePage.waitForScreen("observation");
-    await expect(page.locator('[data-tutorial-id="observation-advance-to-standout"]:visible')).toBeVisible();
-    await page.waitForTimeout(250);
-    const desktopGuidanceLayout = await page.evaluate(() => {
-      const target = Array.from(document.querySelectorAll<HTMLElement>(
-        '[data-tutorial-id="observation-advance-to-standout"]',
-      )).find((element) => element.getBoundingClientRect().width > 0);
-      const mentor = document.querySelector<HTMLElement>('[aria-label="Mentor: Record a useful moment"]');
-      const targetRect = target?.getBoundingClientRect();
-      const mentorRect = mentor?.getBoundingClientRect();
-      return {
-        viewportHeight: window.innerHeight,
-        target: targetRect ? { top: targetRect.top, bottom: targetRect.bottom } : null,
-        mentor: mentorRect ? { top: mentorRect.top, bottom: mentorRect.bottom } : null,
-      };
-    });
-    expect(desktopGuidanceLayout.target).not.toBeNull();
-    expect(desktopGuidanceLayout.target!.top).toBeGreaterThanOrEqual(0);
-    expect(desktopGuidanceLayout.target!.bottom).toBeLessThanOrEqual(desktopGuidanceLayout.viewportHeight);
-    expect(desktopGuidanceLayout.mentor).not.toBeNull();
-    expect(desktopGuidanceLayout.mentor!.top).toBeGreaterThanOrEqual(0);
-    expect(desktopGuidanceLayout.mentor!.bottom).toBeLessThanOrEqual(desktopGuidanceLayout.viewportHeight);
-
-    await page.screenshot({
-      path: testInfo.outputPath("tutorial-next-action-desktop.png"),
-    });
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.locator('[data-tutorial-id="mobile-nav-calendar"]')).toHaveCount(0);
-    const watchingMentor = page.getByLabel("Mentor: Record a useful moment", { exact: true });
-    await expect(watchingMentor).toBeVisible();
-    await expect(watchingMentor).not.toHaveAttribute("aria-modal", "true");
+    const watchingMentor = page.getByRole("complementary", { name: /^Mentor: / });
+    for (const [width, height] of [[1280, 720], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      await expect(watchingMentor).toBeInViewport({ ratio: 1 });
+      await expect(watchingMentor).not.toHaveAttribute("aria-modal", "true");
+      await expect(page.locator('[data-tutorial-id="mobile-nav-calendar"]')).toHaveCount(0);
+      await page.screenshot({ path: testInfo.outputPath(`tutorial-watch-${width}.png`) });
+    }
     const mobileAxe = await new AxeBuilder({ page }).analyze();
-    expect(
-      mobileAxe.violations.filter(
-        (violation) => violation.impact === "serious" || violation.impact === "critical",
-      ),
-    ).toEqual([]);
-    await page.screenshot({
-      path: testInfo.outputPath("tutorial-next-action-mobile.png"),
-      fullPage: true,
-    });
-
-    const nextGuidedPhase = page.locator(
-      '[data-tutorial-id="observation-advance-to-standout"]:visible',
-    );
-    await expect(nextGuidedPhase).toContainText(/Next phase/i);
-    await nextGuidedPhase.click();
+    expect(mobileAxe.violations.filter(v => v.impact === "serious" || v.impact === "critical")).toEqual([]);
     await page.setViewportSize({ width: 1280, height: 720 });
-
+    const tracked = await page.locator("[data-observation-pitch-marker]:not([data-unidentified-shirt])").last().getAttribute("aria-label");
+    const name = tracked!.match(/^Track (.+?),/)![1];
+    await saveFilmMark(page, { playerName: name, nextTest: "Follow the return run in a second watch." });
     const evidence = page.locator('[data-tutorial-id="observation-evidence-feed"]');
     await expect(evidence.getByRole("heading", { name: "What you noticed" })).toBeVisible();
-    const flagMoment = page.locator('[data-tutorial-id="observation-flag-moment"]:visible');
-    await expect(flagMoment).toContainText(/flag moment/i);
-    await page.waitForTimeout(150);
-    await page.screenshot({
-      path: testInfo.outputPath("tutorial-flag-moment-desktop.png"),
-    });
-    await flagMoment.click();
-    const promising = page.locator('[data-tutorial-id="observation-promising-reaction"]:visible');
-    await expect(promising).toHaveText("Promising");
-    await page.waitForTimeout(100);
-    await page.screenshot({
-      path: testInfo.outputPath("tutorial-promising-desktop.png"),
-    });
-    await promising.click();
-    await expect(evidence.getByLabel("Flagged", { exact: true })).toBeVisible();
     await expect.poll(() => page.evaluate(() => {
       const state = (window as any).__GAME_STORE__.getState();
-      return state.activeSession.flaggedMoments.filter((flagged: any) =>
-        flagged.moment.playerId === state.gameState.openingCase.playerId
-        && flagged.reaction === "promising",
-      ).length;
-    })).toBe(1);
-
-    const halftimeApproach = page.getByRole("button", { name: /^Confirm the first read\b/ });
-    await expect(halftimeApproach).toBeVisible();
-    await halftimeApproach.click();
-    await page.getByTestId("mobile-observation-controls").getByRole("button", { name: "Next phase", exact: true }).click();
-    await expect.poll(() => page.evaluate(() =>
-      (window as any).__GAME_STORE__.getState().activeSession.currentPhaseIndex,
-    )).toBe(2);
-    await expect(evidence.getByRole("heading", { name: "What you noticed" })).toBeVisible();
-    await page.getByTestId("mobile-observation-controls").getByRole("button", { name: "Reflect on the watch", exact: true }).click();
-
-    const evidenceInterpretation = page.getByRole("group", { name: "What did this passage show?" });
-    await expect(evidenceInterpretation).toBeVisible();
-    await evidenceInterpretation.getByRole("radio").first().check();
-
+      return state.activeSession.eyeTestMarks.map((m: any) => m.playerId);
+    })).toHaveLength(1);
+    await finishFilmWatch(page, "confirm");
+    const reflection = page.getByRole("region", { name: "Your witnessed actions" });
+    const witnessed = await reflection.getByTestId("witnessed-frame").first().locator("p").nth(1).innerText();
+    await expect(reflection).toContainText(name);
+    await expect(reflection).toContainText("Follow the return run in a second watch.");
     const completeReflection = page.getByRole("button", { name: "Complete Reflection" });
     await expect(completeReflection).toBeVisible();
+    const nominated = page.getByLabel("Who earned another watch?");
+    await expect(nominated.locator("option:checked")).toContainText(name);
+    await completeReflection.scrollIntoViewIfNeeded();
     await expect.poll(async () => completeReflection.evaluate((button) => {
       const rect = button.getBoundingClientRect();
       return rect.top >= 12 && rect.bottom <= window.innerHeight - 12;
@@ -328,6 +316,7 @@ test.describe("guided opening discovery hook", () => {
     await gamePage.waitForScreen("reportWriter");
     await telemetry.mark("first-report");
     await expect(page.getByRole("heading", { name: "Write Scouting Report" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Saved evidence" })).toContainText(witnessed);
     await expect(page.getByRole("group", { name: "Saved evidence" })).toBeVisible();
     await expect(page.getByText("Answer a real club need")).toHaveCount(0);
     await expect(page.getByLabel(/Ask (Margaret|Tommy) for help/i)).toHaveCount(0);
@@ -520,16 +509,8 @@ test('assessment selection survives desktop and phone layouts through a real fir
   await startResponsiveAssessmentCareer(gamePage, 'Casey');
   await expectUnguidedNavigation(page);
   await page.getByRole('button', { name: 'Watch the match', exact: true }).click();
-  await page.getByRole('button', { name: /^Use technical lens for / }).click();
-  await expect(page.getByRole('button', { name: /^Remove focus from / }).first()).toBeVisible();
-  const controls = page.getByTestId('mobile-observation-controls');
-  await controls.getByRole('button', { name: 'Next phase', exact: true }).click();
-  await page.locator('[data-tutorial-id="observation-flag-moment"]:visible').first().click();
-  await page.locator('[data-tutorial-id="observation-promising-reaction"]:visible').click();
-  await page.getByRole('button', { name: /^Try to prove yourself wrong/ }).click();
-  await controls.getByRole('button', { name: 'Next phase', exact: true }).click();
-  await controls.getByRole('button', { name: 'Reflect on the watch', exact: true }).click();
-  await page.getByRole('group', { name: 'What did this passage show?' }).getByRole('radio').first().check();
+  await saveFilmMark(page, { nextTest: "Watch the same movement against a high line." });
+  await finishFilmWatch(page, "challenge");
   const savedReflection = await page.evaluate(() => JSON.parse(JSON.stringify(
     (window as any).__GAME_STORE__.getState().activeSession,
   )));
@@ -546,7 +527,7 @@ test('assessment selection survives desktop and phone layouts through a real fir
   await expect(savedLoad).toBeEnabled();
   await savedContinue.click();
   await gamePage.waitForScreen('observation');
-  await expect(page.getByRole('group', { name: 'What did this passage show?' }).getByRole('radio').first()).toBeChecked();
+  await expect(page.getByRole("region", { name: "Your witnessed actions" })).toContainText("Watch the same movement against a high line.");
   await expectUnguidedNavigation(page);
   await page.getByRole('button', { name: 'Complete Reflection', exact: true }).click();
   await gamePage.waitForScreen('openingDiscovery');

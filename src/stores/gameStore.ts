@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { createNavigationActions } from "./actions/navigationActions";
 import { createObservationActions } from "./actions/observationActions";
 import { createReportActions } from "./actions/reportActions";
+import { createPlacementAdviceActions } from "./actions/placementAdviceActions";
 import { createProgressionActions } from "./actions/progressionActions";
 import { createFinanceActions } from "./actions/financeActions";
 import { createDurableGameplaySetter } from "./actions/durableGameplayCommit";
@@ -88,6 +89,7 @@ import {
   generateSeasonTournaments,
   generateYouthRecruitmentBriefs,
 } from "@/engine/youth";
+import { getPlacementPitchOptions } from "@/engine/youth/placement";
 import { createLeaderboardEntry, submitLeaderboardEntry } from "@/lib/leaderboard";
 import { generateBoardProfile } from "@/engine/firstTeam/boardAI";
 import { createRNG } from "@/engine/rng";
@@ -146,7 +148,8 @@ import {
   generateContactForType,
   getContactCoverageCountry,
 } from "@/engine/network/contacts";
-import { createWeekSchedule, getAvailableActivities } from "@/engine/core/calendar";
+import { ACTIVITY_SLOT_COSTS, createWeekSchedule, getAvailableActivities } from "@/engine/core/calendar";
+import { isLiveEmployerVacancy } from "@/engine/youth/employerVacancy";
 import {
   createWeeklyStrategyState,
   type DelegationPolicyId,
@@ -402,6 +405,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   // Post-submit listing prompt (transient — not persisted)
   requestedReportId: null,
+  requestedClientWork: null,
   pendingListingReportId: null,
   dismissPendingListing: () => {
     useTutorialStore.getState().completeMilestone("checkedInbox");
@@ -1313,6 +1317,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   // Report actions (extracted to actions/reportActions.ts)
   ...createReportActions(get, set),
+  ...createPlacementAdviceActions(get, createDurableGameplaySetter(get, set)),
 
   // Progression actions (extracted to actions/progressionActions.ts)
   ...createProgressionActions(get, createDurableGameplaySetter(get, set)),
@@ -1520,7 +1525,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   getAvailableCalendarActivities: () => {
     const { gameState } = get();
     if (!gameState) return [];
-    return getAvailableActivities(
+    const ordinary = getAvailableActivities(
       gameState.scout,
       gameState.currentWeek,
       Object.values(gameState.fixtures).filter(
@@ -1544,8 +1549,25 @@ export const useGameStore = create<GameStore>((set, get) => ({
       {
         currentSeason: gameState.currentSeason,
         consequenceState: gameState.consequenceState,
+        hasPlacementRecipient: playerId => Boolean(getPlacementPitchOptions(gameState, playerId)?.clubs.length),
       },
     );
+    if (gameState.scout.careerPath !== "club" || !ordinary.some(activity => activity.type !== "rest")) return ordinary;
+    for (const brief of Object.values(gameState.youthRecruitmentBriefs)) {
+      const choice = brief.employerChoice;
+      if ((choice?.kind !== "trial" && choice?.kind !== "observe") || !choice.playerId || !isLiveEmployerVacancy(gameState, brief)) continue;
+      const youth = Object.values(gameState.unsignedYouth).find(y => y.player.id === choice.playerId);
+      if (!youth || youth.placed || youth.retired) continue;
+      if (choice.kind === "trial") ordinary.push({
+        type: "academyTrialDay", slots: ACTIVITY_SLOT_COSTS.academyTrialDay, targetId: youth.player.id,
+        employerTrialBriefId: brief.id, description: `Academy trial: ${youth.player.firstName} ${youth.player.lastName}`,
+      });
+      else if (!ordinary.some(item => item.type === "followUpSession" && item.targetPool?.some(target => target.id === youth.player.id))) ordinary.push({
+        type: "followUpSession", slots: ACTIVITY_SLOT_COSTS.followUpSession, targetId: youth.player.id,
+        description: `Watch ${youth.player.firstName} ${youth.player.lastName} for the academy brief`,
+      });
+    }
+    return ordinary;
   },
 
   submitToLeaderboard: async () => {

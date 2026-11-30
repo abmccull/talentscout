@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { GameState, SeasonEvent } from "@/engine/core/types";
+import type { GameState, Observation, SeasonEvent } from "@/engine/core/types";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SeasonTimeline } from "@/components/game/SeasonTimeline";
@@ -14,9 +14,10 @@ import goldenSave from "../fixtures/saves/v5-save-record.json";
 import type { DecisionRecord } from "@/engine/consequences/types";
 import { useGameStore } from "@/stores/gameStore";
 import { createWeeklyActions } from "@/stores/actions/weeklyActions";
-import { createWeekSchedule } from "@/engine/core/calendar";
+import { createWeekSchedule, getAvailableActivities } from "@/engine/core/calendar";
 import type { GameStoreState, SetState } from "@/stores/actions/types";
 import {
+  adviseAutonomousPlacementFamilies,
   authorAutonomousReportForPlayer,
   chooseAutonomousOptionIndex,
   chooseAutonomousPlacementDestination,
@@ -55,6 +56,42 @@ function placementState(): GameState {
 }
 
 describe("autonomous placement audience", () => {
+  it("lets a cautious scout compare timely competing replies and advises before the meeting or expiry", () => {
+    const state = placementState();
+    state.scout.careerPath = "independent";
+    state.fixtures = {};
+    const pending = { id: "other", scoutId: "scout", unsignedYouthId: "youth", targetClubId: "need",
+      season: 1, week: 3, conviction: "note", qualityScore: 50, responseDueWeek: 4, responseDueSeason: 1,
+      clubResponse: "pending", deliveryId: "delivered", proposalMandate: { path: "independent" } } as const;
+    state.placementReports = { other: { ...pending }, first: { ...pending, id: "first", targetClubId: "quality",
+      offer: { status: "open", openedWeek: 3, openedSeason: 1, expiresWeek: 7, expiresSeason: 1,
+        priority: "minutes", terms: { route: "academy", position: "CM", competingPlayers: 5, coachingRating: 20,
+          domestic: true, support: "", reviewAfterSeasons: 1, expectedMinutes: 100, targetSeason: 1, wage: 25 } } } };
+    const advise = vi.spyOn(useGameStore.getState(), "adviseYouthPlacement").mockImplementation(() => {});
+    adviseAutonomousPlacementFamilies(state, "cautious");
+    expect(advise).not.toHaveBeenCalled();
+    adviseAutonomousPlacementFamilies(state, "aggressive");
+    expect(advise).toHaveBeenLastCalledWith("youth", { kind: "recommend", offerId: "first" });
+    const offer = state.placementReports.first.offer!;
+    state.placementReports.other.offer = { ...offer, terms: { ...offer.terms, expectedMinutes: 350 } };
+    adviseAutonomousPlacementFamilies(state, "cautious");
+    expect(advise).toHaveBeenLastCalledWith("youth", { kind: "recommend", offerId: "other" });
+    delete state.placementReports.other.offer;
+    state.currentWeek = 5;
+    adviseAutonomousPlacementFamilies(state, "cautious");
+    state.currentWeek = 3;
+    offer.expiresWeek = 3;
+    adviseAutonomousPlacementFamilies(state, "cautious");
+    offer.expiresWeek = 7;
+    state.placementReports.other.responseDueWeek = 6;
+    adviseAutonomousPlacementFamilies(state, "cautious");
+    state.placementReports.other.responseDueWeek = 4;
+    state.placementReports.other.scoutId = "stranger";
+    adviseAutonomousPlacementFamilies(state, "cautious");
+    expect(advise).toHaveBeenCalledTimes(6);
+    expect(advise.mock.calls.slice(2)).toEqual(Array(4).fill(["youth", { kind: "recommend", offerId: "first" }]));
+  });
+
   it("uses a current public position need from the UI's legal shortlist without reading hidden ability", () => {
     const state = placementState();
     for (const key of ["currentAbility", "potentialAbility", "attributes"]) {
@@ -109,7 +146,7 @@ describe("autonomous placement audience", () => {
     const get = planner(initial);
     completeScheduledPlacementDestinations();
     const filled = get().gameState!.schedule;
-    expect(filled.activities[1]).toEqual({ ...original, destinationClubId: "need" });
+    expect(filled.activities[1]).toEqual({ ...original, destinationClubId: "need", placementSourceReportId: "report" });
     expect(filled.activities[2]).toBe(initial.schedule.activities[2]);
     expect(initial.schedule.activities[1]).toBe(original);
     completeScheduledPlacementDestinations();
@@ -123,9 +160,22 @@ describe("autonomous placement audience", () => {
       ...base, ...caseData,
       scout: { ...base.scout, id: "scout", fatigue: 0, primarySpecialization: "youth" as const },
       schedule: createWeekSchedule(3, 1),
-      observations: { first: { id: "first", playerId: "player" } as GameState["observations"][string] },
+      observations: { first: { id: "first", playerId: "player", scoutId: "scout", season: 1, week: 1,
+        context: "schoolMatch", attributeReadings: [], notes: [], flaggedMoments: [
+          { phase: 1, description: "Found a teammate under pressure.", attribute: "passing", positive: true },
+        ] } satisfies Observation },
     };
-    let get = planner(gameState);
+    const manualPitchTargets = (state: GameState) => getAvailableActivities(state.scout, state.currentWeek,
+      [], [], state.subRegions, state.observations, state.unsignedYouth, state.players, undefined,
+      state.youthTournaments, state.reports, { currentSeason: state.currentSeason })
+      .find(activity => activity.type === "writePlacementReport")?.targetPool?.map(target => target.id) ?? [];
+    const unrelated = { ...gameState, observations: { first: { ...gameState.observations.first, scoutId: "another-scout" } } };
+    expect(manualPitchTargets(unrelated)).not.toContain("player");
+    let get = planner(unrelated);
+    get().autoSchedule();
+    expect(get().gameState!.schedule.activities.some(activity => activity?.type === "writePlacementReport")).toBe(false);
+    expect(manualPitchTargets(gameState)).toContain("player");
+    get = planner(gameState);
     get().autoSchedule();
     const pitch = get().gameState!.schedule.activities.find((activity) => activity?.type === "writePlacementReport");
     expect(pitch?.targetId).toBe("player");

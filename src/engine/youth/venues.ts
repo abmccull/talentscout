@@ -316,9 +316,9 @@ export function getYouthVenuePool(
   );
 
   // Step 2: targeted venues — return immediately with specific youth if found
-  if (venueType === "followUpSession" || venueType === "parentCoachMeeting") {
+  if (venueType === "followUpSession" || venueType === "parentCoachMeeting" || (venueType === "academyTrialDay" && targetYouthId)) {
     if (!targetYouthId) return [];
-    const target = unsignedYouth[targetYouthId];
+    const target = unsignedYouth[targetYouthId] ?? Object.values(unsignedYouth).find(youth => youth.player.id === targetYouthId);
     if (!target || target.placed || target.retired) return [];
     return [target];
   }

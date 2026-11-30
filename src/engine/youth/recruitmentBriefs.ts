@@ -182,6 +182,11 @@ function positionCoverage(players: Player[], position: Position): number {
   }, 0);
 }
 
+/** Share the board's current roster test with live employer recommendations. */
+export function hasAcademyPositionVacancy(club: Club, players: Record<string, Player>, position: Position) {
+  return positionCoverage(academyPlayers(club, players), position) === 0;
+}
+
 function priorityForGap(coverage: number, target: number): AcademyRecruitmentBriefPriority {
   if (coverage === 0) return "critical";
   if ((target - coverage) / target >= 0.5) return "high";

@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "../fixtures";
 
-test("the opening notebook scrolls reactions clear of the controls at desktop sizes", async ({ page }, testInfo) => {
+test("the opening film supports keyboard marking and reachable controls at desktop and handheld sizes", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -20,56 +20,39 @@ test("the opening notebook scrolls reactions clear of the controls at desktop si
   await page.keyboard.press("Escape");
   await expect(progress).toBeFocused();
   await page.getByRole("button", { name: "Watch the match" }).click();
-  await page.getByRole("button", { name: /^Use technical lens for / }).click();
+  const actors = page.getByRole("group", { name: "Players in view" }).getByRole("button");
+  await actors.first().focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(actors.nth(1)).toBeFocused();
+  await expect(actors.nth(1)).toHaveAttribute("aria-pressed", "true");
   const footer = page.getByTestId("mobile-observation-controls");
-  await footer.getByRole("button", { name: "Next phase" }).click();
-  const flag = page.locator('[data-tutorial-id="observation-flag-moment"]:visible');
-  const reactions = page.locator('[data-tutorial-id="observation-reactions"]');
-  const notebook = page.getByRole("complementary", { name: "Your scouting notebook" });
-  for (const [width, height] of [[1280, 800], [1920, 1080], [2560, 1440], [3840, 2160]]) {
+  const mark = page.getByRole("button", { name: "Interpret this frame" });
+  const editor = page.getByRole("form", { name: "Record your observation" });
+  for (const [width, height] of [[1280, 800], [1920, 1080], [2560, 1440], [3840, 2160], [820, 1180], [390, 844]]) {
     await page.setViewportSize({ width, height });
-    const reveal = footer.getByRole("button", { name: "Find a moment to flag" });
-    await expect(reveal).toBeInViewport();
-    await reveal.focus();
-    await page.keyboard.press("Enter");
-    await expect(flag).toBeFocused();
-    await expect(flag).toBeInViewport({ ratio: 1 });
-    await page.keyboard.press("Enter");
-    await expect(reactions).toBeVisible();
-    await expect.poll(() => page.evaluate(() => {
-      const state = (window as any).__GAME_STORE__.getState();
-      const session = state.activeSession;
-      const lead = session.players.find((player: { playerId: string }) => player.playerId === state.gameState.openingCase.playerId);
-      const cue = session.cueReadings.find((reading: { playerId: string; phaseIndex: number }) =>
-        reading.playerId === lead.playerId && reading.phaseIndex === session.currentPhaseIndex);
-      return lead.isFocused && ["usable", "strong", "exceptional"].includes(cue.clarity);
+    await page.getByRole("button", { name: "Next frame" }).click();
+    await mark.click();
+    await expect(editor.getByLabel("What might it show?")).toBeFocused();
+    await expect(editor.getByLabel("What might it show?")).toBeInViewport();
+    const cancel = editor.getByRole("button", { name: "Cancel" });
+    await cancel.scrollIntoViewIfNeeded();
+    await expect.poll(() => cancel.evaluate(el => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
     })).toBe(true);
-    await expect(footer).toHaveCSS("position", "static");
-    await expect.poll(async () => {
-      const [bar, pane, choices] = await Promise.all([
-        footer.boundingBox(), notebook.boundingBox(), reactions.boundingBox(),
-      ]);
-      return Boolean(bar && pane && choices && pane.y + pane.height <= bar.y + 1
-        && choices.y >= pane.y - 1 && choices.y + choices.height <= bar.y + 1
-        && bar.y + bar.height <= height + 1);
-    }).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath(`watch-reactions-${width}x${height}.png`) });
+    await expect(footer).toHaveCSS("position", width >= 1024 ? "static" : "fixed");
+    await page.screenshot({ path: testInfo.outputPath(`watch-mark-${width}x${height}.png`) });
     const scan = await new AxeBuilder({ page }).include('[data-testid="active-observation-layout"]').analyze();
-    expect(scan.violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) }))).toEqual([]);
-    await flag.click();
+    expect(scan.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([]);
+    await cancel.click();
+    await expect(mark).toBeFocused();
+    await page.getByRole("button", { name: "Previous frame" }).click();
   }
-  for (const [width, height] of [[820, 1180], [390, 844]]) {
-    await page.setViewportSize({ width, height });
-    await footer.getByRole("button", { name: "Find a moment to flag" }).click();
-    await expect(flag).toBeFocused();
-    await expect(flag).toBeInViewport({ ratio: 1 });
-  }
-  await expect(footer).toHaveCSS("position", "fixed");
-  await flag.click();
-  const lastChoice = reactions.getByRole("button").last();
-  await expect(lastChoice).toBeInViewport({ ratio: 1 });
-  await lastChoice.click();
-  await expect(notebook.getByLabel("Flagged", { exact: true })).toBeVisible();
+
+  await mark.click();
+  await editor.getByLabel("What would you test next?").fill("Watch the next run after the press.");
+  await editor.getByRole("button", { name: "Save mark" }).click();
+  await expect(page.getByText(/Mark saved for .* at 0s/)).toBeVisible();
 });
 
 test("the Planner shows the week alongside opportunities on wide displays and resizes scheduling details", async ({ page, gamePage }, testInfo) => {

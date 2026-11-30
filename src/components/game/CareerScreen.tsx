@@ -3,6 +3,8 @@ import { getEmployerTravelBudget } from "@/engine/world/travel";
 
 import { useState } from "react";
 import { useGameStore } from "@/stores/gameStore";
+import { CareerPathChoicePanel } from "./career/CareerPathChoicePanel";
+import { ScoutDevelopmentPanel } from "./career/ScoutDevelopmentPanel";
 import { GameLayout } from "./GameLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -401,7 +403,7 @@ export function CareerScreen() {
     scout?.careerPathChosen !== true &&
     finances !== null &&
     scout !== undefined &&
-    canChooseIndependentPath(scout, finances);
+    canChooseIndependentPath(scout, finances, gameState ?? undefined);
 
   // Specialization career details — derive before early return
   const specialization = scout?.primarySpecialization;
@@ -759,40 +761,12 @@ export function CareerScreen() {
           </div>
         )}
 
-        {/* ── Career path choice (tier 2+, club default, eligible) ──────── */}
-        {showPathChoice && (
-          <div className="mb-6 rounded-lg border border-amber-500/40 bg-amber-500/5 p-4">
-            <div className="mb-3">
-              <p className="text-sm font-semibold text-amber-400">Career Path Choice Available</p>
-              <p className="mt-0.5 text-xs text-zinc-400">
-                You have earned enough reputation to choose your career direction. This choice shapes
-                how you earn and grow going forward.
-              </p>
-            </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => useGameStore.getState().chooseCareerPath("club" as CareerPath)}
-                className="cursor-pointer rounded-md border border-blue-500/30 bg-blue-500/5 p-3 text-left transition hover:border-blue-500/60 hover:bg-blue-500/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
-              >
-                <p className="mb-1 text-sm font-semibold text-blue-300">Club Scout</p>
-                <p className="text-xs text-zinc-400">
-                  Stable salary, performance bonuses, work within a club&apos;s scouting department
-                </p>
-              </button>
-              <button
-                type="button"
-                onClick={() => useGameStore.getState().chooseCareerPath("independent" as CareerPath)}
-                className="cursor-pointer rounded-md border border-emerald-500/30 bg-emerald-500/5 p-3 text-left transition hover:border-emerald-500/60 hover:bg-emerald-500/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500"
-              >
-                <p className="mb-1 text-sm font-semibold text-emerald-300">Independent Scout</p>
-                <p className="text-xs text-zinc-400">
-                  Sell reports on the marketplace, build retainer contracts, grow your own agency
-                </p>
-              </button>
-            </div>
-          </div>
-        )}
+        <CareerPathChoicePanel
+          gameState={gameState}
+          eligible={showPathChoice}
+          onClub={() => useGameStore.getState().chooseCareerPath("club")}
+          onIndependent={() => useGameStore.getState().chooseCareerPath("independent")}
+        />
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3" data-tutorial-id="career-overview">
           {/* ── Left column ─────────────────────────────────────────────── */}
@@ -1103,6 +1077,7 @@ export function CareerScreen() {
 
           {/* ── Center column ────────────────────────────────────────────── */}
           <div className="space-y-4">
+            <ScoutDevelopmentPanel gameState={gameState} />
             {/* Skills */}
             <Card data-tutorial-id="career-skills">
               <CardHeader className="pb-3">

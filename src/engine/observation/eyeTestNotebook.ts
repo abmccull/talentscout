@@ -1,0 +1,132 @@
+import type { EyeTestMark, EyeTestMarkInput, ReflectionJournalEntry, ScoutingEvidenceCard, ScoutSkill } from "../core/types";
+import type { ObservationSession, PlayerMoment, SessionFlaggedMoment } from "./types";
+import { FRAME_READ_LABELS } from "./frameComparison";
+import { reviewEyeTestFollowUp } from "./eyeTestRetest";
+import { captureEyeTestClip, resolveEyeTestFact } from "./eyeTestPossessions";
+
+const CONFIDENCE = { tentative: 0.30, working: 0.48, supported: 0.64, robust: 0.8 };
+const SKILLS = {
+  technicalExecution: "technicalEye", decisionMaking: "playerJudgment",
+  preReceiveDecision: "tacticalUnderstanding", offBallMovement: "tacticalUnderstanding",
+  pressureResponse: "psychologicalRead", physicalExecution: "physicalAssessment",
+  physicalRepeatability: "physicalAssessment", anomaly: "playerJudgment", noConclusion: "playerJudgment",
+} as const satisfies Record<EyeTestMark["interpretation"], ScoutSkill>;
+
+export function skillForEyeTestMark(mark: EyeTestMark): ScoutSkill {
+  return mark.supported.includes(mark.interpretation) ? SKILLS[mark.interpretation] : "playerJudgment";
+}
+
+function testsEarlierMark(earlier: EyeTestMark, current: EyeTestMark): boolean {
+  if (earlier.playerId !== current.playerId || !earlier.nextTest.trim()) return false;
+  if (earlier.interpretation !== "noConclusion") return current.supported.includes(earlier.interpretation);
+  return earlier.supported.some((domain) => domain !== "noConclusion" && (
+    domain === current.interpretation || (current.interpretation === "noConclusion" && current.supported.includes(domain))
+  ));
+}
+
+/** Recognize practice from a single watch once. Prefer a test of an existing, written question. */
+export function eyeTestPractice(session: ObservationSession, journal: Record<string, ReflectionJournalEntry>) {
+  const entries = Object.values(journal);
+  const source = session.watchSourceId ?? "session:" + session.id;
+  if (entries.some((entry) => (entry.watchSourceId ?? "session:" + entry.sessionId) === source
+    && entry.eyeTestMarks?.some((mark) => !mark.contextual))) return;
+  const marks = (session.eyeTestMarks ?? []).filter((mark) => !mark.contextual);
+  const grounded = marks.filter((mark) => mark.interpretation !== "noConclusion" && mark.supported.includes(mark.interpretation));
+  const restrained = marks.filter((mark) => mark.interpretation === "noConclusion" && mark.confidence === "tentative");
+  const eligible = [...grounded, ...restrained];
+  if (!eligible.length) return;
+  const prior = entries.filter((entry) =>
+    entry.sessionId !== session.id && (!session.watchSourceId || entry.watchSourceId !== session.watchSourceId)
+    && (entry.season < session.startedAtSeason || (entry.season === session.startedAtSeason && entry.week < session.startedAtWeek)));
+  const review = reviewEyeTestFollowUp(session);
+  // The final matching mark is what settled the review. An earlier good mark
+  // cannot turn a later unsupported claim into a successful practice lesson.
+  const decidingId = review?.markIds.at(-1);
+  const tested = review
+    ? eligible.find((mark) => mark.id === decidingId)
+    : eligible.find((mark) => prior.some((entry) => entry.eyeTestMarks?.some((older) => testsEarlierMark(older, mark))));
+  if (decidingId && !tested) return;
+  const mark = tested ?? eligible[0];
+  let learning = tested ? "Tested an earlier read." : "Recorded a firsthand observation.";
+  if (tested && review?.outcome === "revised") {
+    const reaction = { promising: "promising", concerning: "concerning", interesting: "worth another look", needs_more_data: "needs another look" };
+    learning = `Revised your call from ${FRAME_READ_LABELS[review.originalInterpretation].toLowerCase()} (${reaction[review.originalReaction]}) to ${FRAME_READ_LABELS[mark.interpretation].toLowerCase()} (${reaction[mark.reaction]}) after testing it on a separate visit.`;
+  } else if (tested && review?.outcome === "withheld") {
+    learning = "Checked your earlier call on a separate visit and chose to leave the question open.";
+  }
+  return {
+    sessionId: session.id, playerId: mark.playerId, season: session.startedAtSeason, week: session.startedAtWeek,
+    skill: skillForEyeTestMark(mark), independentTest: Boolean(tested),
+    withheld: mark.interpretation === "noConclusion" || review?.outcome === "withheld",
+    description: learning + " " + mark.description,
+  };
+}
+
+export function markDomain(mark: EyeTestMark): PlayerMoment["momentType"] {
+  switch (skillForEyeTestMark(mark)) {
+    case "technicalEye": return "technicalAction";
+    case "physicalAssessment": return "physicalTest";
+    case "tacticalUnderstanding": return "tacticalDecision";
+    default: return "mentalResponse";
+  }
+}
+
+export function eyeTestCard(session: ObservationSession, mark: EyeTestMark): ScoutingEvidenceCard {
+  const grounded = mark.supported.includes(mark.interpretation);
+  const classification = grounded ? mark.interpretation : "noConclusion";
+  const direction = mark.reaction === "promising" ? "positive" : mark.reaction === "concerning" ? "negative" : "mixed";
+  return {
+    id: mark.id, watchSourceId: session.watchSourceId, eyeTestMark: mark, sessionId: session.id, momentId: mark.id,
+    playerId: mark.playerId, phaseIndex: mark.phaseIndex, minute: session.phases[mark.phaseIndex].minute,
+    questionId: session.scoutingQuestionId ?? "projection", lens: "general",
+    clarity: classification === "noConclusion" ? "glimpse" : "usable", score: classification === "noConclusion" ? 0.38 : 0.55,
+    // Reporting compares the scout's stated confidence with independently bounded evidentiary weight.
+    // Raising the original opinion to "robust" cannot strengthen the underlying fact.
+    confidence: classification === "noConclusion" ? 0.30 : 0.55, confidenceBand: mark.confidence,
+    direction, summary: mark.description, detail: mark.description,
+    suggestedClassifications: [...new Set([...mark.supported, "noConclusion" as const])],
+    attributesHinted: [], pressureContext: mark.supported.includes("pressureResponse"),
+    contextKey: session.situation?.repetitionKey ?? session.activityType, countryId: session.countryId,
+    factors: {domainSkill: 0, judgment: 0, focus: 0, questionAlignment: 0, eventSignal: 0,
+      regionalContext: 0, fatigue: 0, conditions: 0, boundedUncertainty: 0},
+    version: 1, sourceType: "liveObservation", classification, independenceKey: (session.watchSourceId ?? "session:" + session.id) + ":" + mark.playerId,
+  };
+}
+
+/** Apply an explicit mark only to a real frame of the possession the scout is viewing. */
+export function recordEyeTestMark(session: ObservationSession, input: EyeTestMarkInput): ObservationSession {
+  if (session.eyeTestVersion !== 1 || session.state !== "active" || !input
+    || !Number.isInteger(input.phaseIndex) || input.phaseIndex !== session.currentPhaseIndex
+    || !Number.isInteger(input.frameIndex) || !Object.hasOwn(SKILLS, input.interpretation)
+    || !Object.hasOwn(CONFIDENCE, input.confidence) || typeof input.nextTest !== "string"
+    || !["promising", "concerning", "interesting", "needs_more_data"].includes(input.reaction)
+  ) return session;
+  if (input.note !== undefined && typeof input.note !== "string") return session;
+  const fact = resolveEyeTestFact(session, input.phaseIndex, input.frameIndex, input.playerId);
+  const clip = captureEyeTestClip(session, input.phaseIndex);
+  if (!fact || fact.id !== input.factId || !clip) return session;
+  const contextual = clip.actors.find((actor) => actor.id === input.playerId)?.contextual;
+  if (!contextual && !session.players.some((player) => player.playerId === input.playerId)) return session;
+  const mark: EyeTestMark = {
+    id: `mark:${session.id}:${input.phaseIndex}:${input.playerId}`, clipId: clip.id,
+    playerId: input.playerId, phaseIndex: input.phaseIndex, frameIndex: input.frameIndex,
+    ...(contextual ? { contextual: true } : {}), factId: fact.id, description: fact.description, supported: [...fact.classifications],
+    confidence: input.confidence, reaction: input.reaction, interpretation: input.interpretation,
+    nextTest: input.nextTest.trim().slice(0, 300), note: input.note?.trim().slice(0, 500) || undefined,
+  };
+  const marks = [...(session.eyeTestMarks ?? []).filter((old) => old.id !== mark.id), mark];
+  const identified = marks.filter((item) => !item.contextual);
+  const cards = identified.map((item) => eyeTestCard(session, item));
+  const flags: SessionFlaggedMoment[] = identified.map((item) => ({
+    id: item.id, phaseIndex: item.phaseIndex, minute: session.phases[item.phaseIndex].minute,
+    reaction: item.reaction, note: item.note,
+    moment: { id: item.id, playerId: item.playerId, momentType: markDomain(item), quality: 5,
+      attributesHinted: [], description: item.description, vagueDescription: item.description, isStandout: false,
+      pressureContext: item.supported.includes("pressureResponse") },
+  }));
+  // A passage earns observation insight once even if several shirts are marked or a mark is edited.
+  const firstInPassage = !contextual && !(session.eyeTestMarks ?? []).some((item) => !item.contextual && item.phaseIndex === input.phaseIndex);
+  return { ...session, eyeTestMarks: marks, cueReadings: cards, flaggedMoments: flags,
+    insightPointsEarned: session.insightPointsEarned + (firstInPassage ? 5 : 0),
+    evidenceDecisions: Object.fromEntries(cards.map((card) => [card.id, { cueId: card.id, classification: card.classification }])) };
+}

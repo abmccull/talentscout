@@ -14,6 +14,7 @@ import { WATCHLIST_TAGS } from "@/engine/core/types";
 import { ALL_POSITIONS } from "@/engine/core/types/player";
 import { getSeasonLength } from "@/engine/core/gameDate";
 import { reconcileScenarioAuthority } from "@/engine/scenarios/scenarioAuthority";
+import { captureLegacyPlacementMandates } from "@/engine/youth/placementOffers";
 import { closeOrphanedWorldConditionArcDecisions, reconcileWorldConditionArcDecisions } from "@/engine/world/worldConditionArcs";
 import { RUN_MANIFEST_VERSION, validateRunManifest } from "@/engine/run";
 import type { CountryData } from "@/data/types";
@@ -1443,7 +1444,7 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
       });
     }
   }
-  return loaded;
+  return captureLegacyPlacementMandates(loaded);
 }
 
 export { db };

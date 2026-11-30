@@ -17,6 +17,8 @@ import type {
   PlayerMoment,
 } from "@/engine/observation/types";
 
+import { markDomain } from "./eyeTestNotebook";
+
 const RESOLUTION_INSIGHT_BONUS = 10;
 
 const EVIDENCE_WEIGHTS: Record<HypothesisEvidence["strength"], number> = {
@@ -104,6 +106,24 @@ export function collectSessionEvidenceForHypothesis(
     (player) => player.playerId === hypothesis.playerId,
   );
   if (!sessionPlayer) return [];
+
+  if (session.eyeTestVersion === 1) {
+    const evidence: HypothesisEvidence[] = [];
+    for (const signal of ["positive", "negative"] as const) {
+      const acts = (session.eyeTestMarks ?? []).filter((mark) => mark.playerId === hypothesis.playerId
+        && mark.interpretation !== "noConclusion" && mark.supported.includes(mark.interpretation)
+        && momentTypeToEvidenceDomain(markDomain(mark)) === hypothesis.domain
+        && mark.reaction === (signal === "positive" ? "promising" : "concerning"));
+      if (acts.length === 0) continue;
+      evidence.push({
+        id: `mark-evidence:${session.id}:${hypothesis.id}:${signal}`, week: session.startedAtWeek,
+        season: session.startedAtSeason, direction: signalSupportsHypothesis(hypothesis, signal) ? "for" : "against",
+        description: acts[0].description, strength: "weak", sourceType: "observation", sourceId: session.id,
+        context: session.activityType, independenceKey: [session.watchSourceId ?? "session:" + session.id, hypothesis.playerId, hypothesis.domain].join(":"), signal,
+      });
+    }
+    return evidence;
+  }
 
   const focusedPhases = new Set(sessionPlayer.focusedPhases);
   const flaggedMomentIds = new Set(

@@ -1079,7 +1079,7 @@ export function migrateScoutingCases(state: GameState): void {
     }
 
     const placement = placementReports[original.id];
-    if (placement?.deliveryId && placement.clubResponse && placement.clubResponse !== "pending") {
+    if (placement?.deliveryId && placement.clubResponse && placement.clubResponse !== "pending" && placement.clubResponse !== "closed") {
       const outcome: ClubDecisionOutcome = placement.clubResponse === "accepted"
         ? "accepted"
         : placement.clubResponse === "trial"

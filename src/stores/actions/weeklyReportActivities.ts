@@ -1,4 +1,5 @@
 import type { GameState, InboxMessage, ReportWorkItem } from "@/engine/core/types";
+import { resolvePlayerEntity } from "@/lib/playerResolution";
 import {
   getFreshReportObservationIds,
   getLatestReportInScope,
@@ -27,8 +28,9 @@ export function processWeeklyReportActivities(
   const messages: InboxMessage[] = [];
 
   for (const playerId of new Set(input.playerIds)) {
-    const player = input.state.players[playerId];
-    if (!player) continue;
+    const entity = resolvePlayerEntity(input.state, playerId);
+    if (!entity || entity.isRetired || entity.unsignedYouth?.placed) continue;
+    const player = entity.player;
 
     const observations = Object.values(input.state.observations).filter(
       (observation) =>

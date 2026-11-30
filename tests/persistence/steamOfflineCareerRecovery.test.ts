@@ -7,6 +7,15 @@ import { describe, expect, it, vi } from "vitest";
 import { deleteSave, getSaveSyncTask, loadGame, migrateSaveState } from "@/lib/db";
 import { createSaveProvider } from "@/lib/saveProvider";
 import type { SteamCloudSlotMeta } from "@/lib/steam/steamContract";
+import { createPlacementOffer, advisePlacement } from "@/engine/youth/placementOffers";
+import { resolveEyeTestFact } from "@/engine/observation/eyeTestPossessions";
+import { generatePlayer } from "@/engine/players/generation";
+import { createRNG } from "@/engine/rng";
+import { getPracticeProspects, planCasePractice, resolveCasePractice } from "@/engine/scout/developmentPractice";
+import { settleAlumniDebuts } from "@/engine/scout/placementLearning";
+import { recordJudgmentPractice } from "@/engine/scout/development";
+import { useGameStore } from "@/stores/gameStore";
+import type { AlumniRecord, GameState, PlacementReport } from "@/engine/core/types";
 
 const runtime = vi.hoisted(() => ({ online: true, account: "account-A" }));
 vi.mock("@/lib/steam/steamInterface", () => ({
@@ -48,6 +57,108 @@ function otherDevice(slot: number, base: string, store = cloud) {
   return driver.commitRevision(store, slot, Buffer.from(JSON.stringify(branch)), "utf8", base);
 }
 describe.sequential("player recovery after Steam reconnects", () => {
+  it("preserves the marked frame, family advice and consumed practice across both save backends", async () => {
+    const store = useGameStore.getState;
+    const provider = createSaveProvider();
+    const slot = 5;
+    try {
+      await store().startNewGame({ scoutFirstName: "Jo", scoutLastName: "Vale", scoutAge: 26,
+        specialization: "youth", difficulty: "normal", selectedCountries: ["england"], startingCountry: "england",
+        worldSeed: "cloud-notebook", openingMode: "tutorial", guideFirstHour: true, nationality: "English",
+        skillAllocations: { technicalEye: 2, psychologicalRead: 2, playerJudgment: 2, potentialAssessment: 2 } });
+      store().beginSession();
+      const session = store().activeSession!;
+      const playerId = store().gameState!.openingCase!.playerId;
+      const fact = resolveEyeTestFact(session, session.currentPhaseIndex, 2, playerId)!;
+      expect(store().markEyeTestObservation({ phaseIndex: session.currentPhaseIndex, frameIndex: 2, playerId, factId: fact.id,
+        interpretation: "noConclusion", confidence: "tentative", reaction: "interesting", nextTest: "Watch the return run." })).toBe(true);
+      const state = store().gameState!;
+      const youth = Object.values(state.unsignedYouth).find(y => y.player.id === playerId)!;
+      const club = Object.values(state.clubs)[0];
+      const work = { sessionId: session.id, season: state.currentSeason, week: state.currentWeek, playerId,
+        skill: "tacticalUnderstanding" as const, independentTest: false, description: fact.description };
+      const report: PlacementReport = { id: "placement-cloud", targetClubId: club.id, unsignedYouthId: youth.id,
+        scoutId: state.scout.id, week: state.currentWeek, season: state.currentSeason, qualityScore: 64,
+        conviction: "recommend", clubResponse: "pending", proposalMandate: { path: "independent" } };
+      report.offer = createPlacementOffer(state, report, youth, club, 46, 150);
+      const advised = advisePlacement({ ...state, scout: recordJudgmentPractice(state.scout, work),
+        placementReports: { [report.id]: report } }, youth.id, { kind: "recommend", offerId: report.id });
+      await provider.saveState("slot_5", advised, "Scout notebook", { waitForCloud: true });
+      const local = await loadGame(slot);
+      await deleteSave(slot);
+      const remote = (await createSaveProvider().loadFromSource("slot_5", "steam"))?.state;
+      for (const restored of [local, remote]) {
+        expect(restored?.activeObservationSession?.eyeTestMarks).toMatchObject([{ playerId, factId: fact.id, frameIndex: 2 }]);
+        expect(restored?.placementReports[report.id].offer).toEqual(advised.placementReports[report.id].offer);
+        expect(restored?.scout.development).toEqual(advised.scout.development);
+        expect(recordJudgmentPractice(restored!.scout, work)).toBe(restored!.scout);
+      }
+    } finally {
+      await deleteSave(slot);
+      useGameStore.setState({ gameState: null, activeSession: null });
+      cloud.files.clear();
+    }
+  }, 30000);
+  it.each(["old v5", "earned lessons"] as const)("restores %s scout development through both providers", async (scenario) => {
+    const slot = 5;
+    const provider = createSaveProvider();
+    const seed = stateAt(7);
+    const prospect = generatePlayer(createRNG("keeper-practice"), {
+      position: "GK", ageRange: [18, 18], abilityRange: [75, 75], nationality: "English", clubId: "town",
+    });
+    const playerId = prospect.id;
+    const scoutId = seed.scout.id;
+    const record: AlumniRecord = { id: "alumnus", caseId: "case", placementReportId: "pitch", originatingReportId: "report",
+      playerId, placedClubId: "town", currentClubId: "town", placedWeek: 2, placedSeason: 1,
+      seasonStats: [], milestones: [], careerUpdates: [], careerSnapshots: [], currentStatus: "academy", becameContact: false };
+    let state: GameState = { ...seed, players: { [playerId]: prospect }, alumniRecords: [record],
+      reports: { report: { id: "report", playerId, scoutId, caseId: "case", submittedSeason: 1, submittedWeek: 1,
+        conviction: "recommend", attributeAssessments: [], strengths: [], weaknesses: [], estimatedValue: 1000,
+        qualityScore: 60, summary: "A route to senior competitive minutes." } },
+      placementReports: { pitch: { id: "pitch", caseId: "case", reportId: "report", scoutId, unsignedYouthId: "youth",
+        targetClubId: "town", season: 1, week: 1, conviction: "recommend", qualityScore: 60, clubResponse: "accepted" } },
+      observations: { tape: { id: "tape", playerId, scoutId, season: 1, week: 1, context: "liveMatch",
+        matchId: "fixture", attributeReadings: [], flaggedMoments: [], notes: [], focusLens: "tactical" } },
+    };
+    if (scenario === "earned lessons") {
+      state.scout = { ...state.scout, development: { focus: "tacticalUnderstanding", lessons: [] } };
+      state.reports.report = { ...state.reports.report, seniorMinutesForecast: "debut", forecastWatchSourceIds: ["fixture:A", "fixture:B"] };
+      const study = planCasePractice(state, { type: "study", slots: 1, targetId: playerId, description: "Review the keeper's positioning." });
+      expect(study.scoutPractice?.observationId).toBe("tape");
+      const schedule = { ...state.schedule, activities: [...state.schedule.activities] };
+      schedule.activities[1] = study;
+      state = resolveCasePractice({ ...state, schedule });
+      const settled = settleAlumniDebuts(state.scout, state, [{ ...record, milestones: [{ type: "firstTeamDebut",
+        week: state.currentWeek, season: state.currentSeason, description: "Senior debut", notified: true }] }]);
+      state = { ...state, scout: settled.scout, alumniRecords: settled.records };
+      expect(state.scout.development?.lessons.map(lesson => lesson.source)).toEqual(["outcome", "study"]);
+      expect(state.alumniRecords[0].learningCredits).toEqual({ debut: true, forecast: true });
+    }
+    try {
+      await provider.saveState("slot_5", state, scenario, { waitForCloud: true });
+      const local = await loadGame(slot);
+      await deleteSave(slot);
+      const remote = (await createSaveProvider().loadFromSource("slot_5", "steam"))?.state;
+      for (const restored of [local, remote]) {
+        expect(restored).toBeDefined();
+        const loaded = restored!;
+        expect(loaded.scout.development).toEqual(state.scout.development);
+        expect(loaded.scout.skillXp).toEqual(state.scout.skillXp);
+        expect(loaded.alumniRecords[0].learningCredits).toEqual(state.alumniRecords[0].learningCredits);
+        expect(loaded.reports.report.forecastWatchSourceIds).toEqual(state.reports.report.forecastWatchSourceIds);
+        if (scenario === "earned lessons") {
+          expect(loaded.observations.tape.studiedForDevelopment).toBe(true);
+          expect(resolveCasePractice(loaded)).toBe(loaded);
+          expect(settleAlumniDebuts(loaded.scout, loaded, loaded.alumniRecords).scout).toBe(loaded.scout);
+        } else {
+          expect(loaded.scout.development).toBeUndefined();
+          expect(loaded.observations.tape.studiedForDevelopment).toBeUndefined();
+        }
+        expect(getPracticeProspects(loaded)).toEqual([]);
+      }
+    } finally { await deleteSave(slot); cloud.files.clear(); }
+  });
+
   it.each([
     ["delete", "steam", 1], ["delete", "local", 2], ["upload", "steam", 3], ["upload", "local", 4],
   ] as const)("preserves both versions through %s and choosing %s", async (operation, choice, slot) => {

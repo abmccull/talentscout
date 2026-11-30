@@ -1,7 +1,7 @@
 /** Scouting observations, evidence, sources, analysts and department staff. */
 
 import type { ActivityType, ScoutingQuestionId } from "./activities";
-import type { Specialization } from "./careerProfile";
+import type { ScoutSkill, Specialization } from "./careerProfile";
 import type { ContactInteraction, GossipItem } from "./networkDepth";
 import type {
   GameDate,
@@ -65,9 +65,17 @@ export interface AttributeReading {
 }
 
 export interface Observation {
+  /** Underlying match or appointment for a firsthand watch. */
+  watchSourceId?: string;
   id: string;
   playerId: string;
   scoutId: string;
+  /** A completed case study used this observation as its source. */
+  studiedForDevelopment?: boolean;
+  /** Domains supported by the scout's personally marked actions; never an attribute rating. */
+  firsthandSkills?: ScoutSkill[];
+  /** Factual notebook marks underlying a firsthand watch. */
+  eyeTestMarkIds?: string[];
   /** Interactive session that produced this evidence, when applicable. */
   sourceSessionId?: string;
   /** Scheduled activity instance that produced this evidence. */
@@ -327,6 +335,47 @@ export type EvidenceConfidenceBand =
 
 export type ObservationHalftimeApproach = "confirm" | "challenge" | "broaden";
 
+/** A scout's own annotation. Frame and fact are validated against the saved possession. */
+export interface EyeTestMarkInput {
+  phaseIndex: number;
+  frameIndex: number;
+  playerId: string;
+  factId: string;
+  interpretation: EvidenceClassificationId;
+  confidence: EvidenceConfidenceBand;
+  reaction: "promising" | "concerning" | "interesting" | "needs_more_data";
+  nextTest: string;
+  note?: string;
+}
+
+export interface PlannedEyeTest {
+  markId: string;
+  playerId: string;
+  condition: NonNullable<import("./activities").Activity["eyeTestFollowUp"]>["condition"];
+  match?: "smallSided" | "fullPitch";
+  viewpoint?: "touchline" | "goalEnd";
+  opponent?: { clubId: string; name: string; pressingIntensity: number };
+  question: string;
+  originalSource: string;
+  originalInterpretation: EvidenceClassificationId;
+  originalReaction: EyeTestMarkInput["reaction"];
+}
+
+export interface EyeTestFollowUpReview extends PlannedEyeTest {
+  outcome: "untested" | "retained" | "revised" | "withheld";
+  markIds: string[];
+}
+
+export interface EyeTestMark extends EyeTestMarkInput {
+  /** An unidentified shirt can be annotated only as part of the passage. */
+  contextual?: true;
+  id: string;
+  clipId: string;
+  description: string;
+  /** Interpretations this particular action can support. A scout may record a different opinion. */
+  supported: EvidenceClassificationId[];
+}
+
 /** Player-visible factor trail for one deterministic cue resolution. */
 export interface ScoutCueFactorBreakdown {
   domainSkill: number;
@@ -342,6 +391,8 @@ export interface ScoutCueFactorBreakdown {
 
 /** A possible cue during a live session. It never exposes hidden player truth. */
 export interface ScoutCueReading {
+  watchSourceId?: string;
+  eyeTestMark?: EyeTestMark;
   id: string;
   /** Catalog action that supports this cue; absent in older saved evidence. */
   actionId?: string;
@@ -376,6 +427,8 @@ export interface ScoutingEvidenceDecision {
 
 /** Durable, first-hand evidence that may support a report claim. */
 export interface ScoutingEvidenceCard extends ScoutCueReading {
+  /** Taken from the source journal, for ordering witnessed frames at filing. */
+  observedAt?: { season: number; week: number; dayIndex?: number };
   version: 1;
   sourceType: "liveObservation";
   classification: EvidenceClassificationId;
@@ -425,6 +478,9 @@ export interface StructuredAssessmentScore {
 
 /** Authoritative judgment state for both an initial read and a formal report. */
 export interface StructuredScoutingAssessment {
+  frameComparison?: FiledFrameComparison;
+  /** Cited firsthand frames as they stood at filing. Private notebook notes are never sent. */
+  witnessedMarks?: Omit<EyeTestMark, "note">[];
   version: 1;
   kind: "initial" | "formal";
   questionId: ScoutingQuestionId;
@@ -441,12 +497,44 @@ export interface StructuredScoutingAssessment {
 
 /** Compact player input used to construct a deterministic initial assessment. */
 export interface InitialAssessmentInput {
+  frameComparison?: FrameComparisonInput;
   evidenceCardId: string;
   claimOptionId: string;
   unknownOptionId: string;
   nextTestId: string;
   recommendation: ReportRecommendedAction;
   confidence: EvidenceConfidenceBand;
+}
+
+/** References to the scout's own marks. A comparison is optional at filing. */
+export interface FrameComparisonInput {
+  originalId: string;
+  supportId?: string;
+  challengeId?: string;
+  verdict: "kept" | "revised" | "open";
+  revisedRead?: Exclude<EvidenceClassificationId, "noConclusion">;
+  publicReason?: string;
+}
+
+/** Public, immutable citations keep just the witnessed action and its original read. */
+export type FiledFrameCitation = Pick<EyeTestMark,
+  "id" | "clipId" | "phaseIndex" | "frameIndex" | "playerId" | "description" | "interpretation" | "confidence"> & {
+    observedAt?: ScoutingEvidenceCard["observedAt"];
+    still?: {
+      viewpoint: "touchline" | "goalEnd";
+      attackingSide?: "dark" | "light";
+      ball: readonly [number, number];
+      shirts: { number: number; side: "dark" | "light"; point: readonly [number, number]; selected: boolean }[];
+    };
+  };
+
+export interface FiledFrameComparison {
+  original: FiledFrameCitation;
+  support?: FiledFrameCitation;
+  challenge?: FiledFrameCitation;
+  verdict: FrameComparisonInput["verdict"];
+  revisedRead?: FrameComparisonInput["revisedRead"];
+  publicReason?: string;
 }
 
 /**
@@ -647,6 +735,7 @@ export type ToolId =
   | "networkAnalyzer";
 
 export interface ManagerProfile {
+  appointed?: GameDate;
   clubId: string;
   /** Stable person identity. Legacy profiles may be backfilled during migration. */
   managerId?: string;

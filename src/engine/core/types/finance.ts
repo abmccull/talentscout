@@ -190,6 +190,9 @@ export interface ClientFieldwork {
 export interface EmployeeAssignment {
   /** Reserved until the named client watch has been filed or the commission closes. */
   fieldworkId?: string;
+  /** A one-week visit to a placed player replaces ordinary coverage, then restores it. */
+  placementCheckId?: string;
+  resumeAfterPlacementCheck?: Omit<EmployeeAssignment, "placementCheckId" | "resumeAfterPlacementCheck" | "fieldworkId">;
   type: "scoutRegion" | "scoutPlayer" | "analyzeReports" | "manageClients" | "adminDuties" | "idle";
   targetRegion?: string;
   targetPlayerId?: string;

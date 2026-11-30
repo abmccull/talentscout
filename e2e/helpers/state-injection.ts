@@ -6,10 +6,12 @@
  */
 
 import type { Page } from "@playwright/test";
+import type { ScoutSkill } from "@/engine/core/types";
 
 export interface GameStateOverrides {
   currentWeek?: number;
   currentSeason?: number;
+  worldSeed?: string;
   skillAllocations?: Record<string, number>;
   scout?: Partial<{
     firstName: string;
@@ -19,6 +21,7 @@ export interface GameStateOverrides {
     careerPath: string;
     currentClubId: string | null;
     reputation: number;
+    skillXp: Partial<Record<ScoutSkill, number>>;
     salary: number;
     fatigue: number;
     age: number;
@@ -114,7 +117,7 @@ export async function injectGameState(
         scoutAge: overrides.scout?.age ?? 28,
         specialization: overrides.scout?.primarySpecialization ?? "youth",
         difficulty: "normal",
-        worldSeed: "e2e-seed-42",
+        worldSeed: overrides.worldSeed ?? "e2e-seed-42",
         selectedCountries: overrides.countries ?? ["england"],
         nationality: "English",
         avatarId: overrides.scout?.avatarId ?? 1,
@@ -151,6 +154,9 @@ export async function injectGameState(
         }
         if (overrides.scout.reputation !== undefined) {
           patchedState.scout.reputation = overrides.scout.reputation;
+        }
+        if (overrides.scout.skillXp) {
+          patchedState.scout.skillXp = { ...patchedState.scout.skillXp, ...overrides.scout.skillXp };
         }
         if (overrides.scout.fatigue !== undefined) {
           patchedState.scout.fatigue = overrides.scout.fatigue;

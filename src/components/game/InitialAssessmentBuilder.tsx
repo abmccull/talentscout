@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
 import { AlertTriangle, CheckCircle2, ChevronDown } from "lucide-react";
 import type {
   EvidenceConfidenceBand,
@@ -608,6 +609,7 @@ export function InitialAssessmentBuilder({
     <div className="border-t-2 border-[color:var(--primary)] bg-[color:var(--surface)] px-5 py-5 sm:px-6">
       <p className="dossier-eyebrow">Scouting dossier · First assessment</p>
       <h3 className="font-editorial mt-2 text-2xl leading-tight text-[color:var(--foreground)]">{playerName}</h3>
+      {selectedCard?.eyeTestMark && <div className="mt-4"><EyeTestEvidenceNote mark={selectedCard.eyeTestMark} /></div>}
       {preview ? (
         <p className="mt-5 text-base leading-7 text-[color:var(--foreground)]">{preview.generatedSummary}</p>
       ) : selectedCard ? (

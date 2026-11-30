@@ -92,6 +92,8 @@ import {
 } from "@/engine/career/legacy";
 import { getPlacementPitchOptions } from "@/engine/youth/placement";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
+import { canRunEmployerTrial } from "@/engine/youth/employerVacancy";
+import { findEyeTestSourceMark, validReturnWatch } from "@/engine/observation/eyeTestFollowUp";
 import { matchesBookedTravel } from "@/engine/world/travel";
 import { cancelPendingTravel } from "./cancelPendingTravel";
 import {
@@ -141,7 +143,7 @@ import {
   completeAcademyRecommendationReview,
 } from "@/engine/youth/recommendationReviews";
 import { calibrateSourceEvidenceFromReviews } from "@/engine/scout/sourceCalibration";
-import { applyScoutSkillXp } from "@/engine/scout/progression";
+import { settlePlacementReviewLearning } from "@/engine/scout/placementLearning";
 import { getCountryDataSync, getAvailableCountries } from "@/data/index";
 import {
   useTutorialStore,
@@ -224,6 +226,7 @@ import { processWeeklyRelationshipActivities } from "./weeklyRelationshipActivit
 import { processWeeklyReportActivities } from "./weeklyReportActivities";
 import { processWeeklyActivityFeedback } from "./weeklyActivityFeedback";
 import { processWeeklyObservationActivities } from "./weeklyObservationActivities";
+import { openPlacementAftercare } from "@/engine/youth/placementAftercare";
 import { processWeeklyPlacementResolution } from "./weeklyPlacementResolution";
 import {
   applyWeeklyStrategyAndInteractiveModifiers,
@@ -231,6 +234,7 @@ import {
 } from "./weeklyActivityModifiers";
 import { runWeeklyNarrativeArbitration } from "./weeklyNarrativeArbitration";
 import { finalizeWeeklyState } from "./weeklyFinalizeState";
+import { planCasePractice, resolveCasePractice } from "@/engine/scout/developmentPractice";
 import { prepareWeeklyActivityResolution } from "./weeklyActivityPreparation";
 import { runWeeklyRivalLifecycle } from "./weeklyRivalLifecycle";
 import { completeWeeklyHandoff } from "./weeklyCompletionHandoff";
@@ -272,6 +276,16 @@ export function createWeeklyActions(
   scheduleActivity: (activity: Activity, dayIndex: number) => {
     const { gameState } = get();
     if (!gameState || isWeekPlanningLocked(gameState)) return;
+    if (!canRunEmployerTrial(gameState, activity)) return;
+    if (activity.type === "placementCheck") {
+      const visit = openPlacementAftercare(gameState);
+      if (!visit || activity.targetId !== visit.playerId || activity.slots !== 1 || activity.instanceId !== `aftercare:${visit.id}`
+        || gameState.schedule.activities.some(a => a?.instanceId === activity.instanceId)
+        || gameState.finances?.employees?.some(e => e.currentAssignment?.placementCheckId === visit.id)) return;
+    }
+    if (activity.eyeTestFollowUp && (activity.type !== "followUpSession" || !activity.targetId
+      || !validReturnWatch(activity.eyeTestFollowUp)
+      || !findEyeTestSourceMark(gameState, activity.targetId, activity.eyeTestFollowUp.markId))) return;
     // An auto-planned pitch can receive its audience in its existing slot.
     // Validate the proposed edit before writing so a rejected choice preserves the booking.
     const booked = gameState.schedule.activities[dayIndex];
@@ -279,7 +293,13 @@ export function createWeeklyActions(
     if (activity.type === "writePlacementReport" && activity.destinationClubId && activity.instanceId && !choosingAudience) return;
     if (activity.type === "writePlacementReport" && activity.destinationClubId) {
       const options = activity.targetId && getPlacementPitchOptions(gameState, activity.targetId);
-      if (!options || !options.clubs.some((club) => club.id === activity.destinationClubId)) return;
+      const source = options && options.reportByClubId[activity.destinationClubId];
+      if (!source || (activity.placementSourceReportId && activity.placementSourceReportId !== source.id)) return;
+      const duplicate = gameState.schedule.activities.some((other, index) => index !== dayIndex
+        && other?.type === "writePlacementReport" && other.destinationClubId === activity.destinationClubId
+        && (other.targetId === options.youth.id || other.targetId === options.youth.player.id));
+      if (duplicate) return;
+      activity = { ...activity, placementSourceReportId: source.id };
     }
     const baseSchedule = choosingAudience ? removeActivity(gameState.schedule, dayIndex) : gameState.schedule;
     // Equipment travelSlotReduction: reduce slot cost for travel activities
@@ -287,10 +307,11 @@ export function createWeeklyActions(
       ? {
           ...booked,
           destinationClubId: activity.destinationClubId,
+          placementSourceReportId: activity.placementSourceReportId,
           ...(activity.placementPitchPosture ? { placementPitchPosture: activity.placementPitchPosture } : {}),
           ...(activity.placementSupportCondition ? { placementSupportCondition: activity.placementSupportCondition } : {}),
         }
-      : withScoutingCaseFocus(gameState, activity);
+      : withScoutingCaseFocus(gameState, planCasePractice(gameState, activity));
     if (effectiveActivity.type === "travel" || effectiveActivity.type === "internationalTravel") {
       const travelEquipBonuses = gameState.finances?.equipment
         ? getActiveEquipmentBonuses(gameState.finances.equipment.loadout)
@@ -861,7 +882,7 @@ export function createWeeklyActions(
         },
       }),
     );
-    stateWithScheduleApplied = observationActivities.state;
+    stateWithScheduleApplied = resolveCasePractice(observationActivities.state);
 
     stateWithScheduleApplied = runActivityDiagnosticStep(
       "placementResolution",
@@ -910,6 +931,7 @@ export function createWeeklyActions(
         academyBriefSeasonLength,
         stateWithScheduleApplied.seed,
         stateWithScheduleApplied.runManifest,
+        stateWithScheduleApplied.scout.careerPath === "club" ? stateWithScheduleApplied.scout.currentClubId : undefined,
       );
       noteActivityDiagnostic("academyBriefCapacity", academyBriefCapacity);
       noteActivityDiagnostic("academyBriefExpired", briefCycle.expiredIds.length);
@@ -957,7 +979,8 @@ export function createWeeklyActions(
     // appearance/rating, and injury history. Hidden ability is never read.
     stateWithScheduleApplied = processScoutingDecisionReviews(stateWithScheduleApplied);
     let recommendationReviews = { ...stateWithScheduleApplied.recommendationReviews };
-    let recommendationCalibrationXp = 0;
+    let reviewedScout = stateWithScheduleApplied.scout;
+    let reviewedAlumni = stateWithScheduleApplied.alumniRecords;
     const reviewMessages: InboxMessage[] = [];
     const completedReviewNotifications: Array<{
       review: GameState["recommendationReviews"][string];
@@ -1037,16 +1060,20 @@ export function createWeeklyActions(
         if (!scoutingCase || !sourceReport || !placementReport || !clubDecision || !reviewedPlayer) {
           continue;
         }
+        const caseReports = scoutingCase.reportIds.map((id) => stateWithScheduleApplied.reports[id])
+          .filter((candidate): candidate is ScoutReport => Boolean(candidate));
+        const alumnusIndex = reviewedAlumni.findIndex((record) =>
+          record.playerId === review.playerId && record.placementReportId === placementReport.id);
+        const alumnus = reviewedAlumni[alumnusIndex];
         const result = completeAcademyRecommendationReview({
           review,
           scoutingCase,
           report: sourceReport,
-          caseReports: scoutingCase.reportIds
-            .map((id) => stateWithScheduleApplied.reports[id])
-            .filter((candidate): candidate is ScoutReport => Boolean(candidate)),
+          caseReports,
           placementReport,
           clubDecision,
           player: reviewedPlayer,
+          alumniStats: alumnus?.seasonStats,
           movementHistory: movementHistoryByPlayerId.get(review.playerId) ?? [],
           careerInterventions: careerInterventionsByPlayerId.get(review.playerId) ?? [],
           currentWeek: stateWithScheduleApplied.currentWeek,
@@ -1055,11 +1082,15 @@ export function createWeeklyActions(
         });
         if (result.status !== "completed") continue;
         recommendationReviews[result.review.id] = result.review;
-        recommendationCalibrationXp += result.review.confidenceCalibration === undefined
-          ? 1
-          : result.review.confidenceCalibration >= 75
-            ? 5
-            : 3;
+        if (alumnus) {
+          const credit = settlePlacementReviewLearning(reviewedScout, alumnus, sourceReport, placementReport, result.review, caseReports,
+            movementHistoryByPlayerId.get(review.playerId) ?? []);
+          if (credit.record !== alumnus) {
+            if (reviewedAlumni === stateWithScheduleApplied.alumniRecords) reviewedAlumni = [...reviewedAlumni];
+            reviewedAlumni[alumnusIndex] = credit.record;
+            reviewedScout = credit.scout;
+          }
+        }
         completedReviewNotifications.push({
           review: result.review,
           player: reviewedPlayer,
@@ -1067,7 +1098,6 @@ export function createWeeklyActions(
       }
     });
     noteActivityDiagnostic("completedRecommendationReviews", completedReviewNotifications.length);
-    noteActivityDiagnostic("recommendationCalibrationXp", recommendationCalibrationXp);
     const sourceCalibration = runActivityDiagnosticStep(
       "sourceCalibration",
       () => (completedReviewNotifications.length > 0
@@ -1104,12 +1134,8 @@ export function createWeeklyActions(
       recommendationReviews,
       npcReports: sourceCalibration.npcReports,
       contactIntel: sourceCalibration.contactIntel,
-      scout: recommendationCalibrationXp > 0
-        ? applyScoutSkillXp(stateWithScheduleApplied.scout, {
-            playerJudgment: recommendationCalibrationXp,
-            potentialAssessment: Math.max(1, Math.floor(recommendationCalibrationXp / 2)),
-          })
-        : stateWithScheduleApplied.scout,
+      scout: reviewedScout,
+      alumniRecords: reviewedAlumni,
       inbox: reviewMessages.length > 0
         ? [...stateWithScheduleApplied.inbox, ...reviewMessages]
         : stateWithScheduleApplied.inbox,
