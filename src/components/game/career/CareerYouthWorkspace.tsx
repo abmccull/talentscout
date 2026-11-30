@@ -429,7 +429,15 @@ export function CareerYouthWorkspace({
                         <div key={skill} className="rounded-xl border border-white/10 bg-black/20 p-4">
                           <div className="flex items-center justify-between gap-2 text-sm">
                             <span className="font-medium text-zinc-200">{SKILL_LABELS[skill]}</span>
-                            <span className="font-mono font-bold text-white">{value}/20</span>
+                            <span
+                              className="font-mono font-bold text-white"
+                              role="progressbar"
+                              aria-label={SKILL_LABELS[skill]}
+                              aria-valuemin={0}
+                              aria-valuemax={20}
+                              aria-valuenow={value}
+                              aria-valuetext={`Level ${value} of 20`}
+                            >{value}/20</span>
                           </div>
                           {value >= 20 ? (
                             <p className="mt-2 text-xs text-emerald-200">Mastered</p>

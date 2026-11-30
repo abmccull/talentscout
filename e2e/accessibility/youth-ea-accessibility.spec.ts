@@ -192,7 +192,7 @@ test.describe("Youth Early Access accessibility", () => {
 
   test("career progress bars expose their metric names, bounds and current values", async ({ gamePage, page }) => {
     await gamePage.goto();
-    await gamePage.injectState({ scout: { reputation: 47 } });
+    await gamePage.injectState({ scout: { reputation: 47, skillXp: { playerJudgment: 4, potentialAssessment: 7 } } });
     const reputation = page.getByRole("progressbar", { name: "Reputation", exact: true });
     await expect(reputation).toHaveAttribute("aria-valuenow", "47");
     await expect(reputation).toHaveAttribute("aria-valuemin", "0");
@@ -208,6 +208,17 @@ test.describe("Youth Early Access accessibility", () => {
       await expect(bar).toHaveAttribute("aria-valuemin", "0");
       await expect(bar).toHaveAttribute("aria-valuemax", "20");
       await expect(bar).toHaveAttribute("aria-valuenow", String(await gamePage.getGameStateValue(key)));
+    }
+    for (const [name, skill] of [
+      ["Player Judgment", "playerJudgment"],
+      ["Potential Assessment", "potentialAssessment"],
+    ]) {
+      const level = Number(await gamePage.getGameStateValue(`scout.skills.${skill}`));
+      const xp = Number(await gamePage.getGameStateValue(`scout.skillXp.${skill}`) ?? 0);
+      const progress = page.getByRole("progressbar", { name: `${name} XP`, exact: true });
+      await expect(progress).toHaveAttribute("aria-valuemin", "0");
+      await expect(progress).toHaveAttribute("aria-valuemax", String(level * 10));
+      await expect(progress).toHaveAttribute("aria-valuenow", String(xp));
     }
     gamePage.expectNoConsoleErrors();
   });
