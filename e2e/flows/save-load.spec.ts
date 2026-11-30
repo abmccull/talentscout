@@ -70,12 +70,16 @@ test.describe("Save and Load", () => {
 
     await gamePage.navigateTo("settings");
 
+    // Week commits queue a coalesced gameplay autosave. Wait for slot 0 to
+    // catch the advanced week before asserting independence from manual slots.
+    await expect.poll(async () => (await readSaveSlots(gamePage.page))
+      .find((slot: { slot: number }) => slot.slot === 0), { timeout: 10_000 })
+      .toMatchObject({ slot: 0, week: autosavedWeek });
+
     const saveSlots = await readSaveSlots(gamePage.page);
     const manualSlot = saveSlots.find((slot: { slot: number }) => slot.slot === 1);
-    const autosaveSlot = saveSlots.find((slot: { slot: number }) => slot.slot === 0);
 
     expect(manualSlot).toMatchObject({ slot: 1, week: manualWeek });
-    expect(autosaveSlot).toMatchObject({ slot: 0, week: autosavedWeek });
 
     await gamePage.page.getByRole("button", { name: /^Manage Saves$/ }).click();
     const loadDialog = gamePage.page.getByRole("dialog", { name: "Save and Load Game" });
