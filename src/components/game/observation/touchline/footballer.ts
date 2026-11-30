@@ -30,12 +30,17 @@ export interface FootballerPose {
     | "run"
     | "shield";
   actionProgress?: number;
+  actionWeight?: number;
+  travelYaw?: number;
   look?: number;
   side?: -1 | 1;
   seconds?: number;
   speed?: number;
   motion?: RecordedMotion;
   contact?: ContactAnchor;
+  heldBall?: ContactAnchor["ball"];
+  gripWeight?: number;
+  release?: { anchor: ContactAnchor; phase: number };
 }
 export interface FootballerOptions {
   shirt: number;
@@ -254,18 +259,23 @@ export function createFootballer(
     stride,
     action = "idle",
     actionProgress = 0,
+    actionWeight = 1,
+    travelYaw = 0,
     look,
     side = 1,
     seconds = 0,
     speed = stride * 4.4,
     motion,
     contact,
+    heldBall,
+    gripWeight = 1,
+    release,
   }: FootballerPose) {
     // A seek may follow any other action. Clear every channel, including wrists and neck driven only by mocap.
     for (const bone of bones) bone.quaternion.identity();
     const t = T.MathUtils.clamp(actionProgress, 0, 1),
       pace = T.MathUtils.clamp(stride, 0, 1),
-      beat = Math.sin(Math.PI * t);
+      beat = Math.sin(Math.PI * t) * actionWeight;
     const kick = action === "shoot" || action === "pass",
       protect = action === "shield",
       slide = action === "tackle",
@@ -383,7 +393,7 @@ export function createFootballer(
       byName["hip" + suffix].rotation.set(
         hip,
         action === "receive" && direction === side
-          ? side * 0.43 * beat
+          ? direction * (0.07 * ready + 0.43 * beat)
           : direction * 0.07 * ready,
         direction * (0.026 + ready * 0.055 + (protect ? 0.15 : 0) * beat),
       );
@@ -415,7 +425,7 @@ export function createFootballer(
                     ? 0.45
                     : leap
                       ? 0.45
-                      : 0.05)),
+                      : 0)),
       );
       byName["elbow" + suffix].rotation.x =
         -0.28 -
@@ -425,19 +435,23 @@ export function createFootballer(
         (gather ? 0.62 : 0) * beat;
       if (action === "throw" && direction === side) {
         byName["shoulder" + suffix].rotation.x +=
-          (t < 0.4 ? 0.8 : -1.65) * beat;
+          T.MathUtils.lerp(0.8, -1.65, T.MathUtils.smoothstep(t, 0.28, 0.62)) * beat;
         byName["shoulder" + suffix].rotation.z += direction * 0.92 * beat;
         byName["elbow" + suffix].rotation.x -=
-          0.82 * Math.sin(Math.min(1, t / 0.7) * Math.PI);
+          0.82 * Math.sin(Math.min(1, t / 0.7) * Math.PI) * actionWeight;
       }
     }
     let sampled: string | undefined;
-    const activeGait = travel * (1 - (motion?.weight ?? 0));
+    // Keep the same underlying gait at both edges of every action, including a header
+    // or throw with a procedural core. Captured events already carry their own envelope.
+    const proceduralWeight = action === "run" || action === "idle" ? 0 : beat * beat;
+    const overlay = Math.max(proceduralWeight, motion?.weight ?? 0);
+    const activeGait = travel * (1 - overlay);
     const cycle = ((gait % 1) + 1) % 1;
     const runWeight = T.MathUtils.smoothstep(speed, 1.55, 3.2);
     root.userData.walking = false;
     root.userData.jogging = false;
-    if (activeGait > 0.001 && (action === "run" || motion)) {
+    if (activeGait > 0.001) {
       if (runWeight < 0.999) {
         // The walk capture begins on the left heel, the jog on the right.
         sampled = applyCapture(
@@ -467,7 +481,7 @@ export function createFootballer(
           library.get("jog")?.support ?? stanceDuration,
           runWeight,
         );
-        contacts.gait(root, cycle, strideLength, support, activeGait);
+        contacts.gait(root, cycle, strideLength, support, activeGait, travelYaw);
       }
     }
     if (motion) {
@@ -493,6 +507,11 @@ export function createFootballer(
         );
       }
     }
+    if (heldBall) {
+      const grip = motion?.kind === "save" ? T.MathUtils.smoothstep(motion.phase, 0.5, 0.85) : 1;
+      contacts.cradle(root, heldBall, grip * gripWeight);
+    }
+    if (release) contacts.ball(release.anchor, side, release.phase, 1, true, false);
     return sampled;
   }
   pose({ phase: 0, stride: 0 });

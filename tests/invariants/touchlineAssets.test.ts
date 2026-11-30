@@ -73,6 +73,7 @@ describe("offline observation art", () => {
     ] as const;
     for (const [name, joint, seconds, minHeight, maxHeight] of contacts) {
       const clip = T.AnimationClip.findByName(gltf.animations, name);
+      if (!clip) throw new Error(`Missing packaged motion: ${name}`);
       expect(clip.tracks.map((track) => track.name).sort()).toEqual(expectedTracks);
       mixer.clipAction(clip).play();
       mixer.setTime(seconds);
@@ -86,6 +87,7 @@ describe("offline observation art", () => {
     }
     for (const name of ["jog", "walk"]) {
       const clip = T.AnimationClip.findByName(gltf.animations, name);
+      if (!clip) throw new Error(`Missing packaged gait: ${name}`);
       expect(clip.tracks.map((track) => track.name).sort()).toEqual(expectedTracks);
       for (const track of clip.tracks) {
         const size = track.getValueSize();

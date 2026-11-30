@@ -43,11 +43,7 @@ export function createContactPlacement(bones: Record<string, Bone>) {
     target.lerp(current, 1 - weight);
     const a = middle.position.length(),
       b = end.position.length();
-    const distance = MathUtils.clamp(
-      target.length(),
-      Math.abs(a - b) + 0.0001,
-      a + b - 0.0001,
-    );
+    const distance = MathUtils.clamp(target.length(), Math.abs(a - b) + 0.0001, a + b - 0.0001);
     direction.copy(target).normalize();
     bend.copy(upper).addScaledVector(direction, -upper.dot(direction));
     if (bend.lengthSq() < 0.00001) {
@@ -58,10 +54,7 @@ export function createContactPlacement(bones: Record<string, Bone>) {
     nextUpper
       .copy(direction)
       .multiplyScalar(along)
-      .addScaledVector(
-        bend.normalize(),
-        Math.sqrt(Math.max(0, a * a - along * along)),
-      );
+      .addScaledVector(bend.normalize(), Math.sqrt(Math.max(0, a * a - along * along)));
     nextLower.copy(direction).multiplyScalar(distance).sub(nextUpper);
     turn.setFromUnitVectors(upper.normalize(), nextUpper.normalize());
     base.quaternion.premultiply(turn);
@@ -69,53 +62,42 @@ export function createContactPlacement(bones: Record<string, Bone>) {
     lower.copy(end.position).applyQuaternion(middle.quaternion).normalize();
     middle.quaternion.premultiply(turn.setFromUnitVectors(lower, nextLower));
     end.quaternion
-      .copy(
-        chain.multiplyQuaternions(base.quaternion, middle.quaternion).invert(),
-      )
+      .copy(chain.multiplyQuaternions(base.quaternion, middle.quaternion).invert())
       .multiply(endOrientation);
   }
   return {
-    gait(
-      root: Object3D,
-      phase: number,
-      stride: number,
-      support: number,
-      weight: number,
-    ) {
+    cradle(root: Object3D, ball: ContactAnchor["ball"], weight: number) {
+      // Bring each palm to its own side of the ball as the keeper pulls it into the chest.
+      for (const sign of [-1, 1]) {
+        const side = sign < 0 ? "L" : "R";
+        groundPoint.set(sign * 0.084, 0, 0).applyQuaternion(root.quaternion);
+        groundPoint.x += ball.x;
+        groundPoint.y += ball.y;
+        groundPoint.z += ball.z;
+        fit(
+          bones["shoulder" + side],
+          bones["elbow" + side],
+          bones["hand" + side],
+          groundPoint,
+          tip.set(0, -0.055, 0.02),
+          weight,
+        );
+      }
+    },
+    gait(root: Object3D, phase: number, stride: number, support: number, weight: number, travelYaw: number) {
       for (const sign of [-1, 1]) {
         const leg = sign === 1 ? "R" : "L";
         const p = (phase + (sign === 1 ? 0 : 0.497)) % 1;
         if (p >= support) continue;
         const fraction = p / support;
-        const blend =
-          MathUtils.smoothstep(fraction, 0, 0.12) *
-          (1 - MathUtils.smoothstep(fraction, 0.76, 1));
+        const blend = MathUtils.smoothstep(fraction, 0, 0.12) * (1 - MathUtils.smoothstep(fraction, 0.76, 1));
         sole.set(0, -0.072, 0.035);
-        const anchor = root.localToWorld(
-          groundPoint.set(
-            sign * 0.129,
-            0.009,
-            (0.5 - fraction) * stride * support,
-          ),
-        );
-        fit(
-          bones["hip" + leg],
-          bones["knee" + leg],
-          bones["ankle" + leg],
-          anchor,
-          sole,
-          blend * weight,
-        );
+        const step = (0.5 - fraction) * stride * support;
+        const anchor = root.localToWorld(groundPoint.set(sign * 0.129 + Math.sin(travelYaw) * step, 0.009, Math.cos(travelYaw) * step));
+        fit(bones["hip" + leg], bones["knee" + leg], bones["ankle" + leg], anchor, sole, blend * weight);
       }
     },
-    ball(
-      anchor: ContactAnchor,
-      side: number,
-      phase: number,
-      weight: number,
-      hand: boolean,
-      plant: boolean,
-    ) {
+    ball(anchor: ContactAnchor, side: number, phase: number, weight: number, hand: boolean, plant: boolean) {
       const socket = side < 0 ? "L" : "R",
         other = side < 0 ? "R" : "L";
       const near = Math.abs(phase - 0.5);

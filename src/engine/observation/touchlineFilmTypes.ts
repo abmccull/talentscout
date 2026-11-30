@@ -124,11 +124,15 @@ export interface TouchlineActorPose {
   x: number;
   z: number;
   heading: number;
+  /** Bearing of the run, independent of the player's hips while shielding or backpedalling. */
+  travelHeading?: number;
   headTurn: number;
   speed: number;
   pose: BodyPose;
   phase: number;
   gaitPhase?: number;
+  /** Envelope of an authored event including where adjacent gestures hand over mid-clip. */
+  actionWeight?: number;
   motion?: CapturedMotion;
   foot: "left" | "right";
 }

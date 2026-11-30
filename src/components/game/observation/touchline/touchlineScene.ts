@@ -234,7 +234,7 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
         const state = sample.actors[actor.id];
         if (!state) { model.root.visible = shadow.visible = false; continue; }
         model.root.visible = shadow.visible = true;
-        const use = poseActor(model, actor.id, state, seconds);
+        const use = poseActor(model, actor.id, state, seconds, sample);
         shadow.position.set(state.x, 0.014, state.z);
         shadow.rotation.y = model.root.rotation.y;
         if (actor.id === selectedId) {

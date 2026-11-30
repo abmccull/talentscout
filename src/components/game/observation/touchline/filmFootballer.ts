@@ -1,11 +1,5 @@
-import {
-  sampleTouchlineFilm,
-  type EyeTestPossession,
-} from "@/engine/observation/eyeTestPossessions";
-import type {
-  EyeTestClipV2,
-  TouchlineActorPose,
-} from "@/engine/observation/touchlineFilmTypes";
+import { sampleTouchlineFilm, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
+import type { EyeTestClipV2, TouchlineActorPose, TouchlineSample } from "@/engine/observation/touchlineFilmTypes";
 import type { FootballerPose, createFootballer } from "./footballer";
 import type { ContactAnchor } from "./contactPlacement";
 import type { RecordedMotion } from "./capturedMotion";
@@ -44,10 +38,7 @@ function archivedMotion(
             : undefined;
   if (!kind) return;
   const event = clip.events.find(
-    (e) =>
-      e.kind === state.pose &&
-      e.actorId === actorId &&
-      Math.abs(seconds - e.at) <= e.span / 2 + 0.001,
+    (e) => e.kind === state.pose && e.actorId === actorId && Math.abs(seconds - e.at) <= e.span / 2 + 0.001,
   );
   if (!event) return;
   const phase = state.phase;
@@ -65,11 +56,10 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
   const recorded = film.clip;
   if (recorded.v !== 2) throw new Error("A physical pitch is required");
   const anchors = new Map<string, Map<number, ContactAnchor>>();
-  function contactAnchor(
-    actorId: string,
-    seconds: number,
-    foot: "left" | "right",
-  ): ContactAnchor {
+  const keepers = new Set(recorded.actors.filter((actor) => actor.position === "GK").map((actor) => actor.id));
+  const distributions = recorded.ballTravel.filter((path) => path.startHeight > 0.3 && keepers.has(path.fromId));
+  const catches = recorded.ballTravel.filter((path) => path.landing === "hands" && path.toId);
+  function contactAnchor(actorId: string, seconds: number, foot: "left" | "right"): ContactAnchor {
     let actorContacts = anchors.get(actorId);
     if (!actorContacts) {
       actorContacts = new Map();
@@ -83,14 +73,8 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
     const anchor = {
       ball: at.ball,
       plant: {
-        x:
-          body.x +
-          Math.sin(body.heading) * lateral -
-          Math.cos(body.heading) * 0.025,
-        z:
-          body.z -
-          Math.cos(body.heading) * lateral -
-          Math.sin(body.heading) * 0.025,
+        x: body.x + Math.sin(body.heading) * lateral - Math.cos(body.heading) * 0.025,
+        z: body.z - Math.cos(body.heading) * lateral - Math.sin(body.heading) * 0.025,
         y: 0.008,
       },
     };
@@ -102,26 +86,49 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
     actorId: string,
     state: TouchlineActorPose,
     seconds: number,
+    sample?: TouchlineSample,
   ) => {
     model.root.position.set(state.x, 0, state.z);
     model.root.rotation.y = Math.PI / 2 - state.heading;
     const motion =
       state.motion ??
-      (state.gaitPhase === undefined
-        ? archivedMotion(recorded, actorId, state, seconds)
-        : undefined);
+      (state.gaitPhase === undefined ? archivedMotion(recorded, actorId, state, seconds) : undefined);
+    let heldBall: ContactAnchor["ball"] | undefined;
+    let release: FootballerPose["release"];
+    let gripWeight = 1;
+    if (keepers.has(actorId) && sample) {
+      const outgoing = distributions.find(
+        (path) => path.fromId === actorId && Math.abs(path.start - seconds) < 0.3,
+      );
+      if (outgoing) {
+        release = {
+          anchor: contactAnchor(actorId, outgoing.start, state.foot),
+          phase: (seconds - outgoing.start) / 0.6 + 0.5,
+        };
+        gripWeight = Math.max(0, Math.min(1, (outgoing.start - seconds) / 0.23));
+      }
+      if (sample.ownerId === actorId && sample.ball.y >= 0.3) {
+        heldBall = sample.ball;
+        const incoming = catches.find(
+          (path) => path.toId === actorId && seconds >= path.end && seconds < path.end + 0.2,
+        );
+        if (incoming) gripWeight *= (seconds - incoming.end) / 0.2;
+      }
+    }
     return model.pose({
       action: ACTION[state.pose] ?? "idle",
       phase: (state.gaitPhase ?? state.phase) * Math.PI * 2,
       stride: Math.min(1, state.speed / 4.4),
       actionProgress: state.phase,
+      actionWeight: state.actionWeight,
+      travelYaw: state.heading - (state.travelHeading ?? state.heading),
       speed: state.speed,
       seconds,
       motion,
-      contact:
-        motion?.contactAt !== undefined
-          ? contactAnchor(actorId, motion.contactAt, state.foot)
-          : undefined,
+      heldBall,
+      gripWeight,
+      release,
+      contact: motion?.contactAt !== undefined ? contactAnchor(actorId, motion.contactAt, state.foot) : undefined,
       look: -state.headTurn,
       side: state.foot === "left" ? -1 : 1,
     });

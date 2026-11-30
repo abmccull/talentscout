@@ -331,6 +331,36 @@ describe("physical touchline recordings", () => {
       expect(maxTurn, family).toBeLessThan(Math.PI / 3);
     }
   });
+  it("blends a guarding or carrying stance through the authored action at each ball contact", () => {
+    let transitions = 0;
+    for (const [seed, index] of [["review0", 11], ["review2", 6], ["review0", 10], ["review1", 4]] as const) {
+      const clip = createTrainingFilm(seed, index), film = playEyeTestClip(clip);
+      for (const event of clip.events) {
+        for (const boundary of [event.at - event.span / 2, event.at + event.span / 2]) {
+          const before = sampleTouchlineFilm(film, boundary - 0.001).actors[event.actorId];
+          const after = sampleTouchlineFilm(film, boundary + 0.001).actors[event.actorId];
+          if (before.motion?.kind === after.motion?.kind) continue;
+          expect(before.motion?.weight ?? 0).toBeLessThan(0.01);
+          expect(after.motion?.weight ?? 0).toBeLessThan(0.01);
+          transitions++;
+        }
+      }
+    }
+    expect(transitions).toBeGreaterThan(8);
+    const press = playEyeTestClip(createTrainingFilm("review1", 4));
+    const through = [4.12, 4.14, 4.16].map(t => sampleTouchlineFilm(press, t));
+    const nearest = press.clip.actors.filter(a => a.role === "cover" || a.role === "marker")
+      .sort((a, b) => {
+        const distance = (id: string) => Math.hypot(through[1].ball.x - through[1].actors[id].x, through[1].ball.z - through[1].actors[id].z);
+        return distance(a.id) - distance(b.id);
+      })[0];
+    expect(through.map(s => s.actors[nearest.id].motion?.kind)).toEqual(["defend", "defend", "defend"]);
+    const delay = playEyeTestClip(createTrainingFilm("review3", 2));
+    const pressing = delay.clip.actors.find(actor => actor.shirt === 5 && actor.side === "light")!;
+    const entering = [5.580, 5.582].map(t => sampleTouchlineFilm(delay, t).actors[pressing.id]);
+    expect(entering.map(p => p.motion?.kind)).toEqual(["receive", "receive"]);
+    expect(Math.abs(entering[0].motion!.weight - entering[1].motion!.weight)).toBeLessThan(0.05);
+  });
   it("times a keeper's push-off to the shot and assigns glove contact only when the keeper reaches the ball", () => {
     const outcomes = new Set<string>();
     for (let seed = 0; seed < 64 && outcomes.size < 2; seed++) {

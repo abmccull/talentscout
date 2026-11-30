@@ -3,6 +3,7 @@ import type { EyeTestActor, EyeTestFact, EyeTestFrame } from "./legacyEyeTestFil
 import type {
   CapturedMotion,
   EyeTestClipV2,
+  FilmEvent,
   GroundCarry,
   GroundPoint,
   RunTrack,
@@ -145,6 +146,42 @@ function gaitAt(track: RunTrack, x: number, z: number, t: number, shirt: number)
   return cycles % 1;
 }
 
+/** Trim overlapping event windows at the point where their normalized distance to contact is equal.
+ * Both one-shots can then return to the underlying stride before the other begins. */
+const gestureWindows = new WeakMap<FilmEvent[], Map<FilmEvent, {start: number; end: number}>>();
+function gestureWindow(events: FilmEvent[], event: FilmEvent) {
+  let windows = gestureWindows.get(events);
+  if (!windows) {
+    windows = new Map();
+    for (const current of events) {
+      let start = current.at - current.span / 2, end = current.at + current.span / 2;
+      for (const other of events) {
+        if (other.actorId !== current.actorId || other.at === current.at) continue;
+        const boundary = current.at + (other.at - current.at) * current.span / (current.span + other.span);
+        if (other.at < current.at) start = Math.max(start, boundary);
+        else end = Math.min(end, boundary);
+      }
+      windows.set(current, { start, end });
+    }
+    gestureWindows.set(events, windows);
+  }
+  return windows.get(event)!;
+}
+
+function backgroundWeight(clip: EyeTestClipV2, id: string, t: number, canCoexist: (event: FilmEvent) => boolean) {
+  let gap = 0.2;
+  for (const event of clip.events) {
+    if (event.actorId === id && !canCoexist(event)) gap = Math.min(gap, Math.abs(t - event.at) - event.span / 2);
+  }
+  return smooth(within(gap / 0.2, 0, 1));
+}
+
+const carryCompatible = (event: FilmEvent) =>
+  !event.capture && event.kind !== "kick" && event.kind !== "receive" && event.kind !== "header" &&
+  event.kind !== "throw" && event.kind !== "catch" && event.kind !== "dive";
+const guardCompatible = (event: FilmEvent) =>
+  !event.capture && (event.kind === "idle" || event.kind === "run" || event.kind === "jockey");
+
 function playerPose(clip: EyeTestClipV2, actor: EyeTestActor, t: number): TouchlineActorPose {
   const move = locomotion(clip, actor, t);
   let pose: TouchlineActorPose["pose"] = move.speed > 0.22 ? "run" : "idle";
@@ -159,11 +196,14 @@ function playerPose(clip: EyeTestClipV2, actor: EyeTestActor, t: number): Touchl
   const gaitPhase = clip.groundCarries && gaitAt(track, move.x, move.z, t, actor.shirt);
   let motion: CapturedMotion | undefined;
   let reachSide: "left" | "right" | undefined;
+  let actionWeight: number | undefined;
   let best = Infinity;
   for (const event of clip.events) {
     if (event.actorId !== actor.id) continue;
     const distance = Math.abs(t - event.at) / (event.span / 2);
     if (distance > 1 || distance >= best) continue;
+    const window = gaitPhase !== undefined ? gestureWindow(clip.events, event) : undefined;
+    if (window && (t < window.start || t > window.end)) continue;
     best = distance;
     pose = event.kind;
     phase = within((t - event.at) / event.span + 0.5, 0, 1);
@@ -171,12 +211,14 @@ function playerPose(clip: EyeTestClipV2, actor: EyeTestActor, t: number): Touchl
     reachSide = event.reachSide;
     const delta = (event.facing ?? move.heading) - move.heading;
     bodyHeading = move.heading + Math.atan2(Math.sin(delta), Math.cos(delta)) * Math.sin(phase * Math.PI);
-    if (gaitPhase !== undefined) {
+    if (window) {
+      const fade = Math.min(0.18, event.at - window.start, window.end - event.at);
+      actionWeight = smooth(within(Math.min(t - window.start, window.end - t) / fade, 0, 1));
       const kind = event.capture === "saveAttempt" ? "save" : event.capture ??
         (pose === "kick" ? "pass" : pose === "receive" ? "receive" : undefined);
       motion = kind && {
         kind, phase,
-        weight: smooth(within((1 - distance) * 3, 0, 1)),
+        weight: actionWeight,
         ...(event.capture !== "saveAttempt" && { contactAt: event.at }),
       };
     }
@@ -188,7 +230,7 @@ function playerPose(clip: EyeTestClipV2, actor: EyeTestActor, t: number): Touchl
     pose,
     phase,
     foot: reachSide ?? clip.contactFeet?.[actor.id] ?? (actor.shirt % 2 ? "right" : "left"),
-    ...(gaitPhase !== undefined && { gaitPhase, motion }),
+    ...(gaitPhase !== undefined && { gaitPhase, travelHeading: move.heading, actionWeight, motion }),
   };
 }
 
@@ -207,7 +249,8 @@ function sampleCarry(clip: EyeTestClipV2, holder: string, t: number, pose: Touch
     const phase = (u + 0.5) % 1;
     // Each captured touch is a one-shot. Return to gait across the seam between its recovery and the next approach.
     const touchWeight = smooth(within(Math.min(phase, 1 - phase) / 0.2, 0, 1));
-    pose.motion = { kind: "dribble", phase, weight: smooth(within(envelope, 0, 1)) * touchWeight,
+    pose.motion = { kind: "dribble", phase, weight: smooth(within(envelope, 0, 1)) * touchWeight *
+      backgroundWeight(clip, holder, t, carryCompatible),
       ...(contact > 0 && contact < carry.touches.length - 1 && { contactAt: carry.touches[contact].at }) };
   }
   return { x: lerp(previous.point[0], following.point[0], roll), z: lerp(previous.point[1], following.point[1], roll), y: 0.11 };
@@ -269,7 +312,7 @@ function samplePlay(clip: EyeTestClipV2, seconds: number): TouchlineSample {
   return { actors, ball: { x: free![0], z: free![1], y: 0.11 } };
 }
 
-function faceThePlay(clip: EyeTestClipV2, sample: TouchlineSample) {
+function faceThePlay(clip: EyeTestClipV2, sample: TouchlineSample, t: number) {
   for (const actor of clip.actors) {
     if (actor.position !== "GK" && actor.role !== "marker" && actor.role !== "cover") continue;
     const pose = sample.actors[actor.id];
@@ -277,10 +320,10 @@ function faceThePlay(clip: EyeTestClipV2, sample: TouchlineSample) {
     const dx = sample.ball.x - pose.x, dz = sample.ball.z - pose.z;
     const distance = Math.hypot(dx, dz);
     const engagement = actor.position === "GK" ? 1 : within((7 - distance) / 4, 0, 1) * within((4.4 - pose.speed) / 1.6, 0, 1);
-    if (engagement === 0 || distance < 0.2) continue;
-    pose.heading += angleDelta(pose.heading, Math.atan2(dz, dx)) * engagement;
+    if (distance > 0.0001) pose.heading += angleDelta(pose.heading, Math.atan2(dz, dx)) * engagement;
     // Reverse the bounded lateral shuffle on the return step, avoiding the pose discontinuity of a hard loop.
-    pose.motion = { kind: "defend", phase: 1 - Math.abs(2 * pose.gaitPhase! - 1), weight: engagement };
+    pose.motion = { kind: "defend", phase: 1 - Math.abs(2 * pose.gaitPhase! - 1),
+      weight: engagement * backgroundWeight(clip, actor.id, t, guardCompatible) };
   }
 }
 
@@ -300,7 +343,7 @@ function recordedBearings(clip: EyeTestClipV2): BearingTrack {
   const angles: Record<string, number[]> = Object.fromEntries(clip.actors.map(actor => [actor.id, []]));
   for (const at of times) {
     const sample = samplePlay(clip, at);
-    faceThePlay(clip, sample);
+    faceThePlay(clip, sample, at);
     for (const actor of clip.actors) angles[actor.id].push(sample.actors[actor.id].heading);
   }
   for (const actor of clip.actors) {
@@ -338,7 +381,7 @@ export function sampleRecordedFilm(clip: EyeTestClipV2, seconds: number): Touchl
   const t = within(seconds, 0, 8);
   const sample = samplePlay(clip, t);
   if (!clip.groundCarries) return sample;
-  faceThePlay(clip, sample);
+  faceThePlay(clip, sample, t);
   const { times, angles } = recordedBearings(clip);
   let low = 0, high = times.length - 1;
   while (high - low > 1) {
