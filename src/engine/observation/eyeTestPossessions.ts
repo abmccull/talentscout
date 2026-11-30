@@ -66,9 +66,7 @@ export function recordEyeTestFilm(
   const identified = new Map(session.players.map((player) => [player.playerId, player]));
   const recordedFilm = session.phases.map((phase, phaseIndex) => {
     const match = official && officialPassageAt(official, phaseIndex);
-    const duration = ground.indoor ? 40 : ground.setting === "street" ? 28 : ground.playersPerSide <= 7 ? 50 : 90;
-    const minute =
-      match?.minute ?? Math.max(1, Math.round((0.05 + 0.9 * Math.min(1, phase.minute / 90)) * duration));
+    const minute = match?.minute ?? phase.minute;
     const saved = previousRecordings.find(
       (clip): clip is EyeTestClipV2 =>
         isPlayableEyeTestClip(clip) &&

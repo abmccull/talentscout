@@ -229,10 +229,15 @@ export function createSession(
   const emptyPhases = buildEmptyPhases(phaseCount, mode, config.seed).map((phase) => returnMatch
     ? { ...phase, minute: (returnMatch === "smallSided" ? [8,24] : [18,66])[phase.index] }
     : phase);
-  const phases = markHalftimePhase(emptyPhases, mode).map(phase => {
-    if (config.observationGround?.setting !== "futsal") return phase;
-    // Indoor matches consist of two 20-minute halves. Keep the phase order and halftime break.
-    return { ...phase, minute: Math.max(1, Math.min(40, Math.round(phase.minute * 40 / 90))) };
+  const phases = markHalftimePhase(emptyPhases, mode).map((phase,index) => {
+    const ground=config.observationGround;
+    if (!ground || mode!=="fullObservation") return phase;
+    const duration=ground.setting==="futsal"?40:ground.setting==="street"?28:ground.playersPerSide<=7?50:90;
+    if(returnMatch || phaseCount<3) return {...phase,minute:Math.max(1,Math.round(phase.minute*duration/90))};
+    const halfIndex=Math.floor(phaseCount/2);
+    const elapsed=index<=halfIndex?index/halfIndex:1+(index-halfIndex)/(phaseCount-1-halfIndex);
+    // The board and all captured film share this clock, including exactly 20:00 at futsal half-time.
+    return {...phase,minute:Math.max(1,Math.round(elapsed*duration/2))};
   });
 
   const tokensPerHalf = TOKENS_PER_HALF[mode];

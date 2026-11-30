@@ -267,8 +267,8 @@ export function ActivityCard({
         disabled={!onSelect && availableDays.length === 0}
         aria-expanded={!!isSelected}
         aria-label={isSelected
-          ? `Cancel selection for ${display.label}`
-          : `${activity.targetPool?.length ? "Choose Day and Target" : "Choose Day"} for ${display.label}`}
+          ? `Cancel selection for ${displayName}`
+          : `${activity.targetPool?.length ? "Choose Day and Target" : "Choose Day"} for ${displayName}`}
         className="flex min-h-20 w-full items-center gap-3 px-3 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-emerald-400 disabled:cursor-not-allowed disabled:opacity-55 sm:px-4"
       >
         <span

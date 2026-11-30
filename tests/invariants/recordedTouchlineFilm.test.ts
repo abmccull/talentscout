@@ -52,6 +52,16 @@ const players = [
 ];
 
 describe("physical touchline recordings", () => {
+  it("uses the same forty-minute futsal clock in the booked session, recording and replay",()=>{
+    const hall=ground("futsal");
+    const session=createSession({activityType:"schoolMatch",observationGround:hall,specialization:"youth",playerPool:players,
+      seed:"court-clock",week:4,season:1},createRNG("court-clock"));
+    const recorded=recordEyeTestFilm(session,hall);
+    expect(recorded.phases.find(p=>p.isHalfTime)?.minute).toBe(20);
+    expect(recorded.phases.at(-1)?.minute).toBe(40);
+    expect(recorded.recordedFilm!.map(c=>c.minute)).toEqual(session.phases.map(p=>p.minute));
+    expect(playEyeTestClip(recorded.recordedFilm!.at(-1)!).clip.minute).toBe(40);
+  });
   it("preserves a written receipt when a future format or incomplete archived film cannot be decoded", () => {
     const good = createTrainingFilm("stable", 0);
     expect(isPlayableEyeTestClip(good)).toBe(true);

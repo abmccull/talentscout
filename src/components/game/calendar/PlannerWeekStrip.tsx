@@ -220,7 +220,7 @@ export function PlannerWeekStrip({
                     disabled={planningLocked}
                     onClick={() => onUnscheduleActivity(dayIndex)}
                     className="flex h-11 w-11 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-red-500/10 hover:text-red-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"
-                    aria-label={`Remove ${display.label} from ${translateDay(dayKey)}`}
+                    aria-label={`Remove ${activity.observationGround ? groundActivityLabel(activity.type, activity.observationGround.setting) : display.label} from ${translateDay(dayKey)}`}
                   >
                     <X size={15} aria-hidden="true" />
                   </button>
