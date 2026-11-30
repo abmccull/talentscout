@@ -113,8 +113,8 @@ test("a trained scout compares the same named player in two independent watches"
       ...scout.skills, tacticalUnderstanding: 12, physicalAssessment: 10,
     } } } });
   });
-  const startFixture = async (activityId: string) => {
-    const actorName = await page.evaluate(id => {
+  const startFixture = async (activity: "schoolMatch" | "academyVisit", activityId: string) => {
+    const actorName = await page.evaluate(({ activity, id }) => {
       const state = (window as any).__GAME_STORE__.getState();
       const players = Object.values(state.gameState.players) as Array<{
         id: string; clubId: string; position: string; firstName: string; lastName: string;
@@ -122,19 +122,19 @@ test("a trained scout compares the same named player in two independent watches"
       const clubs = [...new Set(players.filter(p => p.clubId).map(p => p.clubId))].slice(0, 2);
       const actors = clubs.flatMap(club => players.filter(p => p.clubId === club && p.position !== "GK").slice(0, 3))
         .map(p => ({ playerId: p.id, position: p.position, name: p.firstName + " " + p.lastName }));
-      state.startObservationSession("schoolMatch", actors, actors[0].playerId, { activityInstanceId: id });
+      state.startObservationSession(activity, actors, actors[0].playerId, { activityInstanceId: id });
       return actors[0].name;
-    }, activityId);
+    }, { activity, id: activityId });
     await page.getByRole("button", { name: "Begin Observation" }).click();
     return actorName;
   };
-  const name = await startFixture("comparison-first-fixture");
+  const name = await startFixture("schoolMatch", "comparison-first-fixture");
   await saveFilmMark(page, { playerName: name });
   await expect(page.getByText(/Known age context/)).toContainText(name);
   await expect(page.getByRole("button", { name: "Compare earlier passage" })).toHaveCount(0);
   await finishFilmWatch(page);
   await fileFilmReflection(page);
-  await startFixture("comparison-second-fixture");
+  await startFixture("academyVisit", "comparison-second-fixture");
   await page.getByRole("group", { name: "Players in view" }).getByRole("button").filter({ hasText: name }).click();
   await page.getByRole("button", { name: "Compare earlier passage" }).click();
   await page.getByRole("button", { name: "Frame transcript" }).click();

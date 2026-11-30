@@ -23,8 +23,10 @@ export async function saveFilmMark(page: Page, options: {
     await mark.click();
     const account = await form.locator("p").first().innerText();
     read = options.interpretation ?? (
-      /carries the ball|ball has reached/i.test(account) ? "technicalExecution"
-        : /move[sd] toward the|runs toward the/i.test(account) ? "offBallMovement" : "noConclusion"
+      /carries the ball|ball has reached|the ball reaches/i.test(account) ? "technicalExecution"
+        : /move[sd] (toward the|off the ball)|runs toward the|tracks the inside runner/i.test(account) ? "offBallMovement"
+        : /within closing distance/i.test(account) ? "pressureResponse"
+        : /turns their head away from the approaching ball/i.test(account) ? "preReceiveDecision" : "noConclusion"
     );
     if (options.interpretation || read !== "noConclusion" || await next.isDisabled()) break;
     await form.getByRole("button", { name: "Cancel" }).click();
