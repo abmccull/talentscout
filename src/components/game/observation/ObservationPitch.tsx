@@ -125,7 +125,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   }
   function closeMark() {
     setDraft(null);
-    requestAnimationFrame(() => openButton.current?.focus());
+    openButton.current?.focus({ preventScroll: true });
   }
   function save(input: EyeTestMarkInput) {
     if (!record(input)) return false;
