@@ -85,7 +85,10 @@ export function TouchlineSurface(props: Props) {
       try {
         const { createTouchlineScene } = await import("./touchlineScene");
         if (signal.aborted) return;
-        const initialized = await createTouchlineScene(element, current.current.possession, signal);
+        const initialized = await createTouchlineScene(element, current.current.possession, signal, () => {
+          lastDraw = "";
+          schedule();
+        });
         if (signal.aborted) { initialized.dispose(); return; }
         scene.current = initialized;
         resize();

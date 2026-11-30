@@ -9,6 +9,9 @@ import { createFilmPoseSampler } from "./filmFootballer";
 import type { GroundSnapshot } from "@/engine/world/observationGrounds";
 import { createFootballer, createGroundScene, createMatchBall, loadFootballerModel } from "./touchlineAssets";
 import { cameraPan, clearSightline, frameCamera, type LensAngle } from "./filmCamera";
+import { directSideline } from "./sidelineDirection";
+import { createSidelineFigures, loadSidelineModel } from "./sidelineFigures";
+import { buildStaticSideline } from "./venueDressing";
 
 interface Footprint {
   id: string;
@@ -133,8 +136,11 @@ function releaseScene(scene: Scene) {
   scene.clear();
 }
 
-export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeTestPossession, signal: AbortSignal) {
+export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeTestPossession, signal: AbortSignal,
+  onSceneryReady: () => void) {
   if (film.clip.v !== 2) throw new Error("A physical pitch is required");
+  const cast = directSideline(film.clip);
+  const pendingSideline = cast.length ? loadSidelineModel() : undefined;
   await loadFootballerModel();
   signal.throwIfAborted();
   const context = canvas.getContext("webgl2", { alpha: false, antialias: true, powerPreference: "default" });
@@ -156,7 +162,10 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     lighting.sun.position.x += startingBall.x;
     lighting.sun.position.z += startingBall.z;
     if (canvas.clientWidth < 520) lighting.sun.shadow.mapSize.set(512, 512);
-    scene.add(createGroundScene(ground));
+    const fallbackCrowd = buildStaticSideline(cast);
+    scene.add(createGroundScene(ground, cast), fallbackCrowd);
+    let sideline = createSidelineFigures(undefined, []);
+    let disposed = false;
     const drops = precipitation(ground);
     if (drops) scene.add(drops.weather);
     const ball = createMatchBall(ground.ball === "lowBounce");
@@ -227,6 +236,7 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
       camera.position.set(aim.position.x, aim.position.y, aim.position.z);
       camera.lookAt(aim.target.x, aim.target.y, aim.target.z);
       camera.updateMatrixWorld(true);
+      sideline.draw(seconds, camera, canvas, sample.ball);
       outline.visible = false;
       footprints = [];
       visibleMotions.clear();
@@ -278,8 +288,20 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
       }
       return hit?.id;
     }
+    // Only the pitch and player rig gate the first frame. Repaint even a paused frame when the local civilian asset arrives.
+    void pendingSideline?.then(model => {
+      if (!model || disposed || signal.aborted) return;
+      sideline = createSidelineFigures(model, cast);
+      scene.add(...sideline.roots);
+      fallbackCrowd.visible = false;
+      onSceneryReady();
+    });
     return { resize, draw, pick, dispose(releaseContext = false) {
+      disposed = true;
       delete canvas.dataset.motionClips;
+      delete canvas.dataset.sidelineActions;
+      delete canvas.dataset.sidelineCount;
+      sideline.dispose();
       sky?.dispose();
       releaseScene(scene);
       renderer.dispose();

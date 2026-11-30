@@ -21,7 +21,7 @@ for (const side of [-1, 1]) {
 export const parts = ["shirt", "shorts", "skin", "hair", "socks", "boot", "trim", "sole", "glove", "eyes"];
 
 // Rings: height, horizontal half-width, half-depth, horizontal offset, forward offset.
-export function footballerBuffers() {
+export function footballerBuffers(authorClothes = undefined) {
   const positions = [],
     normals = [],
     jointIndices = [],
@@ -29,6 +29,14 @@ export function footballerBuffers() {
     zones = [],
     indices = [];
   function loft(joint, zone, rings, sides = 10) {
+    // Sideline figures share this rig's face, neck and hands, and wear different clothes.
+    if (authorClothes && !/^(head|neck|hand[LR])$/.test(joint)) return;
+    addLoft(joint, zone, rings, sides);
+  }
+  function addLoft(joint, zone, rings, sides = 10) {
+    // Touchline figures are smaller on camera. Spend the silhouette budget at
+    // the head and torso, then simplify the narrower sleeves and trouser legs.
+    if (authorClothes) sides = Math.min(sides, joint === "head" || joint === "chest" ? 10 : 8);
     const start = positions.length / 3,
       bind = joints.findIndex((j) => j[0] === joint);
     const shape = [
@@ -42,7 +50,7 @@ export function footballerBuffers() {
       let blend = 0,
         adjacent = bind;
       const side = joint.slice(-1);
-      if (zone === "skin") {
+      if (zone === "skin" || authorClothes) {
         const pairs = [
           ["hip", "knee", 0.512, 0.09],
           ["shoulder", "elbow", 1.185, 0.07],
@@ -343,6 +351,7 @@ export function footballerBuffers() {
       6,
     );
   }
+  if (authorClothes) authorClothes(addLoft);
   for (let i = 0; i < normals.length; i += 3) {
     const n = Math.hypot(normals[i], normals[i + 1], normals[i + 2]) || 1;
     normals[i] /= n;

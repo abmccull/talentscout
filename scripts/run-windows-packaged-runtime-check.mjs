@@ -400,14 +400,23 @@ async function createOfflineCareer(page, openingScreenshot) {
   await page.locator("#scout-first-name").fill("Offline");
   await page.locator("#scout-last-name").fill("Verifier");
   await page.getByText("Field Investigator", { exact: true }).click();
-  await page.getByRole("button", { name: "Take the call", exact: true }).click();
+  if (openingScreenshot) {
+    // Pin the public opening so an actual visible reaction can be compared between builds.
+    await page.getByRole("button", { name: "Customize scout first", exact: true }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByLabel("World Seed", { exact: true }).fill("touchline-motion-check");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("button", { name: "Begin Career", exact: true }).click();
+  } else {
+    await page.getByRole("button", { name: "Take the call", exact: true }).click();
+  }
   await page.getByRole("button", { name: "Watch the match", exact: true }).click({ timeout: 60_000 });
   const pitch = page.getByTestId("observation-pitch");
   const scene = pitch.getByTestId("touchline-film-canvas");
   await scene.scrollIntoViewIfNeeded();
   await page.waitForFunction(() => ["ready", "unavailable"].includes(document.querySelector("[data-testid='touchline-film-canvas']")?.getAttribute("data-render-state")), undefined, { timeout: 30000 });
-  const model = await page.evaluate(async () => {
-    const response = await fetch("app://host/models/touchline/footballer-v1.glb");
+  const [model, sidelineModel] = await Promise.all(["footballer-v1", "sideline-v1"].map(name => page.evaluate(async modelName => {
+    const response = await fetch(`app://host/models/touchline/${modelName}.glb`);
     const bytes = new Uint8Array(await response.arrayBuffer());
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
     const header = new DataView(bytes.buffer);
@@ -425,7 +434,7 @@ async function createOfflineCareer(page, openingScreenshot) {
       sha256: Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join(""),
       capturedClips,
     };
-  });
+  }, name)));
   const renderState = await scene.getAttribute("data-render-state");
   let playback;
   if (openingScreenshot) {
@@ -472,7 +481,7 @@ async function createOfflineCareer(page, openingScreenshot) {
     timeout: 60_000,
   });
   await page.getByText("Offline Verifier", { exact: true }).waitFor({ timeout: 30_000 });
-  return { model, renderState, playback };
+  return { model, sidelineModel, renderState, playback };
 }
 
 async function packagedWeeklyWorkerProbe(page) {
@@ -1036,11 +1045,13 @@ async function main() {
     const audio = await audioRangeProbe(firstRun.page);
     const steam = await steamUnavailableProbe(firstRun.page);
     const film = await createOfflineCareer(firstRun.page,path.join(evidenceDir,"offline-opening-film.png"));
-    const modelPath="models/touchline/footballer-v1.glb";
-    const expectedModelHash=createHash("sha256").update(await readFile(path.join(ROOT,"public",modelPath))).digest("hex");
+    async function matchesBundledAsset(model, filename) {
+      const source = await readFile(path.join(ROOT, "public", "models", "touchline", filename));
+      return model.status === 200 && model.mime === "model/gltf-binary" && model.magic === "glTF"
+        && model.sha256 === createHash("sha256").update(source).digest("hex");
+    }
     evidence.controls.packagedOfflineTouchlineFilm=control(
-      film.model.status===200 && film.model.mime==="model/gltf-binary" && film.model.magic==="glTF"
-        && film.model.sha256===expectedModelHash && film.renderState==="ready"?"Passed":"Failed",film);
+      await matchesBundledAsset(film.model, "footballer-v1.glb") && film.renderState === "ready" ? "Passed" : "Failed", film);
     const sampledClips = film.playback?.sampledClips ?? [];
     evidence.controls.packagedOfflineTouchlineMotion = control(
       film.playback?.advancingSamples > 1 && film.playback.bytes > 0
@@ -1048,6 +1059,16 @@ async function main() {
         && sampledClips.every(clip => film.model.capturedClips.includes(clip)) ? "Passed" : "Failed",
       { sampledClips, advancingSamples: film.playback?.advancingSamples ?? 0,
         capturedClips: film.model.capturedClips, video: "offline-opening-motion.webm" },
+    );
+    const sidelineActions = film.playback?.sidelineActions ?? [];
+    evidence.controls.packagedOfflineSidelineMotion = control(
+      await matchesBundledAsset(film.sidelineModel, "sideline-v1.glb")
+        && film.playback?.visibleSidelineSamples > 1
+        && sidelineActions.some(action => ["applaud", "film", "point"].includes(action))
+        && sidelineActions.every(action => film.sidelineModel.capturedClips.includes(action)) ? "Passed" : "Failed",
+      { sidelineActions, visibleSamples: film.playback?.visibleSidelineSamples ?? 0,
+        maxVisibleActors: film.playback?.maxVisibleSidelineActors ?? 0, model: film.sidelineModel,
+        video: "offline-opening-motion.webm", worldSeed: "touchline-motion-check" },
     );
     const weeklyWorker = await packagedWeeklyWorkerProbe(firstRun.page);
     await openSettings(firstRun.page);

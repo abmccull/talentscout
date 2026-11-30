@@ -39,3 +39,26 @@ node scripts/build-touchline-footballer.mjs
 The ball and venues are also built from project source. Their geometry, markings, surfaces, spectators, shelters and landmarks live beside the rig in `src/components/game/observation/touchline/`. The recorded ground dimensions and site recipe determine the rendered model. All scenery is generated locally. The concept still served as an art reference and is outside the shipping asset set.
 
 The SHA-256 in `docs/asset-provenance.json` binds the shipped GLB to its source. Run `npm run test:asset-provenance` after changing any model. The structural test in `tests/invariants/touchlineAssets.test.ts` loads the production GLB, checks the joints, material zones and vertex dimensions, and exercises the fallback and venue geometry.
+
+## Sideline spectators and staff
+
+The sideline character wears an original hooded zip jacket, trousers and trainers. Its single skinned mesh has 2,812 triangles and uses the same 16 joints as the footballer. The four performances are excerpts from Anderson Rohr's *Talking & Interacting* and *Crowd Reactions*. Both licenses allow commercial game use with optional attribution and prohibit standalone redistribution of the packs. The original archives are kept in the private art workspace. [Pack 03 terms](https://andersonrohr.gumroad.com/l/mocap_pack3) · [Pack 04 terms](https://andersonrohr.gumroad.com/l/mocap_pack4)
+
+| Pack | Original ZIP SHA-256 |
+| --- | --- |
+| 03 · Talking & Interacting | `18f9ae3344823f3f36ae4fabf2cd278d9c4381eb433df4cdfd841bef1e2bd461` |
+| 04 · Crowd Reactions | `56fcdcc77ceb7d4591309fbb088f32c35f2a39aebe087344fff1282c69721786` |
+
+| Game action | Rokoko Default take | Source frames at 60 fps | Use |
+| --- | --- | --- | --- |
+| Watch | 03 · Standing Looking Around | 1728–1968 | The feet stay planted while the spectator looks across the pitch. The ends blend for continuous playback. |
+| Applaud | 04 · Clap Twice Hand Up | 102–190 | The raised arms close into two claps and open again. |
+| Film | 04 · Sitting Phone Video | 60–210 | The captured left-hand camera pan and upper body are fitted over the standing watch's legs. |
+| Point | 03 · Stand Point And Walk | 181–269 | The coach extends the left arm and withdraws it before walking. The clip records the reach direction for positioning the coach. |
+
+The runtime GLB includes each source file's digest and excerpt frame range. A normal build uses the game-specific pose library. Regeneration from private sources uses these commands from the repository root.
+
+```sh
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 --python scripts/art/retarget-sideline-motion.py -- --talk "/private/talking/Rokoko_Default" --crowd "/private/crowd/Rokoko_Default" --watch 1728 1968 --applaud 102 190 --film 60 210 --point 181 269 --phone-grip left --output scripts/art/sideline-motion-library.json.gz
+node scripts/build-touchline-footballer.mjs --sideline
+```

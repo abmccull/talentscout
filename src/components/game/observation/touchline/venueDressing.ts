@@ -2,6 +2,7 @@ import * as T from "three";
 import type { GroundSnapshot } from "@/engine/world/observationGroundTypes";
 import { GroundScenery } from "./groundScenery";
 import { hallBlock, siteColors, tree } from "./groundArchitecture";
+import type { SidelineActor } from "./sidelineDirection";
 
 const metal = 0x6a746d,
   wood = 0x9c896a,
@@ -278,7 +279,8 @@ function leagueGround(s: GroundScenery, g: GroundSnapshot, paint: number, random
     }
   }
 }
-export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => number) {
+export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => number,
+  foreground: readonly SidelineActor[] = []) {
   const L = g.lengthM / 2,
     W = g.widthM / 2,
     z = -W - 3.5,
@@ -390,7 +392,8 @@ export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => nu
   }
   const jackets = [0x606f66, 0x937965, 0x697d82, 0xc4b495, 0x84665a, 0x757686];
   const skins = [0xd0aa86, 0xb08366, 0x8d6655, 0x77584b];
-  for (let i = 0; i < Math.min(112, g.crowd); i++) {
+  const publicCast = foreground.filter(person => ["parent", "supporter", "onlooker"].includes(person.role)).length;
+  for (let i = 0; i < Math.min(112, g.crowd) - publicCast; i++) {
     const x = (random() - 0.5) * g.lengthM * 0.83,
       row = Math.floor(random() * 3);
     const balcony = g.layout === "futsal-balcony";
@@ -404,15 +407,32 @@ export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => nu
       height = (0.81 + random() * 0.2) * (standSeat ? 1.28 : 1.67);
     const jacket = jackets[i % jackets.length],
       skin = skins[Math.floor(random() * skins.length)];
+    if (foreground.some(person => Math.abs(person.y - base) < 1.8 &&
+      Math.hypot(x - person.x, bz - person.z) < 1.05)) continue;
     if (base === 0) s.shade(x + 0.04, bz + 0.06, 0.83, 0.52);
-    for (const foot of [-1, 1]) {
-      s.box(0x505a50, x + foot * 0.083, base + height * 0.22, bz, 0.125, height * 0.45, 0.16);
-      s.box(0x434b43, x + foot * 0.083, base + 0.055, bz + 0.045, 0.135, 0.11, 0.22);
-    }
-    s.solid("oval", jacket, x, base + height * 0.62, bz, 0.46, height * 0.46, 0.29);
-    s.solid("oval", skin, x, base + height * 0.91, bz, 0.235, height * 0.17, 0.21);
-    if (i % 3 !== 0) s.solid("oval", 0x544d43, x, base + height * 0.97, bz - 0.015, 0.24, height * 0.075, 0.21);
+    staticSpectator(s, x, base, bz, height, jacket, skin, i % 3 !== 0);
   }
+}
+
+function staticSpectator(s: GroundScenery, x: number, base: number, z: number, height: number,
+  jacket: number, skin: number, hair: boolean) {
+  for (const foot of [-1, 1]) {
+    s.box(0x505a50, x + foot * 0.083, base + height * 0.22, z, 0.125, height * 0.45, 0.16);
+    s.box(0x434b43, x + foot * 0.083, base + 0.055, z + 0.045, 0.135, 0.11, 0.22);
+  }
+  s.solid("oval", jacket, x, base + height * 0.62, z, 0.46, height * 0.46, 0.29);
+  s.solid("oval", skin, x, base + height * 0.91, z, 0.235, height * 0.17, 0.21);
+  if (hair) s.solid("oval", 0x544d43, x, base + height * 0.97, z - 0.015, 0.24, height * 0.075, 0.21);
+}
+
+/** Keep a complete field-side scene even while the optional civilian model is missing or still loading. */
+export function buildStaticSideline(actors: readonly SidelineActor[]) {
+  const scenery = new GroundScenery();
+  actors.forEach((actor, i) => {
+    staticSpectator(scenery, actor.x, actor.y, actor.z, 1.72, i % 2 ? 0x58665b : 0x8d7966,
+      i % 2 ? 0xa77659 : 0xbd9273, true);
+  });
+  return scenery.finish();
 }
 
 export function groundNameplate(g: GroundSnapshot): T.Mesh | undefined {

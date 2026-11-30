@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import { PerspectiveCamera, Vector3 } from "three";
+import { cameraPan, clearSightline, frameCamera } from "@/components/game/observation/touchline/filmCamera";
+import { directSideline, sampleSidelineActor } from "@/components/game/observation/touchline/sidelineDirection";
+import { createTrainingFilm, TOUCHLINE_FAMILIES } from "@/engine/observation/eyeTestPossessions";
+import { recordPassage } from "@/engine/observation/recordTouchlineFilm";
+import type { ActionFamily, EyeTestClipV2 } from "@/engine/observation/touchlineFilmTypes";
+import { sampleRecordedFilm } from "@/engine/observation/touchlineMotion";
+import { resolveGroundBooking } from "@/engine/world/observationGrounds";
+import type { GroundSetting } from "@/engine/world/observationGroundTypes";
+
+function record(setting: GroundSetting, family: ActionFamily = "decoyRun") {
+  const ground = resolveGroundBooking({ setting, country: "england", subRegionName: "London",
+    seed: "sideline-staging", season: 2, week: 4 });
+  return recordPassage({ sourceId: "sideline-staging", players: [], ground, phaseIndex: 0, minute: 8, practiceFamily: family });
+}
+
+describe("people at a recorded touchline", () => {
+  it("places a different sideline at all seven settings and keeps viewing spots stable across passages", () => {
+    const casts = new Set<string>();
+    const settings: GroundSetting[] = ["training", "academy", "tournament", "grassroots", "park", "street", "futsal"];
+    for (const setting of settings) {
+      const clip = record(setting);
+      const actors = directSideline(clip);
+      const next = directSideline({ ...clip, id: "another passage", minute: 19 });
+      expect(actors.length).toBeGreaterThanOrEqual(2);
+      expect(actors.length).toBeLessThanOrEqual(4);
+      casts.add(actors.map(actor => actor.role).join(","));
+      for (const [i, actor] of actors.entries()) {
+        expect(next[i]).toMatchObject({ id: actor.id, x: actor.x, y: actor.y, z: actor.z, hasPhone: actor.hasPhone });
+        expect(actor.z).toBeLessThan(-clip.ground.widthM / 2 - 0.6);
+        expect(Math.abs(actor.x)).toBeLessThan(clip.ground.lengthM / 2);
+        for (const other of actors.slice(i + 1)) expect(Math.hypot(other.x - actor.x, other.z - actor.z)).toBeGreaterThan(1.1);
+      }
+    }
+    expect(casts.size).toBe(settings.length);
+  });
+
+  it("respects an empty attendance and the spectator deck height at an indoor balcony", () => {
+    const clip = record("futsal");
+    const gallery = { ...clip, ground: { ...clip.ground, layout: "futsal-balcony" } };
+    const supporter = directSideline(gallery).find(actor => actor.role === "supporter")!;
+    expect(supporter.y).toBeCloseTo(2.86);
+    expect(directSideline(gallery).find(actor => actor.role === "coach")!.y).toBe(0);
+    expect(directSideline({ ...gallery, ground: { ...gallery.ground, crowd: 0 } }).map(actor => actor.role))
+      .toEqual(["coach", "substitute"]);
+    const park = record("park");
+    expect(directSideline({ ...park, ground: { ...park.ground, crowd: 0 } })).toEqual([]);
+  });
+
+  it("keeps at least one complete sideline silhouette in the wide view of central play at every venue", () => {
+    const settings: GroundSetting[] = ["training", "academy", "tournament", "grassroots", "park", "street", "futsal"];
+    for (const setting of settings) {
+      const clip = record(setting);
+      const actors = directSideline(clip);
+      const frames = Array.from({ length: 33 }, (_, i) => sampleRecordedFilm(clip, i / 4));
+      const { lengthM, widthM } = clip.ground;
+      const aspect = 1.9;
+      const side = clearSightline("wide", frames.filter((_, i) => i % 2 === 0), null, lengthM, widthM, aspect);
+      const visible = [0, 2, 4, 6, 8].some(time => {
+        const aim = frameCamera("wide", frames[time * 4].ball, undefined, cameraPan(frames.map(f => f.ball), time * 4),
+          lengthM, widthM, aspect, side, frames[0].ball);
+        const camera = new PerspectiveCamera(aim.fov, aspect, aim.near, 275);
+        camera.position.set(aim.position.x, aim.position.y, aim.position.z);
+        camera.lookAt(aim.target.x, aim.target.y, aim.target.z);
+        camera.updateMatrixWorld(true);
+        return actors.some(actor => [0, 1.83].every(height => {
+          const point = new Vector3(actor.x, actor.y + height, actor.z).project(camera);
+          return Math.abs(point.x) < 0.98 && Math.abs(point.y) < 0.98 && Math.abs(point.z) < 1;
+        }));
+      });
+      expect(visible, setting).toBe(true);
+    }
+  });
+
+  it("only applauds after a keeper touches an opponent's delivery, with independent reaction times", () => {
+    const clip = record("tournament", "keeperLowCross");
+    const incoming = clip.ballTravel.find(pass => pass.landing === "hands")!;
+    const actors = directSideline({ ...clip, ground: { ...clip.ground, crowd: 40 } });
+    const clappers = actors.filter(a => a.cue?.gesture === "applaud");
+    expect(clappers).toHaveLength(2);
+    expect(clappers[0].cue!.start).not.toBe(clappers[1].cue!.start);
+    for (const actor of clappers) {
+      expect(actor.cue!.start).toBeGreaterThan(incoming.end);
+      expect(sampleSidelineActor(actor, incoming.end).gesture).toBe("watch");
+      expect(sampleSidelineActor(actor, actor.cue!.start + 0.35)).toMatchObject({ gesture: "applaud", weight: 1 });
+    }
+    const miss = { ...clip, ballTravel: clip.ballTravel.map(pass => pass === incoming
+      ? { ...pass, toId: undefined, landing: "free" as const } : pass) };
+    expect(directSideline(miss).some(actor => actor.cue?.gesture === "applaud")).toBe(false);
+    const distribution: EyeTestClipV2 = { ...clip, ballTravel: [ { ...incoming, fromId: incoming.toId! } ] };
+    expect(directSideline(distribution).some(actor => actor.cue?.gesture === "applaud")).toBe(false);
+  });
+
+  it("points after an observable off-ball run and stays quiet for a still player or carrier", () => {
+    const clip = record("training");
+    const run = clip.events.find(event => event.kind === "run")!;
+    const coach = directSideline(clip).find(actor => actor.role === "coach")!;
+    expect(coach.cue?.gesture).toBe("point");
+    expect(coach.cue!.start).toBeGreaterThan(run.at);
+    expect(sampleSidelineActor(coach, run.at).weight).toBe(0);
+    const point = clip.tracks[run.actorId][0];
+    const still: EyeTestClipV2 = { ...clip, tracks: { ...clip.tracks, [run.actorId]: [point, point, point, point, point] } };
+    expect(directSideline(still).find(a => a.role === "coach")!.cue).toBeUndefined();
+    const onBall = { ...clip, firstOwner: run.actorId, ballTravel: [] };
+    expect(directSideline(onBall).find(a => a.role === "coach")!.cue).toBeUndefined();
+  });
+
+  it("replays the same phone and idle poses regardless of later outcomes, evidence labels and seek order", () => {
+    const clip = record("park");
+    const parent = directSideline(clip).find(actor => actor.hasPhone)!;
+    const archived = { ...clip, events: [], ballTravel: [], groundCarries: undefined };
+    const quiet = directSideline(archived).find(actor => actor.hasPhone)!;
+    for (const t of [0, 2, 4, 7, 2, 0]) {
+      expect(sampleSidelineActor(quiet, t)).toEqual(sampleSidelineActor(parent, t));
+    }
+    expect(sampleSidelineActor(parent, 2)).toMatchObject({ gesture: "film", weight: 1 });
+    expect(sampleSidelineActor(parent, 0).gesture).toBe("watch");
+    const early = sampleSidelineActor(parent, parent.cue!.start - 0.001);
+    const late = sampleSidelineActor(parent, parent.cue!.start + 0.001);
+    expect(Math.abs(late.watchPhase - early.watchPhase)).toBeLessThan(0.002);
+    expect(late.weight).toBeLessThan(0.001);
+  });
+
+  it("derives reactions without changing the original saved physical recording", () => {
+    const clip = createTrainingFilm("unchanged", TOUCHLINE_FAMILIES.indexOf("keeperLowCross"));
+    const original = JSON.stringify(clip);
+    for (const actor of directSideline(clip)) sampleSidelineActor(actor, 2);
+    expect(JSON.stringify(clip)).toBe(original);
+  });
+});

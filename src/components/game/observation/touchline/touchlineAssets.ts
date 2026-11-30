@@ -5,10 +5,11 @@ import { civicLandmark, perimeterLights } from "./groundArchitecture";
 import { paintPitch } from "./pitchSurface";
 import { settleLandscape } from "./landscape";
 import { dressVenue, enclosePitch, groundNameplate } from "./venueDressing";
+import type { SidelineActor } from "./sidelineDirection";
 
 export { createFootballer, loadFootballerModel, type FootballerOptions, type FootballerPose } from "./footballer";
 
-export function createGroundScene(ground: GroundSnapshot): T.Group {
+export function createGroundScene(ground: GroundSnapshot, sideline: readonly SidelineActor[] = []): T.Group {
   const scenery = new GroundScenery(),
     random = groundRandom(ground.groundId + ":" + ground.pitchId);
   scenery.group.name = ground.groundName + " · " + ground.pitchName;
@@ -22,7 +23,8 @@ export function createGroundScene(ground: GroundSnapshot): T.Group {
   paintPitch(scenery, ground);
   civicLandmark(scenery, ground, random);
   enclosePitch(scenery, ground);
-  dressVenue(scenery, ground, random);
+  dressVenue(scenery, ground, random, sideline);
+  for (const person of sideline) scenery.shade(person.x, person.z, 0.65, 0.39, person.y + 0.024);
   if (!ground.indoor) perimeterLights(scenery, ground);
   const sign = groundNameplate(ground);
   if (sign) scenery.group.add(sign);

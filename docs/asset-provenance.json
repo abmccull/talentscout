@@ -24,6 +24,26 @@
       }
     },
     {
+      "id": "touchline-sideline-3d",
+      "paths": ["public/models/touchline/sideline-v1.glb"],
+      "source": [
+        "src/components/game/observation/touchline/footballerMesh.mjs",
+        "scripts/art/sideline-clothes.mjs",
+        "scripts/build-touchline-footballer.mjs",
+        "scripts/art/retarget-touchline-motion.py",
+        "scripts/art/retarget-sideline-motion.py",
+        "scripts/art/sideline-motion-library.json.gz",
+        "https://andersonrohr.gumroad.com/l/mocap_pack3",
+        "https://andersonrohr.gumroad.com/l/mocap_pack4"
+      ],
+      "generator": "Original Talent Scout sideline character with four edited Anderson Rohr performances retargeted in Blender",
+      "rightsStatus": "approved",
+      "evidence": ["docs/release/touchline-footballer-provenance.md"],
+      "sha256": {
+        "public/models/touchline/sideline-v1.glb": "d1da7497b808ed3d25e00c13cdf9a509b38812a2bf12f685b2074aad01423ea3"
+      }
+    },
+    {
       "id": "openai-scouting-interiors",
       "paths": [
         "public/images/backgrounds/reports-desk.png",

@@ -162,8 +162,15 @@ test("the opening watch plays captured football motion and returns to the identi
   const pitch = page.getByTestId("observation-pitch");
   const canvas = pitch.getByTestId("touchline-film-canvas");
   await expect(canvas).toHaveAttribute("data-render-state", "ready", { timeout: 20_000 });
+  // This recorded park venue has parents along the rail. They share the film clock
+  // and stay outside the list of players a scout can mark.
+  await expect(canvas).toHaveAttribute("data-sideline-count", /^[1-4]$/);
+  await expect(pitch.getByRole("group", { name: "Players in view" }).getByRole("button", { name: /parent|coach|spectator/i })).toHaveCount(0);
   await pitch.getByRole("button", { name: "Play passage", exact: true }).click();
-  await expect(canvas).toHaveAttribute("data-motion-clips", /\b(pass|dribble|shoot|defend|catch|dive)\b/, { timeout: 8000 });
+  await Promise.all([
+    expect(canvas).toHaveAttribute("data-motion-clips", /\b(pass|dribble|shoot|defend|catch|dive)\b/, { timeout: 8000 }),
+    expect(canvas).toHaveAttribute("data-sideline-actions", /\bfilm\b/, { timeout: 8000 }),
+  ]);
   const slider = pitch.getByRole("slider", { name: "Passage frame" });
   await slider.press("End");
   await pitch.getByRole("button", { name: "Previous frame", exact: true }).click();

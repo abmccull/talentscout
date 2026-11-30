@@ -63,7 +63,7 @@ def close_loop(frames):
             row["translation"] = row["translation"].lerp(centre, weight)
 
 
-def bake(name, path, first, last, impact, contact_joint, joints, cycle_metres=None):
+def bake(name, path, first, last, impact, contact_joint, joints, cycle_metres=None, loop=False):
     cmu = path.suffix == ".blend"
     if cmu:
         bpy.ops.wm.open_mainfile(filepath=str(path), load_ui=False, use_scripts=False)
@@ -143,7 +143,7 @@ def bake(name, path, first, last, impact, contact_joint, joints, cycle_metres=No
         translation.y = max(translation.y, -sole_min + 0.004)
         row["translation"] = translation
         rows.append(row)
-    if cycle_metres:
+    if cycle_metres or loop:
         close_loop(rows)
 
     tracks = {}
@@ -167,26 +167,39 @@ def bake(name, path, first, last, impact, contact_joint, joints, cycle_metres=No
             "translation":translations, "rotations":tracks, "extras":extras}
 
 
-parser = argparse.ArgumentParser()
-parser.add_argument("--soccer", required=True, type=Path, help="Private Rokoko_Default folder")
-parser.add_argument("--locomotion", required=True, type=Path, help="Private directory with CMU run/walk Blender scenes")
-parser.add_argument("--output", required=True, type=Path)
-args = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
-joints = json.loads(subprocess.check_output(
-    ["node","--input-type=module","--eval",
-     "import {joints} from './src/components/game/observation/touchline/footballerMesh.mjs'; console.log(JSON.stringify(joints));"],
-    cwd=ROOT, text=True))
-clips = [bake(name, args.soccer/path, start, end, contact, joint, joints)
-         for name,path,start,end,contact,joint in FOOTBALL]
-for name, path, start, end, other_strike, stance, swing, metres, support in (
-    ("jog","CMU-16-45-run.blend",14,99,57,"ankleR","ankleL",2.84443,[(0,19/85),(43/85,64/85)]),
-    ("walk","CMU-16-15-walk.blend",133,271,200,"ankleL","ankleR",1.27524,[(0,87/138),(67/138,157/138)]),
-):
-    clip = bake(name, args.locomotion/path, start, end, start, stance, joints, metres)
-    clip["extras"]["oppositeStrikePhase"] = (other_strike-start)/(end-start)
-    clip["extras"]["stanceIntervals"] = dict(zip((stance,swing),support))
-    clips.append(clip)
-encoded = json.dumps({"version":1,"clips":clips}, separators=(",",":")).encode("utf-8")
-args.output.parent.mkdir(parents=True, exist_ok=True)
-args.output.write_bytes(gzip.compress(encoded, compresslevel=9, mtime=0))
-print(f"{args.output}: {args.output.stat().st_size} bytes; {hashlib.sha256(args.output.read_bytes()).hexdigest()}")
+def load_joints():
+    return json.loads(subprocess.check_output(
+        ["node","--input-type=module","--eval",
+         "import {joints} from './src/components/game/observation/touchline/footballerMesh.mjs'; console.log(JSON.stringify(joints));"],
+        cwd=ROOT, text=True))
+
+
+def write_library(clips, output):
+    encoded = json.dumps({"version":1,"clips":clips}, separators=(",",":")).encode("utf-8")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(gzip.compress(encoded, compresslevel=9, mtime=0))
+    print(f"{output}: {output.stat().st_size} bytes; {hashlib.sha256(output.read_bytes()).hexdigest()}")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--soccer", required=True, type=Path, help="Private Rokoko_Default folder")
+    parser.add_argument("--locomotion", required=True, type=Path, help="Private directory with CMU run/walk Blender scenes")
+    parser.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
+    joints = load_joints()
+    clips = [bake(name, args.soccer/path, start, end, contact, joint, joints)
+             for name,path,start,end,contact,joint in FOOTBALL]
+    for name, path, start, end, other_strike, stance, swing, metres, support in (
+        ("jog","CMU-16-45-run.blend",14,99,57,"ankleR","ankleL",2.84443,[(0,19/85),(43/85,64/85)]),
+        ("walk","CMU-16-15-walk.blend",133,271,200,"ankleL","ankleR",1.27524,[(0,87/138),(67/138,157/138)]),
+    ):
+        clip = bake(name, args.locomotion/path, start, end, start, stance, joints, metres)
+        clip["extras"]["oppositeStrikePhase"] = (other_strike-start)/(end-start)
+        clip["extras"]["stanceIntervals"] = dict(zip((stance,swing),support))
+        clips.append(clip)
+    write_library(clips, args.output)
+
+
+if __name__ == "__main__":
+    main()

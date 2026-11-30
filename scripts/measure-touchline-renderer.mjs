@@ -11,6 +11,7 @@ const { values } = parseArgs({ options: {
   dir: { type: "string", default: "out" },
   output: { type: "string", default: "artifacts/release/generated/touchline" },
   port: { type: "string", default: "3487" },
+  seed: { type: "string", default: "touchline-motion-check" },
 } });
 const origin = "http://127.0.0.1:" + values.port;
 const output = path.resolve(values.output);
@@ -19,7 +20,7 @@ const receipt = {
   commit: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
   treeClean: execFileSync("git", ["status", "--porcelain"], { encoding: "utf8" }).trim() === "",
   htmlSha256: createHash("sha256").update(await readFile(path.join(values.dir, "play.html"))).digest("hex"),
-  measuredAt: new Date().toISOString(), profiles: [],
+  measuredAt: new Date().toISOString(), seed: values.seed, profiles: [],
 };
 
 async function openWatch(page) {
@@ -28,7 +29,14 @@ async function openWatch(page) {
   await page.locator("#scout-first-name").fill("Morgan");
   await page.locator("#scout-last-name").fill("Reed");
   await page.getByRole("button", { name: /Projection Specialist/ }).click();
-  await page.getByRole("button", { name: "Take the call", exact: true }).click();
+  // All devices must draw the same ground, shirts and sideline actors for comparable timings.
+  await page.getByRole("button", { name: "Customize scout first", exact: true }).click();
+  const seedField = page.getByLabel("World Seed", { exact: true });
+  const next = page.getByRole("button", { name: "Continue", exact: true });
+  for (let step = 0; step < 5 && !await seedField.isVisible(); step++) await next.click();
+  await seedField.fill(values.seed);
+  await next.click();
+  await page.getByRole("button", { name: "Begin Career", exact: true }).click();
   await page.getByRole("button", { name: "Watch the match", exact: true }).click();
   const pitch = page.getByTestId("observation-pitch");
   await expect(pitch.getByTestId("touchline-film-canvas")).toHaveAttribute("data-render-state", "ready", { timeout: 30000 });
@@ -43,6 +51,8 @@ async function probeGeometry(canvas) {
     const extension = gl.getExtension("WEBGL_debug_renderer_info");
     const adapter = extension ? gl.getParameter(extension.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
     const frames = [];
+    let maxSidelineActors = 0;
+    let framesWithSidelineActors = 0;
     let drew = false;
     const restore = [];
     for (const method of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"]) {
@@ -54,14 +64,20 @@ async function probeGeometry(canvas) {
       let start;
       function tick(time) {
         start ??= time;
-        if (drew && time >= start + 500) frames.push(time);
+        if (drew && time >= start + 500) {
+          frames.push(time);
+          const visible = Number(node.dataset.sidelineCount) || 0;
+          maxSidelineActors = Math.max(maxSidelineActors, visible);
+          if (visible > 0) framesWithSidelineActors++;
+        }
         drew = false;
         if (time < start + 4000) { requestAnimationFrame(tick); return; }
         restore.forEach(callback => callback());
         const intervals = frames.slice(1).map((t, i) => t - frames[i]).sort((a, b) => a - b);
         const elapsed = frames.at(-1) - frames[0];
         resolve({ adapter, frames: frames.length, elapsed, fps: elapsed > 0 ? 1000 * (frames.length - 1) / elapsed : 0,
-          p95Ms: intervals[Math.floor(intervals.length * 0.95)] ?? null, width: node.width, height: node.height });
+          p95Ms: intervals[Math.floor(intervals.length * 0.95)] ?? null, canvasWidth: node.width, canvasHeight: node.height,
+          maxSidelineActors, framesWithSidelineActors });
       }
       requestAnimationFrame(tick);
     });
@@ -92,6 +108,7 @@ try {
         return route.abort();
       });
       const pitch = await openWatch(page);
+      const clipId = await pitch.locator("[data-clip-id]").first().getAttribute("data-clip-id");
       const canvas = pitch.getByTestId("touchline-film-canvas");
       const cdp = await context.newCDPSession(page);
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: profile.cpuRate });
@@ -109,7 +126,7 @@ try {
       if (profile.name === "desktop") await captureTouchlinePassage(pitch, canvas, path.join(output, "opening-passage.webm"));
       const bridge = await page.evaluate(() => typeof window.__GAME_STORE__);
       const passed = measurement.fps >= profile.target * 0.98 && exceptions.length === 0 && bridge === "undefined";
-      receipt.profiles.push({ ...profile, ...measurement, bridge, exceptions, blockedExternalHosts: [...new Set(external)], passed });
+      receipt.profiles.push({ ...profile, clipId, ...measurement, bridge, exceptions, blockedExternalHosts: [...new Set(external)], passed });
       console.log(profile.name, measurement.fps.toFixed(1) + " fps", measurement.adapter);
     } finally { await context.close(); }
   }
