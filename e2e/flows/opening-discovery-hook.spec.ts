@@ -3,6 +3,7 @@ import { readNativeSave } from "../helpers/native-save";
 import AxeBuilder from "@axe-core/playwright";
 import { dismissCareerMomentOverlays, expect, test, type GamePage } from "../fixtures";
 import { firstLoopTelemetry } from "../helpers/firstLoopTelemetry";
+import type { GameState } from "../../src/engine/core/types";
 
 test.describe("guided opening discovery hook", () => {
   test.setTimeout(120_000);
@@ -13,6 +14,55 @@ test.describe("guided opening discovery hook", () => {
       localStorage.removeItem("talentscout_player_experience");
     });
   });
+
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+    test(`a newcomer carries one witnessed action into the career without an interpretation form at ${viewport.width}px`, async ({ page, gamePage }, testInfo) => {
+      await page.setViewportSize(viewport);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto("/play");
+      await page.getByRole("button", { name: "Start Youth Scout Career", exact: true }).click();
+      await page.locator("#scout-first-name").fill("Casey");
+      await page.locator("#scout-last-name").fill("Vale");
+      await page.getByRole("button", { name: /Projection Specialist/ }).click();
+      await page.getByRole("button", { name: "Take the call", exact: true }).click();
+      await page.getByRole("button", { name: "Watch the match", exact: true }).click();
+
+      const pitch = page.getByTestId("observation-pitch");
+      const shirt = pitch.locator("[data-observation-pitch-marker]:not([data-unidentified-shirt])").first();
+      const selectedName = (await shirt.getAttribute("aria-label"))!.match(/^Track (.+?),/)![1];
+      const quickMark = pitch.getByRole("button", { name: "Mark this frame", exact: true });
+      await expect(quickMark).toBeDisabled();
+      const help = pitch.getByRole("button", { name: "How to watch", exact: true });
+      await expect(help).toHaveAttribute("aria-expanded", "false");
+      await shirt.click();
+      await pitch.getByRole("button", { name: "Next frame", exact: true }).click();
+      await quickMark.focus();
+      await page.keyboard.press("Enter");
+      await expect(pitch.getByRole("status")).toContainText("Mark saved");
+      await expect(page.getByRole("form", { name: "Record your observation" })).toHaveCount(0);
+      await expect(quickMark).toBeDisabled();
+      await expect(pitch.getByRole("button", { name: "Interpret this frame", exact: true })).toBeFocused();
+      await page.screenshot({ path: testInfo.outputPath("quick-observation.png") });
+      const accessibility = await new AxeBuilder({ page }).include('[data-testid="active-observation-layout"]').analyze();
+      expect(accessibility.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([]);
+
+      await finishFilmWatch(page);
+      const witnessed = page.getByRole("region", { name: "Your witnessed actions" });
+      await expect(witnessed.getByTestId("witnessed-frame")).toHaveCount(1);
+      await expect(witnessed).toContainText(selectedName);
+      await page.getByRole("button", { name: "Complete Reflection", exact: true }).click();
+      await gamePage.waitForScreen("openingDiscovery");
+      await expect.poll(async () => {
+        const save = await readNativeSave(page, 0, ["reflectionJournal"]);
+        const journal: GameState["reflectionJournal"] = save?.state.reflectionJournal ?? {};
+        return Object.values(journal).flatMap(entry => entry.eyeTestMarks ?? []);
+      }, { timeout: 20_000 }).toEqual([expect.objectContaining({
+        frameIndex: 1, interpretation: "noConclusion", confidence: "tentative", nextTest: "",
+        description: expect.stringMatching(/\S/),
+      })]);
+      gamePage.expectNoConsoleErrors();
+    });
+  }
 
   test("quick start reaches an uncertain discovery and persistent consequence through real UI", async ({ page, gamePage }, testInfo) => {
     const telemetry = firstLoopTelemetry(page, "guided-opening");
@@ -101,7 +151,7 @@ test.describe("guided opening discovery hook", () => {
 
     await page.getByRole("button", { name: "Watch the match" }).click();
     const actors = page.getByRole("group", { name: "Players in view" }).getByRole("button");
-    const mark = page.getByRole("button", { name: "Mark this frame" });
+    const mark = page.getByRole("button", { name: "Interpret this frame" });
     await expect(mark).toBeDisabled();
     await actors.first().focus();
     await page.keyboard.press("ArrowRight");

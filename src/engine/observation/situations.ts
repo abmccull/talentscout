@@ -390,6 +390,13 @@ export function createObservationSituation(
   );
 }
 
+/** A booked practice game has observable ground and opposition conditions before kick-off. */
+export function createReturnGameSituation(input: ObservationSituationInput, match: "smallSided" | "fullPitch") {
+  const baseline = resolveSituationBaseline(input.activityType, input.seed);
+  return buildObservationSituation({ ...input, venueType: match === "smallSided" ? "small-sided pitch" : "full pitch" },
+    baseline, { competitionLevel: "community", stakes: "routine", tacticalFrame: match === "smallSided" ? "pressing" : "structured" });
+}
+
 /** Rebuild the persisted snapshot after atmosphere and phase events are known. */
 export function applyAtmosphereToObservationSituation(
   situation: ObservationSituationSnapshot,

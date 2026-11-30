@@ -7,6 +7,7 @@ import { useGameStore } from "@/stores/gameStore";
 import { getReportMarketAudience } from "@/engine/reports/reportAudience";
 import { GameLayout } from "./GameLayout";
 import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
+import { FiledFrameReview } from "./observation/ReportFrameComparison";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -288,6 +289,7 @@ function ReportDetailModal({
                 </div>
               </div>
 
+              {report.evidenceAssessment.frameComparison && <div className="mt-4"><FiledFrameReview comparison={report.evidenceAssessment.frameComparison} /></div>}
               {report.evidenceAssessment.witnessedMarks?.length ? <div className="mt-4 space-y-2">
                 <h4 className="font-semibold">Actions cited at filing</h4>
                 {report.evidenceAssessment.witnessedMarks.map(mark => <EyeTestEvidenceNote key={mark.id} mark={mark} />)}

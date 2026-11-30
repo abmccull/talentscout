@@ -64,7 +64,7 @@ import {
 import { YouthPortraitWithFallback } from "./YouthPortrait";
 import { ObservationPitch } from "./observation/ObservationPitch";
 import { LeaveObservationButton } from "./observation/LeaveObservationButton";
-import { FOLLOW_UP_CONDITIONS } from "@/engine/observation/eyeTestFollowUp";
+import { FOLLOW_UP_CONDITIONS, RETURN_MATCHES, WATCH_POSITIONS } from "@/engine/observation/eyeTestFollowUp";
 import { notebookInsightBlockReason, notebookInsightScope } from "@/engine/insight/notebookInsight";
 import { useTutorialStore } from "@/stores/tutorialStore";
 import { findTouchlineEncounter } from "@/engine/rivals/touchlineEncounter";
@@ -728,6 +728,8 @@ const SetupView = memo(function SetupView({ session, onBegin, onQuestionChange }
       </h2>
       {session.eyeTestFollowUp && <section className="mb-4 max-w-md border-l-2 border-[var(--primary)] px-4 py-1 text-left" aria-label="Your planned test">
         <h3 className="font-semibold text-zinc-100">Your planned test · {FOLLOW_UP_CONDITIONS[session.eyeTestFollowUp.condition]}</h3>
+        {session.eyeTestFollowUp.match && <p className="text-sm">{RETURN_MATCHES[session.eyeTestFollowUp.match]}
+          {session.eyeTestFollowUp.opponent && " against " + session.eyeTestFollowUp.opponent.name + "’s practice side"} · {WATCH_POSITIONS[session.eyeTestFollowUp.viewpoint ?? "touchline"]}</p>}
         {session.eyeTestFollowUp.question && <p className="mt-1 text-sm text-zinc-300">{session.eyeTestFollowUp.question}</p>}
         <p className="mt-1 text-sm text-zinc-400">Watch {players.find((p) => p.playerId === session.eyeTestFollowUp?.playerId)?.name ?? "the prospect"} and mark a frame if that condition occurs.</p>
       </section>}

@@ -23,6 +23,8 @@ import { Progress } from "@/components/ui/progress";
 import { DAY_LABELS } from "../calendar/activityPlanning";
 import { SKILL_LABELS } from "./careerScreenModel";
 
+import { ScoutCoaching } from "./ScoutCoaching";
+
 const selectClass = "min-h-11 w-full rounded-md border border-white/20 bg-[var(--background)] px-3 py-2 text-sm text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]";
 const studyActivity = { type: "study" as const, slots: ACTIVITY_SLOT_COSTS.study, description: "Case study" };
 
@@ -110,6 +112,7 @@ export function ScoutDevelopmentPanel({ gameState }: { gameState: GameState }) {
         <CardTitle as="h2" className="font-editorial text-2xl">Practice and recent lessons</CardTitle>
       </CardHeader>
       <CardContent className="space-y-5">
+        <ScoutCoaching gameState={gameState} dayIndex={availableDays[0]?.index} onFeedback={setFeedback} />
         <div className="grid gap-4 md:grid-cols-2">
           <label className="space-y-1.5 text-sm font-medium text-white">
             <span>Training focus</span>

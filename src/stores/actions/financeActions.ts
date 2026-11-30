@@ -805,7 +805,8 @@ export function createFinanceActions(get: GetState, set: SetState) {
 
     assignAgencyEmployee: (employeeId: string, assignment: EmployeeAssignment) => {
       const { gameState } = get();
-      if (!gameState?.finances || assignment.fieldworkId) return;
+      if (!gameState?.finances || assignment.fieldworkId || assignment.placementCheckId
+        || gameState.finances.employees.find(emp => emp.id === employeeId)?.currentAssignment?.placementCheckId) return;
       const updated = {
         ...gameState.finances,
         employees: gameState.finances.employees.map((emp) =>
@@ -958,7 +959,7 @@ export function createFinanceActions(get: GetState, set: SetState) {
 
     assignEmployeeToAgencySatellite: (employeeId: string, officeId: string) => {
       const { gameState } = get();
-      if (!gameState?.finances) return;
+      if (!gameState?.finances || gameState.finances.employees.find(emp => emp.id === employeeId)?.currentAssignment?.placementCheckId) return;
       set({ gameState: { ...gameState, finances: assignEmployeeToSatellite(gameState.finances, employeeId, officeId) } });
     },
 
@@ -971,7 +972,7 @@ export function createFinanceActions(get: GetState, set: SetState) {
 
     trainAgencyEmployee: (employeeId: string, skillIndex: 1 | 2 | 3) => {
       const { gameState } = get();
-      if (!gameState?.finances) return;
+      if (!gameState?.finances || gameState.finances.employees.find(emp => emp.id === employeeId)?.currentAssignment?.placementCheckId) return;
       const updated = enrollInTraining(gameState.finances, employeeId, skillIndex);
       if (updated) {
         // Fix the week/season on the training transaction

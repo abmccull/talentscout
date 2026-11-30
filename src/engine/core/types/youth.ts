@@ -7,7 +7,7 @@ import type {
   ScoutingQuestionId,
 } from "./activities";
 import type { CareerSnapshot } from "./discovery";
-import type { AttributeDomain, Player, PlayerAttribute, Position, WonderkidTier } from "./player";
+import type { AttributeDomain, GameDate, Player, PlayerAttribute, Position, WonderkidTier } from "./player";
 import type { ConvictionLevel } from "./reports";
 import type { ScoutingEvidenceCard, ScoutingEvidenceDecision } from "./scouting";
 
@@ -72,6 +72,8 @@ export interface PlacementOffer {
     targetSeason: number;
     wage: number;
   };
+  /** First time the scout advised the family to wait; later advice can change. */
+  advisedWaitingAt?: GameDate;
   clubReasons?: string[];
   scoreBreakdown?: import("./reports").ClubDecision["scoreBreakdown"];
   advice?: PlacementAdvice & { week: number; season: number };
@@ -79,6 +81,8 @@ export interface PlacementOffer {
 }
 
 export interface PlacementReport {
+  /** Dated family introduction from an expired offer on which the scout advised waiting. */
+  familyIntroduction?: PlacementAftercareRecord["familyIntroduction"];
   proposalMandate?: PlacementMandate;
   offer?: PlacementOffer;
   id: string;
@@ -167,6 +171,7 @@ export interface ReflectionFlaggedMomentRecord {
 }
 
 export interface ReflectionJournalEntry {
+  watchedDayIndex?: number;
   eyeTestFollowUp?: import("./scouting").EyeTestFollowUpReview;
   watchSourceId?: string;
   eyeTestMarks?: import("./scouting").EyeTestMark[];
@@ -263,7 +268,25 @@ export interface AlumniSeasonStats {
   source?: "canonicalCompetition" | "legacyEstimate";
 }
 
+export interface PlacementAftercareRecord {
+  managerAtSigning?: string;
+  regionAtSigning?: string;
+  countryAtSigning?: string;
+  familyIntroduction?: { playerId: string; name: string; date: GameDate };
+  check?: {
+    id: string;
+    opened: GameDate;
+    reason: "managerChanged" | "competition" | "minutes";
+    detail: string;
+    closed?: GameDate;
+    outcome?: "checked" | "filed";
+    author?: string;
+    findings?: string;
+  };
+}
+
 export interface AlumniRecord {
+  aftercare?: PlacementAftercareRecord;
   /** Each scout-owned placement has at most three sporting checkpoints and one forecast. */
   learningCredits?: {
     debut?: boolean;

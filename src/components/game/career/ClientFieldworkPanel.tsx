@@ -15,8 +15,9 @@ import { isAgencyCareer } from "@/engine/finance/agency";
 import { getCommissionDisclosureRisk } from "@/engine/youth/caseWork";
 
 export function ClientFieldworkPanel({ state }: { state: GameState }) {
-  const [offerId, setOfferId] = useState("");
-  const [playerId, setPlayerId] = useState("");
+  const requested = useGameStore(s => s.requestedClientWork);
+  const [offerId, setOfferId] = useState(requested?.offerId ?? "");
+  const [playerId, setPlayerId] = useState(requested?.playerId ?? "");
   const store = useGameStore.getState();
   const finances = state.finances;
   if (!finances || state.scout.careerPath === "club") return null;
@@ -144,6 +145,7 @@ export function ClientFieldworkPanel({ state }: { state: GameState }) {
               </select>
             </label>
             <p className="text-sm">
+              {offer.reason && <span className="mb-1 block">{offer.reason}</span>}
               Age {offer.maxAge} or younger · Deadline S{offer.due.season} W{offer.due.week} · £{offer.fee} on
               delivery
               {offer.kind === "grassroots" && " · Local work, no entry or travel fee"}

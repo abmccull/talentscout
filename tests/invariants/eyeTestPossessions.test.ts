@@ -5,6 +5,11 @@ import {
   captureEyeTestClip, EYE_TEST_PATTERNS, getEyeTestPossession, playEyeTestClip, resolveEyeTestFact,
 } from "@/engine/observation/eyeTestPossessions";
 import type { SessionPlayer } from "@/engine/observation/types";
+import type { PlannedEyeTest } from "@/engine/core/types";
+import { localReturnMatchSource } from "@/engine/observation/eyeTestFollowUp";
+import { eyeTestPractice, recordEyeTestMark, skillForEyeTestMark } from "@/engine/observation/eyeTestNotebook";
+import { reviewEyeTestFollowUp } from "@/engine/observation/eyeTestRetest";
+import type { ObservationSession } from "@/engine/observation/types";
 
 function player(id: string, position: string, clubId: string): SessionPlayer {
   return { playerId: id, name: "Player " + id, position, clubId, age: 16,
@@ -23,6 +28,128 @@ function watch() {
 }
 
 describe("first-hand touchline possessions", () => {
+  function returnWatch(week: number, match: "smallSided" | "fullPitch", viewpoint: "touchline" | "goalEnd" = "touchline") {
+    const plan: PlannedEyeTest = { match, viewpoint, markId: "original", playerId: "a", condition: "underPressure",
+      question: "What happens when someone closes him down?", originalSource: "fixture:earlier",
+      originalInterpretation: "decisionMaking", originalReaction: "promising" };
+    return { ...watch(), contextualFilm: true as const, watchSourceId: localReturnMatchSource(plan, 1, week), eyeTestFollowUp: plan };
+  }
+
+  it("makes the booked match affect the football and can still leave a pressure question untested", () => {
+    const pressure = { smallSided: 0, fullPitch: 0 };
+    const decoyEndings = new Set<string>();
+    for (let week = 1; week <= 16; week++) {
+      for (const match of ["smallSided","fullPitch"] as const) {
+        const visit = returnWatch(week, match);
+        for (const phase of visit.phases) {
+          const film = getEyeTestPossession(visit, phase.index)!;
+          if (film.clip.response?.defending === "press") {
+            pressure[match]++;
+            const passer = film.clip.actors.find(actor => actor.role === "passer")!;
+            expect(film.frames[2].facts[passer.id].classifications).toContain("pressureResponse");
+          }
+          if (film.clip.pattern === "decoyRun") {
+            const final = film.frames[4];
+            decoyEndings.add(film.clip.actors.find(actor => actor.id === final.ownerId)?.role ?? "free ball");
+          }
+        }
+      }
+    }
+    expect(pressure.smallSided).toBeGreaterThan(pressure.fullPitch + 20);
+    expect(pressure.smallSided).toBeLessThan(96);
+    expect(decoyEndings.size).toBeGreaterThan(2);
+  });
+
+  it("keeps the same ball and evidence across viewing positions, with equivalent directional transcripts", () => {
+    const sideline = returnWatch(3, "fullPitch");
+    const goal = returnWatch(3, "fullPitch","goalEnd");
+    expect(sideline.watchSourceId).toBe(goal.watchSourceId);
+    const first = getEyeTestPossession(sideline, 0)!;
+    const second = getEyeTestPossession(goal, 0)!;
+    expect(second.clip.viewpoint).toBe("goalEnd");
+    expect(playEyeTestClip(JSON.parse(JSON.stringify(second.clip)))).toEqual(second);
+    expect(first.frames.map(frame => [frame.ball, frame.positions, frame.ownerId])).toEqual(
+      second.frames.map(frame => [frame.ball, frame.positions, frame.ownerId]));
+    for (const actor of first.clip.actors) for (const [i, frame] of first.frames.entries()) {
+      expect(second.frames[i].facts[actor.id].classifications).toEqual(frame.facts[actor.id].classifications);
+      expect(second.frames[i].facts[actor.id].description).not.toMatch(/upper|lower|right goal|left goal/);
+    }
+    expect(first.frames.flatMap(frame => Object.values(frame.facts)).some(fact => /upper|lower|right goal|left goal/.test(fact.description))).toBe(true);
+  });
+
+  it("uses a player's receiving skill in a pressured release and preserves adverse outcomes for strong players", () => {
+    const intercepted = { novice: 0, experienced: 0 };
+    for (let week = 1; week <= 16; week++) {
+      const visit = returnWatch(week,"smallSided");
+      for (const [experience, craft] of [["novice", 2], ["experienced", 18]] as const) {
+        const players = visit.players.map(p => ({ ...p, receivingCraft: craft }));
+        for (const phase of visit.phases) {
+          const clip = captureEyeTestClip({ ...visit, players },phase.index)!;
+          if (clip.response?.ending === "intercepted") {
+            intercepted[experience]++;
+            const film = playEyeTestClip(clip);
+            const defender = clip.actors.find(actor => actor.role === "marker")!;
+            expect(film.frames[4].ownerId).toBe(defender.id);
+            expect(film.frames[4].facts[defender.id].description).toContain("Possession has changed sides");
+          }
+        }
+      }
+    }
+    expect(intercepted.novice).toBeGreaterThan(intercepted.experienced + 5);
+    expect(intercepted.experienced).toBeGreaterThan(0);
+  });
+
+  it("lets the same shirt defend an attack, build another and use its keeper under pressure", () => {
+    let recycledToKeeper = false;
+    const team = [player("keeper","GK","hill"), player("defender","CB","hill")];
+    for (let week = 1; week <= 20; week++) {
+      const visit = { ...returnWatch(week, "fullPitch"), players: team };
+      const first = captureEyeTestClip(visit, 0)!;
+      const second = captureEyeTestClip(visit, 1)!;
+      const defender = (clip: typeof first) => clip.actors.find(actor => actor.id === "defender")!;
+      expect(defender(first).side).toBe(defender(second).side);
+      expect(["marker", "cover"]).toContain(defender(second).role);
+      expect(["passer", "runner", "outlet"]).toContain(defender(first).role);
+      for (const phase of visit.phases) {
+        const film = getEyeTestPossession(visit, phase.index)!;
+        if (film.frames[4].ownerId === "keeper") {
+          recycledToKeeper = true;
+          expect(film.frames[4].facts.keeper.description).toContain("receives the ball");
+          expect(film.frames[4].positions.keeper[0]).toBeLessThan(10);
+        }
+      }
+    }
+    expect(recycledToKeeper).toBe(true);
+  });
+
+  it("bases a lesson on the return mark that settled the call, including restraint or an unsupported final claim", () => {
+    const visit = returnWatch(4, "fullPitch");
+    const session: ObservationSession = { ...visit, state: "active", eyeTestFollowUp: { ...visit.eyeTestFollowUp, condition: "open" } };
+    function record(s: ObservationSession, phaseIndex: number, read: "supported" | "noConclusion" | "anomaly") {
+      const playing = { ...s, currentPhaseIndex: phaseIndex };
+      const film = getEyeTestPossession(playing,phaseIndex)!;
+      const frameIndex = film.frames.findIndex(frame => frame.facts.a.classifications.some(value => value !== "noConclusion"));
+      expect(frameIndex).toBeGreaterThan(0);
+      const fact = film.frames[frameIndex].facts.a;
+      return recordEyeTestMark(playing, { playerId: "a", phaseIndex, frameIndex, factId: fact.id,
+        interpretation: read === "supported" ? fact.classifications.find(value => value !== "noConclusion")! : read,
+        reaction: phaseIndex ? "concerning" : "promising", confidence: read === "noConclusion" ? "tentative" : "working", nextTest: "" });
+    }
+    const first = record(session,0,"supported");
+    const revised = record(first,1,"supported");
+    const last = revised.eyeTestMarks!.at(-1)!;
+    expect(reviewEyeTestFollowUp(revised)).toMatchObject({ outcome: "revised", markIds: revised.eyeTestMarks!.map(mark => mark.id) });
+    expect(eyeTestPractice(revised, {})).toMatchObject({ independentTest: true, withheld: false, skill: skillForEyeTestMark(last),
+      description: expect.stringContaining("(concerning)") });
+    expect(eyeTestPractice(revised,{})?.description.endsWith(last.description)).toBe(true);
+    const withheld = record(first,1,"noConclusion");
+    expect(reviewEyeTestFollowUp(withheld)?.outcome).toBe("withheld");
+    expect(eyeTestPractice(withheld, {})).toMatchObject({ independentTest: true, withheld: true, skill: "playerJudgment" });
+    const unsupported = record(first,1,"anomaly");
+    expect(reviewEyeTestFollowUp(unsupported)?.outcome).toBe("withheld");
+    expect(eyeTestPractice(unsupported, {})).toBeUndefined();
+  });
+
   it("covers six different 8-second passages with real shirts, two intact teams and a moving ball", () => {
     const session = watch();
     const patterns = session.phases.map(phase => {

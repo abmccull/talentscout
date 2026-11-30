@@ -220,9 +220,9 @@ const YOUTH_GUIDED_MILESTONES: GuidedMilestoneDefinition[] = [
     ],
     title: "Record a useful moment",
     mentorText:
-      "Choose a frame and record what you saw. Add your interpretation, your confidence and what you would watch next.",
+      "Mark this frame saves the action. If you have a theory about it, choose Interpret this frame to add your reading.",
     mentorTextFreelance:
-      "Mark an action if you saw something worth following. You can record an uncertainty or finish this visit without a mark.",
+      "Mark this frame keeps what you saw in one step. You can add a reading later in this passage or keep watching.",
     position: "left",
     interactive: true,
     screen: "observation",

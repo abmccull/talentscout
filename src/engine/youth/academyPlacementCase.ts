@@ -300,6 +300,7 @@ export function scoreAcademyClubDecision(input: {
   scout: Scout;
   club: Club;
   relationshipScore?: number;
+  directorChallenge?: { adjustment: number; reason: string };
   placementStrategy?: {
     pitchPosture?: import("@/engine/core/types").PlacementPitchPosture;
     supportCondition?: import("@/engine/core/types").PlacementSupportCondition;
@@ -499,6 +500,7 @@ export function scoreAcademyClubDecision(input: {
     + placementReputationAdjustment
     + mobilityAdjustment
     + placementStrategyAdjustment
+    + (input.directorChallenge?.adjustment ?? 0)
     + (input.rng.next() - 0.5) * 8,
   );
   const breakdown = {
@@ -528,6 +530,7 @@ export function scoreAcademyClubDecision(input: {
   rankedWeaknesses.sort((left, right) => left[1] - right[1]);
   const requestedEvidenceCategory = rankedWeaknesses[0]?.[0];
   const reasons = [
+    ...(input.directorChallenge ? [input.directorChallenge.reason] : []),
     briefFit >= 75
       ? "The player closely matches the academy brief."
       : "The player only partially matches the requested profile.",

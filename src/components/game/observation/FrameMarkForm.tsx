@@ -3,13 +3,7 @@
 import { useState, type FormEvent } from "react";
 import type { EvidenceClassificationId, EyeTestMark, EyeTestMarkInput } from "@/engine/core/types";
 import type { EyeTestActor, EyeTestFact } from "@/engine/observation/eyeTestPossessions";
-
-const READS: Record<EvidenceClassificationId, string> = {
-  noConclusion: "Insufficient evidence", offBallMovement: "Movement off the ball",
-  decisionMaking: "Choice of action", technicalExecution: "Technical execution",
-  preReceiveDecision: "Preparation before receiving", pressureResponse: "Response to pressure",
-  physicalExecution: "Physical execution", physicalRepeatability: "Repeat physical effort", anomaly: "An unusual action",
-};
+import { FRAME_READ_LABELS } from "@/engine/observation/frameComparison";
 
 const control = "mt-1 min-h-11 w-full rounded border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--foreground)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]";
 interface Props {
@@ -46,11 +40,12 @@ export function FrameMarkForm({ actor, fact, phaseIndex, frameIndex, existing, o
   }} className="mt-2 border-t border-[var(--border)] pt-3" aria-label="Record your observation" data-tutorial-id="observation-reactions">
     <h3 className="font-semibold text-[var(--foreground)]">Your mark · {actor.name} · {frameIndex * 2}s</h3>
     <p className="mt-1 text-sm text-[var(--muted-foreground)]">{fact.description}</p>
+    {existing && existing.frameIndex !== frameIndex && <p className="mt-1 text-sm">Saving this frame replaces your {existing.frameIndex * 2}s mark for this shirt in this passage.</p>}
     {actor.contextual && <p className="mt-1 text-sm text-[var(--muted-foreground)]">Unidentified player · This mark stays in the watch notebook.</p>}
     <div className="mt-3 grid grid-cols-2 gap-2">
       <label className="col-span-2 text-xs text-[var(--muted-foreground)]">What might it show?
         <select className={control} value={interpretation} onChange={e => setInterpretation(e.target.value as EvidenceClassificationId)}>
-          {Object.entries(READS).map(([value,label]) => <option value={value} key={value}>{label}</option>)}
+          {Object.entries(FRAME_READ_LABELS).map(([value,label]) => <option value={value} key={value}>{label}</option>)}
         </select>
       </label>
       <label className="text-xs text-[var(--muted-foreground)]">Initial impression

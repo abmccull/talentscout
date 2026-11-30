@@ -30,6 +30,7 @@ const ACTIVITY_LABELS: Record<string, string> = {
   writeReport:            "Report Writing",
   networkMeeting:         "Network Meeting",
   trainingVisit:          "Training Visit",
+  placementCheck:         "Family check-in",
   study:                  "Study Session",
   rest:                   "Rest Day",
   academyVisit:           "Academy Visit",

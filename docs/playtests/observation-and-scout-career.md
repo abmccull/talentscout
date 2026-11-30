@@ -21,4 +21,22 @@ With a career containing two real offers, ask the scout to advise a prospect who
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | | | | | | | | |
 
-The first-round observation target is six of eight participants independently citing a visible action and recognizing a related action in the unfamiliar possession, with at least two defensible interpretations across the group. Score unaided attempts before hints. Record disagreement and accessibility failures. A correct guess about future potential does not establish that they understood the play. Keep the six possessions until this exercise establishes which sequences are worth expanding.
+The first-round observation target is six of eight participants independently citing a visible action and recognizing a related action in the unfamiliar possession, with at least two defensible interpretations across the group. Score unaided attempts before hints. Record disagreement and accessibility failures.
+
+## Pace and return visits
+
+Include people who have never played a football simulation and people who play or coach football. Record results for each group separately. Give each person their own save to resume over three evenings. Leave settings, the transcript, assisted planning and detailed tools available throughout. Obtain consent before observing or recording a session.
+
+| Evening | Prompt | What to record |
+| --- | --- | --- |
+| First | Follow anyone you find interesting, save a moment and plan your first working week. | Time to first mark and first week advanced, help requested, unwanted interruptions, any point where the player feels obliged to type or fill a day. |
+| Second | Decide how to check your first impression while meeting another commitment. | Choice of opponent and viewpoint, time spent on routine planning, work given up, and whether a return visit changed the original judgment. |
+| Third | Resume your own career without a recap from the moderator. | Person or promise recalled unaided, remaining question, decision prompted by career history, and whether the player voluntarily starts another week. |
+
+Use the same passage twice with contrasting opponent pressure in the second session. Ask what the player saw before asking what it meant. For a newer player, listen for a concrete movement in their own words. For an experienced player, listen for the evidence that would make them reconsider. Record when either player recognizes repeated motion without finding a new decision.
+
+During the first session count actions between selecting a shirt and saving the frame, and between arriving in Planner with an existing booking and filling its open days. The intended short route takes one action at each point. Record voluntary exploration separately. Report actual elapsed times, drop-offs and reasons for continuing before setting a pacing target.
+
+## Reproduce the calendar comparison
+
+Set `SCOUT_ASSISTED_WEEK_OUTPUT` to a writable JSON file path, then run `npx vitest run --config vitest.release-soak.config.ts tests/release/assistedWeeks.soak.ts`. The two careers use the same seed, starting skills and client decisions. One uses the suggested week and the other books its activities individually. The receipt records all twelve weeks, the players reported on, client fees, skill experience and the reconciled cash ledger. Measure perceived effort and enjoyment separately with the participants above.

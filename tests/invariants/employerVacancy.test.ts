@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import type { Activity, GameState } from "@/engine/core/types";
-import { canRunEmployerTrial, employerVacancyCandidates, isLiveEmployerVacancy, recordVacancyChoice } from "@/engine/youth/employerVacancy";
+import type { Activity, EyeTestMark, GameState, Observation } from "@/engine/core/types";
+import { assessDirectorChallenge, canRunEmployerTrial, employerVacancyCandidates, getDirectorPreference, isLiveEmployerVacancy, recordVacancyChoice } from "@/engine/youth/employerVacancy";
 import { getYouthVenuePool } from "@/engine/youth/venues";
 import { createRNG } from "@/engine/rng";
 import { useGameStore } from "@/stores/gameStore";
@@ -43,6 +43,51 @@ function fixture() {
 }
 
 describe("employer's academy vacancy", () => {
+  it("lets a scout challenge a public age preference with a dated personal watch, preserved through reload", () => {
+    const { state, youth, peer, brief } = fixture();
+    const vacancy = { ...brief, developmentPriority: "earlyReadiness" as const };
+    const watched = { id: "first-look", week: 1, season: 1, watchSourceId: "youth-match", context: "schoolMatch",
+      scoutId: state.scout.id, playerId: youth.player.id, flaggedMoments: [{ description: "Recovered the loose ball", attribute: "tackling", phase: 1, positive: true }],
+      attributeReadings: [], notes: [] } satisfies Observation;
+    const contest: GameState = { ...state, currentWeek: 2, youthRecruitmentBriefs: { [brief.id]: vacancy },
+      unsignedYouth: { [youth.id]: { ...youth, player: { ...youth.player, age: 15 }, discoveredBy: [state.scout.id] },
+        [peer.id]: { ...peer, player: { ...peer.player, position: youth.player.position, age: 17 }, discoveredBy: [state.scout.id] } },
+      observations: { [watched.id]: watched, guest: { ...watched, id: "guest", scoutId: "guest-scout" } } };
+    expect(getDirectorPreference(vacancy, employerVacancyCandidates(contest, vacancy))?.player.id).toBe(peer.player.id);
+    expect(recordVacancyChoice(contest, brief.id, "recommend", youth.player.id, "guest")).toBe(contest);
+    useGameStore.setState({ gameState: contest });
+    useGameStore.getState().chooseAcademyCandidate(brief.id, "recommend", youth.player.id, watched.id);
+    const saved = structuredClone(useGameStore.getState().gameState!);
+    const decision = (s: GameState) => assessDirectorChallenge(s, s.youthRecruitmentBriefs[brief.id], youth.player.id);
+    expect(saved.youthRecruitmentBriefs[brief.id].employerChoice).toMatchObject({ directorAlternativeId: peer.player.id, citedObservationId: watched.id });
+    expect(decision(saved)).toMatchObject({ adjustment: 1, reason: expect.stringContaining("S1 W1") });
+    expect(recordVacancyChoice(saved, brief.id, "recommend", youth.player.id, watched.id)).toBe(saved);
+    expect(decision({ ...saved, observations: { ...saved.observations, repeat: { ...watched, id: "repeat", week: 2 } } })?.adjustment).toBe(1);
+    expect(decision({ ...saved, observations: { ...saved.observations, second: { ...watched, id: "second", watchSourceId: "second-game", week: 2 } } })?.adjustment).toBe(3);
+    expect(decision({ ...saved, currentWeek: 3, observations: { ...saved.observations, later: { ...watched, id: "later", watchSourceId: "later-game", week: 3 } } })?.adjustment).toBe(1);
+    const assessMarks = (firstSupported: boolean, secondSupported: boolean) => {
+      const rows = [watched, { ...watched, id: "second", week: 2, watchSourceId: "second-game" }];
+      const marked = { ...saved, observations: { ...saved.observations }, reflectionJournal: { ...saved.reflectionJournal } };
+      for (const [index, row] of rows.entries()) {
+        const mark: EyeTestMark = { id: "mark-" + row.id, playerId: youth.player.id, clipId: "clip", phaseIndex: 0, frameIndex: 1,
+          factId: "recovery", description: "Recovered a loose ball", nextTest: "Stronger opposition", interpretation: "pressureResponse",
+          reaction: "promising", confidence: "working", supported: (index === 0 ? firstSupported : secondSupported) ? ["pressureResponse"] : ["technicalExecution"] };
+        marked.observations[row.id] = { ...row, flaggedMoments: [], eyeTestMarkIds: [mark.id] };
+        marked.reflectionJournal[row.id] = { id: row.id, sessionId: row.id, activityType: "schoolMatch", week: row.week,
+          season: row.season, playerIds: [youth.player.id], notes: [], hypotheses: [], createdAt: row.week, eyeTestMarks: [mark] };
+      }
+      return decision(marked)?.adjustment;
+    };
+    expect(assessMarks(true, true)).toBe(3);
+    expect(assessMarks(true, false)).toBe(1);
+    expect(assessMarks(false, true)).toBe(1);
+    expect(assessMarks(false, false)).toBe(1);
+    expect(decision({ ...saved, observations: { ...saved.observations, second: { ...watched, id: "second", watchSourceId: "second-game", week: 2,
+      flaggedMoments: [{ ...watched.flaggedMoments[0], positive: false }] } } })).toMatchObject({ adjustment: 0, reason: expect.stringContaining("conflicting") });
+    expect(decision(recordVacancyChoice(saved, brief.id, "leaveOpen"))).toBeUndefined();
+    expect(decision({ ...saved, scout: { ...saved.scout, careerPath: "independent" } })).toBeUndefined();
+  });
+
   it("requires a current vacancy and an identified, eligible prospect", () => {
     const { youth, peer, club, brief, state } = fixture();
     expect(isLiveEmployerVacancy(state, brief)).toBe(true);

@@ -93,7 +93,7 @@ import {
 import { getPlacementPitchOptions } from "@/engine/youth/placement";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { canRunEmployerTrial } from "@/engine/youth/employerVacancy";
-import { findEyeTestSourceMark, FOLLOW_UP_CONDITIONS } from "@/engine/observation/eyeTestFollowUp";
+import { findEyeTestSourceMark, validReturnWatch } from "@/engine/observation/eyeTestFollowUp";
 import { matchesBookedTravel } from "@/engine/world/travel";
 import { cancelPendingTravel } from "./cancelPendingTravel";
 import {
@@ -226,6 +226,7 @@ import { processWeeklyRelationshipActivities } from "./weeklyRelationshipActivit
 import { processWeeklyReportActivities } from "./weeklyReportActivities";
 import { processWeeklyActivityFeedback } from "./weeklyActivityFeedback";
 import { processWeeklyObservationActivities } from "./weeklyObservationActivities";
+import { openPlacementAftercare } from "@/engine/youth/placementAftercare";
 import { processWeeklyPlacementResolution } from "./weeklyPlacementResolution";
 import {
   applyWeeklyStrategyAndInteractiveModifiers,
@@ -276,8 +277,14 @@ export function createWeeklyActions(
     const { gameState } = get();
     if (!gameState || isWeekPlanningLocked(gameState)) return;
     if (!canRunEmployerTrial(gameState, activity)) return;
+    if (activity.type === "placementCheck") {
+      const visit = openPlacementAftercare(gameState);
+      if (!visit || activity.targetId !== visit.playerId || activity.slots !== 1 || activity.instanceId !== `aftercare:${visit.id}`
+        || gameState.schedule.activities.some(a => a?.instanceId === activity.instanceId)
+        || gameState.finances?.employees?.some(e => e.currentAssignment?.placementCheckId === visit.id)) return;
+    }
     if (activity.eyeTestFollowUp && (activity.type !== "followUpSession" || !activity.targetId
-      || !Object.hasOwn(FOLLOW_UP_CONDITIONS, activity.eyeTestFollowUp.condition)
+      || !validReturnWatch(activity.eyeTestFollowUp)
       || !findEyeTestSourceMark(gameState, activity.targetId, activity.eyeTestFollowUp.markId))) return;
     // An auto-planned pitch can receive its audience in its existing slot.
     // Validate the proposed edit before writing so a rejected choice preserves the booking.
@@ -1076,7 +1083,8 @@ export function createWeeklyActions(
         if (result.status !== "completed") continue;
         recommendationReviews[result.review.id] = result.review;
         if (alumnus) {
-          const credit = settlePlacementReviewLearning(reviewedScout, alumnus, sourceReport, placementReport, result.review, caseReports);
+          const credit = settlePlacementReviewLearning(reviewedScout, alumnus, sourceReport, placementReport, result.review, caseReports,
+            movementHistoryByPlayerId.get(review.playerId) ?? []);
           if (credit.record !== alumnus) {
             if (reviewedAlumni === stateWithScheduleApplied.alumniRecords) reviewedAlumni = [...reviewedAlumni];
             reviewedAlumni[alumnusIndex] = credit.record;

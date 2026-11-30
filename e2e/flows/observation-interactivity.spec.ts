@@ -23,7 +23,7 @@ test.describe("interactive observation pitch", () => {
     const count = await page.evaluate(() => (window as any).__GAME_STORE__.getState().activeSession.players.length);
     await expect(pitch.locator("[data-observation-pitch-marker]:not([data-unidentified-shirt])")).toHaveCount(count);
     await expect(page.locator('[data-observation-pitch-marker][tabindex="0"]')).toHaveCount(1);
-    const mark = pitch.getByRole("button", { name: "Mark this frame" });
+    const mark = pitch.getByRole("button", { name: "Interpret this frame" });
     await expect(mark).toBeDisabled();
     await players.first().focus();
     if (count > 1) {
@@ -87,7 +87,7 @@ test.describe("interactive observation pitch", () => {
     const transcript = pitch.getByRole("button", { name: "Frame transcript" });
     await transcript.tap();
     await expect(transcript).toHaveAttribute("aria-expanded", "true");
-    await pitch.getByRole("button", { name: "Mark this frame" }).tap();
+    await pitch.getByRole("button", { name: "Interpret this frame" }).tap();
     const form = page.getByRole("form", { name: "Record your observation" });
     await expect(form.getByRole("heading")).toContainText(selectedName);
     const box = await form.getByRole("button", { name: "Save mark" }).boundingBox();
@@ -139,7 +139,7 @@ test("an unidentified shirt can be marked without creating a prospect", async ({
   await page.getByRole("button", { name: "Begin Observation" }).click();
   const pitch = page.getByTestId("observation-pitch");
   await pitch.getByRole("button", { name: /^Track unidentified/ }).first().click();
-  await pitch.getByRole("button", { name: "Mark this frame" }).click();
+  await pitch.getByRole("button", { name: "Interpret this frame" }).click();
   const form = page.getByRole("form", { name: "Record your observation" });
   await form.getByLabel("Notebook annotation").fill("A light shirt cut off the near pass.");
   await form.getByRole("button", { name: "Save mark" }).click();

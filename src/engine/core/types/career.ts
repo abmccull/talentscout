@@ -89,6 +89,8 @@ export interface ScoutDevelopmentLesson {
 }
 
 export interface ScoutDevelopment {
+  /** IDs from the finite training library, independent of the rolling display history. */
+  completedExercises?: string[];
   focus?: ScoutSkill;
   /** Recent entries for display. Settlement is guarded separately from this list. */
   lessons: ScoutDevelopmentLesson[];

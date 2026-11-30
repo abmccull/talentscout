@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { useReducedMotion } from "framer-motion";
 import type { EyeTestMarkInput } from "@/engine/core/types";
 import type { ObservationSession, SessionPhase } from "@/engine/observation/types";
-import { getEyeTestPossession, playEyeTestClip, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
+import { getEyeTestPossession, playEyeTestClip, projectEyeTestPoint, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
 import { getScoutObservationTools } from "@/engine/scout/development";
 import { useGameStore } from "@/stores/gameStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -25,15 +25,16 @@ const buttonClass = "min-h-11 rounded border border-[var(--border)] px-3 text-sm
 function FrameAccount({ film, index, label }: { film: EyeTestPossession; index: number; label: string }) {
   const frame = film.frames[index];
   const owner = film.clip.actors.find(actor => actor.id === frame.ownerId);
+  const [ballX,ballY] = projectEyeTestPoint(frame.ball, film.clip.viewpoint);
   return <section aria-label={label} className="mt-2">
     <h4 className="text-sm font-semibold">{label} · {frame.seconds}s</h4>
     <p className="mt-1 text-sm text-[var(--muted-foreground)]">
       {owner ? `${owner.name} has the ball.` : "The ball is between shirts."}{" "}
-      Ball position {Math.round(frame.ball[0])}% across and {Math.round(frame.ball[1])}% down.
+      Ball position {Math.round(ballX)}% across and {Math.round(ballY)}% down.
     </p>
     <ul className="mt-2 space-y-1 text-sm text-[var(--muted-foreground)]">
       {film.clip.actors.map(actor => {
-        const [x,y] = frame.positions[actor.id];
+        const [x,y] = projectEyeTestPoint(frame.positions[actor.id], film.clip.viewpoint);
         return <li key={actor.id}><strong className="font-medium text-[var(--foreground)]">{actor.side === "light" ? "Light" : "Dark"} {actor.shirt}.</strong>{" "}
           {frame.facts[actor.id].description} ({Math.round(x)}% across, {Math.round(y)}% down.)</li>;
       })}
@@ -54,6 +55,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   const [playing, setPlaying] = useState(false);
   const [compare, setCompare] = useState(false);
   const [transcript, setTranscript] = useState(false);
+  const [watchHelp, setWatchHelp] = useState(false);
   const [draft, setDraft] = useState<{ playerId: string; frameIndex: number } | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const openButton = useRef<HTMLButtonElement>(null);
@@ -103,6 +105,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   if (!film) return <p className="p-4 text-sm text-[var(--muted-foreground)]">No identified players are in view during this passage.</p>;
   const selected = film.clip.actors.find(actor => actor.id === selectedPlayerId);
   const index = Math.min(length, Math.floor(elapsed / 2));
+  const hasMark = session.eyeTestMarks?.some(mark => mark.phaseIndex === phase.index && mark.playerId === selected?.id);
   const draftActor = draft && film.clip.actors.find(actor => actor.id === draft.playerId);
   const existing = draft && session.eyeTestMarks?.find(mark => mark.phaseIndex === phase.index && mark.playerId === draft.playerId);
   const ages = film.clip.actors.filter(actor => !actor.contextual && actor.side !== selected?.side && actor.age !== undefined).map(actor => actor.age!);
@@ -122,6 +125,19 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
     step(index);
     setAnnouncement("");
     setDraft({ playerId: selected.id, frameIndex: index });
+  }
+  function keepFrame() {
+    if (!selected || !film || hasMark) return;
+    step(index);
+    const fact = film.frames[index].facts[selected.id];
+    const saved = record({
+      phaseIndex: phase.index, frameIndex: index, playerId: selected.id, factId: fact.id,
+      interpretation: "noConclusion", confidence: "tentative", reaction: "needs_more_data", nextTest: "",
+    });
+    setAnnouncement(saved
+      ? `Mark saved for ${selected.name} at ${index * 2}s. You can leave your read open.`
+      : "The frame could not be saved. Select it again to retry.");
+    if (saved) openButton.current?.focus({ preventScroll: true });
   }
   function closeMark() {
     setDraft(null);
@@ -163,13 +179,20 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
       </label>
     </div>
     <div className="mt-1 flex flex-wrap items-center gap-2">
-      <button type="button" ref={openButton} data-tutorial-id="observation-flag-moment" className="min-h-11 rounded bg-[var(--primary)] px-3 text-sm font-semibold text-[var(--primary-foreground)] disabled:opacity-50" disabled={!selected} onClick={beginMark}>
+      <button type="button" data-tutorial-id="observation-flag-moment" className="min-h-11 rounded bg-[var(--primary)] px-3 text-sm font-semibold text-[var(--primary-foreground)] disabled:opacity-50" disabled={!selected || hasMark} onClick={keepFrame}>
         Mark this frame
       </button>
+      <button type="button" ref={openButton} data-observation-interpret className={buttonClass} disabled={!selected} onClick={beginMark}>Interpret this frame</button>
       <button type="button" aria-expanded={transcript} className={buttonClass} onClick={() => { step(index); setTranscript(!transcript); }}>Frame transcript</button>
+      <button type="button" aria-expanded={watchHelp} aria-controls="watch-reading-help" className="min-h-11 px-2 text-sm underline"
+        onClick={() => { setPlaying(false); setWatchHelp(!watchHelp); }}>How to watch</button>
       {previous && <button type="button" aria-pressed={compare} className={buttonClass} onClick={() => setCompare(!compare)}>Compare earlier passage</button>}
     </div>
-    {!selected && <p className="mt-1 text-sm text-[var(--muted-foreground)]">Select a shirt to make a mark.</p>}
+    <p id="watch-reading-help" hidden={!watchHelp} className="mt-2 max-w-prose text-sm text-[var(--muted-foreground)]">
+      Each numbered shirt is a player. The small yellow dot is the ball. Follow one shirt through a pass. Did they move into open space before the pass or after it?
+      Use the arrows or Frame transcript to take it one step at a time. You can save what you see before deciding what it means.
+    </p>
+    {!selected && <p className="mt-1 text-sm text-[var(--muted-foreground)]">Pick a shirt to follow. When something catches your eye, mark the frame.</p>}
     {tools?.physicalContext && selected?.age && ages.length > 0 ? <p className="mt-2 text-sm text-[var(--muted-foreground)]">Known age context · {selected.name} is {selected.age}. Identified opposition: {Math.min(...ages) === Math.max(...ages) ? Math.min(...ages) : `${Math.min(...ages)}–${Math.max(...ages)}`}.</p> : null}
     <p className="mt-1 text-sm text-[var(--muted-foreground)]" role="status">{announcement}</p>
     {notebook ? createPortal(editor, notebook) : editor}

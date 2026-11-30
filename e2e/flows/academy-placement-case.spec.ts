@@ -1,5 +1,8 @@
 import { test, expect } from "../fixtures";
 import { seedStructuredEvidenceForPlayer } from "../helpers/structured-evidence";
+import type { useGameStore } from "../../src/stores/gameStore";
+import { readNativeSave } from "../helpers/native-save";
+import type { AlumniRecord } from "../../src/engine/core/types";
 
 test.describe("Academy placement case", () => {
   test.setTimeout(180_000);
@@ -222,6 +225,39 @@ test.describe("Academy placement case", () => {
     expect(resolved.reviewCheckpoints).toEqual(["oneSeason", "twoSeasons"]);
     expect(resolved.placementMessageBody).toContain("increased by 5.0 reputation");
     expect(resolved.reputation).toBeGreaterThan(pending.reputation);
+
+    // Introduce a family enquiry on the registration just earned. Scheduling,
+    // visiting and establishing the new club facts all run through the live UI.
+    const requestId = await gamePage.page.evaluate(playerId => {
+      const store = (window as unknown as Window & { __GAME_STORE__: typeof useGameStore }).__GAME_STORE__;
+      const state = store.getState().gameState!;
+      const record = state.alumniRecords.find(entry => entry.playerId === playerId)!;
+      const id = "placement-check:" + record.id;
+      const check = { id, reason: "managerChanged" as const, detail: "The manager has changed since signing.",
+        opened: { week: state.currentWeek, season: state.currentSeason } };
+      store.setState({ gameState: { ...state, alumniRecords: state.alumniRecords.map(alumnus => alumnus === record
+        ? { ...record, aftercare: { ...record.aftercare, check } } : alumnus) } });
+      return id;
+    }, setup.playerId);
+    await gamePage.setScreen("dashboard");
+    const care = gamePage.page.getByRole("region", { name: "Placement follow-up" });
+    await expect(care).toContainText("The manager has changed");
+    await care.getByRole("button", { name: /Check the pathway/ }).click();
+    await expect(care).toContainText("Booked for this week");
+    const booked = await gamePage.page.evaluate(() => {
+      const api = (window as unknown as Window & { __GAME_STORE__: typeof useGameStore }).__GAME_STORE__;
+      return api.getState().gameState!.schedule.activities.filter(slot => slot?.instanceId?.startsWith("aftercare:"));
+    });
+    expect(booked).toEqual([expect.objectContaining({ slots: 1, instanceId: "aftercare:" + requestId })]);
+    await gamePage.setScreen("calendar");
+    await gamePage.advanceCanonicalWeek();
+    await expect.poll(async () => {
+      const save = await readNativeSave(gamePage.page, 0, ["alumniRecords"]);
+      const records: AlumniRecord[] = save?.state.alumniRecords ?? [];
+      return records.find(alumnus => alumnus.playerId === setup.playerId)?.aftercare?.check;
+    }, { timeout: 20_000 }).toMatchObject({
+      id: requestId, author: "You", outcome: "checked", findings: expect.stringContaining("The club lists"),
+    });
     gamePage.expectNoConsoleErrors();
   });
 });

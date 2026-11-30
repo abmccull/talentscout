@@ -1,5 +1,7 @@
 "use client";
 import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
+import { ReportFrameComparison } from "./observation/ReportFrameComparison";
+import { reportCardsForPlayer } from "@/engine/observation/frameComparison";
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { setEscapeGuardHandler } from "@/lib/useKeyboardNav";
 import { useDialogFocusTrap } from "@/lib/a11y/useDialogFocusTrap";
@@ -17,6 +19,7 @@ import type {
   ConvictionLevel,
   AttributeReading,
   EvidenceConfidenceBand,
+  FrameComparisonInput,
   InitialAssessmentInput,
   JudgmentCategory,
   PlayerAttribute,
@@ -138,7 +141,9 @@ export function ReportWriter() {
   const [summary, setSummary] = useState("");
   const [selectedStrengths, setSelectedStrengths] = useState<string[]>([]);
   const [selectedWeaknesses, setSelectedWeaknesses] = useState<string[]>([]);
-  const [initialAssessmentInput, setInitialAssessmentInput] = useState<InitialAssessmentInput | null>(null);
+  const [initialDraft, setInitialAssessmentInput] = useState<InitialAssessmentInput | null>(null);
+  const [frameComparison, setFrameComparison] = useState<FrameComparisonInput>();
+  const initialAssessmentInput = useMemo(() => initialDraft && { ...initialDraft, frameComparison }, [initialDraft, frameComparison]);
   const [initialAssessmentCompletedSteps, setInitialAssessmentCompletedSteps] = useState(0);
   const [initialAssessmentDraftResult, setInitialAssessmentDraftResult] = useState<InitialAssessmentBuilderResult | null>(null);
   const [briefId, setBriefId] = useState("");
@@ -371,10 +376,7 @@ export function ReportWriter() {
   );
   const initialAssessmentCards = useMemo<ScoutingEvidenceCard[]>(() => {
     if (!gameState || !canonicalPlayerId) return [];
-    const cards = Object.values(gameState.reflectionJournal ?? {})
-      .flatMap((entry) => entry.evidenceCards ?? [])
-      .filter((card) => card.playerId === canonicalPlayerId);
-    return [...new Map(cards.map((card) => [card.id, card])).values()]
+    return reportCardsForPlayer(gameState.reflectionJournal, canonicalPlayerId)
       .sort((left, right) => left.minute - right.minute || left.id.localeCompare(right.id));
   }, [canonicalPlayerId, gameState]);
   const alternativeCandidates = useMemo(() => {
@@ -417,6 +419,7 @@ export function ReportWriter() {
 
   useEffect(() => {
     setSeniorMinutesForecast(undefined);
+    setFrameComparison(undefined);
   }, [player?.id, activeBrief?.id]);
 
   const selectedRiskAssessments = useMemo<ReportRiskAssessment[]>(() =>
@@ -432,7 +435,7 @@ export function ReportWriter() {
     }), [riskDrafts]);
 
   const structuredInput = useMemo<StructuredReportInput | undefined>(() => {
-    return buildStructuredReportInput({
+    const base = buildStructuredReportInput({
       initialAssessmentMode,
       isYouthCase,
       activeBrief,
@@ -449,6 +452,7 @@ export function ReportWriter() {
       verificationDeadline,
       alternativePlayerId,
     });
+    return base && { ...base, frameComparison };
   }, [
     activeBrief,
     alternativePlayerId,
@@ -462,6 +466,7 @@ export function ReportWriter() {
     projectedRole,
     recommendedAction,
     seniorMinutesForecast,
+    frameComparison,
     recruitmentNeed,
     selectedRiskAssessments,
     verificationDeadline,
@@ -961,6 +966,9 @@ export function ReportWriter() {
           />
         )}
 
+        {isYouthCase && <ReportFrameComparison key={`${player.id}:${activeBrief?.id ?? ""}`}
+          cards={initialAssessmentCards} journal={gameState.reflectionJournal} attachment={frameComparison}
+          onAttach={value => { setFrameComparison(value); setIsDirty(true); }} />}
         {preparedWorkItem && (
           <PreparedReportWorkCallout
             preparedWorkItem={preparedWorkItem}

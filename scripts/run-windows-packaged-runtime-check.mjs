@@ -404,7 +404,7 @@ async function createOfflineCareer(page) {
   const pitch = page.getByTestId("observation-pitch");
   await pitch.locator("[data-observation-pitch-marker]:not([data-unidentified-shirt])").first().click();
   await pitch.getByRole("button", { name: "Next frame" }).click();
-  await pitch.getByRole("button", { name: "Mark this frame" }).click();
+  await pitch.getByRole("button", { name: "Interpret this frame" }).click();
   const form = page.getByRole("form", { name: "Record your observation" });
   const action = await form.locator("p").first().innerText();
   await form.getByLabel("What might it show?").selectOption(/has the ball|receives the ball|carries the ball|moves apart from the ball/i.test(action) ? "technicalExecution" : "offBallMovement");

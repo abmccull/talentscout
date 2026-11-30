@@ -33,6 +33,7 @@ export type ActivityType =
   | "academyTrialDay"
   | "youthFestival"
   | "followUpSession"
+  | "placementCheck"
   | "parentCoachMeeting"
   | "writePlacementReport"
   | "agencyShowcase"
@@ -86,7 +87,7 @@ export interface Activity {
   /** ID of the target entity: match, player, contact, etc. */
   targetId?: string;
   /** Case file chosen when booking a focused study or an independent follow-up. */
-  scoutPractice?: { skill: ScoutSkill; observationId: string; comparisonObservationId?: string };
+  scoutPractice?: { skill: ScoutSkill; observationId: string; comparisonObservationId?: string; exercise?: { exerciseId: string; answer: number } };
   /** Discovered local competition to visit in person. */
   hiddenLeagueId?: string;
   /** Explicit destination club for placement/loan activities. */
@@ -94,7 +95,12 @@ export interface Activity {
   /** A targeted trial authorized by the scout's current employing academy. */
   employerTrialBriefId?: string;
   /** The original personally witnessed action and the conditions chosen for a return visit. */
-  eyeTestFollowUp?: { markId: string; condition: "underPressure" | "withoutBall" | "repeatEffort" | "open" };
+  eyeTestFollowUp?: {
+    markId: string;
+    condition: "underPressure" | "withoutBall" | "repeatEffort" | "open";
+    match?: "smallSided" | "fullPitch";
+    viewpoint?: "touchline" | "goalEnd";
+  };
   /** How the scout frames a youth placement pitch to the destination club. */
   placementPitchPosture?: PlacementPitchPosture;
   /** Safeguard or pathway commitment attached to a youth placement pitch. */

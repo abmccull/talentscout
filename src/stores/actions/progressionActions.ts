@@ -520,17 +520,17 @@ export function createProgressionActions(get: GetState, set: SetState) {
       const development = { lessons: [], ...state.scout.development, focus: skill };
       set({ gameState: { ...state, scout: { ...state.scout, development } } });
     },
-    scheduleScoutPractice: (playerId: string, dayIndex: number) => {
+    scheduleScoutPractice: (playerId: string, dayIndex: number, exercise?: import("@/engine/scout/practiceExercises").PracticeCommitment, skill?: ScoutSkill) => {
       const state = get().gameState;
       if (!state || !Number.isInteger(dayIndex) || dayIndex < 0 || dayIndex >= 7
         || isWeekPlanningLocked(state) || state.schedule.activities[dayIndex]) return false;
       const entity = resolvePlayerEntity(state, playerId);
-      const focus = DEVELOPMENT_FOCUSES.find((item) => item.skill === state.scout.development?.focus);
+      const focus = DEVELOPMENT_FOCUSES.find((item) => item.skill === (skill ?? state.scout.development?.focus));
       if (!entity || !focus) return false;
       const activity = planCasePractice(state, {
         type: "study", slots: 1, targetId: entity.playerId,
         description: `Case study · ${entity.player.firstName} ${entity.player.lastName} · ${focus.label}`,
-      });
+      }, exercise, focus.skill);
       if (!activity.scoutPractice) return false;
       get().scheduleActivity(activity, dayIndex);
       return get().gameState?.schedule.activities[dayIndex]?.scoutPractice?.observationId === activity.scoutPractice.observationId;

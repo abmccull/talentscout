@@ -15,7 +15,7 @@ export async function saveFilmMark(page: Page, options: {
     : named.first();
   await player.click();
   const next = pitch.getByRole("button", { name: "Next frame" });
-  const mark = pitch.getByRole("button", { name: "Mark this frame" });
+  const mark = pitch.getByRole("button", { name: "Interpret this frame" });
   const form = page.getByRole("form", { name: "Record your observation" });
   let read: string;
   for (;;) {

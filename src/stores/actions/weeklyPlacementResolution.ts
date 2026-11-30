@@ -42,6 +42,7 @@ import { scheduleAcademyRecommendationReviews } from "@/engine/youth/recommendat
 import { resolveUnsignedYouth } from "@/lib/playerResolution";
 import { normalizeCountryKey } from "@/lib/country";
 import { getPlacementSourceReport } from "@/engine/youth/placement";
+import { assessDirectorChallenge } from "@/engine/youth/employerVacancy";
 import { canPitchPlacementReport, createPlacementOffer, decidePlacementOffers, getPlacementMandate, hasPlacementMandate, type FamilyResolution } from "@/engine/youth/placementOffers";
 import {
   ensureScoutingCaseForReport,
@@ -52,6 +53,8 @@ import {
 } from "@/engine/reports/scoutingCases";
 import { updateReputation } from "@/engine/career";
 import { scaleReputationChange } from "@/engine/core/difficulty";
+
+import { advancePlacementAftercare } from "@/engine/youth/placementAftercare";
 
 type CompletedWeekResult = ReturnType<typeof processCompletedWeek>;
 
@@ -350,6 +353,7 @@ export function processWeeklyPlacementResolution(
               scout: currentScoutForPlacement,
               club,
               relationshipScore,
+              directorChallenge: assessDirectorChallenge(liveState, brief, youth.player.id),
               placementStrategy: {
                 pitchPosture: report.pitchPosture,
                 supportCondition: report.supportCondition,
@@ -523,7 +527,9 @@ export function processWeeklyPlacementResolution(
               originatingReportId: report.reportId,
             },
           );
-          updatedAlumniRecords = [...updatedAlumniRecords, alumniRecord];
+          updatedAlumniRecords = [...updatedAlumniRecords, { ...alumniRecord, aftercare: {
+            managerAtSigning: club.managerId, regionAtSigning: youth.regionId, countryAtSigning: youth.country,
+          } }];
           if (report.caseId && updatedScoutingCases[report.caseId]) {
             updatedScoutingCases[report.caseId] = {
               ...updatedScoutingCases[report.caseId],
@@ -756,5 +762,5 @@ export function processWeeklyPlacementResolution(
       };
     }
   }
-  return stateWithScheduleApplied;
+  return advancePlacementAftercare(stateWithScheduleApplied, gameState.schedule);
 }

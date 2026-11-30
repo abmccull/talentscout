@@ -53,6 +53,7 @@ import { resolvePendingFeaturedActivity } from "./calendar/pendingFocus";
 import { PlannerWeekStrip } from "./calendar/PlannerWeekStrip";
 import { PlannerWeeklyStanceCard } from "./calendar/PlannerWeeklyStanceCard";
 import { buildPlannerCareerPressure } from "./calendar/plannerCareerPressure";
+import { nextPlannerWork, suggestYouthWeek } from "./calendar/suggestYouthWeek";
 import { TargetPicker } from "./calendar/TargetPicker";
 import { WeeklyStrategyPanel } from "./calendar/WeeklyStrategyPanel";
 import { useTranslations } from "next-intl";
@@ -318,6 +319,8 @@ export function CalendarScreen() {
     [gameState],
   );
 
+  const workShortcut = useMemo(() => gameState && nextPlannerWork(gameState), [gameState]);
+
   if (!gameState || !careerPressure) return null;
 
   const { schedule, currentWeek, currentSeason, scout } = gameState;
@@ -508,6 +511,20 @@ export function CalendarScreen() {
   };
 
   const openDayCount = countOpenScheduleDays(gameState.schedule);
+  const activeCommission = gameState.finances?.clientFieldwork?.find(job => job.status === "active");
+  const suggestedDays = scout.primarySpecialization === "youth" && openDayCount > 0 && !selectedActivity
+    ? suggestYouthWeek(gameState, availableActivities)
+    : [];
+  const suggestedWork = [...new Set(suggestedDays.filter(({ activity }) => activity.type !== "rest")
+    .map(({ activity }) => ACTIVITY_DISPLAY[activity.type]?.label ?? activity.description))];
+  const applyYouthWeek = () => {
+    const addedDays = suggestedDays.reduce((count, { activity, day }) =>
+      count + (commitToSchedule(activity, day) ? activity.slots : 0), 0);
+    if (addedDays > 0) {
+      playSFX("calendar-slide");
+      announcePlannerReceipt(`${addedDays} open ${addedDays === 1 ? "day" : "days"} planned. You can change any day before advancing.`);
+    }
+  };
   const weeklyIntent = WEEKLY_INTENTS.find((entry) => entry.id === weeklyStrategy.intentId);
   const handleOpenOpportunityBoard = () => {
     if (typeof window !== "undefined" && window.innerWidth < 1024) {
@@ -759,10 +776,33 @@ export function CalendarScreen() {
                 ? "Choose work for your open days, or begin the week with your current plan."
                 : "Spend seven finite days on the evidence, access, and recovery that matter most."}
             </p>
+            {activeCommission && (
+              <p className="mt-1 text-sm text-[var(--foreground)]">
+                {gameState.clubs[activeCommission.clubId]?.name ?? "Your client"} expects a report by week {activeCommission.due.week},
+                {" "}season {activeCommission.due.season}.
+              </p>
+            )}
+            {workShortcut && <Button variant="ghost" size="sm" className="mt-1 min-h-11 px-0 text-[var(--primary)]"
+              onClick={() => {
+                const store = useGameStore.getState();
+                if (workShortcut.kind === "report") store.startReport(workShortcut.playerId);
+                else store.openCareerClientWork(workShortcut.offerId, workShortcut.playerId);
+              }}>{workShortcut.label}</Button>}
 
           </div>
           <div className="w-full sm:w-auto">
             <div className="flex flex-wrap gap-2 sm:justify-end">
+              {suggestedDays.length > 0 && (
+                <div className="max-w-xs sm:text-right">
+                  <Button type="button" variant="outline" className="min-h-11" onClick={applyYouthWeek}
+                    aria-describedby="suggested-youth-week">
+                    Plan my open days
+                  </Button>
+                  <p id="suggested-youth-week" className="mt-1 text-xs text-[var(--muted-foreground)]">
+                    {[...suggestedWork, ...(suggestedDays.some(({ activity }) => activity.type === "rest") ? ["Rest"] : [])].join(" · ")}
+                  </p>
+                </div>
+              )}
               {!IS_YOUTH_EARLY_ACCESS && (
                 <Tooltip content="Auto-fill empty days with optimal activities based on your watchlist and priorities." side="bottom">
                   <Button

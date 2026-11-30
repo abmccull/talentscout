@@ -55,7 +55,7 @@ test.describe("scouting judgment in the rendered career", () => {
         await page.evaluate(() => {
           document.addEventListener("submit", () => {
             document.documentElement.dataset.markFocusReturned = String(
-              document.activeElement?.getAttribute("data-tutorial-id") === "observation-flag-moment",
+              document.activeElement?.hasAttribute("data-observation-interpret"),
             );
           }, { once: true });
         });

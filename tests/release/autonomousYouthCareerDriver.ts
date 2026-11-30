@@ -1130,7 +1130,7 @@ export function adviseAutonomousPlacementFamilies(state: GameState, profile: Aut
 
 export async function driveAutonomousYouthCareerWeek(
   telemetry: AutonomousCareerTelemetry,
-  options: { afterSchedule?: () => void; placementAdvice?: "familyPriority" | "deferToFamily" } = {},
+  options: { planWeek?: (state: GameState) => void; afterSchedule?: () => void; placementAdvice?: "familyPriority" | "deferToFamily" } = {},
 ): Promise<AutonomousCareerWeekTiming> {
   const startedAtMs = diagnosticNow();
   stabilizeAutonomousCareerState(telemetry);
@@ -1148,15 +1148,19 @@ export async function driveAutonomousYouthCareerWeek(
   store.setDelegationPolicy(chooseDelegationPolicy(state, telemetry));
   const recovery = state.careerRecovery?.current;
   if (recovery?.status !== "active" || recovery.planId !== "stepBack") {
-    store.autoSchedule(buildPriorities(state, telemetry));
-    completeScheduledPlacementDestinations();
-    ensureCourseStudyScheduled();
-    const planned = useGameStore.getState().gameState;
-    if (planned && needsBroaderEmploymentPortfolio(planned, telemetry.chooserProfile)) {
-      const visit = planEmploymentPortfolioFollowUp(planned, telemetry.chooserProfile, store.getAvailableCalendarActivities());
-      if (visit) {
-        if (planned.schedule.activities[visit.dayIndex]) store.unscheduleActivity(visit.dayIndex);
-        store.scheduleActivity(visit.activity, visit.dayIndex);
+    if (options.planWeek) {
+      options.planWeek(useGameStore.getState().gameState!);
+    } else {
+      store.autoSchedule(buildPriorities(state, telemetry));
+      completeScheduledPlacementDestinations();
+      ensureCourseStudyScheduled();
+      const planned = useGameStore.getState().gameState;
+      if (planned && needsBroaderEmploymentPortfolio(planned, telemetry.chooserProfile)) {
+        const visit = planEmploymentPortfolioFollowUp(planned, telemetry.chooserProfile, store.getAvailableCalendarActivities());
+        if (visit) {
+          if (planned.schedule.activities[visit.dayIndex]) store.unscheduleActivity(visit.dayIndex);
+          store.scheduleActivity(visit.activity, visit.dayIndex);
+        }
       }
     }
   }

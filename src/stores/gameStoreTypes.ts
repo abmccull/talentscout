@@ -196,8 +196,10 @@ export interface ClubStanding {
 }
 
 export interface GameStoreState {
+  respondToPlacementCheck: (eventId: string, choice: "visit" | "file") => void;
   adviseYouthPlacement: (youthId: string, advice: { kind: "recommend"; offerId: string } | { kind: "wait" | "decline" }) => void;
-  chooseAcademyCandidate: (briefId: string, choice: import("@/engine/youth/employerVacancy").VacancyChoice, playerId?: string) => void;
+  chooseAcademyCandidate: (briefId: string, choice: import("@/engine/youth/employerVacancy").VacancyChoice, playerId?: string, citedObservationId?: string) => void;
+  delegatePlacementCheck: (eventId: string, employeeId: string) => void;
   currentScreen: GameScreen;
   setScreen: (screen: GameScreen) => void;
   openDashboardTarget: (target: DashboardActionTarget) => void;
@@ -285,7 +287,7 @@ export interface GameStoreState {
 
   scheduleActivity: (activity: Activity, dayIndex: number) => void;
   setScoutDevelopmentFocus: (skill: ScoutSkill) => void;
-  scheduleScoutPractice: (playerId: string, dayIndex: number) => boolean;
+  scheduleScoutPractice: (playerId: string, dayIndex: number, exercise?: import("@/engine/scout/practiceExercises").PracticeCommitment, skill?: ScoutSkill) => boolean;
   unscheduleActivity: (dayIndex: number) => void;
   setWeeklyIntent: (intentId: WeeklyIntentId) => void;
   setDelegationPolicy: (policyId: DelegationPolicyId) => void;
@@ -522,6 +524,8 @@ export interface GameStoreState {
   pendingInternationalCountry: string | null;
   setPendingInternationalCountry: (country: string | null) => void;
   requestedReportId: string | null;
+  requestedClientWork: { offerId?: string; playerId?: string } | null;
+  openCareerClientWork: (offerId?: string, playerId?: string) => void;
   openFiledReport: (reportId: string) => void;
   pendingListingReportId: string | null;
   dismissPendingListing: () => void;

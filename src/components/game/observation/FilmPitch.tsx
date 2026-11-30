@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type KeyboardEvent } from "react";
-import type { EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
+import { pitchOrientationLabel, projectEyeTestPoint, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
 
 const pointAt = (from: readonly number[], to: readonly number[], ratio: number) =>
   [from[0] + (to[0] - from[0]) * ratio, from[1] + (to[1] - from[1]) * ratio];
@@ -21,7 +21,8 @@ export function FilmPitch({ possession, seconds, selectedId, onSelect, label }: 
   const current = frames[index];
   const next = frames[Math.min(index + 1, frames.length - 1)];
   const ratio = Math.min(1, Math.max(0, (seconds - current.seconds) / 2));
-  const ball = pointAt(current.ball, next.ball, ratio);
+  const goalEnd = clip.viewpoint === "goalEnd";
+  const ball = projectEyeTestPoint(pointAt(current.ball, next.ball, ratio), clip.viewpoint);
   const roster = useRef<HTMLDivElement>(null);
   const ordered = clip.actors;
   const hasSelection = ordered.some(actor => actor.id === selectedId);
@@ -40,17 +41,18 @@ export function FilmPitch({ possession, seconds, selectedId, onSelect, label }: 
 
   return <div>
     <div className="mb-1 flex items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
-      <span>{label}</span><span>Dark shirts attack right →</span>
+      <span>{label}{clip.venue && ` · ${clip.venue === "smallSided" ? "Small-sided game" : "Full-pitch game"}`}</span>
+      <span>{pitchOrientationLabel(clip.viewpoint, clip.attackingSide ?? "dark")}</span>
     </div>
     <div className="relative isolate aspect-[1.9] w-full overflow-hidden rounded border border-[#607967] bg-[#294335]" role="group" aria-label={`${label} pitch`}>
       <div aria-hidden="true" className="pointer-events-none absolute inset-[4%] border border-[#68816e]">
-        <div className="absolute left-1/2 h-full border-l border-[#68816e]" />
-        <div className="absolute left-1/2 top-1/2 aspect-square h-1/3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#68816e]" />
-        <div className="absolute left-0 top-1/4 h-1/2 w-[14%] border-y border-r border-[#68816e]" />
-        <div className="absolute right-0 top-1/4 h-1/2 w-[14%] border-y border-l border-[#68816e]" />
+        <div className={goalEnd ? "absolute top-1/2 w-full border-t border-[#68816e]" : "absolute left-1/2 h-full border-l border-[#68816e]"} />
+        <div className={`absolute left-1/2 top-1/2 h-1/3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#68816e] ${goalEnd ? "w-1/4" : "aspect-square"}`} />
+        <div className={goalEnd ? "absolute left-1/4 top-0 h-[14%] w-1/2 border-x border-b border-[#68816e]" : "absolute left-0 top-1/4 h-1/2 w-[14%] border-y border-r border-[#68816e]"} />
+        <div className={goalEnd ? "absolute bottom-0 left-1/4 h-[14%] w-1/2 border-x border-t border-[#68816e]" : "absolute right-0 top-1/4 h-1/2 w-[14%] border-y border-l border-[#68816e]"} />
       </div>
       {clip.actors.map(actor => {
-        const [x,y] = pointAt(current.positions[actor.id], next.positions[actor.id], ratio);
+        const [x,y] = projectEyeTestPoint(pointAt(current.positions[actor.id], next.positions[actor.id], ratio), clip.viewpoint);
         const selected = actor.id === selectedId;
         const tokenClass = `inline-flex size-[1.4rem] items-center justify-center border text-xs font-bold leading-none sm:size-7 ${actor.side === "dark" ? "rounded-full border-white/70 bg-[#16271f] text-white" : "rounded-[3px] border-[#16271f] bg-[#e0e6dc] text-[#16271f]"} ${selected ? "outline outline-2 outline-offset-2 outline-[#f3cb70]" : ""}`;
         const style = { left: `${x}%`, top: `${y}%`, zIndex: selected ? 2 : undefined };

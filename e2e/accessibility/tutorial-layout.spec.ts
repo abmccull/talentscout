@@ -26,7 +26,7 @@ test("the opening film supports keyboard marking and reachable controls at deskt
   await expect(actors.nth(1)).toBeFocused();
   await expect(actors.nth(1)).toHaveAttribute("aria-pressed", "true");
   const footer = page.getByTestId("mobile-observation-controls");
-  const mark = page.getByRole("button", { name: "Mark this frame" });
+  const mark = page.getByRole("button", { name: "Interpret this frame" });
   const editor = page.getByRole("form", { name: "Record your observation" });
   for (const [width, height] of [[1280, 800], [1920, 1080], [2560, 1440], [3840, 2160], [820, 1180], [390, 844]]) {
     await page.setViewportSize({ width, height });

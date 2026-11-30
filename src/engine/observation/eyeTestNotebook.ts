@@ -1,5 +1,6 @@
 import type { EyeTestMark, EyeTestMarkInput, ReflectionJournalEntry, ScoutingEvidenceCard, ScoutSkill } from "../core/types";
 import type { ObservationSession, PlayerMoment, SessionFlaggedMoment } from "./types";
+import { FRAME_READ_LABELS } from "./frameComparison";
 import { reviewEyeTestFollowUp } from "./eyeTestRetest";
 import { captureEyeTestClip, resolveEyeTestFact } from "./eyeTestPossessions";
 
@@ -38,14 +39,26 @@ export function eyeTestPractice(session: ObservationSession, journal: Record<str
     entry.sessionId !== session.id && (!session.watchSourceId || entry.watchSourceId !== session.watchSourceId)
     && (entry.season < session.startedAtSeason || (entry.season === session.startedAtSeason && entry.week < session.startedAtWeek)));
   const review = reviewEyeTestFollowUp(session);
+  // The final matching mark is what settled the review. An earlier good mark
+  // cannot turn a later unsupported claim into a successful practice lesson.
+  const decidingId = review?.markIds.at(-1);
   const tested = review
-    ? eligible.find((mark) => review.markIds.includes(mark.id))
+    ? eligible.find((mark) => mark.id === decidingId)
     : eligible.find((mark) => prior.some((entry) => entry.eyeTestMarks?.some((older) => testsEarlierMark(older, mark))));
+  if (decidingId && !tested) return;
   const mark = tested ?? eligible[0];
+  let learning = tested ? "Tested an earlier read." : "Recorded a firsthand observation.";
+  if (tested && review?.outcome === "revised") {
+    const reaction = { promising: "promising", concerning: "concerning", interesting: "worth another look", needs_more_data: "needs another look" };
+    learning = `Revised your call from ${FRAME_READ_LABELS[review.originalInterpretation].toLowerCase()} (${reaction[review.originalReaction]}) to ${FRAME_READ_LABELS[mark.interpretation].toLowerCase()} (${reaction[mark.reaction]}) after testing it on a separate visit.`;
+  } else if (tested && review?.outcome === "withheld") {
+    learning = "Checked your earlier call on a separate visit and chose to leave the question open.";
+  }
   return {
     sessionId: session.id, playerId: mark.playerId, season: session.startedAtSeason, week: session.startedAtWeek,
-    skill: skillForEyeTestMark(mark), independentTest: Boolean(tested), withheld: mark.interpretation === "noConclusion",
-    description: (tested ? "Tested an earlier read. " : "Recorded a firsthand observation. ") + mark.description,
+    skill: skillForEyeTestMark(mark), independentTest: Boolean(tested),
+    withheld: mark.interpretation === "noConclusion" || review?.outcome === "withheld",
+    description: learning + " " + mark.description,
   };
 }
 

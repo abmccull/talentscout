@@ -39,6 +39,7 @@ import {
 } from "@/engine/reports/scoutingCaseTimeline";
 import { ScoutingCaseTimelineView } from "./ScoutingCaseTimeline";
 import { projectCareerInterventionPortfolio } from "@/engine/career/careerInterventionPortfolio";
+import { AlumniAftercareHistory } from "./youth/PlacementAftercare";
 import { alumniRecordHeadline } from "./alumniRecordHeadline";
 
 // ─── Milestone config ─────────────────────────────────────────────────────────
@@ -241,6 +242,7 @@ function AlumniCard({
       {/* Expanded content — tabs */}
       {expanded && (
         <div className="border-t border-[var(--border)] pb-6 pt-5">
+          <AlumniAftercareHistory record={record} />
           <PlayerAgeTimeline playerId={record.playerId} compact className="mb-5 max-w-md border-b border-[var(--border)] pb-5" />
           {/* Tab navigation */}
           <div className="mb-3 flex flex-wrap gap-1">

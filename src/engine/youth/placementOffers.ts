@@ -101,7 +101,11 @@ export function advisePlacement(state: GameState, unsignedYouthId: string, advic
     || (advice.kind === "recommend" && !offers.some(report => report.id === advice.offerId))) return state;
   const placementReports = { ...state.placementReports };
   for (const report of offers) {
-    placementReports[report.id] = { ...report, offer: { ...report.offer!, advice: {
+    placementReports[report.id] = { ...report, offer: { ...report.offer!,
+      ...(advice.kind === "wait" && !report.offer.advisedWaitingAt ? {
+        advisedWaitingAt: { season: state.currentSeason, week: state.currentWeek },
+      } : {}),
+      advice: {
       ...advice, week: state.currentWeek, season: state.currentSeason,
     } } };
   }

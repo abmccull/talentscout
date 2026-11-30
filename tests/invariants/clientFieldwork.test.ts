@@ -4,6 +4,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { useGameStore } from "@/stores/gameStore";
 import type { AgencyEmployee, GameState, Observation, ScoutReport } from "@/engine/core/types";
 import { createScoutingDecisionReceipt } from "@/engine/youth/decisionReviews";
+import { nextPlannerWork, suggestYouthWeek } from "@/components/game/calendar/suggestYouthWeek";
+import { processWeeklyReportActivities } from "@/stores/actions/weeklyReportActivities";
 import {
   clientFieldworkOffers,
   acceptClientFieldwork,
@@ -107,6 +109,36 @@ function addReport(state: GameState, playerId: string) {
 }
 
 describe("client fieldwork from actual Youth briefs", () => {
+  it("prepares a first unsigned report from the scout's own watch and opens the chosen brief without sending anything", () => {
+    const { state, playerId, otherId } = clientState();
+    const personal = { ...state, reports: {}, reportWorkItems: {}, observations: {
+      first: state.observations.first, second: { ...state.observations.second, scoutId: "other-scout" },
+    } };
+    useGameStore.setState({ gameState: personal, currentScreen: "calendar", requestedClientWork: null });
+    const options = useGameStore.getState().getAvailableCalendarActivities();
+    const targets = options.find(activity => activity.type === "writeReport")!.targetPool!;
+    expect(targets.map(p => p.id)).toContain(playerId);
+    expect(targets.map(p => p.id)).not.toContain(otherId);
+    const plan = suggestYouthWeek(personal, options);
+    expect(plan.filter(slot => slot.activity.type === "writeReport").map(slot => slot.activity.targetId)).toEqual([playerId]);
+    const brief = clientFieldworkOffers(personal)[0];
+    expect(nextPlannerWork(personal)).toMatchObject({ kind: "client", playerId, offerId: brief.id });
+    useGameStore.getState().openCareerClientWork(brief.id, playerId);
+    expect(useGameStore.getState()).toMatchObject({ currentScreen: "career", requestedClientWork: { playerId, offerId: brief.id } });
+    expect(useGameStore.getState().gameState!.finances).toBe(personal.finances);
+    useGameStore.getState().setScreen("calendar");
+    expect(useGameStore.getState().requestedClientWork).toBeNull();
+    const prepared = processWeeklyReportActivities({ state: personal, playerIds: [playerId, playerId], qualityModifier: 2, equipmentQualityBonus: 0 });
+    expect(Object.values(prepared.reportWorkItems)).toHaveLength(1);
+    expect(nextPlannerWork(prepared)).toMatchObject({ kind: "report", playerId });
+    expect(suggestYouthWeek(prepared, options).some(slot => slot.activity.type === "writeReport")).toBe(false);
+    expect(prepared.reports).toEqual({});
+    expect(prepared.finances).toBe(personal.finances);
+    useGameStore.setState({ gameState: prepared });
+    useGameStore.getState().startReport(playerId);
+    expect(useGameStore.getState()).toMatchObject({ currentScreen: "reportWriter", selectedPlayerId: playerId });
+  });
+
   it("uses a brief and named scout, waits a week, and pays exactly once after a defensible report", () => {
     const { state, playerId, otherId } = clientState();
     const offer = clientFieldworkOffers(state)[0];
@@ -170,6 +202,13 @@ it("requires a later cited personal observation on the verification branch and p
     },
   };
   const verified = deliverClientFieldwork(rechecked, "draft-1");
+  for (const context of ["parentCoachMeeting", "databaseQuery", "videoAnalysis", "statsBriefing"] as const) {
+    const indirect = { ...rechecked, observations: { ...rechecked.observations, follow: { ...rechecked.observations.follow, context } } };
+    expect(deliverClientFieldwork(indirect, "draft-1")).toBe(indirect);
+  }
+  const noRetainedRead = { ...rechecked, observations: { ...rechecked.observations, follow: { ...rechecked.observations.follow,
+    context: "followUpSession" as const, notes: ["The coach likes him"], attributeReadings: [] } } };
+  expect(deliverClientFieldwork(noRetainedRead, "draft-1")).toBe(noRetainedRead);
   expect(verified.finances!.clientFieldwork![0].verifiedObservationId).toBe("follow");
   expect(verified.finances!.clientFieldwork![0].due).toEqual(sending.finances!.clientFieldwork![0].due);
   expect(verified.finances!.clientRelationships[0].satisfaction).toBeGreaterThan(

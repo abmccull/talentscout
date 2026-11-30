@@ -124,6 +124,8 @@ import {
 import { shapeVeteranPrologueSession } from "@/engine/youth/veteranPrologueSession";
 import { deriveScoutingCaseObservationFocus } from "@/engine/reports/caseQuestions";
 import { captureEyeTestClip } from "@/engine/observation/eyeTestPossessions";
+import { localReturnMatchSource } from "@/engine/observation/eyeTestFollowUp";
+import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { plannedEyeTest, reviewEyeTestFollowUp } from "@/engine/observation/eyeTestRetest";
 import { eyeTestPractice, recordEyeTestMark, skillForEyeTestMark } from "@/engine/observation/eyeTestNotebook";
 import { recordJudgmentPractice } from "@/engine/scout/development";
@@ -597,6 +599,7 @@ function buildReflectionJournalEntry(
     evidenceVersion: 1,
     ...(session.eyeTestVersion === 1 ? {
       watchSourceId: session.watchSourceId,
+      ...(session.watchedDayIndex !== undefined ? { watchedDayIndex: session.watchedDayIndex } : {}),
       ...(session.eyeTestFollowUp ? { eyeTestFollowUp: reviewEyeTestFollowUp(session) } : {}),
       eyeTestMarks: session.eyeTestMarks ?? [],
       eyeTestClips: [...new Set((session.eyeTestMarks ?? []).map((mark) => mark.phaseIndex))]
@@ -837,7 +840,6 @@ export function createObservationActions(get: GetState, set: SetState) {
       const seedKey =
         activityInstanceId
         ?? `${activityType}-${gameState.currentWeek}-${gameState.currentSeason}`;
-      const rng = createRNG(`${gameState.seed}-session-${seedKey}`);
       const playerIds = new Set(dedupedPool.map((player) => player.playerId));
       const initialHypotheses = loadOpenHypotheses(
         gameState.reflectionJournal ?? {},
@@ -863,9 +865,10 @@ export function createObservationActions(get: GetState, set: SetState) {
         targetId,
         options?.contactId,
       );
-      const scheduledActivity = activityInstanceId
-        ? resolveObservationActivity(gameState, activityType as ActivityType, targetId, activityInstanceId)?.activity
+      const scheduled = activityInstanceId
+        ? resolveObservationActivity(gameState, activityType as ActivityType, targetId, activityInstanceId)
         : undefined;
+      const scheduledActivity = scheduled?.activity;
       if (scheduledActivity && !canRunEmployerTrial(gameState, scheduledActivity)) return;
       const countryId = getObservationVenueCountry(gameState, scheduledActivity?.targetId)
         ?? (targetId ? getPlayerScoutingCountry(gameState, canonicalTargetId ?? targetId) : undefined)
@@ -905,6 +908,11 @@ export function createObservationActions(get: GetState, set: SetState) {
         ? resolveSessionPlayerProfile(gameState, simulatedYouth, scheduledActivity.targetId) : undefined;
       const followUp = bookedPlayer && scheduledActivity ? plannedEyeTest(gameState, scheduledActivity, bookedPlayer.id) : undefined;
       if (scheduledActivity?.eyeTestFollowUp && !followUp) return;
+      const fixtureId = scheduledActivity?.targetId && gameState.fixtures[scheduledActivity.targetId]?.id;
+      const footballSource = followUp ? localReturnMatchSource(followUp, gameState.currentSeason, gameState.currentWeek)
+        : fixtureId ? "fixture:" + fixtureId : undefined;
+      const sessionSeed = `${gameState.seed}-session-${footballSource ?? seedKey}`;
+      const rng = createRNG(sessionSeed);
       const config = {
         eyeTestFollowUp: followUp,
         activityType: activityType as ActivityType,
@@ -913,7 +921,7 @@ export function createObservationActions(get: GetState, set: SetState) {
         playerPool: dedupedPool,
         initialHypotheses,
         targetPlayerId: targetId,
-        seed: `${gameState.seed}-session-${seedKey}`,
+        seed: sessionSeed,
         week: gameState.currentWeek,
         season: gameState.currentSeason,
         countryId,
@@ -977,15 +985,23 @@ export function createObservationActions(get: GetState, set: SetState) {
       }
 
       if (session.mode === "fullObservation") {
-        const fixtureId = scheduledActivity?.targetId && gameState.fixtures[scheduledActivity.targetId]?.id;
-        const watchSourceId = fixtureId ? "fixture:" + fixtureId : scheduledActivity
+        const watchSourceId = footballSource ?? (scheduledActivity
           ? ["activity", gameState.currentSeason, gameState.currentWeek, scheduledActivity.instanceId ?? activityInstanceId].join(":")
-          : "session:" + session.id;
+          : "session:" + session.id);
+        const watchedDayIndex = scheduled?.slotIndexes.find(day =>
+          getInteractiveActivityCompletionKey(scheduled.activity, day) === activityInstanceId)
+          ?? (scheduled?.slotIndexes.length === 1 ? scheduled.dayIndex : undefined);
         session = {
-          ...session, eyeTestVersion: 1, eyeTestMarks: [], watchSourceId,
-          players: session.players.map((participant) => ({
-            ...participant, age: playerProfiles[participant.playerId]?.age, clubId: playerProfiles[participant.playerId]?.clubId,
-          })),
+          ...session, eyeTestVersion: 1, contextualFilm: true, eyeTestMarks: [], watchSourceId, watchedDayIndex,
+          players: session.players.map((participant) => {
+            const profile = playerProfiles[participant.playerId];
+            const attributes = profile?.attributes;
+            const receivingCraft = attributes
+              ? (attributes.firstTouch + attributes.decisionMaking + attributes.anticipation) / 3 : undefined;
+            const style = profile?.clubId ? gameState.clubs[profile.clubId]?.tacticalStyle : undefined;
+            return { ...participant, age: profile?.age, clubId: profile?.clubId, receivingCraft,
+              ...(style ? { clubStyle: { pressingIntensity: style.pressingIntensity, width: style.width } } : {}) };
+          }),
         };
       }
       const initialQuestion = session.scoutingQuestionId

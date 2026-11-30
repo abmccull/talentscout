@@ -6,6 +6,7 @@ import type { GameState, Observation, Scout } from "@/engine/core/types";
 import { awardDevelopmentLesson, getScoutObservationTools, recordJudgmentPractice } from "@/engine/scout/development";
 import { projectAfterHandwrittenWatch } from "@/engine/scout/abilityProjection";
 import { getPracticeProspects, planCasePractice, resolveCasePractice } from "@/engine/scout/developmentPractice";
+import { nextPracticeExercise } from "@/engine/scout/practiceExercises";
 import { useGameStore } from "@/stores/gameStore";
 
 vi.mock("@/lib/activeSaveProvider", () => ({
@@ -125,6 +126,43 @@ describe("learning from a scouting career", () => {
     const reread = { ...end, scout: { ...end.scout, development: { ...end.scout.development, lessons: [] } }, schedule: booked.schedule };
     expect(resolveCasePractice(reread)).toBe(reread);
   }, 45000);
+
+  it("books and settles an optional blind exercise once on an existing case study day", async () => {
+    useGameStore.setState({ gameState: readyToStudy(), activeSession: null, currentScreen: "training" });
+    const store = useGameStore.getState();
+    store.setScoutDevelopmentFocus("technicalEye");
+    const exercise = nextPracticeExercise(useGameStore.getState().gameState!, "technicalEye")!;
+    expect(store.scheduleScoutPractice(playerId, 1, { exerciseId: "unknown", answer: 0 })).toBe(false);
+    expect(store.scheduleScoutPractice(playerId, 1, { exerciseId: exercise.id, answer: 2 })).toBe(true);
+    const booked = useGameStore.getState().gameState!;
+    expect(booked.scout.development?.completedExercises).toBeUndefined();
+    expect(booked.schedule.activities[1]?.scoutPractice?.exercise).toEqual({ exerciseId: exercise.id, answer: 2 });
+    expect(countScheduledStudySessions(booked.schedule)).toBe(0);
+    store.startWeekSimulation();
+    await useGameStore.getState().fastForwardWeek();
+    const end = useGameStore.getState().gameState!;
+    expect(end.scout.development?.completedExercises).toEqual([exercise.id]);
+    const lesson = end.scout.development?.lessons.find(l=>l.source==="study");
+    expect(lesson?.description).toContain(exercise.feedback);
+    expect(lesson?.skillXp).toEqual({ technicalEye: 4 });
+    const reopened = { ...end, schedule: booked.schedule };
+    expect(resolveCasePractice(reopened)).toBe(reopened);
+  }, 45000);
+
+  it("books the suggested subject without mutating the scout's focus on failure or success", () => {
+    useGameStore.setState({ gameState: readyToStudy() });
+    const store = useGameStore.getState();
+    store.setScoutDevelopmentFocus("physicalAssessment");
+    const chosen = useGameStore.getState().gameState!;
+    expect(store.scheduleScoutPractice("absent-player", 2, undefined, "playerJudgment")).toBe(false);
+    expect(useGameStore.getState().gameState).toBe(chosen);
+    expect(store.scheduleScoutPractice(playerId, 2, undefined, "playerJudgment")).toBe(true);
+    expect(useGameStore.getState().gameState!.scout.development?.focus).toBe("physicalAssessment");
+    expect(useGameStore.getState().gameState!.schedule.activities[2]?.scoutPractice?.skill).toBe("playerJudgment");
+    const booked = useGameStore.getState().gameState;
+    expect(store.scheduleScoutPractice(playerId, 2, undefined, "technicalEye")).toBe(false);
+    expect(useGameStore.getState().gameState).toBe(booked);
+  });
 
   it("requires a relevant personal source, and a follow-up actually completed for the target", () => {
     let state = readyToStudy();

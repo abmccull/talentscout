@@ -36,6 +36,7 @@ export const ACTIVITY_DISPLAY: Record<
   networkMeeting: { label: "Network Meeting", icon: Users, color: "text-purple-400" },
   trainingVisit: { label: "Training Visit", icon: Eye, color: "text-orange-400" },
   travel: { label: "Travel", icon: ChevronRight, color: "text-zinc-400" },
+  placementCheck: { label: "Family check-in", icon: Users, color: "text-[var(--foreground)]" },
   study: { label: "Study", icon: Book, color: "text-cyan-400" },
   rest: { label: "Rest", icon: Moon, color: "text-zinc-400" },
   academyVisit: {

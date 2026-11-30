@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import type { GameState, YouthRecruitmentBrief } from "@/engine/core/types";
-import { employerVacancyCandidates, isLiveEmployerVacancy, type VacancyChoice } from "@/engine/youth/employerVacancy";
+import { candidateWatches, describeCandidateWatch, employerVacancyCandidates, getDirectorPreference, isLiveEmployerVacancy, type VacancyChoice } from "@/engine/youth/employerVacancy";
 import { getPlacementPitchOptions } from "@/engine/youth/placement";
+import { ClubPathwayHistory } from "./PlacementAftercare";
 import { getProspectOffers } from "@/engine/youth/placementOffers";
 import { useGameStore } from "@/stores/gameStore";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ function OfferComparison({ state, youthId }: { state: GameState; youthId: string
             <dt>Terms</dt><dd>£{t.wage.toLocaleString("en-GB")}/week · pathway review after one season</dd>
             <dt>Expires</dt><dd>Season {offer.expiresSeason}, week {offer.expiresWeek}</dd>
           </dl>
+          <ClubPathwayHistory state={state} clubId={targetClubId} />
           <Button variant="outline" className="mt-2" disabled={favored?.id === id}
             onClick={() => advise(youthId, { kind: "recommend", offerId: id })}>Recommend {club}</Button>
         </article>;
@@ -53,19 +55,26 @@ function OfferComparison({ state, youthId }: { state: GameState; youthId: string
 function AcademyVacancy({ state, brief }: { state: GameState; brief: YouthRecruitmentBrief }) {
   const [selected, setSelected] = useState(brief.employerChoice?.playerId ?? "");
   const [comparisonId, setComparisonId] = useState("");
+  const [citation, setCitation] = useState(brief.employerChoice?.citedObservationId ?? "");
   const choose = useGameStore(s => s.chooseAcademyCandidate);
   const candidates = employerVacancyCandidates(state, brief);
-  const candidate = candidates.find(youth => youth.player.id === selected);
-  const comparison = candidates.find(youth => youth.player.id === comparisonId && youth.player.id !== selected);
-  const canPrepare = candidate && (Object.values(state.reports).some(report => report.playerId === selected && report.scoutId === state.scout.id)
-    || Object.values(state.reflectionJournal ?? {}).some(entry => entry.evidenceCards?.some(card => card.playerId === selected)));
+  const preferred = getDirectorPreference(brief, candidates);
+  const candidate = candidates.find(youth => youth.player.id === (selected || preferred?.player.id));
+  const candidateId = candidate?.player.id;
+  const comparison = candidates.find(youth => youth.player.id === comparisonId && youth.player.id !== candidateId);
+  const challenging = Boolean(preferred && candidate && preferred.player.id !== candidateId);
+  const watches = challenging && candidateId ? candidateWatches(state, candidateId) : [];
+  const cited = watches.find(w => w.id === citation) ?? watches[0];
+  const canPrepare = candidate && (Object.values(state.reports).some(report => report.playerId === candidateId && report.scoutId === state.scout.id)
+    || Object.values(state.reflectionJournal ?? {}).some(entry => entry.evidenceCards?.some(card => card.playerId === candidateId)));
   const handle = (kind: VacancyChoice) => {
     if (kind !== "leaveOpen" && !candidate) return;
-    choose(brief.id, kind, candidate?.player.id);
+    choose(brief.id, kind, candidate?.player.id, kind === "recommend" ? cited?.id : undefined);
     const store = useGameStore.getState();
     const current = store.gameState;
-    if (!current || !candidate || kind === "leaveOpen" || current.youthRecruitmentBriefs[brief.id]?.employerChoice?.kind !== kind) return;
-    if (kind === "recommend" && !getPlacementPitchOptions(current, candidate.id)?.reportByClubId[brief.clubId]) {
+    const choice = current?.youthRecruitmentBriefs[brief.id]?.employerChoice;
+    if (!current || !candidate || kind === "leaveOpen" || choice?.kind !== kind || choice.playerId !== candidate.player.id) return;
+    if (kind === "recommend" && getPlacementPitchOptions(current, candidate.id)?.reportByClubId[brief.clubId]?.briefId !== brief.id) {
       store.startReport(candidate.player.id);
       return;
     }
@@ -79,9 +88,10 @@ function AcademyVacancy({ state, brief }: { state: GameState; brief: YouthRecrui
   return <section aria-label="Employer academy vacancy" className="space-y-3 border-y border-[var(--border)] py-5">
     <h2 className="font-editorial text-2xl">{state.clubs[brief.clubId]?.name} · Academy vacancy</h2>
     <p className="text-sm">One {brief.requiredPositions.join("/")} place. Your director reviews the recommendation before the family decides.</p>
+    {preferred && <p className="text-sm">The director favors {preferred.player.firstName} {preferred.player.lastName}, who {preferred.reason}.</p>}
     {candidates.length > 0 ? <>
       <label className="block text-sm">Candidates from your scouting record
-        <select className="ml-2 min-h-11 rounded bg-[var(--background)] px-2" value={candidate?.player.id ?? ""} onChange={e => setSelected(e.target.value)}>
+        <select className="ml-2 min-h-11 rounded bg-[var(--background)] px-2" value={candidate?.player.id ?? ""} onChange={e => { setSelected(e.target.value); setCitation(""); }}>
           <option value="">Choose a prospect</option>
           {candidates.map(({ player }) => <option key={player.id} value={player.id}>{player.firstName} {player.lastName} · {player.age} · {player.position}</option>)}
         </select>
@@ -89,7 +99,7 @@ function AcademyVacancy({ state, brief }: { state: GameState; brief: YouthRecrui
       {candidate && candidates.length > 1 && <label className="block text-sm">Compare with
         <select className="ml-2 min-h-11 rounded bg-[var(--background)] px-2" value={comparison?.player.id ?? ""} onChange={e => setComparisonId(e.target.value)}>
           <option value="">Choose a second prospect</option>
-          {candidates.filter(y => y.player.id !== selected).map(({ player }) => <option key={player.id} value={player.id}>{player.firstName} {player.lastName}</option>)}
+          {candidates.filter(y => y.player.id !== candidateId).map(({ player }) => <option key={player.id} value={player.id}>{player.firstName} {player.lastName}</option>)}
         </select>
       </label>}
       {candidate && <div className="grid gap-3 sm:grid-cols-2">
@@ -111,6 +121,15 @@ function AcademyVacancy({ state, brief }: { state: GameState; brief: YouthRecrui
         store.selectPlayer(candidate.player.id);
         store.setScreen("playerProfile");
       }}>Read candidate dossier</Button>}
+      {challenging && (cited ? <details className="text-sm">
+        <summary className="w-fit cursor-pointer py-2">Watch behind your recommendation · S{cited.season} W{cited.week}</summary>
+        <p className="mb-2">The director will hear why you prefer this prospect. Your private notebook stays with you.</p>
+        <label>Watch to cite
+          <select className="block min-h-11 max-w-full bg-[var(--background)]" value={cited.id} onChange={e => setCitation(e.target.value)}>
+            {watches.map(w => <option key={w.id} value={w.id}>{describeCandidateWatch(w)}</option>)}
+          </select>
+        </label>
+      </details> : <p className="text-sm">You can put forward a different player. A firsthand watch gives the director something to weigh.</p>)}
       <div className="flex flex-wrap gap-2">
         <Button disabled={!canPrepare} onClick={() => handle("recommend")}>Prepare recommendation</Button>
         <Button variant="outline" disabled={!candidate} onClick={() => handle("trial")}>Plan a trial</Button>

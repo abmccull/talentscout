@@ -1,4 +1,56 @@
-import type { Activity, GameState } from "../core/types";
+import type { Activity, GameState, PlannedEyeTest } from "../core/types";
+import { createRNG } from "../rng";
+import { getPlayerScoutingCountry } from "../world/regionalPresence";
+import { normalizeCountryKey } from "@/lib/country";
+
+type Booking = NonNullable<Activity["eyeTestFollowUp"]>;
+export const RETURN_MATCHES = {
+  smallSided: "Small-sided practice game",
+  fullPitch: "Full-pitch practice match",
+} satisfies Record<NonNullable<Booking["match"]>, string>;
+
+export const WATCH_POSITIONS = {
+  touchline: "Along the touchline",
+  goalEnd: "Behind the goal",
+} satisfies Record<NonNullable<Booking["viewpoint"]>, string>;
+
+export function suggestedReturnMatch(condition: Booking["condition"]): NonNullable<Booking["match"]> {
+  return condition === "underPressure" ? "smallSided" : "fullPitch";
+}
+
+/** All observers at the same local game share the play, regardless of viewpoint or question. */
+export function localReturnMatchSource(plan: PlannedEyeTest, season: number, week: number) {
+  return ["return-game", season, week, plan.playerId, plan.match ?? suggestedReturnMatch(plan.condition),
+    plan.opponent?.clubId ?? "local-bibs"].join(":");
+}
+
+export function getReturnMatchOpponents(state: GameState, playerId: string) {
+  const opponents: Partial<Record<keyof typeof RETURN_MATCHES, NonNullable<PlannedEyeTest["opponent"]>>> = {};
+  const country = getPlayerScoutingCountry(state, playerId);
+  if (!country) return opponents;
+  const ownClub = state.players[playerId]?.clubId ?? state.unsignedYouth[playerId]?.player.clubId;
+  const clubs = Object.values(state.clubs).filter(club => club.id !== ownClub
+    && normalizeCountryKey(state.leagues[club.leagueId]?.country) === country);
+  // Rotate the local hosts as the calendar moves. A tight game invites pressure;
+  // the wider game seeks an opponent that tends to hold its defensive shape.
+  const draw = createRNG([state.seed, state.currentSeason, state.currentWeek, playerId, "return-opponents"].join("/"));
+  const ranked = draw.shuffle(clubs.sort((a,b) => a.id.localeCompare(b.id))).sort((a,b) =>
+    (b.tacticalStyle?.pressingIntensity ?? 10) - (a.tacticalStyle?.pressingIntensity ?? 10));
+  if (!ranked.length) return opponents;
+  const band = Math.min(4, Math.max(1, Math.floor(ranked.length / 3)));
+  const front = draw.pick(ranked.slice(0, band));
+  const deep = draw.pick(ranked.slice(-band));
+  for (const [match, club] of [["smallSided", front], ["fullPitch", deep]] as const) {
+    opponents[match] = { clubId: club.id, name: club.name, pressingIntensity: club.tacticalStyle?.pressingIntensity ?? 10 };
+  }
+  return opponents;
+}
+
+export function validReturnWatch(booking: Booking) {
+  return Object.hasOwn(FOLLOW_UP_CONDITIONS, booking.condition)
+    && (booking.match === undefined || Object.hasOwn(RETURN_MATCHES, booking.match))
+    && (booking.viewpoint === undefined || Object.hasOwn(WATCH_POSITIONS, booking.viewpoint));
+}
 
 export const FOLLOW_UP_CONDITIONS = {
   underPressure: "Against pressure",

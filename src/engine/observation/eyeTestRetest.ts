@@ -1,14 +1,17 @@
 import type { Activity, EyeTestFollowUpReview, EyeTestMark, GameState, PlannedEyeTest } from "../core/types";
-import { findEyeTestSourceMark } from "./eyeTestFollowUp";
+import { findEyeTestSourceMark, getReturnMatchOpponents, suggestedReturnMatch, validReturnWatch } from "./eyeTestFollowUp";
 import type { ObservationSession } from "./types";
 
 export function plannedEyeTest(state: GameState, activity: Activity, playerId: string): PlannedEyeTest | undefined {
   const booking = activity.eyeTestFollowUp;
-  if (activity.type !== "followUpSession" || !booking) return;
+  if (activity.type !== "followUpSession" || !booking || !validReturnWatch(booking)) return;
   const source = findEyeTestSourceMark(state, playerId, booking.markId);
   if (!source || source.mark.contextual) return;
+  const match = booking.match ?? suggestedReturnMatch(booking.condition);
+  const opponent = getReturnMatchOpponents(state, playerId)[match];
   return {
     markId: source.mark.id, playerId, condition: booking.condition, question: source.mark.nextTest,
+    match, opponent, viewpoint: booking.viewpoint ?? "touchline",
     originalSource: source.entry.watchSourceId ?? "session:" + source.entry.sessionId,
     originalInterpretation: source.mark.interpretation, originalReaction: source.mark.reaction,
   };

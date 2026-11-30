@@ -4,6 +4,7 @@ import { ClientFieldworkPanel } from "./ClientFieldworkPanel";
 import { JudgmentTimeline } from "./JudgmentTimeline";
 import { CareerPathChoicePanel } from "./CareerPathChoicePanel";
 import { ScoutDevelopmentPanel } from "./ScoutDevelopmentPanel";
+import { useGameStore } from "@/stores/gameStore";
 
 import type { ComponentProps } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -175,6 +176,7 @@ export function CareerYouthWorkspace({
   youthDiscoveryRecords,
   youthPlacementReportCount,
 }: CareerYouthWorkspaceProps) {
+  const requestedClientWork = useGameStore(s => s.requestedClientWork);
   const reviewedSeason = gameState.currentSeason > 1
     ? gameState.currentSeason - 1
     : gameState.currentSeason;
@@ -189,7 +191,7 @@ export function CareerYouthWorkspace({
         <div className="relative z-10 mx-auto max-w-[1480px]">
           <CareerCommandBridge {...careerCommandBridgeProps} />
 
-          <Tabs defaultValue="overview">
+          <Tabs defaultValue={requestedClientWork ? "finances" : "overview"}>
             <TabsList className="mb-5 grid h-auto min-h-12 w-full grid-cols-2 gap-1 overflow-hidden rounded-xl border border-white/10 bg-[#11161c]/95 p-1 sm:grid-cols-4">
               {CAREER_TAB_ITEMS.map((item) => (
                 <TabsTrigger key={item.value} value={item.value} className="min-h-11 rounded-lg px-3 py-2.5">

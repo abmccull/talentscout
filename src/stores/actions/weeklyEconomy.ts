@@ -30,6 +30,7 @@ import {
 } from "@/engine/finance";
 import { expireRetainerOffers } from "@/engine/finance/retainers";
 import { advanceClientFieldwork } from "@/engine/finance/clientFieldwork";
+import { completeStaffPlacementChecks } from "@/engine/finance/placementCheckAssignment";
 import { expireConsultingOffers } from "@/engine/finance/consulting";
 import { creditForRetainerCompleted } from "@/engine/finance/creditScore";
 import {
@@ -611,5 +612,7 @@ export function processWeeklyEconomy(
     transactionReferenceIds.add(lifestyleReferenceId);
   }
 
-  return advanceClientFieldwork({ ...nextState, finances: econFinances });
+  return completeStaffPlacementChecks(advanceClientFieldwork({ ...nextState, finances: econFinances }), {
+    week: rngContext.currentWeek, season: rngContext.currentSeason,
+  });
 }

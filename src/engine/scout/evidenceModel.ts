@@ -1,3 +1,4 @@
+import { fileFrameComparison } from "../observation/frameComparison";
 import type {
   EvidenceClassificationId,
   EvidenceConfidenceBand,
@@ -767,6 +768,8 @@ export function buildInitialAssessment(
   const nextTest = nextTests.find((candidate) => candidate.id === input.nextTestId);
   if (!nextTest) errors.push("Choose the next test for this read.");
   if (!card || !claim || !unknown || !nextTest) return { valid: false, errors };
+  const frameComparison = input.frameComparison && fileFrameComparison(input.frameComparison, availableCards, card.playerId);
+  if (input.frameComparison && !frameComparison) return { valid: false, errors: ["Choose marked frames from separate watches for this comparison."] };
 
   const score = scoreAssessment([card], claim, input.confidence, input.recommendation);
   const confidenceGap = CONFIDENCE_VALUE[input.confidence] - card.confidence;
@@ -801,6 +804,7 @@ export function buildInitialAssessment(
     assessment: {
       version: 1,
       kind: "initial",
+      ...(frameComparison && { frameComparison }),
       ...(card.eyeTestMark ? { witnessedMarks: witnessedMarks([card]) } : {}),
       questionId: card.questionId,
       evidenceIds: [card.id],
@@ -959,6 +963,8 @@ export function buildFormalAssessment(
   const errors: string[] = [];
   if (input.evidenceVersion !== 1) return { valid: false, errors: ["Structured evidence is required."] };
   const cardById = new Map(availableCards.map((card) => [card.id, card]));
+  const frameComparison = input.frameComparison && fileFrameComparison(input.frameComparison, availableCards, availableCards[0]?.playerId ?? "");
+  if (input.frameComparison && !frameComparison) return { valid: false, errors: ["Choose marked frames from separate watches for this comparison."] };
   const claims: StructuredScoutingClaim[] = [];
   const collectedUnknowns: StructuredScoutingUnknown[] = [];
 
@@ -1059,6 +1065,7 @@ export function buildFormalAssessment(
     assessment: {
       version: 1,
       kind: "formal",
+      ...(frameComparison && { frameComparison }),
       ...(usedCards.some((card) => card.eyeTestMark) ? { witnessedMarks: witnessedMarks(usedCards) } : {}),
       questionId: usedCards[0]?.questionId ?? nextTest.questionId,
       evidenceIds: usedCards.map((card) => card.id),

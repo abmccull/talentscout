@@ -1,7 +1,8 @@
 import type {
-  AlumniRecord, GameState, PlacementReport, Scout, ScoutReport, ScoutSkill, ScoutingEvidenceCard,
+  AlumniRecord, GameState, PlacementReport, PlayerMovementEvent, Scout, ScoutReport, ScoutSkill, ScoutingEvidenceCard,
 } from "../core/types";
 import type { AcademyRecommendationReview } from "../youth/recommendationReviews";
+import { playedForPlacementClub, attributablePlacementSeason } from "./forecastAffiliation";
 import { awardDevelopmentLesson } from "./development";
 
 /** The report names the threshold in the writer before a club can answer. */
@@ -70,7 +71,7 @@ function awardCheckpoint(
 
 /** Called only when the match ledger discovers a new, dated first senior appearance. */
 export function settleAlumniDebuts(
-  scout: Scout, state: Pick<GameState, "reports" | "placementReports" | "alumniRecords" | "currentWeek" | "currentSeason">,
+  scout: Scout, state: Pick<GameState, "reports" | "placementReports" | "alumniRecords" | "currentWeek" | "currentSeason"> & Partial<Pick<GameState, "playerMovementHistory">>,
   next: AlumniRecord[],
 ): { scout: Scout; records: AlumniRecord[] } {
   const prior = new Map(state.alumniRecords.map((record) => [record.id, record]));
@@ -86,7 +87,8 @@ export function settleAlumniDebuts(
     if (!report) continue;
     const withinForecast = debut.season < record.placedSeason + 2
       || (debut.season === record.placedSeason + 2 && debut.week <= record.placedWeek);
-    const forecast = supportsForecast(report, record) && report.seniorMinutesForecast === "debut" && withinForecast;
+    const forecast = supportsForecast(report, record) && report.seniorMinutesForecast === "debut" && withinForecast
+      && playedForPlacementClub(record, debut, state.playerMovementHistory ?? []);
     const credited = awardCheckpoint(updatedScout, record, report, "debut", debut.season, debut.week,
       forecast ? "Your two-watch forecast of a senior appearance was borne out by a competitive debut."
         : "A player you recommended and placed made a verified senior debut.", 2, forecast);
@@ -100,7 +102,7 @@ export function settleAlumniDebuts(
 /** A completed live checkpoint is the authority. It can spend at most one credit per placement/stage. */
 export function settlePlacementReviewLearning(
   scout: Scout, record: AlumniRecord, report: ScoutReport, pitch: PlacementReport,
-  review: AcademyRecommendationReview, revisions: readonly ScoutReport[],
+  review: AcademyRecommendationReview, revisions: readonly ScoutReport[], movements: readonly PlayerMovementEvent[] = [],
 ): { scout: Scout; record: AlumniRecord } {
   const unchanged = { scout, record };
   if (record.learningCredits?.[review.checkpoint] || review.status !== "complete" || review.origin === "decision"
@@ -116,7 +118,8 @@ export function settlePlacementReviewLearning(
   const sustained = minutes >= SUSTAINED_SENIOR_MINUTES;
   const revision = qualifyingRevision(report, revisions, review, record);
   if (!sustained && !revision) return unchanged;
-  const forecast = sustained && report.seniorMinutesForecast === "sustainedMinutes" && supportsForecast(report, record);
+  const forecast = sustained && report.seniorMinutesForecast === "sustainedMinutes" && supportsForecast(report, record)
+    && stats?.clubId === record.placedClubId && attributablePlacementSeason(record, observedSeason, movements);
   const notes: string[] = [];
   if (sustained) notes.push(`Your placement recorded ${minutes} senior minutes in season ${observedSeason}.`);
   if (forecast) notes.push("Your pre-signing forecast of a 450-minute season was backed by two separate watches.");

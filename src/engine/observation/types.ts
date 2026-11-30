@@ -560,6 +560,9 @@ export interface SessionPlayer {
   position: string;
   /** Optional tactical role snapshot used only to tailor observation questions. */
   naturalRole?: PlayerRole;
+  /** Private, blended first-touch and decision skill for generating visible play. */
+  receivingCraft?: number;
+  clubStyle?: { pressingIntensity: number; width: number };
   /** Whether the scout currently has a focus token allocated to this player. */
   isFocused: boolean;
   /** Phase indices (0-based) during which the scout focused on this player. */
@@ -582,6 +585,10 @@ export interface SessionPlayer {
 export interface ObservationSession {
   /** Absent on a legacy watch in progress: finish using its original evidence rules. */
   eyeTestVersion?: 1;
+  /** Missing on older in-progress watches, whose original footage must stay reproducible. */
+  contextualFilm?: true;
+  /** The itinerary day for this particular watch, if it was actually booked. */
+  watchedDayIndex?: number;
   eyeTestFollowUp?: import("../core/types/scouting").PlannedEyeTest;
   watchSourceId?: string;
   eyeTestMarks?: import("../core/types/scouting").EyeTestMark[];

@@ -195,6 +195,8 @@ export interface GameState {
   unlockedTools: ToolId[];
   /** Manager profiles per club (manager scouting preferences). */
   managerProfiles: Record<string, ManagerProfile>;
+  /** Displaced managers who may fill a later domestic vacancy. Bounded to sixteen recent people. */
+  availableManagers?: { profile: ManagerProfile; season: number; week: number }[];
 
   // --- Phase 3 extensions (stubbed) ---
 

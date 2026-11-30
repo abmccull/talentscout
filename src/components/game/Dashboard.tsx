@@ -75,6 +75,7 @@ import {
   threatLabel,
 } from "./dashboard/helpers";
 import { YouthDeskDashboard } from "./dashboard/YouthDeskDashboard";
+import { PlacementAftercare } from "./youth/PlacementAftercare";
 import { DashboardCommandCenter } from "./dashboard/DashboardCommandCenter";
 
 // ─── component ────────────────────────────────────────────────────────────────
@@ -1443,6 +1444,7 @@ export function Dashboard() {
           </div>
         </div>
 
+        {specialization === "youth" && <PlacementAftercare state={gameState} />}
         <DashboardSupplementalSections
           gameState={gameState}
           scout={scout}

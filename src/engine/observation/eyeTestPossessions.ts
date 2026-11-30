@@ -6,6 +6,11 @@ type Point = readonly [number, number];
 type Track = readonly [Point, Point, Point, Point, Point];
 type Role = "passer" | "runner" | "outlet" | "marker" | "cover";
 type Side = "dark" | "light";
+interface PassageResponse {
+  defending: "press" | "followRunner" | "guardLane";
+  support: "wide" | "inside";
+  ending: "original" | "runner" | "outlet" | "intercepted" | "held" | "keeper";
+}
 export const EYE_TEST_PATTERNS = [
   "decoyRun", "supportAngle", "recoveryRun", "pressEscape", "lateCover", "looseTouch",
 ] as const;
@@ -107,7 +112,12 @@ export interface EyeTestClip {
   minute: number;
   pattern: EyeTestPattern;
   mirrored: boolean;
+  attackingSide?: Side;
   actors: EyeTestActor[];
+  /** Archived v1 passages without a response keep their original choreography. */
+  response?: PassageResponse;
+  venue?: "smallSided" | "fullPitch";
+  viewpoint?: "touchline" | "goalEnd";
 }
 
 export interface EyeTestFact {
@@ -130,6 +140,19 @@ export interface EyeTestPossession {
   frames: EyeTestFrame[];
 }
 
+export function projectEyeTestPoint([x,y]: readonly number[], viewpoint?: EyeTestClip["viewpoint"]): Point {
+  return viewpoint === "goalEnd" ? [y,100 - x] : [x,y];
+}
+
+/** Old filed stills have positions but no record of who was attacking. */
+export function pitchOrientationLabel(viewpoint: EyeTestClip["viewpoint"], side?: Side): string {
+  const goalEnd = viewpoint === "goalEnd";
+  const position = goalEnd ? "Behind the goal" : "Touchline";
+  if (!side) return position;
+  const direction = side === "light" ? (goalEnd ? "down ↓" : "left ←") : (goalEnd ? "up ↑" : "right →");
+  return `${position} · ${side === "dark" ? "Dark" : "Light"} shirts attack ${direction}`;
+}
+
 const PREFERRED_POSITIONS: Record<Role, readonly string[]> = {
   passer: ["CM", "CDM", "CAM", "CB"],
   runner: ["CAM", "CM", "ST", "LW", "RW"],
@@ -138,8 +161,9 @@ const PREFERRED_POSITIONS: Record<Role, readonly string[]> = {
   cover: ["CB", "LB", "RB", "CDM"],
 };
 
-function belongsTo(role: Role): Side {
-  return role === "marker" || role === "cover" ? "light" : "dark";
+function belongsTo(role: Role, attackingSide: Side): Side {
+  if (role === "marker" || role === "cover") return attackingSide === "dark" ? "light" : "dark";
+  return attackingSide;
 }
 
 /** A club match keeps club-mates together. Mixed youth venue pools use two bibs. */
@@ -159,16 +183,56 @@ function assignSides(players: SessionPlayer[], seed: string): Map<string, Side> 
   return sides;
 }
 
+/** Opponents and teammates make their own decisions. A booked question never forces the desired incident. */
+function chooseResponse(session: ObservationSession, actors: EyeTestActor[], pattern: EyeTestPattern, seed: string): PassageResponse {
+  const rng = createRNG(seed + "/responses");
+  const passer = actors.find(actor => actor.role === "passer");
+  const marker = actors.find(actor => actor.role === "marker");
+  const carrier = session.players.find(p => p.playerId === passer?.id);
+  const defender = session.players.find(p => p.playerId === marker?.id);
+  const venue = session.eyeTestFollowUp?.match;
+  const sharedGame = session.watchSourceId?.startsWith("fixture:") || venue;
+  const target = actors.find(actor => actor.id === session.eyeTestFollowUp?.playerId);
+  const opponentPress = target && target.side === passer?.side ? session.eyeTestFollowUp?.opponent?.pressingIntensity : undefined;
+  const knownPress = opponentPress ?? defender?.clubStyle?.pressingIntensity;
+  const pressureChance = venue === "smallSided" ? 0.56 + (knownPress ?? 12) / 65 : venue === "fullPitch" ? 0.1 + (knownPress ?? 9) / 65
+    : knownPress !== undefined ? 0.12 + knownPress / 30
+    : !sharedGame && session.situation?.tacticalFrame === "pressing" ? 0.7 : 0.36;
+  const defending = rng.chance(pressureChance) ? "press" : rng.chance(0.52) ? "followRunner" : "guardLane";
+  const widthChance = venue === "smallSided" ? 0.25 : venue === "fullPitch" ? 0.76
+    : 0.28 + (carrier?.clubStyle?.width ?? 10) / 40;
+  const support = rng.chance(widthChance) ? "wide" : "inside";
+  let ending: PassageResponse["ending"];
+  if (defending === "press") {
+    const releaseChance = 0.33 + (carrier?.receivingCraft ?? 10) * 0.025;
+    ending = rng.chance(releaseChance) ? (support === "wide" ? "outlet" : "runner") : "intercepted";
+  } else if (defending === "guardLane" && support === "inside") {
+    ending = "held";
+  } else if (defending === "followRunner" && pattern === "decoyRun") {
+    ending = support === "wide" ? "outlet" : "held";
+  } else {
+    ending = "original";
+  }
+  if (ending === "held" && actors.some(actor => actor.position === "GK" && actor.side === passer?.side) && rng.chance(0.65)) {
+    ending = "keeper";
+  }
+  return { defending, support, ending };
+}
+
 export function captureEyeTestClip(session: ObservationSession, phaseIndex: number): EyeTestClip | undefined {
   const phase = session.phases[phaseIndex];
   if (!phase || !Number.isInteger(phaseIndex) || session.mode !== "fullObservation" || !session.players.length) return undefined;
   const fixedSeed = session.activityInstanceId ?? session.id;
-  const fixture = session.watchSourceId?.startsWith("fixture:") ? session.watchSourceId : undefined;
+  const fixture = session.watchSourceId?.startsWith("fixture:") || session.watchSourceId?.startsWith("return-game:")
+    ? session.watchSourceId : undefined;
   const sessionSeed = fixture ?? `${session.id}/${fixedSeed}`;
   const start = createRNG(sessionSeed).nextInt(0, EYE_TEST_PATTERNS.length - 1);
   const rng = createRNG(`${sessionSeed}/phase/${phaseIndex}`);
   const ordered = [...session.players].sort((a,b) => a.playerId < b.playerId ? -1 : a.playerId > b.playerId ? 1 : 0);
   const sides = assignSides(ordered, sessionSeed);
+  // Keep shirts on their team as possession alternates. A defender can be seen
+  // building an attack in one passage and protecting space in the next.
+  const attackingSide = session.contextualFilm && phaseIndex % 2 ? "light" : "dark";
   const pool = rng.shuffle(ordered);
   // Live fixture geometry is shared by every observer of that play. Venue
   // watches can also draw on the underlying generated individual actions.
@@ -176,7 +240,7 @@ export function captureEyeTestClip(session: ObservationSession, phaseIndex: numb
   const roles = new Map<string, Role>();
   const assignments = ROLES.flatMap(role => {
     const preferences = PREFERRED_POSITIONS[role];
-    return pool.filter(p => p.position !== "GK" && sides.get(p.playerId) === belongsTo(role)).map(p => {
+    return pool.filter(p => p.position !== "GK" && sides.get(p.playerId) === belongsTo(role, attackingSide)).map(p => {
       const rank = preferences.indexOf(p.position);
       const action = actions.get(p.playerId);
       const relevant = (role === "passer" && action?.momentType === "technicalAction")
@@ -202,12 +266,15 @@ export function captureEyeTestClip(session: ObservationSession, phaseIndex: numb
   });
   for (const role of ROLES) {
     if (actors.some(actor => actor.role === role)) continue;
-    const side = belongsTo(role);
+    const side = belongsTo(role, attackingSide);
     const shirt = actors.length + 1;
     actors.push({ id: `bib:${fixture ?? session.id}/${phaseIndex}/${role}`, name: `${side === "dark" ? "Dark" : "Light"} shirt ${shirt}`, position: "", shirt, side, role, contextual: true, stride: 0 });
   }
+  const pattern = EYE_TEST_PATTERNS[(start + phaseIndex) % EYE_TEST_PATTERNS.length];
   return { v: 1, id: `${session.id}/film/${phaseIndex}`, minute: phase.minute,
-    pattern: EYE_TEST_PATTERNS[(start + phaseIndex) % EYE_TEST_PATTERNS.length], mirrored: rng.chance(0.5), actors };
+    pattern, mirrored: rng.chance(0.5), actors,
+    ...(session.contextualFilm ? { attackingSide, response: chooseResponse(session, actors, pattern, sessionSeed + "/" + phaseIndex),
+      venue: session.eyeTestFollowUp?.match, viewpoint: session.eyeTestFollowUp?.viewpoint } : {}) };
 }
 
 function supplementaryPosition(actor: EyeTestActor, frame: number): Point {
@@ -217,17 +284,43 @@ function supplementaryPosition(actor: EyeTestActor, frame: number): Point {
   return [x + frame * (goalkeeper ? 0.5 : 1.1), y + (actor.shirt % 2 ? 1 : -1) * frame];
 }
 
+function approach(point: Point, target: Point, amount: number): Point {
+  return [point[0] + (target[0] - point[0]) * amount, point[1] + (target[1] - point[1]) * amount];
+}
+
+function tacticalPosition(clip: EyeTestClip, role: Role, frame: number): Point {
+  const tracks = PATTERNS[clip.pattern].tracks;
+  const point = tracks[role][frame];
+  const response = clip.response;
+  if (!response || frame === 0) return point;
+  const runner = tracks.runner[frame];
+  if (role === "outlet") {
+    if (response.support === "inside") return approach(point, runner, Math.min(0.86, 0.24 * frame));
+    const touchline = tracks.outlet[0][1] > tracks.runner[0][1] ? 87 : 13;
+    return approach(point, [point[0], touchline], Math.min(0.7, 0.18 * frame));
+  }
+  if (role !== "marker") return point;
+  const passer = tracks.passer[frame];
+  if (response.defending === "followRunner") return approach(point, [runner[0] + 3, runner[1] + 2], Math.min(0.90, frame * 0.32));
+  if (response.defending === "guardLane") return approach(point, approach(passer, runner, 0.7), Math.min(0.96, frame * 0.36));
+  return approach(point, [passer[0] + 2, passer[1] - 2], Math.min(0.98, frame * 0.49));
+}
+
 function actorPosition(clip: EyeTestClip, actor: EyeTestActor, frame: number): Point {
-  const track = actor.role ? PATTERNS[clip.pattern].tracks[actor.role] : undefined;
-  const point = track?.[frame] ?? supplementaryPosition(actor, frame);
-  const prior = track?.[Math.max(0, frame - 1)] ?? point;
+  const point = actor.role ? tacticalPosition(clip, actor.role, frame) : supplementaryPosition(actor, frame);
+  const prior = actor.role ? tacticalPosition(clip, actor.role, Math.max(0, frame - 1)) : point;
   const stride = frame > 0 && frame < 4 ? actor.stride * 0.22 : 0;
   const x = Math.round((point[0] + (point[0] - prior[0]) * stride) * 10) / 10;
   const y = Math.round((point[1] + (point[1] - prior[1]) * stride) * 10) / 10;
-  return [x, clip.mirrored ? 100 - y : y];
+  const side = clip.mirrored ? 100 - y : y;
+  return [clip.attackingSide === "light" && actor.role ? 100 - x : x, clip.venue === "smallSided" ? 50 + (side - 50) * 0.72 : side];
 }
 
-function zone([x,y]: Point): string {
+function zone([x,y]: Point, goalEnd: boolean): string {
+  if (goalEnd) {
+    const depth = x < 33 ? "near third" : x > 66 ? "far third" : "middle third";
+    return `${depth}, ${y < 36 ? "left" : y > 64 ? "right" : "central"} channel`;
+  }
   const length = x < 33 ? "left third" : x > 66 ? "right third" : "middle third";
   const lane = y < 36 ? "upper channel" : y > 64 ? "lower channel" : "central channel";
   return `${length}, ${lane}`;
@@ -257,13 +350,16 @@ function witnessedFact(clip: EyeTestClip, actor: EyeTestActor, frameIndex: numbe
   const received = hasBall && !!previous && !hadBall;
   const moved = last ? distance(last, current) : 0;
   const categories = new Set<EvidenceClassificationId>();
+  const goalEnd = clip.viewpoint === "goalEnd";
+  const lower = goalEnd ? "right" : "lower";
+  const upper = goalEnd ? "left" : "upper";
   let action: string;
   if (received) {
     action = "receives the ball";
     const before = history[0].positions[actor.id];
     const shift = previous.positions[actor.id][1] - before[1];
     if (actor.role && PATTERNS[clip.pattern].preparingReceiver === actor.role && Math.abs(shift) >= 4) {
-      action = `moved toward the ${shift > 0 ? "lower" : "upper"} touchline before receiving the ball`;
+      action = `moved toward the ${shift > 0 ? lower : upper} touchline before receiving the ball`;
       categories.add("preReceiveDecision");
       categories.add("offBallMovement");
     }
@@ -276,8 +372,8 @@ function witnessedFact(clip: EyeTestClip, actor: EyeTestActor, frameIndex: numbe
     const lateral = last ? current[1] - last[1] : 0;
     const forward = last ? current[0] - last[0] : 0;
     if (!last) action = "starts off the ball";
-    else if (Math.abs(lateral) >= 4 && Math.abs(lateral) >= Math.abs(forward)) action = `moves toward the ${lateral > 0 ? "lower" : "upper"} touchline`;
-    else if (Math.abs(forward) >= 3) action = `runs toward the ${forward > 0 ? "right" : "left"} goal`;
+    else if (Math.abs(lateral) >= 4 && Math.abs(lateral) >= Math.abs(forward)) action = `moves toward the ${lateral > 0 ? lower : upper} touchline`;
+    else if (Math.abs(forward) >= 3) action = `runs toward the ${forward > 0 ? (goalEnd ? "far" : "right") : (goalEnd ? "near" : "left")} goal`;
     else action = "stays in the same area";
     if (moved >= 3) categories.add("offBallMovement");
     if (moved >= 4) categories.add("physicalExecution");
@@ -305,9 +401,21 @@ function witnessedFact(clip: EyeTestClip, actor: EyeTestActor, frameIndex: numbe
   const closest = others.reduce<EyeTestActor | undefined>((best, other) => !best || distance(frame.positions[other.id], current) < distance(frame.positions[best.id], current) ? other : best, undefined);
   const near = closest && distance(frame.positions[closest.id], current) < 10;
   if (near && previous && hasBall && (received || moved >= 2)) categories.add("pressureResponse");
+  if (clip.response && received && release?.ownerId && clip.actors.find(a => a.id === release.ownerId)?.side !== actor.side) {
+    context += " Possession has changed sides.";
+    categories.add("technicalExecution");
+  }
+  if (clip.response && actor.role === "runner" && frameIndex === 4 && near && frame.ownerId !== actor.id) {
+    const marker = clip.actors.find(a => a.role === "marker");
+    if (marker && closest.id === marker.id && distance(current, history[0].positions[actor.id]) > 10
+      && distance(frame.positions[marker.id], history[0].positions[marker.id]) > 10) {
+      context += ` ${marker.name} has moved with the run while the ball stayed elsewhere.`;
+      categories.add("offBallMovement");
+    }
+  }
   categories.add("noConclusion");
   return { id: `${clip.id}/${frameIndex}/${actor.id}`, ...(actor.contextual ? { contextual: true as const } : {}),
-    description: `${actor.name} ${action} in the ${zone(current)}.${near ? ` ${closest.name} is within marking distance.` : ""}${context}`,
+    description: `${actor.name} ${action} in the ${zone(current, goalEnd)}.${near ? ` ${closest.name} is within marking distance.` : ""}${context}`,
     classifications: [...categories] };
 }
 
@@ -316,9 +424,28 @@ export function playEyeTestClip(clip: EyeTestClip): EyeTestPossession {
   const frames: EyeTestFrame[] = [];
   for (const [index, seconds] of FRAME_TIMES.entries()) {
     const positions = Object.fromEntries(clip.actors.map(actor => [actor.id, actorPosition(clip, actor, index)]));
-    const source = pattern.ball[index];
-    const owner = typeof source === "string" ? clip.actors.find(actor => actor.role === source) : undefined;
-    const ball: Point = owner ? positions[owner.id] : typeof source !== "string" ? [source[0], clip.mirrored ? 100 - source[1] : source[1]] : [50, 50];
+    const ending = clip.response?.ending;
+    let source: Role | Point = pattern.ball[index];
+    let liveTravel: Point | undefined;
+    let keeperId: string | undefined;
+    if (ending && ending !== "original") {
+      const keeper = ending === "keeper" ? clip.actors.find(actor => actor.position === "GK" && actor.side === clip.attackingSide) : undefined;
+      const destination = ending === "intercepted" ? "marker" : ending === "held" || ending === "keeper" ? "passer" : ending;
+      source = index < 4 || ending === "held" ? "passer" : destination;
+      if (index === 4) keeperId = keeper?.id;
+      if (index === 3 && ending !== "held") {
+        const from = clip.actors.find(actor => actor.role === "passer")!;
+        const to = keeper ?? clip.actors.find(actor => actor.role === destination)!;
+        liveTravel = approach(frames[2].positions[from.id], positions[to.id], 0.55);
+      }
+    }
+    const owner = !liveTravel && typeof source === "string" ? clip.actors.find(actor => keeperId ? actor.id === keeperId : actor.role === source) : undefined;
+    let originalTravel: Point = [50,50];
+    if (typeof source !== "string") {
+      const side = clip.mirrored ? 100 - source[1] : source[1];
+      originalTravel = [clip.attackingSide === "light" ? 100 - source[0] : source[0], clip.venue === "smallSided" ? 50 + (side - 50) * 0.72 : side];
+    }
+    const ball = liveTravel ?? (owner ? positions[owner.id] : originalTravel);
     const frame: EyeTestFrame = { seconds, positions, ball, ownerId: owner?.id, facts: {} };
     for (const actor of clip.actors) frame.facts[actor.id] = witnessedFact(clip, actor, index, frame, frames);
     frames.push(frame);

@@ -355,6 +355,7 @@ export interface ReportRiskAssessment {
 
 /** Player-authored professional context attached to a generated report draft. */
 export interface StructuredReportInput {
+  frameComparison?: import("./scouting").FrameComparisonInput;
   seniorMinutesForecast?: SeniorMinutesForecast;
   briefId: string;
   intendedClubId: string;
@@ -407,6 +408,9 @@ export interface YouthRecruitmentBrief {
   employerChoice?: {
     kind: "recommend" | "trial" | "observe" | "leaveOpen";
     playerId?: string;
+    /** Public alternative the director raised, and the firsthand watch the scout volunteered. */
+    directorAlternativeId?: string;
+    citedObservationId?: string;
     week: number;
     season: number;
   };
