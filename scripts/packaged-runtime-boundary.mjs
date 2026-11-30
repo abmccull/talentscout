@@ -6,6 +6,7 @@ const electronModules = new Set([
   "renderer-csp.cjs", "production-csp.json",
 ]);
 const imageDirectories = new Set(["avatars", "backgrounds", "branding", "portraits"]);
+const footballerModel = "out/models/touchline/footballer-v1.glb";
 const nativeFiles = {
   win32: ["win64", "steam_api64.dll", "steamworksjs.win32-x64-msvc.node"],
   darwin: ["osx", "libsteam_api.dylib", "steamworksjs.darwin-arm64.node", "steamworksjs.darwin-x64.node"],
@@ -21,6 +22,7 @@ function isRuntimePath(entry, native) {
     if (entry.endsWith(".map")) return false;
     if (!child || child === "_next" || child === "audio") return true;
     if (child === "images") return !nested || imageDirectories.has(nested);
+    if (child === "models") return entry === "out/models" || entry === "out/models/touchline" || entry === footballerModel;
     return !nested && (child === "renderer-script-hashes.json" || /^(?:404|index|play)\.(?:html|txt)$|^favicon\.(?:ico|png)$/.test(child));
   }
   if (root !== "node_modules") return false;
@@ -37,7 +39,7 @@ export function inspectRuntimeInventory(entries, platform) {
   if (!native) throw new Error(`Unsupported Electron packaging platform: ${platform}`);
   const paths = new Set(entries.map(entry => entry.replaceAll("\\", "/").replace(/^\/+/, "")));
   const required = [
-    "package.json", "out/index.html", "out/play.html", "out/404.html", "out/renderer-script-hashes.json", "node_modules/steamworks.js/index.js",
+    "package.json", "out/index.html", "out/play.html", "out/404.html", "out/renderer-script-hashes.json", footballerModel, "node_modules/steamworks.js/index.js",
     ...[...electronModules].map(name => `electron/${name}`),
     ...native.slice(1).map(name => `node_modules/steamworks.js/dist/${native[0]}/${name}`),
   ];

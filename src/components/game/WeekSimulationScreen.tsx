@@ -221,9 +221,7 @@ export function buildInteractivePlayerPool(
   if (groundRoster) {
     const known = new Set([...(gameState.watchlist ?? []), ...(gameState.discoveryRecords ?? []).map(d => d.playerId),
       ...Object.values(gameState.observations ?? {}).map(o => o.playerId), ...Object.values(gameState.reports ?? {}).map(r => r.playerId)]);
-    const hostIntroduction = dayResult.activity.observationGround?.setting === "training" || dayResult.activity.observationGround?.setting === "academy";
-    // The scheduled academy host introduces two participants. Other unrecognized shirts stay anonymous on film.
-    const named = hostIntroduction ? groundRoster.slice(0, 2) : [];
+    const named = dayResult.activity.hostIntroductions ?? [];
     for (const id of groundRoster.filter(id => known.has(id) || named.includes(id))) {
       const player = resolvePlayerEntity(gameState, id)?.player;
       if (player) addPlayer(player.id, player.firstName + " " + player.lastName, player.position);

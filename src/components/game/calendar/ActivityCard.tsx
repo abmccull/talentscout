@@ -286,7 +286,7 @@ export function ActivityCard({
               </Badge>
             )}
           </span>
-          <span className="mt-1 block truncate text-xs text-zinc-300">
+          <span className="mt-1 block break-words text-xs text-zinc-300 sm:truncate">
             {ground
               ? [activity.targetId ? activity.description : "", ground.groundName, ground.pitchName, ground.locality].filter(Boolean).join(" · ")
               : activity.description || guide.context}
@@ -324,9 +324,15 @@ export function ActivityCard({
                   const choice = groundOptions.find(place => place.setting + ":" + place.pitchId === event.target.value);
                   if (choice) onSelect({ ...activity, observationGround: choice });
                 }}>
-                {groundOptions.map(place => <option key={place.setting + ":" + place.pitchId} value={place.setting + ":" + place.pitchId}>
-                  {groundSettingNames[place.setting]} · {place.groundName} · {place.pitchName} ({place.locality})
-                </option>)}
+                {[...new Set(groundOptions.map(place => place.setting))].map(setting => (
+                  <optgroup key={setting} label={groundSettingNames[setting]}>
+                    {groundOptions.filter(place => place.setting === setting).map(place => (
+                      <option key={place.pitchId} value={setting + ":" + place.pitchId}>
+                        {groundSettingNames[setting]} · {place.groundName} · {place.pitchName} ({place.locality})
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
               </select>
             </label>
       )}

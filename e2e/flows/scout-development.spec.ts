@@ -38,6 +38,11 @@ for (const withPrediction of [false, true]) {
     await expect(coaching.getByRole("radio")).toHaveCount(0);
     if (withPrediction) {
       await coaching.getByText("Try an unfamiliar example during that study", { exact: true }).click();
+      const example = coaching.getByRole("slider", { name: "Film time" });
+      await example.press("End");
+      const lastPreviewSecond = Number(await example.inputValue());
+      const question = await coaching.locator("legend").innerText();
+      expect(lastPreviewSecond).toBeLessThan(Number(question.match(/(\d+(\.\d+)?)s\?/)![1]));
       const book = coaching.getByRole("button", { name: "Book study with my prediction" });
       await expect(book).toBeDisabled();
       await coaching.getByRole("radio").first().check();
@@ -61,7 +66,10 @@ for (const withPrediction of [false, true]) {
     await page.getByRole("tab", { name: "Development" }).click();
     const practice = page.getByRole("listitem").filter({ hasText: "Player Judgment" });
     if (withPrediction) {
-      await expect(practice.filter({ hasText: "Practice example" })).toHaveCount(1);
+      const exercise = practice.filter({ hasText: "Practice example" });
+      await expect(exercise).toHaveCount(1);
+      await exercise.getByText("Replay marked passage", { exact: true }).click();
+      await expect(exercise.getByRole("slider", { name: "Film time" })).toBeVisible();
     } else {
       await expect(practice.filter({ hasText: "Practice example" })).toHaveCount(0);
       await expect(practice.filter({ hasText: /\+\d+ XP/ }).first()).toBeVisible();

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { canRenderGroundRecipe, pitchOrientationLabel, projectEyeTestPoint, sampleTouchlineFilm, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
+import { TacticalPitchSurface } from "./touchline/TacticalPitchSurface";
 import { TouchlineSurface } from "./touchline/TouchlineSurface";
 import type { FilmAngle, PlaybackClock } from "./touchline/filmCamera";
 
@@ -14,6 +15,8 @@ interface FilmPitchProps {
   selectedId: string | null;
   onSelect?: (id: string) => void;
   label: string;
+  initialAngle?: FilmAngle;
+  onAngleChange?: (angle: FilmAngle) => void;
   clock?: PlaybackClock;
   fitWorkspace?: boolean;
 }
@@ -26,22 +29,23 @@ export function FilmPitch(props: FilmPitchProps) {
   return <RecordedPitch key={props.possession.clip.id} {...props} />;
 }
 
-function RecordedPitch({ possession, seconds, selectedId, onSelect, label, clock, fitWorkspace }: FilmPitchProps) {
+function RecordedPitch({ possession, seconds, selectedId, onSelect, label, clock, fitWorkspace, initialAngle, onAngleChange }: FilmPitchProps) {
   const { clip, frames } = possession;
-  const [angle, setAngle] = useState<FilmAngle>(clip.viewpoint ?? "touchline");
+  const [angle, setAngle] = useState<FilmAngle>(initialAngle ?? clip.viewpoint ?? "touchline");
   const [renderState, setRenderState] = useState<"loading" | "ready" | "unavailable">("loading");
   const physicalGround = clip.v === 2 && canRenderGroundRecipe(clip.ground) ? clip.ground : undefined;
   const cinematic = physicalGround && angle !== "tactical";
   const board = !cinematic || renderState !== "ready";
-  const viewpoint = clip.v === 2 && angle !== "tactical" ? (angle === "goalEnd" ? angle : "touchline") : clip.viewpoint;
+  const viewpoint = clip.v === 2 ? (angle === "goalEnd" ? angle : "touchline") : clip.viewpoint;
   const index = Math.min(frames.length - 1, Math.floor(seconds / 2));
   const current = frames[index];
   const next = frames[Math.min(index + 1, frames.length - 1)];
   const ratio = Math.min(1, Math.max(0, (seconds - current.seconds) / 2));
   const goalEnd = viewpoint === "goalEnd";
   const physical = board && clip.v === 2 ? sampleTouchlineFilm(possession, seconds) : undefined;
+  const pitchCoverage = physicalGround ? 92 : 100;
   const toBoard = (point: { x: number; z: number }) => clip.v === 2
-    ? [50 + point.x / clip.ground.lengthM * 100, 50 + point.z / clip.ground.widthM * 100] : [50, 50];
+    ? [50 + point.x / clip.ground.lengthM * pitchCoverage, 50 + point.z / clip.ground.widthM * pitchCoverage] : [50, 50];
   const ball = projectEyeTestPoint(physical ? toBoard(physical.ball) : pointAt(current.ball, next.ball, ratio), viewpoint);
   const roster = useRef<HTMLDivElement>(null);
   const ordered = useMemo(() => [...clip.actors].sort((a, b) => Number(Boolean(a.contextual)) - Number(Boolean(b.contextual))), [clip.actors]);
@@ -74,7 +78,8 @@ function RecordedPitch({ possession, seconds, selectedId, onSelect, label, clock
         : clip.v === 2 ? "Recorded pitch" : clip.venue === "smallSided" ? "Small-sided game" : "Full-pitch game"}</span>
       {physicalGround ? <label className="inline-flex min-h-11 items-center gap-1.5">Camera
         <select aria-label="Camera angle" value={angle}
-          onChange={event => { if (angle === "tactical") setRenderState("loading"); setAngle(event.target.value as FilmAngle); }}
+          onChange={event => { if (angle === "tactical") setRenderState("loading");
+            const nextAngle = event.target.value as FilmAngle; setAngle(nextAngle); onAngleChange?.(nextAngle); }}
           className="min-h-11 rounded border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--foreground)]">
           <option value="touchline">Touchline</option><option value="goalEnd">Behind the goal</option>
           <option value="wide">Wide touchline</option><option value="tactical">Tactical board</option>
@@ -83,12 +88,12 @@ function RecordedPitch({ possession, seconds, selectedId, onSelect, label, clock
     </div>
     <div className={`relative isolate aspect-[1.9] w-full overflow-hidden rounded border border-[#607967] bg-[#294335] ${fitWorkspace ? "lg:max-h-[max(13rem,calc(100dvh-27rem))]" : ""}`} role="group" aria-label={`${label} pitch`}>
       {board && <div className="absolute inset-0" data-testid="touchline-tactical-board">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-[4%] border border-[#68816e]">
+      {physicalGround ? <TacticalPitchSurface ground={physicalGround} goalEnd={goalEnd} /> : <div aria-hidden="true" className="pointer-events-none absolute inset-[4%] border border-[#68816e]">
         <div className={goalEnd ? "absolute top-1/2 w-full border-t border-[#68816e]" : "absolute left-1/2 h-full border-l border-[#68816e]"} />
         <div className={`absolute left-1/2 top-1/2 h-1/3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#68816e] ${goalEnd ? "w-1/4" : "aspect-square"}`} />
         <div className={goalEnd ? "absolute left-1/4 top-0 h-[14%] w-1/2 border-x border-b border-[#68816e]" : "absolute left-0 top-1/4 h-1/2 w-[14%] border-y border-r border-[#68816e]"} />
         <div className={goalEnd ? "absolute bottom-0 left-1/4 h-[14%] w-1/2 border-x border-t border-[#68816e]" : "absolute right-0 top-1/4 h-1/2 w-[14%] border-y border-l border-[#68816e]"} />
-      </div>
+      </div>}
       {clip.actors.map(actor => {
         const recorded = physical?.actors[actor.id];
         const [x,y] = projectEyeTestPoint(recorded ? toBoard(recorded) : pointAt(current.positions[actor.id], next.positions[actor.id], ratio), viewpoint);

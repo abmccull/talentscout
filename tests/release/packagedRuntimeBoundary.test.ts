@@ -27,12 +27,13 @@ describe("packaged runtime dependency boundary", () => {
     const filters: Filter[] = matchers.map((matcher: { createFilter(): Filter }) => matcher.createFilter());
     const includes = (relative: string) => filters.some(filter => filter(path.resolve(root, relative), file));
     for (const name of ["package.json", "electron/main.js", "electron/steam-build.json", "electron/save-rating-codec.js", "electron/renderer-csp.cjs",
-      "electron/production-csp.json", "out/renderer-script-hashes.json", "out/404.html", "out/play.html", "out/_next/static/chunks/game.js"]) {
+      "electron/production-csp.json", "out/renderer-script-hashes.json", "out/404.html", "out/play.html", "out/_next/static/chunks/game.js",
+      "out/models/touchline/footballer-v1.glb"]) {
       expect(includes(name), name).toBe(true);
     }
     for (const name of [".env.local", "test-results/.last-run.json", "src/app/play/page.tsx", "out-e2e/play.html",
       "steam_build_output/log.txt", "out/images/steam/steam-main-capsule.png", "out/release-notes.txt",
-      "out/.e2e-bridge.json", "out/_next/static/chunks/game.js.map"]) {
+      "out/.e2e-bridge.json", "out/_next/static/chunks/game.js.map", "out/models/touchline/footballer-source.blend"]) {
       expect(includes(name), name).toBe(false);
     }
   });
@@ -41,13 +42,13 @@ describe("packaged runtime dependency boundary", () => {
     const accepted = ["\\electron\\main.js", "/out/play.html", "/out/_next/static/chunks/game.js",
       "/out/images/portraits/profile.webp", "/node_modules/steamworks.js/dist/win64/steam_api64.dll"];
     const unexpected = ["src/user.ts", "test-results/.last-run.json", "out/images/steam/capsule.png",
-      "out/_next/static/game.js.map", "out/audio/.env", "electron/release-notes.txt",
+      "out/_next/static/game.js.map", "out/audio/.env", "electron/release-notes.txt", "out/models/touchline/footballer-source.blend",
       "node_modules/steamworks.js/dist/win64/steam_api64.lib", "node_modules/steamworks.js/dist/linux64/libsteam_api.so"];
     const inventory = inspectRuntimeInventory([...accepted, ...unexpected], "win32");
     expect(inventory.unexpected).toEqual([...unexpected].sort());
     expect(inventory.missing).toContain("electron/preload.js");
     expect(inventory.missing).toEqual(expect.arrayContaining([
-      "electron/renderer-csp.cjs", "electron/production-csp.json", "out/renderer-script-hashes.json",
+      "electron/renderer-csp.cjs", "electron/production-csp.json", "out/renderer-script-hashes.json", "out/models/touchline/footballer-v1.glb",
     ]));
   });
 

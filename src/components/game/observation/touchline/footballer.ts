@@ -203,7 +203,7 @@ export function createFootballer(options: FootballerOptions) {
   }
   mesh.scale.set(0.94 + build * 0.13, 0.946 + ((h >>> 17) % 64) * 0.0016, 0.96 + build * 0.095);
   root.add(mesh);
-  function pose({ phase, stride, action = "idle", actionProgress = 0, look = 0, side = 1 }: FootballerPose) {
+  function pose({ phase, stride, action = "idle", actionProgress = 0, look, side = 1 }: FootballerPose) {
     const t = T.MathUtils.clamp(actionProgress, 0, 1),
       pace = T.MathUtils.clamp(stride, 0, 1),
       beat = Math.sin(Math.PI * t);
@@ -234,9 +234,7 @@ export function createFootballer(options: FootballerOptions) {
     );
     byName.head.rotation.set(
       -0.09 * pace - 0.09 * ready + (gather ? 0.33 : leap ? -0.25 : 0) * beat,
-      T.MathUtils.clamp(look, -1.25, 1.25) +
-        0.14 * stanceSide * ready +
-        (action === "scan" ? -0.68 * beat * side : 0),
+      T.MathUtils.clamp(look ?? (action === "scan" ? -0.68 * beat * side : 0.14 * stanceSide * ready), -1.25, 1.25),
       -0.045 * swing * pace,
     );
     for (const direction of [-1, 1]) {

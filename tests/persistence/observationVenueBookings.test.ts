@@ -6,6 +6,8 @@ import { dateScheduleGrounds } from "@/stores/actions/bookObservationSchedule";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { otherActivityGrounds, resolveActivityGround } from "@/engine/world/observationBooking";
 import { generateSeasonTournaments } from "@/engine/youth/tournaments";
+import { positionGroup } from "@/engine/match/simulatedEvents";
+import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { createRNG } from "@/engine/rng";
 import { ACTIVITY_FATIGUE_COSTS, ACTIVITY_SLOT_COSTS, addActivity } from "@/engine/core/calendar";
 import { getEyeTestPossession, resolveEyeTestFact } from "@/engine/observation/eyeTestPossessions";
@@ -64,6 +66,17 @@ describe("the place on the itinerary is the place on film", () => {
     expect(session.observationGround).toEqual(booked.observationGround);
     expect(session.recordedFilm?.every(clip => clip.ground.pitchId === chosen.pitchId)).toBe(true);
     expect(getEyeTestPossession(session, 0)).toBeDefined();
+    if (setting === "grassroots") {
+      const discovered = day.observations.find(o => !Object.values(start.observations).some(known => known.playerId === o.playerId))!;
+      expect(discovered).toBeDefined();
+      expect(pool.map(p => p.playerId)).toContain(discovered.playerId);
+      store().beginSession();
+      const pitch = store().activeSession!;
+      const fact = resolveEyeTestFact(pitch, 0, 2, discovered.playerId)!;
+      expect(fact).toBeDefined();
+      expect(store().markEyeTestObservation({ phaseIndex: 0, frameIndex: 2, playerId: discovered.playerId, factId: fact.id,
+        reaction: "promising", interpretation: fact.classifications[0], confidence: "working", nextTest: "See it under pressure." })).toBe(true);
+    }
     if (setting === "futsal") {
       expect(session.observationGround).toMatchObject({ indoor: true, playersPerSide: 5, ball: "lowBounce", boundary: "touchline" });
       expect(session.venueAtmosphere?.weather).toBeUndefined();
@@ -104,6 +117,33 @@ describe("the place on the itinerary is the place on film", () => {
     expect(fact).toBeDefined();
     expect(store().markEyeTestObservation({ phaseIndex: 0, frameIndex: 2, playerId: watched.id, factId: fact.id,
       reaction: "promising", interpretation: fact.classifications[0], confidence: "working", nextTest: "Watch the next release." })).toBe(true);
+  }, 30_000);
+
+  it.each(["trainingVisit", "academyVisit"] as const)("uses the selected host's roster at a shared campus for %s", type => {
+    const spire = start.clubs["club-spire-hotspur"];
+    const neighbours = start.clubs["club-southern-arsenal"];
+    const state = { ...start, clubs: { ...start.clubs,
+      [spire.id]: { ...spire, academyPlayerIds: spire.playerIds },
+      [neighbours.id]: { ...neighbours, academyPlayerIds: neighbours.playerIds },
+    } };
+    useGameStore.setState({ gameState: state });
+    const activity = { type, slots: ACTIVITY_SLOT_COSTS[type], description: "Host visit", targetId: spire.id };
+    store().scheduleActivity(activity, 1);
+    const booked = store().gameState!.schedule.activities[1]!;
+    expect(booked.groundRoster!.some(id => spire.playerIds.includes(id))).toBe(true);
+    expect(booked.groundRoster!.some(id => neighbours.playerIds.includes(id))).toBe(false);
+    const introductions = booked.hostIntroductions!.map(id => resolvePlayerEntity(state, id)!.player);
+    expect(introductions).toHaveLength(2);
+    expect(introductions.every(p => booked.groundRoster!.includes(p.id))).toBe(true);
+    expect(introductions.every(p => p.position !== "GK")).toBe(true);
+    expect(new Set(introductions.map(p => positionGroup(p.position))).size).toBe(2);
+    expect(introductions.every(p => spire.playerIds.includes(p.id) || resolvePlayerEntity(state, p.id)?.isUnsignedYouth)).toBe(true);
+    const replay = dateScheduleGrounds(state, addActivity(state.schedule, activity, 1));
+    expect(replay.activities[1]?.hostIntroductions).toEqual(booked.hostIntroductions);
+    store().startWeekSimulation();
+    const day = store().weekSimulation!.dayResults[1];
+    const names = buildInteractivePlayerPool({ ...day, observations: [], interaction: undefined }, state);
+    expect(names.map(p => p.playerId)).toEqual(expect.arrayContaining(booked.hostIntroductions!));
   }, 30_000);
 
   it("retains factual read-only passages for a personally attended league fixture", () => {
@@ -149,6 +189,19 @@ describe("the place on the itinerary is the place on film", () => {
     expect(capital.groundAssignment!.groupPitchIds).toContain(group.pitchId);
     expect(final.pitchId).toBe(capital.groundAssignment!.finalPitchId);
     expect(resolveActivityGround(abroad, { type: "schoolMatch", slots: 2, description: "" })?.country).toBe("brazil");
+  });
+
+  it("keeps a district-targeted street session at that district when a day is chosen", () => {
+    const london = Object.values(start.subRegions).find(region => region.name === "London")!;
+    const street = { type: "streetFootball" as const, targetId: london.id, slots: ACTIVITY_SLOT_COSTS.streetFootball, description: "Street session" };
+    const recommended = resolveActivityGround(start, street)!;
+    expect(recommended).toMatchObject({ country: "england", subRegionId: london.id, subRegionName: london.name });
+    const alternative = otherActivityGrounds(start, street).find(ground => ground.pitchId !== recommended.pitchId) ?? recommended;
+    useGameStore.setState({ gameState: start });
+    store().scheduleActivity({ ...street, observationGround: alternative }, 1);
+    expect(store().gameState!.schedule.activities[1]?.observationGround).toMatchObject({
+      pitchId: alternative.pitchId, setting: "street", subRegionId: london.id, day: 1,
+    });
   });
 
   it("keeps the physical lineup independent of the observer across a multi-day booking", () => {

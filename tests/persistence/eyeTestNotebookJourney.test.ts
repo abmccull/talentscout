@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { eyeTestPractice } from "@/engine/observation/eyeTestNotebook";
-import { fileFrameComparison, illustrateFrame, playerFilmNotebook, recordedFilmForSource, reportCardsForPlayer } from "@/engine/observation/frameComparison";
+import { earlierNamedPassage, fileFrameComparison, illustrateFrame, playerFilmNotebook, recordedFilmForSource, reportCardsForPlayer } from "@/engine/observation/frameComparison";
 import { reviewEyeTestFollowUp } from "@/engine/observation/eyeTestRetest";
 import { isHalfTimePhase } from "@/engine/observation/session";
 import { findTouchlineEncounter } from "@/engine/rivals/touchlineEncounter";
@@ -154,7 +154,7 @@ describe("field notebook", () => {
     const atSeconds = 3.35;
     const recorded = eyeTestFrameAt(originalFilm, atSeconds);
     const fact = recorded.facts[target.playerId];
-    const first = { ...markFor(target.playerId, 1), atSeconds, factId: fact.id,
+    const first = { ...markFor(target.playerId, 1), atSeconds, factId: fact.id, cameraAngle: "goalEnd" as const,
       interpretation: fact.classifications.find(c => c !== "noConclusion") ?? "noConclusion" as const };
     expect(store().markEyeTestObservation({ ...first, atSeconds: 3.7 })).toBe(false);
     expect(store().markEyeTestObservation({ ...first, frameIndex: 2 })).toBe(false);
@@ -230,8 +230,8 @@ describe("field notebook", () => {
     expect(JSON.stringify(filed.evidenceAssessment)).not.toContain("PRIVATE");
     const filedFilm = filed.evidenceAssessment!.filedFilm!;
     const original = filed.evidenceAssessment!.frameComparison!.original;
-    expect(original).toMatchObject({ atSeconds, description: fact.description });
-    expect(original.still?.ball).toEqual(projectEyeTestPoint(recorded.ball, originalFilm.clip.viewpoint));
+    expect(original).toMatchObject({ atSeconds, cameraAngle: "goalEnd", still: { viewpoint: "goalEnd" }, description: fact.description });
+    expect(original.still?.ball).toEqual(projectEyeTestPoint(recorded.ball, "goalEnd"));
     expect(illustrateFrame(original, completed.reflectionJournal)).toEqual(original);
     expect(filedFilm.filter(clip => clip.id === original.clipId)).toHaveLength(1);
     expect(filedFilm.find(clip => clip.id === original.clipId)).toEqual(originalFilm.clip);
@@ -248,6 +248,8 @@ describe("field notebook", () => {
     expect(row.inNotebook).toBe(false);
     expect(eyeTestFrameAt(playEyeTestClip(row.clip!), atSeconds)).toEqual(recorded);
     expect(recordedFilmForSource(restored, opening.watchSourceId!)).toContainEqual(originalFilm.clip);
+    expect(earlierNamedPassage(target.playerId, session.id, session.watchSourceId!, restored.scout.id, {}, restored.reports)?.clip).toEqual(originalFilm.clip);
+    expect(earlierNamedPassage(target.playerId, session.id, session.watchSourceId!, "different-scout", {}, restored.reports)).toBeUndefined();
     const damaged = { ...restored.reports[filed.id], evidenceAssessment: {
       ...restored.reports[filed.id].evidenceAssessment!,
       filedFilm: [null, { v: 99, id: original.clipId }],

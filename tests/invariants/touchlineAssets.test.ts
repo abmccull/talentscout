@@ -75,6 +75,10 @@ describe("offline observation art", () => {
     pose({ phase: 0, stride: 0, look: 0.6 });
     expect(root.getObjectByName("head")!.rotation.y).toBeGreaterThan(0.4);
     expect(read(ankle).distanceTo(start)).toBeLessThan(0.00001);
+    for (const turn of [-0.72, 0, 0.72]) {
+      pose({ phase: 0.5, stride: 0, action: "scan", actionProgress: 0.5, look: turn });
+      expect(root.getObjectByName("head")!.rotation.y).toBeCloseTo(turn);
+    }
     const other = createFootballer({ ...figurePal, identity: "prospect-b" });
     expect(other.root.getObjectByName("matchKit")!.scale.toArray()).not.toEqual(
       root.getObjectByName("matchKit")!.scale.toArray(),

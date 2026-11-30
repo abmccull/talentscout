@@ -9,8 +9,9 @@ import { StudyFilmPlayer } from "./ArchivedFilmReplay";
 export function OfficialMatchFilm({ fixture, initialOpen = false }: { fixture: Fixture; initialOpen?: boolean }) {
   const [selection, setSelection] = useState(0);
   const [open, setOpen] = useState(initialOpen);
-  const clips = useMemo(() => (fixture.attendedFilm ?? []).filter(clip =>
-    clip.officialFixture?.id === fixture.id && isPlayableEyeTestClip(clip)), [fixture]);
+  const clips = useMemo(() => Array.isArray(fixture.attendedFilm)
+    ? fixture.attendedFilm.filter(clip => isPlayableEyeTestClip(clip) && clip.officialFixture?.id === fixture.id)
+    : [], [fixture]);
   const clip = clips[selection] ?? clips[0];
   const film = useMemo(() => open && clip ? playEyeTestClip(clip) : undefined, [open, clip]);
   if (!clip) return null;

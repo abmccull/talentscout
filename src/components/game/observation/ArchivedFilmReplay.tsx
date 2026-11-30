@@ -10,7 +10,7 @@ import { useSettingsStore } from "@/stores/settingsStore";
 import { clockSeconds, type PlaybackClock } from "./touchline/filmCamera";
 
 const FilmPitch = dynamic(() => import("./FilmPitch").then(module => module.FilmPitch), { ssr: false });
-type FilmMark = Pick<EyeTestMark, "frameIndex" | "atSeconds" | "playerId" | "clipId">;
+type FilmMark = Pick<EyeTestMark, "frameIndex" | "atSeconds" | "playerId" | "clipId" | "cameraAngle">;
 
 /** A read-only study window. All coordinates and facts come from the recording at filing. */
 function Replay({ clip, mark }: { clip: EyeTestClip; mark: FilmMark }) {
@@ -46,9 +46,10 @@ export function StudyFilmPlayer({ film, mark }: { film: EyeTestPossession; mark?
     setSeconds(to);
   }
   const frame = eyeTestFrameAt(film, seconds);
+  const label = mark ? "Archived passage" : film.clip.v === 2 && film.clip.officialFixture ? "Recorded match passage" : "Practice film";
   return <div className="my-2 max-w-2xl space-y-2">
     <FilmPitch possession={film} seconds={seconds} clock={reducedMotion ? undefined : clock}
-      selectedId={mark?.playerId ?? null} label={mark ? "Archived passage" : "Practice film"} />
+      selectedId={mark?.playerId ?? null} initialAngle={mark?.cameraAngle} label={label} />
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       {end > start && (reducedMotion
         ? <button type="button" className="min-h-11 underline" onClick={() => seek(seconds >= end ? start : Math.min(end, seconds + (film.clip.v === 1 ? 2 : 0.5)))}>Next still</button>

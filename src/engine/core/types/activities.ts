@@ -90,6 +90,8 @@ export interface Activity {
   scoutPractice?: { skill: ScoutSkill; observationId: string; comparisonObservationId?: string; exercise?: { exerciseId: string; answer: number } };
   /** Player ids on that day's official team sheet, including guests and opposing players. */
   groundRoster?: string[];
+  /** Participants identified by the coach when the academy or training visit was arranged. */
+  hostIntroductions?: string[];
   /** Dated physical pitch booked for this outing. */
   observationGround?: import("../../world/observationGrounds").GroundSnapshot;
   /** Discovered local competition to visit in person. */

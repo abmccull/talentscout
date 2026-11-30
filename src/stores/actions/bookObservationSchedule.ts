@@ -1,23 +1,25 @@
 import type { Activity, GameState, WeekSchedule } from "@/engine/core/types";
 import { createLoanSelectionPriorityIndex } from "@/engine/world/loans";
+import { positionGroup } from "@/engine/match/simulatedEvents";
 import { selectStartingXI } from "@/engine/core/gameLoop";
 import { createRNG } from "@/engine/rng";
 import { withActivityGround } from "@/engine/world/observationBooking";
 import { getGroundClubId } from "@/engine/world/observationGrounds";
 import { normalizeCountryKey } from "@/lib/country";
 
-function settlePlayers(state: GameState, activity: Activity): string[] {
+function settlePlayers(state: GameState, activity: Activity): Pick<Activity, "groundRoster" | "hostIntroductions"> {
   const ground = activity.observationGround!;
   const fixture = activity.targetId ? state.fixtures?.[activity.targetId] : undefined;
   if (fixture) {
     const recorded = Object.keys(state.matchRatings?.[fixture.id] ?? {});
-    if (recorded.length) return recorded;
-    if (fixture.played) return [];
+    if (recorded.length) return { groundRoster: recorded };
+    if (fixture.played) return { groundRoster: [] };
     const loanPriorities = createLoanSelectionPriorityIndex(state.activeLoans ?? []);
-    return [fixture.homeClubId, fixture.awayClubId].flatMap(id => {
+    const groundRoster = [fixture.homeClubId, fixture.awayClubId].flatMap(id => {
       const club = state.clubs?.[id];
       return club ? selectStartingXI(club, state.players, state.disciplinaryRecords, loanPriorities, state.managerProfiles?.[id]).map(p => p.id) : [];
     });
+    return { groundRoster };
   }
 
   const competition = activity.targetId ? state.youthTournaments?.[activity.targetId] : undefined;
@@ -33,7 +35,8 @@ function settlePlayers(state: GameState, activity: Activity): string[] {
   const local = youth.filter(y => y.regionId === ground.subRegionId);
   const visitors = youth.filter(y => y.regionId !== ground.subRegionId);
   const entrants = competition ? rng.shuffle(youth) : [...rng.shuffle(local), ...rng.shuffle(visitors)];
-  const clubId = activity.employerTrialBriefId ? state.scout.currentClubId : getGroundClubId(ground);
+  const targetedClub = activity.targetId && state.clubs?.[activity.targetId];
+  const clubId = activity.employerTrialBriefId ? state.scout.currentClubId : targetedClub ? targetedClub.id : getGroundClubId(ground);
   const host = clubId && state.clubs?.[clubId];
   const clubPlayers = host && (ground.setting === "academy" || ground.setting === "training")
     ? rng.shuffle((ground.setting === "training" ? host.playerIds : host.academyPlayerIds ?? []).filter(id => state.players?.[id] && !state.players[id].injured)) : [];
@@ -47,7 +50,21 @@ function settlePlayers(state: GameState, activity: Activity): string[] {
   const keeperSlots = ground.setting === "street" || ground.playersPerSide < 4 ? 0 : 2;
   const keepers = ordered.filter(id => playsInGoal.has(id)).slice(0, keeperSlots);
   const outfield = ordered.filter(id => !playsInGoal.has(id)).slice(0, ground.playersPerSide * 2 - keeperSlots);
-  return [...keepers, ...outfield];
+  const groundRoster = [...keepers, ...outfield];
+  if (!["trainingVisit", "academyVisit", "academyTrialDay"].includes(activity.type)) return { groundRoster };
+
+  // The host can introduce registered players and invited trialists on this pitch.
+  const present = new Set(groundRoster);
+  const eligible = [
+    ...clubPlayers.filter(id => present.has(id)).map(id => state.players[id]),
+    ...entrants.filter(y => present.has(y.player.id)).map(y => y.player),
+  ];
+  const first = eligible.find(p => p.position !== "GK") ?? eligible[0];
+  if (!first) return { groundRoster };
+  const others = eligible.filter(p => p.id !== first.id);
+  const second = others.find(p => p.position !== "GK" && positionGroup(p.position) !== positionGroup(first.position))
+    ?? others.find(p => p.position !== first.position) ?? others[0];
+  return { groundRoster, hostIntroductions: second ? [first.id, second.id] : [first.id] };
 }
 
 /** Settle every occupied day once at booking. A later scout focus or equipment change cannot replace the players. */
@@ -59,7 +76,7 @@ export function dateScheduleGrounds(state: GameState, schedule: WeekSchedule): W
     const dated = withActivityGround(state, first || withActivityGround(state, activity), day);
     if (!dated.observationGround) return activity;
     if (activity.instanceId && !first) chosen.set(activity.instanceId, dated);
-    return { ...dated, groundRoster: settlePlayers(state, dated) };
+    return { ...dated, ...settlePlayers(state, dated) };
   });
   return { ...schedule, activities };
 }

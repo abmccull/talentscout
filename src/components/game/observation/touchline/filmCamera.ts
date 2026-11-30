@@ -1,4 +1,6 @@
-export type FilmAngle = "touchline" | "goalEnd" | "wide" | "tactical";
+import type { ObservationCameraAngle } from "@/engine/core/types";
+
+export type FilmAngle = ObservationCameraAngle;
 export type LensAngle = Exclude<FilmAngle, "tactical">;
 
 export interface PlaybackClock {

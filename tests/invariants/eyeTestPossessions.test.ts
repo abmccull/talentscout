@@ -5,7 +5,8 @@ import {
   captureEyeTestClip, EYE_TEST_PATTERNS, getEyeTestPossession, playEyeTestClip, resolveEyeTestFact,
 } from "@/engine/observation/eyeTestPossessions";
 import type { SessionPlayer } from "@/engine/observation/types";
-import type { PlannedEyeTest } from "@/engine/core/types";
+import type { GameState, PlannedEyeTest } from "@/engine/core/types";
+import { earlierNamedPassage } from "@/engine/observation/frameComparison";
 import { localReturnMatchSource } from "@/engine/observation/eyeTestFollowUp";
 import { eyeTestPractice, recordEyeTestMark, skillForEyeTestMark } from "@/engine/observation/eyeTestNotebook";
 import { reviewEyeTestFollowUp } from "@/engine/observation/eyeTestRetest";
@@ -148,6 +149,30 @@ describe("first-hand touchline possessions", () => {
     const unsupported = record(first,1,"anomaly");
     expect(reviewEyeTestFollowUp(unsupported)?.outcome).toBe("withheld");
     expect(eyeTestPractice(unsupported, {})).toBeUndefined();
+  });
+
+  it("keeps an unidentified shirt out of independent comparison and follow-up practice after learning the name", () => {
+    const visit: ObservationSession = { ...watch(), state: "active", currentPhaseIndex: 0, watchSourceId: "current" };
+    const film = getEyeTestPossession(visit, 0)!;
+    const fact = film.frames[2].facts.a;
+    const current = recordEyeTestMark(visit, { playerId: "a", phaseIndex: 0, frameIndex: 2, factId: fact.id,
+      interpretation: fact.classifications.find(domain => domain !== "noConclusion")!, confidence: "working",
+      reaction: "interesting", nextTest: "Check this movement in another game." });
+    const original = current.eyeTestMarks![0];
+    const journal = (anonymousMark: boolean, anonymousShirt: boolean) => ({ earlier: {
+      id: "earlier", sessionId: "earlier", watchSourceId: "old-game", season: 1, week: 1,
+      eyeTestMarks: [{ ...original, contextual: anonymousMark }],
+      eyeTestClips: [{ ...film.clip, actors: film.clip.actors.map(actor => actor.id === "a" && anonymousShirt
+        ? { ...actor, contextual: true, name: "Dark shirt " + actor.shirt } : actor) }],
+    } }) as unknown as GameState["reflectionJournal"];
+    for (const [mark, shirt] of [[true, false], [false, true], [true, true]]) {
+      const notes = journal(mark, shirt);
+      expect(earlierNamedPassage("a", visit.id, "current", "scout", notes, {})).toBeUndefined();
+      expect(eyeTestPractice(current, notes)).toMatchObject({ independentTest: false });
+    }
+    const identified = journal(false, false);
+    expect(earlierNamedPassage("a", visit.id, "current", "scout", identified, {})?.clip.id).toBe(film.clip.id);
+    expect(eyeTestPractice(current, identified)).toMatchObject({ independentTest: true });
   });
 
   it("covers six different 8-second passages with real shirts, two intact teams and a moving ball", () => {

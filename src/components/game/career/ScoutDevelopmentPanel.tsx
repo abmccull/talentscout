@@ -58,7 +58,7 @@ export function DevelopmentLessons({
               <span className="text-xs text-[var(--muted-foreground)]">Season {lesson.season} · Week {lesson.week}</span>
             </div>
             <p className="leading-relaxed text-zinc-200">{lesson.description}</p>
-            {lesson.practiceFilm && <ArchivedFilmReplay clip={lesson.practiceFilm.clip} mark={{
+            {lesson.practiceFilm?.clip && <ArchivedFilmReplay clip={lesson.practiceFilm.clip} mark={{
               clipId: lesson.practiceFilm.clip.id, playerId: lesson.practiceFilm.actorId,
               atSeconds: lesson.practiceFilm.seconds, frameIndex: Math.floor(lesson.practiceFilm.seconds / 2),
             }} />}

@@ -65,6 +65,15 @@ test("keeps a private annotation out of a three-frame report and shows the filed
   await expect(review).toContainText("I've changed my read");
   await expect(review).toContainText("His options changed under pressure.");
   await expect(review).not.toContainText("Private sideline thought");
+  const original = review.locator("figure").first();
+  await original.getByText("Replay marked passage", { exact: true }).click();
+  const excerpt = original.getByRole("slider", { name: "Film time" });
+  const markedTime = await excerpt.inputValue();
+  await excerpt.press("End");
+  await original.getByRole("button", { name: "Return to my mark" }).click();
+  await expect(excerpt).toHaveValue(markedTime);
+  await expect(original.getByRole("combobox", { name: "Camera angle" })).toBeVisible();
+  await original.getByText("Replay marked passage", { exact: true }).click();
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 });
     const first = review.locator("figure").first();

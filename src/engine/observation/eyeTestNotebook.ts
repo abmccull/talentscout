@@ -1,6 +1,6 @@
 import type { EyeTestMark, EyeTestMarkInput, GameState, ReflectionJournalEntry, ScoutingEvidenceCard, ScoutSkill } from "../core/types";
 import type { ObservationSession, PlayerMoment, SessionFlaggedMoment } from "./types";
-import { FRAME_READ_LABELS, savedFilmList } from "./frameComparison";
+import { FRAME_READ_LABELS, identifiedFilmMark, savedFilmList } from "./frameComparison";
 import { reviewEyeTestFollowUp } from "./eyeTestRetest";
 import { captureEyeTestClip, resolveEyeTestFact } from "./eyeTestPossessions";
 
@@ -17,7 +17,7 @@ export function skillForEyeTestMark(mark: EyeTestMark): ScoutSkill {
 }
 
 function testsEarlierMark(earlier: EyeTestMark, current: EyeTestMark): boolean {
-  if (earlier.playerId !== current.playerId || !earlier.nextTest.trim()) return false;
+  if (earlier.contextual || earlier.playerId !== current.playerId || !earlier.nextTest?.trim()) return false;
   if (earlier.interpretation !== "noConclusion") return current.supported.includes(earlier.interpretation);
   return earlier.supported.some((domain) => domain !== "noConclusion" && (
     domain === current.interpretation || (current.interpretation === "noConclusion" && current.supported.includes(domain))
@@ -40,7 +40,7 @@ export function eyeTestPractice(session: ObservationSession, journal: Record<str
   const source = session.watchSourceId ?? "session:" + session.id;
   if (entries.some((entry) => (entry.watchSourceId ?? "session:" + entry.sessionId) === source
     && entry.eyeTestMarks?.some((mark) => !mark.contextual))) return;
-  const marks = (session.eyeTestMarks ?? []).filter((mark) => !mark.contextual);
+  const marks = (session.eyeTestMarks ?? []).filter(mark => identifiedFilmMark(mark, session.recordedFilm));
   const grounded = marks.filter((mark) => mark.interpretation !== "noConclusion" && mark.supported.includes(mark.interpretation));
   const restrained = marks.filter((mark) => mark.interpretation === "noConclusion" && mark.confidence === "tentative");
   const eligible = [...grounded, ...restrained];
@@ -54,7 +54,8 @@ export function eyeTestPractice(session: ObservationSession, journal: Record<str
   const decidingId = review?.markIds.at(-1);
   const tested = review
     ? eligible.find((mark) => mark.id === decidingId)
-    : eligible.find((mark) => prior.some((entry) => entry.eyeTestMarks?.some((older) => testsEarlierMark(older, mark))));
+    : eligible.find((mark) => prior.some((entry) => entry.eyeTestMarks?.some((older) =>
+      testsEarlierMark(older, mark) && identifiedFilmMark(older, entry.eyeTestClips))));
   if (decidingId && !tested) return;
   const mark = tested ?? eligible[0];
   let learning = tested ? "Tested an earlier read." : "Recorded a firsthand observation.";
@@ -114,6 +115,8 @@ export function recordEyeTestMark(session: ObservationSession, input: EyeTestMar
   if (input.note !== undefined && typeof input.note !== "string") return session;
   const clip = captureEyeTestClip(session, input.phaseIndex);
   if (!clip) return session;
+  const cameraAngle = input.cameraAngle ?? session.eyeTestFollowUp?.viewpoint;
+  if (cameraAngle !== undefined && !["touchline", "goalEnd", "wide", "tactical"].includes(cameraAngle)) return session;
   const time = input.atSeconds;
   if (time !== undefined && (clip.v !== 2 || !Number.isFinite(time) || time < 0 || time > clip.duration)) return session;
   const atSeconds = time === undefined ? undefined : Math.round(time * 20) / 20;
@@ -126,6 +129,7 @@ export function recordEyeTestMark(session: ObservationSession, input: EyeTestMar
     id: clip.v === 2 ? `mark:${clip.id}:${input.playerId}` : `mark:${session.id}:${input.phaseIndex}:${input.playerId}`, clipId: clip.id,
     playerId: input.playerId, phaseIndex: input.phaseIndex, frameIndex: input.frameIndex,
     ...(atSeconds !== undefined && { atSeconds }),
+    ...(clip.v === 2 && cameraAngle && { cameraAngle }),
     ...(contextual ? { contextual: true } : {}), factId: fact.id, description: fact.description, supported: [...fact.classifications],
     confidence: input.confidence, reaction: input.reaction, interpretation: input.interpretation,
     nextTest: input.nextTest.trim().slice(0, 300), note: input.note?.trim().slice(0, 500) || undefined,

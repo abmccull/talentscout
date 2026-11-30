@@ -393,7 +393,7 @@ async function requireCheckedRadio(radio, label) {
   throw new Error(`${label} was not selected within five seconds`);
 }
 
-async function createOfflineCareer(page) {
+async function createOfflineCareer(page, openingScreenshot) {
   await skipSplash(page);
   await page.getByRole("button", { name: "Start Youth Scout Career" }).click();
   await page.locator("#scout-first-name").fill("Offline");
@@ -402,6 +402,18 @@ async function createOfflineCareer(page) {
   await page.getByRole("button", { name: "Take the call", exact: true }).click();
   await page.getByRole("button", { name: "Watch the match", exact: true }).click({ timeout: 60_000 });
   const pitch = page.getByTestId("observation-pitch");
+  const scene = pitch.getByTestId("touchline-film-canvas");
+  await scene.scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => ["ready", "unavailable"].includes(document.querySelector("[data-testid='touchline-film-canvas']")?.getAttribute("data-render-state")), undefined, { timeout: 30000 });
+  const model = await page.evaluate(async () => {
+    const response = await fetch("app://host/models/touchline/footballer-v1.glb");
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    return {status:response.status, mime:response.headers.get("content-type"), bytes:bytes.length,
+      magic:String.fromCharCode(...bytes.slice(0,4)), sha256:Array.from(digest, byte=>byte.toString(16).padStart(2,"0")).join("")};
+  });
+  const renderState = await scene.getAttribute("data-render-state");
+  if(openingScreenshot) await pitch.screenshot({path:openingScreenshot});
   await pitch.locator("[data-observation-pitch-marker]:not([data-unidentified-shirt])").first().click();
   await pitch.getByRole("button", { name: "Next frame" }).click();
   await pitch.getByRole("button", { name: "Interpret this frame" }).click();
@@ -440,6 +452,7 @@ async function createOfflineCareer(page) {
     timeout: 60_000,
   });
   await page.getByText("Offline Verifier", { exact: true }).waitFor({ timeout: 30_000 });
+  return {model,renderState};
 }
 
 async function packagedWeeklyWorkerProbe(page) {
@@ -1002,7 +1015,12 @@ async function main() {
     const initialOffline = await offlineProbe(firstRun.page);
     const audio = await audioRangeProbe(firstRun.page);
     const steam = await steamUnavailableProbe(firstRun.page);
-    await createOfflineCareer(firstRun.page);
+    const film = await createOfflineCareer(firstRun.page,path.join(evidenceDir,"offline-opening-film.png"));
+    const modelPath="models/touchline/footballer-v1.glb";
+    const expectedModelHash=createHash("sha256").update(await readFile(path.join(ROOT,"public",modelPath))).digest("hex");
+    evidence.controls.packagedOfflineTouchlineFilm=control(
+      film.model.status===200 && film.model.mime==="model/gltf-binary" && film.model.magic==="glTF"
+        && film.model.sha256===expectedModelHash && film.renderState==="ready"?"Passed":"Failed",film);
     const weeklyWorker = await packagedWeeklyWorkerProbe(firstRun.page);
     await openSettings(firstRun.page);
     await quickSaveToFirstSlot(firstRun.page);

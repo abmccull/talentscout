@@ -46,9 +46,9 @@ export function isWitnessedFrame(card: ScoutingEvidenceCard): card is ScoutingEv
 }
 
 function cite(mark: EyeTestMark, observedAt?: ScoutingEvidenceCard["observedAt"]): FiledFrameCitation {
-  const { id, clipId, phaseIndex, frameIndex, atSeconds, playerId, description, interpretation, confidence } = mark;
+  const { id, clipId, phaseIndex, frameIndex, atSeconds, cameraAngle, playerId, description, interpretation, confidence } = mark;
   return { id, clipId, phaseIndex, frameIndex, playerId, description, interpretation, confidence,
-    ...(atSeconds !== undefined && { atSeconds }), ...(observedAt && { observedAt }) };
+    ...(atSeconds !== undefined && { atSeconds }), ...(cameraAngle && { cameraAngle }), ...(observedAt && { observedAt }) };
 }
 
 export function markTime(mark: Pick<EyeTestMark, "frameIndex" | "atSeconds">): number {
@@ -62,6 +62,48 @@ export function savedFilmList(value?: readonly EyeTestClip[]): readonly EyeTestC
 
 export function findSavedFilm(captures: readonly EyeTestClip[] | undefined, clipId: string) {
   return savedFilmList(captures).find(clip => clip?.id === clipId && isPlayableEyeTestClip(clip));
+}
+
+/** Knowing someone's name today cannot identify an anonymous shirt in an older notebook. */
+export function identifiedFilmMark(mark: EyeTestMark, captures: readonly EyeTestClip[] | undefined) {
+  if (mark.contextual) return false;
+  const recorded = savedFilmList(captures).find(clip => clip?.id === mark.clipId);
+  // Older entries can carry a named written observation without playable footage.
+  return !recorded || (isPlayableEyeTestClip(recorded)
+    && recorded.actors.some(actor => actor.id === mark.playerId && !actor.contextual));
+}
+
+/** Choose a named passage from an independent event, including film kept only on a filed report. */
+export function earlierNamedPassage(
+  playerId: string, currentSession: string, currentSource: string, scoutId: string,
+  journal: Record<string, ReflectionJournalEntry> | undefined, reports: Record<string, ScoutReport> | undefined,
+) {
+  let latest: { clip: EyeTestClip; season: number; week: number; day: number } | undefined;
+  function consider(marks: readonly EyeTestMark[] | undefined, captures: readonly EyeTestClip[] | undefined, season: number, week: number, day = -1) {
+    if (latest && (latest.season > season || (latest.season === season && (latest.week > week || (latest.week === week && latest.day >= day))))) return;
+    for (const mark of [...(marks ?? [])].reverse()) {
+      if (mark.playerId !== playerId || mark.contextual) continue;
+      const clip = findSavedFilm(captures, mark.clipId);
+      if (!clip || (clip.v === 2 && clip.sourceId === currentSource)
+        || !clip.actors.some(actor => actor.id === playerId && !actor.contextual)) continue;
+      latest = { clip, season, week, day };
+      break;
+    }
+  }
+  for (const entry of Object.values(journal ?? {})) {
+    if (entry.sessionId === currentSession || (entry.watchSourceId ?? "session:" + entry.sessionId) === currentSource) continue;
+    consider(entry.eyeTestMarks, entry.eyeTestClips, entry.season, entry.week, entry.watchedDayIndex);
+  }
+  for (const report of Object.values(reports ?? {})) {
+    if (report.scoutId !== scoutId || report.playerId !== playerId) continue;
+    const assessment = report.evidenceAssessment;
+    for (const clip of savedFilmList(assessment?.filedFilm)) {
+      // Only v2 report captures carry the original game's date and physical source.
+      if (clip?.v !== 2 || clip.sourceId === currentSource || !isPlayableEyeTestClip(clip)) continue;
+      consider(assessment?.witnessedMarks, [clip], clip.ground.season, clip.ground.week);
+    }
+  }
+  return latest;
 }
 
 /** Return the original captures for a rebooked event, including those retained only on filed reports. */
@@ -132,12 +174,13 @@ export function illustrateFrame(citation: FiledFrameCitation, journal?: Record<s
       ? eyeTestFrameAt(film, citation.atSeconds)
       : film.frames[citation.frameIndex];
     if (!frame?.facts[citation.playerId]) return citation;
+    const viewpoint = citation.cameraAngle ? (citation.cameraAngle === "goalEnd" ? "goalEnd" : "touchline") : clip.viewpoint ?? "touchline";
     return { ...citation, still: {
-      viewpoint: clip.viewpoint ?? "touchline",
+      viewpoint,
       attackingSide: clip.attackingSide ?? "dark",
-      ball: projectEyeTestPoint(frame.ball, clip.viewpoint),
+      ball: projectEyeTestPoint(frame.ball, viewpoint),
       shirts: clip.actors.map(actor => ({
-        number: actor.shirt, side: actor.side, point: projectEyeTestPoint(frame.positions[actor.id], clip.viewpoint), selected: actor.id === citation.playerId,
+        number: actor.shirt, side: actor.side, point: projectEyeTestPoint(frame.positions[actor.id], viewpoint), selected: actor.id === citation.playerId,
       })),
     } };
   }

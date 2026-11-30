@@ -704,6 +704,9 @@ function resolveInsightSubRegionId(
   session: ObservationSession,
   targetPlayerId?: string,
 ): string | undefined {
+  const visitedRegionId = session.observationGround?.subRegionId;
+  if (visitedRegionId && gameState.subRegions[visitedRegionId]) return visitedRegionId;
+
   const activityInstanceId = session.activityInstanceId?.replace(/:d\d+$/, "");
   const scheduledActivity = activityInstanceId
     ? gameState.schedule?.activities.find(

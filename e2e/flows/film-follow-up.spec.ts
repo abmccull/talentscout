@@ -3,7 +3,7 @@ import type { useGameStore } from "../../src/stores/gameStore";
 import { dismissCareerMomentOverlays, expect, test } from "../fixtures";
 import { fileFilmReflection, finishFilmWatch, saveFilmMark } from "../helpers/eyeTestWatch";
 import { readNativeSave } from "../helpers/native-save";
-import { playEyeTestClip, projectEyeTestPoint } from "../../src/engine/observation/eyeTestPossessions";
+import { pitchOrientationLabel, playEyeTestClip, projectEyeTestPoint } from "../../src/engine/observation/eyeTestPossessions";
 
 type TestWindow = Window & { __GAME_STORE__: typeof useGameStore };
 
@@ -102,7 +102,7 @@ test("a scout plans a test from their dossier and can leave it honestly untested
   await page.getByRole("button", { name: "Begin Observation" }).click();
   const live = page.getByTestId("observation-pitch");
   await expect(live).toContainText(/Small-sided game/i);
-  await expect(live).toContainText(/Behind the goal.*attack up/i);
+  await expect(live.getByRole("combobox", { name: "Camera angle" })).toHaveValue("goalEnd");
   await live.getByRole("button", { name: "Frame transcript" }).click();
   const transcript = live.getByRole("region", { name: "Live frame transcript", exact: true });
   await expect(transcript).toBeVisible();
@@ -111,6 +111,7 @@ test("a scout plans a test from their dossier and can leave it honestly untested
     return session.recordedFilm?.[session.currentPhaseIndex];
   });
   if (!clip) throw Error("The return visit has no recorded passage");
+  await expect(live).toContainText(pitchOrientationLabel("goalEnd", clip.attackingSide));
   const frame = Number(await live.getByRole("slider", { name: "Passage frame" }).inputValue());
   const point = playEyeTestClip(clip).frames[frame].ball;
   const ball = projectEyeTestPoint(point, "goalEnd").map(Math.round);
