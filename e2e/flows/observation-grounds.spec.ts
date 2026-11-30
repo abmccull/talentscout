@@ -167,6 +167,10 @@ test("the opening watch plays captured football motion and returns to the identi
   await expect(canvas).toHaveAttribute("data-sideline-count", /^[1-4]$/);
   await expect(pitch.getByRole("group", { name: "Players in view" }).getByRole("button", { name: /parent|coach|spectator/i })).toHaveCount(0);
   await pitch.getByRole("button", { name: "Play passage", exact: true }).click();
+  // A scout can follow the receiver while the pass is travelling.
+  const nextShirt = pitch.getByRole("group", { name: "Players in view" }).locator('button[aria-pressed="false"]').first();
+  await nextShirt.click();
+  await expect(pitch.getByRole("button", { name: "Pause passage", exact: true })).toBeVisible();
   await Promise.all([
     expect(canvas).toHaveAttribute("data-motion-clips", /\b(pass|dribble|shoot|defend|catch|dive)\b/, { timeout: 8000 }),
     expect(canvas).toHaveAttribute("data-sideline-actions", /\bfilm\b/, { timeout: 8000 }),

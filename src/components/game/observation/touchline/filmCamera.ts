@@ -16,6 +16,28 @@ export function clockSeconds(clock: PlaybackClock, now: number): number {
 
 interface PlanPoint { x: number; z: number }
 
+/** Frame the ball with its immediate pressure and a nearby passing option.
+ * This samples shirts already in sight and also works during a free ball. */
+export function framePossession(sample: SampledShirts, sides: ReadonlyMap<string, string>): PlanPoint {
+  const relative = Object.entries(sample.actors).map(([id, actor]) => ({
+    id, side: sides.get(id), x: actor.x - sample.ball.x, z: actor.z - sample.ball.z,
+    distance: Math.hypot(actor.x - sample.ball.x, actor.z - sample.ball.z),
+  })).sort((a, b) => a.distance - b.distance);
+  const holder = relative.find(p => p.id === sample.ownerId) ?? relative[0];
+  let x = sample.ball.x, z = sample.ball.z;
+  if (!holder) return { x, z };
+  for (const body of [relative.find(p => p.side !== holder.side),
+    relative.find(p => p.side === holder.side && p.id !== holder.id)]) {
+    if (!body) continue;
+    // Continuous falloff keeps a distant stationary defender from pulling the
+    // lens away from a break and avoids a hard cut when an option becomes available.
+    const weight = .21 * Math.max(0,1 - (body.distance / 18) ** 2);
+    x += body.x * weight;
+    z += body.z * weight;
+  }
+  return { x, z };
+}
+
 /** A scout pans through a touch and catches up on a pass. A cubic spline over the
  * recorded ball positions gives the same continuous pan when seeking or replaying. */
 export function cameraPan(points: readonly PlanPoint[], timeInSamples: number): PlanPoint {
@@ -58,7 +80,7 @@ export function frameCamera(angle: LensAngle, ball: PlanPoint, tracked: PlanPoin
   const bound = (v: number, half: number) => Math.max(-half, Math.min(half, v));
   const position = {
     x: behind ? goalLine : bound(tripod.x + depth * (lateral ?? -.24), lengthM / 2 - 1),
-    y: wide ? 4 + fieldScale * 4 : Math.min(4.6, 2.5 + depth * .043),
+    y: wide ? 4 + fieldScale * 4 : Math.min(5.2, 2.85 + depth * .05),
     z: behind ? bound(tripod.z + depth * (lateral ?? .41), widthM / 2 - 1) : touchline,
   };
   // The lens can sit beyond a cage or sports hall. Start the camera frustum
@@ -67,7 +89,7 @@ export function frameCamera(angle: LensAngle, ball: PlanPoint, tracked: PlanPoin
     Math.abs(value) > half && value !== target ? (Math.abs(value) - half) / Math.abs(target - value) : 0;
   const entrance = Math.max(clearance(position.x, x, lengthM / 2 + 0.38), clearance(position.z, z, widthM / 2 + 0.38));
   const lensToFocus = Math.hypot(position.x - x, position.y - .96, position.z - z);
-  const verticalSpan = span * (wide ? .95 : .66) * Math.max(1, 1.72 / Math.max(aspect, .8));
+  const verticalSpan = span * (wide ? .95 : tracked ? .65 : .73) * Math.max(1, 1.72 / Math.max(aspect, .8));
   const fieldOfView = 2 * Math.atan2(verticalSpan / 2, lensToFocus) * 180 / Math.PI;
   return {
     target: { x, y: wide ? 0.65 : 0.96, z },

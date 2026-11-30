@@ -1,6 +1,8 @@
 import * as T from "three";
+import { masonryMaterial } from "./masonry";
+import { broadleafMaterial, broadleafTexture } from "./broadleaf";
 
-type Shape = "box" | "post" | "cone" | "crown" | "oval";
+type Shape = "box" | "post" | "cone" | "crown" | "oval" | "leaves" | "brick" | "coat" | "treeView" | "hedgeView";
 type Batch = { matrices: T.Matrix4[]; colors: T.Color[] };
 type Point = [x: number, y: number, z: number];
 export function venueHash(id: string) {
@@ -25,6 +27,7 @@ export class GroundScenery {
   private transform = new T.Object3D();
   private origin = new T.Vector3(0, 1, 0);
   group = new T.Group();
+  constructor(readonly atlas?: HTMLImageElement, private readonly dusk = false) {}
 
   shade(x: number, z: number, width: number, depth: number, y = 0.024) {
     this.transform.position.set(x, y, z);
@@ -51,7 +54,9 @@ export class GroundScenery {
     this.transform.scale.set(width, height, depth);
     this.transform.rotation.set(rx, ry, rz);
     this.transform.updateMatrix();
-    this.append(shape, color);
+    if (this.atlas && shape === "leaves") {
+      this.append("hedgeView", 0xecf1e3);
+    } else this.append(shape, color);
   }
   private append(shape: Shape, color: number) {
     let batch = this.batches.get(shape);
@@ -107,11 +112,22 @@ export class GroundScenery {
       cone: () => new T.ConeGeometry(0.55, 1, 8),
       crown: () => new T.DodecahedronGeometry(0.54, 0),
       oval: () => new T.SphereGeometry(0.5, 9, 6),
+      leaves: () => new T.IcosahedronGeometry(.49,1),
+      brick: () => new T.BoxGeometry(1, 1, 1),
+      treeView: () => new T.PlaneGeometry(1,1),
+      hedgeView: () => new T.PlaneGeometry(1,1),
+      coat: () => new T.LatheGeometry([
+        new T.Vector2(.36,-.5),new T.Vector2(.46,-.46),new T.Vector2(.43,-.1),new T.Vector2(.5,.27),
+        new T.Vector2(.46,.38),new T.Vector2(.21,.49),new T.Vector2(.13,.5),
+      ],10),
     };
+    const canopy = this.atlas && broadleafTexture(this.atlas);
     for (const [shape, batch] of this.batches) {
       const draw = new T.InstancedMesh(
         geometries[shape](),
-        new T.MeshStandardMaterial({ roughness: 0.95, metalness: 0.015 }),
+        shape === "treeView" || shape === "hedgeView" ? broadleafMaterial(canopy!,shape === "hedgeView",this.dusk) :
+          shape === "brick" ? masonryMaterial() :
+          new T.MeshStandardMaterial({ roughness: 0.95, metalness: 0.015 }),
         batch.matrices.length,
       );
       draw.name = "Scenery " + shape;

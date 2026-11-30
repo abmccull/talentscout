@@ -21,6 +21,7 @@ FOOTBALL = [
     ("pass", "08_Side_Foot_Kick.fbx", 52, 118, 83, "ankleR"),
     ("shoot", "09_Power_Kick.fbx", 118, 194, 155, "ankleL"),
     ("dribble", "03_Dribble_03.fbx", 114, 150, 134, "ankleR"),
+    ("receive", "01_Dribble_01.fbx", 66, 112, 80, "ankleR"),
     ("defend", "18_Defending_01.fbx", 260, 312, 287, "ankleR"),
     ("dive", "15_Goalkeeper_Save_01.fbx", 288, 348, 316, "handL"),
     ("catch", "17_Goalkeeper_Save_03.fbx", 390, 464, 433, "handR"),

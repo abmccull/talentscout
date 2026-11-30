@@ -5,10 +5,59 @@
   "reviewInstructions": "The release owner attested commercial ownership on 2026-07-13. Re-review any replaced or newly added asset and attach its source evidence before release.",
   "assetGroups": [
     {
+      "id": "touchline-broadleaf",
+      "paths": ["public/images/backgrounds/touchline-broadleaf.webp"],
+      "source": [
+        "https://polyhaven.com/a/tree_small_02",
+        "scripts/art/bake-touchline-broadleaf.py",
+        "scripts/art/pack-touchline-broadleaf.py"
+      ],
+      "generator": "Three Blender Cycles views of Rico Cilliers' CC0 Tree Small 02 and three hedgerows composed from their crowns",
+      "rightsStatus": "approved",
+      "evidence": ["docs/release/touchline-turf-provenance.md"],
+      "sha256": {"public/images/backgrounds/touchline-broadleaf.webp": "a731d6352313c5a36f369aa9b1c731842e6c2dcf995bfdec2f5a52e6a6325608"}
+    },
+    {
+      "id": "touchline-natural-turf",
+      "paths": ["public/images/backgrounds/touchline-grass.webp"],
+      "source": [
+        "https://polyhaven.com/a/grass_ground",
+        "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grass_ground/grass_ground_diff_1k.jpg",
+        "scripts/art/prepare-touchline-turf.py"
+      ],
+      "generator": "Charlotte Baglioni's CC0 Grass Ground diffuse texture, color graded and downsampled for a football pitch",
+      "rightsStatus": "approved",
+      "evidence": ["docs/release/touchline-turf-provenance.md"],
+      "sha256": {"public/images/backgrounds/touchline-grass.webp": "86c28cc258c6b10382bfe20160386e6cc4522483d0bddf6415060cabb09b6296"}
+    },
+    {
+      "id": "touchline-photographic-skies",
+      "paths": ["public/models/touchline/skies/*.webp"],
+      "source": [
+        "https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky",
+        "https://polyhaven.com/a/kloofendal_overcast_puresky",
+        "https://polyhaven.com/a/qwantani_dusk_2_puresky"
+      ],
+      "generator": "Tone-mapped and resized from Poly Haven CC0 sky photography. Source HDR checksums and exposure are pinned in the bake script.",
+      "rightsStatus": "approved",
+      "evidence": ["https://polyhaven.com/license", "scripts/art/bake-touchline-skies.py"],
+      "sha256": {
+        "public/models/touchline/skies/daylight.webp": "4b8dab5bf2173c48b956b63597a31cba36f25dd23a388d91a08165405070f3ff",
+        "public/models/touchline/skies/overcast.webp": "0927a9736f232cdf7c3e2b40421f4d9922b6672a837b291e1bdbb8189c0af7df",
+        "public/models/touchline/skies/dusk.webp": "014daf3c1a82c2d20099574c4a080e454bc24bceee07895b03f00c405946b229"
+      }
+    },
+    {
       "id": "touchline-original-3d",
       "paths": ["public/models/touchline/footballer-v1.glb"],
       "source": [
         "src/components/game/observation/touchline/footballerMesh.mjs",
+        "src/components/game/observation/touchline/shirtPattern.mjs",
+        "src/components/game/observation/touchline/matchGarment.mjs",
+        "scripts/art/fit-touchline-athlete.py",
+        "scripts/art/touchline-athlete-surfaces.json.gz",
+        "https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/3dobjs/base.obj",
+        "https://static.makehumancommunity.org/about/license.html",
         "scripts/build-touchline-footballer.mjs",
         "scripts/art/retarget-touchline-motion.py",
         "scripts/art/import-cmu-capture.py",
@@ -16,11 +65,11 @@
         "https://andersonrohr.gumroad.com/l/mocap_pack5",
         "https://mocap.cs.cmu.edu/search.php?subjectnumber=16"
       ],
-      "generator": "Project-authored parametric mesh with Blender-retargeted Anderson Rohr football and CMU locomotion captures",
+      "generator": "Original sewn match kit and Blender-fitted CC0 MakeHuman anatomy with retargeted Anderson Rohr football and CMU locomotion captures",
       "rightsStatus": "approved",
       "evidence": ["docs/release/touchline-footballer-provenance.md"],
       "sha256": {
-        "public/models/touchline/footballer-v1.glb": "701f7adc193b427460ea14a827252e595d3de45dcb671682d864e3482c53858b"
+        "public/models/touchline/footballer-v1.glb": "d0f4b10e8133cebf8f5804131e80552495426852d785ed160043a7d281747b4b"
       }
     },
     {

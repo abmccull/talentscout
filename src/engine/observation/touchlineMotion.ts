@@ -24,8 +24,9 @@ const smooth = (u: number) => u * u * (3 - 2 * u);
 
 /** Cubic Hermite interpolation gives a planted change of direction without teleporting at a key. */
 export function trackPosition(track: RunTrack, seconds: number): GroundPoint {
-  const s = within(seconds, 0, 8) / 2;
-  const i = Math.min(Math.floor(s), 3);
+  const last = track.length - 1;
+  const s = within(seconds, 0, 8) * last / 8;
+  const i = Math.min(Math.floor(s), last - 1);
   const t = s - i,
     t2 = t * t,
     t3 = t2 * t;
@@ -33,9 +34,9 @@ export function trackPosition(track: RunTrack, seconds: number): GroundPoint {
     const first = track[i][axis],
       second = track[i + 1][axis];
     const before = track[Math.max(0, i - 1)][axis],
-      after = track[Math.min(4, i + 2)][axis];
+      after = track[Math.min(last, i + 2)][axis];
     const a = (second - before) * (i === 0 ? 1 : 0.5),
-      b = (after - first) * (i === 3 ? 1 : 0.5);
+      b = (after - first) * (i === last - 1 ? 1 : 0.5);
     return within(
       (2 * t3 - 3 * t2 + 1) * first + (t3 - 2 * t2 + t) * a + (-2 * t3 + 3 * t2) * second + (t3 - t2) * b,
       Math.min(first, second),
@@ -61,7 +62,7 @@ function locomotion(clip: EyeTestClipV2, actor: EyeTestActor, t: number) {
 }
 
 // A stopped player stays facing the last run. At a reversal they turn their hips over several steps.
-// The four bearings belong to the immutable recorded track and are reused while scrubbing or replaying.
+// Segment bearings belong to the immutable track and are reused while scrubbing or replaying.
 const trackBearings = new WeakMap<RunTrack, number[]>();
 function runningBearing(track: RunTrack, t: number, teamHeading: number) {
   let bearings = trackBearings.get(track);
@@ -73,10 +74,11 @@ function runningBearing(track: RunTrack, t: number, teamHeading: number) {
     }
     trackBearings.set(track, bearings);
   }
-  const boundary = Math.round(t / 2);
+  const interval = 8 / (track.length - 1);
+  const boundary = Math.round(t / interval);
   if (boundary <= 0) return bearings[0];
-  if (boundary >= 4) return bearings[3];
-  const w = smooth(within((t - boundary * 2 + 0.46) / 0.92, 0, 1));
+  if (boundary >= bearings.length) return bearings[bearings.length - 1];
+  const w = smooth(within((t - boundary * interval + 0.46) / 0.92, 0, 1));
   return bearings[boundary - 1] + angleDelta(bearings[boundary - 1], bearings[boundary]) * w;
 }
 
@@ -111,18 +113,21 @@ export function recordGroundCarries(clip: EyeTestClipV2): GroundCarry[] {
     const actor = holder && players.get(holder);
     if (!actor || !grounded || end - start < 0.02) return;
     const touches = [{ at: start, point: received ?? contactPoint(clip, actor, start, 0.11) }];
-    // Take another touch after gaining ground. A player waiting over a stationary ball does not dribble in place.
     let last = trackPosition(clip.tracks[actor.id], start);
-    const cadence = clip.ground.indoor ? 0.57 : 0.78;
-    for (let t = start + cadence; t < end - 0.48; t += cadence) {
+    // First establish a short touch into stride. Leave time to plant and pass even during a quick exchange.
+    const cadence = clip.ground.indoor ? 0.43 : 0.56;
+    const firstTouch = received ? cadence : Math.min(cadence, (end - start) / 2);
+    for (let t = start + firstTouch; t < end - 0.39; t += cadence) {
       const position = trackPosition(clip.tracks[actor.id], t);
       if (Math.hypot(position[0] - last[0], position[1] - last[1]) < 0.48) continue;
       const at = rounded(t);
+      if (clip.events.some(event => event.actorId === actor.id && !carryCompatible(event) &&
+        Math.abs(at - event.at) < event.span / 2 + 0.045)) continue;
       touches.push({ at, point: contactPoint(clip, actor, at, 0.11) });
       last = position;
     }
     touches.push({ at: end, point: release ?? contactPoint(clip, actor, end, 0.11) });
-    carries.push({ actorId: actor.id, touches });
+    carries.push({ actorId: actor.id, touches, timedContacts: true });
   }
   for (const leg of clip.ballTravel) {
     if (leg.fromId === holder) record(leg.start, leg.from);
@@ -136,12 +141,13 @@ export function recordGroundCarries(clip: EyeTestClipV2): GroundCarry[] {
 }
 
 function gaitAt(track: RunTrack, x: number, z: number, t: number, shirt: number) {
-  const segment = Math.min(3, Math.floor(t / 2));
+  const interval = 8 / (track.length - 1);
+  const segment = Math.min(track.length - 2, Math.floor(t / interval));
   let cycles = (shirt % 4) / 4;
   for (let j = 0; j <= segment; j++) {
     const distance = Math.hypot(track[j + 1][0] - track[j][0], track[j + 1][1] - track[j][1]);
     const moved = j < segment ? distance : Math.hypot(x - track[j][0], z - track[j][1]);
-    cycles += moved / strideCycleMetres(distance / 2);
+    cycles += moved / strideCycleMetres(distance / interval);
   }
   return cycles % 1;
 }
@@ -168,12 +174,19 @@ function gestureWindow(events: FilmEvent[], event: FilmEvent) {
   return windows.get(event)!;
 }
 
-function backgroundWeight(clip: EyeTestClipV2, id: string, t: number, canCoexist: (event: FilmEvent) => boolean) {
-  let gap = 0.2;
+function backgroundWeight(
+  clip: EyeTestClipV2, id: string, t: number, canCoexist: (event: FilmEvent) => boolean, contactAt?: number,
+) {
+  let blend = 1;
   for (const event of clip.events) {
-    if (event.actorId === id && !canCoexist(event)) gap = Math.min(gap, Math.abs(t - event.at) - event.span / 2);
+    if (event.actorId !== id || canCoexist(event)) continue;
+    const gap = Math.abs(t - event.at) - event.span / 2;
+    // A quick prep touch can finish only a few frames before the swing. It still reaches the ball,
+    // then hands the leg to the kicking action exactly at the start of its own envelope.
+    const available = contactAt === undefined ? 0.2 : within(Math.abs(contactAt - event.at) - event.span / 2, 0.001, 0.2);
+    blend = Math.min(blend, gap / available);
   }
-  return smooth(within(gap / 0.2, 0, 1));
+  return smooth(within(blend, 0, 1));
 }
 
 const carryCompatible = (event: FilmEvent) =>
@@ -189,7 +202,7 @@ function playerPose(clip: EyeTestClipV2, actor: EyeTestActor, t: number): Touchl
   let bodyHeading = move.heading;
   // Integrated displacement gives a repeatable gait phase across changes of pace and camera cuts.
   const track = clip.tracks[actor.id];
-  const i = Math.min(3, Math.floor(t / 2));
+  const i = Math.min(track.length - 2, Math.floor(t * (track.length - 1) / 8));
   let travel = Math.hypot(move.x - track[i][0], move.z - track[i][1]);
   for (let p = 1; p <= i; p++) travel += Math.hypot(track[p][0] - track[p - 1][0], track[p][1] - track[p - 1][1]);
   let phase = (travel / 1.55 + (actor.shirt % 4) / 4) % 1;
@@ -245,13 +258,17 @@ function sampleCarry(clip: EyeTestClipV2, holder: string, t: number, pose: Touch
   if (!pose.motion && carry.touches.length > 2) {
     const contact = u < 0.5 ? next - 1 : next;
     // Only the interior knots are deliberate dribbles. The endpoints are receptions, releases, or a cut.
-    const envelope = Math.min(t - carry.touches[0].at, carry.touches[carry.touches.length - 1].at - t) / 0.35;
+    const first = carry.touches[0].at, last = carry.touches[carry.touches.length - 1].at;
+    const impact = contact > 0 && contact < carry.touches.length - 1 ? carry.touches[contact].at : undefined;
+    const anchor = carry.timedContacts ? impact : undefined;
+    const fade = anchor === undefined ? 0.35 : Math.min(0.35, anchor - first, last - anchor);
+    const envelope = Math.min(t - first, last - t) / fade;
     const phase = (u + 0.5) % 1;
     // Each captured touch is a one-shot. Return to gait across the seam between its recovery and the next approach.
     const touchWeight = smooth(within(Math.min(phase, 1 - phase) / 0.2, 0, 1));
     pose.motion = { kind: "dribble", phase, weight: smooth(within(envelope, 0, 1)) * touchWeight *
-      backgroundWeight(clip, holder, t, carryCompatible),
-      ...(contact > 0 && contact < carry.touches.length - 1 && { contactAt: carry.touches[contact].at }) };
+      backgroundWeight(clip, holder, t, carryCompatible, anchor),
+      ...(impact !== undefined && { contactAt: impact }) };
   }
   return { x: lerp(previous.point[0], following.point[0], roll), z: lerp(previous.point[1], following.point[1], roll), y: 0.11 };
 }

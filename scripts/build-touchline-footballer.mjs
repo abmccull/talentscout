@@ -5,7 +5,10 @@ import { footballerBuffers, joints, parts } from "../src/components/game/observa
 import { sidelineClothes, sidelineParts } from "./art/sideline-clothes.mjs";
 
 const sideline = process.argv.includes("--sideline");
-const source = footballerBuffers(sideline ? sidelineClothes : undefined);
+const athlete = sideline ? undefined : JSON.parse(gunzipSync(await readFile(
+  new URL("./art/touchline-athlete-surfaces.json.gz", import.meta.url),
+)));
+const source = footballerBuffers(sideline ? sidelineClothes : undefined, athlete);
 const views = [],
   accessors = [],
   chunks = [];
@@ -27,11 +30,11 @@ const max = [0, 1, 2].map((k) => Math.max(...source.positions.filter((_, i) => i
 const colors = sideline ? [
   0x747969, 0x333f49, 0xb68165, 0x3b2e28, 0x565d52, 0x3c423e, 0x979989, 0x6c7066, 0xadad9a, 0x433832,
 ] : [
-  0x29584c, 0x233a39, 0xb68165, 0x3b2e28, 0xe4dcc5, 0x252d2b, 0xe1c78b, 0x313837, 0xadad9a, 0x433832,
+  0x29584c, 0x233a39, 0xb68165, 0x3b2e28, 0xe4dcc5, 0x252d2b, 0xb6b7a4, 0x313837, 0xadad9a, 0x433832, 0x416856, 0xa1ab9e, 0xbba99b, 0x9b604c, 0x515952,
 ];
 const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const rgb = Float32Array.from(
-  Array.from(source.zones).flatMap((z) => [16, 8, 0].map((shift) => linear(((colors[z] >> shift) & 255) / 255))),
+  Array.from(source.zones).flatMap((z, i) => [16, 8, 0].map((shift) => linear(((colors[z] >> shift) & 255) / 255) * source.tones[i] / 255)),
 );
 const attrs = {
   POSITION: append(source.positions, "VEC3", 5126, 3, { min, max }),
@@ -54,6 +57,7 @@ chunks[chunks.length - 1] = Buffer.from(
 length += zoneView.byteLength;
 zoneView.byteLength *= 2;
 zoneView.byteStride = 4;
+if (!sideline) attrs._TONE = append(Float32Array.from(source.tones, (tone) => tone / 255), "SCALAR", 5126, 1);
 const indices = append(source.indices, "SCALAR", 5123, 1);
 for (const attribute of Object.values(attrs)) views[accessors[attribute].bufferView].target = 34962;
 views[accessors[indices].bufferView].target = 34963;
@@ -82,7 +86,7 @@ const rotations = !sideline && append(
 const library = JSON.parse(
   gunzipSync(await readFile(new URL(sideline ? "./art/sideline-motion-library.json.gz" : "./art/touchline-motion-library.json.gz", import.meta.url))).toString("utf8"),
 );
-const required = sideline ? ["watch", "applaud", "film", "point"] : ["pass", "shoot", "dribble", "defend", "dive", "catch", "jog", "walk"];
+const required = sideline ? ["watch", "applaud", "film", "point"] : ["pass", "shoot", "dribble", "receive", "defend", "dive", "catch", "jog", "walk"];
 if (library.version !== 1 || library.clips.length !== required.length ||
     !required.every((name) => library.clips.some((clip) => clip.name === name))) {
   throw new Error("Incomplete touchline motion library");
@@ -114,7 +118,7 @@ const gltf = {
     generator: "Talent Scout / build-touchline-footballer",
     copyright: sideline
       ? "Character: Talent Scout. Sideline motion capture: Anderson Rohr."
-      : "Character: Talent Scout. Football motion capture: Anderson Rohr. Locomotion: CMU Graphics Lab Motion Capture Database, funded by NSF EIA-0196217.",
+      : "Character and match kit: Talent Scout, with anatomy derived from the CC0 MakeHuman base mesh. Football motion capture: Anderson Rohr. Locomotion: CMU Graphics Lab Motion Capture Database, funded by NSF EIA-0196217.",
   },
   scene: 0,
   scenes: [{ nodes: [0, joints.length] }],

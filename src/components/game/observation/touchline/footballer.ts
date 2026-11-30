@@ -10,6 +10,7 @@ import {
   type RecordedMotion,
 } from "./capturedMotion";
 import { createContactPlacement, type ContactAnchor } from "./contactPlacement";
+import type { FootballStep } from "./footballerFootwork";
 type RigBuffers = ReturnType<typeof footballerBuffers>;
 
 export interface FootballerPose {
@@ -32,6 +33,9 @@ export interface FootballerPose {
   actionProgress?: number;
   actionWeight?: number;
   travelYaw?: number;
+  step?: FootballStep;
+  ballLook?: number;
+  ballDip?: number;
   look?: number;
   side?: -1 | 1;
   seconds?: number;
@@ -80,6 +84,8 @@ export function loadFootballerModel(): Promise<void> {
           zones: Uint8Array.from({ length: zones.count }, (_, i) =>
             zones.getX(i),
           ),
+          tones: Uint8Array.from({ length: zones.count }, (_, i) =>
+            Math.round(255 * (geometry.getAttribute("_tone")?.getX(i) ?? 1))),
           indices: new Uint16Array(geometry.index.array),
         };
         captures = compileFootballMotions(animations);
@@ -93,8 +99,8 @@ export function loadFootballerModel(): Promise<void> {
       }
     })
     .catch(() => {
-      // Offline previews can open before the packaged model is available. Its original
-      // construction generates the same surfaces, palette zones and joint ordering.
+      // The lightweight local rig preserves the same kit, palette and bone order
+      // when the bundled anatomical mesh cannot be loaded.
       canonical ??= footballerBuffers();
       loading = undefined;
     });
@@ -116,18 +122,37 @@ function jerseyNumber(number: number, shirt: T.Color): T.Mesh | undefined {
   ctx.fillText(String(number), 48, 52, 88);
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
-  const print = new T.Mesh(
-    new T.PlaneGeometry(0.175, 0.184),
-    new T.MeshBasicMaterial({
-      map: texture,
-      transparent: true,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-    }),
-  );
-  print.rotation.y = Math.PI;
-  print.position.set(0, 0.137, -0.115);
+  // A curved back print follows the rib cage in the ready stance. The smaller
+  // front number lets a scout recover their player when the body turns.
+  const positions: number[] = [], uvs: number[] = [], indices: number[] = [];
+  function printPanel(front: boolean) {
+    const base = positions.length / 3;
+    for (let row = 0; row <= 3; row++) for (let col = 0; col <= 4; col++) {
+      const u = col/4, v = row/3;
+      const x = front ? .070 + (u-.5)*.078 : (.5-u)*.168;
+      const y = front ? 1.315 + v*.076 : 1.227 + v*.169;
+      const width = .175+.024*T.MathUtils.smoothstep(y,1.24,1.38);
+      const depth = .108+.014*Math.sin((y-1.20)/.23*Math.PI);
+      const z = (depth+.007)*Math.sqrt(1-(x/width)**2);
+      positions.push(x, y-1.18, front ? z+.003 : -z);
+      uvs.push(u, v);
+      if (row<3 && col<4) {
+        const i = base+row*5+col;
+        indices.push(i,i+1,i+5,i+5,i+1,i+6);
+      }
+    }
+  }
+  printPanel(false);
+  printPanel(true);
+  const surface = new T.BufferGeometry();
+  surface.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+  surface.setAttribute("uv", new T.Float32BufferAttribute(uvs, 2));
+  surface.setIndex(indices);
+  surface.computeVertexNormals();
+  const print = new T.Mesh(surface, new T.MeshLambertMaterial({
+    map: texture, transparent: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -1,
+  }));
   print.name = "jerseyNumber";
   return print;
 }
@@ -147,10 +172,15 @@ export function createFootballer(
     options.hair ?? 0x332923,
     options.socks ?? options.shirt,
     0x292f2d,
-    0xdfcfac,
+    0xb6b7a4,
     0x464c44,
     0xaacabe,
-    0x382e2b,
+    0x392d25,
+    options.shirt,
+    0xb9b7a8,
+    0xc9b9ac,
+    options.skin,
+    0x515952,
   ].map((v) => new T.Color(v));
   const h = Array.from(options.identity ?? String(options.number ?? 5)).reduce(
     (n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619) >>> 0,
@@ -159,8 +189,16 @@ export function createFootballer(
   const build = (h % 83) / 82,
     stanceSide = h % 2 === 0 ? -1 : 1,
     style = (h >>> 9) % 4;
-  if (palette[0].getHSL({ h: 0, s: 0, l: 0 }).l > 0.45)
-    palette[6].set(0x5a716a);
+  const lightKit = palette[0].getHSL({ h: 0, s: 0, l: 0 }).l > 0.45;
+  if (lightKit) palette[6].set(0x73817e);
+  palette[10].lerp(new T.Color(lightKit ? 0x4e6474 : 0xa1c0a9), lightKit ? 0.25 : 0.18);
+  palette[13].multiply(new T.Color(0xdb9e9d));
+  // A stable pair of boots provides a second cue for tracking first touches in traffic.
+  const boots = [0x222c2a, 0x424945, 0x8c442f, 0x506e82, 0xb6ad8f, 0x30333d];
+  const bootIndex = (h >>> 15) % boots.length;
+  palette[5].set(boots[bootIndex]);
+  palette[14].copy(palette[5]).lerp(new T.Color(0xb8b9a5), .24);
+  if (bootIndex === 4) palette[11].set(0x504c42);
   const handIds = joints.flatMap(([name], i) =>
     name.startsWith("hand") ? [i] : [],
   );
@@ -173,12 +211,25 @@ export function createFootballer(
       handIds.includes(data.joints[i * 4])
         ? parts.indexOf("glove")
         : data.zones[i];
-    palette[zone].toArray(colors, i * 3);
+    const pigment = data.tones[i] / 255;
+    colors[i*3] = palette[zone].r * pigment;
+    colors[i*3+1] = palette[zone].g * pigment;
+    colors[i*3+2] = palette[zone].b * pigment;
     const j = i * 3,
       x = verts[j],
       y = verts[j + 1],
       z = verts[j + 2];
-    if (zone === 3 && y > 1.68) {
+    // Facial width, jaw, and shoulder cut distinguish players in profile as well as from behind.
+    const joint = data.joints[i * 4];
+    if (joint === 3) {
+      const jaw = 1 - T.MathUtils.smoothstep(y, 1.57, 1.69);
+      verts[j] *= .94 + ((h >>> 8) % 11) * .012 + (build - .5) * jaw * .13;
+      verts[j+2] += (build - .5) * .014 * jaw;
+    }
+    if (joint === 1 && y > 1.24) {
+      verts[j] *= 1 + (build-.5)*.10*T.MathUtils.smoothstep(y,1.24,1.40);
+    }
+    if (joint === 3 && (zone === 3 || zone === 2) && y > 1.68) {
       const top = T.MathUtils.smoothstep(y, 1.68, 1.772);
       if (style === 0) {
         verts[j + 1] -= 0.018 * top;
@@ -218,17 +269,24 @@ export function createFootballer(
   geometry.setAttribute("skinWeight", new T.BufferAttribute(data.weights, 4));
   geometry.setAttribute("color", new T.BufferAttribute(colors, 3));
   geometry.setIndex(new T.BufferAttribute(data.indices, 1));
-  const mesh = new T.SkinnedMesh(
-    geometry,
-    new T.MeshStandardMaterial({
-      roughness: 0.92,
-      metalness: 0,
-      vertexColors: true,
-    }),
-  );
+  // Vary the highlight with the material while retaining one skinned draw per player.
+  const roughness = Float32Array.from(data.zones, zone =>
+    zone === 5 || zone === 9 ? .44 : zone === 2 || zone === 13 ? .72 : zone === 3 ? .81 : .94);
+  geometry.setAttribute("garmentRoughness", new T.BufferAttribute(roughness, 1));
+  const material = new T.MeshStandardMaterial({ roughness: 1, metalness: 0, vertexColors: true });
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute float garmentRoughness; varying float surfaceRoughness;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nsurfaceRoughness = garmentRoughness;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float surfaceRoughness;")
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor *= surfaceRoughness;");
+  };
+  const mesh = new T.SkinnedMesh(geometry, material);
   mesh.name = "matchKit";
   mesh.frustumCulled = false;
   mesh.castShadow = true;
+  mesh.receiveShadow = true;
   const bones: T.Bone[] = [],
     byName: Record<string, T.Bone> = {};
   joints.forEach(([name, parent, x, y, z]) => {
@@ -261,6 +319,9 @@ export function createFootballer(
     actionProgress = 0,
     actionWeight = 1,
     travelYaw = 0,
+    step,
+    ballLook = 0,
+    ballDip = 0,
     look,
     side = 1,
     seconds = 0,
@@ -445,7 +506,11 @@ export function createFootballer(
     // Keep the same underlying gait at both edges of every action, including a header
     // or throw with a procedural core. Captured events already carry their own envelope.
     const proceduralWeight = action === "run" || action === "idle" ? 0 : beat * beat;
-    const overlay = Math.max(proceduralWeight, motion?.weight ?? 0);
+    // A moving defender can use the captured arm/shoulder feint while their boots
+    // continue backpedalling or stepping across the runner's path.
+    const movingGuard = step && motion?.kind === "defend" ? T.MathUtils.smoothstep(speed, 0.08, 0.57) : 0;
+    const upperBodyGesture = step && (action === "turn" || action === "scan" || action === "shield");
+    const overlay = Math.max(upperBodyGesture ? 0 : proceduralWeight, motion?.weight ?? 0) * (1 - movingGuard);
     const activeGait = travel * (1 - overlay);
     const cycle = ((gait % 1) + 1) % 1;
     const runWeight = T.MathUtils.smoothstep(speed, 1.55, 3.2);
@@ -481,7 +546,7 @@ export function createFootballer(
           library.get("jog")?.support ?? stanceDuration,
           runWeight,
         );
-        contacts.gait(root, cycle, strideLength, support, activeGait, travelYaw);
+        if (!step) contacts.gait(root, cycle, strideLength, support, activeGait, travelYaw);
       }
     }
     if (motion) {
@@ -492,20 +557,52 @@ export function createFootballer(
         motion,
         side,
         lowSave,
+        1 - movingGuard,
       );
       if (primary && look) byName.head.rotateY(look * motion.weight);
       if (primary) contacts.keepBootsAboveTurf();
       sampled = primary ?? sampled;
-      if (contact && motion.kind !== "defend") {
-        contacts.ball(
-          contact,
-          side,
-          motion.phase,
-          motion.weight,
-          motion.kind === "save",
-          motion.kind !== "dribble",
-        );
+    }
+    if (step) {
+      const clear = 1 - overlay;
+      const sprint = T.MathUtils.smoothstep(speed, 3.6, 7) * clear;
+      const watch = clear * (1 - T.MathUtils.smoothstep(speed, 1, 4.9) * 0.55);
+      const acceleration = step.forwardLoad * clear;
+      const cornering = step.lateralLoad * clear;
+      const shuffle = Math.min(1, (1 - Math.cos(travelYaw)) * 0.7) * clear * travel;
+      const set = Math.sin(seconds * (1.42 + build * 0.22) + build * 6.8) * ready * clear;
+      const planted = (1 - T.MathUtils.smoothstep(speed, 0.12, 0.65)) * clear;
+      // A runner projects the chest off the planted foot to accelerate, lowers the
+      // hips to brake, and leans toward the centre of the cut. Feet are placed last.
+      byName.pelvis.position.x += set * 0.031 + cornering * 0.038;
+      byName.pelvis.position.y -= Math.abs(acceleration) * 0.061 + Math.abs(cornering) * 0.038
+        + planted * 0.037 + Math.max(shuffle * 0.055, movingGuard * (motion?.weight ?? 0) * 0.083);
+      byName.pelvis.rotateX(acceleration * 0.28 + sprint * 0.065);
+      byName.pelvis.rotateZ(-cornering * 0.32);
+      byName.chest.rotateX(acceleration * 0.22 + sprint * 0.09);
+      byName.chest.rotateZ(-cornering * 0.26 - set * 0.028);
+      // Share head tracking with the neck and chest, preserving the take's authored
+      // timing at contact. At walking pace the torso can open to watch a wide pass.
+      byName.chest.rotateY(ballLook * watch * 0.27);
+      byName.neck.rotateY(ballLook * watch * 0.23);
+      byName.head.rotateY(ballLook * watch * 0.42 + (look ?? 0) * activeGait);
+      byName.head.rotateX(ballDip * (clear * 0.68 + (motion?.kind === "receive" ? overlay * 0.38 : 0)));
+      byName.chest.rotateX(-set * 0.023);
+      for (const direction of [-1, 1]) {
+        const suffix = direction < 0 ? "L" : "R";
+        const drive = Math.sin(phase + (direction > 0 ? 0 : Math.PI));
+        byName["shoulder" + suffix].rotateX(drive * (sprint * 0.24 + Math.max(acceleration, 0) * 0.22));
+        byName["shoulder" + suffix].rotateZ(direction * (0.15 * Math.abs(cornering) + 0.025 * set));
+        byName["elbow" + suffix].rotateX(-sprint * 0.20);
       }
+      const grounded = motion?.kind === "defend" || (!motion && upperBodyGesture) ? travel : activeGait;
+      contacts.steps(step, grounded,
+        Math.min(1, 0.13 + (1 - Math.cos(travelYaw)) * 0.85 + Math.abs(cornering) * 0.55));
+      contacts.ready(root, stanceSide * (0.068 + 0.05 * build), planted);
+      if (activeGait > 0.001) contacts.clearSwing();
+    }
+    if (contact && motion && motion.kind !== "defend") {
+      contacts.ball(contact, side, motion.phase, motion.weight, motion.kind === "save", motion.kind !== "dribble");
     }
     if (heldBall) {
       const grip = motion?.kind === "save" ? T.MathUtils.smoothstep(motion.phase, 0.5, 0.85) : 1;

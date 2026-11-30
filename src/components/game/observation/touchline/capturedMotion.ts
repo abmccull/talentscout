@@ -9,11 +9,12 @@ import {
 import type { TouchlineActorPose } from "@/engine/observation/touchlineFilmTypes";
 
 type CaptureName =
-  "pass" | "shoot" | "dribble" | "defend" | "dive" | "catch" | "jog" | "walk";
+  "pass" | "shoot" | "dribble" | "receive" | "defend" | "dive" | "catch" | "jog" | "walk";
 interface MotionTrack {
   bone: string;
   opposite: string;
   position: boolean;
+  lowerBody: boolean;
   curve: Interpolant;
 }
 interface Capture {
@@ -38,6 +39,7 @@ export function compileFootballMotions(
         "pass",
         "shoot",
         "dribble",
+        "receive",
         "defend",
         "dive",
         "catch",
@@ -61,6 +63,7 @@ export function compileFootballMotions(
         bone,
         opposite,
         position: property === "position",
+        lowerBody: bone === "pelvis" || /^(hip|knee|ankle)/.test(bone),
         curve: track.InterpolantFactoryMethodLinear(),
       });
     }
@@ -99,6 +102,7 @@ export function applyCapture(
   phase: number,
   weight: number,
   mirror: boolean,
+  lowerBodyWeight = 1,
 ): string | undefined {
   const clip = library.get(name);
   if (!clip || weight <= 0.001) return;
@@ -106,10 +110,11 @@ export function applyCapture(
   for (const track of clip.tracks) {
     const target = bones[mirror ? track.opposite : track.bone];
     if (!target) continue;
+    const blend = track.lowerBody ? weight * lowerBodyWeight : weight;
     const value = track.curve.evaluate(time);
     if (track.position) {
       position.set(mirror ? -value[0] : value[0], value[1], value[2]);
-      target.position.lerp(position, weight);
+      target.position.lerp(position, blend);
     } else {
       rotation.set(
         value[0],
@@ -117,7 +122,7 @@ export function applyCapture(
         mirror ? -value[2] : value[2],
         value[3],
       );
-      target.quaternion.slerp(rotation, weight);
+      target.quaternion.slerp(rotation, blend);
     }
   }
   return clip.name;
@@ -131,6 +136,7 @@ export function poseRecordedAction(
   motion: RecordedMotion,
   side: number,
   lowSave: boolean,
+  lowerBodyWeight = 1,
 ) {
   const { kind, phase, weight } = motion;
   const name =
@@ -138,9 +144,7 @@ export function poseRecordedAction(
       ? lowSave
         ? "catch"
         : "dive"
-      : kind === "receive"
-        ? "dribble"
-        : kind;
+      : kind;
   const clip = library.get(name);
   if (!clip) return;
   // The film marks contact at the midpoint; GLTFLoader puts the actual measured impact from this take in userData.
@@ -155,5 +159,6 @@ export function poseRecordedAction(
     clock,
     weight,
     side !== clip.sourceSide,
+    lowerBodyWeight,
   );
 }

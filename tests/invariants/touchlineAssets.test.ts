@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -49,11 +50,25 @@ describe("offline observation art", () => {
     const gltf = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, "");
     const body = gltf.scene.getObjectByName("TouchlineKit") as T.SkinnedMesh;
     expect(body.skeleton.bones.map((b) => b.name)).toEqual(joints.map((j) => j[0]));
-    expect(body.geometry.index?.count).toBe(footballerBuffers().indices.length);
+    const fitted = JSON.parse(gunzipSync(readFileSync("scripts/art/touchline-athlete-surfaces.json.gz")).toString());
+    const source = footballerBuffers(undefined, fitted);
+    expect(body.geometry.index?.count).toBe(source.indices.length);
+    expect(source.indices.length / 3).toBeLessThan(10_000);
+    expect(footballerBuffers().indices.length).toBeLessThan(source.indices.length);
     expect(Array.from(body.geometry.getAttribute("position").array)).toEqual(
-      Array.from(footballerBuffers().positions),
+      Array.from(source.positions),
     );
     expect(body.geometry.getAttribute("_zone").count).toBe(body.geometry.getAttribute("position").count);
+    const tones = body.geometry.getAttribute("_tone");
+    expect(tones.count).toBe(source.tones.length);
+    expect(tones.getX(source.tones.indexOf(Math.min(...source.tones)))).toBeLessThan(.75);
+    // The single jersey surface has a soft armhole on both sides and follows the pelvis at its hem.
+    const kit = new Set([0, 6, 10]);
+    const chest = joints.findIndex(([name]) => name === "chest");
+    const shoulder = joints.findIndex(([name]) => name === "shoulderR");
+    const shoulderSeam = source.zones.some((zone, i) => kit.has(zone) &&
+      source.joints[i*4] === shoulder && source.joints[i*4+1] === chest && source.weights[i*4+1] > .1);
+    expect(shoulderSeam).toBe(true);
     body.geometry.computeBoundingBox();
     expect(body.geometry.boundingBox!.max.y).toBeGreaterThan(1.7);
     expect(body.geometry.boundingBox!.max.y).toBeLessThan(1.9);

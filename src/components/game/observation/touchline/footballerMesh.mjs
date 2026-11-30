@@ -1,3 +1,6 @@
+import { sewMatchShirt } from "./shirtPattern.mjs";
+import { cutMatchGarment } from "./matchGarment.mjs";
+
 /** Original, metre-scale articulated figure. All points are expressed in the neutral pose. */
 /** @type {Array<[string, string | null, number, number, number]>} */
 export const joints = [
@@ -18,19 +21,42 @@ for (const side of [-1, 1]) {
   );
 }
 
-export const parts = ["shirt", "shorts", "skin", "hair", "socks", "boot", "trim", "sole", "glove", "eyes"];
+export const parts = ["shirt", "shorts", "skin", "hair", "socks", "boot", "trim", "sole", "glove", "eyes", "inset", "lace", "sclera", "lip", "bootPanel"];
 
 // Rings: height, horizontal half-width, half-depth, horizontal offset, forward offset.
-export function footballerBuffers(authorClothes = undefined) {
+export function footballerBuffers(authorClothes = undefined, athlete = undefined) {
   const positions = [],
     normals = [],
     jointIndices = [],
     weights = [],
     zones = [],
+    tones = [],
     indices = [];
+  function tri(a, b, c) {
+      indices.push(a, b, c);
+      const ax = positions[b * 3] - positions[a * 3],
+        ay = positions[b * 3 + 1] - positions[a * 3 + 1],
+        az = positions[b * 3 + 2] - positions[a * 3 + 2];
+      const bx = positions[c * 3] - positions[a * 3],
+        by = positions[c * 3 + 1] - positions[a * 3 + 1],
+        bz = positions[c * 3 + 2] - positions[a * 3 + 2];
+      const nx = ay * bz - az * by,
+        ny = az * bx - ax * bz,
+        nz = ax * by - ay * bx;
+      for (const i of [a, b, c]) {
+        normals[i * 3] += nx;
+        normals[i * 3 + 1] += ny;
+        normals[i * 3 + 2] += nz;
+      }
+    }
   function loft(joint, zone, rings, sides = 10) {
     // Sideline figures share this rig's face, neck and hands, and wear different clothes.
     if (authorClothes && !/^(head|neck|hand[LR])$/.test(joint)) return;
+    if (athlete && ["skin", "hair", "eyes"].includes(zone)) return;
+    if (!authorClothes) {
+      if (joint === "chest" || zone === "boot" || zone === "shorts") sides = Math.max(sides, 20);
+      else if (zone === "shirt" || zone === "trim") sides = Math.max(sides, 12);
+    }
     addLoft(joint, zone, rings, sides);
   }
   function addLoft(joint, zone, rings, sides = 10) {
@@ -44,6 +70,7 @@ export function footballerBuffers(authorClothes = undefined) {
       ...rings,
       [rings.at(-1)[0] + 0.001, 0.001, 0.001, rings.at(-1)[3], rings.at(-1)[4]],
     ];
+    const bottom = rings[0][0], span = rings.at(-1)[0] - bottom || 1;
     for (const [height, rx, rz, offset = 0, forward = 0] of shape) {
       // A weighted cuff of vertices on either side of each joint closes the silhouette
       // as the leg plants or the forearm folds. The cloth and boot keep their shape.
@@ -65,30 +92,20 @@ export function footballerBuffers(authorClothes = undefined) {
           break;
         }
       }
+      if (!authorClothes && zone === "shorts" && joint.startsWith("hip")) {
+        blend = Math.max(0, Math.min(1, (height-.810)/.149));
+        adjacent = 0;
+      }
       for (let i = 0; i < sides; i++) {
         const a = (i * Math.PI * 2) / sides;
-        positions.push(offset + Math.sin(a) * rx, height, forward + Math.cos(a) * rz);
+        const vertex = authorClothes ? null : cutMatchGarment(joint, zone, a,
+          Math.max(0, Math.min(1, (height-bottom)/span)), height, rx, rz, offset, forward);
+        positions.push(vertex?.x ?? offset + Math.sin(a)*rx, vertex?.y ?? height, vertex?.z ?? forward + Math.cos(a)*rz);
         normals.push(0, 0, 0);
         jointIndices.push(bind, blend ? adjacent : 0, 0, 0);
         weights.push(1 - blend, blend, 0, 0);
-        zones.push(parts.indexOf(zone));
-      }
-    }
-    function tri(a, b, c) {
-      indices.push(a, b, c);
-      const ax = positions[b * 3] - positions[a * 3],
-        ay = positions[b * 3 + 1] - positions[a * 3 + 1],
-        az = positions[b * 3 + 2] - positions[a * 3 + 2];
-      const bx = positions[c * 3] - positions[a * 3],
-        by = positions[c * 3 + 1] - positions[a * 3 + 1],
-        bz = positions[c * 3 + 2] - positions[a * 3 + 2];
-      const nx = ay * bz - az * by,
-        ny = az * bx - ax * bz,
-        nz = ax * by - ay * bx;
-      for (const i of [a, b, c]) {
-        normals[i * 3] += nx;
-        normals[i * 3 + 1] += ny;
-        normals[i * 3 + 2] += nz;
+        zones.push(parts.indexOf(vertex?.zone ?? zone));
+        tones.push(Math.round((vertex?.tone ?? 1) * 255));
       }
     }
     for (let row = 0; row < shape.length - 1; row++)
@@ -99,46 +116,11 @@ export function footballerBuffers(authorClothes = undefined) {
         tri(a, b + sides, a + sides);
       }
   }
-  // Cut jersey hem, tapered waist, sloping shoulders, open collar and neck.
-  loft(
-    "chest",
-    "shirt",
-    [
-      [0.978, 0.164, 0.102, 0, -0.006],
-      [1.021, 0.15, 0.104],
-      [1.105, 0.141, 0.096],
-      [1.243, 0.164, 0.109],
-      [1.363, 0.196, 0.115],
-      [1.431, 0.2, 0.097],
-      [1.466, 0.147, 0.084],
-      [1.481, 0.082, 0.067],
-    ],
-    14,
-  );
-  loft(
-    "pelvis",
-    "shorts",
-    [
-      [0.876, 0.15, 0.103],
-      [0.941, 0.158, 0.113],
-      [1.01, 0.15, 0.102],
-    ],
-    12,
-  );
   loft("neck", "skin", [
     [1.448, 0.066, 0.059],
     [1.547, 0.061, 0.058],
     [1.566, 0.058, 0.058],
   ]);
-  loft(
-    "chest",
-    "trim",
-    [
-      [1.463, 0.078, 0.068, 0, 0.002],
-      [1.481, 0.074, 0.067, 0, 0.003],
-    ],
-    12,
-  );
   loft(
     "head",
     "skin",
@@ -217,8 +199,11 @@ export function footballerBuffers(authorClothes = undefined) {
       [
         [0.726, 0.089, 0.098, 0.105, -0.002],
         [0.752, 0.09, 0.097, 0.102],
-        [0.834, 0.094, 0.111, 0.088, -0.01],
-        [0.942, 0.092, 0.102, 0.083],
+        [0.789, 0.092, 0.105, 0.097, -0.008],
+        [0.834, 0.099, 0.115, 0.088, -0.01],
+        [0.901, 0.096, 0.107, 0.090],
+        [0.944, 0.092, 0.102, 0.083],
+        [1.006, 0.084, 0.101, 0.078],
       ],
       12,
     );
@@ -275,26 +260,6 @@ export function footballerBuffers(authorClothes = undefined) {
       [1.352, 0.062, 0.067, 0.223],
       [1.432, 0.056, 0.055, 0.201, -0.004],
     ]);
-    limb(
-      "shoulder",
-      "shirt",
-      [
-        [1.306, 0.068, 0.075, 0.239],
-        [1.339, 0.071, 0.077, 0.234],
-        [1.414, 0.075, 0.079, 0.208],
-        [1.452, 0.052, 0.059, 0.19],
-      ],
-      10,
-    );
-    limb(
-      "shoulder",
-      "trim",
-      [
-        [1.309, 0.068, 0.075, 0.239],
-        [1.319, 0.07, 0.077, 0.237],
-      ],
-      10,
-    );
     limb("elbow", "skin", [
       [0.934, 0.031, 0.035, 0.275, 0.06],
       [1.02, 0.036, 0.045, 0.277, 0.045],
@@ -352,6 +317,66 @@ export function footballerBuffers(authorClothes = undefined) {
     );
   }
   if (authorClothes) authorClothes(addLoft);
+  else {
+    // Laces follow the sloping leather upper, with the studs under the sole.
+    function ribbon(bone, zone, strip) {
+      const start = positions.length / 3, bind = joints.findIndex(([name]) => name === bone);
+      for (const pair of strip) for (const point of pair) {
+        positions.push(...point);
+        normals.push(0, 0, 0);
+        jointIndices.push(bind, 0, 0, 0);
+        weights.push(1, 0, 0, 0);
+        tones.push(255);
+        zones.push(parts.indexOf(zone));
+      }
+      for (let i = start; i < positions.length / 3 - 2; i += 2) {
+        tri(i, i+1, i+2);
+        tri(i+1, i+3, i+2);
+      }
+    }
+    sewMatchShirt((position, zone, primary, adjacent, weight, tone) => {
+      const index = positions.length/3;
+      positions.push(...position);
+      normals.push(0,0,0);
+      zones.push(parts.indexOf(zone));
+      jointIndices.push(joints.findIndex(([name])=>name===primary),
+        joints.findIndex(([name])=>name===adjacent),0,0);
+      weights.push(1-weight,weight,0,0);
+      tones.push(Math.round(tone*255));
+      return index;
+    }, tri);
+    for (const sign of [-1,1]) {
+      const shoe = sign < 0 ? "ankleL" : "ankleR";
+      const centre = sign*.122;
+      for (let lace = 0; lace < 3; lace++) {
+        const z = .06 + lace*.02, y = .092-lace*.006;
+        ribbon(shoe,"lace",[
+          [[centre-.022,y-.002,z],[centre-.022,y-.002,z+.004]],
+          [[centre,y+.004,z+.005],[centre,y+.004,z+.009]],
+          [[centre+.022,y-.002,z+.009],[centre+.022,y-.002,z+.013]]
+        ]);
+      }
+      for (const z of [-.026,.098]) for (const side of [-1,1]) {
+        const x = centre+side*.033;
+        addLoft(shoe,"sole",[[.003,.006,.007,x,z],[.014,.009,.011,x,z]],6);
+      }
+    }
+  }
+  if (athlete) {
+    if (athlete.version !== 1) throw new Error("Unknown fitted athlete mesh");
+    const base = positions.length / 3;
+    for (const [x, y, z, zone, bind, adjacent, weight, tone] of athlete.vertices) {
+      positions.push(x/10000, y/10000, z/10000);
+      normals.push(0, 0, 0);
+      zones.push(zone);
+      tones.push(tone);
+      jointIndices.push(bind, adjacent, 0, 0);
+      weights.push(1 - weight/255, weight/255, 0, 0);
+    }
+    for (let i = 0; i < athlete.indices.length; i += 3) {
+      tri(base+athlete.indices[i], base+athlete.indices[i+1], base+athlete.indices[i+2]);
+    }
+  }
   for (let i = 0; i < normals.length; i += 3) {
     const n = Math.hypot(normals[i], normals[i + 1], normals[i + 2]) || 1;
     normals[i] /= n;
@@ -364,6 +389,7 @@ export function footballerBuffers(authorClothes = undefined) {
     joints: new Uint8Array(jointIndices),
     weights: new Float32Array(weights),
     zones: new Uint8Array(zones),
+    tones: new Uint8Array(tones),
     indices: new Uint16Array(indices),
   };
 }

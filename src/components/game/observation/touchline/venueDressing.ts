@@ -178,7 +178,7 @@ function indoorHall(s: GroundScenery, g: GroundSnapshot, paint: number) {
           );
       }
     }
-    s.box(0xeeecd4, x, h - 0.3, -W * 0.5, 1.55, 0.095, 0.39);
+    for (const flank of [-1,1]) s.box(0xeeecd4, x, h - 0.3, flank * W * 0.5, 1.55, 0.095, 0.39);
   }
   if (g.layout === "futsal-balcony") {
     s.box(0xbcb7a3, 0, 2.7, z + 0.95, g.lengthM + 5, 0.32, 1.94);
@@ -416,13 +416,27 @@ export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => nu
 
 function staticSpectator(s: GroundScenery, x: number, base: number, z: number, height: number,
   jacket: number, skin: number, hair: boolean) {
-  for (const foot of [-1, 1]) {
-    s.box(0x505a50, x + foot * 0.083, base + height * 0.22, z, 0.125, height * 0.45, 0.16);
-    s.box(0x434b43, x + foot * 0.083, base + 0.055, z + 0.045, 0.135, 0.11, 0.22);
+  const turn = .29 * Math.sin(x * 1.7 + z), posture = Math.floor(Math.abs(x * 7.91 + z)) % 3;
+  const sin = Math.sin(turn), cos = Math.cos(turn);
+  const at = (across: number, up: number, ahead: number): [number,number,number] =>
+    [x + across * cos + ahead * sin, base + up * height, z + ahead * cos - across * sin];
+  const clothing = hair ? 0x414a48 : 0x4a5261;
+  for (const side of [-1,1]) {
+    const ahead = .053 * side, knee = at(side * .099,.265,ahead + .033);
+    s.rod(clothing,at(side*.076,.494,0),knee,.15);
+    s.rod(clothing,knee,at(side*.115,.06,ahead),.115);
+    s.solid("oval",0x373b38,...at(side*.115,.049,ahead + .049),.135,.098,.248,0,turn);
+    const elbow = at(side * (posture === 2 ? .258 : .225),.58,posture === 1 ? .092 : .02);
+    const hand = posture === 1 ? at(side*.065,.66,.167) :
+      posture === 2 ? at(side*.17,.53,.063) : at(side*.207,.445,.052);
+    s.rod(jacket,at(side*.178,.762,.004),elbow,.111);
+    s.rod(jacket,elbow,hand,.09);
+    s.solid("oval",skin,...hand,.081,.105,.068,0,turn);
   }
-  s.solid("oval", jacket, x, base + height * 0.62, z, 0.46, height * 0.46, 0.29);
-  s.solid("oval", skin, x, base + height * 0.91, z, 0.235, height * 0.17, 0.21);
-  if (hair) s.solid("oval", 0x544d43, x, base + height * 0.97, z - 0.015, 0.24, height * 0.075, 0.21);
+  s.solid("coat",jacket,...at(0,.632,0),.464,.424*height,.294,0,turn,.025);
+  s.solid("post",skin,...at(0,.822,.007),.117,.115,.117);
+  s.solid("oval",skin,...at(0,.91,.003),.203,.151*height,.207,0,turn);
+  if (hair) s.solid("oval",0x52473f,...at(0,.952,-.015),.218,.105*height,.204,0,turn);
 }
 
 /** Keep a complete field-side scene even while the optional civilian model is missing or still loading. */

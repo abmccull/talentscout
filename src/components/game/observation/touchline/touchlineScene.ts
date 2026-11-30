@@ -1,17 +1,20 @@
 import {
-  AmbientLight, BufferGeometry, CanvasTexture, CircleGeometry, Color, DirectionalLight, Fog,
+  AmbientLight, BufferGeometry, CanvasTexture, CircleGeometry, Color, DataTexture, DirectionalLight, Fog,
   Float32BufferAttribute, HemisphereLight, InstancedMesh, LineBasicMaterial, LineSegments, SkinnedMesh,
-  Material, Mesh, MeshBasicMaterial, PerspectiveCamera, RingGeometry, Scene, Texture,
-  Vector3, WebGLRenderer, SRGBColorSpace, LinearFilter, PCFShadowMap,
+  Frustum, Material, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, RingGeometry, Scene, Sphere, Texture,
+  Vector3, WebGLRenderer, SRGBColorSpace, LinearFilter, PCFShadowMap, TextureLoader, EquirectangularReflectionMapping,
 } from "three";
 import { sampleTouchlineFilm, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
 import { createFilmPoseSampler } from "./filmFootballer";
+import { createBallRoll, matchBallRadius } from "./matchBallRoll";
 import type { GroundSnapshot } from "@/engine/world/observationGrounds";
 import { createFootballer, createGroundScene, createMatchBall, loadFootballerModel } from "./touchlineAssets";
-import { cameraPan, clearSightline, frameCamera, type LensAngle } from "./filmCamera";
+import { cameraPan, clearSightline, frameCamera, framePossession, type LensAngle } from "./filmCamera";
 import { directSideline } from "./sidelineDirection";
 import { createSidelineFigures, loadSidelineModel } from "./sidelineFigures";
 import { buildStaticSideline } from "./venueDressing";
+import { loadNaturalGrass } from "./surfaceFinish";
+import { loadBroadleaf } from "./broadleaf";
 
 interface Footprint {
   id: string;
@@ -62,10 +65,13 @@ function paintSky(ground: GroundSnapshot, scene: Scene) {
   texture.colorSpace = SRGBColorSpace;
   texture.minFilter = LinearFilter;
   scene.background = texture;
-  scene.fog = new Fog(horizon, ground.indoor ? 57 : 75, ground.indoor ? 125 : 175);
-  scene.add(new HemisphereLight(evening ? "#bbd0e6" : "#e4ebf3", "#899377", 1.53));
-  const sun = new DirectionalLight(ground.indoor ? "#ffebc9" : "#fff0ce", covered ? 1.58 : 2.35);
-  sun.position.set(-21, 32, 15);
+  scene.fog = new Fog(ground.indoor ? "#abab9c" : evening ? "#8d969c" : "#b9cbd1",
+    ground.indoor ? 52 : covered ? 30 : 47, ground.indoor ? 136 : covered ? 126 : 163);
+  const diffuseSky = ground.indoor ? "#c7d8db" : evening ? "#a5c0dc" : covered ? "#dce8f5" : "#cfdef3";
+  scene.add(new HemisphereLight(diffuseSky, ground.indoor ? "#9b8f78" : "#778a6c", covered ? 1.67 : 1.34));
+  const sun = new DirectionalLight(ground.indoor ? "#fff1d9" : evening ? "#f7e8cd" : covered ? "#f6f6f0" : "#fff2df",
+    ground.indoor ? 1.65 : evening ? 2.55 : covered ? 1.48 : 2.92);
+  sun.position.set(-25, ground.indoor ? 45 : covered ? 37 : 29, -16);
   sun.castShadow = true;
   sun.shadow.camera.left = sun.shadow.camera.bottom = -21;
   sun.shadow.camera.right = sun.shadow.camera.top = 21;
@@ -76,16 +82,28 @@ function paintSky(ground: GroundSnapshot, scene: Scene) {
   sun.shadow.bias = -.00035;
   sun.shadow.radius = 2.4;
   scene.add(sun, sun.target);
-  scene.add(new AmbientLight(new Color("#c4d5e4"), 0.2));
+  scene.add(new AmbientLight(new Color("#c8d8e8"), .18));
+  const bounce = new DirectionalLight(ground.indoor ? "#dbc792" : "#dfe9f4", ground.indoor ? .65 : .55);
+  bounce.position.set(14, 8, 22);
+  scene.add(bounce);
   return { texture, sun };
 }
 
 function groundShadow(): Mesh {
   const geometry = new CircleGeometry(1, 22);
   geometry.rotateX(-Math.PI / 2);
-  const material = new MeshBasicMaterial({ color: "#18231b", transparent: true, opacity: 0.26, depthWrite: false });
+  const size = 32, pixels = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const d = Math.hypot(2 * (x + .5) / size - 1, 2 * (y + .5) / size - 1);
+    const alpha = Math.round(255 * Math.max(0, 1 - d * d) ** 2.6);
+    pixels.set([255,255,255,alpha], 4 * (y * size + x));
+  }
+  const map = new DataTexture(pixels,size,size);
+  map.magFilter = map.minFilter = LinearFilter;
+  map.needsUpdate = true;
+  const material = new MeshBasicMaterial({ color: "#10211d", map, transparent: true, opacity: .47, depthWrite: false });
   const disk = new Mesh(geometry, material);
-  disk.scale.set(0.43, 1, 0.24);
+  disk.scale.set(.56, 1, .35);
   disk.renderOrder = 2;
   return disk;
 }
@@ -141,7 +159,9 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
   if (film.clip.v !== 2) throw new Error("A physical pitch is required");
   const cast = directSideline(film.clip);
   const pendingSideline = cast.length ? loadSidelineModel() : undefined;
-  await loadFootballerModel();
+  const [, grass, trees] = await Promise.all([loadFootballerModel(),
+    film.clip.ground.surface === "grass" ? loadNaturalGrass() : undefined,
+    film.clip.ground.indoor ? undefined : loadBroadleaf()]);
   signal.throwIfAborted();
   const context = canvas.getContext("webgl2", { alpha: false, antialias: true, powerPreference: "default" });
   if (!context) throw new Error("WebGL 2 unavailable");
@@ -163,15 +183,21 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     lighting.sun.position.z += startingBall.z;
     if (canvas.clientWidth < 520) lighting.sun.shadow.mapSize.set(512, 512);
     const fallbackCrowd = buildStaticSideline(cast);
-    scene.add(createGroundScene(ground, cast), fallbackCrowd);
+    scene.add(createGroundScene(ground, cast, grass, trees), fallbackCrowd);
     let sideline = createSidelineFigures(undefined, []);
     let disposed = false;
     const drops = precipitation(ground);
     if (drops) scene.add(drops.weather);
     const ball = createMatchBall(ground.ball === "lowBounce");
+    const ballRadius = matchBallRadius(ground.ball === "lowBounce");
+    const touches = film.clip.ballTravel.flatMap(path => [path.start, path.end])
+      .concat(film.clip.groundCarries?.flatMap(carry => carry.touches.map(touch => touch.at)) ?? []);
+    const rollBall = createBallRoll(ballRadius, film.clip.duration, touches, at => sampleTouchlineFilm(film, at));
     const sharedShadow = groundShadow();
     const ballShade = sharedShadow.clone();
-    ballShade.scale.set(0.16, 1, 0.11);
+    const ballShadeMaterial = (ballShade.material as MeshBasicMaterial).clone();
+    ballShade.material = ballShadeMaterial;
+    const contactOpacity = ballShadeMaterial.opacity;
     scene.add(ball, ballShade);
     const skin = [0xcf9a73, 0xad7755, 0x84553d, 0xdeae89, 0x73503f, 0xb58467];
     const players = film.clip.actors.map(actor => {
@@ -194,10 +220,16 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     outline.renderOrder = 3;
     scene.add(outline);
     const projection = new Vector3();
+    const visiblePitch = new Frustum();
+    const viewProjection = new Matrix4();
+    // Covers a full dive and the player's cast shadow even just outside the picture.
+    const athleteBounds = new Sphere(new Vector3(), 4);
     // Rebuild the same restrained pan on replay, including when seeking directly to a mark.
     const spacing = 0.25;
     const initial = sampleTouchlineFilm(film, 0);
     const focals = [initial.ball];
+    const shirtSides = new Map(film.clip.actors.map(actor => [actor.id, actor.side]));
+    const playFocals = [framePossession(initial, shirtSides)];
     const castPositions = [initial];
     const cameraSides = new Map<string, number>();
     const expiry = film.frames.at(-1)!.seconds;
@@ -205,6 +237,7 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
       const at = sampleTouchlineFilm(film, t);
       if (Number.isInteger(t * 2)) castPositions.push(at);
       focals.push(at.ball);
+      playFocals.push(framePossession(at,shirtSides));
     }
     let footprints: Footprint[] = [];
     let width = 1;
@@ -221,7 +254,7 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     }
     function draw(seconds: number, selectedId: string | null, angle: LensAngle) {
       const sample = sampleTouchlineFilm(film, seconds);
-      const pan = cameraPan(focals, seconds / spacing);
+      const pan = cameraPan(angle === "touchline" && !selectedId ? playFocals : focals, seconds / spacing);
       const key = JSON.stringify([angle,selectedId]);
       let side = cameraSides.get(key);
       if (side === undefined) {
@@ -236,13 +269,15 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
       camera.position.set(aim.position.x, aim.position.y, aim.position.z);
       camera.lookAt(aim.target.x, aim.target.y, aim.target.z);
       camera.updateMatrixWorld(true);
+      visiblePitch.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       sideline.draw(seconds, camera, canvas, sample.ball);
       outline.visible = false;
       footprints = [];
       visibleMotions.clear();
       for (const { actor, model, shadow } of players) {
         const state = sample.actors[actor.id];
-        if (!state) { model.root.visible = shadow.visible = false; continue; }
+        if (state) athleteBounds.center.set(state.x, 1, state.z);
+        if (!state || !visiblePitch.intersectsSphere(athleteBounds)) { model.root.visible = shadow.visible = false; continue; }
         model.root.visible = shadow.visible = true;
         const use = poseActor(model, actor.id, state, seconds, sample);
         shadow.position.set(state.x, 0.014, state.z);
@@ -267,9 +302,14 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
       }
       const usedClips = Array.from(visibleMotions).sort().join(" ");
       if (canvas.dataset.motionClips !== usedClips) canvas.dataset.motionClips = usedClips;
-      ball.position.set(sample.ball.x, Math.max(0.11, sample.ball.y), sample.ball.z);
-      ball.rotation.set(sample.ball.z * 2.6, 0, -sample.ball.x * 2.6);
+      // Recordings use 0.11 m for ground contact, including the smaller futsal ball.
+      const elevation = Math.max(0, sample.ball.y - 0.11);
+      ball.position.set(sample.ball.x, ballRadius + elevation, sample.ball.z);
+      rollBall(seconds, sample, ball.quaternion);
       ballShade.position.set(sample.ball.x, 0.022, sample.ball.z);
+      const penumbra = 1 + Math.min(1.5, elevation) * 0.55;
+      ballShade.scale.set(ballRadius * 1.55 * penumbra, 1, ballRadius * 1.24 * penumbra);
+      ballShadeMaterial.opacity = contactOpacity / (1 + elevation * 3);
       drops?.update(seconds, aim.target.x, aim.target.z);
       if (Math.abs(seconds - lastShadowAt) >= 0.04) {
         renderer.shadowMap.needsUpdate = true;
@@ -289,6 +329,18 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
       return hit?.id;
     }
     // Only the pitch and player rig gate the first frame. Repaint even a paused frame when the local civilian asset arrives.
+    if (!ground.indoor) {
+      const skyName = ground.light === "floodlights" ? "dusk" : ground.weather === "clear" ? "daylight" : "overcast";
+      void new TextureLoader().loadAsync(`/models/touchline/skies/${skyName}.webp`).then(panorama => {
+        if (disposed || signal.aborted) { panorama.dispose(); return; }
+        panorama.colorSpace = SRGBColorSpace;
+        panorama.mapping = EquirectangularReflectionMapping;
+        sky?.dispose();
+        sky = panorama;
+        scene.background = panorama;
+        onSceneryReady();
+      }).catch(() => { /* The local sky gradient stays visible when a panorama cannot load. */ });
+    }
     void pendingSideline?.then(model => {
       if (!model || disposed || signal.aborted) return;
       sideline = createSidelineFigures(model, cast);

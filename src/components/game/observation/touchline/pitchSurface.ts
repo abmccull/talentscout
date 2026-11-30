@@ -1,95 +1,70 @@
 import * as T from "three";
-import type { GroundSnapshot, GroundSurface } from "@/engine/world/observationGroundTypes";
+import type { GroundSnapshot } from "@/engine/world/observationGroundTypes";
 import { GroundScenery, groundRandom } from "./groundScenery";
-
-const surfaces: Record<GroundSurface, [number, number, number]> = {
-  grass: [85, 119, 72],
-  artificial: [62, 114, 88],
-  concrete: [148, 145, 127],
-  asphalt: [99, 108, 102],
-  clay: [166, 107, 75],
-  wood: [189, 147, 98],
-  resin: [83, 139, 140],
-};
+import { makeSurfaceTile } from "./surfaceFinish";
 
 /** Physical pitch layers and markings are derived from the archived dimensions and actual playing format. */
-export function paintPitch(scene: GroundScenery, g: GroundSnapshot) {
+export function paintPitch(scene: GroundScenery, g: GroundSnapshot, photograph?: HTMLImageElement) {
   const L = g.lengthM / 2,
     W = g.widthM / 2;
   const grass = g.surface === "grass" || g.surface === "artificial",
     hall = g.indoor;
-  const line = hall ? 0xf9ead3 : grass ? 0xe1deba : 0xe6d5b1;
-  const random = groundRandom(g.pitchId);
-  const base = surfaces[g.surface];
-  const size = 256,
-    pixels = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) {
-      const i = (y * size + x) * 4,
-        coarse = Math.sin(y * 0.061 + Math.sin(x * 0.039) * 1.3) + Math.cos(x * 0.048 + y * 0.025);
-      let texture = (random() - 0.5) * (grass ? 20 : 11) + coarse * 2;
-      if (g.surface === "wood")
-        texture += (x % 32 < 1 ? -28 : Math.sin(x * 1.4 + Math.sin(y * 0.1)) * 3) + (Math.floor(x / 32) % 3) * 3;
-      const light = g.condition === "frost" ? 24 : g.condition === "damp" ? -8 : g.condition === "soft" ? -6 : 0;
-      for (let c = 0; c < 3; c++) pixels[i + c] = Math.max(0, Math.min(255, base[c] + texture + light));
-      pixels[i + 3] = 255;
-    }
-  const tex = new T.DataTexture(pixels, size, size, T.RGBAFormat);
-  tex.wrapS = tex.wrapT = T.RepeatWrapping;
-  tex.magFilter = T.LinearFilter;
-  tex.minFilter = T.LinearMipmapLinearFilter;
-  tex.generateMipmaps = true;
-  tex.colorSpace = T.SRGBColorSpace;
-  tex.repeat.set((g.lengthM + 4) / 7.5, (g.widthM + 4) / 7.5);
-  tex.needsUpdate = true;
-  const fieldGeo = new T.PlaneGeometry(g.lengthM + 4, g.widthM + 4, Math.ceil(g.lengthM / 1.3), 3);
+  const line = hall ? 0xeceadd : grass ? 0xdddfca : 0xd7d4c4;
+  const tex = makeSurfaceTile(g, groundRandom(g.pitchId + "/surface"), photograph);
+  const fieldGeo = new T.PlaneGeometry(g.lengthM + 4, g.widthM + 4, Math.ceil(g.lengthM / 1.25), Math.ceil(g.widthM / 1.6));
   const fieldPositions = fieldGeo.getAttribute("position"),
     shades: number[] = [];
   for (let i = 0; i < fieldPositions.count; i++) {
     const x = fieldPositions.getX(i),
       z = fieldPositions.getY(i);
     // Mowing bands follow the whole pitch, allowing the tiled blade texture to stay fine.
-    const value = grass
-      ? 0.95 + 0.037 * Math.tanh(Math.sin(((x + L) * Math.PI) / 7.6) * 5) + 0.01 * Math.sin(z * 0.13 + x * 0.09)
-      : 1;
-    shades.push(value, value, value);
+    const cut = Math.tanh(Math.sin(((x + L) * Math.PI) / 6.8) * 5);
+    const patch = .41 * Math.cos(x * .29 + z * .11) + .35 * Math.sin(z * .42 + x * .08) + .24 * Math.cos(z * .81 - x * .61);
+    if (grass) {
+      const municipal = g.setting === "park" || g.setting === "grassroots";
+      const distanceToGoal = (L - Math.abs(x)) / 3.8;
+      const goalMouth = Math.exp(-(distanceToGoal ** 2) - (z / (g.goalWidthM * .53)) ** 2);
+      const wear = g.surface === "grass"
+        ? Math.max(0,patch) * (municipal ? .15 : .045) + goalMouth * (.78 + patch * .22) : .02;
+      const value = .99 + cut * (municipal ? .048 : .091) + patch * .048;
+      shades.push(value + wear, value - wear * .15, value - wear * .62);
+    } else shades.push(1 + patch * .023, 1 + patch * .023, 1 + patch * .023);
   }
   fieldGeo.setAttribute("color", new T.Float32BufferAttribute(shades, 3));
-  const plane = new T.Mesh(
-    fieldGeo,
-    new T.MeshStandardMaterial({
+  const surfaceMaterial = new T.MeshStandardMaterial({
       map: tex,
+      color: photograph && g.surface === "grass"
+        ? g.condition === "frost" ? 0xf6faff : g.condition === "dry" ? 0xffffff : 0xe5eeec
+        : 0xffffff,
       vertexColors: true,
-      roughness: g.condition === "damp" ? 0.66 : g.surface === "wood" ? 0.6 : 1,
-    }),
-  );
+      roughness: g.surface === "wood" ? .36 : g.surface === "resin" ? .48 : g.condition === "damp" ? .63 : .91,
+    });
+  if (hall && (g.surface === "wood" || g.surface === "resin")) {
+    // A polished hall floor catches the actual luminaires above its two lanes.
+    // The broad reflection follows the scout's eye, including on a paused frame.
+    surfaceMaterial.onBeforeCompile = shader => {
+      shader.uniforms.hallDimensions = { value: new T.Vector3(L,W,g.layout === "futsal-truss" ? 7.8 : 6.35) };
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>","#include <common>\nvarying vec3 courtPoint;")
+        .replace("#include <project_vertex>","#include <project_vertex>\ncourtPoint = (modelMatrix * vec4(transformed,1.)).xyz;");
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>","#include <common>\nvarying vec3 courtPoint; uniform vec3 hallDimensions;")
+        .replace("#include <opaque_fragment>",`vec3 ray = reflect(normalize(courtPoint-cameraPosition), vec3(0.,1.,0.));
+          vec2 ceiling = courtPoint.xz + ray.xz * ((hallDimensions.z-.3) / max(ray.y,.025));
+          float across = abs(mod(ceiling.x + hallDimensions.x + 4.6,4.2)-2.1);
+          float along = abs(abs(ceiling.y) - hallDimensions.y*.5);
+          float strip = exp(-max(0.,across-.65)*3. - along*1.35);
+          float room = 1.-smoothstep(hallDimensions.x-.4,hallDimensions.x+1.,abs(ceiling.x));
+          outgoingLight += vec3(.10,.091,.074) * strip * room;
+          #include <opaque_fragment>`);
+    };
+  }
+  const plane = new T.Mesh(fieldGeo,surfaceMaterial);
   plane.name = "Playing surface";
   plane.rotation.x = -Math.PI / 2;
   plane.receiveShadow = true;
   scene.group.add(plane);
-  // Worn goalmouths and short repaired seams stay grounded beneath the white paint.
-  if (g.surface === "grass") {
-    for (const end of [-1, 1])
-      for (let i = 0; i < 95; i++) {
-        const z = (random() - 0.5) * (g.goalWidthM + 4),
-          distance = random() ** 2 * 5.5;
-        scene.solid(
-          "oval",
-          i % 3 === 0 ? 0x908562 : 0x87905e,
-          end * (L - distance),
-          0.004,
-          z,
-          random() * 0.95 + 0.1,
-          0.009,
-          random() * 0.32 + 0.09,
-        );
-      }
-    for (let i = 0; i < 240; i++) {
-      const x = (random() - 0.5) * g.lengthM,
-        z = (random() - 0.5) * g.widthM;
-      scene.line(i % 2 === 0 ? 0x88a46e : 0x678665, [x, 0.02, z], [x + 0.09 + random() * 0.08, 0.057, z + 0.026]);
-    }
-  }
+  const random = groundRandom(g.pitchId);
   if (g.surface === "concrete" || g.surface === "asphalt")
     for (let i = 0; i < 8; i++) {
       const x = (random() - 0.5) * g.lengthM,

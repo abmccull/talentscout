@@ -19,7 +19,8 @@ type Side = EyeTestActor["side"];
 type Cast = Partial<Record<FilmRole, EyeTestActor>>;
 const opposite = (side: Side): Side => (side === "dark" ? "light" : "dark");
 function mapTrack(track: RunTrack, transform: (point: GroundPoint) => GroundPoint): RunTrack {
-  return [transform(track[0]), transform(track[1]), transform(track[2]), transform(track[3]), transform(track[4])];
+  const first = [transform(track[0]), transform(track[1]), transform(track[2]), transform(track[3]), transform(track[4])] as const;
+  return track.length === 5 ? first : [...first, transform(track[5]), transform(track[6]), transform(track[7]), transform(track[8])];
 }
 
 function teamSheet(players: readonly SessionPlayer[], source: string, ground: GroundSnapshot) {
@@ -133,25 +134,25 @@ export interface FilmRecordingInput {
 }
 
 const outletTrack: RunTrack = [
-  [6, 9],
-  [7, 9],
-  [8, 8],
-  [10, 8],
-  [13, 7],
+  [2, 9],
+  [6, 10],
+  [12, 9],
+  [17, 7],
+  [21, 6],
 ];
 const coverTrack: RunTrack = [
-  [7, -6],
-  [7, -5],
+  [9, -6],
   [8, -4],
-  [8, -3],
-  [9, -3],
+  [10, -3],
+  [14, -3],
+  [18, -4],
 ];
 function activeTrack(role: FilmRole, origin: "centre" | "attackingGoal" | "ownGoal"): RunTrack {
   const track = role === "cover" || role === "marker" ? coverTrack : outletTrack;
   if (origin === "attackingGoal") return mapTrack(track, ([x, z]) => [-x, z]);
   return track;
 }
-function supportingTrack(actor: EyeTestActor, ground: GroundSnapshot): RunTrack {
+function supportingTrack(actor: EyeTestActor, ground: GroundSnapshot, attack: Side): RunTrack {
   const dir = actor.side === "dark" ? 1 : -1;
   const goalkeeper = actor.position === "GK";
   // Shirts outside the local passage keep width or drop as cover; the far keeper remains in their own box.
@@ -165,12 +166,14 @@ function supportingTrack(actor: EyeTestActor, ground: GroundSnapshot): RunTrack 
   // Different timings prevent the supporting line from sliding together as one unit.
   const inside = z >= 0 ? -1 : 1;
   const support: RunTrack[] = [
-    [[0, 0], [0.8, 0.2], [1.9, 1.6], [3.5, 2.2], [3.7, 2.4]],
-    [[0, 0], [1.2, 0.8], [1.6, 1.1], [-0.3, 1.3], [-1.2, 2]],
-    [[0, 0], [-0.1, 0.2], [-0.6, 1.3], [-0.8, 2.6], [-0.2, 3.1]],
+    [[0,0], [2,0.8], [7,2.4], [10.5,2.7], [12,2.7]],
+    [[0,0], [-1.8,0.5], [-2.6,2.2], [1,4], [5.5,4]],
+    [[0,0], [0.3,0.5], [1,2], [1.3,4.1], [3.4,4.3]],
   ];
+  const advance = attack === "dark" ? 1 : -1;
   return mapTrack(support[actor.shirt % support.length], ([forward, across]) =>
-    [x + forward * dir, z + across * inside]);
+    [within(x + forward * advance, 0.8 - ground.lengthM / 2, ground.lengthM / 2 - 0.8),
+      within(z + across * inside, 0.8 - ground.widthM / 2, ground.widthM / 2 - 0.8)]);
 }
 function activeFamily(seed: string, ground: GroundSnapshot, phase: number) {
   const candidates = TOUCHLINE_FAMILIES.filter((family) => alternativeFamily(ground, family));
@@ -289,7 +292,7 @@ export function recordPassage(input: FilmRecordingInput): EyeTestClipV2 {
   ];
   const tracks: Record<string, RunTrack> = {};
   for (const actor of actors)
-    tracks[actor.id] = mapTrack(supportingTrack(actor, ground), ([x, z]) => [rounded(x), rounded(z)]);
+    tracks[actor.id] = mapTrack(supportingTrack(actor, ground, attack), ([x, z]) => [rounded(x), rounded(z)]);
   for (const role of roles) {
     const actor = cast[role];
     if (!actor) continue;
@@ -423,6 +426,15 @@ export function recordPassage(input: FilmRecordingInput): EyeTestClipV2 {
           landing: "boot",
         });
         add(arrival, marker, "receive", "takes the rebound off the court boards.", 0.72);
+        // The board keeps the ball live. Play back inside while the original carrier is still chasing.
+        const release = rounded(arrival + 0.83);
+        const releaseSpot = contactPoint(clip, marker, release, 0.11);
+        const target = contactPoint(clip, cover, release, 0.11);
+        const insideAt = rounded(release + within(Math.hypot(releaseSpot[0] - target[0], releaseSpot[1] - target[1]) / 11.8, 0.2, 1.2));
+        clip.ballTravel.push({ start: release, end: insideAt, fromId: marker.id, toId: cover.id, from: releaseSpot, to: contactPoint(clip, cover, insideAt, 0.11),
+          startHeight: 0.11, endHeight: 0.11, lift: 0.014, drag, landing: "boot" });
+        add(release, marker, "kick", "plays the rebound back inside the court.", 0.74);
+        add(insideAt, cover, "receive", "takes the returning ball inside the line.", 0.78);
       } else {
         const takenAt = 6.3,
           arrival = 7.45;
@@ -483,14 +495,14 @@ export function recordPassage(input: FilmRecordingInput): EyeTestClipV2 {
     const fixed = typeof pass.to !== "string" ? toWorld(pass.to) : undefined;
     const speed =
       pass.flight === "shot"
-        ? 21
+        ? 22
         : pass.flight === "spill"
           ? 5.7
           : airborne
-            ? 12.5
+            ? 13.6
             : pass.flight === "lowCross"
-              ? 14.5
-              : 11;
+              ? 15.4
+              : 13.1;
     const pace = speed * (ground.condition === "soft" ? 0.83 : ground.condition === "damp" ? 1.06 : 1);
     let end = at + 1.05;
     let toPoint: GroundPoint = fromPoint;
@@ -500,7 +512,7 @@ export function recordPassage(input: FilmRecordingInput): EyeTestClipV2 {
       end = rounded(
         Math.min(
           7.95,
-          at + within(dist / pace + (airborne ? 0.34 : 0.08), pass.flight === "spill" ? 0.55 : 0.25, 2.15),
+          at + within(dist / pace + (airborne ? 0.34 : 0.035), pass.flight === "spill" ? 0.55 : 0.18, 2.35),
         ),
       );
     }
@@ -567,13 +579,13 @@ export function recordPassage(input: FilmRecordingInput): EyeTestClipV2 {
               : "meets the ball with a boot.";
       const reaching = receiver.position === "GK" && (pass.flight === "shot" || pass.flight === "lowCross");
       add(end, receiver, reaching ? "dive" : action, description,
-        reaching ? within((end - at - 0.09) * 2, 0.4, 1.1) : 0.78);
+        reaching ? within((end - at - 0.06) * 2, 0.16, 1.1) : 0.78);
       if (reaching) clip.events[clip.events.length - 1].capture = "save";
     }
     if (!receiver && pass.flight === "shot" && cast.keeper) {
       const keeper = cast.keeper;
       add(end, keeper, "dive", "pushes off and reaches across the line of the shot; the ball passes beyond their hands.",
-        within((end - at - 0.09) * 2, 0.4, 1.1), ["physicalExecution"]);
+        within((end - at - 0.06) * 2, 0.16, 1.1), ["physicalExecution"]);
       const attempt = clip.events[clip.events.length - 1];
       attempt.capture = "saveAttempt";
       attempt.facing = rounded(Math.atan2(fromPoint[1] - toPoint[1], fromPoint[0] - toPoint[0]));

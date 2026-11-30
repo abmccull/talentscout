@@ -189,6 +189,52 @@ describe("physical touchline recordings", () => {
       expect(endings.size, family).toBeGreaterThanOrEqual(3);
     }
   });
+  it("opens with a checking run, a timely pass and an ensuing exchange at the prospect's actual running speed", () => {
+    const clip = recordPassage({sourceId: "opening:tempo", openingLead: "lee", phaseIndex: 0,
+      minute: 4, players, ground: ground("grassroots")});
+    const film = playEyeTestClip(clip);
+    const marker = clip.actors.find(actor => actor.role === "marker")!;
+    const openingPass = clip.ballTravel[0], firstDecision = clip.ballTravel[1];
+    expect(openingPass.toId).toBe("lee");
+    expect(openingPass.start).toBeLessThan(1.1);
+    expect(clip.ballTravel).toHaveLength(4);
+    expect(firstDecision.start - openingPass.end).toBeGreaterThan(0.15);
+    expect(firstDecision.start - openingPass.end).toBeLessThan(1.9);
+    const closingDistance = (time: number) => {
+      const poses = sampleTouchlineFilm(film, time).actors;
+      return Math.hypot(poses.lee.x - poses[marker.id].x, poses.lee.z - poses[marker.id].z);
+    };
+    expect(closingDistance(0) - closingDistance(openingPass.end)).toBeGreaterThan(2);
+    const poses = Array.from({ length: 80 }, (_, i) => sampleTouchlineFilm(film, i / 10).actors);
+    expect(Math.max(...poses.map(frame => frame.lee.speed))).toBeGreaterThan(2.5);
+    expect(Math.max(...poses.map(frame => frame[marker.id].speed))).toBeGreaterThan(2.5);
+    // One real clock for walking, sprinting and changes of possession. Evidence and replay use the same samples.
+    const replay = playEyeTestClip(JSON.parse(JSON.stringify(clip)));
+    expect(sampleTouchlineFilm(replay, 4.36)).toEqual(sampleTouchlineFilm(film, 4.36));
+  });
+  it("keeps every new ball contact in order and in bounds across venue formats", () => {
+    for (const setting of settings) {
+      const pitch = ground(setting);
+      for (let index = 0; index < 40; index++) {
+        const clip = recordPassage({sourceId: "venue-tempo-" + index % 7, players, phaseIndex: index,
+          minute: 2 * index, ground: pitch});
+        expect(isPlayableEyeTestClip(clip)).toBe(true);
+        let previousEnd = 0;
+        for (const leg of clip.ballTravel) {
+          expect(leg.start, clip.family).toBeGreaterThanOrEqual(previousEnd);
+          expect(leg.end, clip.family).toBeGreaterThan(leg.start);
+          expect(leg.end).toBeLessThanOrEqual(clip.duration);
+          previousEnd = leg.end;
+        }
+        for (const run of Object.values(clip.tracks)) {
+          for (const [x,z] of run) {
+            expect(Math.abs(x)).toBeLessThanOrEqual(pitch.lengthM / 2);
+            expect(Math.abs(z)).toBeLessThanOrEqual(pitch.widthM / 2);
+          }
+        }
+      }
+    }
+  });
   it("uses legal teams for every venue and no standing goalkeeper in an informal street game", () => {
     for (const setting of settings) {
       const g = ground(setting);
@@ -234,7 +280,7 @@ describe("physical touchline recordings", () => {
     const observed = sampleTouchlineFilm(film, scan.at);
     expect(Math.abs(observed.actors[scan.actorId].headTurn)).toBeGreaterThan(0.8);
     expect(eyeTestFrameAt(film, scan.at + 0.01).facts[scan.actorId].description).toContain("turns their head");
-    expect(eyeTestFrameAt(film, 0.9).facts[scan.actorId].description).not.toContain("turns their head");
+    expect(eyeTestFrameAt(film, scan.at - 0.15).facts[scan.actorId].description).not.toContain("turns their head");
     const still = eyeTestFrameAt(film, scan.at);
     expect(still.seconds).toBe(scan.at);
     expect(still.positions[scan.actorId][0]).toBeCloseTo(
@@ -295,7 +341,14 @@ describe("physical touchline recordings", () => {
     const [depart, touch] = carry.touches;
     const impact = sampleTouchlineFilm(film, touch.at);
     expect([impact.ball.x, impact.ball.z]).toEqual(touch.point);
-    expect(impact.actors[carry.actorId].motion).toMatchObject({ kind: "dribble", phase: 0.5, contactAt: touch.at });
+    expect(impact.actors[carry.actorId].motion).toMatchObject({ kind: "dribble", phase: 0.5, contactAt: touch.at, weight: 1 });
+    // A tight last prep touch still makes physical contact before the next passing swing begins.
+    for (const possession of clip.groundCarries!) {
+      for (const touch of possession.touches.slice(1, -1)) {
+        const frame = sampleTouchlineFilm(film, touch.at);
+        expect(frame.actors[possession.actorId].motion).toMatchObject({ kind: "dribble", contactAt: touch.at, weight: 1 });
+      }
+    }
     const middle = sampleTouchlineFilm(film, (depart.at + touch.at) / 2);
     for (const offset of [-0.001, 0, 0.001]) {
       const seam = sampleTouchlineFilm(film, (depart.at + touch.at) / 2 + offset).actors[carry.actorId];
@@ -355,9 +408,11 @@ describe("physical touchline recordings", () => {
         return distance(a.id) - distance(b.id);
       })[0];
     expect(through.map(s => s.actors[nearest.id].motion?.kind)).toEqual(["defend", "defend", "defend"]);
-    const delay = playEyeTestClip(createTrainingFilm("review3", 2));
-    const pressing = delay.clip.actors.find(actor => actor.shirt === 5 && actor.side === "light")!;
-    const entering = [5.580, 5.582].map(t => sampleTouchlineFilm(delay, t).actors[pressing.id]);
+    const delayClip = createTrainingFilm("review3", 2);
+    const delay = playEyeTestClip(delayClip);
+    const pressing = delayClip.actors.find(actor => actor.shirt === 5 && actor.side === "light")!;
+    const receive = delayClip.events.find(event => event.actorId === pressing.id && event.kind === "receive")!;
+    const entering = [-0.21, -0.208].map(offset => sampleTouchlineFilm(delay, receive.at + offset).actors[pressing.id]);
     expect(entering.map(p => p.motion?.kind)).toEqual(["receive", "receive"]);
     expect(Math.abs(entering[0].motion!.weight - entering[1].motion!.weight)).toBeLessThan(0.05);
   });
@@ -395,7 +450,7 @@ describe("physical touchline recordings", () => {
       const clip = createTrainingFilm("crosses-" + seed, TOUCHLINE_FAMILIES.indexOf("keeperLowCross"));
       const [incoming, deflection] = clip.ballTravel;
       const film = playEyeTestClip(clip);
-      if (deflection) {
+      if (deflection.start === incoming.end) {
         outcomes.add("parry");
         expect(deflection.start).toBe(incoming.end);
         expect(deflection.from).toEqual(incoming.to);
@@ -404,6 +459,8 @@ describe("physical touchline recordings", () => {
       } else {
         outcomes.add("gather");
         expect(sampleTouchlineFilm(film, incoming.end + 0.7).ball.y).toBeCloseTo(0.94);
+        expect(deflection.fromId).toBe(incoming.toId);
+        expect(clip.events.find(event => event.actorId === deflection.fromId && event.at === deflection.start)?.kind).toBe("throw");
       }
     }
     expect(outcomes.size).toBe(2);

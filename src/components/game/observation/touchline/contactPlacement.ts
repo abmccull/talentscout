@@ -1,4 +1,5 @@
 import { Bone, MathUtils, Object3D, Quaternion, Vector3 } from "three";
+import type { FootballStep } from "./footballerFootwork";
 
 export interface ContactAnchor {
   ball: { x: number; y: number; z: number };
@@ -66,6 +67,67 @@ export function createContactPlacement(bones: Record<string, Bone>) {
       .multiply(endOrientation);
   }
   return {
+    clearSwing() {
+      // Bending the hips to cut or brake can bring a recovering toe just below
+      // ground. Lift that ankle independently so the opposite plant stays fixed.
+      for (const side of ["L", "R"]) {
+        const foot = bones["ankle" + side];
+        foot.updateWorldMatrix(true, false);
+        const heel = groundPoint.set(0, -0.068, -0.043).applyMatrix4(foot.matrixWorld).y;
+        const toe = groundPoint.set(0, -0.068, 0.128).applyMatrix4(foot.matrixWorld).y;
+        if (Math.min(heel, toe) >= -0.006) continue;
+        groundPoint.setFromMatrixPosition(foot.matrixWorld);
+        groundPoint.y -= Math.min(heel, toe);
+        fit(bones["hip" + side], bones["knee" + side], foot, groundPoint, tip.set(0, 0, 0), 1);
+      }
+    },
+    ready(root: Object3D, stagger: number, weight: number) {
+      if (weight <= 0.001) return;
+      for (const sign of [-1, 1]) {
+        const side = sign < 0 ? "L" : "R";
+        const at = root.localToWorld(groundPoint.set(sign * 0.145, 0.009, sign * stagger));
+        fit(bones["hip" + side], bones["knee" + side], bones["ankle" + side], at, sole.set(0, -0.072, 0.035), weight);
+      }
+    },
+    steps(plan: FootballStep, weight: number, redirect: number) {
+      if (weight <= 0.001) return;
+      let lowerHips = 0;
+      // On a long lateral step the straight-line distance to the sole can exceed
+      // the leg's reach. Sink the hips onto the support leg before fitting either
+      // ankle. Stretching the leg or letting the support foot float loses weight.
+      for (const side of ["L", "R"]) {
+        const step = side === "L" ? plan.left : plan.right;
+        if (step.support < 0.001) continue;
+        const foot = bones["ankle" + side];
+        // A captured recovery boot may still be pitched toe-down when it meets
+        // the new lateral footprint. Roll it onto its sole during weight bearing.
+        foot.getWorldQuaternion(endOrientation);
+        direction.set(0, 1, 0).applyQuaternion(endOrientation);
+        turn.setFromUnitVectors(direction, bend.set(0, 1, 0));
+        endOrientation.premultiply(turn);
+        foot.parent!.getWorldQuaternion(chain);
+        foot.quaternion.slerp(chain.invert().multiply(endOrientation), step.support * weight);
+        foot.updateWorldMatrix(true, false);
+        upper.setFromMatrixPosition(bones["hip" + side].matrixWorld);
+        lower.setFromMatrixPosition(bones["knee" + side].matrixWorld);
+        current.setFromMatrixPosition(foot.matrixWorld);
+        const reach = upper.distanceTo(lower) + lower.distanceTo(current) - 0.01;
+        offset.set(0, -0.072, 0.035).applyMatrix4(foot.matrixWorld).sub(current);
+        const dx = step.point.x - offset.x - upper.x, dz = step.point.z - offset.z - upper.z;
+        const height = step.point.y - offset.y + Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz));
+        lowerHips = Math.max(lowerHips, (upper.y - height) * step.support);
+      }
+      bones.pelvis.position.y -= Math.min(0.14, lowerHips) * weight / bones.pelvis.parent!.matrixWorld.elements[5];
+      for (const side of ["L", "R"] as const) {
+        const step = side === "L" ? plan.left : plan.right;
+        // Meet the next footprint before heel strike. Switching IK on only after
+        // contact makes a sprinting boot snap forward in the first two frames.
+        const influence = weight * (1 - step.lift * (1 - redirect));
+        if (influence <= 0.001) continue;
+        fit(bones["hip" + side], bones["knee" + side], bones["ankle" + side],
+          step.point, sole.set(0, -0.072, 0.035), influence);
+      }
+    },
     cradle(root: Object3D, ball: ContactAnchor["ball"], weight: number) {
       // Bring each palm to its own side of the ball as the keeper pulls it into the chest.
       for (const sign of [-1, 1]) {

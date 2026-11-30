@@ -22,13 +22,15 @@ export function settleLandscape(s: GroundScenery, g: GroundSnapshot) {
   floor.rotateX(-Math.PI / 2);
   const p = floor.getAttribute("position"),
     colors: number[] = [];
-  const inner = new T.Color(urban ? 0x9a9887 : dry ? 0xa99c75 : 0x879273),
+  const inner = new T.Color(urban ? 0x878b77 : dry ? 0xa79969 : 0x75855a),
     outer = new T.Color(dry ? 0xad9f83 : 0x8f9e87);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i),
       z = p.getZ(i),
       outside = Math.max(Math.abs(x) - L, Math.abs(z) - W);
-    const rise = T.MathUtils.smoothstep(outside, 23, 140);
+    // The facility, service road and far houses are on level ground. The
+    // district terrain rises only behind them so foundations meet the earth.
+    const rise = T.MathUtils.smoothstep(outside, 50, 140);
     const ripple = (Math.sin(x * 0.025 + z * 0.013) + Math.cos(z * 0.028 - x * 0.019)) * 0.48;
     const distance = Math.hypot(x, z),
       azimuth = Math.atan2(z, x);
@@ -48,13 +50,33 @@ export function settleLandscape(s: GroundScenery, g: GroundSnapshot) {
   }
   floor.computeVertexNormals();
   floor.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
-  const terrain = new T.Mesh(floor, new T.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+  const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+  const pixels = new Uint8Array(128 * 128 * 4);
+  for (let j = 0; j < 128; j++) for (let i = 0; i < 128; i++) {
+    const u = i * Math.PI / 64, v = j * Math.PI / 64;
+    const grain = 225 + 9 * Math.sin(2*u + Math.sin(3*v)) + 8 * Math.sin(v-u) + 5 * Math.cos(7*u+4*v) + 20 * (rnd()-.5);
+    pixels.set([grain+3,grain,grain-5,255], (j * 128 + i)*4);
+  }
+  const sod = new T.DataTexture(pixels,128,128);
+  sod.colorSpace = T.SRGBColorSpace;
+  sod.wrapS = sod.wrapT = T.RepeatWrapping;
+  sod.repeat.set(138,138);
+  sod.generateMipmaps = true;
+  sod.magFilter = T.LinearFilter;
+  sod.minFilter = T.LinearMipmapLinearFilter;
+  sod.needsUpdate = true;
+  material.map = sod;
+  const terrain = new T.Mesh(floor, material);
   terrain.name = "District terrain";
   terrain.receiveShadow = true;
   s.group.add(terrain);
   if (g.indoor) return;
   // Gravel, kerbs, verges and access paths provide a scale reference between site and streets.
-  s.box(urban ? 0xaaa393 : 0xa59c82, 0, -0.018, -W - 3.7, g.lengthM + 15, 0.05, 4.4);
+  // The path continues behind both goals. There is no floating diagonal edge
+  // as a pass pans the camera past a corner flag.
+  s.box(urban ? 0xaaa393 : 0xa59c82, 0, -0.018, -W - 3.7, g.lengthM + 20, 0.05, 4.4);
+  for (const end of [-1,1]) s.box(urban ? 0xa49f90 : 0x9e987d, end * (L + 8.7), -.02, 3,
+    2.6, .05, g.widthM + 17.6);
   s.box(urban ? 0x9c998b : 0xa89b81, -L - 3.9, -0.025, -2, 2.2, 0.05, g.widthM + 10);
   if (urban) {
     s.box(0x858781, 0, -0.008, -W - 14.9, g.lengthM + 80, 0.055, 4.8);
@@ -86,13 +108,62 @@ export function settleLandscape(s: GroundScenery, g: GroundSnapshot) {
     }
   }
   // Place a winding hedge around the facility with openings at its pedestrian entrances.
-  if (!urban || g.setting === "academy") {
-    for (let i = 0; i < 34; i++) {
-      const t = i / 33,
-        x = -L - 11 + t * (2 * L + 22),
-        z = -W - 10.4 - 0.91 * Math.sin(t * 15);
-      if (t > 0.46 && t < 0.53) continue;
-      s.solid("crown", i % 3 ? 0x718462 : leaf, x, 0.45, z, 4.25, 1.5 + rnd() * 0.9, 2.2, 0, rnd() * 2);
+  if (!urban || g.setting === "academy" || g.setting === "park") plantVerge(s, g, rnd, leaf);
+  if (!urban || g.setting === "park") for (const end of [-1,1]) {
+    const boundary = end * (L + 17 + rnd() * 4);
+    for (let j = 0; j < 6; j++) {
+      const z = -W-11 + j * (g.widthM + 22) / 5 + rnd() * 3, x = boundary + rnd() * 6;
+      if (j !== 3) tree(s,x,z,4.5 + rnd() * 4,leaf,rnd()-.5);
+      const depth = 3.8 + rnd() * 3;
+      for (let k = 0; k < 3; k++) s.solid("leaves",k === 2 ? 0x617454 : leaf,x + rnd() * 2.5,.48 + rnd() * .38,
+        z + rnd() * 4.8,2.4 + rnd()*2.2,1.6 + rnd()*1.45,depth,0,rnd());
+      s.shade(x,z+1,5.8,depth);
     }
+  }
+}
+
+/** Uneven earth, shaded understory and occasional openings form a boundary
+ * behind the public path. The open gate is placed on the same plan as the hedge. */
+function plantVerge(s: GroundScenery, g: GroundSnapshot, rnd: () => number, leaf: number) {
+  const length = g.lengthM + 23, far = -g.widthM / 2 - 12, gate = (rnd() - .5) * length * .54;
+  const crest = (x: number) => .26 + .19 * Math.sin(x * .26) + .08 * Math.cos(x * .63);
+  const line = (x: number) => far + .7 * Math.sin(.23 * x) + .46 * Math.cos(.11 * x);
+  const gap = (x: number) => T.MathUtils.smoothstep(Math.abs(x-gate),1.3,3.7);
+  const verts: number[] = [], tints: number[] = [], indices: number[] = [];
+  const moss = new T.Color(0x556744), shadow = new T.Color(0x394b3b), straw = new T.Color(0x9a9568);
+  const rows = Math.ceil(length);
+  for (let row = 0; row <= rows; row++) {
+    const x = length * (row / rows - .5);
+    const tint = moss.clone().lerp(straw, .21 + .12 * Math.sin(.32 * x)).lerp(shadow, .16 * Math.cos(x * .5) + .19);
+    for (const [dz, height] of [[-3.8,0],[-1.4,crest(x) + .31],[.6,crest(x)],[2.4,0]]) {
+      verts.push(x, .012 + gap(x) * height, line(x) + dz);
+      const color = tint.clone().multiplyScalar(height ? .86 : 1.14);
+      tints.push(color.r,color.g,color.b);
+    }
+    if (row < rows) for (let j = 0; j < 3; j++) {
+      const a = 4 * row + j;
+      indices.push(a,a+1,a+4, a+1,a+5,a+4);
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute("position", new T.Float32BufferAttribute(verts,3));
+  geometry.setAttribute("color", new T.Float32BufferAttribute(tints,3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const bank = new T.Mesh(geometry,new T.MeshLambertMaterial({vertexColors: true}));
+  bank.name = "Public path planting bank";
+  bank.receiveShadow = true;
+  s.group.add(bank);
+  // Irregular thickets interlock. Leave space around the gate and occasional low patches.
+  for (let x = -length / 2 + 1.9; x < length / 2; ) {
+    const spread = 1.7 + rnd() * 3, height = .78 + (1 + Math.sin(.31 * x)) * .42 + rnd() * .69;
+    if (gap(x) > .65) for (let j = 0; j < 3; j++) {
+      const px = x + (rnd() - .5) * spread, z = line(px) + rnd() - .75;
+      const size = .76 + rnd() * .37, top = height * size;
+      s.solid("leaves",j === 1 ? leaf : j === 2 ? 0x6b805b : 0x71815b, px, crest(px) + top * .36,
+        z, spread * size, top, 1.6 + rnd(), .07 * rnd(), Math.PI * 2 * rnd());
+      s.shade(px, z + .35, spread * .98, 2.2);
+    }
+    x += spread * (.59 + rnd() * .56);
   }
 }

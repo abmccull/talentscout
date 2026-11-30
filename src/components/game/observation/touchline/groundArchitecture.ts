@@ -16,10 +16,24 @@ const steel = 0x63746b,
   window = 0x677e79;
 export function tree(s: GroundScenery, x: number, z: number, h: number, leaf: number, lean = 0) {
   s.shade(x + 0.18 * h, z - 0.15 * h, 0.85 * h, 0.58 * h);
-  s.rod(0x776e57, [x, 0, z], [x + lean, h * 0.76, z + 0.1], Math.max(0.15, h * 0.046));
-  s.rod(0x776e57, [x, h * 0.38, z], [x - h * 0.19, h * 0.72, z + 0.11], h * 0.03);
-  s.solid("crown", leaf, x + lean, h * 0.78, z, h * 0.64, h * 0.64, h * 0.55, 0, x * 0.4);
-  s.solid("crown", leaf, x - h * 0.17, h * 0.67, z + 0.1, h * 0.46, h * 0.43, h * 0.46, 0, z * 0.62);
+  if (s.atlas) {
+    const width = h * (.94 + .14 * Math.sin(x * .71 + z));
+    const tint = Math.sin(x * .48 + z) > .48 ? 0xe3e9ce : 0xf6f3dd;
+    s.solid("treeView",tint,x,h * .469,z,width,h,width,0,x*.34 + z*.17);
+    return;
+  }
+  const spread = h * (.23 + .06 * Math.sin(x + z));
+  s.rod(0x685c4d, [x, 0, z], [x + lean, h * .52, z + .1], Math.max(.13, h * .044));
+  s.rod(0x776953, [x + lean, h * .52, z + .1], [x + lean * 1.5, h * .88, z], h * .021);
+  for (let b = 0; b < 5; b++) {
+    const angle = b * 2.4 + x * .61;
+    const bx = x + lean + spread * Math.cos(angle), bz = z + spread * Math.sin(angle);
+    const by = h * (.54 + .075 * b);
+    s.rod(0x72634f, [x + lean, by - .22 * h, z + .1], [bx, by, bz], h * (.021 - b * .0019));
+    s.rod(0x82735b, [bx,by,bz], [bx + .05 * h, by + .13 * h, bz - .04 * h], h * .013);
+    s.solid("leaves", leaf, bx, by + h * .09, bz, h * .45, h * .43, h * .4, 0, angle);
+  }
+  s.solid("leaves", leaf, x + 1.5 * lean, h * .88, z, h * .48, h * .54, h * .45, 0, x * .4);
 }
 function windows(
   s: GroundScenery,
@@ -55,7 +69,7 @@ export function hallBlock(
   pitched = true,
 ) {
   s.shade(x + 0.35, z + 0.12, w + 3.8, d + 3.8);
-  s.box(wall, x, h / 2, z, w, h, d);
+  s.solid("brick", wall, x, h / 2, z, w, h, d);
   s.box(0x817f6d, x, 0.17, z, w + 0.2, 0.33, d + 0.2);
   if (pitched) {
     const rise = d * 0.14,
@@ -114,7 +128,7 @@ export function civicLandmark(s: GroundScenery, g: GroundSnapshot, random: () =>
       s.box(0xa7a18b, x + 0.35, -0.014, z + 1.4, 33, 0.056, 5.2);
       for (let i = -2; i <= 2; i++) {
         const cx = x + i * 5.4;
-        s.box(wall, cx - 2.7, 1.55, z, 1.05, 3.1, 2.3);
+        s.solid("brick",wall, cx - 2.7, 1.55, z, 1.05, 3.1, 2.3);
         for (let k = 0; k < 11; k++) {
           const angle = ((k + 0.5) * Math.PI) / 11;
           s.box(
@@ -130,9 +144,9 @@ export function civicLandmark(s: GroundScenery, g: GroundSnapshot, random: () =>
             angle + Math.PI / 2,
           );
         }
-        s.box(wall, cx, 4.72, z, 5.42, 0.95, 2.38);
+        s.solid("brick",wall, cx, 4.72, z, 5.42, 0.95, 2.38);
       }
-      s.box(wall, x + 13.5, 1.55, z, 1.05, 3.1, 2.3);
+      s.solid("brick",wall, x + 13.5, 1.55, z, 1.05, 3.1, 2.3);
       s.box(roof, x, 5.28, z, 28, 0.2, 2.65);
       s.box(steel, x, 5.87, z + 1.1, 28, 0.09, 0.085);
       for (let i = 0; i < 22; i++) s.box(steel, x - 13.6 + i * 1.3, 5.59, z + 1.1, 0.055, 0.65, 0.055);

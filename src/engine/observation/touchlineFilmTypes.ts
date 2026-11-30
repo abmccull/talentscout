@@ -3,7 +3,9 @@ import type { GroundSnapshot } from "../world/observationGroundTypes";
 import type { EyeTestActor } from "./legacyEyeTestFilm";
 
 export type GroundPoint = readonly [number, number];
-export type RunTrack = readonly [GroundPoint, GroundPoint, GroundPoint, GroundPoint, GroundPoint];
+type FourSteps = readonly [GroundPoint, GroundPoint, GroundPoint, GroundPoint];
+/** A complete eight-second run. Original recordings have two-second landmarks; quick changes of pace use one-second landmarks. */
+export type RunTrack = readonly [GroundPoint, ...FourSteps] | readonly [GroundPoint, ...FourSteps, ...FourSteps];
 export type FilmRole = "passer" | "runner" | "outlet" | "marker" | "cover" | "keeper";
 export type BodyPose =
   | "idle"
@@ -51,6 +53,8 @@ export interface FilmEvent {
 export interface GroundCarry {
   actorId: string;
   touches: { at: number; point: GroundPoint }[];
+  /** Interior touches have room for a complete boot contact before any adjacent pass or reception. */
+  timedContacts?: true;
 }
 
 export interface CapturedMotion {

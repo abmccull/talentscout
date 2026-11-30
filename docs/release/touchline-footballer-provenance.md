@@ -1,8 +1,19 @@
 # Touchline observation assets
 
-The footballer's geometry, bind pose, plain match kit and shoulder-check animation are original Talent Scout assets. Programmers used AI assistance to write the mesh generator. The character's game animation combines six football captures from Anderson Rohr with two locomotion captures from the Carnegie Mellon Graphics Lab. The rights to these performances follow their creators' terms.
+Talent Scout authored the match kit, bind pose, haircut, eyes and shoulder check. The exposed skin derives from the MakeHuman community's CC0 base mesh. Programmers used AI assistance to fit the anatomy and construct the garments. The character's game animation combines seven football captures from Anderson Rohr with two locomotion captures from the Carnegie Mellon Graphics Lab. The rights to these performances follow their creators' terms.
 
-The master geometry and bind pose live in `src/components/game/observation/touchline/footballerMesh.mjs`. The GLB uses a single skinned mesh, 16 joints and 3,796 triangles. The mesh stores vertex colours and kit zones, and the game supplies build, haircut, kit number and team colours at runtime. The animation tracks use metres, Y up, positive Z forward and positive X toward the player's right.
+The GLB uses one skinned mesh, 16 joints and 9,336 triangles. A continuous shirt pattern shares vertices across each armhole. The shorts follow each thigh at the hem and the pelvis at the waist. The runtime supplies build, haircut, kit number and team colours, with mapped pigment and material roughness across skin, fabric and boots. The animation tracks use metres, Y up, positive Z forward and positive X toward the player's right.
+
+## Athlete anatomy
+
+The source OBJ is MakeHuman's hm08 core mesh from commit `a8bc2d54ff0ac92e78ff71431b1023eda42bf482`. Its SHA-256 is `8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c`. The source file identifies Data Collection AB, Joel Palmius and Jonas Hauquier and explicitly dedicates this asset to the public domain under CC0. [Source OBJ](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/3dobjs/base.obj) � [Project asset licence](https://static.makehumancommunity.org/about/license.html)
+
+Blender extracts the face, neck, arms, hands and visible part of each leg, fits them to the existing animation joints, and simplifies them for the scouting camera. The scalp is cut against the source head. Only the fitted, game-specific surfaces are in the art master. To repeat the fit, use the pinned OBJ and run:
+
+```sh
+blender -b -t 2 --factory-startup --disable-autoexec --python-exit-code 1 --python scripts/art/fit-touchline-athlete.py -- --base "/art/MakeHuman/base.obj" --output scripts/art/touchline-athlete-surfaces.json.gz
+node scripts/build-touchline-footballer.mjs
+```
 
 ## Capture credits and terms
 
@@ -15,6 +26,7 @@ The walking and running data came from the CMU Graphics Lab Motion Capture Datab
 | pass | Side Foot Kick | 52–118 | Right boot at 83 |
 | shoot | Power Kick | 118–194 | Left boot at 155 |
 | dribble | Dribble 03 | 114–150 | Right boot at 134 |
+| receive | Dribble 01 | 66–112 | Right foot reaches forward at 80 and cushions inward while the left boot supports the turn |
 | defend | Defending 01 | 260–312 | Right boot at 287 |
 | dive | Goalkeeper Save 01 | 288–348 | High reach with left hand at 316 |
 | catch | Goalkeeper Save 03 | 390–464 | Low reach with right hand at 433 |
@@ -25,7 +37,7 @@ Contact frames are estimates from the captured limb trajectories. The game suppl
 
 ## Rebuild
 
-From the repository root, run `node scripts/build-touchline-footballer.mjs`. This consumes the character-specific bake in `scripts/art/touchline-motion-library.json.gz`. A normal game build does not require original recordings or Blender. The exporter checks for every clip and joint track.
+From the repository root, run `node scripts/build-touchline-footballer.mjs`. This consumes the checked-in fitted surfaces and the character-specific bake in `scripts/art/touchline-motion-library.json.gz`. A normal game build does not require original recordings or Blender. The exporter checks for every clip and joint track.
 
 To regenerate the motion data from private sources, use Blender 5.2.5 LTS and Node on the PATH. Substitute local paths for the inputs and destinations below. Each CMU Blender conversion takes the original `16.asf` plus one `.amc` recording.
 

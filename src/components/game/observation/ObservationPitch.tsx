@@ -184,10 +184,6 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
     closeMark();
     return true;
   }
-  function select(id: string) {
-    pauseAtPlayhead();
-    onSelectPlayer(id);
-  }
   const notebook = draft && document.getElementById("eye-test-notebook-editor");
   const editor = draft && draftActor && <div ref={formRegion}>
     <FrameMarkForm key={`${draft.playerId}:${draft.seconds}`} actor={draftActor} phaseIndex={phase.index}
@@ -200,7 +196,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
       <span className="text-sm tabular-nums text-[var(--muted-foreground)]">{phase.minute}′ · Passage {phase.index + 1}</span>
     </header>
     <div className={comparison ? "grid gap-3 xl:grid-cols-2" : ""}>
-      <FilmPitch fitWorkspace possession={film} seconds={elapsed} clock={reducedMotion ? undefined : clock} selectedId={selectedPlayerId} onSelect={select} initialAngle={liveAngle} onAngleChange={setLiveAngle} label="Live passage" />
+      <FilmPitch fitWorkspace possession={film} seconds={elapsed} clock={reducedMotion ? undefined : clock} selectedId={selectedPlayerId} onSelect={onSelectPlayer} initialAngle={liveAngle} onAngleChange={setLiveAngle} label="Live passage" />
       {comparison && <FilmPitch fitWorkspace possession={comparison.film} seconds={elapsed} clock={reducedMotion ? undefined : clock} selectedId={selectedPlayerId} initialAngle={earlierAngle} onAngleChange={setEarlierAngle} label={comparison.label} />}
     </div>
     <div role="group" aria-label="Passage playback" className="mt-2 flex flex-wrap items-center gap-2">

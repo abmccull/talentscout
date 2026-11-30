@@ -15,6 +15,9 @@ import {
 } from "@/components/game/observation/touchline/capturedMotion";
 import { createFootballer } from "@/components/game/observation/touchline/footballer";
 import { createFilmPoseSampler } from "@/components/game/observation/touchline/filmFootballer";
+import { planFootballSteps } from "@/components/game/observation/touchline/footballerFootwork";
+import type { RunTrack } from "@/engine/observation/touchlineFilmTypes";
+import { trackPosition } from "@/engine/observation/touchlineMotion";
 
 let library: FootballMotionLibrary;
 const kit = { shirt: 0x222222, shorts: 0x343434, skin: 0xce9a74 };
@@ -62,7 +65,7 @@ describe("captured motion on the match kit", () => {
         const joint = (glove ? "hand" : "ankle") + side;
         const clip = pose(player, event.actorId, body, event.at, at);
         expect(clip).toBe(
-          motion.kind === "receive" ? "dribble" : glove ? (at.ball.y < 0.65 ? "catch" : "dive") : motion.kind,
+          glove ? (at.ball.y < 0.65 ? "catch" : "dive") : motion.kind,
         );
         const ball = new Vector3(at.ball.x, at.ball.y, at.ball.z);
         expect(
@@ -187,5 +190,29 @@ describe("captured motion on the match kit", () => {
       support = point(0.68);
     expect(support.distanceTo(strike)).toBeLessThan(0.045);
     expect(Math.abs(support.y)).toBeLessThan(0.036);
+  });
+
+  it("holds a defender's support boot on the same blade of grass while shuffling laterally", () => {
+    // The player faces up the pitch while covering a passing lane at two metres per second.
+    const track: RunTrack = [[0, 0], [4, 0], [8, 0], [12, 0], [16, 0]];
+    const steps = planFootballSteps(track, 8, 7, () => Math.PI / 2);
+    const player = createFootballer(kit, library);
+    const ankle = player.root.getObjectByName("ankleR")!;
+    let strike: Vector3 | undefined;
+    let longestSlide = 0, supports = 0;
+    for (let frame = 12; frame < 210; frame++) {
+      const seconds = frame / 60, step = steps(seconds, Math.PI / 2);
+      const [x, z] = trackPosition(track, seconds);
+      player.root.position.set(x, 0, z);
+      const cycle = step.phase / (2 * Math.PI) % 1;
+      player.pose({ action: "shield", speed: 2, stride: 2 / 4.4, travelYaw: Math.PI / 2,
+        phase: step.phase, step, motion: { kind: "defend", phase: 1 - Math.abs(2 * cycle - 1), weight: 1 } });
+      if (step.right.support < 0.999) { strike = undefined; continue; }
+      const sole = ankle.localToWorld(new Vector3(0, -0.072, 0.035));
+      if (!strike) { strike = sole; supports++; }
+      longestSlide = Math.max(longestSlide, strike.distanceTo(sole));
+    }
+    expect(supports).toBeGreaterThanOrEqual(3);
+    expect(longestSlide).toBeLessThan(0.035);
   });
 });

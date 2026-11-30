@@ -32,6 +32,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { captureTouchlinePassage } from "./lib/capture-touchline-passage.mjs";
+import { touchlineTextures } from "./packaged-runtime-boundary.mjs";
 
 const ROOT = process.cwd();
 const DIST_DIR = path.resolve(ROOT, "dist");
@@ -491,6 +492,32 @@ async function packagedWeeklyWorkerProbe(page) {
     active: workerUrls.some((url) => /weekly(?:Simulation|-simulation)/i.test(url)),
     workerUrls,
   };
+}
+
+// Read the release textures through the same offline origin as the displayed pitch.
+// Decode as well as hash them so a missing file or an HTML fallback cannot pass.
+async function inspectTouchlineTextures(page) {
+  const observations = await page.evaluate(async paths => {
+    const requestedByScene = new Set(performance.getEntriesByType("resource").map(entry => entry.name));
+    return Promise.all(paths.map(async file => {
+      const url = `app://host/${file}`;
+      const response = await fetch(url);
+      const blob = await response.blob();
+      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()));
+      const bitmap = await createImageBitmap(blob).catch(() => null);
+      const dimensions = bitmap ? [bitmap.width, bitmap.height] : [];
+      bitmap?.close();
+      return { file, status: response.status, mime: blob.type, dimensions, bytes: blob.size,
+        requestedByScene: requestedByScene.has(url),
+        sha256: Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("") };
+    }));
+  }, touchlineTextures);
+  return Promise.all(observations.map(async observed => {
+    const source = await readFile(path.join(ROOT, "public", observed.file));
+    const matchesSource = observed.sha256 === createHash("sha256").update(source).digest("hex");
+    return { ...observed, verified: matchesSource && observed.status === 200 && observed.mime === "image/webp"
+      && observed.dimensions.length === 2 && observed.dimensions.every(size => size > 0) };
+  }));
 }
 
 async function openSettings(page) {
@@ -1045,6 +1072,10 @@ async function main() {
     const audio = await audioRangeProbe(firstRun.page);
     const steam = await steamUnavailableProbe(firstRun.page);
     const film = await createOfflineCareer(firstRun.page,path.join(evidenceDir,"offline-opening-film.png"));
+    const textures = await inspectTouchlineTextures(firstRun.page);
+    evidence.controls.packagedOfflineTouchlineTextures = control(
+      textures.every(texture => texture.verified) ? "Passed" : "Failed", textures,
+    );
     async function matchesBundledAsset(model, filename) {
       const source = await readFile(path.join(ROOT, "public", "models", "touchline", filename));
       return model.status === 200 && model.mime === "model/gltf-binary" && model.magic === "glTF"

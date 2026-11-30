@@ -100,7 +100,7 @@ export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | E
     return false;
   const tracks = value.tracks;
   if (value.groundCarries !== undefined && (!Array.isArray(value.groundCarries) || !value.groundCarries.every(
-    carry => object(carry) && ids.has(carry.actorId) && Array.isArray(carry.touches) &&
+    carry => object(carry) && ids.has(carry.actorId) && (carry.timedContacts === undefined || carry.timedContacts === true) && Array.isArray(carry.touches) &&
       carry.touches.length >= 2 && carry.touches.every((touch, index, all) =>
         object(touch) && typeof touch.at === "number" && Number.isFinite(touch.at) && touch.at >= 0 && touch.at <= 8 &&
         (index === 0 || touch.at > all[index - 1].at) && point(touch.point))
@@ -121,7 +121,7 @@ export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | E
   if (
     !actors.every((a) => {
       const track = tracks[a.id];
-      return Array.isArray(track) && track.length === 5 && track.every(point);
+      return Array.isArray(track) && (track.length === 5 || track.length === 9) && track.every(point);
     })
   )
     return false;

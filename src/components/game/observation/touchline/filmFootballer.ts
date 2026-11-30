@@ -3,6 +3,7 @@ import type { EyeTestClipV2, TouchlineActorPose, TouchlineSample } from "@/engin
 import type { FootballerPose, createFootballer } from "./footballer";
 import type { ContactAnchor } from "./contactPlacement";
 import type { RecordedMotion } from "./capturedMotion";
+import { planFootballSteps } from "./footballerFootwork";
 
 const ACTION: Record<string, FootballerPose["action"]> = {
   run: "run",
@@ -56,6 +57,8 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
   const recorded = film.clip;
   if (recorded.v !== 2) throw new Error("A physical pitch is required");
   const anchors = new Map<string, Map<number, ContactAnchor>>();
+  const footwork = new Map<string, ReturnType<typeof planFootballSteps>>();
+  const shirts = new Map(recorded.actors.map(actor => [actor.id, actor.shirt]));
   const keepers = new Set(recorded.actors.filter((actor) => actor.position === "GK").map((actor) => actor.id));
   const distributions = recorded.ballTravel.filter((path) => path.startHeight > 0.3 && keepers.has(path.fromId));
   const catches = recorded.ballTravel.filter((path) => path.landing === "hands" && path.toId);
@@ -90,6 +93,21 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
   ) => {
     model.root.position.set(state.x, 0, state.z);
     model.root.rotation.y = Math.PI / 2 - state.heading;
+    let steps = footwork.get(actorId);
+    if (!steps && state.gaitPhase !== undefined) {
+      steps = planFootballSteps(recorded.tracks[actorId], recorded.duration, shirts.get(actorId)!,
+        time => sampleTouchlineFilm(film, time).actors[actorId].heading);
+      footwork.set(actorId, steps);
+    }
+    const step = steps?.(seconds, state.heading);
+    // A player following a pass with the eyes can keep the shoulders half-open to the next play.
+    // Only an explicitly recorded shoulder check turns the head away from the ball to scan.
+    const dx = (sample?.ball.x ?? state.x) - state.x, dz = (sample?.ball.z ?? state.z) - state.z;
+    const ballDistance = Math.hypot(dx, dz);
+    const localX = Math.sin(state.heading) * dx - Math.cos(state.heading) * dz;
+    const localZ = Math.cos(state.heading) * dx + Math.sin(state.heading) * dz;
+    const tracking = Math.min(1, ballDistance / 1.2) * (1 - Math.min(1, Math.abs(state.headTurn)));
+    const eyeTurn = Math.atan2(localX, Math.max(0.55, localZ)) * tracking;
     const motion =
       state.motion ??
       (state.gaitPhase === undefined ? archivedMotion(recorded, actorId, state, seconds) : undefined);
@@ -117,7 +135,11 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
     }
     return model.pose({
       action: ACTION[state.pose] ?? "idle",
-      phase: (state.gaitPhase ?? state.phase) * Math.PI * 2,
+      phase: step?.phase ?? (state.gaitPhase ?? state.phase) * Math.PI * 2,
+      step,
+      ballLook: Math.min(1, Math.max(-1, eyeTurn)),
+      ballDip: sample ? Math.min(0.33, Math.max(-0.18,
+        Math.atan2(1.48 - sample.ball.y, Math.max(0.2, ballDistance)) * 0.43)) : 0,
       stride: Math.min(1, state.speed / 4.4),
       actionProgress: state.phase,
       actionWeight: state.actionWeight,
