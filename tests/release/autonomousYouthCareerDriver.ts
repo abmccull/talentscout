@@ -499,9 +499,11 @@ export function chooseAutonomousPlacementDestination(state: GameState, playerId:
     && (brief.expiresSeason > state.currentSeason ||
       (brief.expiresSeason === state.currentSeason && brief.expiresWeek > state.currentWeek))
     && brief.requiredPositions.some((position) => position === youth.player.position || youth.player.secondaryPositions.includes(position)));
+  const provenClients = new Set((state.finances?.clientRelationships ?? [])
+    .filter(client => client.status === "active" && client.totalReportsDelivered > 0).map(client => client.clubId));
   const ranked = eligible.map(club => {
     const competing = countPlacementPositionCompetition(state, club, youth.player.position);
-    const score = (needsPosition(club.id) ? 35 : 0) + club.youthAcademyRating
+    const score = (needsPosition(club.id) ? 35 : 0) + club.youthAcademyRating + (provenClients.has(club.id) ? 2 : 0)
       - Math.min(8, competing) * (youth.player.age >= 16 ? 5 : 2);
     const tie = createRNG([state.seed, youth.player.id, club.id, "same-route-fit"].join("/")).next();
     return { id: club.id, score, tie };

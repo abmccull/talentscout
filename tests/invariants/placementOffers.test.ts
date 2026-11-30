@@ -1,4 +1,8 @@
+import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
+import goldenSave from "../fixtures/saves/v5-save-record.json";
+import { migrateSaveState } from "@/lib/db";
+import { processWeeklyPlacementResolution } from "@/stores/actions/weeklyPlacementResolution";
 import type { AlumniSeasonStats, GameState, PlacementFamilyPriority, PlacementReport, Player, PlayerMovementEvent, ScoutReport, SeasonRatingRecord } from "@/engine/core/types";
 import { advisePlacement, canPitchPlacementReport, decidePlacementOffers, getProspectOffers, hasPlacementMandate } from "@/engine/youth/placementOffers";
 import { reviewOfferedPathway } from "@/engine/youth/recommendationReviews";
@@ -88,6 +92,37 @@ describe("weekly placement family decisions", () => {
     expect(canPitchPlacementReport(freelance, directed, "local")).toBe(true);
     const exclusive = { ...freelance, finances: { reportListings: [{ reportId: "authored", isExclusive: true, buyerClubId: "prestige", status: "sold" }] } } as GameState;
     expect(canPitchPlacementReport(exclusive, directed, "local")).toBe(false);
+  });
+
+  it("binds legacy v5 employment before a job change and never repays an ambiguous or foreign scout's pending pitch", () => {
+    const baseline = migrateSaveState(goldenSave.state);
+    const pitch: PlacementReport = { ...proposal("one", "local"), scoutId: baseline.scout.id, proposalMandate: undefined,
+      deliveryId: "legacy-delivery", responseDueWeek: baseline.currentWeek, responseDueSeason: baseline.currentSeason,
+      week: baseline.currentWeek, season: baseline.currentSeason, offer: undefined };
+    const employed: GameState = { ...baseline, scout: { ...baseline.scout, careerPath: "club", careerPathChosen: true, currentClubId: "local" },
+      clubs: { ...baseline.clubs, local: { id: "local", playerIds: [], academyPlayerIds: [], youthAcademyRating: 14 } as unknown as GameState["clubs"][string] },
+      unsignedYouth: { ...baseline.unsignedYouth, one: { id: "one", placed: false, retired: false,
+        player: { id: "prospect", position: "CM" } } as GameState["unsignedYouth"][string] },
+      placementReports: { [pitch.id]: pitch }, reportDeliveries: { "legacy-delivery": {
+        id: "legacy-delivery", caseId: "old-case", clubId: "local", channel: "directPlacement",
+        status: "awaitingDecision", deliveredWeek: baseline.currentWeek, deliveredSeason: baseline.currentSeason,
+      } } };
+    const loaded: GameState = migrateSaveState(employed);
+    expect(loaded.placementReports[pitch.id].proposalMandate).toMatchObject({ path: "club", clubId: "local" });
+    expect(hasPlacementMandate(loaded, loaded.placementReports[pitch.id])).toBe(true);
+    const switched = { ...loaded, scout: { ...loaded.scout, careerPath: "independent" as const, currentClubId: undefined } };
+    expect(hasPlacementMandate(switched, loaded.placementReports[pitch.id])).toBe(false);
+    const settled = processWeeklyPlacementResolution({ sourceState: switched, state: switched, weekResult: {
+      writePlacementReportsExecuted: 0,
+    } as Parameters<typeof processWeeklyPlacementResolution>[0]["weekResult"] });
+    expect(settled.placementReports[pitch.id].clubResponse).toBe("closed");
+    expect(settled.finances?.transactions).toEqual(switched.finances?.transactions);
+    expect(settled.alumniRecords).toEqual(switched.alumniRecords);
+    const ambiguous = migrateSaveState({ ...switched, placementReports: { [pitch.id]: pitch } });
+    expect(ambiguous.placementReports[pitch.id].proposalMandate).toEqual({ path: "unverified" });
+    const firstCareer = migrateSaveState({ ...baseline, placementReports: { [pitch.id]: pitch } });
+    expect(firstCareer.placementReports[pitch.id].proposalMandate).toEqual({ path: "independent" });
+    expect(hasPlacementMandate(firstCareer, { ...pitch, scoutId: "somebody-else" })).toBe(false);
   });
 
   it("retains the current eligible revision for each recipient and never sells the same revision to one club twice", () => {

@@ -52,7 +52,10 @@ function recoverPlacementMandate(state: GameState, report: PlacementReport): Pla
   // A pre-path career or a dated client receipt establishes independent work. An ambiguous historical job cannot authorize a fee.
   const commissioned = source && state.finances?.clientFieldwork?.some(job => job.clubId === report.targetClubId && job.reportId === source.id);
   const ownClient = source && source.creditedClientClubId === report.targetClubId;
-  if (state.scout.careerPathChosen === false || ownClient || commissioned) return { path: "independent" };
+  const firstFreelanceSeason = state.scout.careerPathChosen === false
+    || (state.scout.careerPathChosen === undefined && state.scout.careerTier === 1 && !contract
+      && (state.performanceReviews?.length ?? 0) === 0);
+  if (firstFreelanceSeason || ownClient || commissioned) return { path: "independent" };
   return unknown;
 }
 
