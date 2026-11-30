@@ -28,8 +28,9 @@ test.describe("Calendar Screen", () => {
 
     const itinerary = gamePage.page.locator('[data-tutorial-id="calendar-grid"]');
     await expect(itinerary).toBeVisible();
-    await expect(itinerary.getByRole("button", { name: /open day/i })).toHaveCount(7);
-    await expect(gamePage.page.getByRole("button", { name: /open day/i })).toHaveCount(7);
+    const openDay = /^(?:mon|tue|wed|thu|fri|sat|sun) open day — choose work$/i;
+    await expect(itinerary.getByRole("button", { name: openDay })).toHaveCount(7);
+    await expect(gamePage.page.getByRole("button", { name: openDay })).toHaveCount(7);
   });
 
   test("Planner puts the itinerary before the collapsed desk policy", async ({ gamePage }) => {
@@ -80,7 +81,7 @@ test.describe("Calendar Screen", () => {
 
     const itinerary = gamePage.page.locator('[data-tutorial-id="calendar-grid"]');
     await expect(itinerary).toBeVisible();
-    await expect(itinerary).toContainText("Weekly itinerary");
+    await expect(itinerary.getByRole("heading", { name: "Your seven days", exact: true })).toBeVisible();
 
     const schoolMatch = gamePage.page.locator("article").filter({
       has: gamePage.page.getByRole("heading", { name: "School Match", exact: true }),
@@ -130,20 +131,18 @@ test.describe("Calendar Screen", () => {
     await expect(gamePage.page.getByTestId("planner-compare-tray")).toContainText("School Match");
     await expect(gamePage.page.getByRole("button", { name: "Place School Match on mon" })).toBeVisible();
 
-    const plannerScrollRegion = gamePage.page.getByTestId("planner-scroll-region");
-    await plannerScrollRegion.evaluate((element) => {
-      const itinerary = element.querySelector<HTMLElement>(
-        '[data-tutorial-id="calendar-grid"]',
-      );
-      if (!itinerary) throw new Error("Planner itinerary was not rendered");
-      const itineraryContentTop = itinerary.getBoundingClientRect().top
-        - element.getBoundingClientRect().top
-        + element.scrollTop;
-      element.scrollTop = itineraryContentTop + 100;
-    });
-    const stickyTop = await itinerary.evaluate((element) => element.getBoundingClientRect().top);
-    expect(stickyTop).toBeGreaterThanOrEqual(50);
-    expect(stickyTop).toBeLessThanOrEqual(62);
+    const monday = itinerary.getByRole("button", { name: "Place School Match on mon" });
+    const tuesday = itinerary.getByRole("button", { name: "Place School Match on tue" });
+    await monday.focus();
+    await monday.press("ArrowRight");
+    await expect(tuesday).toBeFocused();
+    await expect(tuesday).toBeInViewport({ ratio: 0.95 });
+    await expect.poll(() => tuesday.evaluate(button => {
+      const box = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    })).toBe(true);
+    await gamePage.page.keyboard.press("Enter");
+    await expect(itinerary.getByRole("status")).toContainText(/School Match scheduled for Tue/i);
 
     const overflow = await gamePage.page.evaluate(() => ({
       document: document.documentElement.scrollWidth - document.documentElement.clientWidth,

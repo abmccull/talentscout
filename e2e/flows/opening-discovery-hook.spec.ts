@@ -690,7 +690,19 @@ test('assessment selection survives desktop and phone layouts through a real fir
   expect(match.instanceId).toEqual(expect.any(String));
   expect(match.instanceId.length).toBeGreaterThan(0);
   expect(match.instanceId).not.toBe(openingPlan.schedule.activities[0].instanceId);
-  expect(bookedPlan.schedule.activities[2]).toEqual(match);
+  const nextDay = bookedPlan.schedule.activities[2];
+  const { observationGround: firstGround, groundRoster: firstRoster, ...firstBooking } = match;
+  const { observationGround: secondGround, groundRoster: secondRoster, ...secondBooking } = nextDay;
+  expect(secondBooking).toEqual(firstBooking);
+  expect(firstGround).toMatchObject({ season: 1, week: 1, day: 1, country: 'england' });
+  expect(secondGround).toMatchObject({
+    season: 1, week: 1, day: 2, country: firstGround.country, subRegionId: firstGround.subRegionId,
+    groundId: firstGround.groundId, pitchId: firstGround.pitchId, setting: firstGround.setting,
+  });
+  for (const roster of [firstRoster, secondRoster]) {
+    expect(roster.length).toBeGreaterThan(0);
+    expect(new Set(roster).size).toBe(roster.length);
+  }
   expect(bookedPlan.schedule.activities.slice(3)).toEqual(Array(4).fill(null));
   await expect(itinerary.getByRole('button', { name: /open day — choose work$/i })).toHaveCount(4);
   // Read the real autosave: a toast or in-memory mutation alone is insufficient.
