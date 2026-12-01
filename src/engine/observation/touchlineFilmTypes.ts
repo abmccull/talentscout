@@ -80,7 +80,7 @@ export interface FilmEvent {
   /** Recorded body bearing at the action, measured from the pitch length axis. */
   facing?: number;
   /** A physical distinction the pose alone cannot express (a placed pass versus a shot, or a dive that misses). */
-  capture?: "shoot" | "save" | "saveAttempt";
+  capture?: "shoot" | "save" | "saveAttempt" | "pickup";
   reachSide?: "left" | "right";
   /** The keeper performance recorded when a new contact timeline is compiled. */
   handling?: KeeperOutcome;
@@ -180,8 +180,8 @@ export interface EyeTestClipV2 {
 /** Seconds from the start of the passage. All times are written to millisecond precision. */
 export interface RecordedContact {
   actorId: string;
-  motion: "pass" | "shoot" | "receive" | "dribble" | "save" | "throw" | "header";
-  take: "push" | "disguised" | "driven" | "cutback" | "shot" | "cushion" | "acrossBody" | "protect" | "heavy" | "carry" | "catch" | "parry" | "miss" | "drop" | "throw" | "header";
+  motion: "pass" | "shoot" | "receive" | "dribble" | "save" | "throw" | "header" | "collect";
+  take: "push" | "disguised" | "driven" | "cutback" | "shot" | "cushion" | "acrossBody" | "protect" | "heavy" | "carry" | "catch" | "parry" | "miss" | "drop" | "throw" | "header" | "pickup";
   foot: "left" | "right";
   supportFoot: "left" | "right";
   plantAt: number;
@@ -192,7 +192,7 @@ export interface RecordedContact {
   /** Outgoing bearing for a release, body bearing at a reception. */
   heading: number;
   approachSpeed: number;
-  surface: "instep" | "inside" | "toe" | "glove" | "head";
+  surface: "instep" | "inside" | "toe" | "glove" | "head" | "hand";
   outcome: "release" | "control" | "loose" | "catch" | "parry" | "miss";
 }
 

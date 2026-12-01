@@ -60,6 +60,7 @@ export interface FootballerPose {
   ballRadius?: number;
   liveBall?: ContactAnchor["ball"];
   heldBall?: ContactAnchor["ball"];
+  pickingUp?: boolean;
   gripWeight?: number;
   release?: { anchor: ContactAnchor; phase: number };
 }
@@ -368,6 +369,7 @@ export function createFootballer(
     ballRadius = .11,
     liveBall,
     heldBall,
+    pickingUp,
     gripWeight = 1,
     release,
   }: FootballerPose) {
@@ -383,7 +385,7 @@ export function createFootballer(
       leap = action === "jump",
       dive = action === "dive";
     const recordedStrike = performance?.record.motion === "pass" || performance?.record.motion === "shoot";
-    const recordedCatch = performance?.record.take === "catch" || performance?.record.take === "drop";
+    const recordedCatch = performance?.record.take === "catch" || performance?.record.take === "drop" || performance?.record.take === "pickup";
     // A tall player can head a dropping ball with a small nod; the same cross
     // asks a shorter athlete to leave the ground. Put the apex at the recorded
     // height before solving the last centimetres against the forehead.
@@ -681,9 +683,18 @@ export function createFootballer(
         byName.chest.rotateZ(-side * .35 * reach);
         byName.neck.rotateX(.21 * reach);
       }
+      if (pickingUp && (performance?.record.take === "pickup" || heldBall)) {
+        const reach = heldBall ?? physicalContact?.ball;
+        const weight = heldBall ? 1 : T.MathUtils.smoothstep(performance!.beat, .5, 2.8);
+        const low = (1-T.MathUtils.smoothstep(reach?.y??1.8,.18,1.15))*weight;
+        byName.pelvis.position.y-=.53*low;
+        byName.chest.rotateX(.70*low);
+        byName.neck.rotateX(.18*low);
+      }
       if (documented && (heldBall || (recordedCatch && physicalContact))) {
         const grip = heldBall ? gripWeight : performance ? T.MathUtils.smoothstep(performance.beat, 1, 3) * performance.weight : 0;
-        contacts.settleForGrip(root, heldBall ?? physicalContact!.ball, ballRadius, athlete.height, grip);
+        contacts.settleForGrip(root, heldBall ?? physicalContact!.ball, ballRadius, athlete.height, grip, undefined, undefined, pickingUp ? .34 : undefined);
+        if (pickingUp) contacts.settleForGrip(root, heldBall ?? physicalContact!.ball, ballRadius, athlete.height, grip, undefined, undefined, .12);
       } else if (physicalContact?.keeperRead?.parryNormal && performance) {
         const reach = T.MathUtils.smoothstep(performance.beat, 1, 2.8) * performance.weight;
         contacts.settleForGrip(root, physicalContact.ball, ballRadius, athlete.height, reach, side, physicalContact.keeperRead.parryNormal);
@@ -717,7 +728,7 @@ export function createFootballer(
     if (duelTouch) contacts.ball(duelTouch.anchor, side, 0.5, duelTouch.weight, false, duelTouch.plant, duelTouch.plantWeight);
     if (physicalContact && performance) {
       const { record, beat, weight } = performance;
-      if (record.surface === "glove") {
+      if (record.surface === "glove" || record.surface === "hand") {
         if (recordedCatch) {
           // Reach before flight ends and flex both elbows as the ball comes into the chest.
           // A late blend into the grip is visible as a catch with air between ball and gloves.

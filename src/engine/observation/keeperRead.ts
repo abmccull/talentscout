@@ -1,4 +1,11 @@
-import type { BallSegmentV3, BallVector, EyeTestClipV2, KeeperOutcome } from "./touchlineFilmTypes";
+import type {
+  BallSegmentV3,
+  BallVector,
+  EyeTestClipV2,
+  GroundPoint,
+  KeeperOutcome,
+} from "./touchlineFilmTypes";
+import { createRNG } from "../rng";
 import { trackPosition, within } from "./touchlineTracks";
 
 export interface KeeperReadSkills {
@@ -6,6 +13,28 @@ export interface KeeperReadSkills {
   decisionMaking: number;
   agility: number;
   handling: number;
+}
+
+/** A wide player's recurring delivery and the time a nearby marker allows shape the cross.
+ * Store the resulting space, speed and height so the same keeper can face different problems. */
+export function planLowCross(clip: EyeTestClipV2, crosserId: string, from: GroundPoint, at: number) {
+  const crosser = clip.actors.find((a) => a.id === crosserId)!;
+  const markerGap = Math.min(
+    ...clip.actors
+      .filter((a) => a.side !== crosser.side)
+      .map((a) => {
+        const p = trackPosition(clip.tracks[a.id], at);
+        return Math.hypot(p[0] - from[0], p[1] - from[1]);
+      }),
+  );
+  const style = createRNG("low-cross-service/" + crosser.id);
+  const drive = style.nextFloat(-1, 1);
+  const hurried = within((3.4 - markerGap) / 3.4, 0, 1);
+  return {
+    pace: 15.1 + drive * 5.8 + hurried * 1.7,
+    height: 0.43 - drive * 0.13 + style.nextFloat(-0.04, 0.04),
+    lateral: style.nextFloat(-0.19, 0.19) + Math.sign(drive) * hurried * 0.045,
+  };
 }
 
 /** Read a booked incoming flight. These temporary player inputs never become part of the recording. */
@@ -22,6 +51,20 @@ export function resolveKeeperRead(clip: EyeTestClipV2, skills: KeeperReadSkills)
   const readDelay = 0.24 - 0.008 * (skills.anticipation - 10);
   const reachable = 0.48 + Math.max(0, time - readDelay) * (2.65 + 0.055 * (skills.agility - 10));
   const pace = Math.hypot(ball.to[0] - ball.from[0], ball.to[1] - ball.from[1]) / Math.max(0.05, time);
+  let blocked = 0;
+  if (ball.aimPoint && ball.endHeight < 0.65) {
+    const dx = ball.from[0] - ball.to[0],
+      dz = ball.from[1] - ball.to[1],
+      length = dx * dx + dz * dz;
+    for (const a of clip.actors) {
+      if (a.id === keeper.id || a.id === ball.fromId || length < 0.04) continue;
+      const p = trackPosition(clip.tracks[a.id], ball.start + time * 0.4);
+      const u = ((p[0] - ball.to[0]) * dx + (p[1] - ball.to[1]) * dz) / length;
+      if (u < 0.07 || u > 0.88) continue;
+      const offset = Math.hypot(p[0] - ball.to[0] - u * dx, p[1] - ball.to[1] - u * dz);
+      blocked = Math.max(blocked, within((0.65 - offset) / 0.65, 0, 1));
+    }
+  }
   const contest = Math.min(
     ...clip.actors
       .filter((a) => a.side !== keeper.side)
@@ -36,11 +79,18 @@ export function resolveKeeperRead(clip: EyeTestClipV2, skills: KeeperReadSkills)
     pace * 0.033 -
     Math.max(0, travel - 0.55) * 0.1 -
     Math.max(0, 2.25 - contest) * 0.19 -
-    (ball.endHeight < 0.5 ? 0.12 : 0) +
+    (ball.endHeight < 0.5 ? 0.12 : 0) -
+    blocked * 0.23 +
     (skills.handling - 10) * 0.041 +
     (skills.decisionMaking - 10) * 0.015;
   const handling: KeeperOutcome =
-    travel > reachable ? "miss" : control > 0.12 ? "catch" : control > -0.1 ? "parry" : "drop";
+    travel > reachable - blocked * 0.19
+      ? "miss"
+      : control > 0.12
+        ? "catch"
+        : control > -0.1
+          ? "parry"
+          : "drop";
   save.handling = handling;
 }
 

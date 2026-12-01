@@ -206,7 +206,7 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
         passBesideBall(socket, ball, radius, scale, 1 - MathUtils.smoothstep(support ?? 0, .6, .95), undefined, false);
       }
     },
-    settleForGrip(root: Object3D, ball: ContactAnchor["ball"], radius: number, scale: number, weight: number, side?: number, palm?: ContactAnchor["ball"]) {
+    settleForGrip(root: Object3D, ball: ContactAnchor["ball"], radius: number, scale: number, weight: number, side?: number, palm?: ContactAnchor["ball"], maxShift?: number) {
       if (weight < .001) return;
       let worst = 0;
       root.getWorldQuaternion(endOrientation);
@@ -227,7 +227,7 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
       if (worst > 0) {
         // Take the last few centimetres with the body while the arms close.
         // This goes before the feet are set, so a forearm never has to stretch.
-        bones.pelvis.position.addScaledVector(direction.applyQuaternion(endOrientation.invert()), Math.min(palm ? .16 : .11, worst) / scale * weight);
+        bones.pelvis.position.addScaledVector(direction.applyQuaternion(endOrientation.invert()), Math.min(maxShift ?? (palm ? .16 : .11), worst) / scale * weight);
       }
     },
     articulateKnees() {
@@ -365,9 +365,16 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
     },
     gloves(root: Object3D, ball: ContactAnchor["ball"], radius: number, scale: number, weight: number, side?: number, parryNormal?: ContactAnchor["ball"]) {
       for (const sign of [-1, 1]) {
-        if (side && sign !== side) continue;
         const socket = sign < 0 ? "L" : "R";
         const hand = bones["hand" + socket];
+        if (side && sign !== side) {
+          if (parryNormal && ball.y < .65) {
+            // Keep the balancing arm up and behind the striking palm on low one-handed saves.
+            groundPoint.set(ball.x-.23*parryNormal.x,ball.y+.33,ball.z-.23*parryNormal.z);
+            fit(bones["shoulder"+socket],bones["elbow"+socket],hand,groundPoint,tip.set(0,0,0),weight);
+          }
+          continue;
+        }
         // Cup the ball between the inside faces of the open hands. Each target
         // is tangent to the deformed leather shell, expressed in wrist space.
         root.getWorldQuaternion(endOrientation);

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { createTrainingFilm, isPlayableEyeTestClip } from "@/engine/observation/eyeTestPossessions";
+import {
+  createTrainingFilm,
+  isPlayableEyeTestClip,
+  playEyeTestClip,
+  sampleTouchlineFilm,
+} from "@/engine/observation/eyeTestPossessions";
 import { compileContactFilm } from "@/engine/observation/recordContactFilm";
 import { resolveKeeperRead } from "@/engine/observation/keeperRead";
 import { sampleBallSegments } from "@/engine/observation/ballPhysicsV3";
@@ -17,6 +22,35 @@ const velocityAt = (segment: BallSegmentV3, t: number) =>
   segment.v.map((v, i) => v + segment.a[i] * (t - segment.start));
 
 describe("revision-two goalkeeper delivery", () => {
+  it("resolves observable low-cross variety at neutral skill", () => {
+    const films = Array.from({ length: 40 }, (_, i) => createTrainingFilm("neutral-cross-" + i, 10, 3));
+    const outcomes = new Set(
+      films.flatMap((c) => c.contacts.filter((x) => x.motion === "save").map((x) => x.take)),
+    );
+    expect(outcomes).toEqual(new Set(["catch", "parry", "drop"]));
+    const deliveries = films.flatMap((c) => c.ballTravel.filter((b) => b.intendedToId && b.endHeight > 0.2));
+    expect(new Set(deliveries.map((b) => b.endHeight)).size).toBeGreaterThan(4);
+  });
+  it("credits a throw-in pickup to the outfield taker from the ground through release", () => {
+    let clip: ReturnType<typeof compileContactFilm> | undefined;
+    for (let i = 0; i < 90 && !clip; i++) {
+      const f = createTrainingFilm("collect-at-line-" + i, 7, 3);
+      if (f.restart?.kind === "throwIn") clip = f;
+    }
+    if (!clip?.restart) throw Error("Missing throw-in");
+    const { takerId, readyAt, takenAt } = clip.restart;
+    expect(isPlayableEyeTestClip(clip)).toBe(true);
+    expect(clip.contacts.find((c) => c.actorId === takerId && c.at === readyAt)).toMatchObject({
+      motion: "collect",
+      surface: "hand",
+      outcome: "control",
+    });
+    const watch = playEyeTestClip(clip);
+    expect(sampleTouchlineFilm(watch, readyAt - 0.001).ownerId).toBeUndefined();
+    for (const t of [readyAt, readyAt + 0.1, takenAt - 0.001])
+      expect(sampleTouchlineFilm(watch, t).ownerId).toBe(takerId);
+    expect(sampleTouchlineFilm(watch, takenAt).ownerId).toBeUndefined();
+  });
   it("preserves one incoming flight across four glove outcomes and eases possession into a secure hold", () => {
     const source = cross(),
       catchClip = compileContactFilm(source, "catch");
@@ -62,7 +96,7 @@ describe("revision-two goalkeeper delivery", () => {
     ];
     resolveKeeperRead(c, skill);
     expect(event.handling).toBe("miss");
-    j.aimPoint=[j.to[0]+.65,j.to[1]];
+    j.aimPoint = [j.to[0] + 0.65, j.to[1]];
     const missed = compileContactFilm(c);
     expect(missed.ballTravel.find((b) => b.start === j.start)!.to).toEqual(j.to);
     const fixture: EyeTestClipV2 = {

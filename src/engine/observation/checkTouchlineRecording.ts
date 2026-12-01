@@ -51,7 +51,7 @@ function point(value: unknown) {
 
 const recordedTakes: Record<string, readonly string[]> = {
   pass: ["push", "disguised", "driven", "cutback"], shoot: ["shot"], receive: ["cushion", "acrossBody", "protect", "heavy"],
-  dribble: ["carry"], save: ["catch", "parry", "miss", "drop"], throw: ["throw"], header: ["header"],
+  dribble: ["carry"], save: ["catch", "parry", "miss", "drop"], throw: ["throw"], header: ["header"], collect: ["pickup"],
 };
 
 function validContactTimeline(value: unknown, ids: ReadonlySet<string>, events: Record<string, unknown>[]) {
@@ -59,7 +59,7 @@ function validContactTimeline(value: unknown, ids: ReadonlySet<string>, events: 
   // Physical testimony must correspond to the same contact that the rig plays.
   const pending = new Map<string, string>();
   for (const event of events) {
-    const motion = event.kind === "kick" ? (event.capture === "shoot" ? "shoot" : "pass")
+    const motion = event.capture === "pickup" ? "collect" : event.kind === "kick" ? (event.capture === "shoot" ? "shoot" : "pass")
       : event.kind === "dive" || event.kind === "catch" ? "save"
       : event.kind === "receive" || event.kind === "header" || event.kind === "throw" ? event.kind : undefined;
     if (motion) pending.set(JSON.stringify([event.actorId, event.at]), motion);
@@ -71,9 +71,10 @@ function validContactTimeline(value: unknown, ids: ReadonlySet<string>, events: 
         typeof c.motion !== "string" || !Object.hasOwn(recordedTakes, c.motion) ||
         typeof c.take !== "string" || !recordedTakes[c.motion].includes(c.take) ||
         (c.foot !== "right" && c.foot !== "left") || c.supportFoot !== (c.foot === "right" ? "left" : "right") ||
-        !["head", "glove", "instep", "inside", "toe"].some(surface => surface === c.surface) ||
+        !["head", "glove", "hand", "instep", "inside", "toe"].some(surface => surface === c.surface) ||
         !["release", "control", "loose", "catch", "parry", "miss"].some(outcome => outcome === c.outcome) ||
         !Number.isFinite(c.heading) || typeof c.approachSpeed !== "number" || !Number.isFinite(c.approachSpeed) || c.approachSpeed < 0) return false;
+    if (c.motion === "collect" && (c.surface !== "hand" || c.outcome !== "control")) return false;
     const times = [c.plantAt, c.backswingAt, c.at, c.followThroughAt, c.recoveryAt];
     if (!times.every((t): t is number => typeof t === "number" && Number.isFinite(t) && t >= 0 && t <= 8)) return false;
     if (times.some((t, i) => i > 0 && t < times[i - 1]) || times[2] < previousAt ||
@@ -178,7 +179,9 @@ export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | P
         typeof e.at === "number" && Number.isFinite(e.at) && e.at >= 0 && e.at <= 8 &&
         typeof e.span === "number" && Number.isFinite(e.span) && e.span > 0 &&
         (e.facing === undefined || Number.isFinite(e.facing)) &&
-        (e.capture === undefined || ["shoot", "save", "saveAttempt"].some(kind => kind === e.capture)) &&
+        (e.capture === undefined || ["shoot", "save", "saveAttempt"].some(kind => kind === e.capture) ||
+          (e.capture==="pickup" && value.performanceRevision===2 && e.kind==="catch" && object(value.restart) &&
+            value.restart.kind==="throwIn" && value.restart.takerId===e.actorId && value.restart.readyAt===e.at)) &&
         (e.reachSide === undefined || e.reachSide === "left" || e.reachSide === "right") &&
         Array.isArray(e.classifications) &&
         typeof e.description === "string",

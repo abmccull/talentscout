@@ -231,6 +231,10 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
     let heldBall: ContactAnchor["ball"] | undefined;
     let release: FootballerPose["release"];
     let gripWeight = 1;
+    if (revised && recorded.restart?.kind==="throwIn" && recorded.restart.takerId===actorId &&
+        sample && seconds>=recorded.restart.readyAt && seconds<=recorded.restart.takenAt) {
+      heldBall=sample.ball;
+    }
     if (keepers.has(actorId) && sample) {
       const outgoing = distributions.find(
         (path) => path.fromId === actorId && Math.abs(path.start - seconds) < 0.3,
@@ -279,6 +283,8 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       duelTouch: touch && { anchor: contactAnchor(actorId, touch.at, rigFoot), weight: touch.weight,
         plant: touch.plant, plantWeight: touch.plantWeight },
       heldBall,
+      pickingUp: revised && recorded.restart?.kind==="throwIn" && recorded.restart.takerId===actorId &&
+        seconds>=recorded.restart.readyAt-.35 && seconds<=recorded.restart.takenAt,
       gripWeight,
       release,
       contact: motion?.contactAt !== undefined ? contactAnchor(actorId, motion.contactAt, rigFoot) : undefined,

@@ -9,7 +9,7 @@ import type { SessionPlayer } from "./types";
 import type { ActionFamily, BodyPose, EyeTestClipV2, FilmRole, GroundPoint, RunTrack } from "./touchlineFilmTypes";
 import { getPassage, TOUCHLINE_FAMILIES } from "./touchlinePassages";
 import { recordPressureShapeReaction } from "./pressureReceptionSupport";
-import { resolveKeeperRead } from "./keeperRead";
+import { planLowCross, resolveKeeperRead } from "./keeperRead";
 import { contactPoint, recordGroundCarries, rounded, trackPosition, within } from "./touchlineMotion";
 import type { OfficialAppearance, OfficialFilmSheet } from "./officialFilmSheet";
 
@@ -538,6 +538,7 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
           0.6,
           [],
         );
+        if (physical && !kickIn) clip.events[clip.events.length-1].capture="pickup";
         add(
           takenAt,
           marker,
@@ -579,8 +580,10 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
     if (i === 0 && hands) heldHeight = 0.94;
     const startHeight = heading ? 1.73 : hands && pass.flight !== "spill" ? 0.94 : heldHeight;
     const fromPoint = contactPoint(clip, from, at, startHeight);
+    const lowCross = physical && pass.flight === "lowCross" && pass.catch === "hands"
+      ? planLowCross(clip,from.id,fromPoint,at) : undefined;
     const endHeight =
-      pass.catch === "hands" ? (pass.flight === "lowCross" ? 0.34 : 0.96) : pass.catch === "head" ? 1.73 : 0.11;
+      pass.catch === "hands" ? (pass.flight === "lowCross" ? lowCross?.height ?? 0.34 : 0.96) : pass.catch === "head" ? 1.73 : 0.11;
     const fixed = typeof pass.to !== "string" ? toWorld(pass.to) : undefined;
     const speed =
       pass.flight === "shot"
@@ -590,7 +593,7 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
           : airborne
             ? 13.6
             : pass.flight === "lowCross"
-              ? 15.4
+              ? lowCross?.pace ?? 15.4
               : 13.1;
     const executionSeed=seed+"/delivery/"+i;
     const intendedPace=qualifyPass && intended ? intendedPassPace(clip,intended,fromPoint,at,prev?.fromId===intended.id) : speed;
@@ -614,6 +617,10 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
     if (looseFirstTouch) end = rounded(at + 0.62);
     toPoint = receiver ? contactPoint(clip, receiver, end, endHeight) : fixed!;
     const aim = toPoint;
+    if (lowCross) {
+      const dx=toPoint[0]-fromPoint[0],dz=toPoint[1]-fromPoint[1],length=Math.max(.01,Math.hypot(dx,dz));
+      toPoint=[rounded(toPoint[0]-dz/length*lowCross.lateral),rounded(toPoint[1]+dx/length*lowCross.lateral)];
+    }
     let unopposed: {to:GroundPoint;end:number} | undefined;
     if (physical && looseFirstTouch && receiver && prev) {
       const incomingLength=Math.max(.1,Math.hypot(prev.to[0]-prev.from[0],prev.to[1]-prev.from[1]));
@@ -680,7 +687,7 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
       lift,
       drag: airborne || hands ? 0 : drag,
       landing: receiver ? pass.catch ?? "boot" : "free",
-      ...((qualifyPass || (physical && pass.flight==="shot")) && {aimPoint:aim,intendedToId:intended?.id}),
+      ...((lowCross || qualifyPass || (physical && pass.flight==="shot")) && {aimPoint:aim,intendedToId:intended?.id}),
       ...(settleTime!==undefined && {settleTime}),
       ...(unopposed && {unopposed}),
     });

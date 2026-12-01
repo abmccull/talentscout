@@ -208,7 +208,8 @@ function samplePlay(clip: PhysicalEyeTestClip, seconds: number): TouchlineSample
       restart.kind === "throwIn"
         ? within((t - restart.readyAt) / (restart.takenAt - restart.readyAt), 0, 1) * 1.61
         : 0;
-    return { actors, ball: { x: restart.spot[0], z: boundary, y: 0.11 + lift } };
+    const inHands = clip.performanceRevision===2 && restart.kind==="throwIn" && t>=restart.readyAt;
+    return { actors, ball: { x: restart.spot[0], z: boundary, y: 0.11 + lift }, ...(inHands && {ownerId:restart.takerId}) };
   }
   for (const journey of clip.ballTravel) {
     if (t < journey.start) break;
@@ -315,7 +316,7 @@ function recordedBearings(clip: PhysicalEyeTestClip): BearingTrack {
 }
 
 const contactPoses: Record<RecordedContact["motion"], TouchlineActorPose["pose"]> = {
-  pass: "kick", shoot: "kick", receive: "receive", dribble: "run", save: "dive", header: "header", throw: "throw",
+  pass: "kick", shoot: "kick", receive: "receive", dribble: "run", save: "dive", header: "header", throw: "throw", collect:"catch",
 };
 
 function placeRecordedBall(clip: Extract<PhysicalEyeTestClip, { v: 3 }>, sample: TouchlineSample, t: number) {
@@ -356,7 +357,7 @@ function playContactPerformance(clip: Extract<PhysicalEyeTestClip, { v: 3 }>, sa
     actor.phase = phase;
     actor.actionWeight = weight;
     actor.motion = contact.motion === "header" || contact.motion === "throw" ? undefined : {
-      kind: contact.motion, phase, weight, ...(contact.outcome !== "miss" && { contactAt: contact.at }),
+      kind: contact.motion==="collect"?"save":contact.motion, phase, weight, ...(contact.outcome !== "miss" && { contactAt: contact.at }),
     };
   }
   if (clip.performanceRevision === 2 && !clip.officialFixture) applyRecordedLooseRuns(clip.looseBallRuns ?? [],t,sample);

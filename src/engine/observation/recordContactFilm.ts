@@ -10,11 +10,12 @@ type Action = Pick<RecordedContact, "motion" | "take" | "surface" | "outcome">;
 function eventAction(clip: EyeTestClipV2, event: FilmEvent): Action | undefined {
   const incoming = clip.ballTravel.find(journey => journey.end === event.at && journey.toId === event.actorId);
   const outgoing = clip.ballTravel.find(journey => journey.start === event.at && journey.fromId === event.actorId);
+  if (event.capture === "pickup") return { motion:"collect",take:"pickup",surface:"hand",outcome:"control" };
   if (event.kind === "catch" || event.kind === "dive") {
     const take = event.handling ?? (event.capture === "saveAttempt" ? "miss" : outgoing ? "parry" : "catch");
     return { motion: "save", take, surface: "glove", outcome: take === "drop" ? "loose" : take };
   }
-  if (event.kind === "throw") return { motion: "throw", take: "throw", surface: "glove", outcome: "release" };
+  if (event.kind === "throw") return { motion: "throw", take: "throw", surface: clip.performanceRevision===2 && clip.restart?.takerId===event.actorId ? "hand" : "glove", outcome: "release" };
   if (event.kind === "header") return { motion: "header", take: "header", surface: "head", outcome: outgoing ? "release" : "loose" };
   if (event.kind === "kick") {
     if (event.capture === "shoot") return { motion: "shoot", take: "shot", surface: "instep", outcome: "release" };
