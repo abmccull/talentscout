@@ -310,7 +310,7 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
     recordedBoot(root: Object3D, anchor: ContactAnchor, performance: ContactPerformance, side: number, scale: number, liveBall?: ContactAnchor["ball"]) {
       const { record, beat, load, weight } = performance;
       const surface = record.surface;
-      if (surface === "head" || surface === "glove" || !anchor.radius || !anchor.origin) return;
+      if (surface === "head" || surface === "glove" || surface === "hand" || !anchor.radius || !anchor.origin) return;
       const socket = side > 0 ? "R" : "L", other = side > 0 ? "L" : "R";
       const strike = record.motion === "pass" || record.motion === "shoot";
       const plant = record.motion === "dribble" ? 0 : MathUtils.smoothstep(load, 0, .90);

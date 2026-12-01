@@ -51,6 +51,33 @@ describe("revision-two goalkeeper delivery", () => {
       expect(sampleTouchlineFilm(watch, t).ownerId).toBe(takerId);
     expect(sampleTouchlineFilm(watch, takenAt).ownerId).toBeUndefined();
   });
+  it("records the 027d loose-ball restart all the way from the stripe to the overhead throw", () => {
+    const clip = createTrainingFilm("8e56bd9c0ba7", 7, 3);
+    expect(isPlayableEyeTestClip(clip)).toBe(true);
+    const restart = clip.restart!;
+    expect(restart.kind).toBe("throwIn");
+    expect(restart.outAt).toBeLessThan(restart.rollEndsAt!);
+    const line = clip.ballSegments.find((s) => s.start === restart.outAt)!;
+    expect(Math.abs(line.p[2])).toBeCloseTo(clip.ground.widthM / 2 + 0.11, 3);
+    const waits = clip.ballSegments.filter((s) => s.start >= restart.outAt && s.start <= restart.takenAt);
+    expect(waits.map((s) => s.event)).toEqual(["touchline", "rest", "hold", "hold", "throw"]);
+    for (const [index, segment] of clip.ballSegments.entries()) {
+      if (!index) continue;
+      const before = clip.ballSegments[index - 1],
+        dt = before.end - before.start;
+      expect(segment.start).toBe(before.end);
+      const atEnd = before.p.map((p, i) => p + before.v[i] * dt + 0.5 * before.a[i] * dt * dt);
+      expect(Math.hypot(...segment.p.map((p, i) => p - atEnd[i]))).toBeLessThan(0.001);
+    }
+    for (let i = Math.ceil(restart.readyAt * 240); i < restart.takenAt * 240; i++) {
+      expect(sampleBallSegments(clip.ballSegments, i / 240)?.ownerId).toBe(restart.takerId);
+    }
+    const missing = { ...clip, ballSegments: clip.ballSegments.filter((s) => s.start !== restart.readyAt) };
+    expect(isPlayableEyeTestClip(missing)).toBe(false);
+    expect(isPlayableEyeTestClip({ ...clip, restart: { ...restart, readyAt: restart.takenAt + 0.1 } })).toBe(
+      false,
+    );
+  });
   it("preserves one incoming flight across four glove outcomes and eases possession into a secure hold", () => {
     const source = cross(),
       catchClip = compileContactFilm(source, "catch");

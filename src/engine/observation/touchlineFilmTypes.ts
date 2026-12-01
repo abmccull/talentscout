@@ -171,6 +171,8 @@ export interface EyeTestClipV2 {
     kind: "kickIn" | "throwIn";
     takerId: string;
     outAt: number;
+    /** For newer recordings the rested ball, placement and lifted throw all have trajectory intervals. */
+    rollEndsAt?: number;
     readyAt: number;
     takenAt: number;
     spot: GroundPoint;
