@@ -97,7 +97,35 @@ try {
       await expect(half).toHaveAttribute("aria-pressed", "false");
       const follow = pitch.getByRole("button", { name: /^Follow play\b/i });
       if (wanted.has("default")) {
-        if (await follow.count()) await follow.click();
+        if (await follow.count()) {
+          // The normal v3 default must already frame play even if the last mark
+          // selected the keeper. Clicking Follow play here could mask a regression.
+          await expect(pitch.locator("[data-camera-target]").first()).toHaveAttribute("data-camera-target", "play");
+        } else if (await pitch.locator("[data-observation-pitch-marker][aria-pressed=true]").count()) {
+          // The audited UI persisted a note subject as the camera target. Resume the
+          // same local career to get its unselected whole-play lens for comparison.
+          await expect.poll(() => page.evaluate(async phaseIndex => {
+            const database = await new Promise((resolve,reject) => {
+              const request=indexedDB.open("TalentScoutDB");
+              request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+            });
+            try {
+              const row=await new Promise((resolve,reject)=>{
+                const request=database.transaction("saves").objectStore("saves").get(0);
+                request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+              });
+              if (!row?.compressedState) return false;
+              const state=await new Response(new Blob([row.compressedState]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+              return state.activeObservationSession?.currentPhaseIndex === phaseIndex;
+            } finally { database.close(); }
+          }, phase-1), { timeout:15000 }).toBe(true);
+          await page.reload({ waitUntil:"domcontentloaded" });
+          await button(page,"Continue Career").click();
+          await expect(pitch.locator("[data-clip-id]").first()).toHaveAttribute("data-clip-id",clip.id);
+          await expect(canvas).toHaveAttribute("data-render-state","ready", { timeout:60000 });
+          await expect(pitch.locator("[data-observation-pitch-marker][aria-pressed=true]")).toHaveCount(0);
+          receipt.wholePlayAccess = "Resumed the same saved career to clear the legacy tracking target";
+        }
         receipt.views.default = await filmLive(pitch, canvas, folder, "default");
       }
       const marker = pitch.getByRole("button", { name: new RegExp(actor.side + " shirt " + actor.shirt + "$") });
