@@ -5,6 +5,7 @@ import { once } from "node:events";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { createServer as createViteServer } from "vite";
 import { bookFutsal, button, nextPassage, openWatch, readDisplayedClip } from "./lib/observation-watch-career.mjs";
 
 const { values } = parseArgs({ options: {
@@ -25,9 +26,11 @@ const cases = [
   ["fen-common", "touchline-motion-check", 3, "opening", "run", 2.98],
   ["red-willow", "red-willow", 2, "opening", "kick", 4.52],
   ["lockhouse", "touchline-motion-check", 1, "futsal", "kick", 4.86],
+  ["unseen-147031", "147031", 1, "opening", "kick", 3],
+  ["irwell-parry", "irwell-fixture-605", 2, "opening", "catch", 4.232],
 ];
 const wanted = new Set(values.views.split(","));
-const takes = values.take ? values.take.split(",") : cases.map(row => row[0]);
+const takes = values.take ? values.take.split(",") : cases.filter(([name]) => name !== "irwell-parry" || values.version === "3").map(row => row[0]);
 if (takes.some(id => !cases.some(([name]) => name === id))) throw Error("Unknown capture take");
 const statDir = path.resolve(root, values.dir);
 const htmlSha = hash(await readFile(path.join(statDir, "play.html")));
@@ -51,12 +54,34 @@ try {
     try {
       const pitch = await openWatch(page, origin, seed);
       if (venue === "futsal") await bookFutsal(page, pitch);
+      // A paired counterfactual requires the same cast, opening and approach.
+      // Install only that alternative phase in a fresh test career before it is
+      // opened. Every other take, including the unseen seed, is recorded by play.
+      let staged;
+      if (name === "irwell-parry") {
+        const original = JSON.parse(await readFile(path.join(values.corpus, "irwell-fixture-605_opening_2/clip.json")));
+        const dev = await createViteServer({ root, configFile:false, resolve:{ alias:{ "@":path.join(root,"src") } }, server:{ middlewareMode:true } });
+        try {
+          const { compileContactFilm } = await dev.ssrLoadModule("/src/engine/observation/recordContactFilm.ts");
+          staged = compileContactFilm(original, "parry");
+        } finally { await dev.close(); }
+        await page.evaluate(({record,phase}) => {
+          const store = window.__GAME_STORE__;
+          if (!store?.setState) throw Error("Paired fixture requires an internal E2E export");
+          const session = store.getState().activeSession;
+          const film = session.recordedFilm.slice();
+          film[phase-1] = record;
+          store.setState({ activeSession:{ ...session, recordedFilm:film } });
+        }, { record:staged, phase });
+      }
       for (let p = 1; p < phase; p++) await nextPassage(page, pitch);
       const canvas = pitch.getByTestId("touchline-film-canvas").first();
       await expect(canvas).toHaveAttribute("data-render-state", "ready", { timeout: 60000 });
       const clip = await readDisplayedClip(pitch);
-      const src = await readFile(path.join(values.corpus, seed + "_" + venue + "_" + phase, "clip.json"));
-      const frozen = JSON.parse(src);
+      const unseen = name === "unseen-147031";
+      const src = unseen ? null : await readFile(path.join(values.corpus, seed + "_" + venue + "_" + phase, "clip.json"));
+      const frozen = src ? JSON.parse(src) : clip;
+      if (staged && hash(JSON.stringify(staged)) !== hash(JSON.stringify(clip))) throw Error("Paired film differs from the staged fixture");
       const event = frozen.events.filter(e => e.kind === eventKind).sort((a,b) => Math.abs(a.at-referenceTime)-Math.abs(b.at-referenceTime))[0];
       if (!event || clip.v !== Number(values.version) || clip.family !== frozen.family || clip.sourceId !== frozen.sourceId) {
         throw Error("Frozen take mismatch: " + JSON.stringify({ requested: name, captured: [clip.id,clip.v,clip.family], expected: [frozen.sourceId,values.version,frozen.family] }));
@@ -65,7 +90,7 @@ try {
       if (!actor) throw Error("The frozen action no longer has its participant");
       const receipt = { name, seed, venue, phase, commit, trackedFilesClean: clean, htmlSha256: htmlSha,
         capturedAt: new Date().toISOString(), clipId: clip.id, ground: clip.ground.groundName,
-        frozenClipSha256: hash(src), renderedClipSha256: hash(JSON.stringify(clip)), sourceId: clip.sourceId, version: clip.v,
+        frozenClipSha256: src ? hash(src) : null, fixtureBasis: staged ? "Paired parry staged via the internal test bridge before opening phase two" : unseen ? "Untuned seed in ordinary new career" : "Ordinary new career matched to the frozen source", renderedClipSha256: hash(JSON.stringify(clip)), sourceId: clip.sourceId, version: clip.v,
         actor: { id: actor.id, side: actor.side, shirt: actor.shirt }, referenceEvent: event, views: {}, errors };
       await writeFile(path.join(folder,"clip.json"), JSON.stringify(clip,null,2));
       const half = button(pitch, "Half speed");
@@ -145,7 +170,8 @@ async function filmLive(pitch, canvas, folder, label) {
   execFileSync(values.ffmpeg, ["-hide_banner","-loglevel","error","-y","-f","webm","-i","pipe:0","-map","0:v:0","-c","copy",target],
     { input:raw, windowsHide:true });
   const file = await readFile(target);
-  return { ...stats, file: label+".webm", mediaSha256: hash(file), noteSubject: selected, clockWithinOnePercent: Math.abs(8000-stats.wallMs) <= 80 };
+  const cameraTarget = await pitch.locator("[data-camera-target]").first().getAttribute("data-camera-target", { timeout:250 }).catch(() => null);
+  return { ...stats, cameraTarget, file: label+".webm", mediaSha256: hash(file), noteSubject: selected, clockWithinOnePercent: Math.abs(8000-stats.wallMs) <= 80 };
 }
 
 async function diagnostic(pitch, canvas, actorId, folder) {
