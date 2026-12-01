@@ -200,14 +200,23 @@ function RecordedPitch({ possession, seconds, selectedId, cameraId, onCameraChan
       <span>{clip.officialFixture && "Reconstructed passage · "}{clip.venue === "smallSided" ? "Small-sided game" : "Full-pitch game"}{physicalGround && ` · ${physicalGround.playersPerSide} a side · ${physicalGround.surface} · ${physicalGround.indoor ? "indoors" : physicalGround.weather}`}</span>
       <span>{!physicalGround ? "Tactical view · venue artwork unavailable" : cinematic && renderState === "unavailable" ? "Tactical view · 3D unavailable" : pitchOrientationLabel(viewpoint, clip.attackingSide)}</span>
     </div>}
-    {onSelect && <div className="order-3 flex max-w-full snap-x snap-proximity gap-x-2 overflow-x-auto overscroll-x-contain [scrollbar-color:var(--muted-foreground)_var(--surface)] [scrollbar-width:thin]" ref={roster} data-tutorial-id="observation-film-actors" role="group" aria-label="Players in view">
-      {ordered.map((actor,index) => <button type="button" key={actor.id} data-observation-pitch-marker data-unidentified-shirt={actor.contextual || undefined}
-        onClick={() => track(actor.id)} onFocus={() => setFocusedShirt(actor.id)} onKeyDown={event => navigate(event, index)}
-        aria-label={actor.contextual ? `Track unidentified ${actor.side} shirt ${actor.shirt}` : `Track ${actor.name}, ${actor.position}, ${actor.side} shirt ${actor.shirt}`}
-        aria-pressed={actor.id === selectedId} tabIndex={actor.id === tabStop ? 0 : -1}
-        className={`flex min-h-11 min-w-0 shrink-0 basis-[calc((100%-0.5rem)/2)] snap-start items-center gap-2 border-b-2 px-1 text-left text-sm [overflow-wrap:anywhere] sm:basis-auto sm:whitespace-nowrap focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-[var(--primary)] ${actor.id === selectedId ? "border-[var(--primary)] text-[var(--foreground)]" : "border-transparent text-[var(--muted-foreground)]"}`}>
-        <span className={`inline-flex size-5 shrink-0 items-center justify-center border text-xs font-bold ${actor.side === "dark" ? "rounded-full border-white/60 bg-[#16271f] text-white" : "rounded-sm border-[#212f24] bg-[#e0e6dc] text-[#16271f]"}`}>{actor.shirt}</span>{actor.contextual ? "Unidentified · " + actor.side : actor.name}
-      </button>)}
+    {onSelect && <div className="order-3 flex min-w-0 items-center gap-1">
+      <div className="flex min-w-0 flex-1 snap-x snap-proximity gap-x-2 overflow-x-auto overscroll-x-contain [scrollbar-color:var(--muted-foreground)_var(--surface)] [scrollbar-width:thin]" ref={roster} data-tutorial-id="observation-film-actors" role="group" aria-label="Players in view">
+        {ordered.map((actor,index) => <button type="button" key={actor.id} data-observation-pitch-marker data-unidentified-shirt={actor.contextual || undefined}
+          onClick={() => track(actor.id)} onFocus={() => setFocusedShirt(actor.id)} onKeyDown={event => navigate(event, index)}
+          aria-label={actor.contextual ? `Track unidentified ${actor.side} shirt ${actor.shirt}` : `Track ${actor.name}, ${actor.position}, ${actor.side} shirt ${actor.shirt}`}
+          aria-pressed={actor.id === selectedId} tabIndex={actor.id === tabStop ? 0 : -1}
+          className={`flex min-h-11 min-w-0 shrink-0 basis-[calc((100%-0.5rem)/2)] snap-start items-center gap-2 border-b-2 px-1 text-left text-sm [overflow-wrap:anywhere] sm:basis-auto sm:whitespace-nowrap focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-[var(--primary)] ${actor.id === selectedId ? "border-[var(--primary)] text-[var(--foreground)]" : "border-transparent text-[var(--muted-foreground)]"}`}>
+          <span className={`inline-flex size-5 shrink-0 items-center justify-center border text-xs font-bold ${actor.side === "dark" ? "rounded-full border-white/60 bg-[#16271f] text-white" : "rounded-sm border-[#212f24] bg-[#e0e6dc] text-[#16271f]"}`}>{actor.shirt}</span>{actor.contextual ? "Unidentified · " + actor.side : actor.name}
+        </button>)}
+      </div>
+      {ordered.length > 2 && <button type="button" className="min-h-11 shrink-0 rounded border border-[var(--border)] px-2 text-sm text-[var(--foreground)] sm:hidden"
+        aria-label={`Show the next shirts (${ordered.length} players in view)`} onClick={() => {
+          const strip = roster.current;
+          if (!strip) return;
+          const more = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1;
+          strip.scrollLeft = more ? strip.scrollLeft + strip.clientWidth : 0;
+        }}>More <span aria-hidden="true">›</span></button>}
     </div>}
   </div>;
 }
