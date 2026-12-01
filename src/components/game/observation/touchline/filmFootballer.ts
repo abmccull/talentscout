@@ -166,6 +166,7 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
           if (along >= -distance - .15 && along <= .13) {
             const clear = Math.min(.19, Math.max(0, anchor.radius + .165 - Math.abs(across)));
             const side = Math.sign(across) || Math.sign(lateral);
+            anchor.approachSide = { x: side * nx, z: side * nz };
             anchor.plant.x += side * nx * clear;
             anchor.plant.z += side * nz * clear;
           }

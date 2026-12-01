@@ -7,6 +7,7 @@ export interface ContactAnchor {
   ball: { x: number; y: number; z: number };
   plant: { x: number; y: number; z: number };
   origin?: { x: number; z: number };
+  approachSide?: { x: number; z: number };
   radius?: number;
   turn?: number;
   keeperRead?: {
@@ -156,7 +157,8 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
     foot.parent!.getWorldQuaternion(chain);
     foot.quaternion.copy(chain.invert().multiply(turn).multiply(endOrientation));
   }
-  function passBesideBall(socket: "L" | "R", ball: ContactAnchor["ball"], radius: number, scale: number, weight: number) {
+  function passBesideBall(socket: "L" | "R", ball: ContactAnchor["ball"], radius: number, scale: number, weight: number,
+    route: ContactAnchor["approachSide"], support: boolean) {
     if (weight <= .001) return;
     const ankle = bones["ankle" + socket];
     // Treat the boot as a capsule from heel to toe. The fitted ankle and its
@@ -164,15 +166,20 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
     ankle.worldToLocal(current.set(ball.x, ball.y, ball.z));
     offset.set(0, -.033, MathUtils.clamp(current.z, -.034, .136));
     ankle.localToWorld(offset).sub(groundPoint.set(ball.x, ball.y, ball.z));
-    const safe = radius + .067 * scale;
-    if (offset.lengthSq() >= safe * safe) return;
+    // The support boot approaches heel first, exposing the studs to the
+    // arriving ball. Reserve their swept height through the heel-to-sole roll.
+    const safe = radius + (support ? .105 : .081) * scale;
+    const distance = offset.length();
+    if (distance >= safe + .065) return;
     ankle.getWorldPosition(groundPoint);
     // Bend around the ball on the ankle's own side. This keeps the advancing
     // toe from flipping from one side of the ball to the other at its centre.
-    direction.set(groundPoint.x - ball.x, Math.max(0, groundPoint.y - ball.y) * .45, groundPoint.z - ball.z).normalize();
+    if (route && support) direction.set(route.x, 1.8, route.z).normalize();
+    else direction.set(groundPoint.x - ball.x, Math.max(.04, groundPoint.y - ball.y) * .95, groundPoint.z - ball.z).normalize();
     const along = direction.dot(offset);
     const away = Math.sqrt(Math.max(0, safe * safe - offset.lengthSq() + along * along)) - along;
-    groundPoint.addScaledVector(direction, Math.min(.16, away) * weight);
+    const feather = 1 - MathUtils.smoothstep(distance, safe, safe + .065);
+    groundPoint.addScaledVector(direction, MathUtils.clamp(away, 0, .26) * weight * feather);
     fit(bones["hip" + socket], bones["knee" + socket], ankle, groundPoint, tip.set(0, 0, 0), 1);
   }
   function clearSupportSole(side: "L" | "R") {
@@ -340,8 +347,8 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
       }
       fit(bones["hip" + socket], bones["knee" + socket], foot, groundPoint, tip, aim);
       if (performance.openPass && liveBall && performance.untilContact > 0) {
-        passBesideBall(other, liveBall, anchor.radius, scale, 1 - MathUtils.smoothstep(load, .65, .90));
-        passBesideBall(socket, liveBall, anchor.radius, scale, MathUtils.smoothstep(performance.untilContact, .06, .13));
+        passBesideBall(other, liveBall, anchor.radius, scale, 1 - MathUtils.smoothstep(load, .65, .90), anchor.approachSide, true);
+        passBesideBall(socket, liveBall, anchor.radius, scale, MathUtils.smoothstep(performance.untilContact, .06, .13), undefined, false);
       }
       if (strike && plant < 1) clearSupportSole(other);
     },
