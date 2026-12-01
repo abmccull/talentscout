@@ -50,7 +50,7 @@ function point(value: unknown) {
 
 const recordedTakes: Record<string, readonly string[]> = {
   pass: ["push", "driven", "cutback"], shoot: ["shot"], receive: ["cushion", "acrossBody", "protect", "heavy"],
-  dribble: ["carry"], save: ["catch", "parry", "miss"], throw: ["throw"], header: ["header"],
+  dribble: ["carry"], save: ["catch", "parry", "miss", "drop"], throw: ["throw"], header: ["header"],
 };
 
 function validContactTimeline(value: unknown, ids: ReadonlySet<string>) {

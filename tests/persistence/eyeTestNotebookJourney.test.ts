@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { executeInsightAction } from "@/engine/insight/actions";
 import { createRNG } from "@/engine/rng";
 import type { EyeTestMarkInput } from "@/engine/core/types";
-import { eyeTestFrameAt, getEyeTestPossession, playEyeTestClip, projectEyeTestPoint, resolveEyeTestFact } from "@/engine/observation/eyeTestPossessions";
+import { eyeTestFrameAt, getEyeTestPossession, sampleTouchlineFilm, playEyeTestClip, projectEyeTestPoint, resolveEyeTestFact } from "@/engine/observation/eyeTestPossessions";
 import { buildInitialAssessment, buildSessionEvidenceCards, getEvidenceClaimOptions,
   getEvidenceNextTestOptions, getEvidenceUnknownOptions } from "@/engine/scout/evidenceModel";
 import { useGameStore } from "@/stores/gameStore";
@@ -60,6 +60,63 @@ afterEach(() => {
 });
 
 describe("field notebook", () => {
+  it("retains the original five-stop film and mark when loading a career that predates physical recordings", async () => {
+    const opened = await open();
+    const oldSession = { ...opened };
+    delete oldSession.recordedFilm;
+    useGameStore.setState({ activeSession: oldSession, gameState: { ...store().gameState!, activeObservationSession: oldSession } });
+    const original = getEyeTestPossession(oldSession, 0)!;
+    expect(original.clip.v).toBe(1);
+    const player = oldSession.players[0].playerId;
+    const input = markFor(player, 2);
+    expect(store().markEyeTestObservation(input)).toBe(true);
+    await saveGame(2, "Original observation", store().gameState!);
+    const stored = await loadGame(2);
+    useGameStore.setState({ gameState: null, activeSession: null });
+    store().loadGame(stored!);
+    const restored = store().activeSession!;
+    expect(restored.eyeTestMarks![0]).toMatchObject({ factId: input.factId, frameIndex: 2, clipId: original.clip.id });
+    const archived = getEyeTestPossession(restored, 0)!;
+    expect(archived.frames).toEqual(original.frames);
+    expect(eyeTestFrameAt(archived, 7.9)).toEqual(original.frames[3]);
+    expect(eyeTestFrameAt(archived, 2.8)).toEqual(original.frames[1]);
+  }, 30_000);
+
+  it("reopens an internal career under rollback, preserving its exact mark and backward seek", async () => {
+    vi.stubEnv("NEXT_PUBLIC_OBSERVATION_RECORDING_VERSION", "3");
+    try {
+      const session = await open("tutorial", "contact-recording-reload");
+      const film = getEyeTestPossession(session, 0)!;
+      expect(film.clip.v).toBe(3);
+      expect(store().gameState!.observationRecordingVersion).toBe(3);
+      const actor = film.clip.actors.find(shirt => !shirt.contextual)!;
+      const before = eyeTestFrameAt(film, 3.199);
+      const fact = before.facts[actor.id];
+      const input: EyeTestMarkInput = { ...markFor(actor.id, 1), atSeconds: before.seconds, factId: fact.id,
+        interpretation: "noConclusion", cameraAngle: "wide" };
+      expect(store().markEyeTestObservation(input)).toBe(true);
+      await saveGame(2, "Internal watch", store().gameState!);
+      const stored = await loadGame(2);
+      vi.stubEnv("NEXT_PUBLIC_OBSERVATION_RECORDING_VERSION", "2");
+      useGameStore.setState({ gameState: null, activeSession: null });
+      store().loadGame(stored!);
+      const restored = store().activeSession!;
+      const archive = getEyeTestPossession(restored, 0)!;
+      expect(archive.clip).toEqual(film.clip);
+      expect(restored.eyeTestMarks![0]).toMatchObject({ atSeconds: 3.15, cameraAngle: "wide", factId: fact.id });
+      expect(archive.frames).toEqual(film.frames);
+      expect(sampleTouchlineFilm(archive, 7.9)).toEqual(sampleTouchlineFilm(film, 7.9));
+      expect(eyeTestFrameAt(archive, 3.199)).toEqual(before);
+      finishWatch();
+      store().endObservationSession(actor.id);
+      const entry = store().gameState!.reflectionJournal[session.id];
+      expect(entry.eyeTestClips![0].v).toBe(3);
+      expect(entry.eyeTestMarks![0].factId).toBe(fact.id);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }, 30_000);
+
   it("restores marks and their actual frames, lets the scout pick a lead and quotes only the cited mark", async () => {
     const s = await open();
     const originalLead = store().gameState!.openingCase!.playerId;

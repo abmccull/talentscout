@@ -1,4 +1,4 @@
-import type { BallSegmentV3 } from "./ballPhysicsV3";
+import type { BallSegmentV3, KeeperOutcome } from "./ballPhysicsV3";
 import type { EvidenceClassificationId } from "../core/types";
 import type { GroundSnapshot } from "../world/observationGroundTypes";
 import type { EyeTestActor } from "./legacyEyeTestFilm";
@@ -48,6 +48,8 @@ export interface FilmEvent {
   /** A physical distinction the pose alone cannot express (a placed pass versus a shot, or a dive that misses). */
   capture?: "shoot" | "save" | "saveAttempt";
   reachSide?: "left" | "right";
+  /** The keeper performance recorded when a new contact timeline is compiled. */
+  handling?: KeeperOutcome;
 }
 
 /** The ball rolls freely between these recorded touches during one player's ground possession. */
@@ -136,7 +138,7 @@ export interface EyeTestClipV2 {
 export interface RecordedContact {
   actorId: string;
   motion: "pass" | "shoot" | "receive" | "dribble" | "save" | "throw" | "header";
-  take: "push" | "driven" | "cutback" | "shot" | "cushion" | "acrossBody" | "protect" | "heavy" | "carry" | "catch" | "parry" | "miss" | "throw" | "header";
+  take: "push" | "driven" | "cutback" | "shot" | "cushion" | "acrossBody" | "protect" | "heavy" | "carry" | "catch" | "parry" | "miss" | "drop" | "throw" | "header";
   foot: "left" | "right";
   supportFoot: "left" | "right";
   plantAt: number;
