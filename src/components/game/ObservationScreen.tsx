@@ -1032,6 +1032,7 @@ export function ObservationScreen() {
   const insightDialogRef = useRef<HTMLDivElement>(null);
   const insightCloseRef = useRef<HTMLButtonElement>(null);
   const notebookRef = useRef<HTMLElement>(null);
+  const filmViewportRef = useRef<HTMLDivElement>(null);
   const insightReturnFocusRef = useRef<HTMLButtonElement | null>(null);
 
   // Derived data — optional-chain safely when activeSession is null
@@ -1196,6 +1197,11 @@ export function ObservationScreen() {
   const handleHalftimeApproach = useCallback((approach: ObservationHalftimeApproach) => {
     playSFX("page-turn");
     useGameStore.getState().setSessionHalftimeApproach(approach);
+    const viewport = filmViewportRef.current;
+    if (viewport) {
+      viewport.scrollTo({ top: 0, behavior: "instant" });
+      viewport.querySelector<HTMLElement>("#observation-pitch-heading")?.focus({ preventScroll: true });
+    }
   }, [playSFX]);
 
   const handleDialogueChoice = useCallback(
@@ -1325,6 +1331,7 @@ export function ObservationScreen() {
             isLiveWatch ? (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="active-observation-layout">
                 <div key={filmWatch ? `${activeSession.id}:${currentPhase.index}` : "notebook"}
+                  ref={filmWatch ? filmViewportRef : undefined}
                   className={filmWatch ? "flex min-h-0 flex-1 flex-col overflow-y-auto scroll-py-2" : "grid min-h-0 min-w-0 flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:grid-cols-[minmax(0,1fr)_390px] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden lg:pb-0 xl:grid-cols-[minmax(0,1fr)_420px]"}>
                 <div className={filmWatch ? "contents" : "flex min-h-0 min-w-0 flex-col"}>
                   <ObservationPitch session={activeSession} phase={currentPhase} selectedPlayerId={selectedPitchPlayerId} onSelectPlayer={handlePitchPlayerSelect} />

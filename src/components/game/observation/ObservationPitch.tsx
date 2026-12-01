@@ -243,7 +243,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   </div>;
   return <section ref={surface} className="min-w-0 bg-[var(--surface)] px-2 py-2 sm:px-4 lg:px-5" aria-labelledby="observation-pitch-heading" data-testid="observation-pitch">
     <header className="mb-1 flex items-baseline justify-between gap-2 text-sm">
-      <h2 id="observation-pitch-heading" className="font-editorial text-lg">{film.clip.v !== 1 ? (film.clip.ground?.groundName ?? "Touchline watch") : "Touchline watch"}</h2>
+      <h2 id="observation-pitch-heading" tabIndex={-1} className="font-editorial text-lg">{film.clip.v !== 1 ? (film.clip.ground?.groundName ?? "Touchline watch") : "Touchline watch"}</h2>
       <span className="text-sm tabular-nums text-[var(--muted-foreground)]">{phase.minute}′ · Passage {phase.index + 1}</span>
     </header>
     <div className={comparison ? "grid gap-3 xl:grid-cols-2" : ""}>
