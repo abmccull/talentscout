@@ -1,13 +1,34 @@
 import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector3 } from "three";
 import { adjacentFilmFrame, cameraPan, clearSightline, clockSeconds, frameCamera, type LensAngle } from "@/components/game/observation/touchline/filmCamera";
-import { includeBall } from "@/components/game/observation/touchline/passageCamera";
+import { createPassageCamera, includeBall } from "@/components/game/observation/touchline/passageCamera";
 import { directPressureCamera, holdPressureCamera } from "@/components/game/observation/touchline/pressureCamera";
 import { playEyeTestClip, sampleTouchlineFilm } from "@/engine/observation/eyeTestPossessions";
+import { compileContactFilm } from "@/engine/observation/recordContactFilm";
 import { recordPassage } from "@/engine/observation/recordTouchlineFilm";
 import { resolveGroundBooking } from "@/engine/world/observationGrounds";
 
 describe("touchline footage", () => {
+  it("holds identical seats and optics through the same incoming cross", () => {
+    const ground = resolveGroundBooking({ setting: "academy", country: "england", season: 1, week: 3, seed: "keeper-angles" });
+    const source = recordPassage({ sourceId: "keeper-angles", players: [], practiceFamily: "farPostCover", ground, phaseIndex: 0, minute: 7 }, 3);
+    const films = (["catch", "parry", "drop", "miss"] as const).map(outcome => playEyeTestClip(compileContactFilm(source, outcome)));
+    const clip = films[0].clip;
+    if (clip.v !== 3) throw new Error("Expected a recorded keeper passage");
+    const save = clip.contacts.find(c => c.motion === "save")!;
+    expect(save.at).toBeGreaterThan(1);
+    for (const aspect of [1.02, 2.25]) {
+      const cameras = films.map(film => createPassageCamera(film, aspect));
+      for (const target of [null, save.actorId]) for (const angle of ["touchline", "goalEnd", "wide"] as const) {
+        for (let frame = 0; frame / 60 < save.at; frame++) {
+          const at = frame / 60;
+          const frames = films.map((film, i) => cameras[i](at, sampleTouchlineFilm(film, at), target, angle));
+          for (const other of frames.slice(1)) expect(other).toEqual(frames[0]);
+        }
+      }
+    }
+  });
+
   it("keeps the duel, a supporting shirt and the ball within the held shot at every venue size", () => {
     for (const setting of ["training", "academy", "tournament", "street", "park", "grassroots", "futsal"] as const) {
       const ground = resolveGroundBooking({ setting, country: "england", season: 1, week: 3, seed: "sideline" });

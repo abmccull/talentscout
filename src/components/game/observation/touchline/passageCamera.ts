@@ -45,6 +45,67 @@ function decoyReception(clip: PhysicalEyeTestClip) {
   if (runner && marker && touch) return { receiverId: runner.id, markerId: marker.id, at: touch.at };
 }
 
+/** The camera operator can see the current contest and its approach, but cannot
+ * anticipate which receiver escapes or whether the keeper holds the cross. */
+function composeWitnessCamera(film: EyeTestPossession, aspect: number) {
+  const clip = film.clip;
+  if (clip.v !== 3) throw new Error("A contact timeline is required");
+  const { lengthM, widthM } = clip.ground;
+  const opening = sampleTouchlineFilm(film, 0);
+  const sides = new Map(clip.actors.map(actor => [actor.id, actor.side]));
+  const keepers = new Set(clip.actors.filter(actor => actor.position === "GK").map(actor => actor.id));
+  const receiver = clip.actors.find(actor => actor.role === "runner")?.id;
+  const marker = clip.actors.find(actor => actor.role === "marker")?.id;
+  const isDuel = Boolean(clip.pressureReception) || clip.family === "decoyRun";
+  const keeper = clip.family === "farPostCover"
+    ? clip.actors.find(actor => actor.position === "GK" && actor.side !== clip.attackingSide)?.id : undefined;
+  const openingAim = framePossession(opening, sides);
+  const anchors = [openingAim, openingAim, ...Array.from({ length: 1 + clip.duration * 4 }, (_, index) =>
+    framePossession(sampleTouchlineFilm(film, index / 4), sides))];
+  const seats = new Map<string, number>();
+
+  return (time: number, sample: TouchlineSample, target: string | null, angle: LensAngle) => {
+    const subject = target && opening.actors[target] ? target : undefined;
+    const focal = subject ?? keeper ?? (isDuel ? receiver : undefined);
+    const tripod = focal ? opening.actors[focal] : opening.ball;
+    const key = `${angle}:${focal ?? ""}`;
+    let side = seats.get(key);
+    if (side === undefined) {
+      side = clearSightline(angle, [opening], focal ?? null, lengthM, widthM, aspect);
+      seats.set(key, side);
+    }
+    const actor = subject ? sample.actors[subject] : undefined;
+    // A cubic pan evaluates two later entries. Lag its input two samples so it
+    // never reads beyond the displayed moment, including after a backward seek.
+    const pan = actor ?? cameraPan(anchors, time * 4);
+    const base = frameCamera(angle, sample.ball, actor, pan, lengthM, widthM, aspect, side, tripod);
+    if (subject && keepers.has(subject)) return base;
+    let group: string[] = [];
+    if (angle !== "wide" && isDuel && receiver && marker && (!subject || subject === receiver || subject === marker)) {
+      group = [receiver, marker];
+    } else if (subject) {
+      const opponent = closestOpponent(subject, sample, sides);
+      group = opponent ? [subject, opponent] : [subject];
+    } else if (keeper && angle !== "wide") {
+      group = [keeper];
+    }
+    if (group.length) {
+      const focus = sample.actors[group[0]];
+      const distance = Math.hypot(focus.x - sample.ball.x, focus.z - sample.ball.z);
+      const nearby = Math.max(0, Math.min(1, (22 - distance) / 6));
+      // Keep the tight camera on a distant selected runner; a keeper's own explicit
+      // watch likewise remains a deliberate view away from the play.
+      if (nearby || subject) {
+        const shot = subject && !nearby ? { actors: sample.actors, ball: { ...focus, y: .9 } } : sample;
+        const groupFrame = frameGroup(base, [shot], group, aspect);
+        const composed = subject ? groupFrame : easeFrame(base, groupFrame, nearby);
+        return subject ? composed : includeBall(composed, sample.ball, aspect);
+      }
+    }
+    return subject ? base : includeBall(base, sample.ball, aspect);
+  };
+}
+
 /** Compose once per seat and aspect ratio. Interpolating the same frames makes a seek
  * and a live pan agree, independent of frame rate or previous camera selection. */
 function composePassageCamera(film: EyeTestPossession, aspect: number) {
@@ -121,7 +182,8 @@ const directors = new WeakMap<EyeTestPossession, { aspect: number; compose: Retu
 export function createPassageCamera(film: EyeTestPossession, aspect: number) {
   const prior = directors.get(film);
   if (prior?.aspect === aspect) return prior.compose;
-  const compose = composePassageCamera(film, aspect);
+  const compose = film.clip.v === 3 && film.clip.performanceRevision === 2
+    ? composeWitnessCamera(film, aspect) : composePassageCamera(film, aspect);
   directors.set(film, { aspect, compose });
   return compose;
 }
