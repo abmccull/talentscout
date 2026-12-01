@@ -1,6 +1,7 @@
 import type { Activity, EyeTestFollowUpReview, EyeTestMark, GameState, PlannedEyeTest } from "../core/types";
 import { findEyeTestSourceMark, getReturnMatchOpponents, suggestedReturnMatch, validReturnWatch } from "./eyeTestFollowUp";
 import type { ObservationSession } from "./types";
+import { isUnannotatedBookmark } from "./frameComparison";
 
 export function plannedEyeTest(state: GameState, activity: Activity, playerId: string): PlannedEyeTest | undefined {
   const booking = activity.eyeTestFollowUp;
@@ -26,9 +27,8 @@ export function reviewEyeTestFollowUp(session: ObservationSession): EyeTestFollo
   if (!plan) return;
   const untested: EyeTestFollowUpReview = { ...plan, outcome: "untested", markIds: [] };
   if (plan.originalSource === (session.watchSourceId ?? "session:" + session.id)) return untested;
-  const playerMarks = (session.eyeTestMarks ?? []).filter((mark) => !mark.contextual && mark.playerId === plan.playerId
-    && (mark.interpretation !== "noConclusion" || mark.confidence !== "tentative" || mark.reaction !== "needs_more_data"
-      || Boolean(mark.note?.trim() || mark.nextTest?.trim())));
+  const playerMarks = (session.eyeTestMarks ?? []).filter(mark => !mark.contextual && mark.playerId === plan.playerId
+    && !isUnannotatedBookmark(mark));
   let matching: EyeTestMark[];
   switch (plan.condition) {
     case "underPressure": matching = playerMarks.filter((mark) => mark.supported.includes("pressureResponse")); break;

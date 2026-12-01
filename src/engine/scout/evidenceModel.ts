@@ -1,4 +1,4 @@
-import { fileFrameComparison } from "../observation/frameComparison";
+import { fileFrameComparison, isWitnessedFrame, watchedSource } from "../observation/frameComparison";
 import type {
   EvidenceClassificationId,
   EvidenceConfidenceBand,
@@ -505,6 +505,19 @@ export function getEvidenceClaimOptions(card: ScoutingEvidenceCard): EvidenceCla
   ];
 }
 
+/** Each recorded visit contributes one term, even when the scout cites several moments from it. */
+function averageByVisit(cards: ScoutingEvidenceCard[], value: (card: ScoutingEvidenceCard) => number) {
+  const visits = new Map<string, { sum: number; count: number }>();
+  for (const card of cards) {
+    const key = watchedSource(card);
+    const visit = visits.get(key) ?? { sum: 0, count: 0 };
+    visit.sum += value(card);
+    visit.count++;
+    visits.set(key, visit);
+  }
+  return [...visits.values()].reduce((sum, visit) => sum + visit.sum / visit.count, 0) / Math.max(1, visits.size);
+}
+
 /** Score the actual claim against its cited passages, including contrary cues. */
 function claimEvidenceFit(
   cards: ScoutingEvidenceCard[],
@@ -523,7 +536,8 @@ function claimEvidenceFit(
   ));
   if (matching.length === 0) return 0;
   const readable = matching.filter((card) => card.clarity !== "missed" && card.clarity !== "glimpse");
-  const fit = readable.length / cards.length;
+  const readableIds = new Set(readable.map(card => card.id));
+  const fit = averageByVisit(cards, card => Number(readableIds.has(card.id)));
   return Math.round((claim.support === "stretch" ? 9 : 20) * fit);
 }
 
@@ -668,6 +682,11 @@ export function getEvidenceUnknownOptions(card: ScoutingEvidenceCard): EvidenceU
   return shared;
 }
 
+export function unknownMatchesCard(unknown: EvidenceUnknownOption, card: ScoutingEvidenceCard) {
+  return card.questionId === unknown.recommendedQuestionId
+    || questionDefinition(unknown.recommendedQuestionId).classifications.includes(card.classification);
+}
+
 export function getEvidenceNextTestOptions(
   unknown: EvidenceUnknownOption,
 ): StructuredScoutingNextTest[] {
@@ -691,9 +710,30 @@ export function getEvidenceNextTestOptions(
   ];
 }
 
+/** Repeated shots of a passage help explain the play. Only a different visit can confirm or challenge a read. */
+export function initialEvidenceWeight(card: ScoutingEvidenceCard, second?: ScoutingEvidenceCard) {
+  if (!second || !isWitnessedFrame(card) || !isWitnessedFrame(second)
+    || card.playerId !== second.playerId || watchedSource(card) === watchedSource(second) || card.eyeTestMark.clipId === second.eyeTestMark.clipId
+    || card.classification === "noConclusion" || card.classification !== second.classification
+    || card.direction === "mixed" || second.direction === "mixed") return card.confidence;
+  const base = Math.min(card.confidence, second.confidence);
+  return card.direction === second.direction ? Math.min(0.78, base + 0.15) : Math.max(0.12, base - 0.15);
+}
+
+export function suggestedInitialAction(card: ScoutingEvidenceCard, second?: ScoutingEvidenceCard): ReportRecommendedAction {
+  if (initialEvidenceWeight(card, second) < 0.68) return "monitor";
+  if (isWitnessedFrame(card) && card.direction === "negative") return "pass";
+  return "inviteForTrial";
+}
+
+export function suggestedInitialConfidence(card: ScoutingEvidenceCard, second?: ScoutingEvidenceCard): EvidenceConfidenceBand {
+  return confidenceBand(initialEvidenceWeight(card, second));
+}
+
 function scoreAssessment(
   cards: ScoutingEvidenceCard[],
   claim: EvidenceClaimOption,
+  unknown: EvidenceUnknownOption,
   confidence: EvidenceConfidenceBand,
   recommendation: ReportRecommendedAction,
 ): StructuredScoutingAssessment["score"] {
@@ -704,13 +744,15 @@ function scoreAssessment(
     strong: 21,
     exceptional: 25,
   };
-  const evidenceSufficiency = Math.min(25, Math.max(...cards.map((card) => clarityScore[card.clarity])) + Math.min(4, cards.length - 1));
+  const sourceCount = new Set(cards.map(watchedSource)).size;
+  const evidenceSufficiency = Math.min(25, Math.max(...cards.map((card) => clarityScore[card.clarity])) + Math.min(4, sourceCount - 1));
   const evidenceFit = claimEvidenceFit(cards, claim);
   const contextDiversity = Math.min(15, new Set(cards.map((card) => card.contextKey)).size * 5);
-  const evidenceConfidence = cards.reduce((sum, card) => sum + card.confidence, 0) / Math.max(1, cards.length);
+  const evidenceConfidence = initialEvidenceWeight(cards[0], cards[1]);
   const confidenceGap = Math.max(0, CONFIDENCE_VALUE[confidence] - evidenceConfidence);
   const calibration = Math.max(0, Math.round(15 - confidenceGap * 35 - (claim.support === "stretch" ? 3 : 0)));
-  const unknownHandling = 10;
+  // Any valid test records an uncertainty. A question tied to the witnessed action earns the full credit.
+  const unknownHandling = cards.some(card => unknownMatchesCard(unknown, card)) ? 10 : 7;
   // An initial field assessment is uncommissioned. Its 90 available points
   // cover the read itself; there is no club brief to earn points against.
   const briefFit = 0;
@@ -770,15 +812,20 @@ export function buildInitialAssessment(
   if (!card || !claim || !unknown || !nextTest) return { valid: false, errors };
   const frameComparison = input.frameComparison && fileFrameComparison(input.frameComparison, availableCards, card.playerId);
   if (input.frameComparison && !frameComparison) return { valid: false, errors: ["Choose marked frames from separate watches for this comparison."] };
-
-  const score = scoreAssessment([card], claim, input.confidence, input.recommendation);
-  const confidenceGap = CONFIDENCE_VALUE[input.confidence] - card.confidence;
+  const second = input.secondEvidenceCardId === undefined ? undefined : availableCards.find(candidate =>
+    candidate.id === input.secondEvidenceCardId && candidate.id !== card.id && candidate.playerId === card.playerId
+    && isWitnessedFrame(card) && isWitnessedFrame(candidate));
+  if (input.secondEvidenceCardId !== undefined && !second) return { valid: false, errors: ["Choose another saved frame of this player."] };
+  const cited = second ? [card, second] : [card];
+  const evidenceIds = cited.map(item => item.id);
+  const score = scoreAssessment(cited, claim, unknown, input.confidence, input.recommendation);
+  const confidenceGap = CONFIDENCE_VALUE[input.confidence] - initialEvidenceWeight(card, second);
   const overclaimCount = (claim.support === "stretch" ? 1 : 0) + (confidenceGap > 0.16 ? 1 : 0);
   const structuredClaim: StructuredScoutingClaim = {
     id: claim.id,
     category: claim.category,
     statement: claim.statement,
-    evidenceIds: [card.id],
+    evidenceIds,
     hypothesisIds: [],
     confidence: input.confidence,
     support: claim.support,
@@ -793,6 +840,7 @@ export function buildInitialAssessment(
   const action = RECOMMENDATION_LABEL[input.recommendation];
   const generatedSummary = [
     `At ${card.minute} minutes, ${playerName} produced the passage you kept: ${card.detail}`,
+    ...(second ? [`${watchedSource(card) === watchedSource(second) ? "In the same visit" : "On a separate visit"}, at ${second.minute} minutes: ${second.detail}`] : []),
     claim.statement,
     unknown.statement,
     `${nextTest.description} ${action}.`,
@@ -805,9 +853,9 @@ export function buildInitialAssessment(
       version: 1,
       kind: "initial",
       ...(frameComparison && { frameComparison }),
-      ...(card.eyeTestMark ? { witnessedMarks: witnessedMarks([card]) } : {}),
+      ...(card.eyeTestMark ? { witnessedMarks: witnessedMarks(cited) } : {}),
       questionId: card.questionId,
-      evidenceIds: [card.id],
+      evidenceIds,
       claims: [structuredClaim],
       unknowns: [structuredUnknown],
       nextTest,
@@ -871,7 +919,7 @@ function scoreBriefFit(
   const addressesPriority = readable.some((card) =>
     PRIORITY_QUESTIONS[brief.developmentPriority].includes(card.questionId)
     && questionDefinition(card.questionId).classifications.includes(card.classification));
-  const distinctSessions = new Set(readable.map((card) => card.sessionId)).size;
+  const distinctSessions = new Set(readable.map(watchedSource)).size;
   const positiveRead = readable.some((card) => card.direction === "positive");
   const fitsEligibility = fitsPosition && fitsAge;
   let ready = true;
@@ -905,8 +953,8 @@ function scoreFormalAssessment(
   };
   const evidenceSufficiency = Math.min(
     25,
-    cards.reduce((sum, card) => sum + clarityValue[card.clarity], 0) / Math.max(1, cards.length)
-      + Math.min(5, cards.length - 1),
+    averageByVisit(cards, card => clarityValue[card.clarity])
+      + Math.min(5, new Set(cards.map(watchedSource)).size - 1),
   );
   const supportScore = claims.reduce((sum, claim) => sum + claimEvidenceFit(
     cards.filter((card) => claim.evidenceIds.includes(card.id)), claim,
@@ -917,8 +965,7 @@ function scoreFormalAssessment(
   );
   const calibrationValues = claims.map((claim) => {
     const supportCards = cards.filter((card) => claim.evidenceIds.includes(card.id));
-    const evidenceConfidence = supportCards.reduce((sum, card) => sum + card.confidence, 0)
-      / Math.max(1, supportCards.length);
+    const evidenceConfidence = averageByVisit(supportCards, card => card.confidence);
     const gap = Math.max(0, CONFIDENCE_VALUE[claim.confidence] - evidenceConfidence);
     return Math.max(0, 15 - gap * 35 - (claim.support === "stretch" ? 3 : 0));
   });
@@ -928,7 +975,7 @@ function scoreFormalAssessment(
   );
   const unknownHandling = Math.min(10, unknowns.length * 3 + (unknowns.length >= 3 ? 1 : 0));
   const briefFit = scoreBriefFit(briefContext, cards, recommendation);
-  const averageConfidence = cards.reduce((sum, card) => sum + card.confidence, 0) / Math.max(1, cards.length);
+  const averageConfidence = averageByVisit(cards, card => card.confidence);
   const deliveryFit = Math.max(0, Math.round(5 - Math.abs(recommendationTarget(recommendation, averageConfidence) - averageConfidence) * 10));
   return {
     evidenceSufficiency: Math.round(evidenceSufficiency),
@@ -1040,8 +1087,7 @@ export function buildFormalAssessment(
       : "tentative";
   const overclaimCount = claims.reduce((count, claim) => {
     const supportingCards = usedCards.filter((card) => claim.evidenceIds.includes(card.id));
-    const average = supportingCards.reduce((sum, card) => sum + card.confidence, 0)
-      / Math.max(1, supportingCards.length);
+    const average = averageByVisit(supportingCards, card => card.confidence);
     return count
       + (claim.support === "stretch" ? 1 : 0)
       + (CONFIDENCE_VALUE[claim.confidence] - average > 0.16 ? 1 : 0);
@@ -1108,10 +1154,13 @@ export function calculateEvidencePracticeXp(
 
 export function calculateAssessmentPracticeXp(
   assessment: StructuredScoutingAssessment,
+  availableCards: readonly ScoutingEvidenceCard[],
 ): Partial<Record<ScoutSkill, number>> {
+  const cited = new Set(assessment.evidenceIds);
+  const sources = new Set(availableCards.filter(card => cited.has(card.id)).map(watchedSource));
   return {
     playerJudgment: assessment.overclaimCount > 0 ? 1 : assessment.score.calibration >= 12 ? 4 : 2,
-    dataLiteracy: assessment.evidenceIds.length >= 2 ? 2 : 1,
+    dataLiteracy: sources.size >= 2 ? 2 : 1,
     potentialAssessment: assessment.claims.some((claim) => claim.category === "potential") ? 2 : 0,
   };
 }

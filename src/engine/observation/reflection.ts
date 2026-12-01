@@ -13,6 +13,7 @@ import type { RNG } from "@/engine/rng";
 import type { AttributeDomain, Player, WonderkidTier } from "@/engine/core/types";
 import { ATTRIBUTE_DOMAINS } from "@/engine/core/types";
 import { reviewEyeTestFollowUp, FOLLOW_UP_REVIEW_LABELS } from "./eyeTestRetest";
+import { hasEyeTestObservation } from "./eyeTestNotebook";
 import { readUpsideHunch } from "@/engine/scout/upsideHunch";
 import type {
   ObservationSession,
@@ -550,10 +551,16 @@ export function checkGutFeelingTrigger(
   players?: Record<string, Player>,
   potentialAssessment = 10,
 ): GutFeelingCandidate | null {
-  const eligibleFlags = session.eyeTestVersion === 1
-    ? session.flaggedMoments.filter((flag) => session.eyeTestMarks?.some((mark) => mark.id === flag.id
-      && mark.interpretation !== "noConclusion" && mark.supported.includes(mark.interpretation)))
-    : session.flaggedMoments;
+  let eligibleFlags = session.flaggedMoments;
+  if (session.eyeTestVersion === 1) {
+    const groundedIds = new Set(session.eyeTestMarks?.filter(mark => !mark.contextual && mark.interpretation !== "noConclusion"
+      && mark.supported.includes(mark.interpretation)).map(mark => mark.id));
+    const passages = new Map<string, SessionFlaggedMoment>();
+    for (const flag of eligibleFlags) {
+      if (groundedIds.has(flag.id)) passages.set(`${flag.phaseIndex}:${flag.moment.playerId}`, flag);
+    }
+    eligibleFlags = [...passages.values()];
+  }
   if (session.eyeTestVersion === 1 && !eligibleFlags.length) return null;
   const flaggedCount = eligibleFlags.length;
 
@@ -793,7 +800,7 @@ export function generateReflection(
   // --- Bonus insight points ---
   // Reflection rewards completion and a rare gut insight. Structured evidence
   // has its own bounded progression path and cannot be farmed as hypotheses.
-  const insightPointsFromReflection = session.eyeTestVersion === 1 && !session.eyeTestMarks?.some((mark) => !mark.contextual) ? 0 :
+  const insightPointsFromReflection = session.eyeTestVersion === 1 && !session.eyeTestMarks?.some(hasEyeTestObservation) ? 0 :
     5 +
     (gutFeelingCandidate !== null ? 3 : 0);
 

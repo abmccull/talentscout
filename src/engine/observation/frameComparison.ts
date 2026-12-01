@@ -37,6 +37,7 @@ export function comparisonWatchOrder(first?: ScoutingEvidenceCard["observedAt"],
 
 export function isSeparateComparisonWatch(original: ScoutingEvidenceCard, other: ScoutingEvidenceCard) {
   if (other.playerId !== original.playerId || watchedSource(original) === watchedSource(other)) return false;
+  if (original.eyeTestMark && other.eyeTestMark?.clipId === original.eyeTestMark.clipId) return false;
   return comparisonWatchOrder(original.observedAt, other.observedAt) >= 0;
 }
 
@@ -53,6 +54,11 @@ function cite(mark: EyeTestMark, observedAt?: ScoutingEvidenceCard["observedAt"]
 
 export function markTime(mark: Pick<EyeTestMark, "frameIndex" | "atSeconds">): number {
   return mark.atSeconds ?? mark.frameIndex * 2;
+}
+
+export function isUnannotatedBookmark(mark: Pick<EyeTestMark, "interpretation" | "confidence" | "reaction" | "nextTest" | "note">) {
+  return mark.interpretation === "noConclusion" && mark.confidence === "tentative" && mark.reaction === "needs_more_data"
+    && !mark.note?.trim() && !mark.nextTest?.trim();
 }
 
 /** Historical saves may have a transcript without a usable recording. */

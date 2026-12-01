@@ -471,7 +471,7 @@ export function createReportActions(get: GetState, set: SetState) {
       const practicedScout = evidenceAssessment && !isPass
         ? applyScoutSkillXp(
             baseUpdatedScout,
-            calculateAssessmentPracticeXp(evidenceAssessment),
+            calculateAssessmentPracticeXp(evidenceAssessment, availableEvidenceCards),
           )
         : baseUpdatedScout;
       // Difficulty is sign-aware: easier modes improve gains and soften

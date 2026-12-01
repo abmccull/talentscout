@@ -552,7 +552,10 @@ test('assessment selection survives desktop and phone layouts through a real fir
   await openAssessmentStep(page, 'Suggests');
   await page.getByRole('group', { name: 'What it suggests' }).getByRole('radio').first().locator('..').click();
   await openAssessmentStep(page, 'Untested');
-  const recommendedUnknown = page.getByRole('group', { name: 'What remains untested' }).getByRole('radio').first().locator('..');
+  const unknowns = page.getByRole('group', { name: 'What remains untested' });
+  await expect(unknowns.getByText('Suggested', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show suggestions', exact: true }).click();
+  const recommendedUnknown = unknowns.locator('label').filter({ has: page.getByText('Suggested', { exact: true }) });
   await expect(recommendedUnknown).toContainText('Suggested');
   await recommendedUnknown.scrollIntoViewIfNeeded();
   const wrapping = await recommendedUnknown.evaluate((label) => {

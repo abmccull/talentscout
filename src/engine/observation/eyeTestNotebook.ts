@@ -3,7 +3,7 @@ import type { EyeTestMark, EyeTestMarkInput, GameState, ReflectionJournalEntry, 
 import type { ObservationSession, PlayerMoment, SessionFlaggedMoment } from "./types";
 import { FRAME_READ_LABELS, identifiedFilmMark, savedFilmList } from "./frameComparison";
 import { reviewEyeTestFollowUp } from "./eyeTestRetest";
-import { captureEyeTestClip, resolveEyeTestFact } from "./eyeTestPossessions";
+import { captureEyeTestClip, resolveEyeTestFact, type EyeTestClip } from "./eyeTestPossessions";
 
 const CONFIDENCE = { tentative: 0.30, working: 0.48, supported: 0.64, robust: 0.8 };
 const SKILLS = {
@@ -15,6 +15,26 @@ const SKILLS = {
 
 export function skillForEyeTestMark(mark: EyeTestMark): ScoutSkill {
   return mark.supported.includes(mark.interpretation) ? SKILLS[mark.interpretation] : "playerJudgment";
+}
+
+/** Historical notebooks kept one mark per shirt in each clip. V3 also distinguishes the witnessed instant. */
+export function eyeTestMarkAt(marks: readonly EyeTestMark[] | undefined, clip: EyeTestClip, playerId: string, seconds: number | undefined, frameIndex: number) {
+  const time = evidenceTime(seconds ?? frameIndex * 2, true);
+  return marks?.find(mark => mark.clipId === clip.id && mark.playerId === playerId
+    && (clip.v !== 3 || (mark.atSeconds ?? mark.frameIndex * 2) === time));
+}
+
+export function practicedEyeTestRead(mark: EyeTestMark) {
+  if (mark.contextual) return false;
+  if (mark.interpretation !== "noConclusion") return mark.supported.includes(mark.interpretation);
+  return mark.confidence === "tentative" && Boolean(mark.note?.trim() || mark.nextTest.trim()
+    || (mark.reaction !== "needs_more_data" && mark.supported.some(value => value !== "noConclusion")));
+}
+
+/** A scout can be confident about what was obscured without earning calibrated judgment practice. */
+export function hasEyeTestObservation(mark: EyeTestMark) {
+  return practicedEyeTestRead(mark) || (!mark.contextual && mark.interpretation === "noConclusion"
+    && Boolean(mark.note?.trim() || mark.nextTest.trim()));
 }
 
 function testsEarlierMark(earlier: EyeTestMark, current: EyeTestMark): boolean {
@@ -42,9 +62,7 @@ export function eyeTestPractice(session: ObservationSession, journal: Record<str
   if (entries.some((entry) => (entry.watchSourceId ?? "session:" + entry.sessionId) === source
     && entry.eyeTestMarks?.some((mark) => !mark.contextual))) return;
   const marks = (session.eyeTestMarks ?? []).filter(mark => identifiedFilmMark(mark, session.recordedFilm));
-  const grounded = marks.filter((mark) => mark.interpretation !== "noConclusion" && mark.supported.includes(mark.interpretation));
-  const restrained = marks.filter((mark) => mark.interpretation === "noConclusion" && mark.confidence === "tentative");
-  const eligible = [...grounded, ...restrained];
+  const eligible = marks.filter(practicedEyeTestRead);
   if (!eligible.length) return;
   const prior = entries.filter((entry) =>
     entry.sessionId !== session.id && (!session.watchSourceId || entry.watchSourceId !== session.watchSourceId)
@@ -127,8 +145,11 @@ export function recordEyeTestMark(session: ObservationSession, input: EyeTestMar
   if (!fact || fact.id !== input.factId) return session;
   const contextual = clip.actors.find((actor) => actor.id === input.playerId)?.contextual;
   if (!contextual && !session.players.some((player) => player.playerId === input.playerId)) return session;
+  const existing = eyeTestMarkAt(session.eyeTestMarks, clip, input.playerId, atSeconds, input.frameIndex);
+  const legacyId = clip.v === 1 ? `mark:${session.id}:${input.phaseIndex}:${input.playerId}` : `mark:${clip.id}:${input.playerId}`;
+  const tick = Math.round((atSeconds ?? input.frameIndex * 2) * 20);
   const mark: EyeTestMark = {
-    id: clip.v !== 1 ? `mark:${clip.id}:${input.playerId}` : `mark:${session.id}:${input.phaseIndex}:${input.playerId}`, clipId: clip.id,
+    id: existing?.id ?? (clip.v === 3 ? `${legacyId}:t${tick}` : legacyId), clipId: clip.id,
     playerId: input.playerId, phaseIndex: input.phaseIndex, frameIndex: input.frameIndex,
     ...(atSeconds !== undefined && { atSeconds }),
     ...(clip.v !== 1 && cameraAngle && { cameraAngle }),
@@ -147,9 +168,14 @@ export function recordEyeTestMark(session: ObservationSession, input: EyeTestMar
       attributesHinted: [], description: item.description, vagueDescription: item.description, isStandout: false,
       pressureContext: item.supported.includes("pressureResponse") },
   }));
-  // A passage earns observation insight once even if several shirts are marked or a mark is edited.
-  const firstInPassage = !contextual && !(session.eyeTestMarks ?? []).some((item) => !item.contextual && item.phaseIndex === input.phaseIndex);
-  return { ...session, eyeTestMarks: marks, cueReadings: cards, flaggedMoments: flags,
-    insightPointsEarned: session.insightPointsEarned + (firstInPassage ? 5 : 0),
+  // Recompute this phase's earned insight when a scout edits or retracts the read.
+  const awarded = new Set(session.eyeTestInsightPhases ?? session.eyeTestMarks?.filter(item => !item.contextual).map(item => item.phaseIndex));
+  const previousAward = awarded.has(input.phaseIndex);
+  const currentAward = marks.some(item => item.phaseIndex === input.phaseIndex && hasEyeTestObservation(item));
+  if (currentAward) awarded.add(input.phaseIndex);
+  else awarded.delete(input.phaseIndex);
+  const insightChange = 5 * (Number(currentAward) - Number(previousAward));
+  return { ...session, eyeTestMarks: marks, eyeTestInsightPhases: [...awarded], cueReadings: cards, flaggedMoments: flags,
+    insightPointsEarned: Math.max(0, session.insightPointsEarned + insightChange),
     evidenceDecisions: Object.fromEntries(cards.map((card) => [card.id, { cueId: card.id, classification: card.classification }])) };
 }

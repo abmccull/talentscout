@@ -601,6 +601,8 @@ export interface ObservationSession {
   eyeTestFollowUp?: import("../core/types/scouting").PlannedEyeTest;
   watchSourceId?: string;
   eyeTestMarks?: import("../core/types/scouting").EyeTestMark[];
+  /** Phases which have contributed observation insight, including previously awarded legacy marks. */
+  eyeTestInsightPhases?: number[];
   touchlineDecision?: import("../core/types/youth").TouchlineDecision;
   /** Prospect explicitly associated with the activity. General briefings have no subject. */
   targetPlayerId?: string;
