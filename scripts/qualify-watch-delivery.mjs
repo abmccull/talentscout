@@ -54,7 +54,13 @@ async function measure(pitch, switchView, newPhase) {
   await expect(canvas).toHaveAttribute("data-render-state", "ready", { timeout: 30000 });
   // The first rendered picture starts autoplay asynchronously. Rewind only after
   // that transition completes, so it cannot overtake the measurement's Play action.
-  if (newPhase) await pause.waitFor({ state: "visible", timeout: 15000 });
+  if (newPhase) {
+    // An already completed natural watch is also settled (e.g. a slower native
+    // fullscreen transition). No future Pause button will appear in that case.
+    await expect.poll(async () => await pause.isVisible() ||
+      await pitch.getByRole("button", { name: "Replay passage", exact: true }).isVisible(),
+    { timeout: 15000 }).toBe(true);
+  }
   if (await pause.isVisible()) await pause.click();
   await slider.press("Home");
   await expect(pitch.getByRole("button", { name: "Play passage", exact: true })).toBeVisible();
@@ -214,6 +220,8 @@ try {
           stats.fps = 1000 * stats.frames / measurement.wallMs;
           const passed = stats.fps >= limits.fps && stats.p95 <= limits.p95 && stats.max <= limits.max && Math.abs(measurement.wallMs - 8000) <= 80;
           records.push({ run: run + 1, passage: i + 1, scenario, id: clip.id, family: clip.family, light: clip.ground.light, actors: clip.actors.length, ...measurement, ...stats, passed });
+          if (!passed) console.log(`Run ${run + 1}, passage ${i + 1} (${scenario}) missed limits: ` +
+            JSON.stringify({ fps: stats.fps, p95Ms: stats.p95, maxMs: stats.max, clockMs: measurement.wallMs }));
           if (i % 5 === 4) {
             await writeFile(path.join(output, values.device + ".progress.json"), JSON.stringify({run: run + 1, passages: i + 1, stats}));
             console.log("Run " + (run + 1) + ", completed " + (i + 1) + " of " + passages);
