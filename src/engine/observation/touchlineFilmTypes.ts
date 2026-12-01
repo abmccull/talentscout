@@ -1,8 +1,39 @@
-import type { BallSegmentV3, KeeperOutcome } from "./ballPhysicsV3";
 import type { EvidenceClassificationId } from "../core/types";
 import type { GroundSnapshot } from "../world/observationGroundTypes";
 import type { EyeTestActor } from "./legacyEyeTestFilm";
 
+export type KeeperOutcome = "catch" | "parry" | "miss" | "drop";
+export type BallVector = [number, number, number];
+export type BallEvent =
+  | "kick"
+  | "touch"
+  | "throw"
+  | "header"
+  | "parry"
+  | "ground"
+  | "post"
+  | "crossbar"
+  | "board"
+  | "wall"
+  | "net"
+  | "goalLine"
+  | "touchline"
+  | "rest"
+  | "hold";
+
+/** World metres, seconds and radians. Each interval starts at a recorded release, touch or boundary.
+ * p + vt + at²/2 is valid everywhere inside the interval, including after a backward seek. */
+export interface BallSegmentV3 {
+  start: number;
+  end: number;
+  event: BallEvent;
+  p: BallVector;
+  v: BallVector;
+  a: BallVector;
+  omega: BallVector;
+  angularAcceleration?: BallVector;
+  ownerId?: string;
+}
 export type GroundPoint = readonly [number, number];
 type FourSteps = readonly [GroundPoint, GroundPoint, GroundPoint, GroundPoint];
 /** A complete eight-second run. Original recordings have two-second landmarks; quick changes of pace use one-second landmarks. */

@@ -1,41 +1,10 @@
 import { observationPitchGeometry } from "../world/observationPitchGeometry";
 import type { GroundSnapshot } from "../world/observationGroundTypes";
-import type { BallJourney, EyeTestClipV2, GroundPoint, TouchlineSample } from "./touchlineFilmTypes";
-import { contactPoint, recordGroundCarries, rounded, trackPosition, within } from "./touchlineMotion";
+import type { BallSegmentV3, BallEvent, KeeperOutcome, BallVector as Point3, BallJourney, EyeTestClipV2, GroundPoint, TouchlineSample } from "./touchlineFilmTypes";
+import { contactPoint, recordGroundCarries, rounded, trackPosition, within } from "./touchlineTracks";
 
-export type KeeperOutcome = "catch" | "parry" | "miss" | "drop";
-type Point3 = [number, number, number];
 type Pitch = ReturnType<typeof observationPitchGeometry>;
-type BallEvent =
-  | "kick"
-  | "touch"
-  | "throw"
-  | "header"
-  | "parry"
-  | "ground"
-  | "post"
-  | "crossbar"
-  | "board"
-  | "wall"
-  | "net"
-  | "goalLine"
-  | "touchline"
-  | "rest"
-  | "hold";
-
-/** World metres, seconds and radians. Each interval starts at a recorded release, touch or boundary.
- * p + vt + at²/2 is valid everywhere inside the interval, including after a backward seek. */
-export interface BallSegmentV3 {
-  start: number;
-  end: number;
-  event: BallEvent;
-  p: Point3;
-  v: Point3;
-  a: Point3;
-  omega: Point3;
-  angularAcceleration?: Point3;
-  ownerId?: string;
-}
+export type { BallSegmentV3, KeeperOutcome } from "./touchlineFilmTypes";
 const gravity = 9.81;
 const zero = (): Point3 => [0, 0, 0];
 const dot = (a: Point3, b: Point3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
