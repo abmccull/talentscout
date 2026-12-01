@@ -145,6 +145,15 @@ try {
       await marker.click();
       if (wanted.has("tracked")) receipt.views.tracked = await filmLive(pitch, canvas, folder, "tracked");
       if (wanted.has("close")) receipt.views.close = await diagnostic(pitch, canvas, actor.id, folder);
+      if (wanted.has("default") && values.version === "3") {
+        await rewind(pitch);
+        await follow.click();
+        const atSeconds = Math.round(referenceTime*20)/20;
+        await pitch.getByRole("slider").first().fill(String(atSeconds/2));
+        await expect(pitch.locator("[data-film-seconds]").first()).toHaveAttribute("data-film-seconds",String(atSeconds));
+        const still = await page.screenshot({path:path.join(folder,"career-screen.png")});
+        receipt.careerScreen = { file:"career-screen.png", atSeconds, sha256:hash(still) };
+      }
       await writeFile(path.join(folder,"receipt.json"), JSON.stringify(receipt,null,2) + "\n");
       console.log(JSON.stringify({ name, version: clip.v, views: Object.keys(receipt.views), errors }));
       if (errors.length) throw Error("Runtime errors in career film");
