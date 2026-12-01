@@ -1,4 +1,5 @@
 import { sampleTouchlineFilm, type EyeTestPossession, type TouchlineSample } from "@/engine/observation/eyeTestPossessions";
+import type { PhysicalEyeTestClip } from "@/engine/observation/touchlineFilmTypes";
 import { cameraPan, clearSightline, frameCamera, framePossession, type LensAngle } from "./filmCamera";
 import { directPressureCamera, easeFrame, frameGroup, holdPressureCamera } from "./pressureCamera";
 
@@ -34,6 +35,16 @@ function closestOpponent(subject: string, sample: TouchlineSample, sides: Readon
   return nearest;
 }
 
+/** In a decoy passage, the available space is evidence. Include the defender who
+ * chose the lane, even if another player is nearer the ball. */
+function decoyReception(clip: PhysicalEyeTestClip) {
+  if (clip.v !== 3 || clip.family !== "decoyRun") return;
+  const runner = clip.actors.find(a => a.role === "runner");
+  const marker = clip.actors.find(a => a.role === "marker");
+  const touch = clip.contacts.find(c => c.actorId === runner?.id && c.motion === "receive");
+  if (runner && marker && touch) return { receiverId: runner.id, markerId: marker.id, at: touch.at };
+}
+
 /** Compose once per seat and aspect ratio. Interpolating the same frames makes a seek
  * and a live pan agree, independent of frame rate or previous camera selection. */
 function composePassageCamera(film: EyeTestPossession, aspect: number) {
@@ -60,9 +71,10 @@ function composePassageCamera(film: EyeTestPossession, aspect: number) {
   const keeperSeat = keeperAction && samples[0].actors[keeperAction.actorId];
   const sightlines = new Map<string, number>();
   const subjectFrames = new Map<string, Frame[]>();
-  const contact = clip.pressureReception;
+  const contact = clip.pressureReception ?? decoyReception(clip);
   const pressure = contact && directPressureCamera(sampleAt, contact.receiverId, contact.markerId, contact.at,
-    clip.actors.find(actor => actor.role === "outlet")?.id, length, width, aspect, clip.ballTravel[0]?.start);
+    clip.pressureReception ? clip.actors.find(actor => actor.role === "outlet")?.id : undefined,
+    length, width, aspect, clip.ballTravel.find(j => j.toId === contact.receiverId && Math.abs(j.end - contact.at) < .01)?.start ?? clip.ballTravel[0]?.start);
 
   return (time: number, sample: TouchlineSample, target: string | null, angle: LensAngle) => {
     const subject = target && sample.actors[target] ? target : null;
