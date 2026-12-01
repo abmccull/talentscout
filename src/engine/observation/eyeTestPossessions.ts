@@ -71,7 +71,7 @@ export function recordEyeTestFilm(
   const sourceId = session.watchSourceId ?? "session:" + session.id;
   const openingLead = session.activityInstanceId?.startsWith("opening-discovery")
     ? session.targetPlayerId
-    : undefined;
+    : version === 3 ? session.eyeTestFollowUp?.playerId : undefined;
   const identified = new Map(session.players.map((player) => [player.playerId, player]));
   const recordedFilm = session.phases.map((phase, phaseIndex) => {
     const match = official && officialPassageAt(official, phaseIndex);
@@ -93,6 +93,7 @@ export function recordEyeTestFilm(
         minute,
         ...(match && official && { official: { sheet: official, appearances: match.appearances } }),
         openingLead,
+        opponentClubId: session.eyeTestFollowUp?.opponent?.clubId,
         opponentPress: session.eyeTestFollowUp?.opponent?.pressingIntensity,
       }, version);
     return recognizedShirts(footage, identified);

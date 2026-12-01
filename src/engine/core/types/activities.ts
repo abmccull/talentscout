@@ -90,6 +90,10 @@ export interface Activity {
   scoutPractice?: { skill: ScoutSkill; observationId: string; comparisonObservationId?: string; exercise?: { exerciseId: string; answer: number } };
   /** Player ids on that day's official team sheet, including guests and opposing players. */
   groundRoster?: string[];
+  /** Local practice opponent confirmed when this return visit took its planner slot. */
+  returnOpponent?: import("./scouting").PlannedEyeTest["opponent"];
+  /** Other one-day visit or footage session available when the scout booked the return. */
+  returnAlternative?: { type: ActivityType; targetId: string; description: string };
   /** Participants identified by the coach when the academy or training visit was arranged. */
   hostIntroductions?: string[];
   /** Dated physical pitch booked for this outing. */

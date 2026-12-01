@@ -1,4 +1,4 @@
-import type { Activity, GameState, WeekSchedule } from "@/engine/core/types";
+import type { Activity, GameState, Player, WeekSchedule } from "@/engine/core/types";
 import { createLoanSelectionPriorityIndex } from "@/engine/world/loans";
 import { positionGroup } from "@/engine/match/simulatedEvents";
 import { selectStartingXI } from "@/engine/core/gameLoop";
@@ -6,6 +6,46 @@ import { createRNG } from "@/engine/rng";
 import { withActivityGround } from "@/engine/world/observationBooking";
 import { getGroundClubId } from "@/engine/world/observationGrounds";
 import { normalizeCountryKey } from "@/lib/country";
+import { resolvePlayerEntity } from "@/lib/playerResolution";
+import { findEyeTestSourceMark, getReturnMatchOpponents, suggestedReturnMatch } from "@/engine/observation/eyeTestFollowUp";
+
+function returnTeam(players: readonly Player[], places: number, needsKeeper: boolean) {
+  const keeper = needsKeeper ? players.find(player => player.position === "GK") : undefined;
+  const outfield = players.filter(player => player.position !== "GK").slice(0, places - Number(needsKeeper));
+  return keeper ? [...outfield, keeper] : outfield;
+}
+
+function bookReturnTeams(state: GameState, activity: Activity) {
+  const booking = activity.eyeTestFollowUp;
+  const ground = activity.observationGround;
+  if (!booking || !ground || !activity.targetId) return;
+  const target = resolvePlayerEntity(state, activity.targetId)?.player;
+  if (!target) return;
+  const source = findEyeTestSourceMark(state, target.id, booking.markId);
+  if (!source) return;
+  const match = booking.match ?? suggestedReturnMatch(booking.condition);
+  const opponent = getReturnMatchOpponents(state, target.id, booking.markId)[match];
+  if (!opponent) return;
+  const awayClub = state.clubs[opponent.clubId];
+  const oldOpponents = new Set(source.opposingIds);
+  const rng = createRNG([state.seed, ground.pitchId, ground.season, ground.week, ground.day, opponent.clubId].join("/"));
+  const clubPlayers = (clubId: string) => {
+    const club = state.clubs[clubId];
+    return club ? [...new Set([...(club.academyPlayerIds ?? []), ...club.playerIds])]
+      .map(id => state.players[id]).filter(player => player?.clubId === clubId && !player.injured) : [];
+  };
+  const byAge = (a: Player, b: Player) => Math.abs(a.age - target.age) - Math.abs(b.age - target.age);
+  const away = rng.shuffle(clubPlayers(awayClub.id)).sort((a, b) =>
+    Number(oldOpponents.has(a.id)) - Number(oldOpponents.has(b.id)) || byAge(a, b));
+  const peers = Object.values(state.unsignedYouth).filter(youth => !youth.retired && !youth.placed
+    && !youth.player.injured && normalizeCountryKey(youth.country) === ground.country
+    && youth.player.clubId !== awayClub.id).map(youth => youth.player);
+  const home = [target, ...rng.shuffle(clubPlayers(target.clubId)).sort(byAge), ...rng.shuffle(peers).sort(byAge)];
+  const uniqueHome = [...new Map(home.map(player => [player.id, player])).values()];
+  const needsKeeper = ground.setting !== "street" && ground.playersPerSide >= 4;
+  const roster = [...returnTeam(uniqueHome, ground.playersPerSide, needsKeeper), ...returnTeam(away, ground.playersPerSide, needsKeeper)];
+  return { groundRoster: roster.map(player => player.id), returnOpponent: opponent };
+}
 
 function settlePlayers(state: GameState, activity: Activity): Pick<Activity, "groundRoster" | "hostIntroductions"> {
   const ground = activity.observationGround!;
@@ -76,7 +116,7 @@ export function dateScheduleGrounds(state: GameState, schedule: WeekSchedule): W
     const dated = withActivityGround(state, first || withActivityGround(state, activity), day);
     if (!dated.observationGround) return activity;
     if (activity.instanceId && !first) chosen.set(activity.instanceId, dated);
-    return { ...dated, ...settlePlayers(state, dated) };
+    return { ...dated, ...(bookReturnTeams(state, dated) ?? settlePlayers(state, dated)) };
   });
   return { ...schedule, activities };
 }

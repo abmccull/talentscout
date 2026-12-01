@@ -367,6 +367,10 @@ export interface PlannedEyeTest {
   originalSource: string;
   originalInterpretation: EvidenceClassificationId;
   originalReaction: EyeTestMarkInput["reaction"];
+  originalConfidence?: EvidenceConfidenceBand;
+  /** Private notebook text, shown only to the scout on the return visit. */
+  originalNote?: string;
+  tradeoff?: string;
 }
 
 export interface EyeTestFollowUpReview extends PlannedEyeTest {
@@ -509,6 +513,8 @@ export interface StructuredScoutingAssessment {
 export interface InitialAssessmentInput {
   frameComparison?: FrameComparisonInput;
   evidenceCardId: string;
+  /** A second saved frame explicitly cited alongside the first. */
+  secondEvidenceCardId?: string;
   claimOptionId: string;
   unknownOptionId: string;
   nextTestId: string;

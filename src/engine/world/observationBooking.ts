@@ -1,5 +1,6 @@
 import type { Activity, ActivityType, GameState } from "../core/types";
 import { bookTournamentEdition } from "../youth/tournamentGround";
+import { findEyeTestSourceMark, suggestedReturnMatch } from "../observation/eyeTestFollowUp";
 import { normalizeCountryKey } from "@/lib/country";
 import { getObservationVenueCountry, getPlayerScoutingCountry } from "./regionalPresence";
 import { getScoutHomeCountry, isScoutAbroad } from "./travel";
@@ -46,18 +47,27 @@ function groundRequest(state: GameState, activity: Activity, day = 0) {
   const destination = isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
     ? state.scout.travelBooking?.destinationCountry : undefined;
   const preferred = activity.observationGround;
+  const followUp = activity.eyeTestFollowUp;
+  const returnMatch = followUp && (followUp.match ?? suggestedReturnMatch(followUp.condition));
+  const original = followUp && targetId ? findEyeTestSourceMark(state, targetId, followUp.markId)?.clip : undefined;
+  const sourceGround = original && original.v !== 1 ? original.ground : undefined;
+  const country = host ?? destination ?? getScoutHomeCountry(state.scout);
+  const localGround = sourceGround?.country === normalizeCountryKey(country) ? sourceGround : undefined;
+  const sameFormat = localGround && (returnMatch === "fullPitch") === (localGround.playersPerSide === 11);
   const localMatch = activity.type === "schoolMatch" && !tournament && !fixture;
-  const setting = tournament ? "tournament" : activity.eyeTestFollowUp
-    ? activity.eyeTestFollowUp.match === "fullPitch" ? "academy" : "park"
+  const setting = tournament ? "tournament" : returnMatch
+    ? sameFormat ? localGround.setting : returnMatch === "fullPitch" ? "academy"
+      : localGround?.setting === "academy" || localGround?.setting === "training" ? "training" : "park"
     : localMatch && preferred && ["grassroots", "park", "futsal"].includes(preferred.setting)
       ? preferred.setting : activityGrounds[activity.type];
   if (!setting) return;
   const input: GroundBookingInput = {
-    country: host ?? destination ?? getScoutHomeCountry(state.scout), setting,
+    country, setting,
+    ...(localGround && { groundId: localGround.groundId, ...(sameFormat && { pitchId: localGround.pitchId }) }),
     seed: fixture?.id ?? tournament?.id ?? [state.seed, state.currentSeason, state.currentWeek, activity.type, clubId ?? ""].join(":"),
     subRegionName: targetId && state.subRegions?.[targetId] ? state.subRegions[targetId].name : undefined,
     season: fixture?.season ?? state.currentSeason, week: fixture?.week ?? state.currentWeek, day: fixture ? 0 : day, clubId,
-    weather: fixture?.weather, ...(activity.eyeTestFollowUp?.match === "fullPitch" ? { format: "elevenAside" as const } : {}), ...(fixture ? { format: "elevenAside", seniorFixture: true, attendance: fixture.attendance } as const : {}),
+    weather: fixture?.weather, ...(returnMatch === "fullPitch" ? { format: "elevenAside" as const } : {}), ...(fixture ? { format: "elevenAside", seniorFixture: true, attendance: fixture.attendance } as const : {}),
     stage: tournament && state.currentWeek === tournament.endWeek && (tournament.endWeek > tournament.startWeek || day >= 5) ? "final" : "group",
   };
   return { input, tournament, localMatch, fixedHost: Boolean(tournament || fixture || clubId) };

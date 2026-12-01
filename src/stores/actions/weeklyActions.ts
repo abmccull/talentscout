@@ -95,7 +95,7 @@ import {
 import { getPlacementPitchOptions } from "@/engine/youth/placement";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { canRunEmployerTrial } from "@/engine/youth/employerVacancy";
-import { findEyeTestSourceMark, validReturnWatch } from "@/engine/observation/eyeTestFollowUp";
+import { findEyeTestSourceMark, getReturnWatchAlternative, validReturnWatch } from "@/engine/observation/eyeTestFollowUp";
 import { matchesBookedTravel } from "@/engine/world/travel";
 import { cancelPendingTravel } from "./cancelPendingTravel";
 import {
@@ -285,7 +285,7 @@ export function createWeeklyActions(
         || gameState.schedule.activities.some(a => a?.instanceId === activity.instanceId)
         || gameState.finances?.employees?.some(e => e.currentAssignment?.placementCheckId === visit.id)) return;
     }
-    if (activity.eyeTestFollowUp && (activity.type !== "followUpSession" || !activity.targetId
+    if (activity.eyeTestFollowUp && (activity.type !== "followUpSession" || activity.slots !== 1 || !activity.targetId
       || !validReturnWatch(activity.eyeTestFollowUp)
       || !findEyeTestSourceMark(gameState, activity.targetId, activity.eyeTestFollowUp.markId))) return;
     // An auto-planned pitch can receive its audience in its existing slot.
@@ -345,6 +345,10 @@ export function createWeeklyActions(
       const prepared = prepareHiddenLeagueVisit(gameState, effectiveActivity, getCountryDataSync(league.countryId));
       if (!prepared) return;
       preparedState = prepared;
+    }
+    if (effectiveActivity.eyeTestFollowUp && effectiveActivity.targetId) {
+      const alternative = getReturnWatchAlternative(get().getAvailableCalendarActivities(), effectiveActivity.targetId);
+      effectiveActivity = { ...effectiveActivity, returnAlternative: alternative };
     }
     const schedule = dateScheduleGrounds(preparedState, addActivity(baseSchedule, effectiveActivity, dayIndex));
     const nextState = { ...preparedState, schedule };

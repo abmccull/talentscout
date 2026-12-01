@@ -4,6 +4,7 @@ import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { eyeTestPractice } from "@/engine/observation/eyeTestNotebook";
 import { earlierNamedPassage, fileFrameComparison, illustrateFrame, playerFilmNotebook, recordedFilmForSource, reportCardsForPlayer } from "@/engine/observation/frameComparison";
 import { reviewEyeTestFollowUp } from "@/engine/observation/eyeTestRetest";
+import { getReturnMatchOpponents, getReturnWatchAlternative } from "@/engine/observation/eyeTestFollowUp";
 import { isHalfTimePhase } from "@/engine/observation/session";
 import { findTouchlineEncounter } from "@/engine/rivals/touchlineEncounter";
 import { loadGame, saveGame } from "@/lib/db";
@@ -206,6 +207,75 @@ describe("field notebook", () => {
     expect(state.scout.skillXp).toEqual(original.scout.skillXp);
     expect(state.openingCase).toBeUndefined();
     expect(state.discoveryRecords).toEqual(original.discoveryRecords);
+  }, 30_000);
+
+  it("rebooks the Irwell prospect against a fresh club at Wharf Bank for one planner day", async () => {
+    vi.stubEnv("NEXT_PUBLIC_OBSERVATION_RECORDING_VERSION", "3");
+    try {
+      const original = await open("tutorial", "irwell-fixture-605");
+      const film = getEyeTestPossession(original, 0)!.clip;
+      if (film.v !== 3 || !film.pressureReception) throw Error("Expected the ordinary opening reception");
+      expect(film.ground.groundName).toBe("Wharf Bank");
+      const subject = original.players.find(player => player.playerId === film.pressureReception!.receiverId)!;
+      const first = markFor(subject.playerId, 2);
+      expect(store().markEyeTestObservation(first)).toBe(true);
+      finishWatch();
+      store().endObservationSession(null);
+      const state = store().gameState!;
+      const firstMark = state.reflectionJournal[original.id].eyeTestMarks![0];
+      const invitation = { markId: firstMark.id, match: "smallSided", condition: "underPressure" } as const;
+      const day = state.schedule.activities.findIndex(activity => !activity);
+      const request = { type: "followUpSession", slots: 1, targetId: subject.playerId, description: "Return to Irwell", eyeTestFollowUp: invitation } as const;
+      const alternative = getReturnWatchAlternative(store().getAvailableCalendarActivities(), subject.playerId)!;
+      store().scheduleActivity(alternative, day);
+      expect(store().gameState!.schedule.activities[day]).toMatchObject(alternative);
+      store().scheduleActivity(request, day);
+      expect(store().gameState!.schedule.activities[day]).toMatchObject(alternative);
+      store().unscheduleActivity(day);
+      store().scheduleActivity({ ...request, slots: 2 }, day);
+      expect(store().gameState!.schedule.activities).toEqual(state.schedule.activities);
+      store().scheduleActivity(request, day);
+      const booked = store().gameState!.schedule.activities[day]!;
+      const opponent = getReturnMatchOpponents(state, subject.playerId, firstMark.id).smallSided!;
+      expect(booked.returnOpponent).toEqual(opponent);
+      expect(booked.returnAlternative).toMatchObject(alternative);
+      expect(booked.observationGround?.groundId).toBe(film.ground.groundId);
+      expect(booked.observationGround?.playersPerSide).toBeLessThan(11);
+      expect(booked.groundRoster).toContain(subject.playerId);
+      expect(store().gameState!.schedule.activities.filter(Boolean)).toHaveLength(state.schedule.activities.filter(Boolean).length + 1);
+      await saveGame(5, "Booked return to Irwell", store().gameState!);
+      store().loadGame((await loadGame(5))!);
+      expect(store().gameState!.schedule.activities[day]).toEqual(booked);
+      store().startWeekSimulation();
+      store().startObservationSession("followUpSession", [subject], subject.playerId, {
+        activityInstanceId: getInteractiveActivityCompletionKey(booked, day), returnScreen: "weekSimulation",
+      });
+      const visit = store().activeSession!;
+      expect(visit.eyeTestFollowUp).toMatchObject({
+        originalNote: first.note, originalConfidence: first.confidence, question: first.nextTest, opponent,
+      });
+      expect(visit.eyeTestFollowUp?.tradeoff).toContain("one planner day");
+      expect(visit.eyeTestFollowUp?.tradeoff).toContain(alternative.description);
+      expect(visit.recordedFilm).toHaveLength(2);
+      const second = visit.recordedFilm![0];
+      if (second.v !== 3 || !second.pressureReception) throw Error("Expected a new recorded return reception");
+      expect(second.sourceId).not.toBe(film.sourceId);
+      expect(second.pressureReception.receiverId).toBe(subject.playerId);
+      const defender = second.actors.find(player => player.id === second.pressureReception!.markerId)!;
+      expect(defender.id).not.toBe(film.pressureReception.markerId);
+      expect(state.players[defender.id]?.clubId).toBe(opponent.clubId);
+      expect(defender.contextual).toBe(true);
+      expect(defender.side).not.toBe(second.actors.find(player => player.id === subject.playerId)!.side);
+      expect(reviewEyeTestFollowUp(visit)?.outcome).toBe("untested");
+      store().beginSession();
+      const deliberate = { ...markFor(subject.playerId, 2), nextTest: "Watch him again at a slower press." };
+      expect(store().markEyeTestObservation(deliberate)).toBe(true);
+      const beforeBookmark = reviewEyeTestFollowUp(store().activeSession!);
+      const bookmark = { ...markFor(subject.playerId, 3), interpretation: "noConclusion" as const,
+        reaction: "needs_more_data" as const, confidence: "tentative" as const, nextTest: "", note: "" };
+      expect(store().markEyeTestObservation(bookmark)).toBe(true);
+      expect(reviewEyeTestFollowUp(store().activeSession!)).toEqual(beforeBookmark);
+    } finally { vi.unstubAllEnvs(); }
   }, 30_000);
 
   it("spends a real Planner day testing the original question, and preserves the untested outcome", async () => {
