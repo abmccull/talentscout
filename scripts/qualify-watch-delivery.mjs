@@ -119,7 +119,10 @@ try {
           }
           const i = group * 15 + j;
           const measurement = await measure(pitch, i % 2 === 1);
-          const stats = distribution(measurement.intervals);
+          const frameTimes = [measurement.firstDrawMs, ...measurement.intervals, measurement.lastDrawMs];
+          const stats = distribution(frameTimes);
+          stats.frames = measurement.intervals.length + 1;
+          stats.fps = 1000 * stats.frames / measurement.wallMs;
           const passed = stats.fps >= limits.fps && stats.p95 <= limits.p95 && stats.max <= limits.max && Math.abs(measurement.wallMs - 8000) <= 80;
           records.push({ run: run + 1, passage: i + 1, id: clip.id, family: clip.family, light: clip.ground.light, actors: clip.actors.length, ...measurement, ...stats, passed });
           if (i % 5 === 4) {
@@ -134,7 +137,10 @@ try {
 finally {
   receipt.runs = Array.from(new Set(records.map(r => r.run)), run => {
     const rows = records.filter(r => r.run === run);
-    return { run, passages: rows.length, liveSeconds: rows.length * 8, ...distribution(rows.flatMap(r => r.intervals)),
+    const frames = rows.reduce((total, r) => total + r.frames, 0);
+    const wallMs = rows.reduce((total, r) => total + r.wallMs, 0);
+    return { run, passages: rows.length, liveSeconds: rows.length * 8,
+      ...distribution(rows.flatMap(r => [r.firstDrawMs, ...r.intervals, r.lastDrawMs])), frames, fps: 1000 * frames / wallMs,
       failedPassages: rows.filter(r => !r.passed).length, maxClockErrorMs: Math.max(...rows.map(r => Math.abs(r.wallMs - 8000))) };
   });
   receipt.qualified = runs === 3 && passages >= 75 && records.length === runs * passages && !errors.length &&
