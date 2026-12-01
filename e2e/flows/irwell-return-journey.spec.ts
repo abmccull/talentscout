@@ -52,7 +52,7 @@ async function markReception(page: Page, name: string, secondVisit: boolean) {
 }
 
 async function fileAssessment(page: Page, revisit: boolean) {
-  const button = (name: RegExp) => page.getByRole("button", { name });
+  const button = (name: RegExp) => page.getByRole("button", { name }).and(page.locator("button"));
   const pick = (group: string, name?: RegExp) => page.getByRole("group", { name: group, exact: true })
     .getByRole("radio", name ? { name } : {}).first().locator("..").click();
   await button(/^Evidence\b/).click();
