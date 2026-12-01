@@ -1,5 +1,5 @@
 import { createRNG } from "@/engine/rng";
-import type { EyeTestClipV2, GroundPoint } from "@/engine/observation/touchlineFilmTypes";
+import type { BallSegmentV3, EyeTestClipV2, GroundPoint } from "@/engine/observation/touchlineFilmTypes";
 import { trackPosition } from "@/engine/observation/touchlineMotion";
 import type { GroundSetting, GroundSnapshot } from "@/engine/world/observationGroundTypes";
 
@@ -56,7 +56,7 @@ function position(ground: GroundSnapshot, role: SidelineRole, x: number) {
   return { x, y: 0, z: edge - setback };
 }
 
-type WitnessedFilm = Omit<EyeTestClipV2, "v"> & { v: 2 | 3 };
+type WitnessedFilm = Omit<EyeTestClipV2, "v"> & { v: 2 | 3; ballSegments?: BallSegmentV3[] };
 
 function witnessedSave(clip: WitnessedFilm) {
   return clip.ballTravel.find(pass => {
@@ -95,6 +95,8 @@ export function directSideline(clip: WitnessedFilm): SidelineActor[] {
   const slots = places[ground.setting] ?? [];
   const ball = clip.tracks[clip.firstOwner][0];
   const saved = witnessedSave(clip);
+  const rebound = clip.performanceRevision === 2 && clip.ballSegments?.find(segment => segment.event === "wall" || segment.event === "board"
+    || segment.event === "post" || segment.event === "crossbar");
   // During a shared exercise the coach can direct either bib. A team coach watches one side all match.
   const coachingSide = createRNG(venue + "/staff-side").pick(["dark", "light"] as const);
   const run = witnessedRun(clip, ground.setting === "training" ? undefined : coachingSide);
@@ -116,6 +118,9 @@ export function directSideline(clip: WitnessedFilm): SidelineActor[] {
     } else if (role === "coach" && run) {
       cue = { gesture: "point", start: run.at + timing.nextFloat(0.18, 0.45), duration: 1.7,
         target: run.target };
+    } else if (rebound && role === "substitute") {
+      cue = { gesture: "point", start: rebound.start + timing.nextFloat(.22, .42),
+        duration: 1.35, target: [rebound.p[0], rebound.p[2]] };
     } else if (saved && role !== "coach" && role !== "assistant") {
       const festival = ground.setting === "tournament";
       cue = { gesture: "applaud", start: saved.end + timing.nextFloat(0.24, 0.77),

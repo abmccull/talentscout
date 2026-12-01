@@ -16,6 +16,17 @@ function record(setting: GroundSetting, family: ActionFamily = "decoyRun") {
 }
 
 describe("people at a recorded touchline", () => {
+  it("lets a substitute point to the recorded rebound only after impact", () => {
+    const clip = record("futsal");
+    const rebound = { start: 5, end: 7, event: "wall", p: [12, 0.3, 8], v: [-3, 0, 2],
+      a: [0, -9.81, 0], omega: [0, 0, 0] } as const;
+    const sub = directSideline({ ...clip, v: 3, performanceRevision: 2, ballSegments: [rebound] })
+      .find(actor => actor.role === "substitute")!;
+    expect(sub.cue?.target).toEqual([12, 8]);
+    expect(sub.cue!.start).toBeGreaterThan(rebound.start);
+    expect(sampleSidelineActor(sub, rebound.start - .01).gesture).not.toBe("point");
+  });
+
   it("places a different sideline at all seven settings and keeps viewing spots stable across passages", () => {
     const casts = new Set<string>();
     const settings: GroundSetting[] = ["training", "academy", "tournament", "grassroots", "park", "street", "futsal"];

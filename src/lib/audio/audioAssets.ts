@@ -12,7 +12,12 @@
  * This module must only run in browser environments.
  */
 
-import { Howl } from "howler";
+import { Howl, Howler } from "howler";
+
+/** A blocked or suspended device must not queue a football impact for later. */
+export function contactAudioRunning() {
+  return Howler.ctx?.state === "running";
+}
 
 export interface AudioAssetDef {
   /** Array of source paths — one per variant. A random one is chosen on each play. */
@@ -67,6 +72,8 @@ export const MUSIC_ASSETS: Record<string, AudioAssetDef> = {
 };
 
 export const SFX_ASSETS: Record<string, AudioAssetDef> = {
+  ...Object.fromEntries(["boot", "glove", "header", "grass", "floor", "hardcourt", "board", "frame", "wall", "net"]
+    .map(material => ["film-" + material, { srcs: ["/audio/contacts/" + material + ".wav"] }])),
   // UI interactions
   click:              { srcs: variants("/audio/sfx", "click", 3) },
   "page-turn":        { srcs: variants("/audio/sfx", "page-turn", 5) },
