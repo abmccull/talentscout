@@ -13,9 +13,16 @@ test("a scout can browse shirts, save two moments and return to either picture i
   await page.locator("#scout-last-name").fill("Kent");
   await page.getByRole("button", { name: /Projection Specialist/ }).click();
   await page.getByRole("button", { name: "Take the call", exact: true }).click();
-  await page.getByRole("button", { name: "Watch the match", exact: true }).click();
+  const begin = page.getByRole("button", { name: "Watch the match", exact: true });
+  await expect(begin).toBeVisible();
   const version = await page.evaluate(() => (window as unknown as GameWindow).__GAME_STORE__.getState().activeSession?.recordedFilm?.[0].v);
   test.skip(version !== 3, "Independent timestamp bookmarks require the internal v3 recording switch.");
+  const actorRequests = () => page.evaluate(() => performance.getEntriesByType("resource")
+    .filter(entry => entry.name.endsWith("/models/touchline/footballer-v1.glb"))
+    .map(entry => ({ startedAt: entry.startTime, finishedAt: entry.startTime + entry.duration })));
+  await expect.poll(async () => (await actorRequests()).length).toBe(1);
+  const start = await page.evaluate(() => performance.now());
+  await begin.click();
 
   const pitch = page.getByTestId("observation-pitch");
   const view = pitch.locator("[data-camera-target]");
@@ -24,6 +31,11 @@ test("a scout can browse shirts, save two moments and return to either picture i
   const mark = pitch.getByRole("button", { name: "Mark this frame", exact: true });
   const saved = () => page.evaluate(() => (window as unknown as GameWindow).__GAME_STORE__.getState().activeSession!.eyeTestMarks!);
   await expect(pitch.getByTestId("touchline-film-canvas")).toHaveAttribute("data-render-state", "ready", { timeout: 20_000 });
+  const ready = await page.evaluate(() => performance.now());
+  const transfers = await actorRequests();
+  expect(transfers).toHaveLength(1);
+  expect(transfers[0].finishedAt).toBeLessThanOrEqual(start);
+  await testInfo.attach("setup-preload", { body: JSON.stringify({ transfers, start, ready }), contentType: "application/json" });
   for (const viewport of [{ width: 390, height: 844 }, { width: 820, height: 1040 }, { width: 1920, height: 1080 }, { width: 1280, height: 800 }]) {
     await page.setViewportSize(viewport);
     await expect(mark).toBeInViewport({ ratio: 1 });

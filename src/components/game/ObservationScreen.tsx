@@ -65,6 +65,7 @@ import {
 } from "./ObservationPhase";
 import { YouthPortraitWithFallback } from "./YouthPortrait";
 import { ObservationPitch } from "./observation/ObservationPitch";
+import { scheduleFilmPreparation } from "./observation/prepareObservationFilm";
 import { OriginalWatchRead } from "./observation/EyeTestEvidenceNote";
 import { LeaveObservationButton } from "./observation/LeaveObservationButton";
 import { FOLLOW_UP_CONDITIONS, RETURN_MATCHES, WATCH_POSITIONS } from "@/engine/observation/eyeTestFollowUp";
@@ -1015,6 +1016,11 @@ export function ObservationScreen() {
   const gameState = useGameStore((s) => s.gameState);
   const setScreen = useGameStore((s) => s.setScreen);
   const { playSFX } = useAudio();
+
+  const openingFilm = activeSession?.state === "setup" ? activeSession.recordedFilm?.[0] : undefined;
+  useEffect(() => {
+    if (openingFilm?.v === 3 && openingFilm.performanceRevision === 2) return scheduleFilmPreparation(openingFilm);
+  }, [openingFilm]);
 
   useEffect(() => {
     if (!activeSession) setScreen("dashboard");

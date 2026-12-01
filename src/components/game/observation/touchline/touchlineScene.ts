@@ -177,14 +177,19 @@ function releaseScene(scene: Scene) {
   scene.clear();
 }
 
+/** These loaders retain CPU data across passages. Each mounted scene owns its GPU resources. */
+export function loadTouchlineSceneAssets(ground: GroundSnapshot) {
+  return Promise.all([loadFootballerModel(),
+    ground.surface === "grass" ? loadNaturalGrass() : undefined,
+    ground.indoor ? undefined : loadBroadleaf()]);
+}
+
 export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeTestPossession, signal: AbortSignal,
   onSceneryReady: () => void) {
   if (film.clip.v === 1) throw new Error("A physical pitch is required");
   const cast = directSideline(film.clip);
   const pendingSideline = cast.length ? loadSidelineModel() : undefined;
-  const [, grass, trees] = await Promise.all([loadFootballerModel(),
-    film.clip.ground.surface === "grass" ? loadNaturalGrass() : undefined,
-    film.clip.ground.indoor ? undefined : loadBroadleaf()]);
+  const [, grass, trees] = await loadTouchlineSceneAssets(film.clip.ground);
   signal.throwIfAborted();
   const context = canvas.getContext("webgl2", { alpha: false, antialias: true, powerPreference: "default" });
   if (!context) throw new Error("WebGL 2 unavailable");

@@ -4,13 +4,14 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useReducedMotion } from "framer-motion";
 import type { EyeTestMark, EyeTestMarkInput } from "@/engine/core/types";
 import type { ObservationSession, SessionPhase } from "@/engine/observation/types";
-import { eyeTestFrameAt, getEyeTestPossession, playEyeTestClip, projectEyeTestPoint, type EyeTestClip, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
+import { eyeTestFrameAt, getEyeTestPossession, playEyeTestClip, projectEyeTestPoint, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
 import { eyeTestMarkAt } from "@/engine/observation/eyeTestNotebook";
 import { earlierNamedPassage, FRAME_READ_LABELS, isUnannotatedBookmark, markTime } from "@/engine/observation/frameComparison";
 import { getScoutObservationTools } from "@/engine/scout/development";
 import { useGameStore } from "@/stores/gameStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { FilmPitch } from "./FilmPitch";
+import { preparedFilm, scheduleFilmPreparation } from "./prepareObservationFilm";
 import { OriginalWatchRead } from "./EyeTestEvidenceNote";
 import { FrameMarkForm } from "./FrameMarkForm";
 import { ObservationPitch as LegacyObservationPitch } from "./LegacyObservationPitch";
@@ -46,17 +47,6 @@ function FrameAccount({ film, seconds, label, angle }: { film: EyeTestPossession
       })}
     </ul>
   </section>;
-}
-
-// Session recordings are immutable. Reuse the prepared landmarks when the scout advances.
-const preparedFilms = new WeakMap<EyeTestClip, EyeTestPossession>();
-function preparedFilm(clip: EyeTestClip) {
-  let film = preparedFilms.get(clip);
-  if (!film) {
-    film = playEyeTestClip(clip);
-    preparedFilms.set(clip, film);
-  }
-  return film.frames.length ? film : undefined;
 }
 
 function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: ObservationPitchProps) {
@@ -103,22 +93,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   const resting = !playing && elapsed > 0;
   useEffect(() => {
     if (!resting || !nextClip) return;
-    let cancelled = false;
-    const warm = () => {
-      const next = preparedFilm(nextClip);
-      const canvas = surface.current?.querySelector("canvas")?.getBoundingClientRect();
-      if (!next || !canvas?.height || next.clip.v === 1) return;
-      void import("./touchline/passageCamera").then(({ createPassageCamera }) => {
-        if (!cancelled) createPassageCamera(next, Math.round(canvas.width) / Math.round(canvas.height));
-      }).catch(() => { /* The next watch retries through its ordinary render path. */ });
-    };
-    const idle = window.requestIdleCallback?.(warm);
-    const timeout = idle === undefined ? window.setTimeout(warm, 100) : undefined;
-    return () => {
-      cancelled = true;
-      if (idle !== undefined) window.cancelIdleCallback(idle);
-      window.clearTimeout(timeout);
-    };
+    return scheduleFilmPreparation(nextClip, () => surface.current?.querySelector("canvas")?.getBoundingClientRect());
   }, [nextClip, resting]);
   const previous = useMemo(() => {
     if (!tools?.compareMovement || !selectedPlayerId || !scout?.id
