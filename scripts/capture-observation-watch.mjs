@@ -18,7 +18,7 @@ if (!values.output || !values.corpus) throw Error("Supply --output and --corpus 
 const root = path.resolve(values.root), out = path.resolve(values.output);
 const origin = "http://127.0.0.1:" + values.port;
 const hash = b => createHash("sha256").update(b).digest("hex");
-const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+const checkoutCommit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 const clean = !execFileSync("git", ["status", "--porcelain", "--untracked-files=no"], { cwd: root, encoding: "utf8" }).trim();
 const cases = [
   ["irwell-turn", "irwell-fixture-605", 1, "opening", "kick", 3.1],
@@ -34,6 +34,17 @@ const takes = values.take ? values.take.split(",") : cases.filter(([name]) => na
 if (takes.some(id => !cases.some(([name]) => name === id))) throw Error("Unknown capture take");
 const statDir = path.resolve(root, values.dir);
 const htmlSha = hash(await readFile(path.join(statDir, "play.html")));
+const markerFile = path.join(statDir, ".e2e-bridge.json");
+let build;
+try { build = JSON.parse(await readFile(markerFile, "utf8")); }
+catch (error) { if (error.code !== "ENOENT") throw error; }
+if (build) {
+  if (hash(JSON.stringify(build.files)) !== build.compiledRuntimeSha256) throw Error("Invalid E2E artifact manifest");
+  for (const entry of build.files) {
+    if (hash(await readFile(path.join(statDir, entry.path))) !== entry.sha256) throw Error("Compiled candidate drift: " + entry.path);
+  }
+}
+const commit = build?.candidateCommitSha ?? checkoutCommit;
 const server = spawn(process.execPath, ["scripts/serve-static.mjs", "--dir", statDir, "--port", values.port],
   { cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "inherit"] });
 const exit = once(server, "exit").then(() => { throw Error("Local server exited before capture"); });
@@ -59,6 +70,7 @@ try {
       // opened. Every other take, including the unseen seed, is recorded by play.
       let staged;
       if (name === "irwell-parry") {
+        if (commit !== checkoutCommit) throw Error("Compile the paired parry from the exact checkout that produced this build");
         const original = JSON.parse(await readFile(path.join(values.corpus, "irwell-fixture-605_opening_2/clip.json")));
         const dev = await createViteServer({ root, configFile:false, resolve:{ alias:{ "@":path.join(root,"src") } }, server:{ middlewareMode:true } });
         try {
@@ -89,6 +101,7 @@ try {
       const actor = clip.actors.find(a => a.id === event.actorId);
       if (!actor) throw Error("The frozen action no longer has its participant");
       const receipt = { name, seed, venue, phase, commit, trackedFilesClean: clean, htmlSha256: htmlSha,
+        compiledRuntimeSha256: build?.compiledRuntimeSha256, exportedTree: build?.candidateTreeSha, buildClean: build?.sourceTreeClean,
         capturedAt: new Date().toISOString(), clipId: clip.id, ground: clip.ground.groundName,
         frozenClipSha256: src ? hash(src) : null, fixtureBasis: staged ? "Paired parry staged via the internal test bridge before opening phase two" : unseen ? "Untuned seed in ordinary new career" : "Ordinary new career matched to the frozen source", renderedClipSha256: hash(JSON.stringify(clip)), sourceId: clip.sourceId, version: clip.v,
         actor: { id: actor.id, side: actor.side, shirt: actor.shirt }, referenceEvent: event, views: {}, errors };
