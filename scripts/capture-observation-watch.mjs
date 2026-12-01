@@ -28,10 +28,15 @@ const cases = [
   ["lockhouse", "touchline-motion-check", 1, "futsal", "kick", 4.86],
   ["unseen-147031", "147031", 1, "opening", "kick", 3],
   ["irwell-parry", "irwell-fixture-605", 2, "opening", "catch", 4.232],
+  ["irwell-drop", "irwell-fixture-605", 2, "opening", "catch", 4.232],
+  ["irwell-miss", "irwell-fixture-605", 2, "opening", "catch", 4.232],
 ];
+const keeperAlternatives = { "irwell-parry":"parry", "irwell-drop":"drop", "irwell-miss":"miss" };
 const wanted = new Set(values.views.split(","));
-const takes = values.take ? values.take.split(",") : cases.filter(([name]) => name !== "irwell-parry" || values.version === "3").map(row => row[0]);
+const takes = values.take ? values.take.split(",") : cases.filter(([name]) => !keeperAlternatives[name] || values.version === "3").map(row => row[0]);
 if (takes.some(id => !cases.some(([name]) => name === id))) throw Error("Unknown capture take");
+const pairedStudy = takes.some(name => keeperAlternatives[name]);
+if (pairedStudy && values.version !== "3") throw Error("Keeper alternatives require a v3 recording");
 const statDir = path.resolve(root, values.dir);
 const htmlSha = hash(await readFile(path.join(statDir, "play.html")));
 const markerFile = path.join(statDir, ".e2e-bridge.json");
@@ -49,7 +54,7 @@ const server = spawn(process.execPath, ["scripts/serve-static.mjs", "--dir", sta
   { cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "inherit"] });
 const exit = once(server, "exit").then(() => { throw Error("Local server exited before capture"); });
 const ready = Promise.race([once(server.stdout, "data"), exit]);
-let browser;
+let browser, keeperBasis, keeperRecordings;
 try {
   await ready;
   browser = await chromium.launch({ channel: "chromium", args: ["--enable-gpu", ...(process.platform === "win32" ? ["--use-angle=d3d11"] : [])] });
@@ -69,38 +74,52 @@ try {
       // Install only that alternative phase in a fresh test career before it is
       // opened. Every other take, including the unseen seed, is recorded by play.
       let staged;
-      if (name === "irwell-parry") {
-        if (commit !== checkoutCommit) throw Error("Compile the paired parry from the exact checkout that produced this build");
-        const fresh = await page.evaluate(phase => {
+      const alternative = keeperAlternatives[name];
+      if (pairedStudy && (name === "irwell-catch" || alternative) && !keeperBasis) {
+        keeperBasis = await page.evaluate(phase => {
           const session=window.__GAME_STORE__.getState().activeSession;
           const catchFilm=session.recordedFilm[phase-1];
-          return { catchFilm, input:{sourceId:session.watchSourceId, ground:catchFilm.ground, players:session.players,
+          return { session, catchFilm, input:{sourceId:session.watchSourceId, ground:catchFilm.ground, players:session.players,
             phaseIndex:phase-1, minute:session.phases[phase-1].minute,
-            openingLead:session.activityInstanceId?.startsWith("opening-discovery")?session.targetPlayerId:undefined,
+            openingLead:session.activityInstanceId?.startsWith("opening-discovery")?session.targetPlayerId:session.eyeTestFollowUp?.playerId,
+            opponentClubId:session.eyeTestFollowUp?.opponent?.clubId,
             opponentPress:session.eyeTestFollowUp?.opponent?.pressingIntensity} };
         },phase);
+      }
+      if (alternative && !keeperRecordings) {
+        if (commit !== checkoutCommit || !clean) throw Error("Compile keeper alternatives from the exact clean checkout that produced this build");
+        const fresh = keeperBasis;
         const dev = await createViteServer({ root, configFile:false, resolve:{ alias:{ "@":path.join(root,"src") } }, server:{ middlewareMode:true } });
         try {
           const { recordPassage } = await dev.ssrLoadModule("/src/engine/observation/recordTouchlineFilm.ts");
           const { compileContactFilm } = await dev.ssrLoadModule("/src/engine/observation/recordContactFilm.ts");
           const original = recordPassage(fresh.input, 3);
           const matchingCatch = compileContactFilm(original);
-          for(const key of ["tracks","contacts","ballSegments"]) {
+          for(const key of ["ground","tracks","contacts","ballTravel","ballSegments"]) {
             if (JSON.stringify(fresh.catchFilm[key])!==JSON.stringify(matchingCatch[key])) throw Error("Fresh keeper fixture mismatch in "+key);
           }
-          staged = { ...compileContactFilm(original, "parry"), actors: fresh.catchFilm.actors };
-          const arrival=fresh.catchFilm.contacts.find(c=>c.take==="catch").at;
-          const approach=clip=>clip.ballSegments.filter(s=>s.start<arrival);
-          if (JSON.stringify(approach(fresh.catchFilm))!==JSON.stringify(approach(staged))) throw Error("Paired approaches diverged before glove contact");
+          const arrival=fresh.catchFilm.contacts.find(c=>c.take==="catch")?.at;
+          if (arrival==null) throw Error("The ordinary Irwell watch no longer includes the comparison catch");
+          const approach=film=>JSON.stringify(film.ballSegments.filter(s=>s.start<arrival));
+          keeperRecordings = {};
+          for (const take of Object.values(keeperAlternatives)) {
+            const film={ ...compileContactFilm(original, take), actors:fresh.catchFilm.actors };
+            if (approach(fresh.catchFilm)!==approach(film) || !film.contacts.some(c=>c.motion==="save" && c.at===arrival && c.take===take))
+              throw Error("Paired approach or contact diverged for "+take);
+            keeperRecordings[take]=film;
+          }
         } finally { await dev.close(); }
-        await page.evaluate(({record,phase}) => {
+      }
+      if (alternative) {
+        staged=keeperRecordings[alternative];
+        await page.evaluate(({record,phase,session}) => {
           const store = window.__GAME_STORE__;
           if (!store?.setState) throw Error("Paired fixture requires an internal E2E export");
-          const session = store.getState().activeSession;
           const film = session.recordedFilm.slice();
           film[phase-1] = record;
-          store.setState({ activeSession:{ ...session, recordedFilm:film } });
-        }, { record:staged, phase });
+          const activeSession={ ...session, recordedFilm:film };
+          store.setState({ activeSession, gameState:{...store.getState().gameState,activeObservationSession:activeSession} });
+        }, { record:staged, phase, session:keeperBasis.session });
       }
       for (let p = 1; p < phase; p++) await nextPassage(page, pitch);
       const canvas = pitch.getByTestId("touchline-film-canvas").first();
@@ -110,7 +129,12 @@ try {
       const src = unseen ? null : await readFile(path.join(values.corpus, seed + "_" + venue + "_" + phase, "clip.json"));
       const frozen = src ? JSON.parse(src) : clip;
       if (staged && hash(JSON.stringify(staged)) !== hash(JSON.stringify(clip))) throw Error("Paired film differs from the staged fixture");
-      const event = frozen.events.filter(e => e.kind === eventKind).sort((a,b) => Math.abs(a.at-referenceTime)-Math.abs(b.at-referenceTime))[0];
+      const closest = events => events.sort((a,b) => Math.abs(a.at-referenceTime)-Math.abs(b.at-referenceTime))[0];
+      const frozenEvent = closest(frozen.events.filter(e => e.kind === eventKind));
+      const reportedKeeper = name === "irwell-catch" || Boolean(alternative);
+      const event = reportedKeeper
+        ? closest(clip.events.filter(e => e.capture === "save" || e.capture === "saveAttempt" || e.kind === eventKind))
+        : closest(clip.events.filter(e => e.actorId === frozenEvent?.actorId && e.kind === eventKind));
       if (!event || clip.v !== Number(values.version) || clip.family !== frozen.family || clip.sourceId !== frozen.sourceId) {
         throw Error("Frozen take mismatch: " + JSON.stringify({ requested: name, captured: [clip.id,clip.v,clip.family], expected: [frozen.sourceId,values.version,frozen.family] }));
       }
@@ -119,8 +143,15 @@ try {
       const receipt = { name, seed, venue, phase, commit, trackedFilesClean: clean, htmlSha256: htmlSha,
         compiledRuntimeSha256: build?.compiledRuntimeSha256, exportedTree: build?.candidateTreeSha, buildClean: build?.sourceTreeClean,
         capturedAt: new Date().toISOString(), clipId: clip.id, ground: clip.ground.groundName,
-        frozenClipSha256: src ? hash(src) : null, fixtureBasis: staged ? "Paired parry staged via the internal test bridge before opening phase two" : unseen ? "Untuned seed in ordinary new career" : "Ordinary new career matched to the frozen source", renderedClipSha256: hash(JSON.stringify(clip)), sourceId: clip.sourceId, version: clip.v,
-        actor: { id: actor.id, side: actor.side, shirt: actor.shirt }, referenceEvent: event, views: {}, errors };
+        frozenClipSha256: src ? hash(src) : null, fixtureBasis: staged ? "Matched "+alternative+" from the ordinary Irwell catch, staged before opening phase two" : unseen ? "Untuned seed in ordinary new career" : "Ordinary new career matched to the frozen source", renderedClipSha256: hash(JSON.stringify(clip)), sourceId: clip.sourceId, version: clip.v,
+        actor: { id: actor.id, side: actor.side, shirt: actor.shirt }, frozenEvent, referenceEvent: event, views: {}, errors };
+      if (reportedKeeper && clip.v === 3) {
+        const contact = clip.contacts.find(c => c.motion==="save" && Math.abs(c.at-event.at)<.0001);
+        if (!contact || contact.take !== (alternative??"catch")) throw Error("Recorded handling differs from requested take");
+        receipt.keeperComparison = {atSeconds:contact.at,handling:contact.take,actorId:contact.actorId,
+          sourceCatchSha256:hash(JSON.stringify(keeperBasis?.catchFilm ?? clip)),tracksSha256:hash(JSON.stringify(clip.tracks)),
+          incomingSha256:hash(JSON.stringify(clip.ballSegments.filter(s=>s.start<contact.at)))};
+      }
       await writeFile(path.join(folder,"clip.json"), JSON.stringify(clip,null,2));
       const half = button(pitch, "Half speed");
       await expect(half).toHaveAttribute("aria-pressed", "false");
@@ -164,8 +195,8 @@ try {
       if (wanted.has("default") && values.version === "3") {
         await rewind(pitch);
         await follow.click();
-        const atSeconds = Math.round(referenceTime*20)/20;
-        await pitch.getByRole("slider").first().fill(String(atSeconds/2));
+        const atSeconds = Math.round(event.at*20)/20;
+        await pitch.getByRole("slider",{name:"Passage frame"}).fill(String(atSeconds/2));
         await expect(pitch.locator("[data-film-seconds]").first()).toHaveAttribute("data-film-seconds",String(atSeconds));
         const still = await page.screenshot({path:path.join(folder,"career-screen.png")});
         receipt.careerScreen = { file:"career-screen.png", atSeconds, sha256:hash(still) };
@@ -183,10 +214,15 @@ try {
 async function rewind(pitch) {
   const pause = button(pitch, "Pause passage");
   if (await pause.isVisible()) await pause.click();
-  const slider = pitch.getByRole("slider").first();
-  await slider.press("End");
-  await slider.press("Home");
-  await expect(pitch.locator("[data-film-seconds]").first()).toHaveAttribute("data-film-seconds", "0");
+  const slider = pitch.getByRole("slider",{name:"Passage frame"});
+  const film = pitch.locator("[data-film-seconds]").first();
+  // Wait for a real seek commit before requesting frame zero. Two quick keyboard
+  // events can otherwise straddle React's last automatic playback update.
+  await slider.fill("2");
+  await expect(film).toHaveAttribute("data-film-seconds", "4");
+  await slider.fill("0");
+  await expect(film).toHaveAttribute("data-film-seconds", "0");
+  await expect(button(pitch,"Play passage")).toBeVisible();
 }
 
 async function filmLive(pitch, canvas, folder, label) {
