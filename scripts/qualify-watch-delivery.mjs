@@ -143,7 +143,6 @@ async function openCareerWindow(browser, shell) {
     const page = await app.firstWindow();
     const hardware = await app.evaluate(({ app, BrowserWindow, screen }) => {
       const w = BrowserWindow.getAllWindows()[0];
-      w.setFullScreen(true);
       w.focus();
       return { versions: process.versions, userData: app.getPath("userData"), display: screen.getDisplayMatching(w.getBounds()),
         gpu: app.getGPUFeatureStatus() };
@@ -155,7 +154,16 @@ async function openCareerWindow(browser, shell) {
       return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",html)), b => b.toString(16).padStart(2,"0")).join("");
     });
     if (actual !== receipt.htmlSha256) throw Error("The native shell loaded a different export");
-    return { page, origin: "app://host", hardware, close: () => app.close() };
+    const focusDisplay = async () => {
+      // The persisted player settings take effect after hydration. Enter native fullscreen
+      // after opening the career so its initial window preference cannot undo the change.
+      await app.evaluate(({ BrowserWindow }) => {
+        const w = BrowserWindow.getAllWindows()[0]; w.setFullScreen(true); w.focus();
+      });
+      await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, document.hasFocus()])).toEqual([viewport.width, viewport.height, true]);
+      hardware.gpu = await app.evaluate(({app}) => app.getGPUFeatureStatus());
+    };
+    return { page, origin: "app://host", hardware, focusDisplay, close: () => app.close() };
   } catch (error) { await app.close(); throw error; }
 }
 
@@ -186,6 +194,7 @@ try {
         const scenario = ["red-willow", "east-field", "irwell-academy"][(group + run) % 3];
         const pitch = await openWatch(page, window.origin, scenario === "irwell-academy" ? "irwell-fixture-605" : scenario);
         if (scenario === "irwell-academy") await bookFloodlitAcademy(page, pitch);
+        await window.focusDisplay?.();
         let clip;
         // Five viewings per phase. Both the career and its IndexedDB are fresh on the next ground.
         for (let j = 0; j < 15 && group * 15 + j < passages; j++) {
