@@ -11,24 +11,34 @@ const settings: Record<GroundSetting, ActivityType> = {
   street: "streetFootball", park: "schoolMatch", grassroots: "schoolMatch", futsal: "schoolMatch",
 };
 
-const venues: Array<{ setting: GroundSetting; country: string; subRegionName?: string; secondGround?: boolean }> = [
-  { setting: "training", country: "england" }, { setting: "academy", country: "england" },
-  { setting: "tournament", country: "england" }, { setting: "grassroots", country: "england" },
-  { setting: "park", country: "england" }, { setting: "futsal", country: "england" },
-  ...["england", "brazil"].flatMap(country => [false, true].map(secondGround => ({
-    country, setting: "street" as const, subRegionName: country === "england" ? "London" : "São Paulo", secondGround,
-  }))),
+const venues: ReadonlyArray<readonly [setting: GroundSetting, country: string, site: string, layout?: string]> = [
+  ["training", "england", "bow/campus", "training-grid"], ["training", "england", "irwell/campus", "training-lane"],
+  ["academy", "england", "bow/campus", "academy-bowl"], ["academy", "germany", "isar/campus", "academy-bowl"],
+  ["tournament", "england", "bow/common", "festival-overflow"], ["tournament", "england", "peckham/campus", "festival-corridor"],
+  ["grassroots", "england", "bow/common", "grassroots-rope"], ["grassroots", "england", "fen/common", "grassroots-yard"],
+  ["park", "england", "peckham/common"], ["park", "england", "irwell/common"],
+  ["futsal", "england", "bow/hall"], ["futsal", "brazil", "jardim/hall"],
+  ["street", "england", "bow/court"], ["street", "england", "peckham/court"],
+  ["street", "brazil", "mooca/court"], ["street", "brazil", "jardim/court"],
 ];
 
-for (const venue of venues) {
-  test(`booked ${venue.country} ${venue.setting} ground ${venue.secondGround ? 2 : 1} reaches the film`, async ({ page, gamePage }, testInfo) => {
+for (const [setting, country, site, layout] of venues) {
+  test(`booked ${country} ${setting} ground ${site} reaches the film`, async ({ page, gamePage }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await gamePage.goto();
-    await gamePage.injectState({ currentWeek: 8, currentSeason: 1, countries: [venue.country] });
-    const pitches = listObservationGrounds({ ...venue, seed: "local-watch", season: 1, week: 8 });
-    const sites = [...new Map(pitches.map(pitch => [pitch.groundId, pitch])).values()];
-    const selected = sites[venue.secondGround ? 1 : 0];
-    expect(selected).toBeDefined();
+    await gamePage.injectState({ currentWeek: 8, currentSeason: 1, countries: [country] });
+    const groundId = `ground/${country}/${site}`;
+    const selected = listObservationGrounds({ setting, country, groundId, seed: "local-watch", season: 1, week: 8 })
+      .find(pitch => pitch.groundId === groundId && (!layout || pitch.layout === layout));
+    if (!selected) throw Error("Comparison ground missing: " + groundId);
+    // Hide only the two nameplate inscriptions in this blinded canvas capture.
+    await page.evaluate(names => {
+      const fill = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function(text, x, y, maxWidth) {
+        if (this.canvas.width === 512 && this.canvas.height === 96 && names.includes(text)) return;
+        fill.call(this, text, x, y, maxWidth);
+      };
+    }, [selected.groundName, selected.pitchName]);
     const booking = await page.evaluate(({ selected, type }) => {
       const store = (window as unknown as GameWindow).__GAME_STORE__;
       const initial = store.getState().gameState!;
@@ -44,15 +54,18 @@ for (const venue of venues) {
       const session = store.getState().activeSession!;
       return { pitch: activity.observationGround.pitchId, snapshot: session.recordedFilm?.[0]?.ground,
         selectedPitch: selected.pitchId, ground: session.observationGround };
-    }, { selected, type: settings[venue.setting] });
+    }, { selected, type: settings[setting] });
     expect(booking.pitch).toBe(booking.selectedPitch);
     expect(booking.snapshot).toEqual(booking.ground);
-    expect(booking.snapshot).toMatchObject({ groundId: selected.groundId, pitchId: selected.pitchId, setting: venue.setting });
+    expect(booking.snapshot).toMatchObject({ groundId: selected.groundId, pitchId: selected.pitchId, setting });
     await page.getByRole("button", { name: "Begin Observation" }).click();
     const film = page.getByTestId("observation-pitch");
     const canvas = film.getByTestId("touchline-film-canvas");
     await expect(canvas).toHaveAttribute("data-render-state", "ready", { timeout: 20000 });
-    await film.getByRole("button", { name: "Next frame" }).click();
+    const playhead = film.getByRole("slider", { name: "Passage frame" });
+    await playhead.focus();
+    await playhead.press("Home");
+    await film.getByRole("button", { name: "Next passage landmark" }).click();
     await canvas.screenshot({ path: testInfo.outputPath("venue.png") });
     const receipt = testInfo.outputPath("ground.json");
     await writeFile(receipt, JSON.stringify(booking.snapshot));
