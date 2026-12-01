@@ -33,4 +33,10 @@ describe("contact sounds on the displayed film clock", () => {
     }
     expect(play.mock.calls.map(([cue]) => cue.at)).toEqual([1,2]);
   });
+
+  it("plays a contact on the first tactical-board picture after it occurs", () => {
+    const play = vi.fn();
+    presentFilmSounds([{ at: 1.015, material: "boot", gain: .5 }], 1, 1.083, play);
+    expect(play).toHaveBeenCalledOnce();
+  });
 });

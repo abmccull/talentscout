@@ -42,7 +42,9 @@ export function filmSoundCues(clip: EyeTestClip): FilmSoundCue[] {
 /** A seek, scrub or long interruption must never play a backlog of impacts. */
 export function presentFilmSounds(cues: FilmSoundCue[], previous: number, now: number, play: (cue: FilmSoundCue) => void) {
   if (now <= previous) return;
-  const earliest = Math.max(previous, now - .055);
+  // The tactical board presents at 80 ms intervals. Count the full interval for
+  // a regular picture, including a delayed animation frame at 40 Hz.
+  const earliest = now - previous <= .135 ? previous : now - .055;
   for (const cue of cues) {
     if (cue.at > now) break;
     if (cue.at > earliest) play(cue);
