@@ -168,18 +168,18 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
     ankle.localToWorld(offset).sub(groundPoint.set(ball.x, ball.y, ball.z));
     // The support boot approaches heel first, exposing the studs to the
     // arriving ball. Reserve their swept height through the heel-to-sole roll.
-    const safe = radius + (support ? .105 : .081) * scale;
+    const safe = radius + (support ? .105 : .112) * scale;
     const distance = offset.length();
     if (distance >= safe + .065) return;
     ankle.getWorldPosition(groundPoint);
     // Bend around the ball on the ankle's own side. This keeps the advancing
     // toe from flipping from one side of the ball to the other at its centre.
-    if (route && support) direction.set(route.x, 1.8, route.z).normalize();
+    if (route) direction.set(route.x, support ? 1.8 : .75, route.z).normalize();
     else direction.set(groundPoint.x - ball.x, Math.max(.04, groundPoint.y - ball.y) * .95, groundPoint.z - ball.z).normalize();
     const along = direction.dot(offset);
     const away = Math.sqrt(Math.max(0, safe * safe - offset.lengthSq() + along * along)) - along;
     const feather = 1 - MathUtils.smoothstep(distance, safe, safe + .065);
-    groundPoint.addScaledVector(direction, MathUtils.clamp(away, 0, .26) * weight * feather);
+    groundPoint.addScaledVector(direction, MathUtils.clamp(away, 0, support ? .26 : .31) * weight * feather);
     fit(bones["hip" + socket], bones["knee" + socket], ankle, groundPoint, tip.set(0, 0, 0), 1);
   }
   function clearSupportSole(side: "L" | "R") {
@@ -200,6 +200,12 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
     fit(bones["hip" + side], bones["knee" + side], ankle, groundPoint, tip.set(0, 0, 0), 1);
   }
   return {
+    carryBetweenTouches(ball: ContactAnchor["ball"], radius: number, scale: number, plan: FootballStep | undefined) {
+      for (const socket of ["L","R"] as const) {
+        const support = socket === "L" ? plan?.left.support : plan?.right.support;
+        passBesideBall(socket, ball, radius, scale, 1 - MathUtils.smoothstep(support ?? 0, .6, .95), undefined, false);
+      }
+    },
     settleForGrip(root: Object3D, ball: ContactAnchor["ball"], radius: number, scale: number, weight: number, side?: number, palm?: ContactAnchor["ball"]) {
       if (weight < .001) return;
       let worst = 0;
@@ -346,9 +352,14 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
         fit(bones["hip" + other], bones["knee" + other], bones["ankle" + other], anchor.plant, bootMarkers.sole, plant);
       }
       fit(bones["hip" + socket], bones["knee" + socket], foot, groundPoint, tip, aim);
-      if (performance.openPass && liveBall && performance.untilContact > 0) {
-        passBesideBall(other, liveBall, anchor.radius, scale, 1 - MathUtils.smoothstep(load, .65, .90), anchor.approachSide, true);
-        passBesideBall(socket, liveBall, anchor.radius, scale, MathUtils.smoothstep(performance.untilContact, .06, .13), undefined, false);
+      if (performance.clearance && liveBall) {
+        if (strike && performance.untilContact > 0) {
+          passBesideBall(other, liveBall, anchor.radius, scale, 1 - MathUtils.smoothstep(load, .65, .90), anchor.approachSide, true);
+          passBesideBall(socket, liveBall, anchor.radius, scale, MathUtils.smoothstep(performance.untilContact, .06, .13), undefined, false);
+        } else if (record.motion === "dribble") {
+          passBesideBall(socket, liveBall, anchor.radius, scale,
+            MathUtils.smoothstep(Math.abs(performance.untilContact), .012, .055), undefined, false);
+        }
       }
       if (strike && plant < 1) clearSupportSole(other);
     },

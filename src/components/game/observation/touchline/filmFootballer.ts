@@ -1,4 +1,5 @@
 import { rigSideForFilm } from "@/engine/observation/filmSides";
+import { sampleBallSegments } from "@/engine/observation/ballPhysicsV3";
 import { sampleTouchlineFilm, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
 import type { PhysicalEyeTestClip, RecordedContact, TouchlineActorPose, TouchlineSample } from "@/engine/observation/touchlineFilmTypes";
 import type { FootballerPose, createFootballer } from "./footballer";
@@ -192,7 +193,11 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
     if (!steps && state.gaitPhase !== undefined) {
       steps = planFootballSteps(recorded.tracks[actorId], recorded.duration, shirts.get(actorId)!,
         t => actorsAt(t)[actorId].heading, !keepers.has(actorId), recorded.v === 3 ? actorId : undefined,
-        hasReaction ? t => { const actor = actorsAt(t)[actorId]; return [actor.x, actor.z]; } : undefined);
+        hasReaction ? t => { const actor = actorsAt(t)[actorId]; return [actor.x, actor.z]; } : undefined,
+        revised && recorded.groundCarries?.some(c => c.actorId === actorId) ? t => {
+          const at = sampleBallSegments(recorded.ballSegments, t);
+          return at?.ownerId === actorId && at.ball.y < .26 ? at.ball : undefined;
+        } : undefined);
       footwork.set(actorId, steps);
     }
     const step = steps?.(seconds, state.heading);
@@ -264,6 +269,7 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       motion,
       pressure: underPressure,
       gaze,
+      carrying: revised && sample?.ownerId === actorId && sample.ball.y < .26,
       performance,
       physicalContact: anchor,
       liveBall: sample?.ball,

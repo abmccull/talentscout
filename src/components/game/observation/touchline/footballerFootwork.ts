@@ -23,7 +23,8 @@ const HZ = 30;
 const BEARING_HZ = 12;
 const angleBetween = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 export function planFootballSteps(track: RunTrack, duration: number, shirt: number,
-  bearingAt: (t: number) => number, outfield = true, identity?: string, positionAt?: (seconds: number) => GroundPoint) {
+  bearingAt: (t: number) => number, outfield = true, identity?: string, positionAt?: (seconds: number) => GroundPoint,
+  carriedBallAt?: (seconds: number) => { x: number; z: number } | undefined) {
   const style = identity === undefined ? undefined : athleteIdentityHash(identity);
   const strideScale = style === undefined ? 1 : .96 + (style & 255) / 255 * .08;
   const stanceScale = style === undefined ? 1 : .96 + ((style >>> 8) & 255) / 255 * .08;
@@ -125,8 +126,29 @@ export function planFootballSteps(track: RunTrack, duration: number, shirt: numb
       const j = MathUtils.clamp(Math.floor(mid), 0, last - 1);
       const heading = facingAt(mid / HZ).hips;
       const width = stanceScale * side * MathUtils.lerp(0.14, 0.095, MathUtils.smoothstep(start.speed, 1.5, 4.2));
-      const x = MathUtils.lerp(nodes[j].x, nodes[j + 1].x, mid - j) + Math.sin(heading) * width;
-      const z = MathUtils.lerp(nodes[j].z, nodes[j + 1].z, mid - j) - Math.cos(heading) * width;
+      let x = MathUtils.lerp(nodes[j].x, nodes[j + 1].x, mid - j) + Math.sin(heading) * width;
+      let z = MathUtils.lerp(nodes[j].z, nodes[j + 1].z, mid - j) - Math.cos(heading) * width;
+      if (carriedBallAt) {
+        // Put the entire stance beside the owner's rolling ball. The stance
+        // footprint is chosen once so clearing the shoe never slides a planted leg.
+        const rightX = Math.sin(heading), rightZ = -Math.cos(heading);
+        let shiftPlus = 0, shiftMinus = 0;
+        for (let k = 0; k <= 5; k++) {
+          const ball = carriedBallAt(indexAtCycle(strike + stance * k / 5) / HZ);
+          if (!ball) continue;
+          const dx = ball.x - x, dz = ball.z - z;
+          const forward = Math.cos(heading) * dx + Math.sin(heading) * dz;
+          const end = Math.max(0, forward - .14, -.09 - forward);
+          if (end >= .19) continue;
+          const cross = rightX * dx + rightZ * dz;
+          const needed = Math.sqrt(.19 * .19 - end * end);
+          shiftPlus = Math.max(shiftPlus, cross + needed);
+          shiftMinus = Math.max(shiftMinus, -cross + needed);
+        }
+        const shift = MathUtils.clamp(shiftPlus < shiftMinus ? shiftPlus : -shiftMinus, -.22, .22);
+        x += rightX * shift;
+        z += rightZ * shift;
+      }
       return { x, z, stance };
     });
     return (cycles: number, speed: number): BootStep => {

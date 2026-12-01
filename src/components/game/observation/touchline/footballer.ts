@@ -44,6 +44,7 @@ export interface FootballerPose {
   ballLook?: number;
   ballDip?: number;
   gaze?: OutfieldGaze;
+  carrying?: boolean;
   look?: number;
   side?: -1 | 1;
   seconds?: number;
@@ -351,6 +352,7 @@ export function createFootballer(
     ballLook = 0,
     ballDip = 0,
     gaze,
+    carrying,
     look,
     side = 1,
     seconds = 0,
@@ -742,6 +744,7 @@ export function createFootballer(
         contacts.recordedBoot(root, physicalContact, performance, side, athlete.height, liveBall);
       }
     }
+    if (carrying && !performance && liveBall) contacts.carryBetweenTouches(liveBall, ballRadius, athlete.height, step);
     if (heldBall) {
       const grip = !documented && motion?.kind === "save" ? T.MathUtils.smoothstep(motion.phase, 0.5, 0.85) : 1;
       if (documented) contacts.gloves(root, heldBall, ballRadius, athlete.height, grip * gripWeight);

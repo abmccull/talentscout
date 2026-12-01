@@ -21,6 +21,7 @@ export interface ContactPerformance {
   swing: number;
   lift: number;
   openPass: boolean;
+  clearance: boolean;
 }
 
 export function contactPerformance(record: RecordedContact, seconds: number, turn: number, revised = false): ContactPerformance {
@@ -49,7 +50,7 @@ export function contactPerformance(record: RecordedContact, seconds: number, tur
     ? -amount * .30 * smoothstep(beat, 0, 2) * (1 - smoothstep(beat, 2, 3))
     : amount * .33 * smoothstep(beat, 3, 4) * (1 - smoothstep(beat, 4, 5));
   const lift = before ? -swing * (openPass ? 1.18 : .47) : swing * (openPass ? .85 : .62);
-  return { record, beat, weight, load, turn, swing, lift, openPass, untilContact: at - seconds };
+  return { record, beat, weight, load, turn, swing, lift, openPass, clearance: revised, untilContact: at - seconds };
 }
 
 const signedAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
