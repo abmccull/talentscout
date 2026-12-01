@@ -117,6 +117,7 @@ function keeperHandling(clip: EyeTestClipV2, forced?: KeeperOutcome) {
   const side = -(arrival.to[0] - set[0]) * Math.sin(facing) + (arrival.to[1] - set[1]) * Math.cos(facing);
   save.reachSide ??= side < 0 ? "right" : "left";
   save.facing = facing;
+  Object.assign(save, { handling: outcome });
   save.capture = outcome === "miss" ? "saveAttempt" : "save";
   arrival.to = contactPoint(clip, keeper, arrival.end, arrival.endHeight, facing, save.reachSide);
   if (outcome === "catch" && !wasParry) return;
@@ -544,7 +545,17 @@ export function recordBallSegments(clip: EyeTestClipV2): BallSegmentV3[] {
       }
     }
   }
-  return segments.sort((a, b) => a.start - b.start);
+  // Persist micrometre-scale coefficients: enough precision for the whole eight seconds,
+  // without serializing the collision solver's floating-point noise into every saved career.
+  const compact = (n: number) => Math.round(n * 1e6) / 1e6 || 0;
+  for (const segment of segments) {
+    segment.start = compact(segment.start);
+    segment.end = compact(segment.end);
+    for (const vector of [segment.p, segment.v, segment.a, segment.omega, segment.angularAcceleration]) {
+      if (vector) for (let i = 0; i < 3; i++) vector[i] = compact(vector[i]);
+    }
+  }
+  return segments.filter(s => s.end > s.start).sort((a, b) => a.start - b.start);
 }
 
 const spinOrigins = new WeakMap<readonly BallSegmentV3[], Point3[]>();
