@@ -130,6 +130,33 @@ export function dressBookedTouchline(s: GroundScenery, g: GroundSnapshot) {
     s.box(timber,x,1.04,z-.51,2.84,.11,.57);
     s.box(roof,x,2.42,z-1.8,4.09,.18,2.52,-.05);
   } else if (g.setting === "futsal") {
+    if (g.groundId === "ground/brazil/jardim/hall") {
+      // The hillside school's older multi-sport markings show through the refinished varnish.
+      const faintBlue = 0x7c9293;
+      const keyLength = Math.min(4.2, g.lengthM * .14);
+      for (const end of [-1, 1]) {
+        const key = end * (g.lengthM / 2 - keyLength);
+        for (const flank of [-1, 1]) {
+          s.box(faintBlue, end * (g.lengthM / 2 - keyLength / 2), .008, flank * 1.7, keyLength, .005, .046);
+        }
+        s.arc(faintBlue, key, 0, 1.7, end > 0 ? Math.PI / 2 : -Math.PI / 2,
+          end > 0 ? 1.5 * Math.PI : Math.PI / 2, .046, .009);
+      }
+      // High ventilators run the length of the far side; the runway under them stays clear.
+      for (let column = 0; column < 8; column++) {
+        const at = g.lengthM * ((column + .5) / 8 - .5);
+        s.box(0x6b837b, at, 2.34, -g.widthM / 2 - 2.88, g.lengthM / 8 - .18, 1.18, .085);
+        for (let louvre = 0; louvre < 4; louvre++) {
+          s.box(0xd3c8a6, at, 1.98 + louvre * .23, -g.widthM / 2 - 2.81, g.lengthM / 8 - .28, .115, .09, -.20);
+        }
+      }
+    } else if (g.groundId === "ground/england/bow/hall") {
+      // Timber acoustic wainscot and a maroon skirting strip in the converted school hall.
+      const depth = -g.widthM / 2 - 2.85;
+      for (let at = -g.lengthM / 2; at < g.lengthM / 2; at += .74)
+        s.box(0x9c8265, at, .79, depth, .715, 1.52, .06);
+      s.box(0x8c5850, 0, 1.57, depth, g.lengthM + .3, .15, .067);
+    }
     // Flat impact pads and their stitched seams on each end wall leave the goalmouth clear.
     const half = observationPitchGeometry(g).barrier!.halfLength;
     for (const end of [-1,1]) for (let i = -2; i <= 2; i++) {
