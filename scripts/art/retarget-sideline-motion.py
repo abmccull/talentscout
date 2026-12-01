@@ -4,6 +4,7 @@ Blender frame numbers are inclusive at 60 Hz. Each --window argument specifies
 one excerpt selected in the source take (watch/applaud/film/point).
 """
 import argparse
+import json
 import hashlib
 import importlib
 from math import atan2
@@ -114,6 +115,7 @@ parser.add_argument("--talk", type=Path, required=True, help="Private Pack 03 Ro
 for alias in ("watch", "applaud", "film", "point"):
     parser.add_argument("--" + alias, type=int, nargs=2, metavar=("FIRST", "LAST"), required=True)
 parser.add_argument("--phone-grip", choices=("left", "right", "both"), default="both")
+parser.add_argument("--seat-output", type=Path, help="Optional seven-joint seated base for the existing dressed rig")
 parser.add_argument("--output", type=Path, required=True)
 args = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
 joints = rig.load_joints()
@@ -140,6 +142,13 @@ for name, source, filename in [
     if name == "applaud":
         fit_claps(clip, joints)
     if name == "film":
+        if args.seat_output:
+            # Keep the actual seated base before transferring the phone performance to standing feet.
+            lower = ("pelvis", "hipL", "hipR", "kneeL", "kneeR", "ankleL", "ankleR")
+            seat = {**clip["extras"], "sourceFrame": first, "rotations": {
+                joint: [round(q / 32767, 6) for q in clip["rotations"][joint][:4]] for joint in lower
+            }}
+            args.seat_output.write_text(json.dumps(seat, indent=2) + "\n", encoding="utf-8")
         stand_camera_operator(clip, clips[0])
         clip["extras"]["phoneGrip"] = args.phone_grip
     if name == "point":

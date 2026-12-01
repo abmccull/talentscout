@@ -7,6 +7,11 @@ export const within = (value: number, min: number, max: number) => Math.max(min,
 export const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 export const smooth = (u: number) => u * u * (3 - 2 * u);
 
+export function sampledTrack(count: 9 | 81, sample: (t: number) => GroundPoint): RunTrack {
+  const points = Array.from({ length: count }, (_, i) => sample(8 * i / (count - 1)));
+  return [points[0],points[1],points[2],points[3],points[4],...points.slice(5)];
+}
+
 export const carryCompatible = (event: FilmEvent) =>
   !event.capture && event.kind !== "kick" && event.kind !== "receive" && event.kind !== "header" &&
   event.kind !== "throw" && event.kind !== "catch" && event.kind !== "dive";

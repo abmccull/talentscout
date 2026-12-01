@@ -53,6 +53,30 @@ if "--turning-step" in sys.argv:
         "elbowL": [(0,0,0), (-6,0,0), (-12,0,0), (-6,0,0), (-19,0,0), (0,0,0)],
     })
 
+header = "--glancing-header" in sys.argv
+if header:
+    # From the last adjustment step, spread the arms to balance the lift,
+    # brace over the support hip and nod through the outlet before landing.
+    OUTPUT = OUTPUT.with_name("glancingHeader.json")
+    KEYS = {
+        "chest": [(0,0,0), (2,-2,0), (-5,-8,-3), (2,3,-1), (8,12,3), (0,0,0)],
+        "neck": [(0,0,0), (-2,-1,0), (-5,-5,1), (1,1,0), (6,7,0), (0,0,0)],
+        # Absolute limb poses. The near forearm lifts for balance as the
+        # far arm sweeps behind, then they exchange on the landing step.
+        "shoulderL": [(0,0,0), (12,0,-14), (-29,3,-34), (-16,3,-38), (16,1,-21), (0,0,0)],
+        "shoulderR": [(0,0,0), (23,2,14), (11,-2,30), (30,-7,32), (-19,-1,18), (0,0,0)],
+        "elbowL": [(0,0,0), (-44,0,0), (-76,0,0), (-65,0,0), (-43,0,0), (0,0,0)],
+        "elbowR": [(0,0,0), (-33,0,0), (-58,0,0), (-36,0,0), (-55,0,0), (0,0,0)],
+        # Left leg pushes, right knee lifts. Mirror from the recorded
+        # support side independently of which side of the brow redirects.
+        "hipL": [(0,0,0), (-22,0,-3), (-12,0,-3), (-6,0,-3), (-22,0,-3), (0,0,0)],
+        "kneeL": [(0,0,0), (44,0,0), (19,0,0), (33,0,0), (31,0,0), (0,0,0)],
+        "ankleL": [(0,0,0), (-20,0,0), (3,0,0), (9,0,0), (-7,0,0), (0,0,0)],
+        "hipR": [(0,0,0), (-18,0,4), (-32,0,4), (-29,0,4), (-18,0,4), (0,0,0)],
+        "kneeR": [(0,0,0), (33,0,0), (54,0,0), (61,0,0), (39,0,0), (0,0,0)],
+        "ankleR": [(0,0,0), (-11,0,0), (-13,0,0), (-7,0,0), (-14,0,0), (0,0,0)],
+    }
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 # Fit a smooth cubic between keys using Blender's animation curves and bake
@@ -67,9 +91,12 @@ for name, poses in KEYS.items():
     controls[name] = obj
 
 samples = {name: [] for name in KEYS}
-for frame in range(0, 41, 2):
+for frame in range(0, 41, 4 if header else 2):
     scene.frame_set(frame)
     for name, obj in controls.items():
-        q = obj.rotation_euler.to_quaternion().normalized()
-        samples[name].extend(round(v * 32767) for v in (q.x, q.y, q.z, q.w))
+        if header:
+            samples[name].extend(round(v * 1000) for v in obj.rotation_euler)
+        else:
+            q = obj.rotation_euler.to_quaternion().normalized()
+            samples[name].extend(round(v * 32767) for v in (q.x, q.y, q.z, q.w))
 OUTPUT.write_text(json.dumps(samples, separators=(",", ":")) + "\n", encoding="utf8")

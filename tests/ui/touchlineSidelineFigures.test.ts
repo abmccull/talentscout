@@ -45,6 +45,29 @@ describe("the rendered sideline", () => {
     cast.dispose();
   });
 
+  it("keeps the boots and pelvis supported through a seated witness gesture and backward seek", () => {
+    const actor = { ...directSideline(createTrainingFilm("bench", 0))[0], role: "substitute" as const,
+      x: 0, y: 0, z: 0, yaw: 0, seatTop: .515, leaning: true, hasPhone: false,
+      cue: { gesture: "point" as const, start: 3.2, duration: 1.5, target: [4, 7] as const } };
+    const cast = createSidelineFigures(model, [actor]);
+    const body = cast.roots[0], camera = new PerspectiveCamera(46, 1.8, .1, 80);
+    camera.position.set(1, 1.9, 5); camera.lookAt(0, .95, 0); camera.updateMatrixWorld();
+    const draw = (time: number) => cast.draw(time, camera, {dataset: {}}, {x: 3, z: 7});
+    const at = (name: string) => body.getObjectByName(name)!.getWorldPosition(new Vector3());
+    draw(2);
+    const foot = at("ankleL"), hips = at("pelvis"), hand = at("handL");
+    expect(hips.y - actor.seatTop).toBeCloseTo(.095 * body.scale.y, 5);
+    expect(at("kneeL").z - hips.z).toBeGreaterThan(.28);
+    expect(at("ankleL").y).toBeLessThan(.26);
+    expect(at("ankleL").y).toBeGreaterThan(.045);
+    draw(4);
+    expect(at("ankleL").distanceTo(foot)).toBeLessThan(.00001);
+    expect(at("handL").distanceTo(hand)).toBeGreaterThan(.10);
+    draw(2);
+    expect(at("handL").distanceTo(hand)).toBeLessThan(.00001);
+    cast.dispose();
+  });
+
   it("leaves all crowd motion diagnostics empty when the optional character model is unavailable", () => {
     const cast = createSidelineFigures(undefined, directSideline(createTrainingFilm("missing-civilian", 0)));
     const canvas = { dataset: {} as DOMStringMap };

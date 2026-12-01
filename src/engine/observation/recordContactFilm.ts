@@ -50,7 +50,7 @@ function stageContact(clip: EyeTestClipV2, actorId: string, at: number, action: 
     action.motion === "dribble" ? .13 : action.motion === "save" ? .43 : .24;
   const recovery = action.motion === "dribble" ? .15 : action.take === "shot" || action.motion === "save" ? .46 : .32;
   const before = load + Math.min(approachSpeed / 35, .13);
-  return { actorId, ...action, foot, supportFoot: foot === "right" ? "left" : "right", at, approachSpeed,
+  return { actorId, ...action, ...(event?.header && { header: event.header }), foot, supportFoot: foot === "right" ? "left" : "right", at, approachSpeed,
     heading: rounded(heading), plantAt: rounded(Math.max(0, at - before)),
     backswingAt: rounded(Math.max(0, at - before * .45)),
     followThroughAt: rounded(Math.min(8, at + recovery * .42)), recoveryAt: rounded(Math.min(8, at + recovery)) };

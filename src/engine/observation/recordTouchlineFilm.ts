@@ -1,5 +1,6 @@
 import { oppositeSide } from "./filmSides";
 import { filmBodyFrame } from "./filmBodyFrame";
+import { pickUpRunner } from "./returningOutsideRun";
 import { ability, brakingTurn, controlInterval, defendingRun, deliveryError, intendedPassPace, placedPoint, reachableInterception, recoverTouch, resolveDelivery,
   recordFootballLooks, releaseDelay, rollingPoint, selectPerformanceBranch, sharedApproach, stepToBall } from "./footballPerformance";
 import { createRNG } from "../rng";
@@ -10,6 +11,7 @@ import type { ActionFamily, BodyPose, EyeTestClipV2, FilmRole, GroundPoint, RunT
 import { getPassage, TOUCHLINE_FAMILIES } from "./touchlinePassages";
 import { recordPressureShapeReaction } from "./pressureReceptionSupport";
 import { planLowCross, resolveKeeperRead } from "./keeperRead";
+import { planGlancingHeader, type HeaderDelivery } from "./planGlancingHeader";
 import { rollingDeceleration } from "./ballPhysicsV3";
 import { contactPoint, recordGroundCarries, rounded, trackPosition, within } from "./touchlineMotion";
 import type { OfficialAppearance, OfficialFilmSheet } from "./officialFilmSheet";
@@ -153,6 +155,8 @@ export interface FilmRecordingInput {
   ground: GroundSnapshot;
   players: readonly SessionPlayer[];
   phaseIndex: number;
+  /** For a returning run the team repeats the previous approach under closer marking. */
+  repeatRunAt?: number;
   minute: number;
   /** The named participant in the short opening event, independent of the scout's focus. */
   openingLead?: string;
@@ -227,7 +231,7 @@ function returnCompanion(input: FilmRecordingInput): ActionFamily {
 
 export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3 = 2): EyeTestClipV2 {
   const { ground, sourceId, openingLead } = input;
-  const phaseIndex = input.official ? input.minute : input.phaseIndex;
+  const phaseIndex = input.official ? input.minute : input.phaseIndex - (input.repeatRunAt === undefined ? 0 : 1);
   const slot = input.official ? "m" + input.minute : phaseIndex;
   const seed = sourceId + "/passage/" + slot;
   const rng = createRNG(seed);
@@ -396,14 +400,19 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
   }
   if (physical && cast.marker && cast.runner) {
     tracks[cast.marker.id] = defendingRun(tracks[cast.marker.id], tracks[cast.runner.id], defending, markerProfile);
+    if (input.repeatRunAt !== undefined) {
+      tracks[cast.marker.id] = pickUpRunner(tracks[cast.marker.id], tracks[cast.runner.id], input.repeatRunAt);
+      // Release sooner when the return pass is still open. Normal interception and touch resolution follow.
+      if (script.passes[1]?.from === "runner") script.passes[1].at = rounded(script.passes[1].at-.22);
+    }
     if (family === "receiveUnderPressure" && branch === 0)
       tracks[cast.runner.id] = brakingTurn(tracks[cast.runner.id], script.passes[1].at);
   }
   const firstRole = script.passes[0].from;
   const clip: EyeTestClipV2 = {
     v: 2,
-    ...(recordingVersion === 3 && { performanceRevision: 2 as const, observationRevision: 3 as const }),
-    id: sourceId + "/film/2/" + slot,
+    ...(recordingVersion === 3 && { performanceRevision: 2 as const, observationRevision: 3 as const, watchRevision: 1 as const }),
+    id: sourceId + "/film/2/" + (input.official ? slot : input.phaseIndex),
     sourceId,
     ...(input.official && {
       officialFixture: {
@@ -487,8 +496,11 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
           ? 0.17
           : 0.12;
   let heldHeight = clip.initialBallHeight;
+  let headerDelivery: HeaderDelivery | undefined;
+  let redirectedOwner: EyeTestActor | undefined;
   for (const [i, pass] of script.passes.entries()) {
-    const from = actorFor(pass.from);
+    const from = redirectedOwner ?? actorFor(pass.from);
+    redirectedOwner = undefined;
     if (sideline && i === 1) {
       const before = contactPoint(clip, from, pass.at, 0.11);
       const board = ground.boundary === "boards";
@@ -584,7 +596,10 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
       }
       break;
     }
-    const scriptedReceiver = typeof pass.to === "string" ? actorFor(pass.to) : undefined;
+    const glancing = pass.flight === "header" ? headerDelivery : undefined;
+    let scriptedReceiver = glancing?.outlet ?? (typeof pass.to === "string" ? actorFor(pass.to) : undefined);
+    if (scriptedReceiver?.id === from.id && i > 1 && script.passes[i - 1].flight === "header" && headerDelivery)
+      scriptedReceiver = actorFor(script.passes[i - 1].from);
     let receiver = scriptedReceiver;
     const qualifyPass = physical && receiver && !pass.flight && !pass.catch &&
       !(family === "receiveUnderPressure" && (i === 0 || (i === 1 && receivingOutcome === "protect")));
@@ -612,11 +627,11 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
     const plannedAt=Math.max(pass.at+delay,(prev?.end ?? -1)+.14);
     const at = prev && ((heading && prev.landing === "head") || parry || looseFirstTouch) ? prev.end : physical ? rounded(plannedAt) : plannedAt;
     if (i === 0 && hands) heldHeight = 0.94;
-    const startHeight = heading ? 1.73 : hands && pass.flight !== "spill" ? 0.94 : heldHeight;
-    const fromPoint = contactPoint(clip, from, at, startHeight);
+    const startHeight = glancing?.height ?? (heading ? 1.73 : hands && pass.flight !== "spill" ? 0.94 : heldHeight);
+    const fromPoint = glancing?.centre ?? contactPoint(clip, from, at, startHeight);
     const lowCross = physical && pass.flight === "lowCross" && pass.catch === "hands"
       ? planLowCross(clip,from.id,fromPoint,at) : undefined;
-    const endHeight =
+    let endHeight =
       pass.catch === "hands" ? (pass.flight === "lowCross" ? lowCross?.height ?? 0.34 : 0.96) : pass.catch === "head" ? 1.73 : 0.11;
     const fixed = typeof pass.to !== "string" ? toWorld(pass.to) : undefined;
     const speed =
@@ -650,6 +665,37 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
     if (i === 0 && receivingTime !== undefined) end = rounded(receivingTime);
     if (looseFirstTouch) end = rounded(at + 0.62);
     toPoint = receiver ? contactPoint(clip, receiver, end, endHeight) : fixed!;
+    const next = script.passes[i + 1];
+    const planHeader = physical && clip.watchRevision === 1 && pass.catch === "head" && next?.flight === "header";
+    let missedHeaderAim: GroundPoint | undefined;
+    if (planHeader && receiver && typeof next.to === "string") {
+      headerDelivery = planGlancingHeader(clip, receiver, actorFor(next.to), fromPoint, at, end, pace, next.catch === "hands");
+      const target = headerDelivery?.centre ?? toPoint;
+      const crossLength = Math.hypot(target[0] - fromPoint[0], target[1] - fromPoint[1]);
+      const error = deliveryError(executionSeed, participantById.get(from.id), crossLength, defending, false);
+      // A runner who reads the cross earlier has a larger useful adjustment
+      // before taking off. A service wide of that corridor passes untouched.
+      const timeToAdjust = within(end - at - .45, 0, 1.8);
+      const corridor = .64 + .52 * timeToAdjust + .024 * ability(participantById.get(receiver.id), "anticipation");
+      if (Math.abs(error.side) > corridor) {
+        missedHeaderAim = target;
+        toPoint = placedPoint(fromPoint, target, error);
+        endHeight = headerDelivery?.height ?? 1.73;
+        headerDelivery = undefined;
+        receiver = undefined;
+      } else if (headerDelivery) {
+        toPoint = headerDelivery.centre;
+        endHeight = headerDelivery.height;
+      } else {
+        // The service sails beyond the intended runner; no header, possession
+        // transfer or scripted subsequent kick is awarded at the missed reach.
+        const dx = toPoint[0] - fromPoint[0], dz = toPoint[1] - fromPoint[1];
+        const length = Math.max(.1, Math.hypot(dx, dz));
+        toPoint = [rounded(toPoint[0] - .78 * dz / length), rounded(toPoint[1] + .78 * dx / length)];
+        endHeight = 2.28;
+        receiver = undefined;
+      }
+    }
     const aim = toPoint;
     if (lowCross) {
       const dx=toPoint[0]-fromPoint[0],dz=toPoint[1]-fromPoint[1],length=Math.max(.01,Math.hypot(dx,dz));
@@ -721,6 +767,7 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
       lift,
       drag: airborne || hands ? 0 : drag,
       landing: receiver ? pass.catch ?? "boot" : "free",
+      ...(missedHeaderAim && {aimPoint: missedHeaderAim, intendedToId: intended?.id}),
       ...((lowCross || qualifyPass || (physical && pass.flight==="shot")) && {aimPoint:aim,intendedToId:intended?.id}),
       ...(settleTime!==undefined && {settleTime}),
       ...(unopposed && {unopposed}),
@@ -742,6 +789,15 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
                 ? "sends a low ball back across the goal area."
                 : "plays the ball along the ground.";
     if (!parry && !looseFirstTouch) add(at, from, kind, text, 0.74);
+    if (glancing) {
+      clip.events[clip.events.length - 1].header = glancing.take;
+      redirectedOwner = receiver;
+    }
+    if (planHeader && !receiver && intended) {
+      clip.events = clip.events.filter(e => e.at < end);
+      add(end, intended, "run", "turns to chase as the cross carries beyond their reach.", .88, ["offBallMovement"]);
+      break;
+    }
     if (pass.flight === "shot") clip.events[clip.events.length - 1].capture = "shoot";
     if (receiver && !(pass.catch === "head" && script.passes[i + 1]?.flight === "header")) {
       const intercepted = receiver.side !== from.side && receiver.position !== "GK";
@@ -822,7 +878,8 @@ function orientContacts(clip: EyeTestClipV2) {
     const previous = clip.ballTravel[index - 1];
     const redirect = previous?.toId === journey.fromId && Math.abs(previous.end - journey.start) < 0.002;
     if (start) {
-      if (!(redirect && (previous.landing === "hands" || clip.pressureReception?.at === journey.start))) start.facing = rounded(
+      if (start.header) start.facing = start.header.bearing;
+      else if (!(redirect && (previous.landing === "hands" || clip.pressureReception?.at === journey.start))) start.facing = rounded(
         redirect && previous.landing === "head"
           ? Math.atan2(previous.from[1] - previous.to[1], previous.from[0] - previous.to[0])
           : outgoing,
@@ -840,6 +897,10 @@ function orientContacts(clip: EyeTestClipV2) {
     if (!journey.toId) continue;
     const receive = eventsAt(journey.toId, journey.end);
     if (!receive) continue;
+    if (receive.header) {
+      receive.facing = receive.header.bearing;
+      continue;
+    }
     const incoming = Math.atan2(journey.from[1] - journey.to[1], journey.from[0] - journey.to[0]);
     let facing = incoming;
     // See the arriving pass over one shoulder while keeping the exit in view.

@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from "three";
 
 import { bookedBallRadius } from "@/engine/world/observationPitchGeometry";
+import type { BallSegmentV3 } from "@/engine/observation/touchlineFilmTypes";
 
 interface BallFrame {
   ball: { x: number; y: number; z: number };
@@ -8,6 +9,46 @@ interface BallFrame {
 }
 
 export const matchBallRadius = (lowBounce: boolean) => bookedBallRadius(lowBounce ? "lowBounce" : "standard");
+
+function precedingKey<T extends { time: number }>(keys: readonly T[], seconds: number): T {
+  let left = 0, right = keys.length;
+  while (right - left > 1) {
+    const mid = (left + right) >>> 1;
+    if (keys[mid].time <= seconds) left = mid;
+    else right = mid;
+  }
+  return keys[left];
+}
+
+/** Apply each recorded world-axis rotation to the orientation at the previous impact. */
+export function createRecordedBallRoll(segments: readonly BallSegmentV3[]) {
+  const axis = new Vector3(), turn = new Quaternion();
+  function advance(rotation: Quaternion, segment: BallSegmentV3, dt: number) {
+    axis.fromArray(segment.omega).multiplyScalar(dt);
+    // Rolling resistance slows the ball around its rolling axis. Airborne segments have constant spin.
+    if (segment.angularAcceleration) {
+      const scale = dt * dt / 2;
+      const [ax, ay, az] = segment.angularAcceleration;
+      axis.x += ax * scale;
+      axis.y += ay * scale;
+      axis.z += az * scale;
+    }
+    const angle = axis.length();
+    if (angle > 0) rotation.premultiply(turn.setFromAxisAngle(axis.divideScalar(angle), angle));
+  }
+  const orientation = new Quaternion();
+  const keys = segments.map(segment => {
+    const key = { time: segment.start, orientation: orientation.clone(), segment };
+    advance(orientation, segment, segment.end - segment.start);
+    return key;
+  });
+  return (seconds: number, target: Quaternion) => {
+    if (!keys.length) { target.identity(); return; }
+    const { segment, orientation: start } = precedingKey(keys, seconds);
+    target.copy(start);
+    advance(target, segment, Math.max(0, Math.min(seconds, segment.end) - segment.start));
+  };
+}
 
 /** Roll through the recorded path in metres. A cut back across the pitch rotates about a
  * different axis from a forward pass. Checkpoints keep the panels in the same orientation
@@ -40,13 +81,8 @@ export function createBallRoll(
     return { time, frame: { ball: frame.ball, ownerId: frame.ownerId }, rotation: rotation.clone() };
   });
   return (seconds: number, current: BallFrame, target: Quaternion) => {
-    let left = 0, right = keys.length;
-    while (right - left > 1) {
-      const mid = (left + right) >>> 1;
-      if (keys[mid].time <= seconds) left = mid;
-      else right = mid;
-    }
-    target.copy(keys[left].rotation);
-    advance(target, keys[left].frame, current);
+    const key = precedingKey(keys, seconds);
+    target.copy(key.rotation);
+    advance(target, key.frame, current);
   };
 }

@@ -16,6 +16,7 @@ import { withTiedHair } from "./tiedHair";
 import { athleteAppearance, athleteIdentityHash, fitAthletePoint, type AthleteAppearance } from "./athleteAppearance";
 import { matchKitFinish } from "./kitFinish";
 import { poseMovingStrike, type ContactPerformance } from "./contactPerformance";
+import { browNormal, faceHeader, poseGlancingHeader } from "./headerPerformance";
 import type { FootballStep } from "./footballerFootwork";
 import { posePressurePerformance, type PressurePerformance } from "./pressurePerformance";
 import { poseOutfieldGaze, type OutfieldGaze } from "./outfieldGaze";
@@ -325,11 +326,13 @@ export function createFootballer(
   // In the bind pose the head-local outward direction runs across the brow.
   const headIndex = bones.indexOf(byName.head);
   const ankleL = bones.indexOf(byName.ankleL), ankleR = bones.indexOf(byName.ankleR);
-  const soleZone = parts.indexOf("sole");
+  const soleZone = parts.indexOf("sole"), skinZone = parts.indexOf("skin");
   const soles = { L: [] as number[], R: [] as number[] };
   const fittedBounds = {L:new T.Box3(), R:new T.Box3()};
   const bootZones = new Set(["boot","sole","bootPanel","lace"].map(zone => parts.indexOf(zone)));
   const forehead = new T.Vector3(0, .1724, .1097);
+  const firmBrow = { left: new T.Vector3(-.015,.13,.105), right: new T.Vector3(.015,.13,.105) };
+  const browDepth = { left: -Infinity, right: -Infinity };
   let forward = -Infinity;
   for (let i = 0; i < verts.length / 3; i++) {
     const j = i * 3;
@@ -345,6 +348,18 @@ export function createFootballer(
     }
     if (joint !== headIndex || data.weights[i * 4] < .999) continue;
     point.fromArray(verts, j);
+    if (options.contactFilmKit && data.zones[i] === skinZone) {
+      point.applyMatrix4(skeleton.boneInverses[headIndex]);
+      // Above the eyebrows, below the hairline. Use the actual rigid skin
+      // of this face; the nose, lips and hairstyle never define this patch.
+      if (point.y >= .117 && point.y <= .17 && Math.abs(point.x) <= .05 && point.z > .06) {
+        for (const side of ["left", "right"] as const) {
+          const depth = point.dot(browNormal(side));
+          if (depth > browDepth[side]) { browDepth[side] = depth; firmBrow[side].copy(point); }
+        }
+      }
+      point.fromArray(verts, j);
+    }
     // A photographic haircut only changes the visible scalp. Retain the
     // calibrated contact surface of this athlete's recorded head movement.
     if (visual !== athlete && parts[data.zones[i]] === "hair")
@@ -683,6 +698,7 @@ export function createFootballer(
         byName.chest.rotateY((look ?? 0) * .17);
       }
       if (recordedStrike && performance) poseMovingStrike(byName, performance);
+      if (performance?.record.header) poseGlancingHeader(byName, performance.record.header, performance.record.supportFoot, performance.beat);
       if (recordedCatch && performance && physicalContact) {
         const gather = T.MathUtils.smoothstep(performance.beat, 0, 2.8) * performance.weight;
         const low = 1 - T.MathUtils.smoothstep(physicalContact.ball.y, .34, 1.03);
@@ -811,7 +827,10 @@ export function createFootballer(
             physicalContact.keeperRead?.parryNormal);
         }
       } else if (record.surface === "head") {
-        contacts.header(physicalContact.ball, forehead, ballRadius, athlete.height, weight * T.MathUtils.smoothstep(beat, 1, 3));
+        const header = record.header;
+        if (header) faceHeader(byName.head, header, beat);
+        contacts.header(physicalContact.ball, header ? firmBrow[header.side] : forehead, ballRadius, athlete.height,
+          weight * T.MathUtils.smoothstep(beat, 1, 3), header && browNormal(header.side));
       } else {
         contacts.recordedBoot(root, physicalContact, performance, side, athlete.height, liveBall);
       }

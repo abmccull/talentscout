@@ -4,6 +4,7 @@ import { observationPitchGeometry } from "@/engine/world/observationPitchGeometr
 import { GroundScenery } from "./groundScenery";
 import { hallRoofHeight } from "./groundLighting";
 import { hallBlock, siteColors, tree } from "./groundArchitecture";
+import { academyBench, isFerryCommunityField, isIsarbogenBowl, standDimensions, audienceSeats } from "./sidelinePlaces";
 import type { SidelineActor } from "./sidelineDirection";
 
 const metal = 0x6a746d,
@@ -221,7 +222,7 @@ function indoorHall(s: GroundScenery, g: GroundSnapshot, paint: number, localFac
   }
 }
 function grandstand(s: GroundScenery, g: GroundSnapshot, x: number, z: number, paint: number, localFacilities: boolean) {
-  const len = Math.min(34, g.lengthM * 0.42);
+  const len = standDimensions(g).length;
   const timber = localFacilities && g.setting === "academy" && g.groundId === "ground/germany/isar/campus";
   const brick = localFacilities && g.setting === "academy" && g.groundId === "ground/england/bow/campus";
   s.shade(x + 0.22, z - 0.9, len + 5, 8);
@@ -400,7 +401,7 @@ function dressTouchline(s: GroundScenery, g: GroundSnapshot, paint: number, rand
 }
 
 export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => number,
-  foreground: readonly SidelineActor[] = [], localFacilities = false) {
+  foreground: readonly SidelineActor[] = [], localFacilities = false, directed = false) {
   const L = g.lengthM / 2,
     W = g.widthM / 2,
     z = -W - 3.5,
@@ -409,11 +410,11 @@ export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => nu
     indoorHall(s, g, paint, localFacilities);
   } else {
     if (g.layout.startsWith("stadium-")) leagueGround(s, g, paint, random);
-    else if (g.stand === "covered" || g.stand === "terrace") grandstand(s, g, L * 0.22, z - 1.3, paint, localFacilities);
+    else if (g.stand === "covered" || g.stand === "terrace") grandstand(s, g, standDimensions(g).x, standDimensions(g).z, paint, localFacilities);
     else if (g.stand === "rail") rail(s, 0, z, g.lengthM * 0.8);
     switch (g.layout) {
       case "academy-bowl":
-        dugout(s, -L * 0.48, z, 7, paint);
+        dugout(s, academyBench(g).x, academyBench(g).z, 7, paint);
         hallBlock(s, -L * 0.6, z - 5.3, 10.4, 4.5, 3.3, wall, roof, false);
         break;
       case "academy-terrace":
@@ -514,6 +515,7 @@ export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => nu
   const jackets = [0x606f66, 0x937965, 0x697d82, 0xc4b495, 0x84665a, 0x757686];
   const skins = [0xd0aa86, 0xb08366, 0x8d6655, 0x77584b];
   const publicCast = foreground.filter(person => ["parent", "supporter", "onlooker"].includes(person.role)).length;
+  const bookedSeats = directed && (isIsarbogenBowl(g) || isFerryCommunityField(g)) ? audienceSeats(g, foreground) : undefined;
   for (let i = 0; i < Math.min(112, g.crowd) - publicCast; i++) {
     const x = (random() - 0.5) * g.lengthM * 0.83,
       row = Math.floor(random() * 3);
@@ -528,6 +530,11 @@ export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => nu
       height = (0.81 + random() * 0.2) * (standSeat ? 1.28 : 1.67);
     const jacket = jackets[i % jackets.length],
       skin = skins[Math.floor(random() * skins.length)];
+    const seat = bookedSeats?.[i];
+    if (seat) {
+      staticSpectator(s, seat.x, seat.y, seat.z, 1.62 + .09 * (i % 3), jacket, skin, i % 3 !== 0, seat.seatTop);
+      continue;
+    }
     if (foreground.some(person => Math.abs(person.y - base) < 1.8 &&
       Math.hypot(x - person.x, bz - person.z) < 1.05)) continue;
     if (base === 0) s.shade(x + 0.04, bz + 0.06, 0.83, 0.52);
@@ -536,11 +543,29 @@ export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => nu
 }
 
 function staticSpectator(s: GroundScenery, x: number, base: number, z: number, height: number,
-  jacket: number, skin: number, hair: boolean) {
+  jacket: number, skin: number, hair: boolean, seatTop?: number) {
   const turn = .29 * Math.sin(x * 1.7 + z), posture = Math.floor(Math.abs(x * 7.91 + z)) % 3;
   const sin = Math.sin(turn), cos = Math.cos(turn);
   const at = (across: number, up: number, ahead: number): [number,number,number] =>
     [x + across * cos + ahead * sin, base + up * height, z + ahead * cos - across * sin];
+  if (seatTop !== undefined) {
+    const seated = (side: number, dy: number, forward: number): [number, number, number] =>
+      [x + side * cos + forward * sin, seatTop + dy * height, z + forward * cos - side * sin];
+    for (const side of [-1, 1]) {
+      const knee = seated(side * .12, .035, .36), ankle = seated(side * .14, -.215, .40 + side * .035);
+      s.rod(0x484e4c, seated(side * .085, .049, -.035), knee, .155);
+      s.rod(0x484e4c, knee, ankle, .112);
+      s.solid("oval", 0x393c39, ankle[0], ankle[1] - .027, ankle[2]+.058, .13,.102,.22,0,turn);
+      const elbow = seated(side * .202, .115, .16), hand = seated(side * .111, .089, .29);
+      s.rod(jacket, seated(side*.17,.342,.055), elbow,.106);
+      s.rod(jacket, elbow, hand,.087);
+      s.solid("oval",skin,...hand,.083,.09,.069,0,turn);
+    }
+    s.solid("coat",jacket,...seated(0,.202,.021),.445,.38*height,.306,.12,turn);
+    s.solid("oval",skin,...seated(0,.492,.087),.202,.152*height,.21,0,turn);
+    if (hair) s.solid("oval",0x50463d,...seated(0,.535,.069),.219,.097*height,.209,0,turn);
+    return;
+  }
   const clothing = hair ? 0x414a48 : 0x4a5261;
   for (const side of [-1,1]) {
     const ahead = .053 * side, knee = at(side * .099,.265,ahead + .033);
@@ -565,7 +590,7 @@ export function buildStaticSideline(actors: readonly SidelineActor[]) {
   const scenery = new GroundScenery();
   actors.forEach((actor, i) => {
     staticSpectator(scenery, actor.x, actor.y, actor.z, 1.72, i % 2 ? 0x58665b : 0x8d7966,
-      i % 2 ? 0xa77659 : 0xbd9273, true);
+      i % 2 ? 0xa77659 : 0xbd9273, true, actor.seatTop);
   });
   return scenery.finish();
 }

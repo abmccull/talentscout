@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector3 } from "three";
 import { cameraPan, clearSightline, frameCamera } from "@/components/game/observation/touchline/filmCamera";
 import { directSideline, sampleSidelineActor } from "@/components/game/observation/touchline/sidelineDirection";
+import { academyBench, audienceSeats, standSeat } from "@/components/game/observation/touchline/sidelinePlaces";
 import { createTrainingFilm, TOUCHLINE_FAMILIES } from "@/engine/observation/eyeTestPossessions";
 import { recordPassage } from "@/engine/observation/recordTouchlineFilm";
 import type { ActionFamily, BallSegmentV3, EyeTestClipV2 } from "@/engine/observation/touchlineFilmTypes";
@@ -16,6 +17,67 @@ function record(setting: GroundSetting, family: ActionFamily = "decoyRun") {
 }
 
 describe("people at a recorded touchline", () => {
+  it("seats the booked Isar and Ferry groups, preserving archived positions and the indoor control", () => {
+    for (const [setting, groundId, layout] of [
+      ["academy", "ground/germany/isar/campus", "academy-bowl"],
+      ["grassroots", "ground/england/tyne/common", "grassroots-yard"],
+      ["futsal", "ground/brazil/jardim/hall", "futsal-school"],
+    ] as const) {
+      const film = record(setting);
+      const ground = { ...film.ground, groundId, layout, crowd: 4 };
+      const legacy = directSideline({ ...film, v: 3, ground });
+      expect(legacy).toEqual(directSideline({ ...film, v: 2, ground }));
+      expect(legacy.every(person => person.seatTop === undefined)).toBe(true);
+      const current = { ...film, v: 3 as const, watchRevision: 1 as const, ground };
+      const cast = directSideline(current);
+      expect(cast.map(a => a.id)).toEqual(legacy.map(a => a.id));
+      const after = directSideline({ ...current, id: "different week at the same saved pitch", events: [] });
+      const seats = (people: typeof cast) => people.map(({ id, x, y, z, seatTop }) => ({ id, x, y, z, seatTop }));
+      expect(seats(after)).toEqual(seats(cast));
+      if (setting === "academy") {
+        const bench = academyBench(ground);
+        const sub = cast.find(a => a.role === "substitute")!;
+        expect(sub.seatTop).toBe(bench.seatTop);
+        expect(Math.abs(sub.x - bench.x)).toBeLessThan(7 / 2);
+        expect(Math.abs(sub.z - bench.z)).toBeLessThan(.24);
+        expect(cast.find(a => a.role === "parent")).toMatchObject(standSeat(ground, 7, 0));
+      } else if (setting === "grassroots") {
+        const [first, second] = cast.filter(a => a.seatTop !== undefined);
+        expect(Math.hypot(first.x - second.x, first.z - second.z)).toBeCloseTo(1.15);
+        expect(cast.every(a => !a.cue)).toBe(true);
+        const seats = audienceSeats(ground, cast);
+        expect(seats.length).toBeGreaterThan(27);
+        for (const seat of seats) {
+          expect(cast.every(a => Math.hypot(a.x-seat.x,a.z-seat.z) >= .63)).toBe(true);
+        }
+        expect(new Set(seats.map(seat => seat.x + "/" + seat.z)).size).toBe(seats.length);
+      } else {
+        expect(seats(cast)).toEqual(seats(legacy));
+      }
+    }
+  });
+
+  it("gives a completed board impact a single delayed witness with a quiet lead-in and a settled finish", () => {
+    const film = record("futsal");
+    const impact: BallSegmentV3 = { start: 4.32, end: 5.5, event: "board", p: [8, .53, 2],
+      v: [-3, 1, 0], a: [0,-9.81,0], omega: [0,0,0] };
+    const current = { ...film, v: 3 as const, watchRevision: 1 as const, performanceRevision: 2 as const, events: [] };
+    const actors = directSideline({ ...current, ballSegments: [impact] });
+    const witness = actors.find(a => a.cue)!;
+    expect(actors.filter(a => a.cue)).toHaveLength(1);
+    expect(witness.role).toBe("substitute");
+    expect(witness.cue?.target).toEqual([8,2]);
+    expect(sampleSidelineActor(witness, impact.start).weight).toBe(0);
+    expect(sampleSidelineActor(witness, witness.cue!.start + .4).weight).toBe(1);
+    expect(sampleSidelineActor(witness, 7.96).weight).toBe(0);
+    const quiet = directSideline({ ...current, ballSegments: [] });
+    expect(quiet.filter(a => a.cue)).toHaveLength(0);
+    expect(sampleSidelineActor(quiet.find(a => a.id === witness.id)!, impact.start))
+      .toEqual(sampleSidelineActor(witness, impact.start));
+    expect(directSideline({ ...current, ballSegments: [{ ...impact, start: 7.83, end: 8 }] }).filter(a => a.cue))
+      .toHaveLength(0);
+  });
+
   it("lets a substitute point to the recorded rebound only after impact", () => {
     const clip = record("futsal");
     const rebound: BallSegmentV3 = { start: 5, end: 7, event: "wall", p: [12, 0.3, 8], v: [-3, 0, 2],

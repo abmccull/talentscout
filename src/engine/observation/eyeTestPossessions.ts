@@ -3,6 +3,7 @@ import type { PlayerPortraitState } from "../players/portraits/types";
 import { filmPortraitAppearance } from "./filmPortraitAppearance";
 import { captureEyeTestClip as captureLegacyFilm, playEyeTestClip as playLegacyFilm } from "./legacyEyeTestFilm";
 import { compileContactFilm } from "./recordContactFilm";
+import { returningRunReception } from "./returningOutsideRun";
 import { recordPassage } from "./recordTouchlineFilm";
 import { isPlayableEyeTestClip } from "./checkTouchlineRecording";
 import { officialPassageAt, type OfficialFilmSheet } from "./officialFilmSheet";
@@ -78,7 +79,8 @@ export function recordEyeTestFilm(
     ? session.targetPlayerId
     : version === 3 ? session.eyeTestFollowUp?.playerId : undefined;
   const identified = new Map(session.players.map((player) => [player.playerId, player]));
-  const recordedFilm = session.phases.map((phase, phaseIndex) => {
+  const recordedFilm: PhysicalEyeTestClip[] = [];
+  for (const [phaseIndex, phase] of session.phases.entries()) {
     const match = official && officialPassageAt(official, phaseIndex);
     const minute = match?.minute ?? phase.minute;
     const saved = previousRecordings.find(
@@ -95,6 +97,8 @@ export function recordEyeTestFilm(
         ground,
         players: cast ?? session.players,
         phaseIndex,
+        repeatRunAt: version === 3 && !official && session.activityInstanceId?.startsWith("opening-discovery")
+          ? returningRunReception(recordedFilm) : undefined,
         minute,
         ...(match && official && { official: { sheet: official, appearances: match.appearances } }),
         openingLead,
@@ -103,8 +107,8 @@ export function recordEyeTestFilm(
         opponentClubId: session.eyeTestFollowUp?.opponent?.clubId,
         opponentPress: session.eyeTestFollowUp?.opponent?.pressingIntensity,
       }, version);
-    return recognizedShirts(footage, identified, !saved && version === 3 ? portraits : undefined);
-  });
+    recordedFilm.push(recognizedShirts(footage, identified, !saved && version === 3 ? portraits : undefined));
+  }
   return {
     ...session,
     recordedFilm,

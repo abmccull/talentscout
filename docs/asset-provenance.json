@@ -5,6 +5,40 @@
   "reviewInstructions": "The release owner attested commercial ownership on 2026-07-13. Re-review any replaced or newly added asset and attach its source evidence before release.",
   "assetGroups": [
     {
+      "id": "authored-glancing-header",
+      "paths": [
+        "src/components/game/observation/touchline/glancingHeader.json"
+      ],
+      "source": [
+        "scripts/art/bake-moving-strike.py"
+      ],
+      "generator": "Project-authored Blender glancing header retimed to the approach, plant, impact and recovery on the fitted match rig.",
+      "rightsStatus": "approved",
+      "evidence": [
+        "docs/release/touchline-footballer-provenance.md"
+      ],
+      "sha256": {
+        "src/components/game/observation/touchline/glancingHeader.json": "7d3924356e148f7de7afc757f71b502bca964201eaa6754319b3d7a590c6fe00"
+      }
+    },
+    {
+      "id": "authored-receiving-shoulder-check",
+      "paths": [
+        "src/components/game/observation/touchline/shoulderCheck.json"
+      ],
+      "source": [
+        "scripts/art/bake-shoulder-check.py"
+      ],
+      "generator": "Original Blender animation curves for two receiving shoulder checks, layered over the licensed walk and jog during playback.",
+      "rightsStatus": "approved",
+      "evidence": [
+        "scripts/art/bake-shoulder-check.py"
+      ],
+      "sha256": {
+        "src/components/game/observation/touchline/shoulderCheck.json": "11e1f6a0d016fa0b5f00dde2775c1a6b35f82f95ea7018ac310c382f54fca87b"
+      }
+    },
+    {
       "id": "original-touchline-impact-sounds",
       "paths": [
         "public/audio/contacts/*.wav"
@@ -109,6 +143,7 @@
         "scripts/art/retarget-touchline-motion.py",
         "scripts/art/retarget-sideline-motion.py",
         "scripts/art/sideline-motion-library.json.gz",
+        "src/components/game/observation/touchline/sidelineSeat.json",
         "https://andersonrohr.gumroad.com/l/mocap_pack3",
         "https://andersonrohr.gumroad.com/l/mocap_pack4"
       ],

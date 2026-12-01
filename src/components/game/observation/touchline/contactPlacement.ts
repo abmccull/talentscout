@@ -477,11 +477,11 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
         fit(bones["shoulder" + socket], bones["elbow" + socket], hand, ball, tip, weight, cup ? sign : 0);
       }
     },
-    header(ball: ContactAnchor["ball"], forehead: Vector3, radius: number, scale: number, weight: number) {
+    header(ball: ContactAnchor["ball"], forehead: Vector3, radius: number, scale: number, weight: number, normal?: Vector3) {
       // The jump and neck lead the contact. Fit the final centimetres of
       // elevation to the forehead of the particular athlete in the film.
       const head = bones.head;
-      tip.copy(forehead).addScaledVector(offset.set(0, .32, .95).normalize(), radius / scale);
+      tip.copy(forehead).addScaledVector(normal ?? offset.set(0, .32, .95).normalize(), radius / scale);
       head.localToWorld(tip);
       const pelvisParent = bones.pelvis.parent!;
       pelvisParent.worldToLocal(tip);

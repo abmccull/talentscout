@@ -73,6 +73,18 @@ The ball and venues are also built from project source. Their geometry, markings
 
 The SHA-256 in `docs/asset-provenance.json` binds the shipped GLB to its source. Run `npm run test:asset-provenance` after changing any model. The structural test in `tests/invariants/touchlineAssets.test.ts` loads the production GLB, checks the joints, material zones and vertex dimensions, and exercises the fallback and venue geometry.
 
+## Glancing header
+
+The soccer pack supplies no glancing-header take. The ordinary internal v3 header uses the existing walk and jog captures for the approach and recovery. Project-authored Blender controls add a chest load, neck turn, asymmetric arm spread, a support-leg push, knee lift and first landing step. The left and right performances mirror the same controls. During playback the recorded delivery selects the firm side of the fitted forehead and the outlet. The athlete's identity and body frame set the reachable contact height.
+
+Regenerate the twelve control tracks with Blender from the repository root.
+
+```sh
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 --python scripts/art/bake-moving-strike.py -- --glancing-header
+```
+
+The bake writes eleven samples per joint to `src/components/game/observation/touchline/glancingHeader.json`. Each local XYZ rotation uses milliradians. The six authored keys correspond to approach, set, backswing, impact, follow-through and recovery. The runtime maps the stored contact times to those landmarks.
+
 ## Sideline spectators and staff
 
 The sideline character wears an original hooded zip jacket, trousers and trainers. Its single skinned mesh has 2,812 triangles and uses the same 16 joints as the footballer. The four performances are excerpts from Anderson Rohr's *Talking & Interacting* and *Crowd Reactions*. Both licenses allow commercial game use with optional attribution and prohibit standalone redistribution of the packs. The original archives are kept in the private art workspace. [Pack 03 terms](https://andersonrohr.gumroad.com/l/mocap_pack3) · [Pack 04 terms](https://andersonrohr.gumroad.com/l/mocap_pack4)

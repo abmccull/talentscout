@@ -6,7 +6,7 @@ import {
 } from "three";
 import { sampleTouchlineFilm, type EyeTestActor, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
 import { createFilmPoseSampler } from "./filmFootballer";
-import { createBallRoll, matchBallRadius } from "./matchBallRoll";
+import { createBallRoll, createRecordedBallRoll, matchBallRadius } from "./matchBallRoll";
 import type { GroundSnapshot } from "@/engine/world/observationGrounds";
 import { createFootballer, createGroundScene, createMatchBall, loadFootballerModel } from "./touchlineAssets";
 import type { LensAngle } from "./filmCamera";
@@ -214,16 +214,20 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     sky = lighting.texture;
     if (canvas.clientWidth < 520) lighting.sun.shadow.mapSize.set(512, 512);
     const fallbackCrowd = buildStaticSideline(cast);
-    scene.add(createGroundScene(ground, cast, grass, trees, film.clip.v === 3, revisedArt), fallbackCrowd);
+    scene.add(createGroundScene(ground, cast, grass, trees, film.clip.v === 3, revisedArt,
+      film.clip.v === 3 && film.clip.watchRevision === 1), fallbackCrowd);
     let sideline = createSidelineFigures(undefined, []);
     let disposed = false;
     const drops = precipitation(ground);
     if (drops) scene.add(drops.weather);
     const ball = createMatchBall(ground.ball === "lowBounce");
     const ballRadius = matchBallRadius(ground.ball === "lowBounce");
+    const duration = film.clip.duration;
     const touches = film.clip.ballTravel.flatMap(path => [path.start, path.end])
       .concat(film.clip.groundCarries?.flatMap(carry => carry.touches.map(touch => touch.at)) ?? []);
-    const rollBall = createBallRoll(ballRadius, film.clip.duration, touches, at => sampleTouchlineFilm(film, at));
+    const recordedRoll = film.clip.v === 3 && film.clip.watchRevision === 1
+      ? createRecordedBallRoll(film.clip.ballSegments) : undefined;
+    let rollBall: ReturnType<typeof createBallRoll> | undefined;
     const sharedShadow = groundShadow();
     const ballShade = sharedShadow.clone();
     const ballShadeMaterial = (ballShade.material as MeshBasicMaterial).clone();
@@ -376,8 +380,12 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
       // Recordings use 0.11 m for ground contact, including the smaller futsal ball.
       const elevation = Math.max(0, sample.ball.y - (film.clip.v === 3 ? ballRadius : .11));
       ball.position.set(sample.ball.x, ballRadius + elevation, sample.ball.z);
-      if (sample.ballSpin) ball.rotation.set(sample.ballSpin.x, sample.ballSpin.y, sample.ballSpin.z);
-      else rollBall(seconds, sample, ball.quaternion);
+      if (sample.ballSpin && recordedRoll) recordedRoll(seconds, ball.quaternion);
+      else if (sample.ballSpin) ball.rotation.set(sample.ballSpin.x, sample.ballSpin.y, sample.ballSpin.z);
+      else {
+        rollBall ??= createBallRoll(ballRadius, duration, touches, at => sampleTouchlineFilm(film, at));
+        rollBall(seconds, sample, ball.quaternion);
+      }
       ballShade.position.set(sample.ball.x, 0.022, sample.ball.z);
       const penumbra = 1 + Math.min(1.5, elevation) * 0.55;
       ballShade.scale.set(ballRadius * 1.55 * penumbra, 1, ballRadius * 1.24 * penumbra);

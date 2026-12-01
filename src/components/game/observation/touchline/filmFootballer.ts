@@ -67,6 +67,8 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
   const revised = recorded.v === 3 && recorded.performanceRevision === 2;
   const revisedFootwork = recorded.v === 3 && recorded.observationRevision === 3;
   const glances = revised ? recorded.events.filter(e => e.kind === "scan" && e.turn !== undefined) : [];
+  const headers = recorded.v === 3 && recorded.watchRevision === 1 && !recorded.officialFixture
+    ? recorded.contacts.filter(c => c.header) : [];
   // The pose solver, authored correction and footprint offsets all operate in socket space.
   // Translate once here. Notes, archived footage and the tactical view retain football-side labels.
   const rigContacts = new Map(recorded.v === 3 ? recorded.contacts.map(contact => [contact, {
@@ -245,6 +247,13 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
     const baseHeading = step?.hipsHeading ?? state.heading;
     let hipsHeading = performance?.openPass ? movingPassHeading(baseHeading, state.travelHeading ?? state.heading, performance)
       : baseHeading + (striking && performance ? strikeBearing(performance) : 0);
+    const approach = headers.find(c => c.actorId === actorId && seconds > c.at - .8 && seconds < c.recoveryAt + .15);
+    if (approach?.header) {
+      const set = MathUtils.smoothstep(seconds, approach.at - .8, approach.backswingAt)
+        * (1 - MathUtils.smoothstep(seconds, approach.followThroughAt, approach.recoveryAt + .15));
+      const turn = approach.header.bearing - hipsHeading;
+      hipsHeading += Math.atan2(Math.sin(turn), Math.cos(turn)) * set;
+    }
     let keeperSet = 0;
     let throwGrip: KeeperThrowGrip | undefined;
     let lowStance: LowCatchStance | undefined;
@@ -275,7 +284,7 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
     const glance = glances.find(e => e.actorId === actorId && Math.abs(e.at - seconds) < e.span / 2);
     const subject = glance?.lookAtId && sample?.actors[glance.lookAtId];
     const gaze = glance ? recordedGlance(glance, seconds, state.travelHeading ?? state.heading,
-      subject ? Math.atan2(subject.z - state.z, subject.x - state.x) : undefined)
+      subject ? Math.atan2(subject.z - state.z, subject.x - state.x) : undefined, recorded.watchRevision === 1)
       : performance?.openPass ? {
         heading: record!.heading, chest: .62 * performance.weight, neck: .50 * performance.weight, eyes: .76 * performance.weight,
       } : undefined;
@@ -324,7 +333,7 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       action: ACTION[state.pose] ?? "idle",
       phase: step?.phase ?? (state.gaitPhase ?? state.phase) * Math.PI * 2,
       step,
-      ballLook: Math.min(1, Math.max(-1, eyeTurn)),
+      ballLook: Math.min(1, Math.max(-1, eyeTurn)) * (gaze?.check ? 1-gaze.eyes : 1),
       ballDip: sample ? Math.min(0.33, Math.max(-0.18,
         Math.atan2(1.48 - sample.ball.y, Math.max(0.2, ballDistance)) * 0.43)) : 0,
       stride: Math.min(1, state.speed / 4.4),

@@ -66,7 +66,14 @@ export type ActionFamily =
   | "keeperLowCross"
   | "keeperDistribution";
 
+export interface GlancingHeader {
+  /** Outward bearing of the firm brow in pitch metres, independent of the ball's exit. */
+  bearing: number;
+  side: "left" | "right";
+}
+
 export interface FilmEvent {
+  header?: GlancingHeader;
   /** Another shirt that the recorded glance physically turns towards. */
   lookAtId?: string;
   at: number;
@@ -132,6 +139,8 @@ export interface EyeTestClipV2 {
   performanceRevision?: 2;
   /** Selects the third-edition motion and appearance when replaying a newly recorded V3 film. */
   observationRevision?: 3;
+  /** Selects the recorded header, shoulder check and touchline presentation for new watches. */
+  watchRevision?: 1;
   id: string;
   sourceId: string;
   /** Football between recorded scoring incidents, reconstructed against the fixture's eligible appearances. */
@@ -183,6 +192,7 @@ export interface EyeTestClipV2 {
 
 /** Seconds from the start of the passage. All times are written to millisecond precision. */
 export interface RecordedContact {
+  header?: GlancingHeader;
   actorId: string;
   motion: "pass" | "shoot" | "receive" | "dribble" | "save" | "throw" | "header" | "collect";
   take: "push" | "disguised" | "driven" | "cutback" | "shot" | "cushion" | "acrossBody" | "protect" | "heavy" | "carry" | "catch" | "parry" | "miss" | "drop" | "throw" | "header" | "pickup";

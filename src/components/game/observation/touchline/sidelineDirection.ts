@@ -1,7 +1,9 @@
 import { createRNG } from "@/engine/rng";
-import type { BallSegmentV3, EyeTestClipV2, GroundPoint } from "@/engine/observation/touchlineFilmTypes";
+import type { BallSegmentV3, EyeTestClipV2, GroundPoint, RecordedContact } from "@/engine/observation/touchlineFilmTypes";
 import { trackPosition } from "@/engine/observation/touchlineMotion";
 import type { GroundSetting, GroundSnapshot } from "@/engine/world/observationGroundTypes";
+
+import { academyBench, isFerryCommunityField, isIsarbogenBowl, standSeat } from "./sidelinePlaces";
 
 export type SidelineRole = "coach" | "assistant" | "parent" | "supporter" | "substitute" | "onlooker";
 export type SidelineGesture = "watch" | "film" | "applaud" | "point";
@@ -21,6 +23,8 @@ export interface SidelineActor {
   y: number;
   z: number;
   yaw: number;
+  seatTop?: number;
+  leaning?: boolean;
   idleOffset: number;
   idleDuration: number;
   cue?: GestureCue;
@@ -56,7 +60,7 @@ function position(ground: GroundSnapshot, role: SidelineRole, x: number) {
   return { x, y: 0, z: edge - setback };
 }
 
-type WitnessedFilm = Omit<EyeTestClipV2, "v"> & { v: 2 | 3; ballSegments?: BallSegmentV3[] };
+type WitnessedFilm = Omit<EyeTestClipV2, "v"> & { v: 2 | 3; ballSegments?: BallSegmentV3[]; contacts?: RecordedContact[] };
 
 function witnessedSave(clip: WitnessedFilm) {
   return clip.ballTravel.find(pass => {
@@ -94,7 +98,13 @@ export function directSideline(clip: WitnessedFilm): SidelineActor[] {
   const venue = ground.groundId + "/" + ground.pitchId;
   const slots = places[ground.setting] ?? [];
   const ball = clip.tracks[clip.firstOwner][0];
-  const saved = witnessedSave(clip);
+  const directed = clip.v === 3 && clip.watchRevision === 1;
+  const ferry = directed && isFerryCommunityField(ground);
+  const isar = directed && isIsarbogenBowl(ground);
+  const save = witnessedSave(clip);
+  const saved = directed && !clip.contacts?.some(contact => contact.motion === "save" && contact.take === "catch"
+    && contact.outcome === "catch" && contact.actorId === save?.toId && Math.abs(contact.at - save.end) < .04)
+    ? undefined : save;
   const rebound = clip.performanceRevision === 2 && clip.ballSegments?.find(segment => segment.event === "wall" || segment.event === "board"
     || segment.event === "post" || segment.event === "crossbar");
   // During a shared exercise the coach can direct either bib. A team coach watches one side all match.
@@ -110,23 +120,36 @@ export function directSideline(clip: WitnessedFilm): SidelineActor[] {
     const id = venue + "/sideline/" + index + "/" + role;
     const site = createRNG(id);
     const timing = createRNG(id + "/" + clip.id);
-    const { x, y, z } = position(ground, role, along * ground.lengthM / 2 + site.nextFloat(-0.55, 0.55));
+    const ordinary = position(ground, role, along * ground.lengthM / 2 + site.nextFloat(-0.55, 0.55));
+    let place: typeof ordinary & { seatTop?: number; leaning?: boolean } = ordinary;
+    if (isar) {
+      const bench = academyBench(ground);
+      if (role === "substitute") place = { ...bench, x: bench.x + 1.34, z: bench.z + .10, leaning: true };
+      if (role === "coach") place = { ...ordinary, x: bench.x + 3.63 };
+      if (role === "parent") place = standSeat(ground, 7, 0);
+    } else if (ferry) {
+      if (role === "supporter") place = { ...standSeat(ground, 5, 0), leaning: true };
+      if (role === "parent") place = standSeat(ground, 6, 0);
+    }
+    const { x, z } = place;
     let cue: GestureCue | undefined;
-    if (hasPhone) {
+    if (hasPhone && !ferry) {
       // A parent records on their own clock, including in a passage where nothing happens.
       cue = { gesture: "film", start: timing.nextFloat(0.2, 0.9), duration: timing.nextFloat(5.4, 6.8) };
-    } else if (role === "coach" && run) {
+    } else if (role === "coach" && run && !ferry) {
       cue = { gesture: "point", start: run.at + timing.nextFloat(0.18, 0.45), duration: 1.7,
         target: run.target };
     } else if (rebound && role === "substitute") {
       cue = { gesture: "point", start: rebound.start + timing.nextFloat(.22, .42),
         duration: 1.35, target: [rebound.p[0], rebound.p[2]] };
-    } else if (saved && role !== "coach" && role !== "assistant") {
+    } else if (saved && role !== "coach" && role !== "assistant" && (!ferry || role === "supporter")) {
       const festival = ground.setting === "tournament";
       cue = { gesture: "applaud", start: saved.end + timing.nextFloat(0.24, 0.77),
         duration: timing.nextFloat(1.35, festival ? 2.1 : 1.75), target: saved.to };
     }
-    actors.push({ id, role, hasPhone, x, y, z, yaw: Math.atan2(ball[0] - x, ball[1] - z),
+    // Leave enough time to release the gesture and settle before the passage ends.
+    if (directed && cue && cue.start + cue.duration > 7.8) cue = undefined;
+    actors.push({ id, role, hasPhone, ...place, yaw: place.seatTop !== undefined ? 0 : Math.atan2(ball[0] - x, ball[1] - z),
       idleOffset: site.next(), idleDuration: site.nextFloat(5.2, 7.4), cue });
   }
   return actors;

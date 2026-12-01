@@ -1,28 +1,19 @@
 import stockingSections from "./stockingSections.json";
 import type { FilmBodyFrame } from "@/engine/observation/filmBodyFrame";
+import { appearanceDraws, bodyMaturity, statureScale } from "@/engine/observation/filmStature";
+export { athleteIdentityHash } from "@/engine/observation/filmStature";
 import { MathUtils, type Vector3 } from "three";
 
 const { smoothstep, lerp } = MathUtils;
 
-export function athleteIdentityHash(identity: string) {
-  return Array.from(identity).reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
-}
-
 /** A presentation-only build. The same named athlete keeps their kit habits and carriage between fixtures. */
 export function athleteAppearance(identity: number, frame: FilmBodyFrame) {
-  // Separate noisy channels, including for neighbouring generated player IDs.
-  let state = identity >>> 0;
-  function draw() {
-    state = (state + 0x9e3779b9) >>> 0;
-    let value = Math.imul(state ^ (state >>> 16), 0x21f0aaad);
-    value = Math.imul(value ^ (value >>> 15), 0x735a2d97);
-    return ((value ^ (value >>> 15)) >>> 0) / 4294967296;
-  }
-  const maturity = frame === "slight" ? .14 : frame === "filledOut" ? 1 : .62;
+  const draw = appearanceDraws(identity);
+  const maturity = bodyMaturity(frame);
   const stature = draw(), breadth = draw(), chest = draw(), legs = draw();
   const cut = draw(), socks = draw();
   return {
-    height: .949 + stature * .112 - .086 * (1 - maturity),
+    height: statureScale(stature, maturity),
     shoulders: lerp(-.12, .17, breadth) - .055 * (1 - maturity),
     ribs: lerp(-.10, .16, chest) - .035 * (1 - maturity),
     waist: lerp(-.11, .135, draw()) - .04 * (1 - maturity),

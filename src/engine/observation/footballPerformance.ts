@@ -1,8 +1,9 @@
+import { receivingCheck } from "./returningOutsideRun";
 import { createRNG } from "../rng";
 import type { EyeTestActor } from "./legacyEyeTestFilm";
 import type { SessionPlayer } from "./types";
 import type { ActionFamily, EyeTestClipV2, GroundPoint, RunTrack } from "./touchlineFilmTypes";
-import { contactPoint, rounded, smooth, trackPosition, within } from "./touchlineTracks";
+import { contactPoint, rounded, sampledTrack, smooth, trackPosition, within } from "./touchlineTracks";
 import { lookAtShirt } from "./v3Anticipation";
 import { rollingDeceleration } from "./ballPhysicsV3";
 
@@ -13,11 +14,6 @@ export function ability(player: SessionPlayer | undefined, skill: FootballSkill)
 }
 const norm = (rating: number) => (rating - 10) / 10;
 const distance = (a: GroundPoint, b: GroundPoint) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-export function sampledTrack(count: 9 | 81, sample: (t: number) => GroundPoint): RunTrack {
-  const points = Array.from({ length: count }, (_, i) => sample(8 * i / (count - 1)));
-  return [points[0],points[1],points[2],points[3],points[4],...points.slice(5)];
-}
-
 /** Preserve the same opening station. Read and closing effort determine how early a marker takes the lane. */
 export function defendingRun(track: RunTrack, runner: RunTrack, press: number, player: SessionPlayer | undefined): RunTrack {
   const anticipation = norm(ability(player,"anticipation")), marking = norm(ability(player,"marking"));
@@ -193,14 +189,23 @@ export function recordFootballLooks(clip: EyeTestClipV2, roster: ReadonlyMap<str
   clip.events=clip.events.filter(e=>!(e.actorId===observer.id && e.kind==="scan" && e.at<3));
   clip.events.push({...glance,lookAtId:subject.id});
   if (defensive && incoming.toId===runner.id) {
-    const scanLead=.88+.31*norm(ability(roster.get(runner.id),"anticipation"));
-    clip.events.push({...lookAtShirt(clip,runner.id,marker.id,Math.max(.18,incoming.end-scanLead),.48),lookAtId:marker.id});
+    if (clip.watchRevision === 1) {
+      const check = receivingCheck(clip,runner.id,marker.id,incoming.end);
+      if (check) clip.events.push(check);
+    } else {
+      const scanLead=.88+.31*norm(ability(roster.get(runner.id),"anticipation"));
+      clip.events.push({...lookAtShirt(clip,runner.id,marker.id,Math.max(.18,incoming.end-scanLead),.48),lookAtId:marker.id});
+    }
   }
   const adjustment=clip.events.find(e=>e.actorId===marker.id && (e.kind==="jockey"||e.kind==="run"));
   if(adjustment) {
     adjustment.at=rounded(within(adjustment.at-.30*norm(press)-.24*norm(ability(roster.get(marker.id),"anticipation")),.25,7.7));
     const p=clip.pressureReception;
-    if(p && adjustment.at<p.at) adjustment.description="closes as the pass travels toward the receiver.";
+    const feed = clip.ballTravel[0];
+    if (clip.watchRevision === 1 && defensive && feed.toId === runner.id &&
+        distance(trackPosition(clip.tracks[marker.id],feed.end),trackPosition(clip.tracks[runner.id],feed.end)) < 3)
+      adjustment.description="closes on the runner as the ball travels.";
+    else if(p && adjustment.at<p.at) adjustment.description="closes as the pass travels toward the receiver.";
     else if(p?.outcome==="protect") adjustment.description="stays close behind the receiver.";
     else if(clip.family==="pressEscape") adjustment.description="closes on the ball carrier as a second shirt approaches.";
   }

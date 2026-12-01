@@ -11,6 +11,7 @@ export interface PressurePerformance {
   time: number;
   at: number;
   lungeTime: number;
+  recordedLooks?: boolean;
 }
 
 /** Make room for the non-kicking leg before the pass, and for a touch between two
@@ -82,7 +83,7 @@ export function preparePressurePerformance(film: EyeTestPossession, clip: Physic
     const role = actorId === receiverId ? "receiver" : actorId === markerId ? "marker" : undefined;
     if (!role) return;
     return { role, outcome, side: role === "receiver" ? receiverSide : markerSide,
-      at, time, lungeTime: seconds - challenge };
+      at, time, recordedLooks: clip.watchRevision === 1, lungeTime: seconds - challenge };
   };
 }
 
@@ -116,7 +117,7 @@ export function posePressurePerformance(
     return;
   }
   // Separate the glance off the shoulder from looking down to take the pass.
-  const check = envelope(time, -1.28, -0.89, -0.72, -0.38) * (outcome === "heavy" ? 0.31 : 1);
+  const check = performance.recordedLooks ? 0 : envelope(time, -1.28, -0.89, -0.72, -0.38) * (outcome === "heavy" ? 0.31 : 1);
   const set = envelope(time, -0.49, -0.13, 0.04, 0.36);
   const exit = envelope(time, -0.055, 0.22, 0.7, 1.55);
   bones.chest.rotateY(side * check * 0.17);

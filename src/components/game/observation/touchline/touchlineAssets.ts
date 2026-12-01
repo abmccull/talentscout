@@ -13,7 +13,7 @@ export { createMatchBall } from "./matchBall";
 export { createFootballer, loadFootballerModel, type FootballerOptions, type FootballerPose } from "./footballer";
 
 export function createGroundScene(ground: GroundSnapshot, sideline: readonly SidelineActor[] = [], grass?: HTMLImageElement,
-  trees?: HTMLImageElement, documentary = false, localFacilities = false): T.Group {
+  trees?: HTMLImageElement, documentary = false, localFacilities = false, directed = false): T.Group {
   const scenery = new GroundScenery(trees,ground.light === "floodlights"),
     random = groundRandom(ground.groundId + ":" + ground.pitchId);
   scenery.group.name = ground.groundName + " · " + ground.pitchName;
@@ -27,7 +27,7 @@ export function createGroundScene(ground: GroundSnapshot, sideline: readonly Sid
   paintPitch(scenery, ground, grass, documentary);
   civicLandmark(scenery, ground, random, localFacilities);
   enclosePitch(scenery, ground);
-  dressVenue(scenery, ground, random, sideline, localFacilities);
+  dressVenue(scenery, ground, random, sideline, localFacilities, directed);
   if (documentary) dressBookedTouchline(scenery, ground);
   if (localFacilities) pitchsideFacilities(scenery, ground);
   for (const person of sideline) scenery.shade(person.x, person.z, 0.65, 0.39, person.y + 0.024);

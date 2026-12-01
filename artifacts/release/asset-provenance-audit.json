@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-01T13:33:06.274Z",
+  "generatedAt": "2026-12-01T19:49:24.288Z",
   "manifestPath": "docs/asset-provenance.json",
   "manifestStatus": "legacy-owner-attestation-plus-documented-original-generation",
   "status": "pass",
@@ -12,6 +12,18 @@
     "totalBytes": 101931731
   },
   "groups": [
+    {
+      "id": "authored-glancing-header",
+      "rightsStatus": "approved",
+      "evidenceCount": 1,
+      "assetCount": 0
+    },
+    {
+      "id": "authored-receiving-shoulder-check",
+      "rightsStatus": "approved",
+      "evidenceCount": 1,
+      "assetCount": 0
+    },
     {
       "id": "original-touchline-impact-sounds",
       "rightsStatus": "approved",
