@@ -16,6 +16,7 @@ interface Props {
   angle: LensAngle;
   clock?: PlaybackClock;
   onSelect?: (id: string) => void;
+  onPresented?: (seconds: number) => void;
   onRenderState: (state: RenderState) => void;
 }
 
@@ -60,7 +61,11 @@ export function TouchlineSurface(props: Props) {
       const at = clock ? clockSeconds(clock, time) : seconds;
       const key = `${at}:${selectedId}:${cameraId}:${angle}`;
       try {
-        if (key !== lastDraw) { scene.current.draw(at, cameraId, angle, selectedId, Boolean(clock)); lastDraw = key; }
+        if (key !== lastDraw) {
+          scene.current.draw(at, cameraId, angle, selectedId, Boolean(clock));
+          lastDraw = key;
+          current.current.onPresented?.(at);
+        }
       } catch {
         lost = true;
         status("unavailable");

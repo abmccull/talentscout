@@ -86,6 +86,8 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   const openButton = useRef<HTMLButtonElement>(null);
   const formRegion = useRef<HTMLDivElement>(null);
   const started = useRef(false);
+  const presentedAt = useRef(0);
+  const onPresented = useCallback((seconds: number) => { presentedAt.current = seconds; }, []);
   const length = (film?.frames.length ?? 1) - 1;
   const firstPicture = useCallback(() => {
     if (started.current || !length || !film || film.clip.v === 1 || reducedMotion || document.hidden) return;
@@ -176,7 +178,9 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   }
   function pauseAtPlayhead() {
     started.current = true;
-    const actual = clock && !reducedMotion ? clockSeconds(clock, performance.now()) : elapsed;
+    // During a slow frame the wall clock can already be on the far side of a touch.
+    // Freeze the picture the scout actually saw before looking up its notebook evidence.
+    const actual = presentedAt.current;
     const seconds = film!.clip.v !== 1 ? eyeTestFrameAt(film!, actual).seconds : Math.floor(actual / 2) * 2;
     setClock(undefined);
     setElapsed(actual);
@@ -241,7 +245,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
       <span className="text-sm tabular-nums text-[var(--muted-foreground)]">{phase.minute}′ · Passage {phase.index + 1}</span>
     </header>
     <div className={comparison ? "grid gap-3 xl:grid-cols-2" : ""}>
-      <FilmPitch fitWorkspace possession={film} seconds={elapsed} clock={reducedMotion ? undefined : clock} selectedId={selectedPlayerId} onSelect={onSelectPlayer} initialAngle={liveAngle} onAngleChange={setLiveAngle} onFirstPicture={firstPicture} label="Live passage" />
+      <FilmPitch fitWorkspace possession={film} seconds={elapsed} clock={reducedMotion ? undefined : clock} selectedId={selectedPlayerId} onSelect={onSelectPlayer} initialAngle={liveAngle} onAngleChange={setLiveAngle} onFirstPicture={firstPicture} onPresented={onPresented} label="Live passage" />
       {comparison && <FilmPitch fitWorkspace possession={comparison.film} seconds={elapsed} clock={reducedMotion ? undefined : clock} selectedId={selectedPlayerId} initialAngle={earlierAngle} onAngleChange={setEarlierAngle} label={comparison.label} />}
     </div>
     <div role="group" aria-label="Passage playback" className="mt-2 flex flex-wrap items-center gap-2">

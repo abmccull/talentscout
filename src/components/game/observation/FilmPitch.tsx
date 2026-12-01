@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { canRenderGroundRecipe, pitchOrientationLabel, projectEyeTestPoint, sampleTouchlineFilm, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
 import { TacticalPitchSurface } from "./touchline/TacticalPitchSurface";
 import { TouchlineSurface } from "./touchline/TouchlineSurface";
@@ -20,6 +20,7 @@ interface FilmPitchProps {
   clock?: PlaybackClock;
   fitWorkspace?: boolean;
   onFirstPicture?: () => void;
+  onPresented?: (seconds: number) => void;
 }
 
 /** The alternate transcript receives the very same frames and ball coordinates. */
@@ -30,7 +31,7 @@ export function FilmPitch(props: FilmPitchProps) {
   return <RecordedPitch key={props.possession.clip.id} {...props} />;
 }
 
-function RecordedPitch({ possession, seconds, selectedId, onSelect, label, clock, fitWorkspace, initialAngle, onAngleChange, onFirstPicture }: FilmPitchProps) {
+function RecordedPitch({ possession, seconds, selectedId, onSelect, label, clock, fitWorkspace, initialAngle, onAngleChange, onFirstPicture, onPresented }: FilmPitchProps) {
   const { clip, frames } = possession;
   // Notebook selection may survive a passage change. A new camera always opens on play.
   const [cameraId, setCameraId] = useState<string | null>(null);
@@ -42,6 +43,9 @@ function RecordedPitch({ possession, seconds, selectedId, onSelect, label, clock
   const physicalGround = clip.v !== 1 && canRenderGroundRecipe(clip.ground) ? clip.ground : undefined;
   const cinematic = physicalGround && angle !== "tactical";
   const board = !cinematic || renderState !== "ready";
+  useLayoutEffect(() => {
+    if (board) onPresented?.(seconds);
+  }, [board, onPresented, seconds]);
   useEffect(() => {
     if (!cinematic || renderState !== "loading") onFirstPicture?.();
   }, [cinematic, renderState, onFirstPicture]);
@@ -152,7 +156,7 @@ function RecordedPitch({ possession, seconds, selectedId, onSelect, label, clock
         style={{ left: `${ball[0]}%`, top: `${ball[1]}%`, transform: !physical && current.ownerId ? "translate(45%, 45%)" : "translate(-50%, -50%)" }} />
       </div>}
       {cinematic && <TouchlineSurface possession={possession} seconds={seconds} cameraId={cameraId} selectedId={selectedId}
-        angle={angle} clock={clock} onSelect={onSelect ? track : undefined} onRenderState={setRenderState} />}
+        angle={angle} clock={clock} onSelect={onSelect ? track : undefined} onPresented={onPresented} onRenderState={setRenderState} />}
     </div>
     {clip.v !== 1 && <div className="mt-1 flex flex-wrap justify-between gap-x-2 text-xs text-[var(--muted-foreground)]">
       <span>{clip.officialFixture && "Reconstructed passage · "}{clip.venue === "smallSided" ? "Small-sided game" : "Full-pitch game"}{physicalGround && ` · ${physicalGround.playersPerSide} a side · ${physicalGround.surface} · ${physicalGround.indoor ? "indoors" : physicalGround.weather}`}</span>

@@ -154,8 +154,23 @@ test("switching angle and losing the graphics context preserves the original sel
     const { activeSession: session, gameState } = (window as unknown as GameWindow).__GAME_STORE__.getState();
     return { clips: session?.recordedFilm, marks: session?.eyeTestMarks, xp: gameState?.scout.skillXp };
   });
-  await pitch.getByRole("button", { name: "Mark this frame" }).click();
+  // A delayed renderer still displays 2s. Advancing wall time must not reveal later evidence.
+  await pitch.evaluate(async region => {
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const schedule = window.requestAnimationFrame.bind(window);
+    let held = true;
+    window.requestAnimationFrame = callback => {
+      const next: FrameRequestCallback = now => { if (held) schedule(next); else callback(now); };
+      return schedule(next);
+    };
+    try {
+      region.querySelector<HTMLButtonElement>('button[aria-label="Play passage"]')!.click();
+      await new Promise(resolve => window.setTimeout(resolve, 400));
+      region.querySelector<HTMLButtonElement>('[data-tutorial-id="observation-flag-moment"]')!.click();
+    } finally { held = false; window.requestAnimationFrame = schedule; }
+  });
   const saved = await snapshot();
+  expect(saved.marks?.at(-1)?.atSeconds).toBe(2);
   const angle = pitch.getByRole("combobox", { name: "Camera angle" });
   await angle.selectOption({ label: "Behind the goal" });
   await expect(pitch.getByRole("slider", { name: "Passage frame" })).toHaveValue("1");
