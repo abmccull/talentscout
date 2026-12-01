@@ -564,6 +564,11 @@ export interface SessionPlayer {
   naturalRole?: PlayerRole;
   /** Private, blended first-touch and decision skill for generating visible play. */
   receivingCraft?: number;
+  /** Private performance inputs for new internal recordings. Never copied onto a shirt, mark or film. */
+  footballSkills?: {
+    firstTouch: number; anticipation: number; decisionMaking: number; passing: number;
+    finishing: number; marking: number; tackling: number; agility: number;
+  };
   /** Inputs at kick-off. The recording keeps visible touches and runs only. */
   playingFoot?: "left" | "right" | "both";
   matchForm?: number;

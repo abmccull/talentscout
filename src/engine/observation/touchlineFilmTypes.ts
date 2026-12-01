@@ -6,6 +6,7 @@ export type KeeperOutcome = "catch" | "parry" | "miss" | "drop";
 export type BallVector = [number, number, number];
 export type BallEvent =
   | "kick"
+  | "flight"
   | "touch"
   | "throw"
   | "header"
@@ -37,7 +38,7 @@ export interface BallSegmentV3 {
 export type GroundPoint = readonly [number, number];
 type FourSteps = readonly [GroundPoint, GroundPoint, GroundPoint, GroundPoint];
 /** A complete eight-second run. Original recordings have two-second landmarks; quick changes of pace use one-second landmarks. */
-export type RunTrack = readonly [GroundPoint, ...FourSteps] | readonly [GroundPoint, ...FourSteps, ...FourSteps];
+export type RunTrack = readonly [GroundPoint, ...FourSteps, ...GroundPoint[]];
 export type FilmRole = "passer" | "runner" | "outlet" | "marker" | "cover" | "keeper";
 export type BodyPose =
   | "idle"
@@ -66,6 +67,8 @@ export type ActionFamily =
   | "keeperDistribution";
 
 export interface FilmEvent {
+  /** Another shirt that the recorded glance physically turns towards. */
+  lookAtId?: string;
   at: number;
   actorId: string;
   kind: BodyPose;
@@ -100,6 +103,13 @@ export interface CapturedMotion {
 }
 
 export interface BallJourney {
+  /** Intended delivery, measured before the receiver or an opponent adjusts to the actual ball. */
+  aimPoint?: GroundPoint;
+  intendedToId?: string;
+  /** Original rolling delivery, truncated by a physically reachable boot on the way. */
+  unopposed?: { to: GroundPoint; end:number };
+  /** Recorded interval from this controlled first touch to the next available touch in stride. */
+  settleTime?: number;
   start: number;
   end: number;
   fromId: string;
@@ -118,6 +128,8 @@ export interface BallJourney {
 /** A bounded physical recording in pitch metres. It contains everything needed to replay the action. */
 export interface EyeTestClipV2 {
   v: 2;
+  /** The optional second edition of V3 physical performance. V2 writers leave this absent. */
+  performanceRevision?: 2;
   id: string;
   sourceId: string;
   /** Football between recorded scoring incidents, reconstructed against the fixture's eligible appearances. */
@@ -188,6 +200,7 @@ export interface EyeTestClipV3 extends Omit<EyeTestClipV2, "v"> {
   v: 3;
   /** Pre-release v3 archives without this flag store asset socket names. New films use the player's own left and right. */
   sideConvention?: "anatomical";
+  looseBallRuns?: import("./looseBallRuns").LooseBallRun[];
   contacts: RecordedContact[];
   ballSegments: BallSegmentV3[];
 }

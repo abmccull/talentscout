@@ -67,7 +67,8 @@ function runningBearing(track: RunTrack, t: number, teamHeading: number) {
   const boundary = Math.round(t / interval);
   if (boundary <= 0) return bearings[0];
   if (boundary >= bearings.length) return bearings[bearings.length - 1];
-  const w = smooth(within((t - boundary * interval + 0.46) / 0.92, 0, 1));
+  const turnWindow = Math.min(.46, interval/2);
+  const w = smooth(within((t - boundary * interval + turnWindow) / (2*turnWindow), 0, 1));
   return bearings[boundary - 1] + angleDelta(bearings[boundary - 1], bearings[boundary]) * w;
 }
 
@@ -98,6 +99,7 @@ export function recordGroundCarries(clip: PhysicalEyeTestClip): GroundCarry[] {
   let holder: string | undefined = clip.firstOwner;
   let start = 0, grounded = clip.initialBallHeight < 0.2;
   let received: GroundPoint | undefined;
+  let settleTime: number | undefined;
   function record(end: number, release?: GroundPoint) {
     const actor = holder && players.get(holder);
     if (!actor || !grounded || end - start < 0.02) return;
@@ -105,12 +107,13 @@ export function recordGroundCarries(clip: PhysicalEyeTestClip): GroundCarry[] {
     let last = trackPosition(clip.tracks[actor.id], start);
     // First establish a short touch into stride. Leave time to plant and pass even during a quick exchange.
     const cadence = clip.ground.indoor ? 0.43 : 0.56;
-    const firstTouch = received ? cadence : Math.min(cadence, (end - start) / 2);
+    const firstTouch = received ? settleTime ?? cadence : Math.min(cadence, (end - start) / 2);
     for (let t = start + firstTouch; t < end - 0.39; t += cadence) {
       const position = trackPosition(clip.tracks[actor.id], t);
-      if (Math.hypot(position[0] - last[0], position[1] - last[1]) < 0.48) continue;
+      const firstAdjustment = settleTime !== undefined && t === start + firstTouch;
+      if (!firstAdjustment && Math.hypot(position[0] - last[0], position[1] - last[1]) < 0.48) continue;
       const at = rounded(t);
-      if (clip.events.some(event => event.actorId === actor.id && !carryCompatible(event) &&
+      if (clip.events.some(event => event.actorId === actor.id && !(firstAdjustment && event.at===start && event.kind==="receive") && !carryCompatible(event) &&
         Math.abs(at - event.at) < event.span / 2 + 0.045)) continue;
       touches.push({ at, point: contactPoint(clip, actor, at, 0.11) });
       last = position;
@@ -124,6 +127,7 @@ export function recordGroundCarries(clip: PhysicalEyeTestClip): GroundCarry[] {
     grounded = leg.landing === "boot";
     start = leg.end;
     received = leg.to;
+    settleTime = leg.settleTime;
   }
   record(clip.duration);
   return carries;

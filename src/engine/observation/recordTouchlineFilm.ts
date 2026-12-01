@@ -1,5 +1,7 @@
 import { oppositeSide } from "./filmSides";
 import { filmBodyFrame } from "./filmBodyFrame";
+import { ability, brakingTurn, controlInterval, defendingRun, deliveryError, intendedPassPace, placedPoint, reachableInterception, recoverTouch, resolveDelivery,
+  recordFootballLooks, releaseDelay, rollingPoint, selectPerformanceBranch, sharedApproach, stepToBall } from "./footballPerformance";
 import { createRNG } from "../rng";
 import type { GroundSnapshot } from "../world/observationGroundTypes";
 import type { EyeTestActor } from "./legacyEyeTestFilm";
@@ -7,6 +9,7 @@ import type { SessionPlayer } from "./types";
 import type { ActionFamily, BodyPose, EyeTestClipV2, FilmRole, GroundPoint, RunTrack } from "./touchlineFilmTypes";
 import { getPassage, TOUCHLINE_FAMILIES } from "./touchlinePassages";
 import { recordPressureShapeReaction } from "./pressureReceptionSupport";
+import { resolveKeeperRead } from "./keeperRead";
 import { contactPoint, recordGroundCarries, rounded, trackPosition, within } from "./touchlineMotion";
 import type { OfficialAppearance, OfficialFilmSheet } from "./officialFilmSheet";
 
@@ -29,10 +32,10 @@ type Cast = Partial<Record<FilmRole, EyeTestActor>>;
 const opposite = (side: Side): Side => (side === "dark" ? "light" : "dark");
 function mapTrack(track: RunTrack, transform: (point: GroundPoint) => GroundPoint): RunTrack {
   const first = [transform(track[0]), transform(track[1]), transform(track[2]), transform(track[3]), transform(track[4])] as const;
-  return track.length === 5 ? first : [...first, transform(track[5]), transform(track[6]), transform(track[7]), transform(track[8])];
+  return track.length === 5 ? first : [...first,...track.slice(5).map(transform)];
 }
 
-function teamSheet(players: readonly SessionPlayer[], source: string, ground: GroundSnapshot) {
+function teamSheet(players: readonly SessionPlayer[], source: string, ground: GroundSnapshot, opponentClubId?: string, namedLead?: string) {
   const unique = [...new Map(players.map((p) => [p.playerId, p])).values()].sort((a, b) =>
     a.playerId.localeCompare(b.playerId),
   );
@@ -67,14 +70,14 @@ function teamSheet(players: readonly SessionPlayer[], source: string, ground: Gr
   // Prioritize known goalkeepers when the supplied matchday pool has more players than fit on the pitch.
   const ordered = shuffled.sort((a, b) => Number(b.position === "GK") - Number(a.position === "GK"));
   for (const player of ordered) {
-    let side: Side = fixed
+    let side: Side = opponentClubId ? (player.clubId === opponentClubId ? "light" : "dark") : fixed
       ? player.clubId === clubs[0]
         ? "dark"
         : "light"
       : counts.dark <= counts.light
         ? "dark"
         : "light";
-    if (!fixed && player.position === "GK" && keeperSides.has(side)) side = opposite(side);
+    if (!opponentClubId && !fixed && player.position === "GK" && keeperSides.has(side)) side = opposite(side);
     if (player.position === "GK" && keepers && keeperSides.has(side)) continue;
     const reserveKeeper = keepers && !keeperSides.has(side) && player.position !== "GK";
     if (counts[side] >= perSide - (reserveKeeper ? 1 : 0)) continue;
@@ -83,6 +86,20 @@ function teamSheet(players: readonly SessionPlayer[], source: string, ground: Gr
   for (const side of ["dark", "light"] as const) {
     if (keepers && !keeperSides.has(side)) append(side, undefined, true);
     while (counts[side] < perSide) append(side);
+  }
+  // A booked subject can otherwise disappear when a matchday pool is larger than a small-sided pitch.
+  // Keep the shirt allocations of every already-selected subject and never add an extra player.
+  const lead=unique.find(p=>p.playerId===namedLead);
+  if (lead && !actors.some(a=>a.id===lead.playerId)) {
+    const side=opponentClubId ? (lead.clubId===opponentClubId ? "light" : "dark") :
+      fixed ? (lead.clubId===clubs[0] ? "dark" : "light") : undefined;
+    const keeper=keepers && lead.position==="GK";
+    const slot=actors.slice().reverse().find(a=>(!side||a.side===side) && (a.position==="GK")===keeper);
+    if(slot) {
+      slot.id=lead.playerId; slot.name=lead.name; slot.bodyFrame=filmBodyFrame(lead.playerId,lead.age);
+      slot.position=keeper ? "GK" : lead.position==="GK" ? "" : lead.position;
+      slot.age=lead.age; delete slot.contextual;
+    }
   }
   return actors;
 }
@@ -93,11 +110,12 @@ function castPassage(
   attack: Side,
   seed: string,
   feature?: string,
+  featureRole: FilmRole = "runner",
 ): Cast {
   const cast: Cast = {};
   const used = new Set<string>();
   const shuffled = createRNG(seed + "/roles").shuffle(team);
-  const priority = feature ? (["runner", "keeper", "passer", "outlet", "marker", "cover"] as const) : roles;
+  const priority = feature ? [featureRole, ...roles.filter(role=>role!==featureRole)] : roles;
   for (const role of priority) {
     const defending =
       role === "marker" || role === "cover" || (role === "keeper" && family !== "keeperDistribution");
@@ -106,7 +124,7 @@ function castPassage(
       (p) => p.side === side && !used.has(p.id) && (role === "keeper" ? p.position === "GK" : p.position !== "GK"),
     );
     const score = (player: EyeTestActor) => {
-      if (player.id === feature && (role === "keeper" || role === "runner")) return 99;
+      if (player.id === feature && (role === "keeper" || role === featureRole)) return 99;
       const prefs = role === "keeper" ? [] : positionPreferences[role];
       const i = prefs.indexOf(player.position);
       return (player.contextual ? 0 : 10) + (i === -1 ? 0 : prefs.length - i);
@@ -140,6 +158,7 @@ export interface FilmRecordingInput {
   /** Training alone selects its curriculum. The live scout cannot request an incident or outcome. */
   practiceFamily?: ActionFamily;
   opponentPress?: number;
+  opponentClubId?: string;
   official?: { sheet: OfficialFilmSheet; appearances: OfficialAppearance[] };
 }
 
@@ -197,7 +216,8 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
   const slot = input.official ? "m" + input.minute : phaseIndex;
   const seed = sourceId + "/passage/" + slot;
   const rng = createRNG(seed);
-  let actors = teamSheet(input.players, sourceId, ground);
+  const physical = recordingVersion === 3 && !input.official;
+  let actors = teamSheet(input.players, sourceId, ground, physical ? input.opponentClubId : undefined, physical ? openingLead : undefined);
   if (input.official) {
     const byId = new Map(input.players.map((p) => [p.playerId, p]));
     const registered = input.official.appearances.map((entry) => {
@@ -241,12 +261,17 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
     actors = registered;
   }
   const featured = phaseIndex === 0 && actors.find((a) => a.id === openingLead);
-  const attack: Side = featured ? featured.side : phaseIndex % 2 === 0 ? "dark" : "light";
+  const freshProblem = physical && featured && !input.opponentClubId && !input.practiceFamily;
+  const defenderLead = freshProblem && ["CB","RB","LB","CDM"].includes(featured.position);
+  const wideLead = freshProblem && ["LW","RW","LM","RM"].includes(featured.position);
+  const attack: Side = featured ? (defenderLead ? opposite(featured.side) : featured.side) : phaseIndex % 2 === 0 ? "dark" : "light";
   let family =
     input.practiceFamily ??
     (featured
       ? featured.position === "GK"
         ? "keeperDistribution"
+        : defenderLead ? (createRNG(seed+"/opening-run").chance(.5) ? "recoveryRun" : "pressEscape")
+        : wideLead ? (createRNG(seed+"/opening-run").chance(.5) ? "supportAngle" : "decoyRun")
         : "receiveUnderPressure"
       : activeFamily(sourceId, ground, phaseIndex));
   if (input.official) {
@@ -263,7 +288,7 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
     ];
     family = createRNG(sourceId + "/non-scoring").shuffle(ordinary)[phaseIndex % ordinary.length];
   }
-  const cast = castPassage(actors, family, attack, seed, featured ? featured.id : undefined);
+  const cast = castPassage(actors, family, attack, seed, featured ? featured.id : undefined, defenderLead ? "marker" : "runner");
   const participantById = new Map(input.players.map((p) => [p.playerId, p]));
   const decisionMaker = family.startsWith("keeper") ? cast.keeper : cast.runner;
   const participant = decisionMaker && participantById.get(decisionMaker.id);
@@ -279,9 +304,15 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
   const draw =
     rng.next() +
     difficulty -
-    ((technique ?? 10) - 10) * 0.014 -
+    (physical ? 0 : ((technique ?? 10) - 10) * 0.014) -
     within(participant?.matchForm ?? 0, -3, 3) * 0.012;
-  const branch = draw < 0.38 ? 0 : draw < 0.71 ? 1 : 2;
+  const markerProfile = cast.marker && participantById.get(cast.marker.id);
+  const selection = physical ? selectPerformanceBranch(draw, family, participant, markerProfile, defending)
+    : draw < 0.38 ? 0 : draw < 0.71 ? 1 : 2;
+  // The cutback has two authored shooting lines. Preserve the performer's original choice
+  // of near or far post; finishing then determines the actual strike from that line.
+  const placementRead=draw-((technique??10)-10)*.014;
+  const branch=physical && family==="cutbackFinish" && selection!==2 ? (placementRead<.38 ? 0 : 1) : selection;
   const receivingOutcome = family === "receiveUnderPressure" ? receivingOutcomes[branch] : undefined;
   const script = getPassage(family, branch);
   const sideline = family === "looseBallRecovery" && branch === 2;
@@ -312,6 +343,7 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
     ),
   ];
   const tracks: Record<string, RunTrack> = {};
+  const commonDuel=physical && pressureLayout ? getPassage("receiveUnderPressure",0).tracks : undefined;
   for (const actor of actors)
     tracks[actor.id] = mapTrack(supportingTrack(actor, ground, attack), ([x, z]) => [rounded(x), rounded(z)]);
   for (const role of roles) {
@@ -319,22 +351,30 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
     if (!actor) continue;
     const authored = script.tracks[role];
     if (!authored && role === "keeper") continue;
-    const run = authored ?? activeTrack(role, script.origin);
+    const startingRun = authored ?? activeTrack(role, script.origin);
+    const opening=commonDuel && (role==="marker" || role==="runner") && commonDuel[role];
+    const run=opening ? sharedApproach(startingRun,opening) : startingRun;
     const pace = within(participantById.get(actor.id)?.runningPace ?? 10, 1, 20);
     // Short runs carry a modest, visible difference in ground covered before ball contact.
     const effort = 1 + (pace - 10) * 0.009;
     // Anchor the duel at the point of contact. Different sprint speeds can change a player's approach
     // and recovery distance without moving them out of the actual challenge.
     const inDuel = pressureLayout && (role === "runner" || role === "marker");
-    const anchor = inDuel ? run[2] : run[0];
+    const anchor = inDuel ? trackPosition(run,2) : run[0];
     tracks[actor.id] = mapTrack(run, ([x, z]) => {
       const closingAngle = inDuel && role === "marker" ? within((x - anchor[0]) / 8.5, 0, 1) * approachOffset : 0;
       return toWorld([anchor[0] + (x - anchor[0]) * effort, anchor[1] + (z - anchor[1]) * effort + closingAngle]);
     });
   }
+  if (physical && cast.marker && cast.runner) {
+    tracks[cast.marker.id] = defendingRun(tracks[cast.marker.id], tracks[cast.runner.id], defending, markerProfile);
+    if (family === "receiveUnderPressure" && branch === 0)
+      tracks[cast.runner.id] = brakingTurn(tracks[cast.runner.id], script.passes[1].at);
+  }
   const firstRole = script.passes[0].from;
   const clip: EyeTestClipV2 = {
     v: 2,
+    ...(recordingVersion === 3 && { performanceRevision: 2 as const }),
     id: sourceId + "/film/2/" + slot,
     sourceId,
     ...(input.official && {
@@ -509,7 +549,22 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
       }
       break;
     }
-    const receiver = typeof pass.to === "string" ? actorFor(pass.to) : undefined;
+    const scriptedReceiver = typeof pass.to === "string" ? actorFor(pass.to) : undefined;
+    let receiver = scriptedReceiver;
+    const qualifyPass = physical && receiver && !pass.flight && !pass.catch &&
+      !(family === "receiveUnderPressure" && (i === 0 || (i === 1 && receivingOutcome === "protect")));
+    if (qualifyPass && receiver && receiver.side !== from.side) {
+      // The earlier script picked an opposing shirt as the destination of a poor choice. Aim at a
+      // teammate instead, and let a defender who actually occupies the lane interrupt that pass.
+      const location = trackPosition(tracks[receiver.id],pass.at+.7);
+      const distanceToLane = (a: EyeTestActor) => {
+        const point=trackPosition(tracks[a.id],pass.at+.7);
+        return Math.hypot(point[0]-location[0],point[1]-location[1]);
+      };
+      receiver = Object.values(cast).filter(a=>a.side===from.side && a.id!==from.id && a.position!=="GK")
+        .sort((a,b)=>distanceToLane(a)-distanceToLane(b))[0] ?? receiver;
+    }
+    const intended=receiver;
     const prev = clip.ballTravel.at(-1);
     const airborne = pass.flight === "high" || pass.flight === "header";
     const heading = pass.flight === "header";
@@ -517,7 +572,10 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
     // A redirect takes place exactly at the contact with the incoming ball.
     const parry = from.position === "GK" && prev?.landing === "hands" && pass.flight === "spill";
     const looseFirstTouch = receivingOutcome === "heavy" && i === 1;
-    const at = prev && ((heading && prev.landing === "head") || parry || looseFirstTouch) ? prev.end : Math.max(pass.at, (prev?.end ?? -1) + 0.14);
+    const delay = physical && !pass.flight && i>0 && !(family==="receiveUnderPressure" && i===1 && branch===0)
+      ? releaseDelay(participantById.get(from.id),defending) : 0;
+    const plannedAt=Math.max(pass.at+delay,(prev?.end ?? -1)+.14);
+    const at = prev && ((heading && prev.landing === "head") || parry || looseFirstTouch) ? prev.end : physical ? rounded(plannedAt) : plannedAt;
     if (i === 0 && hands) heldHeight = 0.94;
     const startHeight = heading ? 1.73 : hands && pass.flight !== "spill" ? 0.94 : heldHeight;
     const fromPoint = contactPoint(clip, from, at, startHeight);
@@ -534,7 +592,11 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
             : pass.flight === "lowCross"
               ? 15.4
               : 13.1;
-    const pace = speed * (ground.condition === "soft" ? 0.83 : ground.condition === "damp" ? 1.06 : 1);
+    const executionSeed=seed+"/delivery/"+i;
+    const intendedPace=qualifyPass && intended ? intendedPassPace(clip,intended,fromPoint,at,prev?.fromId===intended.id) : speed;
+    const basePace = intendedPace * (ground.condition === "soft" ? 0.83 : ground.condition === "damp" ? 1.06 : 1);
+    const pace = qualifyPass || (physical && pass.flight==="shot") ? basePace * deliveryError(executionSeed,
+      participantById.get(from.id),12,defending,pass.flight==="shot").weight : basePace;
     let end = at + 1.05;
     let toPoint: GroundPoint = fromPoint;
     for (let iteration = 0; iteration < 3; iteration++) {
@@ -551,6 +613,37 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
     if (i === 0 && receivingTime !== undefined) end = rounded(receivingTime);
     if (looseFirstTouch) end = rounded(at + 0.62);
     toPoint = receiver ? contactPoint(clip, receiver, end, endHeight) : fixed!;
+    const aim = toPoint;
+    let unopposed: {to:GroundPoint;end:number} | undefined;
+    if (physical && looseFirstTouch && receiver && prev) {
+      const incomingLength=Math.max(.1,Math.hypot(prev.to[0]-prev.from[0],prev.to[1]-prev.from[1]));
+      const incomingSpeed=incomingLength/(prev.end-prev.start);
+      const overrun=1.25+.14*incomingSpeed+(20-ability(participantById.get(from.id),"firstTouch"))*.08;
+      // The mishandled feed continues in its own direction. It cannot acquire the opponent as a target.
+      const loose:GroundPoint=[rounded(prev.to[0]+overrun*(prev.to[0]-prev.from[0])/incomingLength),
+        rounded(prev.to[1]+overrun*(prev.to[1]-prev.from[1])/incomingLength)];
+      const hit=reachableInterception(clip,receiver,prev.to,loose,at,end,participantById.get(receiver.id));
+      if (hit) {
+        unopposed={end,to:loose};
+        tracks[receiver.id]=stepToBall(tracks[receiver.id],at,hit.at,hit.point[0]-hit.boot[0],hit.point[1]-hit.boot[1]);
+        end=hit.at; toPoint=hit.point;
+      } else { receiver=undefined; toPoint=loose; }
+    } else if (qualifyPass && intended) {
+      const delivery=resolveDelivery(clip,executionSeed,from,intended,fromPoint,aim,at,end,defending,participantById);
+      receiver=delivery.receiver;
+      end=delivery.end;
+      toPoint=delivery.point;
+      unopposed=delivery.unopposed;
+    } else if (physical && pass.flight==="shot") {
+      toPoint=placedPoint(fromPoint,aim,deliveryError(executionSeed,participantById.get(from.id),
+        Math.hypot(aim[0]-fromPoint[0],aim[1]-fromPoint[1]),defending,true));
+      if(receiver) {
+        const error=Math.hypot(toPoint[0]-aim[0],toPoint[1]-aim[1]);
+        const reach=.38+(end-at)*.48+.022*ability(participantById.get(receiver.id),"agility");
+        if(error>reach) receiver=undefined;
+        else tracks[receiver.id]=stepToBall(tracks[receiver.id],at,end,toPoint[0]-aim[0],toPoint[1]-aim[1]);
+      }
+    }
     const lift =
       pass.flight === "high"
         ? ground.ball === "lowBounce"
@@ -563,10 +656,18 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
             : pass.flight === "shot"
               ? 0.18
               : pass.flight === "spill"
-                ? ground.ball === "lowBounce"
+                ? physical && looseFirstTouch ? .025 : ground.ball === "lowBounce"
                   ? 0.035
                   : 0.15
                 : 0.016;
+    const settleTime=physical && receiver && endHeight===.11 && pass.flight!=="spill" && !(i===0 && receivingOutcome==="heavy")
+      ? controlInterval(participantById.get(receiver.id),Math.hypot(toPoint[0]-fromPoint[0],toPoint[1]-fromPoint[1])/Math.max(.1,end-at),
+        defending,ground.condition==="soft"?.05:0) : undefined;
+    if (receiver && settleTime!==undefined) {
+      const l=Math.max(.1,Math.hypot(toPoint[0]-fromPoint[0],toPoint[1]-fromPoint[1]));
+      tracks[receiver.id]=recoverTouch(tracks[receiver.id],end,settleTime,script.passes[i+1]?.at??8,
+        [(toPoint[0]-fromPoint[0])/l,(toPoint[1]-fromPoint[1])/l],participantById.get(receiver.id));
+    }
     clip.ballTravel.push({
       start: rounded(at),
       end,
@@ -578,7 +679,10 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
       endHeight,
       lift,
       drag: airborne || hands ? 0 : drag,
-      landing: pass.catch ?? (receiver ? "boot" : "free"),
+      landing: receiver ? pass.catch ?? "boot" : "free",
+      ...((qualifyPass || (physical && pass.flight==="shot")) && {aimPoint:aim,intendedToId:intended?.id}),
+      ...(settleTime!==undefined && {settleTime}),
+      ...(unopposed && {unopposed}),
     });
     const kind: BodyPose = heading ? "header" : hands ? "throw" : pass.flight === "spill" ? "receive" : "kick";
     const text = heading
@@ -639,10 +743,28 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
       attempt.reachSide = lateralStep < 0 ? "right" : "left";
     }
     heldHeight = pass.catch === "hands" ? endHeight : 0.11;
+    if ((qualifyPass || (physical && (looseFirstTouch || pass.flight==="shot"))) && receiver?.id !== scriptedReceiver?.id) {
+      // Do not continue with the former owner's scripted next kick after an interception or a miss.
+      clip.events=clip.events.filter(e=>e.at<=end+.001);
+      script.passes.splice(i+1);
+      if (!receiver) {
+        if(intended && pass.flight!=="shot") add(end,intended,"run","turns after the pass as it runs beyond their first step.",1.1,["offBallMovement"]);
+        break;
+      }
+      const recovery=clip.actors.find(a=>a.side===receiver.side && a.role && a.id!==receiver.id);
+      if (receiver.role && recovery?.role && end<6.15)
+        script.passes.push({at:rounded(end+.96),from:receiver.role,to:recovery.role});
+    }
   }
   if (clip.pressureReception) recordPressureShapeReaction(clip);
+  if (physical) recordFootballLooks(clip,participantById,defending);
   clip.events.sort((a, b) => a.at - b.at);
   orientContacts(clip);
+  if (physical && cast.keeper) {
+    const keeper=participantById.get(cast.keeper.id);
+    resolveKeeperRead(clip,{anticipation:ability(keeper,"anticipation"),decisionMaking:ability(keeper,"decisionMaking"),
+      agility:ability(keeper,"agility"),handling:ability(keeper,"firstTouch")});
+  }
   clip.groundCarries = recordGroundCarries(clip);
   return clip;
 }
@@ -653,7 +775,8 @@ function orientContacts(clip: EyeTestClipV2) {
   const eventsAt = (id: string, seconds: number) =>
     clip.events.find((e) => e.actorId === id && Math.abs(e.at - seconds) < 0.002);
   for (const [index, journey] of clip.ballTravel.entries()) {
-    const outgoing = Math.atan2(journey.to[1] - journey.from[1], journey.to[0] - journey.from[0]);
+    const destination=journey.unopposed?.to ?? journey.to;
+    const outgoing = Math.atan2(destination[1] - journey.from[1], destination[0] - journey.from[0]);
     const start = eventsAt(journey.fromId, journey.start);
     const previous = clip.ballTravel[index - 1];
     const redirect = previous?.toId === journey.fromId && Math.abs(previous.end - journey.start) < 0.002;
@@ -689,6 +812,12 @@ function orientContacts(clip: EyeTestClipV2) {
       facing += Math.atan2(Math.sin(exit - incoming), Math.cos(exit - incoming)) * hipOpening;
     }
     receive.facing = rounded(facing);
+    if(journey.unopposed){
+      const line=rollingPoint(clip,journey.from,journey.unopposed.to,journey.start,journey.unopposed.end,journey.end);
+      const actor=shirts.get(journey.toId)!;
+      const point=contactPoint(clip,actor,journey.end,journey.endHeight,receive.facing);
+      clip.tracks[actor.id]=stepToBall(clip.tracks[actor.id],journey.start,journey.end,line[0]-point[0],line[1]-point[1]);
+    }
     if (receive.capture === "save") {
       const set = trackPosition(clip.tracks[journey.toId], journey.start);
       const lateral = -(journey.to[0] - set[0]) * Math.sin(facing) + (journey.to[1] - set[1]) * Math.cos(facing);

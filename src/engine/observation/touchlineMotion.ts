@@ -2,6 +2,7 @@ import { actorContactSide } from "./filmSides";
 import { angleDelta, carryCompatible, contactPoint, locomotion, rounded, smooth, trackPosition, within } from "./touchlineTracks";
 export { contactPoint, recordGroundCarries, rounded, trackPosition, within } from "./touchlineTracks";
 import { applyLooseBallReactions, sampleBallSegments } from "./ballPhysicsV3";
+import { applyRecordedLooseRuns } from "./looseBallRuns";
 import type { EvidenceClassificationId } from "../core/types";
 import type { EyeTestActor, EyeTestFact, EyeTestFrame } from "./legacyEyeTestFilm";
 import type {
@@ -23,10 +24,31 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Distance covered by a full pair of steps, in pitch metres. */
 export const strideCycleMetres = (speed: number) => within(0.82 + 0.43 * speed, 0.95, 3.8);
+// High resolution physical tracks repeat across camera framing, replay and rendering. Integrate once.
+const runningDistances = new WeakMap<RunTrack, { metres: number[]; cycles: number[] }>();
+function fineTrackDistance(track: RunTrack) {
+  let saved=runningDistances.get(track);
+  if(saved) return saved;
+  saved={metres:[0],cycles:[0]};
+  const interval=8/(track.length-1);
+  for(let i=1;i<track.length;i++){
+    const d=Math.hypot(track[i][0]-track[i-1][0],track[i][1]-track[i-1][1]);
+    saved.metres.push(saved.metres[i-1]+d);
+    saved.cycles.push(saved.cycles[i-1]+d/strideCycleMetres(d/interval));
+  }
+  runningDistances.set(track,saved);
+  return saved;
+}
 function gaitAt(track: RunTrack, x: number, z: number, t: number, shirt: number) {
   const interval = 8 / (track.length - 1);
   const segment = Math.min(track.length - 2, Math.floor(t / interval));
   let cycles = (shirt % 4) / 4;
+  if(track.length>9){
+    const prefix=fineTrackDistance(track);
+    const segmentLength=prefix.metres[segment+1]-prefix.metres[segment];
+    const moved=Math.hypot(x-track[segment][0],z-track[segment][1]);
+    return (cycles+prefix.cycles[segment]+moved/strideCycleMetres(segmentLength/interval))%1;
+  }
   for (let j = 0; j <= segment; j++) {
     const distance = Math.hypot(track[j + 1][0] - track[j][0], track[j + 1][1] - track[j][1]);
     const moved = j < segment ? distance : Math.hypot(x - track[j][0], z - track[j][1]);
@@ -99,7 +121,8 @@ function playerPose(clip: PhysicalEyeTestClip, actor: EyeTestActor, t: number): 
   const track = clip.tracks[actor.id];
   const i = Math.min(track.length - 2, Math.floor(t * (track.length - 1) / 8));
   let travel = Math.hypot(move.x - track[i][0], move.z - track[i][1]);
-  for (let p = 1; p <= i; p++) travel += Math.hypot(track[p][0] - track[p - 1][0], track[p][1] - track[p - 1][1]);
+  if(track.length>9) travel+=fineTrackDistance(track).metres[i];
+  else for (let p = 1; p <= i; p++) travel += Math.hypot(track[p][0] - track[p - 1][0], track[p][1] - track[p - 1][1]);
   let phase = (travel / 1.55 + (actor.shirt % 4) / 4) % 1;
   const gaitPhase = clip.groundCarries && gaitAt(track, move.x, move.z, t, actor.shirt);
   let motion: CapturedMotion | undefined;
@@ -336,7 +359,8 @@ function playContactPerformance(clip: Extract<PhysicalEyeTestClip, { v: 3 }>, sa
       kind: contact.motion, phase, weight, ...(contact.outcome !== "miss" && { contactAt: contact.at }),
     };
   }
-  applyLooseBallReactions(clip, clip.ballSegments, t, sample);
+  if (clip.performanceRevision === 2 && !clip.officialFixture) applyRecordedLooseRuns(clip.looseBallRuns ?? [],t,sample);
+  else applyLooseBallReactions(clip, clip.ballSegments, t, sample);
 }
 
 export function sampleRecordedFilm(clip: PhysicalEyeTestClip, seconds: number): TouchlineSample {

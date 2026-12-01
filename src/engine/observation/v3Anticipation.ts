@@ -2,7 +2,7 @@ import type { EyeTestClipV2, FilmEvent } from "./touchlineFilmTypes";
 import { rounded, trackPosition, within } from "./touchlineMotion";
 
 /** A glance at another shirt in the recorded scene. Bearings are measured from pitch +X. */
-function lookAtShirt(clip: EyeTestClipV2, observer: string, subject: string, at: number, span: number): FilmEvent {
+export function lookAtShirt(clip: EyeTestClipV2, observer: string, subject: string, at: number, span: number): FilmEvent {
   const track = clip.tracks[observer];
   const [x, z] = trackPosition(track, at);
   const [nextX, nextZ] = trackPosition(track, at + 0.05);
@@ -23,6 +23,7 @@ function lookAtShirt(clip: EyeTestClipV2, observer: string, subject: string, at:
 
 /** Only compile new films. Saved body movement and the fixture's chosen football outcome are authoritative. */
 export function recordAnticipation(clip: EyeTestClipV2): EyeTestClipV2 {
+  if (clip.performanceRevision === 2 && clip.events.some(event => event.lookAtId)) return clip;
   let glance: FilmEvent;
   const pressure = clip.pressureReception;
   if (pressure) {

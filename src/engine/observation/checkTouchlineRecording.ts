@@ -1,5 +1,6 @@
 import { EYE_TEST_PATTERNS, type EyeTestClip as ArchivedClip } from "./legacyEyeTestFilm";
 import { validateBallSegments } from "./ballPhysicsV3";
+import { validateLooseBallRuns } from "./looseBallRuns";
 import type { PhysicalEyeTestClip } from "./touchlineFilmTypes";
 import { TOUCHLINE_FAMILIES } from "./touchlinePassages";
 import type { GroundSnapshot } from "../world/observationGroundTypes";
@@ -162,7 +163,8 @@ export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | P
   if (
     !actors.every((a) => {
       const track = tracks[a.id];
-      return Array.isArray(track) && (track.length === 5 || track.length === 9) && track.every(point);
+      return Array.isArray(track) && (track.length === 5 || track.length === 9 ||
+        (value.v === 3 && value.performanceRevision === 2 && track.length === 81)) && track.every(point);
     })
   )
     return false;
@@ -171,6 +173,7 @@ export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | P
     !value.events.every(
       (e) =>
         object(e) &&
+        (e.lookAtId === undefined || ids.has(e.lookAtId)) &&
         ids.has(e.actorId) &&
         typeof e.at === "number" && Number.isFinite(e.at) && e.at >= 0 && e.at <= 8 &&
         typeof e.span === "number" && Number.isFinite(e.span) && e.span > 0 &&
@@ -187,6 +190,11 @@ export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | P
     !value.ballTravel.every(
       (j) =>
         object(j) &&
+        (j.intendedToId === undefined || ids.has(j.intendedToId)) &&
+        (j.aimPoint === undefined || point(j.aimPoint)) &&
+        (j.unopposed === undefined || (object(j.unopposed) && point(j.unopposed.to) && typeof j.unopposed.end === "number"
+          && Number.isFinite(j.unopposed.end) && typeof j.end === "number" && j.unopposed.end >= j.end)) &&
+        (j.settleTime === undefined || (typeof j.settleTime === "number" && j.settleTime > 0 && j.settleTime <= 1.1)) &&
         ids.has(j.fromId) &&
         (j.toId === undefined || ids.has(j.toId)) &&
         point(j.from) &&
@@ -197,6 +205,7 @@ export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | P
     return false;
   if (value.v === 3 && (
     (value.sideConvention !== undefined && value.sideConvention !== "anatomical") ||
+    (value.looseBallRuns !== undefined && !validateLooseBallRuns(value.looseBallRuns, ids as Set<string>)) ||
     value.duration !== 8 || typeof value.sourceId !== "string" || !Array.isArray(value.groundCarries) ||
     !validContactTimeline(value.contacts, ids, value.events) || !validateBallSegments(value.ballSegments, ids)
   )) return false;
@@ -210,7 +219,8 @@ export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | P
         actors.find(player => player.id === reception.receiverId)?.side === actors.find(player => player.id === reception.markerId)?.side ||
         !firstPass || reception.at !== firstPass.end || firstPass.toId !== reception.receiverId ||
         !release || release.fromId !== reception.receiverId) return false;
-    if (reception.outcome === "heavy" && (release.start !== firstPass.end || release.toId !== reception.markerId)) return false;
+    if (reception.outcome === "heavy" && (release.start !== firstPass.end || (release.toId !== reception.markerId &&
+        !(value.v === 3 && value.performanceRevision === 2 && release.toId === undefined && release.landing === "free")))) return false;
     if (reception.outcome === "protect" && release.toId !== firstPass.fromId) return false;
   }
   return (
