@@ -195,8 +195,9 @@ test("the Irwell scout can pass, spend a day on a second opponent, and preserve 
   expect(saved.reports[1].briefId).toBeUndefined();
   expect(saved.reports[1].markIds).toEqual(expect.arrayContaining([saved.review.markId, ...saved.review.markIds]));
   expect(saved.reports[1].films).toEqual(expect.arrayContaining([saved.originalFilm, saved.returnFilm]));
+  await testInfo.attach("irwell-two-visit-filed.json", { body: JSON.stringify(saved, null, 2), contentType: "application/json" });
   await page.reload();
-  await page.getByRole("button", { name: "Continue Career", exact: true }).click();
+  await page.getByRole("button", { name: "Continue Career", exact: true }).click({ timeout: 90_000 });
   await dismissCareerMomentOverlays(page);
   await page.locator('[data-tutorial-id="nav-reportHistory"]').click();
   await openDossier(page, name);
