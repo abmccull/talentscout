@@ -10,6 +10,7 @@ import type { ActionFamily, BodyPose, EyeTestClipV2, FilmRole, GroundPoint, RunT
 import { getPassage, TOUCHLINE_FAMILIES } from "./touchlinePassages";
 import { recordPressureShapeReaction } from "./pressureReceptionSupport";
 import { planLowCross, resolveKeeperRead } from "./keeperRead";
+import { rollingDeceleration } from "./ballPhysicsV3";
 import { contactPoint, recordGroundCarries, rounded, trackPosition, within } from "./touchlineMotion";
 import type { OfficialAppearance, OfficialFilmSheet } from "./officialFilmSheet";
 
@@ -446,7 +447,8 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
   if (sideline) {
     const marker = actorFor("marker");
     const track = tracks[marker.id];
-    const beside: GroundPoint = [lineSpot[0] - 0.18 * dir, touchlineZ - (mirrored ? -1 : 1) * 0.16];
+    const throwingIn = physical && ground.boundary!=="boards" && !ground.indoor && ground.setting!=="street";
+    const beside: GroundPoint = [lineSpot[0] - 0.18 * dir, touchlineZ + (mirrored ? -1 : 1) * (throwingIn ? .23 : -.16)];
     tracks[marker.id] = [track[0], track[1], track[2], beside, beside];
   }
   const drag =
@@ -463,8 +465,12 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
     if (sideline && i === 1) {
       const before = contactPoint(clip, from, pass.at, 0.11);
       const board = ground.boundary === "boards";
-      const end: GroundPoint = [lineSpot[0], rounded(touchlineZ + (mirrored ? -1 : 1) * (board ? -0.11 : 0.36))];
-      const impact = rounded(pass.at + Math.max(0.34, Math.hypot(before[0] - end[0], before[1] - end[1]) / 5));
+      const rollOut = physical && !board;
+      const end: GroundPoint = [lineSpot[0], rounded(touchlineZ + (mirrored ? -1 : 1) * (board ? -0.11 : rollOut ? .15 : .36))];
+      const rollDistance = Math.hypot(before[0] - end[0], before[1] - end[1]);
+      // A weak loose touch rolls just over the stripe. Booked turf determines when it stops.
+      const impact = rollOut ? rounded(Math.min(5.85, pass.at + Math.sqrt(2*rollDistance/rollingDeceleration(ground))))
+        : rounded(pass.at + Math.max(0.34, rollDistance / 5));
       clip.ballTravel.push({
         start: pass.at,
         end: impact,
@@ -517,6 +523,7 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
           takenAt,
           spot: lineSpot,
         };
+        if (rollOut) clip.restart.rollEndsAt=impact;
         clip.ballTravel.push({
           start: takenAt,
           end: arrival,

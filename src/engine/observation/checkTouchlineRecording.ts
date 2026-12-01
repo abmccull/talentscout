@@ -226,11 +226,19 @@ export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | P
         !(value.v === 3 && value.performanceRevision === 2 && release.toId === undefined && release.landing === "free")))) return false;
     if (reception.outcome === "protect" && release.toId !== firstPass.fromId) return false;
   }
-  return (
-    !restart ||
-    (object(restart) &&
-      point(restart.spot) &&
-      ids.has(restart.takerId) &&
-      [restart.outAt, restart.readyAt, restart.takenAt].every(Number.isFinite))
-  );
+  if (!restart) return true;
+  if (!object(restart) || !point(restart.spot) || !ids.has(restart.takerId) ||
+      ![restart.outAt,restart.readyAt,restart.takenAt].every(Number.isFinite)) return false;
+  // Saved landmarks without a recorded rollout use their original restart sampler.
+  if (restart.rollEndsAt===undefined) return true;
+  const {outAt,rollEndsAt,readyAt,takenAt}=restart;
+  if (typeof outAt!=="number" || typeof rollEndsAt!=="number" || typeof readyAt!=="number" || typeof takenAt!=="number" ||
+      !(0<=outAt && outAt<=rollEndsAt && rollEndsAt<=readyAt && readyAt<takenAt && takenAt<=8)) return false;
+  if (value.v!==3) return true;
+  if (!Array.isArray(value.ballSegments)) return false;
+  const window=value.ballSegments.filter((s)=>s.start>=outAt && s.start<takenAt);
+  if (!window.length || window[0].start!==outAt || window.at(-1).end!==takenAt ||
+      !window.some(s=>s.start===readyAt && s.ownerId===restart.takerId)) return false;
+  return window.every((s,i)=>(!i || window[i-1].end===s.start) &&
+    (restart.kind!=="throwIn" || s.start<readyAt || (s.ownerId===restart.takerId && s.event==="hold")));
 }

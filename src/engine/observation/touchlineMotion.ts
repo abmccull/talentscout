@@ -146,7 +146,7 @@ function playerPose(clip: PhysicalEyeTestClip, actor: EyeTestActor, t: number): 
     if (window) {
       const fade = Math.min(0.18, event.at - window.start, window.end - event.at);
       actionWeight = smooth(within(Math.min(t - window.start, window.end - t) / fade, 0, 1));
-      const kind = event.capture === "saveAttempt" ? "save" : event.capture ??
+      const kind = event.capture === "saveAttempt" || event.capture === "pickup" ? "save" : event.capture ??
         (pose === "kick" ? "pass" : pose === "receive" ? "receive" : undefined);
       motion = kind && {
         kind, phase,

@@ -156,12 +156,28 @@ export function prepareBallPerformance(source: EyeTestClipV2, outcome?: KeeperOu
     ...source,
     ballTravel: source.ballTravel.map((j) => ({ ...j })),
     events: source.events.map((e) => ({ ...e })),
+    ...(source.restart && { restart: { ...source.restart } }),
     ...(source.pressureReception && { pressureReception: { ...source.pressureReception } }),
   };
   keeperHandling(clip, outcome);
   weightReleases(clip);
   // The sphere's centre meets the inward playing face of the chosen board.
   const field = observationPitchGeometry(clip.ground);
+  const restart=clip.restart;
+  if (restart?.rollEndsAt!==undefined) {
+    const roll=clip.ballTravel.find(j=>j.landing==="free" && j.end===restart.rollEndsAt);
+    if (roll) {
+      // The final boot pose can change the release by a centimetre or two. Time the crossing
+      // against that actual trajectory and the instant the whole ball passes the stripe.
+      const length=distance(roll.from,roll.to), span=roll.end-roll.start;
+      const drag=Math.min(resistance(clip.ground),2*length/(span*span));
+      const speed=length/span+.5*drag*span;
+      const fraction=within((field.halfWidth+field.ballRadius-Math.abs(roll.from[1]))/
+        Math.max(.001,Math.abs(roll.to[1])-Math.abs(roll.from[1])),0,1);
+      const crossing=2*length*fraction/(speed+Math.sqrt(Math.max(0,speed*speed-2*drag*length*fraction)));
+      restart.outAt=rounded(roll.start+crossing);
+    }
+  }
   if (clip.ground.boundary === "boards" && field.barrier) {
     for (const [i, j] of clip.ballTravel.entries()) {
       const rebound = clip.ballTravel[i + 1];
@@ -467,6 +483,30 @@ function journeySegment(clip: EyeTestClipV2, j: BallJourney, index: number): Bal
   );
 }
 
+/** A dead ball still has a continuous position through the wait, pickup and replacement. */
+function addRestartSegments(segments: BallSegmentV3[], seg: BallSegmentV3, restart: NonNullable<EyeTestClipV2["restart"]>, rollingEnd: GroundPoint, next: BallJourney, r: number) {
+  // The ball's centre crosses the line before it stops. The marker collects it where the
+  // rollout actually ended, then brings it back to the throw/kick spot before release.
+  const t=restart.outAt-seg.start;
+  if(t>0)segments.push({...seg,end:restart.outAt});
+  if(seg.end>restart.outAt)segments.push({...seg,start:restart.outAt,p:location(seg,t),v:vecAt(seg.v,seg.a,t),
+    omega:vecAt(seg.omega,seg.angularAcceleration??zero(),t),event:"touchline"});
+  const resting:Point3=[rollingEnd[0],r,rollingEnd[1]],dest:Point3=[next.from[0],asCentre(next.startHeight,r),next.from[1]];
+  if(seg.end<restart.readyAt)segments.push({start:seg.end,end:restart.readyAt,p:resting,v:zero(),a:zero(),omega:zero(),event:"rest"});
+  const inHands=restart.kind==="throwIn";
+  const placedAt=inHands?restart.takenAt:Math.min(restart.takenAt,restart.readyAt+.24);
+  const half=(placedAt-restart.readyAt)/2;
+  if(half>0) {
+    const a=dest.map((q,i)=>(q-resting[i])/(half*half)) as Point3;
+    const mid=restart.readyAt+half;
+    const event=inHands?"hold":"touch";
+    segments.push({start:restart.readyAt,end:mid,p:resting,v:zero(),a,omega:zero(),event,ownerId:restart.takerId});
+    segments.push({start:mid,end:placedAt,p:vecAt(resting,a,.5*half*half),v:vecAt(zero(),a,half),
+      a:a.map(v=>-v) as Point3,omega:zero(),event,ownerId:restart.takerId});
+  }
+  if(placedAt<restart.takenAt)segments.push({start:placedAt,end:restart.takenAt,p:dest,v:zero(),a:zero(),omega:zero(),event:"rest"});
+}
+
 export function recordBallSegments(clip: EyeTestClipV2): BallSegmentV3[] {
   const segments: BallSegmentV3[] = [];
   const field = observationPitchGeometry(clip.ground),
@@ -495,7 +535,10 @@ export function recordBallSegments(clip: EyeTestClipV2): BallSegmentV3[] {
     if (j.end <= j.start || j.start >= clip.duration) continue;
     const seg = journeySegment(clip, j, index);
     const next = clip.ballTravel[index + 1];
-    if (j.landing === "free" && !next) {
+    const restart=clip.restart;
+    if (restart?.rollEndsAt===j.end && j.landing==="free" && next?.start===restart.takenAt && j.start<restart.outAt && restart.outAt<=j.end) {
+      addRestartSegments(segments,seg,restart,j.to,next,r);
+    } else if (j.landing === "free" && !next) {
       // The recorded free endpoint gives the initial direction and weight. Only a physical event can stop it.
       const flight = continueFree(seg, clip.ground, clip.duration);
       const missedGlove = clip.performanceRevision === 2 && clip.events.some(event => event.handling === "miss" && event.at === j.end);
