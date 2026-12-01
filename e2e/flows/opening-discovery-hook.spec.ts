@@ -590,11 +590,13 @@ test('assessment selection survives desktop and phone layouts through a real fir
   expect(wrapping.contentMarkerOverlap).toBe(0);
   await testInfo.attach('recommended-choice-layout.json', { body: JSON.stringify(wrapping, null, 2), contentType: 'application/json' });
   await page.screenshot({ path: testInfo.outputPath('report-mobile-recommended-long-choice.png'), fullPage: true });
-  await recommendedUnknown.click();
+  // The Tuesday planning exercise needs a one-day return visit. A suggested
+  // unknown about stronger opposition correctly books two tournament days.
+  await unknowns.getByRole('radio', { name: /^Repeatability under sustained pressure/ }).locator('..').click();
   await expectAssessmentProgress(page, 3);
   await page.screenshot({ path: testInfo.outputPath('report-mobile-progress-3-of-5.png'), fullPage: true });
   await openAssessmentStep(page, 'Next action');
-  await page.getByRole('group', { name: 'Next test' }).getByRole('radio').first().locator('..').click();
+  await page.getByRole('group', { name: 'Next test' }).getByRole('radio', { name: /^Arrange another live look/ }).locator('..').click();
   await page.getByRole('group', { name: 'Recommended action' }).getByRole('radio', { name: /^Keep private/ }).locator('..').click();
   // All sizes use the same accordion. Reopen a step before asserting its native input.
   await openAssessmentStep(page, 'Next action');
@@ -657,6 +659,10 @@ test('assessment selection survives desktop and phone layouts through a real fir
   });
   expect(openingPlan).toMatchObject({ week: 1, season: 1 });
   expect(Object.keys(openingPlan.reports)).toHaveLength(1);
+  expect(Object.values(openingPlan.reports)[0]).toMatchObject({
+    recommendedAction: 'monitor',
+    evidenceAssessment: { nextTest: { activityType: 'followUpSession', questionId: 'pressure' } },
+  });
   expect(openingPlan.schedule.activities).toHaveLength(7);
   expect(openingPlan.schedule.activities[0]).toMatchObject({
     type: 'followUpSession', slots: 1, targetId: openingPlan.playerId,
