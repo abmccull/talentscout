@@ -71,11 +71,27 @@ try {
       let staged;
       if (name === "irwell-parry") {
         if (commit !== checkoutCommit) throw Error("Compile the paired parry from the exact checkout that produced this build");
-        const original = JSON.parse(await readFile(path.join(values.corpus, "irwell-fixture-605_opening_2/clip.json")));
+        const fresh = await page.evaluate(phase => {
+          const session=window.__GAME_STORE__.getState().activeSession;
+          const catchFilm=session.recordedFilm[phase-1];
+          return { catchFilm, input:{sourceId:session.watchSourceId, ground:catchFilm.ground, players:session.players,
+            phaseIndex:phase-1, minute:session.phases[phase-1].minute,
+            openingLead:session.activityInstanceId?.startsWith("opening-discovery")?session.targetPlayerId:undefined,
+            opponentPress:session.eyeTestFollowUp?.opponent?.pressingIntensity} };
+        },phase);
         const dev = await createViteServer({ root, configFile:false, resolve:{ alias:{ "@":path.join(root,"src") } }, server:{ middlewareMode:true } });
         try {
+          const { recordPassage } = await dev.ssrLoadModule("/src/engine/observation/recordTouchlineFilm.ts");
           const { compileContactFilm } = await dev.ssrLoadModule("/src/engine/observation/recordContactFilm.ts");
-          staged = compileContactFilm(original, "parry");
+          const original = recordPassage(fresh.input, 3);
+          const matchingCatch = compileContactFilm(original);
+          for(const key of ["tracks","contacts","ballSegments"]) {
+            if (JSON.stringify(fresh.catchFilm[key])!==JSON.stringify(matchingCatch[key])) throw Error("Fresh keeper fixture mismatch in "+key);
+          }
+          staged = { ...compileContactFilm(original, "parry"), actors: fresh.catchFilm.actors };
+          const arrival=fresh.catchFilm.contacts.find(c=>c.take==="catch").at;
+          const approach=clip=>clip.ballSegments.filter(s=>s.start<arrival);
+          if (JSON.stringify(approach(fresh.catchFilm))!==JSON.stringify(approach(staged))) throw Error("Paired approaches diverged before glove contact");
         } finally { await dev.close(); }
         await page.evaluate(({record,phase}) => {
           const store = window.__GAME_STORE__;
