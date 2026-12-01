@@ -52,10 +52,11 @@ function setLimits(){const view=selected[$("source").value];$("index").max=Math.
 function findAt(pts,t){let lo=0,hi=pts.length;while(lo+1<hi){const mid=(lo+hi)>>1;if(pts[mid]<=t)lo=mid;else hi=mid;}return lo;}
 function read(){const k=$("source").value;if(!vids[k])return;const t=vids[k].currentTime,pts=selected[k].frames;current=findAt(pts,t);$("index").value=current;$("frame").textContent=(current+1)+" / "+pts.length+" · "+pts[current].toFixed(3)+" s";}
 function pause(){turn++;Object.values(vids).forEach(v=>v.pause());read();}
-function seek(i){pause();const pts=selected[$("source").value].frames;current=Math.max(0,Math.min(pts.length-1,Number(i)));const t=pts[current],target=t+Math.min(.001,((pts[current+1]??t+.01)-t)/2);for(const v of Object.values(vids))v.currentTime=Math.min(target,isFinite(v.duration)?v.duration:target);$("index").value=current;$("frame").textContent=(current+1)+" / "+pts.length+" · "+t.toFixed(3)+" s";}
+function seek(i){pause();const pts=selected[$("source").value].frames;current=Math.max(0,Math.min(pts.length-1,Number(i)));const t=pts[current],target=t+((pts[current+1]??t+.002)-t)/2;for(const v of Object.values(vids))v.currentTime=Math.min(target,isFinite(v.duration)?v.duration:target);$("index").value=current;$("frame").textContent=(current+1)+" / "+pts.length+" · "+t.toFixed(3)+" s";}
 $("take").onchange=$("angle").onchange=render;$("source").onchange=()=>{setLimits();read();};$("index").oninput=e=>seek(e.target.value);$("back").onclick=()=>seek(current-1);$("next").onclick=()=>seek(current+1);$("pause").onclick=pause;
 $("inspection").ontoggle=()=>{if($("inspection").open)pause();};
 $("play").onclick=async()=>{const ticket=++turn;try{await Promise.all(Object.values(vids).map(async v=>{v.currentTime=0;v.playbackRate=1;await v.play();}));const monitor=()=>{if(ticket!==turn)return;read();if(Object.values(vids).some(v=>!v.paused&&!v.ended))requestAnimationFrame(monitor);};monitor();}catch(e){$("status").textContent="Playback could not start: "+e.message;}};
 render();
 </script></body></html>
+
 
