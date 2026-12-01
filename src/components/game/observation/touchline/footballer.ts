@@ -727,7 +727,7 @@ export function createFootballer(
           if (physicalContact.keeperRead && record.take === "drop" && liveBall && performance.untilContact < 0) {
             const after = -performance.untilContact;
             const opening = T.MathUtils.smoothstep(after, 0, .12);
-            contacts.gloves(root, liveBall, ballRadius + .11 * opening, athlete.height, 1 - T.MathUtils.smoothstep(after,.12,.25));
+            contacts.gloves(root, liveBall, ballRadius + .13 * opening, athlete.height, 1 - T.MathUtils.smoothstep(after,.25,.40));
           } else contacts.gloves(root, heldBall ?? physicalContact.ball, ballRadius, athlete.height, gather);
         } else if (physicalContact.keeperRead?.missTarget) {
           const reach = T.MathUtils.smoothstep(beat, 1, 2.85) * (1 - T.MathUtils.smoothstep(beat, 3.6, 5));
