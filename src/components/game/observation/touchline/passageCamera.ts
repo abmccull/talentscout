@@ -4,6 +4,24 @@ import { directPressureCamera, easeFrame, frameGroup, holdPressureCamera } from 
 
 type Frame = ReturnType<typeof frameCamera>;
 
+/** A high delivery can rise above a lens composed on the grass. Widen just enough
+ * for the whole ball to clear the frame edge, including the near clipping plane. */
+export function includeBall(frame: Frame, ball: TouchlineSample["ball"], aspect: number): Frame {
+  const origin = frame.position, aim = frame.target;
+  const dx = aim.x - origin.x, dy = aim.y - origin.y, dz = aim.z - origin.z;
+  const horizontal = Math.hypot(dx, dz);
+  const length = Math.hypot(dx, dy, dz);
+  const x = ball.x - origin.x, y = ball.y - origin.y, z = ball.z - origin.z;
+  const depth = (x * dx + y * dy + z * dz) / length;
+  if (depth <= .15 || horizontal < .001) return frame;
+  const side = (z * dx - x * dz) / horizontal;
+  const up = (y * horizontal - (x * dx + z * dz) * dy / horizontal) / length;
+  const halfSpan = Math.max((Math.abs(side) + .12) / aspect, Math.abs(up) + .12);
+  const needed = 2 * Math.atan2(halfSpan, .86 * depth) * 180 / Math.PI;
+  const near = Math.min(frame.near, Math.max(.1, depth - .14));
+  return needed <= frame.fov && near === frame.near ? frame : { ...frame, fov: Math.max(frame.fov, needed), near };
+}
+
 function closestOpponent(subject: string, sample: TouchlineSample, sides: ReadonlyMap<string, string>) {
   const player = sample.actors[subject];
   let nearest: string | undefined;
@@ -69,7 +87,8 @@ function composePassageCamera(film: EyeTestPossession, aspect: number) {
       const pan = cameraPan(!subject && angle === "touchline" ? playAnchors : ballAnchors, t);
       play = frameCamera(angle, sample.ball, subject ? sample.actors[subject] : undefined, pan, length, width, aspect, side, seat);
     }
-    return shot ? holdPressureCamera(play, shot, time) : play;
+    const held = shot ? holdPressureCamera(play, shot, time) : play;
+    return subject ? held : includeBall(held, sample.ball, aspect);
   };
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector3 } from "three";
 import { adjacentFilmFrame, cameraPan, clearSightline, clockSeconds, frameCamera, type LensAngle } from "@/components/game/observation/touchline/filmCamera";
+import { includeBall } from "@/components/game/observation/touchline/passageCamera";
 import { directPressureCamera, holdPressureCamera } from "@/components/game/observation/touchline/pressureCamera";
 import { playEyeTestClip, sampleTouchlineFilm } from "@/engine/observation/eyeTestPossessions";
 import { recordPassage } from "@/engine/observation/recordTouchlineFilm";
@@ -107,6 +108,21 @@ describe("touchline footage", () => {
     const camera = frameCamera("goalEnd", focus, focus, focus, 36, 18, 1.9);
     expect(camera.near).toBeGreaterThan(2);
     expect(camera.near).toBeLessThan(Math.abs(camera.position.x - focus.x));
+  });
+
+  it("retains the full flight of a high cross above a ground-level camera composition", () => {
+    const pitch = { x: 5, z: 2 };
+    const ball = { ...pitch, y: 7.1 };
+    const aspect = 1.9;
+    const base = frameCamera("touchline", pitch, undefined, pitch, 105, 68, aspect);
+    const shot = includeBall(base, ball, aspect);
+    const camera = new PerspectiveCamera(shot.fov, aspect, shot.near, 275);
+    camera.position.set(shot.position.x, shot.position.y, shot.position.z);
+    camera.lookAt(shot.target.x, shot.target.y, shot.target.z);
+    camera.updateMatrixWorld();
+    const projected = new Vector3(ball.x, ball.y + .11, ball.z).project(camera);
+    expect(projected.y).toBeLessThan(.9);
+    expect(shot.fov).toBeGreaterThan(base.fov);
   });
 
   it("steps by a single 60 Hz frame after arbitrary seeks and clamps to the marked excerpt", () => {
