@@ -5,13 +5,16 @@ type Point = { x: number; z: number };
 type Sample = { actors: Record<string, Point>; ball: Point & { y?: number }; ownerId?: string };
 type Frame = ReturnType<typeof frameCamera>;
 
-export function frameGroup(frame: Frame, samples: Sample[], subjects: string[], aspect: number) {
+export function frameGroup(frame: Frame, samples: Sample[], subjects: string[], aspect: number, ballRadius?: number) {
   const position = new Vector3(frame.position.x, frame.position.y, frame.position.z);
   const target = new Vector3(frame.target.x, frame.target.y, frame.target.z);
   const points = samples.flatMap(sample =>
-    [new Vector3(sample.ball.x, sample.ball.y ?? .11, sample.ball.z), ...subjects.flatMap(id => {
+    [{ centre: new Vector3(sample.ball.x, sample.ball.y ?? .11, sample.ball.z), halfWidth: ballRadius ?? 0 }, ...subjects.flatMap(id => {
       const actor = sample.actors[id];
-      return actor ? [new Vector3(actor.x, 0, actor.z), new Vector3(actor.x, 1.94, actor.z)] : [];
+      // The revised watch includes shoulders, feet and the arms in a running
+      // stride. The old director framed the centreline of each actor.
+      const halfWidth = ballRadius === undefined ? 0 : .52;
+      return actor ? [0, 1.94].map(y => ({ centre: new Vector3(actor.x, y, actor.z), halfWidth })) : [];
     })]);
   // Frame on the film plane. An outlet close to the camera occupies much more
   // of the picture than another at the same distance on the far side of the pitch.
@@ -22,10 +25,10 @@ export function frameGroup(frame: Frame, samples: Sample[], subjects: string[], 
     const up = right.clone().cross(forward);
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (const point of points) {
-      const ray = point.clone().sub(position);
+      const ray = point.centre.clone().sub(position);
       const depth = Math.max(1, ray.dot(forward));
       const x = ray.dot(right) / depth, y = ray.dot(up) / depth;
-      minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+      minX = Math.min(minX, x - point.halfWidth / depth); maxX = Math.max(maxX, x + point.halfWidth / depth);
       minY = Math.min(minY, y); maxY = Math.max(maxY, y);
     }
     if (iteration < 2) {
