@@ -808,7 +808,10 @@ export function createObservationActions(get: GetState, set: SetState) {
     set({ activeSession: session, gameState: nextState });
     // Browser unload cannot reliably finish IndexedDB I/O. Save each decision
     // through the existing coalesced queue while the page is still active.
-    if (nextState) queueGameplayAutosave(nextState, set);
+    if (nextState) {
+      const sessionOnlyParent = source && source === current.gameState ? source : undefined;
+      queueGameplayAutosave(nextState, set, sessionOnlyParent);
+    }
   }
 
   return {
@@ -1061,7 +1064,7 @@ export function createObservationActions(get: GetState, set: SetState) {
           ?? (get().weekSimulation ? "weekSimulation" : "dashboard"),
         currentScreen: "observation" as GameScreen,
       });
-      queueGameplayAutosave(snapshotPersistedGameState(nextState, session), set);
+      queueGameplayAutosave(nextState, set);
     },
 
     beginSession: () => {

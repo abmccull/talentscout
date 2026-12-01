@@ -36,6 +36,7 @@ import { SUPABASE_CONFIGURED } from "@/lib/supabaseConfiguration";
 import { packRatingState } from "../../electron/save-rating-codec";
 import {
   saveGameWithResult,
+  saveCapturedGameplay,
   loadGameWithRecovery,
   listSaves,
   deleteSaveAndEnqueueRemoteDeletes,
@@ -60,6 +61,8 @@ import {
   type SaveSyncTarget,
   type SaveUnavailableNotice,
 } from "@/lib/db";
+import type { ObservationSaveSnapshot } from "./observationSaveSnapshot";
+import type { SaveHeadMetadata } from "./localSaveCodec";
 import type { GameState } from "@/engine/core/types";
 import { reportRendererError as captureException } from "@/lib/reportRendererError";
 import { mergePersistedPlayerExperience } from "@/lib/playerExperience";
@@ -186,6 +189,9 @@ export interface SaveProvider {
     displayName?: string,
     options?: SaveOptions,
   ): Promise<SaveWriteResult>;
+
+  /** A snapshot captured when the scout acted, including edits made before a queued save runs. */
+  saveCapturedGameplay?(snapshot: ObservationSaveSnapshot, options?: SaveOptions): Promise<void>;
 
   /**
    * Load game data for the given slot.
@@ -464,11 +470,11 @@ const syncTaskLocks = new Map<string, Promise<void>>();
 // offline/retry behavior.
 const mirroredRevisionByTarget = new Map<string, number>();
 
-function mirrorRevisionKey(target: SaveSyncTarget, record: SaveRecord, account: string | undefined): string {
+function mirrorRevisionKey(target: SaveSyncTarget, record: SaveHeadMetadata, account: string | undefined): string {
   return `${target}:${account ?? "offline"}:${record.slot}`;
 }
 
-function mirrorRevision(record: SaveRecord): number {
+function mirrorRevision(record: SaveHeadMetadata): number {
   return record.storageRevision ?? record.savedAt;
 }
 
@@ -630,7 +636,7 @@ class SaveProviderImpl implements SaveProvider {
   }
 
   private async mirrorRecord(
-    record: SaveRecord,
+    record: SaveHeadMetadata,
     waitForCloud: boolean,
     requestedTargets?: readonly SaveSyncTarget[],
     awaitCloudBestEffort = false,
@@ -681,7 +687,7 @@ class SaveProviderImpl implements SaveProvider {
    * failed/offline mirror is different: its durable queue row is still work
    * that should get another attempt on the next explicit save.
    */
-  private async requiresMirror(record: SaveRecord): Promise<boolean> {
+  private async requiresMirror(record: SaveHeadMetadata): Promise<boolean> {
     const targets = this.configuredSyncTargets();
     if (targets.length === 0) return false;
     const steamAccount = targets.includes("steam") ? await this.steamAccount() : undefined;
@@ -738,6 +744,16 @@ class SaveProviderImpl implements SaveProvider {
       throw err;
     }
 
+    await this.syncCommittedSave(commit, options);
+    return commit;
+  }
+
+  async saveCapturedGameplay(snapshot: ObservationSaveSnapshot, options?: SaveOptions): Promise<void> {
+    const commit = await saveCapturedGameplay(0, "Autosave", snapshot);
+    await this.syncCommittedSave(commit, options);
+  }
+
+  private async syncCommittedSave(commit: SaveGameCommit<SaveHeadMetadata>, options?: SaveOptions): Promise<void> {
     // The queue row commits before upload begins, so going offline or closing
     // the app cannot turn a successful local save into an untracked cloud gap.
     // When no new revision exists, retry queued work or mirror once to a newly
@@ -750,7 +766,6 @@ class SaveProviderImpl implements SaveProvider {
         options?.awaitCloudBestEffort ?? false,
       );
     }
-    return commit;
   }
 
   // -------------------------------------------------------------------------

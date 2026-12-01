@@ -1,3 +1,4 @@
+import { captureObservationWorld, readObservationSnapshot, type ObservationSaveSnapshot } from "@/lib/observationSaveSnapshot";
 import type { GameState } from "@/engine/core/types";
 import { getActiveSaveProvider } from "@/lib/activeSaveProvider";
 import { persistGameState, type SaveOptions } from "@/lib/saveProvider";
@@ -9,12 +10,14 @@ interface AutosaveRequest {
   set: SetState;
   generation: number;
   options?: SaveOptions;
+  watchCapture?: ObservationSaveSnapshot | { error: unknown };
 }
 
 let persistTail = Promise.resolve();
 let committedSavedAt = 0;
 let lastSnapshotSavedAt = 0;
 let generation = 0;
+let observationWorld: { source: GameState; bytes: Blob } | undefined;
 let latestRequest: AutosaveRequest | null = null;
 
 /** Return whether the previous career still has queued or in-flight work. */
@@ -24,6 +27,7 @@ export function resetGameplayAutosaveWatermark(): boolean {
   committedSavedAt = 0;
   lastSnapshotSavedAt = 0;
   latestRequest = null;
+  observationWorld = undefined;
   return hadPendingAutosave;
 }
 
@@ -35,7 +39,13 @@ async function persistAutosaveSnapshot(request: AutosaveRequest): Promise<void> 
     const provider = await getActiveSaveProvider();
     if (requestedGeneration !== generation) return;
     try {
-      await persistGameState(provider, "autosave", state, "Autosave", options);
+      const capture = request.watchCapture;
+      if (capture && "error" in capture) throw capture.error;
+      if (capture && provider.saveCapturedGameplay) {
+        await provider.saveCapturedGameplay(capture, options);
+      } else {
+        await persistGameState(provider, "autosave", capture ? await readObservationSnapshot(capture) : state, "Autosave", options);
+      }
     } catch (error) {
       // An old career's failed write must not reject the new career's flush.
       if (requestedGeneration === generation) throw error;
@@ -96,10 +106,32 @@ export function snapshotPersistedGameState(
   };
 }
 
-export function queueGameplayAutosave(state: GameState, set: SetState): void {
-  // Weekly commits can carry the previous save's timestamp. Capture every
-  // newly queued gameplay result here without replacing the live store object.
-  autosaveQueue.request({ state: snapshotPersistedGameState(state), set, generation });
+function captureRequest(
+  state: GameState, source: GameState, set: SetState,
+  options?: SaveOptions, sessionOnlyParent?: GameState,
+): AutosaveRequest {
+  const request: AutosaveRequest = { state, set, options, generation };
+  if (!state.activeObservationSession) {
+    observationWorld = undefined;
+    return request;
+  }
+  try {
+    // The observation reducer can replace only activeObservationSession on an exact
+    // known parent. General gameplay writes and explicit flushes always recapture.
+    const world = observationWorld && observationWorld.source === sessionOnlyParent
+      ? observationWorld.bytes : captureObservationWorld(state);
+    request.watchCapture = { world, session: JSON.stringify(state.activeObservationSession), lastSaved: state.lastSaved };
+    observationWorld = { source, bytes: world };
+  } catch (error) {
+    observationWorld = undefined;
+    request.watchCapture = { error };
+  }
+  return request;
+}
+
+export function queueGameplayAutosave(state: GameState, set: SetState, sessionOnlyParent?: GameState): void {
+  // Weekly commits can carry the previous timestamp; preserve monotonic ordering.
+  autosaveQueue.request(captureRequest(snapshotPersistedGameState(state), state, set, undefined, sessionOnlyParent));
 }
 
 export async function flushGameplayAutosave(
@@ -107,7 +139,7 @@ export async function flushGameplayAutosave(
   set: SetState,
   options?: SaveOptions,
 ): Promise<void> {
-  autosaveQueue.request({ state, set, generation, options });
+  autosaveQueue.request(captureRequest(state, state, set, options));
   await autosaveQueue.flushNow();
 }
 

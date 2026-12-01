@@ -1,0 +1,327 @@
+import { readObservationSnapshot, type ObservationSaveSnapshot } from "./observationSaveSnapshot";
+import { WATCHLIST_TAGS } from "@/engine/core/types";
+import { ALL_POSITIONS } from "@/engine/core/types/player";
+import { getSeasonLength } from "@/engine/core/gameDate";
+import { reconcileScenarioAuthority } from "@/engine/scenarios/scenarioAuthority";
+import { captureLegacyPlacementMandates } from "@/engine/youth/placementOffers";
+import { closeOrphanedWorldConditionArcDecisions, reconcileWorldConditionArcDecisions } from "@/engine/world/worldConditionArcs";
+import { RUN_MANIFEST_VERSION, validateRunManifest } from "@/engine/run";
+import { unpackRatingState } from "../../electron/save-rating-codec";
+import type { GameState } from "@/engine/core/types";
+import { createSaveEnvelope, assertSaveSchemaVersion, migrateSaveEnvelope, SaveMigrationError, type SaveEnvelope } from "./saveEnvelope";
+import { gunzipBytes } from "./saveCompression";
+import { areEquivalentSaveMetadata, areEquivalentSaveStates } from "./saveStateComparison";
+import { encodeSaveStateDirect } from "./saveStateEncoding";
+import type { PlayerExperienceRecord } from "./playerExperience";
+
+export interface SaveRecord extends SaveEnvelope<GameState> {
+  slot: number; // 0 = autosave, 1-5 = manual saves
+  name: string;
+  season: number;
+  week: number;
+  scoutName: string;
+  specialization: string;
+  reputation: number;
+  /** Monotonic local journal revision. Legacy and cloud records may omit it. */
+  storageRevision?: number;
+}
+
+export type StoredSaveRecord = Omit<SaveRecord, "state"> & { compressedState: Uint8Array; logicalBytes: number; headToken?: string };
+export const MAX_MANUAL_SLOTS = 5;
+
+export function createSaveRecord(
+  slot: number,
+  name: string,
+  persistedState: GameState,
+  savedAt = Date.now(),
+  playerExperience?: PlayerExperienceRecord,
+): SaveRecord {
+  // This clone is owned by the persistence boundary. Keeping the timestamp
+  // here makes `lastSaved` truthful for direct DB callers as well as the UI.
+  persistedState.lastSaved = savedAt;
+  const envelope = createSaveEnvelope(persistedState, savedAt, playerExperience);
+  return {
+    ...envelope,
+    slot,
+    name,
+    season: persistedState.currentSeason,
+    week: persistedState.currentWeek,
+    scoutName: `${persistedState.scout.firstName} ${persistedState.scout.lastName}`,
+    specialization: persistedState.scout.primarySpecialization,
+    reputation: persistedState.scout.reputation,
+    state: persistedState,
+  };
+}
+
+export async function decodeSave(raw: StoredSaveRecord): Promise<SaveRecord> {
+  assertSaveSchemaVersion(raw.schemaVersion);
+  if (!(raw.compressedState instanceof Uint8Array) || !Number.isSafeInteger(raw.logicalBytes) || raw.logicalBytes < 1) {
+    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid compressed save payload.");
+  }
+  const { compressedState, logicalBytes, headToken: _headToken, ...metadata } = raw;
+  const bytes = await gunzipBytes(compressedState, logicalBytes);
+  if (bytes.length !== logicalBytes) throw new SaveMigrationError("CORRUPT_SAVE", "The save length does not match its metadata.");
+  // JSON.parse owns the entire tree. Preserve validation and normalization without
+  // copying a mature career a second time just to read or journal it.
+  return normalizeSaveRecord({ ...metadata, state: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) }, true);
+}
+
+export function recordsHaveEquivalentPersistentContent(
+  current: SaveRecord,
+  candidate: SaveRecord,
+): boolean {
+  return current.name === candidate.name
+    && current.schemaVersion === candidate.schemaVersion
+    && current.rulesVersion === candidate.rulesVersion
+    && current.buildVersion === candidate.buildVersion
+    && areEquivalentSaveMetadata(current.playerExperience, candidate.playerExperience)
+    && areEquivalentSaveStates(current.state, candidate.state);
+}
+
+/** Validate a complete v5 record and derive its display metadata from the career. */
+export function migrateSaveRecord(raw: unknown): SaveRecord {
+  return normalizeSaveRecord(raw, false);
+}
+
+function normalizeSaveRecord(raw: unknown, ownsData: boolean): SaveRecord {
+  const envelope = migrateSaveEnvelope(raw);
+  const requiredMetadata = [
+    "slot",
+    "name",
+    "season",
+    "week",
+    "scoutName",
+    "specialization",
+    "reputation",
+  ] as const;
+
+  for (const key of requiredMetadata) {
+    if (!(key in envelope)) {
+      throw new SaveMigrationError("CORRUPT_SAVE", `Invalid save data: missing record metadata ${key}`);
+    }
+  }
+
+  const record = envelope as unknown as SaveRecord;
+  if (!Number.isInteger(record.slot) || record.slot < 0 || record.slot > MAX_MANUAL_SLOTS) {
+    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: slot must be between 0 and 5");
+  }
+  if (typeof record.name !== "string" || record.name.length === 0) {
+    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: missing save name");
+  }
+  if (!Number.isInteger(record.season) || record.season < 1) {
+    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: season must be a positive integer");
+  }
+  if (!Number.isInteger(record.week) || record.week < 1) {
+    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: week must be a positive integer");
+  }
+  if (typeof record.scoutName !== "string" || record.scoutName.length === 0) {
+    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: missing scout name");
+  }
+  if (
+    typeof record.specialization !== "string" ||
+    !["youth", "firstTeam", "regional", "data"].includes(record.specialization)
+  ) {
+    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: unsupported specialization");
+  }
+  if (typeof record.reputation !== "number" || !Number.isFinite(record.reputation)) {
+    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: reputation must be finite");
+  }
+  if (
+    record.storageRevision !== undefined
+    && (!Number.isInteger(record.storageRevision) || record.storageRevision < 0)
+  ) {
+    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: storageRevision must be a non-negative integer");
+  }
+
+  const state = normalizeSaveState(record.state, ownsData);
+  return {
+    ...record,
+    season: state.currentSeason,
+    week: state.currentWeek,
+    scoutName: `${state.scout.firstName} ${state.scout.lastName}`,
+    specialization: state.scout.primarySpecialization,
+    reputation: state.scout.reputation,
+    state,
+  };
+}
+
+const recordFields = [
+  "scout", "runManifest", "schedule", "leagues", "clubs", "players", "fixtures",
+  "observations", "reports", "reportWorkItems", "scoutingCases", "reportDeliveries",
+  "clubDecisions", "youthRecruitmentBriefs", "recommendationReviews", "contacts",
+  "npcScouts", "npcReports", "npcDelegations", "territories", "eventDirector",
+  "consequenceState", "rivalScouts", "rivalOrganizationState", "managerProfiles",
+  "contactIntel", "unsignedYouth", "placementReports", "reflectionJournal", "legacyScore",
+  "subRegions", "youthTournaments", "retiredPlayers", "systemFitCache", "statisticalProfiles",
+  "analystReports", "regionalKnowledge", "matchRatings", "disciplinaryRecords", "freeAgentPool",
+] as const satisfies readonly (keyof GameState)[];
+const listFields = [
+  "countries", "jobOffers", "performanceReviews", "inbox", "narrativeEvents", "activeStorylines",
+  "unlockedTools", "seasonEvents", "completedScenarioIds", "discoveryRecords", "performanceHistory",
+  "playedFixtures", "completedInteractiveSessions", "watchlist", "gutFeelings", "alumniRecords",
+  "internationalAssignments", "retiredPlayerIds", "playerMovementHistory", "managerDirectives",
+  "clubResponses", "transferRecords", "predictions", "dataAnalysts", "anomalyFlags", "eventChains",
+  "activeNegotiations", "rivalActivities", "boardReactions", "satisfactionHistory", "freeAgentNegotiations",
+] as const satisfies readonly (keyof GameState)[];
+
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function invalidState(reason: string): never {
+  throw new SaveMigrationError("CORRUPT_SAVE", `Invalid save data: ${reason}`);
+}
+
+/** Validate an already-decoded v5 state and give the caller a private copy. */
+export function migrateSaveState(raw: unknown): GameState {
+  return normalizeSaveState(raw, false);
+}
+
+function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
+  try {
+    raw = unpackRatingState(raw);
+  } catch {
+    return invalidState("invalid compressed match ratings");
+  }
+  if (!isObjectRecord(raw)) return invalidState("expected an object game state");
+  if (!Number.isInteger(raw.currentSeason) || (raw.currentSeason as number) < 1
+    || !Number.isInteger(raw.currentWeek) || (raw.currentWeek as number) < 1) {
+    return invalidState("currentSeason and currentWeek must be positive integers");
+  }
+  if (!isObjectRecord(raw.scout)) return invalidState("scout must be an object");
+  if (typeof raw.seed !== "string" || !raw.seed.trim()) return invalidState("missing simulation seed");
+  for (const key of recordFields) {
+    if (!isObjectRecord(raw[key])) return invalidState(`expected object ${key}`);
+  }
+  for (const key of listFields) {
+    if (!Array.isArray(raw[key])) return invalidState(`expected array ${key}`);
+  }
+  const state = raw as unknown as GameState;
+  if (!state.countries.length || !state.countries.every((country) => typeof country === "string" && country.length > 0)) {
+    return invalidState("invalid country list");
+  }
+  if (!["casual", "normal", "hard", "ironman"].includes(state.difficulty)) return invalidState("invalid difficulty");
+  const scout = state.scout;
+  if (typeof scout.id !== "string" || !scout.id || typeof scout.firstName !== "string" || !scout.firstName.trim()
+    || typeof scout.lastName !== "string" || !scout.lastName.trim()
+    || !["youth", "firstTeam", "data", "regional"].includes(scout.primarySpecialization)
+    || !Number.isFinite(scout.reputation) || !isObjectRecord(scout.skills)) {
+    return invalidState("invalid scout identity or skills");
+  }
+  if ("assistantScouts" in raw) return invalidState("obsolete staff roster in schema 5");
+  if (raw.watchlistNotes !== undefined && (!isObjectRecord(raw.watchlistNotes)
+    || Object.values(raw.watchlistNotes).some((note) => typeof note !== "string" || note.length > 2000))) {
+    return invalidState("invalid watchlist note");
+  }
+  if (raw.watchlistTags !== undefined && (!isObjectRecord(raw.watchlistTags)
+    || Object.values(raw.watchlistTags).some((tag) => !WATCHLIST_TAGS.some((allowed) => allowed === tag)))) {
+    return invalidState("invalid watchlist tag");
+  }
+  if (raw.shadowSquad !== undefined && (!isObjectRecord(raw.shadowSquad)
+    || Object.entries(raw.shadowSquad).some(([position, choices]) => !ALL_POSITIONS.some((p) => p === position)
+      || !isObjectRecord(choices) || Object.entries(choices).some(([slot, id]) =>
+        (slot !== "firstChoice" && slot !== "cover") || typeof id !== "string" || !id)))) {
+    return invalidState("invalid shadow squad");
+  }
+  if (state.careerEraDirectorState !== undefined && (!isObjectRecord(state.careerEraDirectorState) || state.careerEraDirectorState.version !== 1)) {
+    return invalidState("unsupported career era state");
+  }
+  if (state.finances !== undefined && (!isObjectRecord(state.finances) || !Array.isArray(state.finances.employees)
+    || !Array.isArray(state.finances.transactions) || !Number.isFinite(state.finances.balance))) {
+    return invalidState("invalid agency roster or financial ledger");
+  }
+  const manifest = state.runManifest;
+  if (manifest.manifestVersion !== RUN_MANIFEST_VERSION
+    || !["standard", "ironman"].includes(manifest.integrity)) {
+    return invalidState("unsupported run identity");
+  }
+  let errors: string[];
+  try {
+    errors = validateRunManifest(manifest, state.seed);
+  } catch {
+    return invalidState("malformed run identity");
+  }
+  if (errors.length) return invalidState(errors.join(", "));
+  let loaded: GameState;
+  try {
+    loaded = ownsData ? state : structuredClone(state);
+  } catch {
+    return invalidState("game state is not cloneable");
+  }
+  const session = loaded.activeObservationSession;
+  if (session && (session.state === "complete"
+    || loaded.completedInteractiveSessions.includes(session.activityInstanceId ?? session.id))) {
+    loaded.activeObservationSession = null;
+  }
+  if (loaded.activeScenarioId || loaded.completedScenarioIds.length) {
+    loaded = reconcileScenarioAuthority(loaded);
+  }
+  if (loaded.worldConditionArcState) {
+    if (!isObjectRecord(loaded.consequenceState.decisions)
+      || !isObjectRecord(loaded.worldConditionArcState.active)
+      || !Array.isArray(loaded.worldConditionArcState.completed)) {
+      return invalidState("invalid world arc decisions");
+    }
+    const now = { week: loaded.currentWeek, season: loaded.currentSeason };
+    const repair = closeOrphanedWorldConditionArcDecisions({
+      state: loaded.worldConditionArcState, decisions: loaded.consequenceState.decisions, now,
+    });
+    if (repair.closedDecisionIds.length > 0) {
+      loaded.consequenceState.decisions = repair.decisions;
+      const closed = new Set(repair.closedDecisionIds);
+      loaded.inbox = loaded.inbox.map((message) =>
+        message.relatedId && closed.has(message.relatedId) ? { ...message, actionRequired: false } : message,
+      );
+    }
+    if (Object.keys(loaded.worldConditionArcState.active).length > 0) {
+      loaded.worldConditionArcState = reconcileWorldConditionArcDecisions({
+        state: loaded.worldConditionArcState, decisions: repair.decisions, now,
+        seasonLength: getSeasonLength(loaded.fixtures, loaded.currentSeason),
+      });
+    }
+  }
+  return captureLegacyPlacementMandates(loaded);
+}
+
+
+export type SaveHeadMetadata = Omit<SaveRecord, "state">;
+
+export interface PreparedSave<RecordType extends SaveHeadMetadata = SaveHeadMetadata> {
+  record: RecordType;
+  previousValid: boolean;
+  packed?: StoredSaveRecord;
+}
+
+export interface GameplaySavePreparation {
+  snapshot: ObservationSaveSnapshot;
+  slot: number;
+  name: string;
+  savedAt: number;
+  playerExperience: PlayerExperienceRecord;
+  previous?: StoredSaveRecord;
+}
+
+function metadataOf(record: SaveRecord): SaveHeadMetadata {
+  const { state: _state, ...metadata } = record;
+  return metadata;
+}
+
+/** Pure preparation. A worker timeout can safely retry this exact snapshot. Only the renderer commits. */
+export async function prepareGameplaySave(input: GameplaySavePreparation): Promise<PreparedSave> {
+  const state = normalizeSaveState(await readObservationSnapshot(input.snapshot), true);
+  const candidate = createSaveRecord(input.slot, input.name, state, input.savedAt, input.playerExperience);
+  let previous: SaveRecord | undefined;
+  if (input.previous) {
+    try {
+      previous = await decodeSave(input.previous);
+    } catch {
+      // Only a fully decoded, valid head may enter the recovery journal.
+    }
+  }
+  if (previous && recordsHaveEquivalentPersistentContent(previous, candidate)) {
+    return { record: metadataOf(previous), previousValid: true };
+  }
+  const record = metadataOf(candidate);
+  const payload = await encodeSaveStateDirect(state);
+  return { record, previousValid: previous !== undefined, packed: { ...record, ...payload } };
+}
