@@ -6,6 +6,7 @@ type PadWindow = Window & { watchTestPad: { pressed: number; polled?: () => void
 
 test("a scout can browse shirts, save two moments and return to either picture in one watch", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
+  await page.addInitScript(() => performance.setResourceTimingBufferSize(3000));
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/play");
   await page.getByRole("button", { name: "Start Youth Scout Career", exact: true }).click();
