@@ -25,6 +25,11 @@ export function bootBallOffset(target: Vector3, side: number, radius: number, su
   target.z += normal.z * radius;
   return target;
 }
+export function bootSurfaceNormal(target: Vector3, side: number, surface: "instep" | "inside" | "toe") {
+  target.copy(surface === "toe" ? toeNormal : surface === "inside" ? insideNormal : instepNormal);
+  target.x *= side;
+  return target;
+}
 const toeNormal = new Vector3(0, .24, .97).normalize();
 const instepNormal = new Vector3(-.73, .53, .43).normalize();
 const insideNormal = new Vector3(-.89, .34, .31).normalize();

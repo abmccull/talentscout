@@ -61,7 +61,7 @@ describe("physical performance on a V3 recording", () => {
           model.root.position.z = (t - record.at) * 5.4;
           model.pose({step: plan, phase: plan.phase, action: "pass", stride: 1, speed: 5.4, side, seconds: t,
             actionProgress: phase, actionWeight: 1, motion: {kind: "pass", phase, weight: 1, contactAt: record.at},
-            documented: true, performance, physicalContact: anchor, ballRadius: r});
+            documented: true, performance, physicalContact: anchor, ballRadius: r, liveBall: anchor.ball});
           model.root.updateMatrixWorld(true);
           return performance;
         };
@@ -72,8 +72,13 @@ describe("physical performance on a V3 recording", () => {
         expect(samples.length).toBeGreaterThan(9);
         const excursion = Math.max(...samples.flatMap(a => samples.map(b => a.distanceTo(b))));
         expect(excursion).toBeLessThan(.02);
-        sample(record.at);
         const {x,y,z} = anchor.ball;
+        for (const frames of [-3, -2, -1]) {
+          sample(record.at + frames / 60);
+          const gap = bootSurfaceDistance(mesh, side < 0 ? "L" : "R", new Vector3(x, y, z)) - r;
+          expect(gap).toBeGreaterThan(.01);
+        }
+        sample(record.at);
         expect(Math.abs(bootSurfaceDistance(mesh, side < 0 ? "L" : "R", new Vector3(x,y,z)) - r)).toBeLessThan(.02);
       }
     }

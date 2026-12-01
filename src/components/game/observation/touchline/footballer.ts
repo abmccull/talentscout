@@ -54,6 +54,7 @@ export interface FootballerPose {
   performance?: ContactPerformance;
   physicalContact?: ContactAnchor;
   ballRadius?: number;
+  liveBall?: ContactAnchor["ball"];
   heldBall?: ContactAnchor["ball"];
   gripWeight?: number;
   release?: { anchor: ContactAnchor; phase: number };
@@ -321,6 +322,7 @@ export function createFootballer(
     performance,
     physicalContact,
     ballRadius = .11,
+    liveBall,
     heldBall,
     gripWeight = 1,
     release,
@@ -669,7 +671,7 @@ export function createFootballer(
       } else if (record.surface === "head") {
         contacts.header(physicalContact.ball, ballRadius, athlete.height, weight * T.MathUtils.smoothstep(beat, 1, 3));
       } else {
-        contacts.recordedBoot(root, physicalContact, performance, side, athlete.height);
+        contacts.recordedBoot(root, physicalContact, performance, side, athlete.height, liveBall);
       }
     }
     if (heldBall) {

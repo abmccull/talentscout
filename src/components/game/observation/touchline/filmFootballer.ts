@@ -193,6 +193,7 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       pressure: underPressure,
       performance,
       physicalContact: anchor,
+      liveBall: sample?.ball,
       ballRadius: matchBallRadius(recorded.ground.ball === "lowBounce"),
       documented: recorded.v === 3,
       duelActor,
