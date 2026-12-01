@@ -121,6 +121,26 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       const width = lateral * (openPass ? 1.32 : 1);
       anchor.plant.x = body.x + Math.sin(bearing) * width - lead * Math.cos(travel);
       anchor.plant.z = body.z - Math.cos(bearing) * width - lead * Math.sin(travel);
+      if (openPass) {
+        // Choose the footprint outside the incoming ball's corridor before the
+        // athlete loads it. A sole beside the ball at impact can still lie
+        // directly in its path two strides earlier.
+        const incoming = sampleTouchlineFilm(film, Math.max(0, seconds - .20)).ball;
+        const vx = at.ball.x - incoming.x, vz = at.ball.z - incoming.z;
+        const distance = Math.hypot(vx, vz);
+        if (distance > .12) {
+          const nx = -vz / distance, nz = vx / distance;
+          const px = anchor.plant.x - at.ball.x, pz = anchor.plant.z - at.ball.z;
+          const along = (vx * px + vz * pz) / distance;
+          const across = nx * px + nz * pz;
+          if (along >= -distance - .15 && along <= .13) {
+            const clear = Math.min(.19, Math.max(0, anchor.radius + .165 - Math.abs(across)));
+            const side = Math.sign(across) || Math.sign(lateral);
+            anchor.plant.x += side * nx * clear;
+            anchor.plant.z += side * nz * clear;
+          }
+        }
+      }
     } else if (recorded.pressureReception?.at === seconds && recorded.pressureReception.receiverId === actorId) {
       const ballRadius = matchBallRadius(recorded.ground.ball === "lowBounce");
       anchor.firstTouch = { surface: recorded.pressureReception.outcome === "heavy" ? "toe" : "instep", ballRadius };
