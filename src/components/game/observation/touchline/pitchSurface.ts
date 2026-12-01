@@ -1,13 +1,14 @@
 import * as T from "three";
 import type { GroundSnapshot } from "@/engine/world/observationGroundTypes";
+import { observationPitchGeometry } from "@/engine/world/observationPitchGeometry";
 import { GroundScenery, groundRandom } from "./groundScenery";
 import { makeSurfaceTile } from "./surfaceFinish";
 import { hallRoofHeight, pitchLampFalloff } from "./groundLighting";
 
 /** Physical pitch layers and markings are derived from the archived dimensions and actual playing format. */
 export function paintPitch(scene: GroundScenery, g: GroundSnapshot, photograph?: HTMLImageElement) {
-  const L = g.lengthM / 2,
-    W = g.widthM / 2;
+  const { halfLength: L, halfWidth: W, goalHalfWidth: mouth, goalHeight: height, goalDepth,
+    postRadius, crossbarRadius } = observationPitchGeometry(g);
   const grass = g.surface === "grass" || g.surface === "artificial",
     hall = g.indoor;
   const line = hall ? 0xeceadd : grass ? 0xdddfca : 0xd7d4c4;
@@ -87,7 +88,6 @@ export function paintPitch(scene: GroundScenery, g: GroundSnapshot, photograph?:
   scene.arc(line, 0, 0, circleR, 0, Math.PI * 2);
   scene.solid("post", line, 0, 0.025, 0, 0.23, 0.01, 0.23);
   for (const side of [-1, 1]) {
-    const mouth = g.goalWidthM / 2;
     if (hall) {
       // A futsal penalty area is two six-metre quarter circles joined in front of the goal.
       for (const flank of [-1, 1]) {
@@ -130,16 +130,15 @@ export function paintPitch(scene: GroundScenery, g: GroundSnapshot, photograph?:
       );
     }
     const gx = side * L,
-      back = gx + side * Math.min(2.25, 0.8 + g.goalHeightM * 0.4),
-      height = g.goalHeightM;
+      back = gx + side * goalDepth;
     for (const k of [-1, 1]) {
       const z = k * mouth;
-      scene.rod(0xe9e4c9, [gx, 0.012, z], [gx, height, z], 0.09);
+      scene.rod(0xe9e4c9, [gx, 0.012, z], [gx, height, z], 2 * postRadius);
       scene.rod(0xb1b7a3, [gx, height, z], [back, height * 0.57, z], 0.055);
       scene.rod(0x96a08a, [back, 0.01, z], [back, height * 0.57, z], 0.06);
       scene.rod(0xb8bca8, [gx, 0.04, z], [back, 0.04, z], 0.05);
     }
-    scene.rod(0xf4ecd4, [gx, height, -mouth], [gx, height, mouth], 0.095);
+    scene.rod(0xf4ecd4, [gx, height, -mouth], [gx, height, mouth], 2 * crossbarRadius);
     for (let z = -mouth; z <= mouth + 0.001; z += 0.28) {
       scene.line(0xc8c8b3, [gx, height, z], [back, height * 0.57, z]);
       scene.line(0xc8c8b3, [back, height * 0.57, z], [back, 0.045, z]);
@@ -148,6 +147,6 @@ export function paintPitch(scene: GroundScenery, g: GroundSnapshot, photograph?:
     if (hall)
       for (const flank of [-1, 1])
         for (let y = 0.13; y < height - 0.03; y += 0.43)
-          scene.rod(0xac4940, [gx, y, flank * mouth], [gx, Math.min(y + 0.205, height), flank * mouth], 0.098);
+          scene.rod(0xac4940, [gx, y, flank * mouth], [gx, Math.min(y + 0.205, height), flank * mouth], 2 * postRadius + .001);
   }
 }
