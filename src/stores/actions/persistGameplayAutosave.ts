@@ -106,6 +106,14 @@ export function snapshotPersistedGameState(
   };
 }
 
+function replacedOnlySession(next: GameState, before: GameState): boolean {
+  // Compare only root fields, including deletions. The reducer owns this transition;
+  // an additional world edit must capture a fresh base even if a parent was supplied.
+  const keys = Object.keys(next) as (keyof GameState)[];
+  return keys.length === Object.keys(before).length && keys.every(key =>
+    Object.hasOwn(before, key) && (key === "activeObservationSession" || key === "lastSaved" || next[key] === before[key]));
+}
+
 function captureRequest(
   state: GameState, source: GameState, set: SetState,
   options?: SaveOptions, sessionOnlyParent?: GameState,
@@ -118,7 +126,8 @@ function captureRequest(
   try {
     // The observation reducer can replace only activeObservationSession on an exact
     // known parent. General gameplay writes and explicit flushes always recapture.
-    const world = observationWorld && observationWorld.source === sessionOnlyParent
+    const world = observationWorld && sessionOnlyParent && observationWorld.source === sessionOnlyParent
+      && replacedOnlySession(source, sessionOnlyParent)
       ? observationWorld.bytes : captureObservationWorld(state);
     request.watchCapture = { world, session: JSON.stringify(state.activeObservationSession), lastSaved: state.lastSaved };
     observationWorld = { source, bytes: world };

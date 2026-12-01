@@ -65,6 +65,24 @@ describe("opening-loop autosave snapshot", () => {
     });
   });
 
+  it("recaptures an additional world-field replacement or deletion even if an observation parent is supplied", async () => {
+    vi.useFakeTimers();
+    const session = { id: "watch" } as NonNullable<GameState["activeObservationSession"]>;
+    const state = { currentWeek: 2, lastSaved: 1, watchlist: ["old"], activeObservationSession: session } as GameState;
+    const set = vi.fn();
+    queueGameplayAutosave(state, set);
+    const edited = { ...state, watchlist: ["new"], watchlistNotes: { new: "annotation" } };
+    queueGameplayAutosave(edited, set, state);
+    await vi.runAllTimersAsync();
+    await vi.waitFor(() => expect(persistGameState).toHaveBeenCalledOnce());
+    expect(persistGameState.mock.calls[0][2]).toMatchObject({ watchlist: ["new"], watchlistNotes: { new: "annotation" } });
+    const { watchlistNotes: _removed, ...withoutNotes } = edited;
+    queueGameplayAutosave(withoutNotes, set, edited);
+    await vi.runAllTimersAsync();
+    await vi.waitFor(() => expect(persistGameState).toHaveBeenCalledTimes(2));
+    expect(persistGameState.mock.calls[1][2]).not.toHaveProperty("watchlistNotes");
+  });
+
   it("persists newer gameplay after the system clock moves backwards", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(2_000);
