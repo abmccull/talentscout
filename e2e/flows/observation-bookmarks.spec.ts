@@ -2,6 +2,7 @@ import { expect, test } from "../fixtures";
 import type { useGameStore } from "../../src/stores/gameStore";
 
 type GameWindow = Window & { __GAME_STORE__: typeof useGameStore };
+type PadWindow = Window & { watchTestPad: { pressed: number; polled?: () => void } };
 
 test("a scout can browse shirts, save two moments and return to either picture in one watch", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
@@ -13,7 +14,7 @@ test("a scout can browse shirts, save two moments and return to either picture i
   await page.getByRole("button", { name: /Projection Specialist/ }).click();
   await page.getByRole("button", { name: "Take the call", exact: true }).click();
   await page.getByRole("button", { name: "Watch the match", exact: true }).click();
-  const version = await page.evaluate(() => (window as GameWindow).__GAME_STORE__.getState().activeSession?.recordedFilm?.[0].v);
+  const version = await page.evaluate(() => (window as unknown as GameWindow).__GAME_STORE__.getState().activeSession?.recordedFilm?.[0].v);
   test.skip(version !== 3, "Independent timestamp bookmarks require the internal v3 recording switch.");
 
   const pitch = page.getByTestId("observation-pitch");
@@ -21,7 +22,7 @@ test("a scout can browse shirts, save two moments and return to either picture i
   const picture = pitch.getByRole("group", { name: "Live passage pitch", exact: true });
   const shirts = pitch.getByRole("group", { name: "Players in view" }).getByRole("button");
   const mark = pitch.getByRole("button", { name: "Mark this frame", exact: true });
-  const saved = () => page.evaluate(() => (window as GameWindow).__GAME_STORE__.getState().activeSession!.eyeTestMarks!);
+  const saved = () => page.evaluate(() => (window as unknown as GameWindow).__GAME_STORE__.getState().activeSession!.eyeTestMarks!);
   await expect(pitch.getByTestId("touchline-film-canvas")).toHaveAttribute("data-render-state", "ready", { timeout: 20_000 });
   for (const viewport of [{ width: 390, height: 844 }, { width: 820, height: 1040 }, { width: 1920, height: 1080 }, { width: 1280, height: 800 }]) {
     await page.setViewportSize(viewport);
@@ -32,19 +33,40 @@ test("a scout can browse shirts, save two moments and return to either picture i
     await page.screenshot({ path: testInfo.outputPath(`watch-${viewport.width}.png`) });
   }
 
+  await page.evaluate(() => {
+    const input: PadWindow["watchTestPad"] = { pressed: -1 };
+    (window as unknown as PadWindow).watchTestPad = input;
+    Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => {
+      input.polled?.();
+      input.polled = undefined;
+      return [{ mapping: "standard", buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: input.pressed === i })) }];
+    } });
+  });
+  const pressPad = (button: number) => page.evaluate(async index => {
+    const input = (window as unknown as PadWindow).watchTestPad;
+    for (const pressed of [index, -1]) {
+      input.pressed = pressed;
+      await new Promise<void>(resolve => { input.polled = resolve; });
+    }
+  }, button);
   await shirts.first().focus();
   await page.keyboard.press("ArrowRight");
   await expect(shirts.nth(1)).toBeFocused();
   await expect(mark).toBeDisabled();
   await expect(view).toHaveAttribute("data-camera-target", "play");
-  await page.keyboard.press("Enter");
+  await pressPad(14);
+  await expect(shirts.first()).toBeFocused();
+  await pressPad(15);
+  await expect(shirts.nth(1)).toBeFocused();
+  await expect(mark).toBeDisabled();
+  await pressPad(0);
   const subject = await view.getAttribute("data-note-subject");
   expect(subject).toBeTruthy();
   await expect(view).toHaveAttribute("data-camera-target", subject!);
-  await page.keyboard.press("f");
+  await pressPad(3);
   await expect(view).toHaveAttribute("data-camera-target", "play");
   await expect(view).toHaveAttribute("data-note-subject", subject!);
-  await mark.click();
+  await pressPad(2);
   await expect.poll(async () => (await saved()).length).toBe(1);
   const [first] = await saved();
   expect(first.atSeconds).toBe(0);

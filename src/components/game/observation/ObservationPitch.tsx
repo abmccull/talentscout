@@ -87,6 +87,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   const [watchHelp, setWatchHelp] = useState(false);
   const [draft, setDraft] = useState<{ playerId: string; frameIndex: number; seconds: number; angle: FilmAngle; cameraTargetId: string | null } | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  const quickMarkButton = useRef<HTMLButtonElement>(null);
   const openButton = useRef<HTMLButtonElement>(null);
   const formRegion = useRef<HTMLDivElement>(null);
   const started = useRef(false);
@@ -266,12 +267,12 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
       <span className="text-sm tabular-nums text-[var(--muted-foreground)]">{phase.minute}′ · Passage {phase.index + 1}</span>
     </header>
     <div className={comparison ? "grid gap-3 xl:grid-cols-2" : ""}>
-      <FilmPitch fitWorkspace possession={film} seconds={elapsed} clock={reducedMotion ? undefined : clock} selectedId={selectedPlayerId} cameraId={cameraId} onCameraChange={setCameraId} onSelect={onSelectPlayer} controlledAngle={liveAngle} onAngleChange={setLiveAngle} onFirstPicture={firstPicture} onPresented={onPresented} label="Live passage" />
+      <FilmPitch fitWorkspace possession={film} seconds={elapsed} clock={reducedMotion ? undefined : clock} selectedId={selectedPlayerId} cameraId={cameraId} onCameraChange={setCameraId} onSelect={onSelectPlayer} quickMarkButton={quickMarkButton} controlledAngle={liveAngle} onAngleChange={setLiveAngle} onFirstPicture={firstPicture} onPresented={onPresented} label="Live passage" />
       {comparison && <FilmPitch fitWorkspace possession={comparison.film} seconds={elapsed} clock={reducedMotion ? undefined : clock} selectedId={selectedPlayerId} cameraId={cameraId} onCameraChange={setCameraId} initialAngle={earlierAngle} onAngleChange={setEarlierAngle} label={comparison.label} />}
     </div>
     <div role="group" aria-label="Passage playback" className="mt-2 flex flex-wrap items-center gap-2">
-      <button type="button" data-tutorial-id="observation-flag-moment" className="min-h-11 rounded bg-[var(--primary)] px-3 text-sm font-semibold text-[var(--primary-foreground)] disabled:opacity-50" disabled={!selected || Boolean(hasMark)} onClick={keepFrame}>
-        Mark this frame
+      <button type="button" ref={quickMarkButton} aria-label="Mark this frame" title="Mark this frame (controller X)" data-tutorial-id="observation-flag-moment" className="min-h-11 rounded bg-[var(--primary)] px-3 text-sm font-semibold text-[var(--primary-foreground)] disabled:opacity-50" disabled={!selected || Boolean(hasMark)} onClick={keepFrame}>
+        {hasMark ? `Saved · ${markTime(hasMark)}s` : "Mark this frame"}
       </button>
       <button type="button" className={buttonClass} onClick={playPause} aria-label={playing ? "Pause passage" : elapsed >= length * 2 ? "Replay passage" : "Play passage"}>{playing ? "Pause" : elapsed >= length * 2 ? "Replay" : "Play"}</button>
       {film.clip.v !== 1 && <button type="button" className={buttonClass} aria-pressed={rate === .5} aria-label="Half speed" onClick={changeSpeed}>½×</button>}
@@ -283,6 +284,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
         <span className="w-16 text-right text-xs tabular-nums">{displayedSeconds} / {length * 2}s</span>
       </label>
     </div>
+    <p className="mt-1 text-sm text-[var(--muted-foreground)] empty:hidden" role="status">{announcement}</p>
     {!playing && film.clip.v !== 1 && <details className="text-sm">
       <summary className="w-fit cursor-pointer py-2">Inspect frames</summary>
       <div className="flex items-center gap-2">
@@ -299,11 +301,10 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
     </div>
     <p id="watch-reading-help" hidden={!watchHelp} className="mt-2 max-w-prose text-sm text-[var(--muted-foreground)]">
       Pick a shirt and watch the player before the ball arrives. Where do they look? Which foot takes the touch? Who closes the space?
-      Follow play (F or controller Y) brings the ball back into view. Pause to inspect individual frames. You can save what you see before deciding what it means.
+      Use the arrows or controller D-pad to browse shirts, then Enter or controller A to select. Follow play (F or controller Y) brings the ball back into view. Controller X saves a mark. Pause to inspect individual frames. You can save what you see before deciding what it means.
     </p>
     {!selected && <p className="mt-1 text-sm text-[var(--muted-foreground)]">Select a shirt to mark a moment.</p>}
     {tools?.physicalContext && selected?.age && ages.length > 0 ? <p className="mt-2 text-sm text-[var(--muted-foreground)]">Known age context · {selected.name} is {selected.age}. Identified opposition: {Math.min(...ages) === Math.max(...ages) ? Math.min(...ages) : `${Math.min(...ages)}–${Math.max(...ages)}`}.</p> : null}
-    <p className="mt-1 text-sm text-[var(--muted-foreground)]" role="status">{announcement}</p>
     <section className="mt-2 border-t border-[var(--border)] pt-2" aria-labelledby="observation-evidence-heading" data-tutorial-id="observation-evidence-feed">
       <h3 id="observation-evidence-heading" className="font-editorial text-lg">Your bookmarks</h3>
       {passageMarks.length > 0 ? <ul className="flex flex-wrap gap-x-3">

@@ -1,11 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { canRenderGroundRecipe, pitchOrientationLabel, projectEyeTestPoint, sampleTouchlineFilm, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
 import { TacticalPitchSurface } from "./touchline/TacticalPitchSurface";
 import { TouchlineSurface } from "./touchline/TouchlineSurface";
 import { useFilmContactSound } from "./touchline/useFilmContactSound";
 import type { FilmAngle, PlaybackClock } from "./touchline/filmCamera";
+
+// Standard gamepad button indices on a Steam Deck or Xbox-style pad.
+const padButtons = { select: 0, mark: 2, follow: 3, previousShirt: 14, nextShirt: 15 } as const;
+const watchButtons = Object.values(padButtons);
 
 const pointAt = (from: readonly number[], to: readonly number[], ratio: number) =>
   [from[0] + (to[0] - from[0]) * ratio, from[1] + (to[1] - from[1]) * ratio];
@@ -17,6 +21,7 @@ interface FilmPitchProps {
   cameraId: string | null;
   onCameraChange: (id: string | null) => void;
   onSelect?: (id: string) => void;
+  quickMarkButton?: RefObject<HTMLButtonElement | null>;
   label: string;
   initialAngle?: FilmAngle;
   controlledAngle?: FilmAngle;
@@ -35,7 +40,7 @@ export function FilmPitch(props: FilmPitchProps) {
   return <RecordedPitch key={props.possession.clip.id} {...props} />;
 }
 
-function RecordedPitch({ possession, seconds, selectedId, cameraId, onCameraChange, onSelect, label, clock, fitWorkspace, initialAngle, controlledAngle, onAngleChange, onFirstPicture, onPresented }: FilmPitchProps) {
+function RecordedPitch({ possession, seconds, selectedId, cameraId, onCameraChange, onSelect, quickMarkButton, label, clock, fitWorkspace, initialAngle, controlledAngle, onAngleChange, onFirstPicture, onPresented }: FilmPitchProps) {
   const { clip, frames } = possession;
   const present = useFilmContactSound(clip, onSelect ? clock : undefined, onPresented);
   const container = useRef<HTMLDivElement>(null);
@@ -55,7 +60,7 @@ function RecordedPitch({ possession, seconds, selectedId, cameraId, onCameraChan
   }, [cinematic, renderState, onFirstPicture]);
 
   useEffect(() => {
-    if (!physicalGround || !cameraId) return;
+    if (!physicalGround && !quickMarkButton) return;
     const activeWatch = () => {
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return false;
       const focusedFilm = document.activeElement?.closest("[data-clip-id]");
@@ -68,20 +73,39 @@ function RecordedPitch({ possession, seconds, selectedId, cameraId, onCameraChan
         follow();
       }
     };
-    const readButton = () => {
+    const readButtons = () => {
       try {
-        return Array.from(navigator.getGamepads?.() ?? []).some(pad => pad?.mapping === "standard" && pad.buttons[3]?.pressed);
-      } catch { return false; } // Embedded hosts may restrict gamepad access.
+        let bits = 0;
+        for (const pad of navigator.getGamepads?.() ?? []) {
+          if (pad?.mapping !== "standard") continue;
+          for (const button of watchButtons) if (pad.buttons[button]?.pressed) bits |= 1 << button;
+        }
+        return bits;
+      } catch { return 0; } // Embedded hosts may restrict gamepad access.
     };
-    let previous = readButton();
+    let previous = readButtons();
     const poll = window.setInterval(() => {
-      const pressed = readButton();
-      if (pressed && !previous && !document.hidden && activeWatch()) follow();
+      const pressed = readButtons();
+      const down = pressed & ~previous;
       previous = pressed;
+      if (!down || document.hidden || !activeWatch()) return;
+      const focused = document.activeElement;
+      if (focused?.closest("form,select,textarea,input,[contenteditable=true]")) return;
+      const pressedNow = (button: number) => Boolean(down & (1 << button));
+      if (pressedNow(padButtons.follow)) follow();
+      if (pressedNow(padButtons.mark)) quickMarkButton?.current?.click();
+      const shirts = Array.from(container.current?.querySelectorAll<HTMLButtonElement>("[data-observation-pitch-marker]") ?? []);
+      if (!shirts.length) return;
+      const index = shirts.findIndex(shirt => shirt === focused);
+      if (pressedNow(padButtons.previousShirt) || pressedNow(padButtons.nextShirt)) {
+        const delta = pressedNow(padButtons.previousShirt) ? -1 : 1;
+        const next = index < 0 ? shirts.find(shirt => shirt.tabIndex === 0) : shirts[(index + delta + shirts.length) % shirts.length];
+        next?.focus();
+      } else if (pressedNow(padButtons.select) && index >= 0) shirts[index].click();
     }, 24);
     document.addEventListener("keydown", shortcut);
     return () => { window.clearInterval(poll); document.removeEventListener("keydown", shortcut); };
-  }, [cameraId, physicalGround, follow]);
+  }, [physicalGround, follow, quickMarkButton]);
   const viewpoint = clip.v !== 1 ? (angle === "goalEnd" ? angle : "touchline") : clip.viewpoint;
   const index = Math.min(frames.length - 1, Math.floor(seconds / 2));
   const current = frames[index];
