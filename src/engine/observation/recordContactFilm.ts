@@ -1,3 +1,4 @@
+import { oppositeSide } from "./filmSides";
 import type { EyeTestClipV2, EyeTestClipV3, FilmEvent, RecordedContact } from "./touchlineFilmTypes";
 import { trackPosition, rounded, within } from "./touchlineMotion";
 import { prepareBallPerformance, recordBallSegments, type KeeperOutcome } from "./ballPhysicsV3";
@@ -86,7 +87,15 @@ export function compileContactFilm(input: EyeTestClipV2, keeperOutcome?: KeeperO
   const clip = prepareBallPerformance(recordAnticipation(input), keeperOutcome);
   const contacts = recordContacts(clip);
   const slot = clip.id.slice(clip.sourceId.length + "/film/2/".length);
-  const recording: EyeTestClipV3 = { ...clip, v: 3, id: clip.sourceId + "/film/3/" + slot, contacts, ballSegments: recordBallSegments(clip) };
+  const recording: EyeTestClipV3 = {
+    ...clip, v: 3, id: clip.sourceId + "/film/3/" + slot, sideConvention: "anatomical",
+    // The prepared physical paths use rig coordinates. Store the anatomical sides of that
+    // performance without moving a boot, glove or ball on an archived source passage.
+    contactFeet: Object.fromEntries(Object.entries(clip.contactFeet ?? {}).map(([id, foot]) => [id, oppositeSide(foot)])),
+    events: clip.events.map(e => e.reachSide ? { ...e, reachSide: oppositeSide(e.reachSide) } : e),
+    contacts: contacts.map(c => ({ ...c, foot: oppositeSide(c.foot), supportFoot: oppositeSide(c.supportFoot) })),
+    ballSegments: recordBallSegments(clip),
+  };
   // Start live playback from the exact save representation, including canonical zeroes for bearings.
   return JSON.parse(JSON.stringify(recording)) as EyeTestClipV3;
 }

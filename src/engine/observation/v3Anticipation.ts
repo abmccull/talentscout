@@ -16,7 +16,7 @@ function lookAtShirt(clip: EyeTestClipV2, observer: string, subject: string, at:
   return {
     actorId: observer, kind: "scan", at: rounded(at), span, turn,
     description: Math.abs(turn) < 0.3 ? "looks ahead toward the other shirt."
-      : turn < 0 ? "looks over the right shoulder toward the other shirt." : "looks over the left shoulder toward the other shirt.",
+      : turn > 0 ? "looks over the right shoulder toward the other shirt." : "looks over the left shoulder toward the other shirt.",
     classifications: ["preReceiveDecision", "offBallMovement"],
   };
 }
@@ -40,6 +40,10 @@ export function recordAnticipation(clip: EyeTestClipV2): EyeTestClipV2 {
     // When holding the lane, the marker keeps the passer in view instead.
     const subject = pass.toId === outlet.id ? runner.id : pass.fromId;
     glance = lookAtShirt(clip, marker.id, subject, pass.start - 0.46, 0.5);
+  } else if (clip.family === "pressEscape") {
+    // The two pressing paths can be mirrored onto either flank.
+    return { ...clip, events: clip.events.map(e => e.kind === "jockey" ?
+      { ...e, description: "closes on the ball carrier as a second shirt approaches." } : e) };
   } else return clip;
   const events = clip.events.filter(event =>
     !(event.actorId === glance.actorId && event.kind === "scan" && event.at < (pressure?.at ?? glance.at)))

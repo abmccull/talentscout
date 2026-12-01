@@ -16,6 +16,7 @@ require.extensions[".ts"] = (mod, filename) => mod._compile(ts.transpile(fs.read
 }), filename);
 const { createFilmPoseSampler } = require("../src/components/game/observation/touchline/filmFootballer.ts");
 const { createRecordedFootballer } = require("../src/components/game/observation/touchline/touchlineScene.ts");
+const { rigSideForFilm } = require("../src/engine/observation/filmSides.ts");
 const { loadFootballerModel } = require("../src/components/game/observation/touchline/footballer.ts");
 const { bootMarkers } = require("../src/components/game/observation/touchline/bootMarkers.ts");
 const { contactPerformance } = require("../src/components/game/observation/touchline/contactPerformance.ts");
@@ -92,9 +93,9 @@ function examine(name, set, clip) {
     if (!models.has(actor.id)) models.set(actor.id, createRecordedFootballer(actor, true));
     const model = models.get(actor.id);
     const mesh = model.root.getObjectByName("matchKit");
-    const suffix = c.foot === "right" ? "R" : "L";
-    const boneNames = c.surface === "glove" ? ["handL", "handR"] : c.surface === "head" ? ["head"] : ["ankle" + suffix];
-    const ankle = mesh.skeleton.getBoneByName("ankle" + (c.supportFoot === "left" ? "L" : "R"));
+    const suffix = rigSideForFilm(clip, c.foot) === "right" ? "R" : "L";
+    const boneNames = c.surface === "glove" ? ["hand" + suffix] : c.surface === "head" ? ["head"] : ["ankle" + suffix];
+    const ankle = mesh.skeleton.getBoneByName("ankle" + (rigSideForFilm(clip, c.supportFoot) === "left" ? "L" : "R"));
     const sample = t => {
       const state = sampleTouchlineFilm(film, t);
       pose(model, actor.id, state.actors[actor.id], t, state);

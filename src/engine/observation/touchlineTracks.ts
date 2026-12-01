@@ -1,3 +1,4 @@
+import { actorContactSide, rigSideForFilm } from "./filmSides";
 import type { EyeTestActor } from "./legacyEyeTestFilm";
 import type { FilmEvent, GroundCarry, GroundPoint, PhysicalEyeTestClip, RunTrack } from "./touchlineFilmTypes";
 
@@ -83,8 +84,8 @@ export function contactPoint(
   const { x, z } = move;
   const heading = bearing ?? move.heading;
   const lead = height > 1.35 ? 0.09 : height > 0.42 ? 0.32 : 0.24;
-  const foot = clip.contactFeet?.[actor.id] ?? (actor.shirt % 2 ? "right" : "left");
-  const lateral = reachSide ? (reachSide === "right" ? -0.27 : 0.27) : height > 0.42 ? 0 : foot === "right" ? -0.1 : 0.1;
+  const foot = rigSideForFilm(clip, actorContactSide(clip, actor));
+  const lateral = reachSide ? (rigSideForFilm(clip, reachSide) === "right" ? -0.27 : 0.27) : height > 0.42 ? 0 : foot === "right" ? -0.1 : 0.1;
   return [
     rounded(x + lead * Math.cos(heading) - lateral * Math.sin(heading)),
     rounded(z + lead * Math.sin(heading) + lateral * Math.cos(heading)),

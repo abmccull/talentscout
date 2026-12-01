@@ -1,3 +1,4 @@
+import { oppositeSide } from "./filmSides";
 import { filmBodyFrame } from "./filmBodyFrame";
 import { createRNG } from "../rng";
 import type { GroundSnapshot } from "../world/observationGroundTypes";
@@ -190,7 +191,7 @@ function activeFamily(seed: string, ground: GroundSnapshot, phase: number) {
   return rotation[phase % rotation.length];
 }
 
-export function recordPassage(input: FilmRecordingInput): EyeTestClipV2 {
+export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3 = 2): EyeTestClipV2 {
   const { ground, sourceId, openingLead } = input;
   const phaseIndex = input.official ? input.minute : input.phaseIndex;
   const slot = input.official ? "m" + input.minute : phaseIndex;
@@ -360,7 +361,11 @@ export function recordPassage(input: FilmRecordingInput): EyeTestClipV2 {
     contactFeet: Object.fromEntries(
       Object.values(cast).map((actor) => {
         const foot = participantById.get(actor.id)?.playingFoot;
-        return [actor.id, foot === "left" || foot === "right" ? foot : rng.chance(0.5) ? "right" : "left"];
+        // The authored paths still use the legacy rig's lateral axis. Select the socket that
+        // actually belongs to a known player's preferred foot before the ball paths are built.
+        const socket = foot === "left" || foot === "right" ? (recordingVersion === 3 ? oppositeSide(foot) : foot)
+          : rng.chance(0.5) ? "right" : "left";
+        return [actor.id, socket];
       }),
     ),
     ballTravel: [],
