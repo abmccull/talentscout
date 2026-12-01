@@ -147,6 +147,7 @@ export function ReportWriter() {
   const [initialAssessmentCompletedSteps, setInitialAssessmentCompletedSteps] = useState(0);
   const [initialAssessmentDraftResult, setInitialAssessmentDraftResult] = useState<InitialAssessmentBuilderResult | null>(null);
   const [briefId, setBriefId] = useState("");
+  const [privateRevisionPlayerId, setPrivateRevisionPlayerId] = useState<string | null>(null);
   const [intendedAudience, setIntendedAudience] = useState<StructuredReportInput["intendedAudience"]>("academyDirector");
   const [presentationApproach, setPresentationApproach] = useState<YouthPresentationApproach>("evidenceLed");
   const [recruitmentNeed, setRecruitmentNeed] = useState("");
@@ -290,7 +291,17 @@ export function ReportWriter() {
         || left.expiresWeek - right.expiresWeek
       );
   }, [gameState, isYouthCase, player]);
-  const activeBrief = matchingBriefs.find((brief) => brief.id === briefId);
+  const privateAssessment = useMemo(() => gameState && canonicalPlayerId && isYouthCase
+    ? getLatestReportInScope(Object.values(gameState.reports), gameState.scout.id, canonicalPlayerId)
+    : undefined, [canonicalPlayerId, gameState, isYouthCase]);
+  const privateRevision = Boolean(privateAssessment && privateRevisionPlayerId === canonicalPlayerId);
+  const initialAssessmentMode = privateRevision || shouldUseInitialAssessment({
+    isYouthCase,
+    hasOpenBrief: matchingBriefs.length > 0,
+    playerId: canonicalPlayerId,
+    openingCase: gameState?.openingCase,
+  });
+  const activeBrief = initialAssessmentMode ? undefined : matchingBriefs.find((brief) => brief.id === briefId);
   const activeBriefClub = activeBrief && gameState
     ? gameState.clubs[activeBrief.clubId]
     : undefined;
@@ -351,12 +362,6 @@ export function ReportWriter() {
       : undefined,
     [canonicalPlayerId, freshObservationIds, gameState],
   );
-  const initialAssessmentMode = shouldUseInitialAssessment({
-    isYouthCase,
-    hasOpenBrief: matchingBriefs.length > 0,
-    playerId: canonicalPlayerId,
-    openingCase: gameState?.openingCase,
-  });
   const analystReview = useMemo(
     () => gameState?.finances && canonicalPlayerId
       ? getApplicableAnalystReview(
@@ -930,16 +935,32 @@ export function ReportWriter() {
           </div>
         </header>
 
+        {privateAssessment && matchingBriefs.length > 0 && (
+          <fieldset className="mb-5">
+            <legend className="mb-2 text-sm font-semibold">Who is this report for?</legend>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant={privateRevision ? "default" : "outline"}
+                data-testid="revise-private-assessment" aria-pressed={privateRevision}
+                onClick={() => setPrivateRevisionPlayerId(privateAssessment.playerId)}>
+                Revise private assessment
+              </Button>
+              <Button type="button" variant={privateRevision ? "outline" : "default"} aria-pressed={!privateRevision}
+                onClick={() => setPrivateRevisionPlayerId(null)}>
+                Write for a club brief
+              </Button>
+            </div>
+          </fieldset>
+        )}
         {initialAssessmentMode ? (
           <div
             className="sticky top-0 z-20 mb-6 grid gap-3 border-y border-[color:var(--border)] bg-[color:var(--background)] py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
             data-tutorial-id="report-submit"
           >
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-[color:var(--foreground)]">Initial assessment</p>
+              <p className="text-sm font-semibold text-[color:var(--foreground)]">{previousReport ? "Private assessment revision" : "Initial assessment"}</p>
               <p id="initial-assessment-filing-status" className="mt-1 text-sm leading-5 text-[color:var(--muted-foreground)]" aria-live="polite">
                 {canSubmit
-                  ? "Ready to file and open the case."
+                  ? previousReport ? "Ready to file a revision in your private case." : "Ready to file and open the case."
                   : observationsBlocker?.message
                     ?? freshEvidenceBlocker?.message
                     ?? initialAssessmentDraftResult?.result.errors[0]
@@ -949,7 +970,7 @@ export function ReportWriter() {
             </div>
             <Button className="min-h-11" onClick={handleSubmit} disabled={!canSubmit} aria-describedby="initial-assessment-filing-status">
               <FileText size={16} className="mr-2" aria-hidden="true" />
-              File initial assessment
+              {previousReport ? "File private revision" : "File initial assessment"}
             </Button>
           </div>
         ) : (

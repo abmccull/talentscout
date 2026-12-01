@@ -453,6 +453,17 @@ describe("field notebook", () => {
       const decisionId = initial.openingCase!.decisionId!;
       expect(initial.contacts[contactId].relationship).toBe(Math.min(100, rapport + 3));
       const original = initial.reflectionJournal[opening.id].evidenceCards![0];
+      const unknown = getEvidenceUnknownOptions(original)[0];
+      const firstRead = {
+        evidenceCardId: original.id, claimOptionId: getEvidenceClaimOptions(original)[0].id,
+        unknownOptionId: unknown.id, nextTestId: getEvidenceNextTestOptions(unknown)[0].id,
+        confidence: "tentative" as const,
+      };
+      store().selectPlayer(player.playerId);
+      store().submitReport("note", "", [], [], undefined, { ...firstRead, recommendation: "pass" });
+      const privatePass = Object.values(store().gameState!.reports).find(row => row.playerId === player.playerId)!;
+      expect(privatePass).toMatchObject({ revision: 1, recommendedAction: "pass" });
+      expect(privatePass.briefId).toBeUndefined();
       const day = initial.schedule.activities.findIndex(item => !item);
       store().scheduleActivity({ type: "followUpSession", slots: 1, targetId: player.playerId, description: "Return to Irwell",
         eyeTestFollowUp: { markId: original.id, condition: "underPressure", match: "smallSided" } }, day);
@@ -467,14 +478,15 @@ describe("field notebook", () => {
       finishWatch();
       store().endObservationSession();
       const second = store().gameState!.reflectionJournal[returned.id].evidenceCards![0];
-      const unknown = getEvidenceUnknownOptions(original)[0];
       store().selectPlayer(player.playerId);
-      store().submitReport("note", "", [], [], undefined, { evidenceCardId: original.id, secondEvidenceCardId: second.id,
-        claimOptionId: getEvidenceClaimOptions(original)[0].id, unknownOptionId: unknown.id,
-        nextTestId: getEvidenceNextTestOptions(unknown)[0].id, confidence: "tentative", recommendation: "monitor" });
+      store().submitReport("note", "", [], [], undefined, { ...firstRead, secondEvidenceCardId: second.id, recommendation: "monitor" });
       const filed = Object.values(store().gameState!.reports).filter(report => report.playerId === player.playerId);
-      expect(filed).toHaveLength(1);
-      const report = filed[0], assessment = report.evidenceAssessment!;
+      expect(filed).toHaveLength(2);
+      const report = filed.find(row => row.supersedesReportId === privatePass.id)!;
+      expect(report).toMatchObject({ revision: 2, caseId: privatePass.caseId, recommendedAction: "monitor" });
+      expect([report.briefId, report.intendedClubId, report.creditedClientClubId]).toEqual([undefined, undefined, undefined]);
+      expect(filed.find(row => row.id === privatePass.id)).toEqual(privatePass);
+      const assessment = report.evidenceAssessment!;
       expect(assessment.witnessedMarks?.map(item => item.id)).toEqual([original.id, second.id]);
       expect(assessment.filedFilm).toHaveLength(2);
       const scheduledIds = Object.values(store().gameState!.consequenceState.consequences)
@@ -490,6 +502,7 @@ describe("field notebook", () => {
       expect(scheduledIds.some(id => later.consequenceState.consequences[id]?.status === "applied")).toBe(true);
       await saveGame(4, "Irwell after three weeks", later);
       const restored = (await loadGame(4))!;
+      expect(restored.reports[privatePass.id]).toEqual(privatePass);
       const archive = restored.reports[report.id].evidenceAssessment!;
       expect(archive).toEqual(assessment);
       const retained = playerFilmNotebook({}, [restored.reports[report.id]], new Set([player.playerId]), restored.scout.id);
