@@ -66,7 +66,12 @@ export function recordLooseBallRuns(clip: EyeTestClipV2, segments: BallSegmentV3
     const turn = rounded(Math.max(start + 0.46, readAt + [0.15, 0.26, 0.21][index]));
     if (turn >= 7.88) continue;
     const from = trackPosition(clip.tracks[actor.id], start);
-    const first = approach(from, bound(point), (turn - start) * [2.3, 2.7, 2.9][index]);
+    // The keeper has just spilled this ball and has no second touch recorded.
+    // Chase from the near side, leaving a half-stride to scoop it up.
+    const followingSpill = index === 0 && clip.observationRevision === 3 && attempt.handling === "drop";
+    const reachable = (p: GroundPoint) => followingSpill
+      ? approach(from, p, Math.max(0, distance(from, p) - .58)) : p;
+    const first = approach(from, reachable(bound(point)), (turn - start) * [2.3, 2.7, 2.9][index]);
     const carom = bound(ballAt(segments, Math.min(8, turn + (dead ? 1.05 : 0.66))));
     const action = dead
       ? index === 0
@@ -77,7 +82,7 @@ export function recordLooseBallRuns(clip: EyeTestClipV2, segments: BallSegmentV3
       : index === 2
         ? "cover"
         : "pursue";
-    let target = carom;
+    let target = reachable(carom);
     if (action === "reset") target = bound([first[0] - playSide * 4.5, first[1] * 0.8]);
     if (action === "offer")
       target = bound([carom[0] - playSide * 5.2, carom[1] + (carom[1] > 0 ? -3.5 : 3.5)]);

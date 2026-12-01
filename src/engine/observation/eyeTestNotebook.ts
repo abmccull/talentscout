@@ -4,6 +4,7 @@ import type { ObservationSession, PlayerMoment, SessionFlaggedMoment } from "./t
 import { FRAME_READ_LABELS, identifiedFilmMark, savedFilmList } from "./frameComparison";
 import { reviewEyeTestFollowUp } from "./eyeTestRetest";
 import { captureEyeTestClip, resolveEyeTestFact, type EyeTestClip } from "./eyeTestPossessions";
+import { WATCH_QUESTIONS } from "./footballCase";
 
 const CONFIDENCE = { tentative: 0.30, working: 0.48, supported: 0.64, robust: 0.8 };
 const SKILLS = {
@@ -134,6 +135,11 @@ export function recordEyeTestMark(session: ObservationSession, input: EyeTestMar
   if (input.note !== undefined && typeof input.note !== "string") return session;
   const clip = captureEyeTestClip(session, input.phaseIndex);
   if (!clip) return session;
+  if (input.hypothesis && (clip.v !== 3 || clip.observationRevision !== 3
+    || !Object.hasOwn(WATCH_QUESTIONS, input.hypothesis.question) || typeof input.hypothesis.prediction !== "string")) return session;
+  if (input.comparedPrediction !== undefined && (!session.eyeTestFollowUp?.hypothesis
+    || session.eyeTestFollowUp.playerId !== input.playerId
+    || !["held", "changed", "uncertain"].includes(input.comparedPrediction))) return session;
   if (input.cameraTargetId != null && !clip.actors.some(actor => actor.id === input.cameraTargetId)) return session;
   const cameraAngle = input.cameraAngle ?? session.eyeTestFollowUp?.viewpoint;
   if (cameraAngle !== undefined && !["touchline", "goalEnd", "wide", "tactical"].includes(cameraAngle)) return session;
@@ -144,6 +150,7 @@ export function recordEyeTestMark(session: ObservationSession, input: EyeTestMar
   const fact = resolveEyeTestFact(session, input.phaseIndex, input.frameIndex, input.playerId, atSeconds);
   if (!fact || fact.id !== input.factId) return session;
   const contextual = clip.actors.find((actor) => actor.id === input.playerId)?.contextual;
+  if (contextual && (input.hypothesis || input.comparedPrediction)) return session;
   if (!contextual && !session.players.some((player) => player.playerId === input.playerId)) return session;
   const existing = eyeTestMarkAt(session.eyeTestMarks, clip, input.playerId, atSeconds, input.frameIndex);
   const legacyId = clip.v === 1 ? `mark:${session.id}:${input.phaseIndex}:${input.playerId}` : `mark:${clip.id}:${input.playerId}`;
@@ -156,6 +163,8 @@ export function recordEyeTestMark(session: ObservationSession, input: EyeTestMar
     ...(clip.v !== 1 && input.cameraTargetId !== undefined && { cameraTargetId: input.cameraTargetId }),
     ...(contextual ? { contextual: true } : {}), factId: fact.id, description: fact.description, supported: [...fact.classifications],
     confidence: input.confidence, reaction: input.reaction, interpretation: input.interpretation,
+    ...(input.hypothesis && { hypothesis: { question: input.hypothesis.question, prediction: input.hypothesis.prediction.trim().slice(0, 240) } }),
+    ...(input.comparedPrediction && { comparedPrediction: input.comparedPrediction }),
     nextTest: input.nextTest.trim().slice(0, 300), note: input.note?.trim().slice(0, 500) || undefined,
   };
   const marks = [...(session.eyeTestMarks ?? []).filter((old) => old.id !== mark.id), mark];

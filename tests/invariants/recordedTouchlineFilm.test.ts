@@ -53,6 +53,23 @@ const players = [
 ];
 
 describe("physical touchline recordings", () => {
+  it("keeps the new performance on fresh v3 film and reuses archived v3 film after rollback", () => {
+    const venue = ground("academy");
+    const session = createSession({ activityType: "schoolMatch", observationGround: venue, specialization: "youth",
+      playerPool: players, seed: "recording-revision", week: 4, season: 1 }, createRNG("recording-revision"));
+    const fresh = recordEyeTestFilm(session, venue, players, [], undefined, 3).recordedFilm![0];
+    if (fresh.v !== 3) throw new Error("Expected a new v3 recording");
+    expect(fresh.observationRevision).toBe(3);
+    expect(isPlayableEyeTestClip(fresh)).toBe(true);
+    const archived = { ...fresh, observationRevision: undefined };
+    expect(isPlayableEyeTestClip(archived)).toBe(true);
+    expect(recordEyeTestFilm(session, venue, players, [archived]).recordedFilm![0]).toEqual(archived);
+    expect(recordEyeTestFilm(session, venue, players, [fresh]).recordedFilm![0]).toEqual(fresh);
+    expect(recordEyeTestFilm(session, venue).recordedFilm![0]).not.toHaveProperty("observationRevision");
+    expect(isPlayableEyeTestClip({ ...fresh, performanceRevision: undefined })).toBe(false);
+    expect(isPlayableEyeTestClip({ ...fresh, observationRevision: 4 })).toBe(false);
+    expect(isPlayableEyeTestClip({ ...createTrainingFilm("old-format", 0), observationRevision: 3 })).toBe(false);
+  });
   it("uses the same forty-minute futsal clock in the booked session, recording and replay",()=>{
     const hall=ground("futsal");
     const session=createSession({activityType:"schoolMatch",observationGround:hall,specialization:"youth",playerPool:players,

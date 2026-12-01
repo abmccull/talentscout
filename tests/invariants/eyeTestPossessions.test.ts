@@ -171,7 +171,13 @@ describe("first-hand touchline possessions", () => {
       expect(eyeTestPractice(current, notes)).toMatchObject({ independentTest: false });
     }
     const identified = journal(false, false);
-    expect(earlierNamedPassage("a", visit.id, "current", "scout", identified, {})?.clip.id).toBe(film.clip.id);
+    identified.earlier.eyeTestMarks = [original,
+      ...[2.5, 1.25, 2.5, 0, -1, 9].map(atSeconds => ({ ...original, atSeconds })),
+      { ...original, contextual: true, atSeconds: 3 }, { ...original, playerId: "b", atSeconds: 5 },
+      { ...original, clipId: "unrelated", atSeconds: 6 }];
+    expect(earlierNamedPassage("a", visit.id, "current", "scout", identified, {})).toMatchObject({
+      clip: { id: film.clip.id }, markedSeconds: [0, 1.25, 2.5, 4],
+    });
     expect(eyeTestPractice(current, identified)).toMatchObject({ independentTest: true });
   });
 

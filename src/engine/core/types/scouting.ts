@@ -338,7 +338,15 @@ export type ObservationHalftimeApproach = "confirm" | "challenge" | "broaden";
 /** A scout's own annotation. Frame and fact are validated against the saved possession. */
 export type ObservationCameraAngle = "touchline" | "goalEnd" | "wide" | "tactical";
 
+export interface WatchHypothesis {
+  question: "receivingSpace" | "defensiveLane" | "looseTouch";
+  /** The scout's private prediction, recorded before the return opponent is seen. */
+  prediction: string;
+}
+
 export interface EyeTestMarkInput {
+  hypothesis?: WatchHypothesis;
+  comparedPrediction?: "held" | "changed" | "uncertain";
   /** The scout’s view at marking time, independent of the physical passage. */
   cameraAngle?: ObservationCameraAngle;
   /** Null records whole play. Older marks without this field used the marked shirt. */
@@ -357,6 +365,9 @@ export interface EyeTestMarkInput {
 }
 
 export interface PlannedEyeTest {
+  hypothesis?: WatchHypothesis;
+  /** The scout has already attended a separate practice return for this player. */
+  repeatVisit?: true;
   markId: string;
   playerId: string;
   condition: NonNullable<import("./activities").Activity["eyeTestFollowUp"]>["condition"];

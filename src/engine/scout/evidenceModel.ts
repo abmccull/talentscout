@@ -780,8 +780,8 @@ function scoreAssessment(
 function witnessedMarks(cards: ScoutingEvidenceCard[]) {
   return cards.flatMap(({ eyeTestMark }) => {
     if (!eyeTestMark) return [];
-    const { note, ...citation } = eyeTestMark;
-    void note;
+    const { note, hypothesis, comparedPrediction, ...citation } = eyeTestMark;
+    void note; void hypothesis; void comparedPrediction;
     return [{ ...citation, supported: [...citation.supported] }];
   });
 }

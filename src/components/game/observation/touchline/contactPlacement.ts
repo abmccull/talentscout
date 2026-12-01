@@ -2,6 +2,7 @@ import { Bone, Box3, MathUtils, Object3D, Quaternion, Vector3 } from "three";
 import type { ContactPerformance } from "./contactPerformance";
 import { bootBallOffset, bootMarkers, bootSurfaceNormal } from "./bootMarkers";
 import type { FootballStep } from "./footballerFootwork";
+import type { LowCatchStance } from "./keeperGather";
 
 export interface ContactAnchor {
   ball: { x: number; y: number; z: number };
@@ -15,6 +16,7 @@ export interface ContactAnchor {
     parryNormal?: { x: number; y: number; z: number };
     /** A missed reach stops short, and a wide low shot stays near the feet. */
     missTarget?: { x: number; y: number; z: number };
+    wrongFoot?: { x: number; z: number };
   };
   firstTouch?: { surface: "instep" | "toe"; ballRadius: number };
 }
@@ -35,6 +37,7 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
     groundPoint = new Vector3(),
     sole = new Vector3();
   const hinge = new Vector3(), restDirection = new Vector3(), across = new Vector3();
+  const elbowBend = new Vector3();
   const chain = new Quaternion(),
     endOrientation = new Quaternion(),
     shinOrientation = new Quaternion(),
@@ -81,6 +84,7 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
     to: ContactAnchor["ball"],
     endOffset: Vector3,
     weight: number,
+    outwardElbow = 0,
   ) {
     if (weight <= 0.001) return;
     const parent = base.parent!;
@@ -106,6 +110,13 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
       if (over > 0) distance = MathUtils.lerp(distance, straight - soft * Math.exp(-over / soft), weight);
     }
     bend.copy(upper).addScaledVector(direction, -upper.dot(direction));
+    if (outwardElbow) {
+      // Cup a caught ball with the wrists inside the elbows. A save take can
+      // otherwise fold a forearm through the ball while both palms touch it.
+      elbowBend.set(outwardElbow, -.50, -.35);
+      elbowBend.addScaledVector(direction, -elbowBend.dot(direction));
+      if (elbowBend.lengthSq() > .00001) bend.normalize().lerp(elbowBend.normalize(), weight);
+    }
     if (bend.lengthSq() < 0.00001) {
       bend.set(0, 0, base.name.startsWith("hip") ? 1 : -1);
       bend.addScaledVector(direction, -bend.dot(direction));
@@ -234,6 +245,14 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
     fit(bones["hip" + side], bones["knee" + side], ankle, groundPoint, tip.set(0, 0, 0), 1);
   }
   return {
+    lowCatchFeet(stance: LowCatchStance) {
+      for (const socket of ["L", "R"] as const) {
+        const sign = socket === "L" ? -1 : 1, ankle = bones["ankle" + socket];
+        levelBoot(ankle, stance.weight);
+        aimBoot(ankle, direction.set(0, 0, 1), stance.heading - sign * .55, stance.weight);
+        fit(bones["hip" + socket], bones["knee" + socket], ankle, sign < 0 ? stance.left : stance.right, bootMarkers.sole, stance.weight);
+      }
+    },
     carryBetweenTouches(ball: ContactAnchor["ball"], radius: number, scale: number, plan: FootballStep | undefined) {
       for (const socket of ["L","R"] as const) {
         const support = socket === "L" ? plan?.left.support : plan?.right.support;
@@ -375,13 +394,42 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
         current.set(liveBall.x - direction.x * closing, liveBall.y + (performance.openPass ? lift : 0), liveBall.z - direction.z * closing);
         groundPoint.lerp(current, 1 - MathUtils.smoothstep(performance.untilContact, .075, .17));
       }
+      const receiving = record.motion === "receive" || record.motion === "dribble";
+      if (performance.preparedFootwork && receiving && liveBall) {
+        const until = performance.untilContact;
+        if (until > 0 && until < .13) {
+          // The ball is still coming in. Bring the medial face or toe to
+          // its moving shell over the last stride, closing the gap at impact.
+          foot.getWorldQuaternion(endOrientation);
+          bootSurfaceNormal(direction, side, surface).applyQuaternion(endOrientation);
+          const clearance = Math.min(.17, 2.8 * until);
+          current.set(liveBall.x, liveBall.y, liveBall.z).addScaledVector(direction, -clearance);
+          groundPoint.lerp(current, 1 - MathUtils.smoothstep(until, .065, .13));
+        } else if (until < 0 && record.motion === "receive") {
+          const absorb = MathUtils.smoothstep(-until, 0, .11) * (1 - MathUtils.smoothstep(beat, 4, 5));
+          // Draw the foot back under the hip for a cushion. A heavy touch
+          // leaves the boot behind; an across-body touch accompanies the exit.
+          if (record.take === "cushion" || record.take === "protect") {
+            groundPoint.x += (root.position.x - anchor.ball.x) * .40 * absorb;
+            groundPoint.z += (root.position.z - anchor.ball.z) * .40 * absorb;
+          } else if (record.take === "acrossBody") {
+            current.set(liveBall.x - anchor.ball.x, 0, liveBall.z - anchor.ball.z).clampLength(0, .14);
+            groundPoint.addScaledVector(current, absorb);
+          }
+        }
+      }
       const radius = anchor.radius / scale;
       bootBallOffset(tip, side, radius, surface);
       const aim = weight * (strike ? 1 : smoothReach(beat));
       if (strike && plant > .001) levelBoot(bones["ankle" + other], plant);
       const drop = Math.max(plant * dropToReach(other, anchor.plant, bootMarkers.sole.y),
         aim * dropToReach(socket, groundPoint, 0, tip));
-      bones.pelvis.position.y -= Math.min(performance.clearance && record.motion === "receive" ? .13 : .08, drop) / scale;
+      // Carry the hips over the support leg after a moving pass. A rigid
+      // pelvis can pull a fully loaded boot off the turf in the recovery.
+      const settle = performance.preparedFootwork && performance.openPass
+        ? MathUtils.smoothstep(-performance.untilContact, 0, .017) * load : 0;
+      const dropLimit = performance.clearance && record.motion === "receive" ? .13 : .08 + .05 * settle;
+      bones.pelvis.position.y -= Math.min(dropLimit, drop) / scale;
       if (plant > .001) {
         fit(bones["hip" + other], bones["knee" + other], bones["ankle" + other], anchor.plant, bootMarkers.sole, plant);
       }
@@ -390,6 +438,9 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
         if (strike && performance.untilContact > 0) {
           passBesideBall(other, liveBall, anchor.radius, scale, 1 - MathUtils.smoothstep(load, .65, .90), anchor.approachSide, true);
           passBesideBall(socket, liveBall, anchor.radius, scale, MathUtils.smoothstep(performance.untilContact, .06, .13), undefined, false);
+        } else if (performance.preparedFootwork && receiving && performance.untilContact > 0) {
+          passBesideBall(socket, liveBall, anchor.radius, scale,
+            MathUtils.smoothstep(performance.untilContact, .003, .016), undefined, false);
         } else if (record.motion === "dribble") {
           passBesideBall(socket, liveBall, anchor.radius, scale,
             MathUtils.smoothstep(Math.abs(performance.untilContact), .012, .055), undefined, false);
@@ -397,7 +448,7 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
       }
       if (strike && plant < 1) clearSupportSole(other);
     },
-    gloves(root: Object3D, ball: ContactAnchor["ball"], radius: number, scale: number, weight: number, side?: number, parryNormal?: ContactAnchor["ball"]) {
+    gloves(root: Object3D, ball: ContactAnchor["ball"], radius: number, scale: number, weight: number, side?: number, parryNormal?: ContactAnchor["ball"], cup = false) {
       for (const sign of [-1, 1]) {
         const socket = sign < 0 ? "L" : "R";
         const hand = bones["hand" + socket];
@@ -420,7 +471,7 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
         hand.parent!.getWorldQuaternion(chain);
         hand.quaternion.slerp(chain.invert().multiply(endOrientation), weight);
         palmOffset(sign, radius / scale);
-        fit(bones["shoulder" + socket], bones["elbow" + socket], hand, ball, tip, weight);
+        fit(bones["shoulder" + socket], bones["elbow" + socket], hand, ball, tip, weight, cup ? sign : 0);
       }
     },
     header(ball: ContactAnchor["ball"], forehead: Vector3, radius: number, scale: number, weight: number) {

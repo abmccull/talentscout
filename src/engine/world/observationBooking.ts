@@ -30,9 +30,13 @@ export function groundActivityLabel(type: ActivityType, setting: GroundSetting):
 
 export function canBookGroundTarget(state: GameState, activity: Activity): boolean {
   if (activity.type !== "followUpSession" || !activity.targetId || !activity.eyeTestFollowUp) return true;
+  return canAttendReturnWatch(state, activity.targetId);
+}
+
+export function canAttendReturnWatch(state: GameState, playerId: string): boolean {
   const location = isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
     ? state.scout.travelBooking?.destinationCountry : getScoutHomeCountry(state.scout);
-  const country = getPlayerScoutingCountry(state, activity.targetId);
+  const country = getPlayerScoutingCountry(state, playerId);
   return !country || normalizeCountryKey(location) === normalizeCountryKey(country);
 }
 

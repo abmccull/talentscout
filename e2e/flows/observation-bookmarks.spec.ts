@@ -108,5 +108,11 @@ test("a scout can browse shirts, save two moments and return to either picture i
   await pitch.getByRole("button", { name: "Frame transcript" }).click();
   await expect(pitch.getByRole("region", { name: "Live frame transcript" })).toContainText(second.description);
   expect(await saved()).toEqual([original, second]);
+  await pitch.getByRole("button", { name: "Next passage landmark" }).click();
+  await shirts.nth(1).focus();
+  await page.keyboard.press("m");
+  await expect.poll(async () => (await saved()).length).toBe(3);
+  expect((await saved())[2]).toMatchObject({ playerId: subject, atSeconds: 4, cameraTargetId: null });
+  await expect(mark).toBeDisabled();
 });
 

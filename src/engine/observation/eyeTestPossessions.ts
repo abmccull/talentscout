@@ -98,6 +98,8 @@ export function recordEyeTestFilm(
         minute,
         ...(match && official && { official: { sheet: official, appearances: match.appearances } }),
         openingLead,
+        localMatch: openingLead && version === 3 && !official ? session.eyeTestFollowUp?.match ?? "opening" : undefined,
+        repeatVisit: session.eyeTestFollowUp?.repeatVisit,
         opponentClubId: session.eyeTestFollowUp?.opponent?.clubId,
         opponentPress: session.eyeTestFollowUp?.opponent?.pressingIntensity,
       }, version);

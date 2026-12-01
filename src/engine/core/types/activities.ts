@@ -86,6 +86,8 @@ export interface Activity {
   slots: number;
   /** ID of the target entity: match, player, contact, etc. */
   targetId?: string;
+  /** A dossier's alternative footage booking covers other players in the selected pool. */
+  excludeFromFootage?: string;
   /** Case file chosen when booking a focused study or an independent follow-up. */
   scoutPractice?: { skill: ScoutSkill; observationId: string; comparisonObservationId?: string; exercise?: { exerciseId: string; answer: number } };
   /** Player ids on that day's official team sheet, including guests and opposing players. */

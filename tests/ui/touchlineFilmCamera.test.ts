@@ -9,6 +9,33 @@ import { recordPassage } from "@/engine/observation/recordTouchlineFilm";
 import { resolveGroundBooking } from "@/engine/world/observationGrounds";
 
 describe("touchline footage", () => {
+  it("keeps the loose ball and both chasers in view when tracking either runner", () => {
+    const seed = "known-camera-control-1";
+    const ground = resolveGroundBooking({ setting: "park", country: "england", season: 1, week: 3, seed });
+    const clip = compileContactFilm(recordPassage({ sourceId: "held-out-" + seed + "-looseBallRecovery",
+      players: [], practiceFamily: "looseBallRecovery", ground, phaseIndex: 0, minute: 7 }, 3));
+    const film = playEyeTestClip(clip);
+    const runners = clip.actors.filter(actor => actor.role === "runner" || actor.role === "marker");
+    expect(runners).toHaveLength(2);
+    const aspect = 1238 / 462;
+    const frameAt = createPassageCamera(film, aspect);
+    for (const target of [null, ...runners.map(actor => actor.id)]) {
+      for (let frame = 159; frame <= 249; frame += 3) {
+        const time = frame / 60;
+        const sample = sampleTouchlineFilm(film, time);
+        const view = frameAt(time, sample, target, "touchline");
+        const camera = new PerspectiveCamera(view.fov, aspect, view.near, 275);
+        camera.position.set(view.position.x, view.position.y, view.position.z);
+        camera.lookAt(view.target.x, view.target.y, view.target.z);
+        camera.updateMatrixWorld();
+        for (const point of [sample.ball, ...runners.flatMap(actor => [0, 1.94].map(y => ({ ...sample.actors[actor.id], y })))]) {
+          const projected = new Vector3(point.x, point.y, point.z).project(camera);
+          expect(Math.max(Math.abs(projected.x), Math.abs(projected.y))).toBeLessThan(.9);
+          expect(Math.abs(projected.z)).toBeLessThan(1);
+        }
+      }
+    }
+  });
   it("holds identical seats and optics through the same incoming cross", () => {
     const ground = resolveGroundBooking({ setting: "academy", country: "england", season: 1, week: 3, seed: "keeper-angles" });
     const source = recordPassage({ sourceId: "keeper-angles", players: [], practiceFamily: "farPostCover", ground, phaseIndex: 0, minute: 7 }, 3);

@@ -89,7 +89,7 @@ export function compileContactFilm(input: EyeTestClipV2, keeperOutcome?: KeeperO
   const clip = prepareBallPerformance(recordAnticipation(input), keeperOutcome);
   const contacts = recordContacts(clip);
   const slot = clip.id.slice(clip.sourceId.length + "/film/2/".length);
-  const ballSegments = recordBallSegments(clip);
+  const ballSegments = recordBallSegments(clip, clip.observationRevision === 3 && !clip.officialFixture);
   const looseBallRuns = recordLooseBallRuns(clip, ballSegments);
   const recording: EyeTestClipV3 = {
     ...clip, v: 3, id: clip.sourceId + "/film/3/" + slot, sideConvention: "anatomical",

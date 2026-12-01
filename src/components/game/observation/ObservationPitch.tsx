@@ -71,6 +71,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   // changing passage resets the camera while the parent retains the notebook subject.
   const [cameraId, setCameraId] = useState<string | null>(null);
   const [compare, setCompare] = useState(false);
+  const [pinned, setPinned] = useState<{ clipId: string; playerId: string; seconds: number }>();
   const [liveAngle, setLiveAngle] = useState<FilmAngle>(session.eyeTestFollowUp?.viewpoint ?? film?.clip.viewpoint ?? "touchline");
   const [earlierAngle, setEarlierAngle] = useState<FilmAngle>();
   const [transcript, setTranscript] = useState(false);
@@ -101,9 +102,11 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
       || !session.players.some(player => player.playerId === selectedPlayerId)) return;
     const previous = earlierNamedPassage(selectedPlayerId, session.id, session.watchSourceId ?? "session:" + session.id,
       scout.id, journal, reports);
-    if (previous) return { film: playEyeTestClip(previous.clip), label: `Earlier watch · S${previous.season} W${previous.week}` };
+    if (previous) return { film: playEyeTestClip(previous.clip), markedSeconds: previous.markedSeconds, label: `Earlier watch · S${previous.season} W${previous.week}` };
   }, [film, scout?.id, journal, reports, selectedPlayerId, session.id, session.watchSourceId, session.players, tools?.compareMovement]);
   const comparison = compare ? previous : undefined;
+  const pinnedTime = comparison && pinned?.clipId === comparison.film.clip.id && pinned.playerId === selectedPlayerId
+    ? pinned.seconds : undefined;
 
   useEffect(() => {
     if (!clock || !length) return;
@@ -233,6 +236,8 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   }
   const editor = draft && draftActor && <div ref={formRegion}>
     <FrameMarkForm key={`${draft.playerId}:${draft.seconds}`} actor={draftActor} phaseIndex={phase.index}
+      caseNotes={film.clip.v === 3 && film.clip.observationRevision === 3 && !draftActor.contextual}
+      returnHypothesis={session.eyeTestFollowUp?.playerId === draftActor.id ? session.eyeTestFollowUp.hypothesis : undefined}
       frameIndex={draft.frameIndex} atSeconds={film.clip.v !== 1 ? draft.seconds : undefined} fact={eyeTestFrameAt(film, draft.seconds).facts[draft.playerId]}
       existing={existing || undefined} onSave={save} onClose={closeMark} />
   </div>;
@@ -243,10 +248,26 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
     </header>
     <div className={comparison ? "grid gap-3 xl:grid-cols-2" : ""}>
       <FilmPitch fitWorkspace possession={film} seconds={elapsed} clock={reducedMotion ? undefined : clock} selectedId={selectedPlayerId} cameraId={cameraId} onCameraChange={setCameraId} onSelect={onSelectPlayer} quickMarkButton={quickMarkButton} controlledAngle={liveAngle} onAngleChange={setLiveAngle} onFirstPicture={firstPicture} onPresented={onPresented} label="Live passage" />
-      {comparison && <FilmPitch fitWorkspace possession={comparison.film} seconds={elapsed} clock={reducedMotion ? undefined : clock} selectedId={selectedPlayerId} cameraId={cameraId} onCameraChange={setCameraId} initialAngle={earlierAngle} onAngleChange={setEarlierAngle} label={comparison.label} />}
+      {comparison && <div className="min-w-0">
+        <FilmPitch fitWorkspace possession={comparison.film} seconds={pinnedTime ?? elapsed}
+          clock={reducedMotion || pinnedTime !== undefined ? undefined : clock}
+          selectedId={selectedPlayerId} cameraId={cameraId} onCameraChange={setCameraId}
+          initialAngle={earlierAngle} onAngleChange={setEarlierAngle} label={comparison.label} />
+        {comparison.markedSeconds.length > 0 && <label className="flex min-h-11 flex-wrap items-center gap-2 text-sm">
+          Earlier picture
+          <select className={buttonClass} value={pinnedTime ?? ""} onChange={event => {
+            const value = event.target.value;
+            setPinned(value === "" || !selectedPlayerId ? undefined
+              : { clipId: comparison.film.clip.id, playerId: selectedPlayerId, seconds: Number(value) });
+          }}>
+            <option value="">Play both together</option>
+            {comparison.markedSeconds.map(time => <option key={time} value={time}>Hold my mark at {time}s</option>)}
+          </select>
+        </label>}
+      </div>}
     </div>
     <div role="group" aria-label="Passage playback" className="mt-2 flex flex-wrap items-center gap-2">
-      <button type="button" ref={quickMarkButton} aria-label="Mark this frame" title="Mark this frame (controller X)" data-tutorial-id="observation-flag-moment" className="min-h-11 rounded bg-[var(--primary)] px-3 text-sm font-semibold text-[var(--primary-foreground)] disabled:opacity-50" disabled={!selected || Boolean(hasMark)} onClick={keepFrame}>
+      <button type="button" ref={quickMarkButton} aria-label="Mark this frame" aria-keyshortcuts="M" title="Mark this frame (M or controller X)" data-tutorial-id="observation-flag-moment" className="min-h-11 rounded bg-[var(--primary)] px-3 text-sm font-semibold text-[var(--primary-foreground)] disabled:opacity-50" disabled={!selected || Boolean(hasMark)} onClick={keepFrame}>
         {hasMark ? `Saved · ${markTime(hasMark)}s` : "Mark this frame"}
       </button>
       <button type="button" className={buttonClass} onClick={playPause} aria-label={playing ? "Pause passage" : elapsed >= length * 2 ? "Replay passage" : "Play passage"}>{playing ? "Pause" : elapsed >= length * 2 ? "Replay" : "Play"}</button>
@@ -292,7 +313,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
     </div>
     <p id="watch-reading-help" hidden={!watchHelp} className="mt-2 max-w-prose text-sm text-[var(--muted-foreground)]">
       Pick a shirt and watch the player before the ball arrives. Where do they look? Which foot takes the touch? Who closes the space?
-      Use the arrows or controller D-pad to browse shirts, then Enter or controller A to select. Follow play (F or controller Y) brings the ball back into view. Controller X saves a mark. Pause to inspect individual frames. You can save what you see before deciding what it means.
+      Use the arrows or controller D-pad to browse shirts, then Enter or controller A to select. Follow play (F or controller Y) brings the ball back into view. In the watch, M or controller X marks the selected shirt. Pause to inspect individual frames. You can save what you see before deciding what it means.
     </p>
     {!selected && <p className="mt-1 text-sm text-[var(--muted-foreground)]">Select a shirt to mark a moment.</p>}
     {tools?.physicalContext && selected?.age && ages.length > 0 ? <p className="mt-2 text-sm text-[var(--muted-foreground)]">Known age context · {selected.name} is {selected.age}. Identified opposition: {Math.min(...ages) === Math.max(...ages) ? Math.min(...ages) : `${Math.min(...ages)}–${Math.max(...ages)}`}.</p> : null}
@@ -304,7 +325,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
     {editor}
     {transcript && <div className="mt-3 border-t border-[var(--border)] pt-2">
       <FrameAccount film={film} seconds={elapsed} angle={liveAngle} label="Live frame transcript" />
-      {comparison && <FrameAccount film={comparison.film} seconds={elapsed} angle={earlierAngle} label={comparison.label} />}
+      {comparison && <FrameAccount film={comparison.film} seconds={pinnedTime ?? elapsed} angle={earlierAngle} label={comparison.label} />}
     </div>}
   </section>;
 }

@@ -1,6 +1,7 @@
 import type { GroundPalette, GroundSnapshot } from "@/engine/world/observationGroundTypes";
 import { GroundScenery } from "./groundScenery";
 import { floodlightMasts } from "./groundLighting";
+import { workshopFront } from "./pitchsideFacilities";
 
 const palette: Record<GroundPalette, [wall: number, roof: number, paint: number, leaf: number]> = {
   brick: [0x9c7160, 0x555856, 0x7e9983, 0x748565],
@@ -114,7 +115,7 @@ export function perimeterLights(s: GroundScenery, g: GroundSnapshot) {
     }
   }
 }
-export function civicLandmark(s: GroundScenery, g: GroundSnapshot, random: () => number) {
+export function civicLandmark(s: GroundScenery, g: GroundSnapshot, random: () => number, localFacilities = false) {
   const [wall, roof, paint, leaf] = siteColors(g),
     W = g.widthM / 2,
     L = g.lengthM / 2;
@@ -175,6 +176,10 @@ export function civicLandmark(s: GroundScenery, g: GroundSnapshot, random: () =>
       break;
     }
     case "sheds": {
+      if (localFacilities && (g.groundId.startsWith("ground/england/irwell/") || g.groundId.startsWith("ground/brazil/mooca/"))) {
+        workshopFront(s, x, z, g.country === "brazil");
+        break;
+      }
       for (let i = -2; i <= 2; i++) {
         const px = x + i * 5.9;
         hallBlock(s, px, z, 5.65, 5, 2.7 + (i % 2) * 0.2, wall, roof);

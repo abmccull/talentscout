@@ -614,6 +614,11 @@ class SaveProviderImpl implements SaveProvider {
           throw new Error("This queued change has no matching cloud account. Save or delete the slot again while signed in.");
         }
         return current.operation === "upload" ? this.uploadQueuedRecord(current.record) : this.deleteQueuedRemote(current.slot);
+      }, async (queued) => {
+        if (queued.target !== "steam") return;
+        const steam = getSteam();
+        await steam.waitUntilReady?.();
+        if (!steam.isAvailable()) throw new Error("Steam Cloud is unavailable. This change remains queued.");
       });
       if (outcome === "failed") {
         const queue = await listSaveSyncQueue();

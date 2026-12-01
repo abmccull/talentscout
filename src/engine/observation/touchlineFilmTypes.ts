@@ -130,6 +130,8 @@ export interface EyeTestClipV2 {
   v: 2;
   /** The optional second edition of V3 physical performance. V2 writers leave this absent. */
   performanceRevision?: 2;
+  /** Selects the third-edition motion and appearance when replaying a newly recorded V3 film. */
+  observationRevision?: 3;
   id: string;
   sourceId: string;
   /** Football between recorded scoring incidents, reconstructed against the fixture's eligible appearances. */

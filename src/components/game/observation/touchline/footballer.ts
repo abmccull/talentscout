@@ -14,10 +14,12 @@ import { createContactPlacement, type ContactAnchor } from "./contactPlacement";
 import { filmBodyFrame, type FilmBodyFrame } from "@/engine/observation/filmBodyFrame";
 import { withTiedHair } from "./tiedHair";
 import { athleteAppearance, athleteIdentityHash, fitAthletePoint, type AthleteAppearance } from "./athleteAppearance";
+import { matchKitFinish } from "./kitFinish";
 import { poseMovingStrike, type ContactPerformance } from "./contactPerformance";
 import type { FootballStep } from "./footballerFootwork";
 import { posePressurePerformance, type PressurePerformance } from "./pressurePerformance";
 import { poseOutfieldGaze, type OutfieldGaze } from "./outfieldGaze";
+import type { KeeperThrowGrip, LowCatchStance } from "./keeperGather";
 type RigBuffers = Omit<ReturnType<typeof footballerBuffers>, "normals">;
 
 export interface FootballerPose {
@@ -45,6 +47,10 @@ export interface FootballerPose {
   ballDip?: number;
   gaze?: OutfieldGaze;
   carrying?: boolean;
+  keeperSet?: number;
+  keeperCup?: boolean;
+  throwGrip?: KeeperThrowGrip;
+  lowStance?: LowCatchStance;
   revisedSteps?: boolean;
   look?: number;
   side?: -1 | 1;
@@ -67,6 +73,7 @@ export interface FootballerPose {
 }
 export interface FootballerOptions {
   contactFilmKit?: boolean;
+  tailoredKit?: boolean;
   shirt: number;
   shorts: number;
   skin: number;
@@ -222,6 +229,7 @@ export function createFootballer(
   palette[5].set(boots[bootIndex]);
   palette[14].copy(palette[5]).lerp(new T.Color(0xb8b9a5), .24);
   if (bootIndex === 4) palette[11].set(0x504c42);
+  const finish = options.tailoredKit ? matchKitFinish(lightKit, palette[0], palette[6]) : undefined;
   const handIds = joints.flatMap(([name], i) =>
     name.startsWith("hand") ? [i] : [],
   );
@@ -263,6 +271,7 @@ export function createFootballer(
       colors[j + 1] *= shade;
       colors[j + 2] *= shade;
     }
+    finish?.(colors, j, zone, x, data.positions[j + 1], z);
   }
   const geometry = new T.BufferGeometry();
   geometry.setAttribute("position", new T.BufferAttribute(verts, 3));
@@ -367,6 +376,10 @@ export function createFootballer(
     ballDip = 0,
     gaze,
     carrying,
+    keeperSet = 0,
+    keeperCup = false,
+    throwGrip,
+    lowStance,
     revisedSteps = false,
     look,
     side = 1,
@@ -684,6 +697,20 @@ export function createFootballer(
         byName.chest.rotateX(.12 * set);
         byName.neck.rotateX(.09 * set);
         byName["shoulder" + (side > 0 ? "L" : "R")].rotateZ(-side * set * .24);
+        if (performance.preparedFootwork && performance.record.motion === "receive") {
+          const follow = T.MathUtils.smoothstep(performance.beat, 3, 3.85) * set;
+          const take = performance.record.take;
+          if (take === "acrossBody") {
+            byName.chest.rotateY(side * .34 * follow);
+            byName.pelvis.rotateY(side * .15 * follow);
+          } else if (take === "protect") {
+            byName.chest.rotateZ(side * .16 * follow);
+            byName["shoulder" + (side > 0 ? "L" : "R")].rotateZ(-side * .38 * follow);
+          } else if (take === "heavy") {
+            byName.chest.rotateX(.25 * follow);
+            byName["shoulder" + (side > 0 ? "R" : "L")].rotateX(-.36 * follow);
+          }
+        }
       }
       byName.chest.rotateY(step.upperBodyTurn * 0.55);
       byName.neck.rotateY(step.upperBodyTurn * 0.25);
@@ -705,9 +732,29 @@ export function createFootballer(
         byName.chest.rotateX(.70*low);
         byName.neck.rotateX(.18*low);
       }
+      if (physicalContact?.keeperRead?.wrongFoot && performance) {
+        const after = -performance.untilContact;
+        const weight = T.MathUtils.smoothstep(after, -.25, -.045) * (1 - T.MathUtils.smoothstep(after, .09, .36));
+        const {x,z} = physicalContact.keeperRead.wrongFoot;
+        const yaw = root.rotation.y;
+        byName.pelvis.position.x += (Math.cos(yaw)*x - Math.sin(yaw)*z) * weight;
+        byName.pelvis.position.z += (Math.sin(yaw)*x + Math.cos(yaw)*z) * weight;
+      }
+      if (keeperSet) {
+        // Keep the sternum behind the receiving gloves as the knees absorb the delivery.
+        byName.pelvis.rotation.x *= 1 - keeperSet;
+        byName.pelvis.rotation.z *= 1 - keeperSet;
+        byName.chest.rotation.x = T.MathUtils.lerp(byName.chest.rotation.x, .08, keeperSet);
+        byName.chest.rotation.z *= 1 - keeperSet;
+        byName.neck.rotation.x = T.MathUtils.lerp(byName.neck.rotation.x, .06, keeperSet);
+        byName.pelvis.position.z -= .08 * keeperSet;
+      }
       if (documented && (heldBall || (recordedCatch && physicalContact))) {
-        const grip = heldBall ? gripWeight : performance ? T.MathUtils.smoothstep(performance.beat, 1, 3) * performance.weight : 0;
-        contacts.settleForGrip(root, heldBall ?? physicalContact!.ball, ballRadius, athlete.height, grip, undefined, undefined, pickingUp ? .34 : undefined);
+        const grip = heldBall ? (keeperCup ? 1 : gripWeight) : performance ? T.MathUtils.smoothstep(performance.beat, 1, 3) * performance.weight : 0;
+        // A wide, low two-hand attempt needs the far shoulder over the ball
+        // before the arms close. Feet are solved on their planted targets below.
+        const maxReachStep = pickingUp ? .34 : keeperCup ? .18 : undefined;
+        contacts.settleForGrip(root, heldBall ?? physicalContact!.ball, ballRadius, athlete.height, grip, undefined, undefined, maxReachStep);
         if (pickingUp) contacts.settleForGrip(root, heldBall ?? physicalContact!.ball, ballRadius, athlete.height, grip, undefined, undefined, .12);
       } else if (physicalContact?.keeperRead?.parryNormal && performance) {
         const reach = T.MathUtils.smoothstep(performance.beat, 1, 2.8) * performance.weight;
@@ -754,8 +801,8 @@ export function createFootballer(
           if (physicalContact.keeperRead && record.take === "drop" && liveBall && performance.untilContact < 0) {
             const after = -performance.untilContact;
             const opening = T.MathUtils.smoothstep(after, 0, .12);
-            contacts.gloves(root, liveBall, ballRadius + .13 * opening, athlete.height, 1 - T.MathUtils.smoothstep(after,.25,.40));
-          } else contacts.gloves(root, heldBall ?? physicalContact.ball, ballRadius, athlete.height, gather);
+            contacts.gloves(root, liveBall, ballRadius + .13 * opening, athlete.height, 1 - T.MathUtils.smoothstep(after,.25,.40), undefined, undefined, keeperCup);
+          } else contacts.gloves(root, heldBall ?? physicalContact.ball, ballRadius, athlete.height, gather, undefined, undefined, keeperCup);
         } else if (physicalContact.keeperRead?.missTarget) {
           const reach = T.MathUtils.smoothstep(beat, 1, 2.85) * (1 - T.MathUtils.smoothstep(beat, 3.6, 5));
           contacts.gloves(root, physicalContact.keeperRead.missTarget, ballRadius, athlete.height, reach, side);
@@ -770,12 +817,17 @@ export function createFootballer(
       }
     }
     if (carrying && !performance && liveBall) contacts.carryBetweenTouches(liveBall, ballRadius, athlete.height, step);
-    if (heldBall) {
+    if (heldBall && !throwGrip) {
       const grip = !documented && motion?.kind === "save" ? T.MathUtils.smoothstep(motion.phase, 0.5, 0.85) : 1;
-      if (documented) contacts.gloves(root, heldBall, ballRadius, athlete.height, grip * gripWeight);
+      if (documented) contacts.gloves(root, heldBall, ballRadius, athlete.height, keeperCup ? 1 : grip * gripWeight, undefined, undefined, keeperCup);
       else contacts.cradle(root, heldBall, grip * gripWeight);
     }
     if (release && !performance) contacts.ball(release.anchor, side, release.phase, 1, true, false);
+    if (throwGrip) {
+      contacts.gloves(root, throwGrip.ball, ballRadius, athlete.height, throwGrip.supporting, -throwGrip.hand, undefined, true);
+      contacts.gloves(root, throwGrip.ball, ballRadius, athlete.height, throwGrip.leading, throwGrip.hand, undefined, true);
+    }
+    if (lowStance) contacts.lowCatchFeet(lowStance);
     contacts.articulateKnees();
     // Drive the skin from the final solved knee, including procedural foot plants.
     byName.patellaL.quaternion.identity().slerp(byName.kneeL.quaternion, .5);

@@ -52,9 +52,6 @@ function RecordedPitch({ possession, seconds, selectedId, cameraId, onCameraChan
   const physicalGround = clip.v !== 1 && canRenderGroundRecipe(clip.ground) ? clip.ground : undefined;
   const cinematic = physicalGround && angle !== "tactical";
   const board = !cinematic || renderState !== "ready";
-  useLayoutEffect(() => {
-    if (board) present(seconds);
-  }, [board, present, seconds]);
   useEffect(() => {
     if (!cinematic || renderState !== "loading") onFirstPicture?.();
   }, [cinematic, renderState, onFirstPicture]);
@@ -67,10 +64,17 @@ function RecordedPitch({ possession, seconds, selectedId, cameraId, onCameraChan
       return (focusedFilm ?? document.querySelector("[data-clip-id]")) === container.current;
     };
     const shortcut = (event: globalThis.KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      if (key !== "f" && key !== "m") return;
       const editing = event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable=true]");
-      if (!editing && activeWatch() && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === "f") {
+      if (editing || event.isComposing || event.repeat || event.ctrlKey || event.altKey || event.metaKey || !activeWatch()) return;
+      if (key === "f") {
         event.preventDefault();
         follow();
+      } else if (quickMarkButton?.current && !quickMarkButton.current.disabled &&
+                 (container.current?.contains(document.activeElement) || document.activeElement === quickMarkButton.current)) {
+        event.preventDefault();
+        quickMarkButton.current.click();
       }
     };
     const readButtons = () => {
@@ -117,6 +121,10 @@ function RecordedPitch({ possession, seconds, selectedId, cameraId, onCameraChan
   const toBoard = (point: { x: number; z: number }) => clip.v !== 1
     ? [50 + point.x / clip.ground.lengthM * pitchCoverage, 50 + point.z / clip.ground.widthM * pitchCoverage] : [50, 50];
   const ball = projectEyeTestPoint(physical ? toBoard(physical.ball) : pointAt(current.ball, next.ball, ratio), viewpoint);
+  const boardBallX = clip.v === 3 && clip.observationRevision === 3 ? ball[0] / 50 - 1 : undefined;
+  useLayoutEffect(() => {
+    if (board) present(seconds, boardBallX);
+  }, [board, boardBallX, present, seconds]);
   const roster = useRef<HTMLDivElement>(null);
   const ordered = useMemo(() => [...clip.actors].sort((a, b) => Number(Boolean(a.contextual)) - Number(Boolean(b.contextual))), [clip.actors]);
   const [focusedShirt, setFocusedShirt] = useState<string | null>(null);

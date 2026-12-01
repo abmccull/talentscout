@@ -18,6 +18,8 @@ The generated file is `src/components/game/observation/touchline/strikeCorrectio
 
 New recordings with performance revision 2 use a separate project-authored moving-pass correction for an undisguised pass taken at 1.8 m/s or faster. Rebuild `movingPassCorrection.json` by appending `-- --open-body` to the preceding Blender command. This version keys the opposite arm, striking heel, thigh and pelvis through the loading step and recovery. The renderer points the medial boot face or instep along the recorded release bearing and places the support sole on the pitch. Earlier recordings continue using the original baked keys.
 
+Observation revision 3 adds a project-authored turning-step take. Rebuild `turningStepCorrection.json` with `-- --turning-step`. The chest rotates toward the pass before impact while the support-side arm remains open through the exchange of legs.
+
 ## Athlete anatomy
 
 The source OBJ is MakeHuman's hm08 core mesh from commit `a8bc2d54ff0ac92e78ff71431b1023eda42bf482`. Its SHA-256 is `8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c`. The source file identifies Data Collection AB, Joel Palmius and Jonas Hauquier and explicitly dedicates this asset to the public domain under CC0. [Source OBJ](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/3dobjs/base.obj) · [Project asset licence](https://static.makehumancommunity.org/about/license.html)

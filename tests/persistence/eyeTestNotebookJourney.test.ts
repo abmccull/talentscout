@@ -3,7 +3,8 @@ import "fake-indexeddb/auto";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { eyeTestPractice } from "@/engine/observation/eyeTestNotebook";
 import { earlierNamedPassage, fileFrameComparison, illustrateFrame, playerFilmNotebook, recordedFilmForSource, reportCardsForPlayer } from "@/engine/observation/frameComparison";
-import { reviewEyeTestFollowUp } from "@/engine/observation/eyeTestRetest";
+import { plannedEyeTest, reviewEyeTestFollowUp } from "@/engine/observation/eyeTestRetest";
+import { sawWatchQuestion } from "@/engine/observation/footballCase";
 import { filmHairPalette, filmPortraitAppearance, filmSkinPalette } from "@/engine/observation/filmPortraitAppearance";
 import type { EyeTestClipV3 } from "@/engine/observation/touchlineFilmTypes";
 import { getReturnMatchOpponents, getReturnWatchAlternative } from "@/engine/observation/eyeTestFollowUp";
@@ -14,7 +15,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { executeInsightAction } from "@/engine/insight/actions";
 import { createRNG } from "@/engine/rng";
 import type { EyeTestMarkInput } from "@/engine/core/types";
-import { eyeTestFrameAt, getEyeTestPossession, sampleTouchlineFilm, playEyeTestClip, projectEyeTestPoint, resolveEyeTestFact } from "@/engine/observation/eyeTestPossessions";
+import { eyeTestFrameAt, getEyeTestPossession, sampleTouchlineFilm, playEyeTestClip, projectEyeTestPoint, recordEyeTestFilm, resolveEyeTestFact } from "@/engine/observation/eyeTestPossessions";
 import { buildInitialAssessment, buildSessionEvidenceCards, getEvidenceClaimOptions,
   getEvidenceNextTestOptions, getEvidenceUnknownOptions } from "@/engine/scout/evidenceModel";
 import { useGameStore } from "@/stores/gameStore";
@@ -277,6 +278,83 @@ describe("field notebook", () => {
         reaction: "needs_more_data" as const, confidence: "tentative" as const, nextTest: "", note: "" };
       expect(store().markEyeTestObservation(bookmark)).toBe(true);
       expect(reviewEyeTestFollowUp(store().activeSession!)).toEqual(beforeBookmark);
+    } finally { vi.unstubAllEnvs(); }
+  }, 30_000);
+
+  it.each([
+    { seed: "irwell-fixture-605", question: "receivingSpace", openingPhase: 0, returnPhase: 0, match: "smallSided", comparison: "uncertain", outcome: "withheld" },
+    { seed: "local-scout-9", question: "defensiveLane", openingPhase: 1, returnPhase: 0, match: "fullPitch", comparison: "changed", outcome: "revised" },
+    { seed: "local-scout-42", question: "looseTouch", openingPhase: 0, returnPhase: 1, match: "fullPitch", comparison: "held", outcome: "retained" },
+  ] as const)("grounds the $question prediction in two actual career sources", async (item) => {
+    vi.stubEnv("NEXT_PUBLIC_OBSERVATION_RECORDING_VERSION", "3");
+    try {
+      const opened = await open("tutorial", item.seed);
+      const subject = opened.players.find(player => player.playerId === opened.targetPlayerId)!;
+      const hypothesis = { question: item.question, prediction: "Private alternative explanation." };
+      for (let index = 0; index < item.openingPhase; index++) advanceWatchPassage();
+      const first = { ...markFor(subject.playerId), hypothesis };
+      expect(store().markEyeTestObservation({ ...first, comparedPrediction: "changed" })).toBe(false);
+      expect(store().markEyeTestObservation(first)).toBe(true);
+      const original = store().activeSession!;
+      const sourceMark = original.eyeTestMarks![0];
+      expect(sawWatchQuestion(item.question, original.recordedFilm![item.openingPhase], sourceMark)).toBe(true);
+      expect(sawWatchQuestion(item.question, original.recordedFilm![item.openingPhase], { ...sourceMark, atSeconds: 0 })).toBe(false);
+      const privateOnly = { ...sourceMark, interpretation: "noConclusion" as const, reaction: "needs_more_data" as const,
+        confidence: "tentative" as const, note: undefined, nextTest: "" };
+      expect(eyeTestPractice({ ...original, eyeTestMarks: [privateOnly] }, {})).toBeUndefined();
+      finishWatch();
+      store().endObservationSession(null);
+      const day = store().gameState!.schedule.activities.findIndex(activity => !activity);
+      store().scheduleActivity({ type: "followUpSession", targetId: subject.playerId, slots: 1, description: "Return watch",
+        eyeTestFollowUp: { markId: sourceMark.id, condition: "open", match: item.match } }, day);
+      const booked = store().gameState!.schedule.activities[day]!;
+      expect(booked).toMatchObject({ slots: 1, type: "followUpSession", targetId: subject.playerId });
+      store().startWeekSimulation();
+      store().startObservationSession("followUpSession", [subject], subject.playerId, {
+        activityInstanceId: getInteractiveActivityCompletionKey(booked, day), returnScreen: "weekSimulation",
+      });
+      store().beginSession();
+      for (let index = 0; index < item.returnPhase; index++) advanceWatchPassage();
+      const visit = store().activeSession!;
+      expect(visit.eyeTestFollowUp?.hypothesis).toEqual(hypothesis);
+      expect(visit.watchSourceId).not.toBe(original.watchSourceId);
+      const fixture = { ...visit, recordedFilm: undefined, eyeTestFollowUp: { ...visit.eyeTestFollowUp!, hypothesis: undefined } };
+      const differentPrediction = { ...fixture, eyeTestFollowUp: { ...fixture.eyeTestFollowUp, viewpoint: "goalEnd" as const,
+        hypothesis: { question: "receivingSpace" as const, prediction: "Opposite expectation" } } };
+      expect(recordEyeTestFilm(fixture, booked.observationGround!, undefined, [], undefined, 3).recordedFilm).toEqual(
+        recordEyeTestFilm(differentPrediction, booked.observationGround!, undefined, [], undefined, 3).recordedFilm);
+      expect(store().markEyeTestObservation({ ...markFor(subject.playerId, 0), comparedPrediction: item.comparison })).toBe(true);
+      expect(reviewEyeTestFollowUp(store().activeSession!)?.outcome).toBe("untested");
+      expect(store().markEyeTestObservation({ ...markFor(subject.playerId), comparedPrediction: item.comparison })).toBe(true);
+      const observed = store().activeSession!;
+      const review = reviewEyeTestFollowUp(observed);
+      expect(review).toMatchObject({ outcome: item.outcome, hypothesis, markIds: [observed.eyeTestMarks!.at(-1)!.id] });
+      expect(reviewEyeTestFollowUp({ ...observed, watchSourceId: original.watchSourceId })?.outcome).toBe("untested");
+      expect(reviewEyeTestFollowUp({ ...observed, eyeTestFollowUp: { ...observed.eyeTestFollowUp!, condition: "repeatEffort" } })?.outcome).toBe("untested");
+      const card = buildSessionEvidenceCards(observed).at(-1)!;
+      const unknown = getEvidenceUnknownOptions(card)[0];
+      const assessment = buildInitialAssessment({ evidenceCardId: card.id, claimOptionId: getEvidenceClaimOptions(card)[0].id,
+        unknownOptionId: unknown.id, nextTestId: getEvidenceNextTestOptions(unknown)[0].id,
+        confidence: "tentative", recommendation: "monitor" }, [card]);
+      expect(assessment.assessment!.witnessedMarks![0]).not.toHaveProperty("comparedPrediction");
+      finishWatch();
+      store().endObservationSession(null);
+      await saveGame(5, "Two visits", store().gameState!);
+      const saved = (await loadGame(5))!;
+      expect(saved.reflectionJournal[opened.id].eyeTestMarks![0].hypothesis).toEqual(hypothesis);
+      expect(saved.reflectionJournal[visit.id].eyeTestFollowUp).toMatchObject(review!);
+      const nextBooking = plannedEyeTest(saved, booked, subject.playerId)!;
+      expect(visit.eyeTestFollowUp?.repeatVisit).toBeUndefined();
+      expect(nextBooking.repeatVisit).toBe(true);
+      const later = { ...fixture, eyeTestFollowUp: nextBooking };
+      const companionFamilies = new Set<string>();
+      for (let week = 2; week <= 10; week++) {
+        const newFixture = { ...later, startedAtWeek: week, watchSourceId: visit.watchSourceId + "/week/" + week };
+        const recording = recordEyeTestFilm(newFixture, booked.observationGround!, undefined, [], undefined, 3).recordedFilm![1];
+        if (recording.v !== 3) throw Error("Expected a physical return watch");
+        companionFamilies.add(recording.family);
+      }
+      expect(companionFamilies.size).toBeGreaterThan(1);
     } finally { vi.unstubAllEnvs(); }
   }, 30_000);
 

@@ -87,9 +87,9 @@ import type {
  * Action factories depend on this type-only module instead of importing the
  * store implementation that composes them, preventing an implementation cycle.
  */
-export interface PendingCalendarActivity extends Pick<Activity, "scoutingQuestionId" | "scoutingQuestionIds" | "eyeTestFollowUp"> {
+export interface PendingCalendarActivity extends Pick<Activity, "scoutingQuestionId" | "scoutingQuestionIds" | "eyeTestFollowUp" | "excludeFromFootage"> {
   type: string;
-  targetId: string;
+  targetId?: string;
   label: string;
 }
 

@@ -63,4 +63,20 @@ describe("physical football choices in newly recorded internal films", () => {
     fixed(10);
     expect(reachableInterception(clip, defender, from, to, 1, 2, undefined)).toBeUndefined();
   });
+
+  it("looks toward the runner when tracking a decoy and toward the ball when holding the lane", () => {
+    const seen = new Set<string>();
+    for (let seed = 0; seed < 24; seed++) {
+      const clip = recordPassage({ ground, sourceId: "decoy-reading-" + seed, players: [], minute: 1, phaseIndex: 0, practiceFamily: "decoyRun" }, 3);
+      const defender = clip.actors.find(actor => actor.role === "marker")!;
+      const runner = clip.actors.find(actor => actor.role === "runner")!;
+      const action = clip.events.find(event => event.actorId === defender.id && event.kind === "jockey")!;
+      const glance = clip.events.find(event => event.actorId === defender.id && event.lookAtId)!;
+      const follows = action.description.includes("tracks the inside runner");
+      expect(glance.at).toBeLessThan(action.at);
+      expect(glance.lookAtId).toBe(follows ? runner.id : clip.ballTravel[0].fromId);
+      seen.add(follows ? "follow" : "hold");
+    }
+    expect(seen).toEqual(new Set(["follow", "hold"]));
+  });
 });

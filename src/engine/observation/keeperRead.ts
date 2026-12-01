@@ -4,9 +4,33 @@ import type {
   EyeTestClipV2,
   GroundPoint,
   KeeperOutcome,
+  RunTrack,
 } from "./touchlineFilmTypes";
 import { createRNG } from "../rng";
-import { trackPosition, within } from "./touchlineTracks";
+import { angleDelta, smooth, trackPosition, within } from "./touchlineTracks";
+
+/** When the keeper turns to distribute, carry the ball round the moving torso.
+ * A straight chord between the gather and throw sockets can cross the belly. */
+export function keeperCarryTurn(track: RunTrack, from: number, to: number, pocket: GroundPoint, release: GroundPoint) {
+  if (to - from < .12) return;
+  const a = trackPosition(track, from), b = trackPosition(track, to);
+  const startHeading = Math.atan2(pocket[1] - a[1], pocket[0] - a[0]);
+  const turn = angleDelta(startHeading, Math.atan2(release[1] - b[1], release[0] - b[0]));
+  if (Math.abs(turn) < Math.PI / 5) return;
+  const startRadius = Math.hypot(pocket[0] - a[0], pocket[1] - a[1]);
+  const endRadius = Math.hypot(release[0] - b[0], release[1] - b[1]);
+  const steps = Math.max(3, Math.ceil(Math.abs(turn) / (Math.PI / 7)));
+  return {
+    times: Array.from({ length: steps }, (_, i) => from + (to - from) * i / steps),
+    point(at: number): GroundPoint {
+      const phase = smooth(within((at - from) / (to - from), 0, 1));
+      const heading = startHeading + turn * phase;
+      const radius = startRadius + (endRadius - startRadius) * phase + .035 * Math.sin(Math.PI * phase);
+      const centre = trackPosition(track, at);
+      return [centre[0] + radius * Math.cos(heading), centre[1] + radius * Math.sin(heading)];
+    },
+  };
+}
 
 export interface KeeperReadSkills {
   anticipation: number;

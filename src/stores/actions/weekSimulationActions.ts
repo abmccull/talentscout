@@ -552,7 +552,7 @@ export function createWeekSimulationActions(
           ),
           extraCandidates,
           dayResult.activity.groundRoster,
-        );
+        ).filter(youth => cfg.context !== "videoAnalysis" || youth.player.id !== dayResult.activity?.excludeFromFootage);
         const count = Math.min(pool.length, previewRng.nextInt(cfg.min, cfg.max) + extraCandidates);
         if (count === 0) continue;
 

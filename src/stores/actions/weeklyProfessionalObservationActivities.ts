@@ -648,7 +648,7 @@ export function processWeeklyProfessionalObservationActivities(
           scoutQualityData,
           extraCandidates,
         );
-        const prioritizedPool = prioritizeFocusedYouth([...venuePool], "watchVideo");
+        const prioritizedPool = prioritizeFocusedYouth(venuePool.filter(youth => youth.player.id !== videoActivity.excludeFromFootage), "watchVideo");
         const count = Math.min(prioritizedPool.length, actObsRng.nextInt(rangeMin, rangeMax) + extraCandidates);
         poolSelectionMs += Math.max(0, readDiagnosticNow() - poolSelectionStartedAt);
         selectedYouthCount += count;
@@ -718,6 +718,7 @@ export function processWeeklyProfessionalObservationActivities(
         const { targets: focusTargetIds, repeats: focusRepeats } = videoFocus(day, videoIdx);
         if (focusTargetIds.length > 0 && focusRepeats > 0) {
           const focusedYouthList = focusTargetIds
+            .filter(id => id !== videoActivity.excludeFromFootage)
             .map((id) => unsignedYouthByPlayerId.get(id))
             .filter((y): y is UnsignedYouth => !!y);
 

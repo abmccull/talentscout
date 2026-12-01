@@ -3,6 +3,15 @@ import { resolvePendingFeaturedActivity } from "@/components/game/calendar/pendi
 import type { Activity, Player } from "@/engine/core/types";
 
 describe("calendar pending focus", () => {
+  it("places the chosen alternative video or study appointment for one day", () => {
+    const footage: Activity = { type: "watchVideo", slots: 1, description: "Youth footage",
+      targetPool: [{ id: "video-school", name: "School games" }] };
+    const study: Activity = { type: "study", slots: 1, description: "Study" };
+    expect(resolvePendingFeaturedActivity([footage, study], { type: "watchVideo", targetId: "video-school",
+      label: "Scout a different player", excludeFromFootage: "original" })).toMatchObject({
+        type: "watchVideo", slots: 1, targetId: "video-school", excludeFromFootage: "original", targetPool: undefined });
+    expect(resolvePendingFeaturedActivity([footage, study], { type: "study", label: "Study" })).toEqual(study);
+  });
   it("requires an exact type and target match for dashboard planner focus", () => {
     const activities: Activity[] = [
       {

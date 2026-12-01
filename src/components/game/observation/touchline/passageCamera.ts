@@ -58,7 +58,8 @@ function composeWitnessCamera(film: EyeTestPossession, aspect: number) {
   const keepers = new Set(clip.actors.filter(actor => actor.position === "GK").map(actor => actor.id));
   const receiver = clip.actors.find(actor => actor.role === "runner")?.id;
   const marker = clip.actors.find(actor => actor.role === "marker")?.id;
-  const isDuel = Boolean(clip.pressureReception) || clip.family === "decoyRun";
+  const chase = clip.observationRevision === 3 && clip.family === "looseBallRecovery";
+  const isDuel = Boolean(clip.pressureReception) || clip.family === "decoyRun" || chase;
   const keeper = clip.family === "farPostCover"
     ? clip.actors.find(actor => actor.position === "GK" && actor.side !== clip.attackingSide)?.id : undefined;
   const openingAim = framePossession(opening, sides);
@@ -98,10 +99,11 @@ function composeWitnessCamera(film: EyeTestPossession, aspect: number) {
       // Keep the tight camera on a distant selected runner; a keeper's own explicit
       // watch likewise remains a deliberate view away from the play.
       if (nearby || subject) {
-        const shot = subject && !nearby ? { actors: sample.actors, ball: { ...focus, y: .9 } } : sample;
+        const chasingBall = chase && (subject === receiver || subject === marker);
+        const shot = subject && !nearby && !chasingBall ? { actors: sample.actors, ball: { ...focus, y: .9 } } : sample;
         const groupFrame = frameGroup(base, [shot], group, aspect, ballRadius);
         const composed = subject ? groupFrame : easeFrame(base, groupFrame, nearby);
-        return subject ? composed : includeBall(composed, sample.ball, aspect);
+        return subject && !chasingBall ? composed : includeBall(composed, sample.ball, aspect);
       }
     }
     return subject ? base : includeBall(base, sample.ball, aspect);

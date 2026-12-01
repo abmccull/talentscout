@@ -1,6 +1,7 @@
-import { Bone, CircleGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial } from "three";
+import { Bone, CircleGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, SkinnedMesh, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { createBootShadows } from "@/components/game/observation/touchline/bootShadows";
+import { createFootballer } from "@/components/game/observation/touchline/footballer";
 import { createGroundScene } from "@/components/game/observation/touchline/touchlineAssets";
 import { listObservationGrounds, resolveGroundBooking } from "@/engine/world/observationGrounds";
 import { observationPitchGeometry } from "@/engine/world/observationPitchGeometry";
@@ -8,6 +9,45 @@ import { observationPitchGeometry } from "@/engine/world/observationPitchGeometr
 const booking = { country: "england", setting: "street" as const, seed: 107, season: 1, week: 5 };
 
 describe("booked ground on film", () => {
+  it("changes the playing kit pigment without moving the fitted athlete or their contact surfaces", () => {
+    for (const keeper of [true, false]) {
+      const kit = { identity: "test-shirt", shirt: 0x345649, shorts: 0x384d43, skin: 0xa88170, keeper, contactFilmKit: true };
+      const old = createFootballer(kit).root.getObjectByName("matchKit") as SkinnedMesh;
+      const current = createFootballer({ ...kit, tailoredKit: true }).root.getObjectByName("matchKit") as SkinnedMesh;
+      for (const key of ["position", "skinIndex", "skinWeight", "normal"])
+        expect(Buffer.from(old.geometry.getAttribute(key).array.buffer)).toEqual(Buffer.from(current.geometry.getAttribute(key).array.buffer));
+      const before = old.geometry.getAttribute("color"), after = current.geometry.getAttribute("color");
+      let matching = 0, changed = 0;
+      for (let i = 0; i < before.count; i++) {
+        if (Math.abs(before.getX(i) - after.getX(i)) > .001) changed++;
+        else matching++;
+      }
+      expect(changed).toBeGreaterThan(before.count * .1);
+      expect(matching).toBeGreaterThan(before.count * .3);
+      expect(old.geometry.index!.count).toBe(current.geometry.index!.count);
+    }
+  });
+
+  it("shifts and shortens the contact shadow toward the ball of the foot when the heel rises", () => {
+    const body = new Group();
+    const ankle = new Bone(); ankle.name = "ankleL"; body.add(ankle);
+    ankle.position.y = .08;
+    const contact = createBootShadows([body], new Mesh(new CircleGeometry(), new MeshBasicMaterial()), true);
+    function footprint() {
+      contact.begin(); contact.pose(0); contact.end();
+      expect(contact.mesh.count).toBe(1);
+      const transform = new Matrix4(); contact.mesh.getMatrixAt(0, transform);
+      return { z: transform.elements[14], length: transform.elements[10] };
+    }
+    const flat = footprint();
+    ankle.rotation.x = .72;
+    ankle.position.y = .147;
+    const raised = footprint();
+    const mid = ankle.localToWorld(new Vector3(0, (-.077 - .037) / 2, (-.043 + .176) / 2));
+    expect(raised.z).toBeGreaterThan(mid.z + .035);
+    expect(raised.length).toBeLessThan(flat.length * .8);
+  });
+
   it("binds both London and both São Paulo court coats to the saved pitch, including an unlabelled return visit", () => {
     const courts = [
       ...listObservationGrounds({ ...booking, subRegionName: "London" }),

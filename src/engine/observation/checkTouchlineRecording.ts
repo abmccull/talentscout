@@ -117,6 +117,8 @@ export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | P
     return false;
   const ids = new Set(actors.map((a) => a.id));
   if (ids.size !== actors.length) return false;
+  if (value.observationRevision !== undefined &&
+      (value.v !== 3 || value.performanceRevision !== 2 || value.observationRevision !== 3)) return false;
   if (value.v === 1) {
     if (
       !EYE_TEST_PATTERNS.some((p) => p === value.pattern) ||

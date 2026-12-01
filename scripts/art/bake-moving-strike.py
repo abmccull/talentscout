@@ -26,7 +26,7 @@ KEYS = {
     "kneeR": [(0, 0, 0), (12, 0, 0), (32, 0, 0), (0, 0, 0), (9, 0, 0), (0, 0, 0)],
 }
 
-if "--open-body" in sys.argv:
+if "--open-body" in sys.argv or "--turning-step" in sys.argv:
     # A moving instep/inside-foot pass. Counter-rotate the shoulders as the
     # penultimate step checks, lift the striking heel behind the knee, then
     # open the opposite arm and carry the striking hip into the recovery.
@@ -41,6 +41,17 @@ if "--open-body" in sys.argv:
         "hipR": [(0,0,0), (8,-2,5), (28,-7,10), (-2,8,4), (-34,12,0), (0,0,0)],
         "kneeR": [(0,0,0), (17,0,0), (46,0,0), (3,0,0), (11,0,0), (0,0,0)],
     }
+
+if "--turning-step" in sys.argv:
+    # Lead the leg exchange with the support-side arm. Carry the chest round
+    # before impact while the opposite shoulder holds the body over the plant.
+    OUTPUT = OUTPUT.with_name("turningStepCorrection.json")
+    KEYS.update({
+        "chest": [(0,0,0), (-3,7,5), (-4,10,10), (3,-8,8), (8,-19,-3), (0,0,0)],
+        "shoulderL": [(0,0,0), (-15,1,-19), (-30,5,-51), (-12,4,-56), (15,-5,-23), (0,0,0)],
+        "shoulderR": [(0,0,0), (15,-4,13), (34,-7,23), (5,6,20), (-24,7,29), (0,0,0)],
+        "elbowL": [(0,0,0), (-6,0,0), (-12,0,0), (-6,0,0), (-19,0,0), (0,0,0)],
+    })
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene

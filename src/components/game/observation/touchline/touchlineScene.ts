@@ -34,14 +34,14 @@ function paletteIdentity(identity: string): number {
   return value;
 }
 
-export function createRecordedFootballer(actor: EyeTestActor, contactFilmKit = false, floodlit = false) {
+export function createRecordedFootballer(actor: EyeTestActor, contactFilmKit = false, floodlit = false, tailoredKit = false) {
   const identity = paletteIdentity(actor.id), dark = actor.side === "dark", keeper = actor.position === "GK";
   const appearance = contactFilmKit ? actor.appearance : undefined;
   // An alternate stocking retains the team hue and separates the shin from dark artificial turf.
   const darkShirt = floodlit ? 0x315f62 : 0x194d43;
   const darkSocks = floodlit ? 0x84aaa0 : 0x326950;
   return createFootballer({
-    identity: actor.id, bodyFrame: actor.bodyFrame, number: actor.shirt, keeper, contactFilmKit,
+    identity: actor.id, bodyFrame: actor.bodyFrame, number: actor.shirt, keeper, contactFilmKit, tailoredKit,
     shirt: keeper ? (dark ? 0xb08a4c : 0x68618e) : (dark ? darkShirt : 0xece7d7),
     shorts: dark ? 0x1c3536 : 0x424955, socks: dark ? darkSocks : 0xe8dfca,
     skin: skinTones[appearance?.skin ?? identity % skinTones.length],
@@ -201,6 +201,7 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
   renderer.shadowMap.autoUpdate = false;
   const scene = new Scene();
   const ground = film.clip.ground;
+  const revisedArt = film.clip.v === 3 && film.clip.observationRevision === 3;
   const camera = new PerspectiveCamera(39, 1.9, 0.15, 275);
   let sky: Texture | undefined;
   try {
@@ -213,7 +214,7 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     sky = lighting.texture;
     if (canvas.clientWidth < 520) lighting.sun.shadow.mapSize.set(512, 512);
     const fallbackCrowd = buildStaticSideline(cast);
-    scene.add(createGroundScene(ground, cast, grass, trees, film.clip.v === 3), fallbackCrowd);
+    scene.add(createGroundScene(ground, cast, grass, trees, film.clip.v === 3, revisedArt), fallbackCrowd);
     let sideline = createSidelineFigures(undefined, []);
     let disposed = false;
     const drops = precipitation(ground);
@@ -231,13 +232,13 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     scene.add(ball, ballShade);
     const players = film.clip.actors.map(actor => {
       const floodlitKit = film.clip.v === 3 && film.clip.performanceRevision === 2 && ground.light === "floodlights";
-      const model = createRecordedFootballer(actor, film.clip.v === 3, floodlitKit);
+      const model = createRecordedFootballer(actor, film.clip.v === 3, floodlitKit, revisedArt);
       const shadow = film.clip.v === 3 ? undefined : sharedShadow.clone();
       scene.add(model.root);
       if (shadow) scene.add(shadow);
       return { model, actor, shadow, lastPose: -Infinity, use: undefined as string | undefined };
     });
-    const bootShadows = film.clip.v === 3 ? createBootShadows(players.map(player => player.model.root), sharedShadow) : undefined;
+    const bootShadows = film.clip.v === 3 ? createBootShadows(players.map(player => player.model.root), sharedShadow, revisedArt) : undefined;
     if (bootShadows) scene.add(bootShadows.mesh);
     const poseActor = createFilmPoseSampler(film);
     const visibleMotions = new Set<string>();
@@ -255,6 +256,7 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     let width = 1;
     let height = 1;
     let lastShadowAt = -10;
+    let primeSidelineMaterial = film.clip.v === 3;
     let cameraFor: ReturnType<typeof createPassageCamera>;
     let quality = 0;
     let lastPresentation = 0;
@@ -297,6 +299,19 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
       camera.updateMatrixWorld(true);
       visiblePitch.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       sideline.draw(seconds, camera, canvas, sample.ball, quality > 0);
+      if (primeSidelineMaterial) {
+        primeSidelineMaterial = false;
+        // The driver finishes the skinned coat shader on its first draw. If no
+        // spectator is visible yet, submit one fully outside the opening picture.
+        if (!sideline.roots.some(root => root.visible)) {
+          const offscreen = sideline.roots.find(root => {
+            athleteBounds.center.copy(root.position);
+            athleteBounds.center.y += 1;
+            return !visiblePitch.intersectsSphere(athleteBounds);
+          });
+          if (offscreen) offscreen.visible = true;
+        }
+      }
       outline.visible = false;
       footprints = [];
       visibleMotions.clear();
@@ -373,6 +388,8 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
         lastShadowAt = seconds;
       }
       renderer.render(scene, camera);
+      return film.clip.v === 3 && film.clip.observationRevision === 3
+        ? projection.copy(ball.position).project(camera).x : undefined;
     }
     function pick(x: number, y: number): string | undefined {
       let hit: Footprint | undefined;

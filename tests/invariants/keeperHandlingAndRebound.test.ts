@@ -6,9 +6,10 @@ import {
   sampleTouchlineFilm,
 } from "@/engine/observation/eyeTestPossessions";
 import { compileContactFilm } from "@/engine/observation/recordContactFilm";
-import { resolveKeeperRead } from "@/engine/observation/keeperRead";
+import { keeperCarryTurn, resolveKeeperRead } from "@/engine/observation/keeperRead";
 import { sampleBallSegments } from "@/engine/observation/ballPhysicsV3";
 import type { BallSegmentV3, EyeTestClipV2 } from "@/engine/observation/touchlineFilmTypes";
+import { keeperThrowGrip, lowCatchStance } from "@/components/game/observation/touchline/keeperGather";
 
 function cross() {
   for (let n = 0; n < 100; n++) {
@@ -22,6 +23,59 @@ const velocityAt = (segment: BallSegmentV3, t: number) =>
   segment.v.map((v, i) => v + segment.a[i] * (t - segment.start));
 
 describe("revision-two goalkeeper delivery", () => {
+  it("sets both boots before a low cross and keeps the throwing hand on until release", () => {
+    const pocket = { x: .4, y: .48, z: 1.2 }, keeper = { x: .2, z: .8 };
+    const set = lowCatchStance(3.92, 4, keeper, pocket)!;
+    const gather = lowCatchStance(4.1, 4, keeper, pocket)!;
+    expect(gather.left).toEqual(set.left);
+    expect(gather.right).toEqual(set.right);
+    expect(Math.hypot(gather.left.x - gather.right.x, gather.left.z - gather.right.z)).toBeCloseTo(.54);
+    expect(lowCatchStance(4.6, 4, keeper, pocket)).toBeUndefined();
+    const film = compileContactFilm(cross(), "catch");
+    const release = film.contacts.find(c => c.motion === "throw")!;
+    const moving = { x: pocket.x + .5, y: pocket.y + .16, z: pocket.z + 1.2 };
+    for (const hand of [-1,1] as const) {
+      expect(keeperThrowGrip(release.plantAt, release, hand, pocket, pocket)).toMatchObject({hand, leading: 1, supporting: 1});
+      expect(keeperThrowGrip(release.at, release, hand, pocket, pocket)).toMatchObject({ball: pocket, leading: 1, supporting: 0});
+      const after = keeperThrowGrip(release.at + .19, release, hand, pocket, moving);
+      expect(after.leading).toBe(0);
+      expect(Math.hypot(after.ball.x - pocket.x, after.ball.y - pocket.y, after.ball.z - pocket.z)).toBeCloseTo(.18);
+    }
+  });
+  it("turns a held ball about the moving keeper before an angled distribution", () => {
+    const arc = keeperCarryTurn([[0, 0], [2, 0], [4, 0], [6, 0], [8, 0]], 3, 3.48, [3, .32], [3.48, -.32])!;
+    expect(arc.times[0]).toBe(3);
+    expect(arc.times.at(-1)).toBeLessThan(3.48);
+    expect(arc.point(3)).toEqual([3, .32]);
+    expect(arc.point(3.48)[0]).toBeCloseTo(3.48);
+    expect(arc.point(3.48)[1]).toBeCloseTo(-.32);
+    const times = [...arc.times, 3.48];
+    for (let i = 1; i < times.length; i++) {
+      const a = times[i-1], b = times[i], p = arc.point(a), q = arc.point(b);
+      // Playback linearly interpolates between the saved knots.
+      const midpoint = (a+b)/2;
+      expect(Math.hypot((p[0]+q[0])/2-midpoint, (p[1]+q[1])/2)).toBeGreaterThan(.30);
+    }
+    expect(keeperCarryTurn([[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]], 0, .48, [.32, 0], [.32, .01])).toBeUndefined();
+  });
+  it("preserves archived, official and loose-outcome tracks when the recording switch changes", () => {
+    const source = cross();
+    const legacy = compileContactFilm(source, "catch");
+    const revised = compileContactFilm({ ...source, observationRevision: 3 }, "catch");
+    expect(isPlayableEyeTestClip(revised)).toBe(true);
+    expect(revised.contacts).toEqual(legacy.contacts);
+    const free = (clip: typeof revised) => clip.ballSegments.filter(s => s.event !== "hold");
+    expect(free(revised)).toEqual(free(legacy));
+    for (const result of ["parry","drop","miss"] as const) {
+      expect(compileContactFilm({ ...source, observationRevision: 3 }, result).ballSegments)
+        .toEqual(compileContactFilm(source, result).ballSegments);
+    }
+    const official: EyeTestClipV2 = { ...source, officialFixture: {
+      id: "played", homeClubId: "home", awayClubId: "away", minute: 2, basis: "matchSheet",
+    } };
+    expect(compileContactFilm({ ...official, observationRevision: 3 }).ballSegments)
+      .toEqual(compileContactFilm(official).ballSegments);
+  });
   it("resolves observable low-cross variety at neutral skill", () => {
     const films = Array.from({ length: 40 }, (_, i) => createTrainingFilm("neutral-cross-" + i, 10, 3));
     const outcomes = new Set(

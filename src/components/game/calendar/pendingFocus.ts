@@ -15,6 +15,7 @@ export function resolvePendingFeaturedActivity(
     targetId: pending.targetId, description: pending.label,
     scoutingQuestionId: pending.scoutingQuestionId, scoutingQuestionIds: pending.scoutingQuestionIds,
     ...(pending.eyeTestFollowUp ? { eyeTestFollowUp: pending.eyeTestFollowUp } : {}),
+    ...(pending.type === "watchVideo" && pending.excludeFromFootage && { excludeFromFootage: pending.excludeFromFootage }),
   };
   if (match && (pending.type === "followUpSession" || pending.type === "watchVideo" || pending.type === "writePlacementReport" || pending.type === "academyTrialDay")) {
     return { ...match, ...target, targetPool: undefined };
@@ -23,7 +24,7 @@ export function resolvePendingFeaturedActivity(
 
   // The youth venue picker lists unsigned prospects. A signed player's dossier
   // can also request a specific second look while the scout is fit to work.
-  if (pending.type === "followUpSession" && players?.[pending.targetId]
+  if (pending.type === "followUpSession" && pending.targetId && players?.[pending.targetId]
     && engineActivities.some(activity => activity.type !== "rest")) {
     return {
       type: "followUpSession", slots: ACTIVITY_SLOT_COSTS.followUpSession,

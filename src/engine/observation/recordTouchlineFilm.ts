@@ -156,6 +156,9 @@ export interface FilmRecordingInput {
   minute: number;
   /** The named participant in the short opening event, independent of the scout's focus. */
   openingLead?: string;
+  /** Local coach's booked format. The scout's private question is never a recording input. */
+  localMatch?: "opening" | "smallSided" | "fullPitch";
+  repeatVisit?: boolean;
   /** Training alone selects its curriculum. The live scout cannot request an incident or outcome. */
   practiceFamily?: ActionFamily;
   opponentPress?: number;
@@ -211,6 +214,17 @@ function activeFamily(seed: string, ground: GroundSnapshot, phase: number) {
   return rotation[phase % rotation.length];
 }
 
+function returnCompanion(input: FilmRecordingInput): ActionFamily {
+  if (!input.repeatVisit) return "looseBallRecovery";
+  const options: ActionFamily[] = (input.opponentPress ?? 10) >= 13
+    ? ["pressEscape", "supportAngle", "looseBallRecovery", "recoveryRun"]
+    : input.ground.playersPerSide <= 7
+      ? ["delayTwoOnOne", "supportAngle", "looseBallRecovery", "decoyRun"]
+      : ["cutbackFinish", "farPostCover", "aerialDuel", "supportAngle", "recoveryRun"];
+  const available = options.filter(family => alternativeFamily(input.ground, family));
+  return createRNG(input.sourceId + "/return-companion").pick(available);
+}
+
 export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3 = 2): EyeTestClipV2 {
   const { ground, sourceId, openingLead } = input;
   const phaseIndex = input.official ? input.minute : input.phaseIndex;
@@ -261,20 +275,33 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
     }
     actors = registered;
   }
-  const featured = phaseIndex === 0 && actors.find((a) => a.id === openingLead);
-  const freshProblem = physical && featured && !input.opponentClubId && !input.practiceFamily;
+  const lead = actors.find((a) => a.id === openingLead);
+  const naturalFamily = activeFamily(sourceId, ground, phaseIndex);
+  let localFamily: ActionFamily | undefined;
+  if (physical && lead && lead.position !== "GK" && input.localMatch && !input.practiceFamily) {
+    if (input.localMatch === "opening") {
+      if (phaseIndex > 0 && (naturalFamily === "decoyRun" || naturalFamily === "looseBallRecovery")) localFamily = naturalFamily;
+    } else if (phaseIndex === 0) {
+      localFamily = input.localMatch === "fullPitch" ? "decoyRun" : "receiveUnderPressure";
+    } else if (phaseIndex === 1) {
+      localFamily = returnCompanion(input);
+    }
+  }
+  const featured = (phaseIndex === 0 || localFamily !== undefined) && lead;
+  const freshProblem = physical && featured && !localFamily && !input.opponentClubId && !input.practiceFamily;
   const defenderLead = freshProblem && ["CB","RB","LB","CDM"].includes(featured.position);
   const wideLead = freshProblem && ["LW","RW","LM","RM"].includes(featured.position);
-  const attack: Side = featured ? (defenderLead ? opposite(featured.side) : featured.side) : phaseIndex % 2 === 0 ? "dark" : "light";
+  const markingLead = defenderLead || localFamily === "decoyRun";
+  const attack: Side = featured ? (markingLead ? opposite(featured.side) : featured.side) : phaseIndex % 2 === 0 ? "dark" : "light";
   let family =
-    input.practiceFamily ??
+    input.practiceFamily ?? localFamily ??
     (featured
       ? featured.position === "GK"
         ? "keeperDistribution"
         : defenderLead ? (createRNG(seed+"/opening-run").chance(.5) ? "recoveryRun" : "pressEscape")
         : wideLead ? (createRNG(seed+"/opening-run").chance(.5) ? "supportAngle" : "decoyRun")
         : "receiveUnderPressure"
-      : activeFamily(sourceId, ground, phaseIndex));
+      : naturalFamily);
   if (input.official) {
     // The aggregate match record contains no off-ball paths or type of finish. Depict only ordinary
     // non-scoring possession and never invent a save, attempt, header, assist or goal for a named player.
@@ -289,7 +316,7 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
     ];
     family = createRNG(sourceId + "/non-scoring").shuffle(ordinary)[phaseIndex % ordinary.length];
   }
-  const cast = castPassage(actors, family, attack, seed, featured ? featured.id : undefined, defenderLead ? "marker" : "runner");
+  const cast = castPassage(actors, family, attack, seed, featured ? featured.id : undefined, markingLead ? "marker" : "runner");
   const participantById = new Map(input.players.map((p) => [p.playerId, p]));
   const decisionMaker = family.startsWith("keeper") ? cast.keeper : cast.runner;
   const participant = decisionMaker && participantById.get(decisionMaker.id);
@@ -375,7 +402,7 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
   const firstRole = script.passes[0].from;
   const clip: EyeTestClipV2 = {
     v: 2,
-    ...(recordingVersion === 3 && { performanceRevision: 2 as const }),
+    ...(recordingVersion === 3 && { performanceRevision: 2 as const, observationRevision: 3 as const }),
     id: sourceId + "/film/2/" + slot,
     sourceId,
     ...(input.official && {
@@ -771,7 +798,7 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
     }
   }
   if (clip.pressureReception) recordPressureShapeReaction(clip);
-  if (physical) recordFootballLooks(clip,participantById,defending);
+  if (physical) recordFootballLooks(clip,participantById,defending,family === "decoyRun" && branch === 0);
   clip.events.sort((a, b) => a.at - b.at);
   orientContacts(clip);
   if (physical && cast.keeper) {

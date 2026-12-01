@@ -20,7 +20,8 @@ export function suggestedReturnMatch(condition: Booking["condition"]): NonNullab
 }
 
 /** Choose a different named prospect already available in the planner, then a real alternative footage session. */
-export function getReturnWatchAlternative(activities: readonly Activity[], playerId: string) {
+export function getReturnWatchAlternative(activities: readonly Activity[], playerId: string):
+  (Pick<Activity, "type" | "slots" | "description" | "excludeFromFootage"> & { targetId: string }) | undefined {
   for (const activity of activities) {
     if (activity.type !== "followUpSession" || activity.slots !== 1) continue;
     const prospect = activity.targetPool?.find(target => target.id !== playerId);
@@ -30,7 +31,8 @@ export function getReturnWatchAlternative(activities: readonly Activity[], playe
   }
   const footage = activities.find(activity => activity.type === "watchVideo" && activity.slots === 1);
   const source = footage?.targetPool?.find(target => target.id === "video-school");
-  if (footage && source) return { type: footage.type, slots: 1, targetId: source.id, description: "Watch school match recordings" };
+  if (footage && source) return { type: footage.type, slots: 1, targetId: source.id, excludeFromFootage: playerId,
+    description: "Scout another player in school match footage" };
 }
 
 /** All observers at the same local game share the play, regardless of viewpoint or question. */

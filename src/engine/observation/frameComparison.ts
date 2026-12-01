@@ -56,9 +56,9 @@ export function markTime(mark: Pick<EyeTestMark, "frameIndex" | "atSeconds">): n
   return mark.atSeconds ?? mark.frameIndex * 2;
 }
 
-export function isUnannotatedBookmark(mark: Pick<EyeTestMark, "interpretation" | "confidence" | "reaction" | "nextTest" | "note">) {
+export function isUnannotatedBookmark(mark: Pick<EyeTestMark, "interpretation" | "confidence" | "reaction" | "nextTest" | "note" | "hypothesis" | "comparedPrediction">) {
   return mark.interpretation === "noConclusion" && mark.confidence === "tentative" && mark.reaction === "needs_more_data"
-    && !mark.note?.trim() && !mark.nextTest?.trim();
+    && !mark.note?.trim() && !mark.nextTest?.trim() && !mark.hypothesis && !mark.comparedPrediction;
 }
 
 /** Historical saves may have a transcript without a usable recording. */
@@ -84,7 +84,7 @@ export function earlierNamedPassage(
   playerId: string, currentSession: string, currentSource: string, scoutId: string,
   journal: Record<string, ReflectionJournalEntry> | undefined, reports: Record<string, ScoutReport> | undefined,
 ) {
-  let latest: { clip: EyeTestClip; season: number; week: number; day: number } | undefined;
+  let latest: { clip: EyeTestClip; season: number; week: number; day: number; markedSeconds: number[] } | undefined;
   function consider(marks: readonly EyeTestMark[] | undefined, captures: readonly EyeTestClip[] | undefined, season: number, week: number, day = -1) {
     if (latest && (latest.season > season || (latest.season === season && (latest.week > week || (latest.week === week && latest.day >= day))))) return;
     for (const mark of [...(marks ?? [])].reverse()) {
@@ -92,7 +92,11 @@ export function earlierNamedPassage(
       const clip = findSavedFilm(captures, mark.clipId);
       if (!clip || (clip.v !== 1 && clip.sourceId === currentSource)
         || !clip.actors.some(actor => actor.id === playerId && !actor.contextual)) continue;
-      latest = { clip, season, week, day };
+      const times = (marks ?? [])
+        .filter(other => other.clipId === clip.id && other.playerId === playerId && !other.contextual)
+        .map(markTime)
+        .filter(time => Number.isFinite(time) && time >= 0 && time <= 8);
+      latest = { clip, season, week, day, markedSeconds: [...new Set(times)].sort((a, b) => a - b) };
       break;
     }
   }

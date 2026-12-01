@@ -2,7 +2,7 @@ import { observationPitchGeometry } from "../world/observationPitchGeometry";
 import type { GroundSnapshot } from "../world/observationGroundTypes";
 import type { BallSegmentV3, BallEvent, KeeperOutcome, BallVector as Point3, BallJourney, EyeTestClipV2, GroundPoint, TouchlineSample } from "./touchlineFilmTypes";
 import { contactPoint, recordGroundCarries, rounded, trackPosition, within } from "./touchlineTracks";
-import { absorbDelivery } from "./keeperRead";
+import { absorbDelivery, keeperCarryTurn } from "./keeperRead";
 export { resolveKeeperRead } from "./keeperRead";
 
 type Pitch = ReturnType<typeof observationPitchGeometry>;
@@ -507,7 +507,7 @@ function addRestartSegments(segments: BallSegmentV3[], seg: BallSegmentV3, resta
   if(placedAt<restart.takenAt)segments.push({start:placedAt,end:restart.takenAt,p:dest,v:zero(),a:zero(),omega:zero(),event:"rest"});
 }
 
-export function recordBallSegments(clip: EyeTestClipV2): BallSegmentV3[] {
+export function recordBallSegments(clip: EyeTestClipV2, carryAroundKeeper = false): BallSegmentV3[] {
   const segments: BallSegmentV3[] = [];
   const field = observationPitchGeometry(clip.ground),
     r = field.ballRadius;
@@ -575,17 +575,23 @@ export function recordBallSegments(clip: EyeTestClipV2): BallSegmentV3[] {
         const grip = absorbDelivery(seg,gather,dest,velocity,id,r);
         if (grip.length) { segments.push(...grip); first = gather; previous = dest; }
       }
+      const turnStart = Math.max(gather, end - .48);
+      const turn = carryAroundKeeper && !clip.officialFixture && next?.fromId === id && next.startHeight > .3
+        ? keeperCarryTurn(clip.tracks[id], turnStart, end, contactPoint(clip, keeper, turnStart, .94, holdFacing), next.from)
+        : undefined;
       const times = [
         first,
         gather,
-        ...Array.from({ length: 8 }, (_, k) => k + 1).filter((t) => t > gather && t < end),
+        ...Array.from({ length: 8 }, (_, k) => k + 1).filter((t) => t > gather && t < (turn ? turnStart : end)),
+        ...(turn?.times ?? []),
         end,
       ];
       for (let i = 1; i < times.length; i++) {
         const from = times[i - 1],
           to = times[i];
         if (to - from < 0.000001) continue;
-        const point = to === end && next ? next.from : contactPoint(clip, keeper, to, 0.94, holdFacing);
+        const point = to === end && next ? next.from : turn && to >= turnStart ? turn.point(to)
+          : contactPoint(clip, keeper, to, 0.94, holdFacing);
         const height = to === end && next ? asCentre(next.startHeight, r) : chest;
         const dest: Point3 = [point[0], height, point[1]];
         const dt = to - from;

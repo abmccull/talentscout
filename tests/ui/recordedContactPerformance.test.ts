@@ -43,7 +43,11 @@ async function loadRig() {
 }
 
 describe("physical performance on a V3 recording", () => {
-  it.each([false, true])("keeps the plant and striking face on both feet through a 5.4 m/s turn (revised %s)", async (revised) => {
+  it.each([
+    { revised: false, preparedFootwork: false },
+    { revised: true, preparedFootwork: false },
+    { revised: true, preparedFootwork: true },
+  ])("keeps both feet true through a 5.4 m/s turn (capture $revised, prepared footwork $preparedFootwork)", async ({ revised, preparedFootwork }) => {
     await loadRig();
     for (const frame of ["slight", "intermediate", "filledOut"] as const) {
       for (const foot of ["left", "right"] as const) {
@@ -72,7 +76,7 @@ describe("physical performance on a V3 recording", () => {
         let recoveryFloor = Infinity;
         const vertex = new Vector3();
         const sample = (t: number) => {
-          const plan = step(t, Math.PI / 2), performance = contactPerformance(record, t, -.25, revised);
+          const plan = step(t, Math.PI / 2), performance = contactPerformance(record, t, -.25, revised, preparedFootwork);
           const phase = t <= record.at ? .5 * (t - record.plantAt) / (record.at - record.plantAt) :
             .5 + .5 * (t - record.at) / (record.recoveryAt - record.at);
           model.root.position.z = (t - record.at) * 5.4;

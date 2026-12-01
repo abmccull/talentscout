@@ -1,4 +1,5 @@
 import { rigSideForFilm } from "@/engine/observation/filmSides";
+import { MathUtils } from "three";
 import { sampleBallSegments } from "@/engine/observation/ballPhysicsV3";
 import { sampleTouchlineFilm, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
 import type { PhysicalEyeTestClip, RecordedContact, TouchlineActorPose, TouchlineSample } from "@/engine/observation/touchlineFilmTypes";
@@ -10,6 +11,7 @@ import { preparePressurePerformance, pressureFootContacts } from "./pressurePerf
 import { contactPerformance, movingPassHeading, strikeBearing } from "./contactPerformance";
 import { recordedGlance } from "./outfieldGaze";
 import { matchBallRadius } from "./matchBallRoll";
+import { keeperThrowGrip, lowCatchStance, type KeeperThrowGrip, type LowCatchStance } from "./keeperGather";
 
 const ACTION: Record<string, FootballerPose["action"]> = {
   run: "run",
@@ -63,6 +65,7 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
   if (film.clip.v === 1) throw new Error("A physical pitch is required");
   const recorded = film.clip;
   const revised = recorded.v === 3 && recorded.performanceRevision === 2;
+  const revisedFootwork = recorded.v === 3 && recorded.observationRevision === 3;
   const glances = revised ? recorded.events.filter(e => e.kind === "scan" && e.turn !== undefined) : [];
   // The pose solver, authored correction and footprint offsets all operate in socket space.
   // Translate once here. Notes, archived footage and the tactical view retain football-side labels.
@@ -88,6 +91,11 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
   const distributions = recorded.ballTravel.filter(path => path.startHeight > .3 && keepers.has(path.fromId)
     && (recorded.v === 2 || recorded.contacts.some(c => c.motion === "throw" && c.actorId === path.fromId && c.at === path.start)));
   const catches = recorded.ballTravel.filter((path) => path.landing === "hands" && path.toId);
+  const gatherAttempts = recorded.v === 3 && recorded.observationRevision === 3 && !recorded.officialFixture
+    ? recorded.contacts.filter(contact => keepers.has(contact.actorId) && (contact.take === "drop" ||
+      (contact.take === "catch" && catches.some(path => path.toId === contact.actorId && path.end === contact.at)))).map(save => ({
+        save, outlet: recorded.contacts.find(c => c.actorId === save.actorId && c.motion === "throw" && c.at > save.at),
+      })) : [];
   function contactAnchor(actorId: string, seconds: number, foot: "left" | "right", contact?: RecordedContact): ContactAnchor {
     let actorContacts = anchors.get(actorId);
     if (!actorContacts) {
@@ -136,6 +144,14 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
             const speed = Math.max(.001,Math.hypot(vx,vz));
             const side = x * vz - z * vx < 0 ? -1 : 1;
             anchor.keeperRead.missTarget = {x:at.ball.x - side * .40 * vz / speed, y:at.ball.y + .08, z:at.ball.z + side * .40 * vx / speed};
+            if (recorded.observationRevision === 3) {
+              // A beaten keeper commits away from the line of flight. The trailing
+              // leg must follow the pelvis when the untouched cross passes it.
+              const nx = -vz / speed, nz = vx / speed;
+              const separation = -x * nx - z * nz;
+              const shift = Math.sign(separation) * MathUtils.clamp(.47 - Math.abs(separation), 0, .17);
+              anchor.keeperRead.wrongFoot = { x: nx * shift, z: nz * shift };
+            }
           }
         }
       }
@@ -159,7 +175,20 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
         const incoming = sampleTouchlineFilm(film, Math.max(0, seconds - .20)).ball;
         const vx = at.ball.x - incoming.x, vz = at.ball.z - incoming.z;
         const distance = Math.hypot(vx, vz);
-        if (distance > .12) {
+        if (revisedFootwork && distance <= .12) {
+          // A creeping or stationary ball has no reliable travel normal. Pick
+          // an outside support point before loading the foot, using both ends
+          // of its short approach so the sole never has to yield after landing.
+          const dx = anchor.plant.x - at.ball.x, dz = anchor.plant.z - at.ball.z;
+          const separation = Math.hypot(dx, dz);
+          const nx = separation > .015 ? dx / separation : Math.sign(lateral) * Math.sin(bearing);
+          const nz = separation > .015 ? dz / separation : -Math.sign(lateral) * Math.cos(bearing);
+          const near = Math.min(separation, (anchor.plant.x - incoming.x) * nx + (anchor.plant.z - incoming.z) * nz);
+          const clear = Math.min(.26, Math.max(0, anchor.radius + .17 - near));
+          anchor.plant.x += nx * clear;
+          anchor.plant.z += nz * clear;
+          anchor.approachSide = {x:nx, z:nz};
+        } else if (distance > .12) {
           const nx = -vz / distance, nz = vx / distance;
           const px = anchor.plant.x - at.ball.x, pz = anchor.plant.z - at.ball.z;
           const along = (vx * px + vz * pz) / distance;
@@ -197,18 +226,45 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
         revised && recorded.groundCarries?.some(c => c.actorId === actorId) ? t => {
           const at = sampleBallSegments(recorded.ballSegments, t);
           return at?.ownerId === actorId && at.ball.y < .26 ? at.ball : undefined;
-        } : undefined);
+        } : undefined, revisedFootwork);
       footwork.set(actorId, steps);
     }
     const step = steps?.(seconds, state.heading);
     const record = state.contact && rigContacts.get(state.contact);
     const rigFoot = record?.foot ?? rigSideForFilm(recorded, state.foot);
     const anchor = record && contactAnchor(actorId, record.at, record.foot, record);
-    const performance = record && contactPerformance(record, seconds, anchor?.turn ?? 0, revised);
+    const performance = record && contactPerformance(record, seconds, anchor?.turn ?? 0, revised, revisedFootwork);
     const striking = record?.motion === "pass" || record?.motion === "shoot";
     const baseHeading = step?.hipsHeading ?? state.heading;
-    const hipsHeading = performance?.openPass ? movingPassHeading(baseHeading, state.travelHeading ?? state.heading, performance)
+    let hipsHeading = performance?.openPass ? movingPassHeading(baseHeading, state.travelHeading ?? state.heading, performance)
       : baseHeading + (striking && performance ? strikeBearing(performance) : 0);
+    let keeperSet = 0;
+    let throwGrip: KeeperThrowGrip | undefined;
+    let lowStance: LowCatchStance | undefined;
+    const gather = gatherAttempts.find(({save,outlet}) => save.actorId === actorId && seconds >= save.at - .31 &&
+      (seconds <= save.at || sample?.ownerId === actorId || (save.take === "drop" && seconds < save.at + .43) ||
+        (outlet && seconds >= outlet.at && seconds < outlet.at + .18)));
+    if (gather && sample) {
+      // Set toward the receiving pocket on the last adjustment step. During
+      // absorption the ball and gloves stay in front until the throwing turn.
+      const {save,outlet} = gather;
+      const arrival = contactAnchor(actorId, save.at, rigFoot, save);
+      if (arrival.origin) lowStance = lowCatchStance(seconds, save.at, arrival.origin, arrival.ball);
+      const releaseBlend = save.take === "drop" ? 1 - MathUtils.smoothstep(seconds - save.at, .19, .43)
+        : outlet ? MathUtils.smoothstep(outlet.at - seconds, 0, .30) : 1;
+      keeperSet = MathUtils.smoothstep(seconds - save.at, -.31, -.07) * releaseBlend;
+      const ball = seconds >= save.at && save.take !== "drop" ? sample.ball : arrival.ball;
+      const facing = Math.atan2(ball.z - state.z, ball.x - state.x);
+      hipsHeading += Math.atan2(Math.sin(facing - hipsHeading), Math.cos(facing - hipsHeading)) * keeperSet;
+      if (outlet && seconds >= outlet.plantAt) {
+        const hand = rigSideForFilm(recorded, outlet.foot);
+        throwGrip = keeperThrowGrip(seconds, outlet, hand === "left" ? -1 : 1,
+          contactAnchor(actorId, outlet.at, hand, outlet).ball, sample.ball);
+      }
+    }
+    if (revisedFootwork && !recorded.officialFixture && record?.take === "parry" && anchor?.origin) {
+      lowStance = lowCatchStance(seconds, record.at, anchor.origin, anchor.ball);
+    }
     const glance = glances.find(e => e.actorId === actorId && Math.abs(e.at - seconds) < e.span / 2);
     const subject = glance?.lookAtId && sample?.actors[glance.lookAtId];
     const gaze = glance ? recordedGlance(glance, seconds, state.travelHeading ?? state.heading,
@@ -274,6 +330,10 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       pressure: underPressure,
       gaze,
       carrying: revised && sample?.ownerId === actorId && sample.ball.y < .26,
+      keeperSet,
+      keeperCup: Boolean(gather),
+      throwGrip,
+      lowStance,
       revisedSteps: revised,
       performance,
       physicalContact: anchor,

@@ -24,7 +24,8 @@ const BEARING_HZ = 12;
 const angleBetween = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 export function planFootballSteps(track: RunTrack, duration: number, shirt: number,
   bearingAt: (t: number) => number, outfield = true, identity?: string, positionAt?: (seconds: number) => GroundPoint,
-  carriedBallAt?: (seconds: number) => { x: number; z: number } | undefined) {
+  carriedBallAt?: (seconds: number) => { x: number; z: number } | undefined,
+  planAroundBall = false) {
   const style = identity === undefined ? undefined : athleteIdentityHash(identity);
   const strideScale = style === undefined ? 1 : .96 + (style & 255) / 255 * .08;
   const stanceScale = style === undefined ? 1 : .96 + ((style >>> 8) & 255) / 255 * .08;
@@ -128,7 +129,28 @@ export function planFootballSteps(track: RunTrack, duration: number, shirt: numb
       const width = stanceScale * side * MathUtils.lerp(0.14, 0.095, MathUtils.smoothstep(start.speed, 1.5, 4.2));
       let x = MathUtils.lerp(nodes[j].x, nodes[j + 1].x, mid - j) + Math.sin(heading) * width;
       let z = MathUtils.lerp(nodes[j].z, nodes[j + 1].z, mid - j) - Math.cos(heading) * width;
-      if (carriedBallAt) {
+      if (carriedBallAt && planAroundBall) {
+        // A checking player's chest can face across the dribble. A sidestep in
+        // chest space alone can put the footprint farther along the ball's path.
+        const balls = [];
+        for (let k = 0; k <= 6; k++) {
+          const ball = carriedBallAt(indexAtCycle(strike + stance * k / 6) / HZ);
+          if (ball) balls.push(ball);
+        }
+        if (balls.length) {
+          // Reach from the same-side hip while the sole is actually loaded.
+          // By the last quarter of stance the heel rises and the hips have
+          // already travelled beyond the planted sole.
+          const hipAt = (u: number) => {
+            const tick = MathUtils.clamp(indexAtCycle(strike + stance * u), 0, last);
+            const n = nodes[Math.round(tick)], h = facingAt(tick / HZ).hips;
+            return { x: n.x + Math.sin(h) * width, z: n.z - Math.cos(h) * width };
+          };
+          const footprint = reachableFootprint(x, z, heading, balls, hipAt(.13), hipAt(.76));
+          x = footprint.x;
+          z = footprint.z;
+        }
+      } else if (carriedBallAt) {
         // Put the entire stance beside the owner's rolling ball. The stance
         // footprint is chosen once so clearing the shoe never slides a planted leg.
         const rightX = Math.sin(heading), rightZ = -Math.cos(heading);
@@ -182,4 +204,38 @@ export function planFootballSteps(track: RunTrack, duration: number, shirt: numb
       forwardLoad: MathUtils.clamp((ax * Math.cos(hipsHeading) + az * Math.sin(hipsHeading)) / 9.81, -0.5, 0.52),
       lateralLoad: MathUtils.clamp((ax * Math.sin(hipsHeading) - az * Math.cos(hipsHeading)) / 9.81, -0.5, 0.5) };
   };
+}
+
+type PitchPosition = { x: number; z: number };
+
+/** Choose the smallest reachable detour before heel strike. The fixed point is
+ * shared by the entire loaded interval, including playback in reverse. */
+function reachableFootprint(x: number, z: number, heading: number, balls: PitchPosition[],
+  start: PitchPosition, end: PitchPosition): PitchPosition {
+  const forwardX = Math.cos(heading), forwardZ = Math.sin(heading);
+  function cost(px: number, pz: number) {
+    let intrusion = 0;
+    for (const b of balls) {
+      const dx = b.x - px, dz = b.z - pz;
+      const along = dx * forwardX + dz * forwardZ;
+      const side = Math.abs(dx * forwardZ - dz * forwardX);
+      const fromShoe = Math.hypot(Math.max(0, along - .15, -.095 - along), Math.max(0, side - .065));
+      intrusion = Math.max(intrusion, .135 - fromShoe);
+    }
+    // At heel strike and toe-off the hips must still be able to pass above this sole.
+    const overreach = Math.max(0, Math.hypot(px - start.x, pz - start.z) - .37,
+      Math.hypot(px - end.x, pz - end.z) - .37);
+    return 70 * intrusion ** 2 + 35 * overreach ** 2 + (px - x) ** 2 + (pz - z) ** 2;
+  }
+  let best = cost(x, z), result = {x, z};
+  if (best < .0001) return result;
+  for (let radius = .04; radius <= .28; radius += .04) {
+    for (let k = 0; k < 16; k++) {
+      const angle = heading + k * Math.PI / 8;
+      const px = x + radius * Math.cos(angle), pz = z + radius * Math.sin(angle);
+      const score = cost(px, pz);
+      if (score < best) { best = score; result = {x: px, z: pz}; }
+    }
+  }
+  return result;
 }

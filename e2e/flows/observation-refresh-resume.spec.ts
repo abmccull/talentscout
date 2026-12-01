@@ -155,5 +155,16 @@ test("a trained scout compares the same named player in two independent watches"
   for (const text of [liveWatch, firstWatch]) await expect(text).toContainText(name);
   await page.getByRole("button", { name: "Next passage landmark" }).click();
   for (const text of [liveWatch, firstWatch]) await expect(text.getByRole("heading")).toContainText("2s");
+  const earlierPicture = page.getByRole("combobox", { name: "Earlier picture" });
+  const pinned = await earlierPicture.getByRole("option").nth(1).getAttribute("value");
+  expect(pinned).toBeTruthy();
+  await earlierPicture.selectOption(pinned!);
+  await page.getByRole("button", { name: "Next passage landmark" }).click();
+  await expect(views.first()).toHaveAttribute("data-film-seconds", "4");
+  await expect(views.nth(1)).toHaveAttribute("data-film-seconds", pinned!);
+  await expect(liveWatch.getByRole("heading")).toContainText("4s");
+  await earlierPicture.selectOption("");
+  await expect(views.nth(1)).toHaveAttribute("data-film-seconds", "4");
+  await expect(firstWatch.getByRole("heading")).toContainText("4s");
   gamePage.expectNoConsoleErrors();
 });

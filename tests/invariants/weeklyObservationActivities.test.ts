@@ -469,6 +469,21 @@ describe("weekly observation transaction", () => {
     expect(typeof diagnostics.get("professionalObservation.watchVideoYouth.updateMessageMs")).toBe("number");
   }, 30_000);
 
+  it("uses a competing footage appointment to scout somebody else for that day", async () => {
+    const state = scheduleVideoAnalysis(await createObservationState("observation-video-diagnostics"));
+    const booking = state.schedule.activities[0]!;
+    const source = getInteractiveActivityCompletionKey(booking, 0);
+    const schoolMarks = (result: ReturnType<typeof resolveProfessionalVideoWeek>) =>
+      Object.values(result.observations).filter(observation => observation.activityInstanceId === source);
+    const previous = schoolMarks(resolveProfessionalVideoWeek(state));
+    expect(previous.length).toBeGreaterThan(0);
+    const originalSubject = previous[0].playerId;
+    state.schedule.activities[0] = { ...booking, excludeFromFootage: originalSubject };
+    const alternative = schoolMarks(resolveProfessionalVideoWeek(state));
+    expect(alternative.length).toBeGreaterThan(0);
+    expect(alternative.every(observation => observation.playerId !== originalSubject)).toBe(true);
+  }, 30_000);
+
   it("consumes a matching professional-case lock once through weekly completion and does not replay it", async () => {
     const initial = await createObservationState("observation-professional-case-lock");
     const targetYouth = Object.values(initial.unsignedYouth).find(

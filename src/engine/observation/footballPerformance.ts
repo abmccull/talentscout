@@ -175,7 +175,7 @@ export function resolveDelivery(clip: EyeTestClipV2, seed: string, from: EyeTest
   clip.tracks[intended.id]=stepToBall(clip.tracks[intended.id],at+delay,end,placed[0]-aim[0],placed[1]-aim[1]);
   return {receiver:intended,end,point:contactPoint(clip,intended,end,.11)};
 }
-export function recordFootballLooks(clip: EyeTestClipV2, roster: ReadonlyMap<string,SessionPlayer>, press: number) {
+export function recordFootballLooks(clip: EyeTestClipV2, roster: ReadonlyMap<string,SessionPlayer>, press: number, followsDecoy: boolean) {
   const marker=clip.actors.find(a=>a.role==="marker");
   const runner=clip.actors.find(a=>a.role==="runner");
   const incoming=clip.ballTravel[0];
@@ -183,7 +183,10 @@ export function recordFootballLooks(clip: EyeTestClipV2, roster: ReadonlyMap<str
   const defensive=clip.family==="decoyRun";
   const observer=defensive ? marker : (clip.family.startsWith("keeper") ?
     clip.actors.find(a=>a.position==="GK" && a.id===incoming.fromId) ?? runner : runner);
-  const subject=defensive ? runner : marker;
+  // The defender holding the lane checks the passer. The one tracking the decoy turns with the run.
+  const subject=defensive
+    ? (followsDecoy ? runner : clip.actors.find(actor=>actor.id===incoming.fromId) ?? runner)
+    : marker;
   const recognition=norm(ability(roster.get(observer.id),"anticipation"));
   const at=defensive ? incoming.start-.44-.30*recognition : Math.max(.18,Math.min(incoming.end,2.6)-1.02-.34*recognition);
   const glance=lookAtShirt(clip,observer.id,subject.id,at,.44+.09*recognition);

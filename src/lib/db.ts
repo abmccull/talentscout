@@ -1105,11 +1105,14 @@ async function hydrateSaveSyncTask(
 export async function processSaveSyncTask(
   taskId: string,
   execute: (task: ExecutableSaveSyncTask) => Promise<SteamSyncBase | void>,
+  beforeHydrate?: (task: SaveSyncQueueRecord) => Promise<void>,
 ): Promise<"synced" | "failed" | "superseded" | "missing"> {
   const stored = await db.saveSyncIntents.get(taskId);
   if (!stored) return "missing";
   const mutationId = stored.mutationId;
   try {
+    // An unavailable destination can be recorded against the intent without decoding a career.
+    await beforeHydrate?.(stored);
     const hydration = await hydrateSaveSyncTask(taskId, mutationId);
     if (hydration.status !== "ready") return hydration.status;
     const task = hydration.task;

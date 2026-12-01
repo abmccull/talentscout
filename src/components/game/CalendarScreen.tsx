@@ -159,7 +159,7 @@ export function CalendarScreen() {
 
   // Click-to-place: selected activity + pending day for targetPool activities
   const [selectedActivity, setSelectedActivity] = useState<Activity | null>(() =>
-    pendingCalendarActivity && ["followUpSession", "writePlacementReport", "academyTrialDay"].includes(pendingCalendarActivity.type)
+    pendingCalendarActivity && ["followUpSession", "writePlacementReport", "academyTrialDay", "watchVideo", "study"].includes(pendingCalendarActivity.type)
       ? resolvePendingFeaturedActivity(getAvailableCalendarActivities(), pendingCalendarActivity, gameState?.players)
       : null,
   );

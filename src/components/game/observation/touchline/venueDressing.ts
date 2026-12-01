@@ -88,7 +88,7 @@ export function enclosePitch(s: GroundScenery, g: GroundSnapshot) {
       meshFence(s, [end * (ex + 1.7), bz], [end * (ex + 1.7), -bz], g.setting === "street" ? 3.25 : 2.4, base);
   }
 }
-function hallInterior(s: GroundScenery, g: GroundSnapshot, h: number, paint: number) {
+function hallInterior(s: GroundScenery, g: GroundSnapshot, h: number, paint: number, localFacilities: boolean) {
   type Point = [number, number, number];
   const { barrier } = observationPitchGeometry(g);
   if (!barrier) return;
@@ -124,6 +124,26 @@ function hallInterior(s: GroundScenery, g: GroundSnapshot, h: number, paint: num
     };
     wall(-L, L, 0, h, -.002, 0xcfc6b2);
     wall(-L, L, 0.04, 1.51, 0, paint);
+    const timber = g.groundId === "ground/england/bow/hall";
+    if (localFacilities && sign < 0 && (timber || g.groundId === "ground/brazil/jardim/hall")) {
+      // Flush perforated panels in Bow, contrasting horizontal ventilators at the Jardim school.
+      // Directly colour the interior wall so the hall's rebound plane stays exact.
+      for (let bay = -3; bay <= 3; bay++) {
+        const x = bay * g.lengthM / 8, w = g.lengthM / 8 - .19;
+        wall(x - w / 2, x + w / 2, 2.86, 3.73, 0, timber ? 0xbc9b70 : 0x799c99);
+        if (timber) {
+          for (const side of [-1, 1]) {
+            const joint = x + side * w * .24;
+            wall(joint - .035, joint + .035, 2.86, 3.73, .001, 0x806950);
+          }
+        } else {
+          for (let row = -1; row <= 1; row++) {
+            const lower = 3.23 + row * .23;
+            wall(x - w / 2, x + w / 2, lower, lower + .105, .001, 0xc8d6c1);
+          }
+        }
+      }
+    }
     end(-W, W, 0, h, -.002, 0xcac2b1);
     end(-W, W, 0.04, 1.51, 0, paint);
     for (let x = -L + 1.5; x < L - 1; x += 3.6) {
@@ -146,12 +166,12 @@ function hallInterior(s: GroundScenery, g: GroundSnapshot, h: number, paint: num
   shell.name = "Indoor hall enclosure";
   s.group.add(shell);
 }
-function indoorHall(s: GroundScenery, g: GroundSnapshot, paint: number) {
+function indoorHall(s: GroundScenery, g: GroundSnapshot, paint: number, localFacilities: boolean) {
   const L = g.lengthM / 2,
     W = g.widthM / 2,
     z = -W - 3,
     h = hallRoofHeight(g);
-  hallInterior(s, g, h, paint);
+  hallInterior(s, g, h, paint, localFacilities);
   // Rails and structural bays clear the runoff, goals and touchlines.
   s.box(0xbbc4bd, 0, h - 0.45, z, g.lengthM + 7, 0.85, 0.26);
   for (const side of [-1, 1]) {
@@ -200,15 +220,42 @@ function indoorHall(s: GroundScenery, g: GroundSnapshot, paint: number) {
     s.box(0xc9d0bf, side * (L - 1), 1.55, z + 0.29, 0.79, 0.48, 0.03);
   }
 }
-function grandstand(s: GroundScenery, g: GroundSnapshot, x: number, z: number, paint: number) {
+function grandstand(s: GroundScenery, g: GroundSnapshot, x: number, z: number, paint: number, localFacilities: boolean) {
   const len = Math.min(34, g.lengthM * 0.42);
+  const timber = localFacilities && g.setting === "academy" && g.groundId === "ground/germany/isar/campus";
+  const brick = localFacilities && g.setting === "academy" && g.groundId === "ground/england/bow/campus";
   s.shade(x + 0.22, z - 0.9, len + 5, 8);
   for (let row = 0; row < 4; row++) {
     const y = 0.27 + row * 0.36,
       bz = z - row * 0.75;
     s.box(0x9a9c8e, x, y / 2, bz, len, y, 0.82);
-    for (let i = 0; i < Math.floor(len / 1.15); i++)
-      s.box(paint, x - len / 2 + 0.55 + i * 1.15, y + 0.12, bz, 0.74, 0.13, 0.43);
+    if (timber) {
+      for (const bank of [-1, 1])
+        s.box(0xbf956a, x + bank * len * .27, y + .12, bz, len * .43, .14, .49);
+    } else {
+      for (let i = 0; i < Math.floor(len / 1.15); i++)
+        s.box(paint, x - len / 2 + 0.55 + i * 1.15, y + 0.12, bz, 0.74, 0.13, 0.43);
+    }
+  }
+  if (timber) {
+    for (const bay of [-1, -.5, 0, .5, 1]) {
+      const px = x + bay * len * .46;
+      s.box(0x86694f, px, 1.75, z-2.84, .21, 3.5, .20);
+      s.rod(0xa18460, [px, 2.09, z-2.84], [px, 3.40, z-.52], .16);
+    }
+    s.box(0x647365, x, 3.50, z-1.05, len+1, .19, 4.08, .09);
+    s.box(0xac855e, x, 3.21, z+.92, len+1, .30, .14);
+    return;
+  }
+  if (brick) {
+    s.solid("brick", 0x986953, x, 1.17, z-2.94, len+.12, 2.34, .35);
+    for (const bay of [-1, -.5, 0, .5, 1]) {
+      const px = x + bay * len * .46;
+      s.box(0x65777a, px, 2.35, z-2.78, .12, 2.20, .15);
+      s.rod(0x526366, [px, 2.55, z-2.78], [px, 3.33, z+.84], .10);
+    }
+    s.box(0x7c8682, x, 3.43, z-1.03, len+.6, .14, 3.92, -.055);
+    return;
   }
   if (g.stand === "covered") {
     s.box(0x63786d, x, 3.5, z - 1.18, len + 1.2, 0.18, 4.1, -0.09);
@@ -353,16 +400,16 @@ function dressTouchline(s: GroundScenery, g: GroundSnapshot, paint: number, rand
 }
 
 export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => number,
-  foreground: readonly SidelineActor[] = []) {
+  foreground: readonly SidelineActor[] = [], localFacilities = false) {
   const L = g.lengthM / 2,
     W = g.widthM / 2,
     z = -W - 3.5,
     [wall, roof, paint, leaf] = siteColors(g);
   if (g.indoor) {
-    indoorHall(s, g, paint);
+    indoorHall(s, g, paint, localFacilities);
   } else {
     if (g.layout.startsWith("stadium-")) leagueGround(s, g, paint, random);
-    else if (g.stand === "covered" || g.stand === "terrace") grandstand(s, g, L * 0.22, z - 1.3, paint);
+    else if (g.stand === "covered" || g.stand === "terrace") grandstand(s, g, L * 0.22, z - 1.3, paint, localFacilities);
     else if (g.stand === "rail") rail(s, 0, z, g.lengthM * 0.8);
     switch (g.layout) {
       case "academy-bowl":
