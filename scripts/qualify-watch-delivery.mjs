@@ -1,4 +1,4 @@
-import { chromium } from "@playwright/test";
+import { chromium, expect } from "@playwright/test";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -43,12 +43,18 @@ function distribution(intervals) {
     p99: at(0.99), max: at(1), stallsOver50: intervals.filter(dt => dt > 50).length };
 }
 
-async function measure(pitch, switchView) {
+async function measure(pitch, switchView, newPhase) {
   const slider = pitch.getByRole("slider", { name: "Passage frame" });
   const pause = pitch.getByRole("button", { name: "Pause passage", exact: true });
+  const canvas = pitch.getByTestId("touchline-film-canvas");
+  await expect(canvas).toHaveAttribute("data-render-state", "ready", { timeout: 30000 });
+  // The first rendered picture starts autoplay asynchronously. Rewind only after
+  // that transition completes, so it cannot overtake the measurement's Play action.
+  if (newPhase) await pause.waitFor({ state: "visible", timeout: 15000 });
   if (await pause.isVisible()) await pause.click();
   await slider.press("Home");
-  const canvas = pitch.getByTestId("touchline-film-canvas");
+  await expect(pitch.getByRole("button", { name: "Play passage", exact: true })).toBeVisible();
+  await expect(pitch.locator("[data-film-seconds]").first()).toHaveAttribute("data-film-seconds", "0");
   return canvas.evaluate(async (node, switchView) => {
     const pitch = node.closest("[data-testid=observation-pitch]");
     const film = node.closest("[data-film-seconds]");
@@ -136,7 +142,7 @@ try {
             if (clip.v !== 3) throw Error("Expected an internally recorded V3 passage");
           }
           const i = group * 15 + j;
-          const measurement = await measure(pitch, i % 2 === 1);
+          const measurement = await measure(pitch, i % 2 === 1, j % 5 === 0);
           const frameTimes = [measurement.firstDrawMs, ...measurement.intervals, measurement.lastDrawMs];
           const stats = distribution(frameTimes);
           stats.frames = measurement.intervals.length + 1;
