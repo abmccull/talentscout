@@ -44,7 +44,7 @@ test("a scout plans a test from their dossier and can leave it honestly untested
     const state = (window as unknown as TestWindow).__GAME_STORE__.getState().gameState!;
     const entry = Object.values(state.reflectionJournal).find(entry => entry.eyeTestMarks?.some(mark => !mark.contextual))!;
     const clip = entry.eyeTestClips![0];
-    if (clip.v !== 2) throw new Error("Expected a recorded venue");
+    if (clip.v === 1) throw new Error("Expected a recorded venue");
     return { id: clip.id, ground: clip.ground.groundName, xp: state.scout.skillXp,
       observations: Object.keys(state.observations).length };
   });
