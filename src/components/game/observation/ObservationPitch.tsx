@@ -285,6 +285,22 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
       </label>
     </div>
     <p className="mt-1 text-sm text-[var(--muted-foreground)] empty:hidden" role="status">{announcement}</p>
+    {passageMarks.length > 0 && <section className="mt-1 flex flex-wrap items-baseline gap-x-4 border-t border-[var(--border)]" aria-labelledby="observation-evidence-heading" data-tutorial-id="observation-evidence-feed">
+      <h3 id="observation-evidence-heading" className="font-editorial text-lg">Your bookmarks</h3>
+      <ul className="flex flex-wrap gap-x-3">
+        {passageMarks.map(mark => {
+          const actor = film.clip.actors.find(shirt => shirt.id === mark.playerId);
+          return <li key={mark.id}>
+            <button type="button" className="min-h-11 text-left text-sm underline" onClick={() => revisit(mark)}
+              aria-label={`Return to ${actor?.name ?? "shirt"} at ${markTime(mark)} seconds`}>
+              {markTime(mark)}s · {actor?.name ?? "Unidentified shirt"}
+            </button>
+            {!isUnannotatedBookmark(mark) && <p className="text-sm text-[var(--muted-foreground)]">{FRAME_READ_LABELS[mark.interpretation]} · {mark.confidence} confidence</p>}
+            {mark.note && <p className="max-w-prose text-sm">Private note · {mark.note}</p>}
+          </li>;
+        })}
+      </ul>
+    </section>}
     {!playing && film.clip.v !== 1 && <details className="text-sm">
       <summary className="w-fit cursor-pointer py-2">Inspect frames</summary>
       <div className="flex items-center gap-2">
@@ -305,22 +321,6 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
     </p>
     {!selected && <p className="mt-1 text-sm text-[var(--muted-foreground)]">Select a shirt to mark a moment.</p>}
     {tools?.physicalContext && selected?.age && ages.length > 0 ? <p className="mt-2 text-sm text-[var(--muted-foreground)]">Known age context · {selected.name} is {selected.age}. Identified opposition: {Math.min(...ages) === Math.max(...ages) ? Math.min(...ages) : `${Math.min(...ages)}–${Math.max(...ages)}`}.</p> : null}
-    <section className="mt-2 border-t border-[var(--border)] pt-2" aria-labelledby="observation-evidence-heading" data-tutorial-id="observation-evidence-feed">
-      <h3 id="observation-evidence-heading" className="font-editorial text-lg">Your bookmarks</h3>
-      {passageMarks.length > 0 ? <ul className="flex flex-wrap gap-x-3">
-        {passageMarks.map(mark => {
-          const actor = film.clip.actors.find(shirt => shirt.id === mark.playerId);
-          return <li key={mark.id}>
-            <button type="button" className="min-h-11 text-left text-sm underline" onClick={() => revisit(mark)}
-              aria-label={`Return to ${actor?.name ?? "shirt"} at ${markTime(mark)} seconds`}>
-              {markTime(mark)}s · {actor?.name ?? "Unidentified shirt"}
-            </button>
-            {!isUnannotatedBookmark(mark) && <p className="text-sm text-[var(--muted-foreground)]">{FRAME_READ_LABELS[mark.interpretation]} · {mark.confidence} confidence</p>}
-            {mark.note && <p className="max-w-prose text-sm">Private note · {mark.note}</p>}
-          </li>;
-        })}
-      </ul> : <p className="text-sm text-[var(--muted-foreground)]">No frames saved in this passage.</p>}
-    </section>
     {session.eyeTestFollowUp && <details className="mt-2 text-sm">
       <summary className="w-fit cursor-pointer py-2">Earlier watch and planned test</summary>
       <p>{session.eyeTestFollowUp.question}</p>

@@ -90,6 +90,7 @@ test("a scout can browse shirts, save two moments and return to either picture i
     await expect(view).toHaveAttribute("data-camera-target", "play");
     await expect(mark).toBeDisabled();
   }
+  await page.screenshot({ path: testInfo.outputPath("two-saved-moments-1280.png") });
   await pitch.getByRole("button", { name: "Frame transcript" }).click();
   await expect(pitch.getByRole("region", { name: "Live frame transcript" })).toContainText(second.description);
   expect(await saved()).toEqual([original, second]);
