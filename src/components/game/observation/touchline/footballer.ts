@@ -595,7 +595,7 @@ export function createFootballer(
       }
     }
     if (motion) {
-      const lowSave = recordedCatch || Boolean(contact && contact.ball.y < 0.65);
+      const lowSave = recordedCatch || Boolean((physicalContact?.keeperRead ? physicalContact.ball.y : contact?.ball.y ?? 2) < .65);
       const primary = poseRecordedAction(
         library,
         byName,
@@ -671,9 +671,20 @@ export function createFootballer(
       byName.neck.rotateY(step.upperBodyTurn * 0.25);
       byName.head.rotateY(step.upperBodyTurn * 0.2);
       if (gaze) poseOutfieldGaze(byName, gaze);
+      if (physicalContact?.keeperRead?.missTarget && physicalContact.ball.y < .65 && performance) {
+        // Spread the base and drop the lead shoulder for a low, unreachable outside shot.
+        const reach = T.MathUtils.smoothstep(performance.beat, 1, 2.8) * (1 - T.MathUtils.smoothstep(performance.beat, 3.55, 5));
+        byName.pelvis.position.y -= .23 * reach;
+        byName.chest.rotateX(.43 * reach);
+        byName.chest.rotateZ(-side * .35 * reach);
+        byName.neck.rotateX(.21 * reach);
+      }
       if (documented && (heldBall || (recordedCatch && physicalContact))) {
         const grip = heldBall ? gripWeight : performance ? T.MathUtils.smoothstep(performance.beat, 1, 3) * performance.weight : 0;
         contacts.settleForGrip(root, heldBall ?? physicalContact!.ball, ballRadius, athlete.height, grip);
+      } else if (physicalContact?.keeperRead?.parryNormal && performance) {
+        const reach = T.MathUtils.smoothstep(performance.beat, 1, 2.8) * performance.weight;
+        contacts.settleForGrip(root, physicalContact.ball, ballRadius, athlete.height, reach, side, physicalContact.keeperRead.parryNormal);
       }
       const grounded = motion?.kind === "defend" || (!motion && upperBodyGesture) ? travel : activeGait;
       // A footprint fixes the boot on the turf. Between plants the heel folds
@@ -713,9 +724,17 @@ export function createFootballer(
           byName.shoulderL.rotateZ(-.46 * spilling * weight);
           byName.shoulderR.rotateZ(.32 * spilling * weight);
           byName.neck.rotateX(.24 * spilling * weight);
-          contacts.gloves(root, heldBall ?? physicalContact.ball, ballRadius, athlete.height, gather);
+          if (physicalContact.keeperRead && record.take === "drop" && liveBall && performance.untilContact < 0) {
+            const after = -performance.untilContact;
+            const opening = T.MathUtils.smoothstep(after, 0, .12);
+            contacts.gloves(root, liveBall, ballRadius + .11 * opening, athlete.height, 1 - T.MathUtils.smoothstep(after,.12,.25));
+          } else contacts.gloves(root, heldBall ?? physicalContact.ball, ballRadius, athlete.height, gather);
+        } else if (physicalContact.keeperRead?.missTarget) {
+          const reach = T.MathUtils.smoothstep(beat, 1, 2.85) * (1 - T.MathUtils.smoothstep(beat, 3.6, 5));
+          contacts.gloves(root, physicalContact.keeperRead.missTarget, ballRadius, athlete.height, reach, side);
         } else if (record.outcome !== "miss") {
-          contacts.gloves(root, physicalContact.ball, ballRadius, athlete.height, T.MathUtils.smoothstep(beat, 1.5, 3) * weight, side);
+          contacts.gloves(root, physicalContact.ball, ballRadius, athlete.height, T.MathUtils.smoothstep(beat, 1.5, 3) * weight, side,
+            physicalContact.keeperRead?.parryNormal);
         }
       } else if (record.surface === "head") {
         contacts.header(physicalContact.ball, forehead, ballRadius, athlete.height, weight * T.MathUtils.smoothstep(beat, 1, 3));

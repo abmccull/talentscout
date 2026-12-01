@@ -108,6 +108,36 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       },
     };
     if (contact) {
+      if (recorded.v === 3 && recorded.performanceRevision === 2 && !recorded.officialFixture && contact.motion === "save") {
+        anchor.keeperRead = {};
+        if (contact.take === "parry") {
+          const incoming = recorded.ballSegments.find(s => Math.abs(s.end - seconds) < .00001);
+          const outgoing = recorded.ballSegments.find(s => Math.abs(s.start - seconds) < .00001 && s.event === "parry");
+          if (incoming && outgoing) {
+            const dt = incoming.end - incoming.start;
+            const [x,y,z] = outgoing.v.map((v,i) => v - incoming.v[i] - incoming.a[i]*dt);
+            const length = Math.hypot(x,y,z);
+            if (length > .1) anchor.keeperRead.parryNormal = {x:x/length, y:y/length, z:z/length};
+          }
+        } else if (contact.outcome === "miss") {
+          const x = at.ball.x - body.x, z = at.ball.z - body.z;
+          const distance = Math.hypot(x,z);
+          const reach = Math.min(.68, Math.max(.03, distance - .23));
+          const low = at.ball.y < .65;
+          anchor.keeperRead.missTarget = {
+            x:body.x + x / Math.max(.001, distance) * reach,
+            y:low ? Math.max(.17, at.ball.y + .06) : Math.max(.27, at.ball.y - .22),
+            z:body.z + z / Math.max(.001, distance) * reach,
+          };
+          if (!low) {
+            const before = sampleTouchlineFilm(film, Math.max(0,seconds - .03)).ball;
+            const vx = at.ball.x - before.x, vz = at.ball.z - before.z;
+            const speed = Math.max(.001,Math.hypot(vx,vz));
+            const side = x * vz - z * vx < 0 ? -1 : 1;
+            anchor.keeperRead.missTarget = {x:at.ball.x - side * .40 * vz / speed, y:at.ball.y + .08, z:at.ball.z + side * .40 * vx / speed};
+          }
+        }
+      }
       const travel = body.travelHeading ?? body.heading;
       anchor.turn = Math.atan2(Math.sin(contact.heading - travel), Math.cos(contact.heading - travel));
       anchor.origin = { x: body.x, z: body.z };

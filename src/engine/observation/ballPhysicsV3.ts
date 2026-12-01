@@ -2,6 +2,8 @@ import { observationPitchGeometry } from "../world/observationPitchGeometry";
 import type { GroundSnapshot } from "../world/observationGroundTypes";
 import type { BallSegmentV3, BallEvent, KeeperOutcome, BallVector as Point3, BallJourney, EyeTestClipV2, GroundPoint, TouchlineSample } from "./touchlineFilmTypes";
 import { contactPoint, recordGroundCarries, rounded, trackPosition, within } from "./touchlineTracks";
+import { absorbDelivery } from "./keeperRead";
+export { resolveKeeperRead } from "./keeperRead";
 
 type Pitch = ReturnType<typeof observationPitchGeometry>;
 export type { BallSegmentV3, KeeperOutcome } from "./touchlineFilmTypes";
@@ -32,7 +34,7 @@ function resistance(g: GroundSnapshot) {
 function weightReleases(clip: EyeTestClipV2) {
   for (const [index, path] of clip.ballTravel.entries()) {
     const receiver = clip.actors.find((a) => a.id === path.toId);
-    if (!receiver || path.landing !== "boot" || clip.restart || clip.pressureReception?.at === path.end) continue;
+    if (!receiver || path.aimPoint || path.landing !== "boot" || clip.restart || clip.pressureReception?.at === path.end) continue;
     const release = clip.events.find((e) => e.actorId === path.fromId && e.at === path.start);
     const reception = clip.events.find((e) => e.actorId === receiver.id && e.at === path.end);
     const next = clip.ballTravel[index + 1];
@@ -80,7 +82,7 @@ function keeperHandling(clip: EyeTestClipV2, forced?: KeeperOutcome) {
   const originalNext = clip.ballTravel[index + 1];
   const wasParry = originalNext?.start === arrival.end;
   const lostToRunner = wasParry && clip.actors.some((a) => a.id === originalNext.toId && a.role === "runner");
-  const outcome = forced ?? (lostToRunner ? "drop" : wasParry ? "parry" : "catch");
+  const outcome = forced ?? (clip.performanceRevision === 2 ? save.handling : undefined) ?? (lostToRunner ? "drop" : wasParry ? "parry" : "catch");
   const facing = save.facing ?? Math.atan2(arrival.from[1] - arrival.to[1], arrival.from[0] - arrival.to[0]);
   const set = trackPosition(clip.tracks[keeper.id], arrival.start);
   const side = -(arrival.to[0] - set[0]) * Math.sin(facing) + (arrival.to[1] - set[1]) * Math.cos(facing);
@@ -88,9 +90,14 @@ function keeperHandling(clip: EyeTestClipV2, forced?: KeeperOutcome) {
   save.facing = facing;
   Object.assign(save, { handling: outcome });
   save.capture = outcome === "miss" ? "saveAttempt" : "save";
-  arrival.to = contactPoint(clip, keeper, arrival.end, arrival.endHeight, facing, save.reachSide);
+  // An unreachable delivery keeps its original line, even when the keeper is well off it.
+  if (clip.performanceRevision === 2 && outcome === "miss" && !forced) {
+    arrival.to = arrival.aimPoint ?? arrival.to;
+  } else {
+    arrival.to = contactPoint(clip, keeper, arrival.end, arrival.endHeight, facing, save.reachSide);
+  }
   if (outcome === "catch" && !wasParry) return;
-  if (outcome === "parry" && wasParry) {
+  if (outcome === "parry" && wasParry && clip.performanceRevision !== 2) {
     originalNext.from = arrival.to;
     originalNext.startHeight = arrival.endHeight;
     return;
@@ -117,8 +124,16 @@ function keeperHandling(clip: EyeTestClipV2, forced?: KeeperOutcome) {
   const end = Math.min(clip.duration, rounded(arrival.end + 0.22));
   const dt = end - arrival.end;
   if (dt <= 0) return;
-  const forwardSpeed = dropped ? 1.25 : 2.4,
-    sideSpeed = dropped ? 0.48 : 4.2;
+  let transfer = 1;
+  if (clip.performanceRevision === 2) {
+    const travel = Math.max(.001, arrival.end - arrival.start);
+    const descent = (arrival.endHeight - arrival.startHeight) / travel - gravity * travel / 2;
+    const impactSpeed = Math.hypot(distance(arrival.from, arrival.to) / travel, descent);
+    // A firm palm sends a hard delivery farther, while a soft cross stays nearby.
+    transfer = within(impactSpeed / 11.5, .6, 1.4);
+  }
+  const forwardSpeed = (dropped ? 1.25 : 2.4) * transfer;
+  const sideSpeed = (dropped ? 0.48 : 4.2) * transfer;
   const dx = forwardSpeed * Math.cos(facing) - lateral * sideSpeed * Math.sin(facing);
   const dz = forwardSpeed * Math.sin(facing) + lateral * sideSpeed * Math.cos(facing);
   clip.ballTravel.push({
@@ -128,7 +143,7 @@ function keeperHandling(clip: EyeTestClipV2, forced?: KeeperOutcome) {
     from: arrival.to,
     to: [arrival.to[0] + dt * dx, arrival.to[1] + dt * dz],
     startHeight: arrival.endHeight,
-    endHeight: Math.max(0.11, arrival.endHeight + (dropped ? -0.45 : 1.1) * dt - (gravity * dt * dt) / 2),
+    endHeight: Math.max(0.11, arrival.endHeight + (dropped ? -0.45 : 1.1) * transfer * dt - (gravity * dt * dt) / 2),
     lift: 0.12,
     drag: 0,
     landing: "free",
@@ -482,7 +497,19 @@ export function recordBallSegments(clip: EyeTestClipV2): BallSegmentV3[] {
     const next = clip.ballTravel[index + 1];
     if (j.landing === "free" && !next) {
       // The recorded free endpoint gives the initial direction and weight. Only a physical event can stop it.
-      segments.push(...continueFree(seg, clip.ground, clip.duration));
+      const flight = continueFree(seg, clip.ground, clip.duration);
+      const missedGlove = clip.performanceRevision === 2 && clip.events.some(event => event.handling === "miss" && event.at === j.end);
+      if (missedGlove) {
+        // Keep the incoming interval identical to a held catch from the same cross. Its uninterrupted
+        // continuation carries position, velocity and spin through the missed reach, without an impact.
+        const n = flight.findIndex(s => s.start < j.end && s.end > j.end);
+        if (n >= 0) {
+          const s = flight[n],dt = j.end - s.start;
+          flight.splice(n,1,{...s,end:j.end},{...s,start:j.end,event:"flight",p:location(s,dt),v:vecAt(s.v,s.a,dt),
+            omega:vecAt(s.omega,s.angularAcceleration ?? zero(),dt)});
+        }
+      }
+      segments.push(...flight);
     } else segments.push(seg);
     if (j.landing === "hands" && j.toId && (!next || next.start > j.end + 0.001)) {
       const id = j.toId,
@@ -492,18 +519,29 @@ export function recordBallSegments(clip: EyeTestClipV2): BallSegmentV3[] {
       // Absorb, draw the hands into the body, then travel with it. Knots fall on the existing track
       // landmarks. Both the exact catch and the subsequent throw have identical endpoints to their flight.
       const gather = Math.min(end, j.end + 0.48);
+      const holdFacing = clip.events.find((e) => e.actorId === id && e.at === j.end)?.facing;
+      let first = j.end;
+      let previous: Point3 = [j.to[0], asCentre(j.endHeight, r), j.to[1]];
+      if (clip.performanceRevision === 2 && !clip.officialFixture) {
+        const centre = next && gather === end ? next.from : contactPoint(clip, keeper, gather, .94, holdFacing);
+        const height = next && gather === end ? asCentre(next.startHeight,r) : chest;
+        const later = contactPoint(clip, keeper, Math.min(8, gather + .04), .94, holdFacing);
+        const span = Math.min(.04, 8 - gather);
+        const velocity: Point3 = span > 0 && gather < end ? [(later[0]-centre[0])/span, 0, (later[1]-centre[1])/span] : zero();
+        const dest: Point3 = [centre[0],height,centre[1]];
+        const grip = absorbDelivery(seg,gather,dest,velocity,id,r);
+        if (grip.length) { segments.push(...grip); first = gather; previous = dest; }
+      }
       const times = [
-        j.end,
+        first,
         gather,
         ...Array.from({ length: 8 }, (_, k) => k + 1).filter((t) => t > gather && t < end),
         end,
       ];
-      let previous: Point3 = [j.to[0], asCentre(j.endHeight, r), j.to[1]];
       for (let i = 1; i < times.length; i++) {
         const from = times[i - 1],
           to = times[i];
         if (to - from < 0.000001) continue;
-        const holdFacing = clip.events.find((e) => e.actorId === id && e.at === j.end)?.facing;
         const point = to === end && next ? next.from : contactPoint(clip, keeper, to, 0.94, holdFacing);
         const height = to === end && next ? asCentre(next.startHeight, r) : chest;
         const dest: Point3 = [point[0], height, point[1]];
@@ -563,6 +601,7 @@ export function sampleBallSegments(segments: readonly BallSegmentV3[], seconds: 
 
 const allowedEvents: readonly BallEvent[] = [
   "kick",
+  "flight",
   "touch",
   "throw",
   "header",

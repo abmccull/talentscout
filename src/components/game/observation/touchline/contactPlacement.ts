@@ -9,6 +9,12 @@ export interface ContactAnchor {
   origin?: { x: number; z: number };
   radius?: number;
   turn?: number;
+  keeperRead?: {
+    /** Direction of impulse into the loose ball, in world coordinates. */
+    parryNormal?: { x: number; y: number; z: number };
+    /** A missed reach stops short, and a wide low shot stays near the feet. */
+    missTarget?: { x: number; y: number; z: number };
+  };
   firstTouch?: { surface: "instep" | "toe"; ballRadius: number };
 }
 
@@ -187,22 +193,28 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
     fit(bones["hip" + side], bones["knee" + side], ankle, groundPoint, tip.set(0, 0, 0), 1);
   }
   return {
-    settleForGrip(root: Object3D, ball: ContactAnchor["ball"], radius: number, scale: number, weight: number) {
+    settleForGrip(root: Object3D, ball: ContactAnchor["ball"], radius: number, scale: number, weight: number, side?: number, palm?: ContactAnchor["ball"]) {
       if (weight < .001) return;
       let worst = 0;
       root.getWorldQuaternion(endOrientation);
       for (const sign of [-1, 1]) {
+        if (side && sign !== side) continue;
         const socket = sign < 0 ? "L" : "R";
         bones["shoulder" + socket].getWorldPosition(upper);
         const reach = (bones["elbow" + socket].position.length() + bones["hand" + socket].position.length()) * scale;
-        target.set(ball.x, ball.y, ball.z).sub(palmOffset(sign, radius / scale).multiplyScalar(scale).applyQuaternion(endOrientation)).sub(upper);
+        chain.copy(endOrientation);
+        if (palm) {
+          across.set(-sign * .98, -.15, .14).normalize().applyQuaternion(chain);
+          chain.premultiply(turn.setFromUnitVectors(across, bend.set(palm.x,palm.y,palm.z)));
+        }
+        target.set(ball.x, ball.y, ball.z).sub(palmOffset(sign, radius / scale).multiplyScalar(scale).applyQuaternion(chain)).sub(upper);
         const missing = target.length() - reach + .005;
         if (missing > worst) { worst = missing; direction.copy(target).normalize(); }
       }
       if (worst > 0) {
         // Take the last few centimetres with the body while the arms close.
         // This goes before the feet are set, so a forearm never has to stretch.
-        bones.pelvis.position.addScaledVector(direction.applyQuaternion(endOrientation.invert()), Math.min(.11, worst) / scale * weight);
+        bones.pelvis.position.addScaledVector(direction.applyQuaternion(endOrientation.invert()), Math.min(palm ? .16 : .11, worst) / scale * weight);
       }
     },
     articulateKnees() {
@@ -333,7 +345,7 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
       }
       if (strike && plant < 1) clearSupportSole(other);
     },
-    gloves(root: Object3D, ball: ContactAnchor["ball"], radius: number, scale: number, weight: number, side?: number) {
+    gloves(root: Object3D, ball: ContactAnchor["ball"], radius: number, scale: number, weight: number, side?: number, parryNormal?: ContactAnchor["ball"]) {
       for (const sign of [-1, 1]) {
         if (side && sign !== side) continue;
         const socket = sign < 0 ? "L" : "R";
@@ -341,6 +353,11 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
         // Cup the ball between the inside faces of the open hands. Each target
         // is tangent to the deformed leather shell, expressed in wrist space.
         root.getWorldQuaternion(endOrientation);
+        if (parryNormal) {
+          direction.set(-sign * .98, -.15, .14).normalize().applyQuaternion(endOrientation);
+          across.set(parryNormal.x, parryNormal.y, parryNormal.z);
+          endOrientation.premultiply(turn.setFromUnitVectors(direction, across));
+        }
         hand.parent!.getWorldQuaternion(chain);
         hand.quaternion.slerp(chain.invert().multiply(endOrientation), weight);
         palmOffset(sign, radius / scale);
