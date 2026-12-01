@@ -6,13 +6,13 @@ header{border-bottom:1px solid #405147;padding-bottom:1rem;margin-bottom:1.2rem}
 select,button,input{font:inherit}select,button{min-height:44px;background:#202c25;color:inherit;border:1px solid #708074;border-radius:4px;padding:.45em .85em}
 :focus-visible{outline:3px solid #d9ef90;outline-offset:2px}button:hover{background:#344639}
 .tools{display:flex;align-items:end;gap:.75rem;flex-wrap:wrap}.tools label{display:grid;gap:.3em}
-video,.stills{display:block;width:100%;max-height:59vh;object-fit:contain;background:#050806}[hidden]{display:none!important}figure{margin:0;min-width:0}figcaption{padding-block:.4em;overflow-wrap:anywhere}.films{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1rem 0}
+video,.stills{display:block;width:100%;max-height:59vh;object-fit:contain;background:#050806}[hidden]{display:none!important}figure{margin:0;min-width:0}figcaption{padding-block:.4em;overflow-wrap:anywhere}.films{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1rem 0}.films.single{grid-template-columns:minmax(0,1fr)}
 h2{font:500 1.6rem/1.3 Georgia,serif;margin:.8em 0 .4em}summary{cursor:pointer;padding:.7em 0}
 details{margin-top:1rem;border-top:1px solid #405147}fieldset{padding:0;border:0;margin:0}input[type=range]{accent-color:#bbdda1;min-width:14rem}table{border-collapse:collapse;width:100%;margin-bottom:1rem}th,td{text-align:left;border-bottom:1px solid #36453d;padding:.6em;vertical-align:top}th{color:#cad9c9}
 .missing{aspect-ratio:2.25;display:grid;place-items:center;background:#202720;color:#c0c9bf}
 @media(max-width:750px){.films{grid-template-columns:1fr}button,select{max-width:100%}.tools{gap:.5rem}.cols{display:block}.checks{overflow-x:auto}}
 </style></head><body>
-<header><h1>Touchline watch</h1><p>Compare the same passage at match speed. Both videos start together.</p></header>
+<header><h1>Touchline watch</h1><p>Watch the passage at match speed. Switch to a side-by-side comparison to see what changed.</p></header>
 <div class="tools"><label>Passage <select id="take"></select></label><label>Camera <select id="angle"><option value="default">Whole play</option><option value="tracked">Tracked shirt</option><option value="close">Diagnostic close-up</option></select></label><button id="play">Play at 1×</button><button id="pause">Pause</button></div>
 <main><div class="films" id="films"></div><p id="status" role="status"></p>
 <details id="inspection"><summary>Inspect individual frames</summary><p class="muted">Choose a recording to step its original frames. The other view follows the same playback time.</p><div class="tools"><label>Frame source<select id="source"><option value="candidate">Candidate</option><option value="baseline">Baseline</option></select></label><button id="back" aria-label="Previous recorded frame">Previous</button><button id="next" aria-label="Next recorded frame">Next</button><label>Recorded frame <input type="range" id="index" min="0" value="0" step="1"></label><output id="frame"></output></div></details>
@@ -52,12 +52,19 @@ async function picture(r,i,token){const view=selected[r],canvas=canvases[r],{dir
  canvas.dataset.recordedFrame=String(i);canvas.setAttribute("aria-label",names[r]+" recorded frame "+(i+1));canvas.hidden=false;vids[r].hidden=true;
 }
 function render(){turn++;seekToken++;canvases={};for(const v of Object.values(vids))v.pause();vids={};selected={};$("films").replaceChildren();const d=data[$("take").value];
- for(const r of revs){const fig=document.createElement("figure"),cap=make("figcaption","");fig.append(make("h2",names[r]));const info=d[r],view=info?.views[$("angle").value];if(view){
+ for(const r of revs){const fig=document.createElement("figure"),cap=make("figcaption","");fig.dataset.revision=r;fig.append(make("h2",names[r]));const info=d[r],view=info?.views[$("angle").value];if(view){
   const video=document.createElement("video");video.muted=true;video.playsInline=true;video.preload="auto";video.src=view.file;video.setAttribute("aria-label",names[r]+" footage");fig.append(video);const canvas=document.createElement("canvas");canvas.hidden=true;canvas.className="stills";canvas.setAttribute("role","img");fig.append(canvas);canvases[r]=canvas;vids[r]=video;selected[r]=view;
   cap.textContent=(r==="baseline" && $("take").value==="irwell-parry" ? "Original catch · " : "")+"v"+info.version+" · "+info.commit.slice(0,8)+" · "+info.ground+" · "+view.frames.length+" encoded frames"+(view.wallMs?" · "+(view.wallMs/1000).toFixed(3)+" s wall time":" · exact 60 Hz pose samples");fig.append(cap);
  }else { const placeholder=make("div","Capture pending");placeholder.className="missing";fig.append(placeholder); }$("films").append(fig);
  }if(!selected[$("source").value])$("source").value=Object.keys(selected)[0];setLimits();$("status").textContent=$("take").value==="irwell-parry"?"The candidate parry uses the same approach as the original catch. Its recorded outcome was staged in an internal career.":"";
- history.replaceState(null,"","#take="+encodeURIComponent($("take").value));current=0;read();}
+ history.replaceState(null,"","#take="+encodeURIComponent($("take").value));current=0;applyLayout();read();}
+function applyLayout(){let layout=$("layout").value;
+ if(layout!=="both"&&!vids[layout]){layout=Object.keys(vids)[0];$("layout").value=layout;}
+ $("films").classList.toggle("single",layout!=="both");
+ for(const fig of $("films").children)fig.hidden=layout!=="both"&&fig.dataset.revision!==layout;
+ if(layout!=="both"){$("source").value=layout;setLimits();read();}
+}
+$("layout").onchange=applyLayout;
 function setLimits(){const view=selected[$("source").value];$("index").max=Math.max(0,(view?.frames.length??1)-1);}
 function findAt(pts,t){let lo=0,hi=pts.length;while(lo+1<hi){const mid=(lo+hi)>>1;if(pts[mid]<=t)lo=mid;else hi=mid;}return lo;}
 function read(){const k=$("source").value;if(!vids[k])return;const t=vids[k].currentTime,pts=selected[k].frames;current=findAt(pts,t);$("index").value=current;$("frame").textContent=(current+1)+" / "+pts.length+" · "+pts[current].toFixed(3)+" s";}
