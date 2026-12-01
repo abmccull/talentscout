@@ -56,7 +56,7 @@ function position(ground: GroundSnapshot, role: SidelineRole, x: number) {
   return { x, y: 0, z: edge - setback };
 }
 
-type WitnessedFilm = Pick<EyeTestClipV2, "id" | "ground" | "firstOwner" | "actors" | "tracks" | "ballTravel" | "events">;
+type WitnessedFilm = Omit<EyeTestClipV2, "v"> & { v: 2 | 3 };
 
 function witnessedSave(clip: WitnessedFilm) {
   return clip.ballTravel.find(pass => {
