@@ -6,7 +6,7 @@ import type { EyeTestMark, EyeTestMarkInput } from "@/engine/core/types";
 import type { ObservationSession, SessionPhase } from "@/engine/observation/types";
 import { eyeTestFrameAt, getEyeTestPossession, playEyeTestClip, projectEyeTestPoint, type EyeTestClip, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
 import { eyeTestMarkAt } from "@/engine/observation/eyeTestNotebook";
-import { earlierNamedPassage, markTime } from "@/engine/observation/frameComparison";
+import { earlierNamedPassage, FRAME_READ_LABELS, isUnannotatedBookmark, markTime } from "@/engine/observation/frameComparison";
 import { getScoutObservationTools } from "@/engine/scout/development";
 import { useGameStore } from "@/stores/gameStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -313,7 +313,9 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
             <button type="button" className="min-h-11 text-left text-sm underline" onClick={() => revisit(mark)}
               aria-label={`Return to ${actor?.name ?? "shirt"} at ${markTime(mark)} seconds`}>
               {markTime(mark)}s · {actor?.name ?? "Unidentified shirt"}
-            </button>{mark.note && <p className="max-w-prose text-sm">{mark.note}</p>}
+            </button>
+            {!isUnannotatedBookmark(mark) && <p className="text-sm text-[var(--muted-foreground)]">{FRAME_READ_LABELS[mark.interpretation]} · {mark.confidence} confidence</p>}
+            {mark.note && <p className="max-w-prose text-sm">Private note · {mark.note}</p>}
           </li>;
         })}
       </ul> : <p className="text-sm text-[var(--muted-foreground)]">No frames saved in this passage.</p>}

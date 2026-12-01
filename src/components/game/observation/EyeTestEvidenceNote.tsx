@@ -3,7 +3,7 @@ import { useState } from "react";
 import { FOLLOW_UP_CONDITIONS, RETURN_MATCHES, WATCH_POSITIONS, suggestedReturnMatch, type getReturnMatchOpponents } from "@/engine/observation/eyeTestFollowUp";
 import type { Activity } from "@/engine/core/types";
 import { Button } from "@/components/ui/button";
-import { markTime } from "@/engine/observation/frameComparison";
+import { isUnannotatedBookmark, markTime } from "@/engine/observation/frameComparison";
 import type { EyeTestClip } from "@/engine/observation/eyeTestPossessions";
 import { ArchivedFilmReplay } from "./ArchivedFilmReplay";
 
@@ -37,7 +37,7 @@ export function EyeTestEvidenceNote({ mark, actor, privateNotebook = false, plan
     <p className="font-semibold">{actor && actor + " · "}Passage {mark.phaseIndex + 1}, {markTime(mark)}s</p>
     <details><summary className="w-fit cursor-pointer py-2">Recorded account</summary><p>{mark.description}</p></details>
     {clip && <ArchivedFilmReplay clip={clip} mark={mark} />}
-    <p className="text-[var(--muted-foreground)]">Your original read · {labels[mark.interpretation]} · {mark.confidence} confidence</p>
+    {!isUnannotatedBookmark(mark) && <p className="text-[var(--muted-foreground)]">Your original read · {labels[mark.interpretation]} · {mark.confidence} confidence</p>}
     {mark.nextTest && <p>Next watch · {mark.nextTest}</p>}
     {privateNotebook && mark.note && <p className="italic">Private note · {mark.note}</p>}
     {planTest && <div className="mt-2 space-y-2">
