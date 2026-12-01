@@ -170,11 +170,7 @@ test("the opening watch plays captured football motion and returns to the identi
   const nextShirt = pitch.getByRole("group", { name: "Players in view" }).locator('button[aria-pressed="false"]').first();
   await nextShirt.click();
   await expect(pitch.getByRole("button", { name: "Pause passage", exact: true })).toBeVisible();
-  await Promise.all([
-    expect(canvas).toHaveAttribute("data-sideline-count", /^[1-4]$/, { timeout: 8000 }),
-    expect(canvas).toHaveAttribute("data-motion-clips", /\b(pass|dribble|shoot|defend|catch|dive)\b/, { timeout: 8000 }),
-    expect(canvas).toHaveAttribute("data-sideline-actions", /\bfilm\b/, { timeout: 8000 }),
-  ]);
+  await expect(canvas).toHaveAttribute("data-motion-clips", /\b(pass|dribble|shoot|defend|catch|dive)\b/, { timeout: 8000 });
   const slider = pitch.getByRole("slider", { name: "Passage frame" });
   await slider.press("End");
   await pitch.getByRole("button", { name: "Previous frame", exact: true }).click();
@@ -186,4 +182,14 @@ test("the opening watch plays captured football motion and returns to the identi
   await pitch.getByRole("button", { name: "Next frame", exact: true }).click();
   await expect(slider).toHaveValue(seconds);
   expect((await canvas.screenshot()).equals(pose)).toBe(true);
+
+  // The wide lens includes the rail throughout this take. Verify the actual
+  // visible parent filming on the same timeline as the players.
+  await pitch.getByRole("combobox", { name: "Camera angle" }).selectOption("wide");
+  await slider.press("Home");
+  await pitch.getByRole("button", { name: "Play passage", exact: true }).click();
+  await Promise.all([
+    expect(canvas).toHaveAttribute("data-sideline-count", /^[1-4]$/, { timeout: 8000 }),
+    expect(canvas).toHaveAttribute("data-sideline-actions", /\bfilm\b/, { timeout: 8000 }),
+  ]);
 });

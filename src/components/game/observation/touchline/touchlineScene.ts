@@ -242,6 +242,7 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     const focals = [initial.ball];
     const shirtSides = new Map(film.clip.actors.map(actor => [actor.id, actor.side]));
     const outletId = film.clip.actors.find(actor => actor.role === "outlet")?.id;
+    const firstRelease = film.clip.ballTravel[0]?.start;
     const playFocals = [framePossession(initial, shirtSides)];
     const castPositions = [initial];
     const cameraSides = new Map<string, number>();
@@ -266,7 +267,7 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
       camera.updateProjectionMatrix();
       cameraSides.clear();
       pressureShot = contact && directPressureCamera(t => sampleTouchlineFilm(film, t),
-        contact.receiverId, contact.markerId, contact.at, outletId, ground.lengthM, ground.widthM, camera.aspect);
+        contact.receiverId, contact.markerId, contact.at, outletId, ground.lengthM, ground.widthM, camera.aspect, firstRelease);
     }
     function draw(seconds: number, selectedId: string | null, angle: LensAngle) {
       const sample = sampleTouchlineFilm(film, seconds);

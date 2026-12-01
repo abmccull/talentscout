@@ -19,16 +19,20 @@ describe("touchline footage", () => {
       for (const aspect of [1.45, 2.25]) {
         const shot = directPressureCamera(sampleAt, contact.receiverId, contact.markerId, contact.at,
           outlet.id, ground.lengthM, ground.widthM, aspect)!;
-        const ids = [contact.receiverId, contact.markerId, outlet.id];
-        const camera = new PerspectiveCamera(shot.frame.fov, aspect, shot.frame.near, 275);
-        camera.position.set(shot.frame.position.x, shot.frame.position.y, shot.frame.position.z);
-        camera.lookAt(shot.frame.target.x, shot.frame.target.y, shot.frame.target.z);
-        camera.updateMatrixWorld();
-        for (const offset of [0, -.55, .55, .25, -.25, 0]) {
-          const at = contact.at + offset;
+        for (const at of [0, .45, .75, .85, clip.ballTravel[0].start, (clip.ballTravel[0].start + contact.at) / 2,
+          contact.at, contact.at - .55, contact.at + .55, contact.at + .25, contact.at]) {
           const sample = sampleAt(at);
           const play = frameCamera("touchline", sample.ball, undefined, sample.ball, ground.lengthM, ground.widthM, aspect, shot.side, shot.seat);
-          expect(holdPressureCamera(play, shot, at).fov).toBeCloseTo(shot.frame.fov);
+          const framing = holdPressureCamera(play, shot, at);
+          const ids = [contact.receiverId, contact.markerId];
+          if (at >= contact.at - .55) {
+            expect(framing.fov).toBeCloseTo(shot.frame.fov);
+            ids.push(outlet.id);
+          }
+          const camera = new PerspectiveCamera(framing.fov, aspect, framing.near, 275);
+          camera.position.set(framing.position.x, framing.position.y, framing.position.z);
+          camera.lookAt(framing.target.x, framing.target.y, framing.target.z);
+          camera.updateMatrixWorld();
           const points = [sample.ball, ...ids.flatMap(id => [0, 1.94].map(y => ({ x: sample.actors[id].x, y, z: sample.actors[id].z })))];
           for (const p of points) {
             const pixel = new Vector3(p.x, p.y, p.z).project(camera);

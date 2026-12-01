@@ -5,23 +5,9 @@ type Point = { x: number; z: number };
 type Sample = { actors: Record<string, Point>; ball: Point; ownerId?: string };
 type Frame = ReturnType<typeof frameCamera>;
 
-/** A fixed seat and lens for the shoulder check, boot contact and first response.
- * All framing decisions use the visible shirts and ball, independent of the outcome. */
-export function directPressureCamera(
-  sampleAt: (time: number) => Sample, receiverId: string, markerId: string, at: number,
-  outletId: string | undefined, length: number, width: number, aspect: number,
-) {
-  const contact = sampleAt(at);
-  const receiver = contact.actors[receiverId];
-  if (!receiver || !contact.actors[markerId]) return;
-  const subjects = [receiverId, markerId];
-  if (outletId && contact.actors[outletId]) subjects.push(outletId);
-  const samples = [-.55, -.25, 0, .25, .55].map(offset => sampleAt(Math.max(0, at + offset)));
-  const seat = { x: receiver.x, z: receiver.z };
-  const side = clearSightline("touchline", samples, receiverId, length, width, aspect);
-  const frame = frameCamera("touchline", receiver, undefined, receiver, length, width, aspect, side, seat);
+function frameGroup(frame: Frame, samples: Sample[], subjects: string[], aspect: number) {
   const position = new Vector3(frame.position.x, frame.position.y, frame.position.z);
-  const target = new Vector3(receiver.x, .96, receiver.z);
+  const target = new Vector3(frame.target.x, frame.target.y, frame.target.z);
   const points = samples.flatMap(sample =>
     [new Vector3(sample.ball.x, .11, sample.ball.z), ...subjects.flatMap(id => {
       const actor = sample.actors[id];
@@ -48,24 +34,44 @@ export function directPressureCamera(
         .addScaledVector(up, (minY + maxY) * .5 * depth);
     } else halfAngle = Math.max(Math.max(-minX, maxX) / aspect, -minY, maxY) / .82;
   }
-  frame.target = { x: target.x, y: target.y, z: target.z };
-  frame.fov = Math.min(100, Math.max(frame.fov * .84, Math.atan(halfAngle) * 360 / Math.PI));
-  // Remain beyond the near pitch barrier even when the camera pans into the wide outlet.
-  return { at, side, seat, frame };
+  return { ...frame, target: { x: target.x, y: target.y, z: target.z },
+    fov: Math.min(100, Math.max(frame.fov * .84, Math.atan(halfAngle) * 360 / Math.PI)) };
 }
 
-/** Ease into the shot ahead of contact and follow open play again after it.
- * This depends only on the film clock, so a direct seek gives the same picture. */
+/** One physical seat from the first off-ball look through the touch. Establish
+ * the passer and arriving marker, then tighten on the passing lane as the ball travels. */
+export function directPressureCamera(
+  sampleAt: (time: number) => Sample, receiverId: string, markerId: string, at: number,
+  outletId: string | undefined, length: number, width: number, aspect: number, release = .88,
+) {
+  const contact = sampleAt(at);
+  const receiver = contact.actors[receiverId];
+  if (!receiver || !contact.actors[markerId]) return;
+  const opening = [0, release * .5, release, release + .12].map(sampleAt);
+  const contacts = [-.55, -.25, 0, .25, .55].map(offset => sampleAt(Math.max(0, at + offset)));
+  const side = clearSightline("touchline", [...contacts, ...opening], receiverId, length, width, aspect);
+  const seat = { x: receiver.x, z: receiver.z };
+  const base = frameCamera("touchline", receiver, undefined, receiver, length, width, aspect, side, seat);
+  const duel = [receiverId, markerId];
+  const support = outletId && contact.actors[outletId] ? [...duel, outletId] : duel;
+  return { at, release, side, seat, opening: frameGroup(base, opening, duel, aspect),
+    frame: frameGroup(base, contacts, support, aspect) };
+}
+
+function easeFrame(first: Frame, last: Frame, fraction: number): Frame {
+  if (fraction <= 0) return first;
+  if (fraction >= 1) return last;
+  const t = fraction * fraction * (3 - 2 * fraction);
+  const mix = (a: number, b: number) => a + (b - a) * t;
+  return { position: first.position, target: { x: mix(first.target.x, last.target.x),
+    y: mix(first.target.y, last.target.y), z: mix(first.target.z, last.target.z) },
+    near: mix(first.near, last.near), fov: mix(first.fov, last.fov) };
+}
+
+/** The film clock determines every frame, including the first frame after a direct seek. */
 export function holdPressureCamera(play: Frame, shot: NonNullable<ReturnType<typeof directPressureCamera>>, seconds: number): Frame {
-  const t = Math.max(0, Math.min(1, (seconds - shot.at + 1.75) / 1.1, (shot.at + 2.05 - seconds) / 1.4));
-  const hold = t * t * (3 - 2 * t);
-  if (!hold) return play;
-  const mix = (a: number, b: number) => a + (b - a) * hold;
-  return {
-    position: play.position,
-    target: { x: mix(play.target.x, shot.frame.target.x), y: mix(play.target.y, shot.frame.target.y),
-      z: mix(play.target.z, shot.frame.target.z) },
-    near: mix(play.near, shot.frame.near),
-    fov: mix(play.fov, shot.frame.fov),
-  };
+  const arrive = shot.at - .55;
+  if (seconds < arrive) return easeFrame(shot.opening, shot.frame,
+    (seconds - shot.release) / Math.max(.05, arrive - shot.release));
+  return easeFrame(shot.frame, play, (seconds - shot.at - .65) / 1.4);
 }
