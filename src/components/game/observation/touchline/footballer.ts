@@ -1,3 +1,4 @@
+import { fitLoadedGarment } from "./loadedGarment";
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { footballerBuffers, matchJoints as joints, parts } from "./footballerMesh.mjs";
@@ -59,6 +60,7 @@ export interface FootballerPose {
   release?: { anchor: ContactAnchor; phase: number };
 }
 export interface FootballerOptions {
+  contactFilmKit?: boolean;
   shirt: number;
   shorts: number;
   skin: number;
@@ -236,6 +238,18 @@ export function createFootballer(
     const j = i * 3, x = verts[j], z = verts[j + 2];
     fitAthletePoint(point.fromArray(verts, j), athlete, parts[zone]).toArray(verts, j);
     crown = Math.max(crown, point.y);
+    if (options.contactFilmKit && (zone === 5 || zone === 14) && z < .045) {
+      // Keep the striking surfaces in their calibrated positions. Shape the heel counter behind them.
+      const heel = T.MathUtils.smoothstep(.045 - z, 0, .07);
+      const lateral = x - Math.sign(x) * .123;
+      verts[j] += Math.sign(lateral) * .004 * heel * T.MathUtils.smoothstep(Math.abs(lateral), .018, .045);
+    }
+    if (options.contactFilmKit && options.keeper && zone === 8) {
+      // Alternate knuckle panels and a dark cuff separate the glove from the sleeve at reach.
+      const cuff = T.MathUtils.smoothstep(point.y, .939, .975);
+      const panel = 1.08 - .34 * cuff + .09 * Math.cos((z + Math.abs(x)) * 180);
+      for (let axis = 0; axis < 3; axis++) colors[j + axis] *= panel;
+    }
     // Drape a shallow tonal panel along the sides of the cloth; faces and boots remain clear at distance.
     if (zone === 0 || zone === 1) {
       const shade =
@@ -268,6 +282,7 @@ export function createFootballer(
       .replace("#include <common>", "#include <common>\nvarying float surfaceRoughness;")
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor *= surfaceRoughness;");
   };
+  if (options.contactFilmKit) fitLoadedGarment(geometry, data.zones);
   const mesh = new T.SkinnedMesh(geometry, material);
   mesh.name = "matchKit";
   mesh.frustumCulled = false;
@@ -677,6 +692,13 @@ export function createFootballer(
     // Drive the skin from the final solved knee, including procedural foot plants.
     byName.patellaL.quaternion.identity().slerp(byName.kneeL.quaternion, .5);
     byName.patellaR.quaternion.identity().slerp(byName.kneeR.quaternion, .5);
+    const folds = mesh.morphTargetInfluences;
+    if (folds) {
+      folds[0] = T.MathUtils.smoothstep(1 - Math.abs(byName.hipL.quaternion.w), .014, .26);
+      folds[1] = T.MathUtils.smoothstep(1 - Math.abs(byName.hipR.quaternion.w), .014, .26);
+      folds[2] = T.MathUtils.smoothstep(1 - Math.abs(byName.shoulderL.quaternion.w), .008, .19);
+      folds[3] = T.MathUtils.smoothstep(1 - Math.abs(byName.shoulderR.quaternion.w), .008, .19);
+    }
     return sampled;
   }
   pose({ phase: 0, stride: 0 });

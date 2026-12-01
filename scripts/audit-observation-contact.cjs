@@ -89,7 +89,7 @@ function examine(name, set, clip) {
   };
   for (const c of clip.contacts) {
     const actor = clip.actors.find(s => s.id === c.actorId);
-    if (!models.has(actor.id)) models.set(actor.id, createRecordedFootballer(actor));
+    if (!models.has(actor.id)) models.set(actor.id, createRecordedFootballer(actor, true));
     const model = models.get(actor.id);
     const mesh = model.root.getObjectByName("matchKit");
     const suffix = c.foot === "right" ? "R" : "L";

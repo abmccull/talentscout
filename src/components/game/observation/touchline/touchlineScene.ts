@@ -36,10 +36,10 @@ function paletteIdentity(identity: string): number {
 const skinTones = [0xcf9a73, 0xad7755, 0x84553d, 0xdeae89, 0x73503f, 0xb58467];
 const hairTones = [0x33291f, 0x251e1c, 0x65503b, 0x734d35];
 
-export function createRecordedFootballer(actor: EyeTestActor) {
+export function createRecordedFootballer(actor: EyeTestActor, contactFilmKit = false) {
   const identity = paletteIdentity(actor.id), dark = actor.side === "dark", keeper = actor.position === "GK";
   return createFootballer({
-    identity: actor.id, bodyFrame: actor.bodyFrame, number: actor.shirt, keeper,
+    identity: actor.id, bodyFrame: actor.bodyFrame, number: actor.shirt, keeper, contactFilmKit,
     shirt: keeper ? (dark ? 0xb08a4c : 0x68618e) : (dark ? 0x194d43 : 0xece7d7),
     shorts: dark ? 0x1c3536 : 0x424955, socks: dark ? 0x326950 : 0xe8dfca,
     skin: skinTones[identity % skinTones.length], hair: hairTones[(identity >>> 4) % hairTones.length],
@@ -221,7 +221,7 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     const contactOpacity = ballShadeMaterial.opacity;
     scene.add(ball, ballShade);
     const players = film.clip.actors.map(actor => {
-      const model = createRecordedFootballer(actor);
+      const model = createRecordedFootballer(actor, film.clip.v === 3);
       const shadow = film.clip.v === 3 ? undefined : sharedShadow.clone();
       scene.add(model.root);
       if (shadow) scene.add(shadow);
