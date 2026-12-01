@@ -210,7 +210,7 @@ function RecordedPitch({ possession, seconds, selectedId, cameraId, onCameraChan
           <span className={`inline-flex size-5 shrink-0 items-center justify-center border text-xs font-bold ${actor.side === "dark" ? "rounded-full border-white/60 bg-[#16271f] text-white" : "rounded-sm border-[#212f24] bg-[#e0e6dc] text-[#16271f]"}`}>{actor.shirt}</span>{actor.contextual ? "Unidentified · " + actor.side : actor.name}
         </button>)}
       </div>
-      {ordered.length > 2 && <button type="button" className="min-h-11 shrink-0 rounded border border-[var(--border)] px-2 text-sm text-[var(--foreground)] sm:hidden"
+      {ordered.length > 2 && <button type="button" className="min-h-11 w-16 shrink-0 rounded border border-[var(--border)] px-2 text-sm text-[var(--foreground)] sm:hidden"
         aria-label={`Show the next shirts (${ordered.length} players in view)`} onClick={() => {
           const strip = roster.current;
           if (!strip) return;
