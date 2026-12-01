@@ -11,6 +11,7 @@ const { values } = parseArgs({ options: {
   dir: { type: "string", default: "out" }, output: { type: "string", default: "artifacts/release/generated/watch-delivery" },
   device: { type: "string", default: "desktop" }, port: { type: "string", default: "3498" },
   runs: { type: "string", default: "3" }, passages: { type: "string", default: "75" },
+  headless: { type: "boolean", default: false },
 } });
 const runs = Number(values.runs), passages = Number(values.passages);
 if (![runs, passages].every(n => Number.isInteger(n) && n > 0) || !["desktop", "deck"].includes(values.device)) {
@@ -63,13 +64,26 @@ async function measure(pitch, switchView) {
     }
     const times = [], switches = [];
     const size = [node.width, node.height];
+    const display = { inner: [innerWidth, innerHeight], screen: [screen.width, screen.height],
+      outer: [outerWidth, outerHeight], focused: document.hasFocus() };
     const start = performance.now();
+    const longFrames = [];
+    function recordLongFrames(entries) {
+      for (const entry of entries) {
+        if (entry.startTime < start) continue;
+        longFrames.push({ type: entry.entryType, at: entry.startTime - start, ms: entry.duration,
+          blockedMs: entry.blockingDuration, scriptMs: entry.scripts?.reduce((sum, script) => sum + script.duration, 0) });
+      }
+    }
+    const performanceObserver = new PerformanceObserver(list => recordLongFrames(list.getEntries()));
+    const entryTypes = PerformanceObserver.supportedEntryTypes.filter(type => ["longtask", "long-animation-frame"].includes(type));
+    if (entryTypes.length) performanceObserver.observe({ entryTypes });
     try {
       pitch.querySelector('button[aria-label="Play passage"]').click();
       return await new Promise((resolve, reject) => {
         function frame(time) {
           const seconds = Number(film.dataset.filmSeconds);
-          if (document.visibilityState !== "visible") return reject(Error("Page lost foreground"));
+          if (document.visibilityState !== "visible" || !document.hasFocus()) return reject(Error("Page lost foreground"));
           if (time - start > 15000) return reject(Error("Passage clock stalled at " + seconds));
           if (submitted && time >= start) times.push(time);
           submitted = false;
@@ -83,29 +97,33 @@ async function measure(pitch, switchView) {
             follow.click(); switches.push(["follow", seconds]);
           }
           if (seconds >= 8 && times.length >= 2) {
-            resolve({ adapter, size, wallMs: performance.now() - start, switches,
+            recordLongFrames(performanceObserver.takeRecords());
+            resolve({ adapter, size, display, longFrames, wallMs: performance.now() - start, switches,
               firstDrawMs: times[0] - start, lastDrawMs: performance.now() - times.at(-1),
               intervals: times.slice(1).map((t, i) => Number((t - times[i]).toFixed(3))) });
           } else requestAnimationFrame(frame);
         }
         requestAnimationFrame(frame);
       });
-    } finally { undo.forEach(restore => restore()); }
+    } finally { performanceObserver.disconnect(); undo.forEach(restore => restore()); }
   }, switchView);
 }
 
 let browser;
 const receipt = { commit: actual, device: values.device, model: model.trim(), viewport, limits,
+  headed: !values.headless, focusCheckedEveryFrame: true,
   htmlSha256: createHash("sha256").update(await readFile(path.join(dir, "play.html"))).digest("hex"), records, errors };
 await mkdir(output, { recursive: true });
 try {
   await Promise.race([once(server.stdout, "data"), once(server, "exit").then(() => { throw Error("Local server exited"); })]);
-  browser = await chromium.launch({ channel: "chromium", args: ["--enable-gpu", ...(process.platform === "win32" ? ["--use-angle=d3d11"] : [])] });
+  browser = await chromium.launch({ channel: "chromium", headless: values.headless,
+    args: ["--start-fullscreen", "--enable-gpu", ...(process.platform === "win32" ? ["--use-angle=d3d11"] : [])] });
   for (let run = 0; run < runs; run++) {
     for (let group = 0; group * 15 < passages; group++) {
       const context = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: "no-preference" });
       try {
         const page = await context.newPage();
+        await page.bringToFront();
         page.on("pageerror", error => errors.push(error.message));
         const seed = (group + run) % 2 === 0 ? "red-willow" : "east-field";
         const pitch = await openWatch(page, origin, seed);
@@ -143,7 +161,7 @@ finally {
       ...distribution(rows.flatMap(r => [r.firstDrawMs, ...r.intervals, r.lastDrawMs])), frames, fps: 1000 * frames / wallMs,
       failedPassages: rows.filter(r => !r.passed).length, maxClockErrorMs: Math.max(...rows.map(r => Math.abs(r.wallMs - 8000))) };
   });
-  receipt.qualified = runs === 3 && passages >= 75 && records.length === runs * passages && !errors.length &&
+  receipt.qualified = !values.headless && runs === 3 && passages >= 75 && records.length === runs * passages && !errors.length &&
     records.every(r => r.passed) && records.some(r => r.light === "floodlights") && records.some(r => r.actors === 22);
   await writeFile(path.join(output, values.device + ".json"), JSON.stringify(receipt));
   await browser?.close(); server.kill();
