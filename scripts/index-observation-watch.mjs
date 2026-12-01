@@ -11,7 +11,7 @@ const root=path.resolve(values.dir);
 const cases = [
   ["irwell-turn","Irwell turning pass"],["fen-common","Fen Common recovery"],["red-willow","Red Willow reception"],
   ["irwell-catch","Irwell goalkeeper catch"],["irwell-parry","Irwell paired parry"],["lockhouse","Lockhouse Hall shot"],
-  ["unseen-147031","Held-out career 147031"],
+  ["unseen-147031","Career 147031"],
 ];
 function packetTimes(media) {
   // FFmpeg demuxes presentation timestamps in the original video timebase. VP8 has
@@ -45,7 +45,9 @@ const report={};
 for(const [id,title] of cases) {
   report[id] = {title};
   for(const rev of ["baseline","candidate"]) {
-    const take=rev === "baseline" && id === "irwell-parry" ? "irwell-catch" : id;
+    // The original v2 audit only has the catch. Later comparisons include
+    // an actual baseline parry, which belongs beside the new parry.
+    const take=rev === "baseline" && id === "irwell-parry" && !existsSync(path.join(root,rev,id,"receipt.json")) ? "irwell-catch" : id;
     const dir=path.join(root,rev,take), file=path.join(dir,"receipt.json");
     if(!existsSync(file)) continue;
     const receipt=JSON.parse(readFileSync(file));
