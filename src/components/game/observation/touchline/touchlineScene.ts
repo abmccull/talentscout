@@ -375,10 +375,10 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
       }
       return hit?.id;
     }
-    // Only the pitch and player rig gate the first frame. Repaint even a paused frame when the local civilian asset arrives.
+    let panoramaReady: Promise<void> | undefined;
     if (!ground.indoor) {
       const skyName = ground.light === "floodlights" ? "dusk" : ground.weather === "clear" ? "daylight" : "overcast";
-      void new TextureLoader().loadAsync(`/models/touchline/skies/${skyName}.webp`).then(panorama => {
+      panoramaReady = new TextureLoader().loadAsync(`/models/touchline/skies/${skyName}.webp`).then(panorama => {
         if (disposed || signal.aborted) { panorama.dispose(); return; }
         panorama.colorSpace = SRGBColorSpace;
         panorama.mapping = EquirectangularReflectionMapping;
@@ -388,13 +388,23 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
         onSceneryReady();
       }).catch(() => { /* The local sky gradient stays visible when a panorama cannot load. */ });
     }
-    void pendingSideline?.then(model => {
+    const crowdReady = pendingSideline?.then(model => {
       if (!model || disposed || signal.aborted) return;
       sideline = createSidelineFigures(model, cast);
       scene.add(...sideline.roots);
       fallbackCrowd.visible = false;
       onSceneryReady();
     });
+    if (film.clip.v === 3) {
+      // Opening the shutter must not trigger a pose-plan or material compilation when a new shirt enters view.
+      for (const { actor, model } of players) {
+        poseActor(model, actor.id, initial.actors[actor.id], 0, initial);
+      }
+      await Promise.all([panoramaReady, crowdReady]);
+      signal.throwIfAborted();
+      await renderer.compileAsync(scene, camera);
+      signal.throwIfAborted();
+    }
     return { resize, draw, pick, dispose(releaseContext = false) {
       disposed = true;
       delete canvas.dataset.motionClips;
