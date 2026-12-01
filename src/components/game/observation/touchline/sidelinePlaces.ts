@@ -13,8 +13,8 @@ export function standSeat(g: GroundSnapshot, column: number, row: number) {
     y: row === 0 ? 0 : .27 + (row - 1) * .36 };
 }
 
-export function academyBench(g: GroundSnapshot) {
-  return { x: -g.lengthM / 2 * .48, z: -g.widthM / 2 - 3.5, y: 0, seatTop: .515 };
+export function academyBench(g: GroundSnapshot, oppositeTechnicalArea = false) {
+  return { x: oppositeTechnicalArea ? g.lengthM * .19 : -g.lengthM / 2 * .48, z: -g.widthM / 2 - 3.5, y: 0, seatTop: .515 };
 }
 
 export function isIsarbogenBowl(g: GroundSnapshot) {
@@ -31,11 +31,10 @@ export function audienceSeats(g: GroundSnapshot, occupied: readonly { x: number;
   const { x, length } = standDimensions(g);
   const isar = isIsarbogenBowl(g);
   const columns = Array.from({length: Math.floor(length / 1.15)}, (_, i) => i);
-  const centre = isar ? 7 : 5;
-  columns.sort((a, b) => Math.abs(a - centre) - Math.abs(b - centre));
-  const seats = [];
+  const centre = isar ? 22 : 17;
+  const seats: ReturnType<typeof standSeat>[] = [];
   for (const col of columns) {
-    for (const row of [1, 0, 2, 3]) {
+    for (let row = 0; row < 4; row++) {
       const seat = standSeat(g, col, row);
       const distance = Math.abs(seat.x - x);
       if (isar && (distance < length * .055 + .21 || distance > length * .485 - .21)) continue;
@@ -43,5 +42,22 @@ export function audienceSeats(g: GroundSnapshot, occupied: readonly { x: number;
       seats.push(seat);
     }
   }
+  const group = standSeat(g, centre, 0);
+  const proximity = (s: ReturnType<typeof standSeat>) => Math.abs(s.x - group.x) + 1.8 * Math.abs(s.z - group.z);
+  seats.sort((a,b) => proximity(a) - proximity(b));
   return seats;
+}
+
+
+/** When every real seat is occupied, people stand on the public side of the
+ * perimeter. The lane clears the stand, the dugouts and the rail openings. */
+export function standingPlaces(g: GroundSnapshot, occupied: readonly { x: number; z: number }[]) {
+  const z = -g.widthM / 2 - 2.85, places = [];
+  for (let x = -g.lengthM * .44; x <= g.lengthM * .44; x += .95) {
+    if (occupied.some(person => Math.hypot(person.x - x, person.z - z) < 1.1)) continue;
+    if (isIsarbogenBowl(g) && [academyBench(g), academyBench(g, true)].some(bench => Math.abs(bench.x - x) < 4)) continue;
+    if (Math.abs(x + g.lengthM * .27) < 2.65) continue; // Keep the booked nameplate clear.
+    places.push({ x, y: 0, z });
+  }
+  return places;
 }

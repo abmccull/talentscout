@@ -123,13 +123,13 @@ export function directSideline(clip: WitnessedFilm): SidelineActor[] {
     const ordinary = position(ground, role, along * ground.lengthM / 2 + site.nextFloat(-0.55, 0.55));
     let place: typeof ordinary & { seatTop?: number; leaning?: boolean } = ordinary;
     if (isar) {
-      const bench = academyBench(ground);
+      const bench = academyBench(ground, true);
       if (role === "substitute") place = { ...bench, x: bench.x + 1.34, z: bench.z + .10, leaning: true };
       if (role === "coach") place = { ...ordinary, x: bench.x + 3.63 };
-      if (role === "parent") place = standSeat(ground, 7, 0);
+      if (role === "parent") place = standSeat(ground, 22, 0);
     } else if (ferry) {
-      if (role === "supporter") place = { ...standSeat(ground, 5, 0), leaning: true };
-      if (role === "parent") place = standSeat(ground, 6, 0);
+      if (role === "supporter") place = { ...standSeat(ground, 17, 0), leaning: true };
+      if (role === "parent") place = standSeat(ground, 18, 0);
     }
     const { x, z } = place;
     let cue: GestureCue | undefined;

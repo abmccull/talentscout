@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector3 } from "three";
 import { cameraPan, clearSightline, frameCamera } from "@/components/game/observation/touchline/filmCamera";
 import { directSideline, sampleSidelineActor } from "@/components/game/observation/touchline/sidelineDirection";
-import { academyBench, audienceSeats, standSeat } from "@/components/game/observation/touchline/sidelinePlaces";
+import { academyBench, audienceSeats, standSeat, standingPlaces } from "@/components/game/observation/touchline/sidelinePlaces";
 import { createTrainingFilm, TOUCHLINE_FAMILIES } from "@/engine/observation/eyeTestPossessions";
 import { recordPassage } from "@/engine/observation/recordTouchlineFilm";
 import type { ActionFamily, BallSegmentV3, EyeTestClipV2 } from "@/engine/observation/touchlineFilmTypes";
@@ -24,7 +24,8 @@ describe("people at a recorded touchline", () => {
       ["futsal", "ground/brazil/jardim/hall", "futsal-school"],
     ] as const) {
       const film = record(setting);
-      const ground = { ...film.ground, groundId, layout, crowd: 4 };
+      const ground = { ...film.ground, groundId, layout, crowd: 4,
+        lengthM: setting === "academy" ? 100 : setting === "grassroots" ? 64 : 30 };
       const legacy = directSideline({ ...film, v: 3, ground });
       expect(legacy).toEqual(directSideline({ ...film, v: 2, ground }));
       expect(legacy.every(person => person.seatTop === undefined)).toBe(true);
@@ -35,18 +36,23 @@ describe("people at a recorded touchline", () => {
       const seats = (people: typeof cast) => people.map(({ id, x, y, z, seatTop }) => ({ id, x, y, z, seatTop }));
       expect(seats(after)).toEqual(seats(cast));
       if (setting === "academy") {
-        const bench = academyBench(ground);
+        const bench = academyBench(ground, true);
         const sub = cast.find(a => a.role === "substitute")!;
         expect(sub.seatTop).toBe(bench.seatTop);
         expect(Math.abs(sub.x - bench.x)).toBeLessThan(7 / 2);
         expect(Math.abs(sub.z - bench.z)).toBeLessThan(.24);
-        expect(cast.find(a => a.role === "parent")).toMatchObject(standSeat(ground, 7, 0));
+        expect(cast.find(a => a.role === "parent")).toMatchObject(standSeat(ground, 22, 0));
       } else if (setting === "grassroots") {
         const [first, second] = cast.filter(a => a.seatTop !== undefined);
         expect(Math.hypot(first.x - second.x, first.z - second.z)).toBeCloseTo(1.15);
         expect(cast.every(a => !a.cue)).toBe(true);
         const seats = audienceSeats(ground, cast);
         expect(seats.length).toBeGreaterThan(27);
+        const overflow = standingPlaces(ground, cast);
+        expect(seats.length + overflow.length).toBeGreaterThanOrEqual(112 - 2);
+        for (const place of overflow) {
+          expect(seats.every(seat => Math.hypot(place.x-seat.x, place.z-seat.z) >= .63)).toBe(true);
+        }
         for (const seat of seats) {
           expect(cast.every(a => Math.hypot(a.x-seat.x,a.z-seat.z) >= .63)).toBe(true);
         }

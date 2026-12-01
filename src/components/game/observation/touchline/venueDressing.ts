@@ -4,7 +4,7 @@ import { observationPitchGeometry } from "@/engine/world/observationPitchGeometr
 import { GroundScenery } from "./groundScenery";
 import { hallRoofHeight } from "./groundLighting";
 import { hallBlock, siteColors, tree } from "./groundArchitecture";
-import { academyBench, isFerryCommunityField, isIsarbogenBowl, standDimensions, audienceSeats } from "./sidelinePlaces";
+import { academyBench, isFerryCommunityField, isIsarbogenBowl, standDimensions, audienceSeats, standingPlaces } from "./sidelinePlaces";
 import type { SidelineActor } from "./sidelineDirection";
 
 const metal = 0x6a746d,
@@ -414,6 +414,10 @@ export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => nu
     else if (g.stand === "rail") rail(s, 0, z, g.lengthM * 0.8);
     switch (g.layout) {
       case "academy-bowl":
+        if (directed && isIsarbogenBowl(g)) {
+          const awayBench = academyBench(g, true);
+          bench(s, awayBench.x, awayBench.z, 5.3);
+        }
         dugout(s, academyBench(g).x, academyBench(g).z, 7, paint);
         hallBlock(s, -L * 0.6, z - 5.3, 10.4, 4.5, 3.3, wall, roof, false);
         break;
@@ -516,7 +520,9 @@ export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => nu
   const skins = [0xd0aa86, 0xb08366, 0x8d6655, 0x77584b];
   const publicCast = foreground.filter(person => ["parent", "supporter", "onlooker"].includes(person.role)).length;
   const bookedSeats = directed && (isIsarbogenBowl(g) || isFerryCommunityField(g)) ? audienceSeats(g, foreground) : undefined;
-  for (let i = 0; i < Math.min(112, g.crowd) - publicCast; i++) {
+  const audienceCount = Math.min(112, g.crowd) - publicCast;
+  const standing = bookedSeats && audienceCount > bookedSeats.length ? standingPlaces(g, foreground) : undefined;
+  for (let i = 0; i < audienceCount; i++) {
     const x = (random() - 0.5) * g.lengthM * 0.83,
       row = Math.floor(random() * 3);
     const balcony = g.layout === "futsal-balcony";
@@ -533,6 +539,12 @@ export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => nu
     const seat = bookedSeats?.[i];
     if (seat) {
       staticSpectator(s, seat.x, seat.y, seat.z, 1.62 + .09 * (i % 3), jacket, skin, i % 3 !== 0, seat.seatTop);
+      continue;
+    }
+    const place = bookedSeats && standing?.[i - bookedSeats.length];
+    if (place) {
+      s.shade(place.x + .04, place.z + .06, .83, .52);
+      staticSpectator(s, place.x, place.y, place.z, 1.61 + .07 * (i % 3), jacket, skin, i % 3 !== 0);
       continue;
     }
     if (foreground.some(person => Math.abs(person.y - base) < 1.8 &&
