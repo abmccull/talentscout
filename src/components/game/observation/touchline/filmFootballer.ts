@@ -152,7 +152,7 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       const width = lateral * (openPass ? 1.32 : 1);
       anchor.plant.x = body.x + Math.sin(bearing) * width - lead * Math.cos(travel);
       anchor.plant.z = body.z - Math.cos(bearing) * width - lead * Math.sin(travel);
-      if (openPass) {
+      if (revised && strike) {
         // Choose the footprint outside the incoming ball's corridor before the
         // athlete loads it. A sole beside the ball at impact can still lie
         // directly in its path two strides earlier.
@@ -164,8 +164,8 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
           const px = anchor.plant.x - at.ball.x, pz = anchor.plant.z - at.ball.z;
           const along = (vx * px + vz * pz) / distance;
           const across = nx * px + nz * pz;
-          if (along >= -distance - .15 && along <= .13) {
-            const clear = Math.min(.19, Math.max(0, anchor.radius + .165 - Math.abs(across)));
+          if (along >= -distance - .23 && along <= .24) {
+            const clear = Math.min(.24, Math.max(0, anchor.radius + .19 - Math.abs(across)));
             const side = Math.sign(across) || Math.sign(lateral);
             anchor.approachSide = { x: side * nx, z: side * nz };
             anchor.plant.x += side * nx * clear;
@@ -274,6 +274,7 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       pressure: underPressure,
       gaze,
       carrying: revised && sample?.ownerId === actorId && sample.ball.y < .26,
+      revisedSteps: revised,
       performance,
       physicalContact: anchor,
       liveBall: sample?.ball,
