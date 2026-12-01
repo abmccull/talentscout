@@ -1,9 +1,9 @@
 import { MathUtils, type Bone } from "three";
 import { sampleTouchlineFilm, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
-import type { EyeTestClipV2 } from "@/engine/observation/touchlineFilmTypes";
+import type { PhysicalEyeTestClip } from "@/engine/observation/touchlineFilmTypes";
 import { applyCapture, type FootballMotionLibrary } from "./capturedMotion";
 
-type Outcome = NonNullable<EyeTestClipV2["pressureReception"]>["outcome"];
+type Outcome = NonNullable<PhysicalEyeTestClip["pressureReception"]>["outcome"];
 export interface PressurePerformance {
   outcome: Outcome;
   role: "receiver" | "marker";
@@ -15,7 +15,7 @@ export interface PressurePerformance {
 
 /** Make room for the non-kicking leg before the pass, and for a touch between two
  * fast strides. This clock is independent of when the upper-body expression changes. */
-export function pressureFootContacts(clip: EyeTestClipV2) {
+export function pressureFootContacts(clip: PhysicalEyeTestClip) {
   const reception = clip.pressureReception;
   if (!reception) return;
   const contacts = new Map<string, { at: number; plant: boolean; approach: number; release: number }[]>();
@@ -48,7 +48,7 @@ export function pressureFootContacts(clip: EyeTestClipV2) {
 }
 
 /** Derive blocking once from the recording. Camera direction and seeking never affect the performers. */
-export function preparePressurePerformance(film: EyeTestPossession, clip: EyeTestClipV2) {
+export function preparePressurePerformance(film: EyeTestPossession, clip: PhysicalEyeTestClip) {
   const receive = clip.pressureReception;
   if (!receive) return;
   const { receiverId, markerId, at, outcome } = receive;

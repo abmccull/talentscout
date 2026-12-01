@@ -13,6 +13,7 @@ import { createContactPlacement, type ContactAnchor } from "./contactPlacement";
 import { filmBodyFrame, type FilmBodyFrame } from "@/engine/observation/filmBodyFrame";
 import { withTiedHair } from "./tiedHair";
 import { athleteAppearance, fitAthletePoint, type AthleteAppearance } from "./athleteAppearance";
+import { poseMovingStrike, type ContactPerformance } from "./contactPerformance";
 import type { FootballStep } from "./footballerFootwork";
 import { posePressurePerformance, type PressurePerformance } from "./pressurePerformance";
 type RigBuffers = Omit<ReturnType<typeof footballerBuffers>, "normals">;
@@ -49,6 +50,10 @@ export interface FootballerPose {
   duelActor?: boolean;
   duelTouch?: { anchor: ContactAnchor; weight: number; plant: boolean; plantWeight: number };
   contact?: ContactAnchor;
+  documented?: boolean;
+  performance?: ContactPerformance;
+  physicalContact?: ContactAnchor;
+  ballRadius?: number;
   heldBall?: ContactAnchor["ball"];
   gripWeight?: number;
   release?: { anchor: ContactAnchor; phase: number };
@@ -315,6 +320,10 @@ export function createFootballer(
     duelActor = false,
     duelTouch,
     contact,
+    documented = false,
+    performance,
+    physicalContact,
+    ballRadius = .11,
     heldBall,
     gripWeight = 1,
     release,
@@ -330,6 +339,8 @@ export function createFootballer(
       gather = action === "catch",
       leap = action === "jump",
       dive = action === "dive";
+    const recordedStrike = performance?.record.motion === "pass" || performance?.record.motion === "shoot";
+    const recordedCatch = performance?.record.take === "catch";
     const compress = (gather ? 0.19 : slide ? 0.25 : protect ? 0.09 : 0) * beat;
     const swing = Math.sin(phase),
       ready = 1 - pace,
@@ -498,7 +509,7 @@ export function createFootballer(
     const movingGuard = step && motion?.kind === "defend" ? travel : 0;
     const upperBodyGesture = step && (action === "turn" || action === "scan" || action === "shield");
     const overlay = Math.max(upperBodyGesture ? 0 : proceduralWeight, motion?.weight ?? 0) * (1 - movingGuard);
-    const activeGait = travel * (1 - overlay);
+    const activeGait = travel * (1 - overlay * (recordedStrike ? .52 : 1));
     const cycle = ((gait % 1) + 1) % 1;
     const runWeight = T.MathUtils.smoothstep(speed, 1.55, 3.2);
     root.userData.walking = false;
@@ -537,14 +548,14 @@ export function createFootballer(
       }
     }
     if (motion) {
-      const lowSave = Boolean(contact && contact.ball.y < 0.65);
+      const lowSave = recordedCatch || Boolean(contact && contact.ball.y < 0.65);
       const primary = poseRecordedAction(
         library,
         byName,
         motion,
         side,
         lowSave,
-        1 - movingGuard,
+        (1 - movingGuard) * (recordedStrike ? .58 : recordedCatch && contact && contact.ball.y >= .65 ? .43 : 1),
         pressure?.role === "receiver" && motion.contactAt === pressure.at
           ? pressure.outcome === "turn" ? "cutTouch" : pressure.outcome === "heavy" ? "reachingTouch" : undefined
           : undefined,
@@ -567,7 +578,8 @@ export function createFootballer(
       byName.pelvis.position.x += set * 0.031 + cornering * 0.038;
       byName.pelvis.position.y -= Math.abs(acceleration) * 0.061 + Math.abs(cornering) * 0.038
         + planted * 0.037 + Math.max(shuffle * 0.055, movingGuard * (motion?.weight ?? 0) * 0.083);
-      byName.pelvis.rotateX(acceleration * 0.28 + sprint * 0.065);
+      byName.pelvis.rotateX(acceleration * (documented ? .49 : .28) + sprint * .065);
+      if (documented) byName.pelvis.position.y -= Math.max(0, -acceleration) * .06;
       byName.pelvis.rotateZ(-cornering * 0.32);
       byName.chest.rotateX(acceleration * 0.22 + sprint * 0.09);
       byName.chest.rotateZ(-cornering * 0.26 - set * 0.028);
@@ -588,6 +600,26 @@ export function createFootballer(
       if (pressure) {
         posePressurePerformance(byName, library, pressure, side, phase, motion?.contactAt !== undefined ? motion.weight : 0);
       }
+      if (documented && action === "scan") {
+        byName.neck.rotateY((look ?? 0) * .27);
+        byName.chest.rotateY((look ?? 0) * .17);
+      }
+      if (recordedStrike && performance) poseMovingStrike(byName, performance);
+      if (recordedCatch && performance && physicalContact) {
+        const gather = T.MathUtils.smoothstep(performance.beat, 0, 2.8) * performance.weight;
+        const low = 1 - T.MathUtils.smoothstep(physicalContact.ball.y, .34, 1.03);
+        byName.pelvis.position.y -= gather * (.045 + .105 * low);
+        byName.chest.rotateX(gather * (.08 + .24 * low));
+      }
+      if (performance?.record.motion === "receive" || performance?.record.motion === "dribble") {
+        const set = performance.weight;
+        const cushion = performance.record.take === "heavy" ? .42 : 1;
+        byName.pelvis.position.y -= set * .055 * cushion;
+        byName.pelvis.position.x -= side * .036 * performance.load;
+        byName.chest.rotateX(.12 * set);
+        byName.neck.rotateX(.09 * set);
+        byName["shoulder" + (side > 0 ? "L" : "R")].rotateZ(-side * set * .24);
+      }
       byName.chest.rotateY(step.upperBodyTurn * 0.55);
       byName.neck.rotateY(step.upperBodyTurn * 0.25);
       byName.head.rotateY(step.upperBodyTurn * 0.2);
@@ -599,7 +631,7 @@ export function createFootballer(
       const strike = duelActor && (motion?.kind === "pass" || motion?.kind === "shoot");
       const contactTransition = duelActor && !strike && motion?.contactAt !== undefined ? motion.weight : 0;
       contacts.steps(step, duelActor ? 1 : grounded, T.MathUtils.lerp(redirect, 1, contactTransition),
-        strike ? { side, freedom: motion.weight } : undefined);
+        strike ? { side, freedom: motion.weight } : undefined, documented);
       if (!duelActor) contacts.ready(root, stanceSide * (0.068 + 0.05 * build), planted);
       if (activeGait > 0.001) contacts.clearSwing();
     }
@@ -614,15 +646,33 @@ export function createFootballer(
       byName.elbowL.rotateX(-athlete.armDrive * runningStyle);
       byName.elbowR.rotateX(-athlete.armDrive * runningStyle);
     }
-    if (contact && motion && motion.kind !== "defend" && (!duelActor || motion.kind === "save")) {
+    if (!performance && contact && motion && motion.kind !== "defend" && (!duelActor || motion.kind === "save")) {
       contacts.ball(contact, side, motion.phase, motion.weight, motion.kind === "save", motion.kind !== "dribble");
     }
     if (duelTouch) contacts.ball(duelTouch.anchor, side, 0.5, duelTouch.weight, false, duelTouch.plant, duelTouch.plantWeight);
-    if (heldBall) {
-      const grip = motion?.kind === "save" ? T.MathUtils.smoothstep(motion.phase, 0.5, 0.85) : 1;
-      contacts.cradle(root, heldBall, grip * gripWeight);
+    if (physicalContact && performance) {
+      const { record, beat, weight } = performance;
+      if (record.surface === "glove") {
+        if (record.outcome === "catch") {
+          // Reach before flight ends and flex both elbows as the ball comes into the chest.
+          // A late blend into the grip is visible as a catch with air between ball and gloves.
+          const gather = T.MathUtils.smoothstep(beat, 1, 3) * weight;
+          contacts.gloves(root, heldBall ?? physicalContact.ball, ballRadius, athlete.height, gather);
+        } else if (record.outcome !== "miss") {
+          contacts.gloves(root, physicalContact.ball, ballRadius, athlete.height, T.MathUtils.smoothstep(beat, 1.5, 3) * weight, side);
+        }
+      } else if (record.surface === "head") {
+        contacts.header(physicalContact.ball, ballRadius, athlete.height, weight * T.MathUtils.smoothstep(beat, 1, 3));
+      } else {
+        contacts.recordedBoot(root, physicalContact, performance, side, athlete.height);
+      }
     }
-    if (release) contacts.ball(release.anchor, side, release.phase, 1, true, false);
+    if (heldBall) {
+      const grip = !documented && motion?.kind === "save" ? T.MathUtils.smoothstep(motion.phase, 0.5, 0.85) : 1;
+      if (documented) contacts.gloves(root, heldBall, ballRadius, athlete.height, grip * gripWeight);
+      else contacts.cradle(root, heldBall, grip * gripWeight);
+    }
+    if (release && !performance) contacts.ball(release.anchor, side, release.phase, 1, true, false);
     contacts.articulateKnees();
     // Drive the skin from the final solved knee, including procedural foot plants.
     byName.patellaL.quaternion.identity().slerp(byName.kneeL.quaternion, .5);
