@@ -22,7 +22,7 @@ export function filmSoundCues(clip: EyeTestClip): FilmSoundCue[] {
     cues.push({ at, material, gain: Math.min(.86, .12 + change * .045) });
   }
   for (const contact of clip.contacts) {
-    if (contact.outcome === "miss" || contact.motion === "throw") continue;
+    if (contact.outcome === "miss" || contact.motion === "throw" || contact.surface === "hand") continue;
     const before = segments.findLast(segment => segment.start < contact.at - .00001);
     const after = segments.find(segment => Math.abs(segment.start - contact.at) < .001);
     const material = contact.surface === "glove" ? "glove" : contact.surface === "head" ? "header" : "boot";

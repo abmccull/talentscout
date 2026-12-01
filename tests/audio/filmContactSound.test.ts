@@ -10,6 +10,8 @@ describe("contact sounds on the displayed film clock", () => {
     expect(filmSoundCues(film)).toContainEqual(expect.objectContaining({ material: "boot", at: touch.at }));
     expect(filmSoundCues({ ...film, contacts: [{ ...touch, motion: "save", surface: "glove", outcome: "miss" }] } satisfies EyeTestClipV3)
       .some(c => c.material === "glove")).toBe(false);
+    expect(filmSoundCues({ ...film, contacts: [{ ...touch, motion: "collect", surface: "hand", take: "pickup" }] } satisfies EyeTestClipV3)
+      .some(c => c.material === "boot" || c.material === "glove")).toBe(false);
     expect(filmSoundCues(createTrainingFilm("sound-contact", 0, 2))).toEqual([]);
     expect(filmSoundCues({ ...film, performanceRevision: undefined })).toEqual([]);
   });
