@@ -152,6 +152,18 @@ test("switching angle and losing the graphics context preserves the original sel
   await expect.poll(async () => Number(await camera.getAttribute("data-film-seconds"))).toBeCloseTo(2 + 1 / 60, 8);
   await pitch.getByRole("button", { name: "Previous frame", exact: true }).click();
   await expect(camera).toHaveAttribute("data-film-seconds", "2");
+  const markButton = pitch.getByRole("button", { name: "Mark this frame", exact: true });
+  for (const size of [{ width: 1920, height: 1080 }, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(size);
+    await pitch.evaluate(region => { region.scrollTop = 0; });
+    const markRect = await markButton.boundingBox();
+    const watchRect = await pitch.boundingBox();
+    expect(markRect).toBeTruthy(); expect(watchRect).toBeTruthy();
+    expect(markRect!.y + markRect!.height).toBeLessThanOrEqual(watchRect!.y + watchRect!.height);
+    await testInfo.attach("mark-button-" + size.width, {
+      body: JSON.stringify({ viewport: size, mark: markRect, watch: watchRect }), contentType: "application/json",
+    });
+  }
   const snapshot = () => page.evaluate(() => {
     const { activeSession: session, gameState } = (window as unknown as GameWindow).__GAME_STORE__.getState();
     return { clips: session?.recordedFilm, marks: session?.eyeTestMarks, xp: gameState?.scout.skillXp };

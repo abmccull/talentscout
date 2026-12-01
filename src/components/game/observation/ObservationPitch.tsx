@@ -252,6 +252,9 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
       {comparison && <FilmPitch fitWorkspace possession={comparison.film} seconds={elapsed} clock={reducedMotion ? undefined : clock} selectedId={selectedPlayerId} cameraId={cameraId} onCameraChange={setCameraId} initialAngle={earlierAngle} onAngleChange={setEarlierAngle} label={comparison.label} />}
     </div>
     <div role="group" aria-label="Passage playback" className="mt-2 flex flex-wrap items-center gap-2">
+      <button type="button" data-tutorial-id="observation-flag-moment" className="min-h-11 rounded bg-[var(--primary)] px-3 text-sm font-semibold text-[var(--primary-foreground)] disabled:opacity-50" disabled={!selected || hasMark} onClick={keepFrame}>
+        Mark this frame
+      </button>
       <button type="button" className={buttonClass} onClick={playPause} aria-label={playing ? "Pause passage" : elapsed >= length * 2 ? "Replay passage" : "Play passage"}>{playing ? "Pause" : elapsed >= length * 2 ? "Replay" : "Play"}</button>
       {film.clip.v !== 1 && <button type="button" className={buttonClass} aria-pressed={rate === .5} aria-label="Half speed" onClick={changeSpeed}>½×</button>}
       <button type="button" className={buttonClass} disabled={elapsed <= 0} onClick={() => step(Math.ceil(elapsed / 2) - 1)} aria-label="Previous passage landmark" title="Previous two-second passage landmark">← 2s</button>
@@ -270,9 +273,6 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
       </div>
     </details>}
     <div className="mt-1 flex flex-wrap items-center gap-2">
-      <button type="button" data-tutorial-id="observation-flag-moment" className="min-h-11 rounded bg-[var(--primary)] px-3 text-sm font-semibold text-[var(--primary-foreground)] disabled:opacity-50" disabled={!selected || hasMark} onClick={keepFrame}>
-        Mark this frame
-      </button>
       <button type="button" ref={openButton} data-observation-interpret className={buttonClass} disabled={!selected} onClick={beginMark}>Interpret this frame</button>
       <button type="button" aria-expanded={transcript} className={buttonClass} onClick={() => { pauseAtPlayhead(); setTranscript(!transcript); }}>Frame transcript</button>
       <button type="button" aria-expanded={watchHelp} aria-controls="watch-reading-help" className="min-h-11 px-2 text-sm underline"
