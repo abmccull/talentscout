@@ -33,7 +33,10 @@ export async function nextPassage(page, pitch) {
   await expect(current).not.toHaveAttribute("data-clip-id", previous);
 }
 
-export async function bookFutsal(page, pitch) {
+export const bookFutsal = (page, pitch) => bookNextGround(page, pitch, false);
+export const bookFloodlitAcademy = (page, pitch) => bookNextGround(page, pitch, true);
+
+async function bookNextGround(page, pitch, academy) {
   await pitch.locator("[data-observation-pitch-marker]:not([data-unidentified-shirt])").first().click();
   await button(pitch, "Interpret this frame").click();
   const form = page.getByRole("form", { name: "Record your observation" });
@@ -61,12 +64,18 @@ export async function bookFutsal(page, pitch) {
   await page.getByRole("button", { name: /^Planner/ }).first().click();
   const monday = page.getByRole("button", { name: /^Remove .+ from Mon/i }).first();
   if (await monday.isVisible()) await monday.click();
-  await page.getByRole("button", { name: /Choose Day for School Match/i }).first().click();
+  if (academy) {
+    const tuesday = page.getByRole("button", { name: /^Remove .+ from Tue/i }).first();
+    if (await tuesday.isVisible()) await tuesday.click();
+  }
+  await page.getByRole("button", { name: academy ? /Choose Day for Academy Visit/i : /Choose Day for School Match/i }).first().click();
   const venue = page.getByRole("combobox", { name: "Observation venue" });
-  const futsal = await venue.locator("option").evaluateAll(options => options.find(option => option.value.startsWith("futsal:"))?.value);
-  if (!futsal) throw Error("Futsal is unavailable in this career week");
-  await venue.selectOption(futsal);
-  await page.locator("[data-planner-day-button]:enabled").first().click();
+  const choice = academy ? "academy:ground/england/irwell/campus/academy-terrace"
+    : await venue.locator("option").evaluateAll(options => options.find(option => option.value.startsWith("futsal:"))?.value);
+  if (!choice) throw Error("The requested pitch is unavailable in this career week");
+  await venue.selectOption(choice);
+  if (academy) await page.locator("[data-planner-day-button][data-day-index='0']:enabled").click();
+  else await page.locator("[data-planner-day-button]:enabled").first().click();
   await button(page, "Plan my open days").click();
   await button(page, "Advance Week").click();
   const advance = button(page, "Advance");
