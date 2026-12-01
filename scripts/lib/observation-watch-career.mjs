@@ -73,11 +73,9 @@ export async function bookFutsal(page, pitch) {
   if (await advance.isVisible()) await advance.click();
   const confirm = page.getByRole("dialog", { name: "Advance this week?" });
   if (await confirm.isVisible()) await button(confirm, "Advance week").click();
-  for (let day = 0; day < 7; day++) {
-    const launch = button(page, "Launch Live Session");
-    if (await launch.isVisible()) { await launch.click(); break; }
-    await page.getByRole("button", { name: /Continue to|Next day|Advance day|Start day|Show day/i }).first().click({ timeout: 10000 });
-  }
+  // The booking above reserves the first open day. Wait for the simulation to
+  // mount its action, rather than interacting with its disabled transition bar.
+  await button(page, "Launch Live Session").click({ timeout: 20000 });
   await page.getByRole("button", { name: /Begin Observation|Watch the live evidence|Watch the match/ }).first().click();
 }
 
