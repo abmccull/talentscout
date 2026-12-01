@@ -76,6 +76,9 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   const [clock, setClock] = useState<PlaybackClock>();
   const [rate, setRate] = useState(1);
   const playing = Boolean(clock);
+  // Both synchronized views use the same subject. This watch is keyed by passage;
+  // changing passage resets the camera while the parent retains the notebook subject.
+  const [cameraId, setCameraId] = useState<string | null>(null);
   const [compare, setCompare] = useState(false);
   const [liveAngle, setLiveAngle] = useState<FilmAngle>(session.eyeTestFollowUp?.viewpoint ?? film?.clip.viewpoint ?? "touchline");
   const [earlierAngle, setEarlierAngle] = useState<FilmAngle>();
@@ -245,8 +248,8 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
       <span className="text-sm tabular-nums text-[var(--muted-foreground)]">{phase.minute}′ · Passage {phase.index + 1}</span>
     </header>
     <div className={comparison ? "grid gap-3 xl:grid-cols-2" : ""}>
-      <FilmPitch fitWorkspace possession={film} seconds={elapsed} clock={reducedMotion ? undefined : clock} selectedId={selectedPlayerId} onSelect={onSelectPlayer} initialAngle={liveAngle} onAngleChange={setLiveAngle} onFirstPicture={firstPicture} onPresented={onPresented} label="Live passage" />
-      {comparison && <FilmPitch fitWorkspace possession={comparison.film} seconds={elapsed} clock={reducedMotion ? undefined : clock} selectedId={selectedPlayerId} initialAngle={earlierAngle} onAngleChange={setEarlierAngle} label={comparison.label} />}
+      <FilmPitch fitWorkspace possession={film} seconds={elapsed} clock={reducedMotion ? undefined : clock} selectedId={selectedPlayerId} cameraId={cameraId} onCameraChange={setCameraId} onSelect={onSelectPlayer} initialAngle={liveAngle} onAngleChange={setLiveAngle} onFirstPicture={firstPicture} onPresented={onPresented} label="Live passage" />
+      {comparison && <FilmPitch fitWorkspace possession={comparison.film} seconds={elapsed} clock={reducedMotion ? undefined : clock} selectedId={selectedPlayerId} cameraId={cameraId} onCameraChange={setCameraId} initialAngle={earlierAngle} onAngleChange={setEarlierAngle} label={comparison.label} />}
     </div>
     <div role="group" aria-label="Passage playback" className="mt-2 flex flex-wrap items-center gap-2">
       <button type="button" className={buttonClass} onClick={playPause} aria-label={playing ? "Pause passage" : elapsed >= length * 2 ? "Replay passage" : "Play passage"}>{playing ? "Pause" : elapsed >= length * 2 ? "Replay" : "Play"}</button>

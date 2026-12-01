@@ -19,6 +19,7 @@ function Replay({ clip, mark }: { clip: EyeTestClip; mark: FilmMark }) {
 }
 
 export function StudyFilmPlayer({ film, mark }: { film: EyeTestPossession; mark?: FilmMark }) {
+  const [cameraId, setCameraId] = useState<string | null>(null);
   const [subjectId, setSubjectId] = useState<string | null>(mark?.playerId ?? null);
   const markAt = mark ? markTime(mark) : 0;
   const start = Math.max(0, markAt - 2);
@@ -50,7 +51,7 @@ export function StudyFilmPlayer({ film, mark }: { film: EyeTestPossession; mark?
   const label = mark ? "Archived passage" : film.clip.v !== 1 && film.clip.officialFixture ? "Recorded match passage" : "Practice film";
   return <div className="my-2 max-w-2xl space-y-2">
     <FilmPitch possession={film} seconds={seconds} clock={reducedMotion ? undefined : clock}
-      selectedId={subjectId} onSelect={setSubjectId} initialAngle={mark?.cameraAngle} label={label} />
+      selectedId={subjectId} cameraId={cameraId} onCameraChange={setCameraId} onSelect={setSubjectId} initialAngle={mark?.cameraAngle} label={label} />
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       {end > start && (reducedMotion
         ? <button type="button" className="min-h-11 underline" onClick={() => seek(seconds >= end ? start : Math.min(end, seconds + (film.clip.v === 1 ? 2 : 0.5)))}>Next still</button>

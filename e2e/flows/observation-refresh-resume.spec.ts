@@ -137,6 +137,18 @@ test("a trained scout compares the same named player in two independent watches"
   await startFixture("academyVisit", "comparison-second-fixture");
   await page.getByRole("group", { name: "Players in view" }).getByRole("button").filter({ hasText: name }).click();
   await page.getByRole("button", { name: "Compare earlier passage" }).click();
+  const views = page.getByTestId("observation-pitch").locator("[data-camera-target]");
+  await expect(views).toHaveCount(2);
+  const subjectId = await views.first().getAttribute("data-note-subject");
+  expect(subjectId).toBeTruthy();
+  for (const view of await views.all()) await expect(view).toHaveAttribute("data-camera-target", subjectId!);
+  await views.nth(1).getByRole("button", { name: "Follow play" }).click();
+  for (const view of await views.all()) {
+    await expect(view).toHaveAttribute("data-camera-target", "play");
+    await expect(view).toHaveAttribute("data-note-subject", subjectId!);
+  }
+  await page.getByRole("slider", { name: "Passage frame" }).press("End");
+  await page.getByRole("slider", { name: "Passage frame" }).press("Home");
   await page.getByRole("button", { name: "Frame transcript" }).click();
   const firstWatch = page.getByRole("region", { name: /^Earlier watch/ });
   const liveWatch = page.getByRole("region", { name: "Live frame transcript" });

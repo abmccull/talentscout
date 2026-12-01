@@ -159,17 +159,11 @@ test("switching angle and losing the graphics context preserves the original sel
   // A delayed renderer still displays 2s. Advancing wall time must not reveal later evidence.
   await pitch.evaluate(async region => {
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    const schedule = window.requestAnimationFrame.bind(window);
-    let held = true;
-    window.requestAnimationFrame = callback => {
-      const next: FrameRequestCallback = now => { if (held) schedule(next); else callback(now); };
-      return schedule(next);
-    };
-    try {
-      region.querySelector<HTMLButtonElement>('button[aria-label="Play passage"]')!.click();
-      await new Promise(resolve => window.setTimeout(resolve, 400));
-      region.querySelector<HTMLButtonElement>('[data-tutorial-id="observation-flag-moment"]')!.click();
-    } finally { held = false; window.requestAnimationFrame = schedule; }
+    region.querySelector<HTMLButtonElement>('button[aria-label="Play passage"]')!.click();
+    await Promise.resolve(); // Flush the discrete click without giving the browser another paint.
+    const until = performance.now() + 400;
+    while (performance.now() < until) { /* Reproduce a main-thread stall before the next frame. */ }
+    region.querySelector<HTMLButtonElement>('[data-tutorial-id="observation-flag-moment"]')!.click();
   });
   const saved = await snapshot();
   expect(saved.marks?.at(-1)?.atSeconds).toBe(2);

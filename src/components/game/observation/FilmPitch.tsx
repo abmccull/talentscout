@@ -13,6 +13,8 @@ interface FilmPitchProps {
   possession: EyeTestPossession;
   seconds: number;
   selectedId: string | null;
+  cameraId: string | null;
+  onCameraChange: (id: string | null) => void;
   onSelect?: (id: string) => void;
   label: string;
   initialAngle?: FilmAngle;
@@ -31,13 +33,11 @@ export function FilmPitch(props: FilmPitchProps) {
   return <RecordedPitch key={props.possession.clip.id} {...props} />;
 }
 
-function RecordedPitch({ possession, seconds, selectedId, onSelect, label, clock, fitWorkspace, initialAngle, onAngleChange, onFirstPicture, onPresented }: FilmPitchProps) {
+function RecordedPitch({ possession, seconds, selectedId, cameraId, onCameraChange, onSelect, label, clock, fitWorkspace, initialAngle, onAngleChange, onFirstPicture, onPresented }: FilmPitchProps) {
   const { clip, frames } = possession;
-  // Notebook selection may survive a passage change. A new camera always opens on play.
-  const [cameraId, setCameraId] = useState<string | null>(null);
   const container = useRef<HTMLDivElement>(null);
-  const follow = useCallback(() => setCameraId(null), []);
-  const track = (id: string) => { setCameraId(id); onSelect?.(id); };
+  const follow = useCallback(() => onCameraChange(null), [onCameraChange]);
+  const track = (id: string) => { onCameraChange(id); onSelect?.(id); };
   const [angle, setAngle] = useState<FilmAngle>(initialAngle ?? clip.viewpoint ?? "touchline");
   const [renderState, setRenderState] = useState<"loading" | "ready" | "unavailable">("loading");
   const physicalGround = clip.v !== 1 && canRenderGroundRecipe(clip.ground) ? clip.ground : undefined;
