@@ -172,7 +172,14 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
         // Choose the footprint outside the incoming ball's corridor before the
         // athlete loads it. A sole beside the ball at impact can still lie
         // directly in its path two strides earlier.
-        const incoming = sampleTouchlineFilm(film, Math.max(0, seconds - .20)).ball;
+        // A rapid return may follow a reception inside the 200 ms window.
+        // Its standing foot must clear the new lane, which can turn sharply
+        // from the incoming pass before this plant begins.
+        const lastTouch = revisedFootwork && recorded.v === 3
+          ? recorded.ballSegments.find(s => s.start < seconds && s.end >= seconds)
+          : undefined;
+        const since = Math.max(0, seconds - .20, Math.min(lastTouch?.start ?? 0, contact.plantAt));
+        const incoming = sampleTouchlineFilm(film, since).ball;
         const vx = at.ball.x - incoming.x, vz = at.ball.z - incoming.z;
         const distance = Math.hypot(vx, vz);
         if (revisedFootwork && distance <= .12) {

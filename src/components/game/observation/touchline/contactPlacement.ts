@@ -181,7 +181,7 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
     return hi;
   }
   function passBesideBall(socket: "L" | "R", ball: ContactAnchor["ball"], radius: number, scale: number, weight: number,
-    route: ContactAnchor["approachSide"], support: boolean) {
+    route: ContactAnchor["approachSide"], support: boolean, receiving = false) {
     if (weight <= .001) return;
     const ankle = bones["ankle" + socket];
     // Treat the boot as a capsule from heel to toe. The fitted ankle and its
@@ -214,7 +214,10 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
     }
     groundPoint.addScaledVector(direction, excursion * weight);
     fit(bones["hip" + socket], bones["knee" + socket], ankle, groundPoint, tip.set(0, 0, 0), 1);
-    if (bounds && weight > .98) {
+    // A high recovering foot may fold upward around a ground ball. When
+    // receiving a descending ball from below, that detour crosses the ball.
+    const underBall = receiving && ball.y > radius + .10 && ankle.getWorldPosition(groundPoint).y < ball.y;
+    if (bounds && weight > .98 && !underBall) {
       // The original route may have placed this swing at full extension.
       // Fold the recovering leg vertically if the horizontal detour hit
       // that limit; planted boots never enter this correction.
@@ -440,7 +443,7 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
           passBesideBall(socket, liveBall, anchor.radius, scale, MathUtils.smoothstep(performance.untilContact, .06, .13), undefined, false);
         } else if (performance.preparedFootwork && receiving && performance.untilContact > 0) {
           passBesideBall(socket, liveBall, anchor.radius, scale,
-            MathUtils.smoothstep(performance.untilContact, .003, .016), undefined, false);
+            MathUtils.smoothstep(performance.untilContact, .003, .016), undefined, false, record.motion === "receive");
         } else if (record.motion === "dribble") {
           passBesideBall(socket, liveBall, anchor.radius, scale,
             MathUtils.smoothstep(Math.abs(performance.untilContact), .012, .055), undefined, false);

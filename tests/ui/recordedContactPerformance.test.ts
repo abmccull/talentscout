@@ -9,6 +9,8 @@ import { planFootballSteps } from "@/components/game/observation/touchline/footb
 import { createFilmPoseSampler } from "@/components/game/observation/touchline/filmFootballer";
 import { createRecordedFootballer } from "@/components/game/observation/touchline/touchlineScene";
 import { recordPassage } from "@/engine/observation/recordTouchlineFilm";
+import { filmBodyFrame } from "@/engine/observation/filmBodyFrame";
+import { resolveGroundBooking } from "@/engine/world/observationGrounds";
 import { compileContactFilm } from "@/engine/observation/recordContactFilm";
 import { createTrainingFilm, playEyeTestClip, sampleTouchlineFilm } from "@/engine/observation/eyeTestPossessions";
 import type { RecordedContact, RunTrack } from "@/engine/observation/touchlineFilmTypes";
@@ -43,6 +45,43 @@ async function loadRig() {
 }
 
 describe("physical performance on a V3 recording", () => {
+  it.each([
+    { ground: "Dyeworks Green", seed: "a7511ff39de10b4c84d9f88b3629441dd901", setting: "park" as const,
+      family: "receiveUnderPressure" as const, at: 6.63, checkedBoot: "ankleL", until: 0 },
+    { ground: "Saltern Gate Academy", seed: "d35bdcf3b9439f462ebb8a4383c96e51b75c", setting: "training" as const,
+      family: "looseBallRecovery" as const, at: 3.2, checkedBoot: "ankleR", until: 1/60 },
+  ])("waits for the actual touch on the $ground return", async ({ ground: name, seed, setting, family, at, checkedBoot, until }) => {
+    await loadRig();
+    const ground = resolveGroundBooking({ country: "england", seed, setting, season: 1, week: 1 });
+    const positions = ["GK", "CB", "RB", "LB", "CM", "CDM", "CAM", "ST", "LW"];
+    const players = ["home", "away"].flatMap(clubId => Array.from({ length: ground.playersPerSide }, (_, i) => {
+      const base = seed + "/" + clubId + "/" + i;
+      let playerId = base;
+      for (let j = 1; filmBodyFrame(playerId, 14) !== "slight" && j < 512; j++) playerId = base + "-" + j;
+      return { playerId, name: clubId + " " + i, clubId, position: positions[i], age: 14, playingFoot: "left" as const,
+        isFocused: false, focusedPhases: [], focusHistory: [] };
+    }));
+    const clip = compileContactFilm(recordPassage({ sourceId: seed, ground, players, phaseIndex: 0, minute: 1, practiceFamily: family }, 3));
+    const contact = clip.contacts.find(c => c.at === at)!;
+    expect(ground.groundName).toBe(name);
+    expect(contact.foot).toBe("left");
+    const film = playEyeTestClip(clip), pose = createFilmPoseSampler(film);
+    const model = createRecordedFootballer(clip.actors.find(a => a.id === contact.actorId)!, true);
+    const mesh = model.root.getObjectByName("matchKit") as SkinnedMesh;
+    function clearance(t: number, socket: string) {
+      const sample = sampleTouchlineFilm(film, t);
+      pose(model, contact.actorId, sample.actors[contact.actorId], t, sample);
+      model.root.updateMatrixWorld(true);
+      return skinDistance(mesh, socket, new Vector3(sample.ball.x, sample.ball.y, sample.ball.z)) - .11;
+    }
+    // The right support boot must clear a lane that turns at the most recent
+    // touch. The receiving left boot must clear a descending loose ball.
+    for (let tick = Math.ceil(contact.plantAt * 240); tick / 240 < at - until; tick++) {
+      expect(clearance(tick / 240, checkedBoot)).toBeGreaterThan(.003);
+    }
+    expect(Math.abs(clearance(at, "ankleR"))).toBeLessThan(.02);
+  });
+
   it.each([
     { revised: false, preparedFootwork: false },
     { revised: true, preparedFootwork: false },
