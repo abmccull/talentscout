@@ -90,6 +90,10 @@ function validContactTimeline(value: unknown, ids: ReadonlySet<string>, events: 
   return pending.size === 0;
 }
 
+function appearanceIndex(value: unknown, count: number) {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value < count;
+}
+
 /** Decide whether this decoder can faithfully reconstruct a saved recording before exposing a replay control. */
 export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | PhysicalEyeTestClip {
   if (!object(value) || typeof value.id !== "string" || !Array.isArray(value.actors) || !value.actors.length)
@@ -103,6 +107,10 @@ export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | P
         typeof a.name === "string" &&
         typeof a.position === "string" &&
         Number.isFinite(a.shirt) &&
+        (value.v !== 3 || a.appearance === undefined || (
+          object(a.appearance) && Object.keys(a.appearance).length === 3 &&
+          appearanceIndex(a.appearance.skin, 6) && appearanceIndex(a.appearance.hair, 4) && appearanceIndex(a.appearance.cut, 5)
+        )) &&
         (a.side === "light" || a.side === "dark"),
     )
   )

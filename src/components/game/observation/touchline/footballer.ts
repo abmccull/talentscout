@@ -71,6 +71,7 @@ export interface FootballerOptions {
   shorts: number;
   skin: number;
   hair?: number;
+  hairCut?: number;
   socks?: number;
   keeper?: boolean;
   identity?: string;
@@ -206,7 +207,8 @@ export function createFootballer(
   const identity = options.identity ?? String(options.number ?? 5);
   const h = athleteIdentityHash(identity);
   const athlete = athleteAppearance(h, options.bodyFrame ?? filmBodyFrame(identity));
-  const data = athlete.hair === 3
+  const visual = options.hairCut === undefined ? athlete : { ...athlete, hair: options.hairCut };
+  const data = visual.hair === 3
     ? withTiedHair(canonical, joints.findIndex(([name]) => name === "head"), parts.indexOf("hair"))
     : canonical;
   const build = (h % 83) / 82, stanceSide = h % 2 === 0 ? -1 : 1;
@@ -239,7 +241,7 @@ export function createFootballer(
     colors[i*3+1] = palette[zone].g * pigment;
     colors[i*3+2] = palette[zone].b * pigment;
     const j = i * 3, x = verts[j], z = verts[j + 2];
-    fitAthletePoint(point.fromArray(verts, j), athlete, parts[zone]).toArray(verts, j);
+    fitAthletePoint(point.fromArray(verts, j), visual, parts[zone]).toArray(verts, j);
     crown = Math.max(crown, point.y);
     if (options.contactFilmKit && (zone === 5 || zone === 14) && z < .045) {
       // Keep the striking surfaces in their calibrated positions. Shape the heel counter behind them.
@@ -333,8 +335,13 @@ export function createFootballer(
       soles[joint === ankleL ? "L" : "R"].push(point.x, point.y, point.z);
     }
     if (joint !== headIndex || data.weights[i * 4] < .999) continue;
-    const reach = .32 * verts[j + 1] + .95 * verts[j + 2];
-    if (reach > forward) { forward = reach; forehead.fromArray(verts, j); }
+    point.fromArray(verts, j);
+    // A photographic haircut only changes the visible scalp. Retain the
+    // calibrated contact surface of this athlete's recorded head movement.
+    if (visual !== athlete && parts[data.zones[i]] === "hair")
+      fitAthletePoint(point.fromArray(data.positions, j), athlete, "hair");
+    const reach = .32 * point.y + .95 * point.z;
+    if (reach > forward) { forward = reach; forehead.copy(point); }
   }
   if (forward > -Infinity) {
     byName.head.worldToLocal(forehead);

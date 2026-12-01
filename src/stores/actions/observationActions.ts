@@ -1010,6 +1010,12 @@ export function createObservationActions(get: GetState, set: SetState) {
           : shapeOpeningObservationSession(session, openingLead);
       }
 
+      const completionId = session.activityInstanceId ?? session.id;
+      if ((gameState.completedInteractiveSessions ?? []).includes(completionId)) return;
+      const observedState = revealGamePortraits(gameState, [
+        ...(canonicalTargetId ? [canonicalTargetId] : []),
+        ...session.players.map((player) => player.playerId).sort(),
+      ], "observed", Object.values(playerProfiles));
       if (session.mode === "fullObservation") {
         const watchSourceId = footballSource ?? (scheduledActivity
           ? ["activity", gameState.currentSeason, gameState.currentWeek, scheduledActivity.instanceId ?? activityInstanceId].join(":")
@@ -1032,7 +1038,8 @@ export function createObservationActions(get: GetState, set: SetState) {
           const official = fixture && buildOfficialFilmSheet(fixture, gameState.matchRatings?.[fixture.id],
             !fixture.played ? cast?.filter(p => p.clubId === fixture.homeClubId).map(p => p.playerId) ?? [] : [],
             !fixture.played ? cast?.filter(p => p.clubId === fixture.awayClubId).map(p => p.playerId) ?? [] : [], gameState.players);
-          session = recordEyeTestFilm(session, observationGround, cast?.length ? cast : undefined, prior, official, careerFilmVersion(gameState));
+          session = recordEyeTestFilm(session, observationGround, cast?.length ? cast : undefined, prior, official,
+            careerFilmVersion(gameState), observedState.playerPortraits);
         }
       }
       const initialQuestion = session.scoutingQuestionId
@@ -1044,19 +1051,9 @@ export function createObservationActions(get: GetState, set: SetState) {
         resolveCuesForSession(gameState, session, initialQuestion),
       );
 
-      const completionId = session.activityInstanceId ?? session.id;
-      if ((gameState.completedInteractiveSessions ?? []).includes(completionId)) {
-        return;
-      }
       session = restoreInquiryDecisions(session, sourceContact, gameState.scout.unconnectedInquiries);
 
-      const nextState = revealGamePortraits({
-        ...gameState,
-        activeObservationSession: session,
-      }, [
-        ...(canonicalTargetId ? [canonicalTargetId] : []),
-        ...session.players.map((player) => player.playerId).sort(),
-      ], "observed", Object.values(playerProfiles));
+      const nextState = { ...observedState, activeObservationSession: session };
       set({
         activeSession: session,
         gameState: nextState,

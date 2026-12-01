@@ -104,6 +104,8 @@ export interface EyeTestActor {
   age?: number;
   /** Saved before this observer identifies or anonymises the shirt. */
   bodyFrame?: FilmBodyFrame;
+  /** Frozen visible portrait colours and hair on a newly recognised internal film. */
+  appearance?: import("./filmPortraitAppearance").FilmPortraitAppearance;
   /** A small displacement in the witnessed run, retained for faithful replay. */
   stride: number;
 }

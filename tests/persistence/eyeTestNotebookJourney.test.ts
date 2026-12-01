@@ -4,6 +4,8 @@ import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { eyeTestPractice } from "@/engine/observation/eyeTestNotebook";
 import { earlierNamedPassage, fileFrameComparison, illustrateFrame, playerFilmNotebook, recordedFilmForSource, reportCardsForPlayer } from "@/engine/observation/frameComparison";
 import { reviewEyeTestFollowUp } from "@/engine/observation/eyeTestRetest";
+import { filmHairPalette, filmPortraitAppearance, filmSkinPalette } from "@/engine/observation/filmPortraitAppearance";
+import type { EyeTestClipV3 } from "@/engine/observation/touchlineFilmTypes";
 import { getReturnMatchOpponents, getReturnWatchAlternative } from "@/engine/observation/eyeTestFollowUp";
 import { isHalfTimePhase } from "@/engine/observation/session";
 import { findTouchlineEncounter } from "@/engine/rivals/touchlineEncounter";
@@ -442,6 +444,22 @@ describe("field notebook", () => {
       const film = getEyeTestPossession(opening, 0)!.clip;
       if (film.v !== 3 || !film.pressureReception) throw Error("Expected the opening Irwell visit");
       const player = opening.players.find(subject => subject.playerId === film.pressureReception!.receiverId)!;
+      const ledger = store().gameState!.playerPortraits;
+      const binding = ledger?.reservations["person:v1:" + player.playerId]?.binding;
+      expect(binding?.canonicalFaceSha256).toMatch(/^[a-f0-9]{64}$/);
+      const appearance = filmPortraitAppearance(ledger, player.playerId, player.age);
+      if (!appearance) throw Error("Expected the named prospect's bound portrait to have a film sample");
+      expect(Object.keys(appearance).sort()).toEqual(["cut", "hair", "skin"]);
+      expect(filmSkinPalette[appearance.skin]).toBeDefined();
+      expect(filmHairPalette[appearance.hair]).toBeDefined();
+      expect([0, 1, 2]).toContain(appearance.cut);
+      const checkIdentity = (clip: EyeTestClipV3) => {
+        expect(clip.actors.find(actor => actor.id === player.playerId)).toMatchObject({ appearance });
+        const contextual = clip.actors.filter(actor => actor.contextual);
+        expect(contextual.length).toBeGreaterThan(0);
+        expect(contextual.every(actor => !Object.hasOwn(actor, "appearance"))).toBe(true);
+      };
+      checkIdentity(film);
       expect(store().markEyeTestObservation(markFor(player.playerId, 2))).toBe(true);
       finishWatch();
       store().endObservationSession(player.playerId);
@@ -473,6 +491,10 @@ describe("field notebook", () => {
         activityInstanceId: getInteractiveActivityCompletionKey(booked, day), returnScreen: "weekSimulation",
       });
       const returned = store().activeSession!;
+      const returnFilm = returned.recordedFilm?.[0];
+      if (returnFilm?.v !== 3) throw Error("Expected an independent recorded return");
+      checkIdentity(returnFilm);
+      expect(returnFilm.actors.find(actor => actor.id === returnFilm.pressureReception?.markerId)).toMatchObject({ contextual: true });
       store().beginSession();
       expect(store().markEyeTestObservation(markFor(player.playerId, 2))).toBe(true);
       finishWatch();
@@ -502,9 +524,19 @@ describe("field notebook", () => {
       expect(scheduledIds.some(id => later.consequenceState.consequences[id]?.status === "applied")).toBe(true);
       await saveGame(4, "Irwell after three weeks", later);
       const restored = (await loadGame(4))!;
+      expect(restored.playerPortraits!.reservations["person:v1:" + player.playerId].binding).toEqual(binding);
       expect(restored.reports[privatePass.id]).toEqual(privatePass);
+      const firstFiled = restored.reports[privatePass.id].evidenceAssessment!.filedFilm!;
+      expect(firstFiled.map(clip => clip.id)).toEqual([film.id]);
+      if (firstFiled[0].v !== 3) throw Error("Expected the original internal film");
+      checkIdentity(firstFiled[0]);
       const archive = restored.reports[report.id].evidenceAssessment!;
       expect(archive).toEqual(assessment);
+      expect(archive.filedFilm!.map(clip => clip.id)).toEqual([film.id, returnFilm.id]);
+      for (const clip of archive.filedFilm!) {
+        if (clip.v !== 3) throw Error("Expected both original internal recordings");
+        checkIdentity(clip);
+      }
       const retained = playerFilmNotebook({}, [restored.reports[report.id]], new Set([player.playerId]), restored.scout.id);
       expect(retained.map(item => item.mark.id)).toEqual([original.id, second.id]);
       for (const item of retained) {

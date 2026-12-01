@@ -4,6 +4,9 @@ import { SkinnedMesh, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { athleteAppearance, fitAthletePoint } from "@/components/game/observation/touchline/athleteAppearance";
 import { createRNG } from "@/engine/rng";
+import { revealPortraits } from "@/engine/players/portraits/allocation";
+import { bundledPortraitCatalog } from "@/engine/players/portraits/bundledCatalog";
+import { filmPortraitAppearance } from "@/engine/observation/filmPortraitAppearance";
 import { createSession } from "@/engine/observation/session";
 import { recordEyeTestFilm } from "@/engine/observation/eyeTestPossessions";
 import { resolveGroundBooking } from "@/engine/world/observationGrounds";
@@ -70,6 +73,18 @@ describe("footballers at observation distance", () => {
       recordEyeTestFilm({ ...session, watchSourceId: "fixture:" + fixture.id, players: [cast[i]] },
         ground, undefined, previous, sheet).recordedFilm!;
     const first = observe(1);
+    const portraits = revealPortraits({ players: Object.fromEntries(cast.map(p => [p.playerId, { id:p.playerId, age:p.age }])) },
+      [cast[1].playerId], { season:1, week:2 }, "observed", bundledPortraitCatalog).playerPortraits;
+    const known = { ...session, watchSourceId: "fixture:" + fixture.id, players: [cast[1]] };
+    const source = recordEyeTestFilm(known, ground, undefined, [], sheet, 3).recordedFilm!;
+    expect(recordEyeTestFilm(known, ground, undefined, source, sheet, 3, portraits).recordedFilm).toEqual(source);
+    expect(recordEyeTestFilm(known, ground, undefined, [], sheet, 2, portraits).recordedFilm).toEqual(first);
+    expect(filmPortraitAppearance(portraits, cast[2].playerId, cast[2].age)).toBeUndefined();
+    const arrived = recordEyeTestFilm(known, ground, undefined, [], sheet, 3, portraits).recordedFilm!;
+    const appearance = filmPortraitAppearance(portraits, cast[1].playerId, cast[1].age);
+    expect(appearance).toBeDefined();
+    expect(arrived.map(c => c.actors.find(a => a.id === cast[1].playerId)?.appearance)).toEqual(arrived.map(() => appearance));
+    expect(arrived.flatMap(c => c.actors).filter(a => a.contextual).every(a => !a.appearance)).toBe(true);
     for (const second of [observe(6), observe(6, first)]) {
       for (const actor of first[0].actors) {
         const other = second[0].actors.find(a => a.id === actor.id)!;
@@ -105,6 +120,28 @@ describe("footballers at observation distance", () => {
       expect(style.joints[i * 4]).toBe(head);
       expect(style.weights[i * 4]).toBe(1);
     }
+  });
+
+  it("uses the recorded scalp and pigments while preserving the rest of the fitted mesh", () => {
+    const actor = { id: kit.identity, name: "Recorded shirt", shirt: 2, side: "dark" as const, position: "ST", stride: 0 };
+    const make = (skin: number, hair: number, cut: number, v3 = true) => {
+      const footballer = createRecordedFootballer({ ...actor, appearance: { skin, hair, cut } }, v3);
+      return (footballer.root.getObjectByName("matchKit") as SkinnedMesh).geometry;
+    };
+    const geometry = make(3, 2, 2), alternate = make(4, 1, 0);
+    const a = geometry.getAttribute("position"), b = alternate.getAttribute("position");
+    const { zones } = footballerBuffers();
+    let changedHair = 0, changedBody = 0;
+    for (let i = 0; i < zones.length; i++) {
+      if (a.getX(i) === b.getX(i) && a.getY(i) === b.getY(i) && a.getZ(i) === b.getZ(i)) continue;
+      if (parts[zones[i]] === "hair") changedHair++; else changedBody++;
+    }
+    expect(changedHair).toBeGreaterThan(20);
+    expect(changedBody).toBe(0);
+    expect(geometry.getAttribute("color").array).not.toEqual(alternate.getAttribute("color").array);
+    const old = make(3, 2, 2, false), other = make(4, 1, 0, false);
+    expect(old.getAttribute("position").array).toEqual(other.getAttribute("position").array);
+    expect(old.getAttribute("color").array).toEqual(other.getAttribute("color").array);
   });
 
   it("seeks to the same identifiable arm carriage without changing the lower-body gait", () => {
