@@ -255,6 +255,7 @@ function recordedBearings(clip: PhysicalEyeTestClip): BearingTrack {
   const angles: Record<string, number[]> = Object.fromEntries(clip.actors.map(actor => [actor.id, []]));
   for (const at of times) {
     const sample = samplePlay(clip, at);
+    if (clip.v === 3) placeRecordedBall(clip, sample, at);
     faceThePlay(clip, sample, at);
     for (const actor of clip.actors) angles[actor.id].push(sample.actors[actor.id].heading);
   }
@@ -293,8 +294,7 @@ const contactPoses: Record<RecordedContact["motion"], TouchlineActorPose["pose"]
   pass: "kick", shoot: "kick", receive: "receive", dribble: "run", save: "dive", header: "header", throw: "throw",
 };
 
-/** The authored contact owns this window even when an unrelated gait or scan overlaps it. */
-function playContactPerformance(clip: Extract<PhysicalEyeTestClip, { v: 3 }>, sample: TouchlineSample, t: number) {
+function placeRecordedBall(clip: Extract<PhysicalEyeTestClip, { v: 3 }>, sample: TouchlineSample, t: number) {
   const path = sampleBallSegments(clip.ballSegments, t);
   if (path) {
     sample.ball = path.ball;
@@ -303,6 +303,21 @@ function playContactPerformance(clip: Extract<PhysicalEyeTestClip, { v: 3 }>, sa
   } else {
     // v2 possession heights are referenced to an 11 cm ball. The v3 renderer reads physical centre height.
     sample.ball.y = (clip.ground.ball === "lowBounce" ? .1 : .11) + Math.max(0, sample.ball.y - .11);
+  }
+}
+
+const contactGestures = new Set<TouchlineActorPose["pose"]>(["kick", "receive", "throw", "header", "dive", "catch"]);
+
+/** The authored contact owns this window even when an unrelated gait or scan overlaps it. */
+function playContactPerformance(clip: Extract<PhysicalEyeTestClip, { v: 3 }>, sample: TouchlineSample, t: number) {
+  // Remove the old symmetric gesture envelope. Otherwise a quick v3 push pass or touch
+  // can play its old wind-up before the recorded plant and restart after its recovery.
+  for (const state of Object.values(sample.actors)) {
+    if (!contactGestures.has(state.pose) && (!state.motion || state.motion.kind === "defend")) continue;
+    state.pose = state.speed > .22 ? "run" : "idle";
+    state.phase = state.gaitPhase ?? 0;
+    state.actionWeight = undefined;
+    state.motion = undefined;
   }
   for (const contact of clip.contacts) {
     if (t < contact.plantAt || t > contact.recoveryAt) continue;
@@ -327,6 +342,7 @@ export function sampleRecordedFilm(clip: PhysicalEyeTestClip, seconds: number): 
   const t = within(seconds, 0, 8);
   const sample = samplePlay(clip, t);
   if (!clip.groundCarries && clip.v === 2) return sample;
+  if (clip.v === 3) placeRecordedBall(clip, sample, t);
   faceThePlay(clip, sample, t);
   const { times, angles } = recordedBearings(clip);
   let low = 0, high = times.length - 1;

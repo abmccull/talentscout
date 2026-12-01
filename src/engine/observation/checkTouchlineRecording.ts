@@ -53,8 +53,16 @@ const recordedTakes: Record<string, readonly string[]> = {
   dribble: ["carry"], save: ["catch", "parry", "miss", "drop"], throw: ["throw"], header: ["header"],
 };
 
-function validContactTimeline(value: unknown, ids: ReadonlySet<string>) {
+function validContactTimeline(value: unknown, ids: ReadonlySet<string>, events: Record<string, unknown>[]) {
   if (!Array.isArray(value) || !value.length) return false;
+  // Physical testimony must correspond to the same contact that the rig plays.
+  const pending = new Map<string, string>();
+  for (const event of events) {
+    const motion = event.kind === "kick" ? (event.capture === "shoot" ? "shoot" : "pass")
+      : event.kind === "dive" || event.kind === "catch" ? "save"
+      : event.kind === "receive" || event.kind === "header" || event.kind === "throw" ? event.kind : undefined;
+    if (motion) pending.set(JSON.stringify([event.actorId, event.at]), motion);
+  }
   let previousAt = -1;
   const lastRecovery = new Map<string, number>();
   for (const c of value) {
@@ -69,10 +77,15 @@ function validContactTimeline(value: unknown, ids: ReadonlySet<string>) {
     if (!times.every((t): t is number => typeof t === "number" && Number.isFinite(t) && t >= 0 && t <= 8)) return false;
     if (times.some((t, i) => i > 0 && t < times[i - 1]) || times[2] < previousAt ||
         times[0] < (lastRecovery.get(c.actorId) ?? 0)) return false;
+    if (c.motion !== "dribble") {
+      const key = JSON.stringify([c.actorId, c.at]);
+      if (pending.get(key) !== c.motion) return false;
+      pending.delete(key);
+    }
     previousAt = times[2];
     lastRecovery.set(c.actorId, times[4]);
   }
-  return true;
+  return pending.size === 0;
 }
 
 /** Decide whether this decoder can faithfully reconstruct a saved recording before exposing a replay control. */
@@ -184,7 +197,7 @@ export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | P
     return false;
   if (value.v === 3 && (
     value.duration !== 8 || typeof value.sourceId !== "string" || !Array.isArray(value.groundCarries) ||
-    !validContactTimeline(value.contacts, ids) || !validateBallSegments(value.ballSegments, ids)
+    !validContactTimeline(value.contacts, ids, value.events) || !validateBallSegments(value.ballSegments, ids)
   )) return false;
   const restart = value.restart;
   const reception = value.pressureReception;

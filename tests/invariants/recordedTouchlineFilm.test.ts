@@ -77,7 +77,7 @@ describe("physical touchline recordings", () => {
     expect(isPlayableEyeTestClip(futureScenery)).toBe(true);
     expect(canRenderGroundRecipe(futureScenery.ground)).toBe(false);
   });
-  it("reconstructs only the actual eligible shirts at each match minute, even after a player's transfer", () => {
+  it.each([2, 3] as const)("reconstructs only eligible shirts and official goals in recording v%i, even after a transfer", version => {
     const fixture: Fixture = {
       id: "cup-32",
       homeClubId: "east",
@@ -116,9 +116,12 @@ describe("physical touchline recordings", () => {
       ground("academy"),
       cast,
       new Set(cast.map((p) => p.playerId)),
+      version,
     );
     expect(highlights).toHaveLength(3);
     for (const clip of highlights) {
+      expect(clip.v).toBe(version);
+      expect(isPlayableEyeTestClip(clip)).toBe(true);
       expect(clip.actors.find((a) => a.id === "h5")?.side).toBe("dark");
       expect(clip.actors.some((a) => a.id === "h11")).toBe(clip.minute >= 51);
       expect(clip.actors.some((a) => a.id === "h10")).toBe(clip.minute < 51);

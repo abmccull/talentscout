@@ -42,6 +42,14 @@ export function recordAnticipation(clip: EyeTestClipV2): EyeTestClipV2 {
     glance = lookAtShirt(clip, marker.id, subject, pass.start - 0.46, 0.5);
   } else return clip;
   const events = clip.events.filter(event =>
-    !(event.actorId === glance.actorId && event.kind === "scan" && event.at < (pressure?.at ?? glance.at)));
+    !(event.actorId === glance.actorId && event.kind === "scan" && event.at < (pressure?.at ?? glance.at)))
+    .map(event => {
+      // At this adjustment the receiver is still shielding. The later return is not yet evidence.
+      if (pressure?.outcome === "protect" && event.actorId === pressure.markerId && event.kind === "jockey" &&
+          event.at >= pressure.at && event.at < clip.ballTravel[1].start) {
+        return { ...event, description: "stays close behind the receiver." };
+      }
+      return event;
+    });
   return { ...clip, events: [...events, glance].sort((a, b) => a.at - b.at) };
 }

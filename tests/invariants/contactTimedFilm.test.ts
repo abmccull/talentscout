@@ -28,9 +28,19 @@ describe("contact-timed recordings", () => {
       expect(sample.actors[contact.actorId].foot).toBe(contact.foot);
       expect(sample.actors[contact.actorId].phase).toBe(.5);
     }
+    // A short push pass ends on its recorded recovery step. No residual v2 swing may reappear.
+    for (const contact of clip.contacts) {
+      for (const at of [contact.plantAt - .016, contact.recoveryAt + .016]) {
+        if (at < 0 || at > 8) continue;
+        const pose = sampleTouchlineFilm(film, at).actors[contact.actorId];
+        if (!pose.contact) expect(pose.motion?.contactAt).toBeUndefined();
+      }
+    }
     for (const at of [7.996, 3.1, 0, 7, 2.025]) {
       expect(sampleTouchlineFilm(archive, at)).toEqual(sampleTouchlineFilm(film, at));
     }
+    const first = clip.events.find(e => e.kind === "kick" || e.kind === "throw")!;
+    expect(isPlayableEyeTestClip({ ...clip, events: clip.events.map(e => e === first ? { ...e, at: .001 } : e) })).toBe(false);
     expect(isPlayableEyeTestClip({ ...clip, contacts: [] })).toBe(false);
     expect(isPlayableEyeTestClip({ ...clip, ballSegments: [] })).toBe(false);
     expect(isPlayableEyeTestClip({ ...clip, contacts: [{ ...clip.contacts[0], plantAt: Infinity }] })).toBe(false);
@@ -50,6 +60,22 @@ describe("contact-timed recordings", () => {
       expect(evidenceTime(tick / 20, true)).toBe(tick / 20);
       if (tick) expect(evidenceTime(tick / 20 - .00001, true)).toBe((tick - 1) / 20);
     }
+  });
+
+  it("withholds the future return pass when marking the defender closing on a protected reception", () => {
+    let protectedFilm;
+    for (let seed = 0; seed < 32; seed++) {
+      const clip = createTrainingFilm("return-window-" + seed, 0, 3);
+      if (clip.pressureReception?.outcome === "protect") { protectedFilm = clip; break; }
+    }
+    expect(protectedFilm).toBeDefined();
+    const clip = protectedFilm!;
+    const film = playEyeTestClip(clip);
+    const release = clip.ballTravel[1].start;
+    const marker = clip.pressureReception!.markerId;
+    const text = eyeTestFrameAt(film, release - .001).facts[marker].description;
+    expect(text).toContain("stays close behind the receiver");
+    expect(text).not.toMatch(/comes back|return|plays back/);
   });
 
   it("enrolls new internal careers and plays a retained passage across rollback", () => {
