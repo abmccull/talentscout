@@ -58,7 +58,7 @@ describe("contact-timed recordings", () => {
     const series = { observationRecordingVersion: 3 } as const;
     const source = createTrainingFilm("new-career", 0);
     const career = createSession({activityType:"schoolMatch",specialization:"youth", playerPool:[
-      { playerId:"prospect",name:"Jordan",position:"CM",isFocused:false,focusHistory:[],focusedPhases:[] },
+      { playerId:"prospect",name:"Jordan",position:"CM" },
     ], seed:"internal",week:1,season:1},createRNG("internal"));
     const recorded = recordEyeTestFilm(career, source.ground, undefined, [], undefined, careerFilmVersion(series));
     expect(recorded.recordedFilm!.every(clip => clip.v === 3)).toBe(true);
