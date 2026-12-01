@@ -435,6 +435,72 @@ describe("field notebook", () => {
     expect(after.reflectionJournal[s.id].playerIds).toEqual([]);
   }, 30_000);
 
+  it("keeps a two-visit Irwell report replayable after the source decision comes due across three live career weeks", async () => {
+    vi.stubEnv("NEXT_PUBLIC_OBSERVATION_RECORDING_VERSION", "3");
+    try {
+      const opening = await open("tutorial", "irwell-fixture-605");
+      const film = getEyeTestPossession(opening, 0)!.clip;
+      if (film.v !== 3 || !film.pressureReception) throw Error("Expected the opening Irwell visit");
+      const player = opening.players.find(subject => subject.playerId === film.pressureReception!.receiverId)!;
+      expect(store().markEyeTestObservation(markFor(player.playerId, 2))).toBe(true);
+      finishWatch();
+      store().endObservationSession(player.playerId);
+      const beforeChoice = store().gameState!;
+      const contactId = beforeChoice.openingCase!.sourceContactId!;
+      const rapport = beforeChoice.contacts[contactId].relationship;
+      store().resolveOpeningDiscoveryChoice("protect");
+      const initial = store().gameState!;
+      const decisionId = initial.openingCase!.decisionId!;
+      expect(initial.contacts[contactId].relationship).toBe(Math.min(100, rapport + 3));
+      const original = initial.reflectionJournal[opening.id].evidenceCards![0];
+      const day = initial.schedule.activities.findIndex(item => !item);
+      store().scheduleActivity({ type: "followUpSession", slots: 1, targetId: player.playerId, description: "Return to Irwell",
+        eyeTestFollowUp: { markId: original.id, condition: "underPressure", match: "smallSided" } }, day);
+      const booked = store().gameState!.schedule.activities[day]!;
+      store().startWeekSimulation();
+      store().startObservationSession("followUpSession", [player], player.playerId, {
+        activityInstanceId: getInteractiveActivityCompletionKey(booked, day), returnScreen: "weekSimulation",
+      });
+      const returned = store().activeSession!;
+      store().beginSession();
+      expect(store().markEyeTestObservation(markFor(player.playerId, 2))).toBe(true);
+      finishWatch();
+      store().endObservationSession();
+      const second = store().gameState!.reflectionJournal[returned.id].evidenceCards![0];
+      const unknown = getEvidenceUnknownOptions(original)[0];
+      store().selectPlayer(player.playerId);
+      store().submitReport("note", "", [], [], undefined, { evidenceCardId: original.id, secondEvidenceCardId: second.id,
+        claimOptionId: getEvidenceClaimOptions(original)[0].id, unknownOptionId: unknown.id,
+        nextTestId: getEvidenceNextTestOptions(unknown)[0].id, confidence: "tentative", recommendation: "monitor" });
+      const filed = Object.values(store().gameState!.reports).filter(report => report.playerId === player.playerId);
+      expect(filed).toHaveLength(1);
+      const report = filed[0], assessment = report.evidenceAssessment!;
+      expect(assessment.witnessedMarks?.map(item => item.id)).toEqual([original.id, second.id]);
+      expect(assessment.filedFilm).toHaveLength(2);
+      const scheduledIds = Object.values(store().gameState!.consequenceState.consequences)
+        .filter(row => row.decisionId === decisionId && row.status === "pending").map(row => row.id);
+      expect(scheduledIds.length).toBeGreaterThan(0);
+      for (let week = 0; week < 3; week++) {
+        const previous = store().gameState!.currentWeek;
+        if (!store().weekSimulation) store().startWeekSimulation();
+        await store().fastForwardWeek();
+        expect(store().gameState!.currentWeek).toBe(previous + 1);
+      }
+      const later = store().gameState!;
+      expect(scheduledIds.some(id => later.consequenceState.consequences[id]?.status === "applied")).toBe(true);
+      await saveGame(4, "Irwell after three weeks", later);
+      const restored = (await loadGame(4))!;
+      const archive = restored.reports[report.id].evidenceAssessment!;
+      expect(archive).toEqual(assessment);
+      const retained = playerFilmNotebook({}, [restored.reports[report.id]], new Set([player.playerId]), restored.scout.id);
+      expect(retained.map(item => item.mark.id)).toEqual([original.id, second.id]);
+      for (const item of retained) {
+        const frame = eyeTestFrameAt(playEyeTestClip(item.clip!), item.mark.atSeconds ?? item.mark.frameIndex * 2);
+        expect(frame.facts[player.playerId].id).toBe(item.mark.factId);
+      }
+    } finally { vi.unstubAllEnvs(); }
+  }, 90_000);
+
   it("archives an unsupported interpretation as an open question and honors declining a lead", async () => {
     const s = await open();
     const input = markFor(s.players[0].playerId);
