@@ -4,7 +4,7 @@ import { cameraPan, clearSightline, frameCamera } from "@/components/game/observ
 import { directSideline, sampleSidelineActor } from "@/components/game/observation/touchline/sidelineDirection";
 import { createTrainingFilm, TOUCHLINE_FAMILIES } from "@/engine/observation/eyeTestPossessions";
 import { recordPassage } from "@/engine/observation/recordTouchlineFilm";
-import type { ActionFamily, EyeTestClipV2 } from "@/engine/observation/touchlineFilmTypes";
+import type { ActionFamily, BallSegmentV3, EyeTestClipV2 } from "@/engine/observation/touchlineFilmTypes";
 import { sampleRecordedFilm } from "@/engine/observation/touchlineMotion";
 import { resolveGroundBooking } from "@/engine/world/observationGrounds";
 import type { GroundSetting } from "@/engine/world/observationGroundTypes";
@@ -18,8 +18,8 @@ function record(setting: GroundSetting, family: ActionFamily = "decoyRun") {
 describe("people at a recorded touchline", () => {
   it("lets a substitute point to the recorded rebound only after impact", () => {
     const clip = record("futsal");
-    const rebound = { start: 5, end: 7, event: "wall", p: [12, 0.3, 8], v: [-3, 0, 2],
-      a: [0, -9.81, 0], omega: [0, 0, 0] } as const;
+    const rebound: BallSegmentV3 = { start: 5, end: 7, event: "wall", p: [12, 0.3, 8], v: [-3, 0, 2],
+      a: [0, -9.81, 0], omega: [0, 0, 0] };
     const sub = directSideline({ ...clip, v: 3, performanceRevision: 2, ballSegments: [rebound] })
       .find(actor => actor.role === "substitute")!;
     expect(sub.cue?.target).toEqual([12, 8]);
