@@ -1,0 +1,204 @@
+import { chromium, expect } from "@playwright/test";
+import { createHash } from "node:crypto";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { parseArgs } from "node:util";
+import { bookFutsal, button, nextPassage, openWatch, readDisplayedClip } from "./lib/observation-watch-career.mjs";
+
+const { values } = parseArgs({ options: {
+  root: { type: "string", default: "." }, dir: { type: "string", default: "out" },
+  output: { type: "string" }, corpus: { type: "string" }, port: { type: "string", default: "3847" },
+  take: { type: "string" }, version: { type: "string", default: "3" },
+  ffmpeg: { type: "string", default: "ffmpeg" }, views: { type: "string", default: "default,tracked,close" },
+} });
+if (!values.output || !values.corpus) throw Error("Supply --output and --corpus (the frozen take folders)");
+const root = path.resolve(values.root), out = path.resolve(values.output);
+const origin = "http://127.0.0.1:" + values.port;
+const hash = b => createHash("sha256").update(b).digest("hex");
+const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+const clean = !execFileSync("git", ["status", "--porcelain", "--untracked-files=no"], { cwd: root, encoding: "utf8" }).trim();
+const cases = [
+  ["irwell-turn", "irwell-fixture-605", 1, "opening", "kick", 3.1],
+  ["irwell-catch", "irwell-fixture-605", 2, "opening", "catch", 4.232],
+  ["fen-common", "touchline-motion-check", 3, "opening", "run", 2.98],
+  ["red-willow", "red-willow", 2, "opening", "kick", 4.52],
+  ["lockhouse", "touchline-motion-check", 1, "futsal", "kick", 4.86],
+];
+const wanted = new Set(values.views.split(","));
+const takes = values.take ? values.take.split(",") : cases.map(row => row[0]);
+if (takes.some(id => !cases.some(([name]) => name === id))) throw Error("Unknown capture take");
+const statDir = path.resolve(root, values.dir);
+const htmlSha = hash(await readFile(path.join(statDir, "play.html")));
+const server = spawn(process.execPath, ["scripts/serve-static.mjs", "--dir", statDir, "--port", values.port],
+  { cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "inherit"] });
+const exit = once(server, "exit").then(() => { throw Error("Local server exited before capture"); });
+const ready = Promise.race([once(server.stdout, "data"), exit]);
+let browser;
+try {
+  await ready;
+  browser = await chromium.launch({ channel: "chromium", args: ["--enable-gpu", ...(process.platform === "win32" ? ["--use-angle=d3d11"] : [])] });
+  for (const [name, seed, phase, venue, eventKind, referenceTime] of cases.filter(([name]) => takes.includes(name))) {
+    const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, reducedMotion: "no-preference" });
+    const folder = path.join(out, name);
+    await mkdir(folder, { recursive: true });
+    const page = await context.newPage();
+    page.setDefaultTimeout(30000);
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.route(/^https?:/, route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    try {
+      const pitch = await openWatch(page, origin, seed);
+      if (venue === "futsal") await bookFutsal(page, pitch);
+      for (let p = 1; p < phase; p++) await nextPassage(page, pitch);
+      const canvas = pitch.getByTestId("touchline-film-canvas").first();
+      await expect(canvas).toHaveAttribute("data-render-state", "ready", { timeout: 60000 });
+      const clip = await readDisplayedClip(pitch);
+      const src = await readFile(path.join(values.corpus, seed + "_" + venue + "_" + phase, "clip.json"));
+      const frozen = JSON.parse(src);
+      const event = frozen.events.filter(e => e.kind === eventKind).sort((a,b) => Math.abs(a.at-referenceTime)-Math.abs(b.at-referenceTime))[0];
+      if (!event || clip.v !== Number(values.version) || clip.family !== frozen.family || clip.sourceId !== frozen.sourceId) {
+        throw Error("Frozen take mismatch: " + JSON.stringify({ requested: name, captured: [clip.id,clip.v,clip.family], expected: [frozen.sourceId,values.version,frozen.family] }));
+      }
+      const actor = clip.actors.find(a => a.id === event.actorId);
+      if (!actor) throw Error("The frozen action no longer has its participant");
+      const receipt = { name, seed, venue, phase, commit, trackedFilesClean: clean, htmlSha256: htmlSha,
+        capturedAt: new Date().toISOString(), clipId: clip.id, ground: clip.ground.groundName,
+        frozenClipSha256: hash(src), renderedClipSha256: hash(JSON.stringify(clip)), sourceId: clip.sourceId, version: clip.v,
+        actor: { id: actor.id, side: actor.side, shirt: actor.shirt }, referenceEvent: event, views: {}, errors };
+      await writeFile(path.join(folder,"clip.json"), JSON.stringify(clip,null,2));
+      const half = button(pitch, "Half speed");
+      await expect(half).toHaveAttribute("aria-pressed", "false");
+      const follow = pitch.getByRole("button", { name: /^Follow play\b/i });
+      if (wanted.has("default")) {
+        if (await follow.count()) await follow.click();
+        receipt.views.default = await filmLive(pitch, canvas, folder, "default");
+      }
+      const marker = pitch.getByRole("button", { name: new RegExp(actor.side + " shirt " + actor.shirt + "$") });
+      await marker.click();
+      if (wanted.has("tracked")) receipt.views.tracked = await filmLive(pitch, canvas, folder, "tracked");
+      if (wanted.has("close")) receipt.views.close = await diagnostic(pitch, canvas, actor.id, folder);
+      await writeFile(path.join(folder,"receipt.json"), JSON.stringify(receipt,null,2) + "\n");
+      console.log(JSON.stringify({ name, version: clip.v, views: Object.keys(receipt.views), errors }));
+      if (errors.length) throw Error("Runtime errors in career film");
+    } catch (error) {
+      await page.screenshot({ path: path.join(folder, "capture-failure.png") }).catch(() => {});
+      throw error;
+    } finally { await context.close(); }
+  }
+} finally { await browser?.close(); server.kill(); }
+
+async function rewind(pitch) {
+  const pause = button(pitch, "Pause passage");
+  if (await pause.isVisible()) await pause.click();
+  const slider = pitch.getByRole("slider").first();
+  await slider.press("End");
+  await slider.press("Home");
+  await expect(pitch.locator("[data-film-seconds]").first()).toHaveAttribute("data-film-seconds", "0");
+}
+
+async function filmLive(pitch, canvas, folder, label) {
+  await rewind(pitch);
+  const selected = await pitch.locator("[data-observation-pitch-marker][aria-pressed=true]").first().getAttribute("aria-label", { timeout: 250 }).catch(() => null);
+  const result = canvas.evaluate(node => new Promise((resolve, reject) => {
+    const film = node.closest("[data-film-seconds]");
+    const gl = node.getContext("webgl2"), extension = gl.getExtension("WEBGL_debug_renderer_info");
+    const adapter = gl.getParameter(extension?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+    const stream = node.captureStream(60);
+    const recorder = new MediaRecorder(stream, { mimeType:"video/webm;codecs=vp8", videoBitsPerSecond:9000000 });
+    const chunks = [];
+    let started, wallMs;
+    const timed = [];
+    recorder.ondataavailable = event => chunks.push(event.data);
+    recorder.onerror = event => reject(event.error);
+    recorder.onstop = async () => {
+      stream.getTracks().forEach(track => track.stop());
+      const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
+      const reader = new FileReader();
+      reader.onload = () => resolve({ width: node.width, height: node.height, adapter, timed, wallMs, video: reader.result.split(",")[1] });
+      reader.readAsDataURL(new Blob([bytes]));
+    };
+    film.closest("[data-testid=observation-pitch]").querySelector('[aria-label="Play passage"]').addEventListener("click", () => {
+      recorder.start(250);
+      started = performance.now();
+      function read() {
+        wallMs = performance.now() - started;
+        const at = Number(film.dataset.filmSeconds);
+        if (!timed.length || timed.at(-1).at !== at) timed.push({ at, wallMs });
+        if (at >= 8) { recorder.stop(); return; }
+        if (wallMs > 12000) { recorder.stop(); reject(Error("Career clock stalled at " + at)); return; }
+        requestAnimationFrame(read);
+      }
+      read();
+    }, { capture:true, once:true });
+    node.dataset.watchRecorder = "ready";
+  }));
+  await expect(canvas).toHaveAttribute("data-watch-recorder", "ready");
+  await button(pitch, "Play passage").click();
+  const { video, ...stats } = await result;
+  await canvas.evaluate(node => delete node.dataset.watchRecorder);
+  const raw = Buffer.from(video, "base64");
+  const target = path.join(folder, label+".webm");
+  // MediaRecorder's streaming container has no index. Remux the original packets
+  // so the viewer can seek while preserving every recorded frame and timestamp.
+  execFileSync(values.ffmpeg, ["-hide_banner","-loglevel","error","-y","-f","webm","-i","pipe:0","-map","0:v:0","-c","copy",target],
+    { input:raw, windowsHide:true });
+  const file = await readFile(target);
+  return { ...stats, file: label+".webm", mediaSha256: hash(file), noteSubject: selected, clockWithinOnePercent: Math.abs(8000-stats.wallMs) <= 80 };
+}
+
+async function diagnostic(pitch, canvas, actorId, folder) {
+  await rewind(pitch);
+  // Read the career's mounted scene from the existing React ref. This diagnostic never ships
+  // in the game. Its times are exact samples and cannot measure live frame delivery.
+  const handle = await canvas.evaluateHandle((node, actorId) => {
+    const key = Object.keys(node).find(key => key.startsWith("__reactFiber$"));
+    let scene;
+    for (let f=node[key]; f && !scene; f=f.return) {
+      for (let hook=f.memoizedState;hook && !scene;hook=hook.next) {
+        const ref=hook.memoizedState?.current;
+        if (typeof ref?.draw === "function" && typeof ref?.pick === "function") scene=ref;
+      }
+    }
+    if (!scene) throw Error("Mounted touchline scene is unavailable");
+    const rect = node.getBoundingClientRect(), width=rect.width, height=rect.height;
+    const crop = document.createElement("canvas"); crop.width=640; crop.height=432;
+    const ctx = crop.getContext("2d", { alpha:false });
+    let last={ x:width/2, y:height/2 };
+    return { capture(t) {
+      scene.draw(t, actorId, "touchline");
+      function locate(xMin,yMin,xMax,yMax,step) {
+        let x=0,y=0,n=0;
+        for (let i=Math.max(0,xMin);i<=Math.min(width,xMax);i+=step) {
+          for (let j=Math.max(0,yMin);j<=Math.min(height,yMax);j+=step) {
+            if (scene.pick(i,j)===actorId) { x+=i;y+=j;n++; }
+          }
+        }
+        return n ? { x:x/n,y:y/n } : null;
+      }
+      const coarse=locate(last.x-110,last.y-120,last.x+110,last.y+120,12) ?? locate(0,0,width,height,16);
+      if (coarse) last=locate(coarse.x-64,coarse.y-100,coarse.x+64,coarse.y+100,6) ?? coarse;
+      const w=Math.min(width,350),h=w*432/640;
+      const left=Math.max(0,Math.min(width-w,last.x-w/2)),top=Math.max(0,Math.min(height-h,last.y-h*.48));
+      ctx.drawImage(node,left/width*node.width,top/height*node.height,w/width*node.width,h/height*node.height,0,0,640,432);
+      return { t, left, top, width:w, height:h, actorLocated:Boolean(coarse), jpg:crop.toDataURL("image/jpeg",.96).split(",")[1] };
+    }, restore() { scene.draw(0,actorId,"touchline"); } };
+  }, actorId);
+  const encoder = spawn(values.ffmpeg, ["-hide_banner","-loglevel","error","-y","-f","image2pipe","-framerate","60","-vcodec","mjpeg","-i","pipe:0","-an","-c:v","libx264","-threads","2","-crf","17","-pix_fmt","yuv420p","-movflags","+faststart",path.join(folder,"close.mp4")], { stdio:["pipe","ignore","inherit"],windowsHide:true });
+  const finished=once(encoder,"exit");
+  const frames=[];
+  try {
+    for(let i=0;i<480;i++) {
+      const {jpg,...crop}=await handle.evaluate((h,t)=>h.capture(t),i/60);
+      const bytes=Buffer.from(jpg,"base64");
+      if(!encoder.stdin.write(bytes)) await once(encoder.stdin,"drain");
+      frames.push(crop);
+    }
+    encoder.stdin.end();
+    const [code]=await finished;
+    if(code!==0) throw Error("Diagnostic video encoder exited " + code);
+  } finally { encoder.kill(); await handle.evaluate(h=>h.restore()); await handle.dispose(); }
+  return { file:"close.mp4", mediaSha256:hash(await readFile(path.join(folder,"close.mp4"))), fps:60,
+    kind:"Exact indexed pose samples drawn on the career pitch; digital crop follows selected shirt", frames };
+}
