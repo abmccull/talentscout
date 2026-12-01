@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector3 } from "three";
 import { adjacentFilmFrame, cameraPan, clearSightline, clockSeconds, frameCamera, type LensAngle } from "@/components/game/observation/touchline/filmCamera";
 import { createPassageCamera, includeBall } from "@/components/game/observation/touchline/passageCamera";
-import { directPressureCamera, holdPressureCamera } from "@/components/game/observation/touchline/pressureCamera";
+import { directPressureCamera, frameGroup, holdPressureCamera } from "@/components/game/observation/touchline/pressureCamera";
 import { playEyeTestClip, sampleTouchlineFilm } from "@/engine/observation/eyeTestPossessions";
 import { compileContactFilm } from "@/engine/observation/recordContactFilm";
 import { recordPassage } from "@/engine/observation/recordTouchlineFilm";
@@ -96,6 +96,22 @@ describe("touchline footage", () => {
           expect(Math.abs(projected.y)).toBeLessThan(.9);
         }
       }
+    }
+  });
+
+  it("fits the outside edges of two shirts in a tight square duel shot", () => {
+    const aspect = 1;
+    const positions = { runner: { x: -1, z: 0 }, marker: { x: 1, z: 0 } };
+    const frame = frameGroup({ target: { x: 0, y: 1, z: 0 }, position: { x: 0, y: 3, z: 20 }, near: .2, fov: 5 },
+      [{ actors: positions, ball: { x: 0, y: .11, z: 0 } }], ["runner", "marker"], aspect, .11);
+    const camera = new PerspectiveCamera(frame.fov, aspect, frame.near, 275);
+    camera.position.set(frame.position.x, frame.position.y, frame.position.z);
+    camera.lookAt(frame.target.x, frame.target.y, frame.target.z);
+    camera.updateMatrixWorld();
+    for (const x of [-1.52, 1.52]) for (const y of [0, 1.94]) {
+      const corner = new Vector3(x, y, 0).project(camera);
+      expect(Math.abs(corner.x)).toBeLessThan(.9);
+      expect(Math.abs(corner.y)).toBeLessThan(.9);
     }
   });
 

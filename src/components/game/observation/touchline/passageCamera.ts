@@ -1,5 +1,6 @@
 import { sampleTouchlineFilm, type EyeTestPossession, type TouchlineSample } from "@/engine/observation/eyeTestPossessions";
 import type { PhysicalEyeTestClip } from "@/engine/observation/touchlineFilmTypes";
+import { bookedBallRadius } from "@/engine/world/observationPitchGeometry";
 import { cameraPan, clearSightline, frameCamera, framePossession, type LensAngle } from "./filmCamera";
 import { directPressureCamera, easeFrame, frameGroup, holdPressureCamera } from "./pressureCamera";
 
@@ -51,6 +52,7 @@ function composeWitnessCamera(film: EyeTestPossession, aspect: number) {
   const clip = film.clip;
   if (clip.v !== 3) throw new Error("A contact timeline is required");
   const { lengthM, widthM } = clip.ground;
+  const ballRadius = bookedBallRadius(clip.ground.ball);
   const opening = sampleTouchlineFilm(film, 0);
   const sides = new Map(clip.actors.map(actor => [actor.id, actor.side]));
   const keepers = new Set(clip.actors.filter(actor => actor.position === "GK").map(actor => actor.id));
@@ -97,7 +99,7 @@ function composeWitnessCamera(film: EyeTestPossession, aspect: number) {
       // watch likewise remains a deliberate view away from the play.
       if (nearby || subject) {
         const shot = subject && !nearby ? { actors: sample.actors, ball: { ...focus, y: .9 } } : sample;
-        const groupFrame = frameGroup(base, [shot], group, aspect);
+        const groupFrame = frameGroup(base, [shot], group, aspect, ballRadius);
         const composed = subject ? groupFrame : easeFrame(base, groupFrame, nearby);
         return subject ? composed : includeBall(composed, sample.ball, aspect);
       }
