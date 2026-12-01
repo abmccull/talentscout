@@ -108,7 +108,7 @@ export function frameCamera(angle: LensAngle, ball: PlanPoint, tracked: PlanPoin
 
 interface SampledShirts {
   actors: Record<string, PlanPoint>;
-  ball: PlanPoint;
+  ball: PlanPoint & { y?: number };
   ownerId?: string;
 }
 
@@ -116,7 +116,8 @@ interface SampledShirts {
  * sometimes cross, but a defender should not cover the tracked shirt for an
  * entire passage. This only reads positions visible in this recording. */
 export function clearSightline(angle: LensAngle, samples: readonly SampledShirts[], selectedId: string | null,
-  lengthM: number, widthM: number, aspect: number): number {
+  lengthM: number, widthM: number, aspect: number,
+  contacts: readonly { sample: SampledShirts; actorId: string; weight: number }[] = []): number {
   const sides = angle === "goalEnd" ? [.41, -.41, .68, -.68, .07] : [-.24, .24, -.53, .53, .04];
   let winner = sides[0], best = Infinity;
   for (const side of sides) {
@@ -138,6 +139,26 @@ export function clearSightline(angle: LensAngle, samples: readonly SampledShirts
         const torso = 0.95 * (1 - fraction) + camera.y * fraction;
         if (across <= .62 && torso <= 1.92) cost += (1 - across / .62) * 2;
         if (across <= .48 && camera.y * fraction <= 1.82) cost += 1 - across / .48;
+      }
+    }
+    // A good seat for most of a passage can still put a shirt squarely between the
+    // lens and the gloves. Check the actual height of the ball around each touch.
+    const camera = frameCamera(angle, opening.ball, undefined, tripod, lengthM, widthM, aspect, side, tripod).position;
+    for (const {sample, actorId, weight} of contacts) {
+      if (selectedId && actorId !== selectedId) continue;
+      const ball = sample.ball;
+      const dx = camera.x - ball.x, dz = camera.z - ball.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance < .01) continue;
+      for (const [id, body] of Object.entries(sample.actors)) {
+        if (id === actorId) continue;
+        const x = body.x - ball.x, z = body.z - ball.z;
+        const fraction = (x * dx + z * dz) / (distance * distance);
+        if (fraction <= 0 || fraction >= 1) continue;
+        const height = (ball.y ?? .11) * (1 - fraction) + camera.y * fraction;
+        if (height < 0 || height > 1.94) continue;
+        const across = Math.abs(x * dz - z * dx) / distance;
+        cost += weight * Math.max(0, 1 - across / .63);
       }
     }
     if (cost < best) { best = cost; winner = side; }

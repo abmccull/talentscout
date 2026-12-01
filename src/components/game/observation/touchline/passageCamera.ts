@@ -47,6 +47,17 @@ function composePassageCamera(film: EyeTestPossession, aspect: number) {
   const keepers = new Set(clip.actors.filter(actor => actor.position === "GK").map(actor => actor.id));
   const ballAnchors = samples.map(sample => sample.ball);
   const playAnchors = samples.map(sample => framePossession(sample, sides));
+  const contactSights = clip.v === 3 ? clip.contacts.filter(c => c.motion !== "dribble").flatMap(c =>
+    [-.12, 0, .12].map(offset => ({
+      sample: sampleAt(Math.min(clip.duration, Math.max(0, c.at + offset))),
+      actorId: c.actorId,
+      weight: (c.motion === "save" || c.motion === "shoot" ? 24 : 4) * (offset === 0 ? 2 : 1),
+    }))) : [];
+  // Take up a seat with a clear view of a keeper meeting a high delivery. The
+  // same approach gets the same treatment for a catch, a parry or a missed cross.
+  const keeperAction = clip.v === 3 ? clip.contacts.find(c => c.motion === "save" &&
+    clip.ballTravel.some(j => Math.abs(j.end - c.at) < .3 && j.lift > .5)) : undefined;
+  const keeperSeat = keeperAction && samples[0].actors[keeperAction.actorId];
   const sightlines = new Map<string, number>();
   const subjectFrames = new Map<string, Frame[]>();
   const contact = clip.pressureReception;
@@ -59,10 +70,11 @@ function composePassageCamera(film: EyeTestPossession, aspect: number) {
     const key = angle + ":" + (subject ?? "");
     let side = shot?.side ?? sightlines.get(key);
     if (side === undefined) {
-      side = clearSightline(angle, samples, subject, length, width, aspect);
+      const focal = subject ?? keeperAction?.actorId ?? null;
+      side = clearSightline(angle, samples, focal, length, width, aspect, subject ? [] : contactSights);
       sightlines.set(key, side);
     }
-    const seat = shot?.seat ?? (subject && samples[0].actors[subject] || samples[0].ball);
+    const seat = shot?.seat ?? (subject && samples[0].actors[subject] || keeperSeat || samples[0].ball);
     const t = time / spacing;
     let play: Frame;
     if (subject && !keepers.has(subject)) {
