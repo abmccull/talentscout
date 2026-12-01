@@ -13,6 +13,35 @@ export interface PressurePerformance {
   lungeTime: number;
 }
 
+/** Make room for the non-kicking leg before the pass, and for a touch between two
+ * fast strides. This clock is independent of when the upper-body expression changes. */
+export function pressureFootContacts(clip: EyeTestClipV2) {
+  const reception = clip.pressureReception;
+  if (!reception) return;
+  const contacts = new Map<string, { at: number; plant: boolean; approach: number; release: number }[]>();
+  for (const id of [reception.receiverId, reception.markerId]) {
+    const touches = [
+      ...clip.events.filter(e => e.actorId === id && (e.kind === "kick" || e.kind === "receive"))
+        .map(e => ({ at: e.at, plant: true })),
+      ...(clip.groundCarries ?? []).filter(c => c.actorId === id && c.timedContacts)
+        .flatMap(c => c.touches.slice(1, -1).map(k => ({ at: k.at, plant: false }))),
+    ].sort((a, b) => a.at - b.at);
+    contacts.set(id, touches.map((touch, i) => ({
+      ...touch,
+      approach: Math.min(0.29, (touch.at - (touches[i - 1]?.at ?? -2)) * 0.52),
+      release: Math.min(0.24, ((touches[i + 1]?.at ?? 10) - touch.at) * 0.48),
+    })));
+  }
+  return (id: string, t: number) => {
+    const touch = contacts.get(id)?.find(k => t > k.at - k.approach && t < k.at + k.release);
+    if (!touch) return;
+    const weight = t <= touch.at
+      ? MathUtils.smoothstep(t, touch.at - touch.approach, touch.at)
+      : 1 - MathUtils.smoothstep(t, touch.at, touch.at + touch.release);
+    return { at: touch.at, plant: touch.plant, weight };
+  };
+}
+
 /** Derive blocking once from the recording. Camera direction and seeking never affect the performers. */
 export function preparePressurePerformance(film: EyeTestPossession, clip: EyeTestClipV2) {
   const receive = clip.pressureReception;

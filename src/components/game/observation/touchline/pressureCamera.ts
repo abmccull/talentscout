@@ -9,16 +9,13 @@ type Frame = ReturnType<typeof frameCamera>;
  * All framing decisions use the visible shirts and ball, independent of the outcome. */
 export function directPressureCamera(
   sampleAt: (time: number) => Sample, receiverId: string, markerId: string, at: number,
-  teams: ReadonlyMap<string, string>, length: number, width: number, aspect: number,
+  outletId: string | undefined, length: number, width: number, aspect: number,
 ) {
   const contact = sampleAt(at);
   const receiver = contact.actors[receiverId];
   if (!receiver || !contact.actors[markerId]) return;
-  const otherShirts = Object.entries(contact.actors).filter(([id]) => id !== receiverId && teams.get(id) === teams.get(receiverId));
-  const distance = (point: Point) => Math.hypot(point.x - receiver.x, point.z - receiver.z);
-  const outlet = otherShirts.sort((a, b) => distance(a[1]) - distance(b[1]))[0];
   const subjects = [receiverId, markerId];
-  if (outlet && distance(outlet[1]) < 16) subjects.push(outlet[0]);
+  if (outletId && contact.actors[outletId]) subjects.push(outletId);
   const samples = [-.55, -.25, 0, .25, .55].map(offset => sampleAt(Math.max(0, at + offset)));
   const seat = { x: receiver.x, z: receiver.z };
   const side = clearSightline("touchline", samples, receiverId, length, width, aspect);

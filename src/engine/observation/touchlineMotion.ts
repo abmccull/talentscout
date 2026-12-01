@@ -195,6 +195,21 @@ const carryCompatible = (event: FilmEvent) =>
 const guardCompatible = (event: FilmEvent) =>
   !event.capture && (event.kind === "idle" || event.kind === "run" || event.kind === "jockey");
 
+const pressureBootEvents = new WeakMap<FilmEvent[], FilmEvent[]>();
+function actionEvents(clip: EyeTestClipV2, id: string, t: number) {
+  const pressure = clip.pressureReception;
+  if (!pressure || (pressure.receiverId !== id && pressure.markerId !== id)) return clip.events;
+  let touches = pressureBootEvents.get(clip.events);
+  if (!touches) {
+    touches = clip.events.filter(event => event.kind === "receive" || event.kind === "kick");
+    pressureBootEvents.set(clip.events, touches);
+  }
+  // An observed run or a press can overlap a boot action. Let the secondary
+  // stride play under the full approach/follow-through, even if the notes are 0.1s apart.
+  return touches.some(event => event.actorId === id && Math.abs(t - event.at) <= event.span / 2)
+    ? touches : clip.events;
+}
+
 function playerPose(clip: EyeTestClipV2, actor: EyeTestActor, t: number): TouchlineActorPose {
   const move = locomotion(clip, actor, t);
   let pose: TouchlineActorPose["pose"] = move.speed > 0.22 ? "run" : "idle";
@@ -211,11 +226,12 @@ function playerPose(clip: EyeTestClipV2, actor: EyeTestActor, t: number): Touchl
   let reachSide: "left" | "right" | undefined;
   let actionWeight: number | undefined;
   let best = Infinity;
-  for (const event of clip.events) {
+  const timeline = actionEvents(clip, actor.id, t);
+  for (const event of timeline) {
     if (event.actorId !== actor.id) continue;
     const distance = Math.abs(t - event.at) / (event.span / 2);
     if (distance > 1 || distance >= best) continue;
-    const window = gaitPhase !== undefined ? gestureWindow(clip.events, event) : undefined;
+    const window = gaitPhase !== undefined ? gestureWindow(timeline, event) : undefined;
     if (window && (t < window.start || t > window.end)) continue;
     best = distance;
     pose = event.kind;

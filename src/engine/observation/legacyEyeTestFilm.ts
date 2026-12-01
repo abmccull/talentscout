@@ -1,3 +1,4 @@
+import type { FilmBodyFrame } from "./filmBodyFrame";
 import type { EvidenceClassificationId } from "@/engine/core/types";
 import { createRNG } from "@/engine/rng";
 import type { ObservationSession, SessionPlayer } from "./types";
@@ -101,6 +102,8 @@ export interface EyeTestActor {
   /** A contextual bib has no verified player profile to add to a dossier. */
   contextual?: true;
   age?: number;
+  /** Saved before this observer identifies or anonymises the shirt. */
+  bodyFrame?: FilmBodyFrame;
   /** A small displacement in the witnessed run, retained for faithful replay. */
   stride: number;
 }

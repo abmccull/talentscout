@@ -1,3 +1,4 @@
+import { filmBodyFrame } from "./filmBodyFrame";
 import { createRNG } from "../rng";
 import type { GroundSnapshot } from "../world/observationGroundTypes";
 import type { EyeTestActor } from "./legacyEyeTestFilm";
@@ -52,6 +53,7 @@ function teamSheet(players: readonly SessionPlayer[], source: string, ground: Gr
     actors.push({
       id,
       name: player?.name ?? (side === "dark" ? "Dark" : "Light") + " shirt " + shirt,
+      bodyFrame: filmBodyFrame(id, player?.age),
       ...(player ? { age: player.age } : { contextual: true as const }),
       position: goalkeeper ? "GK" : player?.position === "GK" ? "" : (player?.position ?? ""),
       side,
@@ -201,6 +203,7 @@ export function recordPassage(input: FilmRecordingInput): EyeTestClipV2 {
       const player = byId.get(entry.playerId);
       return {
         id: entry.playerId,
+        bodyFrame: entry.bodyFrame ?? filmBodyFrame(entry.playerId),
         name: player?.name ?? (entry.side === "dark" ? "Dark" : "Light") + " shirt " + entry.shirt,
         ...(player ? { age: player.age } : { contextual: true as const }),
         side: entry.side,

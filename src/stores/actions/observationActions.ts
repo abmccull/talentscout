@@ -1027,7 +1027,7 @@ export function createObservationActions(get: GetState, set: SetState) {
           const fixture = fixtureId ? gameState.fixtures[fixtureId] : undefined;
           const official = fixture && buildOfficialFilmSheet(fixture, gameState.matchRatings?.[fixture.id],
             !fixture.played ? cast?.filter(p => p.clubId === fixture.homeClubId).map(p => p.playerId) ?? [] : [],
-            !fixture.played ? cast?.filter(p => p.clubId === fixture.awayClubId).map(p => p.playerId) ?? [] : []);
+            !fixture.played ? cast?.filter(p => p.clubId === fixture.awayClubId).map(p => p.playerId) ?? [] : [], gameState.players);
           session = recordEyeTestFilm(session, observationGround, cast?.length ? cast : undefined, prior, official);
         }
       }

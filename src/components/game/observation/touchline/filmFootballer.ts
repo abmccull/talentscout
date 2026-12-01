@@ -4,7 +4,7 @@ import type { FootballerPose, createFootballer } from "./footballer";
 import type { ContactAnchor } from "./contactPlacement";
 import type { RecordedMotion } from "./capturedMotion";
 import { planFootballSteps } from "./footballerFootwork";
-import { preparePressurePerformance } from "./pressurePerformance";
+import { preparePressurePerformance, pressureFootContacts } from "./pressurePerformance";
 import { matchBallRadius } from "./matchBallRoll";
 
 const ACTION: Record<string, FootballerPose["action"]> = {
@@ -56,11 +56,13 @@ function archivedMotion(
 
 /** Actor and ball samples share one event timeline, so replaying backwards or changing lens cannot move contact. */
 export function createFilmPoseSampler(film: EyeTestPossession) {
+  if (film.clip.v !== 2) throw new Error("A physical pitch is required");
   const recorded = film.clip;
-  if (recorded.v !== 2) throw new Error("A physical pitch is required");
   const anchors = new Map<string, Map<number, ContactAnchor>>();
   const footwork = new Map<string, ReturnType<typeof planFootballSteps>>();
+  const reception = recorded.pressureReception;
   const pressure = preparePressurePerformance(film, recorded);
+  const duelFootwork = pressureFootContacts(recorded);
   const shirts = new Map(recorded.actors.map(actor => [actor.id, actor.shirt]));
   const keepers = new Set(recorded.actors.filter((actor) => actor.position === "GK").map((actor) => actor.id));
   const distributions = recorded.ballTravel.filter((path) => path.startHeight > 0.3 && keepers.has(path.fromId));
@@ -141,6 +143,9 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
         if (incoming) gripWeight *= (seconds - incoming.end) / 0.2;
       }
     }
+    const performance = pressure?.(actorId, seconds);
+    const duelActor = reception?.receiverId === actorId || reception?.markerId === actorId;
+    const touch = duelActor ? duelFootwork?.(actorId, seconds) : undefined;
     return model.pose({
       action: ACTION[state.pose] ?? "idle",
       phase: step?.phase ?? (state.gaitPhase ?? state.phase) * Math.PI * 2,
@@ -155,7 +160,9 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       speed: state.speed,
       seconds,
       motion,
-      pressure: pressure?.(actorId, seconds),
+      pressure: performance,
+      duelActor,
+      duelTouch: touch && { anchor: contactAnchor(actorId, touch.at, state.foot), weight: touch.weight, plant: touch.plant },
       heldBall,
       gripWeight,
       release,

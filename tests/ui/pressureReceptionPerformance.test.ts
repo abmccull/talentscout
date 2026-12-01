@@ -95,7 +95,7 @@ it("shows a distinct shoulder check, shield, cut and chase on the game rig", () 
     const marker = clip.actors.find(actor => actor.id === markerId)!;
     const steps = planFootballSteps(clip.tracks[markerId], clip.duration, marker.shirt, time => sampleTouchlineFilm(film, time).actors[markerId].heading);
     let plants = 0;
-    for (let frame = 1; frame <= 90; frame++) {
+    for (let frame = -45; frame <= 90; frame++) {
       const time = at + frame / 60;
       const moment = sampleTouchlineFilm(film, time);
       const body = moment.actors[markerId];
@@ -112,4 +112,29 @@ it("shows a distinct shoulder check, shield, cut and chase on the game rig", () 
     expect(plants).toBeGreaterThan(4);
   }
   expect(seen.size).toBe(3);
+});
+
+it.each([
+  [0, "markerId", "ankleR", 0.60],
+  [3, "receiverId", "ankleL", 1.167],
+  [8, "receiverId", "ankleL", -0.30],
+  [10, "receiverId", "ankleR", 0.50],
+  [15, "markerId", "ankleL", 1.80],
+] as const)("keeps the boot continuous between overlapping gestures in recording %s", (seed, role, joint, offset) => {
+  const clip = createTrainingFilm("performance-" + seed, TOUCHLINE_FAMILIES.indexOf("receiveUnderPressure"));
+  const reception = clip.pressureReception!;
+  const film = playEyeTestClip(clip), pose = createFilmPoseSampler(film);
+  const actor = reception[role];
+  const player = createFootballer({ shirt: 0x555555, shorts: 0x202020, skin: 0xbe916c, identity: actor }, library);
+  const boot = player.root.getObjectByName(joint)!;
+  let previous: Vector3 | undefined;
+  for (let frame = -30; frame <= 30; frame++) {
+    const time = reception.at + offset + frame * 0.005;
+    const at = sampleTouchlineFilm(film, time);
+    pose(player, actor, at.actors[actor], time, at);
+    const current = boot.getWorldPosition(new Vector3());
+    // The former gesture overlap moved the support ankle up to 18 cm in 5 ms.
+    if (previous) expect(current.distanceTo(previous)).toBeLessThan(0.08);
+    previous = current;
+  }
 });

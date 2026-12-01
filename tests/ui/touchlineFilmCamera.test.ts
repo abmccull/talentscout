@@ -15,16 +15,11 @@ describe("touchline footage", () => {
       const contact = clip.pressureReception!;
       const film = playEyeTestClip(clip);
       const sampleAt = (at: number) => sampleTouchlineFilm(film, at);
-      const teams = new Map(clip.actors.map(actor => [actor.id, actor.side]));
+      const outlet = clip.actors.find(actor => actor.role === "outlet")!;
       for (const aspect of [1.45, 2.25]) {
         const shot = directPressureCamera(sampleAt, contact.receiverId, contact.markerId, contact.at,
-          teams, ground.lengthM, ground.widthM, aspect)!;
-        const shirts = sampleAt(contact.at).actors, receiver = shirts[contact.receiverId];
-        const teammates = Object.entries(shirts).filter(([id]) => id !== contact.receiverId && teams.get(id) === teams.get(contact.receiverId));
-        const distance = (shirt: { x: number; z: number }) => Math.hypot(shirt.x - receiver.x, shirt.z - receiver.z);
-        const outlet = teammates.sort((a, b) => distance(a[1]) - distance(b[1]))[0];
-        const ids = [contact.receiverId, contact.markerId];
-        if (distance(outlet[1]) < 16) ids.push(outlet[0]);
+          outlet.id, ground.lengthM, ground.widthM, aspect)!;
+        const ids = [contact.receiverId, contact.markerId, outlet.id];
         const camera = new PerspectiveCamera(shot.frame.fov, aspect, shot.frame.near, 275);
         camera.position.set(shot.frame.position.x, shot.frame.position.y, shot.frame.position.z);
         camera.lookAt(shot.frame.target.x, shot.frame.target.y, shot.frame.target.z);

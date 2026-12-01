@@ -4,7 +4,7 @@ import {
   Frustum, Material, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, RingGeometry, Scene, Sphere, Texture,
   Vector3, WebGLRenderer, SRGBColorSpace, LinearFilter, PCFShadowMap, TextureLoader, EquirectangularReflectionMapping,
 } from "three";
-import { sampleTouchlineFilm, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
+import { sampleTouchlineFilm, type EyeTestActor, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
 import { createFilmPoseSampler } from "./filmFootballer";
 import { createBallRoll, matchBallRadius } from "./matchBallRoll";
 import type { GroundSnapshot } from "@/engine/world/observationGrounds";
@@ -30,6 +30,19 @@ function paletteIdentity(identity: string): number {
   let value = 0;
   for (let i = 0; i < identity.length; i++) value = (value * 31 + identity.charCodeAt(i)) >>> 0;
   return value;
+}
+
+const skinTones = [0xcf9a73, 0xad7755, 0x84553d, 0xdeae89, 0x73503f, 0xb58467];
+const hairTones = [0x33291f, 0x251e1c, 0x65503b, 0x734d35];
+
+export function createRecordedFootballer(actor: EyeTestActor) {
+  const identity = paletteIdentity(actor.id), dark = actor.side === "dark", keeper = actor.position === "GK";
+  return createFootballer({
+    identity: actor.id, bodyFrame: actor.bodyFrame, number: actor.shirt, keeper,
+    shirt: keeper ? (dark ? 0xb08a4c : 0x68618e) : (dark ? 0x194d43 : 0xece7d7),
+    shorts: dark ? 0x1c3536 : 0x424955, socks: dark ? 0x326950 : 0xe8dfca,
+    skin: skinTones[identity % skinTones.length], hair: hairTones[(identity >>> 4) % hairTones.length],
+  });
 }
 
 function paintSky(ground: GroundSnapshot, scene: Scene, centre: { x: number; z: number }) {
@@ -206,18 +219,8 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     ballShade.material = ballShadeMaterial;
     const contactOpacity = ballShadeMaterial.opacity;
     scene.add(ball, ballShade);
-    const skin = [0xcf9a73, 0xad7755, 0x84553d, 0xdeae89, 0x73503f, 0xb58467];
-    const knownAges = film.clip.actors.flatMap(actor => actor.age === undefined ? [] : [actor.age])
-      .sort((a, b) => a - b);
-    const squadAge = knownAges[Math.floor(knownAges.length / 2)];
     const players = film.clip.actors.map(actor => {
-      const identity = paletteIdentity(actor.id);
-      const keeper = actor.position === "GK";
-      const dark = actor.side === "dark";
-      const model = createFootballer({ identity: actor.id, age: actor.age ?? squadAge, number: actor.shirt, keeper,
-        shirt: keeper ? (dark ? 0xb08a4c : 0x68618e) : (dark ? 0x194d43 : 0xece7d7),
-        shorts: dark ? 0x1c3536 : 0x424955, socks: dark ? 0x326950 : 0xe8dfca,
-        skin: skin[identity % skin.length], hair: [0x33291f, 0x251e1c, 0x65503b, 0x734d35][(identity >>> 4) % 4] });
+      const model = createRecordedFootballer(actor);
       const shadow = sharedShadow.clone();
       scene.add(model.root, shadow);
       return { model, actor, shadow };
@@ -238,6 +241,7 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     const spacing = 0.25;
     const focals = [initial.ball];
     const shirtSides = new Map(film.clip.actors.map(actor => [actor.id, actor.side]));
+    const outletId = film.clip.actors.find(actor => actor.role === "outlet")?.id;
     const playFocals = [framePossession(initial, shirtSides)];
     const castPositions = [initial];
     const cameraSides = new Map<string, number>();
@@ -262,7 +266,7 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
       camera.updateProjectionMatrix();
       cameraSides.clear();
       pressureShot = contact && directPressureCamera(t => sampleTouchlineFilm(film, t),
-        contact.receiverId, contact.markerId, contact.at, shirtSides, ground.lengthM, ground.widthM, camera.aspect);
+        contact.receiverId, contact.markerId, contact.at, outletId, ground.lengthM, ground.widthM, camera.aspect);
     }
     function draw(seconds: number, selectedId: string | null, angle: LensAngle) {
       const sample = sampleTouchlineFilm(film, seconds);

@@ -426,7 +426,7 @@ export function createMatchActions(get: GetState, set: SetState) {
     const ground = booking?.observationGround ?? resolveActivityGround(gameState,
       { type: "attendMatch", targetId: fixture.id, description: "", slots: 1 });
     if (ground) {
-      const sheet = buildOfficialFilmSheet(updatedFixture, attendedRatings, activeMatch.homeStarterIds ?? [], activeMatch.awayStarterIds ?? []);
+      const sheet = buildOfficialFilmSheet(updatedFixture, attendedRatings, activeMatch.homeStarterIds ?? [], activeMatch.awayStarterIds ?? [], gameState.players);
       const cast = [...homePlayers, ...awayPlayers].map(p => filmPlayer(p, gameState.clubs));
       const knownIds = new Set([...activeMatch.focusSelections.map(s => s.playerId), ...(gameState.watchlist ?? []),
         ...Object.values(newObservations).map(o => o.playerId), ...Object.values(gameState.reports ?? {}).map(r => r.playerId)]);

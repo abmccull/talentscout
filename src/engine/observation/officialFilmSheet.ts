@@ -1,3 +1,4 @@
+import { filmBodyFrame, type FilmBodyFrame } from "./filmBodyFrame";
 import type { Fixture, PlayerMatchRating } from "../core/types";
 import { createRNG } from "../rng";
 
@@ -8,6 +9,7 @@ export interface OfficialAppearance {
   entered: number;
   left: number;
   position?: string;
+  bodyFrame?: FilmBodyFrame;
 }
 export interface OfficialFilmSheet {
   fixtureId: string;
@@ -24,6 +26,7 @@ export function buildOfficialFilmSheet(
   ratings: Record<string, PlayerMatchRating> | undefined,
   kickoffHomeIds: readonly string[],
   kickoffAwayIds: readonly string[],
+  profiles?: Readonly<Record<string, { age?: number }>>,
 ): OfficialFilmSheet {
   const bySide = { dark: [...new Set(kickoffHomeIds)], light: [...new Set(kickoffAwayIds)] };
   const appearances: OfficialAppearance[] = [];
@@ -71,7 +74,7 @@ export function buildOfficialFilmSheet(
     homeClubId: fixture.homeClubId,
     awayClubId: fixture.awayClubId,
     played: fixture.played,
-    appearances,
+    appearances: appearances.map(entry => ({ ...entry, bodyFrame: filmBodyFrame(entry.playerId, profiles?.[entry.playerId]?.age) })),
     goals: [...(fixture.scorers ?? [])],
   };
 }

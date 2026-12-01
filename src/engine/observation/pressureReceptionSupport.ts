@@ -5,6 +5,42 @@ type SupportRole = "passer" | "outlet" | "cover";
 type LeadIn = readonly [GroundPoint, GroundPoint, GroundPoint, GroundPoint];
 type FollowThrough = readonly [GroundPoint, GroundPoint, GroundPoint, GroundPoint, GroundPoint];
 
+// Translate the entire run so a spare shirt starts in a free lane. Moving just
+// the contact landmark would produce an artificial burst of speed at reception.
+function clearReceivingLane(clip: EyeTestClipV2, receiverId: string, markerId: string, at: number) {
+  const times = Array.from({ length: 43 }, (_, i) => Math.max(0, at - 0.5) + i / 30);
+  const positions = new Map(clip.actors.map(actor =>
+    [actor.id, times.map(t => trackPosition(clip.tracks[actor.id], t))] as const));
+  const receiver = positions.get(receiverId)!;
+  const marker = positions.get(markerId)!;
+  const clearance = 1.15;
+  const directions = [[0, 1], [0, -1], [1, 0], [-1, 0], [0.707, 0.707], [-0.707, 0.707], [0.707, -0.707], [-0.707, -0.707]];
+  for (const actor of clip.actors) {
+    const track = clip.tracks[actor.id];
+    if (actor.role || actor.position === "GK" || track.length !== 5) continue;
+    const path = positions.get(actor.id)!;
+    const overlaps = (other: GroundPoint[], dx: number, dz: number) =>
+      path.some(([x, z], i) => (x + dx - other[i][0]) ** 2 + (z + dz - other[i][1]) ** 2 < clearance ** 2);
+    if (!overlaps(receiver, 0, 0) && !overlaps(marker, 0, 0)) continue;
+    const neighbours = Array.from(positions).filter(([id]) => id !== actor.id);
+    const xLimit = clip.ground.lengthM / 2 - 0.55;
+    const zLimit = clip.ground.widthM / 2 - 0.55;
+    let moved = false;
+    for (let radius = 0.65; radius <= 12 && !moved; radius += 0.65) {
+      for (const [lateralX, lateralZ] of directions) {
+        const dx = rounded(lateralX * radius), dz = rounded(lateralZ * radius);
+        if (track.some(([x, z]) => Math.abs(x + dx) > xLimit || Math.abs(z + dz) > zLimit)) continue;
+        if (neighbours.some(([, other]) => overlaps(other, dx, dz))) continue;
+        const offset = ([x, z]: GroundPoint): GroundPoint => [rounded(x + dx), rounded(z + dz)];
+        clip.tracks[actor.id] = [offset(track[0]), offset(track[1]), offset(track[2]), offset(track[3]), offset(track[4])];
+        positions.set(actor.id, path.map(offset));
+        moved = true;
+        break;
+      }
+    }
+  }
+}
+
 /** Only the two nearest spare shirts have time to join the play after the first touch.
  * On a three-a-side court those shirts are already part of the main duel. */
 export function recordPressureShapeReaction(clip: EyeTestClipV2) {
@@ -38,6 +74,7 @@ export function recordPressureShapeReaction(clip: EyeTestClipV2) {
     ];
     clip.tracks[nearest.id] = [track[0], track[1], track[2], delayed ? track[3] : position(1), position(delayed ? 1 : 2)];
   }
+  clearReceivingLane(clip, reception.receiverId, reception.markerId, arrival.end);
 }
 
 // The three shirts see the same pass. The first four landmarks keep them making

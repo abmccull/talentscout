@@ -81,6 +81,25 @@ describe("off-ball reactions in the pressure reception", () => {
     expect(seen.size).toBe(3);
   });
 
+  it.each(settings)("keeps spare shirts clear of both bodies through the first touch at %s", setting => {
+    let closest = Infinity;
+    for (let seed = 0; seed < 60; seed++) {
+      const clip = opening(setting, seed);
+      const touch = clip.pressureReception!;
+      const duel = [clip.tracks[touch.receiverId], clip.tracks[touch.markerId]];
+      const extras = clip.actors.filter(actor => !actor.role && actor.position !== "GK");
+      for (let tick = -30; tick <= 51; tick++) {
+        const t = touch.at + tick / 60;
+        const bodies = duel.map(track => trackPosition(track, t));
+        for (const extra of extras) {
+          const [x, z] = trackPosition(clip.tracks[extra.id], t);
+          for (const [otherX, otherZ] of bodies) closest = Math.min(closest, Math.hypot(x - otherX, z - otherZ));
+        }
+      }
+    }
+    expect(closest).toBeGreaterThan(1);
+  });
+
   it("reacts from the actual ball arrival with the adjacent shirts and keeps the far line in place", () => {
     const clip = opening("academy", 3);
     const arrival = clip.ballTravel[0];

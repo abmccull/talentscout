@@ -10,6 +10,7 @@ import {
   type RecordedMotion,
 } from "./capturedMotion";
 import { createContactPlacement, type ContactAnchor } from "./contactPlacement";
+import { filmBodyFrame, type FilmBodyFrame } from "@/engine/observation/filmBodyFrame";
 import { withTiedHair } from "./tiedHair";
 import { athleteAppearance, fitAthletePoint, type AthleteAppearance } from "./athleteAppearance";
 import type { FootballStep } from "./footballerFootwork";
@@ -45,6 +46,8 @@ export interface FootballerPose {
   speed?: number;
   motion?: RecordedMotion;
   pressure?: PressurePerformance;
+  duelActor?: boolean;
+  duelTouch?: { anchor: ContactAnchor; weight: number; plant: boolean };
   contact?: ContactAnchor;
   heldBall?: ContactAnchor["ball"];
   gripWeight?: number;
@@ -58,7 +61,7 @@ export interface FootballerOptions {
   socks?: number;
   keeper?: boolean;
   identity?: string;
-  age?: number;
+  bodyFrame?: FilmBodyFrame;
   number?: number;
 }
 
@@ -187,11 +190,12 @@ export function createFootballer(
     options.skin,
     0x515952,
   ].map((v) => new T.Color(v));
-  const h = Array.from(options.identity ?? String(options.number ?? 5)).reduce(
+  const identity = options.identity ?? String(options.number ?? 5);
+  const h = Array.from(identity).reduce(
     (n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619) >>> 0,
     2166136261,
   );
-  const athlete = athleteAppearance(h, options.age);
+  const athlete = athleteAppearance(h, options.bodyFrame ?? filmBodyFrame(identity));
   const data = athlete.hair === 3
     ? withTiedHair(canonical, joints.findIndex(([name]) => name === "head"), parts.indexOf("hair"))
     : canonical;
@@ -308,6 +312,8 @@ export function createFootballer(
     speed = stride * 4.4,
     motion,
     pressure,
+    duelActor = false,
+    duelTouch,
     contact,
     heldBall,
     gripWeight = 1,
@@ -583,9 +589,11 @@ export function createFootballer(
         posePressurePerformance(byName, library, pressure, side, phase, motion?.contactAt !== undefined ? motion.weight : 0);
       }
       const grounded = motion?.kind === "defend" || (!motion && upperBodyGesture) ? travel : activeGait;
-      contacts.steps(step, grounded,
+      // Throughout the duel, the game track owns each stride. Captured feet are
+      // guided off those footprints for the actual touch, not for its entire windup.
+      contacts.steps(step, duelActor ? 1 : grounded, duelActor ? 1 :
         Math.min(1, 0.13 + (1 - Math.cos(travelYaw)) * 0.85 + Math.abs(cornering) * 0.55));
-      contacts.ready(root, stanceSide * (0.068 + 0.05 * build), planted);
+      if (!duelActor) contacts.ready(root, stanceSide * (0.068 + 0.05 * build), planted);
       if (activeGait > 0.001) contacts.clearSwing();
     }
     // Keep the runner recognisable from behind without altering contacts or stride timing.
@@ -599,9 +607,10 @@ export function createFootballer(
       byName.elbowL.rotateX(-athlete.armDrive * runningStyle);
       byName.elbowR.rotateX(-athlete.armDrive * runningStyle);
     }
-    if (contact && motion && motion.kind !== "defend") {
+    if (contact && motion && motion.kind !== "defend" && (!duelActor || motion.kind === "save")) {
       contacts.ball(contact, side, motion.phase, motion.weight, motion.kind === "save", motion.kind !== "dribble");
     }
+    if (duelTouch) contacts.ball(duelTouch.anchor, side, 0.5, duelTouch.weight, false, duelTouch.plant);
     if (heldBall) {
       const grip = motion?.kind === "save" ? T.MathUtils.smoothstep(motion.phase, 0.5, 0.85) : 1;
       contacts.cradle(root, heldBall, grip * gripWeight);

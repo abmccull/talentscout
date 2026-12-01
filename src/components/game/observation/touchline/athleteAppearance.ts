@@ -1,9 +1,10 @@
+import type { FilmBodyFrame } from "@/engine/observation/filmBodyFrame";
 import { MathUtils, type Vector3 } from "three";
 
 const { smoothstep, lerp } = MathUtils;
 
 /** A presentation-only build. The same named athlete keeps their kit habits and carriage between fixtures. */
-export function athleteAppearance(identity: number, age = 17) {
+export function athleteAppearance(identity: number, frame: FilmBodyFrame) {
   // Separate noisy channels, including for neighbouring generated player IDs.
   let state = identity >>> 0;
   function draw() {
@@ -12,12 +13,12 @@ export function athleteAppearance(identity: number, age = 17) {
     value = Math.imul(value ^ (value >>> 15), 0x735a2d97);
     return ((value ^ (value >>> 15)) >>> 0) / 4294967296;
   }
-  const maturity = smoothstep(Number.isFinite(age) ? age : 17, 12, 20);
-  const stature = draw(), frame = draw(), chest = draw(), legs = draw();
+  const maturity = frame === "slight" ? .14 : frame === "filledOut" ? 1 : .62;
+  const stature = draw(), breadth = draw(), chest = draw(), legs = draw();
   const cut = draw(), socks = draw();
   return {
     height: .949 + stature * .112 - .086 * (1 - maturity),
-    shoulders: lerp(-.12, .17, frame) - .055 * (1 - maturity),
+    shoulders: lerp(-.12, .17, breadth) - .055 * (1 - maturity),
     ribs: lerp(-.10, .16, chest) - .035 * (1 - maturity),
     waist: lerp(-.11, .135, draw()) - .04 * (1 - maturity),
     thighs: lerp(-.17, .23, legs),
@@ -101,7 +102,7 @@ export function fitAthletePoint(p: Vector3, athlete: AthleteAppearance, hair = f
     p.z *= 1 + muscle;
     // Smooth bands move the knitted cuff/shorts as well as the adjacent skin.
     const hem = 1 - smoothstep(Math.abs(y - .733), .018, .143);
-    const sock = 1 - smoothstep(Math.abs(y - .420), .022, .184);
+    const sock = smoothstep(y, .145, .394) * (1 - smoothstep(y, .434, .51));
     p.y += athlete.sockTop * sock - athlete.hem * hem;
   }
   return p;
