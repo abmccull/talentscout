@@ -4,6 +4,18 @@ Talent Scout authored the match kit, bind pose, haircut, eyes and shoulder check
 
 The GLB uses one skinned mesh and 9,927 triangles. Sixteen joints carry the captured performance. Two half-angle kneecap joints keep the patella from collapsing in deep flexion. In game they follow the final solved leg. The standalone GLB carries the same correction in its clips. A continuous shirt pattern shares vertices across each armhole. The shorts follow each thigh at the hem and the pelvis at the waist. The runtime supplies build, haircut, kit number and team colours, with mapped pigment and material roughness across skin, fabric and boots. The animation tracks use metres, Y up, positive Z forward and positive X toward the player's right.
 
+## Contact-timed recordings
+
+The V3 turning pass adds a project-authored Blender correction over the licensed side-foot kick. It keys the pelvis, chest, striking thigh and knee, both upper arms and both elbows across approach, set, backswing, impact, follow-through and recovery. The recorded contact times retime those keys. Runtime mirroring puts the same action on either foot. The checked-in correction contains 21 quaternion offsets per control. Existing football and locomotion capture credits are listed below.
+
+Rebuild the additive controls from the repository root with Blender 5.2.5 LTS.
+
+```sh
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 --python scripts/art/bake-moving-strike.py
+```
+
+The generated file is `src/components/game/observation/touchline/strikeCorrection.json`. End-effector placement uses the visible kit per recording. The solver samples the athlete's fitted forehead and fits the boot and palms to the booked venue's ball radius. It preserves thigh and shin lengths. The footballer GLB supplies the licensed performance underneath these corrections.
+
 ## Athlete anatomy
 
 The source OBJ is MakeHuman's hm08 core mesh from commit `a8bc2d54ff0ac92e78ff71431b1023eda42bf482`. Its SHA-256 is `8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c`. The source file identifies Data Collection AB, Joel Palmius and Jonas Hauquier and explicitly dedicates this asset to the public domain under CC0. [Source OBJ](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/3dobjs/base.obj) · [Project asset licence](https://static.makehumancommunity.org/about/license.html)
