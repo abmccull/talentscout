@@ -5,6 +5,7 @@
  * investigation, quickInteraction), focus allocation, moment flagging,
  * reflection generation, insight spending, and session lifecycle.
  */
+import { careerFilmVersion } from "@/engine/observation/filmRecordingVersion";
 import { canRunEmployerTrial } from "@/engine/youth/employerVacancy";
 import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import type { GetState, SetState } from "./types";
@@ -1028,7 +1029,7 @@ export function createObservationActions(get: GetState, set: SetState) {
           const official = fixture && buildOfficialFilmSheet(fixture, gameState.matchRatings?.[fixture.id],
             !fixture.played ? cast?.filter(p => p.clubId === fixture.homeClubId).map(p => p.playerId) ?? [] : [],
             !fixture.played ? cast?.filter(p => p.clubId === fixture.awayClubId).map(p => p.playerId) ?? [] : [], gameState.players);
-          session = recordEyeTestFilm(session, observationGround, cast?.length ? cast : undefined, prior, official);
+          session = recordEyeTestFilm(session, observationGround, cast?.length ? cast : undefined, prior, official, careerFilmVersion(gameState));
         }
       }
       const initialQuestion = session.scoutingQuestionId

@@ -1,8 +1,10 @@
+import { applyLooseBallReactions, sampleBallSegments } from "./ballPhysicsV3";
 import type { EvidenceClassificationId } from "../core/types";
 import type { EyeTestActor, EyeTestFact, EyeTestFrame } from "./legacyEyeTestFilm";
 import type {
   CapturedMotion,
-  EyeTestClipV2,
+  PhysicalEyeTestClip,
+  RecordedContact,
   FilmEvent,
   GroundCarry,
   GroundPoint,
@@ -13,8 +15,10 @@ import type {
 
 export const rounded = (value: number) => Math.round(value * 1000) / 1000;
 export const within = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
-export const evidenceTime = (seconds: number) =>
-  Math.round(within(Number.isFinite(seconds) ? seconds : 0, 0, 8) * 20) / 20;
+export function evidenceTime(seconds: number, witnessedOnly = false) {
+  const ticks = within(Number.isFinite(seconds) ? seconds : 0, 0, 8) * 20;
+  return (witnessedOnly ? Math.floor(ticks) : Math.round(ticks)) / 20;
+}
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Distance covered by a full pair of steps, in pitch metres. */
@@ -46,7 +50,7 @@ export function trackPosition(track: RunTrack, seconds: number): GroundPoint {
   return [coordinate(0), coordinate(1)];
 }
 
-function locomotion(clip: EyeTestClipV2, actor: EyeTestActor, t: number) {
+function locomotion(clip: PhysicalEyeTestClip, actor: EyeTestActor, t: number) {
   const track = clip.tracks[actor.id];
   const [x, z] = trackPosition(track, t);
   const from = trackPosition(track, Math.max(0, t - 0.05));
@@ -84,7 +88,7 @@ function runningBearing(track: RunTrack, t: number, teamHeading: number) {
 
 /** Horizontal boot and glove positions are deterministic in metres and are shared by event and ball samplers. */
 export function contactPoint(
-  clip: EyeTestClipV2,
+  clip: PhysicalEyeTestClip,
   actor: EyeTestActor,
   t: number,
   height: number,
@@ -103,7 +107,7 @@ export function contactPoint(
   ];
 }
 
-export function recordGroundCarries(clip: EyeTestClipV2): GroundCarry[] {
+export function recordGroundCarries(clip: PhysicalEyeTestClip): GroundCarry[] {
   const carries: GroundCarry[] = [];
   const players = new Map(clip.actors.map(actor => [actor.id, actor]));
   let holder: string | undefined = clip.firstOwner;
@@ -175,7 +179,7 @@ function gestureWindow(events: FilmEvent[], event: FilmEvent) {
 }
 
 function backgroundWeight(
-  clip: EyeTestClipV2, id: string, t: number, canCoexist: (event: FilmEvent) => boolean, contactAt?: number,
+  clip: PhysicalEyeTestClip, id: string, t: number, canCoexist: (event: FilmEvent) => boolean, contactAt?: number,
 ) {
   let blend = 1;
   for (const event of clip.events) {
@@ -196,7 +200,7 @@ const guardCompatible = (event: FilmEvent) =>
   !event.capture && (event.kind === "idle" || event.kind === "run" || event.kind === "jockey");
 
 const pressureBootEvents = new WeakMap<FilmEvent[], FilmEvent[]>();
-function actionEvents(clip: EyeTestClipV2, id: string, t: number) {
+function actionEvents(clip: PhysicalEyeTestClip, id: string, t: number) {
   const pressure = clip.pressureReception;
   if (!pressure || (pressure.receiverId !== id && pressure.markerId !== id)) return clip.events;
   let touches = pressureBootEvents.get(clip.events);
@@ -210,7 +214,7 @@ function actionEvents(clip: EyeTestClipV2, id: string, t: number) {
     ? touches : clip.events;
 }
 
-function playerPose(clip: EyeTestClipV2, actor: EyeTestActor, t: number): TouchlineActorPose {
+function playerPose(clip: PhysicalEyeTestClip, actor: EyeTestActor, t: number): TouchlineActorPose {
   const move = locomotion(clip, actor, t);
   let pose: TouchlineActorPose["pose"] = move.speed > 0.22 ? "run" : "idle";
   let headTurn = 0;
@@ -263,7 +267,7 @@ function playerPose(clip: EyeTestClipV2, actor: EyeTestActor, t: number): Touchl
   };
 }
 
-function sampleCarry(clip: EyeTestClipV2, holder: string, t: number, pose: TouchlineActorPose) {
+function sampleCarry(clip: PhysicalEyeTestClip, holder: string, t: number, pose: TouchlineActorPose) {
   const carry = clip.groundCarries?.find(c => c.actorId === holder && t >= c.touches[0].at && t <= c.touches[c.touches.length - 1].at);
   if (!carry) return;
   const next = carry.touches.findIndex((touch, i) => i > 0 && touch.at >= t);
@@ -289,7 +293,7 @@ function sampleCarry(clip: EyeTestClipV2, holder: string, t: number, pose: Touch
   return { x: lerp(previous.point[0], following.point[0], roll), z: lerp(previous.point[1], following.point[1], roll), y: 0.11 };
 }
 
-function samplePlay(clip: EyeTestClipV2, seconds: number): TouchlineSample {
+function samplePlay(clip: PhysicalEyeTestClip, seconds: number): TouchlineSample {
   const t = within(seconds, 0, 8);
   const actors: TouchlineSample["actors"] = {};
   let holder: string | undefined = clip.firstOwner,
@@ -345,7 +349,7 @@ function samplePlay(clip: EyeTestClipV2, seconds: number): TouchlineSample {
   return { actors, ball: { x: free![0], z: free![1], y: 0.11 } };
 }
 
-function faceThePlay(clip: EyeTestClipV2, sample: TouchlineSample, t: number) {
+function faceThePlay(clip: PhysicalEyeTestClip, sample: TouchlineSample, t: number) {
   for (const actor of clip.actors) {
     if (actor.position !== "GK" && actor.role !== "marker" && actor.role !== "cover") continue;
     const pose = sample.actors[actor.id];
@@ -364,12 +368,12 @@ interface BearingTrack {
   times: number[];
   angles: Record<string, number[]>;
 }
-const filmedBearings = new WeakMap<EyeTestClipV2["tracks"], BearingTrack>();
+const filmedBearings = new WeakMap<PhysicalEyeTestClip, BearingTrack>();
 
 /** Fit bounded hip rotation through every recorded contact. In particular, looking across the -π/π
  * boundary while backpedalling must not flip the mesh. Playback is a lookup and works after seeking backwards. */
-function recordedBearings(clip: EyeTestClipV2): BearingTrack {
-  const cached = filmedBearings.get(clip.tracks);
+function recordedBearings(clip: PhysicalEyeTestClip): BearingTrack {
+  const cached = filmedBearings.get(clip);
   if (cached) return cached;
   const contacts = clip.events.filter(event => event.facing !== undefined);
   const times = [...new Set([...Array.from({ length: 97 }, (_, i) => i / 12), ...contacts.map(e => e.at)])].sort((a,b) => a - b);
@@ -406,14 +410,48 @@ function recordedBearings(clip: EyeTestClipV2): BearingTrack {
     }
   }
   const curve = { times, angles };
-  filmedBearings.set(clip.tracks, curve);
+  filmedBearings.set(clip, curve);
   return curve;
 }
 
-export function sampleRecordedFilm(clip: EyeTestClipV2, seconds: number): TouchlineSample {
+const contactPoses: Record<RecordedContact["motion"], TouchlineActorPose["pose"]> = {
+  pass: "kick", shoot: "kick", receive: "receive", dribble: "run", save: "dive", header: "header", throw: "throw",
+};
+
+/** The authored contact owns this window even when an unrelated gait or scan overlaps it. */
+function playContactPerformance(clip: Extract<PhysicalEyeTestClip, { v: 3 }>, sample: TouchlineSample, t: number) {
+  const path = sampleBallSegments(clip.ballSegments, t);
+  if (path) {
+    sample.ball = path.ball;
+    sample.ownerId = path.ownerId;
+    sample.ballSpin = path.spin;
+  } else {
+    // v2 possession heights are referenced to an 11 cm ball. The v3 renderer reads physical centre height.
+    sample.ball.y = (clip.ground.ball === "lowBounce" ? .1 : .11) + Math.max(0, sample.ball.y - .11);
+  }
+  for (const contact of clip.contacts) {
+    if (t < contact.plantAt || t > contact.recoveryAt) continue;
+    const actor = sample.actors[contact.actorId];
+    const phase = t === contact.at ? .5 : t < contact.at
+      ? .5 * (t - contact.plantAt) / (contact.at - contact.plantAt)
+      : .5 + .5 * (t - contact.at) / (contact.recoveryAt - contact.at);
+    const weight = smooth(within(Math.min(phase, 1 - phase) * 8, 0, 1));
+    actor.contact = contact;
+    actor.foot = contact.foot;
+    actor.pose = contact.motion === "save" && contact.take === "catch" ? "catch" : contactPoses[contact.motion];
+    actor.phase = phase;
+    actor.actionWeight = weight;
+    actor.motion = contact.motion === "header" || contact.motion === "throw" ? undefined : {
+      kind: contact.motion, phase, weight, ...(contact.outcome !== "miss" && { contactAt: contact.at }),
+    };
+  }
+  applyLooseBallReactions(clip, clip.ballSegments, t, sample);
+}
+
+export function sampleRecordedFilm(clip: PhysicalEyeTestClip, seconds: number): TouchlineSample {
   const t = within(seconds, 0, 8);
   const sample = samplePlay(clip, t);
-  if (!clip.groundCarries) return sample;
+  if (!clip.groundCarries && clip.v === 2) return sample;
   faceThePlay(clip, sample, t);
   const { times, angles } = recordedBearings(clip);
   let low = 0, high = times.length - 1;
@@ -427,13 +465,14 @@ export function sampleRecordedFilm(clip: EyeTestClipV2, seconds: number): Touchl
     const path = angles[actor.id];
     sample.actors[actor.id].heading = path[low] + angleDelta(path[low], path[high]) * u;
   }
+  if (clip.v === 3) playContactPerformance(clip, sample, t);
   return sample;
 }
 
-export function recordedFrame(clip: EyeTestClipV2, elapsed: number): EyeTestFrame {
-  const t = evidenceTime(elapsed);
-  // The written record needs the ball and ground positions, and does not need to decode the camera-facing body poses.
-  const sample = samplePlay(clip, t);
+export function recordedFrame(clip: PhysicalEyeTestClip, elapsed: number): EyeTestFrame {
+  const t = evidenceTime(elapsed, clip.v === 3);
+  // V3 witnesses the identical physical sample used on the pitch, including loose-ball reactions.
+  const sample = clip.v === 3 ? sampleRecordedFilm(clip, t) : samplePlay(clip, t);
   // Positions for the transcript and diagrams are in pitch percentages. Their source is the exact same sample as film.
   const toPitch = (x: number, z: number): GroundPoint => [
     rounded(within(50 + (x * 100) / clip.ground.lengthM, 0, 100)),
@@ -449,7 +488,7 @@ export function recordedFrame(clip: EyeTestClipV2, elapsed: number): EyeTestFram
     const past = trackPosition(clip.tracks[actor.id], Math.max(0, t - 1.5));
     const moved = Math.hypot(current.x - past[0], current.z - past[1]);
     const recent = clip.events.findLast(
-      (event) => event.actorId === actor.id && event.at <= t + 0.0001 && event.at >= t - 1.95,
+      (event) => event.actorId === actor.id && event.at <= (clip.v === 3 ? t : t + 0.0001) && event.at >= t - 1.95,
     );
     const hasBall = actor.id === sample.ownerId;
     let sentence = hasBall ? "stands over the ball." : "holds position off the ball.";
@@ -511,7 +550,7 @@ export function recordedFrame(clip: EyeTestClipV2, elapsed: number): EyeTestFram
   return { seconds: t, ball: toPitch(sample.ball.x, sample.ball.z), positions, ownerId: sample.ownerId, facts };
 }
 
-function clearPass(clip: EyeTestClipV2, from: EyeTestActor, to: EyeTestActor, t: number) {
+function clearPass(clip: PhysicalEyeTestClip, from: EyeTestActor, to: EyeTestActor, t: number) {
   const [x, z] = trackPosition(clip.tracks[from.id], t),
     dest = trackPosition(clip.tracks[to.id], t);
   const dx = dest[0] - x,

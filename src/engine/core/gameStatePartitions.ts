@@ -63,6 +63,7 @@ export const SHARED_CAREER_STATE_KEYS = [
   "scout",
   "playerPortraits",
   "guidedSessionRequested",
+  "observationRecordingVersion",
   "schedule",
   "weeklyStrategy",
   "dashboardState",

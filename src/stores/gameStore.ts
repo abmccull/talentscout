@@ -1,3 +1,4 @@
+import { internalFilmRecordingEnabled } from "@/engine/observation/filmRecordingVersion";
 import { withActivityGround } from "@/engine/world/observationBooking";
 import { reportRendererError } from "@/lib/reportRendererError";
 import { revealGamePortraits, revealKnownGamePortraits } from "@/engine/players/portraits/gameIntegration";
@@ -640,6 +641,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     // Build a temporary state object so Phase 2 generators can read world data
     const tempState: GameState = {
+      ...(internalFilmRecordingEnabled() && { observationRecordingVersion: 3 }),
       seed: effectiveConfig.worldSeed,
       runManifest,
       currentWeek: 1,

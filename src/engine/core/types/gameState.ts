@@ -88,6 +88,8 @@ export type ShadowSquadRole = "firstChoice" | "cover";
 export type ShadowSquad = Partial<Record<Position, Partial<Record<ShadowSquadRole, string>>>>;
 
 export interface GameState {
+  /** Enrolled when an internal career is created. Earlier careers keep their recording format. */
+  observationRecordingVersion?: 3;
   /** First-assignment guide choice. Missing in legacy saves; false keeps navigation open. */
   guidedSessionRequested?: boolean;
   /** Durable observed-person photo reservations; retained after player history compaction. */

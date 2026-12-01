@@ -1,3 +1,4 @@
+import type { BallSegmentV3 } from "./ballPhysicsV3";
 import type { EvidenceClassificationId } from "../core/types";
 import type { GroundSnapshot } from "../world/observationGroundTypes";
 import type { EyeTestActor } from "./legacyEyeTestFilm";
@@ -131,7 +132,36 @@ export interface EyeTestClipV2 {
   };
 }
 
+/** Seconds from the start of the passage. All times are written to millisecond precision. */
+export interface RecordedContact {
+  actorId: string;
+  motion: "pass" | "shoot" | "receive" | "dribble" | "save" | "throw" | "header";
+  take: "push" | "driven" | "cutback" | "shot" | "cushion" | "acrossBody" | "protect" | "heavy" | "carry" | "catch" | "parry" | "miss" | "throw" | "header";
+  foot: "left" | "right";
+  supportFoot: "left" | "right";
+  plantAt: number;
+  backswingAt: number;
+  at: number;
+  followThroughAt: number;
+  recoveryAt: number;
+  /** Outgoing bearing for a release, body bearing at a reception. */
+  heading: number;
+  approachSpeed: number;
+  surface: "instep" | "inside" | "toe" | "glove" | "head";
+  outcome: "release" | "control" | "loose" | "catch" | "parry" | "miss";
+}
+
+export interface EyeTestClipV3 extends Omit<EyeTestClipV2, "v"> {
+  v: 3;
+  contacts: RecordedContact[];
+  ballSegments: BallSegmentV3[];
+}
+
+export type PhysicalEyeTestClip = EyeTestClipV2 | EyeTestClipV3;
+
 export interface TouchlineActorPose {
+  /** The recorded action on this step, including its off-ball preparation and recovery. */
+  contact?: RecordedContact;
   x: number;
   z: number;
   heading: number;
@@ -151,4 +181,6 @@ export interface TouchlineSample {
   actors: Record<string, TouchlineActorPose>;
   ball: { x: number; y: number; z: number };
   ownerId?: string;
+  /** Absolute rotation in radians, repeatable after a seek. */
+  ballSpin?: { x: number; y: number; z: number };
 }

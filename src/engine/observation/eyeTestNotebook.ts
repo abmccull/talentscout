@@ -1,3 +1,4 @@
+import { evidenceTime } from "./touchlineMotion";
 import type { EyeTestMark, EyeTestMarkInput, GameState, ReflectionJournalEntry, ScoutingEvidenceCard, ScoutSkill } from "../core/types";
 import type { ObservationSession, PlayerMoment, SessionFlaggedMoment } from "./types";
 import { FRAME_READ_LABELS, identifiedFilmMark, savedFilmList } from "./frameComparison";
@@ -31,7 +32,7 @@ export function hasRecordedFilmSource(state: Pick<GameState, "reflectionJournal"
   if (Object.values(state.observations ?? {}).some(watch => watch.watchSourceId === source && watch.eyeTestMarkIds?.length)) return true;
   return Object.values(state.reports ?? {}).some(report =>
     (report.evidenceAssessment?.witnessedMarks?.length && report.evidenceWatchSourceIds?.includes(source)) || savedFilmList(report.evidenceAssessment?.filedFilm).some(
-      clip => clip?.v === 2 && clip.sourceId === source));
+      clip => clip && clip.v !== 1 && clip.sourceId === source));
 }
 
 /** Recognize practice from a single watch once. Prefer a test of an existing, written question. */
@@ -118,18 +119,18 @@ export function recordEyeTestMark(session: ObservationSession, input: EyeTestMar
   const cameraAngle = input.cameraAngle ?? session.eyeTestFollowUp?.viewpoint;
   if (cameraAngle !== undefined && !["touchline", "goalEnd", "wide", "tactical"].includes(cameraAngle)) return session;
   const time = input.atSeconds;
-  if (time !== undefined && (clip.v !== 2 || !Number.isFinite(time) || time < 0 || time > clip.duration)) return session;
-  const atSeconds = time === undefined ? undefined : Math.round(time * 20) / 20;
+  if (time !== undefined && (clip.v === 1 || !Number.isFinite(time) || time < 0 || time > clip.duration)) return session;
+  const atSeconds = time === undefined ? undefined : evidenceTime(time, clip.v === 3);
   if (atSeconds !== undefined && Math.floor(atSeconds / 2) !== input.frameIndex) return session;
   const fact = resolveEyeTestFact(session, input.phaseIndex, input.frameIndex, input.playerId, atSeconds);
   if (!fact || fact.id !== input.factId) return session;
   const contextual = clip.actors.find((actor) => actor.id === input.playerId)?.contextual;
   if (!contextual && !session.players.some((player) => player.playerId === input.playerId)) return session;
   const mark: EyeTestMark = {
-    id: clip.v === 2 ? `mark:${clip.id}:${input.playerId}` : `mark:${session.id}:${input.phaseIndex}:${input.playerId}`, clipId: clip.id,
+    id: clip.v !== 1 ? `mark:${clip.id}:${input.playerId}` : `mark:${session.id}:${input.phaseIndex}:${input.playerId}`, clipId: clip.id,
     playerId: input.playerId, phaseIndex: input.phaseIndex, frameIndex: input.frameIndex,
     ...(atSeconds !== undefined && { atSeconds }),
-    ...(clip.v === 2 && cameraAngle && { cameraAngle }),
+    ...(clip.v !== 1 && cameraAngle && { cameraAngle }),
     ...(contextual ? { contextual: true } : {}), factId: fact.id, description: fact.description, supported: [...fact.classifications],
     confidence: input.confidence, reaction: input.reaction, interpretation: input.interpretation,
     nextTest: input.nextTest.trim().slice(0, 300), note: input.note?.trim().slice(0, 500) || undefined,

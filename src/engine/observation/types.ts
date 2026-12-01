@@ -590,7 +590,7 @@ export interface SessionPlayer {
  */
 export interface ObservationSession {
   /** Recorded once for a new watch. An earlier save can still finish its original film. */
-  recordedFilm?: import("./touchlineFilmTypes").EyeTestClipV2[];
+  recordedFilm?: import("./touchlineFilmTypes").PhysicalEyeTestClip[];
   observationGround?: import("../world/observationGrounds").GroundSnapshot;
   /** Absent on a legacy watch in progress: finish using its original evidence rules. */
   eyeTestVersion?: 1;

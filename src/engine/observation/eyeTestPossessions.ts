@@ -1,11 +1,12 @@
 import type { EyeTestClip as EyeTestClipV1, EyeTestFrame } from "./legacyEyeTestFilm";
 import { captureEyeTestClip as captureLegacyFilm, playEyeTestClip as playLegacyFilm } from "./legacyEyeTestFilm";
+import { compileContactFilm } from "./recordContactFilm";
 import { recordPassage } from "./recordTouchlineFilm";
 import { isPlayableEyeTestClip } from "./checkTouchlineRecording";
 import { officialPassageAt, type OfficialFilmSheet } from "./officialFilmSheet";
 import { recordedFrame, sampleRecordedFilm, within } from "./touchlineMotion";
 import { TOUCHLINE_FAMILIES } from "./touchlinePassages";
-import type { EyeTestClipV2, TouchlineSample } from "./touchlineFilmTypes";
+import type { EyeTestClipV2, EyeTestClipV3, PhysicalEyeTestClip, TouchlineSample } from "./touchlineFilmTypes";
 import type { ObservationSession, SessionPlayer } from "./types";
 import { resolveGroundBooking, type GroundSnapshot } from "../world/observationGrounds";
 
@@ -15,19 +16,26 @@ export { isPlayableEyeTestClip, canRenderGroundRecipe } from "./checkTouchlineRe
 export type { EyeTestActor, EyeTestFact, EyeTestFrame, EyeTestPattern } from "./legacyEyeTestFilm";
 export type {
   EyeTestClipV2,
+  EyeTestClipV3,
+  PhysicalEyeTestClip,
   TouchlineSample,
   TouchlineActorPose,
   FilmEvent,
   BodyPose,
   ActionFamily,
 } from "./touchlineFilmTypes";
-export type EyeTestClip = EyeTestClipV1 | EyeTestClipV2;
+export type EyeTestClip = EyeTestClipV1 | PhysicalEyeTestClip;
+
+function recordNewFilm(input: Parameters<typeof recordPassage>[0], version: 2 | 3) {
+  const clip = recordPassage(input);
+  return version === 3 ? compileContactFilm(clip) : clip;
+}
 export interface EyeTestPossession {
   clip: EyeTestClip;
   frames: EyeTestFrame[];
 }
 
-function recognizedShirts(footage: EyeTestClipV2, identified: ReadonlyMap<string, SessionPlayer>): EyeTestClipV2 {
+function recognizedShirts(footage: PhysicalEyeTestClip, identified: ReadonlyMap<string, SessionPlayer>): PhysicalEyeTestClip {
   // The team sheet drives the match. Only participants recognized by this scout become
   // named evidence subjects. Retained receipts keep the names that were known at the time.
   const actors = footage.actors.map((actor) => {
@@ -57,6 +65,7 @@ export function recordEyeTestFilm(
   cast?: readonly SessionPlayer[],
   previousRecordings: readonly EyeTestClip[] = [],
   official?: OfficialFilmSheet,
+  version: 2 | 3 = 2,
 ): ObservationSession {
   if (session.mode !== "fullObservation" || session.recordedFilm || !session.players.length) return session;
   const sourceId = session.watchSourceId ?? "session:" + session.id;
@@ -68,15 +77,15 @@ export function recordEyeTestFilm(
     const match = official && officialPassageAt(official, phaseIndex);
     const minute = match?.minute ?? phase.minute;
     const saved = previousRecordings.find(
-      (clip): clip is EyeTestClipV2 =>
+      (clip): clip is PhysicalEyeTestClip =>
         isPlayableEyeTestClip(clip) &&
-        clip.v === 2 &&
+        clip.v !== 1 &&
         clip.sourceId === sourceId &&
-        clip.id === sourceId + "/film/2/" + (official ? "m" + minute : phaseIndex),
+        clip.id === sourceId + "/film/" + clip.v + "/" + (official ? "m" + minute : phaseIndex),
     );
     const footage =
       saved ??
-      recordPassage({
+      recordNewFilm({
         sourceId,
         ground,
         players: cast ?? session.players,
@@ -85,7 +94,7 @@ export function recordEyeTestFilm(
         ...(match && official && { official: { sheet: official, appearances: match.appearances } }),
         openingLead,
         opponentPress: session.eyeTestFollowUp?.opponent?.pressingIntensity,
-      });
+      }, version);
     return recognizedShirts(footage, identified);
   });
   return {
@@ -109,27 +118,28 @@ export function recordOfficialHighlights(
   ground: GroundSnapshot,
   cast: readonly SessionPlayer[],
   knownIds: ReadonlySet<string>,
-): EyeTestClipV2[] {
+  version: 2 | 3 = 2,
+): PhysicalEyeTestClip[] {
   if (!sheet.played || sheet.appearances.length === 0) return [];
   const identified = new Map(cast.filter((p) => knownIds.has(p.playerId)).map((p) => [p.playerId, p]));
   const goal = sheet.goals.slice().sort((a, b) => a.minute - b.minute)[0];
   const requested = [10, goal ? Math.max(1, goal.minute - 1) : 48, 78];
   const seen = new Set<number>();
-  const highlights: EyeTestClipV2[] = [];
+  const highlights: PhysicalEyeTestClip[] = [];
   for (const [i, desired] of requested.entries()) {
     const match = officialPassageAt(sheet, i, desired);
     let clip = highlights.find((existing) => existing.minute === match.minute);
     if (!seen.has(match.minute)) {
       seen.add(match.minute);
       clip = recognizedShirts(
-        recordPassage({
+        recordNewFilm({
           sourceId: "fixture:" + sheet.fixtureId,
           ground,
           players: cast,
           phaseIndex: i,
           minute: match.minute,
           official: { sheet, appearances: match.appearances },
-        }),
+        }, version),
         identified,
       );
       highlights.push(clip);
@@ -161,7 +171,7 @@ export function getEyeTestPossession(
 /** The archive and live notebook share the same normalized, camera-independent witness. */
 export function eyeTestFrameAt(film: EyeTestPossession, seconds: number): EyeTestFrame {
   const t = within(Number.isFinite(seconds) ? seconds : 0, 0, film.frames.at(-1)?.seconds ?? 0);
-  if (film.clip.v === 2) return recordedFrame(film.clip, t);
+  if (film.clip.v !== 1) return recordedFrame(film.clip, t);
   return film.frames[Math.floor(t / 2)] ?? film.frames[0];
 }
 
@@ -180,14 +190,14 @@ export function resolveEyeTestFact(
     (!Number.isFinite(atSeconds) || atSeconds < 0 || atSeconds > 8 || Math.floor(atSeconds / 2) !== frameIndex)
   )
     return;
-  if (clip.v === 2) return recordedFrame(clip, atSeconds ?? frameIndex * 2).facts[playerId];
+  if (clip.v !== 1) return recordedFrame(clip, atSeconds ?? frameIndex * 2).facts[playerId];
   return playLegacyFilm(clip).frames[frameIndex].facts[playerId];
 }
 
 /** Continuous physical playback for new recordings, original five-stop interpolation for archived v1. */
 export function sampleTouchlineFilm(film: EyeTestPossession, seconds: number): TouchlineSample {
   const t = within(Number.isFinite(seconds) ? seconds : 0, 0, film.frames.at(-1)?.seconds ?? 0);
-  if (film.clip.v === 2) return sampleRecordedFilm(film.clip, t);
+  if (film.clip.v !== 1) return sampleRecordedFilm(film.clip, t);
   const i = Math.min(film.frames.length - 1, Math.floor(t / 2));
   const a = film.frames[i],
     b = film.frames[i + 1] ?? a;
@@ -222,7 +232,10 @@ export function sampleTouchlineFilm(film: EyeTestPossession, seconds: number): T
   };
 }
 
-export function createTrainingFilm(seed: string, familyIndex: number): EyeTestClipV2 {
+export function createTrainingFilm(seed: string, familyIndex: number, version?: 2): EyeTestClipV2;
+export function createTrainingFilm(seed: string, familyIndex: number, version: 3): EyeTestClipV3;
+export function createTrainingFilm(seed: string, familyIndex: number, version: 2 | 3): PhysicalEyeTestClip;
+export function createTrainingFilm(seed: string, familyIndex: number, version: 2 | 3 = 2): PhysicalEyeTestClip {
   const ground = resolveGroundBooking({
     country: "england",
     setting: "academy",
@@ -232,7 +245,7 @@ export function createTrainingFilm(seed: string, familyIndex: number): EyeTestCl
     day: 0,
   });
   const sourceId = "practice:" + seed + "/" + familyIndex;
-  return recordPassage({
+  return recordNewFilm({
     sourceId,
     ground,
     players: [],
@@ -242,5 +255,5 @@ export function createTrainingFilm(seed: string, familyIndex: number): EyeTestCl
       TOUCHLINE_FAMILIES[
         ((familyIndex % TOUCHLINE_FAMILIES.length) + TOUCHLINE_FAMILIES.length) % TOUCHLINE_FAMILIES.length
       ],
-  });
+  }, version);
 }

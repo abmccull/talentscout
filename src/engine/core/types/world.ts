@@ -108,7 +108,7 @@ export interface Fixture {
   week: number;
   played: boolean;
   /** A few short passages retained only for league fixtures the scout personally attended. */
-  attendedFilm?: import("../../observation/touchlineFilmTypes").EyeTestClipV2[];
+  attendedFilm?: import("../../observation/touchlineFilmTypes").PhysicalEyeTestClip[];
   homeGoals?: number;
   awayGoals?: number;
   attendance?: number;

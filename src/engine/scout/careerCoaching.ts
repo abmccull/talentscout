@@ -116,7 +116,7 @@ export type ReceptionFilter = "all" | "marked" | "space";
 function findReception(film: EyeTestPossession, actorId: string, filter: ReceptionFilter) {
   const { clip, frames } = film;
   const accepts = (pressured: boolean) => filter === "all" || (filter === "marked") === pressured;
-  if (clip.v === 2) {
+  if (clip.v !== 1) {
     for (const journey of clip.ballTravel) {
       if (journey.toId !== actorId || journey.fromId === actorId) continue;
       // The first available witness instant on/after contact, including a one-touch layoff between two stops.
@@ -137,7 +137,7 @@ export function getPreReceptionSheet(state: GameState, filter: ReceptionFilter =
   const entries = Object.values(state.reflectionJournal ?? {});
   const archived = Object.values(state.reports ?? {}).filter(report => report.scoutId === state.scout.id)
     .flatMap(report => savedFilmList(report.evidenceAssessment?.filedFilm).flatMap(clip => {
-      if (clip?.v !== 2 || !isPlayableEyeTestClip(clip)) return [];
+      if (!clip || clip.v === 1 || !isPlayableEyeTestClip(clip)) return [];
       const marks = report.evidenceAssessment?.witnessedMarks?.filter(mark => !mark.contextual && mark.clipId === clip.id && mark.playerId === report.playerId) ?? [];
       return marks.length ? [{ id: report.id, season: clip.ground.season, week: clip.ground.week, eyeTestMarks: marks, eyeTestClips: [clip] }] : [];
     }));

@@ -84,7 +84,7 @@ export function earlierNamedPassage(
     for (const mark of [...(marks ?? [])].reverse()) {
       if (mark.playerId !== playerId || mark.contextual) continue;
       const clip = findSavedFilm(captures, mark.clipId);
-      if (!clip || (clip.v === 2 && clip.sourceId === currentSource)
+      if (!clip || (clip.v !== 1 && clip.sourceId === currentSource)
         || !clip.actors.some(actor => actor.id === playerId && !actor.contextual)) continue;
       latest = { clip, season, week, day };
       break;
@@ -98,8 +98,8 @@ export function earlierNamedPassage(
     if (report.scoutId !== scoutId || report.playerId !== playerId) continue;
     const assessment = report.evidenceAssessment;
     for (const clip of savedFilmList(assessment?.filedFilm)) {
-      // Only v2 report captures carry the original game's date and physical source.
-      if (clip?.v !== 2 || clip.sourceId === currentSource || !isPlayableEyeTestClip(clip)) continue;
+      // Only physical report captures carry the original game's date and physical source.
+      if (!clip || clip.v === 1 || clip.sourceId === currentSource || !isPlayableEyeTestClip(clip)) continue;
       consider(assessment?.witnessedMarks, [clip], clip.ground.season, clip.ground.week);
     }
   }
@@ -115,7 +115,7 @@ export function recordedFilmForSource(state: Pick<GameState, "reflectionJournal"
   }
   for (const report of Object.values(state.reports ?? {})) {
     for (const clip of savedFilmList(report.evidenceAssessment?.filedFilm)) {
-      if (clip?.v === 2 && clip.sourceId === sourceId && !retained.has(clip.id) && isPlayableEyeTestClip(clip)) retained.set(clip.id, clip);
+      if (clip && clip.v !== 1 && clip.sourceId === sourceId && !retained.has(clip.id) && isPlayableEyeTestClip(clip)) retained.set(clip.id, clip);
     }
   }
   return [...retained.values()];
@@ -170,7 +170,7 @@ export function illustrateFrame(citation: FiledFrameCitation, journal?: Record<s
     const clip = findSavedFilm(entry.eyeTestClips, citation.clipId);
     if (!clip) continue;
     const film = playEyeTestClip(clip);
-    const frame = clip.v === 2 && citation.atSeconds !== undefined
+    const frame = clip.v !== 1 && citation.atSeconds !== undefined
       ? eyeTestFrameAt(film, citation.atSeconds)
       : film.frames[citation.frameIndex];
     if (!frame?.facts[citation.playerId]) return citation;

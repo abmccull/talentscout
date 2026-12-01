@@ -1,5 +1,6 @@
 import { EYE_TEST_PATTERNS, type EyeTestClip as ArchivedClip } from "./legacyEyeTestFilm";
-import type { EyeTestClipV2 } from "./touchlineFilmTypes";
+import { validateBallSegments } from "./ballPhysicsV3";
+import type { PhysicalEyeTestClip } from "./touchlineFilmTypes";
 import { TOUCHLINE_FAMILIES } from "./touchlinePassages";
 import type { GroundSnapshot } from "../world/observationGroundTypes";
 
@@ -47,8 +48,35 @@ function point(value: unknown) {
   return Array.isArray(value) && value.length === 2 && value.every(Number.isFinite);
 }
 
+const recordedTakes: Record<string, readonly string[]> = {
+  pass: ["push", "driven", "cutback"], shoot: ["shot"], receive: ["cushion", "acrossBody", "protect", "heavy"],
+  dribble: ["carry"], save: ["catch", "parry", "miss"], throw: ["throw"], header: ["header"],
+};
+
+function validContactTimeline(value: unknown, ids: ReadonlySet<string>) {
+  if (!Array.isArray(value) || !value.length) return false;
+  let previousAt = -1;
+  const lastRecovery = new Map<string, number>();
+  for (const c of value) {
+    if (!object(c) || typeof c.actorId !== "string" || !ids.has(c.actorId) ||
+        typeof c.motion !== "string" || !Object.hasOwn(recordedTakes, c.motion) ||
+        typeof c.take !== "string" || !recordedTakes[c.motion].includes(c.take) ||
+        (c.foot !== "right" && c.foot !== "left") || c.supportFoot !== (c.foot === "right" ? "left" : "right") ||
+        !["head", "glove", "instep", "inside", "toe"].some(surface => surface === c.surface) ||
+        !["release", "control", "loose", "catch", "parry", "miss"].some(outcome => outcome === c.outcome) ||
+        !Number.isFinite(c.heading) || typeof c.approachSpeed !== "number" || !Number.isFinite(c.approachSpeed) || c.approachSpeed < 0) return false;
+    const times = [c.plantAt, c.backswingAt, c.at, c.followThroughAt, c.recoveryAt];
+    if (!times.every((t): t is number => typeof t === "number" && Number.isFinite(t) && t >= 0 && t <= 8)) return false;
+    if (times.some((t, i) => i > 0 && t < times[i - 1]) || times[2] < previousAt ||
+        times[0] < (lastRecovery.get(c.actorId) ?? 0)) return false;
+    previousAt = times[2];
+    lastRecovery.set(c.actorId, times[4]);
+  }
+  return true;
+}
+
 /** Decide whether this decoder can faithfully reconstruct a saved recording before exposing a replay control. */
-export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | EyeTestClipV2 {
+export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | PhysicalEyeTestClip {
   if (!object(value) || typeof value.id !== "string" || !Array.isArray(value.actors) || !value.actors.length)
     return false;
   const actors = value.actors;
@@ -92,7 +120,7 @@ export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | E
     return true;
   }
   if (
-    value.v !== 2 ||
+    (value.v !== 2 && value.v !== 3) ||
     !TOUCHLINE_FAMILIES.some((f) => f === value.family) ||
     !object(value.ground) ||
     !object(value.tracks)
@@ -154,6 +182,10 @@ export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | E
     )
   )
     return false;
+  if (value.v === 3 && (
+    value.duration !== 8 || typeof value.sourceId !== "string" || !Array.isArray(value.groundCarries) ||
+    !validContactTimeline(value.contacts, ids) || !validateBallSegments(value.ballSegments, ids)
+  )) return false;
   const restart = value.restart;
   const reception = value.pressureReception;
   if (reception !== undefined) {

@@ -1,3 +1,4 @@
+import { careerFilmVersion } from "@/engine/observation/filmRecordingVersion";
 import { createLoanSelectionPriorityIndex } from "@/engine/world/loans";
 import { resolveActivityGround } from "@/engine/world/observationBooking";
 import { buildOfficialFilmSheet } from "@/engine/observation/officialFilmSheet";
@@ -430,7 +431,7 @@ export function createMatchActions(get: GetState, set: SetState) {
       const cast = [...homePlayers, ...awayPlayers].map(p => filmPlayer(p, gameState.clubs));
       const knownIds = new Set([...activeMatch.focusSelections.map(s => s.playerId), ...(gameState.watchlist ?? []),
         ...Object.values(newObservations).map(o => o.playerId), ...Object.values(gameState.reports ?? {}).map(r => r.playerId)]);
-      const film = recordOfficialHighlights(sheet, ground, cast, knownIds);
+      const film = recordOfficialHighlights(sheet, ground, cast, knownIds, careerFilmVersion(gameState));
       if (film.length) updatedGameState = { ...updatedGameState,
         fixtures: { ...updatedGameState.fixtures, [fixture.id]: { ...updatedFixture, attendedFilm: film } } };
     }
