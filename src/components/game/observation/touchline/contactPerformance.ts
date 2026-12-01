@@ -15,6 +15,7 @@ export interface ContactPerformance {
   weight: number;
   load: number;
   turn: number;
+  untilContact: number;
   swing: number;
   lift: number;
 }
@@ -41,7 +42,7 @@ export function contactPerformance(record: RecordedContact, seconds: number, tur
     ? -amount * .30 * smoothstep(beat, 0, 2) * (1 - smoothstep(beat, 2, 3))
     : amount * .33 * smoothstep(beat, 3, 4) * (1 - smoothstep(beat, 4, 5));
   const lift = before ? -swing * .47 : swing * .62;
-  return { record, beat, weight, load, turn, swing, lift };
+  return { record, beat, weight, load, turn, swing, lift, untilContact: at - seconds };
 }
 
 export function strikeBearing(performance: ContactPerformance) {

@@ -1,6 +1,6 @@
 import { Bone, MathUtils, Object3D, Quaternion, Vector3 } from "three";
 import type { ContactPerformance } from "./contactPerformance";
-import { bootBallOffset, bootMarkers } from "./bootMarkers";
+import { bootBallOffset, bootMarkers, bootSurfaceNormal } from "./bootMarkers";
 import type { FootballStep } from "./footballerFootwork";
 
 export interface ContactAnchor {
@@ -234,7 +234,7 @@ export function createContactPlacement(bones: Record<string, Bone>) {
         fit(bones["hip" + side], bones["knee" + side], foot, groundPoint, sole, influence);
       }
     },
-    recordedBoot(root: Object3D, anchor: ContactAnchor, performance: ContactPerformance, side: number, scale: number) {
+    recordedBoot(root: Object3D, anchor: ContactAnchor, performance: ContactPerformance, side: number, scale: number, liveBall?: ContactAnchor["ball"]) {
       const { record, beat, load, weight } = performance;
       const surface = record.surface;
       if (surface === "head" || surface === "glove" || !anchor.radius || !anchor.origin) return;
@@ -257,6 +257,17 @@ export function createContactPlacement(bones: Record<string, Bone>) {
       const movement = Math.min(1, Math.abs(beat - 3)) * .74;
       groundPoint.set(anchor.ball.x + Math.cos(record.heading) * swing + (root.position.x - anchor.origin.x) * movement,
         anchor.ball.y + lift, anchor.ball.z + Math.sin(record.heading) * swing + (root.position.z - anchor.origin.z) * movement);
+      if (strike && liveBall && performance.untilContact > 0 && performance.untilContact < .17) {
+        // The final swing closes on the moving ball, along the actual boot
+        // surface normal. A free-running swing toward the future impact spot
+        // can pass through a rolling ball several frames before release.
+        foot.getWorldQuaternion(endOrientation);
+        bootSurfaceNormal(direction, side, surface).applyQuaternion(endOrientation);
+        const horizontal = Math.max(.3, direction.x * direction.x + direction.z * direction.z);
+        const closing = Math.min(.24, performance.untilContact * (record.take === "shot" ? 4.8 : 3.6)) / horizontal;
+        current.set(liveBall.x - direction.x * closing, liveBall.y, liveBall.z - direction.z * closing);
+        groundPoint.lerp(current, 1 - MathUtils.smoothstep(performance.untilContact, .075, .17));
+      }
       const radius = anchor.radius / scale;
       bootBallOffset(tip, side, radius, surface);
       const aim = weight * (strike ? 1 : smoothReach(beat));
