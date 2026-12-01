@@ -4,6 +4,10 @@ import { MathUtils, type Vector3 } from "three";
 
 const { smoothstep, lerp } = MathUtils;
 
+export function athleteIdentityHash(identity: string) {
+  return Array.from(identity).reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+}
+
 /** A presentation-only build. The same named athlete keeps their kit habits and carriage between fixtures. */
 export function athleteAppearance(identity: number, frame: FilmBodyFrame) {
   // Separate noisy channels, including for neighbouring generated player IDs.

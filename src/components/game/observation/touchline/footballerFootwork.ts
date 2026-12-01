@@ -1,6 +1,7 @@
 import { MathUtils } from "three";
+import { athleteIdentityHash } from "./athleteAppearance";
 import { strideCycleMetres, trackPosition } from "@/engine/observation/touchlineMotion";
-import type { RunTrack } from "@/engine/observation/touchlineFilmTypes";
+import type { GroundPoint, RunTrack } from "@/engine/observation/touchlineFilmTypes";
 
 type Point = { x: number; y: number; z: number };
 export type BootStep = { point: Point; support: number; lift: number; toeOff?: number };
@@ -22,29 +23,38 @@ const HZ = 30;
 const BEARING_HZ = 12;
 const angleBetween = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 export function planFootballSteps(track: RunTrack, duration: number, shirt: number,
-  bearingAt: (t: number) => number, outfield = true) {
+  bearingAt: (t: number) => number, outfield = true, identity?: string, positionAt?: (seconds: number) => GroundPoint) {
+  const style = identity === undefined ? undefined : athleteIdentityHash(identity);
+  const strideScale = style === undefined ? 1 : .96 + (style & 255) / 255 * .08;
+  const stanceScale = style === undefined ? 1 : .96 + ((style >>> 8) & 255) / 255 * .08;
   const last = Math.round(duration * HZ);
   const nodes = Array.from({ length: last + 1 }, (_, i) => {
-    const [x, z] = trackPosition(track, i / HZ);
+    const [x, z] = positionAt ? positionAt(i / HZ) : trackPosition(track, i / HZ);
     return { x, z, cycles: 0, dx: 0, dz: 0, speed: 0, ax: 0, az: 0, moving: 0 };
   });
-  nodes[0].cycles = (shirt % 4) * 0.25;
+  nodes[0].cycles = style === undefined ? (shirt % 4) * .25 : ((style >>> 16) & 255) / 256;
   for (let i = 0; i <= last; i++) {
     const n = nodes[i], lo = Math.max(0, i - 1), hi = Math.min(i + 1, last);
     const rate = HZ / (hi - lo);
     n.dx = (nodes[hi].x - nodes[lo].x) * rate;
     n.dz = (nodes[hi].z - nodes[lo].z) * rate;
     n.speed = Math.hypot(n.dx, n.dz);
-    if (i) {
-      const previous = nodes[i - 1];
-      const distance = Math.hypot(n.x - previous.x, n.z - previous.z);
-      n.cycles = previous.cycles + distance / strideCycleMetres(distance * HZ);
-    }
   }
   for (let i = 0; i <= last; i++) {
     const lo = Math.max(0, i - 3), hi = Math.min(last, i + 3);
     nodes[i].ax = (nodes[hi].dx - nodes[lo].dx) * HZ / (hi - lo);
     nodes[i].az = (nodes[hi].dz - nodes[lo].dz) * HZ / (hi - lo);
+    if (i) {
+      const node = nodes[i], previous = nodes[i - 1];
+      const distance = Math.hypot(node.x - previous.x, node.z - previous.z);
+      const speed = Math.max(.25, node.speed);
+      const braking = Math.max(0, -(node.ax * node.dx + node.az * node.dz) / speed);
+      const turning = Math.abs(node.ax * node.dz - node.az * node.dx) / speed;
+      // The approach to a cut puts the next footprint closer before changing bearing.
+      const shorten = style === undefined ? 0 : .18 * MathUtils.smoothstep(braking + turning * .55, 1.1, 7.5);
+      node.cycles = previous.cycles + distance / (strideCycleMetres(distance * HZ) * strideScale * (1 - shorten));
+    }
+
     // Weight transfer spans several frames on either side of a halt. A sharply
     // braking root can cross both speed thresholds in one frame, while the
     // loaded leg is still finishing its stride. Bake that handoff for seeking.
@@ -114,7 +124,7 @@ export function planFootballSteps(track: RunTrack, duration: number, shirt: numb
       const mid = indexAtCycle(strike + stance * MathUtils.lerp(0.5, 0.38, run));
       const j = MathUtils.clamp(Math.floor(mid), 0, last - 1);
       const heading = facingAt(mid / HZ).hips;
-      const width = side * MathUtils.lerp(0.14, 0.095, MathUtils.smoothstep(start.speed, 1.5, 4.2));
+      const width = stanceScale * side * MathUtils.lerp(0.14, 0.095, MathUtils.smoothstep(start.speed, 1.5, 4.2));
       const x = MathUtils.lerp(nodes[j].x, nodes[j + 1].x, mid - j) + Math.sin(heading) * width;
       const z = MathUtils.lerp(nodes[j].z, nodes[j + 1].z, mid - j) - Math.cos(heading) * width;
       return { x, z, stance };

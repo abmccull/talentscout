@@ -62,12 +62,21 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
   const anchors = new Map<string, Map<number, ContactAnchor>>();
   const footwork = new Map<string, ReturnType<typeof planFootballSteps>>();
   const bearings = new Map<number, TouchlineSample["actors"]>();
+  function actorsAt(time: number) {
+    let sample = bearings.get(time);
+    if (!sample) { sample = sampleTouchlineFilm(film, time).actors; bearings.set(time, sample); }
+    return sample;
+  }
+  // Terminal-ball reactions depart from the original run track. Plan every
+  // footprint on the final route sampled by the career film.
+  const hasReaction = recorded.v === 3 && recorded.ballTravel.some(path => path.landing === "free");
   const reception = recorded.pressureReception;
   const pressure = preparePressurePerformance(film, recorded);
   const duelFootwork = recorded.v === 2 ? pressureFootContacts(recorded) : undefined;
   const shirts = new Map(recorded.actors.map(actor => [actor.id, actor.shirt]));
   const keepers = new Set(recorded.actors.filter((actor) => actor.position === "GK").map((actor) => actor.id));
-  const distributions = recorded.ballTravel.filter((path) => path.startHeight > 0.3 && keepers.has(path.fromId));
+  const distributions = recorded.ballTravel.filter(path => path.startHeight > .3 && keepers.has(path.fromId)
+    && (recorded.v === 2 || recorded.contacts.some(c => c.motion === "throw" && c.actorId === path.fromId && c.at === path.start)));
   const catches = recorded.ballTravel.filter((path) => path.landing === "hands" && path.toId);
   function contactAnchor(actorId: string, seconds: number, foot: "left" | "right", contact?: RecordedContact): ContactAnchor {
     let actorContacts = anchors.get(actorId);
@@ -95,8 +104,12 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       anchor.origin = { x: body.x, z: body.z };
       anchor.radius = matchBallRadius(recorded.ground.ball === "lowBounce");
       const lead = Math.min(.075, contact.approachSpeed * .012);
-      anchor.plant.x -= lead * Math.cos(travel);
-      anchor.plant.z -= lead * Math.sin(travel);
+      // The support leg belongs on its own side of the running lane even
+      // when the player's gaze turns nearly backwards toward an incoming ball.
+      const strike = contact.motion === "pass" || contact.motion === "shoot";
+      const bearing = travel + (strike ? Math.max(-1.3, Math.min(1.3, anchor.turn)) : 0);
+      anchor.plant.x = body.x + Math.sin(bearing) * lateral - lead * Math.cos(travel);
+      anchor.plant.z = body.z - Math.cos(bearing) * lateral - lead * Math.sin(travel);
     } else if (recorded.pressureReception?.at === seconds && recorded.pressureReception.receiverId === actorId) {
       const ballRadius = matchBallRadius(recorded.ground.ball === "lowBounce");
       anchor.firstTouch = { surface: recorded.pressureReception.outcome === "heavy" ? "toe" : "instep", ballRadius };
@@ -115,14 +128,9 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
     model.root.position.set(state.x, 0, state.z);
     let steps = footwork.get(actorId);
     if (!steps && state.gaitPhase !== undefined) {
-      steps = planFootballSteps(recorded.tracks[actorId], recorded.duration, shirts.get(actorId)!, time => {
-        let actors = bearings.get(time);
-        if (!actors) {
-          actors = sampleTouchlineFilm(film, time).actors;
-          bearings.set(time, actors);
-        }
-        return actors[actorId].heading;
-      }, !keepers.has(actorId));
+      steps = planFootballSteps(recorded.tracks[actorId], recorded.duration, shirts.get(actorId)!,
+        t => actorsAt(t)[actorId].heading, !keepers.has(actorId), recorded.v === 3 ? actorId : undefined,
+        hasReaction ? t => { const actor = actorsAt(t)[actorId]; return [actor.x, actor.z]; } : undefined);
       footwork.set(actorId, steps);
     }
     const step = steps?.(seconds, state.heading);

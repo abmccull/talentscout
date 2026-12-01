@@ -130,7 +130,28 @@ export function createContactPlacement(bones: Record<string, Bone>) {
     const height = plant.y - offset.y + Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz));
     return Math.max(0, upper.y - height);
   }
+  function palmOffset(sign: number, radius: number) {
+    return tip.set(-sign * .0726, -.0746, .0697).addScaledVector(offset.set(-sign * .98, -.15, .14).normalize(), radius);
+  }
   return {
+    settleForGrip(root: Object3D, ball: ContactAnchor["ball"], radius: number, scale: number, weight: number) {
+      if (weight < .001) return;
+      let worst = 0;
+      root.getWorldQuaternion(endOrientation);
+      for (const sign of [-1, 1]) {
+        const socket = sign < 0 ? "L" : "R";
+        bones["shoulder" + socket].getWorldPosition(upper);
+        const reach = (bones["elbow" + socket].position.length() + bones["hand" + socket].position.length()) * scale;
+        target.set(ball.x, ball.y, ball.z).sub(palmOffset(sign, radius / scale).multiplyScalar(scale).applyQuaternion(endOrientation)).sub(upper);
+        const missing = target.length() - reach + .005;
+        if (missing > worst) { worst = missing; direction.copy(target).normalize(); }
+      }
+      if (worst > 0) {
+        // Take the last few centimetres with the body while the arms close.
+        // This goes before the feet are set, so a forearm never has to stretch.
+        bones.pelvis.position.addScaledVector(direction.applyQuaternion(endOrientation.invert()), Math.min(.11, worst) / scale * weight);
+      }
+    },
     articulateKnees() {
       // The free-swing leg can be purely FK. Give it the same hinge as its
       // weight-bearing frames without changing either captured ankle transform.
@@ -219,7 +240,7 @@ export function createContactPlacement(bones: Record<string, Bone>) {
       if (surface === "head" || surface === "glove" || !anchor.radius || !anchor.origin) return;
       const socket = side > 0 ? "R" : "L", other = side > 0 ? "L" : "R";
       const strike = record.motion === "pass" || record.motion === "shoot";
-      const plant = record.motion === "dribble" ? 0 : load;
+      const plant = record.motion === "dribble" ? 0 : MathUtils.smoothstep(load, 0, .90);
       const foot = bones["ankle" + socket];
       // Meet a ground ball with the side of the boot. A dribble capture can
       // otherwise arrive toe-down while the athlete is still travelling.
@@ -257,8 +278,7 @@ export function createContactPlacement(bones: Record<string, Bone>) {
         root.getWorldQuaternion(endOrientation);
         hand.parent!.getWorldQuaternion(chain);
         hand.quaternion.slerp(chain.invert().multiply(endOrientation), weight);
-        tip.set(-sign * .0726, -.0746, .0697);
-        tip.addScaledVector(offset.set(-sign * .98, -.15, .14).normalize(), radius / scale);
+        palmOffset(sign, radius / scale);
         fit(bones["shoulder" + socket], bones["elbow" + socket], hand, ball, tip, weight);
       }
     },
