@@ -1252,7 +1252,9 @@ export function ObservationScreen() {
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <GameLayout chrome="watch">
-      <div className="relative flex min-h-[calc(100dvh-3rem)] min-w-0 flex-col overflow-x-hidden bg-[var(--background)] lg:h-[calc(100dvh-3rem)] lg:min-h-0 lg:overflow-hidden">
+      <div className={`relative flex min-w-0 flex-col bg-[var(--background)] ${filmWatch
+        ? "h-[calc(100dvh-3rem)] min-h-0 overflow-hidden"
+        : "min-h-[calc(100dvh-3rem)] overflow-x-hidden lg:h-[calc(100dvh-3rem)] lg:min-h-0 lg:overflow-hidden"}`}>
         <ScreenBackground
           src={isOpeningWatch
             ? "/images/backgrounds/activities/touchline-documentary.webp"
@@ -1322,7 +1324,7 @@ export function ObservationScreen() {
           {state === "active" && currentPhase && (
             isLiveWatch ? (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="active-observation-layout">
-                <div className={filmWatch ? "flex min-h-0 flex-1 flex-col overflow-y-auto pb-20 lg:pb-0" : "grid min-h-0 min-w-0 flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:grid-cols-[minmax(0,1fr)_390px] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden lg:pb-0 xl:grid-cols-[minmax(0,1fr)_420px]"}>
+                <div className={filmWatch ? "flex min-h-0 flex-1 flex-col overflow-y-auto scroll-py-2" : "grid min-h-0 min-w-0 flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:grid-cols-[minmax(0,1fr)_390px] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden lg:pb-0 xl:grid-cols-[minmax(0,1fr)_420px]"}>
                 <div className={filmWatch ? "contents" : "flex min-h-0 min-w-0 flex-col"}>
                   <ObservationPitch session={activeSession} phase={currentPhase} selectedPlayerId={selectedPitchPlayerId} onSelectPlayer={handlePitchPlayerSelect} />
                 </div>
@@ -1359,7 +1361,9 @@ export function ObservationScreen() {
                   )}
                 </aside>}
                 </div>
-                <div className="fixed inset-x-0 bottom-0 z-20 border-t border-white/10 bg-[var(--background)] px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6 lg:static lg:shrink-0" data-tutorial-id="observation-session-controls" data-testid="mobile-observation-controls">
+                <div className={`z-20 border-t border-white/10 bg-[var(--background)] px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6 ${filmWatch
+                  ? "shrink-0"
+                  : "fixed inset-x-0 bottom-0 lg:static lg:shrink-0"}`} data-tutorial-id="observation-session-controls" data-testid="mobile-observation-controls">
                   {encounter ? (
                     <section aria-label="Touchline decision" className="flex flex-wrap items-center gap-3">
                       <p className="min-w-40 flex-1 text-sm">
