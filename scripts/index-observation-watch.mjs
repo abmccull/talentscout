@@ -19,8 +19,10 @@ function packetTimes(media) {
   const rows=execFileSync(values.ffmpeg,["-loglevel","error","-i",media,"-map","0:v:0","-c","copy","-f","framecrc","-"],{encoding:"utf8",windowsHide:true}).split(/\r?\n/);
   const tb=rows.find(r=>r.startsWith("#tb 0:"))?.match(/(\d+)\/(\d+)/);
   if (!tb) throw Error("Video timebase missing in "+media);
+  // Hardware VP8 encoders can emit distinct pictures with the same millisecond PTS.
+  // Keep each ordinal so a scout can step both decoded images.
   const pts=rows.filter(r=>/^\s*0,/.test(r)).map(row=>Number(row.split(",")[2])*Number(tb[1])/Number(tb[2])).sort((a,b)=>a-b);
-  if (!pts.length || pts.some((t,i)=>!Number.isFinite(t)||(i>0&&t<=pts[i-1]))) throw Error("Invalid frame index in "+media);
+  if (!pts.length || pts.some((t,i)=>!Number.isFinite(t)||(i>0&&t<pts[i-1]))) throw Error("Invalid frame index in "+media);
   return pts;
 }
 function indexPictures(media, digest, count, panelWidth, panelHeight) {
