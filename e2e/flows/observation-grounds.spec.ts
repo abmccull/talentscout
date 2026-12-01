@@ -52,7 +52,7 @@ for (const venue of venues) {
     const film = page.getByTestId("observation-pitch");
     const canvas = film.getByTestId("touchline-film-canvas");
     await expect(canvas).toHaveAttribute("data-render-state", "ready", { timeout: 20000 });
-    await film.getByRole("button", { name: "Next frame" }).click();
+    await film.getByRole("button", { name: "Next passage landmark" }).click();
     await canvas.screenshot({ path: testInfo.outputPath("venue.png") });
     const receipt = testInfo.outputPath("ground.json");
     await writeFile(receipt, JSON.stringify(booking.snapshot));
@@ -111,7 +111,32 @@ test("switching angle and losing the graphics context preserves the original sel
   await expect(canvas).toHaveAttribute("data-render-state", "ready");
   const shirt = pitch.locator("[data-observation-pitch-marker]:not([data-unidentified-shirt])").first();
   await shirt.click();
-  await pitch.getByRole("button", { name: "Next frame" }).click();
+  await pitch.getByRole("button", { name: "Next passage landmark" }).click();
+  const camera = pitch.locator("[data-camera-target]");
+  const noteSubject = await camera.getAttribute("data-note-subject");
+  expect(noteSubject).toBeTruthy();
+  await expect(camera).toHaveAttribute("data-camera-target", noteSubject!);
+  await pitch.getByRole("button", { name: "Follow play", exact: true }).click();
+  await expect(camera).toHaveAttribute("data-camera-target", "play");
+  await expect(camera).toHaveAttribute("data-note-subject", noteSubject!);
+  await expect(camera).toHaveAttribute("data-film-seconds", "2");
+  await shirt.click();
+  await shirt.press("f");
+  await expect(camera).toHaveAttribute("data-camera-target", "play");
+  // Standard-mapping north face button (Y on Deck). Physical controller input is a separate qualification.
+  await page.evaluate(() => Object.defineProperty(navigator, "getGamepads", {
+    configurable: true, value: () => [{ mapping: "standard", buttons: [{}, {}, {}, { pressed: false }] }],
+  }));
+  await shirt.click();
+  await page.evaluate(() => Object.defineProperty(navigator, "getGamepads", {
+    configurable: true, value: () => [{ mapping: "standard", buttons: [{}, {}, {}, { pressed: true }] }],
+  }));
+  await expect(camera).toHaveAttribute("data-camera-target", "play");
+  await pitch.getByText("Inspect frames", { exact: true }).click();
+  await pitch.getByRole("button", { name: "Next frame", exact: true }).click();
+  await expect.poll(async () => Number(await camera.getAttribute("data-film-seconds"))).toBeCloseTo(2 + 1 / 60, 8);
+  await pitch.getByRole("button", { name: "Previous frame", exact: true }).click();
+  await expect(camera).toHaveAttribute("data-film-seconds", "2");
   const snapshot = () => page.evaluate(() => {
     const { activeSession: session, gameState } = (window as unknown as GameWindow).__GAME_STORE__.getState();
     return { clips: session?.recordedFilm, marks: session?.eyeTestMarks, xp: gameState?.scout.skillXp };
@@ -165,7 +190,8 @@ test("the opening watch plays captured football motion and returns to the identi
   // The opening camera can frame the pass before the touchline comes into shot.
   // Spectators never enter the list of players the scout can mark.
   await expect(pitch.getByRole("group", { name: "Players in view" }).getByRole("button", { name: /parent|coach|spectator/i })).toHaveCount(0);
-  await pitch.getByRole("button", { name: "Play passage", exact: true }).click();
+  await pitch.getByRole("slider", { name: "Passage frame" }).press("End");
+  await pitch.getByRole("button", { name: "Replay passage", exact: true }).click();
   // A scout can follow the receiver while the pass is travelling.
   const nextShirt = pitch.getByRole("group", { name: "Players in view" }).locator('button[aria-pressed="false"]').first();
   await nextShirt.click();
@@ -173,13 +199,13 @@ test("the opening watch plays captured football motion and returns to the identi
   await expect(canvas).toHaveAttribute("data-motion-clips", /\b(pass|dribble|shoot|defend|catch|dive)\b/, { timeout: 8000 });
   const slider = pitch.getByRole("slider", { name: "Passage frame" });
   await slider.press("End");
-  await pitch.getByRole("button", { name: "Previous frame", exact: true }).click();
+  await pitch.getByRole("button", { name: "Previous passage landmark", exact: true }).click();
   const seconds = await slider.inputValue();
   const pose = await canvas.screenshot();
-  await pitch.getByRole("button", { name: "Previous frame", exact: true }).click();
+  await pitch.getByRole("button", { name: "Previous passage landmark", exact: true }).click();
   const otherPose = await canvas.screenshot();
   expect(otherPose.equals(pose)).toBe(false);
-  await pitch.getByRole("button", { name: "Next frame", exact: true }).click();
+  await pitch.getByRole("button", { name: "Next passage landmark", exact: true }).click();
   await expect(slider).toHaveValue(seconds);
   expect((await canvas.screenshot()).equals(pose)).toBe(true);
 

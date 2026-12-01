@@ -12,6 +12,7 @@ interface Props {
   possession: EyeTestPossession;
   seconds: number;
   selectedId: string | null;
+  cameraId: string | null;
   angle: LensAngle;
   clock?: PlaybackClock;
   onSelect?: (id: string) => void;
@@ -55,11 +56,11 @@ export function TouchlineSurface(props: Props) {
     function draw(time: number) {
       frame = 0;
       if (!scene.current || lost || stopped || !visible || document.hidden) return;
-      const { clock, seconds, selectedId, angle } = current.current;
+      const { clock, seconds, selectedId, cameraId, angle } = current.current;
       const at = clock ? clockSeconds(clock, time) : seconds;
-      const key = `${at}:${selectedId}:${angle}`;
+      const key = `${at}:${selectedId}:${cameraId}:${angle}`;
       try {
-        if (key !== lastDraw) { scene.current.draw(at, selectedId, angle); lastDraw = key; }
+        if (key !== lastDraw) { scene.current.draw(at, cameraId, angle, selectedId, Boolean(clock)); lastDraw = key; }
       } catch {
         lost = true;
         status("unavailable");

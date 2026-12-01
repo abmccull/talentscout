@@ -30,7 +30,7 @@ test("the opening film supports keyboard marking and reachable controls at deskt
   const editor = page.getByRole("form", { name: "Record your observation" });
   for (const [width, height] of [[1280, 800], [1920, 1080], [2560, 1440], [3840, 2160], [820, 1180], [390, 844]]) {
     await page.setViewportSize({ width, height });
-    await page.getByRole("button", { name: "Next frame" }).click();
+    await page.getByRole("button", { name: "Next passage landmark" }).click();
     await mark.click();
     await expect(editor.getByLabel("What might it show?")).toBeFocused();
     await expect(editor.getByLabel("What might it show?")).toBeInViewport();
@@ -46,7 +46,7 @@ test("the opening film supports keyboard marking and reachable controls at deskt
     expect(scan.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([]);
     await cancel.click();
     await expect(mark).toBeFocused();
-    await page.getByRole("button", { name: "Previous frame" }).click();
+    await page.getByRole("button", { name: "Previous passage landmark" }).click();
   }
 
   await mark.click();

@@ -1,0 +1,84 @@
+import { sampleTouchlineFilm, type EyeTestPossession, type TouchlineSample } from "@/engine/observation/eyeTestPossessions";
+import { cameraPan, clearSightline, frameCamera, framePossession, type LensAngle } from "./filmCamera";
+import { directPressureCamera, easeFrame, frameGroup, holdPressureCamera } from "./pressureCamera";
+
+type Frame = ReturnType<typeof frameCamera>;
+
+function closestOpponent(subject: string, sample: TouchlineSample, sides: ReadonlyMap<string, string>) {
+  const player = sample.actors[subject];
+  let nearest: string | undefined;
+  let distance = 14;
+  for (const [id, other] of Object.entries(sample.actors)) {
+    if (sides.get(id) === sides.get(subject)) continue;
+    const separation = Math.hypot(player.x - other.x, player.z - other.z);
+    if (separation < distance) { distance = separation; nearest = id; }
+  }
+  return nearest;
+}
+
+/** Compose once per seat and aspect ratio. Interpolating the same frames makes a seek
+ * and a live pan agree, independent of frame rate or previous camera selection. */
+function composePassageCamera(film: EyeTestPossession, aspect: number) {
+  const clip = film.clip;
+  if (clip.v === 1) throw new Error("A physical pitch is required");
+  const { lengthM: length, widthM: width } = clip.ground;
+  const sampleAt = (t: number) => sampleTouchlineFilm(film, t);
+  const spacing = .25;
+  const samples = Array.from({ length: 1 + clip.duration / spacing }, (_, i) => sampleAt(i * spacing));
+  const sides = new Map(clip.actors.map(actor => [actor.id, actor.side]));
+  const keepers = new Set(clip.actors.filter(actor => actor.position === "GK").map(actor => actor.id));
+  const ballAnchors = samples.map(sample => sample.ball);
+  const playAnchors = samples.map(sample => framePossession(sample, sides));
+  const sightlines = new Map<string, number>();
+  const subjectFrames = new Map<string, Frame[]>();
+  const contact = clip.pressureReception;
+  const pressure = contact && directPressureCamera(sampleAt, contact.receiverId, contact.markerId, contact.at,
+    clip.actors.find(actor => actor.role === "outlet")?.id, length, width, aspect, clip.ballTravel[0]?.start);
+
+  return (time: number, sample: TouchlineSample, target: string | null, angle: LensAngle) => {
+    const subject = target && sample.actors[target] ? target : null;
+    const shot = angle === "touchline" && (!subject || subject === contact?.receiverId || subject === contact?.markerId) ? pressure : undefined;
+    const key = angle + ":" + (subject ?? "");
+    let side = shot?.side ?? sightlines.get(key);
+    if (side === undefined) {
+      side = clearSightline(angle, samples, subject, length, width, aspect);
+      sightlines.set(key, side);
+    }
+    const seat = shot?.seat ?? (subject && samples[0].actors[subject] || samples[0].ball);
+    const t = time / spacing;
+    let play: Frame;
+    if (subject && !keepers.has(subject)) {
+      let frames = subjectFrames.get(key);
+      if (!frames) {
+        frames = samples.map((at, i) => {
+          const actor = at.actors[subject];
+          const base = frameCamera(angle, at.ball, actor, actor, length, width, aspect, side, seat);
+          // A distant ball cannot explain a runner's contest. Hold that runner and their marker.
+          const nearby = Math.hypot(actor.x - at.ball.x, actor.z - at.ball.z) <= 17;
+          const opponent = closestOpponent(subject, at, sides);
+          const coverage = samples.slice(Math.max(0, i - 1), i + 2).map(s => ({
+            actors: s.actors, ball: nearby ? s.ball : { ...s.actors[subject], y: .96 },
+          }));
+          return frameGroup(base, coverage, opponent ? [subject, opponent] : [subject], aspect);
+        });
+        subjectFrames.set(key, frames);
+      }
+      const index = Math.min(frames.length - 1, Math.floor(t));
+      play = easeFrame(frames[index], frames[Math.min(frames.length - 1, index + 1)], t - index);
+    } else {
+      const pan = cameraPan(!subject && angle === "touchline" ? playAnchors : ballAnchors, t);
+      play = frameCamera(angle, sample.ball, subject ? sample.actors[subject] : undefined, pan, length, width, aspect, side, seat);
+    }
+    return shot ? holdPressureCamera(play, shot, time) : play;
+  };
+}
+
+// Keep only the most recent aspect. A resize releases the old seats and their samples.
+const directors = new WeakMap<EyeTestPossession, { aspect: number; compose: ReturnType<typeof composePassageCamera> }>();
+export function createPassageCamera(film: EyeTestPossession, aspect: number) {
+  const prior = directors.get(film);
+  if (prior?.aspect === aspect) return prior.compose;
+  const compose = composePassageCamera(film, aspect);
+  directors.set(film, { aspect, compose });
+  return compose;
+}

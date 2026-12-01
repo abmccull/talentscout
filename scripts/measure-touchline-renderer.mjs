@@ -112,7 +112,8 @@ try {
       const canvas = pitch.getByTestId("touchline-film-canvas");
       const cdp = await context.newCDPSession(page);
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: profile.cpuRate });
-      await pitch.getByRole("button", { name: "Play passage", exact: true }).click();
+      await pitch.getByRole("slider", { name: "Passage frame" }).press("End");
+      await pitch.getByRole("button", { name: "Replay passage", exact: true }).click();
       const measurement = await probeGeometry(canvas);
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
       await pitch.getByRole("slider", { name: "Passage frame" }).focus();

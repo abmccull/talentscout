@@ -148,10 +148,11 @@ export function createSidelineFigures(model: ReturnType<typeof readSidelineModel
   const visibleActions = new Set<string>();
   return {
     roots: figures.map(figure => figure.root),
-    draw(seconds: number, camera: Camera, canvas: Pick<HTMLCanvasElement, "dataset">, ball: { x: number; z: number }) {
+    draw(seconds: number, camera: Camera, canvas: Pick<HTMLCanvasElement, "dataset">, ball: { x: number; z: number }, sparse = false) {
       let count = 0;
       visibleActions.clear();
-      for (const { root, actor, sample } of figures) {
+      for (const [i, { root, actor, sample }] of figures.entries()) {
+        if (sparse && i % 2) { root.visible = false; continue; }
         // Reject off-camera people before evaluating their four clips. Project the standing body,
         // not the generic skin bounding sphere (it contains off-screen hands at some poses).
         position.set(actor.x, actor.y + 0.10, actor.z).project(camera);

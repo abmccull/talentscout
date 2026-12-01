@@ -35,7 +35,7 @@ test.describe("guided opening discovery hook", () => {
       const help = pitch.getByRole("button", { name: "How to watch", exact: true });
       await expect(help).toHaveAttribute("aria-expanded", "false");
       await shirt.click();
-      await pitch.getByRole("button", { name: "Next frame", exact: true }).click();
+      await pitch.getByRole("button", { name: "Next passage landmark", exact: true }).click();
       await quickMark.focus();
       await page.keyboard.press("Enter");
       await expect(pitch.getByRole("status")).toContainText("Mark saved");
@@ -157,7 +157,7 @@ test.describe("guided opening discovery hook", () => {
     await page.keyboard.press("ArrowRight");
     await expect(actors.nth(1)).toBeFocused();
     await expect(actors.nth(1)).toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("button", { name: "Next frame" }).click();
+    await page.getByRole("button", { name: "Next passage landmark" }).click();
     await mark.click();
     await expect(page.getByLabel("What might it show?")).toBeFocused();
     await page.keyboard.press("Escape");

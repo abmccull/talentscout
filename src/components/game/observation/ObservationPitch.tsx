@@ -1,11 +1,11 @@
 "use client";
 
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "framer-motion";
 import type { EyeTestMarkInput } from "@/engine/core/types";
 import type { ObservationSession, SessionPhase } from "@/engine/observation/types";
-import { eyeTestFrameAt, getEyeTestPossession, playEyeTestClip, projectEyeTestPoint, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
+import { eyeTestFrameAt, getEyeTestPossession, playEyeTestClip, projectEyeTestPoint, type EyeTestClip, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
 import { earlierNamedPassage } from "@/engine/observation/frameComparison";
 import { getScoutObservationTools } from "@/engine/scout/development";
 import { useGameStore } from "@/stores/gameStore";
@@ -13,7 +13,7 @@ import { useSettingsStore } from "@/stores/settingsStore";
 import { FilmPitch } from "./FilmPitch";
 import { FrameMarkForm } from "./FrameMarkForm";
 import { ObservationPitch as LegacyObservationPitch } from "./LegacyObservationPitch";
-import { clockSeconds, type FilmAngle, type PlaybackClock } from "./touchline/filmCamera";
+import { adjacentFilmFrame, clockSeconds, type FilmAngle, type PlaybackClock } from "./touchline/filmCamera";
 
 interface ObservationPitchProps {
   session: ObservationSession;
@@ -32,10 +32,10 @@ function FrameAccount({ film, seconds, label, angle }: { film: EyeTestPossession
   return <section aria-label={label} className="mt-2">
     <h4 className="text-sm font-semibold">{label} · {frame.seconds}s</h4>
     <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-      {film.clip.v === 2 && film.clip.officialFixture && "Reconstructed passage from the fixture team sheet. "}
+      {film.clip.v !== 1 && film.clip.officialFixture && "Reconstructed passage from the fixture team sheet. "}
       {owner ? `${owner.name} has the ball.` : "The ball is between shirts."}{" "}
       Ball position {Math.round(ballX)}% across and {Math.round(ballY)}% down.
-      {film.clip.v === 2 && ` Positions use the ${viewpoint === "goalEnd" ? "goal-end" : "touchline"} pitch map.`}
+      {film.clip.v !== 1 && ` Positions use the ${viewpoint === "goalEnd" ? "goal-end" : "touchline"} pitch map.`}
     </p>
     <ul className="mt-2 space-y-1 text-sm text-[var(--muted-foreground)]">
       {film.clip.actors.map(actor => {
@@ -47,8 +47,23 @@ function FrameAccount({ film, seconds, label, angle }: { film: EyeTestPossession
   </section>;
 }
 
+// Session recordings are immutable. Reuse the prepared landmarks when the scout advances.
+const preparedFilms = new WeakMap<EyeTestClip, EyeTestPossession>();
+function preparedFilm(clip: EyeTestClip) {
+  let film = preparedFilms.get(clip);
+  if (!film) {
+    film = playEyeTestClip(clip);
+    preparedFilms.set(clip, film);
+  }
+  return film.frames.length ? film : undefined;
+}
+
 function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: ObservationPitchProps) {
-  const film = useMemo(() => getEyeTestPossession(session, phase.index), [session, phase.index]);
+  const film = useMemo(() => session.recordedFilm
+    ? session.recordedFilm[phase.index] && preparedFilm(session.recordedFilm[phase.index])
+    : getEyeTestPossession(session, phase.index), [session, phase.index]);
+  const nextClip = session.recordedFilm?.[phase.index + 1];
+  const surface = useRef<HTMLElement>(null);
   const record = useGameStore(s => s.markEyeTestObservation);
   const journal = useGameStore(s => s.gameState?.reflectionJournal);
   const reports = useGameStore(s => s.gameState?.reports);
@@ -70,7 +85,34 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   const [announcement, setAnnouncement] = useState("");
   const openButton = useRef<HTMLButtonElement>(null);
   const formRegion = useRef<HTMLDivElement>(null);
+  const started = useRef(false);
   const length = (film?.frames.length ?? 1) - 1;
+  const firstPicture = useCallback(() => {
+    if (started.current || !length || !film || film.clip.v === 1 || reducedMotion || document.hidden) return;
+    started.current = true;
+    setClock({ startedAt: performance.now(), startSeconds: 0, endSeconds: length * 2 });
+  }, [film, length, reducedMotion]);
+  // Build the next film's witness and camera while the scout has stopped to mark or advance.
+  const resting = !playing && elapsed > 0;
+  useEffect(() => {
+    if (!resting || !nextClip) return;
+    let cancelled = false;
+    const warm = () => {
+      const next = preparedFilm(nextClip);
+      const canvas = surface.current?.querySelector("canvas")?.getBoundingClientRect();
+      if (!next || !canvas?.height || next.clip.v === 1) return;
+      void import("./touchline/passageCamera").then(({ createPassageCamera }) => {
+        if (!cancelled) createPassageCamera(next, Math.round(canvas.width) / Math.round(canvas.height));
+      }).catch(() => { /* The next watch retries through its ordinary render path. */ });
+    };
+    const idle = window.requestIdleCallback?.(warm);
+    const timeout = idle === undefined ? window.setTimeout(warm, 100) : undefined;
+    return () => {
+      cancelled = true;
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+      window.clearTimeout(timeout);
+    };
+  }, [nextClip, resting]);
   const previous = useMemo(() => {
     if (!tools?.compareMovement || !selectedPlayerId || !scout?.id
       || !film?.clip.actors.some(actor => actor.id === selectedPlayerId && !actor.contextual)
@@ -121,24 +163,27 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   if (!film) return <p className="p-4 text-sm text-[var(--muted-foreground)]">No identified players are in view during this passage.</p>;
   const selected = film.clip.actors.find(actor => actor.id === selectedPlayerId);
   const index = Math.min(length, Math.floor(elapsed / 2));
-  const displayedSeconds = film.clip.v === 2 ? Math.round(elapsed * 20) / 20 : index * 2;
+  const displayedSeconds = film.clip.v !== 1 ? Number(elapsed.toFixed(3)) : index * 2;
   const hasMark = session.eyeTestMarks?.some(mark => mark.phaseIndex === phase.index && mark.playerId === selected?.id);
   const draftActor = draft && film.clip.actors.find(actor => actor.id === draft.playerId);
   const existing = draft && session.eyeTestMarks?.find(mark => mark.phaseIndex === phase.index && mark.playerId === draft.playerId);
   const ages = film.clip.actors.filter(actor => !actor.contextual && actor.side !== selected?.side && actor.age !== undefined).map(actor => actor.age!);
 
   function step(frameIndex: number) {
+    started.current = true;
     setClock(undefined);
     setElapsed(Math.max(0, Math.min(length, frameIndex)) * 2);
   }
   function pauseAtPlayhead() {
+    started.current = true;
     const actual = clock && !reducedMotion ? clockSeconds(clock, performance.now()) : elapsed;
-    const seconds = film!.clip.v === 2 ? eyeTestFrameAt(film!, actual).seconds : Math.floor(actual / 2) * 2;
+    const seconds = film!.clip.v !== 1 ? eyeTestFrameAt(film!, actual).seconds : Math.floor(actual / 2) * 2;
     setClock(undefined);
-    setElapsed(seconds);
+    setElapsed(actual);
     return seconds;
   }
   function playPause() {
+    started.current = true;
     if (playing) { pauseAtPlayhead(); return; }
     const startSeconds = elapsed >= length * 2 ? 0 : elapsed;
     setElapsed(startSeconds);
@@ -166,7 +211,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
     const fact = eyeTestFrameAt(film, seconds).facts[selected.id];
     const saved = record({
       phaseIndex: phase.index, frameIndex: Math.floor(seconds / 2), playerId: selected.id, factId: fact.id,
-      ...(film.clip.v === 2 && { atSeconds: seconds, cameraAngle: liveAngle }),
+      ...(film.clip.v !== 1 && { atSeconds: seconds, cameraAngle: liveAngle }),
       interpretation: "noConclusion", confidence: "tentative", reaction: "needs_more_data", nextTest: "",
     });
     setAnnouncement(saved
@@ -179,7 +224,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
     openButton.current?.focus({ preventScroll: true });
   }
   function save(input: EyeTestMarkInput) {
-    if (!draft || !record(film?.clip.v === 2 ? { ...input, cameraAngle: draft.angle } : input)) return false;
+    if (!draft || !record(film && film.clip.v !== 1 ? { ...input, cameraAngle: draft.angle } : input)) return false;
     setAnnouncement(`Mark saved for ${draftActor?.name} at ${input.atSeconds ?? input.frameIndex * 2}s.`);
     closeMark();
     return true;
@@ -187,29 +232,36 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   const notebook = draft && document.getElementById("eye-test-notebook-editor");
   const editor = draft && draftActor && <div ref={formRegion}>
     <FrameMarkForm key={`${draft.playerId}:${draft.seconds}`} actor={draftActor} phaseIndex={phase.index}
-      frameIndex={draft.frameIndex} atSeconds={film.clip.v === 2 ? draft.seconds : undefined} fact={eyeTestFrameAt(film, draft.seconds).facts[draft.playerId]}
+      frameIndex={draft.frameIndex} atSeconds={film.clip.v !== 1 ? draft.seconds : undefined} fact={eyeTestFrameAt(film, draft.seconds).facts[draft.playerId]}
       existing={existing || undefined} onSave={save} onClose={closeMark} />
   </div>;
-  return <section className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-[var(--surface)] px-3 py-3 sm:px-5" aria-labelledby="observation-pitch-heading" data-testid="observation-pitch">
+  return <section ref={surface} className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-[var(--surface)] px-3 py-3 sm:px-5" aria-labelledby="observation-pitch-heading" data-testid="observation-pitch">
     <header className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
       <h2 id="observation-pitch-heading" className="font-editorial text-xl">Touchline watch</h2>
       <span className="text-sm tabular-nums text-[var(--muted-foreground)]">{phase.minute}′ · Passage {phase.index + 1}</span>
     </header>
     <div className={comparison ? "grid gap-3 xl:grid-cols-2" : ""}>
-      <FilmPitch fitWorkspace possession={film} seconds={elapsed} clock={reducedMotion ? undefined : clock} selectedId={selectedPlayerId} onSelect={onSelectPlayer} initialAngle={liveAngle} onAngleChange={setLiveAngle} label="Live passage" />
+      <FilmPitch fitWorkspace possession={film} seconds={elapsed} clock={reducedMotion ? undefined : clock} selectedId={selectedPlayerId} onSelect={onSelectPlayer} initialAngle={liveAngle} onAngleChange={setLiveAngle} onFirstPicture={firstPicture} label="Live passage" />
       {comparison && <FilmPitch fitWorkspace possession={comparison.film} seconds={elapsed} clock={reducedMotion ? undefined : clock} selectedId={selectedPlayerId} initialAngle={earlierAngle} onAngleChange={setEarlierAngle} label={comparison.label} />}
     </div>
     <div role="group" aria-label="Passage playback" className="mt-2 flex flex-wrap items-center gap-2">
       <button type="button" className={buttonClass} onClick={playPause} aria-label={playing ? "Pause passage" : elapsed >= length * 2 ? "Replay passage" : "Play passage"}>{playing ? "Pause" : elapsed >= length * 2 ? "Replay" : "Play"}</button>
-      {film.clip.v === 2 && <button type="button" className={buttonClass} aria-pressed={rate === .5} aria-label="Half speed" onClick={changeSpeed}>½×</button>}
-      <button type="button" className={buttonClass} disabled={elapsed <= 0} onClick={() => step(Math.ceil(elapsed / 2) - 1)} aria-label="Previous frame">←</button>
-      <button type="button" className={buttonClass} disabled={index === length} onClick={() => step(index + 1)} aria-label="Next frame">→</button>
+      {film.clip.v !== 1 && <button type="button" className={buttonClass} aria-pressed={rate === .5} aria-label="Half speed" onClick={changeSpeed}>½×</button>}
+      <button type="button" className={buttonClass} disabled={elapsed <= 0} onClick={() => step(Math.ceil(elapsed / 2) - 1)} aria-label="Previous passage landmark" title="Previous two-second passage landmark">← 2s</button>
+      <button type="button" className={buttonClass} disabled={index === length} onClick={() => step(index + 1)} aria-label="Next passage landmark" title="Next two-second passage landmark">2s →</button>
       <label className="flex min-h-11 min-w-24 flex-1 items-center gap-2">
         <input type="range" aria-label="Passage frame" aria-valuetext={`${displayedSeconds} of ${length * 2} seconds`} className="min-w-12 flex-1 accent-[var(--primary)]"
-          min={0} max={length} step={film.clip.v === 2 ? .025 : 1} value={displayedSeconds / 2} onChange={e => step(Number(e.target.value))} />
+          min={0} max={length} step={film.clip.v !== 1 ? .025 : 1} value={displayedSeconds / 2} onChange={e => step(Number(e.target.value))} />
         <span className="w-16 text-right text-xs tabular-nums">{displayedSeconds} / {length * 2}s</span>
       </label>
     </div>
+    {!playing && film.clip.v !== 1 && <details className="text-sm">
+      <summary className="w-fit cursor-pointer py-2">Inspect frames</summary>
+      <div className="flex items-center gap-2">
+        <button type="button" className={buttonClass} disabled={elapsed <= 0} onClick={() => step(adjacentFilmFrame(elapsed, -1) / 2)}>Previous frame</button>
+        <button type="button" className={buttonClass} disabled={elapsed >= length * 2} onClick={() => step(adjacentFilmFrame(elapsed, 1) / 2)}>Next frame</button>
+      </div>
+    </details>}
     <div className="mt-1 flex flex-wrap items-center gap-2">
       <button type="button" data-tutorial-id="observation-flag-moment" className="min-h-11 rounded bg-[var(--primary)] px-3 text-sm font-semibold text-[var(--primary-foreground)] disabled:opacity-50" disabled={!selected || hasMark} onClick={keepFrame}>
         Mark this frame
@@ -222,7 +274,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
     </div>
     <p id="watch-reading-help" hidden={!watchHelp} className="mt-2 max-w-prose text-sm text-[var(--muted-foreground)]">
       Pick a shirt and watch the player before the ball arrives. Where do they look? Which foot takes the touch? Who closes the space?
-      Use the arrows or Frame transcript to take it one step at a time. You can save what you see before deciding what it means.
+      Follow play (F or controller Y) brings the ball back into view. Pause to inspect individual frames. You can save what you see before deciding what it means.
     </p>
     {!selected && <p className="mt-1 text-sm text-[var(--muted-foreground)]">Pick a shirt to follow. When something catches your eye, mark the frame.</p>}
     {tools?.physicalContext && selected?.age && ages.length > 0 ? <p className="mt-2 text-sm text-[var(--muted-foreground)]">Known age context · {selected.name} is {selected.age}. Identified opposition: {Math.min(...ages) === Math.max(...ages) ? Math.min(...ages) : `${Math.min(...ages)}–${Math.max(...ages)}`}.</p> : null}

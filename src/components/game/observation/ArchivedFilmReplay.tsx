@@ -7,7 +7,7 @@ import { findSavedFilm, markTime } from "@/engine/observation/frameComparison";
 import { eyeTestFrameAt, isPlayableEyeTestClip, playEyeTestClip, type EyeTestClip, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
 import type { EyeTestMark, ScoutReport } from "@/engine/core/types";
 import { useSettingsStore } from "@/stores/settingsStore";
-import { clockSeconds, type PlaybackClock } from "./touchline/filmCamera";
+import { adjacentFilmFrame, clockSeconds, type PlaybackClock } from "./touchline/filmCamera";
 
 const FilmPitch = dynamic(() => import("./FilmPitch").then(module => module.FilmPitch), { ssr: false });
 type FilmMark = Pick<EyeTestMark, "frameIndex" | "atSeconds" | "playerId" | "clipId" | "cameraAngle">;
@@ -19,6 +19,7 @@ function Replay({ clip, mark }: { clip: EyeTestClip; mark: FilmMark }) {
 }
 
 export function StudyFilmPlayer({ film, mark }: { film: EyeTestPossession; mark?: FilmMark }) {
+  const [subjectId, setSubjectId] = useState<string | null>(mark?.playerId ?? null);
   const markAt = mark ? markTime(mark) : 0;
   const start = Math.max(0, markAt - 2);
   const duration = film.frames.at(-1)!.seconds;
@@ -46,10 +47,10 @@ export function StudyFilmPlayer({ film, mark }: { film: EyeTestPossession; mark?
     setSeconds(to);
   }
   const frame = eyeTestFrameAt(film, seconds);
-  const label = mark ? "Archived passage" : film.clip.v === 2 && film.clip.officialFixture ? "Recorded match passage" : "Practice film";
+  const label = mark ? "Archived passage" : film.clip.v !== 1 && film.clip.officialFixture ? "Recorded match passage" : "Practice film";
   return <div className="my-2 max-w-2xl space-y-2">
     <FilmPitch possession={film} seconds={seconds} clock={reducedMotion ? undefined : clock}
-      selectedId={mark?.playerId ?? null} initialAngle={mark?.cameraAngle} label={label} />
+      selectedId={subjectId} onSelect={setSubjectId} initialAngle={mark?.cameraAngle} label={label} />
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       {end > start && (reducedMotion
         ? <button type="button" className="min-h-11 underline" onClick={() => seek(seconds >= end ? start : Math.min(end, seconds + (film.clip.v === 1 ? 2 : 0.5)))}>Next still</button>
@@ -59,6 +60,11 @@ export function StudyFilmPlayer({ film, mark }: { film: EyeTestPossession; mark?
           setHasPlayed(true); setSeconds(from);
           setClock({ startedAt: performance.now(), startSeconds: from, endSeconds: end });
         }}>{clock ? "Pause excerpt" : "Play excerpt"}</button>)}
+      {!clock && film.clip.v !== 1 && <details>
+        <summary className="cursor-pointer py-2">Inspect frames</summary>
+        <button type="button" className="min-h-11 px-2 underline" disabled={seconds <= start} onClick={() => seek(adjacentFilmFrame(seconds, -1, start, end))}>Previous frame</button>
+        <button type="button" className="min-h-11 px-2 underline" disabled={seconds >= end} onClick={() => seek(adjacentFilmFrame(seconds, 1, start, end))}>Next frame</button>
+      </details>}
       {mark && <button type="button" className="min-h-11 underline" onClick={() => seek(markAt)}>Return to my mark</button>}
       <label className="flex min-h-11 items-center gap-2">Film time
         <input type="range" min={start} max={end} step={film.clip.v === 1 ? 2 : 0.05} value={seconds} aria-valuetext={`${frame.seconds} seconds`}

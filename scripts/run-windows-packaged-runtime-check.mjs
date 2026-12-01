@@ -445,7 +445,7 @@ async function createOfflineCareer(page, openingScreenshot) {
     }
   }
   await pitch.locator("[data-observation-pitch-marker]:not([data-unidentified-shirt])").first().click();
-  await pitch.getByRole("button", { name: "Next frame" }).click();
+  await pitch.getByRole("button", { name: "Next passage landmark" }).click();
   await pitch.getByRole("button", { name: "Interpret this frame" }).click();
   const form = page.getByRole("form", { name: "Record your observation" });
   const action = await form.locator("p").first().innerText();

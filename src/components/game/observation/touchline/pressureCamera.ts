@@ -2,14 +2,14 @@ import { Vector3 } from "three";
 import { clearSightline, frameCamera } from "./filmCamera";
 
 type Point = { x: number; z: number };
-type Sample = { actors: Record<string, Point>; ball: Point; ownerId?: string };
+type Sample = { actors: Record<string, Point>; ball: Point & { y?: number }; ownerId?: string };
 type Frame = ReturnType<typeof frameCamera>;
 
-function frameGroup(frame: Frame, samples: Sample[], subjects: string[], aspect: number) {
+export function frameGroup(frame: Frame, samples: Sample[], subjects: string[], aspect: number) {
   const position = new Vector3(frame.position.x, frame.position.y, frame.position.z);
   const target = new Vector3(frame.target.x, frame.target.y, frame.target.z);
   const points = samples.flatMap(sample =>
-    [new Vector3(sample.ball.x, .11, sample.ball.z), ...subjects.flatMap(id => {
+    [new Vector3(sample.ball.x, sample.ball.y ?? .11, sample.ball.z), ...subjects.flatMap(id => {
       const actor = sample.actors[id];
       return actor ? [new Vector3(actor.x, 0, actor.z), new Vector3(actor.x, 1.94, actor.z)] : [];
     })]);
@@ -58,7 +58,7 @@ export function directPressureCamera(
     frame: frameGroup(base, contacts, support, aspect) };
 }
 
-function easeFrame(first: Frame, last: Frame, fraction: number): Frame {
+export function easeFrame(first: Frame, last: Frame, fraction: number): Frame {
   if (fraction <= 0) return first;
   if (fraction >= 1) return last;
   const t = fraction * fraction * (3 - 2 * fraction);

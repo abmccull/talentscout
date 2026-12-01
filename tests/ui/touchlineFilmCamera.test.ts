@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector3 } from "three";
-import { cameraPan, clearSightline, clockSeconds, frameCamera, type LensAngle } from "@/components/game/observation/touchline/filmCamera";
+import { adjacentFilmFrame, cameraPan, clearSightline, clockSeconds, frameCamera, type LensAngle } from "@/components/game/observation/touchline/filmCamera";
 import { directPressureCamera, holdPressureCamera } from "@/components/game/observation/touchline/pressureCamera";
 import { playEyeTestClip, sampleTouchlineFilm } from "@/engine/observation/eyeTestPossessions";
 import { recordPassage } from "@/engine/observation/recordTouchlineFilm";
@@ -107,6 +107,14 @@ describe("touchline footage", () => {
     const camera = frameCamera("goalEnd", focus, focus, focus, 36, 18, 1.9);
     expect(camera.near).toBeGreaterThan(2);
     expect(camera.near).toBeLessThan(Math.abs(camera.position.x - focus.x));
+  });
+
+  it("steps by a single 60 Hz frame after arbitrary seeks and clamps to the marked excerpt", () => {
+    expect(adjacentFilmFrame(1.003, -1)).toBe(1);
+    expect(adjacentFilmFrame(1.003, 1)).toBe(61 / 60);
+    expect(adjacentFilmFrame(adjacentFilmFrame(1, 1), -1)).toBe(1);
+    expect(adjacentFilmFrame(2.05, -1, 2.05, 6.05)).toBe(2.05);
+    expect(adjacentFilmFrame(6.05, 1, 2.05, 6.05)).toBe(6.05);
   });
 
   it("plays the same instant over a camera change, at half speed, and after frame throttling", () => {

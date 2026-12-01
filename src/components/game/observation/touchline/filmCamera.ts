@@ -14,6 +14,13 @@ export function clockSeconds(clock: PlaybackClock, now: number): number {
   return Math.min(clock.endSeconds, clock.startSeconds + Math.max(0, now - clock.startedAt) * (clock.rate ?? 1) / 1000);
 }
 
+/** Step to the adjacent 60 Hz instant, including when the scout paused between frames. */
+export function adjacentFilmFrame(seconds: number, direction: -1 | 1, start = 0, end = 8) {
+  const position = seconds * 60;
+  const frame = direction < 0 ? Math.ceil(position - 1e-7) - 1 : Math.floor(position + 1e-7) + 1;
+  return Math.min(end, Math.max(start, frame / 60));
+}
+
 interface PlanPoint { x: number; z: number }
 
 /** Frame the ball with its immediate pressure and a nearby passing option.

@@ -141,7 +141,7 @@ test("a trained scout compares the same named player in two independent watches"
   const firstWatch = page.getByRole("region", { name: /^Earlier watch/ });
   const liveWatch = page.getByRole("region", { name: "Live frame transcript" });
   for (const text of [liveWatch, firstWatch]) await expect(text).toContainText(name);
-  await page.getByRole("button", { name: "Next frame" }).click();
+  await page.getByRole("button", { name: "Next passage landmark" }).click();
   for (const text of [liveWatch, firstWatch]) await expect(text.getByRole("heading")).toContainText("2s");
   gamePage.expectNoConsoleErrors();
 });

@@ -9,14 +9,15 @@ import { createFilmPoseSampler } from "./filmFootballer";
 import { createBallRoll, matchBallRadius } from "./matchBallRoll";
 import type { GroundSnapshot } from "@/engine/world/observationGrounds";
 import { createFootballer, createGroundScene, createMatchBall, loadFootballerModel } from "./touchlineAssets";
-import { cameraPan, clearSightline, frameCamera, framePossession, type LensAngle } from "./filmCamera";
+import type { LensAngle } from "./filmCamera";
+import { createPassageCamera } from "./passageCamera";
 import { directSideline } from "./sidelineDirection";
 import { createSidelineFigures, loadSidelineModel } from "./sidelineFigures";
 import { buildStaticSideline } from "./venueDressing";
 import { loadNaturalGrass } from "./surfaceFinish";
 import { loadBroadleaf } from "./broadleaf";
 import { groundLightRig } from "./groundLighting";
-import { directPressureCamera, holdPressureCamera } from "./pressureCamera";
+import { createBootShadows } from "./bootShadows";
 
 interface Footprint {
   id: string;
@@ -45,7 +46,7 @@ export function createRecordedFootballer(actor: EyeTestActor) {
   });
 }
 
-function paintSky(ground: GroundSnapshot, scene: Scene, centre: { x: number; z: number }) {
+function paintSky(ground: GroundSnapshot, scene: Scene, centre: { x: number; z: number }, detailed: boolean) {
   const evening = ground.light === "floodlights";
   const covered = ground.weather === "rain" || ground.weather === "overcast";
   const top = ground.indoor ? "#655e58" : evening ? "#213148" : covered ? "#a5b5b9" : "#85acba";
@@ -80,7 +81,7 @@ function paintSky(ground: GroundSnapshot, scene: Scene, centre: { x: number; z: 
   texture.colorSpace = SRGBColorSpace;
   texture.minFilter = LinearFilter;
   scene.background = texture;
-  const light = groundLightRig(ground, centre);
+  const light = groundLightRig(ground, centre, detailed);
   scene.fog = new Fog(light.ambientFog, light.fogNear, light.fogFar);
   scene.add(new HemisphereLight(light.sky, light.bounce, light.skyPower));
   const sun = new DirectionalLight(light.key, light.keyPower);
@@ -175,7 +176,7 @@ function releaseScene(scene: Scene) {
 
 export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeTestPossession, signal: AbortSignal,
   onSceneryReady: () => void) {
-  if (film.clip.v !== 2) throw new Error("A physical pitch is required");
+  if (film.clip.v === 1) throw new Error("A physical pitch is required");
   const cast = directSideline(film.clip);
   const pendingSideline = cast.length ? loadSidelineModel() : undefined;
   const [, grass, trees] = await Promise.all([loadFootballerModel(),
@@ -199,11 +200,11 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     const lightCentre = contact
       ? sampleTouchlineFilm(film, contact.at).actors[contact.receiverId] ?? initial.ball
       : initial.ball;
-    const lighting = paintSky(ground, scene, lightCentre);
+    const lighting = paintSky(ground, scene, lightCentre, film.clip.v === 3);
     sky = lighting.texture;
     if (canvas.clientWidth < 520) lighting.sun.shadow.mapSize.set(512, 512);
     const fallbackCrowd = buildStaticSideline(cast);
-    scene.add(createGroundScene(ground, cast, grass, trees), fallbackCrowd);
+    scene.add(createGroundScene(ground, cast, grass, trees, film.clip.v === 3), fallbackCrowd);
     let sideline = createSidelineFigures(undefined, []);
     let disposed = false;
     const drops = precipitation(ground);
@@ -221,10 +222,13 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     scene.add(ball, ballShade);
     const players = film.clip.actors.map(actor => {
       const model = createRecordedFootballer(actor);
-      const shadow = sharedShadow.clone();
-      scene.add(model.root, shadow);
-      return { model, actor, shadow };
+      const shadow = film.clip.v === 3 ? undefined : sharedShadow.clone();
+      scene.add(model.root);
+      if (shadow) scene.add(shadow);
+      return { model, actor, shadow, lastPose: -Infinity, use: undefined as string | undefined };
     });
+    const bootShadows = film.clip.v === 3 ? createBootShadows(players.map(player => player.model.root), sharedShadow) : undefined;
+    if (bootShadows) scene.add(bootShadows.mesh);
     const poseActor = createFilmPoseSampler(film);
     const visibleMotions = new Set<string>();
     const outline = new Mesh(new RingGeometry(0.59, 0.63, 48),
@@ -237,52 +241,44 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     const viewProjection = new Matrix4();
     // Covers a full dive and the player's cast shadow even just outside the picture.
     const athleteBounds = new Sphere(new Vector3(), 4);
-    // Rebuild the same restrained pan on replay, including when seeking directly to a mark.
-    const spacing = 0.25;
-    const focals = [initial.ball];
-    const shirtSides = new Map(film.clip.actors.map(actor => [actor.id, actor.side]));
-    const outletId = film.clip.actors.find(actor => actor.role === "outlet")?.id;
-    const firstRelease = film.clip.ballTravel[0]?.start;
-    const playFocals = [framePossession(initial, shirtSides)];
-    const castPositions = [initial];
-    const cameraSides = new Map<string, number>();
-    const expiry = film.frames.at(-1)!.seconds;
-    for (let t = spacing; t <= expiry; t += spacing) {
-      const at = sampleTouchlineFilm(film, t);
-      if (Number.isInteger(t * 2)) castPositions.push(at);
-      focals.push(at.ball);
-      playFocals.push(framePossession(at,shirtSides));
-    }
     let footprints: Footprint[] = [];
     let width = 1;
     let height = 1;
     let lastShadowAt = -10;
-    let pressureShot: ReturnType<typeof directPressureCamera>;
+    let cameraFor: ReturnType<typeof createPassageCamera>;
+    let quality = 0;
+    let lastPresentation = 0;
+    let slowFrames = 0;
+    let observedFrames = 0;
+    function setResolution() {
+      const normal = Math.min(window.devicePixelRatio || 1, width < 700 ? 1.5 : 1.25);
+      renderer.setPixelRatio(normal * (quality === 2 ? .82 : 1));
+    }
     function resize(w: number, h: number) {
       width = Math.max(1, Math.round(w));
       height = Math.max(1, Math.round(h));
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, width < 700 ? 1.5 : 1.25));
+      setResolution();
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
-      cameraSides.clear();
-      pressureShot = contact && directPressureCamera(t => sampleTouchlineFilm(film, t),
-        contact.receiverId, contact.markerId, contact.at, outletId, ground.lengthM, ground.widthM, camera.aspect, firstRelease);
+      cameraFor = createPassageCamera(film, camera.aspect);
     }
-    function draw(seconds: number, selectedId: string | null, angle: LensAngle) {
-      const sample = sampleTouchlineFilm(film, seconds);
-      const pan = cameraPan(angle === "touchline" && !selectedId ? playFocals : focals, seconds / spacing);
-      const key = JSON.stringify([angle,selectedId]);
-      const shot = angle === "touchline" && (!selectedId || selectedId === contact?.receiverId) ? pressureShot : undefined;
-      let side = shot?.side ?? cameraSides.get(key);
-      if (side === undefined) {
-        side = clearSightline(angle, castPositions, selectedId, ground.lengthM, ground.widthM, camera.aspect);
-        cameraSides.set(key, side);
+    function draw(seconds: number, cameraId: string | null, angle: LensAngle, selectedId = cameraId, playing = false) {
+      const now = performance.now();
+      const interval = now - lastPresentation;
+      if (playing && lastPresentation && interval < 250 && quality < 2) {
+        if (interval > 19) slowFrames++;
+        if (++observedFrames >= 45) {
+          if (slowFrames >= 16) {
+            quality++;
+            if (quality === 2) setResolution();
+          }
+          observedFrames = slowFrames = 0;
+        }
       }
-      const play = frameCamera(angle, sample.ball, selectedId ? sample.actors[selectedId] : undefined,
-        pan, ground.lengthM, ground.widthM, camera.aspect, shot?.side ?? side,
-        shot?.seat ?? (selectedId && initial.actors[selectedId] || initial.ball));
-      const aim = shot ? holdPressureCamera(play, shot, seconds) : play;
+      lastPresentation = playing ? now : 0;
+      const sample = sampleTouchlineFilm(film, seconds);
+      const aim = cameraFor(seconds, sample, cameraId, angle);
       if (camera.fov !== aim.fov || camera.near !== aim.near) {
         camera.fov = aim.fov; camera.near = aim.near; camera.updateProjectionMatrix();
       }
@@ -290,18 +286,47 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
       camera.lookAt(aim.target.x, aim.target.y, aim.target.z);
       camera.updateMatrixWorld(true);
       visiblePitch.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      sideline.draw(seconds, camera, canvas, sample.ball);
+      sideline.draw(seconds, camera, canvas, sample.ball, quality > 0);
       outline.visible = false;
       footprints = [];
       visibleMotions.clear();
-      for (const { actor, model, shadow } of players) {
+      const subjectId = cameraId ?? selectedId ?? sample.ownerId ?? contact?.receiverId;
+      const subject = subjectId ? sample.actors[subjectId] : undefined;
+      const subjectSide = players.find(player => player.actor.id === subjectId)?.actor.side;
+      let opponent: string | undefined;
+      let nearest = Infinity;
+      if (quality && subject) {
+        for (const { actor } of players) {
+          const position = sample.actors[actor.id];
+          if (!position || actor.side === subjectSide) continue;
+          const distance = (position.x - subject.x) ** 2 + (position.z - subject.z) ** 2;
+          if (distance < nearest) { nearest = distance; opponent = actor.id; }
+        }
+      }
+      bootShadows?.begin();
+      for (const [playerIndex, player] of players.entries()) {
+        const { actor, model, shadow } = player;
         const state = sample.actors[actor.id];
         if (state) athleteBounds.center.set(state.x, 1, state.z);
-        if (!state || !visiblePitch.intersectsSphere(athleteBounds)) { model.root.visible = shadow.visible = false; continue; }
-        model.root.visible = shadow.visible = true;
-        const use = poseActor(model, actor.id, state, seconds, sample);
-        shadow.position.set(state.x, 0.014, state.z);
-        shadow.rotation.y = model.root.rotation.y;
+        if (!state || !visiblePitch.intersectsSphere(athleteBounds)) { model.root.visible = false; if (shadow) shadow.visible = false; continue; }
+        model.root.visible = true;
+        const distant = quality && playing && actor.id !== subjectId && actor.id !== selectedId &&
+          actor.id !== opponent && actor.id !== sample.ownerId &&
+          Math.hypot(state.x - sample.ball.x, state.z - sample.ball.z) > 12 &&
+          (!subject || Math.hypot(state.x - subject.x, state.z - subject.z) > 10);
+        if (!distant || seconds < player.lastPose || seconds - player.lastPose >= 1 / 24) {
+          player.use = poseActor(model, actor.id, state, seconds, sample);
+          player.lastPose = seconds;
+        } else {
+          model.root.position.set(state.x, 0, state.z);
+        }
+        const use = player.use;
+        if (shadow) {
+          shadow.visible = true;
+          shadow.position.set(state.x, 0.014, state.z);
+          shadow.rotation.y = model.root.rotation.y;
+        }
+        bootShadows?.pose(playerIndex);
         if (actor.id === selectedId) {
           outline.visible = true;
           outline.position.set(state.x, 0.032, state.z);
@@ -320,18 +345,20 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
           }
         }
       }
+      bootShadows?.end();
       const usedClips = Array.from(visibleMotions).sort().join(" ");
       if (canvas.dataset.motionClips !== usedClips) canvas.dataset.motionClips = usedClips;
       // Recordings use 0.11 m for ground contact, including the smaller futsal ball.
-      const elevation = Math.max(0, sample.ball.y - 0.11);
+      const elevation = Math.max(0, sample.ball.y - (film.clip.v === 3 ? ballRadius : .11));
       ball.position.set(sample.ball.x, ballRadius + elevation, sample.ball.z);
-      rollBall(seconds, sample, ball.quaternion);
+      if (sample.ballSpin) ball.rotation.set(sample.ballSpin.x, sample.ballSpin.y, sample.ballSpin.z);
+      else rollBall(seconds, sample, ball.quaternion);
       ballShade.position.set(sample.ball.x, 0.022, sample.ball.z);
       const penumbra = 1 + Math.min(1.5, elevation) * 0.55;
       ballShade.scale.set(ballRadius * 1.55 * penumbra, 1, ballRadius * 1.24 * penumbra);
       ballShadeMaterial.opacity = contactOpacity / (1 + elevation * 3);
       drops?.update(seconds, aim.target.x, aim.target.z);
-      if (Math.abs(seconds - lastShadowAt) >= 0.04) {
+      if (!playing || Math.abs(seconds - lastShadowAt) >= (quality > 0 ? 1 / 15 : .04)) {
         renderer.shadowMap.needsUpdate = true;
         lastShadowAt = seconds;
       }
