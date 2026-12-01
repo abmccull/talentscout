@@ -211,7 +211,10 @@ export function listObservationGrounds(input: GroundBookingInput): GroundSnapsho
 export function resolveGroundBooking(input: GroundBookingInput): GroundSnapshot {
   const sites = bookingSites(input);
   const rng = createRNG(`booking/v1/${input.seed}/${input.season}/${input.week}/${input.day ?? 0}/${input.setting}`);
-  const site = rng.pick(sites);
+  const drawnSite = rng.pick(sites);
+  const site = input.pitchId
+    ? sites.find(candidate => candidate.pitches.some(pitch => pitchId(candidate, pitch) === input.pitchId)) ?? drawnSite
+    : drawnSite;
   const explicit = input.pitchId && site.pitches.find(pitch => pitchId(site, pitch) === input.pitchId);
   const group = input.setting === "tournament" && input.stage === "group";
   const pitch = explicit || (input.stage === "final" && input.setting === "tournament"
