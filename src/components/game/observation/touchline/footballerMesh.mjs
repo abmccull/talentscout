@@ -1,3 +1,4 @@
+import stockingSections from "./stockingSections.json" with { type: "json" };
 import { sewMatchShirt } from "./shirtPattern.mjs";
 import { cutMatchGarment } from "./matchGarment.mjs";
 
@@ -20,6 +21,14 @@ for (const side of [-1, 1]) {
     ["hand" + suffix, "elbow" + suffix, 0.275 * side, 0.965, 0.061],
   );
 }
+
+// A kneecap follows roughly half the tibia's rotation in a deep bend. These
+// deformers are separate from the motion-capture joints and never move a boot.
+/** @type {typeof joints} */
+export const matchJoints = [...joints,
+  ...joints.filter(([name]) => name.startsWith("knee")).map(([name, parent, x, y, z]) =>
+    /** @type {[string, string | null, number, number, number]} */ ([name.replace("knee", "patella"), parent, x, y, z])),
+];
 
 export const parts = ["shirt", "shorts", "skin", "hair", "socks", "boot", "trim", "sole", "glove", "eyes", "inset", "lace", "sclera", "lip", "bootPanel"];
 
@@ -218,31 +227,20 @@ export function footballerBuffers(authorClothes = undefined, athlete = undefined
       8,
     );
     limb("knee", "skin", [
-      [0.37, 0.047, 0.057, 0.119, 0.004],
+      [0.272, 0.040, 0.046, 0.126, -0.016],
+      [0.321, 0.052, 0.063, 0.127, -0.017],
+      [0.370, 0.054, 0.065, 0.127, -0.016],
+      [0.434, 0.049, 0.058, 0.124, -0.008],
       [0.472, 0.055, 0.067, 0.118, 0.009],
       [0.514, 0.056, 0.06, 0.118, 0.017],
     ]);
-    limb(
-      "knee",
-      "socks",
-      [
-        [0.078, 0.032, 0.041, 0.123, 0.001],
-        [0.132, 0.037, 0.049, 0.124, -0.006],
-        [0.25, 0.052, 0.062, 0.126, -0.012],
-        [0.34, 0.057, 0.071, 0.125, -0.015],
-        [0.434, 0.05, 0.056, 0.119, 0.007],
-      ],
-      10,
-    );
-    limb(
-      "knee",
-      "trim",
-      [
-        [0.402, 0.052, 0.059, 0.12, 0.002],
-        [0.413, 0.051, 0.059, 0.12, 0.004],
-      ],
-      10,
-    );
+    // The last profile station lies above the standard cuff and guides the
+    // high-sock kit variant. The stripe follows the same calf cross section.
+    limb("knee", "socks", stockingSections.slice(0, -1), 16);
+    limb("knee", "trim", [
+      [.407, .0586, .0692, .1265, -.0117],
+      [.418, .0576, .0676, .1255, -.0102],
+    ], 16);
     limb("ankle", "boot", [
       [0.018, 0.052, 0.118, 0.122, 0.052],
       [0.042, 0.055, 0.124, 0.122, 0.053],
@@ -375,6 +373,25 @@ export function footballerBuffers(authorClothes = undefined, athlete = undefined
     }
     for (let i = 0; i < athlete.indices.length; i += 3) {
       tri(base+athlete.indices[i], base+athlete.indices[i+1], base+athlete.indices[i+2]);
+    }
+  }
+  if (!authorClothes) {
+    // Blending the opposite sides of a 120-degree hinge pinches a 50/50
+    // vertex to half its original depth. Interpolate across the half-angle
+    // deformer instead. Away from the hinge, the thigh and shin stay rigid.
+    for (const side of ["L", "R"]) {
+      const thigh = joints.findIndex(([name]) => name === "hip" + side);
+      const shin = joints.findIndex(([name]) => name === "knee" + side);
+      const kneecap = matchJoints.findIndex(([name]) => name === "patella" + side);
+      for (let i = 0; i < jointIndices.length; i += 4) {
+        if (!(jointIndices[i] === thigh && jointIndices[i+1] === shin ||
+              jointIndices[i] === shin && jointIndices[i+1] === thigh)) continue;
+        const shinWeight = jointIndices[i] === shin ? weights[i] : weights[i+1];
+        jointIndices[i] = shinWeight < .5 ? thigh : shin;
+        jointIndices[i+1] = kneecap;
+        weights[i+1] = 2 * Math.min(shinWeight, 1-shinWeight);
+        weights[i] = 1-weights[i+1];
+      }
     }
   }
   for (let i = 0; i < normals.length; i += 3) {

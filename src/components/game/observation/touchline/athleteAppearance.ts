@@ -1,3 +1,4 @@
+import stockingSections from "./stockingSections.json";
 import type { FilmBodyFrame } from "@/engine/observation/filmBodyFrame";
 import { MathUtils, type Vector3 } from "three";
 
@@ -38,9 +39,17 @@ export function athleteAppearance(identity: number, frame: FilmBodyFrame) {
 }
 export type AthleteAppearance = ReturnType<typeof athleteAppearance>;
 
-/** Warp the whole surface through each cuff/hem, including the covered skin.
- * The ankle, boot and hand contact surfaces retain their original dimensions. */
-export function fitAthletePoint(p: Vector3, athlete: AthleteAppearance, hair = false) {
+/** At a new cuff height the fabric wraps a different circumference of calf. */
+function stockingSection(y: number) {
+  const top = stockingSections.findIndex(row => row[0] >= y);
+  if (top < 1) return top === 0 ? stockingSections[0] : stockingSections[stockingSections.length-1];
+  const a = stockingSections[top-1], b = stockingSections[top];
+  const t = (y - a[0]) / (b[0] - a[0]);
+  return a.map((n, i) => lerp(n, b[i], t));
+}
+
+/** Dress a stable anatomical surface. Cuff and hem height only move cloth. */
+export function fitAthletePoint(p: Vector3, athlete: AthleteAppearance, zone = "skin") {
   const { x, y, z } = p;
   if (y > 1.49) {
     const head = smoothstep(y, 1.49, 1.57);
@@ -50,13 +59,13 @@ export function fitAthletePoint(p: Vector3, athlete: AthleteAppearance, hair = f
     p.y += (y - 1.55) * (athlete.head - 1) * head;
     // A longer layered cut drops behind the ears and at the nape. Brow geometry
     // is a separate strip in the same material, so leave the forehead clear.
-    if (hair && athlete.hair === 4 && z < .064 && y > 1.596) {
+    if (zone === "hair" && athlete.hair === 4 && z < .064 && y > 1.596) {
       const lower = 1 - smoothstep(y, 1.655, 1.745);
       const back = 1 - smoothstep(z, -.025, .064);
       p.y -= lower * back * (.063 + .012 * Math.cos(x * 105));
       p.z -= .014 * back;
     }
-    if (hair && y > 1.675 && z > -.115) {
+    if (zone === "hair" && y > 1.675 && z > -.115) {
       // Change the outline of the fitted scalp patch. The brow stays on the face.
       const crown = smoothstep(y, 1.675, 1.773);
       if (athlete.hair === 0) {
@@ -94,16 +103,21 @@ export function fitAthletePoint(p: Vector3, athlete: AthleteAppearance, hair = f
     p.y -= athlete.sleeve * cuff;
     p.x += Math.sign(x) * athlete.sleeve * cuff * .18;
   } else if (y > .12) {
-    const centre = Math.sign(x) * lerp(.122, .102, smoothstep(y, .50, .82));
-    const thigh = smoothstep(y, .46, .63) * (1 - smoothstep(y, .78, .94));
-    const calf = smoothstep(y, .12, .26) * (1 - smoothstep(y, .38, .52));
+    if (zone === "socks" || (zone === "trim" && y < .5)) {
+      p.y += athlete.sockTop * smoothstep(y, .145, .410);
+      const from = stockingSection(y), to = stockingSection(p.y), side = Math.sign(x);
+      p.x = side * to[3] + (x - side * from[3]) * to[1] / from[1];
+      p.z = to[4] + (z - from[4]) * to[2] / from[2];
+    } else if (zone === "shorts" || zone === "inset" || zone === "trim") {
+      const hem = 1 - smoothstep(Math.abs(y - .733), .018, .143);
+      p.y -= athlete.hem * hem;
+    }
+    const centre = Math.sign(x) * lerp(.122, .102, smoothstep(p.y, .50, .82));
+    const thigh = smoothstep(p.y, .46, .63) * (1 - smoothstep(p.y, .78, .94));
+    const calf = smoothstep(p.y, .12, .26) * (1 - smoothstep(p.y, .38, .52));
     const muscle = athlete.thighs * thigh + athlete.calves * calf;
-    p.x += (x - centre) * muscle;
+    p.x += (p.x - centre) * muscle;
     p.z *= 1 + muscle;
-    // Smooth bands move the knitted cuff/shorts as well as the adjacent skin.
-    const hem = 1 - smoothstep(Math.abs(y - .733), .018, .143);
-    const sock = smoothstep(y, .145, .394) * (1 - smoothstep(y, .434, .51));
-    p.y += athlete.sockTop * sock - athlete.hem * hem;
   }
   return p;
 }

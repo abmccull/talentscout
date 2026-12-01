@@ -55,6 +55,9 @@ export function compileFootballMotions(
     const tracks: MotionTrack[] = [];
     for (const track of clip.tracks) {
       const [bone, property] = track.name.split(".");
+      // The standalone GLB plays these helpers directly. In game they follow
+      // the final solved knee after the recorded and procedural poses blend.
+      if (bone.startsWith("patella")) continue;
       if (
         property !== "quaternion" &&
         !(bone === "pelvis" && property === "position")

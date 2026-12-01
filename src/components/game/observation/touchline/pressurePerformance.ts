@@ -38,7 +38,12 @@ export function pressureFootContacts(clip: EyeTestClipV2) {
     const weight = t <= touch.at
       ? MathUtils.smoothstep(t, touch.at - touch.approach, touch.at)
       : 1 - MathUtils.smoothstep(t, touch.at, touch.at + touch.release);
-    return { at: touch.at, plant: touch.plant, weight };
+    // The supporting boot accepts the load before the striking boot meets the ball.
+    // Hold that print through impact, then let the player step out of the action.
+    const plantWeight = touch.plant ? envelope(t, touch.at - touch.approach,
+      touch.at - Math.min(0.07, touch.approach * 0.4), touch.at + Math.min(0.05, touch.release * 0.35),
+      touch.at + touch.release) : 0;
+    return { at: touch.at, plant: touch.plant, plantWeight, weight };
   };
 }
 

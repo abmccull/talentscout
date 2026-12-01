@@ -46,6 +46,32 @@ def clamp(n):
     return max(0.0, min(1.0, n))
 
 
+stocking_path = Path(__file__).resolve().parents[2] / "src/components/game/observation/touchline/stockingSections.json"
+stocking_sections = json.loads(stocking_path.read_text())
+
+
+def fit_calf_inside_kit(pos, sign):
+    # Preserve the anatomical silhouette where visible. The same interior must
+    # fit every cuff height, including the low sock midway down the calf.
+    if pos.y >= .496:
+        return
+    for a, b in zip(stocking_sections, stocking_sections[1:]):
+        if pos.y <= b[0]:
+            break
+    t = clamp((pos.y-a[0])/(b[0]-a[0]))
+    rx, rz, centre, forward = (a[i]+(b[i]-a[i])*t for i in range(1,5))
+    centre *= sign
+    radius = math.hypot((pos.x-centre)/rx, (pos.z-forward)/rz)
+    if radius > .001:
+        # Fit a shaped shin guard and calf under the close-knit fabric. Keep
+        # the material edge visibly thin around the whole range of cuff heights.
+        envelope = max(.96, min(.975, radius))
+        coverage = 1-clamp((pos.y-.476)/.020)
+        fit = 1 + (envelope/radius-1)*coverage
+        pos.x = centre + (pos.x-centre)*fit
+        pos.z = forward + (pos.z-forward)*fit
+
+
 def marker(name):
     ids = {i for f in groups["joint-" + name] for i in f}
     return sum((points[i] for i in sorted(ids)), Vector((0, 0, 0))) / len(ids)
@@ -140,21 +166,23 @@ for sign, side in [(-1, "L"), (1, "R")]:
             names = ["upper-leg", "knee", "ankle"]
             targets = [(.105, .91, 0), (.118, .512, .015), (.123, .091, .001)]
             bones = ["hip", "knee"]
-            keep = lambda p: sign*p.x > .4 and -4.85 < p.y < -.5
-            budget = 230
+            keep = lambda p: sign*p.x > .4 and -6.05 < p.y < -.5
+            budget = 365
         source = [marker(prefix + name) for name in names]
         target = [Vector((x*sign, y, z)) for x,y,z in targets]
         def endpoint(p):
             pos, ranked, w = chain_fit(p, source, target)
             if limb == "leg":
-                # Skin continues inside the garment seams through hip and knee turns.
-                # Tapering only the covered surface prevents triangular pops on kicks.
-                thigh = clamp((pos.y-.687)/.049)
-                sock = clamp((.462-pos.y)/.053)
-                scale = 1-max(thigh*.45, sock*.68)
-                centre = sign*(.11 if thigh > 0 else .12)
+                # Leave the tibia and patella in anatomical space. The socks may
+                # finish at any height from mid-calf to just below the knee.
+                # Tuck only the concealed ends inside the shortest kit.
+                thigh = clamp((pos.y-.737)/.050)
+                calf = clamp((.327-pos.y)/.035)
+                scale = 1-max(thigh*.38, calf*.25)
+                centre = sign*(.106 if thigh > 0 else .124)
                 pos.x = centre+(pos.x-centre)*scale
                 pos.z = pos.z*scale - thigh*.004
+                fit_calf_inside_kit(pos, sign)
             else:
                 tuck = clamp((pos.y-1.271)/.063)
                 pos.x = sign*.231+(pos.x-sign*.231)*(1-.44*tuck)

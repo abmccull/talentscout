@@ -53,6 +53,7 @@
       "source": [
         "src/components/game/observation/touchline/footballerMesh.mjs",
         "src/components/game/observation/touchline/shirtPattern.mjs",
+        "src/components/game/observation/touchline/stockingSections.json",
         "src/components/game/observation/touchline/matchGarment.mjs",
         "scripts/art/fit-touchline-athlete.py",
         "scripts/art/touchline-athlete-surfaces.json.gz",
@@ -69,7 +70,7 @@
       "rightsStatus": "approved",
       "evidence": ["docs/release/touchline-footballer-provenance.md"],
       "sha256": {
-        "public/models/touchline/footballer-v1.glb": "77efd3087f2557ad655f96ae8b250ed01685634ddbe666a8a60ecb4ae5e5207c"
+        "public/models/touchline/footballer-v1.glb": "0f4481c79b47357c91217934d9b738187b47cea5f60d5a4b970d2c91c3ff40f5"
       }
     },
     {

@@ -11,7 +11,7 @@ import {
   createGroundScene,
   createMatchBall,
 } from "@/components/game/observation/touchline/touchlineAssets";
-import { footballerBuffers, joints } from "@/components/game/observation/touchline/footballerMesh.mjs";
+import { footballerBuffers, matchJoints as joints } from "@/components/game/observation/touchline/footballerMesh.mjs";
 
 const path = "public/models/touchline/footballer-v1.glb";
 const figurePal = { shirt: 0x265041, shorts: 0x1b3131, skin: 0xa67862, identity: "prospect-a" };
@@ -110,6 +110,46 @@ describe("offline observation art", () => {
         const last = track.values.slice(-size);
         expect(Array.from(last)).toEqual(Array.from(first));
       }
+    }
+  });
+  it("keeps a rounded kneecap through captured sprints, kicks and their in-game correction", async () => {
+    const gltf = await new GLTFLoader().parseAsync(Uint8Array.from(readFileSync(path)).buffer, "");
+    const mesh = gltf.scene.getObjectByName("TouchlineKit") as T.SkinnedMesh;
+    const positions = mesh.geometry.getAttribute("position"), zones = mesh.geometry.getAttribute("_zone");
+    const mixer = new T.AnimationMixer(gltf.scene);
+    for (const side of ["L", "R"]) {
+      const [, , x, y, z] = joints.find(([name]) => name === "knee" + side)!;
+      const pivot = new T.Vector3(x, y, z);
+      const knee = gltf.scene.getObjectByName("knee" + side)!;
+      // The front face of the actual skinned patella, clear of the shorts and sock.
+      const crest = Array.from({ length: positions.count }, (_, i) => i).filter(i =>
+        zones.getX(i) === 2 && Math.abs(positions.getX(i)-pivot.x) < .028 &&
+        Math.abs(positions.getY(i)-pivot.y) < .015 && positions.getZ(i)-pivot.z > .034);
+      expect(crest.length).toBeGreaterThan(1);
+      for (const name of ["jog", "pass", "shoot"]) {
+        const clip = T.AnimationClip.findByName(gltf.animations, name);
+        if (!clip) throw new Error(`Missing kneecap validation clip: ${name}`);
+        mixer.clipAction(clip).play();
+        for (let frame = 0; frame <= 60; frame++) {
+          mixer.setTime(clip.duration * frame / 61);
+          gltf.scene.updateMatrixWorld(true);
+          const centre = knee.getWorldPosition(new T.Vector3());
+          const radiusRatios = crest.map(i => {
+            const vertex = new T.Vector3().fromBufferAttribute(positions, i);
+            const rest = vertex.distanceTo(pivot);
+            return mesh.localToWorld(mesh.applyBoneTransform(i, vertex)).distanceTo(centre) / rest;
+          });
+          expect(Math.max(...radiusRatios)).toBeGreaterThan(.95);
+        }
+        mixer.stopAllAction();
+      }
+    }
+    const athlete = createFootballer(figurePal);
+    athlete.pose({ phase: 1.4, stride: .6, action: "shoot", actionProgress: .72 });
+    for (const side of ["L", "R"]) {
+      const knee = athlete.root.getObjectByName("knee" + side)!.quaternion;
+      const cap = athlete.root.getObjectByName("patella" + side)!.quaternion;
+      expect(cap.angleTo(new T.Quaternion().slerp(knee, .5))).toBeLessThan(.000001);
     }
   });
   it("articulates ankle, shoulder and head independently with a repeatable planted posture", () => {

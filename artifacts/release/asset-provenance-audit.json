@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-01T00:42:55.481Z",
+  "generatedAt": "2026-12-01T01:50:26.061Z",
   "manifestPath": "docs/asset-provenance.json",
   "manifestStatus": "legacy-owner-attestation-plus-documented-original-generation",
   "status": "pass",
@@ -9,7 +9,7 @@
     "trackedCount": 590,
     "untrackedCount": 0,
     "blockerCount": 0,
-    "totalBytes": 101733203
+    "totalBytes": 101774295
   },
   "groups": [
     {
@@ -4769,8 +4769,8 @@
     },
     {
       "path": "public/models/touchline/footballer-v1.glb",
-      "bytes": 544944,
-      "sha256": "77efd3087f2557ad655f96ae8b250ed01685634ddbe666a8a60ecb4ae5e5207c",
+      "bytes": 586036,
+      "sha256": "0f4481c79b47357c91217934d9b738187b47cea5f60d5a4b970d2c91c3ff40f5",
       "groupId": "touchline-original-3d",
       "rightsStatus": "approved",
       "evidenceCount": 1

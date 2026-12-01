@@ -21,9 +21,46 @@ export function createContactPlacement(bones: Record<string, Bone>) {
     tip = new Vector3(),
     groundPoint = new Vector3(),
     sole = new Vector3();
+  const hinge = new Vector3(), restDirection = new Vector3(), across = new Vector3();
   const chain = new Quaternion(),
     endOrientation = new Quaternion(),
+    shinOrientation = new Quaternion(),
     turn = new Quaternion();
+
+  // Aim a rigid segment while putting its local transverse axis along the knee hinge.
+  // A shortest rotation alone leaves an arbitrary twist in the thigh or calf.
+  function orientSegment(rest: Vector3, aimed: Vector3, rotation: Quaternion) {
+    restDirection.copy(rest).normalize();
+    rotation.setFromUnitVectors(restDirection, aimed);
+    across.set(1, 0, 0).addScaledVector(restDirection, -restDirection.x).normalize()
+      .applyQuaternion(rotation);
+    rotation.premultiply(turn.setFromUnitVectors(across, hinge));
+  }
+
+  function placeKnee(hip: Bone, knee: Bone, ankle: Bone, distance: number) {
+    // A checking or passing player can open a leg from the hip. Boot roll/pitch
+    // (including a toe-down backswing) must never reverse its knee bend plane.
+    across.set(1, 0, 0).applyQuaternion(endOrientation);
+    const yaw = MathUtils.clamp(-across.z, -0.64, 0.64);
+    hinge.set(Math.sqrt(1 - yaw * yaw), 0, -yaw);
+    bend.crossVectors(direction, hinge);
+    if (bend.lengthSq() < 0.000001) {
+      bend.set(yaw, 0, Math.sqrt(1 - yaw * yaw));
+      bend.addScaledVector(direction, -bend.dot(direction));
+    }
+    bend.normalize();
+    hinge.crossVectors(bend, direction).normalize();
+    const a = knee.position.length(), b = ankle.position.length();
+    const along = (a * a - b * b + distance * distance) / (2 * distance);
+    nextUpper.copy(direction).multiplyScalar(along)
+      .addScaledVector(bend, Math.sqrt(Math.max(0, a * a - along * along)));
+    nextLower.copy(direction).multiplyScalar(distance).sub(nextUpper).normalize();
+    orientSegment(knee.position, nextUpper.normalize(), hip.quaternion);
+    orientSegment(ankle.position, nextLower, shinOrientation);
+    knee.quaternion.copy(hip.quaternion).invert().multiply(shinOrientation);
+    ankle.quaternion.copy(shinOrientation).invert().multiply(endOrientation);
+  }
+
   function fit(
     base: Bone,
     middle: Bone,
@@ -45,8 +82,16 @@ export function createContactPlacement(bones: Record<string, Bone>) {
     target.lerp(current, 1 - weight);
     const a = middle.position.length(),
       b = end.position.length();
-    const distance = MathUtils.clamp(target.length(), Math.abs(a - b) + 0.0001, a + b - 0.0001);
+    const desired = target.length();
+    let distance = MathUtils.clamp(desired, Math.abs(a - b) + 0.0001, a + b - 0.0001);
     direction.copy(target).normalize();
+    if (base.name.startsWith("hip")) {
+      // Near full extension a few millimetres of additional reach can abruptly
+      // straighten the knee. Ease into the last 2.5 cm as the support takes load.
+      const straight = a + b - 0.001, soft = 0.025;
+      const over = desired - (straight - soft);
+      if (over > 0) distance = MathUtils.lerp(distance, straight - soft * Math.exp(-over / soft), weight);
+    }
     bend.copy(upper).addScaledVector(direction, -upper.dot(direction));
     if (bend.lengthSq() < 0.00001) {
       bend.set(0, 0, base.name.startsWith("hip") ? 1 : -1);
@@ -67,7 +112,34 @@ export function createContactPlacement(bones: Record<string, Bone>) {
       .copy(chain.multiplyQuaternions(base.quaternion, middle.quaternion).invert())
       .multiply(endOrientation);
   }
+  function dropToReach(side: string, plant: ContactAnchor["plant"], soleDepth: number) {
+    const foot = bones["ankle" + side];
+    foot.updateWorldMatrix(true, false);
+    upper.setFromMatrixPosition(bones["hip" + side].matrixWorld);
+    lower.setFromMatrixPosition(bones["knee" + side].matrixWorld);
+    current.setFromMatrixPosition(foot.matrixWorld);
+    const reach = upper.distanceTo(lower) + lower.distanceTo(current) - 0.013;
+    offset.set(0, soleDepth, 0.035).applyMatrix4(foot.matrixWorld).sub(current);
+    const dx = plant.x - offset.x - upper.x, dz = plant.z - offset.z - upper.z;
+    const height = plant.y - offset.y + Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz));
+    return Math.max(0, upper.y - height);
+  }
   return {
+    articulateKnees() {
+      // The free-swing leg can be purely FK. Give it the same hinge as its
+      // weight-bearing frames without changing either captured ankle transform.
+      for (const side of ["L", "R"]) {
+        const hip = bones["hip" + side], knee = bones["knee" + side], ankle = bones["ankle" + side];
+        chain.multiplyQuaternions(hip.quaternion, knee.quaternion);
+        endOrientation.multiplyQuaternions(chain, ankle.quaternion);
+        direction.copy(knee.position).applyQuaternion(hip.quaternion)
+          .add(offset.copy(ankle.position).applyQuaternion(chain));
+        const distance = direction.length();
+        if (distance <= 0.0001) continue;
+        direction.multiplyScalar(1 / distance);
+        placeKnee(hip, knee, ankle, distance);
+      }
+    },
     clearSwing() {
       // Bending the hips to cut or brake can bring a recovering toe just below
       // ground. Lift that ankle independently so the opposite plant stays fixed.
@@ -90,7 +162,7 @@ export function createContactPlacement(bones: Record<string, Bone>) {
         fit(bones["hip" + side], bones["knee" + side], bones["ankle" + side], at, sole.set(0, -0.072, 0.035), weight);
       }
     },
-    steps(plan: FootballStep, weight: number, redirect: number) {
+    steps(plan: FootballStep, weight: number, redirect: number, swing?: { side: number; freedom: number }) {
       if (weight <= 0.001) return;
       let lowerHips = 0;
       // On a long lateral step the straight-line distance to the sole can exceed
@@ -98,7 +170,8 @@ export function createContactPlacement(bones: Record<string, Bone>) {
       // ankle. Stretching the leg or letting the support foot float loses weight.
       for (const side of ["L", "R"]) {
         const step = side === "L" ? plan.left : plan.right;
-        if (step.support < 0.001) continue;
+        const load = step.support * (swing?.side === (side === "L" ? -1 : 1) ? 1 - swing.freedom : 1);
+        if (load < 0.001) continue;
         const foot = bones["ankle" + side];
         // A captured recovery boot may still be pitched toe-down when it meets
         // the new lateral footprint. Roll it onto its sole during weight bearing.
@@ -107,23 +180,16 @@ export function createContactPlacement(bones: Record<string, Bone>) {
         turn.setFromUnitVectors(direction, bend.set(0, 1, 0));
         endOrientation.premultiply(turn);
         foot.parent!.getWorldQuaternion(chain);
-        foot.quaternion.slerp(chain.invert().multiply(endOrientation), step.support * weight);
-        foot.updateWorldMatrix(true, false);
-        upper.setFromMatrixPosition(bones["hip" + side].matrixWorld);
-        lower.setFromMatrixPosition(bones["knee" + side].matrixWorld);
-        current.setFromMatrixPosition(foot.matrixWorld);
-        const reach = upper.distanceTo(lower) + lower.distanceTo(current) - 0.01;
-        offset.set(0, -0.072, 0.035).applyMatrix4(foot.matrixWorld).sub(current);
-        const dx = step.point.x - offset.x - upper.x, dz = step.point.z - offset.z - upper.z;
-        const height = step.point.y - offset.y + Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz));
-        lowerHips = Math.max(lowerHips, (upper.y - height) * step.support);
+        foot.quaternion.slerp(chain.invert().multiply(endOrientation), load * weight);
+        lowerHips = Math.max(lowerHips, dropToReach(side, step.point, -0.072) * load);
       }
       bones.pelvis.position.y -= Math.min(0.14, lowerHips) * weight / bones.pelvis.parent!.matrixWorld.elements[5];
       for (const side of ["L", "R"] as const) {
         const step = side === "L" ? plan.left : plan.right;
         // Meet the next footprint before heel strike. Switching IK on only after
         // contact makes a sprinting boot snap forward in the first two frames.
-        const influence = weight * (1 - step.lift * (1 - redirect));
+        const freedom = swing?.side === (side === "L" ? -1 : 1) ? swing.freedom : 0;
+        const influence = weight * (1 - freedom) * (1 - step.lift * (1 - redirect));
         if (influence <= 0.001) continue;
         fit(bones["hip" + side], bones["knee" + side], bones["ankle" + side],
           step.point, sole.set(0, -0.072, 0.035), influence);
@@ -160,7 +226,7 @@ export function createContactPlacement(bones: Record<string, Bone>) {
         fit(bones["hip" + leg], bones["knee" + leg], bones["ankle" + leg], anchor, sole, blend * weight);
       }
     },
-    ball(anchor: ContactAnchor, side: number, phase: number, weight: number, hand: boolean, plant: boolean) {
+    ball(anchor: ContactAnchor, side: number, phase: number, weight: number, hand: boolean, plant: boolean, plantWeight = weight) {
       const socket = side < 0 ? "L" : "R",
         other = side < 0 ? "R" : "L";
       const near = Math.abs(phase - 0.5);
@@ -178,6 +244,11 @@ export function createContactPlacement(bones: Record<string, Bone>) {
         return;
       }
       if (plant) {
+        const load = plantWeight * (1 - MathUtils.smoothstep(near, 0.15, 0.43));
+        // At a strike the support sole may have to reach a different patch of
+        // turf than the interrupted stride. Transfer weight onto that actual boot.
+        const drop = Math.min(0.16, dropToReach(other, anchor.plant, -0.075));
+        bones.pelvis.position.y -= load * drop / bones.pelvis.parent!.matrixWorld.elements[5];
         sole.set(0, -0.075, 0.035);
         fit(
           bones["hip" + other],
@@ -185,7 +256,7 @@ export function createContactPlacement(bones: Record<string, Bone>) {
           bones["ankle" + other],
           anchor.plant,
           sole,
-          weight * (1 - MathUtils.smoothstep(near, 0.15, 0.43)),
+          load,
         );
       }
       // A side-foot touch meets the back quarter of the ball with the instep.

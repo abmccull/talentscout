@@ -1,10 +1,11 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
-import { footballerBuffers, joints, parts } from "../src/components/game/observation/touchline/footballerMesh.mjs";
+import { footballerBuffers, joints as captureJoints, matchJoints, parts } from "../src/components/game/observation/touchline/footballerMesh.mjs";
 import { sidelineClothes, sidelineParts } from "./art/sideline-clothes.mjs";
 
 const sideline = process.argv.includes("--sideline");
+const joints = sideline ? captureJoints : matchJoints;
 const athlete = sideline ? undefined : JSON.parse(gunzipSync(await readFile(
   new URL("./art/touchline-athlete-surfaces.json.gz", import.meta.url),
 )));
@@ -111,7 +112,22 @@ const capturedAnimations = library.clips.map((clip) => {
     samplers.push({ input, output: append(values, type, 5126, arity), interpolation: "LINEAR" });
   }
   track(0, "translation", "VEC3", 3, clip.translation, 10000);
-  joints.forEach(([name], node) => track(node, "rotation", "VEC4", 4, clip.rotations[name], 32767));
+  captureJoints.forEach(([name], node) => track(node, "rotation", "VEC4", 4, clip.rotations[name], 32767));
+  if (!sideline) {
+    for (const side of ["L", "R"]) {
+      const knee = clip.rotations["knee" + side], half = [];
+      for (let i = 0; i < knee.length; i += 4) {
+        // The normalized midpoint between identity and a unit quaternion
+        // is its shortest-arc half rotation. The parent supplies hip twist.
+        const sign = knee[i+3] < 0 ? -1 : 1;
+        const q = [knee[i]*sign, knee[i+1]*sign, knee[i+2]*sign, 32767+knee[i+3]*sign];
+        const norm = Math.hypot(...q);
+        half.push(...q.map(v => v/norm));
+      }
+      const node = joints.findIndex(([name]) => name === "patella" + side);
+      track(node, "rotation", "VEC4", 4, half, 1);
+    }
+  }
   return { name: clip.name, extras: clip.extras, channels, samplers };
 });
 const gltf = {

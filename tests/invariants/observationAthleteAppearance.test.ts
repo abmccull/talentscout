@@ -36,13 +36,17 @@ describe("footballers at observation distance", () => {
     const pixelsPerMetre = 720 / 7.19;
     const range = (samples: number[]) => Math.max(...samples) - Math.min(...samples);
     const peers = Array.from({ length: 48 }, (_, i) => athleteAppearance(i, "intermediate"));
-    const surface = (v: Vector3, axis: "x" | "y") =>
-      peers.map(athlete => fitAthletePoint(v.clone(), athlete)[axis] * pixelsPerMetre);
+    const surface = (v: Vector3, axis: "x" | "y", zone = "skin") =>
+      peers.map(athlete => fitAthletePoint(v.clone(), athlete, zone)[axis] * pixelsPerMetre);
     expect(range(surface(new Vector3(.20, 1.39, .03), "x")) * 2).toBeGreaterThan(9);
     expect(range(surface(new Vector3(.192, .72, .01), "x")) * 2).toBeGreaterThan(5);
-    expect(range(surface(new Vector3(.118, .42, .06), "y"))).toBeGreaterThan(11);
+    expect(range(surface(new Vector3(.118, .42, .06), "y", "socks"))).toBeGreaterThan(11);
     expect(range(surface(new Vector3(.25, 1.30, .04), "y"))).toBeGreaterThan(7);
     for (const athlete of peers) {
+      // Choosing low socks must never pull a patch of knee skin down the shin.
+      for (const y of [.32, .42, .46, .49, .512, .72]) {
+        expect(fitAthletePoint(new Vector3(.118, y, .056), athlete, "skin").y).toBe(y);
+      }
       // Ball control is authored in boot-local space. A heavier thigh cannot enlarge the striking surface.
       expect(fitAthletePoint(new Vector3(.122, .04, .115), athlete).toArray()).toEqual([.122, .04, .115]);
     }

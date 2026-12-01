@@ -1,6 +1,6 @@
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { footballerBuffers, joints, parts } from "./footballerMesh.mjs";
+import { footballerBuffers, matchJoints as joints, parts } from "./footballerMesh.mjs";
 import { strideCycleMetres } from "@/engine/observation/touchlineMotion";
 import {
   applyCapture,
@@ -47,7 +47,7 @@ export interface FootballerPose {
   motion?: RecordedMotion;
   pressure?: PressurePerformance;
   duelActor?: boolean;
-  duelTouch?: { anchor: ContactAnchor; weight: number; plant: boolean };
+  duelTouch?: { anchor: ContactAnchor; weight: number; plant: boolean; plantWeight: number };
   contact?: ContactAnchor;
   heldBall?: ContactAnchor["ball"];
   gripWeight?: number;
@@ -229,7 +229,7 @@ export function createFootballer(
     colors[i*3+1] = palette[zone].g * pigment;
     colors[i*3+2] = palette[zone].b * pigment;
     const j = i * 3, x = verts[j], z = verts[j + 2];
-    fitAthletePoint(point.fromArray(verts, j), athlete, zone === 3).toArray(verts, j);
+    fitAthletePoint(point.fromArray(verts, j), athlete, parts[zone]).toArray(verts, j);
     crown = Math.max(crown, point.y);
     // Drape a shallow tonal panel along the sides of the cloth; faces and boots remain clear at distance.
     if (zone === 0 || zone === 1) {
@@ -335,7 +335,7 @@ export function createFootballer(
       ready = 1 - pace,
       breath = Math.sin(seconds * 2.05 + build * 5.1) * ready,
       settle = ready * (0.017 + build * 0.024);
-    const travel = T.MathUtils.smoothstep(speed, 0.05, 0.8);
+    const travel = step?.moving ?? T.MathUtils.smoothstep(speed, 0.05, 0.8);
     const stanceDuration = T.MathUtils.lerp(0.61, 0.365, pace);
     const strideLength = strideCycleMetres(speed) * travel;
     const excursion = Math.min(0.62, (strideLength * stanceDuration) / 2);
@@ -495,7 +495,7 @@ export function createFootballer(
     const proceduralWeight = action === "run" || action === "idle" ? 0 : beat * beat;
     // A moving defender can use the captured arm/shoulder feint while their boots
     // continue backpedalling or stepping across the runner's path.
-    const movingGuard = step && motion?.kind === "defend" ? T.MathUtils.smoothstep(speed, 0.08, 0.57) : 0;
+    const movingGuard = step && motion?.kind === "defend" ? travel : 0;
     const upperBodyGesture = step && (action === "turn" || action === "scan" || action === "shield");
     const overlay = Math.max(upperBodyGesture ? 0 : proceduralWeight, motion?.weight ?? 0) * (1 - movingGuard);
     const activeGait = travel * (1 - overlay);
@@ -561,7 +561,7 @@ export function createFootballer(
       const cornering = step.lateralLoad * clear;
       const shuffle = Math.min(1, (1 - Math.cos(travelYaw)) * 0.7) * clear * travel;
       const set = Math.sin(seconds * (1.42 + build * 0.22) + build * 6.8) * ready * clear;
-      const planted = (1 - T.MathUtils.smoothstep(speed, 0.12, 0.65)) * clear;
+      const planted = (1 - travel) * clear;
       // A runner projects the chest off the planted foot to accelerate, lowers the
       // hips to brake, and leans toward the centre of the cut. Feet are placed last.
       byName.pelvis.position.x += set * 0.031 + cornering * 0.038;
@@ -588,11 +588,18 @@ export function createFootballer(
       if (pressure) {
         posePressurePerformance(byName, library, pressure, side, phase, motion?.contactAt !== undefined ? motion.weight : 0);
       }
+      byName.chest.rotateY(step.upperBodyTurn * 0.55);
+      byName.neck.rotateY(step.upperBodyTurn * 0.25);
+      byName.head.rotateY(step.upperBodyTurn * 0.2);
       const grounded = motion?.kind === "defend" || (!motion && upperBodyGesture) ? travel : activeGait;
-      // Throughout the duel, the game track owns each stride. Captured feet are
-      // guided off those footprints for the actual touch, not for its entire windup.
-      contacts.steps(step, duelActor ? 1 : grounded, duelActor ? 1 :
-        Math.min(1, 0.13 + (1 - Math.cos(travelYaw)) * 0.85 + Math.abs(cornering) * 0.55));
+      // A footprint fixes the boot on the turf. Between plants the heel folds
+      // behind the runner and the knee drives forward in the captured stride.
+      // A lateral shuffle still steers its airborne foot across the running line.
+      const redirect = Math.min(1, (1 - Math.cos(travelYaw)) * 0.85 + Math.abs(cornering) * 0.55);
+      const strike = duelActor && (motion?.kind === "pass" || motion?.kind === "shoot");
+      const contactTransition = duelActor && !strike && motion?.contactAt !== undefined ? motion.weight : 0;
+      contacts.steps(step, duelActor ? 1 : grounded, T.MathUtils.lerp(redirect, 1, contactTransition),
+        strike ? { side, freedom: motion.weight } : undefined);
       if (!duelActor) contacts.ready(root, stanceSide * (0.068 + 0.05 * build), planted);
       if (activeGait > 0.001) contacts.clearSwing();
     }
@@ -610,12 +617,16 @@ export function createFootballer(
     if (contact && motion && motion.kind !== "defend" && (!duelActor || motion.kind === "save")) {
       contacts.ball(contact, side, motion.phase, motion.weight, motion.kind === "save", motion.kind !== "dribble");
     }
-    if (duelTouch) contacts.ball(duelTouch.anchor, side, 0.5, duelTouch.weight, false, duelTouch.plant);
+    if (duelTouch) contacts.ball(duelTouch.anchor, side, 0.5, duelTouch.weight, false, duelTouch.plant, duelTouch.plantWeight);
     if (heldBall) {
       const grip = motion?.kind === "save" ? T.MathUtils.smoothstep(motion.phase, 0.5, 0.85) : 1;
       contacts.cradle(root, heldBall, grip * gripWeight);
     }
     if (release) contacts.ball(release.anchor, side, release.phase, 1, true, false);
+    contacts.articulateKnees();
+    // Drive the skin from the final solved knee, including procedural foot plants.
+    byName.patellaL.quaternion.identity().slerp(byName.kneeL.quaternion, .5);
+    byName.patellaR.quaternion.identity().slerp(byName.kneeR.quaternion, .5);
     return sampled;
   }
   pose({ phase: 0, stride: 0 });

@@ -60,6 +60,7 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
   const recorded = film.clip;
   const anchors = new Map<string, Map<number, ContactAnchor>>();
   const footwork = new Map<string, ReturnType<typeof planFootballSteps>>();
+  const bearings = new Map<number, TouchlineSample["actors"]>();
   const reception = recorded.pressureReception;
   const pressure = preparePressurePerformance(film, recorded);
   const duelFootwork = pressureFootContacts(recorded);
@@ -102,14 +103,21 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
     sample?: TouchlineSample,
   ) => {
     model.root.position.set(state.x, 0, state.z);
-    model.root.rotation.y = Math.PI / 2 - state.heading;
     let steps = footwork.get(actorId);
     if (!steps && state.gaitPhase !== undefined) {
-      steps = planFootballSteps(recorded.tracks[actorId], recorded.duration, shirts.get(actorId)!,
-        time => sampleTouchlineFilm(film, time).actors[actorId].heading);
+      steps = planFootballSteps(recorded.tracks[actorId], recorded.duration, shirts.get(actorId)!, time => {
+        let actors = bearings.get(time);
+        if (!actors) {
+          actors = sampleTouchlineFilm(film, time).actors;
+          bearings.set(time, actors);
+        }
+        return actors[actorId].heading;
+      }, !keepers.has(actorId));
       footwork.set(actorId, steps);
     }
     const step = steps?.(seconds, state.heading);
+    const hipsHeading = step?.hipsHeading ?? state.heading;
+    model.root.rotation.y = Math.PI / 2 - hipsHeading;
     // A player following a pass with the eyes can keep the shoulders half-open to the next play.
     // Only an explicitly recorded shoulder check turns the head away from the ball to scan.
     const dx = (sample?.ball.x ?? state.x) - state.x, dz = (sample?.ball.z ?? state.z) - state.z;
@@ -156,13 +164,14 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       stride: Math.min(1, state.speed / 4.4),
       actionProgress: state.phase,
       actionWeight: state.actionWeight,
-      travelYaw: state.heading - (state.travelHeading ?? state.heading),
+      travelYaw: hipsHeading - (state.travelHeading ?? state.heading),
       speed: state.speed,
       seconds,
       motion,
       pressure: performance,
       duelActor,
-      duelTouch: touch && { anchor: contactAnchor(actorId, touch.at, state.foot), weight: touch.weight, plant: touch.plant },
+      duelTouch: touch && { anchor: contactAnchor(actorId, touch.at, state.foot), weight: touch.weight,
+        plant: touch.plant, plantWeight: touch.plantWeight },
       heldBall,
       gripWeight,
       release,

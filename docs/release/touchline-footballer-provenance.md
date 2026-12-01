@@ -2,13 +2,13 @@
 
 Talent Scout authored the match kit, bind pose, haircut, eyes and shoulder check. The exposed skin derives from the MakeHuman community's CC0 base mesh. Programmers used AI assistance to fit the anatomy and construct the garments. The character's game animation combines ten football excerpts from Anderson Rohr with two locomotion captures from the Carnegie Mellon Graphics Lab. The rights to these performances follow their creators' terms.
 
-The GLB uses one skinned mesh, 16 joints and 9,336 triangles. A continuous shirt pattern shares vertices across each armhole. The shorts follow each thigh at the hem and the pelvis at the waist. The runtime supplies build, haircut, kit number and team colours, with mapped pigment and material roughness across skin, fabric and boots. The animation tracks use metres, Y up, positive Z forward and positive X toward the player's right.
+The GLB uses one skinned mesh and 9,927 triangles. Sixteen joints carry the captured performance. Two half-angle kneecap joints keep the patella from collapsing in deep flexion. In game they follow the final solved leg. The standalone GLB carries the same correction in its clips. A continuous shirt pattern shares vertices across each armhole. The shorts follow each thigh at the hem and the pelvis at the waist. The runtime supplies build, haircut, kit number and team colours, with mapped pigment and material roughness across skin, fabric and boots. The animation tracks use metres, Y up, positive Z forward and positive X toward the player's right.
 
 ## Athlete anatomy
 
 The source OBJ is MakeHuman's hm08 core mesh from commit `a8bc2d54ff0ac92e78ff71431b1023eda42bf482`. Its SHA-256 is `8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c`. The source file identifies Data Collection AB, Joel Palmius and Jonas Hauquier and explicitly dedicates this asset to the public domain under CC0. [Source OBJ](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/3dobjs/base.obj) · [Project asset licence](https://static.makehumancommunity.org/about/license.html)
 
-Blender extracts the face, neck, arms, hands and visible part of each leg, fits them to the existing animation joints, and simplifies them for the scouting camera. The scalp is cut against the source head. Only the fitted, game-specific surfaces are in the art master. To repeat the fit, use the pinned OBJ and run:
+Blender extracts the face, neck, arms, hands and visible part of each leg, fits them to the existing animation joints, and simplifies them for the scouting camera. The fitted calf continues beneath the shortest sock, so changing cuff height only moves the fabric. The sock follows the calf cross section at its new height. The scalp is cut against the source head. Only the fitted, game-specific surfaces are in the art master. To repeat the fit, use the pinned OBJ and run:
 
 ```sh
 blender -b -t 2 --factory-startup --disable-autoexec --python-exit-code 1 --python scripts/art/fit-touchline-athlete.py -- --base "/art/MakeHuman/base.obj" --output scripts/art/touchline-athlete-surfaces.json.gz
