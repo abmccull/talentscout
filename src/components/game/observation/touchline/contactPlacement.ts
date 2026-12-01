@@ -141,6 +141,15 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
     foot.parent!.getWorldQuaternion(chain);
     foot.quaternion.slerp(chain.invert().multiply(endOrientation), weight);
   }
+  function aimBoot(foot: Bone, localAxis: Vector3, heading: number, weight: number) {
+    foot.getWorldQuaternion(endOrientation);
+    localAxis.applyQuaternion(endOrientation);
+    const error = Math.atan2(localAxis.z, localAxis.x) - heading;
+    const yaw = MathUtils.clamp(Math.atan2(Math.sin(error), Math.cos(error)), -1.35, 1.35);
+    turn.setFromAxisAngle(bend.set(0, 1, 0), yaw * weight);
+    foot.parent!.getWorldQuaternion(chain);
+    foot.quaternion.copy(chain.invert().multiply(turn).multiply(endOrientation));
+  }
   function clearSupportSole(side: "L" | "R") {
     const points = soles?.[side];
     if (!points?.length) return;
@@ -266,6 +275,11 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
       // otherwise arrive toe-down while the athlete is still travelling.
       const flatten = MathUtils.smoothstep(beat, 1.6, 3) * (1 - MathUtils.smoothstep(beat, 3, 4.3));
       levelBoot(foot, flatten);
+      if (performance.openPass) {
+        const open = MathUtils.smoothstep(beat, .15, 2.5) * (1 - MathUtils.smoothstep(beat, 3.65, 5));
+        aimBoot(foot, bootSurfaceNormal(direction, side, surface), record.heading, open);
+        aimBoot(bones["ankle" + other], direction.set(0, 0, 1), record.heading, open);
+      }
       const swing = strike ? performance.swing : 0, lift = strike ? performance.lift : 0;
       // The moving athlete brings their swing into contact from their current
       // stride, then carries it out toward the recorded outlet. Zero offset at impact.
@@ -280,7 +294,7 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
         bootSurfaceNormal(direction, side, surface).applyQuaternion(endOrientation);
         const horizontal = Math.max(.3, direction.x * direction.x + direction.z * direction.z);
         const closing = Math.min(.24, performance.untilContact * (record.take === "shot" ? 4.8 : 3.6)) / horizontal;
-        current.set(liveBall.x - direction.x * closing, liveBall.y, liveBall.z - direction.z * closing);
+        current.set(liveBall.x - direction.x * closing, liveBall.y + (performance.openPass ? lift : 0), liveBall.z - direction.z * closing);
         groundPoint.lerp(current, 1 - MathUtils.smoothstep(performance.untilContact, .075, .17));
       }
       const radius = anchor.radius / scale;

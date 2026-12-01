@@ -6,7 +6,8 @@ import type { ContactAnchor } from "./contactPlacement";
 import type { RecordedMotion } from "./capturedMotion";
 import { planFootballSteps } from "./footballerFootwork";
 import { preparePressurePerformance, pressureFootContacts } from "./pressurePerformance";
-import { contactPerformance, strikeBearing } from "./contactPerformance";
+import { contactPerformance, movingPassHeading, strikeBearing } from "./contactPerformance";
+import { recordedGlance } from "./outfieldGaze";
 import { matchBallRadius } from "./matchBallRoll";
 
 const ACTION: Record<string, FootballerPose["action"]> = {
@@ -60,6 +61,8 @@ function archivedMotion(
 export function createFilmPoseSampler(film: EyeTestPossession) {
   if (film.clip.v === 1) throw new Error("A physical pitch is required");
   const recorded = film.clip;
+  const revised = recorded.v === 3 && recorded.performanceRevision === 2;
+  const glances = revised ? recorded.events.filter(e => e.kind === "scan" && e.turn !== undefined) : [];
   // The pose solver, authored correction and footprint offsets all operate in socket space.
   // Translate once here. Notes, archived footage and the tactical view retain football-side labels.
   const rigContacts = new Map(recorded.v === 3 ? recorded.contacts.map(contact => [contact, {
@@ -109,13 +112,15 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       anchor.turn = Math.atan2(Math.sin(contact.heading - travel), Math.cos(contact.heading - travel));
       anchor.origin = { x: body.x, z: body.z };
       anchor.radius = matchBallRadius(recorded.ground.ball === "lowBounce");
-      const lead = Math.min(.075, contact.approachSpeed * .012);
       // The support leg belongs on its own side of the running lane even
       // when the player's gaze turns nearly backwards toward an incoming ball.
       const strike = contact.motion === "pass" || contact.motion === "shoot";
-      const bearing = travel + (strike ? Math.max(-1.3, Math.min(1.3, anchor.turn)) : 0);
-      anchor.plant.x = body.x + Math.sin(bearing) * lateral - lead * Math.cos(travel);
-      anchor.plant.z = body.z - Math.cos(bearing) * lateral - lead * Math.sin(travel);
+      const openPass = revised && contact.motion === "pass" && contact.take !== "disguised" && contact.approachSpeed >= 1.8;
+      const lead = openPass ? Math.min(.145, contact.approachSpeed * .028) : Math.min(.075, contact.approachSpeed * .012);
+      const bearing = travel + (strike ? Math.max(-1.3, Math.min(1.3, anchor.turn)) * (openPass ? .57 : 1) : 0);
+      const width = lateral * (openPass ? 1.32 : 1);
+      anchor.plant.x = body.x + Math.sin(bearing) * width - lead * Math.cos(travel);
+      anchor.plant.z = body.z - Math.cos(bearing) * width - lead * Math.sin(travel);
     } else if (recorded.pressureReception?.at === seconds && recorded.pressureReception.receiverId === actorId) {
       const ballRadius = matchBallRadius(recorded.ground.ball === "lowBounce");
       anchor.firstTouch = { surface: recorded.pressureReception.outcome === "heavy" ? "toe" : "instep", ballRadius };
@@ -143,9 +148,18 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
     const record = state.contact && rigContacts.get(state.contact);
     const rigFoot = record?.foot ?? rigSideForFilm(recorded, state.foot);
     const anchor = record && contactAnchor(actorId, record.at, record.foot, record);
-    const performance = record && contactPerformance(record, seconds, anchor?.turn ?? 0);
+    const performance = record && contactPerformance(record, seconds, anchor?.turn ?? 0, revised);
     const striking = record?.motion === "pass" || record?.motion === "shoot";
-    const hipsHeading = (step?.hipsHeading ?? state.heading) + (striking && performance ? strikeBearing(performance) : 0);
+    const baseHeading = step?.hipsHeading ?? state.heading;
+    const hipsHeading = performance?.openPass ? movingPassHeading(baseHeading, state.travelHeading ?? state.heading, performance)
+      : baseHeading + (striking && performance ? strikeBearing(performance) : 0);
+    const glance = glances.find(e => e.actorId === actorId && Math.abs(e.at - seconds) < e.span / 2);
+    const subject = glance?.lookAtId && sample?.actors[glance.lookAtId];
+    const gaze = glance ? recordedGlance(glance, seconds, state.travelHeading ?? state.heading,
+      subject ? Math.atan2(subject.z - state.z, subject.x - state.x) : undefined)
+      : performance?.openPass ? {
+        heading: record!.heading, chest: .62 * performance.weight, neck: .50 * performance.weight, eyes: .76 * performance.weight,
+      } : undefined;
     model.root.rotation.y = Math.PI / 2 - hipsHeading;
     // A player following a pass with the eyes can keep the shoulders half-open to the next play.
     // Only an explicitly recorded shoulder check turns the head away from the ball to scan.
@@ -198,6 +212,7 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       seconds,
       motion,
       pressure: underPressure,
+      gaze,
       performance,
       physicalContact: anchor,
       liveBall: sample?.ball,
@@ -210,7 +225,7 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       gripWeight,
       release,
       contact: motion?.contactAt !== undefined ? contactAnchor(actorId, motion.contactAt, rigFoot) : undefined,
-      look: -state.headTurn,
+      look: glance ? 0 : -state.headTurn,
       side: rigFoot === "left" ? -1 : 1,
     });
   };

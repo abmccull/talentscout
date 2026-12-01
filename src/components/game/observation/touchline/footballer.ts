@@ -17,6 +17,7 @@ import { athleteAppearance, athleteIdentityHash, fitAthletePoint, type AthleteAp
 import { poseMovingStrike, type ContactPerformance } from "./contactPerformance";
 import type { FootballStep } from "./footballerFootwork";
 import { posePressurePerformance, type PressurePerformance } from "./pressurePerformance";
+import { poseOutfieldGaze, type OutfieldGaze } from "./outfieldGaze";
 type RigBuffers = Omit<ReturnType<typeof footballerBuffers>, "normals">;
 
 export interface FootballerPose {
@@ -42,6 +43,7 @@ export interface FootballerPose {
   step?: FootballStep;
   ballLook?: number;
   ballDip?: number;
+  gaze?: OutfieldGaze;
   look?: number;
   side?: -1 | 1;
   seconds?: number;
@@ -348,6 +350,7 @@ export function createFootballer(
     step,
     ballLook = 0,
     ballDip = 0,
+    gaze,
     look,
     side = 1,
     seconds = 0,
@@ -667,6 +670,7 @@ export function createFootballer(
       byName.chest.rotateY(step.upperBodyTurn * 0.55);
       byName.neck.rotateY(step.upperBodyTurn * 0.25);
       byName.head.rotateY(step.upperBodyTurn * 0.2);
+      if (gaze) poseOutfieldGaze(byName, gaze);
       if (documented && (heldBall || (recordedCatch && physicalContact))) {
         const grip = heldBall ? gripWeight : performance ? T.MathUtils.smoothstep(performance.beat, 1, 3) * performance.weight : 0;
         contacts.settleForGrip(root, heldBall ?? physicalContact!.ball, ballRadius, athlete.height, grip);

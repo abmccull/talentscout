@@ -5,6 +5,7 @@ Six landmarks run from the approaching stride to the first recovery step.
 The runtime retimes these controls to each recorded support and contact.
 """
 import json
+import sys
 from math import radians
 from pathlib import Path
 
@@ -24,6 +25,22 @@ KEYS = {
     "hipR": [(0, 0, 0), (7, -4, 1), (22, -7, 3), (0, 9, 1), (-26, 11, -1), (0, 0, 0)],
     "kneeR": [(0, 0, 0), (12, 0, 0), (32, 0, 0), (0, 0, 0), (9, 0, 0), (0, 0, 0)],
 }
+
+if "--open-body" in sys.argv:
+    # A moving instep/inside-foot pass. Counter-rotate the shoulders as the
+    # penultimate step checks, lift the striking heel behind the knee, then
+    # open the opposite arm and carry the striking hip into the recovery.
+    OUTPUT = OUTPUT.with_name("movingPassCorrection.json")
+    KEYS = {
+        "pelvis": [(0,0,0), (2,-4,-4), (5,-10,-10), (1,6,-8), (2,13,3), (0,0,0)],
+        "chest": [(0,0,0), (-3,8,4), (-4,16,9), (3,-5,8), (8,-19,-3), (0,0,0)],
+        "shoulderL": [(0,0,0), (-13,1,-16), (-32,5,-46), (-17,4,-52), (13,-5,-26), (0,0,0)],
+        "shoulderR": [(0,0,0), (12,-4,12), (28,-7,22), (10,6,19), (-24,7,29), (0,0,0)],
+        "elbowL": [(0,0,0), (-6,0,0), (-17,0,0), (-8,0,0), (-17,0,0), (0,0,0)],
+        "elbowR": [(0,0,0), (-16,0,0), (-27,0,0), (-15,0,0), (-29,0,0), (0,0,0)],
+        "hipR": [(0,0,0), (8,-2,5), (28,-7,10), (-2,8,4), (-34,12,0), (0,0,0)],
+        "kneeR": [(0,0,0), (17,0,0), (46,0,0), (3,0,0), (11,0,0), (0,0,0)],
+    }
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene

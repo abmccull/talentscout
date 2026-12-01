@@ -1,12 +1,14 @@
 import { MathUtils, Quaternion, type Bone } from "three";
 import type { RecordedContact } from "@/engine/observation/touchlineFilmTypes";
 import correction from "./strikeCorrection.json";
+import movingPass from "./movingPassCorrection.json";
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const lower = new Quaternion(), upper = new Quaternion(), delta = new Quaternion();
-const strikeTracks = Object.entries(correction).map(([bone, samples]) => ({
+const tracks = (take: typeof correction) => Object.entries(take).map(([bone, samples]) => ({
   bone, mirrored: bone.replace(/[LR]$/, s => s === "L" ? "R" : "L"), samples,
 }));
+const strikeTracks = tracks(correction), movingPassTracks = tracks(movingPass);
 
 export interface ContactPerformance {
   record: RecordedContact;
@@ -18,9 +20,10 @@ export interface ContactPerformance {
   untilContact: number;
   swing: number;
   lift: number;
+  openPass: boolean;
 }
 
-export function contactPerformance(record: RecordedContact, seconds: number, turn: number): ContactPerformance {
+export function contactPerformance(record: RecordedContact, seconds: number, turn: number, revised = false): ContactPerformance {
   const { at, backswingAt, followThroughAt, plantAt, recoveryAt } = record;
   // The penultimate checking stride leads into the load; the very first pose
   // must match regular locomotion so seeking and transitions stay continuous.
@@ -31,18 +34,32 @@ export function contactPerformance(record: RecordedContact, seconds: number, tur
   const beat = phase + clamp((seconds - times[phase]) / Math.max(.001, times[phase + 1] - times[phase]), 0, 1);
   const weight = smoothstep(beat, 0, 1) * (1 - smoothstep(beat, 4, 5));
   const rapid = smoothstep(record.approachSpeed, 1, 5.4);
+  const openPass = revised && record.motion === "pass" && record.take !== "disguised" && record.approachSpeed >= 1.8;
   // The loaded window shortens with approach velocity. The boot rolls
   // through the toe as the next stride takes over.
   const hold = lerp(.092, .054, rapid);
-  const load = smoothstep(seconds, Math.max(plantAt, at - hold - .085), at - hold)
-    * (1 - smoothstep(seconds, at + hold * .64, Math.min(recoveryAt, at + hold + .092)));
+  const heelStrike = at - hold - (openPass ? .031 * rapid : 0);
+  const toeOff = openPass ? hold * .25 : hold * .64;
+  const unload = openPass ? .065 : .092;
+  const load = smoothstep(seconds, Math.max(plantAt, heelStrike - .085), heelStrike)
+    * (1 - smoothstep(seconds, at + toeOff, Math.min(recoveryAt, at + hold + unload)));
   const before = seconds < at;
   const amount = record.take === "disguised" ? .38 : record.take === "shot" ? 1.18 : record.take === "push" ? .62 : 1;
   const swing = before
     ? -amount * .30 * smoothstep(beat, 0, 2) * (1 - smoothstep(beat, 2, 3))
     : amount * .33 * smoothstep(beat, 3, 4) * (1 - smoothstep(beat, 4, 5));
-  const lift = before ? -swing * .47 : swing * .62;
-  return { record, beat, weight, load, turn, swing, lift, untilContact: at - seconds };
+  const lift = before ? -swing * (openPass ? 1.18 : .47) : swing * (openPass ? .85 : .62);
+  return { record, beat, weight, load, turn, swing, lift, openPass, untilContact: at - seconds };
+}
+
+const signedAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** Take the ball side-on. The hips continue travelling while the support toe
+ * and medial face of the boot point down the passing lane. */
+export function movingPassHeading(hips: number, travel: number, p: ContactPerformance) {
+  const open = smoothstep(p.beat, 0, 2.65) * (1 - smoothstep(p.beat, 3.7, 5));
+  const bearing = travel + clamp(signedAngle(p.record.heading - travel), -1.8, 1.8) * .57;
+  return hips + signedAngle(bearing - hips) * open;
 }
 
 export function strikeBearing(performance: ContactPerformance) {
@@ -58,10 +75,10 @@ export function poseMovingStrike(bones: Record<string, Bone>, performance: Conta
   const { beat, record, load } = performance;
   const left = record.foot === "left";
   const amount = record.take === "disguised" ? .38 : record.take === "shot" ? 1.1 : record.take === "push" ? .64 : .94;
-  const scale = amount * lerp(.7, 1, smoothstep(record.approachSpeed, .5, 5));
+  const scale = (performance.openPass ? Math.max(.85, amount) : amount) * lerp(.7, 1, smoothstep(record.approachSpeed, .5, 5));
   const position = beat * 4;
   const index = Math.min(19, Math.floor(position)), fraction = position - index;
-  for (const { bone, mirrored, samples } of strikeTracks) {
+  for (const { bone, mirrored, samples } of performance.openPass ? movingPassTracks : strikeTracks) {
     lower.fromArray(samples, index * 4).normalize();
     upper.fromArray(samples, (index + 1) * 4).normalize();
     lower.slerp(upper, fraction);
@@ -69,6 +86,6 @@ export function poseMovingStrike(bones: Record<string, Bone>, performance: Conta
     delta.identity().slerp(lower, scale);
     bones[left ? mirrored : bone].quaternion.multiply(delta);
   }
-  bones.pelvis.position.x += (left ? 1 : -1) * .043 * load;
+  bones.pelvis.position.x += (left ? 1 : -1) * (performance.openPass ? .074 : .043) * load;
   bones.pelvis.position.y -= .068 * load;
 }
