@@ -1,5 +1,5 @@
-import { expect, test as base, _electron, type Page } from "@playwright/test";
-import { mkdtemp } from "node:fs/promises";
+import { expect, test as base, _electron, type Page, type TestInfo } from "@playwright/test";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { GameState } from "../../src/engine/core/types";
@@ -10,6 +10,12 @@ import { dismissCareerMomentOverlays } from "../fixtures";
 const originalNote = "He looked back before receiving. How much time did the marker give him?";
 const question = "Watch the same player against a different press.";
 const returnNote = "A second defender got close. I want another angle before crediting the touch.";
+
+async function retain(testInfo: TestInfo, name: string, content: string | Buffer, contentType: string) {
+  const file = testInfo.outputPath(name);
+  await writeFile(file, content);
+  await testInfo.attach(name, { path: file, contentType });
+}
 
 const executable = process.env.IRWELL_PACKAGED_APP;
 const test = base.extend({
@@ -27,7 +33,7 @@ const test = base.extend({
       expect(path.resolve(native.userData)).toBe(path.resolve(profile));
       expect(native.packaged).toBe(true);
       await window.waitForURL("app://host/play");
-      await testInfo.attach("packaged-journey.json", { body: JSON.stringify({ ...native, executable }), contentType: "application/json" });
+      await retain(testInfo, "packaged-journey.json", JSON.stringify({ ...native, executable }), "application/json");
       await use(window);
     } finally { await app.close(); }
   },
@@ -120,7 +126,7 @@ test("the Irwell scout can pass, spend a day on a second opponent, and preserve 
   await expect(entry).toContainText(question);
   await expect(entry).toContainText("working confidence");
   await expect(entry).toContainText("Another use of that day");
-  await testInfo.attach("competing-planner-opportunity.png", { body: await entry.screenshot(), contentType: "image/png" });
+  await retain(testInfo, "competing-planner-opportunity.png", await entry.screenshot(), "image/png");
   await entry.getByText("Choose match or viewing angle", { exact: true }).click();
   await entry.getByRole("combobox", { name: "On the next watch" }).selectOption("open");
   await entry.getByRole("combobox", { name: "Return match" }).selectOption("smallSided");
@@ -139,7 +145,7 @@ test("the Irwell scout can pass, spend a day on a second opponent, and preserve 
   await expect(brief).toContainText(originalNote);
   await expect(brief).toContainText(question);
   await expect(brief).toContainText("one planner day");
-  await testInfo.attach("return-brief.png", { body: await brief.screenshot(), contentType: "image/png" });
+  await retain(testInfo, "return-brief.png", await brief.screenshot(), "image/png");
   await page.getByRole("button", { name: "Begin Observation" }).click();
   await expect(pitch.getByRole("heading", { name: "Wharf Bank" })).toBeVisible();
   await markReception(page, name, true);
@@ -195,7 +201,7 @@ test("the Irwell scout can pass, spend a day on a second opponent, and preserve 
   expect(saved.reports[1].briefId).toBeUndefined();
   expect(saved.reports[1].markIds).toEqual(expect.arrayContaining([saved.review.markId, ...saved.review.markIds]));
   expect(saved.reports[1].films).toEqual(expect.arrayContaining([saved.originalFilm, saved.returnFilm]));
-  await testInfo.attach("irwell-two-visit-filed.json", { body: JSON.stringify(saved, null, 2), contentType: "application/json" });
+  await retain(testInfo, "irwell-two-visit-filed.json", JSON.stringify(saved, null, 2), "application/json");
   await page.reload();
   await page.getByRole("button", { name: "Continue Career", exact: true }).click({ timeout: 90_000 });
   await dismissCareerMomentOverlays(page);
@@ -204,6 +210,6 @@ test("the Irwell scout can pass, spend a day on a second opponent, and preserve 
   await expect(page.getByTestId("witnessed-frame").filter({ hasText: originalNote })).toBeVisible();
   await expect(page.getByTestId("witnessed-frame").filter({ hasText: returnNote })).toBeVisible();
   expect(await receipt()).toEqual(saved);
-  await testInfo.attach("reopened-dossier.png", { body: await page.screenshot(), contentType: "image/png" });
-  await testInfo.attach("irwell-two-visit-receipt.json", { body: JSON.stringify(saved, null, 2), contentType: "application/json" });
+  await retain(testInfo, "reopened-dossier.png", await page.screenshot(), "image/png");
+  await retain(testInfo, "irwell-two-visit-receipt.json", JSON.stringify(saved, null, 2), "application/json");
 });
