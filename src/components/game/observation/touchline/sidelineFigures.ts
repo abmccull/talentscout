@@ -87,6 +87,49 @@ function createPhone(root: Object3D, grip: PhoneGrip) {
   };
 }
 
+/** Fit the captured seated knees to this seat height and front edge once, keeping
+ * the pelvis, shoe bearing, segment lengths and original direction of knee flexion. */
+function fitSeatedShoes(root: Object3D, actor: SidelineActor, seatHeight: number,
+  lower: { joint: Object3D; rotation: Quaternion }[]) {
+  const fitted = new Map(lower.map(part => [part.joint.name, part.rotation]));
+  const pelvis = fitted.get("pelvis")!;
+  const origin = new Vector3(0, seatHeight + .095, -.025);
+  for (const side of ["L", "R"]) {
+    const hip = root.getObjectByName("hip"+side)!, knee = root.getObjectByName("knee"+side)!;
+    const ankle = root.getObjectByName("ankle"+side)!;
+    const hipQ = fitted.get(hip.name)!, kneeQ = fitted.get(knee.name)!, ankleQ = fitted.get(ankle.name)!;
+    const thigh = pelvis.clone().multiply(hipQ), shin = thigh.clone().multiply(kneeQ);
+    const shoe = shin.clone().multiply(ankleQ);
+    const hipAt = hip.position.clone().applyQuaternion(pelvis).add(origin);
+    const upper = knee.position.clone().applyQuaternion(thigh), lowerLeg = ankle.position.clone().applyQuaternion(shin);
+    const foot = hipAt.clone().add(upper).add(lowerLeg);
+    let low = Infinity, heel = Infinity;
+    // Match the ten segments of the trainer outsole in sideline-clothes.mjs.
+    for (let i = 0; i < 10; i++) {
+      const a = i * Math.PI / 5;
+      const point = new Vector3(.055 * Math.cos(a), -.084, .043 + .121 * Math.sin(a)).applyQuaternion(shoe).add(foot);
+      low = Math.min(low, point.y); heel = Math.min(heel, point.z);
+    }
+    const target = foot.clone();
+    target.y += .005 / root.scale.y - low;
+    if (actor.riserZ !== undefined) {
+      const edge = (actor.riserZ - actor.z + .020) / root.scale.y;
+      target.z += Math.max(0, edge - heel);
+    }
+    const axis = target.clone().sub(hipAt).normalize();
+    const distance = Math.min(target.distanceTo(hipAt), upper.length() + lowerLeg.length() - .0001);
+    const along = (distance * distance + upper.lengthSq() - lowerLeg.lengthSq()) / (2 * distance);
+    const bend = upper.clone().addScaledVector(axis, -upper.dot(axis)).normalize();
+    const kneeAim = axis.clone().multiplyScalar(along).addScaledVector(bend, Math.sqrt(Math.max(0, upper.lengthSq() - along*along)));
+    const lowerAim = axis.multiplyScalar(distance).sub(kneeAim);
+    const fittedThigh = new Quaternion().setFromUnitVectors(upper.normalize(), kneeAim.normalize()).multiply(thigh);
+    const fittedShin = new Quaternion().setFromUnitVectors(lowerLeg.normalize(), lowerAim.normalize()).multiply(shin);
+    hipQ.copy(pelvis).invert().multiply(fittedThigh);
+    kneeQ.copy(fittedThigh).invert().multiply(fittedShin);
+    ankleQ.copy(fittedShin).invert().multiply(shoe);
+  }
+}
+
 /** The bench supports the pelvis independently of stature. Frame 60 of the licensed seated
  * operator supplies the pelvis, thigh, shin and shoe orientations on the existing skeleton. */
 function seatedBase(root: Object3D, actor: SidelineActor) {
@@ -108,6 +151,7 @@ function seatedBase(root: Object3D, actor: SidelineActor) {
       { joint: elbow, pose: forearm, sampled: elbow.quaternion.clone() }];
   });
   const seatHeight = (actor.seatTop - actor.y) / root.scale.y;
+  fitSeatedShoes(root, actor, seatHeight, lower);
   return {
     restore() {
       pelvis.position.copy(location);
@@ -137,7 +181,7 @@ function createFigure(model: ReturnType<typeof readSidelineModel>, actor: Sideli
   root.scale.setScalar(scale);
   root.position.set(actor.x, actor.y, actor.z);
   // Coaches stand a little side-on to leave the signalling arm room. Their feet stay put through a cross.
-  root.rotation.y = actor.yaw - (actor.role === "coach" ? MathUtils.clamp(model.pointBearing * 0.66, -0.92, 0.92) : 0);
+  root.rotation.y = actor.yaw - (actor.seatTop === undefined && actor.role === "coach" ? MathUtils.clamp(model.pointBearing * 0.66, -0.92, 0.92) : 0);
   dressFigure(root.getObjectByName("SidelineCoat") as SkinnedMesh, actor, identity);
   const movePhone = actor.hasPhone ? createPhone(root, model.phoneGrip) : undefined;
   const mixer = new AnimationMixer(root);

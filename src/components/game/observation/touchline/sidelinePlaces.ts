@@ -9,7 +9,7 @@ export function standSeat(g: GroundSnapshot, column: number, row: number) {
   const stand = standDimensions(g);
   const timber = g.groundId === "ground/germany/isar/campus";
   return { x: stand.x - stand.length / 2 + .55 + column * 1.15,
-    z: stand.z - row * .75 + .14, seatTop: .27 + row * .36 + (timber ? .19 : .185),
+    z: stand.z - row * .75 + .14, riserZ: stand.z - row * .75 + .41, seatTop: .27 + row * .36 + (timber ? .19 : .185),
     y: row === 0 ? 0 : .27 + (row - 1) * .36 };
 }
 

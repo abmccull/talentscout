@@ -24,6 +24,7 @@ export interface SidelineActor {
   z: number;
   yaw: number;
   seatTop?: number;
+  riserZ?: number;
   leaning?: boolean;
   idleOffset: number;
   idleDuration: number;

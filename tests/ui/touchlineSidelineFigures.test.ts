@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { PerspectiveCamera, Quaternion, Vector3 } from "three";
+import { PerspectiveCamera, Quaternion, SkinnedMesh, Vector3 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createTrainingFilm, playEyeTestClip, sampleTouchlineFilm } from "@/engine/observation/eyeTestPossessions";
@@ -65,6 +65,31 @@ describe("the rendered sideline", () => {
     expect(at("handL").distanceTo(hand)).toBeGreaterThan(.10);
     draw(2);
     expect(at("handL").distanceTo(hand)).toBeLessThan(.00001);
+    cast.dispose();
+  });
+
+  it("sets both seated soles on the front-row floor, forward of the concrete riser", () => {
+    const actor = { ...directSideline(createTrainingFilm("seat-clearance", 0))[0],
+      x: 0, y: 0, z: .14, yaw: 0, seatTop: .455, riserZ: .41, hasPhone: false };
+    const cast = createSidelineFigures(model, [actor]);
+    const body = cast.roots[0], camera = new PerspectiveCamera(50, 1.8, .1, 60);
+    camera.position.set(0,2,4); camera.lookAt(0,.95,0); camera.updateMatrixWorld();
+    cast.draw(2, camera, {dataset:{}}, {x:0,z:5});
+    body.updateMatrixWorld(true);
+    const mesh = body.getObjectByName("SidelineCoat") as SkinnedMesh;
+    const zones = mesh.geometry.getAttribute("_zone"), point = new Vector3();
+    const lowest = [Infinity, Infinity];
+    for (let i = 0; i < zones.count; i++) {
+      if (zones.getX(i) !== 7) continue;
+      mesh.localToWorld(mesh.getVertexPosition(i, point));
+      expect(point.z).toBeGreaterThan(actor.riserZ);
+      const side = point.x < actor.x ? 0 : 1;
+      lowest[side] = Math.min(lowest[side], point.y);
+    }
+    for (const sole of lowest) {
+      expect(sole).toBeGreaterThanOrEqual(0);
+      expect(sole).toBeLessThan(.015);
+    }
     cast.dispose();
   });
 

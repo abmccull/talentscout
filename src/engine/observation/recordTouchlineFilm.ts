@@ -684,6 +684,11 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
         headerDelivery = undefined;
         receiver = undefined;
       } else if (headerDelivery) {
+        const outletId = headerDelivery.outlet.id;
+        const foot = participantById.get(outletId)?.playingFoot;
+        // An alternate outlet can be a registered player outside the original six roles.
+        if (clip.contactFeet && clip.contactFeet[outletId] === undefined && (foot === "left" || foot === "right"))
+          clip.contactFeet[outletId] = oppositeSide(foot);
         toPoint = headerDelivery.centre;
         endHeight = headerDelivery.height;
       } else {
@@ -795,7 +800,7 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
     }
     if (planHeader && !receiver && intended) {
       clip.events = clip.events.filter(e => e.at < end);
-      add(end, intended, "run", "turns to chase as the cross carries beyond their reach.", .88, ["offBallMovement"]);
+      add(end, intended, "run", "continues their run as the cross carries beyond their reach.", .88, ["offBallMovement"]);
       break;
     }
     if (pass.flight === "shot") clip.events[clip.events.length - 1].capture = "shoot";
