@@ -29,7 +29,7 @@ describe("touchline footage", () => {
           const sample = sampleAt(at);
           const play = frameCamera("touchline", sample.ball, undefined, sample.ball, ground.lengthM, ground.widthM, aspect, shot.side, shot.seat);
           expect(holdPressureCamera(play, shot, at).fov).toBeCloseTo(shot.frame.fov);
-          const points = ids.flatMap(id => [0, 1.94].map(y => ({ ...sample.actors[id], y }))).concat(sample.ball);
+          const points = [sample.ball, ...ids.flatMap(id => [0, 1.94].map(y => ({ x: sample.actors[id].x, y, z: sample.actors[id].z })))];
           for (const p of points) {
             const pixel = new Vector3(p.x, p.y, p.z).project(camera);
             expect(Math.max(Math.abs(pixel.x), Math.abs(pixel.y)), setting).toBeLessThan(.86);

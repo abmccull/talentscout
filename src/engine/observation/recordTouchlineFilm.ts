@@ -224,8 +224,10 @@ export function recordPassage(input: FilmRecordingInput): EyeTestClipV2 {
           : Math.max(0, 3 - sideActors.filter((p) => p.position !== "GK").length);
       for (let i = 0; i < needed; i++) {
         const shirt = 32 + i;
+        const id = "bib:" + sourceId + "/" + side + "/" + shirt;
         registered.push({
-          id: "bib:" + sourceId + "/" + side + "/" + shirt,
+          id,
+          bodyFrame: filmBodyFrame(id),
           name: (side === "dark" ? "Dark" : "Light") + " shirt " + shirt,
           side,
           shirt,
