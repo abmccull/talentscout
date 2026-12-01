@@ -44,7 +44,7 @@ export function pitchLampFalloff(g: GroundSnapshot) {
 }
 
 /** One shadow camera throughout the take. Artificial lights are anchored to visible fixtures. */
-export function groundLightRig(g: GroundSnapshot, subject: { x: number; z: number }) {
+export function groundLightRig(g: GroundSnapshot, subject: { x: number; z: number }, documentary = false) {
   const daylight = (x: number, y: number, z: number): Point => [subject.x + x, y, subject.z + z];
   if (g.indoor) {
     const firstBay = -g.lengthM / 2 - 2.5;
@@ -58,13 +58,14 @@ export function groundLightRig(g: GroundSnapshot, subject: { x: number; z: numbe
     const towers = floodlightMasts(g).sort((a, b) =>
       Math.hypot(a[0] - subject.x, a[2] - subject.z) - Math.hypot(b[0] - subject.x, b[2] - subject.z));
     return { source: towers[0], sky: "#a2b7d8", bounce: "#74846c", key: "#ffedcd", rim: "#d7e8ff",
-      skyPower: 1.02, keyPower: 2.48, rimPower: 1.18, rimDirection: towers[3],
+      skyPower: documentary ? 1.16 : 1.02, keyPower: 2.48, rimPower: documentary ? 1.35 : 1.18, rimDirection: towers[3],
       shadow: .78, ambientFog: "#657483", fogNear: 45, fogFar: 174 };
   }
   const cloud = g.weather !== "clear";
   return { source: daylight(-25, cloud ? 45 : 29, -16), sky: cloud ? "#d9e5ef" : "#cbdef3",
     bounce: cloud ? "#86917b" : "#718065", key: cloud ? "#fff9ee" : "#fff0d7", rim: "#e3ecf4",
-    skyPower: cloud ? 2.03 : 1.32, keyPower: cloud ? 1.16 : 2.86, rimPower: cloud ? .35 : .51,
+    skyPower: cloud ? (documentary ? 1.73 : 2.03) : 1.32, keyPower: cloud ? (documentary ? 1.45 : 1.16) : 2.86,
+    rimPower: cloud ? .35 : .51,
     rimDirection: daylight(14, 8, 22), shadow: cloud ? .36 : .9,
     ambientFog: cloud ? "#bcc7c7" : "#b9cbd1", fogNear: cloud ? 30 : 47, fogFar: cloud ? 140 : 171 };
 }

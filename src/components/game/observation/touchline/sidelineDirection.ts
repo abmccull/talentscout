@@ -56,7 +56,9 @@ function position(ground: GroundSnapshot, role: SidelineRole, x: number) {
   return { x, y: 0, z: edge - setback };
 }
 
-function witnessedSave(clip: EyeTestClipV2) {
+type WitnessedFilm = Pick<EyeTestClipV2, "id" | "ground" | "firstOwner" | "actors" | "tracks" | "ballTravel" | "events">;
+
+function witnessedSave(clip: WitnessedFilm) {
   return clip.ballTravel.find(pass => {
     if (pass.landing !== "hands") return false;
     const keeper = clip.actors.find(actor => actor.id === pass.toId);
@@ -67,7 +69,7 @@ function witnessedSave(clip: EyeTestClipV2) {
   });
 }
 
-function witnessedRun(clip: EyeTestClipV2, team: "dark" | "light" | undefined) {
+function witnessedRun(clip: WitnessedFilm, team: "dark" | "light" | undefined) {
   for (const event of clip.events) {
     if (event.kind !== "run" && event.kind !== "open") continue;
     if (team && !clip.actors.some(actor => actor.id === event.actorId && actor.side === team)) continue;
@@ -87,7 +89,7 @@ function witnessedRun(clip: EyeTestClipV2, team: "dark" | "light" | undefined) {
 }
 
 /** A presentation-only cast. The saved film, observations and scoring never depend on it. */
-export function directSideline(clip: EyeTestClipV2): SidelineActor[] {
+export function directSideline(clip: WitnessedFilm): SidelineActor[] {
   const { ground } = clip;
   const venue = ground.groundId + "/" + ground.pitchId;
   const slots = places[ground.setting] ?? [];
