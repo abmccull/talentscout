@@ -22,6 +22,26 @@ const velocityAt = (segment: BallSegmentV3, t: number) =>
   segment.v.map((v, i) => v + segment.a[i] * (t - segment.start));
 
 describe("revision-two goalkeeper delivery", () => {
+  it("keeps older performances and low or one-handed saves on their recorded stance", () => {
+    const original = cross();
+    for (const height of [.53, .96]) {
+      const source = structuredClone(original);
+      source.ballTravel.find(path => path.landing === "hands")!.endHeight = height;
+      for (const outcome of ["catch", "parry", "drop", "miss"] as const) {
+        const film = compileContactFilm(source, outcome);
+        expect(film.keeperStanceRevision).toBe(height === .96 && outcome === "catch" ? 1 : undefined);
+        const old = { ...film };
+        delete old.keeperStanceRevision;
+        expect(isPlayableEyeTestClip(old)).toBe(true);
+        const timeline = playEyeTestClip(film), archived = playEyeTestClip(old);
+        const at = film.contacts.find(c => c.motion === "save")!.at;
+        for (const t of [at+.4, at, at-.32]) {
+          expect(sampleTouchlineFilm(timeline,t)).toEqual(sampleTouchlineFilm(archived,t));
+        }
+      }
+    }
+  });
+
   it("resolves observable low-cross variety at neutral skill", () => {
     const films = Array.from({ length: 40 }, (_, i) => createTrainingFilm("neutral-cross-" + i, 10, 3));
     const outcomes = new Set(

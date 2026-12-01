@@ -45,6 +45,7 @@ export interface FootballerPose {
   ballDip?: number;
   gaze?: OutfieldGaze;
   carrying?: boolean;
+  keeperSet?: number;
   revisedSteps?: boolean;
   look?: number;
   side?: -1 | 1;
@@ -367,6 +368,7 @@ export function createFootballer(
     ballDip = 0,
     gaze,
     carrying,
+    keeperSet = 0,
     revisedSteps = false,
     look,
     side = 1,
@@ -704,6 +706,15 @@ export function createFootballer(
         byName.pelvis.position.y-=.53*low;
         byName.chest.rotateX(.70*low);
         byName.neck.rotateX(.18*low);
+      }
+      if (keeperSet) {
+        // Keep the sternum behind the receiving gloves as the knees absorb the delivery.
+        byName.pelvis.rotation.x *= 1 - keeperSet;
+        byName.pelvis.rotation.z *= 1 - keeperSet;
+        byName.chest.rotation.x = T.MathUtils.lerp(byName.chest.rotation.x, .08, keeperSet);
+        byName.chest.rotation.z *= 1 - keeperSet;
+        byName.neck.rotation.x = T.MathUtils.lerp(byName.neck.rotation.x, .06, keeperSet);
+        byName.pelvis.position.z -= .08 * keeperSet;
       }
       if (documented && (heldBall || (recordedCatch && physicalContact))) {
         const grip = heldBall ? gripWeight : performance ? T.MathUtils.smoothstep(performance.beat, 1, 3) * performance.weight : 0;

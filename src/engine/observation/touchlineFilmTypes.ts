@@ -200,6 +200,8 @@ export interface RecordedContact {
 
 export interface EyeTestClipV3 extends Omit<EyeTestClipV2, "v"> {
   v: 3;
+  /** This recording uses the set stance for waist-height two-handed catches. */
+  keeperStanceRevision?: 1;
   /** Pre-release v3 archives without this flag store asset socket names. New films use the player's own left and right. */
   sideConvention?: "anatomical";
   looseBallRuns?: import("./looseBallRuns").LooseBallRun[];

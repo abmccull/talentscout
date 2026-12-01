@@ -91,8 +91,12 @@ export function compileContactFilm(input: EyeTestClipV2, keeperOutcome?: KeeperO
   const slot = clip.id.slice(clip.sourceId.length + "/film/2/".length);
   const ballSegments = recordBallSegments(clip);
   const looseBallRuns = recordLooseBallRuns(clip, ballSegments);
+  const receivesAtWaist = !clip.officialFixture && clip.performanceRevision === 2 && contacts.some(contact =>
+    contact.take === "catch" && clip.ballTravel.some(path =>
+      path.toId === contact.actorId && path.end === contact.at && path.endHeight >= .65));
   const recording: EyeTestClipV3 = {
     ...clip, v: 3, id: clip.sourceId + "/film/3/" + slot, sideConvention: "anatomical",
+    ...(receivesAtWaist && { keeperStanceRevision: 1 }),
     // The prepared physical paths use rig coordinates. Store the anatomical sides of that
     // performance without moving a boot, glove or ball on an archived source passage.
     contactFeet: Object.fromEntries(Object.entries(clip.contactFeet ?? {}).map(([id, foot]) => [id, oppositeSide(foot)])),

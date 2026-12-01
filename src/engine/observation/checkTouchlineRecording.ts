@@ -215,6 +215,7 @@ export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | P
   )
     return false;
   if (value.v === 3 && (
+    (value.keeperStanceRevision !== undefined && value.keeperStanceRevision !== 1) ||
     (value.sideConvention !== undefined && value.sideConvention !== "anatomical") ||
     (value.looseBallRuns !== undefined && !validateLooseBallRuns(value.looseBallRuns, ids as Set<string>)) ||
     value.duration !== 8 || typeof value.sourceId !== "string" || !Array.isArray(value.groundCarries) ||

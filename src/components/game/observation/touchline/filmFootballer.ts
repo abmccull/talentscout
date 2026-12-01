@@ -1,4 +1,5 @@
 import { rigSideForFilm } from "@/engine/observation/filmSides";
+import { MathUtils } from "three";
 import { sampleBallSegments } from "@/engine/observation/ballPhysicsV3";
 import { sampleTouchlineFilm, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
 import type { PhysicalEyeTestClip, RecordedContact, TouchlineActorPose, TouchlineSample } from "@/engine/observation/touchlineFilmTypes";
@@ -88,6 +89,9 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
   const distributions = recorded.ballTravel.filter(path => path.startHeight > .3 && keepers.has(path.fromId)
     && (recorded.v === 2 || recorded.contacts.some(c => c.motion === "throw" && c.actorId === path.fromId && c.at === path.start)));
   const catches = recorded.ballTravel.filter((path) => path.landing === "hands" && path.toId);
+  const waistCatches = recorded.v === 3 && recorded.keeperStanceRevision === 1
+    ? recorded.contacts.filter(contact => contact.take === "catch" && catches.some(path =>
+      path.toId === contact.actorId && path.end === contact.at && path.endHeight >= .65)) : [];
   function contactAnchor(actorId: string, seconds: number, foot: "left" | "right", contact?: RecordedContact): ContactAnchor {
     let actorContacts = anchors.get(actorId);
     if (!actorContacts) {
@@ -207,8 +211,21 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
     const performance = record && contactPerformance(record, seconds, anchor?.turn ?? 0, revised);
     const striking = record?.motion === "pass" || record?.motion === "shoot";
     const baseHeading = step?.hipsHeading ?? state.heading;
-    const hipsHeading = performance?.openPass ? movingPassHeading(baseHeading, state.travelHeading ?? state.heading, performance)
+    let hipsHeading = performance?.openPass ? movingPassHeading(baseHeading, state.travelHeading ?? state.heading, performance)
       : baseHeading + (striking && performance ? strikeBearing(performance) : 0);
+    let keeperSet = 0;
+    const save = waistCatches.find(contact => contact.actorId === actorId &&
+      seconds >= contact.at - .31 && (seconds <= contact.at || sample?.ownerId === actorId));
+    if (save && sample) {
+      // Set toward the receiving pocket on the last adjustment step. During
+      // absorption the ball and gloves stay in front until the throwing turn.
+      const outlet = distributions.find(path => path.fromId === actorId && path.start > save.at);
+      const releaseBlend = outlet ? MathUtils.smoothstep(outlet.start - seconds, 0, .30) : 1;
+      keeperSet = MathUtils.smoothstep(seconds - save.at, -.31, -.07) * releaseBlend;
+      const ball = seconds >= save.at ? sample.ball : contactAnchor(actorId, save.at, rigFoot, save).ball;
+      const facing = Math.atan2(ball.z - state.z, ball.x - state.x);
+      hipsHeading += Math.atan2(Math.sin(facing - hipsHeading), Math.cos(facing - hipsHeading)) * keeperSet;
+    }
     const glance = glances.find(e => e.actorId === actorId && Math.abs(e.at - seconds) < e.span / 2);
     const subject = glance?.lookAtId && sample?.actors[glance.lookAtId];
     const gaze = glance ? recordedGlance(glance, seconds, state.travelHeading ?? state.heading,
@@ -274,6 +291,7 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       pressure: underPressure,
       gaze,
       carrying: revised && sample?.ownerId === actorId && sample.ball.y < .26,
+      keeperSet,
       revisedSteps: revised,
       performance,
       physicalContact: anchor,
