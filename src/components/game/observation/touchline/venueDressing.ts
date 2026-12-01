@@ -1,5 +1,6 @@
 import * as T from "three";
 import type { GroundSnapshot } from "@/engine/world/observationGroundTypes";
+import { observationPitchGeometry } from "@/engine/world/observationPitchGeometry";
 import { GroundScenery } from "./groundScenery";
 import { hallRoofHeight } from "./groundLighting";
 import { hallBlock, siteColors, tree } from "./groundArchitecture";
@@ -65,13 +66,11 @@ function meshFence(s: GroundScenery, start: [number, number], end: [number, numb
 }
 export function enclosePitch(s: GroundScenery, g: GroundSnapshot) {
   if (g.enclosure === "open" || g.enclosure === "hall") return;
-  const L = g.lengthM / 2,
-    W = g.widthM / 2,
-    standOff = g.boundary === "boards" ? 0.08 : 2.2,
-    bz = -(W + standOff),
-    ex = L + standOff;
+  const { halfLength, halfWidth, barrier, goalHalfWidth } = observationPitchGeometry(g);
+  const bz = -(barrier ? barrier.halfWidth + .075 : halfWidth + 2.2);
+  const ex = barrier ? barrier.halfLength + .075 : halfLength + 2.2;
   const [wall, , paint] = siteColors(g),
-    base = g.enclosure === "mesh" ? 0 : g.enclosure === "boards" ? 0.68 : 1.3;
+    base = barrier?.height ?? 0;
   if (base) {
     // The low board on the camera side shows the return wall without covering the players.
     for (const sign of [-1, 1])
@@ -79,8 +78,8 @@ export function enclosePitch(s: GroundScenery, g: GroundSnapshot) {
     // End-wall opening is always the actual goal mouth, including street courts with rebound boards.
     for (const side of [-1, 1])
       for (const flank of [-1, 1]) {
-        const segment = W + standOff - g.goalWidthM / 2;
-        s.box(wall, side * ex, base / 2, flank * (g.goalWidthM / 2 + segment / 2), 0.15, base, segment);
+        const segment = -bz - goalHalfWidth;
+        s.box(wall, side * ex, base / 2, flank * (goalHalfWidth + segment / 2), 0.15, base, segment);
       }
   }
   if (g.enclosure === "mesh" || g.enclosure === "boards") {
@@ -91,8 +90,9 @@ export function enclosePitch(s: GroundScenery, g: GroundSnapshot) {
 }
 function hallInterior(s: GroundScenery, g: GroundSnapshot, h: number, paint: number) {
   type Point = [number, number, number];
-  const L = g.lengthM / 2 + 3.65,
-    W = g.widthM / 2 + 3.15;
+  const { barrier } = observationPitchGeometry(g);
+  if (!barrier) return;
+  const L = barrier.halfLength, W = barrier.halfWidth;
   const positions: number[] = [],
     colors: number[] = [];
   const quad = (a: Point, b: Point, c: Point, d: Point, hex: number) => {
@@ -122,10 +122,10 @@ function hallInterior(s: GroundScenery, g: GroundSnapshot, h: number, paint: num
       if (sign > 0) quad(a, b, c, d, color);
       else quad(b, a, d, c, color);
     };
-    wall(-L, L, 0, h, 0.005, 0xcfc6b2);
-    wall(-L, L, 0.04, 1.51, 0.03, paint);
-    end(-W, W, 0, h, 0.005, 0xcac2b1);
-    end(-W, W, 0.04, 1.51, 0.03, paint);
+    wall(-L, L, 0, h, -.002, 0xcfc6b2);
+    wall(-L, L, 0.04, 1.51, 0, paint);
+    end(-W, W, 0, h, -.002, 0xcac2b1);
+    end(-W, W, 0.04, 1.51, 0, paint);
     for (let x = -L + 1.5; x < L - 1; x += 3.6) {
       wall(x, x + 0.13, 1.54, h, 0.059, 0xb4b6a3);
       wall(x + 0.18, Math.min(x + 3.08, L - 0.08), h * 0.67, h * 0.87, 0.068, 0x8f9f99);
@@ -153,8 +153,6 @@ function indoorHall(s: GroundScenery, g: GroundSnapshot, paint: number) {
     h = hallRoofHeight(g);
   hallInterior(s, g, h, paint);
   // Rails and structural bays clear the runoff, goals and touchlines.
-  s.box(0xccc4ad, 0, 1.8, z, g.lengthM + 7, 3.6, 0.25);
-  s.box(paint, 0, 0.76, z + 0.14, g.lengthM + 7, 1.5, 0.075);
   s.box(0xbbc4bd, 0, h - 0.45, z, g.lengthM + 7, 0.85, 0.26);
   for (const side of [-1, 1]) {
     for (const flank of [-1, 1])

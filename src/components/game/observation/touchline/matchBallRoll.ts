@@ -1,11 +1,13 @@
 import { Quaternion, Vector3 } from "three";
 
+import { bookedBallRadius } from "@/engine/world/observationPitchGeometry";
+
 interface BallFrame {
   ball: { x: number; y: number; z: number };
   ownerId?: string;
 }
 
-export const matchBallRadius = (lowBounce: boolean) => lowBounce ? 0.10 : 0.11;
+export const matchBallRadius = (lowBounce: boolean) => bookedBallRadius(lowBounce ? "lowBounce" : "standard");
 
 /** Roll through the recorded path in metres. A cut back across the pitch rotates about a
  * different axis from a forward pass. Checkpoints keep the panels in the same orientation
