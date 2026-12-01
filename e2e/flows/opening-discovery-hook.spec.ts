@@ -35,7 +35,12 @@ test.describe("guided opening discovery hook", () => {
       const help = pitch.getByRole("button", { name: "How to watch", exact: true });
       await expect(help).toHaveAttribute("aria-expanded", "false");
       await shirt.click();
+      const picture = pitch.getByRole("group", { name: "Live passage pitch", exact: true });
+      await expect(pitch.getByTestId("touchline-film-canvas")).toHaveAttribute("data-render-state", /^(ready|unavailable)$/, { timeout: 20_000 });
+      const openingPicture = await picture.screenshot();
       await pitch.getByRole("button", { name: "Next passage landmark", exact: true }).click();
+      // The seek updates the control before the new pitch is painted. Mark the witnessed picture.
+      await expect.poll(async () => (await picture.screenshot()).equals(openingPicture)).toBe(false);
       await quickMark.focus();
       await page.keyboard.press("Enter");
       await expect(pitch.getByRole("status")).toContainText("Mark saved");
