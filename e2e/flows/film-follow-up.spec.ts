@@ -3,7 +3,7 @@ import type { useGameStore } from "../../src/stores/gameStore";
 import { dismissCareerMomentOverlays, expect, test } from "../fixtures";
 import { fileFilmReflection, finishFilmWatch, saveFilmMark } from "../helpers/eyeTestWatch";
 import { readNativeSave } from "../helpers/native-save";
-import { pitchOrientationLabel, playEyeTestClip, projectEyeTestPoint } from "../../src/engine/observation/eyeTestPossessions";
+import { eyeTestFrameAt, pitchOrientationLabel, playEyeTestClip, projectEyeTestPoint } from "../../src/engine/observation/eyeTestPossessions";
 
 type TestWindow = Window & { __GAME_STORE__: typeof useGameStore };
 
@@ -127,8 +127,8 @@ test("a scout plans a test from their dossier and can leave it honestly untested
   });
   if (!clip) throw Error("The return visit has no recorded passage");
   await expect(live).toContainText(pitchOrientationLabel("goalEnd", clip.attackingSide));
-  const frame = Number(await live.getByRole("slider", { name: "Passage frame" }).inputValue());
-  const point = playEyeTestClip(clip).frames[frame].ball;
+  const seconds = Number(await live.locator("[data-film-seconds]").getAttribute("data-film-seconds"));
+  const point = eyeTestFrameAt(playEyeTestClip(clip), seconds).ball;
   const ball = projectEyeTestPoint(point, "goalEnd").map(Math.round);
   await expect(transcript).toContainText(`Ball position ${ball[0]}% across and ${ball[1]}% down`);
   await page.screenshot({ path: testInfo.outputPath("designed-return-watch.png") });
