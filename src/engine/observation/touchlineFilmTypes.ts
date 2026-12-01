@@ -169,7 +169,7 @@ export interface EyeTestClipV2 {
 export interface RecordedContact {
   actorId: string;
   motion: "pass" | "shoot" | "receive" | "dribble" | "save" | "throw" | "header";
-  take: "push" | "driven" | "cutback" | "shot" | "cushion" | "acrossBody" | "protect" | "heavy" | "carry" | "catch" | "parry" | "miss" | "drop" | "throw" | "header";
+  take: "push" | "disguised" | "driven" | "cutback" | "shot" | "cushion" | "acrossBody" | "protect" | "heavy" | "carry" | "catch" | "parry" | "miss" | "drop" | "throw" | "header";
   foot: "left" | "right";
   supportFoot: "left" | "right";
   plantAt: number;

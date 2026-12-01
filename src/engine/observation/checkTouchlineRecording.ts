@@ -49,7 +49,7 @@ function point(value: unknown) {
 }
 
 const recordedTakes: Record<string, readonly string[]> = {
-  pass: ["push", "driven", "cutback"], shoot: ["shot"], receive: ["cushion", "acrossBody", "protect", "heavy"],
+  pass: ["push", "disguised", "driven", "cutback"], shoot: ["shot"], receive: ["cushion", "acrossBody", "protect", "heavy"],
   dribble: ["carry"], save: ["catch", "parry", "miss", "drop"], throw: ["throw"], header: ["header"],
 };
 

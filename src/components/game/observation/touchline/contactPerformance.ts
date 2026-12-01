@@ -37,7 +37,7 @@ export function contactPerformance(record: RecordedContact, seconds: number, tur
   const load = smoothstep(seconds, Math.max(plantAt, at - hold - .085), at - hold)
     * (1 - smoothstep(seconds, at + hold * .64, Math.min(recoveryAt, at + hold + .092)));
   const before = seconds < at;
-  const amount = record.take === "shot" ? 1.18 : record.take === "push" ? .62 : 1;
+  const amount = record.take === "disguised" ? .38 : record.take === "shot" ? 1.18 : record.take === "push" ? .62 : 1;
   const swing = before
     ? -amount * .30 * smoothstep(beat, 0, 2) * (1 - smoothstep(beat, 2, 3))
     : amount * .33 * smoothstep(beat, 3, 4) * (1 - smoothstep(beat, 4, 5));
@@ -49,14 +49,15 @@ export function strikeBearing(performance: ContactPerformance) {
   const { beat, turn } = performance;
   // Open early enough for the shoulders and standing foot to disclose the outlet.
   // A sharp cutback still crosses the planted leg instead of facing backwards.
-  return clamp(turn, -1.5, 1.5) * smoothstep(beat, 0, 2.8) * (1 - smoothstep(beat, 3.8, 5));
+  const reveal = performance.record.take === "disguised" ? smoothstep(beat, 1.75, 3.1) : smoothstep(beat, 0, 2.8);
+  return clamp(turn, -1.5, 1.5) * reveal * (1 - smoothstep(beat, 3.8, 5));
 }
 
 /** Add Blender's load, striking-side swing and first recovery step to the licensed take. */
 export function poseMovingStrike(bones: Record<string, Bone>, performance: ContactPerformance) {
   const { beat, record, load } = performance;
   const left = record.foot === "left";
-  const amount = record.take === "shot" ? 1.1 : record.take === "push" ? .64 : .94;
+  const amount = record.take === "disguised" ? .38 : record.take === "shot" ? 1.1 : record.take === "push" ? .64 : .94;
   const scale = amount * lerp(.7, 1, smoothstep(record.approachSpeed, .5, 5));
   const position = beat * 4;
   const index = Math.min(19, Math.floor(position)), fraction = position - index;

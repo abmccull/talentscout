@@ -18,7 +18,10 @@ function eventAction(clip: EyeTestClipV2, event: FilmEvent): Action | undefined 
     if (event.capture === "shoot") return { motion: "shoot", take: "shot", surface: "instep", outcome: "release" };
     const speed = outgoing ? Math.hypot(outgoing.to[0] - outgoing.from[0], outgoing.to[1] - outgoing.from[1]) /
       Math.max(.001, outgoing.end - outgoing.start) * (1 + outgoing.drag) : 0;
-    const take = clip.family === "cutbackFinish" && outgoing === clip.ballTravel[1] ? "cutback" : speed > 14 ? "driven" : "push";
+    const pressure = clip.pressureReception;
+    const protectedReturn = pressure?.outcome === "protect" && pressure.receiverId === event.actorId &&
+      outgoing && event.at > pressure.at && event.at - pressure.at < .85 && outgoing.toId === clip.ballTravel[0]?.fromId;
+    const take = protectedReturn ? "disguised" : clip.family === "cutbackFinish" && outgoing === clip.ballTravel[1] ? "cutback" : speed > 14 ? "driven" : "push";
     return { motion: "pass", take, surface: take === "driven" ? "instep" : "inside", outcome: "release" };
   }
   if (event.kind !== "receive") return;
@@ -40,7 +43,7 @@ function stageContact(clip: EyeTestClipV2, actorId: string, at: number, action: 
   const release = action.outcome === "release" && clip.ballTravel.find(journey => journey.fromId === actorId && journey.start === at);
   const heading = release ? Math.atan2(release.to[1] - release.from[1], release.to[0] - release.from[0]) :
     event?.facing ?? Math.atan2(here[1] - earlier[1], here[0] - earlier[0]);
-  const load = action.take === "shot" ? .39 : action.take === "driven" ? .33 :
+  const load = action.take === "disguised" ? .16 : action.take === "shot" ? .39 : action.take === "driven" ? .33 :
     action.motion === "dribble" ? .13 : action.motion === "save" ? .43 : .24;
   const recovery = action.motion === "dribble" ? .15 : action.take === "shot" || action.motion === "save" ? .46 : .32;
   const before = load + Math.min(approachSpeed / 35, .13);
