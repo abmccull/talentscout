@@ -92,9 +92,7 @@ function keeperHandling(clip: EyeTestClipV2, forced?: KeeperOutcome) {
   Object.assign(save, { handling: outcome });
   save.capture = outcome === "miss" ? "saveAttempt" : "save";
   // An unreachable delivery keeps its original line, even when the keeper is well off it.
-  if (clip.performanceRevision === 2 && outcome === "miss" && !forced) {
-    arrival.to = arrival.aimPoint ?? arrival.to;
-  } else {
+  if (clip.performanceRevision !== 2 || outcome !== "miss" || forced) {
     arrival.to = contactPoint(clip, keeper, arrival.end, arrival.endHeight, facing, save.reachSide);
   }
   if (outcome === "catch" && !wasParry) return;

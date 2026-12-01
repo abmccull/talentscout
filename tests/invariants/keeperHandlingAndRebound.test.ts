@@ -62,8 +62,9 @@ describe("revision-two goalkeeper delivery", () => {
     ];
     resolveKeeperRead(c, skill);
     expect(event.handling).toBe("miss");
+    j.aimPoint=[j.to[0]+.65,j.to[1]];
     const missed = compileContactFilm(c);
-    expect(missed.ballTravel.find((b) => b.start === j.start)!.to).toEqual(j.aimPoint ?? j.to);
+    expect(missed.ballTravel.find((b) => b.start === j.start)!.to).toEqual(j.to);
     const fixture: EyeTestClipV2 = {
       ...c,
       officialFixture: {
