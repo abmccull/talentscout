@@ -1,4 +1,6 @@
 import type { EyeTestClip as EyeTestClipV1, EyeTestFrame } from "./legacyEyeTestFilm";
+import type { PlayerPortraitState } from "../players/portraits/types";
+import { filmPortraitAppearance } from "./filmPortraitAppearance";
 import { captureEyeTestClip as captureLegacyFilm, playEyeTestClip as playLegacyFilm } from "./legacyEyeTestFilm";
 import { compileContactFilm } from "./recordContactFilm";
 import { recordPassage } from "./recordTouchlineFilm";
@@ -35,14 +37,16 @@ export interface EyeTestPossession {
   frames: EyeTestFrame[];
 }
 
-function recognizedShirts(footage: PhysicalEyeTestClip, identified: ReadonlyMap<string, SessionPlayer>): PhysicalEyeTestClip {
+function recognizedShirts(footage: PhysicalEyeTestClip, identified: ReadonlyMap<string, SessionPlayer>,
+  newPortraits?: PlayerPortraitState): PhysicalEyeTestClip {
   // The team sheet drives the match. Only participants recognized by this scout become
   // named evidence subjects. Retained receipts keep the names that were known at the time.
   const actors = footage.actors.map((actor) => {
     const player = identified.get(actor.id);
     if (player) {
-      if (!actor.contextual) return actor;
-      const restored = { ...actor, name: player.name, age: player.age };
+      const appearance = newPortraits && filmPortraitAppearance(newPortraits, actor.id, player.age);
+      if (!actor.contextual) return appearance ? { ...actor, appearance } : actor;
+      const restored = { ...actor, name: player.name, age: player.age, ...(appearance && { appearance }) };
       delete restored.contextual;
       return restored;
     }
@@ -66,6 +70,7 @@ export function recordEyeTestFilm(
   previousRecordings: readonly EyeTestClip[] = [],
   official?: OfficialFilmSheet,
   version: 2 | 3 = 2,
+  portraits?: PlayerPortraitState,
 ): ObservationSession {
   if (session.mode !== "fullObservation" || session.recordedFilm || !session.players.length) return session;
   const sourceId = session.watchSourceId ?? "session:" + session.id;
@@ -96,7 +101,7 @@ export function recordEyeTestFilm(
         opponentClubId: session.eyeTestFollowUp?.opponent?.clubId,
         opponentPress: session.eyeTestFollowUp?.opponent?.pressingIntensity,
       }, version);
-    return recognizedShirts(footage, identified);
+    return recognizedShirts(footage, identified, !saved && version === 3 ? portraits : undefined);
   });
   return {
     ...session,
@@ -120,6 +125,7 @@ export function recordOfficialHighlights(
   cast: readonly SessionPlayer[],
   knownIds: ReadonlySet<string>,
   version: 2 | 3 = 2,
+  portraits?: PlayerPortraitState,
 ): PhysicalEyeTestClip[] {
   if (!sheet.played || sheet.appearances.length === 0) return [];
   const identified = new Map(cast.filter((p) => knownIds.has(p.playerId)).map((p) => [p.playerId, p]));
@@ -141,7 +147,7 @@ export function recordOfficialHighlights(
           minute: match.minute,
           official: { sheet, appearances: match.appearances },
         }, version),
-        identified,
+        identified, version === 3 ? portraits : undefined,
       );
       highlights.push(clip);
     }

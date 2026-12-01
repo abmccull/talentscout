@@ -18,6 +18,7 @@ import { loadNaturalGrass } from "./surfaceFinish";
 import { loadBroadleaf } from "./broadleaf";
 import { groundLightRig } from "./groundLighting";
 import { createBootShadows } from "./bootShadows";
+import { filmSkinPalette as skinTones, filmHairPalette as hairTones } from "@/engine/observation/filmPortraitAppearance";
 
 interface Footprint {
   id: string;
@@ -33,11 +34,9 @@ function paletteIdentity(identity: string): number {
   return value;
 }
 
-const skinTones = [0xcf9a73, 0xad7755, 0x84553d, 0xdeae89, 0x73503f, 0xb58467];
-const hairTones = [0x33291f, 0x251e1c, 0x65503b, 0x734d35];
-
 export function createRecordedFootballer(actor: EyeTestActor, contactFilmKit = false, floodlit = false) {
   const identity = paletteIdentity(actor.id), dark = actor.side === "dark", keeper = actor.position === "GK";
+  const appearance = contactFilmKit ? actor.appearance : undefined;
   // An alternate stocking retains the team hue and separates the shin from dark artificial turf.
   const darkShirt = floodlit ? 0x315f62 : 0x194d43;
   const darkSocks = floodlit ? 0x84aaa0 : 0x326950;
@@ -45,7 +44,9 @@ export function createRecordedFootballer(actor: EyeTestActor, contactFilmKit = f
     identity: actor.id, bodyFrame: actor.bodyFrame, number: actor.shirt, keeper, contactFilmKit,
     shirt: keeper ? (dark ? 0xb08a4c : 0x68618e) : (dark ? darkShirt : 0xece7d7),
     shorts: dark ? 0x1c3536 : 0x424955, socks: dark ? darkSocks : 0xe8dfca,
-    skin: skinTones[identity % skinTones.length], hair: hairTones[(identity >>> 4) % hairTones.length],
+    skin: skinTones[appearance?.skin ?? identity % skinTones.length],
+    hair: hairTones[appearance?.hair ?? (identity >>> 4) % hairTones.length],
+    hairCut: appearance?.cut,
   });
 }
 
