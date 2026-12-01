@@ -5,6 +5,32 @@
   "reviewInstructions": "The release owner attested commercial ownership on 2026-07-13. Re-review any replaced or newly added asset and attach its source evidence before release.",
   "assetGroups": [
     {
+      "id": "original-touchline-impact-sounds",
+      "paths": [
+        "public/audio/contacts/*.wav"
+      ],
+      "source": [
+        "scripts/art/render-touchline-sounds.py"
+      ],
+      "generator": "Project-authored additive synthesis and seeded noise. No sampled recordings or external inputs.",
+      "rightsStatus": "approved",
+      "evidence": [
+        "scripts/art/render-touchline-sounds.py"
+      ],
+      "sha256": {
+        "public/audio/contacts/board.wav": "e471f1d74670bfd872b3b1d2308c6d1ae96fd55e3496e8bea282f3ae7e24103d",
+        "public/audio/contacts/boot.wav": "8a6801aa40b6cfd32b6942b6be2dadc51a7fbd3ff6520dc26091012b8dac1d1a",
+        "public/audio/contacts/floor.wav": "060f837e6d990c4354101d0f138219a5a32040f99e989da830b6a8a53cad116b",
+        "public/audio/contacts/frame.wav": "31a5db7ad073f2574f040002af6ecbf06a97da5485cbdc1d609e926bf5e9d8b6",
+        "public/audio/contacts/glove.wav": "312d1b5dfd9f5c5ba0cd7502c265b690f979aa29ca6d34ad34fbee1378dcfdc7",
+        "public/audio/contacts/grass.wav": "32868e9c97d5f74d3a507efcf108fc839172828e10d9682aa4f4e4a609654b12",
+        "public/audio/contacts/hardcourt.wav": "1c71a626cfb88d0f8ec3ea97da9558b9cbf62ca6c4e264033879611d75b5e9b9",
+        "public/audio/contacts/header.wav": "e7b0afaefda26e6e8fbf735e5d7b59ff2205d4ec568fcc690dfbc56ca0105f16",
+        "public/audio/contacts/net.wav": "0a2c55120b0ff93d45b7d9618af16f0232fa8dd9d630534b4842ee69301003fa",
+        "public/audio/contacts/wall.wav": "52a419110a991c92af38436abf4b97d02cee4413574672186cd1a5cc5288fa31"
+      }
+    },
+    {
       "id": "touchline-broadleaf",
       "paths": ["public/images/backgrounds/touchline-broadleaf.webp"],
       "source": [
