@@ -15,6 +15,8 @@ export function paintPitch(scene: GroundScenery, g: GroundSnapshot, photograph?:
   const line = hall ? 0xeceadd : grass ? 0xdddfca : 0xd7d4c4;
   const tex = makeSurfaceTile(g, groundRandom(g.pitchId + "/surface"), photograph);
   const coat = documentary && streetCoat(g);
+  const schoolHall = documentary && g.layout === "futsal-school";
+  const paintedSchool = schoolHall && g.groundId === "ground/brazil/jardim/hall";
   const wearRandom = groundRandom(g.pitchId + "/wear");
   const crossing = (wearRandom() - .5) * .7 * L;
   const downhill = (wearRandom() - .5) * .65;
@@ -50,6 +52,14 @@ export function paintPitch(scene: GroundScenery, g: GroundSnapshot, photograph?:
         const pigment = T.MathUtils.lerp(coat.field[c], coat.apron[c], apron);
         shades.push(T.MathUtils.lerp(pigment, 1, baseShowing) * lamp);
       }
+    } else if (schoolHall) {
+      // Clear varnish on the Bow school floor, worn teal apron in Jardim.
+      const edge = Math.max(Math.abs(z) - W + 1.1, Math.abs(x) - L + 1.1);
+      const band = paintedSchool ? T.MathUtils.smoothstep(edge, -.35, .22) : 0;
+      const value = lamp * (1 + patch * .036);
+      shades.push(value * (paintedSchool ? 1.08 - .56 * band : .92),
+        value * (paintedSchool ? 1.14 - .32 * band : .79),
+        value * (paintedSchool ? 1.19 - .41 * band : .64));
     } else {
       const value = (1 + patch * .023) * lamp;
       shades.push(value, value, value);
