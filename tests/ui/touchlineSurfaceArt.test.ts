@@ -7,8 +7,26 @@ import { createGroundScene } from "@/components/game/observation/touchline/touch
 import { makeSurfaceTile } from "@/components/game/observation/touchline/surfaceFinish";
 import { groundRandom } from "@/components/game/observation/touchline/groundScenery";
 import { resolveGroundBooking } from "@/engine/world/observationGrounds";
+import { floodlightMasts, groundLightRig, hallRoofHeight, pitchLampFalloff } from "@/components/game/observation/touchline/groundLighting";
 
 describe("touchline photography and framing", () => {
+  it("locates the key light at a real mast or ceiling strip and softens shadows under cloud", () => {
+    const park = resolveGroundBooking({ country: "england", setting: "park", seed: 19, season: 1, week: 8 });
+    const academy = { ...park, setting: "academy" as const, light: "floodlights" as const };
+    const hall = resolveGroundBooking({ country: "england", setting: "futsal", seed: 19, season: 1, week: 8 });
+    const shirt = { x: -5, z: 4 };
+    expect(floodlightMasts(academy)).toContainEqual(groundLightRig(academy, shirt).source);
+    const lamps = createGroundScene(academy, []).getObjectByName("Scenery lamp") as InstancedMesh;
+    expect(lamps.count).toBe(12);
+    expect(lamps.material).toBeInstanceOf(MeshBasicMaterial);
+    expect(groundLightRig(hall, shirt).source[1]).toBeCloseTo(hallRoofHeight(hall) - .3);
+    expect(groundLightRig(hall, shirt).source[2]).toBe(hall.widthM / 4);
+    const falloff = pitchLampFalloff(academy)!;
+    expect(falloff(0, 0)).toBeCloseTo(1);
+    expect(falloff(academy.lengthM / 2, academy.widthM / 2)).toBeLessThan(.92);
+    const cloudy = { ...park, light: "daylight" as const, weather: "overcast" as const };
+    expect(groundLightRig(cloudy, shirt).shadow).toBeLessThan(groundLightRig({ ...cloudy, weather: "clear" }, shirt).shadow / 2);
+  });
   it("binds the shipped turf and all three light conditions to their provenance records", () => {
     const manifest = JSON.parse(readFileSync("docs/asset-provenance.json","utf8")) as {
       assetGroups: { sha256?: Record<string,string> }[];

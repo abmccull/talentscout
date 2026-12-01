@@ -2,7 +2,7 @@ import * as T from "three";
 import { masonryMaterial } from "./masonry";
 import { broadleafMaterial, broadleafTexture } from "./broadleaf";
 
-type Shape = "box" | "post" | "cone" | "crown" | "oval" | "leaves" | "brick" | "coat" | "treeView" | "hedgeView";
+type Shape = "box" | "post" | "cone" | "crown" | "oval" | "leaves" | "brick" | "coat" | "treeView" | "hedgeView" | "lamp";
 type Batch = { matrices: T.Matrix4[]; colors: T.Color[] };
 type Point = [x: number, y: number, z: number];
 export function venueHash(id: string) {
@@ -108,6 +108,7 @@ export class GroundScenery {
   finish() {
     const geometries: Record<Shape, () => T.BufferGeometry> = {
       box: () => new T.BoxGeometry(1, 1, 1),
+      lamp: () => new T.BoxGeometry(1, 1, 1),
       post: () => new T.CylinderGeometry(0.5, 0.5, 1, 8),
       cone: () => new T.ConeGeometry(0.55, 1, 8),
       crown: () => new T.DodecahedronGeometry(0.54, 0),
@@ -127,6 +128,7 @@ export class GroundScenery {
         geometries[shape](),
         shape === "treeView" || shape === "hedgeView" ? broadleafMaterial(canopy!,shape === "hedgeView",this.dusk) :
           shape === "brick" ? masonryMaterial() :
+          shape === "lamp" ? new T.MeshBasicMaterial({ fog: true, toneMapped: false }) :
           new T.MeshStandardMaterial({ roughness: 0.95, metalness: 0.015 }),
         batch.matrices.length,
       );

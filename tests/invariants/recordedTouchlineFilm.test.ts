@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { recordPassage } from "@/engine/observation/recordTouchlineFilm";
+import { trackPosition } from "@/engine/observation/touchlineMotion";
 import { createRNG } from "@/engine/rng";
 import { createSession } from "@/engine/observation/session";
 import {
@@ -130,6 +131,18 @@ describe("physical touchline recordings", () => {
       scorerId: "h8",
       assistId: "h4",
     });
+    const filmedDecisions = new Set<string>();
+    for (let minute = 2; minute < 89; minute++) {
+      const clip = recordPassage({ sourceId: "fixture:" + sheet.fixtureId, players: cast, ground: ground("academy"),
+        phaseIndex: 0, minute, official: { sheet, appearances: sheet.appearances.filter(a => a.entered <= minute && a.left > minute) } });
+      if (!clip.pressureReception) continue;
+      const { receiverId, markerId, outcome } = clip.pressureReception;
+      filmedDecisions.add(outcome);
+      expect(clip.officialFixture?.minute).toBe(minute);
+      for (const id of [receiverId, markerId])
+        expect(sheet.appearances.some(a => a.playerId === id && a.entered <= minute && a.left > minute)).toBe(true);
+    }
+    expect(filmedDecisions.size).toBe(3);
     expect(buildOfficialFilmSheet(fixture, undefined, [], []).appearances).toHaveLength(0);
   });
   it("uses the same physical team sheet while limiting new and archived names to the scout's recognized subjects", () => {
@@ -198,7 +211,12 @@ describe("physical touchline recordings", () => {
     expect(openingPass.toId).toBe("lee");
     expect(openingPass.start).toBeLessThan(1.1);
     expect(clip.ballTravel).toHaveLength(4);
-    expect(firstDecision.start - openingPass.end).toBeGreaterThan(0.15);
+    if (clip.pressureReception?.outcome === "heavy") {
+      expect(firstDecision.start).toBe(openingPass.end);
+      expect(firstDecision.from).toEqual(openingPass.to);
+    } else {
+      expect(firstDecision.start - openingPass.end).toBeGreaterThan(0.15);
+    }
     expect(firstDecision.start - openingPass.end).toBeLessThan(1.9);
     const closingDistance = (time: number) => {
       const poses = sampleTouchlineFilm(film, time).actors;
@@ -234,6 +252,91 @@ describe("physical touchline recordings", () => {
         }
       }
     }
+  });
+  it("films three different first touches from the same playable situation across both feet and pitch lanes", () => {
+    const variants = new Set<string>(), lanes = new Set<number>();
+    for (let i = 0; i < 60; i++) {
+      const foot = i % 2 === 0 ? "left" : "right";
+      const setting = settings[i % settings.length];
+      const clip = recordPassage({ sourceId: "receiving-feet-" + i, phaseIndex: 0, minute: 4,
+        openingLead: "lee", players: players.map(player => ({ ...player, playingFoot: foot })), ground: ground(setting) });
+      const pressure = clip.pressureReception!;
+      variants.add([pressure.outcome, clip.mirrored, clip.contactFeet![pressure.receiverId]].join("/"));
+      const [feed, release, next] = clip.ballTravel;
+      const pair = playEyeTestClip(clip);
+      expect(pressure.receiverId).toBe("lee");
+      expect(clip.contactFeet!.lee).toBe(foot);
+      expect(pressure.at).toBe(feed.end);
+      const challenger = trackPosition(clip.tracks[pressure.markerId], pressure.at);
+      const receiver = trackPosition(clip.tracks.lee, pressure.at);
+      lanes.add(Math.sign(receiver[1]));
+      const gap = Math.hypot(receiver[0] - challenger[0], receiver[1] - challenger[1]);
+      expect(gap).toBeGreaterThan(0.55);
+      expect(gap).toBeLessThan(2.1);
+      const contact = clip.events.find(event => event.at === pressure.at && event.actorId === "lee")!;
+      expect(contact.classifications).toContain("pressureResponse");
+      expect(eyeTestFrameAt(pair, pressure.at - 0.15).facts.lee.description).not.toContain(contact.description);
+      expect(eyeTestFrameAt(pair, pressure.at + 0.1).facts.lee.description).toContain(contact.description);
+      expect(sampleTouchlineFilm(pair, pressure.at).actors.lee.motion?.kind).toBe("receive");
+      if (pressure.outcome === "heavy") {
+        expect(release.start).toBe(feed.end);
+        expect(release.from).toEqual(feed.to);
+        expect(release.toId).toBe(pressure.markerId);
+        expect(next.fromId).toBe(pressure.markerId);
+        expect(sampleTouchlineFilm(pair, (release.start + release.end) / 2).ownerId).toBeUndefined();
+        expect(sampleTouchlineFilm(pair, release.end + 0.2).ownerId).toBe(pressure.markerId);
+      } else {
+        expect(sampleTouchlineFilm(pair, pressure.at + 0.35).ownerId).toBe("lee");
+        const distance = Math.hypot(release.from[0] - feed.to[0], release.from[1] - feed.to[1]);
+        if (pressure.outcome === "protect") {
+          expect(release.toId).toBe(feed.fromId);
+          expect(distance).toBeLessThan(1.5);
+        } else {
+          expect(clip.actors.find(actor => actor.id === release.toId)?.role).toBe("outlet");
+          expect(distance).toBeGreaterThan(1.6);
+        }
+      }
+    }
+    expect(variants.size).toBe(12);
+    expect(lanes).toEqual(new Set([-1, 1]));
+  });
+  it("keeps earlier recordings intact and rejects a receiving performance that references the wrong match event", () => {
+    const groundVisit = ground("park");
+    const session = createSession({ activityType: "schoolMatch", observationGround: groundVisit, specialization: "youth",
+      playerPool: players, seed: "saved-reception", week: 3, season: 1 }, createRNG("saved-reception"));
+    const opening = { ...session, activityInstanceId: "opening-discovery-pressure", targetPlayerId: "lee" };
+    const filmed = recordEyeTestFilm(opening, groundVisit);
+    const clip = filmed.recordedFilm![0] as EyeTestClipV2;
+    expect(clip.pressureReception?.receiverId).toBe("lee");
+    expect(isPlayableEyeTestClip(JSON.parse(JSON.stringify(clip)))).toBe(true);
+    expect(isPlayableEyeTestClip({ ...clip, pressureReception: { ...clip.pressureReception, at: 3.4 } })).toBe(false);
+    const archive = { ...clip };
+    delete archive.pressureReception;
+    expect(isPlayableEyeTestClip(archive)).toBe(true);
+    expect(recordEyeTestFilm(opening, groundVisit, players, [archive]).recordedFilm![0]).toEqual(archive);
+  });
+  it("can turn, shield or lose the same pass without changing the approach, clock, or feed", () => {
+    const surface = ground("academy");
+    for (let i = 0; i < 128; i++) {
+      const counterfactual = (skill: number, pressing: number) => recordPassage({ sourceId: "same-pass-" + i,
+        openingLead: "lee", ground: surface, players: players.map(player => ({ ...player, receivingCraft: skill })),
+        phaseIndex: 0, minute: 2, opponentPress: pressing });
+      const takes = [counterfactual(20, 1), counterfactual(10, 10), counterfactual(1, 20)];
+      if (new Set(takes.map(take => take.pressureReception?.outcome)).size !== 3) continue;
+      const first = takes[0];
+      for (const take of takes.slice(1)) {
+        // A slightly different incoming boot angle nudges the passer's strike bearing by millimetres.
+        const release = take.ballTravel[0].from, reference = first.ballTravel[0].from;
+        expect(Math.hypot(release[0] - reference[0], release[1] - reference[1])).toBeLessThan(0.02);
+        expect(take.ballTravel[0].start).toBe(first.ballTravel[0].start);
+        expect(take.pressureReception!.at).toBe(first.pressureReception!.at);
+        expect(take.contactFeet).toEqual(first.contactFeet);
+        for (const actor of take.actors)
+          expect(trackPosition(take.tracks[actor.id], 0.88)).toEqual(trackPosition(first.tracks[actor.id], 0.88));
+      }
+      return;
+    }
+    throw Error("No seeded passage admitted the three physical responses to the same pass");
   });
   it("uses legal teams for every venue and no standing goalkeeper in an informal street game", () => {
     for (const setting of settings) {

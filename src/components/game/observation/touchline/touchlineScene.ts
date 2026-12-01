@@ -15,6 +15,8 @@ import { createSidelineFigures, loadSidelineModel } from "./sidelineFigures";
 import { buildStaticSideline } from "./venueDressing";
 import { loadNaturalGrass } from "./surfaceFinish";
 import { loadBroadleaf } from "./broadleaf";
+import { groundLightRig } from "./groundLighting";
+import { directPressureCamera, holdPressureCamera } from "./pressureCamera";
 
 interface Footprint {
   id: string;
@@ -30,7 +32,7 @@ function paletteIdentity(identity: string): number {
   return value;
 }
 
-function paintSky(ground: GroundSnapshot, scene: Scene) {
+function paintSky(ground: GroundSnapshot, scene: Scene, centre: { x: number; z: number }) {
   const evening = ground.light === "floodlights";
   const covered = ground.weather === "rain" || ground.weather === "overcast";
   const top = ground.indoor ? "#655e58" : evening ? "#213148" : covered ? "#a5b5b9" : "#85acba";
@@ -65,13 +67,15 @@ function paintSky(ground: GroundSnapshot, scene: Scene) {
   texture.colorSpace = SRGBColorSpace;
   texture.minFilter = LinearFilter;
   scene.background = texture;
-  scene.fog = new Fog(ground.indoor ? "#abab9c" : evening ? "#8d969c" : "#b9cbd1",
-    ground.indoor ? 52 : covered ? 30 : 47, ground.indoor ? 136 : covered ? 126 : 163);
-  const diffuseSky = ground.indoor ? "#c7d8db" : evening ? "#a5c0dc" : covered ? "#dce8f5" : "#cfdef3";
-  scene.add(new HemisphereLight(diffuseSky, ground.indoor ? "#9b8f78" : "#778a6c", covered ? 1.67 : 1.34));
-  const sun = new DirectionalLight(ground.indoor ? "#fff1d9" : evening ? "#f7e8cd" : covered ? "#f6f6f0" : "#fff2df",
-    ground.indoor ? 1.65 : evening ? 2.55 : covered ? 1.48 : 2.92);
-  sun.position.set(-25, ground.indoor ? 45 : covered ? 37 : 29, -16);
+  const light = groundLightRig(ground, centre);
+  scene.fog = new Fog(light.ambientFog, light.fogNear, light.fogFar);
+  scene.add(new HemisphereLight(light.sky, light.bounce, light.skyPower));
+  const sun = new DirectionalLight(light.key, light.keyPower);
+  sun.position.set(...light.source);
+  sun.target.position.set(centre.x, 0, centre.z);
+  // A directional shadow camera needs space ahead of its near plane. A hall fixture
+  // sits only a few metres high: preserve its bearing while covering the whole take.
+  sun.position.sub(sun.target.position).normalize().multiplyScalar(48).add(sun.target.position);
   sun.castShadow = true;
   sun.shadow.camera.left = sun.shadow.camera.bottom = -21;
   sun.shadow.camera.right = sun.shadow.camera.top = 21;
@@ -81,10 +85,12 @@ function paintSky(ground: GroundSnapshot, scene: Scene) {
   sun.shadow.normalBias = .035;
   sun.shadow.bias = -.00035;
   sun.shadow.radius = 2.4;
+  sun.shadow.intensity = light.shadow;
   scene.add(sun, sun.target);
   scene.add(new AmbientLight(new Color("#c8d8e8"), .18));
-  const bounce = new DirectionalLight(ground.indoor ? "#dbc792" : "#dfe9f4", ground.indoor ? .65 : .55);
-  bounce.position.set(14, 8, 22);
+  const bounce = new DirectionalLight(light.rim, light.rimPower);
+  bounce.position.set(...light.rimDirection);
+  bounce.target = sun.target;
   scene.add(bounce);
   return { texture, sun };
 }
@@ -175,12 +181,13 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
   const camera = new PerspectiveCamera(39, 1.9, 0.15, 275);
   let sky: Texture | undefined;
   try {
-    const lighting = paintSky(ground, scene);
+    const initial = sampleTouchlineFilm(film, 0);
+    const contact = film.clip.pressureReception;
+    const lightCentre = contact
+      ? sampleTouchlineFilm(film, contact.at).actors[contact.receiverId] ?? initial.ball
+      : initial.ball;
+    const lighting = paintSky(ground, scene, lightCentre);
     sky = lighting.texture;
-    const startingBall = sampleTouchlineFilm(film, 0).ball;
-    lighting.sun.target.position.set(startingBall.x, 0, startingBall.z);
-    lighting.sun.position.x += startingBall.x;
-    lighting.sun.position.z += startingBall.z;
     if (canvas.clientWidth < 520) lighting.sun.shadow.mapSize.set(512, 512);
     const fallbackCrowd = buildStaticSideline(cast);
     scene.add(createGroundScene(ground, cast, grass, trees), fallbackCrowd);
@@ -200,11 +207,14 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     const contactOpacity = ballShadeMaterial.opacity;
     scene.add(ball, ballShade);
     const skin = [0xcf9a73, 0xad7755, 0x84553d, 0xdeae89, 0x73503f, 0xb58467];
+    const knownAges = film.clip.actors.flatMap(actor => actor.age === undefined ? [] : [actor.age])
+      .sort((a, b) => a - b);
+    const squadAge = knownAges[Math.floor(knownAges.length / 2)];
     const players = film.clip.actors.map(actor => {
       const identity = paletteIdentity(actor.id);
       const keeper = actor.position === "GK";
       const dark = actor.side === "dark";
-      const model = createFootballer({ identity: actor.id, number: actor.shirt, keeper,
+      const model = createFootballer({ identity: actor.id, age: actor.age ?? squadAge, number: actor.shirt, keeper,
         shirt: keeper ? (dark ? 0xb08a4c : 0x68618e) : (dark ? 0x194d43 : 0xece7d7),
         shorts: dark ? 0x1c3536 : 0x424955, socks: dark ? 0x326950 : 0xe8dfca,
         skin: skin[identity % skin.length], hair: [0x33291f, 0x251e1c, 0x65503b, 0x734d35][(identity >>> 4) % 4] });
@@ -226,7 +236,6 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     const athleteBounds = new Sphere(new Vector3(), 4);
     // Rebuild the same restrained pan on replay, including when seeking directly to a mark.
     const spacing = 0.25;
-    const initial = sampleTouchlineFilm(film, 0);
     const focals = [initial.ball];
     const shirtSides = new Map(film.clip.actors.map(actor => [actor.id, actor.side]));
     const playFocals = [framePossession(initial, shirtSides)];
@@ -243,6 +252,7 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     let width = 1;
     let height = 1;
     let lastShadowAt = -10;
+    let pressureShot: ReturnType<typeof directPressureCamera>;
     function resize(w: number, h: number) {
       width = Math.max(1, Math.round(w));
       height = Math.max(1, Math.round(h));
@@ -251,18 +261,23 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
       cameraSides.clear();
+      pressureShot = contact && directPressureCamera(t => sampleTouchlineFilm(film, t),
+        contact.receiverId, contact.markerId, contact.at, shirtSides, ground.lengthM, ground.widthM, camera.aspect);
     }
     function draw(seconds: number, selectedId: string | null, angle: LensAngle) {
       const sample = sampleTouchlineFilm(film, seconds);
       const pan = cameraPan(angle === "touchline" && !selectedId ? playFocals : focals, seconds / spacing);
       const key = JSON.stringify([angle,selectedId]);
-      let side = cameraSides.get(key);
+      const shot = angle === "touchline" && (!selectedId || selectedId === contact?.receiverId) ? pressureShot : undefined;
+      let side = shot?.side ?? cameraSides.get(key);
       if (side === undefined) {
         side = clearSightline(angle, castPositions, selectedId, ground.lengthM, ground.widthM, camera.aspect);
         cameraSides.set(key, side);
       }
-      const aim = frameCamera(angle, sample.ball, selectedId ? sample.actors[selectedId] : undefined,
-        pan, ground.lengthM, ground.widthM, camera.aspect, side, selectedId && initial.actors[selectedId] || initial.ball);
+      const play = frameCamera(angle, sample.ball, selectedId ? sample.actors[selectedId] : undefined,
+        pan, ground.lengthM, ground.widthM, camera.aspect, shot?.side ?? side,
+        shot?.seat ?? (selectedId && initial.actors[selectedId] || initial.ball));
+      const aim = shot ? holdPressureCamera(play, shot, seconds) : play;
       if (camera.fov !== aim.fov || camera.near !== aim.near) {
         camera.fov = aim.fov; camera.near = aim.near; camera.updateProjectionMatrix();
       }
@@ -288,7 +303,7 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
         }
         projection.set(state.x, 0, state.z).project(camera);
         const footY = (1 - projection.y) * height / 2;
-        projection.set(state.x, 1.8, state.z).project(camera);
+        projection.set(state.x, model.standingHeight, state.z).project(camera);
         const headY = (1 - projection.y) * height / 2;
         const x = (projection.x + 1) * width / 2;
         if (projection.z > -1 && projection.z < 1) {

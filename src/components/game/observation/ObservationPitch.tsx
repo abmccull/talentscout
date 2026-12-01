@@ -66,7 +66,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   const [earlierAngle, setEarlierAngle] = useState<FilmAngle>();
   const [transcript, setTranscript] = useState(false);
   const [watchHelp, setWatchHelp] = useState(false);
-  const [draft, setDraft] = useState<{ playerId: string; frameIndex: number; seconds: number } | null>(null);
+  const [draft, setDraft] = useState<{ playerId: string; frameIndex: number; seconds: number; angle: FilmAngle } | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const openButton = useRef<HTMLButtonElement>(null);
   const formRegion = useRef<HTMLDivElement>(null);
@@ -158,7 +158,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
     if (!selected) return;
     const seconds = pauseAtPlayhead();
     setAnnouncement("");
-    setDraft({ playerId: selected.id, frameIndex: Math.floor(seconds / 2), seconds });
+    setDraft({ playerId: selected.id, frameIndex: Math.floor(seconds / 2), seconds, angle: liveAngle });
   }
   function keepFrame() {
     if (!selected || !film || hasMark) return;
@@ -179,7 +179,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
     openButton.current?.focus({ preventScroll: true });
   }
   function save(input: EyeTestMarkInput) {
-    if (!record(film?.clip.v === 2 ? { ...input, cameraAngle: liveAngle } : input)) return false;
+    if (!draft || !record(film?.clip.v === 2 ? { ...input, cameraAngle: draft.angle } : input)) return false;
     setAnnouncement(`Mark saved for ${draftActor?.name} at ${input.atSeconds ?? input.frameIndex * 2}s.`);
     closeMark();
     return true;

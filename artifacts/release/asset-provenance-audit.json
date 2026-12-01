@@ -1,17 +1,35 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-30T20:08:20.377Z",
+  "generatedAt": "2026-12-01T00:42:55.481Z",
   "manifestPath": "docs/asset-provenance.json",
   "manifestStatus": "legacy-owner-attestation-plus-documented-original-generation",
   "status": "pass",
   "summary": {
-    "assetCount": 585,
-    "trackedCount": 585,
+    "assetCount": 590,
+    "trackedCount": 590,
     "untrackedCount": 0,
     "blockerCount": 0,
-    "totalBytes": 100810033
+    "totalBytes": 101733203
   },
   "groups": [
+    {
+      "id": "touchline-broadleaf",
+      "rightsStatus": "approved",
+      "evidenceCount": 1,
+      "assetCount": 1
+    },
+    {
+      "id": "touchline-natural-turf",
+      "rightsStatus": "approved",
+      "evidenceCount": 1,
+      "assetCount": 1
+    },
+    {
+      "id": "touchline-photographic-skies",
+      "rightsStatus": "approved",
+      "evidenceCount": 2,
+      "assetCount": 3
+    },
     {
       "id": "touchline-original-3d",
       "rightsStatus": "approved",
@@ -1226,6 +1244,22 @@
       "bytes": 801626,
       "sha256": "ad72413f85200616e8f511916e6693c4cd24a785e66780955deeb98a402b4cd8",
       "groupId": "meshy-generated-images",
+      "rightsStatus": "approved",
+      "evidenceCount": 1
+    },
+    {
+      "path": "public/images/backgrounds/touchline-broadleaf.webp",
+      "bytes": 458754,
+      "sha256": "a731d6352313c5a36f369aa9b1c731842e6c2dcf995bfdec2f5a52e6a6325608",
+      "groupId": "touchline-broadleaf",
+      "rightsStatus": "approved",
+      "evidenceCount": 1
+    },
+    {
+      "path": "public/images/backgrounds/touchline-grass.webp",
+      "bytes": 121520,
+      "sha256": "86c28cc258c6b10382bfe20160386e6cc4522483d0bddf6415060cabb09b6296",
+      "groupId": "touchline-natural-turf",
       "rightsStatus": "approved",
       "evidenceCount": 1
     },
@@ -4735,8 +4769,8 @@
     },
     {
       "path": "public/models/touchline/footballer-v1.glb",
-      "bytes": 267096,
-      "sha256": "701f7adc193b427460ea14a827252e595d3de45dcb671682d864e3482c53858b",
+      "bytes": 544944,
+      "sha256": "77efd3087f2557ad655f96ae8b250ed01685634ddbe666a8a60ecb4ae5e5207c",
       "groupId": "touchline-original-3d",
       "rightsStatus": "approved",
       "evidenceCount": 1
@@ -4748,6 +4782,30 @@
       "groupId": "touchline-sideline-3d",
       "rightsStatus": "approved",
       "evidenceCount": 1
+    },
+    {
+      "path": "public/models/touchline/skies/daylight.webp",
+      "bytes": 38240,
+      "sha256": "4b8dab5bf2173c48b956b63597a31cba36f25dd23a388d91a08165405070f3ff",
+      "groupId": "touchline-photographic-skies",
+      "rightsStatus": "approved",
+      "evidenceCount": 2
+    },
+    {
+      "path": "public/models/touchline/skies/dusk.webp",
+      "bytes": 13714,
+      "sha256": "014daf3c1a82c2d20099574c4a080e454bc24bceee07895b03f00c405946b229",
+      "groupId": "touchline-photographic-skies",
+      "rightsStatus": "approved",
+      "evidenceCount": 2
+    },
+    {
+      "path": "public/models/touchline/skies/overcast.webp",
+      "bytes": 13094,
+      "sha256": "0927a9736f232cdf7c3e2b40421f4d9922b6672a837b291e1bdbb8189c0af7df",
+      "groupId": "touchline-photographic-skies",
+      "rightsStatus": "approved",
+      "evidenceCount": 2
     }
   ]
 }

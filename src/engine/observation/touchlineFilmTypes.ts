@@ -110,6 +110,13 @@ export interface EyeTestClipV2 {
   firstOwner: string;
   initialBallHeight: number;
   contactFeet?: Record<string, "left" | "right">;
+  /** Physical direction for the paired receiving performance, absent from earlier v2 recordings. */
+  pressureReception?: {
+    outcome: "turn" | "protect" | "heavy";
+    receiverId: string;
+    markerId: string;
+    at: number;
+  };
   ballTravel: BallJourney[];
   events: FilmEvent[];
   /** Absent on older films, which replay with their original possession and pose sampler. */

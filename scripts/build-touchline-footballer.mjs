@@ -86,7 +86,9 @@ const rotations = !sideline && append(
 const library = JSON.parse(
   gunzipSync(await readFile(new URL(sideline ? "./art/sideline-motion-library.json.gz" : "./art/touchline-motion-library.json.gz", import.meta.url))).toString("utf8"),
 );
-const required = sideline ? ["watch", "applaud", "film", "point"] : ["pass", "shoot", "dribble", "receive", "defend", "dive", "catch", "jog", "walk"];
+const required = sideline ? ["watch", "applaud", "film", "point"] : [
+  "pass", "shoot", "dribble", "receive", "cutTouch", "reachingTouch", "pressLunge", "defend", "dive", "catch", "jog", "walk",
+];
 if (library.version !== 1 || library.clips.length !== required.length ||
     !required.every((name) => library.clips.some((clip) => clip.name === name))) {
   throw new Error("Incomplete touchline motion library");

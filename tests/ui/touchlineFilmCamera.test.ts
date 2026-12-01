@@ -1,8 +1,49 @@
 import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector3 } from "three";
 import { cameraPan, clearSightline, clockSeconds, frameCamera, type LensAngle } from "@/components/game/observation/touchline/filmCamera";
+import { directPressureCamera, holdPressureCamera } from "@/components/game/observation/touchline/pressureCamera";
+import { playEyeTestClip, sampleTouchlineFilm } from "@/engine/observation/eyeTestPossessions";
+import { recordPassage } from "@/engine/observation/recordTouchlineFilm";
+import { resolveGroundBooking } from "@/engine/world/observationGrounds";
 
 describe("touchline footage", () => {
+  it("keeps the duel, a supporting shirt and the ball within the held shot at every venue size", () => {
+    for (const setting of ["training", "academy", "tournament", "street", "park", "grassroots", "futsal"] as const) {
+      const ground = resolveGroundBooking({ setting, country: "england", season: 1, week: 3, seed: "sideline" });
+      const clip = recordPassage({ sourceId: "pressure-seating", players: [], practiceFamily: "receiveUnderPressure",
+        ground, phaseIndex: 0, minute: 7 });
+      const contact = clip.pressureReception!;
+      const film = playEyeTestClip(clip);
+      const sampleAt = (at: number) => sampleTouchlineFilm(film, at);
+      const teams = new Map(clip.actors.map(actor => [actor.id, actor.side]));
+      for (const aspect of [1.45, 2.25]) {
+        const shot = directPressureCamera(sampleAt, contact.receiverId, contact.markerId, contact.at,
+          teams, ground.lengthM, ground.widthM, aspect)!;
+        const shirts = sampleAt(contact.at).actors, receiver = shirts[contact.receiverId];
+        const teammates = Object.entries(shirts).filter(([id]) => id !== contact.receiverId && teams.get(id) === teams.get(contact.receiverId));
+        const distance = (shirt: { x: number; z: number }) => Math.hypot(shirt.x - receiver.x, shirt.z - receiver.z);
+        const outlet = teammates.sort((a, b) => distance(a[1]) - distance(b[1]))[0];
+        const ids = [contact.receiverId, contact.markerId];
+        if (distance(outlet[1]) < 16) ids.push(outlet[0]);
+        const camera = new PerspectiveCamera(shot.frame.fov, aspect, shot.frame.near, 275);
+        camera.position.set(shot.frame.position.x, shot.frame.position.y, shot.frame.position.z);
+        camera.lookAt(shot.frame.target.x, shot.frame.target.y, shot.frame.target.z);
+        camera.updateMatrixWorld();
+        for (const offset of [0, -.55, .55, .25, -.25, 0]) {
+          const at = contact.at + offset;
+          const sample = sampleAt(at);
+          const play = frameCamera("touchline", sample.ball, undefined, sample.ball, ground.lengthM, ground.widthM, aspect, shot.side, shot.seat);
+          expect(holdPressureCamera(play, shot, at).fov).toBeCloseTo(shot.frame.fov);
+          const points = ids.flatMap(id => [0, 1.94].map(y => ({ ...sample.actors[id], y }))).concat(sample.ball);
+          for (const p of points) {
+            const pixel = new Vector3(p.x, p.y, p.z).project(camera);
+            expect(Math.max(Math.abs(pixel.x), Math.abs(pixel.y)), setting).toBeLessThan(.86);
+            expect(pixel.z, setting).toBeGreaterThan(-1);
+          }
+        }
+      }
+    }
+  });
   it("pans continuously through a change of direction and holds the framing across a small boot touch", () => {
     const positions = [0, 0, 4, 4, 1, 1].map(x => ({ x, z: 2 }));
     const sample = (time: number) => cameraPan(positions, time);

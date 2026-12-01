@@ -1,0 +1,909 @@
+{
+  "v": 2,
+  "id": "ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/film/2/0",
+  "sourceId": "ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch",
+  "minute": 1,
+  "family": "receiveUnderPressure",
+  "pattern": "receiveUnderPressure",
+  "duration": 8,
+  "attackingSide": "light",
+  "mirrored": false,
+  "actors": [
+    {
+      "id": "unsigned_initial_england_s1_w3_15b4d83c-f8b6-4367-aa07-e12406ee476b",
+      "name": "Alfie Standish",
+      "age": 14,
+      "position": "LB",
+      "side": "dark",
+      "shirt": 1,
+      "stride": 0,
+      "role": "cover"
+    },
+    {
+      "id": "unsigned_initial_england_s1_w3_c67efbab-e62b-4550-a478-aceb73394aee",
+      "name": "Dominic Bristow",
+      "age": 17,
+      "position": "LB",
+      "side": "light",
+      "shirt": 1,
+      "stride": 0,
+      "role": "passer"
+    },
+    {
+      "id": "unsigned_initial_england_s1_w3_dcbb7bd5-4565-4900-aaa7-7a4ea0222d89",
+      "name": "Samuel Eversley",
+      "age": 17,
+      "position": "RB",
+      "side": "dark",
+      "shirt": 2,
+      "stride": 0,
+      "role": "marker"
+    },
+    {
+      "id": "unsigned_initial_england_s1_w3_a51c1146-2b09-4db5-a132-32eb3116ef81",
+      "name": "Dylan Appleyard",
+      "age": 17,
+      "position": "ST",
+      "side": "light",
+      "shirt": 2,
+      "stride": 0,
+      "role": "runner"
+    },
+    {
+      "id": "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/dark/3",
+      "name": "Dark shirt 3",
+      "contextual": true,
+      "position": "GK",
+      "side": "dark",
+      "shirt": 3,
+      "stride": 0
+    },
+    {
+      "id": "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/dark/4",
+      "name": "Dark shirt 4",
+      "contextual": true,
+      "position": "",
+      "side": "dark",
+      "shirt": 4,
+      "stride": 0
+    },
+    {
+      "id": "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/dark/5",
+      "name": "Dark shirt 5",
+      "contextual": true,
+      "position": "",
+      "side": "dark",
+      "shirt": 5,
+      "stride": 0
+    },
+    {
+      "id": "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/dark/6",
+      "name": "Dark shirt 6",
+      "contextual": true,
+      "position": "",
+      "side": "dark",
+      "shirt": 6,
+      "stride": 0
+    },
+    {
+      "id": "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/dark/7",
+      "name": "Dark shirt 7",
+      "contextual": true,
+      "position": "",
+      "side": "dark",
+      "shirt": 7,
+      "stride": 0
+    },
+    {
+      "id": "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/light/3",
+      "name": "Light shirt 3",
+      "contextual": true,
+      "position": "GK",
+      "side": "light",
+      "shirt": 3,
+      "stride": 0
+    },
+    {
+      "id": "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/light/4",
+      "name": "Light shirt 4",
+      "contextual": true,
+      "position": "",
+      "side": "light",
+      "shirt": 4,
+      "stride": 0
+    },
+    {
+      "id": "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/light/5",
+      "name": "Light shirt 5",
+      "contextual": true,
+      "position": "",
+      "side": "light",
+      "shirt": 5,
+      "stride": 0
+    },
+    {
+      "id": "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/light/6",
+      "name": "Light shirt 6",
+      "contextual": true,
+      "position": "",
+      "side": "light",
+      "shirt": 6,
+      "stride": 0
+    },
+    {
+      "id": "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/light/7",
+      "name": "Light shirt 7",
+      "contextual": true,
+      "position": "",
+      "side": "light",
+      "shirt": 7,
+      "stride": 0,
+      "role": "outlet"
+    }
+  ],
+  "ground": {
+    "version": 1,
+    "groundId": "ground/england/fen/common",
+    "pitchId": "ground/england/fen/common/park-meadow",
+    "groundName": "Pump House Field",
+    "pitchName": "Upper meadow",
+    "country": "england",
+    "subRegionName": "East Anglia",
+    "subRegionId": "subregion_england_east_anglia",
+    "locality": "Norwich",
+    "setting": "grassroots",
+    "layout": "park-meadow",
+    "landmark": "A windbreak of pollarded willows",
+    "landmarkKind": "trees",
+    "palette": "timber",
+    "enclosure": "open",
+    "lengthM": 55,
+    "widthM": 38,
+    "playersPerSide": 7,
+    "goalWidthM": 4.88,
+    "goalHeightM": 1.83,
+    "surface": "grass",
+    "ball": "standard",
+    "boundary": "touchline",
+    "indoor": false,
+    "stand": "none",
+    "crowd": 8,
+    "weather": "clear",
+    "condition": "dry",
+    "light": "daylight",
+    "season": 1,
+    "week": 1,
+    "day": 0
+  },
+  "tracks": {
+    "unsigned_initial_england_s1_w3_15b4d83c-f8b6-4367-aa07-e12406ee476b": [
+      [
+        -5.717,
+        3.304
+      ],
+      [
+        -4.967,
+        3.304
+      ],
+      [
+        -4.217,
+        2.493
+      ],
+      [
+        -3.467,
+        2.493
+      ],
+      [
+        -4.217,
+        3.304
+      ],
+      [
+        -6.467,
+        4.116
+      ],
+      [
+        -7.968,
+        4.927
+      ],
+      [
+        -9.468,
+        4.116
+      ],
+      [
+        -10.218,
+        3.304
+      ]
+    ],
+    "unsigned_initial_england_s1_w3_c67efbab-e62b-4550-a478-aceb73394aee": [
+      [
+        14.908,
+        4.957
+      ],
+      [
+        12.575,
+        4.116
+      ],
+      [
+        10.242,
+        3.275
+      ],
+      [
+        7.909,
+        2.434
+      ],
+      [
+        6.354,
+        1.593
+      ],
+      [
+        4.021,
+        2.434
+      ],
+      [
+        0.91,
+        4.116
+      ],
+      [
+        -2.2,
+        4.116
+      ],
+      [
+        -4.533,
+        3.275
+      ]
+    ],
+    "unsigned_initial_england_s1_w3_dcbb7bd5-4565-4900-aaa7-7a4ea0222d89": [
+      [
+        -4.19,
+        -3.304
+      ],
+      [
+        -0.611,
+        -3.304
+      ],
+      [
+        2.396,
+        -2.53
+      ],
+      [
+        2.539,
+        -1.756
+      ],
+      [
+        0.821,
+        -0.982
+      ],
+      [
+        -2.042,
+        -1.756
+      ],
+      [
+        -4.905,
+        -1.756
+      ],
+      [
+        -6.337,
+        -0.982
+      ],
+      [
+        -7.768,
+        -0.982
+      ]
+    ],
+    "unsigned_initial_england_s1_w3_a51c1146-2b09-4db5-a132-32eb3116ef81": [
+      [
+        1.922,
+        -4.13
+      ],
+      [
+        3.436,
+        -3.312
+      ],
+      [
+        4.193,
+        -2.493
+      ],
+      [
+        3.814,
+        -2.493
+      ],
+      [
+        -0.349,
+        -3.312
+      ],
+      [
+        -4.892,
+        -3.312
+      ],
+      [
+        -7.163,
+        -2.493
+      ],
+      [
+        -7.92,
+        -1.674
+      ],
+      [
+        -10.191,
+        -0.856
+      ]
+    ],
+    "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/dark/3": [
+      [
+        -26,
+        0
+      ],
+      [
+        -25.7,
+        0.9
+      ],
+      [
+        -25.45,
+        1.15
+      ],
+      [
+        -25.3,
+        0.3
+      ],
+      [
+        -25.5,
+        -0.45
+      ]
+    ],
+    "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/dark/4": [
+      [
+        -20.9,
+        -10.531
+      ],
+      [
+        -19.1,
+        -10.031
+      ],
+      [
+        -18.3,
+        -8.331
+      ],
+      [
+        -21.9,
+        -6.531
+      ],
+      [
+        -26.4,
+        -6.531
+      ]
+    ],
+    "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/dark/5": [
+      [
+        -12.65,
+        8.469
+      ],
+      [
+        -12.95,
+        7.969
+      ],
+      [
+        -13.65,
+        6.469
+      ],
+      [
+        -13.95,
+        4.369
+      ],
+      [
+        -16.05,
+        4.169
+      ]
+    ],
+    "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/dark/6": [
+      [
+        -4.4,
+        -7.817
+      ],
+      [
+        -6.4,
+        -7.017
+      ],
+      [
+        -11.4,
+        -5.417
+      ],
+      [
+        -14.9,
+        -5.117
+      ],
+      [
+        -16.4,
+        -5.117
+      ]
+    ],
+    "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/dark/7": [
+      [
+        3.85,
+        11.183
+      ],
+      [
+        5.65,
+        10.683
+      ],
+      [
+        6.45,
+        8.983
+      ],
+      [
+        2.85,
+        7.183
+      ],
+      [
+        -1.65,
+        7.183
+      ]
+    ],
+    "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/light/3": [
+      [
+        26,
+        0
+      ],
+      [
+        25.7,
+        0.9
+      ],
+      [
+        25.45,
+        1.15
+      ],
+      [
+        25.3,
+        0.3
+      ],
+      [
+        25.5,
+        -0.45
+      ]
+    ],
+    "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/light/4": [
+      [
+        20.9,
+        -10.531
+      ],
+      [
+        22.7,
+        -10.031
+      ],
+      [
+        23.5,
+        -8.331
+      ],
+      [
+        19.9,
+        -6.531
+      ],
+      [
+        15.4,
+        -6.531
+      ]
+    ],
+    "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/light/5": [
+      [
+        12.65,
+        8.469
+      ],
+      [
+        12.35,
+        7.969
+      ],
+      [
+        11.65,
+        6.469
+      ],
+      [
+        11.35,
+        4.369
+      ],
+      [
+        9.25,
+        4.169
+      ]
+    ],
+    "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/light/6": [
+      [
+        4.4,
+        -7.817
+      ],
+      [
+        2.4,
+        -7.017
+      ],
+      [
+        -2.6,
+        -5.417
+      ],
+      [
+        -6.1,
+        -5.117
+      ],
+      [
+        -7.6,
+        -5.117
+      ]
+    ],
+    "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/light/7": [
+      [
+        3.449,
+        6.609
+      ],
+      [
+        1.922,
+        7.435
+      ],
+      [
+        -0.37,
+        8.261
+      ],
+      [
+        -2.662,
+        8.261
+      ],
+      [
+        -4.19,
+        7.435
+      ],
+      [
+        -5.717,
+        5.783
+      ],
+      [
+        -8.009,
+        4.13
+      ],
+      [
+        -11.065,
+        4.13
+      ],
+      [
+        -13.356,
+        3.304
+      ]
+    ]
+  },
+  "venue": "smallSided",
+  "firstOwner": "unsigned_initial_england_s1_w3_c67efbab-e62b-4550-a478-aceb73394aee",
+  "initialBallHeight": 0.11,
+  "contactFeet": {
+    "unsigned_initial_england_s1_w3_a51c1146-2b09-4db5-a132-32eb3116ef81": "right",
+    "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/dark/3": "left",
+    "unsigned_initial_england_s1_w3_c67efbab-e62b-4550-a478-aceb73394aee": "right",
+    "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/light/7": "right",
+    "unsigned_initial_england_s1_w3_dcbb7bd5-4565-4900-aaa7-7a4ea0222d89": "left",
+    "unsigned_initial_england_s1_w3_15b4d83c-f8b6-4367-aa07-e12406ee476b": "right"
+  },
+  "ballTravel": [
+    {
+      "start": 0.88,
+      "end": 1.73,
+      "fromId": "unsigned_initial_england_s1_w3_c67efbab-e62b-4550-a478-aceb73394aee",
+      "toId": "unsigned_initial_england_s1_w3_a51c1146-2b09-4db5-a132-32eb3116ef81",
+      "from": [
+        12.606,
+        4.144
+      ],
+      "to": [
+        4.327,
+        -2.548
+      ],
+      "startHeight": 0.11,
+      "endHeight": 0.11,
+      "lift": 0.016,
+      "drag": 0.28,
+      "landing": "boot"
+    },
+    {
+      "start": 2.48,
+      "end": 2.98,
+      "fromId": "unsigned_initial_england_s1_w3_a51c1146-2b09-4db5-a132-32eb3116ef81",
+      "toId": "unsigned_initial_england_s1_w3_c67efbab-e62b-4550-a478-aceb73394aee",
+      "from": [
+        4.419,
+        -2.364
+      ],
+      "to": [
+        7.731,
+        2.309
+      ],
+      "startHeight": 0.11,
+      "endHeight": 0.11,
+      "lift": 0.016,
+      "drag": 0.28,
+      "landing": "boot"
+    },
+    {
+      "start": 3.54,
+      "end": 4.383,
+      "fromId": "unsigned_initial_england_s1_w3_c67efbab-e62b-4550-a478-aceb73394aee",
+      "toId": "unsigned_initial_england_s1_w3_a51c1146-2b09-4db5-a132-32eb3116ef81",
+      "from": [
+        6.819,
+        1.839
+      ],
+      "to": [
+        -1.906,
+        -3.284
+      ],
+      "startHeight": 0.11,
+      "endHeight": 0.11,
+      "lift": 0.016,
+      "drag": 0.28,
+      "landing": "boot"
+    },
+    {
+      "start": 5.92,
+      "end": 6.495,
+      "fromId": "unsigned_initial_england_s1_w3_a51c1146-2b09-4db5-a132-32eb3116ef81",
+      "toId": "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/light/7",
+      "from": [
+        -7.033,
+        -2.301
+      ],
+      "to": [
+        -9.521,
+        3.87
+      ],
+      "startHeight": 0.11,
+      "endHeight": 0.11,
+      "lift": 0.016,
+      "drag": 0.28,
+      "landing": "boot"
+    }
+  ],
+  "events": [
+    {
+      "at": 0.45,
+      "actorId": "unsigned_initial_england_s1_w3_a51c1146-2b09-4db5-a132-32eb3116ef81",
+      "kind": "scan",
+      "description": "turns their head away from the approaching ball before the pass.",
+      "span": 1.1,
+      "classifications": [
+        "preReceiveDecision"
+      ],
+      "turn": 1.05
+    },
+    {
+      "at": 0.88,
+      "actorId": "unsigned_initial_england_s1_w3_c67efbab-e62b-4550-a478-aceb73394aee",
+      "kind": "kick",
+      "description": "plays the ball along the ground.",
+      "span": 0.74,
+      "classifications": [
+        "technicalExecution"
+      ],
+      "facing": -2.461
+    },
+    {
+      "at": 1.73,
+      "actorId": "unsigned_initial_england_s1_w3_a51c1146-2b09-4db5-a132-32eb3116ef81",
+      "kind": "receive",
+      "description": "meets the ball with a boot.",
+      "span": 0.78,
+      "classifications": [
+        "technicalExecution"
+      ],
+      "facing": 0.82
+    },
+    {
+      "at": 2.06,
+      "actorId": "unsigned_initial_england_s1_w3_a51c1146-2b09-4db5-a132-32eb3116ef81",
+      "kind": "jockey",
+      "description": "keeps their near shoulder between the ball and the defender.",
+      "span": 1.1,
+      "classifications": [
+        "pressureResponse"
+      ]
+    },
+    {
+      "at": 2.48,
+      "actorId": "unsigned_initial_england_s1_w3_a51c1146-2b09-4db5-a132-32eb3116ef81",
+      "kind": "kick",
+      "description": "plays the ball along the ground.",
+      "span": 0.74,
+      "classifications": [
+        "technicalExecution"
+      ],
+      "facing": 0.913
+    },
+    {
+      "at": 2.98,
+      "actorId": "unsigned_initial_england_s1_w3_c67efbab-e62b-4550-a478-aceb73394aee",
+      "kind": "receive",
+      "description": "meets the ball with a boot.",
+      "span": 0.78,
+      "classifications": [
+        "technicalExecution"
+      ],
+      "facing": -2.168
+    },
+    {
+      "at": 3.54,
+      "actorId": "unsigned_initial_england_s1_w3_c67efbab-e62b-4550-a478-aceb73394aee",
+      "kind": "kick",
+      "description": "plays the ball along the ground.",
+      "span": 0.74,
+      "classifications": [
+        "technicalExecution"
+      ],
+      "facing": -2.64
+    },
+    {
+      "at": 3.7,
+      "actorId": "unsigned_initial_england_s1_w3_a51c1146-2b09-4db5-a132-32eb3116ef81",
+      "kind": "run",
+      "description": "pushes off into the channel beyond the first defender.",
+      "span": 1.5,
+      "classifications": [
+        "offBallMovement",
+        "physicalExecution"
+      ]
+    },
+    {
+      "at": 4.383,
+      "actorId": "unsigned_initial_england_s1_w3_a51c1146-2b09-4db5-a132-32eb3116ef81",
+      "kind": "receive",
+      "description": "meets the ball with a boot.",
+      "span": 0.78,
+      "classifications": [
+        "technicalExecution"
+      ],
+      "facing": 0.501
+    },
+    {
+      "at": 5.92,
+      "actorId": "unsigned_initial_england_s1_w3_a51c1146-2b09-4db5-a132-32eb3116ef81",
+      "kind": "kick",
+      "description": "plays the ball along the ground.",
+      "span": 0.74,
+      "classifications": [
+        "technicalExecution"
+      ],
+      "facing": 1.942
+    },
+    {
+      "at": 6.495,
+      "actorId": "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/light/7",
+      "kind": "receive",
+      "description": "meets the ball with a boot.",
+      "span": 0.78,
+      "classifications": [
+        "technicalExecution"
+      ],
+      "facing": -1.175
+    }
+  ],
+  "groundCarries": [
+    {
+      "actorId": "unsigned_initial_england_s1_w3_c67efbab-e62b-4550-a478-aceb73394aee",
+      "touches": [
+        {
+          "at": 0,
+          "point": [
+            14.648,
+            4.97
+          ]
+        },
+        {
+          "at": 0.44,
+          "point": [
+            13.622,
+            4.6
+          ]
+        },
+        {
+          "at": 0.88,
+          "point": [
+            12.606,
+            4.144
+          ]
+        }
+      ],
+      "timedContacts": true
+    },
+    {
+      "actorId": "unsigned_initial_england_s1_w3_a51c1146-2b09-4db5-a132-32eb3116ef81",
+      "touches": [
+        {
+          "at": 1.73,
+          "point": [
+            4.327,
+            -2.548
+          ]
+        },
+        {
+          "at": 2.48,
+          "point": [
+            4.419,
+            -2.364
+          ]
+        }
+      ],
+      "timedContacts": true
+    },
+    {
+      "actorId": "unsigned_initial_england_s1_w3_c67efbab-e62b-4550-a478-aceb73394aee",
+      "touches": [
+        {
+          "at": 2.98,
+          "point": [
+            7.731,
+            2.309
+          ]
+        },
+        {
+          "at": 3.54,
+          "point": [
+            6.819,
+            1.839
+          ]
+        }
+      ],
+      "timedContacts": true
+    },
+    {
+      "actorId": "unsigned_initial_england_s1_w3_a51c1146-2b09-4db5-a132-32eb3116ef81",
+      "touches": [
+        {
+          "at": 4.383,
+          "point": [
+            -1.906,
+            -3.284
+          ]
+        },
+        {
+          "at": 4.943,
+          "point": [
+            -4.914,
+            -3.179
+          ]
+        },
+        {
+          "at": 5.503,
+          "point": [
+            -6.462,
+            -2.775
+          ]
+        },
+        {
+          "at": 5.92,
+          "point": [
+            -7.033,
+            -2.301
+          ]
+        }
+      ],
+      "timedContacts": true
+    },
+    {
+      "actorId": "bib:ground:touchline-motion-check:ground/england/fen/common/park-meadow:1:1:0:schoolMatch/light/7",
+      "touches": [
+        {
+          "at": 6.495,
+          "point": [
+            -9.521,
+            3.87
+          ]
+        },
+        {
+          "at": 7.055,
+          "point": [
+            -11.465,
+            4.154
+          ]
+        },
+        {
+          "at": 8,
+          "point": [
+            -13.616,
+            3.317
+          ]
+        }
+      ],
+      "timedContacts": true
+    }
+  ]
+}

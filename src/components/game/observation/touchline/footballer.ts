@@ -10,8 +10,11 @@ import {
   type RecordedMotion,
 } from "./capturedMotion";
 import { createContactPlacement, type ContactAnchor } from "./contactPlacement";
+import { withTiedHair } from "./tiedHair";
+import { athleteAppearance, fitAthletePoint, type AthleteAppearance } from "./athleteAppearance";
 import type { FootballStep } from "./footballerFootwork";
-type RigBuffers = ReturnType<typeof footballerBuffers>;
+import { posePressurePerformance, type PressurePerformance } from "./pressurePerformance";
+type RigBuffers = Omit<ReturnType<typeof footballerBuffers>, "normals">;
 
 export interface FootballerPose {
   phase: number;
@@ -41,6 +44,7 @@ export interface FootballerPose {
   seconds?: number;
   speed?: number;
   motion?: RecordedMotion;
+  pressure?: PressurePerformance;
   contact?: ContactAnchor;
   heldBall?: ContactAnchor["ball"];
   gripWeight?: number;
@@ -54,6 +58,7 @@ export interface FootballerOptions {
   socks?: number;
   keeper?: boolean;
   identity?: string;
+  age?: number;
   number?: number;
 }
 
@@ -78,7 +83,6 @@ export function loadFootballerModel(): Promise<void> {
           throw new Error("Unsupported touchline rig");
         canonical = {
           positions: new Float32Array(geometry.getAttribute("position").array),
-          normals: new Float32Array(geometry.getAttribute("normal").array),
           joints: new Uint8Array(geometry.getAttribute("skinIndex").array),
           weights: new Float32Array(geometry.getAttribute("skinWeight").array),
           zones: Uint8Array.from({ length: zones.count }, (_, i) =>
@@ -107,7 +111,7 @@ export function loadFootballerModel(): Promise<void> {
   return loading;
 }
 
-function jerseyNumber(number: number, shirt: T.Color): T.Mesh | undefined {
+function jerseyNumber(number: number, shirt: T.Color, athlete: AthleteAppearance): T.Mesh | undefined {
   if (typeof document === "undefined") return;
   const canvas = document.createElement("canvas");
   canvas.width = 96;
@@ -125,6 +129,7 @@ function jerseyNumber(number: number, shirt: T.Color): T.Mesh | undefined {
   // A curved back print follows the rib cage in the ready stance. The smaller
   // front number lets a scout recover their player when the body turns.
   const positions: number[] = [], uvs: number[] = [], indices: number[] = [];
+  const point = new T.Vector3();
   function printPanel(front: boolean) {
     const base = positions.length / 3;
     for (let row = 0; row <= 3; row++) for (let col = 0; col <= 4; col++) {
@@ -134,7 +139,8 @@ function jerseyNumber(number: number, shirt: T.Color): T.Mesh | undefined {
       const width = .175+.024*T.MathUtils.smoothstep(y,1.24,1.38);
       const depth = .108+.014*Math.sin((y-1.20)/.23*Math.PI);
       const z = (depth+.007)*Math.sqrt(1-(x/width)**2);
-      positions.push(x, y-1.18, front ? z+.003 : -z);
+      fitAthletePoint(point.set(x, y, front ? z+.003 : -z), athlete);
+      positions.push(point.x, point.y-1.18, point.z);
       uvs.push(u, v);
       if (row<3 && col<4) {
         const i = base+row*5+col;
@@ -162,7 +168,6 @@ export function createFootballer(
   library = captures,
 ) {
   canonical ??= footballerBuffers();
-  const data = canonical;
   const root = new T.Group();
   root.name = "footballer";
   const palette = [
@@ -186,9 +191,11 @@ export function createFootballer(
     (n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619) >>> 0,
     2166136261,
   );
-  const build = (h % 83) / 82,
-    stanceSide = h % 2 === 0 ? -1 : 1,
-    style = (h >>> 9) % 4;
+  const athlete = athleteAppearance(h, options.age);
+  const data = athlete.hair === 3
+    ? withTiedHair(canonical, joints.findIndex(([name]) => name === "head"), parts.indexOf("hair"))
+    : canonical;
+  const build = (h % 83) / 82, stanceSide = h % 2 === 0 ? -1 : 1;
   const lightKit = palette[0].getHSL({ h: 0, s: 0, l: 0 }).l > 0.45;
   if (lightKit) palette[6].set(0x73817e);
   palette[10].lerp(new T.Color(lightKit ? 0x4e6474 : 0xa1c0a9), lightKit ? 0.25 : 0.18);
@@ -204,6 +211,8 @@ export function createFootballer(
   );
   const colors = new Float32Array(data.zones.length * 3);
   const verts = new Float32Array(data.positions);
+  const point = new T.Vector3();
+  let crown = 0;
   for (let i = 0; i < data.zones.length; i++) {
     const zone =
       options.keeper &&
@@ -215,41 +224,9 @@ export function createFootballer(
     colors[i*3] = palette[zone].r * pigment;
     colors[i*3+1] = palette[zone].g * pigment;
     colors[i*3+2] = palette[zone].b * pigment;
-    const j = i * 3,
-      x = verts[j],
-      y = verts[j + 1],
-      z = verts[j + 2];
-    // Facial width, jaw, and shoulder cut distinguish players in profile as well as from behind.
-    const joint = data.joints[i * 4];
-    if (joint === 3) {
-      const jaw = 1 - T.MathUtils.smoothstep(y, 1.57, 1.69);
-      verts[j] *= .94 + ((h >>> 8) % 11) * .012 + (build - .5) * jaw * .13;
-      verts[j+2] += (build - .5) * .014 * jaw;
-    }
-    if (joint === 1 && y > 1.24) {
-      verts[j] *= 1 + (build-.5)*.10*T.MathUtils.smoothstep(y,1.24,1.40);
-    }
-    if (joint === 3 && (zone === 3 || zone === 2) && y > 1.68) {
-      const top = T.MathUtils.smoothstep(y, 1.68, 1.772);
-      if (style === 0) {
-        verts[j + 1] -= 0.018 * top;
-        verts[j + 2] += 0.006 * top;
-      }
-      if (style === 1) {
-        verts[j] += 0.024 * top;
-        verts[j + 1] += (0.023 - x * 0.24) * top;
-      }
-      if (style === 2) {
-        const texture = Math.sin(x * 120 + z * 80) * 0.004;
-        verts[j] *= 1 + 0.13 * top;
-        verts[j + 1] += (0.039 + texture) * top;
-        verts[j + 2] += z * 0.1 * top;
-      }
-      if (style === 3) {
-        verts[j + 1] += 0.012 * top;
-        verts[j + 2] -= 0.038 * top;
-      }
-    }
+    const j = i * 3, x = verts[j], z = verts[j + 2];
+    fitAthletePoint(point.fromArray(verts, j), athlete, zone === 3).toArray(verts, j);
+    crown = Math.max(crown, point.y);
     // Drape a shallow tonal panel along the sides of the cloth; faces and boots remain clear at distance.
     if (zone === 0 || zone === 1) {
       const shade =
@@ -261,7 +238,6 @@ export function createFootballer(
   }
   const geometry = new T.BufferGeometry();
   geometry.setAttribute("position", new T.BufferAttribute(verts, 3));
-  geometry.setAttribute("normal", new T.BufferAttribute(data.normals, 3));
   geometry.setAttribute(
     "skinIndex",
     new T.Uint8BufferAttribute(data.joints, 4),
@@ -269,6 +245,7 @@ export function createFootballer(
   geometry.setAttribute("skinWeight", new T.BufferAttribute(data.weights, 4));
   geometry.setAttribute("color", new T.BufferAttribute(colors, 3));
   geometry.setIndex(new T.BufferAttribute(data.indices, 1));
+  geometry.computeVertexNormals();
   // Vary the highlight with the material while retaining one skinned draw per player.
   const roughness = Float32Array.from(data.zones, zone =>
     zone === 5 || zone === 9 ? .44 : zone === 2 || zone === 13 ? .72 : zone === 3 ? .81 : .94);
@@ -289,26 +266,29 @@ export function createFootballer(
   mesh.receiveShadow = true;
   const bones: T.Bone[] = [],
     byName: Record<string, T.Bone> = {};
+  const shoulderOffset = (name: string) => name.startsWith("shoulder")
+    ? (name.endsWith("L") ? -1 : 1) * athlete.shoulders * .20 : 0;
   joints.forEach(([name, parent, x, y, z]) => {
     const bone = new T.Bone();
     bone.name = name;
     bones.push(bone);
     byName[name] = bone;
     const p = joints.find(([n]) => n === parent);
-    bone.position.set(x - (p?.[2] ?? 0), y - (p?.[3] ?? 0), z - (p?.[4] ?? 0));
+    bone.position.set(
+      x + shoulderOffset(name) - (p ? p[2] + shoulderOffset(p[0]) : 0),
+      y - (p?.[3] ?? 0), z - (p?.[4] ?? 0),
+    );
     if (parent) byName[parent].add(bone);
     else mesh.add(bone);
   });
   const skeleton = new T.Skeleton(bones);
   mesh.bind(skeleton);
   if (options.number !== undefined) {
-    const print = jerseyNumber(options.number, palette[0]);
+    const print = jerseyNumber(options.number, palette[0], athlete);
     if (print) byName.chest.add(print);
   }
   mesh.scale.set(
-    0.94 + build * 0.13,
-    0.946 + ((h >>> 17) % 64) * 0.0016,
-    0.96 + build * 0.095,
+    athlete.height, athlete.height, athlete.height,
   );
   root.add(mesh);
   const contacts = createContactPlacement(byName);
@@ -327,6 +307,7 @@ export function createFootballer(
     seconds = 0,
     speed = stride * 4.4,
     motion,
+    pressure,
     contact,
     heldBall,
     gripWeight = 1,
@@ -558,6 +539,9 @@ export function createFootballer(
         side,
         lowSave,
         1 - movingGuard,
+        pressure?.role === "receiver" && motion.contactAt === pressure.at
+          ? pressure.outcome === "turn" ? "cutTouch" : pressure.outcome === "heavy" ? "reachingTouch" : undefined
+          : undefined,
       );
       if (primary && look) byName.head.rotateY(look * motion.weight);
       if (primary) contacts.keepBootsAboveTurf();
@@ -595,11 +579,25 @@ export function createFootballer(
         byName["shoulder" + suffix].rotateZ(direction * (0.15 * Math.abs(cornering) + 0.025 * set));
         byName["elbow" + suffix].rotateX(-sprint * 0.20);
       }
+      if (pressure) {
+        posePressurePerformance(byName, library, pressure, side, phase, motion?.contactAt !== undefined ? motion.weight : 0);
+      }
       const grounded = motion?.kind === "defend" || (!motion && upperBodyGesture) ? travel : activeGait;
       contacts.steps(step, grounded,
         Math.min(1, 0.13 + (1 - Math.cos(travelYaw)) * 0.85 + Math.abs(cornering) * 0.55));
       contacts.ready(root, stanceSide * (0.068 + 0.05 * build), planted);
       if (activeGait > 0.001) contacts.clearSwing();
+    }
+    // Keep the runner recognisable from behind without altering contacts or stride timing.
+    const runningStyle = activeGait * runWeight * (heldBall || release ? 0 : 1);
+    if (runningStyle > .001) {
+      byName.chest.rotateX(athlete.forwardLean * runningStyle);
+      byName.shoulderL.rotateX(-swing * athlete.armDrive * runningStyle);
+      byName.shoulderR.rotateX(swing * athlete.armDrive * runningStyle);
+      byName.shoulderL.rotateZ(-athlete.armCarriage * runningStyle);
+      byName.shoulderR.rotateZ(athlete.armCarriage * runningStyle);
+      byName.elbowL.rotateX(-athlete.armDrive * runningStyle);
+      byName.elbowR.rotateX(-athlete.armDrive * runningStyle);
     }
     if (contact && motion && motion.kind !== "defend") {
       contacts.ball(contact, side, motion.phase, motion.weight, motion.kind === "save", motion.kind !== "dribble");
@@ -612,5 +610,5 @@ export function createFootballer(
     return sampled;
   }
   pose({ phase: 0, stride: 0 });
-  return { root, pose };
+  return { root, pose, standingHeight: crown * athlete.height };
 }

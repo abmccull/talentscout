@@ -4,6 +4,8 @@ import type { FootballerPose, createFootballer } from "./footballer";
 import type { ContactAnchor } from "./contactPlacement";
 import type { RecordedMotion } from "./capturedMotion";
 import { planFootballSteps } from "./footballerFootwork";
+import { preparePressurePerformance } from "./pressurePerformance";
+import { matchBallRadius } from "./matchBallRoll";
 
 const ACTION: Record<string, FootballerPose["action"]> = {
   run: "run",
@@ -58,6 +60,7 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
   if (recorded.v !== 2) throw new Error("A physical pitch is required");
   const anchors = new Map<string, Map<number, ContactAnchor>>();
   const footwork = new Map<string, ReturnType<typeof planFootballSteps>>();
+  const pressure = preparePressurePerformance(film, recorded);
   const shirts = new Map(recorded.actors.map(actor => [actor.id, actor.shirt]));
   const keepers = new Set(recorded.actors.filter((actor) => actor.position === "GK").map((actor) => actor.id));
   const distributions = recorded.ballTravel.filter((path) => path.startHeight > 0.3 && keepers.has(path.fromId));
@@ -73,7 +76,7 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
     const at = sampleTouchlineFilm(film, seconds);
     const body = at.actors[actorId],
       lateral = foot === "right" ? -0.14 : 0.14;
-    const anchor = {
+    const anchor: ContactAnchor = {
       ball: at.ball,
       plant: {
         x: body.x + Math.sin(body.heading) * lateral - Math.cos(body.heading) * 0.025,
@@ -81,6 +84,11 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
         y: 0.008,
       },
     };
+    if (recorded.pressureReception?.at === seconds && recorded.pressureReception.receiverId === actorId) {
+      const ballRadius = matchBallRadius(recorded.ground.ball === "lowBounce");
+      anchor.firstTouch = { surface: recorded.pressureReception.outcome === "heavy" ? "toe" : "instep", ballRadius };
+      anchor.ball = { ...at.ball, y: ballRadius + Math.max(0, at.ball.y - 0.11) };
+    }
     actorContacts.set(seconds, anchor);
     return anchor;
   }
@@ -147,6 +155,7 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       speed: state.speed,
       seconds,
       motion,
+      pressure: pressure?.(actorId, seconds),
       heldBall,
       gripWeight,
       release,

@@ -23,6 +23,13 @@ test("a scout plans a test from their dossier and can leave it honestly untested
   const question = "Can the same player do this when pressed?";
   await page.getByRole("button", { name: "Begin Observation" }).click();
   await saveFilmMark(page, { playerName: prospect.name, nextTest: question });
+  const livePitch = page.getByTestId("observation-pitch");
+  const camera = livePitch.getByRole("combobox", { name: "Camera angle" });
+  await camera.selectOption("wide");
+  await livePitch.getByRole("button", { name: "Interpret this frame" }).click();
+  // A scout can look behind the goal to cross-check while an interpretation is still open.
+  await camera.selectOption("goalEnd");
+  await page.getByRole("form", { name: "Record your observation" }).getByRole("button", { name: "Save mark" }).click();
   await finishFilmWatch(page);
   await fileFilmReflection(page);
   await gamePage.waitForScreen("career");
@@ -46,6 +53,7 @@ test("a scout plans a test from their dossier and can leave it honestly untested
   const passage = note.locator("[data-clip-id]");
   await expect(passage).toHaveAttribute("data-clip-id", archived.id);
   await expect(passage).toContainText(archived.ground);
+  await expect(passage.getByRole("combobox", { name: "Camera angle" })).toHaveValue("wide");
   await passage.getByRole("combobox", { name: "Camera angle" }).selectOption("tactical");
   const time = note.getByRole("slider", { name: "Film time" });
   await time.focus();

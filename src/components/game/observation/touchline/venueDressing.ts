@@ -1,6 +1,7 @@
 import * as T from "three";
 import type { GroundSnapshot } from "@/engine/world/observationGroundTypes";
 import { GroundScenery } from "./groundScenery";
+import { hallRoofHeight } from "./groundLighting";
 import { hallBlock, siteColors, tree } from "./groundArchitecture";
 import type { SidelineActor } from "./sidelineDirection";
 
@@ -149,7 +150,7 @@ function indoorHall(s: GroundScenery, g: GroundSnapshot, paint: number) {
   const L = g.lengthM / 2,
     W = g.widthM / 2,
     z = -W - 3,
-    h = g.layout === "futsal-truss" ? 7.8 : 6.35;
+    h = hallRoofHeight(g);
   hallInterior(s, g, h, paint);
   // Rails and structural bays clear the runoff, goals and touchlines.
   s.box(0xccc4ad, 0, 1.8, z, g.lengthM + 7, 3.6, 0.25);
@@ -178,7 +179,11 @@ function indoorHall(s: GroundScenery, g: GroundSnapshot, paint: number) {
           );
       }
     }
-    for (const flank of [-1,1]) s.box(0xeeecd4, x, h - 0.3, flank * W * 0.5, 1.55, 0.095, 0.39);
+    for (const flank of [-1,1]) {
+      const lane = flank * W * .5;
+      s.box(0x808b87, x, h - .24, lane, 1.68, .12, .43);
+      s.solid("lamp", 0xfff7e3, x, h - .31, lane, 1.55, .035, .33);
+    }
   }
   if (g.layout === "futsal-balcony") {
     s.box(0xbcb7a3, 0, 2.7, z + 0.95, g.lengthM + 5, 0.32, 1.94);
@@ -279,6 +284,76 @@ function leagueGround(s: GroundScenery, g: GroundSnapshot, paint: number, random
     }
   }
 }
+/** Activities live outside the runoff. The touchline reads differently even in the
+ * tight lens, and the existing instanced geometry keeps these small details cheap. */
+function dressTouchline(s: GroundScenery, g: GroundSnapshot, paint: number, random: () => number) {
+  const edge = -g.widthM / 2;
+  const flank = random() < .5 ? 1 : -1;
+  const x = flank * g.lengthM * .18;
+  const z = edge - 1.55;
+  const bag = (at: number, depth: number, color: number) => {
+    s.shade(at, depth, .75, .43);
+    s.solid("oval", color, at, .16, depth, .62, .32, .31);
+    for (const side of [-1, 1]) s.rod(0x454b45, [at + side * .15, .27, depth], [at, .37, depth], .026);
+  };
+  if (g.setting === "academy" || g.setting === "training") {
+    if (g.setting === "academy") {
+      // Two dugout technical areas face the same touchline, clear of the assistants' run.
+      for (const side of [-1, 1]) {
+        const centre = side * g.lengthM * .19;
+        for (let dx = -3; dx <= 3; dx += .84) s.box(0xdcdaca, centre + dx, .024, edge - 1.12, .36, .008, .067);
+        for (const end of [-1, 1]) s.box(0xdcdaca, centre + end * 3.32, .024, z, .065, .008, .72);
+      }
+    } else {
+      // Spare stacked marker saucers and the waiting group’s ball rack.
+      for (let i = 0; i < 5; i++) s.solid("cone", 0xde8c41, x, .045 + i * .039, z, .35, .105, .35);
+      for (let i = 0; i < 3; i++) s.solid("oval", 0xe4dac4, x + .65 + i * .23, .15, z - .15, .23, .23, .23);
+    }
+    bag(x + 1.86, z - .4, 0x323f4c);
+    return;
+  }
+  if (g.setting === "futsal" || g.setting === "tournament") {
+    // Timekeeper's table and two folding seats, front clear for substitutions.
+    const away = g.indoor ? z - .25 : z - 1.2;
+    s.box(0xa69a7e, x, .74, away, 1.62, .072, .63);
+    for (const end of [-1, 1]) {
+      s.rod(0x65665e, [x + .56 * end, .03, away - .22], [x + .56 * end, .7, away + .23], .045);
+      s.rod(0x65665e, [x + .56 * end, .03, away + .25], [x + .56 * end, .7, away - .22], .045);
+      s.box(paint, x + end * .45, .41, away - .65, .41, .09, .4);
+      s.box(paint, x + end * .45, .64, away - .83, .42, .35, .065);
+    }
+    s.box(0xeee9d6, x + .39, .79, away + .035, .3, .02, .2, 0, .18);
+    s.box(0x4a5651, x - .21, .87, away, .45, .19, .12, -.18);
+    return;
+  }
+  if (g.setting === "street" && g.subRegionName === "São Paulo") {
+    // A tiled court entrance and the shaded gallery outside the gate.
+    const depth = edge - 3.85;
+    for (let i = 0; i < 3; i++) s.box(i === 2 ? paint : 0xac9c82, x, .12 + i * .18, depth - i * .38, 5, .24 + i * .36, .67);
+    for (const end of [-1, 1]) s.rod(metal, [x + end * 2.45, .48, depth - .55], [x + end * 2.45, 3.1, depth - .55], .069);
+    s.box(0xb79570, x, 3.1, depth - .8, 5.35, .075, 1.7, -.15);
+    s.box(paint, x, 2.9, depth + .03, 5.35, .28, .043);
+  } else if (g.setting === "street" && g.subRegionName === "London") {
+    // A pedestrian cut-through by the cage; cycle hoops sit on the paved apron.
+    const depth = edge - 3.65;
+    s.box(0x85827a, x, -.022, depth, 6.1, .055, 1.42);
+    for (let i = 0; i < 3; i++) {
+      const px = x - 1.55 + i * 1.35;
+      for (const end of [-1, 1]) s.rod(metal, [px + end * .34, 0, depth], [px + end * .34, .64, depth], .055);
+      s.rod(metal, [px - .34, .64, depth], [px - .26, .74, depth], .055);
+      s.rod(metal, [px -.26, .74, depth], [px + .26, .74, depth], .055);
+      s.rod(metal, [px + .26, .74, depth], [px + .34, .64, depth], .055);
+    }
+  } else if (g.setting === "grassroots" || g.setting === "park") {
+    bag(x, z, 0x5c5751);
+    bag(x + .94, z - .33, 0x344b55);
+    if (g.setting === "grassroots") {
+      s.box(0x879c98, x - .83, .23, z, .47, .45, .34);
+      s.box(0xddd9c9, x - .83, .46, z, .5, .06, .37);
+    }
+  }
+}
+
 export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => number,
   foreground: readonly SidelineActor[] = []) {
   const L = g.lengthM / 2,
@@ -390,6 +465,7 @@ export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => nu
         break;
     }
   }
+  dressTouchline(s, g, paint, random);
   const jackets = [0x606f66, 0x937965, 0x697d82, 0xc4b495, 0x84665a, 0x757686];
   const skins = [0xd0aa86, 0xb08366, 0x8d6655, 0x77584b];
   const publicCast = foreground.filter(person => ["parent", "supporter", "onlooker"].includes(person.role)).length;

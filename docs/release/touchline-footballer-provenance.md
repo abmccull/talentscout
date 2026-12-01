@@ -1,6 +1,6 @@
 # Touchline observation assets
 
-Talent Scout authored the match kit, bind pose, haircut, eyes and shoulder check. The exposed skin derives from the MakeHuman community's CC0 base mesh. Programmers used AI assistance to fit the anatomy and construct the garments. The character's game animation combines seven football captures from Anderson Rohr with two locomotion captures from the Carnegie Mellon Graphics Lab. The rights to these performances follow their creators' terms.
+Talent Scout authored the match kit, bind pose, haircut, eyes and shoulder check. The exposed skin derives from the MakeHuman community's CC0 base mesh. Programmers used AI assistance to fit the anatomy and construct the garments. The character's game animation combines ten football excerpts from Anderson Rohr with two locomotion captures from the Carnegie Mellon Graphics Lab. The rights to these performances follow their creators' terms.
 
 The GLB uses one skinned mesh, 16 joints and 9,336 triangles. A continuous shirt pattern shares vertices across each armhole. The shorts follow each thigh at the hem and the pelvis at the waist. The runtime supplies build, haircut, kit number and team colours, with mapped pigment and material roughness across skin, fabric and boots. The animation tracks use metres, Y up, positive Z forward and positive X toward the player's right.
 
@@ -27,6 +27,9 @@ The walking and running data came from the CMU Graphics Lab Motion Capture Datab
 | shoot | Power Kick | 118–194 | Left boot at 155 |
 | dribble | Dribble 03 | 114–150 | Right boot at 134 |
 | receive | Dribble 01 | 66–112 | Right foot reaches forward at 80 and cushions inward while the left boot supports the turn |
+| cutTouch | Dribble 03 | 54-126 | Right boot extends 42 cm ahead of the hips at frame 78 before the player steps across the planted left foot |
+| reachingTouch | Dribble 02 | 148-210 | Left boot reaches 44 cm forward at frame 180 as the pelvis dips and the right foot holds |
+| pressLunge | Defending 02 | 416-480 | Right boot reaches 55 cm forward at frame 450 as the hips turn and drop to 74 cm |
 | defend | Defending 01 | 260–312 | Right boot at 287 |
 | dive | Goalkeeper Save 01 | 288–348 | High reach with left hand at 316 |
 | catch | Goalkeeper Save 03 | 390–464 | Low reach with right hand at 433 |
@@ -34,6 +37,8 @@ The walking and running data came from the CMU Graphics Lab Motion Capture Datab
 | walk | CMU 16_15 walk | 133–271 | Left strike at 133, right at 200 |
 
 Contact frames are estimates from the captured limb trajectories. The game supplies the ball. The built asset contains short excerpts mapped to the game character, with completed gait loops and the studio's horizontal travel removed.
+
+Blender inspection found one animated armature in each of the 21 Rokoko Default soccer takes. For a reception under pressure, the film times the receiver and defender solo performances against the same arriving ball and their respective foot plants. No two-person football performance was available in this pack.
 
 ## Rebuild
 

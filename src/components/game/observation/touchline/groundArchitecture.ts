@@ -1,5 +1,6 @@
 import type { GroundPalette, GroundSnapshot } from "@/engine/world/observationGroundTypes";
 import { GroundScenery } from "./groundScenery";
+import { floodlightMasts } from "./groundLighting";
 
 const palette: Record<GroundPalette, [wall: number, roof: number, paint: number, leaf: number]> = {
   brick: [0x9c7160, 0x555856, 0x7e9983, 0x748565],
@@ -100,19 +101,18 @@ export function hallBlock(
     s.line(0x958879, [px + 0.12, py, front], [px + 0.12, py + 0.13, front]);
   }
 }
-function lantern(s: GroundScenery, x: number, z: number, h: number) {
-  s.rod(steel, [x, 0, z], [x, h, z], 0.13);
-  s.box(0x5e6b67, x, h + 0.1, z, 1.05, 0.21, 0.37);
-  s.box(0xe2dcaf, x, h - 0.025, z + 0.12, 0.92, 0.065, 0.24);
-}
 export function perimeterLights(s: GroundScenery, g: GroundSnapshot) {
-  for (const end of [-1, 1])
-    for (const side of [-1, 1]) {
-      const x = end * (g.lengthM / 2 + 2),
-        z = side * (g.widthM / 2 + 2);
-      if (g.light === "floodlights" || g.setting === "academy" || g.setting === "tournament")
-        lantern(s, x, z, g.playersPerSide >= 9 ? 9.5 : 6.3);
+  if (g.indoor || !(g.light === "floodlights" || g.setting === "academy" || g.setting === "tournament")) return;
+  for (const [x, h, z] of floodlightMasts(g)) {
+    const towards = -Math.sign(z);
+    s.rod(steel, [x, 0, z], [x, h, z], .15);
+    s.box(steel, x, h - .16, z, 1.72, .11, .21);
+    for (const lamp of [-.54, 0, .54]) {
+      s.box(0x4c585c, x + lamp, h, z, .49, .39, .26, towards * .37);
+      s.solid(g.light === "floodlights" ? "lamp" : "box", 0xfff1d6,
+        x + lamp, h - .055, z + towards * .127, .43, .315, .024, towards * .37);
     }
+  }
 }
 export function civicLandmark(s: GroundScenery, g: GroundSnapshot, random: () => number) {
   const [wall, roof, paint, leaf] = siteColors(g),

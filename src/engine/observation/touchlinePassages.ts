@@ -1,5 +1,6 @@
 import type { EvidenceClassificationId } from "../core/types";
 import type { ActionFamily, BodyPose, FilmRole, GroundPoint, RunTrack } from "./touchlineFilmTypes";
+import { pressureReceptionSupport } from "./pressureReceptionSupport";
 
 type EndPoint = FilmRole | GroundPoint;
 export interface Pass {
@@ -33,30 +34,29 @@ const beat = (at: number, role: FilmRole, pose: BodyPose, note: string, ...evide
 /** Metres relative to the centre spot or the selected goal. Three branches alter both the run and where the ball goes. */
 const passages: Record<ActionFamily, (branch: number) => Passage> = {
   receiveUnderPressure(b) {
-    // The striker checks toward the pass, takes the defender's momentum, then attacks the space they left.
-    // Each knot here is a second: the plant and the first three hard strides matter more than the maximum speed.
+    // All three players check to the same pass. The first touch changes the next running lane.
+    const support = pressureReceptionSupport(b);
     const runner: RunTrack = b === 0
-      ? [[2,-5],[0,-4],[-1,-3],[2,-5],[7,-8],[12,-8],[16,-6],[19,-4],[20,-3]]
+      ? [[2,-5],[0,-4],[-1,-3],[1.5,-6.2],[6.7,-9],[12,-8],[16,-6],[19,-4],[20,-3]]
       : b === 1
-        ? [[2,-5],[0,-4],[-1,-3],[-0.5,-3],[5,-4],[11,-4],[14,-3],[15,-2],[18,-1]]
-        : [[2,-5],[0,-4],[-1,-3],[-0.5,-2],[2,-2],[5,0],[7,3],[9,4],[11,4]];
+        ? [[2,-5],[0,-4],[-1,-3],[-1.8,-3.8],[1,-5.4],[5,-5.7],[9,-4.6],[13,-3],[16,-3]]
+        : [[2,-5],[0,-4],[-1,-3],[-0.7,-2.4],[-2.2,-0.2],[-5.7,1],[-9.3,3],[-13,3.8],[-16,3.5]];
     const marker: RunTrack = b === 0
-      ? [[10,-4],[5,-4],[0.8,-2.9],[-0.7,-2.2],[2,-3],[7,-6],[12,-6],[15,-4],[17,-3]]
+      ? [[9,-0.5],[4.7,-1.4],[0.45,-2.05],[-2.6,-2.45],[0.6,-4.4],[5.6,-6.8],[10.5,-6.8],[15,-5.3],[17.5,-4.2]]
       : b === 1
-        ? [[10,-4],[5,-4],[0.8,-3],[0.6,-2],[3,-1],[7,-2],[11,-2],[13,-1],[15,-1]]
-        : [[10,-4],[5,-3],[1.6,-2],[2,0],[5,1],[8,3],[11,4],[14,6],[16,6]];
+        ? [[9,-0.5],[4.7,-1.4],[0.45,-2.05],[-0.65,-2.9],[2.1,-4.2],[6.3,-4.1],[10.5,-3.2],[14,-1.5],[17,-1.5]]
+        : [[9,-0.5],[4.7,-1.4],[0.45,-2.05],[1.05,0.35],[-3.7,1],[-7.7,2.8],[-9.9,4.8],[-13.4,6],[-17.7,5.9]];
     return { origin: "centre", tracks: {
-      passer: [[-15,6],[-12,5],[-9,4],[-6,3],[-4,2],[-1,3],[3,5],[7,5],[10,4]],
+      ...support.tracks,
       runner, marker,
-      outlet: [[0,8],[2,9],[5,10],[8,10],[10,9],[12,7],[15,5],[19,5],[22,4]],
-      cover: [[12,4],[11,4],[10,3],[9,3],[10,4],[13,5],[15,6],[17,5],[18,4]],
     }, passes: [pass(0.88,"passer","runner"),
-        pass(b===0?3.1:2.48,"runner",b===0?"outlet":b===1?"passer":"marker"),
-        pass(b===0?4.78:b===1?3.54:4.15,b===0?"outlet":b===1?"passer":"marker",b===2?"cover":"runner"),
+        b===2 ? pass(2,"runner","marker","spill") : pass(b===0?3.1:2.65,"runner",b===0?"outlet":"passer"),
+        pass(b===0?4.78:b===1?3.72:4.15,b===0?"outlet":b===1?"passer":"marker",b===2?"cover":"runner"),
         pass(b===0?6.63:b===1?5.92:6.38,b===2?"cover":"runner",b===0?"passer":b===1?"outlet":"marker")],
       beats: [beat(0.45,"runner","scan","turns their head away from the approaching ball before the pass.","preReceiveDecision"),
-        beat(2.06,"runner",b===0?"open":"jockey",b===0?"opens their hips and steps across the approaching defender.":"keeps their near shoulder between the ball and the defender.","pressureResponse"),
-        beat(3.7,"runner","run",b===2?"turns and pursues the shirt carrying the ball away.":"pushes off into the channel beyond the first defender.","offBallMovement","physicalExecution")] };
+        beat(2.45,"marker","jockey",b===0?"continues toward the spot the receiver has left.":b===1?"stays close behind the receiver as the ball comes back.":"steps across to the ball rolling away from the receiver.","pressureResponse"),
+        beat(3.33,"runner","run",b===0?"pushes off into the channel beyond the first defender.":b===1?"peels away after returning the ball toward the original passer.":"turns and pursues the opponent who has taken the loose ball.","offBallMovement","physicalExecution"),
+        ...support.beats] };
   },
   decoyRun(b) {
     return { origin:"centre",tracks:{

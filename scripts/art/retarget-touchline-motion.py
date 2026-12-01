@@ -22,6 +22,9 @@ FOOTBALL = [
     ("shoot", "09_Power_Kick.fbx", 118, 194, 155, "ankleL"),
     ("dribble", "03_Dribble_03.fbx", 114, 150, 134, "ankleR"),
     ("receive", "01_Dribble_01.fbx", 66, 112, 80, "ankleR"),
+    ("cutTouch", "03_Dribble_03.fbx", 54, 126, 78, "ankleR"),
+    ("reachingTouch", "02_Dribble_02.fbx", 148, 210, 180, "ankleL"),
+    ("pressLunge", "19_Defending_02.fbx", 416, 480, 450, "ankleR"),
     ("defend", "18_Defending_01.fbx", 260, 312, 287, "ankleR"),
     ("dive", "15_Goalkeeper_Save_01.fbx", 288, 348, 316, "handL"),
     ("catch", "17_Goalkeeper_Save_03.fbx", 390, 464, 433, "handR"),
@@ -74,7 +77,10 @@ def bake(name, path, first, last, impact, contact_joint, joints, cycle_metres=No
         bpy.ops.import_scene.fbx(filepath=str(path), anim_offset=0, use_image_search=False)
     scene = bpy.context.scene
     fps = round(scene.render.fps / scene.render.fps_base)
-    rig = next(o for o in scene.objects if o.type == "ARMATURE" and o.animation_data and o.animation_data.action)
+    rigs = [o for o in scene.objects if o.type == "ARMATURE" and o.animation_data and o.animation_data.action]
+    if len(rigs) != 1:
+        raise ValueError(f"{path.name} needs a single identified performer; found {len(rigs)}")
+    rig = rigs[0]
     names = mapping(cmu)
     shape = {key: Vector((x,y,z)) for key, _, x,y,z in joints}
     bone = rig.data.bones

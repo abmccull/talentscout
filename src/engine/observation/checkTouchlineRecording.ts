@@ -155,6 +155,18 @@ export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | E
   )
     return false;
   const restart = value.restart;
+  const reception = value.pressureReception;
+  if (reception !== undefined) {
+    const [firstPass, release] = value.ballTravel;
+    if (value.family !== "receiveUnderPressure" || !object(reception) ||
+        !["turn", "protect", "heavy"].some(outcome => outcome === reception.outcome) ||
+        !ids.has(reception.receiverId) || !ids.has(reception.markerId) ||
+        actors.find(player => player.id === reception.receiverId)?.side === actors.find(player => player.id === reception.markerId)?.side ||
+        !firstPass || reception.at !== firstPass.end || firstPass.toId !== reception.receiverId ||
+        !release || release.fromId !== reception.receiverId) return false;
+    if (reception.outcome === "heavy" && (release.start !== firstPass.end || release.toId !== reception.markerId)) return false;
+    if (reception.outcome === "protect" && release.toId !== firstPass.fromId) return false;
+  }
   return (
     !restart ||
     (object(restart) &&

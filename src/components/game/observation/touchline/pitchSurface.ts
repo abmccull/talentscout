@@ -2,6 +2,7 @@ import * as T from "three";
 import type { GroundSnapshot } from "@/engine/world/observationGroundTypes";
 import { GroundScenery, groundRandom } from "./groundScenery";
 import { makeSurfaceTile } from "./surfaceFinish";
+import { hallRoofHeight, pitchLampFalloff } from "./groundLighting";
 
 /** Physical pitch layers and markings are derived from the archived dimensions and actual playing format. */
 export function paintPitch(scene: GroundScenery, g: GroundSnapshot, photograph?: HTMLImageElement) {
@@ -14,12 +15,14 @@ export function paintPitch(scene: GroundScenery, g: GroundSnapshot, photograph?:
   const fieldGeo = new T.PlaneGeometry(g.lengthM + 4, g.widthM + 4, Math.ceil(g.lengthM / 1.25), Math.ceil(g.widthM / 1.6));
   const fieldPositions = fieldGeo.getAttribute("position"),
     shades: number[] = [];
+  const lampFalloff = pitchLampFalloff(g);
   for (let i = 0; i < fieldPositions.count; i++) {
     const x = fieldPositions.getX(i),
       z = fieldPositions.getY(i);
     // Mowing bands follow the whole pitch, allowing the tiled blade texture to stay fine.
     const cut = Math.tanh(Math.sin(((x + L) * Math.PI) / 6.8) * 5);
     const patch = .41 * Math.cos(x * .29 + z * .11) + .35 * Math.sin(z * .42 + x * .08) + .24 * Math.cos(z * .81 - x * .61);
+    const lamp = lampFalloff?.(x, -z) ?? 1;
     if (grass) {
       const municipal = g.setting === "park" || g.setting === "grassroots";
       const distanceToGoal = (L - Math.abs(x)) / 3.8;
@@ -27,8 +30,11 @@ export function paintPitch(scene: GroundScenery, g: GroundSnapshot, photograph?:
       const wear = g.surface === "grass"
         ? Math.max(0,patch) * (municipal ? .15 : .045) + goalMouth * (.78 + patch * .22) : .02;
       const value = .99 + cut * (municipal ? .048 : .091) + patch * .048;
-      shades.push(value + wear, value - wear * .15, value - wear * .62);
-    } else shades.push(1 + patch * .023, 1 + patch * .023, 1 + patch * .023);
+      shades.push((value + wear) * lamp, (value - wear * .15) * lamp, (value - wear * .62) * lamp);
+    } else {
+      const value = (1 + patch * .023) * lamp;
+      shades.push(value, value, value);
+    }
   }
   fieldGeo.setAttribute("color", new T.Float32BufferAttribute(shades, 3));
   const surfaceMaterial = new T.MeshStandardMaterial({
@@ -43,7 +49,7 @@ export function paintPitch(scene: GroundScenery, g: GroundSnapshot, photograph?:
     // A polished hall floor catches the actual luminaires above its two lanes.
     // The broad reflection follows the scout's eye, including on a paused frame.
     surfaceMaterial.onBeforeCompile = shader => {
-      shader.uniforms.hallDimensions = { value: new T.Vector3(L,W,g.layout === "futsal-truss" ? 7.8 : 6.35) };
+      shader.uniforms.hallDimensions = { value: new T.Vector3(L,W,hallRoofHeight(g)) };
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>","#include <common>\nvarying vec3 courtPoint;")
         .replace("#include <project_vertex>","#include <project_vertex>\ncourtPoint = (modelMatrix * vec4(transformed,1.)).xyz;");

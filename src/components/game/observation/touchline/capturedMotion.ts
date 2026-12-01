@@ -9,7 +9,8 @@ import {
 import type { TouchlineActorPose } from "@/engine/observation/touchlineFilmTypes";
 
 type CaptureName =
-  "pass" | "shoot" | "dribble" | "receive" | "defend" | "dive" | "catch" | "jog" | "walk";
+  "pass" | "shoot" | "dribble" | "receive" | "defend" | "dive" | "catch" | "jog" | "walk"
+  | "cutTouch" | "reachingTouch" | "pressLunge";
 interface MotionTrack {
   bone: string;
   opposite: string;
@@ -40,6 +41,9 @@ export function compileFootballMotions(
         "shoot",
         "dribble",
         "receive",
+        "cutTouch",
+        "reachingTouch",
+        "pressLunge",
         "defend",
         "dive",
         "catch",
@@ -137,6 +141,7 @@ export function poseRecordedAction(
   side: number,
   lowSave: boolean,
   lowerBodyWeight = 1,
+  take?: "cutTouch" | "reachingTouch",
 ) {
   const { kind, phase, weight } = motion;
   const name =
@@ -144,7 +149,7 @@ export function poseRecordedAction(
       ? lowSave
         ? "catch"
         : "dive"
-      : kind;
+      : kind === "receive" && take ? take : kind;
   const clip = library.get(name);
   if (!clip) return;
   // The film marks contact at the midpoint; GLTFLoader puts the actual measured impact from this take in userData.

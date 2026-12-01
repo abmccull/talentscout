@@ -4,6 +4,7 @@ import type { FootballStep } from "./footballerFootwork";
 export interface ContactAnchor {
   ball: { x: number; y: number; z: number };
   plant: { x: number; y: number; z: number };
+  firstTouch?: { surface: "instep" | "toe"; ballRadius: number };
 }
 
 /** Fit a recorded limb to a world-space contact while keeping the captured bend plane and boot/glove orientation. */
@@ -189,6 +190,16 @@ export function createContactPlacement(bones: Record<string, Bone>) {
       }
       // A side-foot touch meets the back quarter of the ball with the instep.
       tip.set(-side * 0.047, 0.012, 0.189);
+      if (anchor.firstTouch) {
+        const { ballRadius, surface } = anchor.firstTouch;
+        // The solver targets the centre. Extend from the leather surface by one
+        // ball radius along its outward normal so the visible boot touches the shell.
+        if (surface === "toe") {
+          tip.set(-side * 0.012, -0.042 + ballRadius * 0.30, 0.174 + ballRadius * 0.95);
+        } else {
+          tip.set(-side * (0.045 + ballRadius * 0.87), -0.041 + ballRadius * 0.39, 0.115 + ballRadius * 0.30);
+        }
+      }
       fit(
         bones["hip" + socket],
         bones["knee" + socket],
