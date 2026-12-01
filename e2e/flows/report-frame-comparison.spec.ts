@@ -67,6 +67,7 @@ test("keeps a private annotation out of a three-frame report and shows the filed
   await expect(review).not.toContainText("Private sideline thought");
   const original = review.locator("figure").first();
   await original.getByText("Replay marked passage", { exact: true }).click();
+  await expect(original.locator("[data-camera-target]")).toHaveAttribute("data-camera-target", prospect.playerId);
   const excerpt = original.getByRole("slider", { name: "Film time" });
   const markedTime = await excerpt.inputValue();
   await excerpt.press("End");

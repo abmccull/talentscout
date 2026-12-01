@@ -84,7 +84,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   const [earlierAngle, setEarlierAngle] = useState<FilmAngle>();
   const [transcript, setTranscript] = useState(false);
   const [watchHelp, setWatchHelp] = useState(false);
-  const [draft, setDraft] = useState<{ playerId: string; frameIndex: number; seconds: number; angle: FilmAngle } | null>(null);
+  const [draft, setDraft] = useState<{ playerId: string; frameIndex: number; seconds: number; angle: FilmAngle; cameraTargetId: string | null } | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const openButton = useRef<HTMLButtonElement>(null);
   const formRegion = useRef<HTMLDivElement>(null);
@@ -210,7 +210,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
     if (!selected) return;
     const seconds = pauseAtPlayhead();
     setAnnouncement("");
-    setDraft({ playerId: selected.id, frameIndex: Math.floor(seconds / 2), seconds, angle: liveAngle });
+    setDraft({ playerId: selected.id, frameIndex: Math.floor(seconds / 2), seconds, angle: liveAngle, cameraTargetId: cameraId });
   }
   function keepFrame() {
     if (!selected || !film || hasMark) return;
@@ -218,7 +218,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
     const fact = eyeTestFrameAt(film, seconds).facts[selected.id];
     const saved = record({
       phaseIndex: phase.index, frameIndex: Math.floor(seconds / 2), playerId: selected.id, factId: fact.id,
-      ...(film.clip.v !== 1 && { atSeconds: seconds, cameraAngle: liveAngle }),
+      ...(film.clip.v !== 1 && { atSeconds: seconds, cameraAngle: liveAngle, cameraTargetId: cameraId }),
       interpretation: "noConclusion", confidence: "tentative", reaction: "needs_more_data", nextTest: "",
     });
     setAnnouncement(saved
@@ -231,7 +231,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
     openButton.current?.focus({ preventScroll: true });
   }
   function save(input: EyeTestMarkInput) {
-    if (!draft || !record(film && film.clip.v !== 1 ? { ...input, cameraAngle: draft.angle } : input)) return false;
+    if (!draft || !record(film && film.clip.v !== 1 ? { ...input, cameraAngle: draft.angle, cameraTargetId: draft.cameraTargetId } : input)) return false;
     setAnnouncement(`Mark saved for ${draftActor?.name} at ${input.atSeconds ?? input.frameIndex * 2}s.`);
     closeMark();
     return true;

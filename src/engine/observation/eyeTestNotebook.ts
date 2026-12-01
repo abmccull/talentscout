@@ -116,6 +116,7 @@ export function recordEyeTestMark(session: ObservationSession, input: EyeTestMar
   if (input.note !== undefined && typeof input.note !== "string") return session;
   const clip = captureEyeTestClip(session, input.phaseIndex);
   if (!clip) return session;
+  if (input.cameraTargetId != null && !clip.actors.some(actor => actor.id === input.cameraTargetId)) return session;
   const cameraAngle = input.cameraAngle ?? session.eyeTestFollowUp?.viewpoint;
   if (cameraAngle !== undefined && !["touchline", "goalEnd", "wide", "tactical"].includes(cameraAngle)) return session;
   const time = input.atSeconds;
@@ -131,6 +132,7 @@ export function recordEyeTestMark(session: ObservationSession, input: EyeTestMar
     playerId: input.playerId, phaseIndex: input.phaseIndex, frameIndex: input.frameIndex,
     ...(atSeconds !== undefined && { atSeconds }),
     ...(clip.v !== 1 && cameraAngle && { cameraAngle }),
+    ...(clip.v !== 1 && input.cameraTargetId !== undefined && { cameraTargetId: input.cameraTargetId }),
     ...(contextual ? { contextual: true } : {}), factId: fact.id, description: fact.description, supported: [...fact.classifications],
     confidence: input.confidence, reaction: input.reaction, interpretation: input.interpretation,
     nextTest: input.nextTest.trim().slice(0, 300), note: input.note?.trim().slice(0, 500) || undefined,

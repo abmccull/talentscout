@@ -341,6 +341,8 @@ export type ObservationCameraAngle = "touchline" | "goalEnd" | "wide" | "tactica
 export interface EyeTestMarkInput {
   /** The scout’s view at marking time, independent of the physical passage. */
   cameraAngle?: ObservationCameraAngle;
+  /** Null records whole play. Older marks without this field used the marked shirt. */
+  cameraTargetId?: string | null;
   phaseIndex: number;
   frameIndex: number;
   /** Exact time on a v2 passage. Legacy marks identify a two-second stop. */
@@ -526,7 +528,7 @@ export interface FrameComparisonInput {
 
 /** Public, immutable citations keep just the witnessed action and its original read. */
 export type FiledFrameCitation = Pick<EyeTestMark,
-  "id" | "clipId" | "phaseIndex" | "frameIndex" | "atSeconds" | "cameraAngle" | "playerId" | "description" | "interpretation" | "confidence"> & {
+  "id" | "clipId" | "phaseIndex" | "frameIndex" | "atSeconds" | "cameraAngle" | "cameraTargetId" | "playerId" | "description" | "interpretation" | "confidence"> & {
     observedAt?: ScoutingEvidenceCard["observedAt"];
     still?: {
       viewpoint: "touchline" | "goalEnd";

@@ -18,6 +18,7 @@ interface FilmPitchProps {
   onSelect?: (id: string) => void;
   label: string;
   initialAngle?: FilmAngle;
+  controlledAngle?: FilmAngle;
   onAngleChange?: (angle: FilmAngle) => void;
   clock?: PlaybackClock;
   fitWorkspace?: boolean;
@@ -33,12 +34,13 @@ export function FilmPitch(props: FilmPitchProps) {
   return <RecordedPitch key={props.possession.clip.id} {...props} />;
 }
 
-function RecordedPitch({ possession, seconds, selectedId, cameraId, onCameraChange, onSelect, label, clock, fitWorkspace, initialAngle, onAngleChange, onFirstPicture, onPresented }: FilmPitchProps) {
+function RecordedPitch({ possession, seconds, selectedId, cameraId, onCameraChange, onSelect, label, clock, fitWorkspace, initialAngle, controlledAngle, onAngleChange, onFirstPicture, onPresented }: FilmPitchProps) {
   const { clip, frames } = possession;
   const container = useRef<HTMLDivElement>(null);
   const follow = useCallback(() => onCameraChange(null), [onCameraChange]);
   const track = (id: string) => { onCameraChange(id); onSelect?.(id); };
-  const [angle, setAngle] = useState<FilmAngle>(initialAngle ?? clip.viewpoint ?? "touchline");
+  const [localAngle, setAngle] = useState<FilmAngle>(initialAngle ?? clip.viewpoint ?? "touchline");
+  const angle = controlledAngle ?? localAngle;
   const [renderState, setRenderState] = useState<"loading" | "ready" | "unavailable">("loading");
   const physicalGround = clip.v !== 1 && canRenderGroundRecipe(clip.ground) ? clip.ground : undefined;
   const cinematic = physicalGround && angle !== "tactical";

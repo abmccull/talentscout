@@ -46,9 +46,9 @@ export function isWitnessedFrame(card: ScoutingEvidenceCard): card is ScoutingEv
 }
 
 function cite(mark: EyeTestMark, observedAt?: ScoutingEvidenceCard["observedAt"]): FiledFrameCitation {
-  const { id, clipId, phaseIndex, frameIndex, atSeconds, cameraAngle, playerId, description, interpretation, confidence } = mark;
+  const { id, clipId, phaseIndex, frameIndex, atSeconds, cameraAngle, cameraTargetId, playerId, description, interpretation, confidence } = mark;
   return { id, clipId, phaseIndex, frameIndex, playerId, description, interpretation, confidence,
-    ...(atSeconds !== undefined && { atSeconds }), ...(cameraAngle && { cameraAngle }), ...(observedAt && { observedAt }) };
+    ...(atSeconds !== undefined && { atSeconds }), ...(cameraAngle && { cameraAngle }), ...(cameraTargetId !== undefined && { cameraTargetId }), ...(observedAt && { observedAt }) };
 }
 
 export function markTime(mark: Pick<EyeTestMark, "frameIndex" | "atSeconds">): number {
@@ -216,4 +216,10 @@ export function fileFrameComparison(
     ...(input.publicReason?.trim() && { publicReason: input.publicReason.trim() }),
     ...(input.verdict === "revised" && { revisedRead: input.revisedRead }),
   };
+}
+
+/** Earlier saved marks framed their marked player. Unmarked films open on whole play. */
+export function archivedCameraTarget(mark?: Pick<EyeTestMark, "playerId" | "cameraTargetId">): string | null {
+  if (!mark) return null;
+  return mark.cameraTargetId === undefined ? mark.playerId : mark.cameraTargetId;
 }
