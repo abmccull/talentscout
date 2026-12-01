@@ -1,9 +1,14 @@
 import { Bone, MathUtils, Object3D, Quaternion, Vector3 } from "three";
+import type { ContactPerformance } from "./contactPerformance";
+import { bootBallOffset, bootMarkers } from "./bootMarkers";
 import type { FootballStep } from "./footballerFootwork";
 
 export interface ContactAnchor {
   ball: { x: number; y: number; z: number };
   plant: { x: number; y: number; z: number };
+  origin?: { x: number; z: number };
+  radius?: number;
+  turn?: number;
   firstTouch?: { surface: "instep" | "toe"; ballRadius: number };
 }
 
@@ -112,14 +117,15 @@ export function createContactPlacement(bones: Record<string, Bone>) {
       .copy(chain.multiplyQuaternions(base.quaternion, middle.quaternion).invert())
       .multiply(endOrientation);
   }
-  function dropToReach(side: string, plant: ContactAnchor["plant"], soleDepth: number) {
+  function dropToReach(side: string, plant: ContactAnchor["plant"], soleDepth: number, surfaceOffset?: Vector3) {
     const foot = bones["ankle" + side];
     foot.updateWorldMatrix(true, false);
     upper.setFromMatrixPosition(bones["hip" + side].matrixWorld);
     lower.setFromMatrixPosition(bones["knee" + side].matrixWorld);
     current.setFromMatrixPosition(foot.matrixWorld);
     const reach = upper.distanceTo(lower) + lower.distanceTo(current) - 0.013;
-    offset.set(0, soleDepth, 0.035).applyMatrix4(foot.matrixWorld).sub(current);
+    if (surfaceOffset) offset.copy(surfaceOffset); else offset.set(0, soleDepth, .035);
+    offset.applyMatrix4(foot.matrixWorld).sub(current);
     const dx = plant.x - offset.x - upper.x, dz = plant.z - offset.z - upper.z;
     const height = plant.y - offset.y + Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz));
     return Math.max(0, upper.y - height);
@@ -162,7 +168,7 @@ export function createContactPlacement(bones: Record<string, Bone>) {
         fit(bones["hip" + side], bones["knee" + side], bones["ankle" + side], at, sole.set(0, -0.072, 0.035), weight);
       }
     },
-    steps(plan: FootballStep, weight: number, redirect: number, swing?: { side: number; freedom: number }) {
+    steps(plan: FootballStep, weight: number, redirect: number, swing?: { side: number; freedom: number }, rollThrough = false) {
       if (weight <= 0.001) return;
       let lowerHips = 0;
       // On a long lateral step the straight-line distance to the sole can exceed
@@ -191,9 +197,82 @@ export function createContactPlacement(bones: Record<string, Bone>) {
         const freedom = swing?.side === (side === "L" ? -1 : 1) ? swing.freedom : 0;
         const influence = weight * (1 - freedom) * (1 - step.lift * (1 - redirect));
         if (influence <= 0.001) continue;
-        fit(bones["hip" + side], bones["knee" + side], bones["ankle" + side],
-          step.point, sole.set(0, -0.072, 0.035), influence);
+        const foot = bones["ankle" + side];
+        const roll = rollThrough ? step.toeOff ?? 0 : 0;
+        sole.set(0, -.072, .035);
+        groundPoint.set(step.point.x, step.point.y, step.point.z);
+        if (roll > 0) {
+          // Swap the support marker continuously from mid-sole to the ball
+          // of the foot; the last centimetres of the stride pivot on the toe.
+          const forefoot = .094 * roll;
+          foot.rotateX(.42 * roll);
+          sole.z += forefoot;
+          groundPoint.x += Math.cos(plan.hipsHeading) * forefoot;
+          groundPoint.z += Math.sin(plan.hipsHeading) * forefoot;
+        }
+        fit(bones["hip" + side], bones["knee" + side], foot, groundPoint, sole, influence);
       }
+    },
+    recordedBoot(root: Object3D, anchor: ContactAnchor, performance: ContactPerformance, side: number, scale: number) {
+      const { record, beat, load, weight } = performance;
+      const surface = record.surface;
+      if (surface === "head" || surface === "glove" || !anchor.radius || !anchor.origin) return;
+      const socket = side > 0 ? "R" : "L", other = side > 0 ? "L" : "R";
+      const strike = record.motion === "pass" || record.motion === "shoot";
+      const plant = record.motion === "dribble" ? 0 : load;
+      const foot = bones["ankle" + socket];
+      // Meet a ground ball with the side of the boot. A dribble capture can
+      // otherwise arrive toe-down while the athlete is still travelling.
+      foot.getWorldQuaternion(endOrientation);
+      direction.set(0, 1, 0).applyQuaternion(endOrientation);
+      turn.setFromUnitVectors(direction, bend.set(0, 1, 0));
+      endOrientation.premultiply(turn);
+      foot.parent!.getWorldQuaternion(chain);
+      const flatten = MathUtils.smoothstep(beat, 1.6, 3) * (1 - MathUtils.smoothstep(beat, 3, 4.3));
+      foot.quaternion.slerp(chain.invert().multiply(endOrientation), flatten);
+      const swing = strike ? performance.swing : 0, lift = strike ? performance.lift : 0;
+      // The moving athlete brings their swing into contact from their current
+      // stride, then carries it out toward the recorded outlet. Zero offset at impact.
+      const movement = Math.min(1, Math.abs(beat - 3)) * .74;
+      groundPoint.set(anchor.ball.x + Math.cos(record.heading) * swing + (root.position.x - anchor.origin.x) * movement,
+        anchor.ball.y + lift, anchor.ball.z + Math.sin(record.heading) * swing + (root.position.z - anchor.origin.z) * movement);
+      const radius = anchor.radius / scale;
+      bootBallOffset(tip, side, radius, surface);
+      const aim = weight * (strike ? 1 : smoothReach(beat));
+      const drop = Math.max(plant * dropToReach(other, anchor.plant, bootMarkers.sole.y),
+        aim * dropToReach(socket, groundPoint, 0, tip));
+      bones.pelvis.position.y -= Math.min(.08, drop) / scale;
+      if (plant > .001) {
+        fit(bones["hip" + other], bones["knee" + other], bones["ankle" + other], anchor.plant, bootMarkers.sole, plant);
+      }
+      fit(bones["hip" + socket], bones["knee" + socket], foot, groundPoint, tip, aim);
+    },
+    gloves(root: Object3D, ball: ContactAnchor["ball"], radius: number, scale: number, weight: number, side?: number) {
+      for (const sign of [-1, 1]) {
+        if (side && sign !== side) continue;
+        const socket = sign < 0 ? "L" : "R";
+        const hand = bones["hand" + socket];
+        // Cup the ball between the inside faces of the open hands. Each target
+        // is tangent to the deformed leather shell, expressed in wrist space.
+        root.getWorldQuaternion(endOrientation);
+        hand.parent!.getWorldQuaternion(chain);
+        hand.quaternion.slerp(chain.invert().multiply(endOrientation), weight);
+        tip.set(-sign * .0726, -.0746, .0697);
+        tip.addScaledVector(offset.set(-sign * .98, -.15, .14).normalize(), radius / scale);
+        fit(bones["shoulder" + socket], bones["elbow" + socket], hand, ball, tip, weight);
+      }
+    },
+    header(ball: ContactAnchor["ball"], radius: number, scale: number, weight: number) {
+      // The jump and neck lead the contact. Fit the final centimetres of
+      // elevation to the forehead of the particular athlete in the film.
+      const head = bones.head;
+      tip.set(0, .1724, .1097).addScaledVector(offset.set(0, .32, .95).normalize(), radius / scale);
+      head.localToWorld(tip);
+      const pelvisParent = bones.pelvis.parent!;
+      pelvisParent.worldToLocal(tip);
+      pelvisParent.worldToLocal(groundPoint.set(ball.x, ball.y, ball.z));
+      groundPoint.sub(tip).clampLength(0, .20);
+      bones.pelvis.position.addScaledVector(groundPoint, weight);
     },
     cradle(root: Object3D, ball: ContactAnchor["ball"], weight: number) {
       // Bring each palm to its own side of the ball as the keeper pulls it into the chest.
@@ -293,4 +372,8 @@ export function createContactPlacement(bones: Record<string, Bone>) {
       if (minimum < -0.006) bones.pelvis.position.y -= minimum;
     },
   };
+}
+
+function smoothReach(beat: number) {
+  return MathUtils.smoothstep(beat, 1.5, 3) * (1 - MathUtils.smoothstep(beat, 3, 4.5));
 }

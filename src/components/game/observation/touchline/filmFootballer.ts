@@ -1,10 +1,11 @@
 import { sampleTouchlineFilm, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
-import type { EyeTestClipV2, TouchlineActorPose, TouchlineSample } from "@/engine/observation/touchlineFilmTypes";
+import type { PhysicalEyeTestClip, RecordedContact, TouchlineActorPose, TouchlineSample } from "@/engine/observation/touchlineFilmTypes";
 import type { FootballerPose, createFootballer } from "./footballer";
 import type { ContactAnchor } from "./contactPlacement";
 import type { RecordedMotion } from "./capturedMotion";
 import { planFootballSteps } from "./footballerFootwork";
 import { preparePressurePerformance, pressureFootContacts } from "./pressurePerformance";
+import { contactPerformance, strikeBearing } from "./contactPerformance";
 import { matchBallRadius } from "./matchBallRoll";
 
 const ACTION: Record<string, FootballerPose["action"]> = {
@@ -22,7 +23,7 @@ const ACTION: Record<string, FootballerPose["action"]> = {
 };
 
 function archivedMotion(
-  clip: EyeTestClipV2,
+  clip: PhysicalEyeTestClip,
   actorId: string,
   state: TouchlineActorPose,
   seconds: number,
@@ -56,19 +57,19 @@ function archivedMotion(
 
 /** Actor and ball samples share one event timeline, so replaying backwards or changing lens cannot move contact. */
 export function createFilmPoseSampler(film: EyeTestPossession) {
-  if (film.clip.v !== 2) throw new Error("A physical pitch is required");
+  if (film.clip.v === 1) throw new Error("A physical pitch is required");
   const recorded = film.clip;
   const anchors = new Map<string, Map<number, ContactAnchor>>();
   const footwork = new Map<string, ReturnType<typeof planFootballSteps>>();
   const bearings = new Map<number, TouchlineSample["actors"]>();
   const reception = recorded.pressureReception;
   const pressure = preparePressurePerformance(film, recorded);
-  const duelFootwork = pressureFootContacts(recorded);
+  const duelFootwork = recorded.v === 2 ? pressureFootContacts(recorded) : undefined;
   const shirts = new Map(recorded.actors.map(actor => [actor.id, actor.shirt]));
   const keepers = new Set(recorded.actors.filter((actor) => actor.position === "GK").map((actor) => actor.id));
   const distributions = recorded.ballTravel.filter((path) => path.startHeight > 0.3 && keepers.has(path.fromId));
   const catches = recorded.ballTravel.filter((path) => path.landing === "hands" && path.toId);
-  function contactAnchor(actorId: string, seconds: number, foot: "left" | "right"): ContactAnchor {
+  function contactAnchor(actorId: string, seconds: number, foot: "left" | "right", contact?: RecordedContact): ContactAnchor {
     let actorContacts = anchors.get(actorId);
     if (!actorContacts) {
       actorContacts = new Map();
@@ -76,6 +77,7 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
     }
     const existing = actorContacts.get(seconds);
     if (existing) return existing;
+    contact ??= recorded.v === 3 ? recorded.contacts.find(c => c.actorId === actorId && c.at === seconds) : undefined;
     const at = sampleTouchlineFilm(film, seconds);
     const body = at.actors[actorId],
       lateral = foot === "right" ? -0.14 : 0.14;
@@ -87,7 +89,15 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
         y: 0.008,
       },
     };
-    if (recorded.pressureReception?.at === seconds && recorded.pressureReception.receiverId === actorId) {
+    if (contact) {
+      const travel = body.travelHeading ?? body.heading;
+      anchor.turn = Math.atan2(Math.sin(contact.heading - travel), Math.cos(contact.heading - travel));
+      anchor.origin = { x: body.x, z: body.z };
+      anchor.radius = matchBallRadius(recorded.ground.ball === "lowBounce");
+      const lead = Math.min(.075, contact.approachSpeed * .012);
+      anchor.plant.x -= lead * Math.cos(travel);
+      anchor.plant.z -= lead * Math.sin(travel);
+    } else if (recorded.pressureReception?.at === seconds && recorded.pressureReception.receiverId === actorId) {
       const ballRadius = matchBallRadius(recorded.ground.ball === "lowBounce");
       anchor.firstTouch = { surface: recorded.pressureReception.outcome === "heavy" ? "toe" : "instep", ballRadius };
       anchor.ball = { ...at.ball, y: ballRadius + Math.max(0, at.ball.y - 0.11) };
@@ -116,7 +126,11 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       footwork.set(actorId, steps);
     }
     const step = steps?.(seconds, state.heading);
-    const hipsHeading = step?.hipsHeading ?? state.heading;
+    const record = state.contact;
+    const anchor = record && contactAnchor(actorId, record.at, record.foot, record);
+    const performance = record && contactPerformance(record, seconds, anchor?.turn ?? 0);
+    const striking = record?.motion === "pass" || record?.motion === "shoot";
+    const hipsHeading = (step?.hipsHeading ?? state.heading) + (striking && performance ? strikeBearing(performance) : 0);
     model.root.rotation.y = Math.PI / 2 - hipsHeading;
     // A player following a pass with the eyes can keep the shoulders half-open to the next play.
     // Only an explicitly recorded shoulder check turns the head away from the ball to scan.
@@ -138,7 +152,7 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       );
       if (outgoing) {
         release = {
-          anchor: contactAnchor(actorId, outgoing.start, state.foot),
+          anchor: record?.motion === "throw" && anchor ? anchor : contactAnchor(actorId, outgoing.start, state.foot),
           phase: (seconds - outgoing.start) / 0.6 + 0.5,
         };
         gripWeight = Math.max(0, Math.min(1, (outgoing.start - seconds) / 0.23));
@@ -148,10 +162,10 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
         const incoming = catches.find(
           (path) => path.toId === actorId && seconds >= path.end && seconds < path.end + 0.2,
         );
-        if (incoming) gripWeight *= (seconds - incoming.end) / 0.2;
+        if (incoming && recorded.v === 2) gripWeight *= (seconds - incoming.end) / 0.2;
       }
     }
-    const performance = pressure?.(actorId, seconds);
+    const underPressure = pressure?.(actorId, seconds);
     const duelActor = reception?.receiverId === actorId || reception?.markerId === actorId;
     const touch = duelActor ? duelFootwork?.(actorId, seconds) : undefined;
     return model.pose({
@@ -168,7 +182,11 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       speed: state.speed,
       seconds,
       motion,
-      pressure: performance,
+      pressure: underPressure,
+      performance,
+      physicalContact: anchor,
+      ballRadius: matchBallRadius(recorded.ground.ball === "lowBounce"),
+      documented: recorded.v === 3,
       duelActor,
       duelTouch: touch && { anchor: contactAnchor(actorId, touch.at, state.foot), weight: touch.weight,
         plant: touch.plant, plantWeight: touch.plantWeight },
@@ -177,7 +195,7 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       release,
       contact: motion?.contactAt !== undefined ? contactAnchor(actorId, motion.contactAt, state.foot) : undefined,
       look: -state.headTurn,
-      side: state.foot === "left" ? -1 : 1,
+      side: (record?.foot ?? state.foot) === "left" ? -1 : 1,
     });
   };
 }

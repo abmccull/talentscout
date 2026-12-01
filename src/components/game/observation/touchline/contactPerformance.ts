@@ -1,0 +1,72 @@
+import { MathUtils, Quaternion, type Bone } from "three";
+import type { RecordedContact } from "@/engine/observation/touchlineFilmTypes";
+import correction from "./strikeCorrection.json";
+
+const { clamp, lerp, smoothstep } = MathUtils;
+const lower = new Quaternion(), upper = new Quaternion(), delta = new Quaternion();
+const strikeTracks = Object.entries(correction).map(([bone, samples]) => ({
+  bone, mirrored: bone.replace(/[LR]$/, s => s === "L" ? "R" : "L"), samples,
+}));
+
+export interface ContactPerformance {
+  record: RecordedContact;
+  /** Zero at approach, 1 at the set, 2 at backswing, 3 at impact, 4 at follow and 5 at recovery. */
+  beat: number;
+  weight: number;
+  load: number;
+  turn: number;
+  swing: number;
+  lift: number;
+}
+
+export function contactPerformance(record: RecordedContact, seconds: number, turn: number): ContactPerformance {
+  const { at, backswingAt, followThroughAt, plantAt, recoveryAt } = record;
+  // The penultimate checking stride leads into the load; the very first pose
+  // must match regular locomotion so seeking and transitions stay continuous.
+  const set = lerp(plantAt, backswingAt, .48);
+  const times = [plantAt, set, backswingAt, at, followThroughAt, recoveryAt];
+  let phase = 0;
+  while (phase < 4 && seconds > times[phase + 1]) phase++;
+  const beat = phase + clamp((seconds - times[phase]) / Math.max(.001, times[phase + 1] - times[phase]), 0, 1);
+  const weight = smoothstep(beat, 0, 1) * (1 - smoothstep(beat, 4, 5));
+  const rapid = smoothstep(record.approachSpeed, 1, 5.4);
+  // The loaded window shortens with approach velocity. The boot rolls
+  // through the toe as the next stride takes over.
+  const hold = lerp(.092, .054, rapid);
+  const load = smoothstep(seconds, Math.max(plantAt, at - hold - .085), at - hold)
+    * (1 - smoothstep(seconds, at + hold * .64, Math.min(recoveryAt, at + hold + .092)));
+  const before = seconds < at;
+  const amount = record.take === "shot" ? 1.18 : record.take === "push" ? .62 : 1;
+  const swing = before
+    ? -amount * .30 * smoothstep(beat, 0, 2) * (1 - smoothstep(beat, 2, 3))
+    : amount * .33 * smoothstep(beat, 3, 4) * (1 - smoothstep(beat, 4, 5));
+  const lift = before ? -swing * .47 : swing * .62;
+  return { record, beat, weight, load, turn, swing, lift };
+}
+
+export function strikeBearing(performance: ContactPerformance) {
+  const { beat, turn } = performance;
+  // Open early enough for the shoulders and standing foot to disclose the outlet.
+  // A sharp cutback still crosses the planted leg instead of facing backwards.
+  return clamp(turn, -1.5, 1.5) * smoothstep(beat, 0, 2.8) * (1 - smoothstep(beat, 3.8, 5));
+}
+
+/** Add Blender's load, striking-side swing and first recovery step to the licensed take. */
+export function poseMovingStrike(bones: Record<string, Bone>, performance: ContactPerformance) {
+  const { beat, record, load } = performance;
+  const left = record.foot === "left";
+  const amount = record.take === "shot" ? 1.1 : record.take === "push" ? .64 : .94;
+  const scale = amount * lerp(.7, 1, smoothstep(record.approachSpeed, .5, 5));
+  const position = beat * 4;
+  const index = Math.min(19, Math.floor(position)), fraction = position - index;
+  for (const { bone, mirrored, samples } of strikeTracks) {
+    lower.fromArray(samples, index * 4).normalize();
+    upper.fromArray(samples, (index + 1) * 4).normalize();
+    lower.slerp(upper, fraction);
+    if (left) { lower.y *= -1; lower.z *= -1; }
+    delta.identity().slerp(lower, scale);
+    bones[left ? mirrored : bone].quaternion.multiply(delta);
+  }
+  bones.pelvis.position.x += (left ? 1 : -1) * .043 * load;
+  bones.pelvis.position.y -= .068 * load;
+}

@@ -3,7 +3,7 @@ import { strideCycleMetres, trackPosition } from "@/engine/observation/touchline
 import type { RunTrack } from "@/engine/observation/touchlineFilmTypes";
 
 type Point = { x: number; y: number; z: number };
-export type BootStep = { point: Point; support: number; lift: number };
+export type BootStep = { point: Point; support: number; lift: number; toeOff?: number };
 export interface FootballStep {
   phase: number;
   moving: number;
@@ -125,6 +125,7 @@ export function planFootballSteps(track: RunTrack, duration: number, shirt: numb
       if (phase <= from.stance) {
         const u = phase / from.stance;
         return { point: { x: from.x, y: 0.009, z: from.z }, lift: 0,
+          toeOff: MathUtils.smoothstep(u, .73, .99),
           support: MathUtils.smoothstep(u, 0, 0.16) * (1 - MathUtils.smoothstep(u, 0.73, 1)) };
       }
       const swing = (phase - from.stance) / (1 - from.stance);
