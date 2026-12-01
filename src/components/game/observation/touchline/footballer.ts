@@ -45,6 +45,7 @@ export interface FootballerPose {
   ballDip?: number;
   gaze?: OutfieldGaze;
   carrying?: boolean;
+  revisedSteps?: boolean;
   look?: number;
   side?: -1 | 1;
   seconds?: number;
@@ -315,11 +316,16 @@ export function createFootballer(
   const ankleL = bones.indexOf(byName.ankleL), ankleR = bones.indexOf(byName.ankleR);
   const soleZone = parts.indexOf("sole");
   const soles = { L: [] as number[], R: [] as number[] };
+  const fittedBounds = {L:new T.Box3(), R:new T.Box3()};
+  const bootZones = new Set(["boot","sole","bootPanel","lace"].map(zone => parts.indexOf(zone)));
   const forehead = new T.Vector3(0, .1724, .1097);
   let forward = -Infinity;
   for (let i = 0; i < verts.length / 3; i++) {
     const j = i * 3;
     const joint = data.joints[i * 4];
+    if (options.contactFilmKit && (joint === ankleL || joint === ankleR) && bootZones.has(data.zones[i])) {
+      fittedBounds[joint === ankleL ? "L" : "R"].expandByPoint(point.fromArray(verts,j).applyMatrix4(skeleton.boneInverses[joint]));
+    }
     if (options.contactFilmKit && (joint === ankleL || joint === ankleR) &&
         data.weights[i * 4] >= .999 && data.zones[i] === soleZone) {
       // Rigid outsole vertices include the studs. Keep fitted boot geometry in ankle space.
@@ -341,7 +347,7 @@ export function createFootballer(
     athlete.height, athlete.height, athlete.height,
   );
   root.add(mesh);
-  const contacts = createContactPlacement(byName, soles);
+  const contacts = createContactPlacement(byName, soles, options.contactFilmKit ? fittedBounds : undefined);
   function pose({
     phase,
     stride,
@@ -354,6 +360,7 @@ export function createFootballer(
     ballDip = 0,
     gaze,
     carrying,
+    revisedSteps = false,
     look,
     side = 1,
     seconds = 0,
@@ -707,7 +714,7 @@ export function createFootballer(
       const strike = duelActor && (motion?.kind === "pass" || motion?.kind === "shoot");
       const contactTransition = duelActor && !strike && motion?.contactAt !== undefined ? motion.weight : 0;
       contacts.steps(step, duelActor || (documented && !performance) ? 1 : grounded, T.MathUtils.lerp(redirect, 1, contactTransition),
-        strike ? { side, freedom: motion.weight } : undefined, documented);
+        strike ? { side, freedom: motion.weight } : undefined, documented, revisedSteps);
       if (!duelActor && !documented) contacts.ready(root, stanceSide * (0.068 + 0.05 * build), planted);
       if (activeGait > 0.001) contacts.clearSwing();
     }

@@ -1,4 +1,4 @@
-import { Bone, MathUtils, Object3D, Quaternion, Vector3 } from "three";
+import { Bone, Box3, MathUtils, Object3D, Quaternion, Vector3 } from "three";
 import type { ContactPerformance } from "./contactPerformance";
 import { bootBallOffset, bootMarkers, bootSurfaceNormal } from "./bootMarkers";
 import type { FootballStep } from "./footballerFootwork";
@@ -20,7 +20,8 @@ export interface ContactAnchor {
 }
 
 /** Fit a recorded limb to a world-space contact while keeping the captured bend plane and boot/glove orientation. */
-export function createContactPlacement(bones: Record<string, Bone>, soles?: Record<"L" | "R", number[]>) {
+export function createContactPlacement(bones: Record<string, Bone>, soles?: Record<"L" | "R", number[]>,
+  shoes?: Record<"L" | "R", Box3>) {
   const target = new Vector3(),
     current = new Vector3(),
     offset = new Vector3(),
@@ -157,6 +158,17 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
     foot.parent!.getWorldQuaternion(chain);
     foot.quaternion.copy(chain.invert().multiply(turn).multiply(endOrientation));
   }
+  // Ball and axis are in ankle space. The bounded sweep finds where the
+  // ball's sphere first clears the fitted leather and studs in that direction.
+  function clearDistance(bounds: Box3, ball: Vector3, axis: Vector3, radius: number, limit: number) {
+    let lo = 0, hi = limit;
+    for (let i = 0; i < 8; i++) {
+      const mid = (lo + hi) * .5;
+      if (bounds.distanceToPoint(nextUpper.copy(ball).addScaledVector(axis, -mid)) < radius) lo = mid;
+      else hi = mid;
+    }
+    return hi;
+  }
   function passBesideBall(socket: "L" | "R", ball: ContactAnchor["ball"], radius: number, scale: number, weight: number,
     route: ContactAnchor["approachSide"], support: boolean) {
     if (weight <= .001) return;
@@ -179,8 +191,30 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
     const along = direction.dot(offset);
     const away = Math.sqrt(Math.max(0, safe * safe - offset.lengthSq() + along * along)) - along;
     const feather = 1 - MathUtils.smoothstep(distance, safe, safe + .065);
-    groundPoint.addScaledVector(direction, MathUtils.clamp(away, 0, support ? .26 : .31) * weight * feather);
+    let excursion = MathUtils.clamp(away, 0, support ? .26 : .31) * feather;
+    const bounds = shoes?.[socket];
+    if (bounds && !bounds.isEmpty() && bounds.distanceToPoint(current) < radius / scale + .01) {
+      // A fitted long toe or pitched instep can project beyond the capsule.
+      // Advance the airborne shoe along the known approach until even its
+      // fitted box clears the sphere. The small high-side margin avoids grazing.
+      ankle.getWorldQuaternion(endOrientation);
+      across.copy(direction).applyQuaternion(endOrientation.invert()).multiplyScalar(1 / scale);
+      excursion = Math.max(excursion, clearDistance(bounds, current, across, radius / scale + .012, .34));
+    }
+    groundPoint.addScaledVector(direction, excursion * weight);
     fit(bones["hip" + socket], bones["knee" + socket], ankle, groundPoint, tip.set(0, 0, 0), 1);
+    if (bounds && weight > .98) {
+      // The original route may have placed this swing at full extension.
+      // Fold the recovering leg vertically if the horizontal detour hit
+      // that limit; planted boots never enter this correction.
+      ankle.worldToLocal(current.set(ball.x, ball.y, ball.z));
+      if (bounds.distanceToPoint(current) < radius / scale) {
+        ankle.getWorldQuaternion(endOrientation);
+        across.set(0, 1, 0).applyQuaternion(endOrientation.invert()).multiplyScalar(1 / scale);
+        ankle.getWorldPosition(groundPoint).y += clearDistance(bounds, current, across, radius / scale + .01, .22);
+        fit(bones["hip" + socket], bones["knee" + socket], ankle, groundPoint, tip.set(0, 0, 0), 1);
+      }
+    }
   }
   function clearSupportSole(side: "L" | "R") {
     const points = soles?.[side];
@@ -267,7 +301,7 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
         fit(bones["hip" + side], bones["knee" + side], bones["ankle" + side], at, sole.set(0, -0.072, 0.035), weight);
       }
     },
-    steps(plan: FootballStep, weight: number, redirect: number, swing?: { side: number; freedom: number }, rollThrough = false) {
+    steps(plan: FootballStep, weight: number, redirect: number, swing?: { side: number; freedom: number }, rollThrough = false, revised = false) {
       if (weight <= 0.001) return;
       let lowerHips = 0;
       // On a long lateral step the straight-line distance to the sole can exceed
@@ -281,9 +315,9 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
         // A captured recovery boot may still be pitched toe-down when it meets
         // the new lateral footprint. Roll it onto its sole during weight bearing.
         levelBoot(foot, load * weight);
-        lowerHips = Math.max(lowerHips, dropToReach(side, step.point, -0.072) * load);
+        lowerHips = Math.max(lowerHips, dropToReach(side, step.point, revised ? bootMarkers.sole.y : -.072) * (revised ? MathUtils.smoothstep(load,0,.9) : load));
       }
-      bones.pelvis.position.y -= Math.min(0.14, lowerHips) * weight / bones.pelvis.parent!.matrixWorld.elements[5];
+      bones.pelvis.position.y -= Math.min(revised ? .17 : .14, lowerHips) * weight / bones.pelvis.parent!.matrixWorld.elements[5];
       for (const side of ["L", "R"] as const) {
         const step = side === "L" ? plan.left : plan.right;
         // Meet the next footprint before heel strike. Switching IK on only after
@@ -293,7 +327,7 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
         if (influence <= 0.001) continue;
         const foot = bones["ankle" + side];
         const roll = rollThrough ? step.toeOff ?? 0 : 0;
-        sole.set(0, -.072, .035);
+        sole.set(0, revised ? bootMarkers.sole.y : -.072, .035);
         groundPoint.set(step.point.x, step.point.y, step.point.z);
         if (roll > 0) {
           // Swap the support marker continuously from mid-sole to the ball
@@ -347,7 +381,7 @@ export function createContactPlacement(bones: Record<string, Bone>, soles?: Reco
       if (strike && plant > .001) levelBoot(bones["ankle" + other], plant);
       const drop = Math.max(plant * dropToReach(other, anchor.plant, bootMarkers.sole.y),
         aim * dropToReach(socket, groundPoint, 0, tip));
-      bones.pelvis.position.y -= Math.min(.08, drop) / scale;
+      bones.pelvis.position.y -= Math.min(performance.clearance && record.motion === "receive" ? .13 : .08, drop) / scale;
       if (plant > .001) {
         fit(bones["hip" + other], bones["knee" + other], bones["ankle" + other], anchor.plant, bootMarkers.sole, plant);
       }
