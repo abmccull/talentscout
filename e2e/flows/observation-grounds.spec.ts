@@ -124,6 +124,8 @@ test("switching angle and losing the graphics context preserves the original sel
   await expect(canvas).toHaveAttribute("data-render-state", "ready");
   const shirt = pitch.locator("[data-observation-pitch-marker]:not([data-unidentified-shirt])").first();
   await shirt.click();
+  await pitch.getByRole("slider", { name: "Passage frame" }).press("End");
+  await pitch.getByRole("slider", { name: "Passage frame" }).press("Home");
   await pitch.getByRole("button", { name: "Next passage landmark" }).click();
   const camera = pitch.locator("[data-camera-target]");
   const noteSubject = await camera.getAttribute("data-note-subject");

@@ -35,6 +35,8 @@ test.describe("interactive observation pitch", () => {
     }
     await page.keyboard.press("Enter");
     await expect(players.first()).toHaveAttribute("aria-pressed", "true");
+    await pitch.getByRole("slider", { name: "Passage frame" }).press("End");
+    await pitch.getByRole("slider", { name: "Passage frame" }).press("Home");
     await pitch.getByRole("button", { name: "Next passage landmark" }).click();
     await expect(pitch.getByRole("slider", { name: "Passage frame" })).toHaveValue("1");
     await mark.focus();
