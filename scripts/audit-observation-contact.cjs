@@ -111,6 +111,15 @@ function examine(name, set, clip) {
     const row = { name, set, take: c.take, outcome: c.outcome, actor: actor.id, frame: actor.bodyFrame, foot: c.foot,
       ground: clip.ground.surface, at: c.at, approachMps: c.approachSpeed, signedGapCm: trace[2], gapCmAt60Hz: trace };
     const soles = [], allSoles = [];
+    const ankleIndex = mesh.skeleton.bones.indexOf(ankle), attributes = mesh.geometry.attributes;
+    const supportVertices = [];
+    if (c.motion === "pass" || c.motion === "shoot") {
+      for (let i = 0; i < attributes.position.count; i++) {
+        if (attributes.skinIndex.getX(i) === ankleIndex && attributes.skinWeight.getX(i) >= .9 &&
+          attributes.position.getY(i) < .16) supportVertices.push(i);
+      }
+    }
+    const vertex = new Vector3();
     const count = Math.max(1, Math.ceil((c.recoveryAt - c.plantAt) * 120));
     for (let i = 0; i <= count; i++) {
       const t = c.plantAt + (c.recoveryAt - c.plantAt) * i / count;
@@ -119,7 +128,15 @@ function examine(name, set, clip) {
       if (c.motion === "pass" || c.motion === "shoot") {
         const point = ankle.localToWorld(bootMarkers.sole.clone());
         allSoles.push(point);
-        if (contactPerformance(c, t, 0).load >= .95) soles.push(point);
+        const load = contactPerformance(c, t, 0).load;
+        if (load >= .95) soles.push(point);
+        if (t > c.at && load < .95) {
+          row.recoverySamples = (row.recoverySamples ?? 0) + 1;
+          for (const v of supportVertices) {
+            const y = mesh.getVertexPosition(v, vertex).applyMatrix4(mesh.matrixWorld).y;
+            row.maxRecoveryPenetrationCm = Math.max(row.maxRecoveryPenetrationCm ?? 0, -100 * y);
+          }
+        }
       }
     }
     if (soles.length > 1) {
@@ -127,6 +144,7 @@ function examine(name, set, clip) {
       row.maxLoadedDisplacementCm = round(100 * Math.max(...soles.map(v => v.distanceTo(soles[0]))));
       row.fullActionSupportTravelCm = round(100 * Math.max(...allSoles.map(v => v.distanceTo(allSoles[0]))));
     }
+    if (row.maxRecoveryPenetrationCm !== undefined) row.maxRecoveryPenetrationCm = round(row.maxRecoveryPenetrationCm);
     contacts.push(row);
   }
   anatomy.maxSegmentLengthDeltaCm = round(anatomy.maxSegmentLengthDeltaCm);
@@ -171,6 +189,8 @@ async function main() {
     modelSha256: sha(bytes), scopes: "Physics replay of frozen career inputs and preselected seeds. Anatomy sampled at 120 Hz across both legs during every contact action.",
     gaps: summary(contacts.filter(r => !["catch","parry","miss","throw","header","drop"].includes(r.take)).map(r => Math.abs(r.signedGapCm))),
     plants: summary(contacts.flatMap(r => r.maxLoadedDisplacementCm === undefined ? [] : [r.maxLoadedDisplacementCm])),
+    supportRecoveryPenetrationCm: summary(contacts.flatMap(r =>
+      r.maxRecoveryPenetrationCm === undefined ? [] : [r.maxRecoveryPenetrationCm])),
     reverseBends: rows.reduce((sum, r) => sum + r.anatomy.reverseBends, 0), rows };
   fs.writeFileSync(output, JSON.stringify(report));
   console.log(JSON.stringify({ gaps: report.gaps, plants: report.plants, reverseBends: report.reverseBends }));
