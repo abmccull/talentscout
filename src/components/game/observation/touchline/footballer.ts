@@ -290,6 +290,20 @@ export function createFootballer(
   });
   const skeleton = new T.Skeleton(bones);
   mesh.bind(skeleton);
+  // Determine where the ball first meets this fitted face/hair silhouette.
+  // In the bind pose the head-local outward direction runs across the brow.
+  const headIndex = bones.indexOf(byName.head);
+  const forehead = new T.Vector3(0, .1724, .1097);
+  let forward = -Infinity;
+  for (let i = 0; i < verts.length / 3; i++) {
+    if (data.joints[i * 4] !== headIndex || data.weights[i * 4] < .999) continue;
+    const j = i * 3;
+    const reach = .32 * verts[j + 1] + .95 * verts[j + 2];
+    if (reach > forward) { forward = reach; forehead.fromArray(verts, j); }
+  }
+  if (forward > -Infinity) {
+    byName.head.worldToLocal(forehead);
+  }
   if (options.number !== undefined) {
     const print = jerseyNumber(options.number, palette[0], athlete);
     if (print) byName.chest.add(print);
@@ -340,6 +354,12 @@ export function createFootballer(
       dive = action === "dive";
     const recordedStrike = performance?.record.motion === "pass" || performance?.record.motion === "shoot";
     const recordedCatch = performance?.record.take === "catch" || performance?.record.take === "drop";
+    // A tall player can head a dropping ball with a small nod; the same cross
+    // asks a shorter athlete to leave the ground. Put the apex at the recorded
+    // height before solving the last centimetres against the forehead.
+    const jumpHeight = leap && documented && physicalContact
+      ? T.MathUtils.clamp((physicalContact.ball.y - ballRadius * .32) / athlete.height - 1.67, -.12, .42)
+      : .29;
     const compress = (gather ? 0.19 : slide ? 0.25 : protect ? 0.09 : 0) * beat;
     const swing = Math.sin(phase),
       ready = 1 - pace,
@@ -359,7 +379,7 @@ export function createFootballer(
         compress -
         settle +
         breath * 0.006 +
-        (leap ? 0.29 : dive ? 0.09 : 0) * beat,
+        (leap ? jumpHeight : dive ? 0.09 : 0) * beat,
       0,
     );
     byName.pelvis.rotation.set(
@@ -669,7 +689,7 @@ export function createFootballer(
           contacts.gloves(root, physicalContact.ball, ballRadius, athlete.height, T.MathUtils.smoothstep(beat, 1.5, 3) * weight, side);
         }
       } else if (record.surface === "head") {
-        contacts.header(physicalContact.ball, ballRadius, athlete.height, weight * T.MathUtils.smoothstep(beat, 1, 3));
+        contacts.header(physicalContact.ball, forehead, ballRadius, athlete.height, weight * T.MathUtils.smoothstep(beat, 1, 3));
       } else {
         contacts.recordedBoot(root, physicalContact, performance, side, athlete.height, liveBall);
       }
