@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -23,6 +23,22 @@ function packetTimes(media) {
   if (!pts.length || pts.some((t,i)=>!Number.isFinite(t)||(i>0&&t<=pts[i-1]))) throw Error("Invalid frame index in "+media);
   return pts;
 }
+function indexPictures(media, digest, count, panelWidth, panelHeight) {
+  // Some browsers snap even a mid-frame seek to a neighbouring VP8 picture.
+  // Step decoded stills to make paused inspection independent of playback heuristics.
+  const relative = "frames/" + digest.slice(0,20);
+  const folder=path.join(root,relative), done=path.join(folder,"index.json");
+  if (!existsSync(done)) {
+    mkdirSync(folder,{recursive:true});
+    execFileSync(values.ffmpeg,["-hide_banner","-loglevel","error","-y","-threads","2","-i",media,
+      "-vf","scale="+panelWidth+":"+panelHeight+",tile=4x4","-fps_mode","passthrough","-an","-threads","2",
+      "-q:v","3","-start_number","0",path.join(folder,"%03d.jpg")],{windowsHide:true});
+    const sheets=readdirSync(folder).filter(name=>/^[0-9]+\.jpg$/.test(name));
+    if(sheets.length!==Math.ceil(count/16)) throw Error("Missing decoded frames in "+media);
+    writeFileSync(done,JSON.stringify({digest,count,panelWidth,panelHeight,sheets:sheets.length}));
+  }
+  return {directory:relative,width:panelWidth,height:panelHeight};
+}
 const report={};
 for(const [id,title] of cases) {
   report[id] = {title};
@@ -39,7 +55,10 @@ for(const [id,title] of cases) {
       if(digest!==view.mediaSha256) throw Error("Media fingerprint mismatch: "+media);
       const frames=packetTimes(media);
       if(label==="close" && frames.length!==480) throw Error("Incomplete diagnostic sequence in "+media);
-      info.views[label] = {file:[rev,take,view.file].join("/"),frames,wallMs:view.wallMs};
+      const width=label==="close"?640:Math.min(view.width,832);
+      const height=label==="close"?432:2*Math.round(width*view.height/view.width/2);
+      const stills=indexPictures(media,digest,frames.length,width,height);
+      info.views[label] = {stills,file:[rev,take,view.file].join("/"),frames,wallMs:view.wallMs};
     }
     report[id][rev]=info;
   }
