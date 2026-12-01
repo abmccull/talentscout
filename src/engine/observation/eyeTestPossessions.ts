@@ -27,7 +27,7 @@ export type {
 export type EyeTestClip = EyeTestClipV1 | PhysicalEyeTestClip;
 
 function recordNewFilm(input: Parameters<typeof recordPassage>[0], version: 2 | 3) {
-  const clip = recordPassage(input);
+  const clip = recordPassage(input, version);
   return version === 3 ? compileContactFilm(clip) : clip;
 }
 export interface EyeTestPossession {

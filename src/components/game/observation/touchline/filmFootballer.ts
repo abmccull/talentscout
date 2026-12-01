@@ -1,3 +1,4 @@
+import { rigSideForFilm } from "@/engine/observation/filmSides";
 import { sampleTouchlineFilm, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
 import type { PhysicalEyeTestClip, RecordedContact, TouchlineActorPose, TouchlineSample } from "@/engine/observation/touchlineFilmTypes";
 import type { FootballerPose, createFootballer } from "./footballer";
@@ -59,6 +60,11 @@ function archivedMotion(
 export function createFilmPoseSampler(film: EyeTestPossession) {
   if (film.clip.v === 1) throw new Error("A physical pitch is required");
   const recorded = film.clip;
+  // The pose solver, authored correction and footprint offsets all operate in socket space.
+  // Translate once here. Notes, archived footage and the tactical view retain football-side labels.
+  const rigContacts = new Map(recorded.v === 3 ? recorded.contacts.map(contact => [contact, {
+    ...contact, foot: rigSideForFilm(recorded, contact.foot), supportFoot: rigSideForFilm(recorded, contact.supportFoot),
+  }] as const) : []);
   const anchors = new Map<string, Map<number, ContactAnchor>>();
   const footwork = new Map<string, ReturnType<typeof planFootballSteps>>();
   const bearings = new Map<number, TouchlineSample["actors"]>();
@@ -134,7 +140,8 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       footwork.set(actorId, steps);
     }
     const step = steps?.(seconds, state.heading);
-    const record = state.contact;
+    const record = state.contact && rigContacts.get(state.contact);
+    const rigFoot = record?.foot ?? rigSideForFilm(recorded, state.foot);
     const anchor = record && contactAnchor(actorId, record.at, record.foot, record);
     const performance = record && contactPerformance(record, seconds, anchor?.turn ?? 0);
     const striking = record?.motion === "pass" || record?.motion === "shoot";
@@ -160,7 +167,7 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       );
       if (outgoing) {
         release = {
-          anchor: record?.motion === "throw" && anchor ? anchor : contactAnchor(actorId, outgoing.start, state.foot),
+          anchor: record?.motion === "throw" && anchor ? anchor : contactAnchor(actorId, outgoing.start, rigFoot),
           phase: (seconds - outgoing.start) / 0.6 + 0.5,
         };
         gripWeight = Math.max(0, Math.min(1, (outgoing.start - seconds) / 0.23));
@@ -197,14 +204,14 @@ export function createFilmPoseSampler(film: EyeTestPossession) {
       ballRadius: matchBallRadius(recorded.ground.ball === "lowBounce"),
       documented: recorded.v === 3,
       duelActor,
-      duelTouch: touch && { anchor: contactAnchor(actorId, touch.at, state.foot), weight: touch.weight,
+      duelTouch: touch && { anchor: contactAnchor(actorId, touch.at, rigFoot), weight: touch.weight,
         plant: touch.plant, plantWeight: touch.plantWeight },
       heldBall,
       gripWeight,
       release,
-      contact: motion?.contactAt !== undefined ? contactAnchor(actorId, motion.contactAt, state.foot) : undefined,
+      contact: motion?.contactAt !== undefined ? contactAnchor(actorId, motion.contactAt, rigFoot) : undefined,
       look: -state.headTurn,
-      side: (record?.foot ?? state.foot) === "left" ? -1 : 1,
+      side: rigFoot === "left" ? -1 : 1,
     });
   };
 }

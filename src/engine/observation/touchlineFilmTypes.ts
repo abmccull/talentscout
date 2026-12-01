@@ -186,6 +186,8 @@ export interface RecordedContact {
 
 export interface EyeTestClipV3 extends Omit<EyeTestClipV2, "v"> {
   v: 3;
+  /** Pre-release v3 archives without this flag store asset socket names. New films use the player's own left and right. */
+  sideConvention?: "anatomical";
   contacts: RecordedContact[];
   ballSegments: BallSegmentV3[];
 }

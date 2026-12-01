@@ -1,3 +1,4 @@
+import { actorContactSide } from "./filmSides";
 import { angleDelta, carryCompatible, contactPoint, locomotion, rounded, smooth, trackPosition, within } from "./touchlineTracks";
 export { contactPoint, recordGroundCarries, rounded, trackPosition, within } from "./touchlineTracks";
 import { applyLooseBallReactions, sampleBallSegments } from "./ballPhysicsV3";
@@ -137,7 +138,7 @@ function playerPose(clip: PhysicalEyeTestClip, actor: EyeTestActor, t: number): 
     headTurn,
     pose,
     phase,
-    foot: reachSide ?? clip.contactFeet?.[actor.id] ?? (actor.shirt % 2 ? "right" : "left"),
+    foot: reachSide ?? actorContactSide(clip, actor),
     ...(gaitPhase !== undefined && { gaitPhase, travelHeading: move.heading, actionWeight, motion }),
   };
 }

@@ -6,10 +6,15 @@ import { createFootballer, loadFootballerModel } from "@/components/game/observa
 import { contactPerformance } from "@/components/game/observation/touchline/contactPerformance";
 import { bootMarkers } from "@/components/game/observation/touchline/bootMarkers";
 import { planFootballSteps } from "@/components/game/observation/touchline/footballerFootwork";
+import { createFilmPoseSampler } from "@/components/game/observation/touchline/filmFootballer";
+import { createRecordedFootballer } from "@/components/game/observation/touchline/touchlineScene";
+import { recordPassage } from "@/engine/observation/recordTouchlineFilm";
+import { compileContactFilm } from "@/engine/observation/recordContactFilm";
+import { createTrainingFilm, playEyeTestClip, sampleTouchlineFilm } from "@/engine/observation/eyeTestPossessions";
 import type { RecordedContact, RunTrack } from "@/engine/observation/touchlineFilmTypes";
 
-function bootSurfaceDistance(mesh: SkinnedMesh, side: string, ball: Vector3) {
-  const bone = mesh.skeleton.bones.findIndex(b => b.name === "ankle" + side);
+function skinDistance(mesh: SkinnedMesh, boneName: string, ball: Vector3) {
+  const bone = mesh.skeleton.bones.findIndex(b => b.name === boneName);
   const { skinIndex } = mesh.geometry.attributes;
   const index = mesh.geometry.index!.array;
   const triangle = new Triangle(), point = new Vector3();
@@ -25,17 +30,21 @@ function bootSurfaceDistance(mesh: SkinnedMesh, side: string, ball: Vector3) {
   return nearest;
 }
 
+async function loadRig() {
+  const bytes = readFileSync("public/models/touchline/footballer-v1.glb");
+  const gltf = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, "");
+  const original = GLTFLoader.prototype.loadAsync;
+  try {
+    GLTFLoader.prototype.loadAsync = async () => gltf;
+    await loadFootballerModel();
+  } finally {
+    GLTFLoader.prototype.loadAsync = original;
+  }
+}
+
 describe("physical performance on a V3 recording", () => {
   it("keeps the loaded boot and striking surface on their anchors through a moving turn", async () => {
-    const bytes = readFileSync("public/models/touchline/footballer-v1.glb");
-    const gltf = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, "");
-    const original = GLTFLoader.prototype.loadAsync;
-    try {
-      GLTFLoader.prototype.loadAsync = async () => gltf;
-      await loadFootballerModel();
-    } finally {
-      GLTFLoader.prototype.loadAsync = original;
-    }
+    await loadRig();
     for (const frame of ["slight", "intermediate", "filledOut"] as const) {
       for (const foot of ["left", "right"] as const) {
         const side = foot === "left" ? -1 : 1;
@@ -75,12 +84,60 @@ describe("physical performance on a V3 recording", () => {
         const {x,y,z} = anchor.ball;
         for (const frames of [-3, -2, -1]) {
           sample(record.at + frames / 60);
-          const gap = bootSurfaceDistance(mesh, side < 0 ? "L" : "R", new Vector3(x, y, z)) - r;
+          const gap = skinDistance(mesh, side < 0 ? "ankleL" : "ankleR", new Vector3(x, y, z)) - r;
           expect(gap).toBeGreaterThan(.01);
         }
         sample(record.at);
-        expect(Math.abs(bootSurfaceDistance(mesh, side < 0 ? "L" : "R", new Vector3(x,y,z)) - r)).toBeLessThan(.02);
+        expect(Math.abs(skinDistance(mesh, side < 0 ? "ankleL" : "ankleR", new Vector3(x,y,z)) - r)).toBeLessThan(.02);
       }
+    }
+  });
+
+  it("records anatomical feet and glove reach using the visible athlete's own forward axis", async () => {
+    await loadRig();
+    const ground = createTrainingFilm("footedness", 0).ground;
+    const sides = new Set<string>();
+    for (const foot of ["left", "right"] as const) {
+      const raw = recordPassage({sourceId:"receiving-feet", phaseIndex:0, minute:4, ground,
+        openingLead:"lead",players:[{playerId:"lead",name:"Lead",position:"CM",playingFoot:foot,
+          isFocused:false,focusedPhases:[],focusHistory:[]}]}, 3);
+      const clip = compileContactFilm(raw);
+      expect(clip.contactFeet?.lead).toBe(foot);
+      const contact = clip.contacts.find(c => c.actorId === "lead" && c.motion === "receive")!;
+      expect(contact.foot).toBe(foot);
+      checkContact(clip, contact);
+    }
+    for (let seed = 0; seed < 40 && sides.size < 2; seed++) {
+      const clip = createTrainingFilm("hand-" + seed, 10, 3);
+      const contact = clip.contacts.find(c => c.motion === "save" && c.outcome !== "miss");
+      if (!contact || sides.has(contact.foot)) continue;
+      checkContact(clip, contact);
+      expect(clip.events.find(e => e.actorId === contact.actorId && e.at === contact.at)?.reachSide).toBe(contact.foot);
+      sides.add(contact.foot);
+    }
+    expect([...sides].sort()).toEqual(["left", "right"]);
+
+    function checkContact(clip: ReturnType<typeof compileContactFilm>, contact: RecordedContact) {
+      const actor = clip.actors.find(a => a.id === contact.actorId)!;
+      const model = createRecordedFootballer(actor, true);
+      model.root.updateMatrixWorld(true);
+      const mesh = model.root.getObjectByName("matchKit") as SkinnedMesh;
+      // Determine handedness from the actual rest-pose hip positions and toe direction,
+      // independently of the runtime side mapping, bone suffix spelling and camera.
+      const ankle = mesh.skeleton.getBoneByName("ankleR")!;
+      const forward = ankle.localToWorld(bootMarkers.toe.clone()).sub(ankle.localToWorld(bootMarkers.heel.clone()));
+      const right = forward.cross(new Vector3(0, 1, 0)).normalize();
+      const spread = mesh.skeleton.getBoneByName("hipR")!.getWorldPosition(new Vector3())
+        .sub(mesh.skeleton.getBoneByName("hipL")!.getWorldPosition(new Vector3()));
+      const positiveRight = spread.dot(right) > 0;
+      const suffix = (contact.foot === "right") === positiveRight ? "R" : "L";
+      const film = playEyeTestClip(clip);
+      const moment = sampleTouchlineFilm(film, contact.at);
+      createFilmPoseSampler(film)(model, actor.id, moment.actors[actor.id], contact.at, moment);
+      model.root.updateMatrixWorld(true);
+      const {x,y,z}=moment.ball;
+      const distance = skinDistance(mesh, (contact.surface === "glove" ? "hand" : "ankle") + suffix, new Vector3(x,y,z));
+      expect(Math.abs(distance - .11)).toBeLessThan(.02);
     }
   });
 

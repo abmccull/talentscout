@@ -196,6 +196,7 @@ export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | P
   )
     return false;
   if (value.v === 3 && (
+    (value.sideConvention !== undefined && value.sideConvention !== "anatomical") ||
     value.duration !== 8 || typeof value.sourceId !== "string" || !Array.isArray(value.groundCarries) ||
     !validContactTimeline(value.contacts, ids, value.events) || !validateBallSegments(value.ballSegments, ids)
   )) return false;
