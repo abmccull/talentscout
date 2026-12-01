@@ -28,6 +28,7 @@ const rollingResistance: Record<GroundSnapshot["surface"], number> = {
 function resistance(g: GroundSnapshot) {
   return rollingResistance[g.surface] * (g.condition === "soft" ? 1.4 : g.condition === "damp" ? 0.88 : 1);
 }
+export { resistance as rollingDeceleration };
 
 /** Keep the receiver's first adjustment tied to the actual arrival. Throws need time to descend;
  * a return under pressure and an invitation to run onto a pass have different release weights. */
