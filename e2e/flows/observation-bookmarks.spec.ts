@@ -39,10 +39,11 @@ test("a scout can browse shirts, save two moments and return to either picture i
   await testInfo.attach("setup-preload", { body: JSON.stringify({ transfers, start, ready }), contentType: "application/json" });
   for (const viewport of [{ width: 390, height: 844 }, { width: 820, height: 1040 }, { width: 1920, height: 1080 }, { width: 1280, height: 800 }]) {
     await page.setViewportSize(viewport);
-    await expect(mark).toBeInViewport({ ratio: 1 });
     const rect = await pitch.getByTestId("touchline-film-canvas").boundingBox();
     expect(rect).toBeTruthy();
-    await testInfo.attach("watch-area-" + viewport.width, { body: JSON.stringify({ viewport, rect }), contentType: "application/json" });
+    const button = await mark.boundingBox();
+    await testInfo.attach("watch-area-" + viewport.width, { body: JSON.stringify({ viewport, rect, button }), contentType: "application/json" });
+    await expect(mark).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: testInfo.outputPath(`watch-${viewport.width}.png`) });
   }
 

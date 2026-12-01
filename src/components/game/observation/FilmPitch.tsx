@@ -161,7 +161,7 @@ function RecordedPitch({ possession, seconds, selectedId, cameraId, onCameraChan
         </select>
       </label></div> : <span>{pitchOrientationLabel(viewpoint, clip.attackingSide ?? "dark")}</span>}
     </div>
-    <div className={`relative isolate w-full overflow-hidden rounded border border-[#607967] bg-[#294335] ${fitWorkspace ? "order-1 h-[clamp(14rem,43dvh,23rem)] sm:h-[clamp(17rem,50dvh,32rem)] lg:h-[clamp(17rem,calc(100dvh-20rem),72dvh)]" : "aspect-[1.9]"}`} role="group" aria-label={`${label} pitch`}>
+    <div className={`relative isolate w-full overflow-hidden rounded border border-[#607967] bg-[#294335] ${fitWorkspace ? "order-1 h-[clamp(14rem,43dvh,23rem)] sm:h-[clamp(17rem,50dvh,32rem)] lg:h-[clamp(17rem,calc(100dvh-21rem),72dvh)]" : "aspect-[1.9]"}`} role="group" aria-label={`${label} pitch`}>
       {board && <div className="absolute inset-0" data-testid="touchline-tactical-board">
       {physicalGround ? <TacticalPitchSurface ground={physicalGround} goalEnd={goalEnd} /> : <div aria-hidden="true" className="pointer-events-none absolute inset-[4%] border border-[#68816e]">
         <div className={goalEnd ? "absolute top-1/2 w-full border-t border-[#68816e]" : "absolute left-1/2 h-full border-l border-[#68816e]"} />
