@@ -48,7 +48,8 @@ describe("physical performance on a V3 recording", () => {
     for (const frame of ["slight", "intermediate", "filledOut"] as const) {
       for (const foot of ["left", "right"] as const) {
         const side = foot === "left" ? -1 : 1;
-        const model = createFootballer({identity: "turning-prospect", bodyFrame: frame, shirt: 0x23454a, shorts: 0x334344, skin: 0xc88b66});
+        const model = createFootballer({identity: "turning-prospect", bodyFrame: frame, contactFilmKit: true,
+          shirt: 0x23454a, shorts: 0x334344, skin: 0xc88b66});
         const record: RecordedContact = {
           actorId: "turning-prospect", foot, supportFoot: side > 0 ? "left" : "right",
           motion: "pass", take: "driven", outcome: "release", surface: "instep",
@@ -63,6 +64,13 @@ describe("physical performance on a V3 recording", () => {
         const mesh = model.root.getObjectByName("matchKit") as SkinnedMesh;
         const plant = model.root.getObjectByName(side > 0 ? "ankleL" : "ankleR")!;
         const samples: Vector3[] = [];
+        const supportJoint = mesh.skeleton.bones.indexOf(mesh.skeleton.getBoneByName(plant.name)!);
+        const attributes = mesh.geometry.attributes;
+        const supportVertices = Array.from({ length: attributes.position.count }, (_, i) => i).filter(i =>
+          attributes.skinIndex.getX(i) === supportJoint && attributes.skinWeight.getX(i) >= .9 && attributes.position.getY(i) < .16);
+        expect(supportVertices.length).toBeGreaterThan(20);
+        let recoveryFloor = Infinity;
+        const vertex = new Vector3();
         const sample = (t: number) => {
           const plan = step(t, Math.PI / 2), performance = contactPerformance(record, t, -.25);
           const phase = t <= record.at ? .5 * (t - record.plantAt) / (record.at - record.plantAt) :
@@ -77,7 +85,13 @@ describe("physical performance on a V3 recording", () => {
         for (let i = -30; i < 32; i++) {
           const perf = sample(record.at + i / 120);
           if (perf.load >= .95) samples.push(plant.localToWorld(bootMarkers.sole.clone()));
+          if (i > 0 && perf.load < .90) {
+            for (const v of supportVertices) {
+              recoveryFloor = Math.min(recoveryFloor, mesh.getVertexPosition(v, vertex).applyMatrix4(mesh.matrixWorld).y);
+            }
+          }
         }
+        expect(recoveryFloor).toBeGreaterThan(-.012);
         expect(samples.length).toBeGreaterThan(9);
         const excursion = Math.max(...samples.flatMap(a => samples.map(b => a.distanceTo(b))));
         expect(excursion).toBeLessThan(.02);

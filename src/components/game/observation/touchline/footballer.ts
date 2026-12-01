@@ -308,11 +308,21 @@ export function createFootballer(
   // Determine where the ball first meets this fitted face/hair silhouette.
   // In the bind pose the head-local outward direction runs across the brow.
   const headIndex = bones.indexOf(byName.head);
+  const ankleL = bones.indexOf(byName.ankleL), ankleR = bones.indexOf(byName.ankleR);
+  const soleZone = parts.indexOf("sole");
+  const soles = { L: [] as number[], R: [] as number[] };
   const forehead = new T.Vector3(0, .1724, .1097);
   let forward = -Infinity;
   for (let i = 0; i < verts.length / 3; i++) {
-    if (data.joints[i * 4] !== headIndex || data.weights[i * 4] < .999) continue;
     const j = i * 3;
+    const joint = data.joints[i * 4];
+    if (options.contactFilmKit && (joint === ankleL || joint === ankleR) &&
+        data.weights[i * 4] >= .999 && data.zones[i] === soleZone) {
+      // Rigid outsole vertices include the studs. Keep fitted boot geometry in ankle space.
+      point.fromArray(verts, j).applyMatrix4(skeleton.boneInverses[joint]);
+      soles[joint === ankleL ? "L" : "R"].push(point.x, point.y, point.z);
+    }
+    if (joint !== headIndex || data.weights[i * 4] < .999) continue;
     const reach = .32 * verts[j + 1] + .95 * verts[j + 2];
     if (reach > forward) { forward = reach; forehead.fromArray(verts, j); }
   }
@@ -327,7 +337,7 @@ export function createFootballer(
     athlete.height, athlete.height, athlete.height,
   );
   root.add(mesh);
-  const contacts = createContactPlacement(byName);
+  const contacts = createContactPlacement(byName, soles);
   function pose({
     phase,
     stride,
