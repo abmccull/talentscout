@@ -35,7 +35,11 @@ test.describe("guided opening discovery hook", () => {
       const help = pitch.getByRole("button", { name: "How to watch", exact: true });
       await expect(help).toHaveAttribute("aria-expanded", "false");
       await shirt.click();
+      const picture = pitch.getByRole("group", { name: "Live passage pitch", exact: true });
+      await expect(pitch.getByTestId("touchline-film-canvas")).toHaveAttribute("data-render-state", /^(ready|unavailable)$/, { timeout: 20_000 });
+      const openingPicture = await picture.screenshot();
       await pitch.getByRole("button", { name: "Next passage landmark", exact: true }).click();
+      await expect.poll(async () => (await picture.screenshot()).equals(openingPicture)).toBe(false);
       await quickMark.focus();
       await page.keyboard.press("Enter");
       await expect(pitch.getByRole("status")).toContainText("Mark saved");
@@ -156,6 +160,8 @@ test.describe("guided opening discovery hook", () => {
     await actors.first().focus();
     await page.keyboard.press("ArrowRight");
     await expect(actors.nth(1)).toBeFocused();
+    await expect(actors.nth(1)).toHaveAttribute("aria-pressed", "false");
+    await page.keyboard.press("Enter");
     await expect(actors.nth(1)).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: "Next passage landmark" }).click();
     await mark.click();
@@ -192,14 +198,16 @@ test.describe("guided opening discovery hook", () => {
     const name = tracked!.match(/^Track (.+?),/)![1];
     await saveFilmMark(page, { playerName: name, nextTest: "Follow the return run in a second watch." });
     const evidence = page.locator('[data-tutorial-id="observation-evidence-feed"]');
-    await expect(evidence.getByRole("heading", { name: "What you noticed" })).toBeVisible();
+    await expect(evidence.getByRole("heading", { name: "Your bookmarks" })).toBeVisible();
     await expect.poll(() => page.evaluate(() => {
       const state = (window as any).__GAME_STORE__.getState();
       return state.activeSession.eyeTestMarks.map((m: any) => m.playerId);
     })).toHaveLength(1);
     await finishFilmWatch(page, "confirm");
     const reflection = page.getByRole("region", { name: "Your witnessed actions" });
-    const witnessed = await reflection.getByTestId("witnessed-frame").first().locator("p").nth(1).innerText();
+    const markedFrame = reflection.getByTestId("witnessed-frame").first();
+    await markedFrame.getByText("Recorded account", { exact: true }).click();
+    const witnessed = await markedFrame.locator("details").filter({ has: page.getByText("Recorded account", { exact: true }) }).locator("p").innerText();
     await expect(reflection).toContainText(name);
     await expect(reflection).toContainText("Follow the return run in a second watch.");
     const completeReflection = page.getByRole("button", { name: "Complete Reflection" });

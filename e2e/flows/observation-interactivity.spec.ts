@@ -29,7 +29,7 @@ test.describe("interactive observation pitch", () => {
     if (count > 1) {
       await page.keyboard.press("ArrowRight");
       await expect(players.nth(1)).toBeFocused();
-      await expect(players.nth(1)).toHaveAttribute("aria-pressed", "true");
+      await expect(players.nth(1)).toHaveAttribute("aria-pressed", "false");
       await page.keyboard.press("Home");
       await expect(players.first()).toBeFocused();
     }

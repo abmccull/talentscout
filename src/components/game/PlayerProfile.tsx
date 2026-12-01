@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { reviewableFootage } from "@/engine/scout/footageReview";
 import { Badge } from "@/components/ui/badge";
 import { useState, useMemo } from "react";
-import { getReturnMatchOpponents } from "@/engine/observation/eyeTestFollowUp";
+import { getReturnMatchOpponents, getReturnWatchAlternative } from "@/engine/observation/eyeTestFollowUp";
 import { FileText, ArrowLeft, Eye, Star, ArrowUp, ArrowDown, Minus, MessageCircle, GraduationCap, Target, TrendingUp, TrendingDown, AlertTriangle, CalendarPlus, ClipboardList, Phone, Users, HeartPulse, Handshake, Flame, Snowflake, Send, RotateCcw, X, Globe, ChevronRight } from "lucide-react";
 import type {
   AttributeReading,
@@ -211,7 +211,8 @@ export function PlayerProfile() {
     : projectPlayerDevelopmentEnvironment(gameState, player);
   const recurringInjuryConcern = hasObservableRecurringInjuryConcern(player.injuryHistory);
   const canonicalPlayerId = resolvedPlayer.playerId;
-  const returnOpponents = activeTab === "evidence" ? getReturnMatchOpponents(gameState, canonicalPlayerId) : undefined;
+  const alternative = activeTab === "evidence" && !isRetired
+    ? getReturnWatchAlternative(useGameStore.getState().getAvailableCalendarActivities(), canonicalPlayerId) : undefined;
   const unsignedYouthRecord = resolvedPlayer.unsignedYouth;
   const dossierValue = dossierMarketValue(player.age, Boolean(unsignedYouthRecord && !unsignedYouthRecord.placed), player.marketValue);
   const relatedPlayerIds = new Set(
@@ -1496,7 +1497,14 @@ export function PlayerProfile() {
           <div className={activeTab === "evidence" ? "space-y-4 lg:col-span-2" : "hidden"}>
             {notebook.length > 0 && <section className="space-y-3" aria-label="Witnessed actions">
               <h3 className="font-semibold">Witnessed actions</h3>
-              {notebook.map(({ mark, clip, inNotebook }) => <EyeTestEvidenceNote key={mark.id} mark={mark} clip={clip} privateNotebook={inNotebook} returnOpponents={returnOpponents}
+              {notebook.map(({ mark, clip, inNotebook }) => <EyeTestEvidenceNote key={mark.id} mark={mark} clip={clip} privateNotebook={inNotebook} returnOpponents={activeTab === "evidence" && inNotebook ? getReturnMatchOpponents(gameState, canonicalPlayerId, mark.id) : undefined}
+                alternative={inNotebook && alternative?.targetId ? {
+                  label: alternative.description,
+                  open: () => {
+                    setPendingCalendarActivity({ type: alternative.type, targetId: alternative.targetId!, label: alternative.description });
+                    setScreen("calendar");
+                  },
+                } : undefined}
                 planTest={isRetired || !inNotebook ? undefined : followUp => {
                   setPendingCalendarActivity({ type: "followUpSession", targetId: canonicalPlayerId, eyeTestFollowUp: followUp,
                     label: (followUp.match === "smallSided" ? "Small-sided return watch" : "Full-pitch return watch") + " · " + player.firstName + " " + player.lastName });

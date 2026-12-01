@@ -20,7 +20,7 @@ interface Props {
 export function FrameMarkForm({ actor, fact, phaseIndex, frameIndex, atSeconds, existing, onSave, onClose }: Props) {
   const [interpretation, setInterpretation] = useState<EvidenceClassificationId>(existing?.interpretation ?? "noConclusion");
   const [confidence, setConfidence] = useState<EyeTestMarkInput["confidence"]>(existing?.confidence ?? "tentative");
-  const [reaction, setReaction] = useState<EyeTestMarkInput["reaction"]>(existing?.reaction ?? "interesting");
+  const [reaction, setReaction] = useState<EyeTestMarkInput["reaction"]>(existing?.reaction ?? "needs_more_data");
   const [nextTest, setNextTest] = useState(existing?.nextTest ?? "");
   const [note, setNote] = useState(existing?.note ?? "");
   const [rejected,setRejected] = useState(false);
@@ -40,7 +40,7 @@ export function FrameMarkForm({ actor, fact, phaseIndex, frameIndex, atSeconds, 
     }
   }} className="mt-2 border-t border-[var(--border)] pt-3" aria-label="Record your observation" data-tutorial-id="observation-reactions">
     <h3 className="font-semibold text-[var(--foreground)]">Your mark · {actor.name} · {atSeconds ?? frameIndex * 2}s</h3>
-    <p className="mt-1 text-sm text-[var(--muted-foreground)]">{fact.description}</p>
+    <details className="text-sm text-[var(--muted-foreground)]"><summary className="w-fit cursor-pointer py-2">Recorded account</summary><p>{fact.description}</p></details>
     {existing && (existing.atSeconds ?? existing.frameIndex * 2) !== (atSeconds ?? frameIndex * 2) && <p className="mt-1 text-sm">Saving this frame replaces your {existing.atSeconds ?? existing.frameIndex * 2}s mark for this shirt in this passage.</p>}
     {actor.contextual && <p className="mt-1 text-sm text-[var(--muted-foreground)]">Unidentified player · This mark stays in the watch notebook.</p>}
     <div className="mt-3 grid grid-cols-2 gap-2">

@@ -23,7 +23,7 @@ import { describeFlaggedMoment } from "@/engine/observation/momentReading";
 import { buildSessionEvidenceCards } from "@/engine/scout/evidenceModel";
 import { isOpeningDiscoverySession } from "@/engine/youth/openingCase";
 import { useGameStore } from "@/stores/gameStore";
-import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
+import { EyeTestEvidenceNote, OriginalWatchRead } from "./observation/EyeTestEvidenceNote";
 import { captureEyeTestClip } from "@/engine/observation/eyeTestPossessions";
 
 // =============================================================================
@@ -115,6 +115,10 @@ function EvidenceSynthesisPanel({
   const cues = useMemo(() => buildSessionEvidenceCards(session), [session]);
   if (session.eyeTestVersion === 1) return <section aria-label="Your witnessed actions" className="space-y-3">
     <h2 className="font-semibold">Your witnessed actions</h2>
+    {session.eyeTestFollowUp && <section aria-label="Earlier watch" className="border-l-2 border-[var(--border)] pl-3">
+      <p className="font-medium">Earlier watch · {session.eyeTestFollowUp.question || "Return observation"}</p>
+      <OriginalWatchRead plan={session.eyeTestFollowUp} />
+    </section>}
     {(session.eyeTestMarks ?? []).length
       ? session.eyeTestMarks!.map(mark => <EyeTestEvidenceNote key={mark.id} mark={mark}
           clip={captureEyeTestClip(session, mark.phaseIndex)}

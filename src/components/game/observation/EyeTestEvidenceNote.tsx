@@ -1,4 +1,4 @@
-import type { EyeTestMark } from "@/engine/core/types";
+import type { EyeTestMark, PlannedEyeTest } from "@/engine/core/types";
 import { useState } from "react";
 import { FOLLOW_UP_CONDITIONS, RETURN_MATCHES, WATCH_POSITIONS, suggestedReturnMatch, type getReturnMatchOpponents } from "@/engine/observation/eyeTestFollowUp";
 import type { Activity } from "@/engine/core/types";
@@ -14,10 +14,19 @@ const labels: Record<EyeTestMark["interpretation"], string> = {
   physicalRepeatability: "repeat physical effort", anomaly: "an unusual action", noConclusion: "insufficient evidence",
 };
 
-export function EyeTestEvidenceNote({ mark, actor, privateNotebook = false, planTest, returnOpponents, clip }: {
+export function OriginalWatchRead({ plan }: { plan: PlannedEyeTest }) {
+  return <div className="space-y-1 text-sm text-[var(--muted-foreground)]">
+    <p>Original read · {labels[plan.originalInterpretation]}{plan.originalConfidence && ` · ${plan.originalConfidence} confidence`}</p>
+    {plan.originalNote && <p>Private note · {plan.originalNote}</p>}
+    {plan.tradeoff && <p>{plan.tradeoff}</p>}
+  </div>;
+}
+
+export function EyeTestEvidenceNote({ mark, actor, privateNotebook = false, planTest, alternative, returnOpponents, clip }: {
   mark: EyeTestMark; actor?: string; privateNotebook?: boolean;
   clip?: EyeTestClip;
   planTest?: (followUp: NonNullable<Activity["eyeTestFollowUp"]>) => void;
+  alternative?: { label: string; open: () => void };
   returnOpponents?: ReturnType<typeof getReturnMatchOpponents>;
 }) {
   const [condition, setCondition] = useState<keyof typeof FOLLOW_UP_CONDITIONS>("open");
@@ -26,7 +35,7 @@ export function EyeTestEvidenceNote({ mark, actor, privateNotebook = false, plan
   const match = chosenMatch ?? suggestedReturnMatch(condition);
   return <div className="space-y-1 border-l-2 border-[var(--border)] pl-3 text-sm" data-testid="witnessed-frame">
     <p className="font-semibold">{actor && actor + " · "}Passage {mark.phaseIndex + 1}, {markTime(mark)}s</p>
-    <p>{mark.description}</p>
+    <details><summary className="w-fit cursor-pointer py-2">Recorded account</summary><p>{mark.description}</p></details>
     {clip && <ArchivedFilmReplay clip={clip} mark={mark} />}
     <p className="text-[var(--muted-foreground)]">Your original read · {labels[mark.interpretation]} · {mark.confidence} confidence</p>
     {mark.nextTest && <p>Next watch · {mark.nextTest}</p>}
@@ -62,8 +71,12 @@ export function EyeTestEvidenceNote({ mark, actor, privateNotebook = false, plan
       </details>
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" onClick={() => planTest({ condition, match, viewpoint, markId: mark.id })}>Plan this test</Button>
-        <span className="text-sm text-[var(--muted-foreground)]">1 planner slot · 2 passages</span>
+        <span className="text-sm text-[var(--muted-foreground)]">1 planner day · 2 passages</span>
       </div>
+      {alternative && <div className="text-sm text-[var(--muted-foreground)]">
+        <p>Another use of that day</p>
+        <Button variant="link" onClick={alternative.open}>{alternative.label}</Button>
+      </div>}
     </div>}
   </div>;
 }

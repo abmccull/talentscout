@@ -65,6 +65,7 @@ import {
 } from "./ObservationPhase";
 import { YouthPortraitWithFallback } from "./YouthPortrait";
 import { ObservationPitch } from "./observation/ObservationPitch";
+import { OriginalWatchRead } from "./observation/EyeTestEvidenceNote";
 import { LeaveObservationButton } from "./observation/LeaveObservationButton";
 import { FOLLOW_UP_CONDITIONS, RETURN_MATCHES, WATCH_POSITIONS } from "@/engine/observation/eyeTestFollowUp";
 import { notebookInsightBlockReason, notebookInsightScope } from "@/engine/insight/notebookInsight";
@@ -732,6 +733,7 @@ const SetupView = memo(function SetupView({ session, onBegin, onQuestionChange }
         <h3 className="font-semibold text-zinc-100">Your planned test · {FOLLOW_UP_CONDITIONS[session.eyeTestFollowUp.condition]}</h3>
         {session.eyeTestFollowUp.match && <p className="text-sm">{RETURN_MATCHES[session.eyeTestFollowUp.match]}
           {session.eyeTestFollowUp.opponent && " against " + session.eyeTestFollowUp.opponent.name + "’s practice side"} · {WATCH_POSITIONS[session.eyeTestFollowUp.viewpoint ?? "touchline"]}</p>}
+        <OriginalWatchRead plan={session.eyeTestFollowUp} />
         {session.eyeTestFollowUp.question && <p className="mt-1 text-sm text-zinc-300">{session.eyeTestFollowUp.question}</p>}
         <p className="mt-1 text-sm text-zinc-400">Watch {players.find((p) => p.playerId === session.eyeTestFollowUp?.playerId)?.name ?? "the prospect"} and mark a frame if that condition occurs.</p>
       </section>}
@@ -1237,6 +1239,7 @@ export function ObservationScreen() {
   const { state, mode } = activeSession;
   const ModeIcon = MODE_ICONS[mode];
   const isLiveWatch = mode === "fullObservation";
+  const filmWatch = isLiveWatch && state === "active" && activeSession.eyeTestVersion === 1;
   const encounter = gameState && findTouchlineEncounter(gameState, activeSession);
   const isOpeningWatch = isOpeningDiscoverySession(activeSession);
 
@@ -1254,7 +1257,7 @@ export function ObservationScreen() {
         <div className="relative z-10 flex flex-1 flex-col min-h-0">
 
           {/* ── Top info bar ────────────────────────────────────────────── */}
-          <div className="shrink-0 border-b border-[#27272a] bg-[#0c0c0c] px-3 py-2.5 sm:px-4">
+          <div className={filmWatch ? "sr-only" : "shrink-0 border-b border-[#27272a] bg-[#0c0c0c] px-3 py-2.5 sm:px-4"}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2 sm:gap-3">
                 <ModeIcon size={14} className="signal-focus shrink-0" aria-hidden="true" />
@@ -1313,11 +1316,12 @@ export function ObservationScreen() {
           {state === "active" && currentPhase && (
             isLiveWatch ? (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="active-observation-layout">
-                <div className="grid min-h-0 min-w-0 flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:grid-cols-[minmax(0,1fr)_390px] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden lg:pb-0 xl:grid-cols-[minmax(0,1fr)_420px]">
-                <div className="flex min-h-0 min-w-0 flex-col">
+                <div className={filmWatch ? "flex min-h-0 flex-1 flex-col overflow-y-auto pb-20 lg:pb-0" : "grid min-h-0 min-w-0 flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:grid-cols-[minmax(0,1fr)_390px] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden lg:pb-0 xl:grid-cols-[minmax(0,1fr)_420px]"}>
+                <div className={filmWatch ? "contents" : "flex min-h-0 min-w-0 flex-col"}>
                   <ObservationPitch session={activeSession} phase={currentPhase} selectedPlayerId={selectedPitchPlayerId} onSelectPlayer={handlePitchPlayerSelect} />
                 </div>
-                <aside className="flex min-h-0 min-w-0 flex-col bg-[var(--background)] pb-6 lg:overflow-y-auto" aria-label="Your scouting notebook" ref={notebookRef}>
+                {filmWatch && isHalfTime && <HalftimeApproachPanel selected={activeSession.halftimeApproach} onSelect={handleHalftimeApproach} />}
+                {!filmWatch && <aside className="flex min-h-0 min-w-0 flex-col bg-[var(--background)] pb-6 lg:overflow-y-auto" aria-label="Your scouting notebook" ref={notebookRef}>
                   {activeSession.eyeTestVersion !== 1 && <FocusPanel session={activeSession} onAllocateFocus={handleAllocateFocus} onRemoveFocus={handleRemoveFocus} selectedPlayerId={selectedPitchPlayerId} />}
                   {isHalfTime && <HalftimeApproachPanel selected={activeSession.halftimeApproach} onSelect={handleHalftimeApproach} />}
                   <section className="border-t border-white/10 px-4 py-3 sm:px-6 sm:py-5" aria-labelledby="observation-evidence-heading" data-tutorial-id="observation-evidence-feed">
@@ -1329,13 +1333,8 @@ export function ObservationScreen() {
                       <span className="mt-1 text-sm tabular-nums text-zinc-400">{currentPhase.minute}′</span>
                     </div>
                     <p className="mt-2 hidden text-xs leading-5 text-zinc-400 sm:block">A first impression. Test it before you make a claim.</p>
-                    {activeSession.eyeTestVersion === 1 ? (
-                      activeSession.eyeTestMarks?.length
-                        ? <p className="text-sm text-zinc-300">{activeSession.eyeTestMarks.at(-1)?.description}</p>
-                        : <p className="text-sm text-zinc-300">Select a shirt and save a frame, or keep watching until you have a reason to follow someone.</p>
-                    ) : <PhaseContent phase={currentPhase} session={activeSession} flaggedMomentIds={flaggedMomentIds} hasPhaseFlag={hasPhaseFlag} requiredLeadId={openingPhaseRequiresFlag ? gameState?.openingCase?.playerId : undefined} onAllocateFocus={handleAllocateFocus} onFlagMoment={handleFlagMoment} onDialogueChoice={handleDialogueChoice} onDataPointSelect={handleDataPointSelect} onStrategicChoice={handleStrategicChoice} />}
+                    <PhaseContent phase={currentPhase} session={activeSession} flaggedMomentIds={flaggedMomentIds} hasPhaseFlag={hasPhaseFlag} requiredLeadId={openingPhaseRequiresFlag ? gameState?.openingCase?.playerId : undefined} onAllocateFocus={handleAllocateFocus} onFlagMoment={handleFlagMoment} onDialogueChoice={handleDialogueChoice} onDataPointSelect={handleDataPointSelect} onStrategicChoice={handleStrategicChoice} />
                   </section>
-                  {activeSession.eyeTestVersion === 1 && <div id="eye-test-notebook-editor" className="empty:hidden px-4 sm:px-6" />}
                   {activeSession.flaggedMoments.length > 0 && (
                     <details className="border-t border-white/10 px-4 py-4 sm:px-6">
                       <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-zinc-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]">In your notebook · {activeSession.flaggedMoments.length} {activeSession.flaggedMoments.length === 1 ? "moment" : "moments"}</summary>
@@ -1352,7 +1351,7 @@ export function ObservationScreen() {
                       </ol>
                     </details>
                   )}
-                </aside>
+                </aside>}
                 </div>
                 <div className="fixed inset-x-0 bottom-0 z-20 border-t border-white/10 bg-[var(--background)] px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6 lg:static lg:shrink-0" data-tutorial-id="observation-session-controls" data-testid="mobile-observation-controls">
                   {encounter ? (
@@ -1366,11 +1365,11 @@ export function ObservationScreen() {
                     </section>
                   ) : (
                   <div className="flex items-center justify-between gap-3">
-                    <div className="hidden text-xs leading-5 text-zinc-400 sm:block"><span className="font-medium text-zinc-200">Passage {activeSession.currentPhaseIndex + 1} of {activeSession.phases.length}</span><br />{activeSession.flaggedMoments.length} recorded · {activeSession.eyeTestVersion === 1 ? "from your watch" : `${activeSession.focusTokens.available} focus remaining`}</div>
+                    <div className="hidden text-xs leading-5 text-zinc-400 sm:block"><span className="font-medium text-zinc-200">Passage {activeSession.currentPhaseIndex + 1} of {activeSession.phases.length}</span><br />{filmWatch ? activeSession.eyeTestMarks?.length ?? 0 : activeSession.flaggedMoments.length} recorded · {filmWatch ? "from your watch" : `${activeSession.focusTokens.available} focus remaining`}</div>
                     <div className="flex w-full items-center gap-2 sm:w-auto">
                       {!isOpeningWatch && <LeaveObservationButton session={activeSession} />}
                       {insightActions.length > 0 && <Button variant="outline" className="min-h-11 shrink-0 gap-2 text-zinc-300" onClick={openInsightOverlay} aria-label="Use Insight action"><Zap size={14} aria-hidden="true" /><span className="hidden min-[430px]:inline">Insight</span><span className="tabular-nums">{insightState.points}</span></Button>}
-                      <Button className="min-h-11 min-w-0 flex-1 gap-2 sm:min-w-56 sm:flex-none" onClick={openingPhaseRequiresFlag ? revealOpeningFlag : handleAdvancePhase} disabled={!isLastPhase && requiresHalftimeChoice && !openingPhaseRequiresFlag} data-tutorial-id={isOpeningWatch && activeSession.currentPhaseIndex === 0 ? "observation-advance-to-standout" : undefined}>
+                      <Button variant={filmWatch ? "outline" : "default"} className="min-h-11 min-w-0 flex-1 gap-2 sm:min-w-40 sm:flex-none" onClick={openingPhaseRequiresFlag ? revealOpeningFlag : handleAdvancePhase} disabled={!isLastPhase && requiresHalftimeChoice && !openingPhaseRequiresFlag} data-tutorial-id={isOpeningWatch && activeSession.currentPhaseIndex === 0 ? "observation-advance-to-standout" : undefined}>
                         {isLastPhase ? "Reflect on the watch" : openingPhaseRequiresFlag ? "Find a moment to flag" : requiresHalftimeChoice ? "Choose how to watch" : "Next phase"}<ChevronRight size={16} className="shrink-0" aria-hidden="true" />
                       </Button>
                     </div>

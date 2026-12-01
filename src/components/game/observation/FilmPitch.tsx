@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { canRenderGroundRecipe, pitchOrientationLabel, projectEyeTestPoint, sampleTouchlineFilm, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
 import { TacticalPitchSurface } from "./touchline/TacticalPitchSurface";
 import { TouchlineSurface } from "./touchline/TouchlineSurface";
+import { useFilmContactSound } from "./touchline/useFilmContactSound";
 import type { FilmAngle, PlaybackClock } from "./touchline/filmCamera";
 
 const pointAt = (from: readonly number[], to: readonly number[], ratio: number) =>
@@ -36,6 +37,7 @@ export function FilmPitch(props: FilmPitchProps) {
 
 function RecordedPitch({ possession, seconds, selectedId, cameraId, onCameraChange, onSelect, label, clock, fitWorkspace, initialAngle, controlledAngle, onAngleChange, onFirstPicture, onPresented }: FilmPitchProps) {
   const { clip, frames } = possession;
+  const present = useFilmContactSound(clip, onSelect ? clock : undefined, onPresented);
   const container = useRef<HTMLDivElement>(null);
   const follow = useCallback(() => onCameraChange(null), [onCameraChange]);
   const track = (id: string) => { onCameraChange(id); onSelect?.(id); };
@@ -46,8 +48,8 @@ function RecordedPitch({ possession, seconds, selectedId, cameraId, onCameraChan
   const cinematic = physicalGround && angle !== "tactical";
   const board = !cinematic || renderState !== "ready";
   useLayoutEffect(() => {
-    if (board) onPresented?.(seconds);
-  }, [board, onPresented, seconds]);
+    if (board) present(seconds);
+  }, [board, present, seconds]);
   useEffect(() => {
     if (!cinematic || renderState !== "loading") onFirstPicture?.();
   }, [cinematic, renderState, onFirstPicture]);
@@ -93,7 +95,8 @@ function RecordedPitch({ possession, seconds, selectedId, cameraId, onCameraChan
   const ball = projectEyeTestPoint(physical ? toBoard(physical.ball) : pointAt(current.ball, next.ball, ratio), viewpoint);
   const roster = useRef<HTMLDivElement>(null);
   const ordered = useMemo(() => [...clip.actors].sort((a, b) => Number(Boolean(a.contextual)) - Number(Boolean(b.contextual))), [clip.actors]);
-  const hasSelection = ordered.some(actor => actor.id === selectedId);
+  const [focusedShirt, setFocusedShirt] = useState<string | null>(null);
+  const tabStop = focusedShirt ?? selectedId ?? ordered[0]?.id;
   useEffect(() => {
     const strip = roster.current;
     const button = strip?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
@@ -112,12 +115,13 @@ function RecordedPitch({ possession, seconds, selectedId, cameraId, onCameraChan
     let target = (actorIndex + ordered.length + delta) % ordered.length;
     if (event.key === "Home") target = 0;
     if (event.key === "End") target = ordered.length - 1;
-    track(ordered[target].id);
-    roster.current?.querySelectorAll<HTMLButtonElement>("[data-observation-pitch-marker]")[target]?.focus({ preventScroll: true });
+    const focus = roster.current?.querySelectorAll<HTMLButtonElement>("[data-observation-pitch-marker]")[target];
+    focus?.focus({ preventScroll: true });
+    focus?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
-  return <div ref={container} data-camera-target={cameraId ?? "play"} data-note-subject={selectedId ?? undefined} data-film-seconds={seconds} data-clip-id={clip.id}>
-    <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-[var(--muted-foreground)]">
+  return <div ref={container} className={fitWorkspace ? "flex min-w-0 flex-col" : undefined} data-camera-target={cameraId ?? "play"} data-note-subject={selectedId ?? undefined} data-film-seconds={seconds} data-clip-id={clip.id}>
+    <div className={`mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-[var(--muted-foreground)] ${fitWorkspace ? "order-2" : ""}`}>
       <span>{label} · {physicalGround ? <><strong className="font-semibold text-[var(--foreground)]">{physicalGround.groundName}</strong>{" · "}{physicalGround.pitchName} · {physicalGround.locality}</>
         : clip.v !== 1 ? "Recorded pitch" : clip.venue === "smallSided" ? "Small-sided game" : "Full-pitch game"}</span>
       {physicalGround ? <div className="flex items-center gap-2">
@@ -133,7 +137,7 @@ function RecordedPitch({ possession, seconds, selectedId, cameraId, onCameraChan
         </select>
       </label></div> : <span>{pitchOrientationLabel(viewpoint, clip.attackingSide ?? "dark")}</span>}
     </div>
-    <div className={`relative isolate aspect-[1.9] w-full overflow-hidden rounded border border-[#607967] bg-[#294335] ${fitWorkspace ? "lg:max-h-[max(13rem,calc(100dvh-27rem))]" : ""}`} role="group" aria-label={`${label} pitch`}>
+    <div className={`relative isolate w-full overflow-hidden rounded border border-[#607967] bg-[#294335] ${fitWorkspace ? "order-1 h-[clamp(14rem,43dvh,23rem)] sm:h-[clamp(17rem,50dvh,32rem)] lg:h-[clamp(17rem,calc(100dvh-20rem),72dvh)]" : "aspect-[1.9]"}`} role="group" aria-label={`${label} pitch`}>
       {board && <div className="absolute inset-0" data-testid="touchline-tactical-board">
       {physicalGround ? <TacticalPitchSurface ground={physicalGround} goalEnd={goalEnd} /> : <div aria-hidden="true" className="pointer-events-none absolute inset-[4%] border border-[#68816e]">
         <div className={goalEnd ? "absolute top-1/2 w-full border-t border-[#68816e]" : "absolute left-1/2 h-full border-l border-[#68816e]"} />
@@ -158,17 +162,17 @@ function RecordedPitch({ possession, seconds, selectedId, cameraId, onCameraChan
         style={{ left: `${ball[0]}%`, top: `${ball[1]}%`, transform: !physical && current.ownerId ? "translate(45%, 45%)" : "translate(-50%, -50%)" }} />
       </div>}
       {cinematic && <TouchlineSurface possession={possession} seconds={seconds} cameraId={cameraId} selectedId={selectedId}
-        angle={angle} clock={clock} onSelect={onSelect ? track : undefined} onPresented={onPresented} onRenderState={setRenderState} />}
+        angle={angle} clock={clock} onSelect={onSelect ? track : undefined} onPresented={present} onRenderState={setRenderState} />}
     </div>
-    {clip.v !== 1 && <div className="mt-1 flex flex-wrap justify-between gap-x-2 text-xs text-[var(--muted-foreground)]">
+    {clip.v !== 1 && <div className="order-4 mt-1 flex flex-wrap justify-between gap-x-2 text-xs text-[var(--muted-foreground)]">
       <span>{clip.officialFixture && "Reconstructed passage · "}{clip.venue === "smallSided" ? "Small-sided game" : "Full-pitch game"}{physicalGround && ` · ${physicalGround.playersPerSide} a side · ${physicalGround.surface} · ${physicalGround.indoor ? "indoors" : physicalGround.weather}`}</span>
       <span>{!physicalGround ? "Tactical view · venue artwork unavailable" : cinematic && renderState === "unavailable" ? "Tactical view · 3D unavailable" : pitchOrientationLabel(viewpoint, clip.attackingSide)}</span>
     </div>}
-    {onSelect && <div className="mt-2 flex max-w-full gap-x-2 overflow-x-auto overscroll-x-contain" ref={roster} data-tutorial-id="observation-film-actors" role="group" aria-label="Players in view">
+    {onSelect && <div className="order-3 flex max-w-full gap-x-2 overflow-x-auto overscroll-x-contain" ref={roster} data-tutorial-id="observation-film-actors" role="group" aria-label="Players in view">
       {ordered.map((actor,index) => <button type="button" key={actor.id} data-observation-pitch-marker data-unidentified-shirt={actor.contextual || undefined}
-        onClick={() => track(actor.id)} onKeyDown={event => navigate(event, index)}
+        onClick={() => track(actor.id)} onFocus={() => setFocusedShirt(actor.id)} onKeyDown={event => navigate(event, index)}
         aria-label={actor.contextual ? `Track unidentified ${actor.side} shirt ${actor.shirt}` : `Track ${actor.name}, ${actor.position}, ${actor.side} shirt ${actor.shirt}`}
-        aria-pressed={actor.id === selectedId} tabIndex={actor.id === selectedId || (!hasSelection && index === 0) ? 0 : -1}
+        aria-pressed={actor.id === selectedId} tabIndex={actor.id === tabStop ? 0 : -1}
         className={`flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-1 text-sm focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-[var(--primary)] ${actor.id === selectedId ? "border-[var(--primary)] text-[var(--foreground)]" : "border-transparent text-[var(--muted-foreground)]"}`}>
         <span className={`inline-flex size-5 items-center justify-center border text-xs font-bold ${actor.side === "dark" ? "rounded-full border-white/60 bg-[#16271f] text-white" : "rounded-sm border-[#212f24] bg-[#e0e6dc] text-[#16271f]"}`}>{actor.shirt}</span>{actor.contextual ? "Unidentified · " + actor.side : actor.name}
       </button>)}
