@@ -91,7 +91,8 @@ describe("dated cash decisions", () => {
 
   it("settles an actual debt instalment before deciding whether a delegated Saturday can go ahead", () => {
     const state = career(2);
-    state.finances = { ...state.finances!, balance: 200, starterBonus: undefined,
+    state.finances = { ...state.finances!, balance: 200,
+      starterBonus: { ...state.finances!.starterBonus, starterStipendWeeksRemaining: 0 },
       activeLoan: { id: "business", type: "business", principal: 180, monthlyInterestRate: 0, remainingBalance: 180,
         monthlyPayment: 180, status: "active", startSeason: 1, startWeek: 1, nextPaymentSeason: 1, nextPaymentWeek: 2 } };
     const fee = { date: {season: 1, week: 2}, label: "Fen Common delegate", amount: -100, requiresAvailableCash: true };
