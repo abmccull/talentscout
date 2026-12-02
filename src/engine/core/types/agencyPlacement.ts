@@ -47,8 +47,13 @@ export interface AgencyPlacementClause extends AgencyPlacementClauseTerms {
 }
 
 export interface AgencyPlacementAgreement extends Omit<AgencyPlacementQuote, "clauses"> {
+  /** Dated sources attached to the accepted recommendation before the case is archived. */
+  scoutingRecord?: {
+    watch?: GameDate & { observationId: string; groundName?: string; markedAction?: string };
+    familyDecision?: string;
+  };
   /** Frozen on registration, so future payments keep their original sourcing credit. */
-  staffOrigin?: { employeeId: string; workProductId: string; playerName: string };
+  staffOrigin?: { employeeId: string; workProductId: string; playerName: string; employeeName?: string; retainedOn?: GameDate };
   quoteId: string;
   signed: GameDate;
   movementId: string;

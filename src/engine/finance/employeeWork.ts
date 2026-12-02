@@ -28,6 +28,7 @@ import {
 import { addGameWeeksWithSeasonLength } from "../core/gameDate";
 import { buildYouthRetainerBrief } from "./retainerBriefs";
 import { chooseStaffLead, staffFieldSkills } from "./staffScouting";
+import { hasWeeklyFixtureDuty } from "./staffAttendance";
 import { isInStaffTraining } from "./employeeSkills";
 import { postingAllowsAssignment } from "./staffPosting";
 
@@ -543,7 +544,8 @@ export function processEmployeeWork(
       continue;
     }
 
-    if (emp.currentAssignment?.fieldworkId || emp.currentAssignment?.placementCheckId) continue;
+    if (emp.currentAssignment?.fieldworkId || emp.currentAssignment?.placementCheckId ||
+      hasWeeklyFixtureDuty(finances, emp.id, { season, week })) continue;
     if (!emp.currentAssignment || emp.currentAssignment.type === "idle") {
       result.logEntries.push({ week, season, action: `${emp.name} is idle — no assignment.` });
       continue;

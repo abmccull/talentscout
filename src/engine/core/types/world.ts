@@ -135,6 +135,8 @@ export type TournamentCategory = "named" | "grassroots" | "international" | "age
 export type TournamentPrestige = "local" | "regional" | "national" | "international";
 
 export interface TournamentEvent {
+  /** Invitation-only edition arranged by a local contact for a specific territory trial. */
+  territoryTrialId?: string;
   /** Venue for this edition, including the allocated group and finals pitches. */
   groundAssignment?: import("../../world/observationGrounds").TournamentGroundAssignment;
   id: string;

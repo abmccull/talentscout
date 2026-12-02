@@ -35,6 +35,30 @@ const clause = (state: GameState, kind: string) => deal(state).clauses.find(c =>
 const at = (week: number, season = 1) => ({ season, week });
 
 describe("signed independent agency placement agreements", () => {
+  it("keeps the winning pitch's own dated watch and family explanation after its source file is archived", () => {
+    const state = makeState({ scoutingPhilosophy: "academyFirst" });
+    state.scout.id = "owner";
+    const quote = offer(state, "upside", "academy");
+    const kept = { id: "kept", scoutId: "owner", playerId, ...at(2), context: "schoolMatch",
+      eyeTestMarkIds: ["keeper-touch"], sourceSessionId: "school-final" };
+    Object.assign(state, {
+      placementReports: { [quote.sourceId]: { scoutId: "owner", targetClubId: host, reportId: "file",
+        offer: { status: "signed", reason: "The family chose a route to the first team.", agencyTerms: { quotes: [quote] } } } },
+      reports: { file: { scoutId: "owner", playerId, submittedSeason: 1, submittedWeek: 3,
+        evidenceObservationIds: ["someone-else", "after-filing", "another-scout", "kept"] } },
+      observations: { kept, "someone-else": { ...kept, playerId: "other", ...at(1) },
+        "after-filing": { ...kept, ...at(4) }, "another-scout": { ...kept, scoutId: "associate", ...at(1) } },
+      reflectionJournal: { session: { ...at(2), sessionId: "school-final", observationIds: ["kept"],
+        eyeTestMarks: [{ id: "keeper-touch", playerId, clipId: "catch", description: "Gathered the cross" }],
+        eyeTestClips: [{ id: "catch", v: 3, ground: { groundName: "Pump House Field" } }] } },
+    });
+    const registered = sign(state, quote);
+    const archived = { ...registered, reports: {}, observations: {}, reflectionJournal: {} };
+    expect(deal(archived).scoutingRecord).toEqual({ familyDecision: "The family chose a route to the first team.",
+      watch: { ...at(2), observationId: "kept", groundName: "Pump House Field", markedAction: "Gathered the cross" } });
+    const unrelated = sign({ ...state, placementReports: {} }, quote);
+    expect(deal(unrelated).scoutingRecord).toBeUndefined();
+  });
   it("keeps the original employee's credit through dismissal, delayed settlement and a later add-on", () => {
     const state = makeState();
     state.finances!.staffWorkProducts = [{

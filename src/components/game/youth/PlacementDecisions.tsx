@@ -41,7 +41,7 @@ function OfferComparison({ state, youthId }: { state: GameState; youthId: string
             <dt>Expires</dt><dd>Season {offer.expiresSeason}, week {offer.expiresWeek}</dd>
           </dl>
           <ClubPathwayHistory state={state} clubId={targetClubId} />
-          {state.scout.careerPath === "independent" && offer.agencyTerms && <PlacementAgreementChoices sourceId={id} clubName={club}
+          {state.scout.careerPath === "independent" && offer.agencyTerms && <PlacementAgreementChoices state={state} sourceId={id} clubName={club}
             quotes={offer.agencyTerms.quotes} selected={offer.agencyTerms.selected} onChoose={choice => chooseTerms(id, choice)} />}
           {offer.agencyTerms === null && <p className="my-2 text-sm text-[var(--muted-foreground)]">The club offers this pathway without an agency fee.</p>}
           <Button variant="outline" className="mt-2" disabled={favored?.id === id}

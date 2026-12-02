@@ -16,7 +16,14 @@ describe.each(["schoolMatch", "databaseQuery", "oppositionAnalysis"] as const)("
     let store = {
       gameState: {
         currentWeek: 1, currentSeason: 1, guidedSessionRequested: requested,
-        scout: { fatigue: 0 }, schedule: createWeekSchedule(1, 1),
+        scout: { fatigue: 0, homeCountry: "england" }, schedule: createWeekSchedule(1, 1),
+        unsignedYouth: {
+          "school-pupil": {
+            id: "school-pupil", country: "england", regionId: "subregion_england_east_anglia",
+            placed: false, retired: false, visibility: 15,
+            player: { id: "school-winger", firstName: "Ellis", lastName: "Ward", age: 15, position: "RW" },
+          },
+        },
       },
     } as unknown as GameStoreState;
     const get: GetState = () => store;

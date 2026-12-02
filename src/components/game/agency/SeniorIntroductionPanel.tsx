@@ -41,7 +41,7 @@ export function SeniorIntroductionPanel({ playerId, reportId }: { playerId: stri
       </label>
       <p className="mt-2 text-[var(--muted-foreground)]">{selected.reason}. The club decides whether to sign the player.
         {" "}The agreement starts on a completed registration.</p>
-      {quotes.length > 0 && <PlacementAgreementChoices sourceId={selected.introduction.id} clubName={selected.club.name}
+      {quotes.length > 0 && <PlacementAgreementChoices state={state} sourceId={selected.introduction.id} clubName={selected.club.name}
         quotes={quotes} selected={choice} onChoose={choose} />}
       {quote ? <Button disabled={busy} onClick={() => send(playerId, selected.club.id, choice, quote.id, reportId)}>
         Send introduction

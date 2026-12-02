@@ -54,6 +54,8 @@ import { resolvePendingFeaturedActivity } from "./calendar/pendingFocus";
 import { FieldworkPlanQueue } from "./calendar/FieldworkPlanQueue";
 import { CommissionCoverage } from "./career/CommissionCoverage";
 import { PlannerWeekStrip } from "./calendar/PlannerWeekStrip";
+import { GoalkeeperMandatePanel } from "./calendar/GoalkeeperMandatePanel";
+import { TerritoryCalendarNotice } from "./agency/TerritoryTrialPanel";
 import { ContinueDecisionButton, WeekDecisionPrompt } from "./calendar/WeekDecisionControls";
 import { PlannerWeeklyStanceCard } from "./calendar/PlannerWeeklyStanceCard";
 import { buildPlannerCareerPressure } from "./calendar/plannerCareerPressure";
@@ -887,6 +889,8 @@ export function CalendarScreen() {
         )}
 
         <div className="planner-schedule-and-opportunities">
+        <GoalkeeperMandatePanel state={gameState} />
+        <TerritoryCalendarNotice onSelect={setSelectedActivity} />
         {activeCommission?.visit && <CommissionCoverage state={gameState} job={activeCommission} />}
         <FieldworkPlanQueue />
         <WeekDecisionPrompt chooseAudience={chooseScheduledAudience} />

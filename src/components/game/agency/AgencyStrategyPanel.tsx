@@ -1,7 +1,8 @@
 "use client";
 
 import { AlertTriangle, CheckCircle2, Compass, ShieldCheck } from "lucide-react";
-import type { Club, FinancialRecord, Scout } from "@/engine/core/types";
+import type { GameState, FinancialRecord } from "@/engine/core/types";
+import { PayrollDecisionPreview } from "./AgencyCashCalendar";
 import {
   deriveAgencyStrategicHealth,
   type AgencyStrategicHealthStatus,
@@ -14,8 +15,7 @@ import { usePersistentDisclosure } from "@/lib/usePersistentDisclosure";
 
 interface AgencyStrategyPanelProps {
   finances: FinancialRecord;
-  scout: Scout;
-  clubs: Record<string, Club>;
+  state: GameState;
   onSelectPolicy: (policy: AgencyOperatingPolicy) => void;
   policyChangeLocked?: boolean;
 }
@@ -35,12 +35,6 @@ const STATUS_CLASSES: Record<AgencyStrategicHealthStatus, string> = {
   fragile: "border-orange-400/30 bg-orange-400/10 text-orange-200",
   critical: "border-red-400/30 bg-red-400/10 text-red-200",
 };
-
-function formatRunway(months: number | null): string {
-  if (months === null) return "Self-funding";
-  if (months >= 24) return "24+ months";
-  return `${months.toFixed(months < 4 ? 1 : 0)} months`;
-}
 
 function PressureMeter({
   label,
@@ -68,11 +62,11 @@ function PressureMeter({
 
 export function AgencyStrategyPanel({
   finances,
-  scout,
-  clubs,
+  state,
   onSelectPolicy,
   policyChangeLocked = false,
 }: AgencyStrategyPanelProps) {
+  const { scout, clubs } = state;
   const health = deriveAgencyStrategicHealth(finances, scout);
   const [strategyOpen, setStrategyOpen] = usePersistentDisclosure(
     "agency.operating-posture",
@@ -117,7 +111,7 @@ export function AgencyStrategyPanel({
       <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
         <div className="rounded-xl border border-white/10 bg-black/20 p-3">
           <p className="text-eyebrow uppercase tracking-wide text-quiet">Cash runway</p>
-          <p className="mt-1 text-base font-bold text-white">{formatRunway(health.runwayMonths)}</p>
+          <div className="mt-1"><PayrollDecisionPreview state={state} /></div>
         </div>
         <div className="rounded-xl border border-white/10 bg-black/20 p-3">
           <p className="text-eyebrow uppercase tracking-wide text-quiet">Client book</p>

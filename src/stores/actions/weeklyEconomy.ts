@@ -1,3 +1,4 @@
+import { settleAgencyOperatingPolicy } from "@/engine/finance/agencyStrategy";
 import type { GameState } from "@/engine/core/types";
 import { getReportMarketAudience } from "@/engine/reports/reportAudience";
 import { getPlayerScoutingCountry } from "@/engine/world/regionalPresence";
@@ -24,10 +25,8 @@ import {
   expireEmployeeEvents,
   processRetainerRenewals,
   getLifestyleReputationPenalty,
-  applyBalanceTransaction,
   getAgencyPolicyWeeklyModifiers,
   normalizeAgencyStrategyState,
-  processAgencyOperatingPolicyWeek,
 } from "@/engine/finance";
 import { expireRetainerOffers } from "@/engine/finance/retainers";
 import { advanceClientFieldwork } from "@/engine/finance/clientFieldwork";
@@ -566,25 +565,7 @@ export function processWeeklyEconomy(
     }
   }
 
-  const agencyPolicyWeek = processAgencyOperatingPolicyWeek(
-    econFinances,
-    { week: nextState.currentWeek, season: nextState.currentSeason },
-  );
-  econFinances = agencyPolicyWeek.finances;
-  if (agencyPolicyWeek.changed && agencyPolicyWeek.operatingCost > 0 && agencyPolicyWeek.policy) {
-    const referenceId = `agency-policy:${agencyPolicyWeek.policy}:s${nextState.currentSeason}w${nextState.currentWeek}`;
-    if (!transactionReferenceIds.has(referenceId)) {
-      econFinances = applyBalanceTransaction(
-        econFinances,
-        -agencyPolicyWeek.operatingCost,
-        nextState.currentWeek,
-        nextState.currentSeason,
-        `Agency operating policy: ${agencyPolicyWeek.policy}`,
-        referenceId,
-      );
-      transactionReferenceIds.add(referenceId);
-    }
-  }
+  econFinances = settleAgencyOperatingPolicy(econFinances, { week: nextState.currentWeek, season: nextState.currentSeason });
 
   const lifestyleRepPenalty = isFinancialPeriodClose(
     nextState.currentWeek,

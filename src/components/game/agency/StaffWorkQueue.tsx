@@ -67,6 +67,11 @@ export function StaffWorkQueue({ state }: { state: GameState }) {
               {product.unsignedYouthId && " · Unsigned at coverage"}</p>
             <ul className="my-2 space-y-1 text-sm">{product.signals.map(signal => <li key={signal.id}>{signal.statement}</li>)}</ul>
             {product.limitation && <p className="mb-2 text-sm text-zinc-300">{product.limitation}</p>}
+            {product.fixtureVisit && <p className="mb-2 text-xs text-zinc-300">
+              {product.fixtureVisit.groundName || "Booked fixture"} · {product.fixtureVisit.kind === "associate"
+                ? `Local associate, £${product.fixtureVisit.fee} paid` : "Covered on payroll"}.
+              {product.fixtureVisit.disagreement && ` Different reading · ${product.fixtureVisit.disagreement} Keep this report to arrange another watch.`}
+            </p>}
             {client && view !== "signed" && <p className="mb-2 text-sm">{client.name} · {preview.priorityReason}
               {" "}Sign-off quality {preview.signedOffQualityScore}/100
               {preview.deadline && ` · Due S${preview.deadline.season} W${preview.deadline.week}`}

@@ -1,0 +1,158 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { GameState } from "@/engine/core/types";
+import type { GoalkeeperMandate, GoalkeeperMandateChoice, MandateVisit } from "@/engine/core/types/goalkeeperMandate";
+import { getGoalkeeperMandate, getMandateChoiceRestriction, mandateCoverageOptions } from "@/engine/finance/goalkeeperMandate";
+import { MANDATE_TRAVEL } from "@/engine/finance/goalkeeperMandateCash";
+import { getCountryDisplayName } from "@/lib/country";
+import { useGameStore } from "@/stores/gameStore";
+import { PayrollDecisionPreview } from "../agency/AgencyCashCalendar";
+
+const pounds = new Intl.NumberFormat("en-GB", { currency: "GBP", style: "currency", maximumFractionDigits: 0 });
+const secondary = "min-h-11 rounded border border-[var(--border)] px-3 py-2 text-sm font-semibold text-zinc-200 hover:border-zinc-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 disabled:opacity-50";
+const primary = secondary + " bg-[var(--primary)] !text-[var(--primary-foreground)]";
+const detail = "text-sm leading-6 text-zinc-300";
+const date = (visit: MandateVisit) => "Saturday · Week " + visit.week;
+const fixtureLabel = (visit: MandateVisit) => visit.purpose === "trial" ? "Reserved trial"
+  : visit.purpose === "callback" ? "Director’s invitation" : visit.role === "keeper" ? "Goalkeeper fixture" : "Independent winger fixture";
+let requestedMandateId: string | undefined;
+
+export function MandateDeskNotice({ state, open }: { state: GameState; open: () => void }) {
+  const mandate = useMemo(() => getGoalkeeperMandate(state), [state]);
+  if (!mandate) return null;
+  const due = mandate.visits.find(v => v.week >= state.currentWeek && v.week <= state.currentWeek + 1 && v.status === "open");
+  if (mandate.status !== "offered" && !due && !(mandate.status === "accepted" && state.currentWeek === mandate.deadlineWeek)) return null;
+  const club = state.clubs[mandate.clubId]?.name ?? "The club";
+  return <section aria-label="Scouting calendar decision" className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-y border-[var(--border)] py-3">
+    <div><h2 className="font-semibold text-white">{mandate.status === "offered" ? club + " needs a goalkeeper" : "This week’s scouting decision"}</h2>
+      <p className={detail}>{mandate.status === "offered"
+        ? mandate.keeper.name + " and " + mandate.winger.name + " play on the same Saturday."
+        : due ? date(due) + " · " + mandate[due.role].name + " at " + due.ground.groundName : "Your recommendation to " + club + " is due."}</p></div>
+    <button type="button" onClick={() => { requestedMandateId = mandate.id; open(); }} className="min-h-11 text-sm font-semibold text-[var(--accent)] underline underline-offset-4">Open scouting calendar</button>
+  </section>;
+}
+
+type Decide = (choice: GoalkeeperMandateChoice) => void;
+
+function FixtureEntry({ state, mandate, visit, decide }: { state: GameState; mandate: GoalkeeperMandate; visit: MandateVisit; decide: Decide }) {
+  const [selection, select] = useState("owner");
+  const options = visit.status === "open" ? mandateCoverageOptions(state, visit) : [];
+  const selected = options.find(option => option.id === selection);
+  const associate = options.find(option => option.kind === "associate");
+  const cover = selected?.id ?? "owner";
+  const person = mandate[visit.role];
+  const booking: GoalkeeperMandateChoice = { kind: "book", visitId: visit.id, cover };
+  const restriction = visit.status === "open" ? getMandateChoiceRestriction(state, booking) : undefined;
+  const cancellation: GoalkeeperMandateChoice = { kind: "cancel", visitId: visit.id };
+  const canCancel = visit.status === "booked" && !getMandateChoiceRestriction(state, cancellation);
+  const paid = (visit.travelPaid ?? 0) + (visit.coverFee ?? 0);
+  return <article aria-label={person.name + " " + fixtureLabel(visit)} className="min-w-0 py-4">
+    <p className="text-xs font-semibold text-zinc-400">{fixtureLabel(visit)} · {date(visit)}</p>
+    <h4 className="mt-1 text-lg font-semibold text-white">{person.name}</h4>
+    <p className={detail}>{visit.ground.groundName} · {visit.ground.pitchName}</p>
+    {visit.status === "open" ? <>
+      <label className="mt-3 block text-xs font-semibold text-zinc-300">Who covers {person.name}?
+        <select value={cover} onChange={event => select(event.target.value)} className="mt-1 block min-h-11 w-full rounded border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-white">
+          <option value="owner">Attend personally</option>
+          {options.filter(option => option.id !== "owner").map(option => <option key={option.id} value={option.id}>
+            {option.name} · {option.kind === "employee" ? "on payroll" : pounds.format(option.fee) + " fee"}
+          </option>)}
+        </select>
+      </label>
+      {cover === "owner" && associate && <p className="mt-1 text-xs leading-5 text-zinc-300">{associate.name} is available for one fixture at {pounds.format(associate.fee)}.</p>}
+      {selected && selected.id !== "owner" && <div className="mt-2">
+        <p className={detail}>{selected.relationship} {selected.availability}</p>
+        <details><summary className="cursor-pointer py-2 text-sm text-[var(--accent)]">Read {selected.name}’s sample report</summary><p className={detail}>{selected.sampleReport}</p></details>
+      </div>}
+      <p className="mt-2 text-xs leading-5 text-zinc-300">{pounds.format(MANDATE_TRAVEL)} travel{selected?.fee ? " + " + pounds.format(selected.fee) + " cover" : ""} on attendance in W{visit.week}.
+        {visit.funded ? " Club travel repayment due W" + (visit.week + 1) + "." : " Agency pays the trip."}</p>
+      {cover !== "owner" && !restriction && <PayrollDecisionPreview state={state} events={[{ date: { season: visit.season, week: visit.week },
+        label: person.name + " visit", requiresAvailableCash: cover !== "owner", amount: -(MANDATE_TRAVEL + (selected?.fee ?? 0)) }]} />}
+      <button type="button" disabled={!!restriction} onClick={() => decide(booking)} className={secondary + " mt-2"}>
+        {cover === "owner" ? "Book my watch" : "Book " + selected?.name} · {person.name}
+      </button>
+      {restriction && <p className="mt-1 text-xs leading-5 text-zinc-400">{restriction}</p>}
+    </> : <div className="mt-2">
+      <p className={detail}>{visit.status === "missed" ? "Missed fixture" : visit.status === "booked" ? "Booked" : "Attended"}
+        {visit.cover && " · " + (visit.cover === "owner" ? "You" : visit.coverName ?? "Agency scout")}</p>
+      {visit.finding && <p className={detail}>{visit.finding}</p>}
+      {visit.status === "attended" && paid > 0 && <p className="text-xs leading-5 text-zinc-400">{pounds.format(paid)} spent{visit.reimbursed ? " · " + pounds.format(visit.reimbursed) + " reimbursed" : ""}</p>}
+      {canCancel && <button className="min-h-11 text-sm text-zinc-300 underline underline-offset-4" type="button" onClick={() => decide(cancellation)}>Release booking</button>}
+    </div>}
+  </article>;
+}
+
+export function GoalkeeperMandatePanel({ state }: { state: GameState }) {
+  const mandate = useMemo(() => getGoalkeeperMandate(state), [state]);
+  const act = useGameStore(store => store.applyGoalkeeperMandateChoice);
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!mandate || requestedMandateId !== mandate.id || !title.current) return;
+    requestedMandateId = undefined;
+    title.current.focus({ preventScroll: true });
+    title.current.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [mandate]);
+  const archive = state.finances?.goalkeeperMandateHistory ?? [];
+  if (!mandate) return null;
+  if (state.currentSeason !== mandate.season || state.currentWeek > mandate.closingWeek) {
+    return <MandateArchive state={state} cases={[...archive, mandate]} />;
+  }
+  const club = state.clubs[mandate.clubId]?.name ?? "The club";
+  const current = mandate.visits.filter(v => v.week >= state.currentWeek && v.week <= state.currentWeek + 1);
+  const past = mandate.visits.filter(v => v.week < state.currentWeek && v.status !== "open");
+  const later = mandate.visits.filter(v => v.week > state.currentWeek + 1 && v.status === "open");
+  const fundedWeeks = mandate.visits.filter(v => v.funded).map(v => "W" + v.week).join(" and ");
+  const clash = current.find(v => v.role === "keeper" && current.some(other => other.role === "winger" && other.week === v.week && other.day === v.day));
+  const choice = (action: GoalkeeperMandateChoice, label: string, important = false) =>
+    <button type="button" disabled={!!getMandateChoiceRestriction(state, action)} className={important ? primary : secondary} onClick={() => act(action)}>{label}</button>;
+  const adviceRestriction = mandate.status === "accepted" && getMandateChoiceRestriction(state, { kind: "advise", verdict: "recommend" });
+  const offerRestriction = mandate.status === "offered" && getMandateChoiceRestriction(state, { kind: "accept" });
+  return <section aria-labelledby="keeper-mandate-heading" className="mb-6 border-y border-[var(--border)] py-5">
+    <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 ref={title} tabIndex={-1} id="keeper-mandate-heading" className="scroll-mt-28 text-lg font-semibold text-white">{club}’s goalkeeper mandate</h2>
+      <span className="text-xs text-zinc-400">Recommendation due W{mandate.deadlineWeek}</span></div>
+    {clash && <p className="my-2 font-semibold text-amber-100">Saturday, week {clash.week} · {mandate.keeper.name} and {mandate.winger.name} kick off at the same time.</p>}
+    {mandate.status === "offered" && <>
+      <p className={detail}>{club} {mandate.vacancy === "departed" ? "has lost " : "expects to lose "}{mandate.incumbent.name}. The director wants first call on every unsigned goalkeeper you recommend in {getCountryDisplayName(mandate.country)} through W{mandate.deadlineWeek}, unless the vacancy closes sooner. There is a trial place for a supported recommendation.</p>
+      <p className={detail}>The agency pays {pounds.format(MANDATE_TRAVEL)} per trip. The club repays travel the week after the keeper visits in {fundedWeeks}. A recommendation or pass backed by two keeper visits earns {pounds.format(mandate.assessmentFee)}, payable W{mandate.deadlineWeek + 1}.</p>
+      <div className="my-3"><PayrollDecisionPreview state={state} /></div>
+      <div className="flex flex-wrap gap-2">{choice({ kind: "accept" }, "Take the mandate", true)}{choice({ kind: "decline" }, "Decline club work")}</div>
+      {offerRestriction && <p className="mt-1 text-xs leading-5 text-zinc-400">{offerRestriction}</p>}
+    </>}
+    {["accepted", "answered"].includes(mandate.status) && mandate.vacancy !== "filled" && state.currentWeek <= mandate.deadlineWeek &&
+      <p className={detail}>{club} has first call on unsigned keepers in {getCountryDisplayName(mandate.country)} through W{mandate.deadlineWeek}, unless the vacancy closes sooner.
+        {mandate.status === "accepted" && " A supported recommendation or pass earns " + pounds.format(mandate.assessmentFee) + " in W" + (mandate.deadlineWeek + 1) + "."}</p>}
+    {mandate.outcome && <p role="status" className="mt-2 text-sm font-semibold text-amber-100">{mandate.outcome}</p>}
+    {current.length > 0 && <div className="mt-3 grid gap-x-6 divide-y divide-[var(--border)] border-t border-[var(--border)] sm:grid-cols-2 sm:divide-y-0">
+      {current.map(v => <FixtureEntry key={v.id} state={state} mandate={mandate} visit={v} decide={act} />)}
+    </div>}
+    {later.length > 0 && <details className="border-t border-[var(--border)]">
+      <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-zinc-200">Later fixtures ({later.length})</summary>
+      <p className="text-xs leading-5 text-zinc-400">Bookings open one week before kickoff.</p>
+      <ul className="my-2 space-y-1">{later.map(v => <li key={v.id} className={detail}>{date(v)} · {mandate[v.role].name} · {v.ground.groundName}{v.funded && " · Club covers travel"}</li>)}</ul>
+    </details>}
+    {mandate.status === "accepted" && <div className="mt-3">
+      <div className="flex flex-wrap gap-2">{choice({ kind: "advise", verdict: "recommend" }, "Recommend a trial")}{choice({ kind: "advise", verdict: "pass" }, "Advise the club to pass")}</div>
+      {adviceRestriction && <p className="mt-1 text-xs leading-5 text-zinc-400">{adviceRestriction}</p>}
+    </div>}
+    {(past.length > 0 || mandate.history.length > 0) && <details className="mt-3 border-t border-[var(--border)]">
+      <summary className="cursor-pointer py-3 text-sm font-semibold text-zinc-200">Visits and club decisions</summary>
+      {past.map(v => <FixtureEntry key={v.id} state={state} mandate={mandate} visit={v} decide={act} />)}
+      <ol className="space-y-1">{mandate.history.map((event, index) => <li key={index} className={detail}>W{event.week} · {event.text}</li>)}</ol>
+    </details>}
+    <MandateArchive state={state} cases={archive} />
+  </section>;
+}
+
+function MandateArchive({ state, cases }: { state: GameState; cases: GoalkeeperMandate[] }) {
+  if (!cases.length) return null;
+  return <details className="mb-3 border-b border-[var(--border)]">
+    <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-zinc-300">Past goalkeeper mandates ({cases.length})</summary>
+    {cases.slice().reverse().map(record => <article key={record.id} className="mb-4">
+      <h3 className="font-semibold">S{record.season} · {state.clubs[record.clubId]?.name}</h3>
+      <p className={detail}>{record.keeper.name} · {record.winger.name}</p>
+      <p className={detail}>{record.outcome}</p>
+      <ul className="mt-2">{record.history.map((entry, i) => <li key={i} className="text-xs leading-5 text-zinc-400">W{entry.week} · {entry.text}</li>)}</ul>
+    </article>)}
+  </details>;
+}

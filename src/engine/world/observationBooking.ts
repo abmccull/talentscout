@@ -5,6 +5,7 @@ import { normalizeCountryKey } from "@/lib/country";
 import { getObservationVenueCountry, getPlayerScoutingCountry } from "./regionalPresence";
 import { getScoutHomeCountry, isScoutAbroad } from "./travel";
 import { availableStaffReferrals } from "../finance/staffReferralWatch";
+import { hasSchoolMatchEntrants } from "./schoolMatch";
 import {
   bookTournamentGround, listObservationGrounds, resolveGroundBooking,
   type GroundBookingInput, type GroundSetting, type GroundSnapshot,
@@ -30,6 +31,7 @@ export function groundActivityLabel(type: ActivityType, setting: GroundSetting):
 }
 
 export function canBookGroundTarget(state: GameState, activity: Activity): boolean {
+  if (activity.type === "schoolMatch" && !activity.targetId) return hasSchoolMatchEntrants(state);
   if (activity.staffReferralWatch) return activity.type === "followUpSession" && activity.slots === 1
     && !!activity.targetId && availableStaffReferrals(state).has(activity.targetId);
   if (activity.type !== "followUpSession" || !activity.targetId || !(activity.eyeTestFollowUp || activity.fieldVisitReturn)) return true;

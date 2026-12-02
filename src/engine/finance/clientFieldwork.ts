@@ -10,6 +10,7 @@ import { createRNG } from "../rng";
 import { getScoutHomeCountry } from "../world/travel";
 import { normalizeCountryKey } from "@/lib/country";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
+import { conflictsWithGoalkeeperFirstCall } from "./goalkeeperFirstCall";
 import { getCommissionDisclosureRisk } from "../youth/caseWork";
 import { isFirsthandVisit } from "../scout/firsthandVisit";
 import { bookOwnerCommissionVisit, buildCommissionVisit, delegateCommissionVisit, isCommissionVisitSource, offerVisitRestriction, releaseCommissionEmployee } from "./clientCoverage";
@@ -106,6 +107,12 @@ export function clientFieldworkOffers(state: GameState): ClientFieldworkOffer[] 
         due: freshDue,
       });
   }
+  const mandate=finances.goalkeeperMandate;
+  if (mandate?.callback && mandate.advice?.verdict==="pass" && mandate.season===day.season && day.week<=mandate.closingWeek
+    && eligibleClub(mandate.clubId) && !ids.has(mandate.id+"/callback")) {
+    offers.push({id:mandate.id+"/callback",kind:"repeat",clubId:mandate.clubId,positions:[],excludedPlayerId:mandate.keeper.playerId,
+      country:mandate.country,maxAge:19,fee:175,due:freshDue,reason:"Your two dated goalkeeper observations persuaded the director to call back about another prospect."});
+  }
   for (const referral of placementReferralOffers(state)) {
     if (!eligibleClub(referral.clubId)) continue;
     offers.push({ ...referral, kind: "repeat", maxAge: 21, fee: 225, due: freshDue });
@@ -191,6 +198,7 @@ function matchesFieldworkOffer({ player, country }: ReturnType<typeof observedFi
 /** Commission subjects must already be identified through a retained watch, team sheet, staff lead or contact. */
 export function fieldworkProspects(state: GameState, offer: ClientFieldworkOffer) {
   return observedFieldworkPlayers(state).filter(p => matchesFieldworkOffer(p, offer)
+    && !conflictsWithGoalkeeperFirstCall(state,p.player.id,offer.clubId)
     && (offer.question.scope !== "comparison" || !getCommissionDisclosureRisk(state, p.player.id, offer.clubId))
     && (offer.question.evidenceRule !== "commissionVisit" || !offerVisitRestriction(state, offer, p.player.id))).map(({ player }) => ({
     id: player.id, name: player.firstName + " " + player.lastName, position: player.position,
@@ -213,7 +221,7 @@ export function findAvailableFieldwork(state: GameState) {
     || Number(a.question.scope === "comparison") - Number(b.question.scope === "comparison"));
   const roster = observedFieldworkPlayers(state);
   for (const offer of offers) {
-    const target = roster.find(p => matchesFieldworkOffer(p, offer) && !getCommissionDisclosureRisk(state, p.player.id, offer.clubId)
+    const target = roster.find(p => matchesFieldworkOffer(p, offer) && !conflictsWithGoalkeeperFirstCall(state,p.player.id,offer.clubId) && !getCommissionDisclosureRisk(state, p.player.id, offer.clubId)
       && (offer.question.evidenceRule !== "commissionVisit" || !offerVisitRestriction(state, offer, p.player.id)));
     if (target) return { offer, playerId: target.player.id };
   }
@@ -489,6 +497,7 @@ export function deliverClientFieldwork(state: GameState, reportId: string): Game
     state.finances?.careerPath === "club" ||
     state.finances?.transactions.some(transaction => transaction.referenceId === "fieldwork:" + job.id) ||
     later(day, job.due) ||
+    conflictsWithGoalkeeperFirstCall(state,job.playerId,job.clubId) ||
     !fieldworkReports(state, job).some((r) => r.id === reportId)
   )
     return state;

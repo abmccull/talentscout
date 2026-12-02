@@ -1,0 +1,193 @@
+import "fake-indexeddb/auto";
+import { beforeAll, expect, it } from "vitest";
+import type { GameState, ScoutReport } from "@/engine/core/types";
+import { createWeekSchedule } from "@/engine/core/calendar";
+import { getSeasonLength } from "@/engine/core/gameDate";
+import {
+  getGoalkeeperMandate,
+  resolveGoalkeeperMandateChoice,
+  getMandateChoiceRestriction,
+} from "@/engine/finance/goalkeeperMandate";
+import { settleGoalkeeperMandateWeek } from "@/engine/finance/goalkeeperMandateWeek";
+import { getMandateCashEvents } from "@/engine/finance/goalkeeperMandateCash";
+import { getReportMarketAudience } from "@/engine/reports/reportAudience";
+import { clientFieldworkOffers } from "@/engine/finance/clientFieldwork";
+import { useGameStore } from "@/stores/gameStore";
+
+let initial: GameState;
+beforeAll(async () => {
+  await useGameStore.getState().startNewGame({
+    scoutFirstName: "Morgan",
+    scoutLastName: "Hope",
+    scoutAge: 30,
+    specialization: "youth",
+    startingCountry: "england",
+    selectedCountries: ["england"],
+    difficulty: "normal",
+    worldSeed: "opening-room-check",
+    openingMode: "desk",
+    skillAllocations: { technicalEye: 2, psychologicalRead: 2, playerJudgment: 2, potentialAssessment: 2 },
+  });
+  initial = useGameStore.getState().gameState!;
+});
+function finish(s: GameState) {
+  return settleGoalkeeperMandateWeek(s, {
+    ...s,
+    currentWeek: s.currentWeek + 1,
+    schedule: createWeekSchedule(s.currentWeek + 1, s.currentSeason),
+  });
+}
+function twoPaidVisits() {
+  let s = resolveGoalkeeperMandateChoice(initial, { kind: "accept" });
+  for (const week of [2, 4]) {
+    while (s.currentWeek < week) s = finish(s);
+    const visit = getGoalkeeperMandate(s)!.visits.find((v) => v.week === week && v.funded)!;
+    s = resolveGoalkeeperMandateChoice(s, { kind: "book", visitId: visit.id, cover: "associate" });
+    s = finish(s);
+  }
+  return s;
+}
+it("reserves one owner's Saturday, independent of the club's decision, and restores it on cancellation", () => {
+  const m = getGoalkeeperMandate(initial)!;
+  const first = m.visits.filter((v) => v.week === 2);
+  expect(first.map((v) => v.role)).toEqual(["keeper", "winger"]);
+  for (const visit of first) expect(visit.roster).toContain(visit.playerId);
+  expect(first[0].roster).not.toContain(first[1].playerId);
+  expect(first[0].ground.groundId).not.toBe(first[1].ground.groundId);
+  let s = resolveGoalkeeperMandateChoice(initial, { kind: "accept" });
+  expect(s.finances!.balance).toBe(initial.finances!.balance);
+  const client = initial.clubs[m.clubId];
+  expect(client.budget - s.clubs[client.id].budget).toBe(90 + m.assessmentFee);
+  const impecunious = {
+    ...initial,
+    clubs: { ...initial.clubs, [client.id]: { ...client, budget: 0, scoutingBudget: 999 } },
+  };
+  expect(resolveGoalkeeperMandateChoice(impecunious, { kind: "accept" })).toBe(impecunious);
+  s = resolveGoalkeeperMandateChoice(s, { kind: "book", visitId: first[1].id, cover: "owner" });
+  expect(getMandateChoiceRestriction(s, { kind: "book", visitId: first[0].id, cover: "owner" })).toMatch(/same time/);
+  s = finish(s);
+  expect(s.schedule.activities[5]?.targetId).toBe(m.winger.playerId);
+  expect(Object.keys(s.observations)).toEqual(Object.keys(initial.observations));
+  s = resolveGoalkeeperMandateChoice(s, { kind: "cancel", visitId: first[1].id });
+  expect(s.schedule.activities[5]).toBeNull();
+  const declined = resolveGoalkeeperMandateChoice(initial, { kind: "decline" });
+  expect(
+    getMandateChoiceRestriction(declined, { kind: "book", visitId: first[1].id, cover: "owner" }),
+  ).toBeUndefined();
+  expect(getMandateChoiceRestriction(declined, { kind: "book", visitId: first[0].id, cover: "owner" })).toMatch(
+    /Accept/,
+  );
+});
+it("earns and posts a two-source fee once, with dated costs, an actionable callback and no forged owner reading", () => {
+  const accepted = resolveGoalkeeperMandateChoice(initial, { kind: "accept" });
+  expect(getMandateChoiceRestriction(accepted, { kind: "advise", verdict: "pass" })).toMatch(/two dated/);
+  const covered = twoPaidVisits(),
+    m = getGoalkeeperMandate(covered)!;
+  expect(m.visits.filter((v) => v.status === "attended" && v.evidenceId)).toHaveLength(2);
+  expect(covered.finances!.staffWorkProducts.filter((p) => p.fixtureVisit)).toHaveLength(2);
+  expect(Object.keys(covered.observations)).toEqual(Object.keys(initial.observations));
+  let s = resolveGoalkeeperMandateChoice(covered, { kind: "advise", verdict: "pass" });
+  expect(getMandateCashEvents(s)).toContainEqual(
+    expect.objectContaining({ date: { season: 1, week: 8 }, amount: m.assessmentFee }),
+  );
+  expect(clientFieldworkOffers(s).some((o) => o.id === m.id + "/callback")).toBe(true);
+  while (s.currentWeek < 7) s = finish(s);
+  const paid = finish(s);
+  expect(paid.finances!.balance - s.finances!.balance).toBe(m.assessmentFee);
+  expect(settleGoalkeeperMandateWeek(s, paid).finances!.balance).toBe(paid.finances!.balance);
+  const rows = paid.finances!.transactions.filter((t) => t.referenceId?.startsWith(m.id));
+  expect(rows.filter((t) => t.referenceId?.endsWith("/trip")).map((t) => t.amount)).toEqual([-45, -45]);
+  expect(rows.filter((t) => t.referenceId?.endsWith("/expenses-received")).map((t) => t.amount)).toEqual([45, 45]);
+  const trial = resolveGoalkeeperMandateChoice(covered, { kind: "advise", verdict: "recommend" });
+  expect(getGoalkeeperMandate(trial)!.visits.find((v) => v.purpose === "trial")).toMatchObject({
+    week: 8,
+    playerId: m.keeper.playerId,
+  });
+});
+it("enforces first call for goalkeepers and closes a live vacancy when an internal keeper reaches the first team", () => {
+  let s = resolveGoalkeeperMandateChoice(initial, { kind: "accept" }),
+    m = getGoalkeeperMandate(s)!;
+  const other = Object.keys(s.clubs).find((id) => id !== m.clubId)!;
+  const keeper = { id: "report", playerId: m.keeper.playerId } as ScoutReport;
+  expect(getReportMarketAudience(s, keeper, other, false).restriction).toBeTruthy();
+  expect(
+    getReportMarketAudience(s, { ...keeper, playerId: m.winger.playerId }, other, false).restriction,
+  ).toBeFalsy();
+  const club = s.clubs[m.clubId],
+    person = s.unsignedYouth[m.keeper.youthId].player;
+  const promoted = { ...person, id: "promoted-academy-goalkeeper", clubId: club.id };
+  m = { ...m, academyKeeperIds: [...m.academyKeeperIds, promoted.id] };
+  s = {
+    ...s,
+    finances: { ...s.finances!, goalkeeperMandate: m },
+    players: { ...s.players, [promoted.id]: promoted },
+  };
+  const moved = {
+    ...s,
+    currentWeek: 2,
+    schedule: createWeekSchedule(2, 1),
+    clubs: { ...s.clubs, [club.id]: { ...club, playerIds: [...club.playerIds, promoted.id] } },
+  };
+  const resolved = settleGoalkeeperMandateWeek(s, moved);
+  expect(getGoalkeeperMandate(resolved)).toMatchObject({
+    status: "closed",
+    vacancy: "filled",
+    outcome: expect.stringContaining("promoted"),
+  });
+  expect(getReportMarketAudience(resolved, keeper, other, false).restriction).toBeFalsy();
+});
+it("retires a finished instruction into history when a real domestic keeper sale opens another", () => {
+  const old = getGoalkeeperMandate(initial)!,
+    club = initial.clubs[old.clubId];
+  const before = {
+    ...initial,
+    currentWeek: 18,
+    schedule: createWeekSchedule(18, 1),
+    finances: { ...initial.finances!, goalkeeperMandate: { ...old, status: "closed" as const } },
+  };
+  const after = {
+    ...before,
+    currentWeek: 19,
+    schedule: createWeekSchedule(19, 1),
+    clubs: {
+      ...before.clubs,
+      [club.id]: { ...club, playerIds: club.playerIds.filter((id) => id !== old.incumbent.playerId) },
+    },
+    playerMovementHistory: [
+      {
+        id: "sale",
+        type: "permanentTransfer" as const,
+        season: 1,
+        week: 18,
+        playerId: old.incumbent.playerId,
+        fromClubId: club.id,
+        toClubId: "other",
+      },
+    ],
+  };
+  const next = settleGoalkeeperMandateWeek(before, after);
+  expect(settleGoalkeeperMandateWeek(before, next)).toEqual(next);
+  expect(next.finances!.goalkeeperMandateHistory?.at(-1)?.id).toBe(old.id);
+  expect(next.finances!.goalkeeperMandate).toMatchObject({
+    openingWeek: 19,
+    deadlineWeek: 25,
+    closingWeek: 30,
+    vacancy: "departed",
+  });
+  const seasonEnd = getSeasonLength(initial.fixtures,1)-1;
+  const lateBefore = { ...before, currentWeek: seasonEnd };
+  const late = settleGoalkeeperMandateWeek(lateBefore, {
+    ...after,
+    currentWeek: seasonEnd + 1,
+    playerMovementHistory: after.playerMovementHistory.map((e) => ({ ...e, week: seasonEnd })),
+  });
+  expect(late.finances!.pendingGoalkeeperVacancy?.movementId).toBe("sale");
+  const nextSeason = settleGoalkeeperMandateWeek(late, {
+    ...late,
+    currentSeason: 2,
+    currentWeek: 1,
+    schedule: createWeekSchedule(1, 2),
+  });
+  expect(nextSeason.finances!.goalkeeperMandate).toMatchObject({ openingWeek: 1, season: 2, vacancy: "departed" });
+  expect(nextSeason.finances!.pendingGoalkeeperVacancy).toBeUndefined();
+});

@@ -127,6 +127,8 @@ export interface Activity {
   commissionVisitId?: string;
   /** A personal visit arranged from a retained staff referral. */
   staffReferralWatch?: true;
+  /** The named subject and fixed Saturday invitation share a source with the agency decision. */
+  mandateVisit?: { mandateId: string; visitId: string; role: "keeper" | "winger" };
   /** How the scout frames a youth placement pitch to the destination club. */
   placementPitchPosture?: PlacementPitchPosture;
   /** Safeguard or pathway commitment attached to a youth placement pitch. */

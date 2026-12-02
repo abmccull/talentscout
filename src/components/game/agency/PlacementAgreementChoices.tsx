@@ -1,6 +1,9 @@
 "use client";
 
 import type { AgencyPlacementQuote } from "@/engine/core/types/agencyPlacement";
+import type { GameState } from "@/engine/core/types";
+import { useState } from "react";
+import { PayrollDecisionPreview } from "./AgencyCashCalendar";
 
 const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 });
 const titles: Record<AgencyPlacementQuote["choice"], string> = { guaranteed: "Higher guarantee", upside: "Breakthrough upside" };
@@ -20,13 +23,15 @@ function clauseText(clause: AgencyPlacementQuote["clauses"][number]) {
   }
 }
 
-export function PlacementAgreementChoices({ sourceId, clubName, quotes, selected, onChoose }: {
+export function PlacementAgreementChoices({ state, sourceId, clubName, quotes, selected, onChoose }: {
+  state: GameState;
   sourceId: string;
   clubName: string;
   quotes: AgencyPlacementQuote[];
   selected: AgencyPlacementQuote["choice"];
   onChoose: (choice: AgencyPlacementQuote["choice"]) => void;
 }) {
+  const [showPayroll, setShowPayroll] = useState(false);
   const registration = (quote?: AgencyPlacementQuote) => quote?.clauses.find(clause => clause.kind === "registration")?.amount;
   const upside = quotes.find(quote => quote.choice === "upside");
   const sureFee = registration(quotes.find(quote => quote.choice === "guaranteed"));
@@ -56,5 +61,9 @@ export function PlacementAgreementChoices({ sourceId, clubName, quotes, selected
       Choosing upside gives up {money.format(difference)} at registration.
       {proceedsToMatch && ` A first resale bringing the club ${money.format(proceedsToMatch)} would cover that difference by itself.`}
     </p>}
+    <details className="mt-2" onToggle={event => setShowPayroll(event.currentTarget.open)}>
+      <summary className="cursor-pointer py-2 text-sm">Can we cover payroll if the player stays unsigned?</summary>
+      {showPayroll && <PayrollDecisionPreview state={state} />}
+    </details>
   </fieldset>;
 }

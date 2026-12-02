@@ -48,7 +48,6 @@ import type {
   ConvictionLevel,
 } from "@/engine/core/types";
 import { createRNG } from "@/engine/rng";
-import { getDifficultyModifiers } from "@/engine/core/difficulty";
 import { getActiveSeasonEvents } from "@/engine/core/seasonEvents";
 import { resolveSeasonEventChoice } from "@/engine/core/seasonEventEffects";
 import {
@@ -95,6 +94,7 @@ import {
 } from "@/engine/career/legacy";
 import { getPlacementPitchOptions } from "@/engine/youth/placement";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
+import { canAttendTerritoryEdition, hasTerritoryAccess } from "@/engine/finance/territoryTrials";
 import { canRunEmployerTrial } from "@/engine/youth/employerVacancy";
 import { findEyeTestSourceMark, getReturnWatchAlternative, validReturnWatch } from "@/engine/observation/eyeTestFollowUp";
 import { matchesBookedTravel } from "@/engine/world/travel";
@@ -117,20 +117,16 @@ import { initializeRegionalKnowledge } from "@/engine/specializations/regionalKn
 import { ALL_PERKS } from "@/engine/specializations/perks";
 import {
   initializeFinances,
-  processWeeklyFinances,
-  sumOperatingExpenses,
-  applyDifficultyFinancialAdjustments,
   getActiveEquipmentBonuses,
   getContextualEquipmentBonuses,
   migrateEquipmentLevel,
   negotiateRetainerTerms,
   calculateSigningBonus,
   processWeeklyInfrastructureCosts,
-  processStarterStipend,
 } from "@/engine/finance";
 import { getCreditScore } from "@/engine/finance/creditScore";
 import { getLifestyleEffects } from "@/engine/finance/expenses";
-import { isFinancialPeriodClose } from "@/engine/core/annualization";
+import { settleWeeklyOperatingCash } from "@/engine/finance/expenses";
 import {
   generateRivalScouts,
 } from "@/engine/rivals";
@@ -238,6 +234,7 @@ import {
 } from "./weeklyActivityModifiers";
 import { runWeeklyNarrativeArbitration } from "./weeklyNarrativeArbitration";
 import { finalizeWeeklyState } from "./weeklyFinalizeState";
+import { settleGoalkeeperMandateWeek } from "@/engine/finance/goalkeeperMandateWeek";
 import { closeAgencySolvency } from "@/engine/finance/agencySolvency";
 import { planCasePractice, resolveCasePractice } from "@/engine/scout/developmentPractice";
 import { prepareWeeklyActivityResolution } from "./weeklyActivityPreparation";
@@ -282,12 +279,20 @@ export function createWeeklyActions(
     const { gameState } = get();
     if (!gameState || isWeekPlanningLocked(gameState)) return;
     // The client invitation has exactly one dated place; its store action books only that slot.
+    if (activity.mandateVisit) return;
     if (activity.commissionVisitId) {
       const job = gameState.finances?.clientFieldwork?.find(j => j.id === activity.commissionVisitId && j.status === "active");
       if (job?.visit?.day === dayIndex && !get().weekSimulation) get().bookPersonalClientVisit();
       return;
     }
     if (!canRunEmployerTrial(gameState, activity)) return;
+    const tournament = activity.targetId ? gameState.youthTournaments?.[activity.targetId] : undefined;
+    if (tournament?.category === "named" && tournament.prestige === "national" && activity.type === "youthFestival"
+      && (!tournament.discovered || gameState.scout.careerTier < 2) && !hasTerritoryAccess(gameState, tournament.id)) return;
+    if (tournament && hasTerritoryAccess(gameState, tournament.id)) {
+      const type = tournament.territoryTrialId ? "grassrootsTournament" : "youthFestival";
+      if (activity.type !== type || activity.slots !== ACTIVITY_SLOT_COSTS[type] || !canAttendTerritoryEdition(gameState, tournament)) return;
+    }
     const sourceVisitId = activity.fieldworkPlanId ?? activity.fieldVisitReturn?.sourceSessionId;
     if (sourceVisitId) {
       const visit = gameState.reflectionJournal?.[sourceVisitId];
@@ -435,6 +440,11 @@ export function createWeeklyActions(
   unscheduleActivity: (dayIndex: number) => {
     const { gameState } = get();
     if (!gameState || isWeekPlanningLocked(gameState) || !gameState.schedule.activities[dayIndex]) return;
+    const visit = gameState.schedule.activities[dayIndex]?.mandateVisit;
+    if (visit) {
+      get().applyGoalkeeperMandateChoice({ kind: "cancel", visitId: visit.visitId });
+      return;
+    }
     const schedule = removeActivity(gameState.schedule, dayIndex);
     if (schedule === gameState.schedule) return;
     const reduced = matchesBookedTravel(gameState.scout.travelBooking, gameState.schedule.activities[dayIndex])
@@ -1270,51 +1280,11 @@ export function createWeeklyActions(
     // 1. Process finances at the competition's twelve financial period closes.
     //    Difficulty modifiers adjust income and expenses.
     if (stateWithPhase2.finances) {
-      const financeRng = createRNG(
-        `${gameState.seed}-finance-${gameState.currentWeek}-${gameState.currentSeason}`,
+      const finances = settleWeeklyOperatingCash(
+        stateWithPhase2.finances, stateWithPhase2.scout, stateWithPhase2.currentWeek, stateWithPhase2.currentSeason,
+        getSeasonLength(stateWithPhase2.fixtures, stateWithPhase2.currentSeason), stateWithPhase2.difficulty, stateWithPhase2,
       );
-      void financeRng; // seed is consumed for determinism; finance is pure math
-      const rawFinances = processWeeklyFinances(
-        stateWithPhase2.finances,
-        stateWithPhase2.scout,
-        stateWithPhase2.currentWeek,
-        stateWithPhase2.currentSeason,
-        getSeasonLength(stateWithPhase2.fixtures, stateWithPhase2.currentSeason),
-        stateWithPhase2,
-      );
-
-      // Apply starter stipend (guaranteed income for first 4 weeks)
-      const updatedFinances = processStarterStipend(
-        rawFinances,
-        stateWithPhase2.difficulty,
-        stateWithPhase2.currentWeek,
-        stateWithPhase2.currentSeason,
-      );
-
-      // Apply difficulty multipliers to income/expenses on pay weeks
-      const diffMods = getDifficultyModifiers(stateWithPhase2.difficulty);
-      if (isFinancialPeriodClose(
-        stateWithPhase2.currentWeek,
-        getSeasonLength(stateWithPhase2.fixtures, stateWithPhase2.currentSeason),
-      )) {
-        const baseIncome = updatedFinances.monthlyIncome;
-        // Contractual debt service is not an operating expense and must not be
-        // charged again through the difficulty expense multiplier.
-        const baseExpenseTotal = sumOperatingExpenses(updatedFinances.expenses);
-        // Compute the difference caused by difficulty multipliers
-        const incomeAdjustment = Math.round(baseIncome * (diffMods.incomeMultiplier - 1));
-        const expenseAdjustment = Math.round(baseExpenseTotal * (diffMods.expenseMultiplier - 1));
-        const adjustedFinances = applyDifficultyFinancialAdjustments(
-          updatedFinances,
-          incomeAdjustment,
-          expenseAdjustment,
-          stateWithPhase2.currentWeek,
-          stateWithPhase2.currentSeason,
-        );
-        stateWithPhase2 = { ...stateWithPhase2, finances: adjustedFinances };
-      } else {
-        stateWithPhase2 = { ...stateWithPhase2, finances: updatedFinances };
-      }
+      stateWithPhase2 = { ...stateWithPhase2, finances };
     }
 
     // 1a. Economics, marketplace, agency, and career-business processing
@@ -1526,6 +1496,7 @@ export function createWeeklyActions(
     // Resolved or orphaned narrative prompts must not remain permanently pinned
     // as action-required messages in long-running saves.
     newState = finalizeWeeklyState(gameState, newState);
+    newState = settleGoalkeeperMandateWeek(gameState, newState);
     newState = closeAgencySolvency(gameState, newState);
 
     // ── Build week summary for UI feedback ──────────────────────────────────

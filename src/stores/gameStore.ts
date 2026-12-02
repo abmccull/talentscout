@@ -1,4 +1,5 @@
 import { withActivityGround } from "@/engine/world/observationBooking";
+import { hasSchoolMatchEntrants } from "@/engine/world/schoolMatch";
 import { availableStaffReferrals } from "@/engine/finance/staffReferralWatch";
 import { reportRendererError } from "@/lib/reportRendererError";
 import { revealKnownGamePortraits } from "@/engine/players/portraits/gameIntegration";
@@ -9,6 +10,7 @@ import { createReportActions } from "./actions/reportActions";
 import { createPlacementAdviceActions } from "./actions/placementAdviceActions";
 import { createProgressionActions } from "./actions/progressionActions";
 import { createFinanceActions } from "./actions/financeActions";
+import { addTerritoryOpportunities } from "@/engine/finance/territoryTrials";
 import { createDurableGameplaySetter } from "./actions/durableGameplayCommit";
 import { runOwnedSaveLoad } from "./actions/saveLoadOwnership";
 import { createWeeklyActions } from "./actions/weeklyActions";
@@ -741,7 +743,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   getAvailableCalendarActivities: () => {
     const { gameState } = get();
     if (!gameState) return [];
-    const ordinary = getAvailableActivities(
+    const basicActivities = getAvailableActivities(
       gameState.scout,
       gameState.currentWeek,
       Object.values(gameState.fixtures).filter(
@@ -768,7 +770,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
         hasPlacementRecipient: playerId => Boolean(getPlacementPitchOptions(gameState, playerId)?.clubs.length),
       },
     );
-    if (!ordinary.some(activity => activity.type !== "rest")) return ordinary;
+    if (!basicActivities.some(activity => activity.type !== "rest")) return basicActivities;
+    const ordinary = addTerritoryOpportunities(gameState, basicActivities, ACTIVITY_SLOT_COSTS);
     const referrals = availableStaffReferrals(gameState);
     if (referrals.size) ordinary.push({
       type: "followUpSession", slots: ACTIVITY_SLOT_COSTS.followUpSession, staffReferralWatch: true,
@@ -777,7 +780,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
         id: player.id, name: `${player.firstName} ${player.lastName}`, age: player.age, position: player.position,
       })),
     });
-    if (gameState.scout.careerPath !== "club") return ordinary.map(activity => withActivityGround(gameState, activity));
+    const eligibleActivities = () => ordinary.filter(activity => activity.type !== "schoolMatch" || activity.targetId || hasSchoolMatchEntrants(gameState))
+      .map(activity => withActivityGround(gameState, activity));
+    if (gameState.scout.careerPath !== "club") return eligibleActivities();
     for (const brief of Object.values(gameState.youthRecruitmentBriefs)) {
       const choice = brief.employerChoice;
       if ((choice?.kind !== "trial" && choice?.kind !== "observe") || !choice.playerId || !isLiveEmployerVacancy(gameState, brief)) continue;
@@ -792,7 +797,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         description: `Watch ${youth.player.firstName} ${youth.player.lastName} for the academy brief`,
       });
     }
-    return ordinary.map(activity => withActivityGround(gameState, activity));
+    return eligibleActivities();
   },
 
   submitToLeaderboard: async () => {

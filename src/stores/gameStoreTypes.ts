@@ -464,6 +464,7 @@ export interface GameStoreState {
   hireDataAnalystAction: (candidateId: string, leagueId: string) => void;
   dismissDataAnalystAction: (analystId: string) => void;
   hireAgencyEmployee: (role: AgencyEmployeeRole, candidateId?: string) => void;
+  applyGoalkeeperMandateChoice: (choice: import("@/engine/core/types/goalkeeperMandate").GoalkeeperMandateChoice) => void;
   promoteAgencyEmployee: (employeeId: string, quotedMonthlySalary: number) => void;
   fireAgencyEmployee: (employeeId: string) => void;
   assignAgencyEmployee: (
@@ -595,4 +596,9 @@ export interface GameStoreState {
   getDiscoveryRecords: () => DiscoveryRecord[];
   getPerformanceHistory: () => ScoutPerformanceSnapshot[];
   getAvailableCalendarActivities: () => Activity[];
+  startTerritoryTrial: (contactId: string) => void;
+  withdrawTerritoryTrial: (trialId: string) => void;
+  buyTournamentAccreditation: (editionId: string) => void;
+  buyTouchlineCamera: () => void;
+  askForFilmOpinion: (markId: string, employeeId: string) => void;
 }

@@ -77,6 +77,7 @@ import {
 } from "@/engine/specializations/regionalKnowledge";
 import { generateManagerProfiles } from "@/engine/analytics";
 import { generateRegionalYouth } from "@/engine/youth/generation";
+import { completeOpeningMandatePool, makeOpeningGoalkeeperMandate } from "@/engine/finance/goalkeeperMandateOffer";
 import { initializeFinances } from "@/engine/finance";
 import {
   createRivalOrganizationState,
@@ -721,6 +722,11 @@ export async function startNewCareer(config: NewGameConfig, get: GetState, set: 
   };
   if (openingCase?.playerId) {
     finalGameState = revealGamePortraits(finalGameState, [openingCase.playerId], "opening");
+  }
+  finalGameState = completeOpeningMandatePool(finalGameState);
+  const goalkeeperMandate = makeOpeningGoalkeeperMandate(finalGameState);
+  if (goalkeeperMandate && finalGameState.finances) {
+    finalGameState = { ...finalGameState, finances: { ...finalGameState.finances, goalkeeperMandate } };
   }
 
   set({

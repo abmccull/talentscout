@@ -76,7 +76,12 @@ function statusLine(clause: Clause, agreement: AgencyPlacementAgreement) {
   const outstanding = Math.max(0, (clause.earnedAmount ?? 0) - (clause.paidAmount ?? 0));
   if (outstanding > 0) return `${portfolioMoney(outstanding)} owed by club${clause.earnedDate ? ` · earned ${stamp(clause.earnedDate)}` : ""}`;
   if (clause.status === "expired") return clause.expiryReason ? `Expired · ${clause.expiryReason}` : "Expired";
-  if (clause.status === "paid") return `${portfolioMoney(clause.paidAmount ?? 0)} received${clause.paidDate ? ` · ${stamp(clause.paidDate)}` : ""}`;
+  if (clause.status === "paid") {
+    const earnedEarlier = clause.earnedDate && clause.paidDate
+      && (clause.earnedDate.week !== clause.paidDate.week || clause.earnedDate.season !== clause.paidDate.season);
+    return `${portfolioMoney(clause.paidAmount ?? 0)} received${clause.paidDate ? ` · ${stamp(clause.paidDate)}` : ""}`
+      + (earnedEarlier ? ` · earned ${stamp(clause.earnedDate!)}` : "");
+  }
   const expirySeason = agreement.signed.season + clause.windowSeasons - 1;
   return `Conditional through end of season ${expirySeason}`;
 }
@@ -109,6 +114,14 @@ function SignedAgreement({ state, agreement }: { state: GameState; agreement: Ag
       <h5 className="font-semibold">{state.clubs[agreement.clubId]?.name ?? "Unidentified club"}</h5>
       <p className={secondary}>{agreement.label} · Signed {stamp(agreement.signed)} · {agreement.pathway === "academy" ? "Academy registration" : "First-team registration"}</p>
     </header>
+    {(agreement.staffOrigin?.employeeName || agreement.scoutingRecord) && <div className="mb-3 space-y-1 text-sm">
+      {agreement.staffOrigin?.employeeName && <p>{agreement.staffOrigin.employeeName} brought the player to the agency
+        {agreement.staffOrigin.retainedOn && ` in ${stamp(agreement.staffOrigin.retainedOn)}`}.</p>}
+      {agreement.scoutingRecord?.watch && <p>You watched this player in {stamp(agreement.scoutingRecord.watch)}
+        {agreement.scoutingRecord.watch.groundName && ` at ${agreement.scoutingRecord.watch.groundName}`}.
+        {agreement.scoutingRecord.watch.markedAction && <> You marked “{agreement.scoutingRecord.watch.markedAction}”</>}</p>}
+      {agreement.scoutingRecord?.familyDecision && <p>{agreement.scoutingRecord.familyDecision}</p>}
+    </div>}
     <dl className="mb-3 flex flex-wrap gap-x-5 gap-y-2 text-xs">
       {registration && <div><dt className={secondary}>Guaranteed on registration</dt><dd className="font-semibold tabular-nums">{portfolioMoney(registration.amount)}</dd></div>}
       <div><dt className={secondary}>Cash received</dt><dd className="font-semibold tabular-nums">{portfolioMoney(totalPaid)}</dd></div>

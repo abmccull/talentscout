@@ -10,6 +10,7 @@ import { normalizeCountryKey } from "@/lib/country";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { findEyeTestSourceMark, getReturnMatchOpponents, suggestedReturnMatch } from "@/engine/observation/eyeTestFollowUp";
 import { bookFieldVisitNames } from "./fieldVisitRoster";
+import { isSchoolMatchProspect } from "@/engine/world/schoolMatch";
 
 function returnTeam(players: readonly Player[], places: number, needsKeeper: boolean) {
   const keeper = needsKeeper ? players.find(player => player.position === "GK") : undefined;
@@ -52,9 +53,7 @@ function bookReturnTeams(state: GameState, activity: Activity) {
 /** A local school plays one visiting catchment. Revisiting its pitch can bring back the same home players. */
 function schoolMatchEntrants(state: GameState, ground: GroundSnapshot, youth: UnsignedYouth[]) {
   const home = ground.subRegionId;
-  const regions = Object.values(state.subRegions ?? {}).filter(region =>
-    (region.countryKey ?? normalizeCountryKey(region.country)) === ground.country).map(region => region.id).sort();
-  const visiting = regions.filter(region => region !== home);
+  const visiting = [...new Set(youth.map(player => player.regionId))].filter(region => region !== home).sort();
   const fixture = createRNG([state.seed, ground.groundId, ground.season, ground.week, "school-opponent"].join("/"));
   const away = visiting.length ? fixture.pick(visiting) : undefined;
   const team = (region: string | undefined) => {
@@ -91,7 +90,7 @@ function settlePlayers(state: GameState, activity: Activity): Pick<Activity, "gr
     && (!activity.staffReferralWatch || !y.player.injured)
     && countries.has(normalizeCountryKey(y.country))
     && y.sourceLeagueId === competition?.sourceLeagueId && (!y.sourceLeagueId || y.generatedSeason === ground.season)
-    && (activity.type !== "schoolMatch" || (y.player.age >= 14 && y.player.age <= 16 && y.visibility < 30))
+    && (activity.type !== "schoolMatch" || isSchoolMatchProspect(y))
     && (activity.type !== "streetFootball" || (y.player.age >= 14 && y.player.age <= 17 && y.visibility < 50))
     && (activity.type !== "academyTrialDay" || Boolean(activity.employerTrialBriefId) || y.buzzLevel > 30)
   ).sort((a, b) => a.id.localeCompare(b.id));
@@ -144,6 +143,7 @@ export function dateScheduleGrounds(state: GameState, schedule: WeekSchedule): W
         fieldFixtureSourceId: first.fieldFixtureSourceId };
     }
     const booking = { ...dated, ...(bookReturnTeams(state, dated) ?? settlePlayers(state, dated)) };
+    if (activity.type === "schoolMatch" && !activity.targetId && !booking.groundRoster?.length) return null;
     const identifiableYouthIds = bookFieldVisitNames(state, booking);
     const confirmed: Activity = identifiableYouthIds ? { ...booking, identifiableYouthIds } : booking;
     if ((activity.type === "schoolMatch" && !activity.targetId) || activity.staffReferralWatch) {

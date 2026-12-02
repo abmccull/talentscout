@@ -21,6 +21,7 @@ import { OfficeTab } from "./agency/OfficeTab";
 import { ClientsTab } from "./agency/ClientsTab";
 import { EventsTab } from "./agency/EventsTab";
 import { OfficesTab } from "./agency/OfficesTab";
+import { TerritoryTrialPanel } from "./agency/TerritoryTrialPanel";
 import { deriveRegionalPresence } from "@/engine/world/regionalPresence";
 import { getScoutHomeCountry } from "@/engine/world/travel";
 import { LegacyTab } from "./agency/LegacyTab";
@@ -29,7 +30,7 @@ import { canChangeAgencyOperatingPolicy } from "@/engine/finance/agencyStrategy"
 
 // ─── Tab system ──────────────────────────────────────────────────────────────
 
-type TabId = "infrastructure" | "office" | "clients" | "events" | "satellites" | "legacy";
+type TabId = "infrastructure" | "office" | "clients" | "events" | "satellites" | "territories" | "legacy";
 
 interface TabDef {
   id: TabId;
@@ -86,6 +87,7 @@ export function AgencyScreen({ initialTab = "infrastructure" }: { initialTab?: T
   const tabs: TabDef[] = [
     { id: "infrastructure", label: "Infrastructure", icon: Wrench, minTier: 1, independentOnly: false },
     { id: "office", label: "Office & Staff", icon: Building2, minTier: 1, independentOnly: true },
+    { id: "territories", label: "Territories", icon: Globe, minTier: 1, independentOnly: true },
     { id: "clients", label: "Clients", icon: DollarSign, minTier: 3, independentOnly: true },
     {
       id: "events",
@@ -228,8 +230,7 @@ export function AgencyScreen({ initialTab = "infrastructure" }: { initialTab?: T
           <div data-tutorial-id="agency-overview">
             <AgencyStrategyPanel
               finances={finances}
-              scout={scout}
-              clubs={gameState.clubs}
+              state={gameState}
               onSelectPolicy={setAgencyOperatingPolicy}
               policyChangeLocked={policyChangeLocked}
             />
@@ -283,6 +284,7 @@ export function AgencyScreen({ initialTab = "infrastructure" }: { initialTab?: T
           aria-labelledby={`tab-${resolvedTab}`}
         >
           {resolvedTab === "infrastructure" && <InfrastructureTab />}
+          {resolvedTab === "territories" && <TerritoryTrialPanel />}
 
           {resolvedTab === "office" && <OfficeTab />}
 

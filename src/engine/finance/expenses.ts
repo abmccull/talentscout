@@ -39,6 +39,7 @@ import {
   monthlyEquivalentOfWeeklyAmount,
 } from "../core/annualization";
 import { LEGACY_SEASON_LENGTH_WEEKS } from "../core/gameDate";
+import { getDifficultyModifiers } from "../core/difficulty";
 
 // =============================================================================
 // CONSTANTS
@@ -573,9 +574,22 @@ export function processWeeklyFinances(
   };
 }
 
-/**
- * Return true if the scout can afford the given amount from their current balance.
- */
+/** The payday, starter stipend and difficulty adjustments used in live play and in dated forecasts. */
+export function settleWeeklyOperatingCash(
+  finances: FinancialRecord, scout: Scout, week: number, season: number, seasonLength: number,
+  difficulty: DifficultyLevel, work?: Pick<GameState, "reports" | "observations">,
+): FinancialRecord {
+  const operating = processWeeklyFinances(finances, scout, week, season, seasonLength, work);
+  const withStipend = processStarterStipend(operating, difficulty, week, season);
+  if (!isFinancialPeriodClose(week, seasonLength)) return withStipend;
+  const modifiers = getDifficultyModifiers(difficulty);
+  return applyDifficultyFinancialAdjustments(withStipend,
+    Math.round(withStipend.monthlyIncome * (modifiers.incomeMultiplier - 1)),
+    Math.round(sumOperatingExpenses(withStipend.expenses) * (modifiers.expenseMultiplier - 1)),
+    week, season,
+  );
+}
+
 export function canAfford(finances: FinancialRecord, amount: number): boolean {
   return finances.balance >= amount;
 }

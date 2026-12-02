@@ -160,6 +160,8 @@ export interface FilmRecordingInput {
   minute: number;
   /** The named participant in the short opening event, independent of the scout's focus. */
   openingLead?: string;
+  /** A booked invitation guarantees the named player's place in the physical team sheet. */
+  namedFixtureVisit?: true;
   /** Local coach's booked format. The scout's private question is never a recording input. */
   localMatch?: "opening" | "smallSided" | "fullPitch";
   /** Training alone selects its curriculum. The live scout cannot request an incident or outcome. */
@@ -243,7 +245,7 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
   const seed = sourceId + "/passage/" + slot;
   const rng = createRNG(seed);
   const physical = recordingVersion === 3 && !input.official;
-  let actors = teamSheet(input.players, sourceId, ground, physical ? input.opponentClubId : undefined, physical ? openingLead : undefined);
+  let actors = teamSheet(input.players, sourceId, ground, physical ? input.opponentClubId : undefined, physical || input.namedFixtureVisit ? openingLead : undefined);
   if (input.official) {
     const byId = new Map(input.players.map((p) => [p.playerId, p]));
     const registered = input.official.appearances.map((entry) => {

@@ -301,6 +301,8 @@ export function scoreAcademyClubDecision(input: {
   club: Club;
   relationshipScore?: number;
   directorChallenge?: { adjustment: number; reason: string };
+  /** A dated, attended reserved trial for the same player at this academy. */
+  reservedTrialGround?: string;
   placementStrategy?: {
     pitchPosture?: import("@/engine/core/types").PlacementPitchPosture;
     supportCondition?: import("@/engine/core/types").PlacementSupportCondition;
@@ -501,6 +503,7 @@ export function scoreAcademyClubDecision(input: {
     + mobilityAdjustment
     + placementStrategyAdjustment
     + (input.directorChallenge?.adjustment ?? 0)
+    + (input.reservedTrialGround ? 5 : 0)
     + (input.rng.next() - 0.5) * 8,
   );
   const breakdown = {
@@ -531,6 +534,7 @@ export function scoreAcademyClubDecision(input: {
   const requestedEvidenceCategory = rankedWeaknesses[0]?.[0];
   const reasons = [
     ...(input.directorChallenge ? [input.directorChallenge.reason] : []),
+    ...(input.reservedTrialGround ? ["The director has a dated trial assessment from "+input.reservedTrialGround+"."] : []),
     briefFit >= 75
       ? "The player closely matches the academy brief."
       : "The player only partially matches the requested profile.",

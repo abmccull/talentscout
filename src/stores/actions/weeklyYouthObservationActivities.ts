@@ -1,5 +1,8 @@
+import { getTournamentVisitCosts } from "@/engine/finance/tournamentVisitCosts";
 import { canRunEmployerTrial } from "@/engine/youth/employerVacancy";
+import { canAttendTerritoryEdition, hasTerritoryAccess, markTerritoryAttendance } from "@/engine/finance/territoryTrials";
 import { isCurrentOwnerCommissionSlot } from "@/engine/finance/clientCoverage";
+import { canAttendBookedMandateVisit } from "@/engine/world/mandateBooking";
 import { canAttendBookedStaffReferral } from "@/engine/finance/staffReferralWatch";
 import type { VenueDayModifiers } from "./weeklyActivityModifiers";
 import type {
@@ -17,12 +20,11 @@ import type {
 import { processCompletedWeek, getScheduledActivityInstances } from "@/engine/core/calendar";
 import {
   getActiveEquipmentBonuses,
-  getContextualEquipmentBonuses,
+  applyBalanceTransaction,
 } from "@/engine/finance";
 import { createRNG, type RNG } from "@/engine/rng";
 import { getPerceivedAbility } from "@/engine/scout/perceivedAbility";
 import {
-  deriveRegionalPresence,
   getScoutHomeCountry as getScoutHome,
 } from "@/engine/world";
 import {
@@ -223,74 +225,22 @@ export function processWeeklyYouthObservationActivities(
     }
   };
 
-  const discoverYouth = (youth: UnsignedYouth) => {
+  const discoverYouth = (youth: UnsignedYouth, tournamentId?: string) => {
     if (actDiscoveries.some((entry) => entry.playerId === youth.player.id)) return;
-    actDiscoveries.push(recordDiscovery(youth.player, currentScout, week, season));
+    actDiscoveries.push({ ...recordDiscovery(youth.player, currentScout, week, season), ...(tournamentId && { tournamentId }) });
     weekPlayersDiscovered++;
   };
 
   const attendTournament = (tournament: TournamentEvent) => {
     if (tournament.attended) return;
-    // Deduct travel cost for international tournaments (first attendance)
-    // Equipment travelCostReduction bonus reduces the cost
-    if (tournament?.travelCost && stateWithScheduleApplied.finances) {
-      const travelContextBonuses = stateWithScheduleApplied.finances.equipment
-        ? getContextualEquipmentBonuses(
-            stateWithScheduleApplied.finances.equipment.loadout,
-            {
-              scoutHomeCountry: getScoutHome(currentScout),
-              country: tournament.country,
-            },
-          )
-        : undefined;
-      const travelCostReductionRate = travelContextBonuses?.travelCostReduction ?? 0;
-      const tournamentPresence = deriveRegionalPresence(
-        stateWithScheduleApplied,
-        tournament.country,
-      );
-      const reducedTravelCost = Math.round(
-        tournament.travelCost
-          * tournamentPresence.effects.travelCostMultiplier
-          * (1 - travelCostReductionRate),
-      );
-      stateWithScheduleApplied = {
-        ...stateWithScheduleApplied,
-        finances: {
-          ...stateWithScheduleApplied.finances,
-          balance: stateWithScheduleApplied.finances.balance - reducedTravelCost,
-          transactions: [
-            ...stateWithScheduleApplied.finances.transactions,
-            {
-              week: stateWithScheduleApplied.currentWeek,
-              season: stateWithScheduleApplied.currentSeason,
-              amount: -reducedTravelCost,
-              description: `Travel + accommodation: ${tournament.name} (${tournamentPresence.accessTier} regional route)`,
-            },
-          ],
-        },
-      };
+    stateWithScheduleApplied = markTerritoryAttendance(stateWithScheduleApplied, tournament);
+    if (stateWithScheduleApplied.finances) {
+      let finances = stateWithScheduleApplied.finances;
+      for (const cost of getTournamentVisitCosts(stateWithScheduleApplied, tournament)) {
+        finances = applyBalanceTransaction(finances, cost.amount, week, season, cost.description, cost.referenceId);
+      }
+      stateWithScheduleApplied = { ...stateWithScheduleApplied, finances };
     }
-
-    // Deduct organization cost for agency showcase
-    if (tournament?.organizationCost && stateWithScheduleApplied.finances) {
-      stateWithScheduleApplied = {
-        ...stateWithScheduleApplied,
-        finances: {
-          ...stateWithScheduleApplied.finances,
-          balance: stateWithScheduleApplied.finances.balance - tournament.organizationCost,
-          transactions: [
-            ...stateWithScheduleApplied.finances.transactions,
-            {
-              week: stateWithScheduleApplied.currentWeek,
-              season: stateWithScheduleApplied.currentSeason,
-              amount: -tournament.organizationCost,
-              description: tournament.sourceLeagueId ? `Local circuit admission: ${tournament.name}` : `Organization cost: ${tournament.name}`,
-            },
-          ],
-        },
-      };
-    }
-
     stateWithScheduleApplied = {
       ...stateWithScheduleApplied,
       youthTournaments: { ...stateWithScheduleApplied.youthTournaments, [tournament.id]: { ...tournament, attended: true } },
@@ -318,6 +268,7 @@ export function processWeeklyYouthObservationActivities(
     const venue = type === "agencyShowcase" ? "youthFestival" : type;
     const context = mapVenueTypeToContext(venue);
     const tournament = activity.targetId ? stateWithScheduleApplied.youthTournaments?.[activity.targetId] : undefined;
+    if (tournament && hasTerritoryAccess(gameState, tournament.id) && !canAttendTerritoryEdition(gameState, tournament)) continue;
     if (tournament) attendTournament(tournament);
 
     for (const day of slotIndexes) {
@@ -330,7 +281,7 @@ export function processWeeklyYouthObservationActivities(
         for (const observation of liveEvidence.filter((item) => item.activityInstanceId === key)) {
           const youth = resolveTargetYouth(observation.playerId);
           if (youth) {
-            discoverYouth(youth);
+            discoverYouth(youth, tournament?.id);
             updateHunchAndRadar(youth, context);
           }
         }
@@ -384,7 +335,7 @@ export function processWeeklyYouthObservationActivities(
         recordObservation(observation);
         updatedUnsignedYouthObs[youth.id] = result.updatedYouth;
         weekObservationsGenerated++;
-        discoverYouth(youth);
+        discoverYouth(youth, tournament?.id);
         updateHunchAndRadar(youth, context);
         const name = [youth.player.firstName, youth.player.lastName].join(" ");
         const top = [...observation.attributeReadings].sort((a, b) => b.perceivedValue - a.perceivedValue).slice(0, 3)
@@ -424,7 +375,7 @@ export function processWeeklyYouthObservationActivities(
   for (const { activity, dayIndex } of scheduled) {
     const key = getInteractiveActivityCompletionKey(activity, dayIndex);
     if (!activity.targetId || completedInteractiveIds.has(key)) continue;
-    if (!isCurrentOwnerCommissionSlot(gameState, activity, dayIndex)) continue;
+    if (!isCurrentOwnerCommissionSlot(gameState, activity, dayIndex) || !canAttendBookedMandateVisit(gameState, activity, dayIndex)) continue;
     if (!canAttendBookedStaffReferral(gameState, activity)) continue;
     if (activity.eyeTestFollowUp) {
       actObsMessages.push({
@@ -506,7 +457,7 @@ export function processWeeklyYouthObservationActivities(
   }
 
   const completedTargetedActivities = getScheduledActivityInstances(stateWithScheduleApplied.schedule)
-    .filter(({ activity, dayIndex }) => isCurrentOwnerCommissionSlot(gameState, activity, dayIndex))
+    .filter(({ activity, dayIndex }) => isCurrentOwnerCommissionSlot(gameState, activity, dayIndex) && canAttendBookedMandateVisit(gameState, activity, dayIndex))
     .map((entry) => entry.activity)
     .filter((activity) =>
       Boolean(activity.targetId) && (

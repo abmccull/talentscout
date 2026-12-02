@@ -7,6 +7,9 @@ import { getAgencyRecruitmentCandidates, type AgencyRecruitmentCandidate } from 
 import { ROLE_SKILL_NAMES } from "@/engine/finance/employeeSkills";
 import { getCountryDisplayName } from "@/lib/country";
 import { Button } from "@/components/ui/button";
+import { HiringPayrollPreview } from "./AgencyCashCalendar";
+import { applicationSample, applicantConnection } from "@/engine/finance/scoutApplications";
+import { getEmployeeTrackRecord } from "@/engine/finance/employeeTrackRecord";
 
 export const STAFF_ROLE_LABELS: Record<AgencyEmployeeRole, string> = {
   scout: "Scout",
@@ -41,6 +44,8 @@ export function StaffRecruitment({ state, onHire }: {
     .sort((a, b) => a.salary - b.salary || a.name.localeCompare(b.name));
   const restrictions = new Set(candidates.map(candidate => getEmployeeHireBlockReason(finances, candidate.role)));
   const commonRestriction = restrictions.size === 1 ? [...restrictions][0] : undefined;
+  const associates = new Map((finances.staffWorkProducts ?? []).filter(work => work.fixtureVisit?.kind === "associate")
+    .map(work => [work.employeeId, work.employeeName]));
   return (
     <section aria-label="Recruitment" className="space-y-4">
       {earlyAgency ? (
@@ -94,12 +99,28 @@ export function StaffRecruitment({ state, onHire }: {
                     </div>
                   ))}
                 </dl>
+                <details className="mt-2 text-sm text-zinc-300">
+                  <summary className="min-h-8 cursor-pointer py-1">Availability and sample work</summary>
+                  <p className="mt-1">Available from S{state.currentSeason} W{state.currentWeek}. {candidate.role === "scout" || candidate.role === "mentee"
+                    ? "One field assignment per week, including Saturday fixtures." : "One standing assignment per week."}</p>
+                  {candidate.regionSpecialization && <p className="mt-1">{applicantConnection(state, candidate.regionSpecialization, candidate.id).description}</p>}
+                  <p className="mt-1">Application exercise · “{applicationSample(candidate.role, candidate.skills.skill2, { season: state.currentSeason, week: state.currentWeek })}”</p>
+                </details>
+                {!restriction && <HiringPayrollPreview state={state} candidate={candidate} />}
                 {restriction && !commonRestriction && <p className="mt-2 text-xs text-amber-200">{restriction}</p>}
               </li>
             );
           })}
         </ul>
       )}
+      {associates.size > 0 && <details className="border-y border-zinc-800 text-sm">
+        <summary className="cursor-pointer py-3 text-zinc-100">Past associates ({associates.size})</summary>
+        <ul className="divide-y divide-zinc-800">{[...associates].map(([id, name]) => {
+          const record = getEmployeeTrackRecord(finances, id);
+          return <li key={id} className="py-2"><strong>{name}</strong>
+            <p className="text-zinc-300">{record.leads} reports · {staffMoney(record.otherCosts)} paid · {staffMoney(record.revenue)} in attributed receipts</p></li>;
+        })}</ul>
+      </details>}
     </section>
   );
 }

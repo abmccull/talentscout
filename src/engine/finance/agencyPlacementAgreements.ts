@@ -7,6 +7,7 @@ import { applyFirstPlacementBonus } from "./expenses";
 import { getClubScoutingBudget } from "./reportMarketplace";
 import { getTransferContingentReserve } from "./clubEconomics";
 import { staffOriginAt } from "./employeeTrackRecord";
+import { placementScoutingRecord } from "./placementScoutingRecord";
 import { stableFingerprint } from "../run/runManifest";
 
 interface PlacementInstruction {
@@ -141,14 +142,17 @@ function withReceipt(state: GameState, agreement: AgencyPlacementAgreement, clau
   settled: boolean, amount: number): GameState {
   const club = state.clubs[agreement.clubId]?.name ?? "The club";
   const player = state.players?.[agreement.playerId] ?? state.retiredPlayers?.[agreement.playerId];
-  const name = player ? `${player.firstName} ${player.lastName}` : "your placed player";
+  const name = player ? `${player.firstName} ${player.lastName}` : agreement.staffOrigin?.playerName ?? "your placed player";
+  const watch = agreement.scoutingRecord?.watch;
+  const reminder = settled && clause.kind !== "registration" && watch
+    ? ` You watched ${name} in season ${watch.season}, week ${watch.week}${watch.groundName ? " at " + watch.groundName : ""}.` : "";
   const id = `agency-agreement-notice:${agreement.id}:${clause.id}:${clause.earnedAmount}`;
   const previous = (state.inbox ?? []).find(message => message.id === id);
   const sameDate = previous?.week === date.week && previous.season === date.season;
   const receiptId = settled && previous && !sameDate ? id + ":paid" : id;
   const receipt: InboxMessage = { id: receiptId, ...date, type: "financial",
     title: settled ? `${club} paid ${cash(amount)}` : `${club} owes ${cash(amount)}`,
-    body: `${name}’s ${clause.kind === "firstResale" ? "first resale" : clause.kind} clause ${settled ? "was paid into the agency account" : "was earned and is awaiting club funds"}.`,
+    body: `${name}’s ${clause.kind === "firstResale" ? "first resale" : clause.kind} clause ${settled ? "was paid into the agency account" : "was earned and is awaiting club funds"}.${reminder}`,
     relatedEntityType: "agencyAgreement", relatedId: agreement.playerId, read: false, actionRequired: false };
   return { ...state, inbox: [...(state.inbox ?? []).filter(message => message.id !== receiptId), receipt] };
 }
@@ -176,7 +180,9 @@ export function registerAgencyPlacement(state: GameState, quote: AgencyPlacement
   const origin = staffOriginAt(finances, move.playerId, quote.quoted);
   const player = state.players?.[move.playerId];
   const agreement: AgencyPlacementAgreement = { ...quote, id: `agency-placement:${move.id}`, quoteId: quote.id,
+    scoutingRecord: placementScoutingRecord(state, quote),
     ...(origin ? { staffOrigin: { employeeId: origin.employeeId, workProductId: origin.id,
+      employeeName: origin.employeeName, retainedOn: origin.originatedOn,
       playerName: player ? player.firstName + " " + player.lastName : origin.subjectName ?? "the placed player" } } : {}),
     movementId: move.id, movementType: move.type, signed,
     clauses: quote.clauses.map(clause => ({ ...clause, progress: 0, status: "contingent", evidenceIds: [] })) };

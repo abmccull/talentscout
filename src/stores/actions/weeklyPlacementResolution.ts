@@ -347,6 +347,9 @@ export function processWeeklyPlacementResolution(
               ),
             })
           : undefined;
+        const mandate=liveState.finances?.goalkeeperMandate;
+        const trial = mandate?.clubId===club.id && mandate.keeper.playerId===youth.player.id && mandate.vacancy!=="filled"
+          && mandate.visits.find(visit=>visit.purpose==="trial" && visit.status==="attended" && visit.evidenceId);
         const structuredDecision = sourceReport && brief
           ? scoreAcademyClubDecision({
               rng: createRNG(`${stateWithScheduleApplied.seed}-academy-decision-${report.id}`),
@@ -358,6 +361,7 @@ export function processWeeklyPlacementResolution(
               club,
               relationshipScore,
               directorChallenge: assessDirectorChallenge(liveState, brief, youth.player.id),
+              reservedTrialGround: trial ? trial.ground.groundName : undefined,
               placementStrategy: {
                 pitchPosture: report.pitchPosture,
                 supportCondition: report.supportCondition,
@@ -390,13 +394,14 @@ export function processWeeklyPlacementResolution(
           + (placementRng.next() - 0.5) * 8,
         );
         let decisionOutcome = structuredDecision?.outcome
-          ?? (legacyDecisionScore >= 58 ? "accepted" as const : "rejected" as const);
+          ?? (legacyDecisionScore >= (trial ? 51 : 58) ? "accepted" as const : "rejected" as const);
         if (mobilityAssessment?.status === "blocked") {
           decisionOutcome = "followUpRequested";
         }
         const mobilityFallbackReasons = mobilityAssessment
           ? [
               mobilityAssessment.clubDecisionAdjustment.summary,
+              ...(trial ? ["The director had a dated assessment from the reserved academy trial."] : []),
               ...(mobilityAssessment.visibleReasons[0]
                 ? [mobilityAssessment.visibleReasons[0]]
                 : []),

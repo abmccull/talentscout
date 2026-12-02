@@ -33,6 +33,10 @@ const coachedAction = {
   finish: "finished after losing the marker",
 };
 
+export function describeCoachDrill(note: NonNullable<UnsignedYouth["localCoachNote"]>) {
+  return `Local coach, S${note.season} W${note.week}: ${coachedAction[note.action]} on ${note.succeeded} of ${note.attempts} attempts in one drill.`;
+}
+
 function assessCandidate(
   player: Player, youth: UnsignedYouth | undefined, skills: ReturnType<typeof staffFieldSkills>, date: GameDate,
 ): StaffEvidence {
@@ -72,7 +76,7 @@ function assessCandidate(
     return { score, advice, nextLook: fresh && ratio >= 0.6 ? "investigate" : "monitor", performance: {
       id: `coach:${player.id}:s${note.season}w${note.week}`, category: "performance", source: "networkCheck", confidence: "limited",
       evidenceDate: { season: note.season, week: note.week },
-      statement: `Local coach, S${note.season} W${note.week}: ${coachedAction[note.action]} on ${note.succeeded} of ${note.attempts} attempts in one drill.`,
+      statement: describeCoachDrill(note),
     } };
   }
   return { score: 0, nextLook: "monitor", advice: "Arrange a first watch before drawing a conclusion.", performance: {

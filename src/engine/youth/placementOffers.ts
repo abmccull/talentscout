@@ -210,8 +210,16 @@ export function decidePlacementOffers(state: GameState, reports: PlacementReport
     if (choice.fit < minimumFit) {
       for (const report of group) decisions.set(report.id, { status: "declined", reason: "The family declined the available routes because their stated priority was not met." });
     } else {
-      const reason = advised?.kind === "decline" ? "The family chose their preferred route despite the scout's advice to decline."
-        : "The family chose this route after considering their priorities and the scout's advice.";
+      const offer = choice.report.offer!;
+      const club = state.clubs?.[choice.report.targetClubId]?.name ?? "the club";
+      const terms = offer.terms;
+      const place = terms.competingPlayers === 1 ? "1 player" : terms.competingPlayers + " players";
+      const detail = offer.priority === "minutes"
+        ? `Playing time mattered most. ${club} offered ${terms.route === "seniorBench" ? "a route to the senior bench" : "an academy place"}, with ${place} already in that position.`
+        : offer.priority === "home"
+          ? `Staying close to home mattered most. ${club} offered ${terms.domestic ? "a domestic placement" : terms.support === "Family liaison requested" ? "a move abroad with a family liaison requested" : "a move abroad"}.`
+          : `Coaching mattered most. The family chose ${club} with its ${terms.coachingRating}/20 academy coaching rating.`;
+      const reason = advised?.kind === "decline" ? detail + " The family went ahead despite your advice to decline." : detail;
       decisions.set(choice.report.id, { status: "sign", reason });
     }
   }

@@ -8,6 +8,7 @@ import { getProspectOffers } from "../youth/placementOffers";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { canBookOwnerCommissionVisit, eligibleCoverageStaff, isCurrentOwnerCommissionSlot } from "../finance/clientCoverage";
 import { removeActivity } from "./calendar";
+import { canAttendBookedMandateVisit } from "../world/mandateBooking";
 import { buildInteractivePlayerPool } from "../observation/interactivePlayerPool";
 import { clientAdviceRestriction } from "../finance/clientAdvice";
 import { canRunEmployerTrial } from "../youth/employerVacancy";
@@ -31,7 +32,7 @@ export interface WeekDecision {
 
 export function canMarkPersonalVisit(activity: Activity | null): boolean {
   return Boolean(activity && activity.type !== "attendMatch" && activity.observationGround &&
-    (activity.fieldVisitReturn || activity.eyeTestFollowUp || activity.commissionVisitId || ACTIVITY_MODE_MAP[activity.type] === "fullObservation"));
+    (activity.fieldVisitReturn || activity.eyeTestFollowUp || activity.commissionVisitId || activity.mandateVisit || activity.staffReferralWatch || ACTIVITY_MODE_MAP[activity.type] === "fullObservation"));
 }
 
 export function weekOwnerDecision(state: GameState, day: number): WeekDecision | undefined {
@@ -93,7 +94,7 @@ export function bookedDayDecision(state: GameState, day: number, dayResult?: Day
   if (!activity) return;
   const key = getInteractiveActivityCompletionKey(activity, day);
   if (activity.attendPersonally && canMarkPersonalVisit(activity) && !deferred.includes("watch:" + key)
-    && isCurrentOwnerCommissionSlot(state, activity, day) && canRunEmployerTrial(state, activity)
+    && isCurrentOwnerCommissionSlot(state, activity, day) && canAttendBookedMandateVisit(state, activity, day) && canRunEmployerTrial(state, activity)
     && (!dayResult || buildInteractivePlayerPool(dayResult, state).length > 0)
     && !state.completedInteractiveSessions?.includes(key)) return { kind: "watch", id: "watch:" + key, day,
     title: "You marked this visit to attend", detail: WEEKDAY_NAMES[day] + " · " + activity.observationGround!.groundName };

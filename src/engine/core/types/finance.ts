@@ -246,6 +246,8 @@ export interface ClientFieldwork {
 }
 
 export interface EmployeeAssignment {
+  /** Owner's standing instruction to cover a conflicting fixture in this territory. */
+  coverFixtureClashes?: true;
   /** Keep discoveries for the agency when other clients have outstanding briefs. */
   searchIntent?: "independent";
   /** Reserved until the named client watch has been filed or the commission closes. */
@@ -300,6 +302,13 @@ export interface StaffScoutingSignal {
  */
 export interface StaffScoutingWorkProduct {
   id: string;
+  /** Dated attendance underlying a delegated report; a hired observer never creates owner evidence. */
+  fixtureVisit?: {
+    id: string; day: number; groundId?: string; groundName?: string;
+    kind: "associate" | "employee"; fee: number;
+    attribute: PlayerAttribute; low: number; high: number;
+    disagreement?: string;
+  };
   fieldworkType?: "regionalSearch" | "targetCheck";
   /** The owner first retained this regional discovery before acquiring other evidence. */
   originatedOn?: GameDate;
@@ -579,6 +588,13 @@ export interface EquipmentInventory {
 }
 
 export interface FinancialRecord {
+  territoryTrials?: import("../../finance/territoryTrials").TerritoryTrial[];
+  tournamentAccreditations?: string[];
+  touchlineCamera?: GameDate;
+  goalkeeperMandate?: import("./goalkeeperMandate").GoalkeeperMandate;
+  goalkeeperMandateHistory?: import("./goalkeeperMandate").GoalkeeperMandate[];
+  pendingGoalkeeperVacancy?: { clubId:string; movementId:string; departed:{id:string;firstName:string;lastName:string};
+    remainingKeeperIds:string[]; season:number };
   /** Current balance. */
   balance: number;
   /** Monthly income (salary). */
@@ -600,6 +616,8 @@ export interface FinancialRecord {
     /** Player-facing classification used by summaries and audit checks. */
     category?: "salary" | "clientRevenue" | "placement" | "operatingCost" | "debt" | "asset" | "bonus" | "opening";
     counterpartyId?: string;
+    /** Tournament which incurred this entry, including local introductions and credentials. */
+    territoryEventId?: string;
     /** Attribution of this existing cash entry to one employee. */
     employeeCredit?: {
       employeeId: string;

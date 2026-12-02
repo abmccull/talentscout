@@ -477,6 +477,17 @@ export function EmployeeCard({
             </select>
           </label>)}
 
+      {emp.currentAssignment?.type === "scoutRegion" && !emp.onLeave && !emp.currentAssignment.fieldworkId && !emp.currentAssignment.placementCheckId && (
+        <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-200">
+          <input type="checkbox" checked={Boolean(emp.currentAssignment.coverFixtureClashes)}
+            onChange={event => assignAgencyEmployee(emp.id, { ...emp.currentAssignment!,
+              coverFixtureClashes: event.target.checked ? true : undefined })} />
+          <span>Cover conflicting mandate fixtures in {getCountryDisplayName(emp.currentAssignment.targetRegion)}
+            <small className="block text-zinc-400">Each visit costs £45 in travel. The club reimburses its two funded visits.</small>
+          </span>
+        </label>
+      )}
+
       {emp.role === "mentee" && (
         <div className="border-l-2 border-emerald-800 pl-3">
           {promotion ? (

@@ -75,7 +75,7 @@ export function recordEyeTestFilm(
 ): ObservationSession {
   if (session.mode !== "fullObservation" || session.recordedFilm || !session.players.length) return session;
   const sourceId = session.watchSourceId ?? "session:" + session.id;
-  const openingLead = session.staffReferralWatch || session.activityInstanceId?.startsWith("opening-discovery")
+  const openingLead = session.staffReferralWatch || session.mandateVisit || session.activityInstanceId?.startsWith("opening-discovery")
     ? session.targetPlayerId
     : version === 3 ? session.eyeTestFollowUp?.playerId ?? (session.fieldVisitReturn && session.targetPlayerId) : undefined;
   const identified = new Map(session.players.map((player) => [player.playerId, player]));
@@ -102,8 +102,9 @@ export function recordEyeTestFilm(
         minute,
         ...(match && official && { official: { sheet: official, appearances: match.appearances } }),
         openingLead,
+        ...(session.mandateVisit && { namedFixtureVisit: true }),
         localMatch: openingLead && version === 3 && !official ? session.eyeTestFollowUp?.match ?? session.fieldVisitReturn?.match
-          ?? (session.staffReferralWatch ? (ground.playersPerSide === 11 ? "fullPitch" : "smallSided") : "opening") : undefined,
+          ?? (session.staffReferralWatch || session.mandateVisit ? (ground.playersPerSide === 11 ? "fullPitch" : "smallSided") : "opening") : undefined,
         opponentClubId: (session.eyeTestFollowUp?.opponent ?? session.fieldVisitOpponent)?.clubId,
         opponentPress: (session.eyeTestFollowUp?.opponent ?? session.fieldVisitOpponent)?.pressingIntensity,
       }, version);

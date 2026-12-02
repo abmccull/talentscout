@@ -137,6 +137,14 @@ const visiblePlayer = {
 };
 
 describe("academy placement decisions", () => {
+  it("weighs an attended reserved trial and explains it in the director's decision", () => {
+    const context = { report: report(), brief: brief(), player: visiblePlayer, observations: observations(),
+      scout: decisionScout, club: club(), relationshipScore: 40 };
+    const routine = scoreAcademyClubDecision({ ...context, rng: new RNG("reserved-trial") });
+    const trial = scoreAcademyClubDecision({ ...context, rng: new RNG("reserved-trial"), reservedTrialGround: "Pump House Academy" });
+    expect(trial.breakdown.total - routine.breakdown.total).toBe(5);
+    expect(trial.reasons.some(reason => reason.includes("Pump House Academy"))).toBe(true);
+  });
   it("never treats a private pass as an acquisition request even when its evidence scores highly", () => {
     const result = scoreAcademyClubDecision({
       rng: new RNG("fixed-academy-decision"),

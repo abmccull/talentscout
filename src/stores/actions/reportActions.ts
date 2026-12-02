@@ -7,6 +7,7 @@
  */
 import { createScoutingDecisionReceipt, reconcileScoutingDecisionReviews } from "@/engine/youth/decisionReviews";
 import { sendSeniorIntroduction } from "@/engine/reports/seniorIntroductions";
+import { conflictsWithGoalkeeperFirstCall } from "@/engine/finance/goalkeeperFirstCall";
 import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import type { GetState, SetState } from "./types";
 import {
@@ -692,7 +693,8 @@ export function createReportActions(get: GetState, set: SetState) {
         gameState.scout.primarySpecialization === "youth" ? undefined : player.clubId,
       );
       const commissioned = findReportCommission(gameState, canonicalPlayerId, scoredReport.briefId, scoredReport.intendedClubId);
-      if (isFirstProfessionalReport && updatedFinances && intendedClientClubId && !commissioned) {
+      if (isFirstProfessionalReport && updatedFinances && intendedClientClubId && !commissioned
+        && !conflictsWithGoalkeeperFirstCall(gameState,canonicalPlayerId,intendedClientClubId)) {
         // W3a: record report-credit deliverables against the intended client,
         // not the current registration of the player.
         updatedFinances = recordRetainerReportDelivery(

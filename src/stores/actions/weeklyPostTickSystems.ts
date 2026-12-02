@@ -1,4 +1,5 @@
 import type { GameState, InboxMessage } from "@/engine/core/types";
+import { deliverTerritoryStatements } from "@/engine/finance/territoryTrials";
 import { getSeasonLength, type TickResult } from "@/engine/core/gameLoop";
 import { isFinancialPeriodClose } from "@/engine/core/annualization";
 import { createRNG } from "@/engine/rng";
@@ -141,6 +142,7 @@ export function processWeeklyPostTickSystems(
     };
   }
 
+  state = deliverTerritoryStatements(state, { week: input.beforeWeek.currentWeek, season: input.beforeWeek.currentSeason });
   if (!state.finances) return state;
   let finances = state.finances;
   let scout = state.scout;

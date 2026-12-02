@@ -180,6 +180,8 @@ export interface ReflectionFlaggedMomentRecord {
 }
 
 export interface ReflectionJournalEntry {
+  recordedForStaff?: boolean;
+  filmOpinions?: import("../../finance/colleagueFilm").ColleagueFilmOpinion[];
   /** Named shirts identifiable in the passages attended. Kept separate from personally marked players. */
   fieldworkRoster?: string[];
   /** Original fixture passage indices actually watched or read in full. */

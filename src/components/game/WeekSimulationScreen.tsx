@@ -747,7 +747,8 @@ export function WeekSimulationScreen() {
   );
   const interactiveSessionCompleted = !!currentActivityInstanceKey
     && completedInteractiveSet.has(currentActivityInstanceKey);
-  const activityMode = currentDayResult?.activity?.eyeTestFollowUp || currentDayResult?.activity?.fieldVisitReturn || currentDayResult?.activity?.commissionVisitId ? "fullObservation"
+  const activityMode = currentDayResult?.activity?.eyeTestFollowUp || currentDayResult?.activity?.fieldVisitReturn || currentDayResult?.activity?.commissionVisitId
+    || currentDayResult?.activity?.mandateVisit || currentDayResult?.activity?.staffReferralWatch ? "fullObservation"
     : currentDayResult?.activity && ACTIVITY_MODE_MAP[currentDayResult.activity.type];
   const canLaunchInteractiveSession = interactiveActivitySupported
     && (interactivePlayerPool.length > 0 || Boolean(activityMode && activityMode !== "fullObservation"))

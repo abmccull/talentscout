@@ -1,6 +1,7 @@
 import type { GameState, ScoutReport } from "../core/types";
 import { getCommissionDisclosureRisk } from "../youth/caseWork";
 import { reportVisitKeys } from "../finance/clientAdviceHistory";
+import { goalkeeperFirstCallClub } from "../finance/goalkeeperFirstCall";
 
 export interface ReportMarketAudience {
   targetClubId?: string;
@@ -12,7 +13,7 @@ export function getReportMarketAudience(state: GameState, report: ScoutReport, t
   if (report.briefId && !state.youthRecruitmentBriefs?.[report.briefId]) return { restriction: "This report's commissioning brief is unavailable." };
   const confidential = getCommissionDisclosureRisk(state, report.playerId, "");
   if (confidential && confidential.creditor.kind !== "club") return { restriction: "A confidentiality commitment protects this case." };
-  const scoped = [report.intendedClubId, report.briefId && state.youthRecruitmentBriefs[report.briefId].clubId,
+  const scoped = [goalkeeperFirstCallClub(state, report.playerId), report.intendedClubId, report.briefId && state.youthRecruitmentBriefs[report.briefId].clubId,
     state.scout.careerPath === "club" && state.scout.currentClubId, confidential?.creditor.id, targetClubId]
     .filter((id): id is string => Boolean(id));
   if (exclusive) {

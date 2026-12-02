@@ -435,6 +435,7 @@ export function generateRegionalCohort(
   wonderkidMultiplier: number,
   generationNamespace: string,
   league?: HiddenLeague,
+  positions?: readonly Position[],
 ): UnsignedYouth[] {
   const bias = COUNTRY_BIASES[country.name] ?? DEFAULT_BIAS;
   const result: UnsignedYouth[] = [];
@@ -446,7 +447,7 @@ export function generateRegionalCohort(
       ? (rng.chance(league.talentDensity) ? rng.nextInt(155, 195) : rng.nextInt(localAbility, Math.max(localAbility, 135)))
       : sampleYouthPA(rng, wonderkidMultiplier);
     const ca = localAbility ?? sampleYouthCA(rng, 10, 60, pa);
-    const position = pickPosition(rng, bias);
+    const position = positions?.[i] ?? pickPosition(rng, bias);
 
     // Resolve a name from the country's native pool
     const nativePool = country.nativeNamePool;

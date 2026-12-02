@@ -4,6 +4,7 @@ import { adviceVisitKey, deliveredRetainerSources, paidFieldworkSources, reportV
 import { isFirsthandVisit } from "../scout/firsthandVisit";
 import { getCommissionDisclosureRisk } from "../youth/caseWork";
 import { canPitchPlacementReport } from "../youth/placementOffers";
+import { conflictsWithGoalkeeperFirstCall } from "./goalkeeperFirstCall";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { normalizeCountryKey } from "@/lib/country";
 import { ensureClientRelationship } from "./clientRelationships";
@@ -119,6 +120,7 @@ function assess(state: GameState, job: ClientFieldwork | undefined, input: Clien
     if (!entity || entity.player.clubId === job.clubId || entity.player.contractClubId === job.clubId
       || entity.player.age > job.question.maxAge || (job.question.positions.length && !job.question.positions.includes(entity.player.position))
       || !fitsCountry(state, entity, job.question.country)) return { error: "The prospect is no longer eligible for the agreed brief." };
+    if (conflictsWithGoalkeeperFirstCall(state,id,job.clubId)) return {error:"Another club has first call on goalkeeper recommendations."};
     if (getCommissionDisclosureRisk(state, id, job.clubId)) return { error: "A confidentiality commitment protects this candidate." };
     const forPlayer = rows.filter(row => row.playerId === id);
     if (!forPlayer.length) return { error: ids.length > 1 ? "Cite a retained observation for each candidate." : "Cite a retained observation or a completed staff visit." };

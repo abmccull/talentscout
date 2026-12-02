@@ -9,7 +9,11 @@ import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration"
  * transfer negotiations, free agent negotiations, and player loan management.
  */
 import type { GetState, SetState } from "./types";
+import { buyTournamentAccreditation, startTerritoryTrial, withdrawTerritoryTrial } from "@/engine/finance/territoryTrials";
+import { askForFilmOpinion, buyTouchlineCamera } from "@/engine/finance/colleagueFilm";
+import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { getReportMarketAudience } from "@/engine/reports/reportAudience";
+import { resolveGoalkeeperMandateChoice } from "@/engine/finance/goalkeeperMandate";
 import type { GameScreen } from "../gameStoreTypes";
 import type {
   InboxMessage,
@@ -264,6 +268,12 @@ export function createFinanceActions(get: GetState, set: SetState) {
   }
 
   return {
+    applyGoalkeeperMandateChoice: (choice: import("@/engine/core/types/goalkeeperMandate").GoalkeeperMandateChoice) => {
+      const current=get().gameState;
+      if (!current) return;
+      const updated=resolveGoalkeeperMandateChoice(current,choice);
+      if (current!==updated) set({gameState:updated,...(current.schedule!==updated.schedule && {weekSimulation:null})});
+    },
     purchaseEquipItem: (itemId: EquipmentItemId) => {
       const { gameState } = get();
       if (!gameState || !gameState.finances) return;
@@ -419,6 +429,11 @@ export function createFinanceActions(get: GetState, set: SetState) {
 
     acceptClientFieldwork: (offerId: string, playerId: string, comparisonPlayerId?: string) => applyFieldwork((state) => acceptClientFieldwork(state, offerId, playerId, comparisonPlayerId)),
     deliverClientAdvice: (jobId: string, input: ClientAdviceInput) => applyFieldwork(state => deliverClientAdvice(state, jobId, input)),
+    startTerritoryTrial: (id: string) => applyFieldwork(state => isWeekPlanningLocked(state) ? state : startTerritoryTrial(state, id)),
+    withdrawTerritoryTrial: (id: string) => applyFieldwork(state => isWeekPlanningLocked(state) ? state : withdrawTerritoryTrial(state, id)),
+    buyTournamentAccreditation: (id: string) => applyFieldwork(state => isWeekPlanningLocked(state) ? state : buyTournamentAccreditation(state, id)),
+    buyTouchlineCamera: () => applyFieldwork(state => isWeekPlanningLocked(state) ? state : buyTouchlineCamera(state)),
+    askForFilmOpinion: (markId: string, employeeId: string) => applyFieldwork(state => isWeekPlanningLocked(state) ? state : askForFilmOpinion(state, markId, employeeId)),
     bookPersonalClientVisit: () => applyFieldwork(bookPersonalClientVisit),
     delegateClientFieldwork: (employeeId: string) => applyFieldwork((state) => delegateClientFieldwork(state, employeeId)),
     declineClientOffer: (offerId: string) => applyFieldwork((state) => declineClientOffer(state, offerId)),

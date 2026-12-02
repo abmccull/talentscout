@@ -6,7 +6,10 @@
  * reflection generation, insight spending, and session lifecycle.
  */
 import { careerFilmVersion } from "@/engine/observation/filmRecordingVersion";
+import { ownsRecordingKit } from "@/engine/finance/colleagueFilm";
+import { canAttendTerritoryEdition, hasTerritoryAccess } from "@/engine/finance/territoryTrials";
 import { isCurrentOwnerCommissionSlot } from "@/engine/finance/clientCoverage";
+import { canAttendBookedMandateVisit } from "@/engine/world/mandateBooking";
 import { canAttendBookedStaffReferral } from "@/engine/finance/staffReferralWatch";
 import { canRunEmployerTrial } from "@/engine/youth/employerVacancy";
 import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
@@ -894,6 +897,9 @@ export function createObservationActions(get: GetState, set: SetState) {
       const dailyActivity = watchedDayIndex == null ? scheduledActivity : gameState.schedule.activities[watchedDayIndex] ?? scheduledActivity;
       if (dailyActivity && watchedDayIndex !== undefined && !isCurrentOwnerCommissionSlot(gameState, dailyActivity, watchedDayIndex)) return;
       if (dailyActivity && !canAttendBookedStaffReferral(gameState, dailyActivity)) return;
+      const edition = dailyActivity?.targetId ? gameState.youthTournaments?.[dailyActivity.targetId] : undefined;
+      if (edition && hasTerritoryAccess(gameState, edition.id) && !canAttendTerritoryEdition(gameState, edition)) return;
+      if (dailyActivity && watchedDayIndex !== undefined && !canAttendBookedMandateVisit(gameState, dailyActivity, watchedDayIndex)) return;
       const fixtureGround = dailyActivity?.fieldFixtureSourceId ? scheduledActivity?.observationGround : undefined;
       const observationGround = fixtureGround ?? dailyActivity?.observationGround
         ?? resolveActivityGround(gameState, dailyActivity ?? { type: activityType as ActivityType, slots: 1, description: "" }, watchedDayIndex);
@@ -931,7 +937,7 @@ export function createObservationActions(get: GetState, set: SetState) {
         scheduledActivity?.scoutingQuestionIds ?? caseFocus?.scoutingQuestionIds,
       );
 
-      const bookedPlayer = (scheduledActivity?.eyeTestFollowUp || scheduledActivity?.fieldVisitReturn || scheduledActivity?.commissionVisitId || scheduledActivity?.staffReferralWatch) && scheduledActivity.targetId
+      const bookedPlayer = (scheduledActivity?.eyeTestFollowUp || scheduledActivity?.fieldVisitReturn || scheduledActivity?.commissionVisitId || scheduledActivity?.staffReferralWatch || scheduledActivity?.mandateVisit) && scheduledActivity.targetId
         ? resolveSessionPlayerProfile(gameState, simulatedYouth, scheduledActivity.targetId) : undefined;
       const followUp = bookedPlayer && scheduledActivity ? plannedEyeTest(gameState, scheduledActivity, bookedPlayer.id) : undefined;
       if (scheduledActivity?.eyeTestFollowUp && !followUp) return;
@@ -955,6 +961,7 @@ export function createObservationActions(get: GetState, set: SetState) {
         eyeTestFollowUp: followUp,
         commissionVisitId: dailyActivity?.commissionVisitId,
         staffReferralWatch: dailyActivity?.staffReferralWatch,
+        mandateVisit: dailyActivity?.mandateVisit,
         fieldVisitReturn: scheduledActivity?.fieldVisitReturn,
         observationGround, venueType: observationGround?.setting,
         activityType: activityType as ActivityType,
@@ -1434,7 +1441,8 @@ export function createObservationActions(get: GetState, set: SetState) {
       const reflectionJournal = reflectionJournalEntry
         ? {
             ...gameState.reflectionJournal,
-            [reflectionJournalEntry.id]: reflectionJournalEntry,
+            [reflectionJournalEntry.id]: reflectionJournalEntry.eyeTestClips?.length && ownsRecordingKit(gameState)
+              ? { ...reflectionJournalEntry, recordedForStaff: true } : reflectionJournalEntry,
           }
         : gameState.reflectionJournal;
 
