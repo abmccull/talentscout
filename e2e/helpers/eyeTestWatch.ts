@@ -3,9 +3,8 @@ import { expect, type Page } from "@playwright/test";
 /** Start a deliberate frame review from the beginning, even if the film has finished. */
 export async function reviewFromFirstLandmark(page: Page) {
   const pitch = page.getByTestId("observation-pitch");
-  const tools = pitch.getByRole("button", { name: "Watch tools", expanded: false });
-  if (await tools.isVisible()) await tools.click();
   const slider = pitch.getByRole("slider", { name: "Passage frame" });
+  await expect(slider).toBeVisible({ timeout: 20_000 });
   await slider.press("Home");
   await expect(slider).toHaveValue("0");
 }
