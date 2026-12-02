@@ -34,7 +34,8 @@ test("a firsthand watch earns a paid Planner brief and the following week's prep
       { activityInstanceId: "school-planner-brief", returnScreen: "calendar" });
   }, target);
   await page.getByRole("button", { name: "Begin Observation", exact: true }).click();
-  await saveFilmMark(page, { playerName: target.name });
+  await saveFilmMark(page, { playerName: target.name, interpretation: "noConclusion",
+    note: "This passage leaves the movement under pressure unresolved.", nextTest: "See the next touch against a closer marker." });
   await finishFilmWatch(page);
   await fileFilmReflection(page);
   await gamePage.waitForScreen("calendar");
@@ -69,7 +70,7 @@ test("a firsthand watch earns a paid Planner brief and the following week's prep
   gamePage.expectNoConsoleErrors();
 });
 
-test("youth career can fulfill a client brief, collect once and receive another assignment", async ({
+test("a pre-question career can fulfill its accepted client brief with a filed report, collect once and receive another assignment", async ({
   gamePage,
   page,
 }) => {
@@ -125,7 +126,11 @@ test("youth career can fulfill a client brief, collect once and receive another 
         scout: { ...state.scout, careerPath: "independent" },
         observations: { [observation.id]: observation },
         reports: { [report.id]: report },
-        finances: { ...state.finances!, distressLevel: "healthy", clientFieldwork: [], blacklistedClubs: [] },
+        finances: { ...state.finances!, distressLevel: "healthy", blacklistedClubs: [],
+          clientFieldwork: [{
+            id: "brief:" + brief.id, briefId: brief.id, kind: "brief", status: "active", clubId: brief.clubId,
+            playerId: youth.player.id, fee: 150, opened: date, due: { season: 1, week: 5 },
+          }] },
         youthRecruitmentBriefs: {
           [brief.id]: {
             ...brief,
@@ -144,9 +149,8 @@ test("youth career can fulfill a client brief, collect once and receive another 
   await gamePage.navigateTo("career");
   await page.getByRole("tab", { name: "Finances" }).click();
   const panel = page.getByRole("region", { name: "Client fieldwork" });
-  await panel.getByRole("button", { name: "Take commission" }).click();
   await panel.getByRole("button", { name: /Send filed assessment/ }).click();
-  await expect(panel.getByRole("status")).toContainText("Fee received: £150");
+  await expect(panel.getByRole("status")).toContainText("Received £150");
   await expect(panel.getByRole("option", { name: /Repeat commission/ })).toHaveCount(1);
   const transactions = await page.evaluate(
     () =>
