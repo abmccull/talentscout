@@ -183,7 +183,7 @@ export function getAgencyCapacity(
   finances: FinancialRecord,
   scout: Scout,
 ): AgencyCapacity {
-  const base = BASE_REPORT_CAPACITY[scout.independentTier ?? 1];
+  const base = BASE_REPORT_CAPACITY[scout.independentTier ?? finances.independentTier ?? 1];
   const officeBonus = Math.max(0, Math.floor((finances.office?.maxEmployees ?? 0) / 2));
   const rawMonthlyReportCapacity = base + employeeCapacity(finances) + officeBonus;
   const policy = normalizeAgencyStrategyState(finances.agencyStrategyState)?.policy ?? "balancedBook";

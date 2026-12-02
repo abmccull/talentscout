@@ -442,8 +442,10 @@ export function recordRetainerDelivery(
   clubId: string,
   report?: Pick<ScoutReport, "id" | "qualityScore">,
   player?: Pick<Player, "position" | "age">,
+  contractId?: string,
 ): FinancialRecord {
   const updatedContracts = finances.retainerContracts.map((c) => {
+    if (contractId && c.id !== contractId) return c;
     if (c.clubId === clubId && (c.status === "active" || c.status === "suspended")) {
       if (!isValidYouthRetainerBrief(c.brief) || !report || !player) return c;
       if ((c.deliveredReportIds ?? []).includes(report.id)) return c;

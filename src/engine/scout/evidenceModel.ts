@@ -481,7 +481,9 @@ export function getEvidenceClaimOptions(card: ScoutingEvidenceCard): EvidenceCla
     {
       id: `claim:${card.id}:measured`,
       label: "Make the measured read",
-      statement: measuredClaim(measuredClassification, card.direction),
+      statement: card.sourceType === "bookedFieldwork"
+        ? "This field estimate is a provisional indication. Its repeatability in another fixture remains open."
+        : measuredClaim(measuredClassification, card.direction),
       category,
       support: measuredClassification === "noConclusion" ? "withheld" : "supported",
       classification: measuredClassification,
@@ -489,7 +491,9 @@ export function getEvidenceClaimOptions(card: ScoutingEvidenceCard): EvidenceCla
     {
       id: `claim:${card.id}:stretch`,
       label: "Back the stronger interpretation",
-      statement: stretchClaim(classification, card.direction),
+      statement: card.sourceType === "bookedFieldwork"
+        ? "I expect this estimate to carry into other matches. That prediction still needs an independent test."
+        : stretchClaim(classification, card.direction),
       category,
       support: "stretch",
       classification,
@@ -642,7 +646,8 @@ export function getEvidenceUnknownOptions(card: ScoutingEvidenceCard): EvidenceU
       id: `unknown:${card.id}:pressure`,
       category,
       label: "Repeatability under sustained pressure",
-      statement: "This passage alone cannot establish how reliably the decision holds under sustained pressure.",
+      statement: card.sourceType === "bookedFieldwork" ? "The field assessment leaves performance under sustained pressure untested."
+        : "This passage alone cannot establish how reliably the decision holds under sustained pressure.",
       recommendedQuestionId: "pressure",
       activityType: "followUpSession",
       contextRequirement: "A live period with repeated pressure and little recovery time.",
@@ -651,7 +656,8 @@ export function getEvidenceUnknownOptions(card: ScoutingEvidenceCard): EvidenceU
       id: `unknown:${card.id}:late`,
       category,
       label: card.minute >= 60 ? "Repeat the late-game test" : "Quality later in the session",
-      statement: card.minute >= 60
+      statement: card.sourceType === "bookedFieldwork" ? "The field assessment does not establish how the player performs late in a match."
+        : card.minute >= 60
         ? "Another late-game look is needed to distinguish fatigue from a one-off action."
         : "This passage alone cannot establish how the quality changes later in a tiring match.",
       recommendedQuestionId: "repeatability",
@@ -839,7 +845,8 @@ export function buildInitialAssessment(
   };
   const action = RECOMMENDATION_LABEL[input.recommendation];
   const generatedSummary = [
-    `At ${card.minute} minutes, ${playerName} produced the passage you kept: ${card.detail}`,
+    card.sourceType === "bookedFieldwork" ? `${playerName} · ${card.detail}`
+      : `At ${card.minute} minutes, ${playerName} produced the passage you kept: ${card.detail}`,
     ...(second ? [`${watchedSource(card) === watchedSource(second) ? "In the same visit" : "On a separate visit"}, at ${second.minute} minutes: ${second.detail}`] : []),
     claim.statement,
     unknown.statement,

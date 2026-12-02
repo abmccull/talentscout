@@ -221,10 +221,10 @@ export function createSession(
   rng: RNG,
 ): ObservationSession {
   const mode: ObservationMode =
-    config.eyeTestFollowUp ? "fullObservation" : (ACTIVITY_MODE_MAP[config.activityType] ?? "fullObservation");
+    config.eyeTestFollowUp || config.fieldVisitReturn ? "fullObservation" : (ACTIVITY_MODE_MAP[config.activityType] ?? "fullObservation");
 
   // A return visit tests one question in two independent possessions within one calendar slot.
-  const returnMatch = config.eyeTestFollowUp?.match;
+  const returnMatch = config.eyeTestFollowUp?.match ?? config.fieldVisitReturn?.match;
   const phaseCount = returnMatch ? 2 : resolvePhaseCount(config.activityType, rng);
   const emptyPhases = buildEmptyPhases(phaseCount, mode, config.seed).map((phase) => returnMatch
     ? { ...phase, minute: (returnMatch === "smallSided" ? [8,24] : [18,66])[phase.index] }
@@ -255,8 +255,8 @@ export function createSession(
     calendarEffects: config.culturalCalendarEffects,
     travelPosture: config.travelPosture,
   };
-  const situation = config.eyeTestFollowUp?.match
-    ? createReturnGameSituation(situationInput, config.eyeTestFollowUp.match)
+  const situation = returnMatch
+    ? createReturnGameSituation(situationInput, returnMatch)
     : createObservationSituation(situationInput);
   const players = buildSessionPlayers(config);
   const targetPlayer = players.find((player) => player.playerId === config.targetPlayerId)
@@ -276,6 +276,7 @@ export function createSession(
     activityInstanceId: config.activityInstanceId,
     ...(config.observationGround ? { observationGround: config.observationGround } : {}),
     ...(config.eyeTestFollowUp ? { eyeTestFollowUp: config.eyeTestFollowUp } : {}),
+    ...(config.fieldVisitReturn ? { fieldVisitReturn: config.fieldVisitReturn } : {}),
     targetPlayerId: config.targetPlayerId,
     mode,
     activityType: config.activityType,
@@ -394,6 +395,7 @@ export function advanceSessionPhase(
   }
   if (
     session.mode === "fullObservation"
+    && !session.fieldwork
     && isHalfTimePhase(session, session.currentPhaseIndex)
     && !session.halftimeApproach
   ) {
@@ -908,7 +910,7 @@ export function getSessionResult(session: ObservationSession): SessionResult {
     ),
   );
 
-  const phasesCompleted =
+  const phasesCompleted = session.fieldwork?.finishedAtTouchline ? session.fieldwork.completedPassages?.length ?? 0 :
     session.state === "complete" || session.state === "reflection"
       ? session.phases.length
       : session.currentPhaseIndex + 1;

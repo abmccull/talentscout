@@ -6,12 +6,16 @@ import { dateScheduleGrounds } from "@/stores/actions/bookObservationSchedule";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { otherActivityGrounds, resolveActivityGround } from "@/engine/world/observationBooking";
 import { generateSeasonTournaments } from "@/engine/youth/tournaments";
+import { regionalIntakeForNextWeek, getRegionalYouthCountries } from "@/engine/youth/regionalIntake";
+import { getSeasonLength } from "@/engine/core/gameDate";
+import { collectCausallyReferencedPlayerIds } from "@/engine/world/saveRetention";
 import { positionGroup } from "@/engine/match/simulatedEvents";
-import { resolvePlayerEntity } from "@/lib/playerResolution";
+import { knownScoutingIds, resolvePlayerEntity } from "@/lib/playerResolution";
+import { isHalfTimePhase } from "@/engine/observation/session";
 import { createRNG } from "@/engine/rng";
 import { ACTIVITY_FATIGUE_COSTS, ACTIVITY_SLOT_COSTS, addActivity } from "@/engine/core/calendar";
 import { getEyeTestPossession, resolveEyeTestFact } from "@/engine/observation/eyeTestPossessions";
-import { buildInteractivePlayerPool } from "@/components/game/WeekSimulationScreen";
+import { buildInteractivePlayerPool, completedFieldDay } from "@/components/game/WeekSimulationScreen";
 import type { GameState } from "@/engine/core/types";
 
 vi.mock("@/lib/activeSaveProvider", () => ({
@@ -39,7 +43,119 @@ afterEach(() => {
   useGameStore.setState({ gameState: null, activeSession: null, weekSimulation: null });
 });
 
+describe("regional youth registrations", () => {
+  it("spreads an identity-bounded class across the real calendar, independently of bookings and save reload", () => {
+    const length = getSeasonLength(start.fixtures, 1);
+    const country = start.regionalYouthCountries!.england;
+    const world = { ...start, regionalYouthCountries: { england: country } };
+    const collect = (season: number) => Array.from({ length }, (_, i) =>
+      regionalIntakeForNextWeek({ ...world, currentWeek: i + 1, currentSeason: season }, length));
+    const first = collect(1);
+    const second = collect(2);
+    expect(first.filter(batch => batch.length)).toHaveLength(6);
+    expect(second.filter(batch => batch.length)).toHaveLength(6);
+    expect(first.flat().length).toBeLessThanOrEqual(72);
+    expect(first.slice(-2).flat()).toEqual([]);
+    const identities = [...first.flat(), ...second.flat()];
+    expect(new Set(identities.map(y => y.player.id)).size).toBe(identities.length);
+    expect(identities.every(y => !y.discoveredBy.length && !y.venueAppearances.length && world.subRegions[y.regionId])).toBe(true);
+    const index = first.findIndex(batch => batch.length);
+    const saved = JSON.parse(JSON.stringify({ ...world, currentWeek: index + 1 })) as GameState;
+    const withBooking = { ...saved, schedule: addActivity(saved.schedule, { type: "schoolMatch", slots: 2, description: "School" }, 2) };
+    expect(regionalIntakeForNextWeek(withBooking, length)).toEqual(first[index]);
+    const oldSave = { ...saved, regionalYouthCountries: undefined };
+    const recovered = getRegionalYouthCountries(oldSave).england;
+    expect(recovered.nativeNamePool.firstNames.length).toBeGreaterThan(1);
+    expect(recovered.nativeNationality).toBe("English");
+  });
+
+  it("books at most one visiting catchment and archives identified people after their playing career", () => {
+    const school = { type: "schoolMatch" as const, slots: 2, description: "School" };
+    const grounds = otherActivityGrounds(start, school).filter(ground => ground.setting === "grassroots");
+    const allNames = new Set<string>();
+    for (const ground of grounds) {
+      const booked = dateScheduleGrounds(start, addActivity(start.schedule, { ...school, observationGround: ground }, 2)).activities[2]!;
+      const roster = booked.groundRoster!.map(id => resolvePlayerEntity(start, id)!.unsignedYouth!);
+      expect(new Set(roster.map(y => y.regionId).filter(id => id !== ground.subRegionId)).size).toBeLessThanOrEqual(1);
+      booked.identifiableYouthIds!.forEach(id => allNames.add(id));
+    }
+    expect(allNames.size).toBeGreaterThan(4);
+    const [named] = allNames;
+    const receipt = { id: "sheet", activityInstanceId: "fixture", activityType: school.type, groundName: "School",
+      season: 1, week: 1, day: 2, playerIds: [named] };
+    const retained = collectCausallyReferencedPlayerIds({ ...start, fieldVisitRosters: { sheet: receipt } });
+    expect(retained.has(named)).toBe(true);
+    expect(Object.values(start.unsignedYouth).some(y => !retained.has(y.player.id))).toBe(true);
+  });
+});
+
 describe("the place on the itinerary is the place on film", () => {
+  it("keeps the same sourced leads after quick coverage, an unmarked day, and a personally marked day", async () => {
+    useGameStore.setState({ gameState: start, activeSession: null });
+    const activity = store().getAvailableCalendarActivities().find(a => a.type === "schoolMatch")!;
+    store().scheduleActivity(activity, 2);
+    const bookedState = store().gameState!;
+    const booked = bookedState.schedule.activities[2]!;
+    const key = getInteractiveActivityCompletionKey(booked, 2);
+    const names = booked.identifiableYouthIds!;
+    expect(names.length).toBeGreaterThan(1);
+    const nextDay = bookedState.schedule.activities[3]!;
+    expect(booked.fieldFixtureSourceId).toBeTruthy();
+    expect(nextDay).toMatchObject({ fieldFixtureSourceId: booked.fieldFixtureSourceId,
+      groundRoster: booked.groundRoster, identifiableYouthIds: names });
+    expect(bookedState.fieldVisitRosters).toBeUndefined();
+    let control: GameState["fieldVisitRosters"];
+    for (const mode of ["quick", "unmarked", "marked"] as const) {
+      const restored: GameState = JSON.parse(JSON.stringify(bookedState));
+      useGameStore.setState({ gameState: restored, activeSession: null, weekSimulation: null, lastReflectionResult: null });
+      store().startWeekSimulation();
+      if (mode !== "quick") {
+        const day = store().weekSimulation!.dayResults[2];
+        const pool = buildInteractivePlayerPool(day, restored);
+        expect(pool.map(player => player.playerId)).toEqual(expect.arrayContaining(names));
+        store().startObservationSession(booked.type, pool, names[0], { activityInstanceId: key, returnScreen: "weekSimulation" });
+        store().beginSession();
+        expect(store().activeSession!.watchSourceId).toBe(booked.fieldFixtureSourceId);
+        if (mode === "marked") {
+          const fact = resolveEyeTestFact(store().activeSession!, 0, 2, names[0])!;
+          expect(store().markEyeTestObservation({ phaseIndex: 0, frameIndex: 2, playerId: names[0], factId: fact.id,
+            reaction: "promising", interpretation: "noConclusion", confidence: "working", nextTest: "Look again." })).toBe(true);
+        }
+        const phaseCount = store().activeSession!.phases.length;
+        for (let i = 0; i < phaseCount; i++) {
+          const session = store().activeSession!;
+          if (isHalfTimePhase(session, session.currentPhaseIndex)) store().setSessionHalftimeApproach("challenge");
+          store().advanceSessionPhase();
+        }
+        store().endObservationSession();
+        const beforeSettlement = store().gameState!;
+        expect(Object.values(beforeSettlement.fieldVisitRosters ?? {}).find(v => v.activityInstanceId === key)?.playerIds).toEqual(names);
+        expect(Object.values(beforeSettlement.observations).filter(o => o.activityInstanceId === key)).toHaveLength(mode === "marked" ? 1 : 0);
+        const recap = completedFieldDay(day, beforeSettlement);
+        expect(recap.observations.map(p => p.playerId)).toEqual(mode === "marked" ? [names[0]] : []);
+        expect(recap.playersDiscovered).toBe(0);
+      }
+      await store().fastForwardWeek();
+      const settled = store().gameState!;
+      const receipt = Object.values(settled.fieldVisitRosters ?? {}).find(v => v.activityInstanceId === key)!;
+      expect(receipt).toMatchObject({ playerIds: names, day: 2, groundName: booked.observationGround!.groundName,
+        fixtureSourceId: booked.fieldFixtureSourceId });
+      expect(Object.values(settled.fieldVisitRosters ?? {})).toHaveLength(1);
+      const related = Object.values(settled.observations).filter(o => [key, getInteractiveActivityCompletionKey(nextDay, 3)]
+        .includes(o.activityInstanceId ?? ""));
+      expect(related.length).toBeGreaterThan(0);
+      expect(new Set(related.map(o => o.watchSourceId))).toEqual(new Set([booked.fieldFixtureSourceId]));
+      expect(names.every(id => knownScoutingIds(settled).has(id))).toBe(true);
+      expect(new Set(settled.discoveryRecords.map(record => record.playerId)).size).toBe(settled.discoveryRecords.length);
+      if (mode === "quick") control = settled.fieldVisitRosters;
+      else {
+        expect(settled.fieldVisitRosters).toEqual(control);
+        const observations = Object.values(settled.observations).filter(o => o.activityInstanceId === key);
+        expect(observations.map(o => o.playerId)).toEqual(mode === "marked" ? [names[0]] : []);
+      }
+    }
+  }, 60_000);
+
   it.each(["grassroots", "park", "futsal"] as const)("books a %s watch through the public planner and launches its actual team sheet", setting => {
     useGameStore.setState({ gameState: start, activeSession: null });
     const publicMatch = store().getAvailableCalendarActivities().find(a => a.type === "schoolMatch")!;

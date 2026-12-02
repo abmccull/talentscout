@@ -70,6 +70,7 @@ interface WeeklyObservationBaseInput {
   countryId?: string;
   venueType?: string;
   activityInstanceId?: string;
+  watchSourceId?: string;
   occurrenceKey?: string | number;
 }
 export interface ProduceWeeklyPlayerObservationInput extends WeeklyObservationBaseInput {
@@ -163,6 +164,7 @@ export function produceWeeklyVenueObservation(
     input.tournament,
     {
       situation: evidence.situation,
+      watchSourceId: input.watchSourceId,
       regionalAccuracy: getObservationRegionalAccuracy(input.scout, evidence.situation.countryId, input.state.regionalKnowledge),
       activityInstanceId: evidence.activityInstanceId,
       difficulty: input.state.difficulty,

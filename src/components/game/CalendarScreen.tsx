@@ -51,6 +51,7 @@ import { ActivityPanel } from "./calendar/ActivityPanel";
 import { PlannerCompareTray } from "./calendar/PlannerCompareTray";
 import { PlannerOpportunitySheet } from "./calendar/PlannerOpportunitySheet";
 import { resolvePendingFeaturedActivity } from "./calendar/pendingFocus";
+import { FieldworkPlanQueue } from "./calendar/FieldworkPlanQueue";
 import { PlannerWeekStrip } from "./calendar/PlannerWeekStrip";
 import { PlannerWeeklyStanceCard } from "./calendar/PlannerWeeklyStanceCard";
 import { buildPlannerCareerPressure } from "./calendar/plannerCareerPressure";
@@ -881,6 +882,7 @@ export function CalendarScreen() {
         )}
 
         <div className="planner-schedule-and-opportunities">
+        <FieldworkPlanQueue />
         <PlannerWeekStrip
           dayKeys={DAY_KEYS}
           activities={activities}

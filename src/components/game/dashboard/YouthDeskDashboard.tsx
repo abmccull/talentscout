@@ -9,6 +9,7 @@ import { PlacementAftercare } from "@/components/game/youth/PlacementAftercare";
 import type { GameState } from "@/engine/core/types";
 import { isYouthFirstHour } from "@/lib/youthFirstHour";
 import { DashboardCommandCenter } from "./DashboardCommandCenter";
+import { AgencyWeekBook } from "./AgencyWeekBook";
 import type { DashboardActionTarget } from "./dashboardPriorityModel";
 import type { DashboardPriorityItem } from "./dashboardPriorityModel";
 import { getYouthDeskRepresentedObjectiveKey, type DashboardWorkspaceModel } from "./dashboardWorkspaceModel";
@@ -120,7 +121,9 @@ export function YouthDeskDashboard({
             </div>
           </header>
 
-          <section aria-labelledby="dashboard-active-case-title" className="mt-7 border-t border-[var(--border)] pt-5">
+          <AgencyWeekBook state={gameState} navigate={setScreen} />
+
+          <section aria-labelledby="dashboard-active-case-title" className="mt-5">
             <div className="mb-3">
 
               <h2 id="dashboard-active-case-title" className="dossier-eyebrow">

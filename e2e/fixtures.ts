@@ -344,8 +344,8 @@ export class GamePage {
     await this.page.waitForTimeout(300);
   }
 
-  async advanceCanonicalWeek(options: { launchLiveSession?: boolean } = {}): Promise<void> {
-    const { launchLiveSession = false } = options;
+  async advanceCanonicalWeek(options: { launchLiveSession?: boolean; watchSession?: (page: Page) => Promise<void> } = {}): Promise<void> {
+    const { launchLiveSession = false, watchSession } = options;
     await this.page.getByRole("button", { name: /^Advance Week$/ }).click();
 
     const emptyDayAdvance = this.page.getByRole("button", { name: /^Advance$/ });
@@ -385,7 +385,8 @@ export class GamePage {
         if (launchResult === "clicked") {
           const liveSessionStartedAt = Date.now();
           await this.waitForScreen("observation", 10_000);
-          await this.completeObservationViaUI();
+          if (watchSession) await watchSession(this.page);
+          else await this.completeObservationViaUI();
           await this.waitForScreen("weekSimulation", 10_000);
           // Watching and reflecting are player activity, not stalled weekly
           // settlement. Keep their time outside this bounded settlement wait.

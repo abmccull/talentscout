@@ -16,6 +16,7 @@ import type {
   ScoutReport,
   StaffScoutingSignal,
   StaffScoutingWorkProduct,
+  UnsignedYouth,
 } from "../core/types";
 import {
   appendAnalystReview,
@@ -82,6 +83,8 @@ function processScoutWork(
   players: Record<string, Player>,
   clubs: Record<string, Club>,
   leagues: Record<string, League>,
+  unsignedYouth: Record<string, UnsignedYouth>,
+  youthSpecialist: boolean,
   result: EmployeeWorkResult,
   week: number,
   season: number,
@@ -102,34 +105,55 @@ function processScoutWork(
           || left.id.localeCompare(right.id)
         )[0];
 
-  // Pick a candidate player
+  // Use the home competition for regional unsigned coverage. Invitation-only
+  // tournament pools are available only through their own scouting events.
+  const localYouth = Object.values(unsignedYouth).filter((youth) =>
+    !youth.placed && !youth.retired && !players[youth.player.id],
+  );
   let candidates: Player[];
   if (assignment?.type === "scoutPlayer") {
-    const target = assignment.targetPlayerId && players[assignment.targetPlayerId];
+    const id = assignment.targetPlayerId;
+    const target = id && (players[id] ?? localYouth.find((youth) => youth.player.id === id || youth.id === id)?.player);
     candidates = target ? [target] : [];
   } else {
     const region = normalizeCountryKey(assignment?.targetRegion ?? emp.regionSpecialization);
-    candidates = Object.values(players).filter((player) => {
+    const unsignedCandidates = region ? localYouth.filter((youth) =>
+      !youth.sourceLeagueId && normalizeCountryKey(youth.country) === region,
+    ).map((youth) => youth.player) : [];
+    const prioritizeUnsigned = youthSpecialist && unsignedCandidates.length > 0 && !activeClient;
+    const regionalPlayers = prioritizeUnsigned ? [] : Object.values(players).filter((player) => {
       const club = clubs[player.clubId];
       const country = club && leagues[club.leagueId]?.country;
       return region !== undefined && region === (normalizeCountryKey(country) ?? countryKeyFromNationality(player.nationality));
     });
+    candidates = [...regionalPlayers, ...unsignedCandidates];
   }
   if (candidates.length === 0) {
     result.logEntries.push({ week, season, action: `${emp.name} found no available players for this assignment.` });
     return;
   }
 
+  let clientClubId: string | undefined;
   if (activeClient) {
     const briefMatches = candidates.filter((player) => {
-      const ownerClubId = player.contractClubId ?? player.clubId;
-      if (ownerClubId === activeClient.clubId) return false;
+      if (player.clubId === activeClient.clubId || player.contractClubId === activeClient.clubId) return false;
       if (!activeClient.brief) return true;
       return activeClient.brief.targetPositions.includes(player.position)
         && player.age >= activeClient.brief.ageRange[0]
         && player.age <= activeClient.brief.ageRange[1];
     });
-    if (briefMatches.length > 0) candidates = briefMatches;
+    if (briefMatches.length > 0) {
+      candidates = briefMatches;
+      clientClubId = activeClient.clubId;
+    }
+  } else if (assignment?.targetClubId && result.finances.consultingContracts.some(contract =>
+    contract.status === "active" && contract.clubId === assignment.targetClubId,
+  )) {
+    const outsideClub = candidates.filter(player => player.clubId !== assignment.targetClubId && player.contractClubId !== assignment.targetClubId);
+    if (outsideClub.length) {
+      candidates = outsideClub;
+      clientClubId = assignment.targetClubId;
+    }
   }
 
   // Report generation chance scales with coverage skill (skill1) + efficiency
@@ -144,7 +168,14 @@ function processScoutWork(
     return;
   }
 
+  if (assignment?.type === "scoutRegion") {
+    const alreadyCovered = new Set([...result.finances.staffWorkProducts, ...result.generatedWorkProducts]
+      .map((product) => product.playerId));
+    const fresh = candidates.filter((player) => !alreadyCovered.has(player.id));
+    if (fresh.length) candidates = fresh;
+  }
   const target = rng.pick(candidates);
+  const unsigned = localYouth.find((youth) => youth.player.id === target.id);
 
   // Office support and employee condition improve a lead's clarity. Staff do
   // not read hidden attributes and cannot author the player's report.
@@ -186,7 +217,9 @@ function processScoutWork(
     {
       id: `availability:${target.id}`,
       category: "availability",
-      statement: target.onLoan
+      statement: unsigned
+        ? "Unsigned at the time of coverage. Check availability and family preferences before making an approach."
+        : target.onLoan
         ? `Currently on loan; the contract remains with ${clubs[target.contractClubId ?? ""]?.name ?? "the parent club"}.`
         : `Contract runs to season ${target.contractExpiry}; any approach needs a fresh availability check.`,
       source: "networkCheck",
@@ -197,15 +230,17 @@ function processScoutWork(
   const product: StaffScoutingWorkProduct = {
     id: productId,
     playerId: target.id,
+    ...(unsigned && { unsignedYouthId: unsigned.id }),
+    ...(assignment?.type === "scoutRegion" && { coverageCountry: normalizeCountryKey(assignment.targetRegion ?? emp.regionSpecialization) }),
     employeeId: emp.id,
     employeeName: emp.name,
-    clientClubId: activeClient?.clubId ?? assignment?.targetClubId,
+    clientClubId,
     createdWeek: week,
     createdSeason: season,
     status: "awaitingReview",
     qualityScore,
     signals,
-    limitation: "This is a staff lead from observable context, not your authored judgment. Review it before it can be delivered or used as career evidence.",
+    limitation: "This account belongs to the staff scout. Your own assessment and any club delivery are separate decisions.",
     suggestedConviction: qualityScore >= 78
       ? "priorityFollowUp"
       : qualityScore >= 52
@@ -476,6 +511,7 @@ export function processEmployeeWork(
   week: number,
   season: number,
   leagues: Record<string, League> = {},
+  unsignedYouth: Record<string, UnsignedYouth> = {},
 ): EmployeeWorkResult {
   if (finances.lastEmployeeWorkWeek?.week === week && finances.lastEmployeeWorkWeek.season === season) {
     return { finances, generatedWorkProducts: [], logEntries: [], inboxMessages: [] };
@@ -511,7 +547,8 @@ export function processEmployeeWork(
     switch (emp.role) {
       case "scout":
       case "mentee":
-        processScoutWork(rng, emp, efficiency, players, clubs, leagues, result, week, season);
+        processScoutWork(rng, emp, efficiency, players, clubs, leagues, unsignedYouth,
+          scout.primarySpecialization === "youth", result, week, season);
         break;
       case "analyst":
         processAnalystWork(

@@ -1,5 +1,6 @@
 import { readObservationSnapshot, type ObservationSaveSnapshot } from "./observationSaveSnapshot";
 import { WATCHLIST_TAGS } from "@/engine/core/types";
+import { validPrivateRatingBook } from "@/types/privateProspectRating";
 import { ALL_POSITIONS } from "@/engine/core/types/player";
 import { getSeasonLength } from "@/engine/core/gameDate";
 import { reconcileScenarioAuthority } from "@/engine/scenarios/scenarioAuthority";
@@ -202,6 +203,13 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
   }
   if (!["casual", "normal", "hard", "ironman"].includes(state.difficulty)) return invalidState("invalid difficulty");
   const scout = state.scout;
+  if (raw.regionalYouthCountries !== undefined && (!isObjectRecord(raw.regionalYouthCountries)
+    || Object.entries(raw.regionalYouthCountries).some(([key, profile]) => {
+      if (!isObjectRecord(profile) || profile.key !== key || typeof profile.name !== "string"
+        || typeof profile.nativeNationality !== "string" || !isObjectRecord(profile.nativeNamePool)) return true;
+      return [profile.nativeNamePool.firstNames, profile.nativeNamePool.lastNames].some(names =>
+        !Array.isArray(names) || !names.length || !names.every(name => typeof name === "string" && name.trim()));
+    }))) return invalidState("invalid youth country name pool");
   if (typeof scout.id !== "string" || !scout.id || typeof scout.firstName !== "string" || !scout.firstName.trim()
     || typeof scout.lastName !== "string" || !scout.lastName.trim()
     || !["youth", "firstTeam", "data", "regional"].includes(scout.primarySpecialization)
@@ -209,9 +217,25 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
     return invalidState("invalid scout identity or skills");
   }
   if ("assistantScouts" in raw) return invalidState("obsolete staff roster in schema 5");
+  if (raw.fieldworkPlans !== undefined && (!Array.isArray(raw.fieldworkPlans) || raw.fieldworkPlans.some(plan =>
+    !isObjectRecord(plan) || typeof plan.sessionId !== "string" || !isObjectRecord(plan.activity)
+    || !["followUpSession", "watchVideo", "study"].includes(String(plan.activity.type))
+    || plan.activity.slots !== 1 || typeof plan.activity.description !== "string"))) return invalidState("invalid fieldwork planner options");
+  if (raw.fieldVisitRosters !== undefined && (!isObjectRecord(raw.fieldVisitRosters)
+    || Object.entries(raw.fieldVisitRosters).some(([id, visit]) =>
+      !isObjectRecord(visit) || visit.id !== id || typeof visit.activityInstanceId !== "string"
+      || typeof visit.activityType !== "string" || typeof visit.groundName !== "string"
+      || !Number.isInteger(visit.week) || !Number.isInteger(visit.season)
+      || typeof visit.day !== "number" || !Number.isInteger(visit.day) || visit.day < 0 || visit.day > 6
+      || !Array.isArray(visit.playerIds) || visit.playerIds.some((playerId) => typeof playerId !== "string" || !playerId)))) {
+    return invalidState("invalid field visit roster");
+  }
   if (raw.watchlistNotes !== undefined && (!isObjectRecord(raw.watchlistNotes)
     || Object.values(raw.watchlistNotes).some((note) => typeof note !== "string" || note.length > 2000))) {
     return invalidState("invalid watchlist note");
+  }
+  if (raw.privateProspectRatings !== undefined && !validPrivateRatingBook(raw.privateProspectRatings)) {
+    return invalidState("invalid private prospect ratings");
   }
   if (raw.watchlistTags !== undefined && (!isObjectRecord(raw.watchlistTags)
     || Object.values(raw.watchlistTags).some((tag) => !WATCHLIST_TAGS.some((allowed) => allowed === tag)))) {

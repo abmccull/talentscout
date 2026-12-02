@@ -1,14 +1,56 @@
 import type {
   ConsultingContract,
   FinancialRecord,
+  GameState,
   GameDate,
   RetainerContract,
+  Scout,
   StaffScoutingWorkProduct,
 } from "../core/types";
 import {
   addGameWeeksWithSeasonLength,
   gameWeeksBetweenWithSeasonLength,
 } from "../core/gameDate";
+import { getAgencyCapacity } from "./agencyCapacity";
+import { getCommissionDisclosureRisk } from "../youth/caseWork";
+import { resolvePlayerEntity } from "@/lib/playerResolution";
+
+export function staffDeliveryRestriction(state: GameState, product: StaffScoutingWorkProduct,
+  person = resolvePlayerEntity(state, product.playerId)): string | undefined {
+  if (!person || person.isRetired) return "Player is unavailable";
+  if (product.unsignedYouthId) {
+    const youth = state.unsignedYouth?.[product.unsignedYouthId];
+    if (!youth || youth.player.id !== product.playerId || youth.retired || youth.placed || !person.isUnsignedYouth) {
+      return "The prospect’s unsigned status has changed";
+    }
+  }
+  if (person.unsignedYouth?.placed) return "The prospect has already registered";
+  const client = product.clientClubId;
+  if (!client) return;
+  if (person.player.clubId === client || person.player.contractClubId === client) return "This player is already with the client";
+  if ((state.scout.careerPath === "club" && state.scout.currentClubId !== client)
+    || getCommissionDisclosureRisk(state, product.playerId, client)) return "Disclosure restricted";
+  const activeRetainer = state.finances?.retainerContracts.some(contract =>
+    contract.clubId === client && (contract.status === "active" || contract.status === "suspended"));
+  const activeConsulting = state.finances?.consultingContracts.some(contract =>
+    contract.clubId === client && contract.status === "active");
+  if (!activeRetainer && !activeConsulting) return "The client brief has closed";
+  const prior = state.finances?.staffWorkProducts.filter(item =>
+    item.status === "delivered" && item.clientClubId === client && item.playerId === product.playerId,
+  ) ?? [];
+  if (prior.length && product.signals.every(signal => prior.some(item => item.signals.some(previous =>
+    previous.category === signal.category && previous.source === signal.source && previous.statement === signal.statement,
+  )))) return "This client already received this evidence";
+}
+
+export function getWeeklyStaffSignoffs(finances: FinancialRecord, scout: Scout, date: GameDate) {
+  const capacity = Math.max(1, Math.floor(getAgencyCapacity(finances, scout).monthlyReportCapacity / 4));
+  const used = (finances.staffWorkProducts ?? []).filter((product) =>
+    (product.status === "approved" || product.status === "delivered") && product.reviewerId === scout.id
+    && product.reviewedWeek === date.week && product.reviewedSeason === date.season,
+  ).length;
+  return { capacity, remaining: Math.max(0, capacity - used) };
+}
 
 export type StaffWorkReviewPriority = "critical" | "high" | "standard" | "internal";
 export type StaffWorkDeliveryRisk = "internal" | "safe" | "atRisk" | "blocked";

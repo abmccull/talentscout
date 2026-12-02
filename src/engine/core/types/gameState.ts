@@ -82,7 +82,7 @@ import type {
   UnsignedYouth,
 } from "./youth";
 
-export const WATCHLIST_TAGS = ["track", "readyToPitch", "tooRisky", "longTerm"] as const;
+export const WATCHLIST_TAGS = ["track", "readyToPitch", "tooRisky", "longTerm", "passedForNow"] as const;
 export type WatchlistTag = (typeof WATCHLIST_TAGS)[number];
 export type ShadowSquadRole = "firstChoice" | "cover";
 export type ShadowSquad = Partial<Record<Position, Partial<Record<ShadowSquadRole, string>>>>;
@@ -220,6 +220,8 @@ export interface GameState {
 
   /** Records of player discoveries and their career trajectories. */
   discoveryRecords: DiscoveryRecord[];
+  /** Named event sheets retained on attendance, independent of firsthand evidence and discovery awards. */
+  fieldVisitRosters?: Record<string, import("./activities").FieldVisitRoster>;
   /** Historical performance snapshots for analytics. */
   performanceHistory: ScoutPerformanceSnapshot[];
   /** Exact-once age, tenure, peak-tier, and final-chapter chronology. */
@@ -240,11 +242,14 @@ export interface GameState {
    * locked decisions or make their rewards available again.
    */
   activeObservationSession?: import("../../observation/types").ObservationSession | null;
+  /** Private working intentions from a completed visit, pending a real planner slot. */
+  fieldworkPlans?: { sessionId: string; activity: import("./activities").Activity }[];
 
   /** Player IDs bookmarked by the scout for quick access. */
   watchlist: string[];
   watchlistTags?: Record<string, WatchlistTag>;
   watchlistNotes?: Record<string, string>;
+  privateProspectRatings?: Record<string, import("@/types/privateProspectRating").PrivateProspectRating[]>;
   shadowSquad?: ShadowSquad;
 
   /** Hidden intel gathered from contacts, keyed by playerId. */
@@ -254,6 +259,8 @@ export interface GameState {
 
   /** Unsigned youth players in the world, keyed by ID. */
   unsignedYouth: Record<string, UnsignedYouth>;
+  /** Name pools frozen with this world's data packs, shared with the weekly worker. */
+  regionalYouthCountries?: Record<string, import("@/data/types").YouthCountryProfile>;
   /** Placement reports for unsigned youth, keyed by ID. */
   placementReports: Record<string, PlacementReport>;
   /** Gut feelings accumulated by the scout. */

@@ -92,6 +92,10 @@ export interface Activity {
   scoutPractice?: { skill: ScoutSkill; observationId: string; comparisonObservationId?: string; exercise?: { exerciseId: string; answer: number } };
   /** Player ids on that day's official team sheet, including guests and opposing players. */
   groundRoster?: string[];
+  /** People identifiable from the booking's field sheet or organizer. Other shirts remain anonymous. */
+  identifiableYouthIds?: string[];
+  /** A single school fixture can consume two working days. Both cover the same football. */
+  fieldFixtureSourceId?: string;
   /** Local practice opponent confirmed when this return visit took its planner slot. */
   returnOpponent?: import("./scouting").PlannedEyeTest["opponent"];
   /** Other one-day visit or footage session available when the scout booked the return. */
@@ -113,6 +117,10 @@ export interface Activity {
     match?: "smallSided" | "fullPitch";
     viewpoint?: "touchline" | "goalEnd";
   };
+  /** A named second sighting without a prior claim. A roster identity supplies access, never evidence. */
+  fieldVisitReturn?: { sourceSessionId: string; match: "smallSided" | "fullPitch" };
+  /** Binds a scheduled day to the private intention it consumed. */
+  fieldworkPlanId?: string;
   /** How the scout frames a youth placement pitch to the destination club. */
   placementPitchPosture?: PlacementPitchPosture;
   /** Safeguard or pathway commitment attached to a youth placement pitch. */
@@ -129,6 +137,19 @@ export interface Activity {
   description: string;
   /** Available targets for player/contact-targeted activities (deduplicated cards). */
   targetPool?: TargetOption[];
+}
+
+/** Attendance at one dated event. An identifiable name alone carries no rating or observation. */
+export interface FieldVisitRoster {
+  id: string;
+  activityInstanceId: string;
+  activityType: ActivityType;
+  fixtureSourceId?: string;
+  groundName: string;
+  season: number;
+  week: number;
+  day: number;
+  playerIds: string[];
 }
 
 export interface WeekSchedule {

@@ -282,6 +282,7 @@ export function processWeeklyEconomy(
       nextState.currentWeek,
       nextState.currentSeason,
       nextState.leagues,
+      nextState.unsignedYouth,
     );
     econFinances = workResult.finances;
 
@@ -301,15 +302,24 @@ export function processWeeklyEconomy(
     }
 
     if (workResult.inboxMessages.length > 0) {
-      const messages = workResult.inboxMessages.map((message, index) => ({
-        id: `emp_work_${nextState.currentWeek}_${index}`,
+      const staffLeads = workResult.generatedWorkProducts;
+      const updates = workResult.inboxMessages.filter(message => message.title !== "Staff scouting ready for review");
+      if (staffLeads.length > 0) {
+        updates.push({
+          title: "New staff scouting leads",
+          body: [...new Set(staffLeads.map(product => product.employeeName))].join(", ")
+            + ` submitted ${staffLeads.length} ${staffLeads.length === 1 ? "lead" : "leads"}. Review the staff scouting desk to keep, pass or sign off for a client.`,
+        });
+      }
+      const messages = updates.map((message, index) => ({
+        id: `emp_work_s${nextState.currentSeason}_w${nextState.currentWeek}_${index}`,
         week: nextState.currentWeek,
         season: nextState.currentSeason,
         type: "event" as const,
         title: message.title,
         body: message.body,
         read: false,
-        actionRequired: message.title === "Staff scouting ready for review",
+        actionRequired: false,
       }));
       nextState = { ...nextState, inbox: [...messages, ...nextState.inbox] };
     }

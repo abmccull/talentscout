@@ -69,3 +69,6 @@ export interface CountryData {
    */
   secondary?: boolean;
 }
+
+/** Small country-pack snapshot required to register a generation on any simulation thread. */
+export type YouthCountryProfile = Pick<CountryData, "key" | "name" | "nativeNationality" | "nativeNamePool">;

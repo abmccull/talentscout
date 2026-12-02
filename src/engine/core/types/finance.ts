@@ -244,7 +244,12 @@ export interface StaffScoutingWorkProduct {
   clientClubId?: string;
   createdWeek: number;
   createdSeason: number;
-  status: "awaitingReview" | "approved" | "rejected" | "delivered" | "archived";
+  status: "awaitingReview" | "keptPrivate" | "passedPrivate" | "approved" | "rejected" | "delivered" | "archived";
+  /** Registry identity at the time a scout covered an unsigned prospect. */
+  unsignedYouthId?: string;
+  coverageCountry?: string;
+  triagedWeek?: number;
+  triagedSeason?: number;
   qualityScore: number;
   signals: StaffScoutingSignal[];
   limitation: string;

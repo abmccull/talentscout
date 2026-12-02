@@ -1,7 +1,7 @@
 "use client";
 import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
 import { ReportFrameComparison } from "./observation/ReportFrameComparison";
-import { reportCardsForPlayer } from "@/engine/observation/frameComparison";
+import { availableReportEvidence, reportEvidenceLabel } from "@/engine/reports/bookedFieldEvidence";
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { setEscapeGuardHandler } from "@/lib/useKeyboardNav";
 import { useDialogFocusTrap } from "@/lib/a11y/useDialogFocusTrap";
@@ -133,6 +133,9 @@ export function ReportWriter() {
 
   const { playSFX } = useAudio();
   const t = useTranslations("report");
+  const gradeCopy = useTranslations("privateRating");
+  const [usedPrivateGrade, setUsedPrivateGrade] = useState("");
+  const [adoptedInitialConfidence, setAdoptedInitialConfidence] = useState<EvidenceConfidenceBand>();
   const tc = useTranslations("common");
   const [isDirty, setIsDirty] = useState(false);
   const [seniorMinutesForecast, setSeniorMinutesForecast] = useState<StructuredReportInput["seniorMinutesForecast"]>();
@@ -187,6 +190,7 @@ export function ReportWriter() {
     : null;
   const player = resolvedPlayer?.player;
   const canonicalPlayerId = resolvedPlayer?.playerId ?? selectedPlayerId ?? undefined;
+  const privateGrade = canonicalPlayerId ? gameState?.privateProspectRatings?.[canonicalPlayerId]?.at(-1) : undefined;
   const club = player ? getClub(player.clubId) : undefined;
   const observations = useMemo(
     () => (canonicalPlayerId ? getPlayerObservations(canonicalPlayerId)
@@ -381,7 +385,7 @@ export function ReportWriter() {
   );
   const initialAssessmentCards = useMemo<ScoutingEvidenceCard[]>(() => {
     if (!gameState || !canonicalPlayerId) return [];
-    return reportCardsForPlayer(gameState.reflectionJournal, canonicalPlayerId)
+    return availableReportEvidence(gameState, canonicalPlayerId)
       .sort((left, right) => left.minute - right.minute || left.id.localeCompare(right.id));
   }, [canonicalPlayerId, gameState]);
   const alternativeCandidates = useMemo(() => {
@@ -935,6 +939,24 @@ export function ReportWriter() {
           </div>
         </header>
 
+        {privateGrade?.decision === "rate" && privateGrade.role && <details className="mb-4 border-y border-[var(--border)] py-2">
+          <summary className="min-h-11 cursor-pointer py-3 font-semibold">{gradeCopy("draftTitle")}</summary>
+          <p className="text-sm">{privateGrade.current}★ / {privateGrade.potential}★ · {attrLabel(privateGrade.role)} · {gradeCopy(privateGrade.confidence)}</p>
+          <p className="my-2 text-sm text-[var(--muted-foreground)]">{privateGrade.source.label} · {gradeCopy(initialAssessmentMode ? "initialHelp" : "draftHelp")}</p>
+          <Button type="button" variant="outline" disabled={usedPrivateGrade === `${canonicalPlayerId}:${initialAssessmentMode}:${privateGrade.revision}`} onClick={() => {
+            const line = gradeCopy("draftLine", { current: privateGrade.current!, potential: privateGrade.potential!,
+              role: attrLabel(privateGrade.role!), confidence: gradeCopy(privateGrade.confidence) });
+            if (initialAssessmentMode) {
+              setAdoptedInitialConfidence(({ low: "tentative", medium: "working", high: "supported" } as const)[privateGrade.confidence]);
+            } else {
+              setSummary(previous => previous.includes(line) ? previous : [previous.trim(), line].filter(Boolean).join("\n"));
+              if (privateGrade.role && compatibleRoles.includes(privateGrade.role)) setProjectedRole(privateGrade.role);
+              setCategoryDrafts(previous => ({ ...previous, potential: { ...previous.potential, confidence: privateGrade.confidence },
+                roleFit: { ...previous.roleFit, confidence: privateGrade.confidence } }));
+            }
+            setIsDirty(true); setUsedPrivateGrade(`${canonicalPlayerId}:${initialAssessmentMode}:${privateGrade.revision}`);
+          }}>{gradeCopy(usedPrivateGrade === `${canonicalPlayerId}:${initialAssessmentMode}:${privateGrade.revision}` ? "draftUsed" : "draft")}</Button>
+        </details>}
         {privateAssessment && matchingBriefs.length > 0 && (
           <fieldset className="mb-5">
             <legend className="mb-2 text-sm font-semibold">Who is this report for?</legend>
@@ -1431,7 +1453,7 @@ export function ReportWriter() {
                               >
                                 <option value="">Choose saved evidence</option>
                                 {categoryCards.map((card) => (
-                                  <option key={card.id} value={card.id}>{card.minute}&apos; {card.summary}</option>
+                                  <option key={card.id} value={card.id}>{reportEvidenceLabel(card)}</option>
                                 ))}
                               </select>
                             </label>
@@ -1571,7 +1593,7 @@ export function ReportWriter() {
                               >
                                 <option value="">Choose saved evidence</option>
                                 {initialAssessmentCards.map((card) => (
-                                  <option key={card.id} value={card.id}>{card.minute}&apos; {card.summary}</option>
+                                  <option key={card.id} value={card.id}>{reportEvidenceLabel(card)}</option>
                                 ))}
                               </select>
                             </label>
@@ -1659,6 +1681,7 @@ export function ReportWriter() {
           {initialAssessmentMode ? (
             <div data-tutorial-id="report-conviction" className="min-w-0">
               <InitialAssessmentBuilder
+                adoptedConfidence={adoptedInitialConfidence}
                 key={canonicalPlayerId}
                 cards={initialAssessmentCards}
                 playerName={`${player.firstName} ${player.lastName}`}

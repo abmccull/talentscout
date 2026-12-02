@@ -111,7 +111,10 @@ import {
   recordMarketplaceDelivery,
 } from "@/engine/reports/scoutingCases";
 import { acceptClientFieldwork, declineClientOffer, withdrawClientFieldwork, delegateClientFieldwork, deliverClientFieldwork, requestPersonalVerification } from "@/engine/finance/clientFieldwork";
-import { getStaffWorkReviewPreview } from "@/engine/finance/staffWorkReview";
+import { getStaffWorkReviewPreview, getWeeklyStaffSignoffs, staffDeliveryRestriction } from "@/engine/finance/staffWorkReview";
+import { knownScoutingIds, resolvePlayerEntity } from "@/lib/playerResolution";
+import { normalizeCountryKey } from "@/lib/country";
+import { deliverRetainerReport } from "@/engine/finance/authoredRetainerDelivery";
 
 function completeFreeAgentSigning(
   state: GameState,
@@ -148,6 +151,22 @@ export function createFinanceActions(get: GetState, set: SetState) {
     if (!state) return;
     const next = action(state);
     if (state !== next) set({ gameState: next });
+  }
+  function triageStaffWorkProduct(workProductId: string, decision: "keptPrivate" | "passedPrivate" | "awaitingReview") {
+    const { gameState } = get();
+    if (!gameState?.finances || !["keptPrivate", "passedPrivate", "awaitingReview"].includes(decision)) return;
+    const product = gameState.finances.staffWorkProducts.find((item) => item.id === workProductId);
+    if (!product || !["keptPrivate", "passedPrivate", "awaitingReview"].includes(product.status)
+      || product.status === decision) return;
+    set({ gameState: {
+      ...gameState,
+      finances: {
+        ...gameState.finances,
+        staffWorkProducts: gameState.finances.staffWorkProducts.map((item) => item === product
+          ? { ...item, status: decision, triagedWeek: gameState.currentWeek, triagedSeason: gameState.currentSeason }
+          : item),
+      },
+    } });
   }
   function settleMarketplaceBid(bidId: string, exclusiveOnly: boolean) {
     const { gameState } = get();
@@ -398,22 +417,20 @@ export function createFinanceActions(get: GetState, set: SetState) {
     withdrawClientFieldwork: () => applyFieldwork(withdrawClientFieldwork),
     verifyClientFieldwork: () => applyFieldwork(requestPersonalVerification),
     deliverClientFieldwork: (reportId: string) => applyFieldwork((state) => deliverClientFieldwork(state, reportId)),
+    deliverRetainerReport: (contractId: string, reportId: string) => applyFieldwork(state => deliverRetainerReport(state, contractId, reportId)),
+    triageStaffWorkProduct,
     approveStaffWorkProduct: (workProductId: string) => {
       const { gameState } = get();
       if (!gameState?.finances) return;
       const product = gameState.finances.staffWorkProducts.find(
         (candidate) => candidate.id === workProductId,
       );
-      if (!product || product.status !== "awaitingReview") return;
-      const alreadyReviewedThisWeek = gameState.finances.staffWorkProducts.some(
-        (candidate) =>
-          candidate.reviewerId === gameState.scout.id
-          && candidate.reviewedWeek === gameState.currentWeek
-          && candidate.reviewedSeason === gameState.currentSeason,
-      );
-      if (alreadyReviewedThisWeek) return;
-
-      const player = gameState.players[product.playerId];
+      if (!product || (product.status !== "awaitingReview" && product.status !== "keptPrivate")) return;
+      const date = { week: gameState.currentWeek, season: gameState.currentSeason };
+      if (!getWeeklyStaffSignoffs(gameState.finances, gameState.scout, date).remaining) return;
+      const person = resolvePlayerEntity(gameState, product.playerId);
+      if (!person || staffDeliveryRestriction(gameState, product, person)) return;
+      const player = person.player;
       const seasonLength = getSeasonLength(gameState.fixtures, gameState.currentSeason);
       const reviewPreview = getStaffWorkReviewPreview(
         gameState.finances,
@@ -438,7 +455,7 @@ export function createFinanceActions(get: GetState, set: SetState) {
       };
       let finances = gameState.finances;
       let delivered = false;
-      if (product.clientClubId && player) {
+      if (product.clientClubId) {
         const beforeRetainer = finances.retainerContracts
           .filter((contract) => contract.clubId === product.clientClubId)
           .reduce((sum, contract) => sum + contract.reportsDeliveredThisMonth, 0);
@@ -513,60 +530,7 @@ export function createFinanceActions(get: GetState, set: SetState) {
       set({ gameState: nextState });
     },
 
-    rejectStaffWorkProduct: (workProductId: string) => {
-      const { gameState } = get();
-      if (!gameState?.finances) return;
-      const product = gameState.finances.staffWorkProducts.find(
-        (candidate) => candidate.id === workProductId,
-      );
-      if (!product || product.status !== "awaitingReview") return;
-      const alreadyReviewedThisWeek = gameState.finances.staffWorkProducts.some(
-        (candidate) =>
-          candidate.reviewerId === gameState.scout.id
-          && candidate.reviewedWeek === gameState.currentWeek
-          && candidate.reviewedSeason === gameState.currentSeason,
-      );
-      if (alreadyReviewedThisWeek) return;
-      const seasonLength = getSeasonLength(gameState.fixtures, gameState.currentSeason);
-      const reviewPreview = getStaffWorkReviewPreview(
-        gameState.finances,
-        product,
-        {
-          week: gameState.currentWeek,
-          season: gameState.currentSeason,
-        },
-        seasonLength,
-      );
-      set({
-        gameState: {
-          ...gameState,
-          finances: {
-            ...gameState.finances,
-            staffWorkProducts: gameState.finances.staffWorkProducts.map((candidate) =>
-              candidate.id === workProductId
-                ? {
-                    ...candidate,
-                    status: "rejected" as const,
-                    reviewerId: gameState.scout.id,
-                    reviewedWeek: gameState.currentWeek,
-                    reviewedSeason: gameState.currentSeason,
-                    reviewPriority: reviewPreview.priority,
-                    reviewDebtPenalty: reviewPreview.reviewDebtPenalty,
-                    signedOffQualityScore: reviewPreview.signedOffQualityScore,
-                    reviewPriorityReason: reviewPreview.priorityReason,
-                    reviewDeadlineWeek: reviewPreview.deadline?.week,
-                    reviewDeadlineSeason: reviewPreview.deadline?.season,
-                  }
-                : candidate,
-            ),
-          },
-          scout: {
-            ...gameState.scout,
-            fatigue: Math.min(100, gameState.scout.fatigue + 1),
-          },
-        },
-      });
-    },
+    rejectStaffWorkProduct: (workProductId: string) => triageStaffWorkProduct(workProductId, "passedPrivate"),
 
     listReportForSale: (reportId: string, price: number, isExclusive: boolean, targetClubId?: string) => {
       const { gameState } = get();
@@ -805,8 +769,29 @@ export function createFinanceActions(get: GetState, set: SetState) {
 
     assignAgencyEmployee: (employeeId: string, assignment: EmployeeAssignment) => {
       const { gameState } = get();
-      if (!gameState?.finances || assignment.fieldworkId || assignment.placementCheckId
-        || gameState.finances.employees.find(emp => emp.id === employeeId)?.currentAssignment?.placementCheckId) return;
+      if (!gameState?.finances || assignment.fieldworkId || assignment.placementCheckId) return;
+      const employee = gameState.finances.employees.find(emp => emp.id === employeeId);
+      if (!employee || employee.currentAssignment?.placementCheckId || employee.currentAssignment?.fieldworkId) return;
+      if ((assignment.type === "analyzeReports" && employee.role !== "analyst")
+        || (assignment.type === "manageClients" && employee.role !== "relationshipManager")
+        || (assignment.type === "adminDuties" && employee.role !== "administrator")) return;
+      if (assignment.type === "scoutRegion" || assignment.type === "scoutPlayer") {
+        if (employee.role !== "scout" && employee.role !== "mentee") return;
+        if (assignment.targetClubId && ![...gameState.finances.retainerContracts, ...gameState.finances.consultingContracts]
+          .some(contract => contract.status === "active" && contract.clubId === assignment.targetClubId)) return;
+        if (assignment.type === "scoutRegion") {
+          const region = normalizeCountryKey(assignment.targetRegion);
+          if (!region || !gameState.countries.some(country => normalizeCountryKey(country) === region)) return;
+          assignment = { ...assignment, targetRegion: region };
+        } else {
+          const id = assignment.targetPlayerId;
+          const person = id && resolvePlayerEntity(gameState, id);
+          if (!person || person.isRetired || person.unsignedYouth?.placed) return;
+          const known = knownScoutingIds(gameState);
+          if (![person.playerId, person.unsignedYouth?.id ?? ""].some(key => known.has(key))) return;
+          assignment = { ...assignment, targetPlayerId: person.playerId };
+        }
+      }
       const updated = {
         ...gameState.finances,
         employees: gameState.finances.employees.map((emp) =>

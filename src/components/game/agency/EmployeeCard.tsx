@@ -113,6 +113,7 @@ interface EmployeeCardProps {
   currentSeason: number;
   countries: string[];
   watchedPlayers: Array<{ id: string; name: string }>;
+  clientBriefs?: Array<{ id: string; name: string }>;
   onFire: (id: string) => void;
   confirmFireId: string | null;
   onConfirmFire: (id: string | null) => void;
@@ -125,6 +126,7 @@ export function EmployeeCard({
   currentSeason,
   countries,
   watchedPlayers,
+  clientBriefs = [],
   onFire,
   confirmFireId,
   onConfirmFire,
@@ -170,6 +172,7 @@ export function EmployeeCard({
       type: type as "scoutRegion" | "scoutPlayer" | "analyzeReports" | "manageClients" | "adminDuties" | "idle",
       targetRegion: region,
       targetPlayerId: playerId,
+      targetClubId: type === "scoutRegion" || type === "scoutPlayer" ? emp.currentAssignment?.targetClubId : undefined,
       assignedWeek: currentWeek,
       assignedSeason: currentSeason,
     });
@@ -432,8 +435,9 @@ export function EmployeeCard({
           <select
             id={`assign-${emp.id}`}
             value={assignVal}
+            disabled={Boolean(emp.currentAssignment?.fieldworkId)}
             onChange={(e) => handleAssignmentChange(e.target.value)}
-            className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-white focus:border-emerald-500 focus:outline-none"
+            className="min-h-11 flex-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-white focus:border-emerald-500 focus:outline-none"
           >
             {assignmentOpts.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -443,6 +447,20 @@ export function EmployeeCard({
           </select>
         </div>
       )}
+      {clientBriefs.length > 0 && !emp.currentAssignment?.fieldworkId && !emp.currentAssignment?.placementCheckId
+        && (emp.currentAssignment?.type === "scoutRegion" || emp.currentAssignment?.type === "scoutPlayer") && (
+          <label className="flex items-center gap-2 text-sm">Client brief
+            <select className="min-h-11 min-w-0 flex-1 rounded border border-zinc-700 bg-zinc-900 px-2"
+              aria-label={`Client brief for ${emp.name}`}
+              value={emp.currentAssignment.targetClubId ?? ""}
+              onChange={event => assignAgencyEmployee(emp.id, {
+                ...emp.currentAssignment!, targetClubId: event.target.value || undefined,
+                assignedWeek: currentWeek, assignedSeason: currentSeason,
+              })}>
+              <option value="">Agency priorities</option>
+              {clientBriefs.map(club => <option value={club.id} key={club.id}>{club.name}</option>)}
+            </select>
+          </label>)}
 
       {/* Training */}
       {emp.skills && !emp.activeTraining && !emp.onLeave && !emp.currentAssignment?.placementCheckId && (

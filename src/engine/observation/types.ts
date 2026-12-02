@@ -599,6 +599,10 @@ export interface ObservationSession {
   observationGround?: import("../world/observationGrounds").GroundSnapshot;
   /** Absent on a legacy watch in progress: finish using its original evidence rules. */
   eyeTestVersion?: 1;
+  /** Fieldwork interactions are frozen with a visit so earlier saves keep their original flow. */
+  fieldwork?: { subjectId?: string; completedPassages?: number[]; finishedAtTouchline?: true };
+  fieldVisitReturn?: import("../core/types/activities").Activity["fieldVisitReturn"];
+  fieldVisitOpponent?: import("../core/types/activities").Activity["returnOpponent"];
   /** Missing on older in-progress watches, whose original footage must stay reproducible. */
   contextualFilm?: true;
   /** The itinerary day for this particular watch, if it was actually booked. */
@@ -693,6 +697,7 @@ export interface ObservationSession {
  * Passed to the session factory function.
  */
 export interface SessionConfig {
+  fieldVisitReturn?: import("../core/types/activities").Activity["fieldVisitReturn"];
   observationGround?: import("../world/observationGrounds").GroundSnapshot;
   eyeTestFollowUp?: import("../core/types/scouting").PlannedEyeTest;
   /** The scheduled activity type determining mode and phase count. */

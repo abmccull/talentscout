@@ -1,4 +1,5 @@
 import { canBookGroundTarget } from "@/engine/world/observationBooking";
+import { canScheduleFieldworkPlan, fieldworkDays, isVisitChoice } from "@/engine/observation/fieldworkPlanning";
 import { dateScheduleGrounds } from "./bookObservationSchedule";
 import { processScoutingDecisionReviews } from "@/engine/youth/decisionReviews";
 /**
@@ -279,6 +280,25 @@ export function createWeeklyActions(
     const { gameState } = get();
     if (!gameState || isWeekPlanningLocked(gameState)) return;
     if (!canRunEmployerTrial(gameState, activity)) return;
+    const sourceVisitId = activity.fieldworkPlanId ?? activity.fieldVisitReturn?.sourceSessionId;
+    if (sourceVisitId) {
+      const visit = gameState.reflectionJournal?.[sourceVisitId];
+      if (get().weekSimulation || !visit || !fieldworkDays(gameState, activity, visit).includes(dayIndex)) return;
+    }
+    if (activity.fieldworkPlanId) {
+      const intention = gameState.fieldworkPlans?.find(plan => plan.sessionId === activity.fieldworkPlanId);
+      if (!intention || intention.activity.type !== activity.type || intention.activity.targetId !== activity.targetId
+        || !isVisitChoice(gameState, intention.sessionId, activity)
+        || !canScheduleFieldworkPlan(gameState, activity, get().getAvailableCalendarActivities())
+        || gameState.schedule.activities.some(booked => booked?.fieldworkPlanId === activity.fieldworkPlanId)) return;
+    }
+    if (activity.fieldVisitReturn) {
+      const { sourceSessionId, match } = activity.fieldVisitReturn;
+      if (activity.type !== "followUpSession" || activity.slots !== 1 || !activity.targetId || activity.eyeTestFollowUp ||
+        (match !== "smallSided" && match !== "fullPitch") ||
+        !gameState.reflectionJournal?.[sourceSessionId]?.fieldworkRoster?.includes(activity.targetId) ||
+        !canScheduleFieldworkPlan(gameState, activity, get().getAvailableCalendarActivities())) return;
+    }
     if (activity.type === "placementCheck") {
       const visit = openPlacementAftercare(gameState);
       if (!visit || activity.targetId !== visit.playerId || activity.slots !== 1 || activity.instanceId !== `aftercare:${visit.id}`
@@ -351,7 +371,9 @@ export function createWeeklyActions(
       effectiveActivity = { ...effectiveActivity, returnAlternative: alternative };
     }
     const schedule = dateScheduleGrounds(preparedState, addActivity(baseSchedule, effectiveActivity, dayIndex));
-    const nextState = { ...preparedState, schedule };
+    const nextState = { ...preparedState, schedule, ...(activity.fieldworkPlanId && {
+      fieldworkPlans: preparedState.fieldworkPlans?.filter(plan => plan.sessionId !== activity.fieldworkPlanId),
+    }) };
     set({
       gameState: nextState,
       weekSimulation: null,

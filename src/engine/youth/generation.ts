@@ -21,7 +21,7 @@ import type {
 } from "@/engine/core/types";
 import { ALL_POSITIONS } from "@/engine/core/types";
 import { generatePlayer } from "@/engine/players/generation";
-import type { CountryData } from "@/data/types";
+import type { YouthCountryProfile } from "@/data/types";
 import { normalizeCountryKey } from "@/lib/country";
 
 /**
@@ -406,7 +406,7 @@ export function generateSubRegions(country: string): SubRegion[] {
  */
 export function generateRegionalYouth(
   rng: RNG,
-  country: CountryData,
+  country: YouthCountryProfile,
   season: number,
   week: number,
   subRegions: SubRegion[],
@@ -421,6 +421,20 @@ export function generateRegionalYouth(
   }
 
   const batchCount = league ? 8 : rng.nextInt(BATCH_SIZE_RANGE[0], BATCH_SIZE_RANGE[1]);
+  return generateRegionalCohort(rng, country, season, week, subRegions, batchCount, wonderkidMultiplier, generationNamespace, league);
+}
+
+export function generateRegionalCohort(
+  rng: RNG,
+  country: YouthCountryProfile,
+  season: number,
+  week: number,
+  subRegions: SubRegion[],
+  batchCount: number,
+  wonderkidMultiplier: number,
+  generationNamespace: string,
+  league?: HiddenLeague,
+): UnsignedYouth[] {
   const bias = COUNTRY_BIASES[country.name] ?? DEFAULT_BIAS;
   const result: UnsignedYouth[] = [];
 
@@ -496,7 +510,7 @@ export function generateRegionalYouth(
 export function generateAcademyIntake(
   rng: RNG,
   club: Pick<Club, "id" | "reputation" | "youthAcademyRating">,
-  country: CountryData,
+  country: YouthCountryProfile,
   season: number,
 ): Player[] {
   const count = Math.floor(club.youthAcademyRating / 5) + rng.nextInt(0, 1);

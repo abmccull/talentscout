@@ -14,7 +14,7 @@ import type { DayResult, GameState, ScoutSkill } from "@/engine/core/types";
 import { ACTIVITY_MODE_MAP, INTERACTIVE_ACTIVITIES } from "@/engine/observation/types";
 import { groundActivityLabel } from "@/engine/world/observationBooking";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
-import { resolvePlayerEntity } from "@/lib/playerResolution";
+import { knownScoutingIds, resolvePlayerEntity } from "@/lib/playerResolution";
 import { useAudio } from "@/lib/audio/useAudio";
 import { DELEGATION_POLICIES } from "@/engine/core/weeklyStrategy";
 
@@ -219,10 +219,9 @@ export function buildInteractivePlayerPool(
   }
 
   if (groundRoster) {
-    const known = new Set([...(gameState.watchlist ?? []), ...(gameState.discoveryRecords ?? []).map(d => d.playerId),
-      ...Object.values(gameState.observations ?? {}).map(o => o.playerId), ...Object.values(gameState.reports ?? {}).map(r => r.playerId)]);
-    const named = dayResult.activity.hostIntroductions ?? [];
-    for (const id of groundRoster.filter(id => known.has(id) || named.includes(id))) {
+    const known = knownScoutingIds(gameState);
+    const named = new Set([...(dayResult.activity.hostIntroductions ?? []), ...(dayResult.activity.identifiableYouthIds ?? [])]);
+    for (const id of groundRoster.filter(id => known.has(id) || named.has(id))) {
       const player = resolvePlayerEntity(gameState, id)?.player;
       if (player) addPlayer(player.id, player.firstName + " " + player.lastName, player.position);
     }
@@ -279,6 +278,22 @@ export function resolveSessionTargetId(
   const canonicalTarget = gameState && dayResult.activity.targetId
     ? resolvePlayerEntity(gameState, dayResult.activity.targetId)?.player.id : undefined;
   return canonicalTarget && allowed.has(canonicalTarget) ? canonicalTarget : undefined;
+}
+
+/** A completed personal watch supplants the delegated preview in the daily recap as well as at settlement. */
+export function completedFieldDay(day: DayResult, state: GameState): DayResult {
+  if (!day.activity?.identifiableYouthIds) return day;
+  const key = getInteractiveActivityCompletionKey(day.activity, day.dayIndex);
+  if (!state.completedInteractiveSessions?.includes(key)) return day;
+  const observations = Object.values(state.observations).filter(o => o.activityInstanceId === key && o.sourceSessionId
+    && o.week === state.currentWeek && o.season === state.currentSeason).flatMap(observation => {
+    const player = resolvePlayerEntity(state, observation.playerId)?.player;
+    return player ? [{ playerId: player.id, playerName: player.firstName + " " + player.lastName,
+      position: player.position, age: player.age, topAttributes: observation.notes.at(-1) ?? "Saved in your notebook." }] : [];
+  });
+  return { ...day, observations, playersDiscovered: 0, narrative: observations.length
+    ? "Your field sheet and personal observations are in the prospect ledger."
+    : "Your field sheet is in the prospect ledger. You left the visit without a personal observation." };
 }
 
 // ---------------------------------------------------------------------------
@@ -372,6 +387,7 @@ function TimelineDay({ dayName, activityLabel, status, dayIndex }: TimelineDayPr
 
 interface DayCardProps {
   dayResult: DayResult;
+  fieldSheet?: SessionPlayerPoolEntry[];
   /** All day results for the week — used to gather observations from earlier days of the same event. */
   allDayResults: DayResult[];
   currentDay: number;
@@ -409,6 +425,7 @@ export function FocusCandidateButton({ candidate, active, onSelect }: {
 
 export function DayCard({
   dayResult,
+  fieldSheet,
   allDayResults,
   currentDay,
   onChooseInteraction,
@@ -430,6 +447,11 @@ export function DayCard({
     // A 3-day tournament lets you focus on anyone seen at that tournament so far.
     const byId = new Map<string, DayResult["observations"][number]>();
     const instanceId = dayResult.activity?.instanceId;
+    const present = dayResult.activity?.groundRoster;
+    for (const player of fieldSheet ?? []) {
+      byId.set(player.playerId, { playerId: player.playerId, playerName: player.name,
+        position: player.position, topAttributes: "" });
+    }
 
     for (let i = 0; i <= currentDay; i++) {
       const day = allDayResults[i];
@@ -440,11 +462,11 @@ export function DayCard({
         : day.activity?.type === dayResult.activity?.type && day.activity?.type != null;
       if (!sameEvent) continue;
       for (const obs of day.observations) {
-        if (!byId.has(obs.playerId)) byId.set(obs.playerId, obs);
+        if ((!present || present.includes(obs.playerId)) && !byId.has(obs.playerId)) byId.set(obs.playerId, obs);
       }
     }
     return [...byId.values()];
-  }, [dayResult, allDayResults, currentDay]);
+  }, [dayResult, allDayResults, currentDay, fieldSheet]);
 
   const maxFocusPlayers = dayResult.interaction?.maxFocusPlayers ?? 3;
   const selectedInteraction = dayResult.interaction?.options.find(
@@ -637,8 +659,14 @@ export function DayCard({
                 <section className="border-l-2 border-[var(--accent)]/50 bg-white/[0.03] p-4" aria-label="Live observation session">
                   <h4 className="text-sm font-semibold text-zinc-200">Live observation</h4>
                   <p className="mt-1 text-xs leading-relaxed text-zinc-300">
-                    Step into the session for deeper reads, extra insight points, and stronger activity outcomes.
+                    {fieldSheet ? "Watch someone yourself or continue your scheduled coverage. Identified players stay in your prospect ledger."
+                      : "Step into the session to record your own observations."}
                   </p>
+                  {fieldSheet && fieldSheet.length > 0 && <details className="mt-2 text-sm text-zinc-200">
+                    <summary className="min-h-11 cursor-pointer py-3">Field sheet · {fieldSheet.length} identified</summary>
+                    <ul className="grid gap-1 pb-2 sm:grid-cols-2">{fieldSheet.map(player =>
+                      <li key={player.playerId}>{player.name} · {player.position}</li>)}</ul>
+                  </details>}
                   {interactiveSessionCompleted ? (
                     <Badge variant="outline" className="mt-2 border-emerald-500/30 text-emerald-300">
                       Session completed
@@ -809,7 +837,10 @@ export function WeekSimulationScreen() {
   const currentDay = weekSimulation?.currentDay ?? 0;
   const dayResults = weekSimulation?.dayResults ?? EMPTY_DAY_RESULTS;
 
-  const currentDayResult: DayResult | undefined = dayResults[currentDay];
+  const currentDayResult = useMemo(() => {
+    const day = dayResults[currentDay];
+    return day && gameState ? completedFieldDay(day, gameState) : day;
+  }, [dayResults, currentDay, gameState]);
   const isLastDay = currentDay >= dayResults.length - 1;
   const isComplete = currentDay >= 7;
   const interactivePlayerPool = useMemo(
@@ -828,7 +859,7 @@ export function WeekSimulationScreen() {
   );
   const interactiveSessionCompleted = !!currentActivityInstanceKey
     && completedInteractiveSet.has(currentActivityInstanceKey);
-  const activityMode = currentDayResult?.activity?.eyeTestFollowUp ? "fullObservation"
+  const activityMode = currentDayResult?.activity?.eyeTestFollowUp || currentDayResult?.activity?.fieldVisitReturn ? "fullObservation"
     : currentDayResult?.activity && ACTIVITY_MODE_MAP[currentDayResult.activity.type];
   const canLaunchInteractiveSession = interactiveActivitySupported
     && (interactivePlayerPool.length > 0 || Boolean(activityMode && activityMode !== "fullObservation"))
@@ -1023,6 +1054,7 @@ export function WeekSimulationScreen() {
                     {currentDayResult ? (
                       <DayCard
                         dayResult={currentDayResult}
+                        fieldSheet={currentDayResult.activity?.identifiableYouthIds ? interactivePlayerPool : undefined}
                         allDayResults={dayResults}
                         currentDay={currentDay}
                         onChooseInteraction={chooseInteractionWithFeedback}

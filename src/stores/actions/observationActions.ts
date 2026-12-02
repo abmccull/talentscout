@@ -130,7 +130,9 @@ import { recordedFilmForSource } from "@/engine/observation/frameComparison";
 import { resolveActivityGround } from "@/engine/world/observationBooking";
 import { recordEyeTestFilm, captureEyeTestClip } from "@/engine/observation/eyeTestPossessions";
 import { localReturnMatchSource } from "@/engine/observation/eyeTestFollowUp";
+import { canScheduleFieldworkPlan, fieldworkNamedPlayers, isVisitChoice } from "@/engine/observation/fieldworkPlanning";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
+import { recordFieldVisit } from "./fieldVisitRoster";
 import { plannedEyeTest, reviewEyeTestFollowUp } from "@/engine/observation/eyeTestRetest";
 import { eyeTestPractice, hasRecordedFilmSource, recordEyeTestMark, skillForEyeTestMark } from "@/engine/observation/eyeTestNotebook";
 import { recordJudgmentPractice } from "@/engine/scout/development";
@@ -570,6 +572,8 @@ function buildReflectionJournalEntry(
   const hypotheses = serializeReflectionHypotheses(session);
   const flaggedMoments = serializeFlaggedMoments(session);
   const summary = reflectionResult?.sessionSummary?.trim();
+  const attendedPassages = session.fieldwork?.completedPassages ?? [];
+  const fieldworkRoster = session.fieldwork ? fieldworkNamedPlayers(session) : undefined;
   const gutFeelingPlayerId = reflectionResult?.gutFeelingCandidate?.playerId;
   const playerIds = Array.from(new Set([
     ...observedPlayerIds,
@@ -585,7 +589,7 @@ function buildReflectionJournalEntry(
     flaggedMoments.length === 0 &&
     observationIds.length === 0 &&
     !gutFeelingId &&
-    !summary
+    !summary && !fieldworkRoster?.length && !attendedPassages.length
   ) {
     return null;
   }
@@ -597,6 +601,7 @@ function buildReflectionJournalEntry(
     week: session.startedAtWeek,
     season: session.startedAtSeason,
     playerIds,
+    ...(fieldworkRoster && { fieldworkRoster, attendedPassages }),
     notes,
     hypotheses,
     flaggedMoments,
@@ -885,7 +890,8 @@ export function createObservationActions(get: GetState, set: SetState) {
         getInteractiveActivityCompletionKey(scheduled.activity, day) === activityInstanceId)
         ?? scheduled?.dayIndex;
       const dailyActivity = watchedDayIndex == null ? scheduledActivity : gameState.schedule.activities[watchedDayIndex] ?? scheduledActivity;
-      const observationGround = dailyActivity?.observationGround
+      const fixtureGround = dailyActivity?.fieldFixtureSourceId ? scheduledActivity?.observationGround : undefined;
+      const observationGround = fixtureGround ?? dailyActivity?.observationGround
         ?? resolveActivityGround(gameState, dailyActivity ?? { type: activityType as ActivityType, slots: 1, description: "" }, watchedDayIndex);
       const countryId = observationGround?.country ?? getObservationVenueCountry(gameState, scheduledActivity?.targetId)
         ?? (targetId ? getPlayerScoutingCountry(gameState, canonicalTargetId ?? targetId) : undefined)
@@ -921,7 +927,7 @@ export function createObservationActions(get: GetState, set: SetState) {
         scheduledActivity?.scoutingQuestionIds ?? caseFocus?.scoutingQuestionIds,
       );
 
-      const bookedPlayer = scheduledActivity?.eyeTestFollowUp && scheduledActivity.targetId
+      const bookedPlayer = (scheduledActivity?.eyeTestFollowUp || scheduledActivity?.fieldVisitReturn) && scheduledActivity.targetId
         ? resolveSessionPlayerProfile(gameState, simulatedYouth, scheduledActivity.targetId) : undefined;
       const followUp = bookedPlayer && scheduledActivity ? plannedEyeTest(gameState, scheduledActivity, bookedPlayer.id) : undefined;
       if (scheduledActivity?.eyeTestFollowUp && !followUp) return;
@@ -930,23 +936,27 @@ export function createObservationActions(get: GetState, set: SetState) {
         ? ["return-game", gameState.seed, gameState.currentSeason, gameState.currentWeek, watchedDayIndex,
           dailyActivity.observationGround.pitchId, followUp.match, followUp.opponent?.clubId ?? "local-bibs"].join(":")
         : localReturnMatchSource(followUp, gameState.currentSeason, gameState.currentWeek));
-      const footballSource = followUp ? returnSource
+      const ordinaryReturn = scheduledActivity?.fieldVisitReturn;
+      const ordinarySource = ordinaryReturn && observationGround ? ["return-game", gameState.seed, gameState.currentSeason,
+        gameState.currentWeek, watchedDayIndex, observationGround.pitchId, ordinaryReturn.match, dailyActivity?.returnOpponent?.clubId ?? "local-bibs"].join(":") : undefined;
+      const footballSource = ordinarySource ?? dailyActivity?.fieldFixtureSourceId ?? (followUp ? returnSource
         : fixtureId ? "fixture:" + fixtureId : observationGround
           ? ["ground", gameState.seed, observationGround.pitchId, gameState.currentSeason, gameState.currentWeek,
             watchedDayIndex ?? 0, scheduledActivity?.targetId && gameState.youthTournaments?.[scheduledActivity.targetId] ? scheduledActivity.targetId : activityType].join(":")
-          : undefined;
+          : undefined);
       // Existing perception, question and setup rolls keep their original seeds. Physical clips use the independent football source.
-      const sessionSeed = `${gameState.seed}-session-${(fixtureId || followUp ? footballSource : undefined) ?? seedKey}`;
+      const sessionSeed = `${gameState.seed}-session-${(fixtureId || followUp || dailyActivity?.fieldFixtureSourceId ? footballSource : undefined) ?? seedKey}`;
       const rng = createRNG(sessionSeed);
       const config = {
         eyeTestFollowUp: followUp,
+        fieldVisitReturn: scheduledActivity?.fieldVisitReturn,
         observationGround, venueType: observationGround?.setting,
         activityType: activityType as ActivityType,
         activityInstanceId,
         specialization: gameState.scout.primarySpecialization,
         playerPool: dedupedPool,
         initialHypotheses,
-        targetPlayerId: targetId,
+        targetPlayerId: bookedPlayer?.id ?? targetId,
         seed: sessionSeed,
         week: gameState.currentWeek,
         season: gameState.currentSeason,
@@ -1022,6 +1032,11 @@ export function createObservationActions(get: GetState, set: SetState) {
           : "session:" + session.id);
         session = {
           ...session, eyeTestVersion: 1, contextualFilm: true, eyeTestMarks: [], watchSourceId, watchedDayIndex,
+          fieldwork: {
+            subjectId: followUp?.playerId ?? (isOpeningDiscoverySession(session) && !gameState.veteranPrologue
+              ? undefined : resolvePlayerEntity(gameState, scheduledActivity?.targetId ?? (!scheduledActivity ? targetPlayerId ?? "" : ""))?.player.id),
+          },
+          fieldVisitOpponent: dailyActivity?.returnOpponent,
           players: session.players.map((participant) => {
             const profile = playerProfiles[participant.playerId];
             return profile ? { ...filmPlayer(profile, gameState.clubs), ...participant } : participant;
@@ -1111,6 +1126,52 @@ export function createObservationActions(get: GetState, set: SetState) {
       if (next === gameState) return;
       set({ gameState: next });
       queueGameplayAutosave(next, set);
+    },
+
+    selectFieldworkSubject: (playerId: string) => {
+      const { activeSession, gameState } = get();
+      if (!activeSession?.fieldwork || activeSession.state !== "active" || activeSession.fieldwork.subjectId === playerId) return;
+      const clip = captureEyeTestClip(activeSession, activeSession.currentPhaseIndex);
+      if (!clip?.actors.some(actor => actor.id === playerId)) return;
+      commitSessionUpdate({ ...activeSession, fieldwork: { ...activeSession.fieldwork, subjectId: playerId } }, gameState);
+    },
+
+    completeFieldworkPassage: (sessionId: string, phaseIndex: number) => {
+      const { activeSession, gameState } = get();
+      if (!activeSession?.fieldwork || activeSession.id !== sessionId || activeSession.state !== "active"
+        || activeSession.currentPhaseIndex !== phaseIndex || activeSession.fieldwork.completedPassages?.includes(phaseIndex)) return;
+      commitSessionUpdate({ ...activeSession, fieldwork: { ...activeSession.fieldwork,
+        completedPassages: [...activeSession.fieldwork.completedPassages ?? [], phaseIndex] } }, gameState);
+    },
+
+    keepFieldworkPlan: (sessionId: string, activity: import("@/engine/core/types").Activity) => {
+      const { gameState } = get();
+      if (!gameState || !isVisitChoice(gameState, sessionId, activity) || !canScheduleFieldworkPlan(gameState, activity, get().getAvailableCalendarActivities())
+        || gameState.fieldworkPlans?.some(plan => plan.sessionId === sessionId)) return;
+      const next = { ...gameState, fieldworkPlans: [...gameState.fieldworkPlans ?? [], { sessionId, activity }] };
+      set({ gameState: next });
+      queueGameplayAutosave(next, set);
+    },
+    dismissFieldworkPlan: (sessionId: string) => {
+      const { gameState } = get();
+      if (!gameState?.fieldworkPlans?.some(plan => plan.sessionId === sessionId)) return;
+      const next = { ...gameState, fieldworkPlans: gameState.fieldworkPlans.filter(plan => plan.sessionId !== sessionId) };
+      set({ gameState: next });
+      queueGameplayAutosave(next, set);
+    },
+
+    finishFieldwork: (subject?: string | null) => {
+      const { activeSession, gameState } = get();
+      if (!gameState || !activeSession?.fieldwork?.completedPassages?.length
+        || activeSession.state !== "active" || activeSession.eyeTestVersion !== 1) return false;
+      // Keep original indices for marks and archived clips. A completed passage can follow a skipped one.
+      const attended: ObservationSession = { ...activeSession, state: "reflection",
+        fieldwork: { ...activeSession.fieldwork, finishedAtTouchline: true },
+        cueReadings: activeSession.cueReadings?.filter(cue => activeSession.fieldwork?.completedPassages?.includes(cue.phaseIndex)) };
+      commitSessionUpdate(attended, gameState);
+      set({ lastReflectionResult: null });
+      get().endObservationSession(subject);
+      return !get().activeSession;
     },
 
     advanceSessionPhase: () => {
@@ -1275,6 +1336,7 @@ export function createObservationActions(get: GetState, set: SetState) {
       if (
         activeSession.specialization === "youth"
         && activeSession.state === "reflection"
+        && !activeSession.fieldwork?.finishedAtTouchline
         && buildSessionEvidenceCards(activeSession).length > 0
         && Object.keys(activeSession.evidenceDecisions ?? {}).length === 0
       ) {
@@ -1370,8 +1432,12 @@ export function createObservationActions(get: GetState, set: SetState) {
           }
         : gameState.reflectionJournal;
 
+      const day = completed.watchedDayIndex;
+      const attendedState = finishedBooking && day !== undefined
+        ? recordFieldVisit(gameState, gameState.schedule.activities[day], day)
+        : gameState;
       const synchronizedState = synchronizeInternationalAssignmentProgress({
-        ...gameState,
+        ...attendedState,
         activeObservationSession: null,
         players: observationBatch.players,
         unsignedYouth: observationBatch.unsignedYouth,

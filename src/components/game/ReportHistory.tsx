@@ -34,8 +34,7 @@ import {
   formatAnalystEvidenceCategory,
   formatAnalystReviewBias,
 } from "@/engine/finance";
-import { getSeasonLength } from "@/engine/core/gameDate";
-import { rankStaffWorkProducts } from "@/engine/finance/staffWorkReview";
+import { StaffWorkQueue } from "./agency/StaffWorkQueue";
 import { StarRating, StarRatingRange } from "@/components/ui/StarRating";
 import { Tooltip } from "@/components/ui/tooltip";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
@@ -832,7 +831,6 @@ export function ReportHistory() {
     acceptMarketplaceBid, declineMarketplaceBid, acceptExclusiveUpgradeBid,
     comparisonReportIds, addToComparison, removeFromComparison, clearComparison,
     pendingListingReportId, dismissPendingListing,
-    approveStaffWorkProduct, rejectStaffWorkProduct,
   } = useGameStore(useShallow((state) => ({
     gameState: state.gameState,
     selectPlayer: state.selectPlayer,
@@ -848,8 +846,6 @@ export function ReportHistory() {
     clearComparison: state.clearComparison,
     pendingListingReportId: state.pendingListingReportId,
     dismissPendingListing: state.dismissPendingListing,
-    approveStaffWorkProduct: state.approveStaffWorkProduct,
-    rejectStaffWorkProduct: state.rejectStaffWorkProduct,
   })));
   const [selectedReport, setSelectedReport] = useState<ScoutReport | null>(() => {
     const requested = useGameStore.getState().requestedReportId;
@@ -878,26 +874,8 @@ export function ReportHistory() {
     .sort(
     (a, b) => b.submittedSeason - a.submittedSeason || b.submittedWeek - a.submittedWeek
   );
-  const seasonLength = getSeasonLength(gameState.fixtures, gameState.currentSeason);
-  const staffWorkQueue = gameState.finances
-    ? rankStaffWorkProducts(
-        (gameState.finances.staffWorkProducts ?? []).filter(
-          (product) => product.status === "awaitingReview",
-        ),
-        gameState.finances,
-        {
-          week: gameState.currentWeek,
-          season: gameState.currentSeason,
-        },
-        seasonLength,
-      )
-    : [];
-  const staffReviewUsedThisWeek = (gameState.finances?.staffWorkProducts ?? []).some(
-    (product) =>
-      product.reviewerId === gameState.scout.id
-      && product.reviewedSeason === gameState.currentSeason
-      && product.reviewedWeek === gameState.currentWeek,
-  );
+  const staffWorkQueueCount = (gameState.finances?.staffWorkProducts ?? [])
+    .filter(product => product.status === "awaitingReview").length;
 
   // Build lookup of transfer records by report ID for outcome display
   const transferByReportId = new Map<string, TransferRecord>();
@@ -998,7 +976,7 @@ export function ReportHistory() {
     listingByReportId,
     comparisonReportIds,
     pendingListingReportId,
-    staffWorkQueueCount: staffWorkQueue.length,
+    staffWorkQueueCount,
     journalEntryCount: journalEntries.length,
     activeListingsCount,
     pendingBidsCount: totalPendingBids,
@@ -1855,116 +1833,7 @@ export function ReportHistory() {
           </CardContent>
         </Card>}
 
-        {staffWorkQueue.length > 0 && (
-          <Card
-            id="report-staff-queue"
-            className="mt-6 border-sky-800/60 bg-sky-950/20"
-            data-testid="staff-work-review-queue"
-          >
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Staff leads awaiting your review</CardTitle>
-              <p className="text-sm text-zinc-300">
-                Agency scale now creates sign-off pressure: you can review one work product per week, and delayed client work loses sign-off quality before it reaches a club.
-              </p>
-            </CardHeader>
-            <CardContent className="space-y-3 pt-0">
-              {staffWorkQueue.slice(0, 4).map(({ product, preview }) => {
-                const player = resolvePlayerEntity(gameState, product.playerId)?.player;
-                return (
-                  <article key={product.id} className="rounded-lg border border-zinc-700 bg-zinc-950/75 p-4">
-                    <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-semibold text-white">
-                            {player ? `${player.firstName} ${player.lastName}` : "Unknown player"}
-                          </p>
-                          <Badge variant="outline">{product.employeeName}</Badge>
-                          <Badge variant="secondary">Work quality {product.qualityScore}</Badge>
-                          <Badge
-                            variant={
-                              preview.priority === "critical"
-                                ? "destructive"
-                                : preview.priority === "high"
-                                  ? "warning"
-                                  : preview.priority === "standard"
-                                    ? "secondary"
-                                    : "outline"
-                            }
-                          >
-                            {preview.priorityLabel}
-                          </Badge>
-                          <Badge
-                            variant={
-                              preview.deliveryRisk === "blocked"
-                                ? "destructive"
-                                : preview.deliveryRisk === "atRisk"
-                                  ? "warning"
-                                  : preview.deliveryRisk === "safe"
-                                    ? "success"
-                                    : "outline"
-                            }
-                          >
-                            {preview.deliveryRiskLabel}
-                          </Badge>
-                        </div>
-                        <p className="mt-2 text-xs text-zinc-400">{preview.priorityReason}</p>
-                        <div className="mt-3 flex flex-wrap gap-2 text-xs text-zinc-300">
-                          <span className="rounded-full border border-zinc-700 px-2 py-1">
-                            Sign-off now {preview.signedOffQualityScore}/100
-                          </span>
-                          <span className="rounded-full border border-zinc-700 px-2 py-1">
-                            Next week {preview.nextWeekSignedOffQualityScore}/100
-                          </span>
-                          {preview.reviewDebtPenalty > 0 && (
-                            <span className="rounded-full border border-amber-500/40 bg-amber-950/20 px-2 py-1 text-amber-200">
-                              Review debt -{preview.reviewDebtPenalty}
-                            </span>
-                          )}
-                          {preview.deadline && (
-                            <span className="rounded-full border border-zinc-700 px-2 py-1">
-                              Client checkpoint S{preview.deadline.season} W{preview.deadline.week}
-                            </span>
-                          )}
-                        </div>
-                        <ul className="mt-3 space-y-1 text-sm text-zinc-300">
-                          {product.signals.map((signal) => (
-                            <li key={signal.id}>
-                              <span className="font-medium capitalize text-zinc-200">{signal.category}:</span>{" "}
-                              {signal.statement} <span className="text-zinc-500">({signal.confidence})</span>
-                            </li>
-                          ))}
-                        </ul>
-                        <p className="mt-3 text-xs text-amber-200/80">{product.limitation}</p>
-                      </div>
-                      <div className="flex shrink-0 flex-wrap gap-2">
-                        <Button
-                          size="sm"
-                          className="min-h-11"
-                          disabled={staffReviewUsedThisWeek}
-                          onClick={() => approveStaffWorkProduct(product.id)}
-                        >
-                          Approve lead
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="min-h-11"
-                          disabled={staffReviewUsedThisWeek}
-                          onClick={() => rejectStaffWorkProduct(product.id)}
-                        >
-                          Reject
-                        </Button>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-              {staffReviewUsedThisWeek && (
-                <p className="text-xs text-zinc-400">You have used this week&apos;s sign-off slot. Remaining leads stay in queue, but client-linked items will keep losing sign-off quality while they wait.</p>
-              )}
-            </CardContent>
-          </Card>
-        )}
+        <StaffWorkQueue state={gameState} />
 
         <WorkspaceDisclosure
           className="mt-6"

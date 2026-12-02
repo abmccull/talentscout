@@ -60,19 +60,22 @@ function RecordedPitch({ possession, seconds, selectedId, cameraId, onCameraChan
     if (!physicalGround && !quickMarkButton) return;
     const activeWatch = () => {
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return false;
-      const focusedFilm = document.activeElement?.closest("[data-clip-id]");
-      return (focusedFilm ?? document.querySelector("[data-clip-id]")) === container.current;
+      const focused = document.activeElement;
+      const focusedFilm = focused?.closest("[data-clip-id]");
+      if (focusedFilm) return focusedFilm === container.current;
+      const surface = container.current?.closest("[data-field-watch]");
+      return Boolean(quickMarkButton && surface && (focused === document.body || surface.contains(focused))
+        && surface.querySelector("[data-clip-id]") === container.current);
     };
     const shortcut = (event: globalThis.KeyboardEvent) => {
       const key = event.key.toLowerCase();
       if (key !== "f" && key !== "m") return;
-      const editing = event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable=true]");
-      if (editing || event.isComposing || event.repeat || event.ctrlKey || event.altKey || event.metaKey || !activeWatch()) return;
+      const editing = event.target instanceof HTMLElement && event.target.closest("form,input,textarea,select,[contenteditable=true]");
+      if (editing || event.isComposing || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || !activeWatch()) return;
       if (key === "f") {
         event.preventDefault();
         follow();
-      } else if (quickMarkButton?.current && !quickMarkButton.current.disabled &&
-                 (container.current?.contains(document.activeElement) || document.activeElement === quickMarkButton.current)) {
+      } else if (quickMarkButton?.current && !quickMarkButton.current.disabled) {
         event.preventDefault();
         quickMarkButton.current.click();
       }

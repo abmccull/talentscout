@@ -77,6 +77,7 @@ import {
   UNSIGNED_YOUTH_MAX_COMPLETED_SEASONS,
 } from "../youth/generation";
 import { processAlumniWeek, generateAlumniSeasonSummary } from "../youth/alumni";
+import { getRegionalYouthCountries, regionalIntakeForNextWeek } from "../youth/regionalIntake";
 import { generateSeasonEvents, getActiveSeasonEvents } from "./seasonEvents";
 import { applySeasonEventEffects } from "./seasonEventEffects";
 import {
@@ -2471,9 +2472,7 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
         }
       : undefined,
     playerRetirements,
-    // newUnsignedYouth and newAcademyIntake are generated asynchronously
-    // in the store layer (they need CountryData which requires async loading)
-    newUnsignedYouth: undefined,
+    newUnsignedYouth: regionalIntakeForNextWeek(state, getSeasonLength(state.fixtures, state.currentSeason)),
     newAcademyIntake: undefined,
     alumniMilestones: alumniResult.newMilestones,
     alumniRecords: alumniWithSeasonStats,
@@ -2674,7 +2673,9 @@ export function advanceWeek(
   let youthPool = { ...state.unsignedYouth };
   if (tickResult.newUnsignedYouth) {
     for (const youth of tickResult.newUnsignedYouth) {
-      youthPool[youth.id] = youth;
+      if (!youthPool[youth.id] && !updatedPlayers[youth.player.id] && !state.retiredPlayers?.[youth.player.id]) {
+        youthPool[youth.id] = youth;
+      }
     }
   }
 
@@ -3368,6 +3369,7 @@ export function advanceWeek(
         completed: false,
       },
       unsignedYouth: youthPool,
+      regionalYouthCountries: getRegionalYouthCountries(state),
       seasonEvents: generateSeasonEvents(
         nextSeason,
         getSeasonLength(state.fixtures, state.currentSeason),
@@ -3430,6 +3432,7 @@ export function advanceWeek(
       completed: false,
     },
     unsignedYouth: youthPool,
+    regionalYouthCountries: getRegionalYouthCountries(state),
     gutFeelings: updatedGutFeelings,
     retiredPlayerIds: updatedRetiredPlayerIds,
     retiredPlayers: updatedRetiredPlayers,

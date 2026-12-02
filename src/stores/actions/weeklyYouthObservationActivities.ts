@@ -45,6 +45,7 @@ import type { ActivityQualityResult } from "@/engine/core/activityQuality";
 import { produceWeeklyPlayerObservation, produceWeeklyVenueObservation } from "./weeklyObservationProducer";
 import { getActiveToolBonuses } from "@/engine/tools/unlockables";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
+import { recordFieldVisit } from "./fieldVisitRoster";
 import { resolveUnsignedYouth } from "@/lib/playerResolution";
 
 type CompletedWeekResult = ReturnType<typeof processCompletedWeek>;
@@ -319,8 +320,10 @@ export function processWeeklyYouthObservationActivities(
 
     for (const day of slotIndexes) {
       const key = getInteractiveActivityCompletionKey(activity, day);
-      const place = gameState.schedule.activities[day]?.observationGround;
+      const dailyActivity = gameState.schedule.activities[day];
+      const place = dailyActivity?.observationGround;
       const venueName = tournament?.name ?? place?.groundName ?? venues[type][1];
+      stateWithScheduleApplied = recordFieldVisit(stateWithScheduleApplied, dailyActivity, day);
       if (completedInteractiveIds.has(key)) {
         for (const observation of liveEvidence.filter((item) => item.activityInstanceId === key)) {
           const youth = resolveTargetYouth(observation.playerId);
@@ -348,6 +351,7 @@ export function processWeeklyYouthObservationActivities(
         buildScoutQualityDataForState(stateWithScheduleApplied, tournament?.country ?? effectiveScoutCountry),
         extraCandidates + Math.max(0, wasPreviewed ? modifier : fallbackModifier),
         gameState.schedule.activities[day]?.groundRoster,
+        dailyActivity?.identifiableYouthIds,
       ) : [];
       const previewPool = Array.from(previewByPlayer.keys()).flatMap((id) => {
         const youth = resolveTargetYouth(id);
@@ -372,6 +376,7 @@ export function processWeeklyYouthObservationActivities(
           : produceWeeklyVenueObservation({
               state: stateWithScheduleApplied, rng: actObsRng, scout: currentScout, youth, context, tournament,
               activityType: type, activityInstanceId: key, existingObservations,
+              watchSourceId: dailyActivity?.fieldFixtureSourceId,
             });
         const observation = result.observation;
         recordObservation(observation);
@@ -396,13 +401,15 @@ export function processWeeklyYouthObservationActivities(
       const depth = input.venueDays ? decision?.focusDepth ?? 0 : focusDepth(type);
       const focused = targets.flatMap((id) => {
         const youth = resolveTargetYouth(id);
-        return youth && !youth.placed && !youth.retired ? [youth.id] : [];
+        return youth && !youth.placed && !youth.retired
+          && (!dailyActivity?.groundRoster || dailyActivity.groundRoster.includes(youth.player.id)) ? [youth.id] : [];
       });
       for (let repeat = 0; focused.length && repeat < depth; repeat++) {
         const youth = updatedUnsignedYouthObs[focused[repeat % focused.length]];
         const result = produceWeeklyVenueObservation({
           state: stateWithScheduleApplied, rng: actObsRng, scout: currentScout, youth, context: "followUpSession",
           activityType: type, activityInstanceId: key, extraAttributes: 2, existingObservations: playerEvidence(youth.player.id),
+          watchSourceId: dailyActivity?.fieldFixtureSourceId,
         });
         recordObservation(result.observation);
         updatedUnsignedYouthObs[youth.id] = result.updatedYouth;

@@ -1,4 +1,5 @@
 "use client";
+import { availableReportEvidence } from "@/engine/reports/bookedFieldEvidence";
 
 import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
 import { playerFilmNotebook } from "@/engine/observation/frameComparison";
@@ -412,9 +413,7 @@ export function PlayerProfile() {
 
   // Specialization-specific data
   const specialization = gameState.scout.primarySpecialization;
-  const reportableCards = Object.values(gameState.reflectionJournal ?? {})
-    .flatMap((entry) => entry.evidenceCards ?? [])
-    .filter((card) => relatedPlayerIds.has(card.playerId));
+  const reportableCards = availableReportEvidence(gameState, canonicalPlayerId);
   const reportableEvidenceCount = reportableCards.length;
   const notebook = activeTab === "evidence" ? playerFilmNotebook(gameState.reflectionJournal ?? {}, reports, relatedPlayerIds, gameState.scout.id) : [];
   const needsReportableYouthEvidence = specialization === "youth"
@@ -584,9 +583,9 @@ export function PlayerProfile() {
       : observations.length === 0
       ? "You still need first-hand evidence."
       : reports.length === 0 && needsReportableYouthEvidence
-      ? "The existing view did not leave a classified cue you can defend. Plan a focused observation and save the moment that answers your question."
+      ? "Book fieldwork for an assessment, or save a moment that answers your question."
       : reports.length === 0
-      ? `${observations.length} observation${observations.length === 1 ? "" : "s"} and ${reportableEvidenceCount} saved cue${reportableEvidenceCount === 1 ? "" : "s"} are ready to become a report.`
+      ? `${observations.length} observation${observations.length === 1 ? "" : "s"} and ${reportableEvidenceCount} available source${reportableEvidenceCount === 1 ? "" : "s"} are ready for your report.`
       : unsignedYouthRecord && !unsignedYouthRecord.placed
       ? "Another focused look can strengthen the case before you put your name behind a placement."
       : unansweredAttributes.length > 0
@@ -717,7 +716,7 @@ export function PlayerProfile() {
               <p className="mt-2 max-w-2xl text-sm leading-6 text-quiet">{isRetired
                 ? "This player has retired. Your observations and filed reports are available for review."
                 : nextDecisionReason}</p>
-              <p className="mt-3 text-meta text-quiet">{observations.length} live {observations.length === 1 ? "view" : "views"} · {reportableEvidenceCount} saved {reportableEvidenceCount === 1 ? "cue" : "cues"} · {reports.length} filed {reports.length === 1 ? "report" : "reports"}{aggregatedAbility ? ` · ${confidenceLabel(aggregatedAbility.caConfidence)} confidence` : " · Still unknown"}</p>
+              <p className="mt-3 text-meta text-quiet">{observations.length} {observations.length === 1 ? "observation" : "observations"} · {reportableEvidenceCount} {reportableEvidenceCount === 1 ? "source" : "sources"} · {reports.length} filed {reports.length === 1 ? "report" : "reports"}{aggregatedAbility ? ` · ${confidenceLabel(aggregatedAbility.caConfidence)} confidence` : " · Still unknown"}</p>
             </div>
             {!isRetired && <Button onClick={() => canStartReport && reports.length === 0 ? startReport(canonicalPlayerId)
               : !canBrowseFixtures && (club || observations.length > 0) ? planPlayerFollowUp() : setScreen("calendar")}>
@@ -731,7 +730,7 @@ export function PlayerProfile() {
             <Button
               onClick={() => startReport(canonicalPlayerId)}
               disabled={!canStartReport}
-              title={needsReportableYouthEvidence ? "Complete a focused observation and save at least one classified cue first." : undefined}
+              title={needsReportableYouthEvidence ? "Complete a booked field assessment or save a focused observation." : undefined}
               variant="outline"
             >
               <FileText size={14} className="mr-2" />
@@ -1146,7 +1145,7 @@ export function PlayerProfile() {
                       className="min-h-11"
                       onClick={() => startReport(canonicalPlayerId)}
                       disabled={!canStartReport}
-                      title={needsReportableYouthEvidence ? "Complete a focused observation and save at least one classified cue first." : undefined}
+                      title={needsReportableYouthEvidence ? "Complete a booked field assessment or save a focused observation." : undefined}
                     >
                       <FileText size={14} className="mr-2" />
                       Write Report

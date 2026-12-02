@@ -9,6 +9,10 @@ import type {
 import { createFinanceActions } from "@/stores/actions/financeActions";
 import type { GameStoreState } from "@/stores/gameStoreTypes";
 import type { GetState, SetState } from "@/stores/actions/types";
+import { getWeeklyStaffSignoffs, staffDeliveryRestriction } from "@/engine/finance/staffWorkReview";
+import { knownScoutingIds } from "@/lib/playerResolution";
+import { processPlacementOutcome } from "@/engine/youth/placement";
+import { RNG } from "@/engine/rng";
 
 function playerFixture(overrides: Partial<Player> = {}): Player {
   return {
@@ -151,6 +155,102 @@ function createStoreHarness(initialState: GameState) {
 }
 
 describe("staff work review actions", () => {
+  it("cannot send yesterday's unsigned lead after registration, including to another client", () => {
+    const player = playerFixture({ clubId: "unsigned", contractClubId: undefined });
+    const product = staffWorkFixture({ unsignedYouthId: "local-register", status: "keptPrivate" });
+    const initial = gameStateFixture({ players: {}, unsignedYouth: { "local-register": {
+      id: "local-register", player, placed: false, retired: false, country: "England", regionId: "local",
+      visibility: 10, buzzLevel: 20, discoveredBy: [], venueAppearances: ["schoolMatch"], generatedSeason: 1,
+    } }, finances: financesFixture({ staffWorkProducts: [product], consultingContracts: [consultingFixture()] }) });
+    expect(staffDeliveryRestriction(initial, product)).toBeUndefined();
+    const club = { id: "other-academy", reputation: 35 } as GameState["clubs"][string];
+    const signed = processPlacementOutcome(new RNG("staff-lead-signed"), {
+      id: "accepted-offer", unsignedYouthId: "local-register", targetClubId: club.id,
+      scoutId: initial.scout.id, conviction: "recommend", clubResponse: "pending",
+      qualityScore: 80, week: initial.currentWeek, season: initial.currentSeason,
+    }, 1, initial.unsignedYouth["local-register"], club);
+    expect(signed.success).toBe(true);
+    const registered = { ...initial, players: { [player.id]: signed.newPlayer! },
+      unsignedYouth: { "local-register": signed.updatedYouth } };
+    const harness = createStoreHarness(registered);
+    expect(staffDeliveryRestriction(registered, product)).toContain("unsigned status");
+    createFinanceActions(harness.get, harness.set).approveStaffWorkProduct(product.id);
+    expect(harness.read()).toBe(registered);
+    expect(harness.read().finances!.consultingContracts[0].deliveredReportIds).toEqual([]);
+    expect(getWeeklyStaffSignoffs(registered.finances!, registered.scout, { season: 1, week: 4 }).remaining).toBe(1);
+    const legacy = staffWorkFixture();
+    for (const updatedPlayer of [
+      playerFixture({ clubId: "loanee", contractClubId: "club-client" }),
+      playerFixture({ clubId: "club-client", contractClubId: "lender" }),
+    ]) {
+      const transferred = gameStateFixture({ players: { [player.id]: updatedPlayer } });
+      const store = createStoreHarness(transferred);
+      expect(staffDeliveryRestriction(transferred, legacy)).toContain("already with");
+      createFinanceActions(store.get, store.set).approveStaffWorkProduct(legacy.id);
+      expect(store.read()).toBe(transferred);
+    }
+  });
+
+  it("retains a lead after its client brief closes and never sends it outside the employer’s authority", () => {
+    const product = staffWorkFixture();
+    const initial = gameStateFixture();
+    for (const candidate of [
+      { ...initial, finances: financesFixture({ staffWorkProducts: [product] }) },
+      { ...initial, scout: { ...initial.scout, careerPath: "club" as const, currentClubId: "another-employer" } },
+    ]) {
+      const harness = createStoreHarness(candidate);
+      const actions = createFinanceActions(harness.get, harness.set);
+      actions.approveStaffWorkProduct(product.id);
+      expect(harness.read()).toBe(candidate);
+      actions.triageStaffWorkProduct(product.id, "keptPrivate");
+      expect(harness.read().finances!.staffWorkProducts[0].status).toBe("keptPrivate");
+      expect(harness.read().finances!.transactions).toEqual([]);
+      expect(harness.read().scout.fatigue).toBe(initial.scout.fatigue);
+    }
+  });
+
+  it("keeps private youth leads reversible and spends capacity only on explicit sign-off", () => {
+    const player = playerFixture();
+    const youthId = "unrelated-registry-key";
+    const raw = gameStateFixture({
+      currentWeek: 2, players: {},
+      observations: {}, unsignedYouth: { [youthId]: {
+        id: youthId, player, country: "England", regionId: "salford", retired: false, placed: false,
+        visibility: 30, buzzLevel: 10, discoveredBy: [], venueAppearances: [], generatedSeason: 1,
+      } },
+    });
+    const products = ["one", "two", "three"].map(id => staffWorkFixture({ id, unsignedYouthId: youthId }));
+    products[2].signals = [{ id: "appearance", source: "competitionRecord", category: "performance",
+      statement: "Six minutes as a substitute in the academy game.", confidence: "limited" }];
+    const initial = { ...raw, finances: financesFixture({
+      ...raw.finances!, staffWorkProducts: products,
+    }) };
+    const harness = createStoreHarness(initial);
+    const actions = createFinanceActions(harness.get, harness.set);
+    expect(knownScoutingIds(initial).has(player.id)).toBe(true);
+    actions.triageStaffWorkProduct("one", "keptPrivate");
+    actions.triageStaffWorkProduct("two", "passedPrivate");
+    actions.triageStaffWorkProduct("two", "awaitingReview");
+    actions.triageStaffWorkProduct("two", "keptPrivate");
+    const privateState = harness.read();
+    expect(privateState.observations).toEqual({});
+    expect(privateState.scout.fatigue).toBe(initial.scout.fatigue);
+    expect(privateState.unsignedYouth[youthId].discoveredBy).toEqual([]);
+    expect(privateState.finances!.consultingContracts[0].deliveredReportIds).toEqual([]);
+    expect(getWeeklyStaffSignoffs(privateState.finances!, privateState.scout, { season: 1, week: 2 })).toEqual({ capacity: 1, remaining: 1 });
+    actions.approveStaffWorkProduct("one");
+    actions.approveStaffWorkProduct("two");
+    actions.triageStaffWorkProduct("one", "awaitingReview");
+    expect(harness.read().finances!.staffWorkProducts.map(product => product.status)).toEqual(["delivered", "keptPrivate", "awaitingReview"]);
+    expect(harness.read().finances!.consultingContracts[0].deliveredReportIds).toEqual(["one"]);
+    expect(harness.read().reports).toEqual({});
+    const grown = createStoreHarness({ ...initial, scout: { ...initial.scout, independentTier: 3 } });
+    const grownActions = createFinanceActions(grown.get, grown.set);
+    for (const product of products) grownActions.approveStaffWorkProduct(product.id);
+    expect(getWeeklyStaffSignoffs(grown.read().finances!, grown.read().scout, { season: 1, week: 2 })).toEqual({ capacity: 2, remaining: 0 });
+    expect(grown.read().finances!.staffWorkProducts.map(product => product.status)).toEqual(["delivered", "awaitingReview", "delivered"]);
+  });
+
   it("uses signed-off quality for client delivery and preserves personal report metrics", () => {
     const harness = createStoreHarness(gameStateFixture());
     const actions = createFinanceActions(harness.get, harness.set);

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { recordPassage } from "@/engine/observation/recordTouchlineFilm";
+import { sawWatchQuestion, WATCH_QUESTIONS } from "@/engine/observation/footballCase";
+import type { WatchHypothesis } from "@/engine/core/types";
 import { trackPosition } from "@/engine/observation/touchlineMotion";
 import { createRNG } from "@/engine/rng";
 import { createSession } from "@/engine/observation/session";
@@ -51,6 +53,46 @@ const players = [
   makePlayer("kay", "GK", "b"),
   makePlayer("moss", "CB", "b"),
 ];
+
+describe("weekly agency fieldwork", () => {
+  it.each(["smallSided", "fullPitch"] as const)("varies the opening and next passage on the same %s booking format", localMatch => {
+    const opener = new Set<string>(), companion = new Set<string>();
+    const venue = ground("academy");
+    for (let fixture = 0; fixture < 100; fixture++) {
+      const input = { sourceId: "unseen-local-fixture-" + fixture, openingLead: "lee", opponentPress: 12,
+        players, ground: venue, localMatch, minute: 10, phaseIndex: 0 };
+      const first = recordPassage(input, 3);
+      const second = recordPassage({ ...input, phaseIndex: 1, minute: 51 }, 3);
+      opener.add(first.family);
+      companion.add(second.family);
+      expect(second.family).not.toBe(first.family);
+      if (fixture === 0) expect(recordPassage(input, 3)).toEqual(first);
+    }
+    expect(opener.size).toBeGreaterThanOrEqual(3);
+    expect(companion.size).toBeGreaterThanOrEqual(3);
+  });
+
+  it("supplies a time-bounded witnessed question across every football family", () => {
+    const questions = Object.keys(WATCH_QUESTIONS) as WatchHypothesis["question"][];
+    const witnessed = new Set<string>();
+    for (const [index, family] of TOUCHLINE_FAMILIES.entries()) {
+      const film = createTrainingFilm("unseen-agency-questions", index, 3);
+      const available = new Set<string>();
+      for (const actor of film.actors) {
+        const mark = { clipId: film.id, playerId: actor.id, frameIndex: 0, atSeconds: 0 };
+        for (const question of questions) {
+          expect(sawWatchQuestion(question, film, mark)).toBe(false);
+          if (sawWatchQuestion(question, film, { ...mark, atSeconds: 8 })) {
+            available.add(question);
+            witnessed.add(question);
+          }
+        }
+      }
+      expect(available.size, family).toBeGreaterThan(0);
+    }
+    expect([...witnessed].sort()).toEqual([...questions].sort());
+  });
+});
 
 describe("physical touchline recordings", () => {
   it("keeps the new performance on fresh v3 film and reuses archived v3 film after rollback", () => {

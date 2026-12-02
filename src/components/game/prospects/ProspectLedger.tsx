@@ -6,14 +6,18 @@ import { useGameStore } from "@/stores/gameStore";
 import type { WatchlistTag } from "@/engine/core/types";
 import { Button } from "@/components/ui/button";
 import { GameLayout } from "../GameLayout";
-import { collectKnownScoutedPlayers, type KnownScoutedPlayer } from "../queries/playerDatabaseQuery";
+import { collectKnownScoutedPlayers, compareRecentProspectSources, latestFieldVisit, type KnownScoutedPlayer } from "../queries/playerDatabaseQuery";
+import { WEEKDAY_NAMES } from "@/engine/core/gameDate";
 import { ProspectWorkspaceTabs } from "./ProspectWorkspaceTabs";
 import { ShadowSquadBoard } from "./ShadowSquadBoard";
+import { useTranslations } from "next-intl";
+import { PrivateRatingEditor } from "./PrivateRatingEditor";
 
 const TAGS: Record<WatchlistTag, string> = {
-  track: "Track", readyToPitch: "Ready to pitch", tooRisky: "Too risky", longTerm: "Long term",
+  track: "Track", readyToPitch: "Ready to pitch", tooRisky: "Too risky", longTerm: "Long term", passedForNow: "Passed for now",
 };
 const SORTS = {
+  recentSource: "Most recent source",
   lastSeen: "Most recently seen", evidence: "Most evidence", name: "Name A–Z",
   age: "Youngest first", position: "Position", status: "Status",
 };
@@ -24,6 +28,7 @@ const cell = "px-3 py-3 align-top";
 
 function compare(a: KnownScoutedPlayer, b: KnownScoutedPlayer, sort: Sort): number {
   switch (sort) {
+    case "recentSource": return compareRecentProspectSources(a, b);
     case "lastSeen": return (b.lastSeen?.season ?? -1) - (a.lastSeen?.season ?? -1)
       || (b.lastSeen?.week ?? -1) - (a.lastSeen?.week ?? -1);
     case "evidence": return b.evidenceCount - a.evidenceCount
@@ -68,29 +73,36 @@ function WatchlistEditor({ player, close }: { player: KnownScoutedPlayer; close:
 }
 
 export function ProspectLedger({ view }: { view: "watchlist" | "scoutedArchive" }) {
+  const t = useTranslations("privateRating");
   const gameState = useGameStore((state) => state.gameState);
   const setScreen = useGameStore((state) => state.setScreen);
   const selectPlayer = useGameStore((state) => state.selectPlayer);
   const toggleWatchlist = useGameStore((state) => state.toggleWatchlist);
   const selected = useGameStore((state) => state.comparisonPlayerIds);
+  const requestedView = useGameStore(state => state.requestedProspectView);
   const toggleComparison = useGameStore((state) => state.toggleComparisonPlayer);
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState("");
   const [status, setStatus] = useState("");
-  const [sort, setSort] = useState<Sort>("lastSeen");
+  const [sort, setSort] = useState<Sort>("recentSource");
+  const [group, setGroup] = useState(view === "scoutedArchive" ? requestedView : "all");
   const [tie, setTie] = useState<Sort>("name");
   const [editing, setEditing] = useState<string | null>(null);
+  const [rating, setRating] = useState<string | null>(null);
   const [limit, setLimit] = useState(40);
   const watchlist = view === "watchlist";
   const players = useMemo(() => gameState ? collectKnownScoutedPlayers(gameState) : [], [gameState]);
   const scoped = useMemo(() => watchlist ? players.filter((player) => player.watched) : players, [players, watchlist]);
+  const latestSheet = useMemo(() => new Set(gameState && latestFieldVisit(gameState)?.playerIds), [gameState]);
   const filtered = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();
     return scoped.filter((player) =>
       (!tag || player.tag === tag) && (!status || status === player.status)
+      && (group !== "lastVisit" || latestSheet.has(player.id))
+      && (group !== "unassessed" || (player.status === "Unsigned" && player.tag !== "passedForNow" && !gameState?.privateProspectRatings?.[player.id]?.length))
       && (!term || [player.name, player.clubName, player.nationality, player.position].some((value) => value.toLocaleLowerCase().includes(term))),
     ).sort((a, b) => compare(a, b, sort) || compare(a, b, tie) || a.name.localeCompare(b.name));
-  }, [scoped, search, tag, status, sort, tie]);
+  }, [scoped, search, tag, status, sort, tie, group, gameState, latestSheet]);
   const closeEditor = (id: string) => {
     setEditing(null);
     requestAnimationFrame(() => document.getElementById(`edit-watch-${id}`)?.focus());
@@ -106,6 +118,12 @@ export function ProspectLedger({ view }: { view: "watchlist" | "scoutedArchive" 
           </div>
           <Button variant="outline" disabled={selected.length < 2} onClick={() => setScreen("playerComparison")}>Compare selected ({selected.length}/3)<ArrowRight size={16} aria-hidden="true" /></Button>
         </header>
+        {!watchlist && <div role="group" aria-label="Prospect book view" className="mb-3 flex flex-wrap gap-x-2">
+          {(["all", "unassessed", "lastVisit"] as const).map(value => <Button key={value} type="button"
+            variant={group === value ? "default" : "ghost"} aria-pressed={group === value} onClick={() => { setGroup(value); setLimit(40); }}>
+            {{ all: "All known players", unassessed: "Awaiting assessment", lastVisit: "Latest team sheet" }[value]}
+          </Button>)}
+        </div>}
         {watchlist && scoped.length > 0 && <ShadowSquadBoard players={scoped} />}
         {scoped.length === 0 ? <div className="border-y border-[var(--border)] py-8">
           <p className="text-[var(--muted-foreground)]">{watchlist ? "Star a prospect to follow their career and keep notes here." : "Players appear here when you discover, follow or record evidence about them."}</p>
@@ -139,11 +157,18 @@ export function ProspectLedger({ view }: { view: "watchlist" | "scoutedArchive" 
                 </tr></thead>
                 <tbody>{filtered.slice(0, limit).map((player) => {
                   const checked = selected.includes(player.id);
+                  const latest = gameState?.privateProspectRatings?.[player.id]?.at(-1);
                   return <Fragment key={player.id}><tr className="border-b border-[var(--border)]">
                     <th scope="row" className={cell + " min-w-32 font-normal"}>
                       <button type="button" className="min-h-8 text-left font-semibold text-[var(--foreground)] underline-offset-4 hover:underline"
                         onClick={() => { selectPlayer(player.id); setScreen("playerProfile"); }}>{player.name}</button>
                       <p className="text-xs leading-5 text-[var(--muted-foreground)]">{player.position} · {player.age} · {player.status}{player.clubName ? ` · ${player.clubName}` : ""}</p>
+                      {player.lastSource && <p className="text-xs leading-5 text-[var(--muted-foreground)]">{player.lastSource.label} · S{player.lastSource.season} W{player.lastSource.week}{player.lastSource.day !== undefined && " · " + WEEKDAY_NAMES[player.lastSource.day]}</p>}
+                      <button type="button" id={`rate-prospect-${player.id}`} aria-label={t("open", { name: player.name })}
+                        aria-expanded={rating === player.id} className="min-h-11 text-sm font-medium text-[var(--foreground)] underline underline-offset-4"
+                        onClick={() => { setEditing(null); setRating(rating === player.id ? null : player.id); }}>
+                        {latest ? latest.decision === "hold" ? t("hold") : `${t("latest")} · ${latest.current}★ / ${latest.potential}★` : t("short")}
+                      </button>
                       {watchlist && player.note && <p className="mt-1 max-w-prose whitespace-pre-wrap break-words text-sm text-[var(--muted-foreground)]">{player.note}</p>}
                     </th>
                     <td className={cell + " hidden md:table-cell"}>{player.lastSeen ? `S${player.lastSeen.season} · W${player.lastSeen.week}` : "Unseen"}</td>
@@ -168,6 +193,9 @@ export function ProspectLedger({ view }: { view: "watchlist" | "scoutedArchive" 
                       <input type="checkbox" checked={checked} disabled={!checked && selected.length >= 3} aria-label={`Compare ${player.name}`} onChange={() => toggleComparison(player.id)} className="h-5 w-5 accent-[var(--primary)]" />
                     </label></td>
                   </tr>
+                    {rating === player.id && <tr><td colSpan={5}><PrivateRatingEditor player={player} close={() => {
+                      setRating(null); requestAnimationFrame(() => document.getElementById(`rate-prospect-${player.id}`)?.focus());
+                    }} /></td></tr>}
                     {watchlist && editing === player.id && <tr><td colSpan={5}><WatchlistEditor player={player} close={() => closeEditor(player.id)} /></td></tr>}
                   </Fragment>;
                 })}</tbody>

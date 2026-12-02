@@ -436,6 +436,8 @@ const CONTEXT_VISIBLE_ATTRIBUTES: Record<ObservationContext, PlayerAttribute[]> 
 // ---------------------------------------------------------------------------
 
 export interface LightObservationEvidenceOptions {
+  /** Several chargeable working days or camera angles may describe one fixture. */
+  watchSourceId?: string;
   /** Actual noticed cues; interactive sessions never supplement them with truth reads. */
   observedCues?: readonly ObservedCueEvidence[];
   /** Attributes made visible by concrete moments in an interactive session. */
@@ -559,6 +561,7 @@ export function observePlayerLight(
       playerId: player.id,
       scoutId: scout.id,
       sourceSessionId: evidenceOptions.sourceSessionId,
+      ...(evidenceOptions.watchSourceId && { watchSourceId: evidenceOptions.watchSourceId }),
       activityInstanceId: evidenceOptions.activityInstanceId,
       week: 0,
       season: 0,
@@ -817,6 +820,7 @@ export function observePlayerLight(
     playerId: player.id,
     scoutId: scout.id,
     sourceSessionId: evidenceOptions?.sourceSessionId,
+    ...(evidenceOptions?.watchSourceId && { watchSourceId: evidenceOptions.watchSourceId }),
     activityInstanceId: evidenceOptions?.activityInstanceId,
     matchId: undefined,
     week: 0, // Set by caller

@@ -15,7 +15,7 @@ const cases = [
   { id: "defensiveLane", seed: "local-scout-9", match: "fullPitch", comparison: "changed", outcome: "revised",
     first: "The defender had to choose between a runner and the outside lane.",
     prediction: "Watch the defender's first step against a different decoy.", later: "I would weigh the position of the outlet differently after this watch." },
-  { id: "looseTouch", seed: "local-scout-42", match: "fullPitch", comparison: "held", outcome: "retained",
+  { id: "looseTouch", seed: "local-scout-64", match: "fullPitch", comparison: "held", outcome: "retained",
     first: "The ball got away. I want to see a recovery with different space.",
     prediction: "In more room I expect a chance to recover the loose ball.", later: "The first steps of both players still matter to my read." },
 ] as const;
@@ -226,7 +226,6 @@ for (const item of cases) test("career retests " + item.id + " against a second 
   await retain(testInfo, "return-brief.png", await brief.screenshot(), "image/png");
   await page.getByRole("button", { name: "Begin Observation" }).click();
   await expect(pitch).toBeVisible();
-  if (item.id === "looseTouch") await advancePassage(page);
   await markPassage(page, name, item, true);
   await finishFilmWatch(page);
   await fileFilmReflection(page);

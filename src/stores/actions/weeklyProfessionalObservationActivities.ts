@@ -18,6 +18,7 @@ import { processCompletedWeek } from "@/engine/core/calendar";
 import { getScheduledObservationDays } from "@/lib/activityCompletion";
 import { getActiveToolBonuses } from "@/engine/tools/unlockables";
 import { getYouthVenuePool } from "@/engine/youth/venues";
+import { recordFieldVisit } from "./fieldVisitRoster";
 import { processTrialOutcome } from "@/engine/firstTeam";
 import { recordDiscovery } from "@/engine/career";
 import { buildScoutQualityDataForState } from "./weeklySimulationSupport";
@@ -155,6 +156,14 @@ export function processWeeklyProfessionalObservationActivities(
   });
 
   const completedIds = input.completedInteractiveIds ?? new Set(gameState.completedInteractiveSessions ?? []);
+  if (currentScout.primarySpecialization === "youth") {
+    for (const [day, activity] of stateWithScheduleApplied.schedule.activities.entries()) {
+      if ((activity?.type === "academyVisit" && weekResult.academyVisitsExecuted)
+        || (activity?.type === "youthTournament" && weekResult.youthTournamentsExecuted)) {
+        stateWithScheduleApplied = recordFieldVisit(stateWithScheduleApplied, activity, day);
+      }
+    }
+  }
   const unobservedDays = (type: Activity["type"]) =>
     getScheduledObservationDays(stateWithScheduleApplied.schedule, type)
       .filter(({ activityInstanceId }) => !completedIds.has(activityInstanceId));
@@ -187,6 +196,7 @@ export function processWeeklyProfessionalObservationActivities(
         ),
         extraCandidates,
         gameState.schedule.activities[day]?.groundRoster,
+        gameState.schedule.activities[day]?.identifiableYouthIds,
       );
       const updatedYouth = { ...stateWithScheduleApplied.unsignedYouth };
       const prioritizedPool = prioritizeFocusedYouth([...venuePool], "academyVisit");
@@ -232,7 +242,8 @@ export function processWeeklyProfessionalObservationActivities(
         const focusedYouthList = focusTargetIds
           .map((id) =>
             prioritizedPool.find((y) => y.player.id === id)
-            ?? Object.values(stateWithScheduleApplied.unsignedYouth).find((y) => y.player.id === id),
+            ?? (!gameState.schedule.activities[day]?.groundRoster
+              ? Object.values(stateWithScheduleApplied.unsignedYouth).find((y) => y.player.id === id) : undefined),
           )
           .filter((y): y is UnsignedYouth => !!y);
 
@@ -360,6 +371,7 @@ export function processWeeklyProfessionalObservationActivities(
         ),
         extraCandidates,
         gameState.schedule.activities[day]?.groundRoster,
+        gameState.schedule.activities[day]?.identifiableYouthIds,
       );
       const updatedYouth = { ...stateWithScheduleApplied.unsignedYouth };
       const prioritizedPool = prioritizeFocusedYouth([...venuePool], "youthTournament");
@@ -405,7 +417,8 @@ export function processWeeklyProfessionalObservationActivities(
         const focusedYouthList = focusTargetIds
           .map((id) =>
             prioritizedPool.find((y) => y.player.id === id)
-            ?? Object.values(stateWithScheduleApplied.unsignedYouth).find((y) => y.player.id === id),
+            ?? (!gameState.schedule.activities[day]?.groundRoster
+              ? Object.values(stateWithScheduleApplied.unsignedYouth).find((y) => y.player.id === id) : undefined),
           )
           .filter((y): y is UnsignedYouth => !!y);
 

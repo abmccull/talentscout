@@ -1,4 +1,5 @@
-import type { Activity, GameState, Player, WeekSchedule } from "@/engine/core/types";
+import type { Activity, GameState, Player, UnsignedYouth, WeekSchedule } from "@/engine/core/types";
+import type { GroundSnapshot } from "@/engine/world/observationGrounds";
 import { createLoanSelectionPriorityIndex } from "@/engine/world/loans";
 import { positionGroup } from "@/engine/match/simulatedEvents";
 import { selectStartingXI } from "@/engine/core/gameLoop";
@@ -8,6 +9,7 @@ import { getGroundClubId } from "@/engine/world/observationGrounds";
 import { normalizeCountryKey } from "@/lib/country";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { findEyeTestSourceMark, getReturnMatchOpponents, suggestedReturnMatch } from "@/engine/observation/eyeTestFollowUp";
+import { bookFieldVisitNames } from "./fieldVisitRoster";
 
 function returnTeam(players: readonly Player[], places: number, needsKeeper: boolean) {
   const keeper = needsKeeper ? players.find(player => player.position === "GK") : undefined;
@@ -18,16 +20,16 @@ function returnTeam(players: readonly Player[], places: number, needsKeeper: boo
 function bookReturnTeams(state: GameState, activity: Activity) {
   const booking = activity.eyeTestFollowUp;
   const ground = activity.observationGround;
-  if (!booking || !ground || !activity.targetId) return;
+  if ((!booking && !activity.fieldVisitReturn) || !ground || !activity.targetId) return;
   const target = resolvePlayerEntity(state, activity.targetId)?.player;
   if (!target) return;
-  const source = findEyeTestSourceMark(state, target.id, booking.markId);
-  if (!source) return;
-  const match = booking.match ?? suggestedReturnMatch(booking.condition);
-  const opponent = getReturnMatchOpponents(state, target.id, booking.markId)[match];
+  const source = booking && findEyeTestSourceMark(state, target.id, booking.markId);
+  if (booking && !source) return;
+  const match = booking ? booking.match ?? suggestedReturnMatch(booking.condition) : activity.fieldVisitReturn!.match;
+  const opponent = getReturnMatchOpponents(state, target.id, booking?.markId)[match];
   if (!opponent) return;
   const awayClub = state.clubs[opponent.clubId];
-  const oldOpponents = new Set(source.opposingIds);
+  const oldOpponents = new Set(source?.opposingIds);
   const rng = createRNG([state.seed, ground.pitchId, ground.season, ground.week, ground.day, opponent.clubId].join("/"));
   const clubPlayers = (clubId: string) => {
     const club = state.clubs[clubId];
@@ -45,6 +47,26 @@ function bookReturnTeams(state: GameState, activity: Activity) {
   const needsKeeper = ground.setting !== "street" && ground.playersPerSide >= 4;
   const roster = [...returnTeam(uniqueHome, ground.playersPerSide, needsKeeper), ...returnTeam(away, ground.playersPerSide, needsKeeper)];
   return { groundRoster: roster.map(player => player.id), returnOpponent: opponent };
+}
+
+/** A local school plays one visiting catchment. Revisiting its pitch can bring back the same home players. */
+function schoolMatchEntrants(state: GameState, ground: GroundSnapshot, youth: UnsignedYouth[]) {
+  const home = ground.subRegionId;
+  const regions = Object.values(state.subRegions).filter(region =>
+    (region.countryKey ?? normalizeCountryKey(region.country)) === ground.country).map(region => region.id).sort();
+  const visiting = regions.filter(region => region !== home);
+  const fixture = createRNG([state.seed, ground.groundId, ground.season, ground.week, "school-opponent"].join("/"));
+  const away = visiting.length ? fixture.pick(visiting) : undefined;
+  const team = (region: string | undefined) => {
+    if (!region) return [];
+    // A school has a stable group within its catchment. The matchday squad rotates with availability.
+    const places = ground.playersPerSide + 3;
+    const roster = youth.filter(y => y.regionId === region);
+    const group = createRNG([state.seed, ground.groundId, region, ground.season, "school-squad"].join("/"))
+      .shuffle(roster).slice(0, places);
+    return fixture.shuffle(group).slice(0, ground.playersPerSide);
+  };
+  return [...team(home), ...team(away)];
 }
 
 function settlePlayers(state: GameState, activity: Activity): Pick<Activity, "groundRoster" | "hostIntroductions"> {
@@ -74,7 +96,8 @@ function settlePlayers(state: GameState, activity: Activity): Pick<Activity, "gr
   ).sort((a, b) => a.id.localeCompare(b.id));
   const local = youth.filter(y => y.regionId === ground.subRegionId);
   const visitors = youth.filter(y => y.regionId !== ground.subRegionId);
-  const entrants = competition ? rng.shuffle(youth) : [...rng.shuffle(local), ...rng.shuffle(visitors)];
+  const entrants = competition ? rng.shuffle(youth) : activity.type === "schoolMatch" && !activity.targetId
+    ? schoolMatchEntrants(state, ground, youth) : [...rng.shuffle(local), ...rng.shuffle(visitors)];
   const targetedClub = activity.targetId && state.clubs?.[activity.targetId];
   const clubId = activity.employerTrialBriefId ? state.scout.currentClubId : targetedClub ? targetedClub.id : getGroundClubId(ground);
   const host = clubId && state.clubs?.[clubId];
@@ -115,8 +138,19 @@ export function dateScheduleGrounds(state: GameState, schedule: WeekSchedule): W
     const first = activity.instanceId && chosen.get(activity.instanceId);
     const dated = withActivityGround(state, first || withActivityGround(state, activity), day);
     if (!dated.observationGround) return activity;
-    if (activity.instanceId && !first) chosen.set(activity.instanceId, dated);
-    return { ...dated, ...(bookReturnTeams(state, dated) ?? settlePlayers(state, dated)) };
+    if (first && first.fieldFixtureSourceId) {
+      return { ...dated, groundRoster: first.groundRoster, identifiableYouthIds: first.identifiableYouthIds,
+        fieldFixtureSourceId: first.fieldFixtureSourceId };
+    }
+    const booking = { ...dated, ...(bookReturnTeams(state, dated) ?? settlePlayers(state, dated)) };
+    const identifiableYouthIds = bookFieldVisitNames(state, booking);
+    const confirmed: Activity = identifiableYouthIds ? { ...booking, identifiableYouthIds } : booking;
+    if (activity.type === "schoolMatch" && !activity.targetId) {
+      confirmed.fieldFixtureSourceId = ["ground", state.seed, dated.observationGround.pitchId,
+        state.currentSeason, state.currentWeek, day, activity.type].join(":");
+    }
+    if (activity.instanceId && !first) chosen.set(activity.instanceId, confirmed);
+    return confirmed;
   });
   return { ...schedule, activities };
 }

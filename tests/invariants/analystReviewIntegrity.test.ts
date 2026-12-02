@@ -7,6 +7,7 @@ import type {
   NewGameConfig,
   Player,
   ScoutReport,
+  UnsignedYouth,
 } from "@/engine/core/types";
 import {
   MAX_ANALYST_CRAFT_BONUS,
@@ -247,6 +248,43 @@ describe("analyst review integrity", () => {
     // An empty assignment cannot silently send staff to an unrelated country.
     const empty = processEmployeeWork(deterministicRng, regionalRoster, { [player.id]: player }, clubs, scout, {}, 2, 1, leagues);
     expect(empty.generatedWorkProducts).toEqual([]);
+  });
+
+  it("covers eligible unsigned people in the assigned territory and keeps separate staff sources across weeks", () => {
+    const scout = createScout(CONFIG, new RNG("staff-unsigned"));
+    const player = generatePlayer(new RNG("regional-youth-person"), {
+      position: "CM", ageRange: [16, 16], abilityRange: [85, 85], nationality: "English", clubId: "unsigned",
+    });
+    const youth: UnsignedYouth = {
+      id: "regional-registration", player, placed: false, retired: false, generatedSeason: 1,
+      country: "Spain", visibility: 10, buzzLevel: 20, discoveredBy: [], regionId: "local",
+      venueAppearances: ["schoolMatch"],
+    };
+    const unavailable = (id: string, overrides: Partial<UnsignedYouth>) => ({
+      ...youth, id, player: { ...player, id: "person-" + id }, ...overrides,
+    });
+    const registry = {
+      retired: unavailable("retired", { retired: true }), placed: unavailable("placed", { placed: true }),
+      invitation: unavailable("invitation", { sourceLeagueId: "tournament" }),
+      abroad: unavailable("abroad", { country: "England" }), [youth.id]: youth,
+    };
+    const employee = { ...staffScout(), currentAssignment: {
+      type: "scoutRegion" as const, targetRegion: "spain", assignedWeek: 1, assignedSeason: 1,
+    } };
+    const finances = { ...initializeFinances(scout, "independent", "normal"), employees: [employee] };
+    const rng = { chance: () => true, pick: <T,>(items: T[]) => items[0] } as unknown as RNG;
+    const first = processEmployeeWork(rng, finances, {}, {}, scout, {}, 1, 1, {}, registry);
+    const lead = first.generatedWorkProducts[0];
+    expect(first.generatedWorkProducts).toHaveLength(1);
+    expect(lead).toMatchObject({ playerId: player.id, unsignedYouthId: youth.id, coverageCountry: "spain", employeeId: employee.id });
+    expect(lead.signals.find(signal => signal.category === "availability")?.statement).toContain("Unsigned");
+    expect(youth.discoveredBy).toEqual([]);
+    const after = { ...first.finances, staffWorkProducts: [lead] };
+    const nextYouth = unavailable("fresh-youth", {});
+    const next = processEmployeeWork(rng, after, {}, {}, scout, {}, 2, 1, {}, { ...registry, [nextYouth.id]: nextYouth });
+    expect(next.generatedWorkProducts[0]).toMatchObject({ playerId: nextYouth.player.id, unsignedYouthId: nextYouth.id });
+    const retry = processEmployeeWork(rng, after, {}, {}, scout, {}, 1, 1, {}, registry);
+    expect(retry.generatedWorkProducts).toEqual([]);
   });
 
   it("persists bounded, idempotent weekly analyst work based only on visible report evidence", () => {

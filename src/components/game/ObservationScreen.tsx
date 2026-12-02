@@ -65,6 +65,7 @@ import {
 } from "./ObservationPhase";
 import { YouthPortraitWithFallback } from "./YouthPortrait";
 import { ObservationPitch } from "./observation/ObservationPitch";
+import { FieldworkExit } from "./observation/FieldworkExit";
 import { scheduleFilmPreparation } from "./observation/prepareObservationFilm";
 import { OriginalWatchRead } from "./observation/EyeTestEvidenceNote";
 import { LeaveObservationButton } from "./observation/LeaveObservationButton";
@@ -667,6 +668,8 @@ const SetupView = memo(function SetupView({ session, onBegin, onQuestionChange }
   const isOpeningDiscovery = isOpeningDiscoverySession(session);
   const veteranPrologue = useGameStore((state) => state.gameState?.veteranPrologue);
   const lead = players[0];
+  const assignedShirt = session.fieldwork?.subjectId ? session.recordedFilm?.[0]?.actors.find(actor =>
+    actor.id === session.fieldwork?.subjectId && !actor.contextual) : undefined;
 
   if (isOpeningDiscovery && lead) {
     const prologue = veteranPrologue?.activityInstanceId === session.activityInstanceId ? veteranPrologue : undefined;
@@ -730,6 +733,7 @@ const SetupView = memo(function SetupView({ session, onBegin, onQuestionChange }
       <h2 className="text-lg font-semibold text-zinc-100 mb-1">
         {MODE_LABELS[mode]}
       </h2>
+      {assignedShirt && <p className="my-3 text-base font-medium">{assignedShirt.name} · {assignedShirt.side === "dark" ? "Dark" : "Light"} shirt {assignedShirt.shirt}</p>}
       {session.eyeTestFollowUp && <section className="mb-4 max-w-md border-l-2 border-[var(--primary)] px-4 py-1 text-left" aria-label="Your planned test">
         <h3 className="font-semibold text-zinc-100">Your planned test · {FOLLOW_UP_CONDITIONS[session.eyeTestFollowUp.condition]}</h3>
         {session.eyeTestFollowUp.match && <p className="text-sm">{RETURN_MATCHES[session.eyeTestFollowUp.match]}
@@ -1028,7 +1032,8 @@ export function ObservationScreen() {
 
   // Local UI state — all hooks must be called before any early return
   const [showInsightOverlay, setShowInsightOverlay] = useState(false);
-  const [selectedPitchPlayerId, setSelectedPitchPlayerId] = useState<string | null>(null);
+  const [legacyPitchSelection, setSelectedPitchPlayerId] = useState<string | null>(null);
+  const selectedPitchPlayerId = activeSession?.fieldwork ? activeSession.fieldwork.subjectId ?? null : legacyPitchSelection;
   const insightDialogRef = useRef<HTMLDivElement>(null);
   const insightCloseRef = useRef<HTMLButtonElement>(null);
   const notebookRef = useRef<HTMLElement>(null);
@@ -1074,6 +1079,7 @@ export function ObservationScreen() {
   const requiresHalftimeChoice = Boolean(
     activeSession?.mode === "fullObservation"
     && isHalfTime
+    && !activeSession.fieldwork
     && !activeSession.halftimeApproach,
   );
   const insightState = (
@@ -1187,7 +1193,9 @@ export function ObservationScreen() {
   const handlePitchPlayerSelect = useCallback((playerId: string) => {
     playSFX("click");
     setSelectedPitchPlayerId(playerId);
-    const session = useGameStore.getState().activeSession;
+    const store = useGameStore.getState();
+    store.selectFieldworkSubject(playerId);
+    const session = store.activeSession;
     if (session?.eyeTestVersion === 1 && isOpeningDiscoverySession(session)
       && session.players.some((player) => player.playerId === playerId)) {
       useTutorialStore.getState().completeMilestone("focusedPlayer");
@@ -1335,6 +1343,7 @@ export function ObservationScreen() {
                   className={filmWatch ? "flex min-h-0 flex-1 flex-col overflow-y-auto scroll-py-2" : "grid min-h-0 min-w-0 flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:grid-cols-[minmax(0,1fr)_390px] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden lg:pb-0 xl:grid-cols-[minmax(0,1fr)_420px]"}>
                 <div className={filmWatch ? "contents" : "flex min-h-0 min-w-0 flex-col"}>
                   <ObservationPitch session={activeSession} phase={currentPhase} selectedPlayerId={selectedPitchPlayerId} onSelectPlayer={handlePitchPlayerSelect} />
+                  {filmWatch && Boolean(activeSession.fieldwork?.completedPassages?.length) && <FieldworkExit session={activeSession} subjectId={selectedPitchPlayerId} />}
                 </div>
                 {filmWatch && isHalfTime && <HalftimeApproachPanel selected={activeSession.halftimeApproach} onSelect={handleHalftimeApproach} />}
                 {!filmWatch && <aside className="flex min-h-0 min-w-0 flex-col bg-[var(--background)] pb-6 lg:overflow-y-auto" aria-label="Your scouting notebook" ref={notebookRef}>

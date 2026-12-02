@@ -64,6 +64,8 @@ export interface ScoutReport {
   evidenceWatchSourceIds?: string[];
   /** The recipient already credited for filing this revision. */
   creditedClientClubId?: string;
+  /** Explicit delivery of a filed revision under this named retainer; cash closes separately. */
+  retainerDelivery?: { contractId: string; clubId: string; season: number; week: number };
   /** Scheduled desk preparation consumed by this authored revision. */
   preparationWorkItemId?: string;
 

@@ -13,7 +13,8 @@ import {
   snapshotPersistedGameState,
 } from "./persistGameplayAutosave";
 import { bookOpeningFollowUp, reconcileOpeningReportStage } from "@/engine/youth/openingFollowUp";
-import { archiveCitedFilm, illustrateFrame, reportCardsForPlayer } from "@/engine/observation/frameComparison";
+import { archiveCitedFilm, illustrateFrame } from "@/engine/observation/frameComparison";
+import { availableReportEvidence } from "@/engine/reports/bookedFieldEvidence";
 import type {
   ConvictionLevel,
   FinancialRecord,
@@ -138,7 +139,7 @@ export function createReportActions(get: GetState, set: SetState) {
 
       const player = resolvedPlayer.player;
       const canonicalPlayerId = resolvedPlayer.playerId;
-      const availableEvidenceCards = reportCardsForPlayer(gameState.reflectionJournal, canonicalPlayerId);
+      const availableEvidenceCards = availableReportEvidence(gameState, canonicalPlayerId);
       const initialAssessmentResult = initialAssessment
         ? buildInitialAssessment(
             initialAssessment,

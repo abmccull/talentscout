@@ -28,6 +28,7 @@ import type {
 } from "@/engine/core/types";
 import { getOfficeChangeBlockReason } from "@/engine/finance/agency";
 import { EmployeeCard } from "./EmployeeCard";
+import { resolvePlayerEntity } from "@/lib/playerResolution";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -78,10 +79,14 @@ export function OfficeTab() {
     if (employee.currentAssignment?.targetPlayerId) targetIds.add(employee.currentAssignment.targetPlayerId);
   }
   const watchedPlayers = [...targetIds].flatMap((id) => {
-    const player = gameState.players[id];
-    return player ? [{ id, name: `${player.firstName} ${player.lastName}` }] : [];
+    const person = resolvePlayerEntity(gameState, id);
+    return person && !person.isRetired && !person.unsignedYouth?.placed
+      ? [{ id: person.playerId, name: `${person.player.firstName} ${person.player.lastName}` }] : [];
   });
   const awaitingReview = finances.staffWorkProducts.filter((product) => product.status === "awaitingReview").length;
+  const clientIds = new Set([...finances.retainerContracts, ...finances.consultingContracts]
+    .filter(contract => contract.status === "active").map(contract => contract.clubId));
+  const clientBriefs = [...clientIds].flatMap(id => gameState.clubs[id] ? [{ id, name: gameState.clubs[id].name }] : []);
   const currentTierIndex = TIER_ORDER.indexOf(office.tier);
   const countries = gameState.countries ?? [];
 
@@ -172,9 +177,9 @@ export function OfficeTab() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {awaitingReview > 0 && (
+            {finances.staffWorkProducts.length > 0 && (
               <Button variant="outline" className="mb-3" onClick={() => setScreen("reportHistory")}>
-                Review staff work ({awaitingReview})
+                Staff scouting desk · {awaitingReview} new
               </Button>
             )}
             {employees.length === 0 ? (
@@ -193,6 +198,7 @@ export function OfficeTab() {
                     currentSeason={gameState.currentSeason}
                     countries={countries}
                     watchedPlayers={watchedPlayers}
+                    clientBriefs={clientBriefs}
                     onFire={fireAgencyEmployee}
                     confirmFireId={confirmFire}
                     onConfirmFire={setConfirmFire}

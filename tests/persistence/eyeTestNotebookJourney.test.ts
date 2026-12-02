@@ -9,6 +9,7 @@ import { filmHairPalette, filmPortraitAppearance, filmSkinPalette } from "@/engi
 import type { EyeTestClipV3 } from "@/engine/observation/touchlineFilmTypes";
 import { getReturnMatchOpponents, getReturnWatchAlternative } from "@/engine/observation/eyeTestFollowUp";
 import { isHalfTimePhase } from "@/engine/observation/session";
+import { fieldworkDays } from "@/engine/observation/fieldworkPlanning";
 import { findTouchlineEncounter } from "@/engine/rivals/touchlineEncounter";
 import { loadGame, saveGame } from "@/lib/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -65,6 +66,116 @@ afterEach(() => {
 });
 
 describe("field notebook", () => {
+  it("settles one field passage with zero claims and books a named ordinary return exactly once after reload", async () => {
+    const opened = await open();
+    const subject = opened.recordedFilm![0].actors.find(actor => !actor.contextual)!;
+    expect(opened.fieldwork?.subjectId).toBeUndefined();
+    expect(store().finishFieldwork(null)).toBe(false);
+    store().selectFieldworkSubject(subject.id);
+    store().completeFieldworkPassage("another session", 0);
+    expect(store().finishFieldwork(null)).toBe(false);
+    store().completeFieldworkPassage(opened.id, 0);
+    expect(store().gameState!.activeObservationSession?.fieldwork).toMatchObject({ subjectId: subject.id, completedPassages: [0] });
+    expect(store().finishFieldwork(null)).toBe(true);
+    const state = store().gameState!;
+    const entry = state.reflectionJournal[opened.id];
+    expect(entry.fieldworkRoster).toContain(subject.id);
+    expect(entry.eyeTestMarks).toEqual([]);
+    expect(entry.eyeTestClips).toEqual([]);
+    expect(entry.evidenceCards).toEqual([]);
+    expect(entry.observationIds).toEqual([]);
+    const activity = { type: "followUpSession" as const, targetId: subject.id, slots: 1, description: "Watch the player again",
+      fieldVisitReturn: { sourceSessionId: opened.id, match: "fullPitch" as const } };
+    store().keepFieldworkPlan(opened.id, activity);
+    store().keepFieldworkPlan(opened.id, activity);
+    expect(store().gameState!.fieldworkPlans).toHaveLength(1);
+    await saveGame(2, "Fieldwork appointment", store().gameState!);
+    const restored = (await loadGame(2))!;
+    useGameStore.setState({ gameState: restored });
+    expect(restored.fieldworkPlans).toEqual([{ sessionId: opened.id, activity }]);
+    const [day, spare] = fieldworkDays(restored, activity, entry);
+    const request = { ...activity, fieldworkPlanId: opened.id };
+    store().scheduleActivity({ ...request, targetId: "unidentified" }, day);
+    expect(store().gameState!.schedule.activities[day]).toBeNull();
+    store().scheduleActivity(request, day);
+    store().scheduleActivity(request, spare);
+    const booking = store().gameState!.schedule.activities[day]!;
+    expect(booking.fieldVisitReturn).toEqual(activity.fieldVisitReturn);
+    expect(booking.groundRoster).toContain(subject.id);
+    expect(store().gameState!.schedule.activities[spare]).toBeNull();
+    expect(store().gameState!.fieldworkPlans).toEqual([]);
+    store().startObservationSession("followUpSession", [{ playerId: subject.id, name: subject.name, position: subject.position }],
+      subject.id, { activityInstanceId: getInteractiveActivityCompletionKey(booking, day) });
+    const next = store().activeSession!;
+    expect(next.mode).toBe("fullObservation");
+    expect(next.phases).toHaveLength(2);
+    expect(next.fieldwork?.subjectId).toBe(subject.id);
+    expect(next.watchSourceId).not.toBe(opened.watchSourceId);
+    expect(next.eyeTestFollowUp).toBeUndefined();
+  }, 60_000);
+
+  it("defers a Friday fieldwork choice past a full weekend and can book the following Monday", async () => {
+    const opened = await open();
+    useGameStore.setState({ activeSession: { ...opened, watchedDayIndex: 4 } });
+    store().completeFieldworkPassage(opened.id, 0);
+    expect(store().finishFieldwork(null)).toBe(true);
+    const state = store().gameState!;
+    const visit = state.reflectionJournal[opened.id];
+    expect(visit).toMatchObject({ season: state.currentSeason, week: state.currentWeek, watchedDayIndex: 4 });
+    const weekend = state.schedule.activities.map((_, index) => index < 4 ? null : {
+      type: "study" as const, slots: 1, description: "Already booked",
+    });
+    useGameStore.setState({ gameState: { ...state, schedule: { ...state.schedule, activities: weekend } } });
+    const activity = { type: "study" as const, slots: 1, description: "Study" };
+    store().keepFieldworkPlan(opened.id, activity);
+    const plan = { ...activity, fieldworkPlanId: opened.id };
+    expect(fieldworkDays(store().gameState!, activity, visit)).toEqual([]);
+    store().scheduleActivity(plan, 0);
+    const deferred = store().gameState!;
+    expect(deferred.schedule.activities[0]).toBeNull();
+    expect(deferred.fieldworkPlans?.map(item => item.sessionId)).toEqual([opened.id]);
+    useGameStore.setState({ gameState: { ...deferred, currentWeek: deferred.currentWeek + 1,
+      schedule: { ...deferred.schedule, activities: weekend.map(() => null) } } });
+    expect(fieldworkDays(store().gameState!, activity, visit)[0]).toBe(0);
+    store().scheduleActivity(plan, 0);
+    expect(store().gameState!.schedule.activities[0]).toMatchObject(plan);
+    expect(store().gameState!.fieldworkPlans).toEqual([]);
+  }, 30_000);
+
+  it("finishes a marked passage without requiring an interpretation or revealing unwatched phases", async () => {
+    const opened = await open();
+    const subject = opened.recordedFilm![0].actors.find(actor => !actor.contextual)!;
+    const fact = resolveEyeTestFact(opened, 0, 0, subject.id)!;
+    expect(store().markEyeTestObservation({ playerId: subject.id, phaseIndex: 0, frameIndex: 0, factId: fact.id,
+      confidence: "tentative", reaction: "needs_more_data", interpretation: "noConclusion", nextTest: "" })).toBe(true);
+    store().completeFieldworkPassage(opened.id, 0);
+    expect(store().finishFieldwork(null)).toBe(true);
+    const entry = store().gameState!.reflectionJournal[opened.id];
+    expect(entry.eyeTestMarks).toHaveLength(1);
+    expect(entry.eyeTestClips?.map(clip => clip.id)).toEqual([opened.recordedFilm![0].id]);
+    expect(reviewEyeTestFollowUp(opened)).toBeUndefined();
+  }, 30_000);
+
+  it.each([0, 1])("records only attended passage %i when the other passage was skipped or just opened", async watched => {
+    const opened = await open();
+    const movies = opened.recordedFilm!;
+    const hidden = movies[1 - watched].actors.find(actor => !actor.contextual)!;
+    const recordedFilm = movies.map((clip, index) => index !== watched ? clip : { ...clip,
+      actors: clip.actors.map(actor => actor.id === hidden.id ? { ...actor, contextual: true as const } : actor) });
+    useGameStore.setState({ activeSession: { ...opened, recordedFilm } });
+    if (watched === 0) store().completeFieldworkPassage(opened.id, 0);
+    store().advanceSessionPhase();
+    expect(store().activeSession?.currentPhaseIndex).toBe(1);
+    if (watched === 1) store().completeFieldworkPassage(opened.id, 1);
+    expect(store().finishFieldwork(null)).toBe(true);
+    const state = store().gameState!;
+    const entry = state.reflectionJournal[opened.id];
+    expect(entry.attendedPassages).toEqual([watched]);
+    expect(entry.fieldworkRoster).not.toContain(hidden.id);
+    expect(entry.eyeTestClips).toEqual([]);
+    expect(entry.observationIds).toEqual([]);
+    expect(state.completedInteractiveSessions).toContain(opened.activityInstanceId ?? opened.id);
+  }, 30_000);
   it("retains the original five-stop film and mark when loading a career that predates physical recordings", async () => {
     const opened = await open();
     const oldSession = { ...opened };
@@ -284,7 +395,8 @@ describe("field notebook", () => {
   it.each([
     { seed: "irwell-fixture-605", question: "receivingSpace", openingPhase: 0, returnPhase: 0, match: "smallSided", comparison: "uncertain", outcome: "withheld" },
     { seed: "local-scout-9", question: "defensiveLane", openingPhase: 1, returnPhase: 0, match: "fullPitch", comparison: "changed", outcome: "revised" },
-    { seed: "local-scout-42", question: "looseTouch", openingPhase: 0, returnPhase: 1, match: "fullPitch", comparison: "held", outcome: "retained" },
+    { seed: "local-scout-64", question: "looseTouch", openingPhase: 0, returnPhase: 0, match: "fullPitch", comparison: "held", outcome: "retained" },
+    { seed: "local-scout-42", question: "looseTouch", openingPhase: 0, returnPhase: 1, match: "fullPitch", comparison: "uncertain", outcome: "untested" },
   ] as const)("grounds the $question prediction in two actual career sources", async (item) => {
     vi.stubEnv("NEXT_PUBLIC_OBSERVATION_RECORDING_VERSION", "3");
     try {
@@ -328,7 +440,8 @@ describe("field notebook", () => {
       expect(store().markEyeTestObservation({ ...markFor(subject.playerId), comparedPrediction: item.comparison })).toBe(true);
       const observed = store().activeSession!;
       const review = reviewEyeTestFollowUp(observed);
-      expect(review).toMatchObject({ outcome: item.outcome, hypothesis, markIds: [observed.eyeTestMarks!.at(-1)!.id] });
+      const expectedMarks = item.outcome === "untested" ? [] : [observed.eyeTestMarks!.at(-1)!.id];
+      expect(review).toMatchObject({ outcome: item.outcome, hypothesis, markIds: expectedMarks });
       expect(reviewEyeTestFollowUp({ ...observed, watchSourceId: original.watchSourceId })?.outcome).toBe("untested");
       expect(reviewEyeTestFollowUp({ ...observed, eyeTestFollowUp: { ...observed.eyeTestFollowUp!, condition: "repeatEffort" } })?.outcome).toBe("untested");
       const card = buildSessionEvidenceCards(observed).at(-1)!;

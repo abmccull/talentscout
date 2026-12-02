@@ -6,11 +6,13 @@ import type { EyeTestMark, EyeTestMarkInput } from "@/engine/core/types";
 import type { ObservationSession, SessionPhase } from "@/engine/observation/types";
 import { eyeTestFrameAt, getEyeTestPossession, playEyeTestClip, projectEyeTestPoint, type EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
 import { eyeTestMarkAt } from "@/engine/observation/eyeTestNotebook";
+import { evidenceTime } from "@/engine/observation/touchlineMotion";
 import { earlierNamedPassage, FRAME_READ_LABELS, isUnannotatedBookmark, markTime } from "@/engine/observation/frameComparison";
 import { getScoutObservationTools } from "@/engine/scout/development";
 import { useGameStore } from "@/stores/gameStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { FilmPitch } from "./FilmPitch";
+import { PassageAttendance } from "./passageAttendance";
 import { preparedFilm, scheduleFilmPreparation } from "./prepareObservationFilm";
 import { OriginalWatchRead } from "./EyeTestEvidenceNote";
 import { FrameMarkForm } from "./FrameMarkForm";
@@ -76,6 +78,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   const [earlierAngle, setEarlierAngle] = useState<FilmAngle>();
   const [transcript, setTranscript] = useState(false);
   const [watchHelp, setWatchHelp] = useState(false);
+  const [watchTools, setWatchTools] = useState(false);
   const [draft, setDraft] = useState<{ playerId: string; frameIndex: number; seconds: number; angle: FilmAngle; cameraTargetId: string | null } | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const quickMarkButton = useRef<HTMLButtonElement>(null);
@@ -83,7 +86,15 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   const formRegion = useRef<HTMLDivElement>(null);
   const started = useRef(false);
   const presentedAt = useRef(0);
-  const onPresented = useCallback((seconds: number) => { presentedAt.current = seconds; }, []);
+  const completedHere = useRef(false);
+  const attendance = useMemo(() => new PassageAttendance(), []);
+  const onPresented = useCallback((seconds: number) => {
+    presentedAt.current = seconds;
+    if (attendance.present(seconds) && session.fieldwork && !completedHere.current) {
+      completedHere.current = true;
+      useGameStore.getState().completeFieldworkPassage(session.id, phase.index);
+    }
+  }, [session.id, phase.index, session.fieldwork, attendance]);
   const length = (film?.frames.length ?? 1) - 1;
   const firstPicture = useCallback(() => {
     if (started.current || !length || !film || film.clip.v === 1 || reducedMotion || document.hidden) return;
@@ -159,7 +170,9 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   function step(frameIndex: number) {
     started.current = true;
     setClock(undefined);
-    setElapsed(Math.max(0, Math.min(length, frameIndex)) * 2);
+    const seconds = Math.max(0, Math.min(length, frameIndex)) * 2;
+    attendance.seek(seconds);
+    setElapsed(seconds);
   }
   function pauseAtPlayhead() {
     started.current = true;
@@ -175,6 +188,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
     started.current = true;
     if (playing) { pauseAtPlayhead(); return; }
     const startSeconds = elapsed >= length * 2 ? 0 : elapsed;
+    attendance.seek(startSeconds);
     setElapsed(startSeconds);
     setClock({ startedAt: performance.now(), startSeconds, endSeconds: length * 2, rate });
   }
@@ -196,7 +210,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   }
   function keepFrame() {
     if (!selected || !film) return;
-    const seconds = pauseAtPlayhead();
+    const seconds = session.fieldwork && film.clip.v !== 1 ? evidenceTime(presentedAt.current, true) : pauseAtPlayhead();
     const savedFrame = eyeTestMarkAt(passageMarks, film.clip, selected.id, seconds, Math.floor(seconds / 2));
     if (savedFrame) {
       setAnnouncement(`Frame already saved for ${selected.name} at ${markTime(savedFrame)}s.`);
@@ -211,7 +225,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
     setAnnouncement(saved
       ? `Mark saved for ${selected.name} at ${seconds}s. You can leave your read open.`
       : "The frame could not be saved. Select it again to retry.");
-    if (saved) openButton.current?.focus({ preventScroll: true });
+    if (saved && !session.fieldwork) openButton.current?.focus({ preventScroll: true });
   }
   function closeMark() {
     setDraft(null);
@@ -227,6 +241,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
     started.current = true;
     setClock(undefined);
     setDraft(null);
+    attendance.seek(markTime(mark));
     setElapsed(markTime(mark));
     onSelectPlayer(mark.playerId);
     setCameraId(mark.cameraTargetId === undefined ? mark.playerId : mark.cameraTargetId);
@@ -241,7 +256,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
       frameIndex={draft.frameIndex} atSeconds={film.clip.v !== 1 ? draft.seconds : undefined} fact={eyeTestFrameAt(film, draft.seconds).facts[draft.playerId]}
       existing={existing || undefined} onSave={save} onClose={closeMark} />
   </div>;
-  return <section ref={surface} className="min-w-0 bg-[var(--surface)] px-2 py-2 sm:px-4 lg:px-5" aria-labelledby="observation-pitch-heading" data-testid="observation-pitch">
+  return <section ref={surface} className="min-w-0 bg-[var(--surface)] px-2 py-2 sm:px-4 lg:px-5" aria-labelledby="observation-pitch-heading" data-testid="observation-pitch" data-field-watch>
     <header className="mb-1 flex items-baseline justify-between gap-2 text-sm">
       <h2 id="observation-pitch-heading" tabIndex={-1} className="font-editorial text-lg">{film.clip.v !== 1 ? (film.clip.ground?.groundName ?? "Touchline watch") : "Touchline watch"}</h2>
       <span className="text-sm tabular-nums text-[var(--muted-foreground)]">{phase.minute}′ · Passage {phase.index + 1}</span>
@@ -271,7 +286,10 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
         {hasMark ? `Saved · ${markTime(hasMark)}s` : "Mark this frame"}
       </button>
       <button type="button" className={buttonClass} onClick={playPause} aria-label={playing ? "Pause passage" : elapsed >= length * 2 ? "Replay passage" : "Play passage"}>{playing ? "Pause" : elapsed >= length * 2 ? "Replay" : "Play"}</button>
-      {film.clip.v !== 1 && <button type="button" className={buttonClass} aria-pressed={rate === .5} aria-label="Half speed" onClick={changeSpeed}>½×</button>}
+      {session.fieldwork && playing && <button type="button" className={buttonClass} aria-expanded={watchTools}
+        onClick={() => setWatchTools(!watchTools)}>Watch tools</button>}
+      {(!session.fieldwork || !playing || watchTools) && <>
+        {film.clip.v !== 1 && <button type="button" className={buttonClass} aria-pressed={rate === .5} aria-label="Half speed" onClick={changeSpeed}>½×</button>}
       <button type="button" className={buttonClass} disabled={elapsed <= 0} onClick={() => step(Math.ceil(elapsed / 2) - 1)} aria-label="Previous passage landmark" title="Previous two-second passage landmark">← 2s</button>
       <button type="button" className={buttonClass} disabled={index === length} onClick={() => step(index + 1)} aria-label="Next passage landmark" title="Next two-second passage landmark">2s →</button>
       <label className="flex min-h-11 min-w-24 flex-1 items-center gap-2">
@@ -279,6 +297,8 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
           min={0} max={length} step={film.clip.v !== 1 ? .025 : 1} value={displayedSeconds / 2} onChange={e => step(Number(e.target.value))} />
         <span className="w-16 text-right text-xs tabular-nums">{displayedSeconds} / {length * 2}s</span>
       </label>
+      </>}
+      {session.fieldwork && playing && !watchTools && <span aria-hidden="true" className="text-xs tabular-nums text-[var(--muted-foreground)]">{elapsed.toFixed(1)} / {length * 2}s</span>}
     </div>
     <p className="mt-1 text-sm text-[var(--muted-foreground)] empty:hidden" role="status">{announcement}</p>
     {passageMarks.length > 0 && <section className="mt-1 flex flex-wrap items-baseline gap-x-4 border-t border-[var(--border)]" aria-labelledby="observation-evidence-heading" data-tutorial-id="observation-evidence-feed">

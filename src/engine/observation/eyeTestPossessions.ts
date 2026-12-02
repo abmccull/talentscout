@@ -77,7 +77,7 @@ export function recordEyeTestFilm(
   const sourceId = session.watchSourceId ?? "session:" + session.id;
   const openingLead = session.activityInstanceId?.startsWith("opening-discovery")
     ? session.targetPlayerId
-    : version === 3 ? session.eyeTestFollowUp?.playerId : undefined;
+    : version === 3 ? session.eyeTestFollowUp?.playerId ?? (session.fieldVisitReturn && session.targetPlayerId) : undefined;
   const identified = new Map(session.players.map((player) => [player.playerId, player]));
   const recordedFilm: PhysicalEyeTestClip[] = [];
   for (const [phaseIndex, phase] of session.phases.entries()) {
@@ -102,10 +102,9 @@ export function recordEyeTestFilm(
         minute,
         ...(match && official && { official: { sheet: official, appearances: match.appearances } }),
         openingLead,
-        localMatch: openingLead && version === 3 && !official ? session.eyeTestFollowUp?.match ?? "opening" : undefined,
-        repeatVisit: session.eyeTestFollowUp?.repeatVisit,
-        opponentClubId: session.eyeTestFollowUp?.opponent?.clubId,
-        opponentPress: session.eyeTestFollowUp?.opponent?.pressingIntensity,
+        localMatch: openingLead && version === 3 && !official ? session.eyeTestFollowUp?.match ?? session.fieldVisitReturn?.match ?? "opening" : undefined,
+        opponentClubId: (session.eyeTestFollowUp?.opponent ?? session.fieldVisitOpponent)?.clubId,
+        opponentPress: (session.eyeTestFollowUp?.opponent ?? session.fieldVisitOpponent)?.pressingIntensity,
       }, version);
     recordedFilm.push(recognizedShirts(footage, identified, !saved && version === 3 ? portraits : undefined));
   }

@@ -298,10 +298,23 @@ export interface KnownScoutedPlayer {
   latestNote: string | null;
   lastSeen: { season: number; week: number } | null;
   evidenceCount: number;
+  lastSource?: { season: number; week: number; day?: number; label: string };
+}
+
+export function latestFieldVisit(state: GameState) {
+  return Object.values(state.fieldVisitRosters ?? {}).sort((a, b) =>
+    b.season - a.season || b.week - a.week || b.day - a.day)[0];
 }
 
 function byGameDate(a: { season: number; week: number }, b: { season: number; week: number }): number {
   return a.season - b.season || a.week - b.week;
+}
+
+export function compareRecentProspectSources(a: KnownScoutedPlayer, b: KnownScoutedPlayer): number {
+  const left = a.lastSource;
+  const right = b.lastSource;
+  return left && right ? byGameDate(right, left) || (right.day ?? -1) - (left.day ?? -1)
+    : Number(Boolean(right)) - Number(Boolean(left));
 }
 
 export function collectKnownScoutedPlayers(state: GameState): KnownScoutedPlayer[] {
@@ -312,16 +325,44 @@ export function collectKnownScoutedPlayers(state: GameState): KnownScoutedPlayer
   const alumni = new Map((state.alumniRecords ?? []).map((entry) => [canonical(entry.playerId), entry]));
   const observations = new Map<string, Observation[]>();
   const reports = new Map<string, number>();
+  const latestSource = new Map<string, NonNullable<KnownScoutedPlayer["lastSource"]>>();
+  function recordSource(playerId: string, season: number, week: number, label: string, day?: number) {
+    const id = canonical(playerId);
+    const previous = latestSource.get(id);
+    const source = { season, week, label, ...(day !== undefined && { day }) };
+    if (!previous || (byGameDate(source, previous) || (day ?? -1) - (previous.day ?? -1)) >= 0) {
+      latestSource.set(id, source);
+    }
+  }
+  const visitDays = new Map<string, number>();
+  for (const visit of Object.values(state.fieldVisitRosters ?? {})) {
+    visitDays.set([visit.season, visit.week, visit.activityInstanceId].join("/"), visit.day);
+    for (const id of visit.playerIds) recordSource(id, visit.season, visit.week, visit.groundName + " team sheet", visit.day);
+  }
+  for (const product of state.finances?.staffWorkProducts ?? []) {
+    recordSource(product.playerId, product.createdSeason, product.createdWeek, product.employeeName + " · staff");
+  }
+  for (const [id, claims] of Object.entries(state.contactIntel ?? {})) {
+    for (const claim of claims) {
+      if (claim.recordedSeason !== undefined && claim.recordedWeek !== undefined) {
+        recordSource(id, claim.recordedSeason, claim.recordedWeek, claim.sourceName ?? "Contact");
+      }
+    }
+  }
   const journal = new Map<string, ReflectionJournalEntry[]>();
 
   for (const obs of Object.values(state.observations)) {
     const id = canonical(obs.playerId);
+    const day = (obs.sourceSessionId ? state.reflectionJournal?.[obs.sourceSessionId]?.watchedDayIndex : undefined)
+      ?? (obs.activityInstanceId ? visitDays.get([obs.season, obs.week, obs.activityInstanceId].join("/")) : undefined);
+    recordSource(id, obs.season, obs.week, obs.eyeTestMarkIds?.length ? "Marked passage" : "Scouting observation", day);
     const list = observations.get(id) ?? [];
     list.push(obs.playerId === id ? obs : { ...obs, playerId: id });
     observations.set(id, list);
   }
   for (const report of Object.values(state.reports)) {
     const id = canonical(report.playerId);
+    if (report.scoutId === state.scout.id) recordSource(id, report.submittedSeason, report.submittedWeek, "My filed report");
     reports.set(id, (reports.get(id) ?? 0) + 1);
   }
   for (const entry of Object.values(state.reflectionJournal ?? {})) {
@@ -380,6 +421,7 @@ export function collectKnownScoutedPlayers(state: GameState): KnownScoutedPlayer
       roles: [...roles].map(([role, suitability]) => ({ role, suitability })).sort((a, b) => b.suitability - a.suitability),
       lastSeen: lastSeen ? { season: lastSeen.season, week: lastSeen.week } : null,
       latestNote: notes.at(-1)?.text ?? null, evidenceCount: cards.size,
+      lastSource: latestSource.get(id),
     });
   }
   return rows.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));

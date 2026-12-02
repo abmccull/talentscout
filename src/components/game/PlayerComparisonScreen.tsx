@@ -1,4 +1,5 @@
 "use client";
+import { useTranslations } from "next-intl";
 
 import { useMemo, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
@@ -30,6 +31,7 @@ function abilityBand(player: KnownScoutedPlayer, type: "current" | "potential") 
 
 export function PlayerComparisonScreen() {
   const gameState = useGameStore((state) => state.gameState);
+  const gradeText = useTranslations("privateRating");
   const setScreen = useGameStore((state) => state.setScreen);
   const selectPlayer = useGameStore((state) => state.selectPlayer);
   const selected = useGameStore((state) => state.comparisonPlayerIds);
@@ -45,6 +47,12 @@ export function PlayerComparisonScreen() {
     attribute, values: marks.map((entries) => entries.get(attribute)!.perceivedValue),
   }));
   const metrics: [string, (player: KnownScoutedPlayer) => ReactNode][] = [
+    [gradeText("latest"), (p) => {
+      const grade = gameState?.privateProspectRatings?.[p.id]?.at(-1);
+      if (!grade) return "—";
+      const decision = grade.decision === "hold" ? gradeText("hold") : `${grade.current}★ / ${grade.potential}★ · ${attributeName(grade.role ?? "")}`;
+      return `${decision} · ${gradeText(grade.confidence)}\n${grade.source.label}\n${grade.reason}`;
+    }],
     ["Registration", (p) => [p.status, p.clubName].filter(Boolean).join(" · ")],
     ["Position / age", (p) => `${p.position} · ${p.age}`],
     ["Current ability", (p) => abilityBand(p, "current")],

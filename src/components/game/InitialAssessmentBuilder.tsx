@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { reportEvidenceLabel } from "@/engine/reports/bookedFieldEvidence";
 import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
 import { AlertTriangle, CheckCircle2, ChevronDown } from "lucide-react";
 import type {
@@ -33,6 +34,7 @@ export interface InitialAssessmentBuilderResult {
 }
 
 interface InitialAssessmentBuilderProps {
+  adoptedConfidence?: EvidenceConfidenceBand;
   cards: ScoutingEvidenceCard[];
   playerName: string;
   value: InitialAssessmentInput | null;
@@ -285,6 +287,7 @@ function FieldChoice({
 }
 
 export function InitialAssessmentBuilder({
+  adoptedConfidence,
   cards,
   playerName,
   value,
@@ -295,6 +298,9 @@ export function InitialAssessmentBuilder({
 }: InitialAssessmentBuilderProps) {
   const baseId = useId();
   const [draft, setDraft] = useState<AssessmentDraft>(value ?? {});
+  useEffect(() => {
+    if (adoptedConfidence) setDraft(current => ({ ...current, confidence: adoptedConfidence }));
+  }, [adoptedConfidence]);
   const [editorStep, setEditorStep] = useState(value ? 4 : 0);
   const [showSuggestions, setShowSuggestions] = useState(false);
 
@@ -413,7 +419,7 @@ export function InitialAssessmentBuilder({
               disabled={disabled}
               accent="cyan"
               recommended={showSuggestions && recommended}
-              title={`${card.minute}' ${card.summary}`}
+              title={reportEvidenceLabel(card)}
               description={card.detail}
               meta={(
                 <span className="flex flex-wrap gap-x-3 gap-y-1">
@@ -618,7 +624,7 @@ export function InitialAssessmentBuilder({
   );
 
   const stepSummaries = [
-    selectedCard ? `${selectedCard.minute}' ${selectedCard.summary}` : "Choose a passage worth keeping",
+    selectedCard ? reportEvidenceLabel(selectedCard) : "Choose a passage or field assessment",
     selectedClaim?.label ?? "Make a claim the cue can support",
     selectedUnknown?.label ?? "Name what you still need to learn",
     [selectedNextTest?.label, selectedRecommendation?.label].filter(Boolean).join(" · ") || "Set the next test and recommendation",
@@ -635,7 +641,7 @@ export function InitialAssessmentBuilder({
         <p className="mt-5 text-base leading-7 text-[color:var(--foreground)]">{preview.generatedSummary}</p>
       ) : selectedCard ? (
         <div className="mt-5 space-y-4 text-sm leading-6 text-[color:var(--foreground)]">
-          <p><span className="font-semibold text-[color:var(--primary)]">{selectedCard.minute}&prime; </span>{selectedCard.detail}</p>
+          <p>{selectedCard.sourceType !== "bookedFieldwork" && <span className="font-semibold text-[color:var(--primary)]">{selectedCard.minute}&prime; </span>}{selectedCard.detail}</p>
           {selectedClaim && <p>{selectedClaim.statement}</p>}
           {selectedUnknown && <p><span className="font-semibold">Still untested. </span>{selectedUnknown.statement}</p>}
           {selectedNextTest && <p><span className="font-semibold">Next look. </span>{selectedNextTest.description}</p>}

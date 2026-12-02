@@ -347,6 +347,11 @@ export interface GameStoreState {
   chooseTouchlineAction: (choice: "introduction" | "stay") => void;
   checkContactClaim: (playerId: string, claimId: string) => void;
   advanceSessionPhase: () => void;
+  selectFieldworkSubject: (playerId: string) => void;
+  completeFieldworkPassage: (sessionId: string, phaseIndex: number) => void;
+  finishFieldwork: (subject?: string | null) => boolean;
+  keepFieldworkPlan: (sessionId: string, activity: Activity) => void;
+  dismissFieldworkPlan: (sessionId: string) => void;
   allocateSessionFocus: (playerId: string, lens: LensType) => void;
   removeSessionFocus: (playerId: string) => void;
   markEyeTestObservation: (input: import("@/engine/core/types").EyeTestMarkInput) => boolean;
@@ -430,6 +435,8 @@ export interface GameStoreState {
   verifyClientFieldwork: () => void;
   deliverClientFieldwork: (reportId: string) => void;
   approveStaffWorkProduct: (workProductId: string) => void;
+  deliverRetainerReport: (contractId: string, reportId: string) => void;
+  triageStaffWorkProduct: (workProductId: string, decision: "keptPrivate" | "passedPrivate" | "awaitingReview") => void;
   rejectStaffWorkProduct: (workProductId: string) => void;
   listReportForSale: (
     reportId: string,
@@ -525,6 +532,8 @@ export interface GameStoreState {
   setPendingInternationalCountry: (country: string | null) => void;
   requestedReportId: string | null;
   requestedClientWork: { offerId?: string; playerId?: string } | null;
+  requestedProspectView: "all" | "unassessed" | "lastVisit";
+  openProspectBook: (view: "all" | "unassessed" | "lastVisit") => void;
   openCareerClientWork: (offerId?: string, playerId?: string) => void;
   openFiledReport: (reportId: string) => void;
   pendingListingReportId: string | null;
@@ -538,6 +547,8 @@ export interface GameStoreState {
   clearPlayerComparison: () => void;
   setWatchlistTag: (id: string, tag: WatchlistTag | null) => void;
   setWatchlistNote: (id: string, note: string) => void;
+  savePrivateProspectRating: (id: string, input: import("@/types/privateProspectRating").PrivateRatingInput) => boolean;
+  setProspectDisposition: (id: string, disposition: "track" | "pass") => void;
   setShadowSquadPlayer: (position: Position, role: ShadowSquadRole, id: string | null) => void;
   toggleWatchlist: (playerId: string) => void;
 

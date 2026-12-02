@@ -339,7 +339,8 @@ export type ObservationHalftimeApproach = "confirm" | "challenge" | "broaden";
 export type ObservationCameraAngle = "touchline" | "goalEnd" | "wide" | "tactical";
 
 export interface WatchHypothesis {
-  question: "receivingSpace" | "defensiveLane" | "looseTouch";
+  question: "receivingSpace" | "defensiveLane" | "looseTouch" | "supportOutlet" | "pressExit"
+    | "keeperRelease" | "keeperPosition" | "recoveryCover" | "aerialContact" | "cutbackTiming";
   /** The scout's private prediction, recorded before the return opponent is seen. */
   prediction: string;
 }
@@ -453,7 +454,7 @@ export interface ScoutingEvidenceCard extends ScoutCueReading {
   /** Taken from the source journal, for ordering witnessed frames at filing. */
   observedAt?: { season: number; week: number; dayIndex?: number };
   version: 1;
-  sourceType: "liveObservation";
+  sourceType: "liveObservation" | "bookedFieldwork";
   classification: EvidenceClassificationId;
   independenceKey: string;
 }

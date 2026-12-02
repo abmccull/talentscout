@@ -29,7 +29,7 @@ export function groundActivityLabel(type: ActivityType, setting: GroundSetting):
 }
 
 export function canBookGroundTarget(state: GameState, activity: Activity): boolean {
-  if (activity.type !== "followUpSession" || !activity.targetId || !activity.eyeTestFollowUp) return true;
+  if (activity.type !== "followUpSession" || !activity.targetId || !(activity.eyeTestFollowUp || activity.fieldVisitReturn)) return true;
   return canAttendReturnWatch(state, activity.targetId);
 }
 
@@ -52,7 +52,7 @@ function groundRequest(state: GameState, activity: Activity, day = 0) {
     ? state.scout.travelBooking?.destinationCountry : undefined;
   const preferred = activity.observationGround;
   const followUp = activity.eyeTestFollowUp;
-  const returnMatch = followUp && (followUp.match ?? suggestedReturnMatch(followUp.condition));
+  const returnMatch = activity.fieldVisitReturn?.match ?? (followUp && (followUp.match ?? suggestedReturnMatch(followUp.condition)));
   const original = followUp && targetId ? findEyeTestSourceMark(state, targetId, followUp.markId)?.clip : undefined;
   const sourceGround = original && original.v !== 1 ? original.ground : undefined;
   const country = host ?? destination ?? getScoutHomeCountry(state.scout);

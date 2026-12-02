@@ -10,6 +10,9 @@ import type { GetState, SetState } from "./types";
 import type { GameScreen, PendingCalendarActivity } from "../gameStoreTypes";
 import type { InboxMessage, Contact, HiddenIntel, GameState, WatchlistTag, Position, ShadowSquadRole } from "@/engine/core/types";
 import { WATCHLIST_TAGS } from "@/engine/core/types";
+import { recordPrivateRating } from "@/lib/privateProspectRatings";
+import type { PrivateRatingInput } from "@/types/privateProspectRating";
+import { updateWatchlistMembership } from "@/lib/watchlistMembership";
 import type { DashboardActionTarget } from "@/engine/dashboard/types";
 import { createRNG } from "@/engine/rng";
 import { getScoutHomeCountry } from "@/engine/world/travel";
@@ -37,6 +40,7 @@ export function createNavigationActions(get: GetState, set: SetState) {
       currentScreen: resolvedScreen,
       ...(resolvedScreen !== "reportHistory" && { requestedReportId: null }),
       ...(resolvedScreen !== "career" && { requestedClientWork: null }),
+      ...(resolvedScreen !== "scoutedArchive" && { requestedProspectView: "all" as const }),
       playerProfileOrigin: resolvedScreen !== "playerProfile" ? null
         : currentScreen === "playerProfile" ? playerProfileOrigin : prospectWorkspace ? currentScreen : null,
     });
@@ -222,6 +226,10 @@ export function createNavigationActions(get: GetState, set: SetState) {
         queueGameplayAutosave(snapshotPersistedGameState(nextState, current.activeSession), set);
       }
     },
+    openProspectBook: (view: "all" | "unassessed" | "lastVisit") => {
+      set({ requestedProspectView: view });
+      openScreen("scoutedArchive");
+    },
     openCareerClientWork: (offerId?: string, playerId?: string) => {
       const state = get().gameState;
       if (!state || state.scout.primarySpecialization !== "youth" || state.scout.careerPath === "club") return;
@@ -349,6 +357,28 @@ export function createNavigationActions(get: GetState, set: SetState) {
     },
 
     clearPlayerComparison: () => set({ comparisonPlayerIds: [] }),
+    savePrivateProspectRating: (id: string, input: PrivateRatingInput) => {
+      const state = get().gameState;
+      if (!state) return false;
+      const next = recordPrivateRating(state, id, input);
+      if (!next) return false;
+      if (next !== state) saveWatchlistEdit(next);
+      return true;
+    },
+    setProspectDisposition: (id: string, disposition: "track" | "pass") => {
+      const state = get().gameState;
+      if (!state || (disposition !== "track" && disposition !== "pass")) return;
+      const player = resolvePlayerEntity(state, id);
+      if (!player) return;
+      const known = knownScoutingIds(state);
+      if (!known.has(player.playerId) && !known.has(player.unsignedYouth?.id ?? "")) return;
+      const track = disposition === "track";
+      const watched = state.watchlist.some(key => key === player.playerId || key === player.unsignedYouth?.id);
+      const tag = track ? "track" : "passedForNow";
+      if (watched === track && state.watchlistTags?.[player.playerId] === tag) return;
+      const updated = updateWatchlistMembership(state, player, track);
+      saveWatchlistEdit({ ...updated, watchlistTags: { ...updated.watchlistTags, [player.playerId]: tag } });
+    },
     toggleComparisonPlayer: (id: string) => {
       const { gameState, comparisonPlayerIds } = get();
       if (!gameState) return;
@@ -416,26 +446,7 @@ export function createNavigationActions(get: GetState, set: SetState) {
         const localLead = youth && youth.country === getScoutHomeCountry(gameState.scout) && youth.visibility >= 30;
         if (!known.has(canonicalPlayerId) && !known.has(youth?.id ?? "") && !localLead) return;
       }
-      const next =
-        idx >= 0
-          ? gameState.watchlist.filter((id) => !matches(id))
-          : [...gameState.watchlist, canonicalPlayerId];
-      let shadowSquad = gameState.shadowSquad;
-      if (idx >= 0 && shadowSquad) {
-        shadowSquad = { ...shadowSquad };
-        for (const position of Object.keys(shadowSquad) as Position[]) {
-          const choices = { ...shadowSquad[position] };
-          if (choices.firstChoice === canonicalPlayerId) delete choices.firstChoice;
-          if (choices.cover === canonicalPlayerId) delete choices.cover;
-          if (choices.firstChoice || choices.cover) shadowSquad[position] = choices;
-          else delete shadowSquad[position];
-        }
-      }
-      const nextState = revealGamePortraits(
-        { ...gameState, watchlist: next, shadowSquad },
-        idx < 0 ? [canonicalPlayerId] : [],
-        "tracked",
-      );
+      const nextState = updateWatchlistMembership(gameState, entity, idx < 0);
       set({ gameState: nextState });
       queueGameplayAutosave(snapshotPersistedGameState(nextState, get().activeSession), set);
     },

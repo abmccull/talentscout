@@ -171,6 +171,10 @@ export interface ReflectionFlaggedMomentRecord {
 }
 
 export interface ReflectionJournalEntry {
+  /** Named shirts identifiable in the passages attended. Kept separate from personally marked players. */
+  fieldworkRoster?: string[];
+  /** Original fixture passage indices actually watched or read in full. */
+  attendedPassages?: number[];
   watchedDayIndex?: number;
   eyeTestFollowUp?: import("./scouting").EyeTestFollowUpReview;
   watchSourceId?: string;

@@ -162,7 +162,6 @@ export interface FilmRecordingInput {
   openingLead?: string;
   /** Local coach's booked format. The scout's private question is never a recording input. */
   localMatch?: "opening" | "smallSided" | "fullPitch";
-  repeatVisit?: boolean;
   /** Training alone selects its curriculum. The live scout cannot request an incident or outcome. */
   practiceFamily?: ActionFamily;
   opponentPress?: number;
@@ -218,15 +217,23 @@ function activeFamily(seed: string, ground: GroundSnapshot, phase: number) {
   return rotation[phase % rotation.length];
 }
 
-function returnCompanion(input: FilmRecordingInput): ActionFamily {
-  if (!input.repeatVisit) return "looseBallRecovery";
-  const options: ActionFamily[] = (input.opponentPress ?? 10) >= 13
-    ? ["pressEscape", "supportAngle", "looseBallRecovery", "recoveryRun"]
-    : input.ground.playersPerSide <= 7
-      ? ["delayTwoOnOne", "supportAngle", "looseBallRecovery", "decoyRun"]
-      : ["cutbackFinish", "farPostCover", "aerialDuel", "supportAngle", "recoveryRun"];
-  const available = options.filter(family => alternativeFamily(input.ground, family));
-  return createRNG(input.sourceId + "/return-companion").pick(available);
+/** The booked game determines the action for every observer, including a scout on their first visit. */
+function localMatchFamily(input: FilmRecordingInput, position: string): ActionFamily {
+  const rng = createRNG(input.sourceId + "/local-match-situations");
+  if (position === "GK") {
+    const goalkeeperPlays: ActionFamily[] = ["keeperDistribution", "keeperLowCross"];
+    return rng.shuffle(goalkeeperPlays)[input.phaseIndex % goalkeeperPlays.length];
+  }
+  const tight = input.localMatch === "smallSided";
+  const primary: ActionFamily = tight ? "receiveUnderPressure" : "decoyRun";
+  const choices: ActionFamily[] = tight
+    ? ["receiveUnderPressure", "supportAngle", "pressEscape", "delayTwoOnOne", "looseBallRecovery"]
+    : ["decoyRun", "recoveryRun", "supportAngle", "farPostCover", "looseBallRecovery", "aerialDuel"];
+  if ((input.opponentPress ?? 10) >= 13 && !tight) choices.push("receiveUnderPressure", "pressEscape");
+  const available = choices.filter(family => alternativeFamily(input.ground, family));
+  const opener = rng.chance(0.5) ? primary : rng.pick(available);
+  const remaining = rng.shuffle(available.filter(family => family !== opener));
+  return [opener, ...remaining][input.phaseIndex % available.length];
 }
 
 export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3 = 2): EyeTestClipV2 {
@@ -282,21 +289,21 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
   const lead = actors.find((a) => a.id === openingLead);
   const naturalFamily = activeFamily(sourceId, ground, phaseIndex);
   let localFamily: ActionFamily | undefined;
-  if (physical && lead && lead.position !== "GK" && input.localMatch && !input.practiceFamily) {
+  if (physical && lead && input.localMatch && !input.practiceFamily && !input.official) {
     if (input.localMatch === "opening") {
-      if (phaseIndex > 0 && (naturalFamily === "decoyRun" || naturalFamily === "looseBallRecovery")) localFamily = naturalFamily;
-    } else if (phaseIndex === 0) {
-      localFamily = input.localMatch === "fullPitch" ? "decoyRun" : "receiveUnderPressure";
-    } else if (phaseIndex === 1) {
-      localFamily = returnCompanion(input);
+      if (lead.position !== "GK" && phaseIndex > 0 && (naturalFamily === "decoyRun" || naturalFamily === "looseBallRecovery")) localFamily = naturalFamily;
+    } else {
+      localFamily = localMatchFamily(input, lead.position);
     }
   }
   const featured = (phaseIndex === 0 || localFamily !== undefined) && lead;
   const freshProblem = physical && featured && !localFamily && !input.opponentClubId && !input.practiceFamily;
   const defenderLead = freshProblem && ["CB","RB","LB","CDM"].includes(featured.position);
   const wideLead = freshProblem && ["LW","RW","LM","RM"].includes(featured.position);
-  const markingLead = defenderLead || localFamily === "decoyRun";
-  const attack: Side = featured ? (markingLead ? opposite(featured.side) : featured.side) : phaseIndex % 2 === 0 ? "dark" : "light";
+  const markingLead = defenderLead || localFamily === "decoyRun" || localFamily === "delayTwoOnOne"
+    || localFamily === "farPostCover" || localFamily === "recoveryRun";
+  const defendingLead = markingLead || localFamily === "keeperLowCross";
+  const attack: Side = featured ? (defendingLead ? opposite(featured.side) : featured.side) : phaseIndex % 2 === 0 ? "dark" : "light";
   let family =
     input.practiceFamily ?? localFamily ??
     (featured
@@ -320,7 +327,9 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
     ];
     family = createRNG(sourceId + "/non-scoring").shuffle(ordinary)[phaseIndex % ordinary.length];
   }
-  const cast = castPassage(actors, family, attack, seed, featured ? featured.id : undefined, markingLead ? "marker" : "runner");
+  const leadRole: FilmRole = localFamily === "farPostCover" ? "cover" : localFamily?.startsWith("keeper") ? "keeper"
+    : markingLead ? "marker" : localFamily === "pressEscape" ? "passer" : "runner";
+  const cast = castPassage(actors, family, attack, seed, featured ? featured.id : undefined, leadRole);
   const participantById = new Map(input.players.map((p) => [p.playerId, p]));
   const decisionMaker = family.startsWith("keeper") ? cast.keeper : cast.runner;
   const participant = decisionMaker && participantById.get(decisionMaker.id);

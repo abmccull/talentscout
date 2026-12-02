@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useGameStore } from "@/stores/gameStore";
 import { GameLayout } from "./GameLayout";
+import { RetainerReportDelivery } from "./agency/RetainerReportDelivery";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -902,6 +903,7 @@ export function FinancialDashboard() {
                                 <span>{r.consecutivePeriodsMet ?? 0} periods met</span>
                                 <span>{r.averageDeliveredQuality ?? 0} avg quality</span>
                               </div>
+                              <RetainerReportDelivery contractId={r.id} clientName={getClubName(r.clubId)} />
                               <Button
                                 size="sm"
                                 variant="outline"

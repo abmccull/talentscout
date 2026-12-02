@@ -43,6 +43,7 @@ import {
 } from "@/engine/youth/venues";
 import { recordDiscovery } from "@/engine/career/index";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
+import { knownScoutingIds } from "@/lib/playerResolution";
 import { isDemoLimitReached } from "@/lib/demo";
 import { produceWeeklyVenueObservation } from "./weeklyObservationProducer";
 
@@ -389,6 +390,7 @@ export function createWeekSimulationActions(
             ),
             extraCandidates,
             gameState.schedule.activities[daySlot]?.groundRoster,
+            gameState.schedule.activities[daySlot]?.identifiableYouthIds,
           );
           const quality = qualityByDay.get(daySlot);
           const discoveryMod = quality?.discoveryModifier ?? 0;
@@ -420,6 +422,7 @@ export function createWeekSimulationActions(
               venueType,
               existingObservations: existingObs,
               activityInstanceId,
+              watchSourceId: gameState.schedule.activities[daySlot]?.fieldFixtureSourceId,
               occurrenceKey: `day-${daySlot}-observation-${existingObs.length}`,
             });
             const { observation, buzzIncrease, visibilityIncrease } = result;
@@ -552,6 +555,7 @@ export function createWeekSimulationActions(
           ),
           extraCandidates,
           dayResult.activity.groundRoster,
+          dayResult.activity.identifiableYouthIds,
         ).filter(youth => cfg.context !== "videoAnalysis" || youth.player.id !== dayResult.activity?.excludeFromFootage);
         const count = Math.min(pool.length, previewRng.nextInt(cfg.min, cfg.max) + extraCandidates);
         if (count === 0) continue;
@@ -642,7 +646,15 @@ export function createWeekSimulationActions(
     let focusedPlayerId = current.interaction.focusedPlayerId ?? weekSimulation.focusedYouthPlayerId;
     let selectedFocusIds = [...(current.interaction.focusedPlayerIds ?? weekSimulation.focusedYouthPlayerIds ?? [])];
 
-    if (choice === "focus") {
+    if (choice === "focus" && current.activity?.identifiableYouthIds) {
+      const previouslyKnown = knownScoutingIds(gameState);
+      const present = current.activity.groundRoster ?? [];
+      const eligible = new Set([...current.activity.identifiableYouthIds, ...present.filter(id => previouslyKnown.has(id))]);
+      const chosen = focusedPlayerIds?.length ? focusedPlayerIds : selectedFocusIds;
+      selectedFocusIds = Array.from(new Set(chosen.filter(id => eligible.has(id)))).slice(0, current.interaction.maxFocusPlayers ?? 3);
+      if (!selectedFocusIds.length && eligible.size) selectedFocusIds = [eligible.values().next().value!];
+      focusedPlayerId = selectedFocusIds[0];
+    } else if (choice === "focus") {
       const validProvidedIds = Array.from(new Set((focusedPlayerIds ?? []).filter(Boolean))).slice(0, 3);
       if (validProvidedIds.length > 0) {
         selectedFocusIds = validProvidedIds;

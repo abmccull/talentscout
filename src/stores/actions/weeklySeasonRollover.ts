@@ -4,7 +4,6 @@ import type {
   InboxMessage,
   Player,
   ScoutReport,
-  UnsignedYouth,
 } from "@/engine/core/types";
 import { getSeasonLength } from "@/engine/core/gameLoop";
 import { getDifficultyModifiers } from "@/engine/core/difficulty";
@@ -16,7 +15,6 @@ import {
   isTransferWindowOpen,
 } from "@/engine/core/transferWindow";
 import { createRNG } from "@/engine/rng";
-import { getRunSimulationModifiers } from "@/engine/run";
 import {
   calculatePerformanceReview,
   generateContractRenewalOffer,
@@ -66,15 +64,14 @@ import {
 } from "@/engine/reports/reportAccountability";
 import { trackAttributeAccuracy, trackPostTransfer, type ReportSeasonPerformance } from "@/engine/reports/reporting";
 import { ensureSeasonFixtures } from "@/engine/world/fixtures";
-import { getWorldConditionModifiers } from "@/engine/world";
 import {
   generateAcademyIntake,
-  generateRegionalYouth,
   limitAcademyIntakeToClubCapacity,
 } from "@/engine/youth/generation";
 import { generateSeasonTournaments } from "@/engine/youth";
+import { getRegionalYouthCountries } from "@/engine/youth/regionalIntake";
 import { evaluateMatureGutFeelings } from "@/engine/youth/gutFeeling";
-import { getCountryDataSync, getSecondaryCountries } from "@/data";
+import { getSecondaryCountries } from "@/data";
 import { normalizeCountryKey } from "@/lib/country";
 import { resolvePlayerDisplayName, resolvePlayerEntity } from "@/lib/playerResolution";
 import { starsToAbility } from "@/engine/scout/starRating";
@@ -1096,34 +1093,14 @@ export function processWeeklySeasonRollover(
         completedInteractiveSessions: [],
       };
 
-      // ── Generate unsigned youth and academy intakes for the new season ──────
-      // Country data was loaded into the sync registry during startNewGame, so
-      // getCountryDataSync is safe to call here without awaiting.
+      // Regional registrations occur throughout the year. Clubs take their academy intake at rollover.
+      const profiles = getRegionalYouthCountries(newState);
       const youthRng = createRNG(`${gameState.seed}-youth-s${newState.currentSeason}`);
-      const newYouth: UnsignedYouth[] = [];
       const newAcademyPlayers: Player[] = [];
 
       for (const countryKey of newState.countries) {
-        const countryData = getCountryDataSync(countryKey);
+        const countryData = profiles[countryKey];
         if (!countryData) continue;
-
-        // Regional youth generation
-        const countrySubRegions = Object.values(newState.subRegions).filter(
-          (sr) => sr.country.toLowerCase() === countryData.name.toLowerCase(),
-        );
-        // Use week=1 for the season-start batch (season boundary context)
-        const batch = generateRegionalYouth(
-          youthRng,
-          countryData,
-          newState.currentSeason,
-          1,
-          countrySubRegions,
-          getDifficultyModifiers(newState.difficulty).wonderkidRateMultiplier
-            * getRunSimulationModifiers(newState.runManifest).youthTalentMultiplier,
-          "season-start",
-          getWorldConditionModifiers(newState, countryKey).discoveryMultiplier,
-        );
-        newYouth.push(...batch);
 
         // Academy intake for all clubs in this country
         const countryClubs = Object.values(newState.clubs).filter((c) => {
@@ -1142,15 +1119,6 @@ export function processWeeklySeasonRollover(
           );
           newAcademyPlayers.push(...intake);
         }
-      }
-
-      // Merge unsigned youth pool
-      if (newYouth.length > 0) {
-        const updatedUnsignedYouth = { ...newState.unsignedYouth };
-        for (const y of newYouth) {
-          updatedUnsignedYouth[y.id] = y;
-        }
-        newState = { ...newState, unsignedYouth: updatedUnsignedYouth };
       }
 
       // Merge academy intake players into players + club rosters

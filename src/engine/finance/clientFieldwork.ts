@@ -359,6 +359,7 @@ export function fieldworkReports(state: GameState, job: ClientFieldwork): ScoutR
     (r) =>
       r.playerId === job.playerId &&
       r.scoutId === state.scout.id &&
+      !r.retainerDelivery &&
       r.qualityScore >= 50 &&
       (!r.intendedClubId || r.intendedClubId === job.clubId) &&
       (!r.briefId || !job.briefId || r.briefId === job.briefId) &&
