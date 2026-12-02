@@ -1,8 +1,14 @@
-import type { LoadResult } from "./saveProvider";
+import type { GameState } from "@/engine/core/types";
+
+/** The structured payload is optional on older string-only save adapters. */
+export interface SaveReadPayload {
+  readonly data: string;
+  readonly state?: GameState;
+}
 
 /** Read a modern structured result, with a legacy JSON fallback for adapters. */
 export function loadResultGameState(
-  result: Pick<LoadResult, "data"> & Partial<Pick<LoadResult, "state">>,
+  result: SaveReadPayload,
 ): unknown {
   return result.state ?? JSON.parse(result.data);
 }

@@ -61,6 +61,7 @@ import {
   type SaveSyncTarget,
   type SaveUnavailableNotice,
 } from "@/lib/db";
+import type { SaveReadPayload } from "./saveReadResult";
 import type { ObservationSaveSnapshot } from "./observationSaveSnapshot";
 import type { SaveHeadMetadata } from "./localSaveCodec";
 import type { GameState } from "@/engine/core/types";
@@ -109,9 +110,7 @@ export interface SaveEntry {
  * `data` remains a lazy legacy compatibility view: it is serialized only when
  * an older integration explicitly reads it.
  */
-export interface LoadResult {
-  readonly state: GameState;
-  readonly data: string;
+export interface LoadResult extends Required<SaveReadPayload> {
   source: SaveSource;
   name: string;
   timestamp: number; // Unix ms

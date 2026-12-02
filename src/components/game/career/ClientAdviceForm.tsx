@@ -24,6 +24,7 @@ export function ClientAdviceForm({ state, job }: { state: GameState; job: Client
   const [response, setResponse] = useState("");
   const evidence = clientAdviceEvidence(state, job);
   const question = job.question;
+  const attendedInPerson = job.visit?.status === "attended" && !job.visit.employeeId;
   if (!question) return null;
   const club = state.clubs[job.clubId]?.name ?? "the client";
   const compared = job.comparisonPlayerId;
@@ -71,7 +72,9 @@ export function ClientAdviceForm({ state, job }: { state: GameState; job: Client
           setResponse("");
         }} />
         <span>{compared && <strong>{names.find(person => person.id === item.playerId)?.name} · </strong>}{item.label}</span>
-      </label>) : <p className="py-2 text-sm text-[var(--muted-foreground)]">There is no eligible evidence to send yet.</p>}
+      </label>) : <p className="py-2 text-sm text-[var(--muted-foreground)]">{attendedInPerson && job.question?.evidenceRule === "commissionVisit"
+          ? "You attended the visit, but your notebook has no supported reading for this question. You can return an insufficient finding."
+          : "There is no eligible evidence to send yet."}</p>}
     </fieldset>}
     {retainers.length > 0 && <label className="grid gap-1 text-sm">Apply this advice to a retainer
       <select className="min-h-11 rounded border border-[var(--border)] bg-[var(--background)] px-2" value={selectedContract?.id ?? ""}

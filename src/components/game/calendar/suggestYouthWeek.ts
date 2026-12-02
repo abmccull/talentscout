@@ -32,13 +32,15 @@ function preparedSubject(state: GameState, targetId?: string) {
 export function nextPlannerWork(state: GameState): PlannerWork | undefined {
   if (state.scout.primarySpecialization !== "youth" || isWeekPlanningLocked(state)) return;
   const job = state.finances?.clientFieldwork?.find(j => j.status === "active");
-  if (job?.question) return { kind: "client", offerId: job.id, playerId: job.playerId, label: "Review advice for " + (state.clubs[job.clubId]?.name ?? "your client") };
+  if (job?.question && job.due.week === state.currentWeek && job.due.season === state.currentSeason) {
+    return { kind: "client", offerId: job.id, playerId: job.playerId, label: "Review advice due for " + (state.clubs[job.clubId]?.name ?? "your client") };
+  }
   if (job && fieldworkReports(state, job).length) return { kind: "client", label: "Review report for " + (state.clubs[job.clubId]?.name ?? "your client") };
   const entity = preparedSubject(state, job?.playerId);
   if (entity) {
     return { kind: "report", playerId: entity.playerId, label: "Open prepared report · " + entity.player.firstName + " " + entity.player.lastName };
   }
-  if (job) return { kind: "client", label: "Review commission" };
+  if (job) return { kind: "client", offerId: job.id, playerId: job.playerId, label: job.question ? "Review advice for " + (state.clubs[job.clubId]?.name ?? "your client") : "Review commission" };
   const match = findAvailableFieldwork(state);
   if (match) return { kind: "client", offerId: match.offer.id, playerId: match.playerId,
     label: `View £${match.offer.fee} brief · ${state.clubs[match.offer.clubId].name}` };
@@ -87,7 +89,9 @@ export function suggestYouthWeek(state: GameState, available: readonly Activity[
     }
   }
   const hasPreparedWork = preparedSubject(state, client?.playerId);
-  if (!client?.question && !hasPreparedWork && !(client && fieldworkReports(state, client).length) && !booked.some(activity => activity.type === "writeReport" && (!client || activity.targetId === client.playerId))) {
+  const hasReportEvidence = client?.question?.evidenceRule !== "commissionVisit" || Object.values(state.observations)
+    .some(observation => observation.scoutId === state.scout.id && observation.playerId === client.playerId);
+  if (hasReportEvidence && !hasPreparedWork && !(client && fieldworkReports(state, client).length) && !booked.some(activity => activity.type === "writeReport" && (!client || activity.targetId === client.playerId))) {
     const writing = option("writeReport");
     const seen = new Set(Object.values(state.observations).filter(o => o.scoutId === state.scout.id).map(o => o.playerId));
     const reported = new Set(Object.values(state.reports).filter(r => r.scoutId === state.scout.id).map(r => r.playerId));
