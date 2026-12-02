@@ -4,6 +4,7 @@ import type { AgencyEmployee, ClientFieldwork, GameState, Observation } from "@/
 import { addActivity, createWeekSchedule } from "@/engine/core/calendar";
 import { bookOwnerCommissionVisit, buildCommissionVisit, commissionVisitEvidence, delegateCommissionVisit,
   eligibleCoverageStaff, isCommissionVisitSource, offerVisitRestriction, releaseCommissionEmployee, settleCommissionCoverage } from "@/engine/finance/clientCoverage";
+import { clientAdviceEvidence, deliverClientAdvice } from "@/engine/finance/clientFieldwork";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { useGameStore } from "@/stores/gameStore";
 import { buildInteractivePlayerPool } from "@/components/game/WeekSimulationScreen";
@@ -151,9 +152,11 @@ describe("commissioned date and staff coverage", () => {
     expect(current(settleCommissionCoverage({ ...attended, currentWeek: 2 }, attended)).visit?.status).toBe("attended");
   });
 
-  it.each(["summary", "marked", "unmarked"] as const)("settles owner %s attendance on the actual source and never assigns staff credit", async (mode) => {
-    const job = current(base), visit = job.visit!;
-    const solo = { ...base, finances: { ...base.finances!, employees: [] } };
+  it.each(["summary", "interpreted", "bookmark", "unmarked"] as const)("settles owner %s attendance on the actual source and never assigns staff credit", async (mode) => {
+    const job: ClientFieldwork = { ...current(base), question: { kind: "secondWatch", evidenceRule: "commissionVisit", scope: "single",
+      prompt: "What did you see?", decisionContext: "Trial place", minimumSources: 1, positions: [], maxAge: 21 } };
+    const visit = job.visit!;
+    const solo = { ...base, finances: { ...base.finances!, employees: [], clientFieldwork: [job] } };
     const booked = bookOwnerCommissionVisit(solo, job);
     const activity = booked.schedule.activities[visit.day]!;
     const key = getInteractiveActivityCompletionKey(activity, visit.day);
@@ -168,16 +171,29 @@ describe("commissioned date and staff coverage", () => {
       store().beginSession();
       const session = store().activeSession!;
       expect(session).toMatchObject({ mode: "fullObservation", watchSourceId: visit.sourceId, observationGround: visit.ground });
-      if (mode === "marked") {
+      if (mode === "bookmark") {
         const fact = resolveEyeTestFact(session, 0, 2, client)!;
         expect(store().markEyeTestObservation({ phaseIndex: 0, frameIndex: 2, playerId: client, factId: fact.id,
-          reaction: "promising", interpretation: "noConclusion", confidence: "working", nextTest: "Look again." })).toBe(true);
+          reaction: "needs_more_data", interpretation: "noConclusion", confidence: "tentative", nextTest: "" })).toBe(true);
       }
+      let recorded = false;
       for (let index = 0; index < session.phases.length; index++) {
         const live = store().activeSession!;
         if (isHalfTimePhase(live, live.currentPhaseIndex)) store().setSessionHalftimeApproach("challenge");
+        else if (mode === "interpreted" && !recorded) {
+          for (let frame = 0; frame <= 4; frame++) {
+            const fact = resolveEyeTestFact(live, live.currentPhaseIndex, frame, client);
+            const interpretation = fact?.classifications.find(read => read !== "noConclusion");
+            if (!fact || !interpretation) continue;
+            recorded = store().markEyeTestObservation({ phaseIndex: live.currentPhaseIndex, frameIndex: frame,
+              playerId: client, factId: fact.id, interpretation, reaction: "interesting", confidence: "working", nextTest: "Look for it under pressure." });
+            expect(recorded).toBe(true);
+            break;
+          }
+        }
         store().advanceSessionPhase();
       }
+      if (mode === "interpreted") expect(recorded).toBe(true);
       store().endObservationSession();
     }
     await store().fastForwardWeek();
@@ -186,6 +202,22 @@ describe("commissioned date and staff coverage", () => {
     expect(result.staffNote).toBeUndefined();
     const reads = Object.values(finished.observations).filter(o => o.activityInstanceId === key);
     expect(reads.filter(o => isCommissionVisitSource(finished, result, o.id))).toHaveLength(mode === "unmarked" ? 0 : 1);
+    const citations = clientAdviceEvidence(finished, result);
+    if (mode === "interpreted" || mode === "summary") {
+      expect(citations).toHaveLength(1);
+      expect(citations[0]).toMatchObject({ playerId: client, sourceId: visit.sourceId });
+      const selected = citations[0].id;
+      const original = finished.observations[selected];
+      for (const substituted of [{ watchSourceId: "another visit" }, { week: visit.week + 1 }, { playerId: own }, { activityInstanceId: "another slot" }]) {
+        const changed = { ...finished, observations: { ...finished.observations, [selected]: { ...original, ...substituted } } };
+        expect(clientAdviceEvidence(changed, result)).toHaveLength(0);
+      }
+      const filed = deliverClientAdvice(finished, result.id, { decision: "pass", playerId: client, observationIds: [selected] });
+      expect(current(filed).advice).toMatchObject({ decision: "pass", feePaid: result.fee, sourceIds: [visit.sourceId] });
+    } else {
+      expect(citations).toEqual([]);
+      expect(deliverClientAdvice(finished, result.id, { decision: "pass", playerId: client, observationIds: reads.map(o => o.id) })).toBe(finished);
+    }
     expect(commissionVisitEvidence(finished, result)).toHaveLength(0);
   }, 60_000);
 });

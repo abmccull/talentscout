@@ -2,11 +2,13 @@ import AxeBuilder from "@axe-core/playwright";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Page, TestInfo } from "@playwright/test";
-import type { Activity, ClientFieldwork, FinancialRecord, Observation, WeekSchedule } from "../../src/engine/core/types";
+import type { Activity, ClientFieldwork, FinancialRecord, GameState, Observation, WeekSchedule } from "../../src/engine/core/types";
+import { isCommissionVisitSource } from "../../src/engine/finance/clientCoverage";
 import type { useGameStore } from "../../src/stores/gameStore";
 import { dismissCareerMomentOverlays, expect, GamePage, test } from "../fixtures";
 import { bookSchool, startAtDesk } from "../helpers/agencyCareer";
 import { readNativeSave } from "../helpers/native-save";
+import { reviewFromFirstLandmark } from "../helpers/eyeTestWatch";
 
 const seed = "agency-generalist-week";
 const days = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
@@ -34,6 +36,45 @@ async function savedSchedule(page: Page) {
 }
 
 const panel = (page: Page) => page.getByRole("region", { name: "Client fieldwork", exact: true });
+
+async function signVisibleClientMoment(movie: Page, name: string, info: TestInfo) {
+  const pitch = movie.getByTestId("observation-pitch");
+  const form = pitch.getByRole("form", { name: "Record your observation" });
+  const inspected: string[] = [];
+  for (let passage = 0; passage < 4; passage++) {
+    await pitch.getByRole("button", { name: "Track " + name + ",", exact: false }).click();
+    await reviewFromFirstLandmark(movie);
+    const next = pitch.getByRole("button", { name: "Next passage landmark" });
+    while (await next.isEnabled()) {
+      await next.click();
+      await pitch.getByRole("button", { name: "Interpret this frame" }).click();
+      await form.getByText("Recorded account", { exact: true }).click();
+      const account = await form.locator("details p").first().innerText();
+      inspected.push(account);
+      const reading = /the ball reaches|carries the ball with short touches|takes the first touch|plays the ball|drives the ball|strikes the ball|meets the ball|controls the ball/i.test(account) ? "technicalExecution"
+        : /within closing distance|turns with the ball between the two closing shirts/i.test(account) ? "pressureResponse"
+        : /turns their head (away|from)/i.test(account) ? "preReceiveDecision"
+        : /moves off the ball|tracks the inside runner|accelerates diagonally|sprints back|steps diagonally out|holds position in the outside passing lane|runs back on the ball side|curves toward|checks the forward run|steps across toward|presses toward|steps forward toward|backs up between/i.test(account) ? "offBallMovement" : undefined;
+      if (reading) {
+        await form.getByLabel("What might it show?").selectOption(reading);
+        await form.getByLabel("Initial impression").selectOption("needs_more_data");
+        await form.getByLabel("Notebook annotation").fill(account);
+        await form.getByRole("button", { name: "Save mark" }).click();
+        await expect(pitch.getByRole("status")).toContainText("Mark saved for " + name);
+        await capture(info, "personally-inspected-football.json", JSON.stringify({ name, passage: passage + 1, inspected, signed: { account, reading } }, null, 2));
+        return;
+      }
+      await form.getByRole("button", { name: "Cancel", exact: true }).click();
+    }
+    const footer = movie.getByTestId("mobile-observation-controls");
+    const nextPhase = footer.getByRole("button", { name: "Next phase", exact: true });
+    if (!await nextPhase.isVisible()) break;
+    await nextPhase.click();
+    const halftime = movie.getByRole("button", { name: /^Try to prove yourself wrong/ });
+    if (await halftime.isVisible()) await halftime.click();
+  }
+  throw new Error("No identifiable action for this client in the inspected passages: " + inspected.join(" / "));
+}
 
 async function openActiveCommission(game: GamePage) {
   await game.navigateTo("dashboard");
@@ -267,34 +308,78 @@ test("a solo calendar conflict costs the scout a visit and a local employee can 
       await own.getByRole("button", { name: new RegExp("^Remove .+ from " + days[visit.day], "i") }).click();
       await openActiveCommission(owner);
       await panel(own).getByRole("button", { name: "Cover the visit personally", exact: true }).click();
-      await expect.poll(async () => (await savedSchedule(own))?.activities[visit.day]?.commissionVisitId).toBe(job.id);
-      await owner.navigateTo("calendar");
-      await own.bringToFront();
-      await owner.advanceCanonicalWeek({ launchLiveSession: true, async watchSession(movie) {
-        await movie.locator('[data-tutorial-id="observation-begin-session"]').click();
-        const pitch = movie.getByTestId("observation-pitch");
-        await pitch.getByRole("button", { name: "Track " + name + ",", exact: false }).click();
-        await pitch.getByRole("button", { name: "Mark this frame", exact: true }).click();
-        await expect(pitch.getByRole("status")).toContainText("Mark saved for " + name);
-        const finish = movie.getByRole("button", { name: "Finish this visit", exact: true });
-        await expect(finish).toBeVisible({ timeout: 25_000 });
-        await capture(info, "personally-witnessed-client-visit.png", await movie.screenshot());
-        await finish.click();
-      } });
-      await expect.poll(async () => (await financialSave(own))?.clientFieldwork?.find(item => item.id === job.id)?.visit?.status).toBe("attended");
-      await openActiveCommission(owner);
-      const answer = panel(own).getByRole("form", { name: "Advice for the client" });
-      await answer.getByRole("radio", { name: "Pass on this prospect", exact: true }).check();
-      const source = answer.getByRole("group", { name: "Evidence for the client" }).getByRole("checkbox", { name: new RegExp("S" + visit.season + " W" + visit.week + "\\b") }).first();
-      await source.check();
-      await answer.getByRole("button", { name: /^Send advice to / }).click();
-      await expect.poll(async () => (await financialSave(own))?.clientFieldwork?.find(item => item.id === job.id)?.advice?.decision).toBe("pass");
-      const ownReport = (await financialSave(own))!.clientFieldwork!.find(item => item.id === job.id)!;
-      const journal = await readNativeSave(own, 0, ["observations"]);
-      const sourceRead = ownReport.advice!.observationIds.map(id => journal!.state.observations[id] as Observation);
-      expect(sourceRead.some(observation => observation.playerId === job.playerId && observation.watchSourceId === visit.sourceId && (observation.eyeTestMarkIds?.length ?? 0) > 0)).toBe(true);
-      await capture(info, "same-invitation-staff-and-solo.json", JSON.stringify({ advancedFixture: "Added independent tier 3 and local scout Sam Avery to the same real calendar booking.", conflict, solo: missed, staffed: signed, personallyRebooked: ownReport }, null, 2));
-      owner.expectNoConsoleErrors();
+      await expect.poll(async () => (await savedSchedule(own))?.activities[visit.day]?.commissionVisitId, { timeout: 20_000 }).toBe(job.id);
+      const bookedOwner = { ...checkpoint, storageState: await ownContext.storageState({ indexedDB: true }) };
+      const personalOutcomes: Partial<Record<"bookmark" | "signed", ClientFieldwork>> = {};
+      for (const reading of ["bookmark", "signed"] as const) {
+        const attended = await browser.newContext(bookedOwner);
+        try {
+          const viewer = await attended.newPage();
+          viewer.setDefaultTimeout(15_000);
+          await viewer.goto("/play");
+          await viewer.getByRole("button", { name: "Continue Career", exact: true }).click();
+          const attendingScout = new GamePage(viewer);
+          await dismissCareerMomentOverlays(viewer);
+          await attendingScout.navigateTo("calendar");
+          await viewer.bringToFront();
+          await attendingScout.advanceCanonicalWeek({ launchLiveSession: true, async watchSession(movie) {
+            await movie.locator('[data-tutorial-id="observation-begin-session"]').click();
+            const pitch = movie.getByTestId("observation-pitch");
+            await pitch.getByRole("button", { name: "Track " + name + ",", exact: false }).click();
+            await pitch.getByRole("button", { name: "Mark this frame", exact: true }).click();
+            await expect(pitch.getByRole("status")).toContainText("Mark saved for " + name);
+            const finish = movie.getByRole("button", { name: "Finish this visit", exact: true });
+            await expect(finish).toBeVisible({ timeout: 25_000 });
+            // A live bookmark preserves the frame. A paid assessment needs a reading
+            // the named player's visible action can actually support.
+            if (reading === "signed") {
+              await signVisibleClientMoment(movie, name, info);
+              await capture(info, "personally-witnessed-client-visit.png", await movie.screenshot());
+            }
+            await finish.click();
+          } });
+          await expect.poll(async () => (await financialSave(viewer))?.clientFieldwork?.find(item => item.id === job.id)?.visit?.status).toBe("attended");
+          const saved = (await readNativeSave(viewer, 0, ["observations", "reflectionJournal", "finances", "scout", "currentWeek", "currentSeason"]))!.state as GameState;
+          const witness = Object.values(saved.observations).filter(o => o.playerId === job.playerId && o.week === visit.week && o.season === visit.season && o.context === "followUpSession");
+          const markIds = new Set(witness.flatMap(o => o.eyeTestMarkIds ?? []));
+          const marks = Object.values(saved.reflectionJournal ?? {}).flatMap(r => r.eyeTestMarks ?? []).filter(m => markIds.has(m.id));
+          await capture(info, "personal-visit-" + reading + "-evidence.json", JSON.stringify({ target: job.playerId, scout: saved.scout.id, visit,
+            observations: witness.map(o => ({ id: o.id, playerId: o.playerId, scoutId: o.scoutId, context: o.context, week: o.week, season: o.season,
+              watchSourceId: o.watchSourceId, activityInstanceId: o.activityInstanceId, firsthandSkills: o.firsthandSkills, markIds: o.eyeTestMarkIds,
+              sourceMatchesAppointment: isCommissionVisitSource(saved, job, o.id) })),
+            marks: marks.map(m => ({ id: m.id, playerId: m.playerId, description: m.description, atSeconds: m.atSeconds, interpretation: m.interpretation, supported: m.supported })) }, null, 2));
+          await openActiveCommission(attendingScout);
+          const answer = panel(viewer).getByRole("form", { name: "Advice for the client" });
+          await answer.getByRole("radio", { name: "Pass on this prospect", exact: true }).check();
+          if (reading === "bookmark") {
+            await expect(answer.getByRole("group", { name: "Evidence for the client" }).getByRole("checkbox")).toHaveCount(0);
+            await expect(answer.getByRole("button", { name: /^Send advice to / })).toBeDisabled();
+            await answer.scrollIntoViewIfNeeded();
+            await capture(info, "client-visit-bookmark-only.png", await viewer.screenshot());
+            await answer.getByRole("radio", { name: "Insufficient evidence", exact: true }).check();
+            await answer.getByRole("button", { name: "Return without a finding", exact: true }).click();
+            await expect.poll(async () => (await financialSave(viewer))?.clientFieldwork?.find(item => item.id === job.id)?.advice?.decision).toBe("insufficient");
+            personalOutcomes.bookmark = (await financialSave(viewer))!.clientFieldwork!.find(item => item.id === job.id)!;
+            expect(personalOutcomes.bookmark.advice).toMatchObject({ feePaid: 0, citations: [] });
+            attendingScout.expectNoConsoleErrors();
+            continue;
+          }
+          const source = answer.getByRole("group", { name: "Evidence for the client" }).getByRole("checkbox", { name: new RegExp("S" + visit.season + " W" + visit.week + "\\b") }).first();
+          await source.check();
+          await answer.getByRole("button", { name: /^Send advice to / }).click();
+          await expect.poll(async () => (await financialSave(viewer))?.clientFieldwork?.find(item => item.id === job.id)?.advice?.decision).toBe("pass");
+          const ownReport = (await financialSave(viewer))!.clientFieldwork!.find(item => item.id === job.id)!;
+          const journal = await readNativeSave(viewer, 0, ["observations"]);
+          const sourceRead = ownReport.advice!.observationIds.map(id => journal!.state.observations[id] as Observation);
+          expect(sourceRead.some(observation => observation.playerId === job.playerId && observation.watchSourceId === visit.sourceId
+            && (observation.eyeTestMarkIds?.length ?? 0) > 0 && (observation.firsthandSkills?.length ?? 0) > 0)).toBe(true);
+          personalOutcomes.signed = ownReport;
+          attendingScout.expectNoConsoleErrors();
+        } finally {
+          await attended.close();
+        }
+      }
+      await capture(info, "same-invitation-staff-and-solo.json", JSON.stringify({ advancedFixture: "Added independent tier 3 and local scout Sam Avery to the same real calendar booking.", conflict, solo: missed, staffed: signed, personallyRebooked: personalOutcomes.signed, personalBookmarkOnly: personalOutcomes.bookmark }, null, 2));
     } finally {
       await ownContext.close();
     }
