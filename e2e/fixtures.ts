@@ -105,7 +105,7 @@ export class GamePage {
     return true;
   }
 
-  private async dismissBlockingDialogs(): Promise<void> {
+  async dismissBlockingDialogs(): Promise<void> {
     // Seeded test careers can legitimately unlock a dense stack of milestone
     // acknowledgements after their first simulated week. Drain the full stack
     // so a late Week Summary cannot strand the canonical advancement helper.

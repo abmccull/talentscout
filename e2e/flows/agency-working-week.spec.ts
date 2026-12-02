@@ -3,6 +3,7 @@ import path from "node:path";
 import type { Page, TestInfo } from "@playwright/test";
 import type { GameState } from "../../src/engine/core/types";
 import { expect, test, GamePage } from "../fixtures";
+import { bookSchool, startAtDesk } from "../helpers/agencyCareer";
 import { readNativeSave } from "../helpers/native-save";
 
 const seed = "agency-generalist-week";
@@ -15,35 +16,6 @@ async function receipt(testInfo: TestInfo, name: string, data: string | Buffer, 
   if (!destination) return;
   await mkdir(destination, { recursive: true });
   await writeFile(path.join(destination, name), data);
-}
-
-async function startAtDesk(gamePage: GamePage) {
-  const { page } = gamePage;
-  // The returning-scout option becomes available after dismissing onboarding.
-  // Build the world through the same wizard and opening selector as a player.
-  await gamePage.goto();
-  await page.getByRole("button", { name: "Start Youth Scout Career", exact: true }).click();
-  await page.locator("#scout-first-name").fill("Parker");
-  await page.locator("#scout-last-name").fill("Lowe");
-  await page.getByRole("radio", { name: /^Plan the week yourself/ }).locator("..").click();
-  await page.getByRole("button", { name: /Projection Specialist/ }).click();
-  await page.getByRole("button", { name: "Customize scout first" }).click();
-  const seedField = page.getByLabel("World Seed", { exact: true });
-  for (let index = 0; index < 5 && !(await seedField.isVisible()); index++)
-    await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await seedField.fill(seed);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.getByRole("button", { name: "Begin Career", exact: true }).click();
-  await gamePage.waitForScreen("dashboard", 45_000);
-}
-
-async function bookSchool(gamePage: GamePage) {
-  const { page } = gamePage;
-  await gamePage.navigateTo("calendar");
-  const card = page.locator("article").filter({ has: page.getByRole("heading", { name: "School Match", exact: true }) }).first();
-  await card.getByRole("button", { name: /^Choose Day for School Match$/ }).click();
-  await page.getByRole("button", { name: /^Place School Match on / }).and(page.locator(":enabled")).first().click();
-  await expect(page.locator('[data-tutorial-id="calendar-grid"]').getByRole("status")).toContainText(/school match scheduled/i);
 }
 
 async function openBook(gamePage: GamePage) {
@@ -109,7 +81,7 @@ async function reviewRecentObservations(page: Page, week: number) {
 
 test("consecutive agency weeks keep school bookings, independent income and known prospects available at the desk", async ({ gamePage, page }, testInfo) => {
   test.setTimeout(480_000);
-  await startAtDesk(gamePage);
+  await startAtDesk(gamePage, seed);
   const before = await snapshot(page);
   const weeks = [];
   const edition = control ? "control" : "candidate";
@@ -150,7 +122,7 @@ test("consecutive agency weeks keep school bookings, independent income and know
 test("a scout rates two people privately, revises a grade, compares them and chooses what enters a report after reload", async ({ gamePage, page }, testInfo) => {
   test.skip(control, "Private prospect ratings are new in the candidate.");
   test.setTimeout(180_000);
-  await startAtDesk(gamePage);
+  await startAtDesk(gamePage, seed);
   await bookSchool(gamePage);
   await gamePage.advanceCanonicalWeek();
   await gamePage.navigateTo("dashboard");
@@ -246,7 +218,7 @@ test("a scout rates two people privately, revises a grade, compares them and cho
 test("an unmarked live visit and a quick week preserve every eligible name from the same booked school match", async ({ browser, gamePage, page }, testInfo) => {
   test.skip(control, "The shared team-sheet record is new in the candidate.");
   test.setTimeout(180_000);
-  await startAtDesk(gamePage);
+  await startAtDesk(gamePage, seed);
   await bookSchool(gamePage);
   await expect.poll(async () => {
     const row = await readNativeSave(page, 0, ["schedule"]);

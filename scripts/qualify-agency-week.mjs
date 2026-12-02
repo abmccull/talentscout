@@ -9,12 +9,15 @@ import { fileURLToPath } from "node:url";
 // The control product, its configuration and its saves are never modified.
 const harness = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const [sourceArg, outputArg, testCase, mode] = process.argv.slice(2);
-if (!sourceArg || !outputArg || !["month","quarter","season","quiet"].includes(testCase) || !["control","candidate"].includes(mode)) {
-  throw new Error("Usage: node scripts/qualify-agency-week.mjs <source checkout> <evidence directory> month|quarter|season|quiet control|candidate");
+const standard = ["month","quarter","season","quiet"].includes(testCase);
+const questionSeed = /^questions-0[1-5]$/.test(testCase);
+if (!sourceArg || !outputArg || !(standard || testCase === "demand" || questionSeed) || !["control","candidate"].includes(mode)) {
+  throw new Error("Usage: node scripts/qualify-agency-week.mjs <source checkout> <evidence directory> month|quarter|season|quiet|demand|questions-01..05 control|candidate");
 }
 const source = resolve(sourceArg), output = resolve(outputArg);
 const git = (...args) => execFileSync("git",["-C",source,...args],{encoding:"utf8"}).trim();
-const suite = "tests/release/agencyWorkWeek.soak.ts";
+const suite = standard ? "tests/release/agencyWorkWeek.soak.ts" : testCase === "demand"
+  ? "tests/release/clientMarketSupply.soak.ts" : "tests/release/clientAgencyPolicies.soak.ts";
 const temp = await mkdtemp(join(tmpdir(),"talent-scout-agency-qualification-"));
 const config = join(temp,"vitest.config.mjs");
 const hash = data => createHash("sha256").update(data).digest("hex");

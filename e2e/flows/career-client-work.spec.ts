@@ -43,7 +43,7 @@ test("a firsthand watch earns a paid Planner brief and the following week's prep
   await gamePage.waitForScreen("career");
   const clients = page.getByRole("region", { name: "Client fieldwork" });
   await expect(clients.getByRole("combobox", { name: "Client brief" })).toHaveValue(target.offer);
-  await expect(clients.getByRole("combobox", { name: "Observed prospect" })).toHaveValue(target.playerId);
+  await expect(clients.getByRole("combobox", { name: "Prospect from your book" })).toHaveValue(target.playerId);
   await expect(clients).toContainText("£150 on delivery");
   await clients.getByRole("button", { name: "Take commission" }).click();
   await gamePage.navigateTo("calendar");
