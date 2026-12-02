@@ -7,6 +7,7 @@
  */
 import { careerFilmVersion } from "@/engine/observation/filmRecordingVersion";
 import { isCurrentOwnerCommissionSlot } from "@/engine/finance/clientCoverage";
+import { canAttendBookedStaffReferral } from "@/engine/finance/staffReferralWatch";
 import { canRunEmployerTrial } from "@/engine/youth/employerVacancy";
 import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import type { GetState, SetState } from "./types";
@@ -892,6 +893,7 @@ export function createObservationActions(get: GetState, set: SetState) {
         ?? scheduled?.dayIndex;
       const dailyActivity = watchedDayIndex == null ? scheduledActivity : gameState.schedule.activities[watchedDayIndex] ?? scheduledActivity;
       if (dailyActivity && watchedDayIndex !== undefined && !isCurrentOwnerCommissionSlot(gameState, dailyActivity, watchedDayIndex)) return;
+      if (dailyActivity && !canAttendBookedStaffReferral(gameState, dailyActivity)) return;
       const fixtureGround = dailyActivity?.fieldFixtureSourceId ? scheduledActivity?.observationGround : undefined;
       const observationGround = fixtureGround ?? dailyActivity?.observationGround
         ?? resolveActivityGround(gameState, dailyActivity ?? { type: activityType as ActivityType, slots: 1, description: "" }, watchedDayIndex);
@@ -929,7 +931,7 @@ export function createObservationActions(get: GetState, set: SetState) {
         scheduledActivity?.scoutingQuestionIds ?? caseFocus?.scoutingQuestionIds,
       );
 
-      const bookedPlayer = (scheduledActivity?.eyeTestFollowUp || scheduledActivity?.fieldVisitReturn || scheduledActivity?.commissionVisitId) && scheduledActivity.targetId
+      const bookedPlayer = (scheduledActivity?.eyeTestFollowUp || scheduledActivity?.fieldVisitReturn || scheduledActivity?.commissionVisitId || scheduledActivity?.staffReferralWatch) && scheduledActivity.targetId
         ? resolveSessionPlayerProfile(gameState, simulatedYouth, scheduledActivity.targetId) : undefined;
       const followUp = bookedPlayer && scheduledActivity ? plannedEyeTest(gameState, scheduledActivity, bookedPlayer.id) : undefined;
       if (scheduledActivity?.eyeTestFollowUp && !followUp) return;
@@ -952,6 +954,7 @@ export function createObservationActions(get: GetState, set: SetState) {
       const config = {
         eyeTestFollowUp: followUp,
         commissionVisitId: dailyActivity?.commissionVisitId,
+        staffReferralWatch: dailyActivity?.staffReferralWatch,
         fieldVisitReturn: scheduledActivity?.fieldVisitReturn,
         observationGround, venueType: observationGround?.setting,
         activityType: activityType as ActivityType,

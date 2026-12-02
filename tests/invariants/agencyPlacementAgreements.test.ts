@@ -6,6 +6,7 @@ import { agencyPlacementLiability, agencyTeamContributionMinutes, closeAgencyRes
   recordAgencyClauseEvidence, registerAgencyPlacement } from "@/engine/finance/agencyPlacementAgreements";
 import { selectPlayerPortfolioEarnings } from "@/engine/finance/playerPortfolioEarnings";
 import { calculateSpecMonthlyBonus } from "@/engine/finance/specializationIncome";
+import { getEmployeeTrackRecord, recordStaffYouthRegistration } from "@/engine/finance/employeeTrackRecord";
 
 const host = "north";
 const playerId = "p";
@@ -34,6 +35,40 @@ const clause = (state: GameState, kind: string) => deal(state).clauses.find(c =>
 const at = (week: number, season = 1) => ({ season, week });
 
 describe("signed independent agency placement agreements", () => {
+  it("keeps the original employee's credit through dismissal, delayed settlement and a later add-on", () => {
+    const state = makeState();
+    state.finances!.staffWorkProducts = [{
+      id: "first-regional-watch", employeeId: "former", playerId, originatedOn: at(3),
+      createdSeason: 1, createdWeek: 3, status: "keptPrivate",
+    }, {
+      id: "later-watch", employeeId: "active", playerId, createdSeason: 1, createdWeek: 4,
+    }] as NonNullable<GameState["finances"]>["staffWorkProducts"];
+    const quote = offer(state);
+    state.clubs[host].budget = 0;
+    const waiting = sign(state, quote);
+    expect(getEmployeeTrackRecord(waiting.finances!, "former")).toMatchObject({ placements: 1, revenue: 0 });
+    const restored = JSON.parse(JSON.stringify(waiting)) as GameState;
+    restored.clubs[host].budget = 100_000;
+    restored.finances!.staffWorkProducts = [];
+    const first = collectAgencyPlacementPayments(restored, at(6));
+    const qualified = recordAgencyClauseEvidence(first, deal(first).id, "appearances",
+      { date: at(8), sourceId: "senior-appearances", increment: 10 });
+    const final = collectAgencyPlacementPayments(collectAgencyPlacementPayments(qualified, at(8)), at(8));
+    expect(getEmployeeTrackRecord(final.finances!, "former")).toMatchObject({ placements: 1, revenue: 7_500 });
+    expect(getEmployeeTrackRecord(final.finances!, "active").revenue).toBe(0);
+    expect(final.finances!.balance - state.finances!.balance).toBe(7_500);
+  });
+
+  it("credits a fee-free registration and its actual capped reputation gain exactly once", () => {
+    const state = makeState();
+    state.finances!.staffWorkProducts = [{ id: "lead", employeeId: "origin", playerId,
+      originatedOn: at(2), createdSeason: 1, createdWeek: 2 }] as NonNullable<GameState["finances"]>["staffWorkProducts"];
+    const signed = recordStaffYouthRegistration(state.finances!, registration, at(4), "Jo Hill", 0.25);
+    expect(recordStaffYouthRegistration(signed, registration, at(4), "Jo Hill", 0.25)).toBe(signed);
+    expect(getEmployeeTrackRecord(signed, "origin")).toMatchObject({ placements: 1, reputationGained: 0.25, revenue: 0 });
+    expect(recordStaffYouthRegistration(state.finances!, registration, at(1), "Jo Hill", 1)).toBe(state.finances);
+    expect(signed.balance).toBe(state.finances!.balance);
+  });
   it("quotes an ordinary £6,000 now versus £4,500 plus £3,000 at ten appearances without moving money", () => {
     const state = makeState();
     expect(offer(state, "guaranteed").clauses.map(c => c.amount)).toEqual([6_000]);

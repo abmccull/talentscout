@@ -45,9 +45,9 @@ export function completeStaffPlacementChecks(state: GameState, completedWeek?: G
     const f = result.finances!;
     const host = job.targetClubId ? result.clubs[job.targetClubId] : undefined;
     const country = host && result.leagues[host.leagueId]?.country;
-    const eligible = isAgencyCareer(result.scout, f) && canAttendStaffVisit(result, employee, country,
-      job.targetPlayerId ? [job.targetPlayerId] : [], job.resumeAfterPlacementCheck);
     const booked = { season: job.assignedSeason, week: job.assignedWeek };
+    const eligible = isAgencyCareer(result.scout, f) && canAttendStaffVisit(result, employee, country,
+      job.targetPlayerId ? [job.targetPlayerId] : [], job.resumeAfterPlacementCheck, booked);
     const earnedOn = gameWeeksBetween(state.fixtures, booked, { week: state.currentWeek, season: state.currentSeason }) === 1
       ? booked : undefined;
     const event = eligible ? openPlacementAftercare(result, earnedOn) : undefined;

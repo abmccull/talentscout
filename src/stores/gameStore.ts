@@ -1,4 +1,5 @@
 import { withActivityGround } from "@/engine/world/observationBooking";
+import { availableStaffReferrals } from "@/engine/finance/staffReferralWatch";
 import { reportRendererError } from "@/lib/reportRendererError";
 import { revealKnownGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import { create } from "zustand";
@@ -767,7 +768,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
         hasPlacementRecipient: playerId => Boolean(getPlacementPitchOptions(gameState, playerId)?.clubs.length),
       },
     );
-    if (gameState.scout.careerPath !== "club" || !ordinary.some(activity => activity.type !== "rest")) return ordinary.map(activity => withActivityGround(gameState, activity));
+    if (!ordinary.some(activity => activity.type !== "rest")) return ordinary;
+    const referrals = availableStaffReferrals(gameState);
+    if (referrals.size) ordinary.push({
+      type: "followUpSession", slots: ACTIVITY_SLOT_COSTS.followUpSession, staffReferralWatch: true,
+      description: "Watch a player recommended by your staff",
+      targetPool: Array.from(referrals.values(), ({ player }) => ({
+        id: player.id, name: `${player.firstName} ${player.lastName}`, age: player.age, position: player.position,
+      })),
+    });
+    if (gameState.scout.careerPath !== "club") return ordinary.map(activity => withActivityGround(gameState, activity));
     for (const brief of Object.values(gameState.youthRecruitmentBriefs)) {
       const choice = brief.employerChoice;
       if ((choice?.kind !== "trial" && choice?.kind !== "observe") || !choice.playerId || !isLiveEmployerVacancy(gameState, brief)) continue;

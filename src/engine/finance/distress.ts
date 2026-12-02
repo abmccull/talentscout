@@ -9,6 +9,7 @@ import type {
   Scout,
 } from "../core/types";
 import { adjustCreditScore } from "./creditScore";
+import { endEmployeeContract } from "./employeeDeparture";
 import { AGENCY_CASH_FLOOR } from "./agencySolvency";
 import { getDefaultLifestyle } from "./lifestyle";
 import { transitionToBankruptcyRecovery } from "../career/transitions";
@@ -270,24 +271,18 @@ function applyDistressTransition(
 
     case "critical": {
       // Scouting staff leave and a retainer client departs.
-      const assistantCount = updatedFinances.employees.filter(
+      const departing = updatedFinances.employees.filter(
         (e) => e.role === "scout" || e.role === "mentee",
-      ).length;
-      if (assistantCount > 0) {
-        const employees = updatedFinances.employees.filter((employee) => employee.role !== "scout" && employee.role !== "mentee");
-        const retained = new Set(employees.map((employee) => employee.id));
-        updatedFinances = {
-          ...updatedFinances,
-          employees,
-          satelliteOffices: (updatedFinances.satelliteOffices ?? []).map((office) => ({
-            ...office, employeeIds: office.employeeIds.filter((id) => retained.has(id)),
-          })),
-        };
+      );
+      if (departing.length > 0) {
+        for (const employee of departing) {
+          updatedFinances = endEmployeeContract(updatedFinances, employee.id, "distress", { week, season });
+        }
         messages.push(
           createMessage(
             `${msgId}_quit`, week, season,
             "Staff Departure",
-            `Your scouting staff have left because their wages went unpaid. ${assistantCount} employee(s) have left.`,
+            `Your scouting staff have left because their wages went unpaid. ${departing.length} employee(s) have left.`,
           ),
         );
       }

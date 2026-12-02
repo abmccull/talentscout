@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type {
   AgencyEmployee,
+  ClientFieldwork,
   FinancialRecord,
   GameState,
   Observation,
@@ -23,6 +24,7 @@ import {
 import { processRegionalKnowledgeGrowth } from "@/engine/specializations/regionalKnowledge";
 import { assignEmployeeToSatellite } from "@/engine/finance/internationalExpansion";
 import { fireEmployee } from "@/engine/finance/agency";
+import { resolveEmployeeEvent } from "@/engine/finance/employeeEvents";
 import { generateInternationalAssignment } from "@/engine/world/international";
 import { createRunManifest } from "@/engine/run";
 import { createWorldConditionState } from "@/engine/world/worldConditions";
@@ -613,6 +615,25 @@ describe("regional presence invariants", () => {
     expect(
       fired.satelliteOffices.some((office) => office.employeeIds.includes("local-scout")),
     ).toBe(false);
+  });
+
+  it("releases an unfinished booking when staff leave, preserving their completed evidence", () => {
+    const record = finances();
+    const delegated = { week: 8, season: 2 };
+    const booked = { id: "visit", employeeId: "local-scout", status: "active", delegated,
+      visit: { ...delegated, status: "assigned", employeeId: "local-scout", day: 4 } } as ClientFieldwork;
+    const attended = { ...booked, id: "attended", visit: { ...booked.visit!, status: "attended" as const },
+      staffNote: { employeeName: "local-scout", employeeId: "local-scout", date: delegated, readings: ["Tracked the runner."] } };
+    record.clientFieldwork = [booked, attended];
+    record.pendingEmployeeEvents = [{ id: "poach", type: "poaching", employeeId: "local-scout", description: "",
+      deadline: 9, deadlineSeason: 2, options: [{ label: "Let them go", moraleChange: 0, effect: "acceptPoach" }] }];
+    const after = resolveEmployeeEvent(record, "poach", 0, 8, 2);
+    expect(after.formerEmployees).toMatchObject([{ id: "local-scout", reason: "poached", ended: delegated }]);
+    expect(after.satelliteOffices[0].employeeIds).toEqual(["analyst"]);
+    expect(after.clientFieldwork?.[0]).toMatchObject({ employeeId: undefined, visit: { status: "open", employeeId: undefined } });
+    expect(after.clientFieldwork?.[1]).toBe(attended);
+    expect(after.balance).toBe(record.balance);
+    expect(fireEmployee(after, "local-scout", 8, 2)).toBe(after);
   });
 
   it("does not create presence effects for a ghost country", () => {

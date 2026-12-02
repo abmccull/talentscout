@@ -221,7 +221,8 @@ export function createSession(
   rng: RNG,
 ): ObservationSession {
   const mode: ObservationMode =
-    config.eyeTestFollowUp || config.fieldVisitReturn || config.commissionVisitId ? "fullObservation" : (ACTIVITY_MODE_MAP[config.activityType] ?? "fullObservation");
+    config.eyeTestFollowUp || config.fieldVisitReturn || config.commissionVisitId || config.staffReferralWatch
+      ? "fullObservation" : (ACTIVITY_MODE_MAP[config.activityType] ?? "fullObservation");
 
   // A return visit tests one question in two independent possessions within one calendar slot.
   const returnMatch = config.eyeTestFollowUp?.match ?? config.fieldVisitReturn?.match;
@@ -277,6 +278,7 @@ export function createSession(
     ...(config.observationGround ? { observationGround: config.observationGround } : {}),
     ...(config.eyeTestFollowUp ? { eyeTestFollowUp: config.eyeTestFollowUp } : {}),
     ...(config.fieldVisitReturn ? { fieldVisitReturn: config.fieldVisitReturn } : {}),
+    ...(config.staffReferralWatch && { staffReferralWatch: true }),
     targetPlayerId: config.targetPlayerId,
     mode,
     activityType: config.activityType,

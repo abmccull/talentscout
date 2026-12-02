@@ -4,9 +4,12 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getSeasonLength } from "@/engine/core/gameDate";
+import { isForcedRestRequired } from "@/engine/core/calendar";
+import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import type { GameState } from "@/engine/core/types";
 import { getWeeklyStaffSignoffs, rankStaffWorkProducts, staffDeliveryRestriction } from "@/engine/finance/staffWorkReview";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
+import { availableStaffReferrals } from "@/engine/finance/staffReferralWatch";
 import { useGameStore } from "@/stores/gameStore";
 
 const views = { awaitingReview: "New leads", keptPrivate: "Kept privately", passedPrivate: "Passed", signed: "Signed off" } as const;
@@ -15,6 +18,8 @@ type View = keyof typeof views;
 export function StaffWorkQueue({ state }: { state: GameState }) {
   const triage = useGameStore(store => store.triageStaffWorkProduct);
   const signOff = useGameStore(store => store.approveStaffWorkProduct);
+  const focusCalendar = useGameStore(store => store.setPendingCalendarActivity);
+  const setScreen = useGameStore(store => store.setScreen);
   const [view, setView] = useState<View>("awaitingReview");
   const [page, setPage] = useState(0);
   const [announcement, setAnnouncement] = useState("");
@@ -30,6 +35,8 @@ export function StaffWorkQueue({ state }: { state: GameState }) {
   const pages = Math.max(1, Math.ceil(ranked.length / 4));
   const currentPage = Math.min(page, pages - 1);
   const slots = getWeeklyStaffSignoffs(finances, state.scout, date);
+  const referrals = availableStaffReferrals(state);
+  const planningClosed = isWeekPlanningLocked(state) || isForcedRestRequired(state.scout.fatigue);
   return (
     <Card id="report-staff-queue" className="mt-6" data-testid="staff-work-review-queue">
       <CardHeader>
@@ -59,6 +66,7 @@ export function StaffWorkQueue({ state }: { state: GameState }) {
             <p className="text-sm text-zinc-300">{product.employeeName} · S{product.createdSeason} W{product.createdWeek}
               {product.unsignedYouthId && " · Unsigned at coverage"}</p>
             <ul className="my-2 space-y-1 text-sm">{product.signals.map(signal => <li key={signal.id}>{signal.statement}</li>)}</ul>
+            {product.limitation && <p className="mb-2 text-sm text-zinc-300">{product.limitation}</p>}
             {client && view !== "signed" && <p className="mb-2 text-sm">{client.name} · {preview.priorityReason}
               {" "}Sign-off quality {preview.signedOffQualityScore}/100
               {preview.deadline && ` · Due S${preview.deadline.season} W${preview.deadline.week}`}
@@ -79,6 +87,12 @@ export function StaffWorkQueue({ state }: { state: GameState }) {
                       status === "approved" ? `${name} signed off. The client did not credit this delivery.` : "This lead could not be signed off.");
                   }}>Sign off for {client.name}</Button>}
               </div>}
+            {(view === "keptPrivate" || view === "signed") && referrals.has(product.playerId) && (
+              <Button size="sm" variant="outline" className="mt-2" disabled={planningClosed} onClick={() => {
+                focusCalendar({ type: "followUpSession", targetId: product.playerId, label: `Watch ${name}`, staffReferralWatch: true });
+                setScreen("calendar");
+              }}>{planningClosed ? "Plan a watch next week" : "Arrange a personal watch"}</Button>
+            )}
           </article>;
         })}
         {pages > 1 && <nav aria-label="Staff lead pages" className="flex items-center gap-3">

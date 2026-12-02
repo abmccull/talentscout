@@ -140,11 +140,9 @@ export function getEmployeePayEffects(
   employerReputation = 50,
 ): EmployeePayEffects {
   const band = getEmployeeSalaryBand(employee, employerReputation);
-  const allowedSalary = clamp(
-    Number.isFinite(employee.salary) ? employee.salary : band.marketRate,
-    band.minimum,
-    band.maximum,
-  );
+  const allowedSalary = employee.recruitment
+    ? normalizeEmployeeContract(employee, employerReputation).employee.salary
+    : clamp(Number.isFinite(employee.salary) ? employee.salary : band.marketRate, band.minimum, band.maximum);
   const payRatio = allowedSalary / band.marketRate;
   const position = getEmployeePayPosition(allowedSalary, band);
   const satisfaction = clamp(
@@ -242,7 +240,12 @@ export function normalizeEmployeeContract(
   const finiteSalary = Number.isFinite(previousSalary)
     ? roundSalary(previousSalary)
     : band.marketRate;
-  const salary = clamp(finiteSalary, band.minimum, band.maximum);
+  // A signed rate survives growth or a change in the employer's reputation.
+  // A rate outside any possible contract for the role still needs repair.
+  const validSignedRate = employee.recruitment && finiteSalary === previousSalary
+    && finiteSalary >= getEmployeeSalaryBand({ role: employee.role, quality: 1, experience: 0 }, 0).minimum
+    && finiteSalary <= getEmployeeSalaryBand({ role: employee.role, quality: 20, experience: 1500 }, 100).maximum;
+  const salary = validSignedRate ? finiteSalary : clamp(finiteSalary, band.minimum, band.maximum);
   const position = getEmployeePayPosition(salary, band);
   const defaultSatisfaction = position === "underMarket" ? 45 : position === "premium" ? 80 : 68;
   const paySatisfaction = clamp(

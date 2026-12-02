@@ -1,5 +1,6 @@
 import type { GameState } from "@/engine/core/types";
 import { getReportMarketAudience } from "@/engine/reports/reportAudience";
+import { getPlayerScoutingCountry } from "@/engine/world/regionalPresence";
 import { createRNG } from "@/engine/rng";
 import { getSeasonLength } from "@/engine/core/gameLoop";
 import { isFinancialPeriodClose } from "@/engine/core/annualization";
@@ -269,6 +270,7 @@ export function processWeeklyEconomy(
       nextState.scout.reputation,
       nextState.currentWeek,
       nextState.currentSeason,
+      id => getPlayerScoutingCountry(nextState, id),
     );
   }
 

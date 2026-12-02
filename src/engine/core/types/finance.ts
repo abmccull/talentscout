@@ -73,8 +73,18 @@ export interface RetainerBrief {
   description: string;
 }
 
+export interface StaffFeeUnit {
+  employeeId: string;
+  sourceId: string;
+  /** Zero-based position among all contracted units, including the owner's work. */
+  unit: number;
+}
+
 export interface RetainerContract {
   id: string;
+  /** The employee who brought this offer to the agency, when recorded. */
+  sourcedByEmployeeId?: string;
+  staffFeeUnits?: StaffFeeUnit[];
   clubId: string;
   tier: 1 | 2 | 3 | 4 | 5;
   monthlyFee: number;
@@ -143,6 +153,8 @@ export interface AgencyEmployee {
   salary: number;
   /** 0-100 confidence that compensation is fair; drives retention and output. */
   paySatisfaction?: number;
+  /** Whole pounds earned but unpaid, plus the fractional remainder of the running pay period. */
+  accruedPay?: { amount: number; remainder: number; periodWeeks: number; through: GameDate };
   morale: number;
   fatigue: number;
   // --- Phase 2 fields ---
@@ -156,14 +168,24 @@ export interface AgencyEmployee {
   reportsGenerated?: string[];
   currentAssignment?: EmployeeAssignment;
   experience: number;
+  /** Original application. Retained through training and promotion. */
+  recruitment?: {
+    candidateId: string;
+    yearsExperience: number;
+    level: "trainee" | "practitioner" | "senior";
+    startingSkills: EmployeeSkills;
+  };
   weeklyLog: EmployeeLogEntry[];
   // --- Phase 4 fields ---
   regionFocusWeeks: number;
+  /** Completed weeks of regional fieldwork retained between postings. */
+  regionalExperience?: Record<string, number>;
   onLeave?: boolean;
   leaveReturnWeek?: number;
   // --- Phase 5 fields ---
   skills?: EmployeeSkills;
   activeTraining?: EmployeeTraining;
+  lastTrainingCompletion?: GameDate;
 }
 
 export type ClientAdviceDecision = "invite" | "watchAgain" | "pass" | "insufficient";
@@ -224,6 +246,8 @@ export interface ClientFieldwork {
 }
 
 export interface EmployeeAssignment {
+  /** Keep discoveries for the agency when other clients have outstanding briefs. */
+  searchIntent?: "independent";
   /** Reserved until the named client watch has been filed or the commission closes. */
   fieldworkId?: string;
   /** A one-week visit to a placed player replaces ordinary coverage, then restores it. */
@@ -256,6 +280,8 @@ export type StaffScoutingSignalCategory =
 
 export interface StaffScoutingSignal {
   id: string;
+  /** The football evidence can be dated to a season, or to a specific recorded week. */
+  evidenceDate?: { season: number; week?: number };
   category: StaffScoutingSignalCategory;
   statement: string;
   source:
@@ -274,6 +300,14 @@ export interface StaffScoutingSignal {
  */
 export interface StaffScoutingWorkProduct {
   id: string;
+  fieldworkType?: "regionalSearch" | "targetCheck";
+  /** The owner first retained this regional discovery before acquiring other evidence. */
+  originatedOn?: GameDate;
+  clientReputationChange?: number;
+  subjectName?: string;
+  clientCommitment?: { kind: "retainer" | "consulting"; id: string };
+  /** Actual agency standing earned on the prospect's first youth registration, including fee-free signings. */
+  youthRegistration?: GameDate & { movementId: string; playerName: string; reputationChange: number };
   playerId: string;
   employeeId: string;
   employeeName: string;
@@ -495,6 +529,7 @@ export type ConsultingType = "transferAdvisory" | "youthAudit" | "dataPackage" |
 export type ConsultingStatus = "active" | "completed" | "failed" | "expired";
 
 export interface ConsultingContract {
+  staffFeeUnits?: StaffFeeUnit[];
   id: string;
   clubId: string;
   type: ConsultingType;
@@ -565,12 +600,22 @@ export interface FinancialRecord {
     /** Player-facing classification used by summaries and audit checks. */
     category?: "salary" | "clientRevenue" | "placement" | "operatingCost" | "debt" | "asset" | "bonus" | "opening";
     counterpartyId?: string;
+    /** Attribution of this existing cash entry to one employee. */
+    employeeCredit?: {
+      employeeId: string;
+      kind: "salary" | "training" | "otherCost" | "placement" | "clientFee";
+      label?: string;
+    };
+    employeeShares?: Array<{ employeeId: string; amount: number; sources: string[]; units: number; totalUnits: number }>;
   }[];
   /**
    * Monotonic ordinal for player-triggered financial actions. It is persisted
    * so repeated actions in one week remain unique and save/reload deterministic.
    */
   actionSequence?: number;
+  /** Retains counts after individual analyst artifacts age out of their short queue. */
+  employeeAnalystUses?: Record<string, number>;
+  employeeRetainersWon?: Record<string, number>;
   /** 5-slot equipment loadout and owned items. */
   equipment?: EquipmentInventory;
 
@@ -603,6 +648,9 @@ export interface FinancialRecord {
   // Assets
   office: Office;
   employees: AgencyEmployee[];
+  formerEmployees?: import("../../finance/employeeDeparture").FormerAgencyEmployee[];
+  /** Only the current four-week list needs to remember who already signed. */
+  recruitmentWindow?: { season: number; startWeek: number; acceptedCandidateIds: string[] };
   /** Employee scouting leads kept separate from player-authored reports. */
   staffWorkProducts: StaffScoutingWorkProduct[];
   clientFieldwork?: ClientFieldwork[];

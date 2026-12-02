@@ -9,8 +9,10 @@ import type {
   EmployeeSkills,
   EmployeeTraining,
   FinancialRecord,
+  GameDate,
 } from "../core/types";
 import { getEmployeeSalaryBand } from "./employeeEconomics";
+import { normalizeCountryKey } from "@/lib/country";
 
 // ---------------------------------------------------------------------------
 // Role skill definitions
@@ -26,9 +28,9 @@ export const ROLE_SKILL_NAMES: Record<AgencyEmployeeRole, [string, string, strin
 
 export const ROLE_SKILL_DESCRIPTIONS: Record<AgencyEmployeeRole, [string, string, string]> = {
   scout: [
-    "How many players found per week (report generation chance)",
-    "How accurate attribute assessments are (error range)",
-    "Ability to assess young player potential (PA star accuracy)",
+    "Find more leads and compare more players on each regional search.",
+    "Weigh recorded performances and narrow the ranges from a booked watch.",
+    "Compare youth football cues and identify a useful next watch.",
   ],
   analyst: [
     "Quality boost added to reviewed reports",
@@ -46,9 +48,9 @@ export const ROLE_SKILL_DESCRIPTIONS: Record<AgencyEmployeeRole, [string, string
     "Quality of negotiated deal terms (higher fees)",
   ],
   mentee: [
-    "How many players found per week (report generation chance)",
-    "How accurate attribute assessments are (error range)",
-    "Ability to assess young player potential (PA star accuracy)",
+    "Find more leads and compare more players on each regional search.",
+    "Weigh recorded performances and narrow the ranges from a booked watch.",
+    "Compare youth football cues and identify a useful next watch.",
   ],
 };
 
@@ -213,7 +215,12 @@ export function processSkillXp(rng: RNG, emp: AgencyEmployee): AgencyEmployee {
   }
 
   const quality = deriveQuality(skills);
-  return { ...emp, skills, quality };
+  const country = emp.currentAssignment.type === "scoutRegion"
+    ? normalizeCountryKey(emp.currentAssignment.targetRegion) : undefined;
+  if (!country || (emp.role !== "mentee" && emp.role !== "scout")) return { ...emp, skills, quality };
+  const prior = emp.regionalExperience?.[country] ?? (country === normalizeCountryKey(emp.regionSpecialization)
+    ? Math.max(0, (emp.regionFocusWeeks || 0) - 1) : 0);
+  return { ...emp, skills, quality, regionalExperience: { ...emp.regionalExperience, [country]: prior + 1 } };
 }
 
 // ---------------------------------------------------------------------------
@@ -254,6 +261,12 @@ export function getTrainingOptions(emp: AgencyEmployee, balance: number): Traini
       atMax: level >= 20,
     };
   });
+}
+
+/** The week's training settles before ordinary fieldwork. Its final session still occupies the week. */
+export function isInStaffTraining(employee: AgencyEmployee, date: GameDate): boolean {
+  return Boolean(employee.activeTraining || (employee.lastTrainingCompletion?.season === date.season
+    && employee.lastTrainingCompletion.week === date.week));
 }
 
 /**
@@ -300,6 +313,7 @@ export function enrollInTraining(
         week: 0, // Will be set by caller
         season: 0,
         amount: -cost,
+        employeeCredit: { employeeId, kind: "training" },
         description: `Training: ${emp.name} — ${skillNames[skillIndex - 1]}`,
       },
     ],
@@ -322,13 +336,10 @@ export function processTrainingWeek(finances: FinancialRecord): FinancialRecord 
       const skills = { ...emp.skills };
       if (emp.activeTraining.skillIndex === 1 && skills.skill1 < 20) {
         skills.skill1++;
-        skills.xp1 = 0;
       } else if (emp.activeTraining.skillIndex === 2 && skills.skill2 < 20) {
         skills.skill2++;
-        skills.xp2 = 0;
       } else if (emp.activeTraining.skillIndex === 3 && skills.skill3 < 20) {
         skills.skill3++;
-        skills.xp3 = 0;
       }
 
       changed = true;
@@ -337,6 +348,7 @@ export function processTrainingWeek(finances: FinancialRecord): FinancialRecord 
         skills,
         quality: deriveQuality(skills),
         activeTraining: undefined,
+        lastTrainingCompletion: finances.lastEmployeeEconomicsWeek,
         onLeave: false,
         leaveReturnWeek: undefined,
       };

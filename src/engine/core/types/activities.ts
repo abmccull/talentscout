@@ -125,6 +125,8 @@ export interface Activity {
   fieldworkPlanId?: string;
   /** A fixed, named client invitation. Its authoritative date and roster are in the commission. */
   commissionVisitId?: string;
+  /** A personal visit arranged from a retained staff referral. */
+  staffReferralWatch?: true;
   /** How the scout frames a youth placement pitch to the destination club. */
   placementPitchPosture?: PlacementPitchPosture;
   /** Safeguard or pathway commitment attached to a youth placement pitch. */

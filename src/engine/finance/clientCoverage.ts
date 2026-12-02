@@ -8,6 +8,7 @@ import { createRNG } from "../rng";
 import { getPlayerScoutingCountry } from "../world/regionalPresence";
 import { canAttendReturnWatch } from "../world/observationBooking";
 import { canAttendStaffVisit } from "./staffAttendance";
+import { staffFieldSkills } from "./staffScouting";
 import { resolveGroundBooking, type GroundSnapshot } from "../world/observationGrounds";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { normalizeCountryKey } from "@/lib/country";
@@ -109,7 +110,7 @@ export function bookOwnerCommissionVisit(state: GameState, input: ClientFieldwor
 
 function isLocalStaff(state: GameState, employee: AgencyEmployee, visit: ClientCoverageVisit) {
   const assignment = employee.currentAssignment?.fieldworkId ? visit.previousAssignment : employee.currentAssignment;
-  return canAttendStaffVisit(state, employee, visit.ground.country, visit.roster, assignment);
+  return canAttendStaffVisit(state, employee, visit.ground.country, visit.roster, assignment, visit);
 }
 
 function availableStaffForVisit(state: GameState, visit: ClientCoverageVisit) {
@@ -209,9 +210,12 @@ export function settleCommissionCoverage(state: GameState, before: GameState): G
   if ((!processed || processed.week !== visit.week || processed.season !== visit.season)
     && gameDateOrdinal({ week: state.currentWeek, season: state.currentSeason }) <= gameDateOrdinal(visit)) return state;
   const skills = { ...state.scout.skills };
-  for (const key of Object.keys(skills) as (keyof typeof skills)[]) skills[key] = employee.quality;
+  const field = staffFieldSkills(employee, visit.ground.country);
+  for (const key of Object.keys(skills) as (keyof typeof skills)[]) skills[key] = field.readingSkill;
+  skills.potentialAssessment = field.youthEye;
   const read = observePlayerLight(createRNG([state.seed, visit.sourceId, employee.id].join("/")), player.player,
-    { ...state.scout, id: employee.id, fatigue: employee.fatigue, skills }, "followUpSession", []);
+    { ...state.scout, id: employee.id, fatigue: employee.fatigue, skills }, "followUpSession", [], undefined,
+    { regionalAccuracy: 1 + field.familiarity * 0.15 });
   const visible = read.attributeReadings.filter(r => !hiddenAttributes.has(r.attribute)
     && typeof r.rangeLow === "number" && typeof r.rangeHigh === "number"
     && r.rangeLow >= 1 && r.rangeLow <= r.rangeHigh && r.rangeHigh <= 20).slice(0, 3);

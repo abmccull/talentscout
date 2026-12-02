@@ -602,6 +602,7 @@ export interface ObservationSession {
   /** Fieldwork interactions are frozen with a visit so earlier saves keep their original flow. */
   fieldwork?: { subjectId?: string; completedPassages?: number[]; finishedAtTouchline?: true };
   fieldVisitReturn?: import("../core/types/activities").Activity["fieldVisitReturn"];
+  staffReferralWatch?: true;
   fieldVisitOpponent?: import("../core/types/activities").Activity["returnOpponent"];
   /** Missing on older in-progress watches, whose original footage must stay reproducible. */
   contextualFilm?: true;
@@ -699,6 +700,7 @@ export interface ObservationSession {
 export interface SessionConfig {
   /** A booked client second watch is played on its actual pitch. */
   commissionVisitId?: string;
+  staffReferralWatch?: true;
   fieldVisitReturn?: import("../core/types/activities").Activity["fieldVisitReturn"];
   observationGround?: import("../world/observationGrounds").GroundSnapshot;
   eyeTestFollowUp?: import("../core/types/scouting").PlannedEyeTest;

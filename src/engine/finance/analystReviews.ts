@@ -268,8 +268,11 @@ export function consumeAnalystReview(
   const review = finances.analystReviews.find((candidate) => candidate.id === reviewId);
   if (!review || review.status !== "available") return finances;
 
+  const recordedUses = finances.employeeAnalystUses?.[review.analystEmployeeId] ?? finances.analystReviews
+    .filter(candidate => candidate.analystEmployeeId === review.analystEmployeeId && candidate.status === "consumed").length;
   return {
     ...finances,
+    employeeAnalystUses: { ...finances.employeeAnalystUses, [review.analystEmployeeId]: recordedUses + 1 },
     analystReviews: normalizeAnalystReviewHistory(finances.analystReviews.map((candidate) =>
       candidate.id === reviewId
         ? {

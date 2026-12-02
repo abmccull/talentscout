@@ -88,6 +88,7 @@ function settlePlayers(state: GameState, activity: Activity): Pick<Activity, "gr
   const countries = new Set((competition?.participantCountries ?? [ground.country]).map(normalizeCountryKey));
   const rng = createRNG([state.seed, ground.pitchId, ground.season, ground.week, ground.day, competition?.id ?? activity.type].join(":"));
   const youth = Object.values(state.unsignedYouth ?? {}).filter(y => !y.retired && !y.placed
+    && (!activity.staffReferralWatch || !y.player.injured)
     && countries.has(normalizeCountryKey(y.country))
     && y.sourceLeagueId === competition?.sourceLeagueId && (!y.sourceLeagueId || y.generatedSeason === ground.season)
     && (activity.type !== "schoolMatch" || (y.player.age >= 14 && y.player.age <= 16 && y.visibility < 30))
@@ -145,7 +146,7 @@ export function dateScheduleGrounds(state: GameState, schedule: WeekSchedule): W
     const booking = { ...dated, ...(bookReturnTeams(state, dated) ?? settlePlayers(state, dated)) };
     const identifiableYouthIds = bookFieldVisitNames(state, booking);
     const confirmed: Activity = identifiableYouthIds ? { ...booking, identifiableYouthIds } : booking;
-    if (activity.type === "schoolMatch" && !activity.targetId) {
+    if ((activity.type === "schoolMatch" && !activity.targetId) || activity.staffReferralWatch) {
       confirmed.fieldFixtureSourceId = ["ground", state.seed, dated.observationGround.pitchId,
         state.currentSeason, state.currentWeek, day, activity.type].join(":");
     }

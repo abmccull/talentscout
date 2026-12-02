@@ -1,5 +1,6 @@
 import { canRunEmployerTrial } from "@/engine/youth/employerVacancy";
 import { isCurrentOwnerCommissionSlot } from "@/engine/finance/clientCoverage";
+import { canAttendBookedStaffReferral } from "@/engine/finance/staffReferralWatch";
 import type { VenueDayModifiers } from "./weeklyActivityModifiers";
 import type {
   Activity,
@@ -424,6 +425,7 @@ export function processWeeklyYouthObservationActivities(
     const key = getInteractiveActivityCompletionKey(activity, dayIndex);
     if (!activity.targetId || completedInteractiveIds.has(key)) continue;
     if (!isCurrentOwnerCommissionSlot(gameState, activity, dayIndex)) continue;
+    if (!canAttendBookedStaffReferral(gameState, activity)) continue;
     if (activity.eyeTestFollowUp) {
       actObsMessages.push({
         id: `untested-watch-${season}-${week}-${key}`, week, season, type: "feedback",

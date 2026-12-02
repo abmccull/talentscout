@@ -71,6 +71,8 @@ export function PlannerWeekStrip({
   const previewStart = selectedActivity && hoverDay != null && canScheduleAt(selectedActivity, hoverDay)
     ? hoverDay
     : null;
+  const selectedLabel = selectedActivity?.staffReferralWatch && selectedActivity.targetId
+    ? selectedActivity.description : selectedActivity && ACTIVITY_DISPLAY[selectedActivity.type]?.label;
   const previewDays = new Set<number>();
   if (selectedActivity && previewStart != null) {
     for (let index = previewStart; index < previewStart + selectedActivity.slots; index++) {
@@ -110,7 +112,7 @@ export function PlannerWeekStrip({
           </div>
           <p className="mt-1 text-sm leading-6 text-zinc-300" aria-live="polite">
             {selectedActivity
-              ? `${ACTIVITY_DISPLAY[selectedActivity.type]?.label ?? "Selected activity"} selected. Choose its start day.`
+              ? `${selectedLabel ?? "Selected activity"} selected. Choose its start day.`
               : `${openDayCount} open day${openDayCount === 1 ? "" : "s"}. Choose work below or select an open day.`}
           </p>
         </div>
@@ -278,7 +280,7 @@ export function PlannerWeekStrip({
                   disabled={selectedActivity ? !canPlaceSelected : !canPromptSelection}
                   aria-label={
                     selectedActivity
-                      ? `Place ${ACTIVITY_DISPLAY[selectedActivity.type]?.label ?? "activity"} on ${translateDay(dayKey)}`
+                      ? `Place ${selectedLabel ?? "activity"} on ${translateDay(dayKey)}`
                       : `${translateDay(dayKey)} open day — choose work`
                   }
                   data-planner-day-button="true"

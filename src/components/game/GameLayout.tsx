@@ -249,9 +249,9 @@ function getNavVisibility(
     case "analytics":
       return tier >= 3;
 
-    // Agency: Tier 3+
+    // Independent scouts can supervise a trainee from their home office.
     case "agency":
-      return tier >= 3 || effectiveWeek >= 12;
+      return ctx.careerPath === "independent" || tier >= 3 || effectiveWeek >= 12;
 
     // NPC Management: Tier 4+
     case "npcManagement":

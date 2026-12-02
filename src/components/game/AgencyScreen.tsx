@@ -43,9 +43,9 @@ interface TabDef {
 // ─── Roadmap data ────────────────────────────────────────────────────────────
 
 const ROADMAP_TIERS = [
-  { tier: 1, name: "Freelance Scout", desc: "Sell reports on the marketplace. Build your reputation one assignment at a time.", unlocks: ["Report marketplace", "Manual report sales"] },
+  { tier: 1, name: "Freelance Scout", desc: "Scout independently and supervise a trainee from home.", unlocks: ["Report marketplace", "One trainee"] },
   { tier: 2, name: "Established Freelancer", desc: "Clubs start noticing your work. Your first retainer contract slot opens.", unlocks: ["1 retainer slot", "Agency preview access", "Client pitching"] },
-  { tier: 3, name: "Agency Founder", desc: "Open an office. Hire your first employee. Your agency is born.", unlocks: ["Office upgrades", "Hire employees", "3 retainer slots", "Full agency management"] },
+  { tier: 3, name: "Agency Founder", desc: "Lease an office, recruit specialists and promote a trained scout.", unlocks: ["Office upgrades", "Specialist hires", "3 retainer slots", "Full agency management"] },
   { tier: 4, name: "Professional Agency", desc: "Consulting contracts. International expansion. Your name carries weight.", unlocks: ["Consulting contracts", "6 retainer slots", "Satellite offices", "Relationship managers"] },
   { tier: 5, name: "Elite Firm", desc: "Industry leader. Awards ceremonies. Platinum-tier clients. Legacy.", unlocks: ["Unlimited retainers", "12 employees", "Industry awards", "Mentee system", "Platinum clients"] },
 ];
@@ -85,7 +85,7 @@ export function AgencyScreen({ initialTab = "infrastructure" }: { initialTab?: T
   // ── Tab definitions ────────────────────────────────────────────────────────
   const tabs: TabDef[] = [
     { id: "infrastructure", label: "Infrastructure", icon: Wrench, minTier: 1, independentOnly: false },
-    { id: "office", label: "Office & Staff", icon: Building2, minTier: 3, independentOnly: true },
+    { id: "office", label: "Office & Staff", icon: Building2, minTier: 1, independentOnly: true },
     { id: "clients", label: "Clients", icon: DollarSign, minTier: 3, independentOnly: true },
     {
       id: "events",
@@ -101,6 +101,7 @@ export function AgencyScreen({ initialTab = "infrastructure" }: { initialTab?: T
 
   // Filter tabs by tier and career path
   const visibleTabs = tabs.filter((t) => {
+    if (t.id === "events" && isIndependent && pendingEvents.length > 0) return true;
     // Independent-only tabs use independentTier and require independent path
     if (t.independentOnly) {
       return isIndependent && independentTier >= t.minTier;

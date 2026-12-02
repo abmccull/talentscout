@@ -43,7 +43,6 @@ import {
   acceptRetainer,
   cancelRetainer,
   upgradeOffice,
-  hireEmployee,
   fireEmployee,
   takeLoan,
   repayLoanEarly,
@@ -73,6 +72,8 @@ import {
 import { sellEquipmentForCash as sellEquipmentForCashEngine } from "@/engine/finance/distress";
 import { canCompleteConsulting } from "@/engine/finance/consulting";
 import { getClubScoutingBudget } from "@/engine/finance/reportMarketplace";
+import { hireRecruitmentCandidate, promoteAgencyTrainee } from "@/engine/finance/agency";
+import { getAgencyRecruitmentCandidates } from "@/engine/finance/employeeRecruitment";
 import { CLIENT_PITCH_FATIGUE } from "@/engine/finance/clientRelationships";
 import { canChooseCareerPath } from "@/engine/career/pathChoice";
 import {
@@ -112,9 +113,12 @@ import {
 } from "@/engine/reports/scoutingCases";
 import { acceptClientFieldwork, bookPersonalClientVisit, declineClientOffer, withdrawClientFieldwork, delegateClientFieldwork, deliverClientAdvice, deliverClientFieldwork, requestPersonalVerification } from "@/engine/finance/clientFieldwork";
 import type { ClientAdviceInput } from "@/engine/core/types";
-import { getStaffWorkReviewPreview, getWeeklyStaffSignoffs, staffDeliveryRestriction } from "@/engine/finance/staffWorkReview";
+import { getStaffWorkReviewPreview, getWeeklyStaffSignoffs, hasDatedStaffPerformance, staffClientCommitment, staffDeliveryRestriction } from "@/engine/finance/staffWorkReview";
+import { clientStandingAfterStaffDelivery, staffDiscoveryDate } from "@/engine/finance/employeeTrackRecord";
 import { knownScoutingIds, resolvePlayerEntity } from "@/lib/playerResolution";
 import { normalizeCountryKey } from "@/lib/country";
+import { getPlayerScoutingCountry } from "@/engine/world/regionalPresence";
+import { postingAllowsAssignment } from "@/engine/finance/staffPosting";
 import { deliverRetainerReport } from "@/engine/finance/authoredRetainerDelivery";
 
 function completeFreeAgentSigning(
@@ -164,7 +168,8 @@ export function createFinanceActions(get: GetState, set: SetState) {
       finances: {
         ...gameState.finances,
         staffWorkProducts: gameState.finances.staffWorkProducts.map((item) => item === product
-          ? { ...item, status: decision, triagedWeek: gameState.currentWeek, triagedSeason: gameState.currentSeason }
+          ? { ...item, status: decision, triagedWeek: gameState.currentWeek, triagedSeason: gameState.currentSeason,
+            ...(decision === "keptPrivate" ? { originatedOn: staffDiscoveryDate(gameState, product) } : {}) }
           : item),
       },
     } });
@@ -446,6 +451,8 @@ export function createFinanceActions(get: GetState, set: SetState) {
       );
       const reviewedProduct = {
         ...product,
+        originatedOn: staffDiscoveryDate(gameState, product),
+        subjectName: player.firstName + " " + player.lastName,
         reviewerId: gameState.scout.id,
         reviewedWeek: gameState.currentWeek,
         reviewedSeason: gameState.currentSeason,
@@ -458,45 +465,30 @@ export function createFinanceActions(get: GetState, set: SetState) {
       };
       let finances = gameState.finances;
       let delivered = false;
-      if (product.clientClubId) {
-        const beforeRetainer = finances.retainerContracts
-          .filter((contract) => contract.clubId === product.clientClubId)
-          .reduce((sum, contract) => sum + contract.reportsDeliveredThisMonth, 0);
-        const beforeConsulting = finances.consultingContracts
-          .filter((contract) => contract.clubId === product.clientClubId)
-          .reduce((sum, contract) => sum + (contract.deliveredReportIds ?? []).length, 0);
-        finances = recordRetainerDelivery(
-          finances,
-          product.clientClubId,
-          {
-            id: reviewedProduct.id,
-            qualityScore: reviewPreview.signedOffQualityScore,
-          },
-          player,
-        );
-        finances = recordConsultingReportDelivery(
-          finances,
-          product.clientClubId,
-          {
-            id: reviewedProduct.id,
-            qualityScore: reviewPreview.signedOffQualityScore,
-          },
-          player,
-        );
-        const afterRetainer = finances.retainerContracts
-          .filter((contract) => contract.clubId === product.clientClubId)
-          .reduce((sum, contract) => sum + contract.reportsDeliveredThisMonth, 0);
-        const afterConsulting = finances.consultingContracts
-          .filter((contract) => contract.clubId === product.clientClubId)
-          .reduce((sum, contract) => sum + (contract.deliveredReportIds ?? []).length, 0);
-        delivered = afterRetainer > beforeRetainer || afterConsulting > beforeConsulting;
+      const target = staffClientCommitment(finances, product, date);
+      const submission = { id: product.id, qualityScore: reviewPreview.signedOffQualityScore };
+      if (target?.kind === "retainer") {
+        const contract = target.contract;
+        finances = recordRetainerDelivery(finances, contract.clubId, submission, player, contract.id);
+        const after = finances.retainerContracts.find(item => item.id === contract.id);
+        delivered = (after?.reportsDeliveredThisMonth ?? 0) > contract.reportsDeliveredThisMonth;
+      } else if (target?.kind === "consulting") {
+        const contract = target.contract;
+        finances = recordConsultingReportDelivery(finances, contract.clubId, submission, player, contract.id);
+        const after = finances.consultingContracts.find(item => item.id === contract.id);
+        delivered = Boolean(after?.deliverables?.some((unit, index) => unit.delivered > (contract.deliverables?.[index]?.delivered ?? 0)));
       }
+      const standing = delivered && hasDatedStaffPerformance(product)
+        ? clientStandingAfterStaffDelivery(gameState.scout.reputation, product.qualityScore, reviewPreview.signedOffQualityScore)
+        : gameState.scout.reputation;
+      const standingChange = standing - gameState.scout.reputation;
       finances = {
         ...finances,
         staffWorkProducts: finances.staffWorkProducts.map((candidate) =>
           candidate.id === workProductId
             ? {
                 ...reviewedProduct,
+                ...(standingChange ? { clientReputationChange: standingChange } : {}),
                 status: delivered ? "delivered" as const : "approved" as const,
               }
             : candidate,
@@ -510,6 +502,7 @@ export function createFinanceActions(get: GetState, set: SetState) {
           finances,
           scout: {
             ...gameState.scout,
+            reputation: standing,
             fatigue: Math.min(100, gameState.scout.fatigue + 2),
           },
           watchlist: gameState.watchlist.includes(product.playerId)
@@ -522,7 +515,7 @@ export function createFinanceActions(get: GetState, set: SetState) {
             type: "feedback",
             title: delivered ? "Staff work delivered" : "Staff lead approved",
             body: delivered
-              ? `${product.employeeName}'s work passed ${reviewPreview.priorityLabel.toLowerCase()} sign-off at ${signOffSummary} and now counts toward the linked client commitment. It remains separate from your personal report history.`
+              ? `${product.employeeName}'s work passed ${reviewPreview.priorityLabel.toLowerCase()} sign-off at ${signOffSummary} and now counts toward the linked client commitment.${standingChange > 0 ? " The clear evidence strengthened the agency’s reputation." : standingChange < 0 ? " The thin evidence weakened the agency’s reputation." : ""}`
               : `${product.employeeName}'s lead passed sign-off at ${signOffSummary} and has been added to your watchlist. You still need first-hand evidence before authoring a report.`,
             read: false,
             actionRequired: false,
@@ -735,27 +728,20 @@ export function createFinanceActions(get: GetState, set: SetState) {
       set({ gameState: { ...gameState, dataAnalysts, pendingAnalystCandidates } });
     },
 
-    hireAgencyEmployee: (role: AgencyEmployeeRole) => {
+    hireAgencyEmployee: (role: AgencyEmployeeRole, candidateId?: string) => {
       const { gameState } = get();
       if (!gameState || !gameState.finances) return;
-      const actionSequence = (gameState.finances.actionSequence ?? 0) + 1;
-      const rng = createRNG(
-        `${gameState.runManifest.rootSeed}-hire-s${gameState.currentSeason}w${gameState.currentWeek}-a${actionSequence}`,
-      );
-      const regions = gameState.countries ?? [];
-      const updated = hireEmployee(
-        rng,
-        gameState.finances,
-        role,
-        gameState.currentWeek,
-        gameState.currentSeason,
-        regions,
-        actionSequence,
-        gameState.scout.reputation,
-      );
-      if (updated) {
-        set({ gameState: { ...gameState, finances: updated } });
-      }
+      const id = candidateId ?? getAgencyRecruitmentCandidates(gameState, role)[0]?.id;
+      if (!id) return;
+      const finances = hireRecruitmentCandidate(gameState, role, id);
+      if (finances) set({ gameState: { ...gameState, finances } });
+    },
+
+    promoteAgencyEmployee: (employeeId: string, quotedMonthlySalary: number) => {
+      const { gameState } = get();
+      if (!gameState) return;
+      const finances = promoteAgencyTrainee(gameState, employeeId, quotedMonthlySalary);
+      if (finances) set({ gameState: { ...gameState, finances } });
     },
 
     fireAgencyEmployee: (employeeId: string) => {
@@ -773,6 +759,7 @@ export function createFinanceActions(get: GetState, set: SetState) {
     assignAgencyEmployee: (employeeId: string, assignment: EmployeeAssignment) => {
       const { gameState } = get();
       if (!gameState?.finances || assignment.fieldworkId || assignment.placementCheckId) return;
+      if (assignment.searchIntent && (assignment.searchIntent !== "independent" || assignment.type !== "scoutRegion" || assignment.targetClubId)) return;
       const employee = gameState.finances.employees.find(emp => emp.id === employeeId);
       if (!employee || employee.currentAssignment?.placementCheckId || employee.currentAssignment?.fieldworkId) return;
       if ((assignment.type === "analyzeReports" && employee.role !== "analyst")
@@ -780,6 +767,10 @@ export function createFinanceActions(get: GetState, set: SetState) {
         || (assignment.type === "adminDuties" && employee.role !== "administrator")) return;
       if (assignment.type === "scoutRegion" || assignment.type === "scoutPlayer") {
         if (employee.role !== "scout" && employee.role !== "mentee") return;
+        if (employee.onLeave || employee.activeTraining) return;
+        const posting = gameState.finances.satelliteOffices?.find(office => office.employeeIds.includes(employee.id));
+        if (posting && !postingAllowsAssignment(posting.region, assignment,
+          assignment.targetPlayerId && getPlayerScoutingCountry(gameState, assignment.targetPlayerId))) return;
         if (assignment.targetClubId && ![...gameState.finances.retainerContracts, ...gameState.finances.consultingContracts]
           .some(contract => contract.status === "active" && contract.clubId === assignment.targetClubId)) return;
         if (assignment.type === "scoutRegion") {
@@ -949,7 +940,9 @@ export function createFinanceActions(get: GetState, set: SetState) {
       const { gameState } = get();
       const assignment = gameState?.finances?.employees.find(emp => emp.id === employeeId)?.currentAssignment;
       if (!gameState?.finances || assignment?.placementCheckId || assignment?.fieldworkId) return;
-      set({ gameState: { ...gameState, finances: assignEmployeeToSatellite(gameState.finances, employeeId, officeId) } });
+      const targetCountry = assignment?.targetPlayerId && getPlayerScoutingCountry(gameState, assignment.targetPlayerId);
+      const finances = assignEmployeeToSatellite(gameState.finances, employeeId, officeId, targetCountry);
+      if (finances !== gameState.finances) set({ gameState: { ...gameState, finances } });
     },
 
     unassignEmployeeFromAgencySatellite: (employeeId: string) => {

@@ -6,6 +6,7 @@ import type {
 import { applyFirstPlacementBonus } from "./expenses";
 import { getClubScoutingBudget } from "./reportMarketplace";
 import { getTransferContingentReserve } from "./clubEconomics";
+import { staffOriginAt } from "./employeeTrackRecord";
 import { stableFingerprint } from "../run/runManifest";
 
 interface PlacementInstruction {
@@ -172,7 +173,11 @@ export function registerAgencyPlacement(state: GameState, quote: AgencyPlacement
     || new Set(quote.clauses.map(clause => clause.id)).size !== quote.clauses.length
     || quote.clauses.some(clause => !clause.id || !positiveInteger(clause.amount) || !positiveInteger(clause.windowSeasons))) return state;
   const signed = { season: move.season, week: move.week };
+  const origin = staffOriginAt(finances, move.playerId, quote.quoted);
+  const player = state.players?.[move.playerId];
   const agreement: AgencyPlacementAgreement = { ...quote, id: `agency-placement:${move.id}`, quoteId: quote.id,
+    ...(origin ? { staffOrigin: { employeeId: origin.employeeId, workProductId: origin.id,
+      playerName: player ? player.firstName + " " + player.lastName : origin.subjectName ?? "the placed player" } } : {}),
     movementId: move.id, movementType: move.type, signed,
     clauses: quote.clauses.map(clause => ({ ...clause, progress: 0, status: "contingent", evidenceIds: [] })) };
   const registered = { ...state, finances: { ...finances, agencyPlacementAgreements: [...existing, agreement] } };
@@ -272,7 +277,9 @@ export function collectAgencyPlacementPayments(state: GameState, date: GameDate)
         clientRelationships: (finances.clientRelationships ?? []).map(client => client.clubId === club.id
           ? { ...client, totalRevenue: client.totalRevenue + amount } : client),
         transactions: [...finances.transactions, { ...date, amount, category: "placement" as const,
-          description: `Agency placement agreement: ${promise.kind}`, referenceId, counterpartyId: club.id }] };
+          description: `Agency placement agreement: ${promise.kind}`, referenceId, counterpartyId: club.id,
+          ...(contract.staffOrigin ? { employeeCredit: { employeeId: contract.staffOrigin.employeeId, kind: "placement" as const,
+            label: contract.staffOrigin.playerName + " · " + promise.kind + " fee paid" } } : {}) }] };
       const funded = { ...club, budget: club.budget - amount,
         ...(!resale ? { scoutingBudget: getClubScoutingBudget(club) - amount } : {}) };
       result = { ...result, clubs: { ...result.clubs, [club.id]: funded },

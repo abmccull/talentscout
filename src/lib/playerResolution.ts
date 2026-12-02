@@ -67,7 +67,7 @@ export function resolvePlayerEntity(
 }
 
 /** Entity IDs the scout can already identify from their own career. World rosters alone reveal nobody. */
-export function knownScoutingIds(state: GameState): Set<string> {
+export function knownScoutingIds(state: GameState, includeStaffProducts = true): Set<string> {
   const ids = new Set(state.watchlist ?? []);
   for (const agent of state.freeAgentPool?.agents ?? []) {
     if (agent.discoveredByScout) ids.add(agent.playerId);
@@ -104,7 +104,9 @@ export function knownScoutingIds(state: GameState): Set<string> {
   for (const entry of Object.values(state.reflectionJournal ?? {})) {
     for (const id of entry.playerIds ?? []) ids.add(id);
   }
-  for (const product of state.finances?.staffWorkProducts ?? []) ids.add(product.playerId);
+  if (includeStaffProducts) {
+    for (const product of state.finances?.staffWorkProducts ?? []) ids.add(product.playerId);
+  }
   return ids;
 }
 

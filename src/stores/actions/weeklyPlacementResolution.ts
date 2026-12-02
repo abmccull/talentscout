@@ -55,6 +55,7 @@ import {
 } from "@/engine/reports/scoutingCases";
 import { updateReputation } from "@/engine/career";
 import { scaleReputationChange } from "@/engine/core/difficulty";
+import { recordStaffYouthRegistration } from "@/engine/finance/employeeTrackRecord";
 
 import { advancePlacementAftercare } from "@/engine/youth/placementAftercare";
 
@@ -573,6 +574,7 @@ export function processWeeklyPlacementResolution(
             type: "youthPlacement",
             convictionLevel: report.conviction,
           });
+          const standingBeforePlacement = updatedScout.reputation;
           const rawReputationGain = placementReputation.reputation - updatedScout.reputation;
           const scaledReputationGain = scaleReputationChange(
             rawReputationGain,
@@ -631,6 +633,10 @@ export function processWeeklyPlacementResolution(
             commercialOutcome = settlement.commercialOutcome;
           }
 
+          if (signedMovement && updatedFinances) {
+            updatedFinances = recordStaffYouthRegistration(updatedFinances, signedMovement, report,
+              youth.player.firstName + " " + youth.player.lastName, updatedScout.reputation - standingBeforePlacement);
+          }
           if (placedCase && sourceReport && resolved.decision) {
             const reviewSchedule = scheduleAcademyRecommendationReviews({
               scoutingCase: placedCase,

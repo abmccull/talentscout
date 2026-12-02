@@ -951,7 +951,7 @@ export function Dashboard() {
                   {[
                     { label: "Balance", value: `£${gameState.finances.balance.toLocaleString()}`, color: gameState.finances.balance >= 0 ? "text-emerald-400" : "text-red-400" },
                     { label: "Retainers", value: `${gameState.finances.retainerContracts.filter((r: { status: string }) => r.status === "active").length} active`, color: "text-blue-400" },
-                    { label: "Employees", value: `${gameState.finances.employees.length}/${gameState.finances.office.maxEmployees}`, color: "text-purple-400" },
+                    { label: gameState.finances.office.tier === "home" ? "Trainee place" : "Employees", value: `${gameState.finances.employees.length}/${gameState.finances.office.tier === "home" ? 1 : gameState.finances.office.maxEmployees}`, color: "text-purple-400" },
                     { label: "Office", value: gameState.finances.office.tier === "home" ? "Home" : gameState.finances.office.tier.charAt(0).toUpperCase() + gameState.finances.office.tier.slice(1), color: "text-amber-400" },
                     { label: "Tier", value: `${gameState.scout.independentTier ?? 1}/5`, color: "text-emerald-400" },
                     { label: "Pending Offers", value: `${(gameState.finances.pendingRetainerOffers?.length ?? 0) + (gameState.finances.pendingConsultingOffers?.length ?? 0)}`, color: "text-teal-400" },

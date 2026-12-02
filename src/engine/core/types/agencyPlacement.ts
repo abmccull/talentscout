@@ -47,6 +47,8 @@ export interface AgencyPlacementClause extends AgencyPlacementClauseTerms {
 }
 
 export interface AgencyPlacementAgreement extends Omit<AgencyPlacementQuote, "clauses"> {
+  /** Frozen on registration, so future payments keep their original sourcing credit. */
+  staffOrigin?: { employeeId: string; workProductId: string; playerName: string };
   quoteId: string;
   signed: GameDate;
   movementId: string;

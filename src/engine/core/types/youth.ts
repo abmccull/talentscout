@@ -33,6 +33,12 @@ export interface TouchlineDecision {
 }
 
 export interface UnsignedYouth {
+  /** One local coach's dated account of a drill, carried independently of who later scouts the player. */
+  localCoachNote?: GameDate & {
+    action: "recover" | "intercept" | "receive" | "finish";
+    succeeded: number;
+    attempts: number;
+  };
   lastTouchlineDecision?: TouchlineDecision;
   id: string;
   player: Player;

@@ -14,6 +14,7 @@ import type {
   ScoutReport,
 } from "../core/types";
 import { processRetainerFailure } from "./clientRelationships";
+import { paidStaffShares } from "./employeeTrackRecord";
 import { canAcceptRetainerWork, getAgencyCapacity, MAX_RETAINERS_BY_TIER } from "./agencyCapacity";
 import {
   buildYouthRetainerBrief,
@@ -175,6 +176,11 @@ export function acceptRetainer(
 
   return {
     ...finances,
+    ...(contract.sourcedByEmployeeId && { employeeRetainersWon: {
+      ...finances.employeeRetainersWon,
+      [contract.sourcedByEmployeeId]: 1 + (finances.employeeRetainersWon?.[contract.sourcedByEmployeeId]
+        ?? finances.retainerContracts.filter(previous => previous.sourcedByEmployeeId === contract.sourcedByEmployeeId).length),
+    } }),
     retainerContracts: [
       ...finances.retainerContracts,
       {
@@ -324,6 +330,7 @@ export function closeRetainerPeriod(
                 ...candidate,
                 status: "active" as const,
                 reportsDeliveredThisMonth: 0,
+                staffFeeUnits: undefined,
                 consecutivePeriodsMet: (candidate.consecutivePeriodsMet ?? 0) + 1,
                 consecutivePeriodsMissed: 0,
                 nextSettlementWeek: nextSettlement.week,
@@ -350,6 +357,10 @@ export function closeRetainerPeriod(
             season,
             amount: currentContract.monthlyFee,
             description: "Retainer payment received",
+            ...(currentContract.sourcedByEmployeeId ? { employeeCredit: {
+              employeeId: currentContract.sourcedByEmployeeId, kind: "clientFee" as const,
+              label: "Receipt from a client this employee brought in",
+            } } : paidStaffShares(currentContract.monthlyFee, currentContract.requiredReportsPerMonth, currentContract.staffFeeUnits)),
             referenceId,
             category: "clientRevenue",
             counterpartyId: currentContract.clubId,
@@ -386,6 +397,7 @@ export function closeRetainerPeriod(
                 ...candidate,
                 status: "suspended" as const,
                 reportsDeliveredThisMonth: 0,
+                staffFeeUnits: undefined,
                 consecutivePeriodsMet: 0,
                 consecutivePeriodsMissed: (candidate.consecutivePeriodsMissed ?? 0) + 1,
                 nextSettlementWeek: nextSettlement.week,
@@ -459,6 +471,8 @@ export function recordRetainerDelivery(
       ) return c;
       const deliveredBefore = c.reportsDeliveredThisMonth;
       const deliveredAfter = deliveredBefore + 1;
+      const product = !c.sourcedByEmployeeId && deliveredBefore < c.requiredReportsPerMonth
+        ? finances.staffWorkProducts?.find(work => work.id === report.id && work.clientClubId === clubId) : undefined;
       const averageDeliveredQuality = report
         ? Math.round(
           (((c.averageDeliveredQuality ?? 0) * deliveredBefore) + report.qualityScore)
@@ -468,6 +482,8 @@ export function recordRetainerDelivery(
       return {
         ...c,
         reportsDeliveredThisMonth: deliveredAfter,
+        ...(product && { staffFeeUnits: [...(c.staffFeeUnits ?? []),
+          { employeeId: product.employeeId, sourceId: report.id, unit: deliveredBefore }] }),
         deliveredReportIds: report
           ? [...(c.deliveredReportIds ?? []), report.id]
           : c.deliveredReportIds,

@@ -4,6 +4,7 @@
  */
 
 import { applySpecBonus } from "./specializationIncome";
+import { paidStaffShares } from "./employeeTrackRecord";
 import { economicEventPriceFactor } from "../events/economicEvents";
 import type { RNG } from "../rng/index";
 import type {
@@ -201,28 +202,33 @@ export function recordConsultingReportDelivery(
   clubId: string,
   report: Pick<ScoutReport, "id" | "qualityScore">,
   _player?: Pick<Player, "position" | "age">,
+  contractId?: string,
 ): FinancialRecord {
   return {
     ...finances,
     consultingContracts: finances.consultingContracts.map((contract) => {
       if (
         contract.clubId !== clubId
+        || (contractId !== undefined && contract.id !== contractId)
         || contract.status !== "active"
         || (contract.deliveredReportIds ?? []).includes(report.id)
         || report.qualityScore < 50
       ) return contract;
+      const employeeId = finances.staffWorkProducts?.find(work => work.id === report.id && work.clientClubId === clubId)?.employeeId;
+      const staffFeeUnits = [...(contract.staffFeeUnits ?? [])];
+      let offset = 0;
+      const deliverables = (contract.deliverables ?? []).map(deliverable => {
+        const unit = offset + deliverable.delivered;
+        offset += deliverable.required;
+        if (deliverable.type === "presentation" || deliverable.delivered >= deliverable.required) return deliverable;
+        if (employeeId) staffFeeUnits.push({ employeeId, sourceId: report.id, unit });
+        return { ...deliverable, delivered: deliverable.delivered + 1 };
+      });
       return {
         ...contract,
         deliveredReportIds: [...(contract.deliveredReportIds ?? []), report.id],
-        deliverables: (contract.deliverables ?? []).map((deliverable) => {
-          if (deliverable.type !== "reports" && deliverable.type !== "analysis") {
-            return deliverable;
-          }
-          return {
-            ...deliverable,
-            delivered: Math.min(deliverable.required, deliverable.delivered + 1),
-          };
-        }),
+        deliverables,
+        ...(staffFeeUnits.length ? { staffFeeUnits } : {}),
       };
     }),
   };
@@ -346,6 +352,7 @@ export function completeConsulting(
         season,
         amount: contract.fee,
         description: `Consulting fee received (${contract.type})`,
+        ...paidStaffShares(contract.fee, (contract.deliverables ?? []).reduce((sum, work) => sum + work.required, 0), contract.staffFeeUnits),
         referenceId,
         category: "clientRevenue",
         counterpartyId: contract.clubId,

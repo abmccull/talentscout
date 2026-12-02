@@ -42,6 +42,25 @@ beforeAll(async () => {
 });
 
 describe("commissioned date and staff coverage", () => {
+  it("requires a field scout's standing assignment and satellite posting to agree in either order", () => {
+    const office = { id: "br-office", region: "brazil", employeeIds: [], maxEmployees: 2,
+      monthlyCost: 1200, qualityBonus: 0.1, openedWeek: 1, openedSeason: 1 };
+    const available = { ...base, countries: ["england", "brazil"], finances: { ...base.finances!,
+      employees: [{ ...employee, currentAssignment: undefined }], satelliteOffices: [office] } };
+    const assignment = { type: "scoutRegion" as const, targetRegion: "England", assignedWeek: 1, assignedSeason: 1 };
+    useGameStore.setState({ gameState: available });
+    store().assignAgencyEmployee(employee.id, assignment);
+    store().assignEmployeeToAgencySatellite(employee.id, office.id);
+    expect(store().gameState!.finances!.satelliteOffices[0].employeeIds).toEqual([]);
+    useGameStore.setState({ gameState: available });
+    store().assignEmployeeToAgencySatellite(employee.id, office.id);
+    store().assignAgencyEmployee(employee.id, assignment);
+    store().assignAgencyEmployee(employee.id, { type: "scoutPlayer", targetPlayerId: client, assignedWeek: 1, assignedSeason: 1 });
+    expect(store().gameState!.finances!.employees[0].currentAssignment).toBeUndefined();
+    store().assignAgencyEmployee(employee.id, { ...assignment, targetRegion: "Brazil" });
+    expect(store().gameState!.finances!.employees[0].currentAssignment?.targetRegion).toBe("brazil");
+  });
+
   it("turns an assigned Brazilian office into a real overseas visit and preserves the owner's day", async () => {
     await store().startNewGame({ scoutFirstName: "Dee", scoutLastName: "Mills", scoutAge: 30, specialization: "youth",
       worldSeed: "satellite-client-visit", selectedCountries: ["england", "brazil"], startingCountry: "england",

@@ -4,6 +4,7 @@ import { findEyeTestSourceMark, suggestedReturnMatch } from "../observation/eyeT
 import { normalizeCountryKey } from "@/lib/country";
 import { getObservationVenueCountry, getPlayerScoutingCountry } from "./regionalPresence";
 import { getScoutHomeCountry, isScoutAbroad } from "./travel";
+import { availableStaffReferrals } from "../finance/staffReferralWatch";
 import {
   bookTournamentGround, listObservationGrounds, resolveGroundBooking,
   type GroundBookingInput, type GroundSetting, type GroundSnapshot,
@@ -29,6 +30,8 @@ export function groundActivityLabel(type: ActivityType, setting: GroundSetting):
 }
 
 export function canBookGroundTarget(state: GameState, activity: Activity): boolean {
+  if (activity.staffReferralWatch) return activity.type === "followUpSession" && activity.slots === 1
+    && !!activity.targetId && availableStaffReferrals(state).has(activity.targetId);
   if (activity.type !== "followUpSession" || !activity.targetId || !(activity.eyeTestFollowUp || activity.fieldVisitReturn)) return true;
   return canAttendReturnWatch(state, activity.targetId);
 }
@@ -42,6 +45,8 @@ export function canAttendReturnWatch(state: GameState, playerId: string): boolea
 
 function groundRequest(state: GameState, activity: Activity, day = 0) {
   const targetId = activity.targetId;
+  const referral = activity.staffReferralWatch && targetId ? availableStaffReferrals(state).get(targetId) : undefined;
+  if (activity.staffReferralWatch && !referral) return;
   const tournament = targetId ? state.youthTournaments?.[targetId] : undefined;
   const fixture = targetId ? state.fixtures?.[targetId] : undefined;
   const clubId = fixture?.homeClubId ?? (targetId && state.clubs?.[targetId] ? targetId : undefined)
@@ -55,21 +60,21 @@ function groundRequest(state: GameState, activity: Activity, day = 0) {
   const returnMatch = activity.fieldVisitReturn?.match ?? (followUp && (followUp.match ?? suggestedReturnMatch(followUp.condition)));
   const original = followUp && targetId ? findEyeTestSourceMark(state, targetId, followUp.markId)?.clip : undefined;
   const sourceGround = original && original.v !== 1 ? original.ground : undefined;
-  const country = host ?? destination ?? getScoutHomeCountry(state.scout);
+  const country = referral?.country ?? host ?? destination ?? getScoutHomeCountry(state.scout);
   const localGround = sourceGround?.country === normalizeCountryKey(country) ? sourceGround : undefined;
   const sameFormat = localGround && (returnMatch === "fullPitch") === (localGround.playersPerSide === 11);
   const localMatch = activity.type === "schoolMatch" && !tournament && !fixture;
   const setting = tournament ? "tournament" : returnMatch
     ? sameFormat ? localGround.setting : returnMatch === "fullPitch" ? "academy"
       : localGround?.setting === "academy" || localGround?.setting === "training" ? "training" : "park"
-    : localMatch && preferred && ["grassroots", "park", "futsal"].includes(preferred.setting)
+    : referral ? "grassroots" : localMatch && preferred && ["grassroots", "park", "futsal"].includes(preferred.setting)
       ? preferred.setting : activityGrounds[activity.type];
   if (!setting) return;
   const input: GroundBookingInput = {
     country, setting,
     ...(localGround && { groundId: localGround.groundId, ...(sameFormat && { pitchId: localGround.pitchId }) }),
     seed: fixture?.id ?? tournament?.id ?? [state.seed, state.currentSeason, state.currentWeek, activity.type, clubId ?? ""].join(":"),
-    subRegionName: targetId && state.subRegions?.[targetId] ? state.subRegions[targetId].name : undefined,
+    subRegionName: referral ? state.subRegions?.[referral.regionId]?.name : targetId && state.subRegions?.[targetId] ? state.subRegions[targetId].name : undefined,
     season: fixture?.season ?? state.currentSeason, week: fixture?.week ?? state.currentWeek, day: fixture ? 0 : day, clubId,
     weather: fixture?.weather, ...(returnMatch === "fullPitch" ? { format: "elevenAside" as const } : {}), ...(fixture ? { format: "elevenAside", seniorFixture: true, attendance: fixture.attendance } as const : {}),
     stage: tournament && state.currentWeek === tournament.endWeek && (tournament.endWeek > tournament.startWeek || day >= 5) ? "final" : "group",

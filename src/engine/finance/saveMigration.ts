@@ -368,7 +368,7 @@ export function migrateFinancialRecord(
       insurance: finite(expenses.insurance),
     },
     careerPath,
-    independentTier: legacy.independentTier,
+    independentTier: legacy.independentTier ?? (careerPath === "independent" ? scout.independentTier : undefined),
     reportSalesRevenue: finite(legacy.reportSalesRevenue),
     placementFeeRevenue: finite(legacy.placementFeeRevenue),
     retainerRevenue: finite(legacy.retainerRevenue),

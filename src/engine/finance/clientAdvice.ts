@@ -198,9 +198,12 @@ export function settleClientAdvice(state: GameState, job: ClientFieldwork, input
   if (feePaid) {
     const credited = input.retainerContractId ? recordRetainerDelivery(f, job.clubId, { id: "advice:" + job.id, qualityScore: quality }, person, input.retainerContractId) : f;
     const ledger = ensureClientRelationship(credited, job.clubId, date.week, date.season);
+    const creditedVisit = job.staffNote?.employeeId && commissionVisitEvidence(state, job).some(note => rows.some(row => row.id === note.id));
     finances = { ...ledger, balance: ledger.balance + feePaid, consultingRevenue: ledger.consultingRevenue + feePaid,
       transactions: [...ledger.transactions, { ...date, amount: feePaid, category: "clientRevenue", counterpartyId: job.clubId,
-        referenceId: "fieldwork:" + job.id, description: "Client scouting advice" }],
+        referenceId: "fieldwork:" + job.id, description: "Client scouting advice",
+        ...(creditedVisit ? { employeeCredit: { employeeId: job.staffNote!.employeeId!, kind: "clientFee",
+          label: "Paid advice using the employee’s visit to " + name } } : {}) }],
       clientRelationships: ledger.clientRelationships.map(client => client.clubId === job.clubId ? { ...client,
         totalRevenue: client.totalRevenue + feePaid, totalReportsDelivered: client.totalReportsDelivered + 1,
         satisfaction: Math.min(100, client.satisfaction + (quality >= 70 ? 7 : 5)), status: "active",

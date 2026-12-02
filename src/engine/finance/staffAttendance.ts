@@ -1,6 +1,7 @@
-import type { AgencyEmployee, EmployeeAssignment, GameState } from "../core/types";
+import type { AgencyEmployee, EmployeeAssignment, GameDate, GameState } from "../core/types";
 import { getScoutHomeCountry } from "../world/travel";
 import { normalizeCountryKey } from "@/lib/country";
+import { isInStaffTraining } from "./employeeSkills";
 
 /** A regional specialty describes expertise. A posting or a field assignment establishes presence. */
 export function canAttendStaffVisit(
@@ -9,9 +10,10 @@ export function canAttendStaffVisit(
   country: string | undefined,
   roster: readonly string[],
   priorAssignment: EmployeeAssignment | undefined,
+  date: GameDate = { season: state.currentSeason, week: state.currentWeek },
 ): boolean {
   const destination = normalizeCountryKey(country);
-  if (!destination || employee.onLeave || employee.activeTraining ||
+  if (!destination || employee.onLeave || isInStaffTraining(employee, date) ||
     (employee.role !== "scout" && employee.role !== "mentee")) return false;
   const office = state.finances?.satelliteOffices?.find(item => item.employeeIds.includes(employee.id));
   if (office && normalizeCountryKey(office.region) !== destination) return false;

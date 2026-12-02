@@ -88,7 +88,7 @@ import type {
  * Action factories depend on this type-only module instead of importing the
  * store implementation that composes them, preventing an implementation cycle.
  */
-export interface PendingCalendarActivity extends Pick<Activity, "scoutingQuestionId" | "scoutingQuestionIds" | "eyeTestFollowUp" | "excludeFromFootage"> {
+export interface PendingCalendarActivity extends Pick<Activity, "scoutingQuestionId" | "scoutingQuestionIds" | "eyeTestFollowUp" | "excludeFromFootage" | "staffReferralWatch"> {
   type: string;
   targetId?: string;
   label: string;
@@ -463,7 +463,8 @@ export interface GameStoreState {
   upgradeAgencyOffice: (tier: OfficeTier) => void;
   hireDataAnalystAction: (candidateId: string, leagueId: string) => void;
   dismissDataAnalystAction: (analystId: string) => void;
-  hireAgencyEmployee: (role: AgencyEmployeeRole) => void;
+  hireAgencyEmployee: (role: AgencyEmployeeRole, candidateId?: string) => void;
+  promoteAgencyEmployee: (employeeId: string, quotedMonthlySalary: number) => void;
   fireAgencyEmployee: (employeeId: string) => void;
   assignAgencyEmployee: (
     employeeId: string,

@@ -23,6 +23,7 @@ import { ALL_POSITIONS } from "@/engine/core/types";
 import { generatePlayer } from "@/engine/players/generation";
 import type { YouthCountryProfile } from "@/data/types";
 import { normalizeCountryKey } from "@/lib/country";
+import { generateLocalCoachNote } from "./localCoachNote";
 
 /**
  * Selected senior and academy identities simulated in full for one club.
@@ -484,6 +485,7 @@ export function generateRegionalCohort(
       country: country.key,
       venueAppearances: [],
       generatedSeason: season,
+      ...(!league && { localCoachNote: generateLocalCoachNote(player, season, week) }),
       ...(league && { sourceLeagueId: league.id }),
       placed: false,
       retired: false,

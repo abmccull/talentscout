@@ -9,6 +9,7 @@ import type {
   Scout,
 } from "../core/types";
 import { normalizeCountryKey } from "@/lib/country";
+import { postingAllowsAssignment } from "./staffPosting";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -337,11 +338,15 @@ export function assignEmployeeToSatellite(
   finances: FinancialRecord,
   employeeId: string,
   officeId: string,
+  targetPlayerCountry?: string,
 ): FinancialRecord {
   const office = finances.satelliteOffices.find((o) => o.id === officeId);
+  const employee = finances.employees.find(e => e.id === employeeId);
   if (
     !office
-    || !finances.employees.some((employee) => employee.id === employeeId)
+    || !employee || employee.onLeave || employee.activeTraining
+    || employee.currentAssignment?.fieldworkId || employee.currentAssignment?.placementCheckId
+    || !postingAllowsAssignment(office.region, employee.currentAssignment, targetPlayerCountry)
     || (
       !office.employeeIds.includes(employeeId)
       && office.employeeIds.length >= office.maxEmployees
