@@ -46,7 +46,7 @@ export function CommissionCoverage({ state, job }: { state: GameState; job: Clie
       : <><p>{personallyBooked ? "Your calendar includes the client visit." : slot
         ? "Your " + weekday + " is booked for " + slot.description + ". Change that booking to attend personally."
         : "Choose who will cover this visit."}</p>
-        {personallyBooked && job.question?.evidenceRule === "commissionVisit" && <p>During a personal watch, use ìInterpret this frameî to record a reading for the club.</p>}
+        {personallyBooked && job.question?.evidenceRule === "commissionVisit" && <p>During a personal watch, use ‚ÄúInterpret this frame‚Äù to record a reading for the club.</p>}
         <div className="flex flex-wrap gap-2">
           {!personallyBooked && <Button variant="outline" disabled={!canBookOwnerCommissionVisit(state, job)}
             onClick={() => store.bookPersonalClientVisit()}>Cover the visit personally</Button>}
