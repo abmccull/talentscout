@@ -89,17 +89,9 @@ import { getUnlockedPerks } from "@/engine/specializations/perks";
 import { applyBalanceTransaction } from "@/engine/finance";
 import type { EquipmentItemId } from "@/engine/finance";
 import type { EmployeeAssignment, ClientRelationship } from "@/engine/core/types";
-import {
-  migrateSaveState,
-  type SaveRecord,
-  AUTOSAVE_SLOT,
-} from "@/lib/db";
-import {
-  loadResultGameState,
-  persistGameState,
-  type SaveConflict,
-  type SaveSource,
-} from "@/lib/saveProvider";
+import { migrateSaveState } from "@/lib/localSaveCodec";
+import { AUTOSAVE_SLOT } from "@/lib/saveDatabase";
+import { loadResultGameState } from "@/lib/saveReadResult";
 import { getActiveSaveProvider } from "@/lib/activeSaveProvider";
 import {
   flushGameplayAutosave,
@@ -378,7 +370,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
         activeObservationSession: activeSession,
         lastSaved: Date.now(),
       };
-      const provider = await getActiveSaveProvider();
+      const [provider, { persistGameState }] = await Promise.all([
+        getActiveSaveProvider(), import("@/lib/saveProvider"),
+      ]);
       const commit = await persistGameState(
         provider,
         slotNumberToSaveName(slot),

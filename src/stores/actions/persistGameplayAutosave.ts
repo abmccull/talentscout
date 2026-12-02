@@ -1,7 +1,7 @@
 import { captureObservationWorld, readObservationSnapshot, type ObservationSaveSnapshot } from "@/lib/observationSaveSnapshot";
 import type { GameState } from "@/engine/core/types";
 import { getActiveSaveProvider } from "@/lib/activeSaveProvider";
-import { persistGameState, type SaveOptions } from "@/lib/saveProvider";
+import type { SaveOptions } from "@/lib/saveProvider";
 import { createAutosaveQueue, scheduleCoalescedGameplayPersist } from "./autosaveQueue";
 import type { SetState } from "./types";
 
@@ -36,7 +36,9 @@ async function persistAutosaveSnapshot(request: AutosaveRequest): Promise<void> 
   const run = persistTail.then(async () => {
     if (requestedGeneration !== generation) return;
     if (state.lastSaved > 0 && state.lastSaved < committedSavedAt) return;
-    const provider = await getActiveSaveProvider();
+    const [provider, { persistGameState }] = await Promise.all([
+      getActiveSaveProvider(), import("@/lib/saveProvider"),
+    ]);
     if (requestedGeneration !== generation) return;
     try {
       const capture = request.watchCapture;

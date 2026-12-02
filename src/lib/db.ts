@@ -7,6 +7,8 @@
 
 import type { ObservationSaveSnapshot } from "./observationSaveSnapshot";
 import { prepareGameplaySaveInBackground } from "./gameplaySaveWorkerClient";
+import { AUTOSAVE_SLOT, SAVE_DATABASE_NAME } from "./saveDatabase";
+export { AUTOSAVE_SLOT } from "./saveDatabase";
 import Dexie, { type EntityTable } from "dexie";
 import {
   createSaveRecord, decodeSave, migrateSaveRecord, migrateSaveState, recordsHaveEquivalentPersistentContent,
@@ -176,7 +178,7 @@ export interface ModRecord {
 type StoredSaveArchive = Omit<SaveArchiveRecord, "record"> & { record: StoredSaveRecord };
 type ArchiveMetadata = SaveArchiveSummary & { recordRevision: number };
 
-const db = new Dexie("TalentScoutDB") as Dexie & {
+const db = new Dexie(SAVE_DATABASE_NAME) as Dexie & {
   saves: EntityTable<StoredSaveRecord, "slot">;
   saveMetadata: EntityTable<SaveListEntry, "slot">;
   saveArchives: EntityTable<StoredSaveArchive, "id">;
@@ -256,8 +258,6 @@ export async function rememberSteamBase(slot: number, account: string, digest: s
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
-
-export const AUTOSAVE_SLOT = 0;
 
 export const MAX_PREVIOUS_GENERATIONS_PER_SLOT = 3;
 export const MAX_CONFLICT_ARCHIVES_PER_SLOT = 10;

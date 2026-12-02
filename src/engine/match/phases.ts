@@ -23,7 +23,7 @@ import {
   type SetPieceVariant,
   type TacticalMatchup,
 } from "@/engine/core/types";
-import { generateCommentary } from "./commentary";
+import { generateCommentary } from "./recordedCommentary";
 import { applyTacticalModifiers, getTacticalQualityModifier } from "./tactics";
 
 import { generateCardEvents } from "./discipline";

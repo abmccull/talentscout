@@ -1,8 +1,8 @@
 export { generateMatchPhases, simulateMatchResult } from "./phases";
 export type { MatchContext } from "./phases";
 export { processFocusedObservations } from "./focus";
-export { generateCommentary, getCommentary } from "./commentary";
-export type { CommentaryContext } from "./commentary";
+export { generateCommentary, type CommentaryContext } from "./recordedCommentary";
+export { getCommentary } from "./commentary";
 export type { CommentaryTemplate } from "./commentaryTemplates";
 export {
   generateCardEvents,
