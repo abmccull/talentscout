@@ -645,6 +645,7 @@ export function CareerScreen() {
         averageSkill={averageSkill}
         careerBaseLabel={careerBaseLabel}
         careerCommandBridgeProps={{
+          onOpenPortfolio: () => setScreen("alumniDashboard"),
           avatarId: scout.avatarId ?? 1,
           scoutName: `${scout.firstName} ${scout.lastName}`,
           specializationLevel: scout.specializationLevel,

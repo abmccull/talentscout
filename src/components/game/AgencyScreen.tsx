@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { GameLayout } from "./GameLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import {
   Wrench,
   Building2,
@@ -53,6 +54,7 @@ const ROADMAP_TIERS = [
 
 export function AgencyScreen({ initialTab = "infrastructure" }: { initialTab?: TabId } = {}) {
   const gameState = useGameStore((s) => s.gameState);
+  const setScreen = useGameStore((s) => s.setScreen);
   const setAgencyOperatingPolicy = useGameStore((s) => s.setAgencyOperatingPolicy);
   const [activeTab, setActiveTab] = useState<TabId>(initialTab);
   const [roadmapOpen, setRoadmapOpen] = useState(false);
@@ -125,7 +127,10 @@ export function AgencyScreen({ initialTab = "infrastructure" }: { initialTab?: T
       <div className="game-workspace relative">
 
         <div className="relative z-10">
-        <h1 className="dossier-title mb-2">Agency</h1>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h1 className="dossier-title">Agency</h1>
+          <Button variant="outline" onClick={() => setScreen("alumniDashboard")}>Player portfolio</Button>
+        </div>
         <p className="text-sm text-zinc-400 mb-4">
           {isIndependent
             ? "Build a durable scouting practice without sacrificing the standard that made your name."

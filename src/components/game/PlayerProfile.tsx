@@ -601,6 +601,7 @@ export function PlayerProfile() {
     watchlist: "Back to Watchlist",
     scoutedArchive: "Back to Scouted Archive",
     playerComparison: "Back to Player Comparison",
+    alumniDashboard: "Back to player portfolio",
     youthScouting: "Back to Prospects",
     playerDatabase: "Back to player database",
   }[backDest];

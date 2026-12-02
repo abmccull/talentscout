@@ -266,8 +266,8 @@ export const HINT_DEFINITIONS: HintDefinition[] = [
     hint: {
       id: "alumni-unchecked",
       message:
-        "Your placed youth are developing. Check the [[alumni]] Dashboard to see how they're progressing.",
-      cta: { label: "Alumni", screen: "alumniDashboard" },
+        "Check your placed players’ recent minutes and career moves in the player portfolio.",
+      cta: { label: "Player portfolio", screen: "alumniDashboard" },
     },
   },
 

@@ -23,6 +23,8 @@ import {
 import type { PlayerSeasonHistory } from "@/engine/world/worldHistory";
 import { packArchivedMovement, readArchivedMovements, type StoredMovementSummary } from "@/engine/world/archivedMovements";
 import { readPlayerDevelopmentHistory } from "@/engine/world/developmentEnvironment";
+import { knownScoutingIds, resolvePlayerDisplayName } from "@/lib/playerResolution";
+import { privateRatingSources } from "@/lib/privateProspectRatings";
 
 function fixture(id: string, season: number): Fixture {
   return {
@@ -73,6 +75,23 @@ function state(overrides: Partial<GameState> = {}): GameState {
 }
 
 describe("long-career save retention", () => {
+  it("preserves a fee-only placement dossier across compaction and reload without awarding football evidence", () => {
+    const retired = (id: string) => ({ id, firstName: "Morgan", lastName: id, clubId: "", recentMatchRatings: [],
+      seasonRatings: [] } as unknown as Player);
+    const saved = state({ currentSeason: 12, reports: {}, observations: {}, contactIntel: {}, unsignedYouth: {},
+      retiredPlayerIds: ["placed", "unrelated"], retiredPlayers: { placed: retired("placed"), unrelated: retired("unrelated") },
+      finances: { transactions: [], placementFeeRecords: [{ id: "receipt", playerId: "placed", clubId: "home",
+        season: 1, week: 4, transferFee: 50000, earnedFee: 500, hasSellOnClause: false, sellOnPercentage: 0 }] } as unknown as FinancialRecord });
+    const compacted = compactLongCareerHistory(saved);
+    const reloaded = compactLongCareerHistory(JSON.parse(JSON.stringify(compacted)));
+    expect(reloaded.retiredPlayerIds).toEqual(["placed"]);
+    expect(knownScoutingIds(reloaded)).toEqual(new Set(["placed"]));
+    expect(resolvePlayerDisplayName(reloaded, "placed")).toBe("Morgan placed");
+    expect(privateRatingSources(reloaded, "placed")).toEqual([]);
+    expect(reloaded.observations).toEqual({});
+    expect(reloaded.retiredPlayers.unrelated).toBeUndefined();
+  });
+
   it("retains old raw recovery evidence for a resolvable player after discarding a duplicate youth opportunity", () => {
     const oldMove = { id: "move_1_2_0_player_youthSigning", season: 1, week: 2,
       playerId: "player", type: "youthSigning" as const, toClubId: "home", reason: "Original signed agreement" };

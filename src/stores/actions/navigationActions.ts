@@ -35,12 +35,14 @@ export function createNavigationActions(get: GetState, set: SetState) {
   const openScreen = (screen: GameScreen) => {
     const { gameState: gs, currentScreen, playerProfileOrigin } = get();
     const resolvedScreen = resolveGameScreenForBuild(screen, Boolean(gs));
-    const prospectWorkspace = currentScreen === "watchlist" || currentScreen === "scoutedArchive" || currentScreen === "playerComparison";
+    const prospectWorkspace = currentScreen === "watchlist" || currentScreen === "scoutedArchive"
+      || currentScreen === "playerComparison" || currentScreen === "alumniDashboard";
     set({
       currentScreen: resolvedScreen,
       ...(resolvedScreen !== "reportHistory" && { requestedReportId: null }),
       ...(resolvedScreen !== "career" && { requestedClientWork: null }),
       ...(resolvedScreen !== "scoutedArchive" && { requestedProspectView: "all" as const }),
+      ...(resolvedScreen !== "alumniDashboard" && resolvedScreen !== "playerProfile" && { portfolioReturnView: null }),
       playerProfileOrigin: resolvedScreen !== "playerProfile" ? null
         : currentScreen === "playerProfile" ? playerProfileOrigin : prospectWorkspace ? currentScreen : null,
     });

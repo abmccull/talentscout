@@ -550,7 +550,7 @@ export function CareerYouthWorkspace({
                   {CAREER_RECORD_DRILLDOWNS.map((item) => {
                     const { status, Icon } = {
                       network: { status: `${Object.keys(gameState.contacts).length} known contacts`, Icon: Users },
-                      alumniDashboard: { status: `${gameState.alumniRecords.length} placed prospects`, Icon: Trophy },
+                      alumniDashboard: { status: "All recorded placements", Icon: Trophy },
                       performance: { status: latestPerformanceReview ? `Latest review: ${latestPerformanceReview.outcome}`
                         : `${scout.reportsSubmitted} reports on record`, Icon: BarChart3 },
                       achievements: { status: `${currentBuildAchievementCount}/${TOTAL_ACHIEVEMENT_COUNT} unlocked`, Icon: Star },

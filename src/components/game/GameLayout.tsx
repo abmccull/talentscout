@@ -117,6 +117,7 @@ function getNavSections(specialization: string, youthEarlyAccess: boolean): NavS
         { screen: "training", label: "Training", icon: BookOpen },
         { screen: "finances", label: "Finances", icon: Wallet },
         { screen: "agency", label: "Agency", icon: Building2 },
+        { screen: "alumniDashboard", label: "Player portfolio", icon: Award },
       ],
     },
     {
@@ -130,7 +131,6 @@ function getNavSections(specialization: string, youthEarlyAccess: boolean): NavS
         { screen: "rivals", label: "Rivals", icon: Swords },
         { screen: "npcManagement", label: "Scouts", icon: UserCheck },
         { screen: "internationalView", label: "International", icon: Globe },
-        { screen: "alumniDashboard", label: "Alumni", icon: Award },
         { screen: "analytics", label: "Analytics", icon: BarChart3 },
         { screen: "leaderboard", label: "Leaderboard", icon: Award },
       ],
@@ -243,10 +243,9 @@ function getNavVisibility(
     case "youthScouting":
       return specialization === "youth" || tier >= 3;
 
-    // Discoveries, Analytics, Alumni: Tier 3+
+    // Discoveries and Analytics: Tier 3+
     case "discoveries":
     case "analytics":
-    case "alumniDashboard":
       return tier >= 3;
 
     // Agency: Tier 3+

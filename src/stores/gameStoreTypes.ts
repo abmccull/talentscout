@@ -239,7 +239,8 @@ export interface GameStoreState {
   } | null;
 
   selectedPlayerId: string | null;
-  playerProfileOrigin: "watchlist" | "scoutedArchive" | "playerComparison" | null;
+  playerProfileOrigin: "watchlist" | "scoutedArchive" | "playerComparison" | "alumniDashboard" | null;
+  portfolioReturnView: { search: string; filter: string; expanded: string; limit: number } | null;
   selectedFixtureId: string | null;
   saveSlots: SaveSlotSummary[];
   saveRecoveryCopies: SaveArchiveSummary[];

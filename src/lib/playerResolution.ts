@@ -93,6 +93,7 @@ export function knownScoutingIds(state: GameState): Set<string> {
   }
   for (const entry of Object.values(state.scoutingCases ?? {})) ids.add(entry.playerId);
   for (const entry of state.alumniRecords ?? []) ids.add(entry.playerId);
+  for (const placement of state.finances?.placementFeeRecords ?? []) ids.add(placement.playerId);
   for (const entry of Object.values(state.reflectionJournal ?? {})) {
     for (const id of entry.playerIds ?? []) ids.add(id);
   }

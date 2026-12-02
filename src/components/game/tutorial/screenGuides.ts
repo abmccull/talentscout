@@ -532,9 +532,9 @@ const alumniDashboardGuide: ScreenGuide = {
   steps: [
     {
       target: "alumni-list",
-      title: "Alumni Network",
+      title: "Player portfolio",
       description:
-        "Players you've placed or developed who have moved on. Strong [[alumni]] relationships generate referrals and unsolicited [[intel]] — they remember who gave them their opportunity.",
+        "Expand a player to see recent minutes, seasons, club moves and paid fees. Open Alumni history to revisit the original report and follow-up decisions.",
       position: "bottom",
     },
   ],

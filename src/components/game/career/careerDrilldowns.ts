@@ -15,8 +15,8 @@ export const CAREER_RECORD_DRILLDOWNS = [
   },
   {
     screen: "alumniDashboard",
-    label: "Alumni",
-    description: "Follow every placed prospect's career",
+    label: "Player portfolio",
+    description: "Playing time, career moves and placement earnings",
   },
   {
     screen: "performance",

@@ -16,6 +16,7 @@ interface CareerCommandBridgeProps {
   viewModel: CareerWorkspaceViewModel;
   fingerprint?: CareerFingerprintProjection;
   onPlanWeek: () => void;
+  onOpenPortfolio: () => void;
   opportunityActionLabel?: string;
   onOpportunityAction?: () => void;
   currentThread?: ReactNode;
@@ -29,7 +30,7 @@ function signalColor(tone: string): string {
 
 export function CareerCommandBridge({
   avatarId, scoutName, specializationLevel, reputation, careerTier, viewModel,
-  fingerprint, onPlanWeek, opportunityActionLabel, onOpportunityAction, currentThread,
+  fingerprint, onPlanWeek, onOpenPortfolio, opportunityActionLabel, onOpportunityAction, currentThread,
 }: CareerCommandBridgeProps) {
   const [pressureHighlight, opportunityHighlight, callbackHighlight] = viewModel.highlights;
 
@@ -59,9 +60,10 @@ export function CareerCommandBridge({
         <h2 id="career-current-pressure" className="font-editorial text-2xl text-white">{pressureHighlight.title}</h2>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-zinc-300">{pressureHighlight.body}</p>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-zinc-400">{pressureHighlight.meta}</p>
-        <Button className="mt-4 min-h-11 w-full sm:w-auto" onClick={onPlanWeek}>
-          Plan next week <ArrowRight size={16} aria-hidden="true" />
-        </Button>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button onClick={onPlanWeek}>Plan next week <ArrowRight size={16} aria-hidden="true" /></Button>
+          <Button variant="outline" onClick={onOpenPortfolio}>Player portfolio</Button>
+        </div>
       </section>
 
       <div className="border-t border-[var(--border)] pt-4">
