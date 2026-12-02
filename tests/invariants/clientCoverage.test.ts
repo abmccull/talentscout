@@ -1,0 +1,149 @@
+import "fake-indexeddb/auto";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import type { AgencyEmployee, ClientFieldwork, GameState, Observation } from "@/engine/core/types";
+import { createWeekSchedule } from "@/engine/core/calendar";
+import { bookOwnerCommissionVisit, buildCommissionVisit, commissionVisitEvidence, delegateCommissionVisit,
+  eligibleCoverageStaff, isCommissionVisitSource, offerVisitRestriction, releaseCommissionEmployee, settleCommissionCoverage } from "@/engine/finance/clientCoverage";
+import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
+import { useGameStore } from "@/stores/gameStore";
+import { buildInteractivePlayerPool } from "@/components/game/WeekSimulationScreen";
+import { isHalfTimePhase } from "@/engine/observation/session";
+import { resolveEyeTestFact } from "@/engine/observation/eyeTestPossessions";
+
+vi.mock("@/lib/activeSaveProvider", () => ({
+  getActiveSaveProvider: async () => ({ save: async () => undefined }), isSupabaseCloudSaveActive: async () => false,
+}));
+
+const store = useGameStore.getState;
+let base: GameState;
+let client: string;
+let own: string;
+const employee: AgencyEmployee = { id: "field-scout", name: "Tess Park", role: "scout", quality: 12,
+  salary: 350, morale: 70, fatigue: 6, hiredWeek: 1, hiredSeason: 1, experience: 5, regionFocusWeeks: 2, weeklyLog: [],
+  currentAssignment: { type: "scoutRegion", targetRegion: "england", assignedWeek: 1, assignedSeason: 1 } };
+const current = (s: GameState) => s.finances!.clientFieldwork![0];
+beforeAll(async () => {
+  await store().startNewGame({ scoutFirstName: "Dee", scoutLastName: "Mills", scoutAge: 30, specialization: "youth",
+    worldSeed: "client-coverage-regression", selectedCountries: ["england"], startingCountry: "england",
+    difficulty: "normal", openingMode: "desk", skillAllocations: { technicalEye: 2, psychologicalRead: 2, playerJudgment: 2, potentialAssessment: 2 } });
+  const start = store().gameState!;
+  [client, own] = Object.values(start.unsignedYouth).filter(y => y.country === "england" && !y.player.injured).map(y => y.player.id);
+  const known = (id: string): Observation => ({ id: "original-" + id, playerId: id, scoutId: start.scout.id,
+    week: 1, season: 1, context: "schoolMatch", notes: [], flaggedMoments: [],
+    attributeReadings: [{ attribute: "passing", perceivedValue: 10, confidence: 0.55, observationCount: 1 }] });
+  base = { ...start, schedule: createWeekSchedule(1, 1), observations: { a: known(client), b: known(own) },
+    scout: { ...start.scout, careerPath: "independent", independentTier: 3, fatigue: 0 },
+    finances: { ...start.finances!, careerPath: "independent", independentTier: 3, employees: [employee] } };
+  const job: ClientFieldwork = { id: "named-client-visit", kind: "brief", playerId: client,
+    clubId: Object.keys(base.clubs)[0], fee: 150, opened: { week: 1, season: 1 }, due: { week: 3, season: 1 }, status: "active" };
+  job.visit = buildCommissionVisit(base, job)!;
+  base = { ...base, finances: { ...base.finances!, clientFieldwork: [job] } };
+});
+
+describe("commissioned date and staff coverage", () => {
+  it("publishes a reproducible date, actual ground and eligible squad before assignment", () => {
+    const job = current(base);
+    expect(buildCommissionVisit(JSON.parse(JSON.stringify(base)), job)).toEqual(job.visit);
+    expect(job.visit!.roster).toContain(client);
+    expect(job.visit!.ground).toMatchObject({ country: "england", season: 1, week: 1, day: job.visit!.day });
+    const dates = new Set(Array.from({ length: 10 }, (_, i) =>
+      buildCommissionVisit({ ...base, currentWeek: i + 1 }, { ...job, due: { season: 1, week: 15 } })!.day));
+    expect(dates.size).toBeGreaterThan(3);
+    expect(eligibleCoverageStaff(base, job).map(e => e.id)).toEqual([employee.id]);
+    for (const unavailable of [{ onLeave: true }, { activeTraining: { skillIndex: 1 as const, skillName: "Networks", weeksRemaining: 2, cost: 90 } },
+      { currentAssignment: { ...employee.currentAssignment!, targetRegion: "brazil" } }, { role: "analyst" as const }]) {
+      const state = { ...base, finances: { ...base.finances!, employees: [{ ...employee, ...unavailable }] } };
+      expect(delegateCommissionVisit(state, job, employee.id)).toBe(state);
+    }
+  });
+
+  it("uses one member of staff's capacity while the owner covers a different player on the same day", async () => {
+    const job = current(base), visit = job.visit!;
+    const booked = bookOwnerCommissionVisit(base, job);
+    const assigned = delegateCommissionVisit(booked, job, employee.id);
+    expect(assigned.schedule.activities[visit.day]).toBeNull();
+    expect(current(assigned).visit?.status).toBe("assigned");
+    expect(settleCommissionCoverage(assigned, assigned)).toBe(assigned);
+    expect(bookOwnerCommissionVisit(assigned, current(assigned))).toBe(assigned);
+    expect(releaseCommissionEmployee(assigned, current(assigned)).finances!.employees[0].currentAssignment).toEqual(employee.currentAssignment);
+    useGameStore.setState({ gameState: JSON.parse(JSON.stringify(assigned)), weekSimulation: null, activeSession: null });
+    store().scheduleActivity({ type: "followUpSession", slots: 1, targetId: own, description: "Personal return" }, visit.day);
+    expect(store().gameState!.schedule.activities[visit.day]?.targetId).toBe(own);
+    store().startWeekSimulation();
+    await store().fastForwardWeek();
+    const finished = store().gameState!;
+    expect(current(finished).visit?.status).toBe("attended");
+    const [source] = commissionVisitEvidence(finished, current(finished));
+    expect(source).toMatchObject({ playerId: client, sourceId: visit.sourceId });
+    const note = current(finished).staffNote!;
+    expect(source.label).toContain(note.readings[0]);
+    expect(source.attributes).toEqual(note.attributes);
+    for (const changed of [{ date: { week: visit.week + 1, season: visit.season } }, { employeeId: "wrong employee" },
+      { sourceId: "different pitch" }, { readings: [] }]) {
+      const forged = { ...current(finished), staffNote: { ...note, ...changed } };
+      expect(commissionVisitEvidence({ ...finished, finances: { ...finished.finances!, clientFieldwork: [forged] } }, forged)).toEqual([]);
+    }
+    expect(isCommissionVisitSource(finished, current(finished), source.id)).toBe(true);
+    expect(Object.values(finished.observations).some(o => o.playerId === own && o.activityInstanceId)).toBe(true);
+    expect(Object.values(finished.observations).some(o => o.watchSourceId === visit.sourceId)).toBe(false);
+    expect(finished.finances!.employees.find(e => e.id === employee.id)?.currentAssignment).toEqual(employee.currentAssignment);
+    expect(finished.finances!.staffWorkProducts?.filter(p => p.employeeId === employee.id) ?? []).toHaveLength(0);
+    expect(finished.finances!.transactions.some(t => t.referenceId === "fieldwork:" + job.id)).toBe(false);
+  }, 60_000);
+
+  it("declines an unreachable mandatory visit and records no reading if the player cannot attend", () => {
+    const job = current(base);
+    const forcedRest = { ...base, scout: { ...base.scout, fatigue: 100 }, finances: { ...base.finances!, employees: [] } };
+    const question = { kind: "secondWatch", evidenceRule: "commissionVisit", scope: "single", prompt: "Second look?", decisionContext: "Upcoming trial",
+      positions: [], minimumSources: 1, maxAge: 21 } as const;
+    const mandatory = { ...job, question: { ...question, positions: [] } };
+    expect(offerVisitRestriction(forcedRest, mandatory, client)).toBeTruthy();
+    expect(offerVisitRestriction(base, mandatory, client)).toBeUndefined();
+    const assigned = delegateCommissionVisit(base, job, employee.id);
+    const row = Object.values(assigned.unsignedYouth).find(y => y.player.id === client)!;
+    const injured = { ...assigned, unsignedYouth: { ...assigned.unsignedYouth, [row.id]: { ...row, player: { ...row.player, injured: true } } } };
+    const finished = settleCommissionCoverage(injured, injured);
+    expect(current(finished).visit!.status).toBe("missed");
+    expect(current(finished).staffNote).toBeUndefined();
+    expect(commissionVisitEvidence(finished, current(finished))).toEqual([]);
+    expect(settleCommissionCoverage(finished, injured)).toBe(finished);
+  });
+
+  it.each(["summary", "marked", "unmarked"] as const)("settles owner %s attendance on the actual source and never assigns staff credit", async (mode) => {
+    const job = current(base), visit = job.visit!;
+    const solo = { ...base, finances: { ...base.finances!, employees: [] } };
+    const booked = bookOwnerCommissionVisit(solo, job);
+    const activity = booked.schedule.activities[visit.day]!;
+    const key = getInteractiveActivityCompletionKey(activity, visit.day);
+    useGameStore.setState({ gameState: booked, weekSimulation: null, activeSession: null });
+    store().scheduleActivity({ type: "followUpSession", targetId: own, slots: 1, description: "Personal return" }, visit.day);
+    expect(store().gameState!.schedule.activities[visit.day]?.commissionVisitId).toBe(job.id);
+    store().startWeekSimulation();
+    if (mode !== "summary") {
+      const day = store().weekSimulation!.dayResults[visit.day];
+      store().startObservationSession(activity.type, buildInteractivePlayerPool(day, booked), client,
+        { activityInstanceId: key, returnScreen: "weekSimulation" });
+      store().beginSession();
+      const session = store().activeSession!;
+      expect(session).toMatchObject({ mode: "fullObservation", watchSourceId: visit.sourceId, observationGround: visit.ground });
+      if (mode === "marked") {
+        const fact = resolveEyeTestFact(session, 0, 2, client)!;
+        expect(store().markEyeTestObservation({ phaseIndex: 0, frameIndex: 2, playerId: client, factId: fact.id,
+          reaction: "promising", interpretation: "noConclusion", confidence: "working", nextTest: "Look again." })).toBe(true);
+      }
+      for (let index = 0; index < session.phases.length; index++) {
+        const live = store().activeSession!;
+        if (isHalfTimePhase(live, live.currentPhaseIndex)) store().setSessionHalftimeApproach("challenge");
+        store().advanceSessionPhase();
+      }
+      store().endObservationSession();
+    }
+    await store().fastForwardWeek();
+    const finished = store().gameState!, result = current(finished);
+    expect(result.visit?.status).toBe("attended");
+    expect(result.staffNote).toBeUndefined();
+    const reads = Object.values(finished.observations).filter(o => o.activityInstanceId === key);
+    expect(reads.filter(o => isCommissionVisitSource(finished, result, o.id))).toHaveLength(mode === "unmarked" ? 0 : 1);
+    expect(commissionVisitEvidence(finished, result)).toHaveLength(0);
+  }, 60_000);
+});

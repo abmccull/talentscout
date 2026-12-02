@@ -1,4 +1,5 @@
 import { canRunEmployerTrial } from "@/engine/youth/employerVacancy";
+import { isCurrentOwnerCommissionSlot } from "@/engine/finance/clientCoverage";
 import type { VenueDayModifiers } from "./weeklyActivityModifiers";
 import type {
   Activity,
@@ -422,6 +423,7 @@ export function processWeeklyYouthObservationActivities(
   for (const { activity, dayIndex } of scheduled) {
     const key = getInteractiveActivityCompletionKey(activity, dayIndex);
     if (!activity.targetId || completedInteractiveIds.has(key)) continue;
+    if (!isCurrentOwnerCommissionSlot(gameState, activity, dayIndex)) continue;
     if (activity.eyeTestFollowUp) {
       actObsMessages.push({
         id: `untested-watch-${season}-${week}-${key}`, week, season, type: "feedback",
@@ -436,7 +438,8 @@ export function processWeeklyYouthObservationActivities(
       if (player && activity.type === "followUpSession" && weekResult.followUpSessionsExecuted > 0) {
         recordObservation(produceWeeklyPlayerObservation({
           state: stateWithScheduleApplied, rng: actObsRng, scout: currentScout, player,
-          context: "followUpSession", activityInstanceId: key, existingObservations: playerEvidence(player.id),
+          context: "followUpSession", activityInstanceId: key, watchSourceId: activity.fieldFixtureSourceId,
+          existingObservations: playerEvidence(player.id),
         }));
         weekObservationsGenerated++;
       }
@@ -446,7 +449,7 @@ export function processWeeklyYouthObservationActivities(
     if (activity.type === "followUpSession" && weekResult.followUpSessionsExecuted > 0) {
       const result = produceWeeklyVenueObservation({
         state: stateWithScheduleApplied, rng: actObsRng, scout: currentScout, youth, context: "followUpSession",
-        activityInstanceId: key, existingObservations: playerEvidence(youth.player.id),
+        activityInstanceId: key, watchSourceId: activity.fieldFixtureSourceId, existingObservations: playerEvidence(youth.player.id),
       });
       recordObservation(result.observation);
       updatedUnsignedYouthObs[youth.id] = result.updatedYouth;
@@ -501,6 +504,7 @@ export function processWeeklyYouthObservationActivities(
   }
 
   const completedTargetedActivities = getScheduledActivityInstances(stateWithScheduleApplied.schedule)
+    .filter(({ activity, dayIndex }) => isCurrentOwnerCommissionSlot(gameState, activity, dayIndex))
     .map((entry) => entry.activity)
     .filter((activity) =>
       Boolean(activity.targetId) && (

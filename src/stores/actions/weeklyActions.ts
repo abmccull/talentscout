@@ -279,6 +279,12 @@ export function createWeeklyActions(
   scheduleActivity: (activity: Activity, dayIndex: number) => {
     const { gameState } = get();
     if (!gameState || isWeekPlanningLocked(gameState)) return;
+    // The client invitation has exactly one dated place; its store action books only that slot.
+    if (activity.commissionVisitId) {
+      const job = gameState.finances?.clientFieldwork?.find(j => j.id === activity.commissionVisitId && j.status === "active");
+      if (job?.visit?.day === dayIndex && !get().weekSimulation) get().bookPersonalClientVisit();
+      return;
+    }
     if (!canRunEmployerTrial(gameState, activity)) return;
     const sourceVisitId = activity.fieldworkPlanId ?? activity.fieldVisitReturn?.sourceSessionId;
     if (sourceVisitId) {

@@ -49,6 +49,17 @@ describe("suggest a youth scout's ordinary week", () => {
     expect(state.finances.clientFieldwork?.[0].status).toBe("active");
   });
 
+  it("leaves an open commissioned afternoon available for the owner and avoids overlapping multi-day suggestions", () => {
+    const state = makeState();
+    const job = { id: "club-visit", status: "active", playerId: "subject", question: { kind: "secondWatch" },
+      visit: { status: "open", week: state.currentWeek, season: state.currentSeason, day: 1 } };
+    state.finances = { ...state.finances!, clientFieldwork: [job] } as unknown as NonNullable<GameState["finances"]>;
+    const plan = suggestYouthWeek(state, available);
+    expect(plan.some(({ day, activity }) => day <= 1 && day + activity.slots > 1)).toBe(false);
+    expect(plan.some(({ activity }) => activity.type === "writeReport")).toBe(false);
+    expect(plan.find(({ activity }) => activity.type === "schoolMatch")?.day).toBe(2);
+  });
+
   it("alternates a shortlisted player's eligible return visit with finding new prospects", () => {
     const state = makeState();
     state.watchlist = ["subject"];

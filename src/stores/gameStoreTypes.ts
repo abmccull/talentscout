@@ -7,6 +7,7 @@ import type {
   CardEvent,
   CareerPath,
   Club,
+  ClientAdviceInput,
   ConsultingContract,
   ConvictionLevel,
   DataSubscriptionTier,
@@ -316,6 +317,9 @@ export interface GameStoreState {
 
   weekSimulation: WeekSimulationState | null;
   startWeekSimulation: () => void;
+  continueToNextDecision: () => Promise<void>;
+  deferWeekDecision: (id: string) => void;
+  setPersonalVisit: (dayIndex: number, attend: boolean) => void;
   chooseSimulationInteraction: (
     optionId: string,
     focusedPlayerIds?: string[],
@@ -428,7 +432,9 @@ export interface GameStoreState {
     focusRegionId?: string,
   ) => void;
   changeLifestyle: (level: LifestyleLevel) => void;
-  acceptClientFieldwork: (offerId: string, playerId: string) => void;
+  acceptClientFieldwork: (offerId: string, playerId: string, comparisonPlayerId?: string) => void;
+  deliverClientAdvice: (jobId: string, input: ClientAdviceInput) => void;
+  bookPersonalClientVisit: () => void;
   delegateClientFieldwork: (employeeId: string) => void;
   declineClientOffer: (offerId: string) => void;
   withdrawClientFieldwork: () => void;

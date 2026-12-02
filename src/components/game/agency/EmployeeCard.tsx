@@ -427,6 +427,7 @@ export function EmployeeCard({
 
       {/* Assignment dropdown */}
       {emp.currentAssignment?.placementCheckId && <p className="text-sm">Visiting a recently signed player this week. Regular duties will resume after the visit.</p>}
+      {emp.currentAssignment?.fieldworkId && <p className="text-sm">Reserved for client fieldwork.</p>}
       {!emp.onLeave && !emp.currentAssignment?.placementCheckId && assignmentOpts.length > 0 && (
         <div className="flex items-center gap-2">
           <label htmlFor={`assign-${emp.id}`} className="text-xs text-zinc-500 shrink-0">
@@ -463,7 +464,7 @@ export function EmployeeCard({
           </label>)}
 
       {/* Training */}
-      {emp.skills && !emp.activeTraining && !emp.onLeave && !emp.currentAssignment?.placementCheckId && (
+      {emp.skills && !emp.activeTraining && !emp.onLeave && !emp.currentAssignment?.fieldworkId && !emp.currentAssignment?.placementCheckId && (
         <div className="space-y-1">
           <span className="text-xs text-zinc-500">Train:</span>
           <div className="flex flex-wrap gap-1">

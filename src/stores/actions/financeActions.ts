@@ -110,7 +110,8 @@ import {
   ensureScoutingCaseForReport,
   recordMarketplaceDelivery,
 } from "@/engine/reports/scoutingCases";
-import { acceptClientFieldwork, declineClientOffer, withdrawClientFieldwork, delegateClientFieldwork, deliverClientFieldwork, requestPersonalVerification } from "@/engine/finance/clientFieldwork";
+import { acceptClientFieldwork, bookPersonalClientVisit, declineClientOffer, withdrawClientFieldwork, delegateClientFieldwork, deliverClientAdvice, deliverClientFieldwork, requestPersonalVerification } from "@/engine/finance/clientFieldwork";
+import type { ClientAdviceInput } from "@/engine/core/types";
 import { getStaffWorkReviewPreview, getWeeklyStaffSignoffs, staffDeliveryRestriction } from "@/engine/finance/staffWorkReview";
 import { knownScoutingIds, resolvePlayerEntity } from "@/lib/playerResolution";
 import { normalizeCountryKey } from "@/lib/country";
@@ -148,7 +149,7 @@ function completeFreeAgentSigning(
 export function createFinanceActions(get: GetState, set: SetState) {
   function applyFieldwork(action: (state: GameState) => GameState) {
     const state = get().gameState;
-    if (!state) return;
+    if (!state || get().weekSimulation) return;
     const next = action(state);
     if (state !== next) set({ gameState: next });
   }
@@ -411,7 +412,9 @@ export function createFinanceActions(get: GetState, set: SetState) {
       }
     },
 
-    acceptClientFieldwork: (offerId: string, playerId: string) => applyFieldwork((state) => acceptClientFieldwork(state, offerId, playerId)),
+    acceptClientFieldwork: (offerId: string, playerId: string, comparisonPlayerId?: string) => applyFieldwork((state) => acceptClientFieldwork(state, offerId, playerId, comparisonPlayerId)),
+    deliverClientAdvice: (jobId: string, input: ClientAdviceInput) => applyFieldwork(state => deliverClientAdvice(state, jobId, input)),
+    bookPersonalClientVisit: () => applyFieldwork(bookPersonalClientVisit),
     delegateClientFieldwork: (employeeId: string) => applyFieldwork((state) => delegateClientFieldwork(state, employeeId)),
     declineClientOffer: (offerId: string) => applyFieldwork((state) => declineClientOffer(state, offerId)),
     withdrawClientFieldwork: () => applyFieldwork(withdrawClientFieldwork),
@@ -944,7 +947,8 @@ export function createFinanceActions(get: GetState, set: SetState) {
 
     assignEmployeeToAgencySatellite: (employeeId: string, officeId: string) => {
       const { gameState } = get();
-      if (!gameState?.finances || gameState.finances.employees.find(emp => emp.id === employeeId)?.currentAssignment?.placementCheckId) return;
+      const assignment = gameState?.finances?.employees.find(emp => emp.id === employeeId)?.currentAssignment;
+      if (!gameState?.finances || assignment?.placementCheckId || assignment?.fieldworkId) return;
       set({ gameState: { ...gameState, finances: assignEmployeeToSatellite(gameState.finances, employeeId, officeId) } });
     },
 
@@ -957,7 +961,8 @@ export function createFinanceActions(get: GetState, set: SetState) {
 
     trainAgencyEmployee: (employeeId: string, skillIndex: 1 | 2 | 3) => {
       const { gameState } = get();
-      if (!gameState?.finances || gameState.finances.employees.find(emp => emp.id === employeeId)?.currentAssignment?.placementCheckId) return;
+      const assignment = gameState?.finances?.employees.find(emp => emp.id === employeeId)?.currentAssignment;
+      if (!gameState?.finances || assignment?.placementCheckId || assignment?.fieldworkId) return;
       const updated = enrollInTraining(gameState.finances, employeeId, skillIndex);
       if (updated) {
         // Fix the week/season on the training transaction

@@ -14,9 +14,13 @@ import type { DayResult, GameState, ScoutSkill } from "@/engine/core/types";
 import { ACTIVITY_MODE_MAP, INTERACTIVE_ACTIVITIES } from "@/engine/observation/types";
 import { groundActivityLabel } from "@/engine/world/observationBooking";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
-import { knownScoutingIds, resolvePlayerEntity } from "@/lib/playerResolution";
+import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { useAudio } from "@/lib/audio/useAudio";
 import { DELEGATION_POLICIES } from "@/engine/core/weeklyStrategy";
+import { ContinueDecisionButton, WeekDecisionPrompt } from "./calendar/WeekDecisionControls";
+import { buildInteractivePlayerPool, resolveSessionTargetId, type SessionPlayerPoolEntry } from "@/engine/observation/interactivePlayerPool";
+export { buildInteractivePlayerPool, resolveSessionTargetId } from "@/engine/observation/interactivePlayerPool";
+import { nextWeekDecision } from "@/engine/core/weekDecisions";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -161,123 +165,6 @@ function formatFatigueChange(change: number): { text: string; className: string 
     return { text: `+${change} fatigue`, className: "text-amber-400" };
   }
   return { text: `+${change} fatigue`, className: "text-red-400" };
-}
-
-type SessionPlayerPoolEntry = {
-  playerId: string;
-  name: string;
-  position: string;
-};
-
-export function buildInteractivePlayerPool(
-  dayResult: DayResult | undefined,
-  gameState: GameState | null,
-): SessionPlayerPoolEntry[] {
-  if (!dayResult?.activity || !gameState) return [];
-
-  const groundRoster = dayResult.activity.groundRoster;
-  const present = groundRoster && new Set(groundRoster);
-  const poolById = new Map<string, SessionPlayerPoolEntry>();
-  const addPlayer = (
-    playerId: string | undefined,
-    name: string | undefined,
-    position: string | undefined,
-  ) => {
-    if (!playerId || !name || !position || (present && !present.has(playerId))) return;
-    if (!poolById.has(playerId)) {
-      poolById.set(playerId, { playerId, name, position });
-    }
-  };
-
-  for (const obs of dayResult.observations) {
-    addPlayer(obs.playerId, obs.playerName, obs.position ?? "UNK");
-  }
-
-  const targetId = dayResult.activity.targetId;
-  if (targetId && dayResult.activity.type !== "attendMatch") {
-    const resolved = resolvePlayerEntity(gameState, targetId);
-    if (resolved) {
-      addPlayer(
-        resolved.player.id,
-        `${resolved.player.firstName} ${resolved.player.lastName}`,
-        resolved.player.position,
-      );
-    }
-  }
-
-  const focusedIds = dayResult.interaction?.focusedPlayerIds
-    ?? (dayResult.interaction?.focusedPlayerId ? [dayResult.interaction.focusedPlayerId] : []);
-  for (const focusedId of focusedIds) {
-    const resolved = resolvePlayerEntity(gameState, focusedId);
-    if (resolved) {
-      addPlayer(
-        resolved.player.id,
-        `${resolved.player.firstName} ${resolved.player.lastName}`,
-        resolved.player.position,
-      );
-    }
-  }
-
-  if (groundRoster) {
-    const known = knownScoutingIds(gameState);
-    const named = new Set([...(dayResult.activity.hostIntroductions ?? []), ...(dayResult.activity.identifiableYouthIds ?? [])]);
-    for (const id of groundRoster.filter(id => known.has(id) || named.has(id))) {
-      const player = resolvePlayerEntity(gameState, id)?.player;
-      if (player) addPlayer(player.id, player.firstName + " " + player.lastName, player.position);
-    }
-    return [...poolById.values()];
-  }
-  if (dayResult.activity.type === "attendMatch" && targetId) {
-    const ratings = gameState.matchRatings[targetId];
-    for (const playerId of Object.keys(ratings ?? {})) {
-      const player = resolvePlayerEntity(gameState, playerId)?.player;
-      if (player) addPlayer(player.id, player.firstName + " " + player.lastName, player.position);
-    }
-  }
-
-  if (poolById.size === 0 && !dayResult.activity.eyeTestFollowUp && ACTIVITY_MODE_MAP[dayResult.activity.type] !== "fullObservation") {
-    const knownIds = new Set([
-      ...gameState.watchlist,
-      ...gameState.discoveryRecords.map((entry) => entry.playerId),
-      ...Object.values(gameState.observations).map((entry) => entry.playerId),
-      ...Object.values(gameState.reports).map((entry) => entry.playerId),
-      ...Object.values(gameState.unsignedYouth)
-        .filter((youth) => youth.discoveredBy.includes(gameState.scout.id))
-        .map((youth) => youth.player.id),
-    ]);
-    for (const playerId of knownIds) {
-      const known = resolvePlayerEntity(gameState, playerId)?.player;
-      if (known) addPlayer(known.id, `${known.firstName} ${known.lastName}`, known.position);
-      if (poolById.size >= 12) break;
-    }
-  }
-
-  return [...poolById.values()].slice(0, 16);
-}
-
-export function resolveSessionTargetId(
-  dayResult: DayResult | undefined,
-  playerPool: SessionPlayerPoolEntry[],
-  gameState: GameState | null,
-): string | undefined {
-  if (!dayResult?.activity || playerPool.length === 0) return undefined;
-  const allowed = new Set(playerPool.map((p) => p.playerId));
-  const selectedFocusIds = dayResult.interaction?.focusedPlayerIds ?? [];
-  for (const focusId of selectedFocusIds) {
-    if (allowed.has(focusId)) return focusId;
-  }
-  if (dayResult.interaction?.focusedPlayerId && allowed.has(dayResult.interaction.focusedPlayerId)) {
-    return dayResult.interaction.focusedPlayerId;
-  }
-  if (dayResult.activity.targetId && allowed.has(dayResult.activity.targetId)) {
-    return dayResult.activity.targetId;
-  }
-  if (dayResult.observations[0]?.playerId && allowed.has(dayResult.observations[0].playerId)) {
-    return dayResult.observations[0].playerId;
-  }
-  const canonicalTarget = gameState && dayResult.activity.targetId
-    ? resolvePlayerEntity(gameState, dayResult.activity.targetId)?.player.id : undefined;
-  return canonicalTarget && allowed.has(canonicalTarget) ? canonicalTarget : undefined;
 }
 
 /** A completed personal watch supplants the delegated preview in the daily recap as well as at settlement. */
@@ -843,6 +730,7 @@ export function WeekSimulationScreen() {
   }, [dayResults, currentDay, gameState]);
   const isLastDay = currentDay >= dayResults.length - 1;
   const isComplete = currentDay >= 7;
+  const pausedDecision = gameState?.schedule.decisionProgress?.pauseId && gameState.schedule.decisionProgress.pauseId === nextWeekDecision(gameState, currentDay, currentDayResult)?.id;
   const interactivePlayerPool = useMemo(
     () => buildInteractivePlayerPool(currentDayResult, gameState),
     [currentDayResult, gameState],
@@ -859,7 +747,7 @@ export function WeekSimulationScreen() {
   );
   const interactiveSessionCompleted = !!currentActivityInstanceKey
     && completedInteractiveSet.has(currentActivityInstanceKey);
-  const activityMode = currentDayResult?.activity?.eyeTestFollowUp || currentDayResult?.activity?.fieldVisitReturn ? "fullObservation"
+  const activityMode = currentDayResult?.activity?.eyeTestFollowUp || currentDayResult?.activity?.fieldVisitReturn || currentDayResult?.activity?.commissionVisitId ? "fullObservation"
     : currentDayResult?.activity && ACTIVITY_MODE_MAP[currentDayResult.activity.type];
   const canLaunchInteractiveSession = interactiveActivitySupported
     && (interactivePlayerPool.length > 0 || Boolean(activityMode && activityMode !== "fullObservation"))
@@ -912,7 +800,7 @@ export function WeekSimulationScreen() {
 
   useEffect(() => {
     if (!autoPlayWeekSimulation || shouldReduceMotion) return;
-    if (interactionPending || isComplete || isAdvancingWeek || canLaunchInteractiveSession) {
+    if (pausedDecision || interactionPending || isComplete || isAdvancingWeek || canLaunchInteractiveSession) {
       return;
     }
     const timeoutId = window.setTimeout(advanceDayWithFeedback, 1400);
@@ -922,6 +810,7 @@ export function WeekSimulationScreen() {
     autoPlayWeekSimulation,
     shouldReduceMotion,
     interactionPending,
+    pausedDecision,
     isComplete,
     isAdvancingWeek,
     canLaunchInteractiveSession,
@@ -1008,6 +897,8 @@ export function WeekSimulationScreen() {
               data-testid="current-day-journey"
             >
               <h2 id="current-day-journey-heading" className="sr-only">Current day details</h2>
+              <WeekDecisionPrompt watch={canLaunchInteractiveSession ? launchInteractiveSession : undefined} />
+              {!pausedDecision &&
               <AnimatePresence mode="wait" initial={false}>
                 {weeklyTransactionError ? (
                   <Card className="flex min-h-64 flex-col items-center justify-center border-red-400/30 bg-zinc-900/90 p-8 text-center shadow-2xl">
@@ -1067,12 +958,13 @@ export function WeekSimulationScreen() {
                     )}
                   </motion.div>
                 )}
-              </AnimatePresence>
+              </AnimatePresence>}
             </section>
           </div>
 
           <footer className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 mt-4 flex shrink-0 flex-col gap-3 border-t border-[var(--border)] bg-[var(--surface)] px-3 py-3 sm:flex-row sm:items-center sm:justify-between md:bottom-0 lg:static lg:px-0">
             <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:items-center">
+              {!isComplete && <ContinueDecisionButton />}
               {isComplete ? (
                 <Button
                   size="lg"

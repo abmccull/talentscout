@@ -110,6 +110,7 @@ export function produceWeeklyPlayerObservation(
     (input.extraAttributes ?? 0) + memoryDetailBonus + masteryEffect.extraAttributes,
     {
       situation: evidence.situation,
+      watchSourceId: input.watchSourceId,
       regionalAccuracy: getObservationRegionalAccuracy(input.scout, evidence.situation.countryId, input.state.regionalKnowledge),
       activityInstanceId: evidence.activityInstanceId,
       difficulty: input.state.difficulty,

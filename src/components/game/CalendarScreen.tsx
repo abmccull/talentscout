@@ -52,7 +52,9 @@ import { PlannerCompareTray } from "./calendar/PlannerCompareTray";
 import { PlannerOpportunitySheet } from "./calendar/PlannerOpportunitySheet";
 import { resolvePendingFeaturedActivity } from "./calendar/pendingFocus";
 import { FieldworkPlanQueue } from "./calendar/FieldworkPlanQueue";
+import { CommissionCoverage } from "./career/CommissionCoverage";
 import { PlannerWeekStrip } from "./calendar/PlannerWeekStrip";
+import { ContinueDecisionButton, WeekDecisionPrompt } from "./calendar/WeekDecisionControls";
 import { PlannerWeeklyStanceCard } from "./calendar/PlannerWeeklyStanceCard";
 import { buildPlannerCareerPressure } from "./calendar/plannerCareerPressure";
 import { nextPlannerWork, suggestYouthWeek } from "./calendar/suggestYouthWeek";
@@ -821,6 +823,8 @@ export function CalendarScreen() {
                 </Tooltip>
               )}
             </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+            <ContinueDecisionButton />
             <Tooltip content="Process all scheduled activities and advance to the next week." side="bottom">
               <Button
                 ref={advanceWeekButtonRef}
@@ -839,6 +843,7 @@ export function CalendarScreen() {
                 Advance Week
               </Button>
             </Tooltip>
+            </div>
           </div>
         </div>
 
@@ -882,7 +887,9 @@ export function CalendarScreen() {
         )}
 
         <div className="planner-schedule-and-opportunities">
+        {activeCommission?.visit && <CommissionCoverage state={gameState} job={activeCommission} />}
         <FieldworkPlanQueue />
+        <WeekDecisionPrompt chooseAudience={chooseScheduledAudience} />
         <PlannerWeekStrip
           dayKeys={DAY_KEYS}
           activities={activities}

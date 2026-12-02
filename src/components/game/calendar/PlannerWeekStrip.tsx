@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { YouthPortraitWithFallback } from "@/components/game/YouthPortrait";
 import { groundActivityLabel } from "@/engine/world/observationBooking";
 import { ACTIVITY_DISPLAY } from "./ActivityCard";
+import { PersonalVisitToggle } from "./WeekDecisionControls";
 
 interface PlannerWeekStripProps {
   dayKeys: readonly string[];
@@ -259,6 +260,7 @@ export function PlannerWeekStrip({
                   <p className="text-meta text-zinc-400">
                     Occupies {activity.slots} day{activity.slots === 1 ? "" : "s"}.
                   </p>
+                  {!planningLocked && <PersonalVisitToggle activity={activity} day={dayIndex} />}
                 </div>
               ) : (
                 <button

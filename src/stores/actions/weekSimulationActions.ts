@@ -1,4 +1,5 @@
 import { canRunEmployerTrial } from "@/engine/youth/employerVacancy";
+import { isCurrentOwnerCommissionSlot } from "@/engine/finance/clientCoverage";
 import type { GetState, SetState } from "./types";
 import type { GameScreen } from "../gameStoreTypes";
 import type {
@@ -46,6 +47,8 @@ import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { knownScoutingIds } from "@/lib/playerResolution";
 import { isDemoLimitReached } from "@/lib/demo";
 import { produceWeeklyVenueObservation } from "./weeklyObservationProducer";
+import { createWeekDecisionActions, saveDecisionProgress } from "./weekDecisionActions";
+import { restoreDecisionDays } from "@/engine/core/weekDecisions";
 
 type SimulationChoiceId = ActivityChoiceId;
 
@@ -96,6 +99,7 @@ export function createWeekSimulationActions(
   } = dependencies;
 
   return {
+    ...createWeekDecisionActions(get, set),
     // ── Day-by-day simulation actions ────────────────────────────────────────
 
   startWeekSimulation: () => {
@@ -367,6 +371,7 @@ export function createWeekSimulationActions(
       for (const instance of getScheduledActivityInstances(gameState.schedule)) {
         if (!(YOUTH_VENUE_TYPES as readonly string[]).includes(instance.activity.type)) continue;
         if (!canRunEmployerTrial(gameState, instance.activity)) continue;
+        if (!isCurrentOwnerCommissionSlot(gameState, instance.activity, instance.dayIndex)) continue;
         const venueType = instance.activity.type as YouthVenueType;
         hasVenue = true;
         const tournament = instance.activity.targetId ? gameState.youthTournaments?.[instance.activity.targetId] : undefined;
@@ -618,14 +623,14 @@ export function createWeekSimulationActions(
       )?.player.id;
 
     set({
-      weekSimulation: {
+      weekSimulation: restoreDecisionDays(gameState, {
         dayResults,
         currentDay: 0,
         pendingWorldTick: false,
         focusedYouthPlayerId: workingCaseId,
         focusedYouthPlayerIds: workingCaseId ? [workingCaseId] : undefined,
         youthVenueResults,
-      },
+      }),
       currentScreen: "weekSimulation",
     });
   },
@@ -746,6 +751,7 @@ export function createWeekSimulationActions(
           : weekSimulation.focusedYouthPlayerIds,
       },
     });
+    if (gameState.schedule.decisionProgress) saveDecisionProgress(gameState, get().weekSimulation, currentDay, set);
   },
 
   advanceDay: async () => {
@@ -807,6 +813,8 @@ export function createWeekSimulationActions(
           currentDay: nextDay,
         },
       });
+      const state = get().gameState;
+      if (state?.schedule.decisionProgress) saveDecisionProgress(state, get().weekSimulation, nextDay, set);
     }
   },
 

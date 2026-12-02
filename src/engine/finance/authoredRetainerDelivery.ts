@@ -8,6 +8,7 @@ import { getCommissionDisclosureRisk } from "../youth/caseWork";
 import { ensureClientRelationship, recordClientDelivery } from "./clientRelationships";
 import { isValidYouthRetainerBrief } from "./retainerBriefs";
 import { recordRetainerDelivery } from "./retainers";
+import { adviceVisitKey } from "./clientAdviceHistory";
 
 function citedSources(state: GameState, report: ScoutReport, playerId: string) {
   const filed = gameDateOrdinal({ season: report.submittedSeason, week: report.submittedWeek });
@@ -43,6 +44,16 @@ export function eligibleRetainerReports(state: GameState, contractId: string): S
     if (delivery.clubId === clubId && delivery.reportId) credited.add(delivery.reportId);
   }
   const usedSources = new Map<string, Set<string>>();
+  for (const job of finances.clientFieldwork ?? []) {
+    if (job.clubId !== clubId || !job.advice?.retainerContractId) continue;
+    for (const row of job.advice.citations) {
+      const sources = usedSources.get(row.playerId) ?? new Set<string>();
+      sources.add(row.sourceId);
+      const observation = state.observations[row.id];
+      if (observation && adviceVisitKey(observation) === row.sourceId) sources.add("observation:" + observation.id);
+      usedSources.set(row.playerId, sources);
+    }
+  }
   for (const id of credited) {
     const used = state.reports[id];
     if (!used) continue;

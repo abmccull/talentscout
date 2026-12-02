@@ -78,7 +78,8 @@ export function OfficesTab({
 
   // Employees not already in a satellite office
   const assignedEmployeeIds = new Set(satelliteOffices.flatMap((o) => o.employeeIds));
-  const unassignedEmployees = employees.filter((e) => !assignedEmployeeIds.has(e.id));
+  const unassignedEmployees = employees.filter((e) => !assignedEmployeeIds.has(e.id)
+    && !e.currentAssignment?.fieldworkId && !e.currentAssignment?.placementCheckId);
 
   return (
     <div className="space-y-4">

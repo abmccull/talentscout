@@ -1,5 +1,6 @@
 import type { GameState, ScoutReport } from "../core/types";
 import { getCommissionDisclosureRisk } from "../youth/caseWork";
+import { reportVisitKeys } from "../finance/clientAdviceHistory";
 
 export interface ReportMarketAudience {
   targetClubId?: string;
@@ -16,6 +17,11 @@ export function getReportMarketAudience(state: GameState, report: ScoutReport, t
     .filter((id): id is string => Boolean(id));
   if (exclusive) {
     if (report.retainerDelivery) scoped.push(report.retainerDelivery.clubId);
+    const sources = reportVisitKeys(state, report);
+    const playerId = state.unsignedYouth?.[report.playerId]?.player.id ?? report.playerId;
+    for (const job of state.finances?.clientFieldwork ?? []) {
+      if (job.advice?.citations.some(row => row.playerId === playerId && sources.has(row.sourceId))) scoped.push(job.clubId);
+    }
     // A direct delivery is a real disclosure even if no money changed hands or the academy declined.
     for (const delivery of Object.values(state.reportDeliveries ?? {})) {
       if (delivery.reportId === report.id && delivery.channel === "directPlacement") scoped.push(delivery.clubId);

@@ -697,6 +697,8 @@ export interface ObservationSession {
  * Passed to the session factory function.
  */
 export interface SessionConfig {
+  /** A booked client second watch is played on its actual pitch. */
+  commissionVisitId?: string;
   fieldVisitReturn?: import("../core/types/activities").Activity["fieldVisitReturn"];
   observationGround?: import("../world/observationGrounds").GroundSnapshot;
   eyeTestFollowUp?: import("../core/types/scouting").PlannedEyeTest;

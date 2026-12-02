@@ -76,6 +76,8 @@ export interface TargetOption {
 }
 
 export interface Activity {
+  /** The owner explicitly wants decision-led advancement to stop at this visit. */
+  attendPersonally?: true;
   /**
    * Unique schedule instance identifier.
    * Multi-slot activities share the same instanceId across occupied slots.
@@ -121,6 +123,8 @@ export interface Activity {
   fieldVisitReturn?: { sourceSessionId: string; match: "smallSided" | "fullPitch" };
   /** Binds a scheduled day to the private intention it consumed. */
   fieldworkPlanId?: string;
+  /** A fixed, named client invitation. Its authoritative date and roster are in the commission. */
+  commissionVisitId?: string;
   /** How the scout frames a youth placement pitch to the destination club. */
   placementPitchPosture?: PlacementPitchPosture;
   /** Safeguard or pathway commitment attached to a youth placement pitch. */
@@ -153,6 +157,7 @@ export interface FieldVisitRoster {
 }
 
 export interface WeekSchedule {
+  decisionProgress?: import("../weekDecisions").WeekDecisionProgress;
   week: number;
   season: number;
   /**

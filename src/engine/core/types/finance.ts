@@ -1,7 +1,7 @@
 /** Agency finance, staff, contracts, equipment and the operating ledger. */
 
 import type { CareerTier } from "./careerProfile";
-import type { GameDate, Position } from "./player";
+import type { GameDate, PlayerAttribute, Position } from "./player";
 
 export type CareerPath = "club" | "independent";
 
@@ -166,6 +166,38 @@ export interface AgencyEmployee {
   activeTraining?: EmployeeTraining;
 }
 
+export type ClientAdviceDecision = "invite" | "watchAgain" | "pass" | "insufficient";
+
+/** The agreed commission, frozen at acceptance so later changes to a vacancy do not rewrite the question. */
+export interface ClientQuestion {
+  kind: "trialReadiness" | "roleFit" | "comparison" | "secondWatch" | "alternative";
+  prompt: string;
+  decisionContext: string;
+  scope: "single" | "comparison";
+  evidenceRule: "retained" | "commissionVisit";
+  positions: Position[];
+  maxAge: number;
+  country?: string;
+  minimumSources: number;
+  roleAttributes?: PlayerAttribute[];
+}
+
+export interface ClientAdviceInput {
+  decision: ClientAdviceDecision;
+  playerId: string;
+  observationIds: string[];
+  retainerContractId?: string;
+}
+
+export interface ClientAdviceReceipt extends ClientAdviceInput {
+  sourceIds: string[];
+  citations: { id: string; playerId: string; sourceId: string; label: string; attributes?: PlayerAttribute[] }[];
+  date: GameDate;
+  feePaid: number;
+  qualityScore: number;
+  nextStep: "trialConsideration" | "anotherWatch" | "seekAlternative" | "closedWithoutOpinion";
+}
+
 export interface ClientFieldwork {
   id: string;
   kind: "brief" | "repeat" | "grassroots";
@@ -173,13 +205,17 @@ export interface ClientFieldwork {
   parentId?: string;
   clubId: string;
   playerId: string;
+  comparisonPlayerId?: string;
+  question?: ClientQuestion;
+  advice?: ClientAdviceReceipt;
+  visit?: import("../../finance/clientCoverage").ClientCoverageVisit;
   fee: number;
   opened: GameDate;
   due: GameDate;
   status: "active" | "delivered" | "expired" | "withdrawn";
   employeeId?: string;
   delegated?: GameDate;
-  staffNote?: { employeeName: string; date: GameDate; readings: string[] };
+  staffNote?: { employeeName: string; employeeId?: string; sourceId?: string; date: GameDate; readings: string[]; attributes?: PlayerAttribute[] };
   verifyingFrom?: GameDate;
   verifiedObservationId?: string;
   reportId?: string;
