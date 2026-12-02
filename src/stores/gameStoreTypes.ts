@@ -199,6 +199,7 @@ export interface ClubStanding {
 export interface GameStoreState {
   respondToPlacementCheck: (eventId: string, choice: "visit" | "file") => void;
   adviseYouthPlacement: (youthId: string, advice: { kind: "recommend"; offerId: string } | { kind: "wait" | "decline" }) => void;
+  chooseYouthAgencyTerms: (reportId: string, choice: import("@/engine/core/types/agencyPlacement").AgencyPlacementQuote["choice"]) => void;
   chooseAcademyCandidate: (briefId: string, choice: import("@/engine/youth/employerVacancy").VacancyChoice, playerId?: string, citedObservationId?: string) => void;
   delegatePlacementCheck: (eventId: string, employeeId: string) => void;
   currentScreen: GameScreen;
@@ -381,6 +382,7 @@ export interface GameStoreState {
   dismissInsightResult: () => void;
 
   startReport: (playerId: string) => void;
+  sendSeniorIntroduction: (playerId: string, clubId: string, choice: "guaranteed" | "upside", quoteId: string, reportId?: string) => void;
   submitReport: (
     conviction: ConvictionLevel,
     summary: string,

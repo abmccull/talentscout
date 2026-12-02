@@ -7,9 +7,9 @@ import { estimateResaleProceeds, type PlayerPortfolioEarnings } from "@/engine/f
 import { getPlayerPortfolioValuation, type PortfolioMovement } from "@/engine/reports/playerPortfolioValuation";
 import type { PlayerPortfolioRow, PortfolioSeasonStats } from "@/engine/youth/playerPortfolio";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
-
-const currency = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 });
-export const portfolioMoney = (amount: number) => currency.format(amount);
+import type { AgencyPlacementAgreement } from "@/engine/core/types/agencyPlacement";
+import { PlayerPortfolioAgreements, portfolioMoney } from "./PlayerPortfolioAgreements";
+import { PlacementAftercare } from "../youth/PlacementAftercare";
 
 const statFields = [["Appearances", "appearances"], ["Starts", "starts"], ["Minutes", "minutes"], ["Goals", "goals"], ["Assists", "assists"]] as const;
 const movements = { youthSigning: "Youth registration", freeAgentSigning: "Free signing", permanentTransfer: "Permanent transfer", loanBuyOption: "Loan made permanent", loanStart: "Loan started", loanReturn: "Loan ended", loanRecall: "Loan recall", release: "Released" };
@@ -38,11 +38,14 @@ function SeasonLine({ stats }: { stats: PortfolioSeasonStats }) {
   </>;
 }
 
-function ContractEarnings({ state, earnings }: { state: GameState; earnings?: PlayerPortfolioEarnings }) {
+function ContractEarnings({ state, earnings, agreements }: {
+  state: GameState; earnings?: PlayerPortfolioEarnings; agreements: AgencyPlacementAgreement[];
+}) {
   const [sale, setSale] = useState("");
   const price = sale === "" ? null : Number(sale);
   const invalid = price !== null && (!Number.isSafeInteger(price) || price < 0);
-  const contracts = earnings?.placements ?? [];
+  const signedIds = new Set(agreements.map(agreement => agreement.id));
+  const contracts = (earnings?.placements ?? []).filter(contract => !signedIds.has(contract.recordId));
   const hasLiveRights = contracts.some(item => item.sellOnStatus === "conditional");
   return <section>
     <h3 className={sectionHeading}>Agency earnings</h3>
@@ -50,7 +53,8 @@ function ContractEarnings({ state, earnings }: { state: GameState; earnings?: Pl
       <div><dt className={secondary}>Placement fees</dt><dd className="font-semibold tabular-nums">{portfolioMoney(earnings?.placementFees ?? 0)}</dd></div>
       <div><dt className={secondary}>Sell-ons received</dt><dd className="font-semibold tabular-nums">{portfolioMoney(earnings?.sellOnReceipts ?? 0)}</dd></div>
     </dl>
-    {!contracts.length && <p className={`mt-2 ${secondary}`}>No recorded agency fee agreement.</p>}
+    {!contracts.length && !agreements.length && <p className={`mt-2 ${secondary}`}>No recorded agency fee agreement.</p>}
+    <PlayerPortfolioAgreements state={state} agreements={agreements} />
     {contracts.length > 0 && <ul className="mt-3 space-y-2">
       {contracts.map(item => <li key={item.recordId}>
         <p><strong>{state.clubs[item.clubId]?.name ?? "Unidentified club"}</strong> · S{item.season} W{item.week} · {portfolioMoney(item.placementFee)} at placement</p>
@@ -75,10 +79,12 @@ function ContractEarnings({ state, earnings }: { state: GameState; earnings?: Pl
   </section>;
 }
 
-export function PlayerPortfolioDetails({ state, player, earnings, onOpenDossier }: {
+export function PlayerPortfolioDetails({ state, player, earnings, agreements, showFamilyCheck, onOpenDossier }: {
   state: GameState;
   player: PlayerPortfolioRow;
   earnings?: PlayerPortfolioEarnings;
+  agreements: AgencyPlacementAgreement[];
+  showFamilyCheck: boolean;
   onOpenDossier: () => void;
 }) {
   const valuation = useMemo(() => getPlayerPortfolioValuation(state, player.playerId), [state, player.playerId]);
@@ -87,7 +93,7 @@ export function PlayerPortfolioDetails({ state, player, earnings, onOpenDossier 
   return <div className="space-y-4 text-sm">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <p className={secondary}>{placementClubs.length > 0 && `Placed with ${placementClubs.join(", ")}.`} {player.loanParentName && `On loan from ${player.loanParentName}.`}</p>
-      {resolvePlayerEntity(state, player.playerId) && <Button variant="outline" size="sm" onClick={onOpenDossier}>Open dossier</Button>}
+      {state.finances?.agencySolvency?.status !== "bankrupt" && resolvePlayerEntity(state, player.playerId) && <Button variant="outline" size="sm" onClick={onOpenDossier}>Open dossier</Button>}
     </div>
     <div className="grid min-w-0 gap-5 border-y border-[var(--border)] py-4 lg:grid-cols-2 lg:gap-8">
       <section className="min-w-0">
@@ -100,8 +106,9 @@ export function PlayerPortfolioDetails({ state, player, earnings, onOpenDossier 
             <span>{recentOutcomes[match.outcome]}{match.minutes !== null && ` · ${match.minutes} min`}</span>
           </li>)}</ul>}
       </section>
-      <ContractEarnings state={state} earnings={earnings} />
+      <ContractEarnings state={state} earnings={earnings} agreements={agreements} />
     </div>
+    {showFamilyCheck && <PlacementAftercare state={state} />}
     <section>
       <h3 className={sectionHeading}>Value and moves</h3>
       {estimate ? <p>Last reported estimate <strong>{estimate.range ? `${portfolioMoney(estimate.range[0])}–${portfolioMoney(estimate.range[1])}` : portfolioMoney(estimate.midpoint)}</strong> · S{estimate.season} W{estimate.week}</p> : <p className={secondary}>No report estimate on file.</p>}

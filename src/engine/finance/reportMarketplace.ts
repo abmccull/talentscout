@@ -44,10 +44,16 @@ import { getPhilosophyPreferredAgeRange } from "../world/recruitmentIdentity";
 /** Base price ranges by conviction level */
 const BASE_PRICES: Record<ConvictionLevel, [number, number]> = {
   note: [100, 200],
-  recommend: [400, 800],
-  strongRecommend: [1200, 2000],
-  tablePound: [3000, 5000],
+  recommend: [200, 350],
+  strongRecommend: [300, 500],
+  tablePound: [400, 650],
 };
+
+/** Procurement ceilings for a newly offered dossier at each established agency tier. */
+function reportFeeLimit(tier: number | undefined, exclusive: boolean): number {
+  const base = [800, 1_000, 1_250, 1_500, 1_800][Math.max(0, Math.min(4, (tier ?? 1) - 1))] ?? 800;
+  return base * (exclusive ? 2 : 1);
+}
 
 /** Maximum fallback age for legacy listings without an explicit deadline. */
 const MAX_LISTING_AGE_WEEKS = 4;
@@ -180,7 +186,8 @@ export function calculateReportPrice(
   const repMult = 0.8 + (scout.reputation / 100) * 0.6;
 
   const price = Math.round(base * qualityMult * clubTierMult * exclusivityMult * marketMult * repMult);
-  return Math.max(50, applySpecBonus(scout.primarySpecialization, "reportSales", price));
+  return Math.min(reportFeeLimit(scout.independentTier, isExclusive),
+    Math.max(50, applySpecBonus(scout.primarySpecialization, "reportSales", price)));
 }
 
 /**
@@ -194,6 +201,7 @@ export function estimateReportPriceRange(
   scoutReputation: number,
   marketTemperature: MarketTemperature,
   specialization?: Specialization,
+  independentTier?: number,
 ): {
   nonExclusive: number;
   exclusive: number;
@@ -220,12 +228,13 @@ export function estimateReportPriceRange(
   const repMult = 0.8 + (scoutReputation / 100) * 0.6;
 
   const rawPrice = Math.round(base * qualityMult * marketMult * repMult);
-  const nonExclusive = Math.max(50, specialization ? applySpecBonus(specialization, "reportSales", rawPrice) : rawPrice);
+  const nonExclusive = Math.min(reportFeeLimit(independentTier, false),
+    Math.max(50, specialization ? applySpecBonus(specialization, "reportSales", rawPrice) : rawPrice));
   const exclusive = Math.max(50, Math.round(nonExclusive * 2.0));
 
   // Range: ±20% to show variance from actual bids
   const low = Math.max(50, Math.round(nonExclusive * 0.8));
-  const high = Math.round(exclusive * 1.2);
+  const high = Math.min(reportFeeLimit(independentTier, true), Math.round(exclusive * 1.2));
 
   return { nonExclusive, exclusive, low, high, marketTemperature };
 }
@@ -563,7 +572,7 @@ function generateBidsForListing(
     );
     // Preserve the existing bargaining range, anchored to report quality,
     // reputation, club level and market demand rather than an arbitrary ask.
-    const reservationValue = Math.min(availableScoutingBudget,
+    const reservationValue = Math.min(availableScoutingBudget, reportFeeLimit(scout.independentTier, listing.isExclusive),
       Math.round(assessedValue * 2.5 * marketContext.valueMultiplier));
     amount = Math.max(
       Math.round(negotiationBase * 0.6 * marketContext.valueMultiplier),
@@ -660,7 +669,7 @@ function generateBidsForListing(
         // nonexclusive value; raising the listing ask cannot raise this ceiling.
         const upgradeMult = 2.0 + rng.next(); // 2.0 - 3.0
         const assessedValue = calculateReportPrice(report, scout, club, false, marketTemperature);
-        const upgradeAmount = Math.min(getClubScoutingBudget(club), Math.round(
+        const upgradeAmount = Math.min(getClubScoutingBudget(club), reportFeeLimit(scout.independentTier, true), Math.round(
           Math.min(listing.price, assessedValue) * upgradeMult * marketContext.valueMultiplier,
         ));
         if (upgradeAmount < 50) continue;

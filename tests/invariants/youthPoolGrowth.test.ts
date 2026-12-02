@@ -284,7 +284,16 @@ describe("unsigned-youth population integrity", () => {
     expect(after.reportDeliveries[competitor.delivery.id].decisionId).toBeUndefined();
     expect(Object.values(after.clubDecisions).filter(decision => decision.placementReportId === otherId)).toHaveLength(0);
     const signed = after.playerMovementHistory.find(move => move.playerId === youth.player.id && move.type === "youthSigning")!;
-    expect(after.finances?.transactions.filter(tx => tx.referenceId?.startsWith(`youth-placement:${signed.id}:`))).toHaveLength(1);
+    const agreement = after.finances?.agencyPlacementAgreements?.find(item => item.movementId === signed.id);
+    const guarantee = offered.placementReports[placementId].offer?.agencyTerms?.quotes.find(quote => quote.choice === "guaranteed");
+    expect(agreement).toMatchObject({ quoteId: guarantee!.id, playerId: youth.player.id, clubId: targetClub.id });
+    const registrationFee = guarantee!.clauses.find(clause => clause.kind === "registration")!.amount;
+    const payment = agreement!.clauses.find(clause => clause.kind === "registration")!.payments!;
+    expect(payment).toHaveLength(1);
+    expect(after.finances!.transactions.filter(tx => tx.referenceId === payment[0].referenceId))
+      .toEqual([expect.objectContaining({ amount: registrationFee, counterpartyId: targetClub.id })]);
+    expect(after.finances!.agencyPlacementAgreements?.some(item => item.sourceId === otherId)).toBe(false);
+    expect(after.finances!.transactions.some(tx => tx.referenceId?.startsWith(`youth-placement:${signed.id}:`))).toBe(false);
     expect(after.unsignedYouth[youthId]).toBeUndefined();
     expect(after.players[youth.player.id]).toMatchObject({
       id: youth.player.id,

@@ -32,10 +32,10 @@ interface ConsultingConfig {
 }
 
 const CONSULTING_CONFIGS: Record<ConsultingType, ConsultingConfig> = {
-  transferAdvisory: { feeRange: [5000, 25000], durationWeeks: 4 },
-  youthAudit: { feeRange: [3000, 10000], durationWeeks: 6 },
-  dataPackage: { feeRange: [2000, 8000], durationWeeks: 3 },
-  talentWorkshop: { feeRange: [4000, 15000], durationWeeks: 2 },
+  transferAdvisory: { feeRange: [900, 1_400], durationWeeks: 4 },
+  youthAudit: { feeRange: [1_100, 1_800], durationWeeks: 6 },
+  dataPackage: { feeRange: [700, 1_200], durationWeeks: 3 },
+  talentWorkshop: { feeRange: [400, 700], durationWeeks: 2 },
 };
 
 const CONSULTING_DELIVERABLES: Record<ConsultingType, ConsultingContract["deliverables"]> = {
@@ -100,8 +100,12 @@ export function generateConsultingOffers(
 
   const config = CONSULTING_CONFIGS[type];
   const repMult = 0.5 + (scout.reputation / 100) * 0.5;
-  const baseFee = rng.nextInt(config.feeRange[0], config.feeRange[1]) * repMult;
-  const fee = applySpecBonus(scout.primarySpecialization, "consultingFees", baseFee * economicEventPriceFactor(finances));
+  const seniorTier = scout.independentTier === 5;
+  const baseFee = rng.nextInt(config.feeRange[0], config.feeRange[1]) * repMult * (seniorTier ? 1.15 : 1);
+  const quotedBase = Math.min(seniorTier ? 2_000 : 1_800, baseFee * economicEventPriceFactor(finances));
+  const available = Math.min(club.budget ?? Infinity, club.scoutingBudget ?? Infinity);
+  const fee = Math.min(Math.floor(available), applySpecBonus(scout.primarySpecialization, "consultingFees", quotedBase));
+  if (!Number.isSafeInteger(fee) || fee < 100) return [];
   const deadline = addGameWeeksWithSeasonLength(
     { season, week },
     config.durationWeeks,

@@ -44,7 +44,8 @@ describe("work following a signed placement", () => {
     const first = week(state);
     const visit = openPlacementAftercare(first)!;
     expect(visit).toMatchObject({ reason: "managerChanged", lastWeek: { season: 1, week: 12 } });
-    expect(first.inbox).toHaveLength(0);
+    expect(first.inbox).toMatchObject([{ relatedEntityType: "placementAftercare", relatedId: "p",
+      actionRequired: false, body: visit.detail }]);
     expect(week(first)).toBe(first);
     const finalWeek = at(first, 12);
     finalWeek.schedule.activities[2] = { type: "placementCheck", slots: 1, targetId: visit.playerId, description: "Club pathway check", instanceId: `aftercare:${visit.id}` };

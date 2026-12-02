@@ -320,7 +320,7 @@ export function OfficesTab({
                         </div>
                         {office.employeeIds.length === 0 && (
                           <p className="mt-1 text-[9px] leading-relaxed text-amber-300/80">
-                            Assign staff to unlock route planning, stronger passive knowledge, and the office&apos;s full local effect.
+                            Post a field scout here to cover local appointments while you scout elsewhere.
                           </p>
                         )}
                       </div>
@@ -408,6 +408,12 @@ export function OfficesTab({
               {setupCost !== undefined && !canAffordSetup && (
                 <p className="text-xs text-red-400">
                   You need at least £{setupCost.toLocaleString()} to open a new office.
+                </p>
+              )}
+              {setupCost !== undefined && canAffordSetup && (
+                <p className="text-xs leading-relaxed text-[var(--muted-foreground)]">
+                  Opening leaves £{(balance - setupCost).toLocaleString()} in cash. A scout stationed in {getCountryDisplayName(newRegion)} can
+                  cover a local client visit or check on a placed player while your calendar stays free.
                 </p>
               )}
 

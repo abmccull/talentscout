@@ -7,6 +7,7 @@ import type {
   ScoutingQuestionId,
 } from "./activities";
 import type { CareerSnapshot } from "./discovery";
+import type { AgencyPlacementQuote } from "./agencyPlacement";
 import type { AttributeDomain, GameDate, Player, PlayerAttribute, Position, WonderkidTier } from "./player";
 import type { ConvictionLevel } from "./reports";
 import type { ScoutingEvidenceCard, ScoutingEvidenceDecision } from "./scouting";
@@ -53,6 +54,8 @@ export type PlacementAdvice = { kind: "recommend"; offerId: string } | { kind: "
 export type PlacementMandate = { path: "independent" } | { path: "club"; clubId: string; contractId?: string; briefId?: string } | { path: "unverified" };
 
 export interface PlacementOffer {
+  /** Dated independent terms. Null means a new unpaid offer; absent preserves an older offer's settlement. */
+  agencyTerms?: { quotes: AgencyPlacementQuote[]; selected: AgencyPlacementQuote["choice"] } | null;
   status: "open" | "signed" | "declined" | "expired" | "withdrawn";
   openedWeek: number;
   openedSeason: number;

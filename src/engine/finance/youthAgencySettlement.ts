@@ -62,6 +62,24 @@ function getYouthAgencySettlementReferenceId(
   return `youth-placement:${movementId}:${rewardKind}`;
 }
 
+/** The registered player establishes the client relationship. Income is attributed only when collected. */
+export function recordYouthPlacementRelationship(
+  finances: FinancialRecord, clubId: string, week: number, season: number, paidFee: number,
+): FinancialRecord {
+  const established = ensureClientRelationship(finances, clubId, week, season);
+  return {
+    ...established,
+    clientRelationships: established.clientRelationships.map(relationship => relationship.clubId !== clubId ? relationship : {
+      ...relationship,
+      totalRevenue: relationship.totalRevenue + paidFee,
+      satisfaction: Math.min(100, relationship.satisfaction + 6),
+      status: relationship.status === "prospect" ? "active" : relationship.status,
+      lastInteractionWeek: week,
+      lastInteractionSeason: season,
+    }),
+  };
+}
+
 export function settleYouthAgencyPlacement(
   input: YouthAgencySettlementInput,
 ): YouthAgencySettlementResult {
@@ -118,22 +136,7 @@ export function settleYouthAgencyPlacement(
       && finances.starterBonus?.firstPlacementBonusUsed
       ? Math.round(amount * 0.25)
       : 0;
-    finances = ensureClientRelationship(finances, input.club.id, input.week, input.season);
-    finances = {
-      ...finances,
-      clientRelationships: finances.clientRelationships.map((relationship) =>
-        relationship.clubId === input.club.id
-          ? {
-              ...relationship,
-              totalRevenue: relationship.totalRevenue + amount,
-              satisfaction: Math.min(100, relationship.satisfaction + 6),
-              status: relationship.status === "prospect" ? "active" as const : relationship.status,
-              lastInteractionWeek: input.week,
-              lastInteractionSeason: input.season,
-            }
-          : relationship
-      ),
-    };
+    finances = recordYouthPlacementRelationship(finances, input.club.id, input.week, input.season, amount);
 
     return {
       finances,

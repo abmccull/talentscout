@@ -511,6 +511,7 @@ export function collectCausallyReferencedPlayerIds(state: GameState): Set<string
   (state.transferRecords ?? []).forEach((record) => add(record.playerId));
   (state.alumniRecords ?? []).forEach((record) => add(record.playerId));
   (state.finances?.placementFeeRecords ?? []).forEach((record) => add(record.playerId));
+  (state.finances?.agencyPlacementAgreements ?? []).forEach((agreement) => add(agreement.playerId));
   (state.gutFeelings ?? []).forEach((record) => add(record.playerId));
   Object.values(state.reflectionJournal ?? {}).forEach((entry) => {
     entry.playerIds.forEach(add);

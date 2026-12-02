@@ -19,6 +19,10 @@ const QuickSaveManager = dynamic(
   () => import("@/components/game/SaveLoadModal").then((mod) => mod.SaveLoadModal),
   { ssr: false },
 );
+const ClosedAgencyArchive = dynamic(
+  () => import("@/components/game/agency/ClosedAgencyArchive").then(module => module.ClosedAgencyArchive),
+  { ssr: false, loading: GameScreenLoading },
+);
 
 function GameScreenLoading() {
   return (
@@ -389,10 +393,11 @@ function ScreenContent({ currentScreen }: { currentScreen: GameScreen }) {
   }
 }
 
-function ActiveScreen() {
-  const { currentScreen, hasActiveCareer, setScreen } = useGameStore(useShallow((state) => ({
+function ActiveScreen({ onSave }: { onSave: () => void }) {
+  const { currentScreen, hasActiveCareer, bankrupt, setScreen } = useGameStore(useShallow((state) => ({
     currentScreen: state.currentScreen,
     hasActiveCareer: state.gameState !== null,
+    bankrupt: state.gameState?.finances?.agencySolvency?.status === "bankrupt",
     setScreen: state.setScreen,
   })));
   const resolvedScreen = resolveGameScreenForBuild(currentScreen, hasActiveCareer);
@@ -402,6 +407,10 @@ function ActiveScreen() {
       setScreen(resolvedScreen);
     }
   }, [currentScreen, resolvedScreen, setScreen]);
+
+  if (bankrupt && resolvedScreen !== "mainMenu" && resolvedScreen !== "newGame" && resolvedScreen !== "scenarioSelect") {
+    return <ClosedAgencyArchive onSave={onSave} />;
+  }
 
   return (
     <div
@@ -426,7 +435,7 @@ export default function Home() {
     setRendererDiagnosticContext(diagnostics);
     return () => setRendererDiagnosticContext({});
   }, [diagnostics]);
-  const activeCareerId = useGameStore((s) => s.gameState?.scout.id);
+  const activeCareerId = useGameStore((s) => s.gameState?.finances?.agencySolvency?.status === "bankrupt" ? undefined : s.gameState?.scout.id);
   const setScreen = useGameStore((s) => s.setScreen);
   const pendingCelebration = useGameStore((s) => s.pendingCelebration);
   const hasWeekSummary = useGameStore((s) => s.lastWeekSummary !== null);
@@ -550,8 +559,8 @@ export default function Home() {
 
   // A single modal owner prevents competing focus traps. Lower-priority
   // moments remain queued and present after the active layer closes.
-  const showCelebration = Boolean(pendingCelebration && !hasWeekSummary);
-  const showInsight = Boolean(lastInsightResult && !hasWeekSummary && !showCelebration);
+  const showCelebration = Boolean(activeCareerId && pendingCelebration && !hasWeekSummary);
+  const showInsight = Boolean(activeCareerId && lastInsightResult && !hasWeekSummary && !showCelebration);
   const showScenario = Boolean(
     activeCareerId
     && hasScenarioOutcome
@@ -567,7 +576,7 @@ export default function Home() {
     && !showScenario,
   );
   const showCareerMoment = Boolean(
-    nextCareerMoment
+    activeCareerId && nextCareerMoment
     && !hasWeekSummary
     && !showCelebration
     && !showInsight
@@ -591,7 +600,7 @@ export default function Home() {
           colorblind filters, and reduced motion. Renders no visible UI. */}
       <SettingsApplier />
       <ScreenErrorBoundary onRecover={handleErrorRecover}>
-        <ActiveScreen />
+        <ActiveScreen onSave={() => setChooseSaveSlot(true)} />
       </ScreenErrorBoundary>
       {/* Career-only runtimes keep tutorial and achievement state out of the
           launch path while retaining their existing priority and evaluation. */}

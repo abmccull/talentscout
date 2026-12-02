@@ -20,7 +20,7 @@ import type { ActivityChoiceId } from "@/engine/core/activityInteractions";
 import { createRNG } from "@/engine/rng";
 import { expireJobOffersAtWeekEnd } from "@/engine/career/progression";
 import { applyCareerPathTransition } from "@/engine/career/transitions";
-import { hasRepresentedCareerCompletionState } from "@/engine/career/legacy";
+import { isCareerPlayEnded } from "@/engine/career/legacy";
 import { isBankruptcyRecoveryActive } from "@/engine/finance/distress";
 import {
   ACTIVITY_FATIGUE_COSTS as ACTIVITY_FATIGUE_COSTS_MAP,
@@ -106,7 +106,7 @@ export function createWeekSimulationActions(
     const loadedGameState = get().gameState;
     if (!loadedGameState) return;
     let gameState = loadedGameState;
-    if (hasRepresentedCareerCompletionState(gameState)) return;
+    if (isCareerPlayEnded(gameState)) return;
 
     const recoveryActive = isBankruptcyRecoveryActive(gameState.finances);
     const fatigueSchedule = recoveryActive
@@ -755,6 +755,7 @@ export function createWeekSimulationActions(
   },
 
   advanceDay: async () => {
+    if (get().gameState?.finances?.agencySolvency?.status === "bankrupt") return;
     const sim = get().weekSimulation;
     if (!sim || sim.currentDay >= 7) return;
     let current = sim.dayResults[sim.currentDay];
@@ -819,6 +820,7 @@ export function createWeekSimulationActions(
   },
 
   fastForwardWeek: async () => {
+    if (get().gameState?.finances?.agencySolvency?.status === "bankrupt") return;
     if (get().isAdvancingWeek) return get().advanceWeekAsync();
     const sim = get().weekSimulation;
     if (!sim) return;

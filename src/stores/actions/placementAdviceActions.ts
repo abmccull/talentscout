@@ -1,6 +1,6 @@
 import { filePlacementAftercare, openPlacementAftercare } from "@/engine/youth/placementAftercare";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
-import { advisePlacement } from "@/engine/youth/placementOffers";
+import { advisePlacement, chooseYouthAgencyTerms } from "@/engine/youth/placementOffers";
 import { reservePlacementCheck } from "@/engine/finance/placementCheckAssignment";
 import { recordVacancyChoice, type VacancyChoice } from "@/engine/youth/employerVacancy";
 import type { GetState, SetState } from "./types";
@@ -29,6 +29,12 @@ export function createPlacementAdviceActions(get: GetState, set: SetState) {
       if (!state) return;
       const next = advisePlacement(state, youthId, advice);
       if (next !== state) set({ gameState: next });
+    },
+    chooseYouthAgencyTerms(reportId: string, choice: Parameters<typeof chooseYouthAgencyTerms>[2]) {
+      const { gameState, weekSimulation } = get();
+      if (!gameState || weekSimulation || isWeekPlanningLocked(gameState)) return;
+      const next = chooseYouthAgencyTerms(gameState, reportId, choice);
+      if (next !== gameState) set({ gameState: next });
     },
     delegatePlacementCheck(eventId: string, employeeId: string) {
       const state = get().gameState;

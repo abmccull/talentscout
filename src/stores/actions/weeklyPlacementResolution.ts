@@ -34,6 +34,8 @@ import {
 } from "@/engine/youth";
 import { projectProspectiveDevelopmentEnvironment } from "@/engine/world/developmentEnvironment";
 import { settleYouthAgencyPlacement } from "@/engine/finance";
+import { recordYouthPlacementRelationship } from "@/engine/finance/youthAgencySettlement";
+import { registerAgencyPlacement } from "@/engine/finance/agencyPlacementAgreements";
 import {
   fulfillAcademyRecruitmentBrief,
   type AcademyRecruitmentBrief,
@@ -263,6 +265,7 @@ export function processWeeklyPlacementResolution(
       let updatedRecommendationReviews = { ...stateWithScheduleApplied.recommendationReviews };
       const existingRecommendationReviews = Object.values(updatedRecommendationReviews);
       let updatedFinances = stateWithScheduleApplied.finances;
+      let updatedInbox = stateWithScheduleApplied.inbox;
       const placementMessages: InboxMessage[] = [];
       let updatedScout = stateWithScheduleApplied.scout;
 
@@ -584,7 +587,34 @@ export function processWeeklyPlacementResolution(
           };
 
           let commercialOutcome = "Commercial outcome: no finance ledger was available to settle this placement.";
-          if (updatedFinances && sourceReport && signedMovement) {
+          const commercialTerms = acceptedPlacement.offer?.agencyTerms;
+          if (commercialTerms === null) {
+            commercialOutcome = "The club offered this pathway without an agency fee.";
+            if (updatedFinances) updatedFinances = recordYouthPlacementRelationship(updatedFinances, club.id, liveState.currentWeek, liveState.currentSeason, 0);
+          } else if (updatedFinances && commercialTerms && signedMovement) {
+            const quote = commercialTerms.quotes.find(candidate => candidate.choice === commercialTerms.selected);
+            commercialOutcome = "The agency has no verified fee receipt for this registration.";
+            if (quote && currentScoutForPlacement.careerPath === "independent") {
+              const clientFinances = recordYouthPlacementRelationship(updatedFinances, club.id, liveState.currentWeek, liveState.currentSeason, 0);
+              const signed = registerAgencyPlacement(
+                { ...withLifecycleWorld(liveState, placementLifecycle), placementReports: updatedPlacementReports,
+                  reportDeliveries: updatedReportDeliveries, finances: clientFinances, inbox: updatedInbox }, quote,
+                { movementId: signedMovement.id, legacyReferenceId: `youth-placement:${signedMovement.id}:placementFee` },
+              );
+              updatedFinances = signed.finances;
+              placementLifecycle = { ...placementLifecycle, clubs: signed.clubs };
+              updatedInbox = signed.inbox;
+              const agreement = signed.finances?.agencyPlacementAgreements?.find(item => item.movementId === signedMovement.id);
+              const registration = agreement?.clauses.find(clause => clause.kind === "registration");
+              if (registration) {
+                const paid = registration.paidAmount ?? 0;
+                const owed = (registration.earnedAmount ?? 0) - paid;
+                commercialOutcome = owed > 0
+                  ? `${club.name} owes the agency £${owed.toLocaleString("en-GB")} for this registration.`
+                  : `The agency received £${paid.toLocaleString("en-GB")} on registration.`;
+              }
+            }
+          } else if (updatedFinances && sourceReport && signedMovement) {
             const settlement = settleYouthAgencyPlacement({
               finances: updatedFinances,
               scout: currentScoutForPlacement,
@@ -758,7 +788,7 @@ export function processWeeklyPlacementResolution(
         youthRecruitmentBriefs: updatedRecruitmentBriefs,
         recommendationReviews: updatedRecommendationReviews,
         finances: updatedFinances,
-        inbox: [...stateWithScheduleApplied.inbox, ...placementMessages],
+        inbox: [...updatedInbox, ...placementMessages],
       };
     }
   }

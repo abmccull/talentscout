@@ -1,4 +1,6 @@
 "use client";
+
+import { SeniorIntroductionPanel } from "./agency/SeniorIntroductionPanel";
 import { availableReportEvidence } from "@/engine/reports/bookedFieldEvidence";
 
 import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
@@ -725,6 +727,7 @@ export function PlayerProfile() {
               <ChevronRight size={16} aria-hidden="true" />
             </Button>}
           </section>
+          {!isRetired && <SeniorIntroductionPanel key={canonicalPlayerId} playerId={canonicalPlayerId} />}
           {!isRetired && <details className="mt-3 text-sm text-quiet">
             <summary className="min-h-11 cursor-pointer py-3">Player actions & contacts</summary>
             <div className="flex flex-wrap gap-2 pb-2">

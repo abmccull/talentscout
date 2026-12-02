@@ -204,15 +204,46 @@ function accounts(transactions:Transaction[]) {
     if (ref.startsWith("fieldwork:")) fees+=tx.amount;
     else if(ref.startsWith("retainer-close:")) retainers+=tx.amount;
     else if(tx.category==="clientRevenue" && /consult/i.test(ref+" "+tx.description)) consulting+=tx.amount;
-    else if(ref.startsWith("youth-placement:")) placements+=tx.amount;
+    else if(ref.startsWith("youth-placement:") || ref.startsWith("agency-payment:")) placements+=tx.amount;
     else if(ref.includes(":employee:")) payroll-=tx.amount;
     else if(ref.startsWith("agency-policy:")) { operating-=tx.amount; policyCosts-=tx.amount; }
     else if(ref.includes(":operating-expenses") || tx.category==="operatingCost") operating-=tx.amount;
     else other+=tx.amount;
   }
   const allOutgoings=transactions.reduce((n,t)=>n-Math.min(t.amount,0),0);
-  return {fees,retainers,consulting,placements,payroll,operating,policyCosts,allOutgoings,other,
+  const grossCredits=transactions.reduce((sum,tx)=>sum + Math.max(tx.amount,0),0);
+  const agreementCredits=transactions.filter(tx=>tx.referenceId?.startsWith("agency-payment:")).reduce((sum,tx)=>sum+tx.amount,0);
+  return {fees,retainers,consulting,placements,agreementCredits,grossCredits,payroll,operating,policyCosts,allOutgoings,other,
     clientMargin:fees+retainers+consulting-payroll-operating,clientMarginAfterAllOutgoings:fees+retainers+consulting-allOutgoings};
+}
+
+function verifyPlacementPayments(before:GameState,after:GameState,transactions:Transaction[]) {
+  const oldAgreements=before.finances?.agencyPlacementAgreements ?? [];
+  const oldIds=new Set(oldAgreements.map(agreement=>agreement.id));
+  const oldReceipts=new Set(oldAgreements.flatMap(agreement=>agreement.clauses.flatMap(clause=>
+    (clause.payments ?? []).map(payment=>payment.referenceId))));
+  const agreements=after.finances?.agencyPlacementAgreements ?? [];
+  const movements=new Map(after.playerMovementHistory.map(movement=>[movement.id,movement]));
+  const receipts=agreements.flatMap(agreement=>agreement.clauses.flatMap(clause=>
+    (clause.payments ?? []).filter(payment=>!oldReceipts.has(payment.referenceId)).map(payment=>{
+      expect(movements.get(agreement.movementId)).toMatchObject({playerId:agreement.playerId,toClubId:agreement.clubId});
+      return {agreementId:agreement.id,player:agreement.playerId,payer:agreement.clubId,movement:agreement.movementId,
+        clause:clause.kind,referenceId:payment.referenceId,amount:payment.amount,...payment.date};
+    })));
+  const entries=transactions.filter(tx=>tx.referenceId?.startsWith("agency-payment:"));
+  expect(receipts).toHaveLength(entries.length);
+  expect(new Set(receipts.map(receipt=>receipt.referenceId)).size).toBe(receipts.length);
+  for(const receipt of receipts) {
+    expect(entries.find(tx=>tx.referenceId===receipt.referenceId)).toMatchObject({
+      amount:receipt.amount,counterpartyId:receipt.payer,season:receipt.season,week:receipt.week,
+    });
+  }
+  const signed=agreements.filter(agreement=>!oldIds.has(agreement.id)).map(agreement=>({
+    id:agreement.id,player:agreement.playerId,club:agreement.clubId,movement:agreement.movementId,choice:agreement.choice,
+    source:agreement.sourceId,date:agreement.signed,clauses:agreement.clauses.map(clause=>({kind:clause.kind,amount:clause.amount,
+      rate:clause.rate,cap:clause.cap,threshold:clause.threshold,windowSeasons:clause.windowSeasons})),
+  }));
+  return {signed,receipts};
 }
 
 function resetTo(g:GameState) {
@@ -327,6 +358,7 @@ async function policyWindow(office:GameState,policy:Approach,onConflict?:(g:Game
     const newEvidence=Object.values(state().observations).filter(o=>!g.observations[o.id]).map(o=>({id:o.id,subject:o.playerId,scout:o.scoutId,source:o.watchSourceId}));
     rows.push({week:g.currentWeek,season:g.currentSeason,openingCash:f.balance,closingCash:finance().balance,offers,choice,schedule,
       ownerDays:schedule.filter(s=>s.type!=="rest").reduce((n,x)=>n+x.days,0),newEvidence,jobs:readJobs(),accounts:salary,transactions:t,
+      agreements:verifyPlacementPayments(g,state(),t),
       registered:state().alumniRecords.filter(x=>!g.alumniRecords.some(a=>a.playerId===x.playerId)).map(p=>p.playerId),
       pitches:Object.values(state().placementReports).filter(x=>!g.placementReports[x.id]).map(p=>({id:p.id,player:p.unsignedYouthId,club:p.targetClubId}))});
   }

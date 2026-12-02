@@ -287,6 +287,8 @@ export interface GameState {
   retiredPlayers: Record<string, Player>;
   /** Append-only canonical history of all player lifecycle movements. */
   playerMovementHistory: PlayerMovementEvent[];
+  /** Prospective first-team introductions; old careers have none until the owner sends one. */
+  seniorIntroductions?: Record<string, import("./seniorIntroduction").SeniorIntroduction>;
   /** Bounded, authoritative cross-entity archive written at season rollover. */
   worldHistory?: import("../../world/worldHistory").WorldHistoryState;
   /** Authoritative club recruitment-philosophy changes resolved at season start. */

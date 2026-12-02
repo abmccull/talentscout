@@ -7,7 +7,7 @@ import { observePlayerLight } from "../scout/perception";
 import { createRNG } from "../rng";
 import { getPlayerScoutingCountry } from "../world/regionalPresence";
 import { canAttendReturnWatch } from "../world/observationBooking";
-import { getScoutHomeCountry } from "../world/travel";
+import { canAttendStaffVisit } from "./staffAttendance";
 import { resolveGroundBooking, type GroundSnapshot } from "../world/observationGrounds";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { normalizeCountryKey } from "@/lib/country";
@@ -108,13 +108,8 @@ export function bookOwnerCommissionVisit(state: GameState, input: ClientFieldwor
 }
 
 function isLocalStaff(state: GameState, employee: AgencyEmployee, visit: ClientCoverageVisit) {
-  const assignment = employee.currentAssignment;
-  if (employee.role !== "scout" && employee.role !== "mentee" || employee.onLeave || employee.activeTraining
-    || state.finances!.satelliteOffices.some(office => office.employeeIds.includes(employee.id))) return false;
-  if (assignment?.type === "scoutPlayer") return visit.roster.includes(assignment.targetPlayerId ?? "");
-  if (assignment?.type === "scoutRegion") return normalizeCountryKey(assignment.targetRegion) === visit.ground.country;
-  return (!assignment || assignment.type === "idle") && (normalizeCountryKey(getScoutHomeCountry(state.scout)) === visit.ground.country
-    || normalizeCountryKey(employee.regionSpecialization) === visit.ground.country);
+  const assignment = employee.currentAssignment?.fieldworkId ? visit.previousAssignment : employee.currentAssignment;
+  return canAttendStaffVisit(state, employee, visit.ground.country, visit.roster, assignment);
 }
 
 function availableStaffForVisit(state: GameState, visit: ClientCoverageVisit) {

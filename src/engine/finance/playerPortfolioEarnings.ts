@@ -176,11 +176,31 @@ export function selectPlayerPortfolioEarnings(state: GameState): PortfolioEarnin
     row.sellOnReceipts += sellOnReceipts;
     row.totalEarned = row.placementFees + row.sellOnReceipts;
   }
+  let contractedResaleCash = 0;
+  for (const agreement of finances?.agencyPlacementAgreements ?? []) {
+    const row = playerRow(agreement.playerId);
+    let placementFee = 0;
+    let sellOnReceipts = 0;
+    for (const clause of agreement.clauses) {
+      const received = positive(clause.paidAmount);
+      if (clause.kind === "firstResale") sellOnReceipts += received;
+      else placementFee += received;
+    }
+    // The agreement view owns its conditional terms. A legacy repeatable right
+    // must never be inferred from one of these first-sale-only contracts.
+    row.placements.push({ recordId: agreement.id, clubId: agreement.clubId,
+      season: agreement.signed.season, week: agreement.signed.week, placementFee, sellOnReceipts,
+      sellOnRate: 0, sellOnCap: 0, sellOnStatus: "none" });
+    contractedResaleCash += sellOnReceipts;
+    row.placementFees += placementFee;
+    row.sellOnReceipts += sellOnReceipts;
+    row.totalEarned = row.placementFees + row.sellOnReceipts;
+  }
   for (const row of players.values()) {
     row.placements.sort((a, b) => b.season - a.season || b.week - a.week || a.recordId.localeCompare(b.recordId));
   }
   return {
     players: [...players.values()], unallocatedWelcomeBonus,
-    unallocatedSellOnReceipts: Math.max(postedSellOns, positive(finances?.sellOnRevenue)) - attributedSellOns,
+    unallocatedSellOnReceipts: Math.max(postedSellOns, positive(finances?.sellOnRevenue) - contractedResaleCash) - attributedSellOns,
   };
 }

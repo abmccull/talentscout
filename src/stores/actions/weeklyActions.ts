@@ -221,6 +221,7 @@ function withScoutingCaseFocus(
 import { HIDDEN_LEAGUE_DEFINITIONS } from "@/engine/world/hiddenLeagues";
 import { prepareHiddenLeagueVisit } from "@/engine/world/hiddenLeagueVisits";
 import { processWeeklyWorldProgression } from "./weeklyWorldProgression";
+import { settleAgencyPlacementWeek } from "@/engine/finance/agencyPlacementMilestones";
 import { processWeeklyTransferAccountability } from "./weeklyTransferAccountability";
 import { processWeeklySpecializationSystems } from "./weeklySpecializationSystems";
 import { processWeeklyPostTickSystems } from "./weeklyPostTickSystems";
@@ -237,6 +238,7 @@ import {
 } from "./weeklyActivityModifiers";
 import { runWeeklyNarrativeArbitration } from "./weeklyNarrativeArbitration";
 import { finalizeWeeklyState } from "./weeklyFinalizeState";
+import { closeAgencySolvency } from "@/engine/finance/agencySolvency";
 import { planCasePractice, resolveCasePractice } from "@/engine/scout/developmentPractice";
 import { prepareWeeklyActivityResolution } from "./weeklyActivityPreparation";
 import { runWeeklyRivalLifecycle } from "./weeklyRivalLifecycle";
@@ -487,7 +489,8 @@ export function createWeeklyActions(
   // ══════════════════════════════════════════════════════════════════════════
 
   requestWeekAdvance: () => {
-    const { weekSimulation } = get();
+    const { weekSimulation, gameState } = get();
+    if (gameState?.finances?.agencySolvency?.status === "bankrupt") return;
     if (weekSimulation) {
       set({ currentScreen: "weekSimulation" });
       return;
@@ -508,7 +511,7 @@ export function createWeeklyActions(
 
   advanceWeek: () => {
     const { gameState } = get();
-    if (!gameState) return;
+    if (!gameState || gameState.finances?.agencySolvency?.status === "bankrupt") return;
 
     // Checkpoint autosave before processing — if the game crashes during week
     // simulation the player has a save from immediately before.
@@ -1450,6 +1453,7 @@ export function createWeeklyActions(
       state: newState,
       transfers: tickResult.transfers,
     });
+    newState = settleAgencyPlacementWeek(stateWithPhase2, newState, tickResult);
     newState = processWeeklyPostTickSystems({
       beforeWeek: gameState,
       state: newState,
@@ -1522,6 +1526,7 @@ export function createWeeklyActions(
     // Resolved or orphaned narrative prompts must not remain permanently pinned
     // as action-required messages in long-running saves.
     newState = finalizeWeeklyState(gameState, newState);
+    newState = closeAgencySolvency(gameState, newState);
 
     // ── Build week summary for UI feedback ──────────────────────────────────
     completeWeeklyHandoff({

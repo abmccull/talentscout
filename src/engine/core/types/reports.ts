@@ -242,7 +242,7 @@ export interface ScoutingCase {
   legacyUnlinked?: boolean;
 }
 
-export type ReportDeliveryChannel = "marketplaceSale" | "directPlacement";
+export type ReportDeliveryChannel = "marketplaceSale" | "directPlacement" | "seniorIntroduction";
 
 export type ReportDeliveryStatus = "delivered" | "awaitingDecision" | "resolved";
 
@@ -254,6 +254,8 @@ export interface ReportDelivery {
   reportId?: string;
   clubId: string;
   channel: ReportDeliveryChannel;
+  /** New disclosures require separately agreed fees. Unmarked historical deliveries retain their original terms. */
+  agencyFeeTerms?: "separateAgreement";
   status: ReportDeliveryStatus;
   deliveredWeek: number;
   deliveredSeason: number;

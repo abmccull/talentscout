@@ -5,6 +5,7 @@ import type { GameState, YouthRecruitmentBrief } from "@/engine/core/types";
 import { candidateWatches, describeCandidateWatch, employerVacancyCandidates, getDirectorPreference, isLiveEmployerVacancy, type VacancyChoice } from "@/engine/youth/employerVacancy";
 import { getPlacementPitchOptions } from "@/engine/youth/placement";
 import { ClubPathwayHistory } from "./PlacementAftercare";
+import { PlacementAgreementChoices } from "../agency/PlacementAgreementChoices";
 import { getProspectOffers } from "@/engine/youth/placementOffers";
 import { useGameStore } from "@/stores/gameStore";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ const priorityText = { minutes: "a route to first-team minutes", coaching: "qual
 
 function OfferComparison({ state, youthId }: { state: GameState; youthId: string }) {
   const advise = useGameStore(s => s.adviseYouthPlacement);
+  const chooseTerms = useGameStore(s => s.chooseYouthAgencyTerms);
   const youth = state.unsignedYouth[youthId];
   const offers = getProspectOffers(state, youthId);
   if (!youth || !offers.length) return null;
@@ -39,6 +41,9 @@ function OfferComparison({ state, youthId }: { state: GameState; youthId: string
             <dt>Expires</dt><dd>Season {offer.expiresSeason}, week {offer.expiresWeek}</dd>
           </dl>
           <ClubPathwayHistory state={state} clubId={targetClubId} />
+          {state.scout.careerPath === "independent" && offer.agencyTerms && <PlacementAgreementChoices sourceId={id} clubName={club}
+            quotes={offer.agencyTerms.quotes} selected={offer.agencyTerms.selected} onChoose={choice => chooseTerms(id, choice)} />}
+          {offer.agencyTerms === null && <p className="my-2 text-sm text-[var(--muted-foreground)]">The club offers this pathway without an agency fee.</p>}
           <Button variant="outline" className="mt-2" disabled={favored?.id === id}
             onClick={() => advise(youthId, { kind: "recommend", offerId: id })}>Recommend {club}</Button>
         </article>;

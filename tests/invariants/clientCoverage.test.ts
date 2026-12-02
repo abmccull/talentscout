@@ -42,6 +42,40 @@ beforeAll(async () => {
 });
 
 describe("commissioned date and staff coverage", () => {
+  it("turns an assigned Brazilian office into a real overseas visit and preserves the owner's day", async () => {
+    await store().startNewGame({ scoutFirstName: "Dee", scoutLastName: "Mills", scoutAge: 30, specialization: "youth",
+      worldSeed: "satellite-client-visit", selectedCountries: ["england", "brazil"], startingCountry: "england",
+      difficulty: "normal", openingMode: "desk", skillAllocations: { technicalEye: 2, psychologicalRead: 2, playerJudgment: 2, potentialAssessment: 2 } });
+    const start = store().gameState!;
+    const prospect = Object.values(start.unsignedYouth).find(y => y.country === "brazil" && !y.player.injured)!;
+    const worker = { ...employee, currentAssignment: undefined, regionSpecialization: "brazil" };
+    const finances = { ...base.finances!, office: { ...base.finances!.office, tier: "professional" as const },
+      employees: [worker], balance: 10_000 };
+    const world: GameState = { ...start, scout: { ...base.scout, homeCountry: "england" }, finances };
+    const brazilianClub = Object.values(world.clubs).find(club => world.leagues[club.leagueId]?.country.toLowerCase() === "brazil");
+    expect(brazilianClub).toBeDefined();
+    const job: ClientFieldwork = { ...current(base), playerId: prospect.player.id, clubId: brazilianClub!.id };
+    job.visit = buildCommissionVisit(world, job)!;
+    expect(job.visit.ground.country).toBe("brazil");
+    const offered = { ...world, finances: { ...finances, clientFieldwork: [job] } };
+    expect(eligibleCoverageStaff(offered, job)).toHaveLength(0);
+    useGameStore.setState({ gameState: offered });
+    store().openAgencySatelliteOffice("brazil");
+    const opened = store().gameState!.finances!;
+    expect(opened.balance).toBe(4_000);
+    store().assignEmployeeToAgencySatellite(worker.id, opened.satelliteOffices[0].id);
+    const stationed = store().gameState!;
+    expect(eligibleCoverageStaff(stationed, job).map(e => e.id)).toEqual([worker.id]);
+    const booked = delegateCommissionVisit(stationed, job, worker.id);
+    expect(booked.schedule).toEqual(stationed.schedule);
+    const completed = settleCommissionCoverage({ ...booked, currentWeek: 2 }, booked);
+    expect(commissionVisitEvidence(completed, current(completed))[0]?.sourceId).toBe(job.visit.sourceId);
+    useGameStore.setState({ gameState: booked });
+    store().unassignEmployeeFromAgencySatellite(worker.id);
+    const moved = store().gameState!;
+    expect(current(settleCommissionCoverage({ ...moved, currentWeek: 2 }, moved)).visit?.status).toBe("missed");
+  });
+
   it("publishes a reproducible date, actual ground and eligible squad before assignment", () => {
     const job = current(base);
     expect(buildCommissionVisit(JSON.parse(JSON.stringify(base)), job)).toEqual(job.visit);

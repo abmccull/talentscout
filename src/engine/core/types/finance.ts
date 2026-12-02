@@ -595,6 +595,8 @@ export interface FinancialRecord {
   /** Earliest date another loan may originate, including after a full payoff. */
   nextLoanEligibleAt?: GameDate;
   placementFeeRecords: PlacementFeeRecord[];
+  /** Explicitly negotiated independent placement terms. Earlier settlements keep their original terms. */
+  agencyPlacementAgreements?: import("./agencyPlacement").AgencyPlacementAgreement[];
   reportListings: ReportListing[];
   consultingContracts: ConsultingContract[];
 
@@ -659,6 +661,13 @@ export interface FinancialRecord {
   distressLevel?: DistressLevel;
   /** Number of consecutive weeks in negative balance. */
   weeksInDistress?: number;
+  /** Dated, settled cash balances in the current independent-agency insolvency streak. */
+  agencySolvency?: {
+    lastReviewed: GameDate;
+    nextReview: GameDate;
+    closes: (GameDate & { balance: number })[];
+    status: "atRisk" | "cleared" | "bankrupt";
+  };
   /** Number of failed client contracts. */
   failedContractCount?: number;
   /** Club IDs permanently blacklisted due to repeated failures. */

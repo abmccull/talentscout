@@ -328,7 +328,9 @@ describe.runIf(Boolean(output))("working an agency across ordinary calendar week
     expect(runs[1].staffProducts.length).toBeGreaterThan(0);
     expect(runs[1].transactions.some(t => t.amount < 0 && t.referenceId.includes(":employee:"))).toBe(true);
     for (const run of runs) {
-      const fees = run.transactions.filter(entry => entry.referenceId.startsWith("youth-placement:") && entry.amount>0);
+      const fees = run.transactions.filter(entry => entry.amount > 0 &&
+        (entry.referenceId.startsWith("youth-placement:") ||
+          (entry.referenceId.startsWith("agency-payment:") && entry.referenceId.includes(":registration:"))));
       expect(fees.length).toBeGreaterThan(0);
       expect(fees.length).toBeLessThanOrEqual(run.registrations.length);
       expect(run.transactions.some(entry => entry.referenceId.startsWith("retainer-close:"))).toBe(true);

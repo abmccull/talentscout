@@ -38,10 +38,10 @@ interface RetainerTierConfig {
 
 export const RETAINER_TIERS: Record<1 | 2 | 3 | 4 | 5, RetainerTierConfig> = {
   1: { name: "Basic", monthlyFeeRange: [500, 1000], requiredReports: 2 },
-  2: { name: "Standard", monthlyFeeRange: [1500, 3000], requiredReports: 3 },
-  3: { name: "Premium", monthlyFeeRange: [4000, 8000], requiredReports: 5 },
-  4: { name: "Elite", monthlyFeeRange: [10000, 20000], requiredReports: 7 },
-  5: { name: "Platinum", monthlyFeeRange: [25000, 50000], requiredReports: 10 },
+  2: { name: "Standard", monthlyFeeRange: [800, 1_300], requiredReports: 3 },
+  3: { name: "Premium", monthlyFeeRange: [1_500, 2_500], requiredReports: 5 },
+  4: { name: "Elite", monthlyFeeRange: [2_250, 3_500], requiredReports: 7 },
+  5: { name: "Platinum", monthlyFeeRange: [3_500, 5_000], requiredReports: 10 },
 };
 
 // ---------------------------------------------------------------------------
@@ -554,10 +554,13 @@ export function processRetainerRenewals(
       );
       const canExpand = !scout
         || getAgencyCapacity(finances, scout).availableReportCapacity >= expansionWork;
-      if (rng.chance(0.2) && contract.tier < 5 && canExpand) {
+      // An automatic renewal may add work only if it preserves the existing price per report.
+      const expansionFloor = Math.max(proposedConfig.monthlyFeeRange[0],
+        Math.ceil(contract.monthlyFee * proposedConfig.requiredReports / Math.max(1, contract.requiredReportsPerMonth)));
+      if (rng.chance(0.2) && contract.tier < 5 && canExpand && expansionFloor <= proposedConfig.monthlyFeeRange[1]) {
         const newTier = (contract.tier + 1) as 1 | 2 | 3 | 4 | 5;
         const config = proposedConfig;
-        const newFee = rng.nextInt(config.monthlyFeeRange[0], config.monthlyFeeRange[1]);
+        const newFee = rng.nextInt(expansionFloor, config.monthlyFeeRange[1]);
         updatedContracts.push({
           ...contract,
           tier: newTier,

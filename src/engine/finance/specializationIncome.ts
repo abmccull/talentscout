@@ -139,13 +139,17 @@ export function calculateSpecMonthlyBonus(
     const partnerships = finances.academyPartnerships ?? 0;
     if (partnerships <= 0) return 0;
     const servedClubs = new Set<string>();
+    const registrations = new Set((finances.agencyPlacementAgreements ?? [])
+      .filter(agreement => agreement.movementType === "youthSigning")
+      .flatMap(agreement => agreement.clauses.find(clause => clause.kind === "registration")?.payments?.map(receipt => receipt.referenceId) ?? []));
     // A placement can settle after payroll on its closing week. Read ledger
     // order back to the previous payroll, including those late settlements.
     const lastPayroll = finances.transactions.findLastIndex(tx => tx.referenceId?.endsWith(":scout-income") === true);
     for (let i = finances.transactions.length - 1; i > lastPayroll; i--) {
       const tx = finances.transactions[i];
       if (lastPayroll < 0 && (tx.season !== season || tx.week < firstWeek)) continue;
-      if (tx.amount > 0 && tx.counterpartyId && tx.referenceId?.startsWith("youth-placement:")) {
+      if (tx.amount > 0 && tx.counterpartyId && tx.referenceId
+        && (tx.referenceId.startsWith("youth-placement:") || registrations.has(tx.referenceId))) {
         servedClubs.add(tx.counterpartyId);
       }
     }

@@ -197,7 +197,13 @@ export function advancePlacementAftercare(state: GameState, schedule?: WeekSched
       if (!pitch || !canContact(next, record, pitch)) continue;
       const trigger = pathwayQuestion(next, record, pitch);
       if (!trigger) continue;
-      next = storeCare(next, record, { ...record.aftercare, check: { ...trigger, id: `placement-check:${record.id}`, opened: today(next) } });
+      const id = `placement-check:${record.id}`;
+      next = storeCare(next, record, { ...record.aftercare, check: { ...trigger, id, opened: today(next) } });
+      const player = next.players[record.playerId];
+      next = { ...next, inbox: [...(next.inbox ?? []), {
+        id, ...today(next), type: "event", title: `A call from ${player.firstName} ${player.lastName}'s family`,
+        body: trigger.detail, read: false, actionRequired: false, relatedId: player.id, relatedEntityType: "placementAftercare",
+      }] };
       break;
     }
   }

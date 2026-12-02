@@ -4,10 +4,15 @@ import goldenSave from "../fixtures/saves/v5-save-record.json";
 import { migrateSaveState } from "@/lib/db";
 import { processWeeklyPlacementResolution } from "@/stores/actions/weeklyPlacementResolution";
 import type { AlumniSeasonStats, GameState, PlacementFamilyPriority, PlacementReport, Player, PlayerMovementEvent, ScoutReport, SeasonRatingRecord } from "@/engine/core/types";
-import { advisePlacement, canPitchPlacementReport, decidePlacementOffers, getProspectOffers, hasPlacementMandate } from "@/engine/youth/placementOffers";
+import { advisePlacement, canPitchPlacementReport, chooseYouthAgencyTerms, createPlacementOffer, decidePlacementOffers, getProspectOffers, hasPlacementMandate } from "@/engine/youth/placementOffers";
 import { reviewOfferedPathway } from "@/engine/youth/recommendationReviews";
 import { getPlacementPitchOptions } from "@/engine/youth/placement";
 import { reconcileInboxActionRequirements } from "@/engine/world/inboxActionAuthority";
+import { generatePlayer } from "@/engine/players/generation";
+import { createRNG } from "@/engine/rng";
+import { observePlayerLight } from "@/engine/scout/perception";
+import { selectPlayerPortfolio } from "@/engine/youth/playerPortfolio";
+import { selectPlayerPortfolioEarnings } from "@/engine/finance/playerPortfolioEarnings";
 
 function proposal(youthId: string, club: string, priority: PlacementFamilyPriority = "minutes"): PlacementReport {
   const small = club === "local";
@@ -27,7 +32,155 @@ function stateWith(...reports: PlacementReport[]): GameState {
     placementReports: Object.fromEntries(reports.map(r => [r.id, r])), youthRecruitmentBriefs: {} } as GameState;
 }
 
+function academyOfferFixture() {
+    const base = migrateSaveState(goldenSave.state);
+    const report = { ...proposal("one", "local"), scoutId: base.scout.id, week: base.currentWeek, season: base.currentSeason,
+      deliveryId: "local-delivery", responseDueWeek: base.currentWeek, responseDueSeason: base.currentSeason };
+    const club: GameState["clubs"][string] = { id: "local", name: "Local Athletic", shortName: "Local", leagueId: "league",
+      reputation: 47, budget: 200_000, scoutingBudget: 20_000, weeklyWageBudget: 50_000, scoutingPhilosophy: "academyFirst",
+      managerId: "local-manager", playerIds: [], academyPlayerIds: [], youthAcademyRating: 12 };
+    const player = generatePlayer(createRNG("club-placement-offer"), { clubId: "", nationality: "English", position: "ST",
+      ageRange: [17, 17], abilityRange: [80, 80], firstName: "Ari", lastName: "Rowan" });
+    const youth = { id: "one", country: "England", player, visibility: 50, buzzLevel: 40, discoveredBy: [base.scout.id],
+      regionId: "north", venueAppearances: [], generatedSeason: base.currentSeason, placed: false, retired: false };
+    const state = { ...base, reportDeliveries: { "local-delivery": { id: "local-delivery", caseId: "source-case",
+      clubId: "local", channel: "directPlacement" as const, status: "awaitingDecision" as const,
+      deliveredWeek: base.currentWeek, deliveredSeason: base.currentSeason } }, clubs: { local: club }, unsignedYouth: { one: youth }, leagues: {
+      league: { id: "league", name: "Second Division", shortName: "D2", country: "England", tier: 2, clubIds: ["local"], season: base.currentSeason },
+    } };
+    return { state, report, youth, club };
+}
+
+function resolveWeek(state: GameState) {
+  return processWeeklyPlacementResolution({ state, sourceState: state, weekResult: {
+    writePlacementReportsExecuted: 0,
+  } as Parameters<typeof processWeeklyPlacementResolution>[0]["weekResult"] });
+}
+
 describe("weekly placement family decisions", () => {
+  it("saves a club's original agency quote and lets the scout change payment terms without changing the family decision", () => {
+    const { state, report, youth, club } = academyOfferFixture();
+    const open = createPlacementOffer(state, report, youth, club, 38, 250);
+    expect(open.agencyTerms?.selected).toBe("guaranteed");
+    expect(open.agencyTerms?.quotes.map(quote => quote.choice).sort()).toEqual(["guaranteed", "upside"]);
+    const career = { ...state, placementReports: { [report.id]: { ...report, offer: open } } };
+    const advised = advisePlacement(career, youth.id, { kind: "recommend", offerId: report.id });
+    const alternate = chooseYouthAgencyTerms(advised, report.id, "upside");
+    expect(alternate.placementReports[report.id].offer?.agencyTerms).toEqual({ quotes: open.agencyTerms?.quotes, selected: "upside" });
+    expect(alternate.finances).toBe(advised.finances);
+    expect(decidePlacementOffers(alternate, Object.values(alternate.placementReports), 38))
+      .toEqual(decidePlacementOffers(advised, Object.values(advised.placementReports), 38));
+    const loaded = migrateSaveState(JSON.parse(JSON.stringify(alternate)));
+    expect(loaded.placementReports[report.id].offer?.agencyTerms).toEqual(alternate.placementReports[report.id].offer?.agencyTerms);
+    const signed = resolveWeek(loaded);
+    const signedAgreement = signed.finances?.agencyPlacementAgreements?.[0];
+    const quote = open.agencyTerms?.quotes.find(item => item.choice === "upside")!;
+    const guaranteed = quote.clauses.find(item => item.kind === "registration")!.amount;
+    expect(signedAgreement).toMatchObject({ quoteId: quote.id, choice: "upside", clubId: "local", playerId: youth.player.id });
+    expect(signed.playerMovementHistory).toContainEqual(expect.objectContaining({ id: signedAgreement?.movementId, type: "youthSigning" }));
+    expect(signed.finances!.placementFeeRevenue - loaded.finances!.placementFeeRevenue).toBe(guaranteed);
+    expect(loaded.clubs.local.budget - signed.clubs.local.budget).toBe(guaranteed);
+    expect(signed.finances!.clientRelationships.find(client => client.clubId === "local")?.totalRevenue).toBe(guaranteed);
+    expect(signed.finances?.transactions.some(item => item.referenceId?.startsWith("youth-placement:"))).toBe(false);
+    const replay = resolveWeek(signed);
+    expect(replay.finances?.balance).toBe(signed.finances?.balance);
+    expect(chooseYouthAgencyTerms(signed, report.id, "guaranteed")).toBe(signed);
+    expect(chooseYouthAgencyTerms(alternate, report.id, "upside")).toBe(alternate);
+    const expired = { ...alternate, currentSeason: open.expiresSeason + 1 };
+    expect(chooseYouthAgencyTerms(expired, report.id, "guaranteed")).toBe(expired);
+    expect(chooseYouthAgencyTerms(state, report.id, "upside")).toBe(state);
+    const staff = { ...state, scout: { ...state.scout, careerPath: "club" as const } };
+    expect(createPlacementOffer(staff, report, youth, club, 38, 250).agencyTerms).toBeUndefined();
+    const broke = { ...club, budget: 0 };
+    expect(createPlacementOffer({ ...state, clubs: { local: broke } }, report, youth, broke, 38, 250).agencyTerms).toBeNull();
+    const oldOpen = stateWith(proposal("one", "local"));
+    expect(chooseYouthAgencyTerms(oldOpen, "one-local", "upside")).toBe(oldOpen);
+  });
+
+  it("honours the default guarantee as a receivable when club funds fall, while unpaid and declined offers produce no revenue", () => {
+    const { state, report, youth, club } = academyOfferFixture();
+    const offer = createPlacementOffer(state, report, youth, club, 38, 250);
+    const career = { ...state, clubs: { local: { ...club, scoutingBudget: 0 } }, placementReports: { [report.id]: { ...report, offer } } };
+    const advised = advisePlacement(career, youth.id, { kind: "recommend", offerId: report.id });
+    const signed = resolveWeek(advised);
+    const guaranteed = offer.agencyTerms!.quotes.find(q => q.choice === "guaranteed")!.clauses.find(c => c.kind === "registration")!.amount;
+    expect(signed.finances?.agencyPlacementAgreements?.[0]).toMatchObject({ choice: "guaranteed",
+      clauses: expect.arrayContaining([expect.objectContaining({ kind: "registration", earnedAmount: guaranteed, status: "earned" })]) });
+    expect(signed.finances?.balance).toBe(state.finances!.balance);
+    expect(signed.finances?.clientRelationships.find(r => r.clubId === club.id)?.totalRevenue).toBe(0);
+
+    const unfundedClub = { ...club, budget: 0 };
+    const unpaidOffer = createPlacementOffer({ ...state, clubs: { local: unfundedClub } }, report, youth, unfundedClub, 38, 250);
+    const unpaid = resolveWeek(advisePlacement({ ...state, placementReports: { [report.id]: { ...report, offer: unpaidOffer } } },
+      youth.id, { kind: "recommend", offerId: report.id }));
+    expect(unpaid.placementReports[report.id].offer?.status).toBe("signed");
+    expect(unpaid.finances?.agencyPlacementAgreements ?? []).toEqual([]);
+    expect(unpaid.finances?.balance).toBe(state.finances!.balance);
+
+    const declined = resolveWeek(advisePlacement(career, youth.id, { kind: "decline" }));
+    expect(declined.playerMovementHistory).toEqual(state.playerMovementHistory);
+    expect(declined.finances).toEqual(state.finances);
+  });
+
+  it("places two independently scouted prospects with separate families, fees and portfolio histories across weekly meetings and reload", () => {
+    const { state, club: local, youth: first } = academyOfferFixture();
+    const second = { ...first, id: "two", player: generatePlayer(createRNG("keeper-placement"), {
+      clubId: "", nationality: "English", position: "GK", ageRange: [16, 16], abilityRange: [78, 78], firstName: "Cole", lastName: "Reed",
+    }) };
+    const city = { ...local, id: "city", name: "City Town", reputation: 35, managerId: "city-manager" };
+    const career: GameState = { ...state, clubs: { local, city }, leagues: { league: { ...state.leagues.league, clubIds: [local.id, city.id] } },
+      observations: {}, reports: {}, reportDeliveries: {}, placementReports: {}, unsignedYouth: { [first.id]: first, [second.id]: second },
+      schedule: { ...state.schedule, activities: Array(7).fill(null) } };
+    const prospects = [{ youth: first, club: local }, { youth: second, club: city }];
+    prospects.forEach(({ youth, club }, day) => {
+      const observation = observePlayerLight(createRNG(youth.id + "-observed"), youth.player, career.scout, "academyVisit", []);
+      career.observations[observation.id] = { ...observation, week: career.currentWeek, season: career.currentSeason };
+      const report: ScoutReport = { id: youth.id + "-judgment", playerId: youth.player.id, scoutId: career.scout.id,
+        submittedSeason: career.currentSeason, submittedWeek: career.currentWeek, evidenceObservationIds: [observation.id],
+        intendedClubId: club.id, recommendedAction: "offerAcademyPlace", conviction: "strongRecommend", qualityScore: 84,
+        estimatedValue: 40_000, attributeAssessments: [], strengths: [], weaknesses: [], summary: "Recommend a development place." };
+      career.reports[report.id] = report;
+      career.schedule.activities[day] = { instanceId: "pitch-" + youth.id, type: "writePlacementReport", slots: 1,
+        description: "Pitch " + youth.player.lastName, targetId: youth.player.id, destinationClubId: club.id, placementSourceReportId: report.id };
+    });
+    const delivered = processWeeklyPlacementResolution({ state: career, sourceState: career, weekResult: {
+      writePlacementReportsExecuted: 2,
+    } as Parameters<typeof processWeeklyPlacementResolution>[0]["weekResult"] });
+    expect(Object.values(delivered.reportDeliveries).map(delivery => delivery.reportId).sort()).toEqual(["one-judgment", "two-judgment"]);
+    expect(delivered.finances!.balance).toBe(career.finances!.balance);
+    const next = (s: GameState) => resolveWeek({ ...s, currentWeek: s.currentWeek + 1 });
+    const offered = next(delivered);
+    const [firstOffer] = getProspectOffers(offered, first.id);
+    const [secondOffer] = getProspectOffers(offered, second.id);
+    expect(firstOffer.offer.agencyTerms?.selected).toBe("guaranteed");
+    expect(secondOffer.offer.agencyTerms?.selected).toBe("guaranteed");
+    const chosen = chooseYouthAgencyTerms(offered, firstOffer.id, "upside");
+    const firstMeeting = next(advisePlacement(advisePlacement(chosen, first.id, { kind: "recommend", offerId: firstOffer.id }), second.id, { kind: "wait" }));
+    expect(firstMeeting.placementReports[firstOffer.id].offer?.status).toBe("signed");
+    expect(firstMeeting.placementReports[secondOffer.id].offer).toMatchObject({ status: "open", agencyTerms: { selected: "guaranteed" } });
+    expect(selectPlayerPortfolio(firstMeeting).map(row => row.playerId)).toEqual([first.player.id]);
+    const loaded = migrateSaveState(JSON.parse(JSON.stringify(firstMeeting)));
+    const completed = next(advisePlacement(loaded, second.id, { kind: "recommend", offerId: secondOffer.id }));
+    const agreements = completed.finances!.agencyPlacementAgreements!;
+    expect(agreements.map(a => [a.playerId, a.clubId, a.choice])).toEqual([[first.player.id, local.id, "upside"], [second.player.id, city.id, "guaranteed"]]);
+    expect(agreements.map(a => a.signed.week)).toEqual([career.currentWeek + 2, career.currentWeek + 3]);
+    expect(completed.playerMovementHistory.filter(m => m.type === "youthSigning").map(m => m.id)).toEqual(agreements.map(a => a.movementId));
+    const bank = completed.finances!.transactions.filter(t => t.referenceId?.startsWith("agency-payment:"));
+    expect(bank).toHaveLength(2);
+    expect(new Set(bank.map(t => t.referenceId)).size).toBe(2);
+    const cash = selectPlayerPortfolioEarnings(completed).players;
+    for (const { youth, club } of prospects) {
+      expect(selectPlayerPortfolio(completed)).toContainEqual(expect.objectContaining({ playerId: youth.player.id, currentClubId: club.id }));
+      const receipt = bank.find(t => t.counterpartyId === club.id)!;
+      expect(receipt.amount).toBeGreaterThan(0);
+      expect(club.budget - completed.clubs[club.id].budget).toBe(receipt.amount);
+      expect(cash.find(row => row.playerId === youth.player.id)?.totalEarned).toBe(receipt.amount);
+    }
+    const replay = resolveWeek(migrateSaveState(JSON.parse(JSON.stringify(completed))));
+    expect(replay.finances!.balance).toBe(completed.finances!.balance);
+    expect(replay.finances!.transactions).toEqual(completed.finances!.transactions);
+    expect(selectPlayerPortfolio(replay)).toEqual(selectPlayerPortfolio(completed));
+  });
   it("keeps two prospects independent and ranks comparable routes regardless of proposal order", () => {
     const a = proposal("one", "local");
     const b = proposal("one", "prestige");

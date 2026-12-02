@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import { canResolveSeasonEvent, getSeasonEventChoiceOptions } from "@/engine/core/seasonEventEffects";
 import { useGameStore } from "@/stores/gameStore";
+import { resolvePlayerDisplayName } from "@/lib/playerResolution";
 import type { GameScreen } from "@/stores/gameStore";
 import { useAudio } from "@/lib/audio/useAudio";
 import { GameLayout } from "./GameLayout";
@@ -653,6 +654,22 @@ function MessageItem({
                   >
                     Write Report
                   </Button>
+                </div>
+              )}
+              {(message.relatedEntityType === "agencyAgreement" || message.relatedEntityType === "placementAftercare") && message.relatedId && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" onClick={event => {
+                    event.stopPropagation();
+                    const playerId = message.relatedId!;
+                    const state = useGameStore.getState().gameState;
+                    useGameStore.setState({ portfolioReturnView: { search: state ? resolvePlayerDisplayName(state, playerId) : "",
+                      expanded: playerId, filter: "all", limit: 25 } });
+                    onOpenScreen?.("alumniDashboard");
+                  }}>{message.relatedEntityType === "placementAftercare" ? "Review family check-in" : "Review player and agreement"}</Button>
+                  {message.relatedEntityType === "agencyAgreement" && <Button size="sm" variant="outline" onClick={event => {
+                    event.stopPropagation();
+                    onOpenScreen?.("finances");
+                  }}>Open agency finances</Button>}
                 </div>
               )}
               {message.relatedEntityType === "placementOffer" && message.actionRequired && (

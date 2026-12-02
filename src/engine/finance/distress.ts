@@ -9,6 +9,7 @@ import type {
   Scout,
 } from "../core/types";
 import { adjustCreditScore } from "./creditScore";
+import { AGENCY_CASH_FLOOR } from "./agencySolvency";
 import { getDefaultLifestyle } from "./lifestyle";
 import { transitionToBankruptcyRecovery } from "../career/transitions";
 import {
@@ -185,6 +186,13 @@ export function processDistress(
   } else if (targetIndex < currentIndex && updatedFinances.balance >= 0) {
     // De-escalate if balance is positive
     newLevel = DISTRESS_ORDER[Math.max(0, currentIndex - 1)];
+  }
+
+  // Deep independent-agency debt has its own four-close covenant. A discharge
+  // here would erase the cash balance before the last receipt and year-end awards settle.
+  if (newLevel === "bankruptcy" && currentLevel !== "bankruptcy"
+    && scout.careerPath === "independent" && updatedFinances.balance < AGENCY_CASH_FLOOR) {
+    newLevel = "critical";
   }
 
   // Apply consequences for the current level

@@ -1,0 +1,51 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { seniorIntroductionQuotes, seniorIntroductionRecipients } from "@/engine/reports/seniorIntroductions";
+import { useGameStore } from "@/stores/gameStore";
+import { PlacementAgreementChoices } from "./PlacementAgreementChoices";
+
+const summaries = {
+  open: "Introduction sent", registered: "Registration confirmed", declined: "Club declined the introduction",
+  expired: "Introduction expired", closed: "Introduction closed",
+};
+
+export function SeniorIntroductionPanel({ playerId, reportId }: { playerId: string; reportId?: string }) {
+  const state = useGameStore(store => store.gameState);
+  const busy = useGameStore(store => Boolean(store.weekSimulation));
+  const send = useGameStore(store => store.sendSeniorIntroduction);
+  const [clubId, selectClub] = useState("");
+  const [choice, choose] = useState<"guaranteed" | "upside">("guaranteed");
+  const recipients = useMemo(() => state ? seniorIntroductionRecipients(state, playerId, reportId) : [], [state, playerId, reportId]);
+  const selected = recipients.find(row => row.club.id === clubId) ?? recipients[0];
+  const quotes = useMemo(() => selected && state ? seniorIntroductionQuotes(state, selected) : [], [state, selected]);
+  if (!state || state.scout.careerPath !== "independent" || !state.players[playerId] || state.players[playerId].age < 18) return null;
+  const previous = Object.values(state.seniorIntroductions ?? {}).filter(item => item.playerId === playerId
+    && (!reportId || item.source.kind === "report" && item.source.id === reportId));
+  if (!recipients.length && !previous.length) return null;
+  const quote = quotes.find(item => item.choice === choice);
+  return <section aria-label="First-team introduction" className="my-4 border-y border-[var(--border)] py-3 text-sm">
+    <h3 className="font-semibold">First-team introduction</h3>
+    <div role="status">{previous.map(item => <p key={item.id} className="mt-1">
+      {summaries[item.status]} · {state.clubs[item.clubId]?.name ?? "Unidentified club"} · S{item.sent.season} W{item.sent.week}
+      {item.status === "open" && ` · Open through S${item.expires.season} W${item.expires.week}`}
+    </p>)}</div>
+    {selected && <details className="mt-2">
+      <summary className="cursor-pointer py-2 font-medium">Introduce to a club</summary>
+      <label className="mt-2 grid max-w-md gap-1">Receiving club
+        <select className="min-h-11 rounded border border-[var(--border)] bg-[var(--background)] px-2"
+          value={selected.club.id} onChange={event => { selectClub(event.target.value); choose("guaranteed"); }}>
+          {recipients.map(row => <option key={row.club.id} value={row.club.id}>{row.club.name}</option>)}
+        </select>
+      </label>
+      <p className="mt-2 text-[var(--muted-foreground)]">{selected.reason}. The club decides whether to sign the player.
+        {" "}The agreement starts on a completed registration.</p>
+      {quotes.length > 0 && <PlacementAgreementChoices sourceId={selected.introduction.id} clubName={selected.club.name}
+        quotes={quotes} selected={choice} onChoose={choose} />}
+      {quote ? <Button disabled={busy} onClick={() => send(playerId, selected.club.id, choice, quote.id, reportId)}>
+        Send introduction
+      </Button> : <p>No funded terms are currently available.</p>}
+    </details>}
+  </section>;
+}

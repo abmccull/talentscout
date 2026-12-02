@@ -34,7 +34,7 @@ import {
   getAvailableActivities,
   isForcedRestRequired,
 } from "./calendar";
-import { hasRepresentedCareerCompletionState } from "../career/legacy";
+import { isCareerPlayEnded } from "../career/legacy";
 import { isBankruptcyRecoveryActive } from "../finance/distress";
 import { isFixtureInSeason } from "@/engine/world/fixtures";
 import { addGameWeeks, gameWeeksBetween } from "./gameDate";
@@ -72,7 +72,7 @@ const NPC_DELEGATION_FATIGUE_LIMIT = 80;
 export function isWeekPlanningLocked(state: GameState): boolean {
   return state.schedule.completed
     || isBankruptcyRecoveryActive(state.finances)
-    || hasRepresentedCareerCompletionState(state);
+    || isCareerPlayEnded(state);
 }
 
 /**

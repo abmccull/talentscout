@@ -8,6 +8,7 @@ import type {
   ScoutReport,
   ScoutingCase,
 } from "@/engine/core/types";
+import type { SeniorIntroduction } from "@/engine/core/types/seniorIntroduction";
 import {
   addGameWeeksWithCalendar,
   createGameCalendarIndex,
@@ -75,6 +76,7 @@ export interface RecruitmentOpportunityState {
   reports: Record<string, ScoutReport>;
   scoutingCases?: Record<string, ScoutingCase>;
   reportDeliveries: Record<string, ReportDelivery>;
+  seniorIntroductions?: Record<string, SeniorIntroduction>;
   clubDecisions?: Record<string, ClubDecision>;
   playerMovementHistory?: PlayerMovementEvent[];
   finances?: Pick<FinancialRecord, "reportListings">;
@@ -288,6 +290,21 @@ function deriveOutcome(input: {
   return { outcome: "delivered" };
 }
 
+function seniorOutcome(intro: SeniorIntroduction, today: { season: number; week: number }): Pick<
+  RecruitmentOpportunity, "outcome" | "outcomeSeason" | "outcomeWeek" | "destinationClubId" | "transferMovementId"
+> {
+  if (intro.status === "registered" && intro.resolved && intro.movementId) {
+    return { outcome: "signed", destinationClubId: intro.clubId, transferMovementId: intro.movementId,
+      outcomeSeason: intro.resolved.season, outcomeWeek: intro.resolved.week };
+  }
+  if (intro.status === "closed" || intro.status === "declined") return { outcome: "rejected",
+    outcomeWeek: intro.resolved?.week, outcomeSeason: intro.resolved?.season };
+  if (intro.status === "expired" || compareDates(today, intro.expires) > 0) {
+    return { outcome: "expired", outcomeWeek: intro.expires.week, outcomeSeason: intro.expires.season };
+  }
+  return { outcome: "delivered" };
+}
+
 /** Derive every complete opportunity from canonical persisted records. */
 export function deriveRecruitmentOpportunities(
   state: RecruitmentOpportunityState,
@@ -308,11 +325,15 @@ export function deriveRecruitmentOpportunities(
     if (!delivery.reportId) continue;
     const report = state.reports[delivery.reportId];
     if (!report || report.playerId.length === 0 || delivery.clubId.length === 0) continue;
+    const introduction = delivery.channel === "seniorIntroduction" ? state.seniorIntroductions?.[delivery.id] : undefined;
+    if (delivery.channel === "seniorIntroduction" && (!introduction || introduction.source.id !== report.id
+      || introduction.scoutId !== report.scoutId || introduction.clubId !== delivery.clubId || introduction.playerId !== report.playerId)) continue;
 
     const listing = listingForDelivery(delivery, index);
     const decision = decisionForDelivery(delivery, decisions, index);
     const movement = matchingMovement(delivery, report, index);
-    const outcome = deriveOutcome({
+    const outcome = introduction ? seniorOutcome(introduction, { season: state.currentSeason, week: state.currentWeek })
+      : deriveOutcome({
       report,
       delivery,
       decision,
@@ -346,8 +367,8 @@ export function deriveRecruitmentOpportunities(
         : "direct",
       deliveredWeek: delivery.deliveredWeek,
       deliveredSeason: delivery.deliveredSeason,
-      deadlineWeek: report.decisionDeadlineWeek ?? defaultDeadline.week,
-      deadlineSeason: report.decisionDeadlineSeason ?? defaultDeadline.season,
+      deadlineWeek: introduction?.expires.week ?? report.decisionDeadlineWeek ?? defaultDeadline.week,
+      deadlineSeason: introduction?.expires.season ?? report.decisionDeadlineSeason ?? defaultDeadline.season,
       ...outcome,
     });
   }

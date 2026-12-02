@@ -1,0 +1,131 @@
+import type { Club, GameState, ScoutReport } from "@/engine/core/types";
+import type { AgencyPlacementQuote } from "@/engine/core/types/agencyPlacement";
+import type { SeniorIntroduction } from "@/engine/core/types/seniorIntroduction";
+import { addGameWeeks, gameDateOrdinal } from "@/engine/core/gameDate";
+import { quoteAgencyPlacement } from "@/engine/finance/agencyPlacementAgreements";
+import { considersIntroducedFreeAgent } from "@/engine/freeAgents/pool";
+import { DEFAULT_RECRUITMENT_OPPORTUNITY_WEEKS, deriveRecruitmentOpportunities } from "@/engine/recruitment/recruitmentOpportunities";
+import { ensureScoutingCaseForReport } from "@/engine/reports/scoutingCases";
+import { createRNG } from "@/engine/rng";
+import { getCommissionDisclosureRisk } from "@/engine/youth/caseWork";
+import { canPitchPlacementReport } from "@/engine/youth/placementOffers";
+
+export interface SeniorRecipient {
+  club: Club;
+  reason: string;
+  introduction: Omit<SeniorIntroduction, "quoted" | "status">;
+}
+
+function knownRecipients(state: GameState, playerId: string): Map<string, string> {
+  const known = new Map<string, string>();
+  for (const client of state.finances?.clientRelationships ?? []) {
+    if (client.status !== "lost") known.set(client.clubId, "Agency client contact");
+  }
+  for (const retainer of state.finances?.retainerContracts ?? []) {
+    if (retainer.status === "active") known.set(retainer.clubId, "Current retainer");
+  }
+  for (const job of state.finances?.clientFieldwork ?? []) {
+    if (job.playerId === playerId && job.status === "active") known.set(job.clubId, "Named client assignment");
+  }
+  const contacts = new Set(Object.values(state.contacts ?? {}).filter(c => c.relationship > 0).map(c => c.organization));
+  for (const club of Object.values(state.clubs)) {
+    if (contacts.has(club.name) || contacts.has(club.shortName)) known.set(club.id, "Club contact");
+  }
+  return known;
+}
+
+function filedReport(state: GameState, playerId: string, reportId?: string): ScoutReport | undefined {
+  const now = gameDateOrdinal({ season: state.currentSeason, week: state.currentWeek });
+  return Object.values(state.reports ?? {}).filter(report => report.playerId === playerId && report.scoutId === state.scout.id
+    && gameDateOrdinal({ season: report.submittedSeason, week: report.submittedWeek }) <= now)
+    .sort((a, b) => b.submittedSeason - a.submittedSeason || b.submittedWeek - a.submittedWeek
+      || (b.revision ?? 1) - (a.revision ?? 1) || a.id.localeCompare(b.id))
+    .find(report => !reportId || report.id === reportId);
+}
+
+export function seniorIntroductionRecipients(state: GameState, playerId: string, reportId?: string): SeniorRecipient[] {
+  const player = state.players[playerId], scout = state.scout, finance = state.finances;
+  if (!player || player.age < 18 || finance?.careerPath !== "independent" || scout.careerPath !== "independent" || scout.currentClubId
+    || state.retiredPlayerIds?.includes(playerId)) return [];
+  const now = { season: state.currentSeason, week: state.currentWeek };
+  const nowOrdinal = gameDateOrdinal(now);
+  const report = filedReport(state, playerId, reportId);
+  if ((reportId && !report) || (report && (report.conviction === "note" || report.recommendedAction === "pass"
+    || Object.values(state.reports).some(newer => newer.supersedesReportId === report.id)
+    || (report.decisionDeadlineWeek !== undefined && report.decisionDeadlineSeason !== undefined
+      && gameDateOrdinal({ season: report.decisionDeadlineSeason, week: report.decisionDeadlineWeek }) < nowOrdinal)))) return [];
+  const ownerClubId = player.contractClubId ?? player.loanParentClubId ?? player.clubId;
+  const loan = state.activeLoans?.find(item => item.playerId === playerId && item.status === "active" && item.buyOptionFee
+    && gameDateOrdinal({ season: item.endSeason, week: item.endWeek }) >= nowOrdinal);
+  const agent = !ownerClubId && state.freeAgentPool?.agents.find(item => item.playerId === playerId && item.status === "available");
+  const pathway = player.onLoan ? "loanPurchase" : ownerClubId ? "transfer" : "freeAgent";
+  if ((pathway === "loanPurchase" && !loan) || (pathway === "freeAgent" && !agent) || (pathway === "transfer" && !report)) return [];
+  const observed = Object.values(state.observations ?? {}).filter(item => item.playerId === playerId && item.scoutId === scout.id
+    && gameDateOrdinal(item) <= nowOrdinal).sort((a,b) => b.season - a.season || b.week - a.week || a.id.localeCompare(b.id))[0];
+  const source: SeniorIntroduction["source"] | undefined = report ? { kind: "report", id: report.id }
+    : observed ? { kind: "observation", id: observed.id }
+    : agent && agent.discoveredByScout ? { kind: "freeAgentDiscovery", id: playerId } : undefined;
+  if (!source) return [];
+  const recipients = knownRecipients(state, playerId);
+  if (loan) recipients.set(loan.loanClubId, "Borrowing club with an outstanding purchase option");
+  const deadline = addGameWeeks(state.fixtures ?? {}, now, DEFAULT_RECRUITMENT_OPPORTUNITY_WEEKS);
+  const reportDeadline = report?.decisionDeadlineWeek && report?.decisionDeadlineSeason
+    ? { season: report.decisionDeadlineSeason, week: report.decisionDeadlineWeek } : undefined;
+  const expires = reportDeadline && gameDateOrdinal(reportDeadline) < gameDateOrdinal(deadline) ? reportDeadline : deadline;
+  const priorMovementIds = (state.playerMovementHistory ?? []).filter(move => move.playerId === playerId
+    && move.season === now.season && move.week === now.week).map(move => move.id);
+  const alreadyDelivered = new Set(deriveRecruitmentOpportunities(state).filter(item => item.playerId === playerId
+    && item.scoutId === scout.id && (item.reportId === report?.id || ["delivered", "followUpRequested", "trial", "accepted"].includes(item.outcome)))
+    .map(item => item.targetClubId));
+  return [...recipients].flatMap(([clubId, reason]): SeniorRecipient[] => {
+    const club = state.clubs[clubId];
+    if (!club || clubId === ownerClubId || (loan && loan.loanClubId !== clubId)
+      || (agent && (agent.releasedFrom === clubId || agent.npcInterest.length >= 3 || agent.npcInterest.some(i => i.clubId === clubId)))
+      || getCommissionDisclosureRisk(state, playerId, clubId) || (report && !canPitchPlacementReport(state, report, clubId))) return [];
+    const priorMove = state.playerMovementHistory?.some(move => move.playerId === playerId && move.toClubId === clubId
+      && move.season === now.season && move.week === now.week && move.type !== "loanStart");
+    if (alreadyDelivered.has(clubId) || priorMove || report?.retainerDelivery?.clubId === clubId || report?.creditedClientClubId === clubId) return [];
+    const id = "senior-introduction:" + [scout.id, playerId, clubId, source.kind, source.id,
+      loan?.id ?? (ownerClubId || String(agent && agent.releasedSeason))].map(encodeURIComponent).join(":");
+    if (state.seniorIntroductions?.[id] || Object.values(state.seniorIntroductions ?? {}).some(prior =>
+      prior.playerId === playerId && prior.clubId === clubId && prior.status === "open" && gameDateOrdinal(prior.expires) >= nowOrdinal)) return [];
+    return [{ club, reason, introduction: { id, scoutId: scout.id, playerId, clubId, source,
+      pathway, ownerClubId: ownerClubId || undefined, loanDealId: loan?.id, priorMovementIds, sent: now, expires } }];
+  }).sort((a,b) => a.club.name.localeCompare(b.club.name) || a.club.id.localeCompare(b.club.id));
+}
+
+export function seniorIntroductionQuotes(state: GameState, recipient: SeniorRecipient): AgencyPlacementQuote[] {
+  return quoteAgencyPlacement(state, { playerId: recipient.introduction.playerId, clubId: recipient.club.id,
+    sourceId: recipient.introduction.id, pathway: "firstTeam" });
+}
+
+/** Re-evaluate authority, scope, current terms and club availability at the actual point of disclosure. */
+export function sendSeniorIntroduction(state: GameState, playerId: string, clubId: string,
+  choice: AgencyPlacementQuote["choice"], quoteId: string, reportId?: string): GameState {
+  const recipient = seniorIntroductionRecipients(state, playerId, reportId).find(row => row.club.id === clubId);
+  if (!recipient) return state;
+  const quote = seniorIntroductionQuotes(state, recipient).find(item => item.id === quoteId && item.choice === choice);
+  if (!quote) return state;
+  const intro: SeniorIntroduction = { ...recipient.introduction, quoted: quote, status: "open" };
+  let updated = state;
+  if (intro.pathway === "freeAgent") {
+    const agent = state.freeAgentPool!.agents.find(item => item.playerId === playerId)!;
+    const considered = considersIntroducedFreeAgent(state, state.players[playerId], agent, recipient.club, createRNG(intro.id));
+    if (considered) {
+      updated = { ...updated, freeAgentPool: { ...state.freeAgentPool!, agents: state.freeAgentPool!.agents.map(item =>
+        item.playerId === playerId ? { ...item, npcInterest: [...item.npcInterest, { clubId, offerWeek: state.currentWeek, accepted: false }] } : item) } };
+    } else {
+      intro.status = "declined";
+      intro.resolved = intro.sent;
+    }
+  }
+  if (intro.source.kind === "report") {
+    const linked = ensureScoutingCaseForReport(state.scoutingCases ?? {}, state.reports[intro.source.id], { activateReport: false });
+    const delivery = { id: intro.id, caseId: linked.scoutingCase.id, reportId: linked.report.id, clubId,
+      channel: "seniorIntroduction" as const, status: "delivered" as const, deliveredWeek: state.currentWeek, deliveredSeason: state.currentSeason };
+    updated = { ...updated, reports: { ...state.reports, [linked.report.id]: linked.report },
+      reportDeliveries: { ...state.reportDeliveries, [intro.id]: delivery }, scoutingCases: { ...linked.scoutingCases,
+        [delivery.caseId]: { ...linked.scoutingCase, deliveryIds: [...new Set([...linked.scoutingCase.deliveryIds, intro.id])] } } };
+  }
+  return { ...updated, seniorIntroductions: { ...state.seniorIntroductions, [intro.id]: intro } };
+}

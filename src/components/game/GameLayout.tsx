@@ -20,6 +20,7 @@ import {
 } from "@/engine/youth/youthCaseFocus";
 import { useDialogFocusTrap } from "@/lib/a11y/useDialogFocusTrap";
 import { getCareerElapsedWeeks } from "@/engine/core/gameDate";
+import { AGENCY_CASH_FLOOR, AGENCY_INSOLVENT_CLOSES, agencyCash } from "@/engine/finance/agencySolvency";
 import { selectLatestReportsByCase } from "@/engine/reports/reportAccountability";
 import {
   getYouthEarlyAccessNavigationEntries,
@@ -285,6 +286,7 @@ export function GameLayout({
     currentScreen,
     setScreen,
     autosaveError,
+    solvency,
     saveRecoveryNotice,
     hasGame,
     currentWeek,
@@ -312,6 +314,7 @@ export function GameLayout({
       currentScreen: state.currentScreen,
       setScreen: state.setScreen,
       autosaveError: state.autosaveError,
+      solvency: gameState?.finances?.agencySolvency,
       saveRecoveryNotice: state.saveRecoveryNotice,
       hasGame: gameState !== null,
       currentWeek: gameState?.currentWeek ?? 0,
@@ -863,6 +866,13 @@ export function GameLayout({
               <X size={14} aria-hidden="true" />
             </button>
           </div>
+        )}
+        {!watchChrome && solvency?.status === "atRisk" && (
+          <aside aria-label="Agency insolvency warning" className="border-y border-amber-400/45 bg-amber-950 px-4 py-2.5 text-sm text-amber-100">
+            <strong>Agency insolvency warning · {solvency.closes.length}/{AGENCY_INSOLVENT_CLOSES} weeks</strong>
+            <p>Close at {agencyCash(AGENCY_CASH_FLOOR)} or higher to reset the count. {AGENCY_INSOLVENT_CLOSES - solvency.closes.length === 1 ? "One more week below the limit ends this career." : `${AGENCY_INSOLVENT_CLOSES - solvency.closes.length} more consecutive weeks below the limit end this career.`}</p>
+            {currentScreen !== "finances" && <button type="button" className="min-h-9 font-medium underline underline-offset-4" onClick={() => setScreen("finances")}>Review agency finances</button>}
+          </aside>
         )}
         {!watchChrome && guidedSessionActive && <div className="relative z-20 flex justify-end px-3"><GuidedChecklist /></div>}
         {children}

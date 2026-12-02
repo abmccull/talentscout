@@ -1,5 +1,7 @@
 "use client";
 
+import { SeniorIntroductionPanel } from "./agency/SeniorIntroductionPanel";
+
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -121,7 +123,7 @@ interface ReportDetailModalProps {
   onClose: () => void;
 }
 
-function ReportDetailModal({
+export function ReportDetailModal({
   report,
   journal,
   playerName,
@@ -136,7 +138,7 @@ function ReportDetailModal({
 }: ReportDetailModalProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const film = report.evidenceAssessment?.filedFilm ?? (report.evidenceAssessment ? archiveCitedFilm(report.evidenceAssessment, journal) : []);
-  const canRevisit = useGameStore(s => Boolean(s.gameState?.players[report.playerId]));
+  const canRevisit = useGameStore(s => Boolean(s.gameState?.players[report.playerId]) && s.gameState?.finances?.agencySolvency?.status !== "bankrupt");
 
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
@@ -420,6 +422,7 @@ function ReportDetailModal({
           {opportunityHistory && (
             <ReportOpportunityHistoryPanel summary={opportunityHistory} />
           )}
+          <SeniorIntroductionPanel key={report.id} playerId={report.playerId} reportId={report.id} />
 
           {caseTimeline && <ScoutingCaseTimelineView timeline={caseTimeline} />}
 

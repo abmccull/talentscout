@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AlumniRecord, Fixture, GameState, PlacementFeeRecord, PlayerMatchRating } from "@/engine/core/types";
 import { selectPlayerPortfolio } from "@/engine/youth/playerPortfolio";
+import { compactLongCareerHistory } from "@/engine/world/saveRetention";
+import { knownScoutingIds } from "@/lib/playerResolution";
 import { createEmptyWorldHistory, type WorldSeasonHistory } from "@/engine/world/worldHistory";
 import { simulateAbstractCompetitionWeek } from "@/engine/world/abstractCompetition";
 import { buildAbstractCompetitionHarness, minimalGameState } from "./abstractCompetitionHarness";
@@ -28,10 +30,27 @@ function row(f: Fixture, id: string, side: "home" | "away", minutes = 90): Playe
     minutesPlayed: minutes, stats: {}, rating: 7, source: "simulated", eventCount: 0 };
 }
 function placements(records: PlacementFeeRecord[]) {
-  return { placementFeeRecords: records } as NonNullable<GameState["finances"]>;
+  return { placementFeeRecords: records, transactions: [] } as unknown as NonNullable<GameState["finances"]>;
 }
 
 describe("placed player portfolio", () => {
+  it("keeps an unpaid senior signing visible and preserves their identity across retirement and save compaction", () => {
+    const base = stateWith({ alumniRecords: [], finances: placements([]) });
+    const signed = { season: 2, week: 6 };
+    base.finances!.agencyPlacementAgreements = [{
+      id: "signed", quoteId: "quote", sourceId: "introduction", playerId, clubId: home, pathway: "firstTeam",
+      choice: "guaranteed", label: "Guaranteed fee", quoted: signed, signed, movementId: "transfer",
+      clauses: [{ id: "registration", kind: "registration", amount: 6_000, windowSeasons: 1, progress: 1,
+        status: "earned", earnedAmount: 6_000, paidAmount: 0, evidenceIds: ["transfer"] }],
+    }];
+    expect(selectPlayerPortfolio(base)).toMatchObject([{ playerId, hasFeeRecord: false, currentClubId: home }]);
+    const retired = compactLongCareerHistory({ ...base, currentSeason: 12, currentWeek: 4, players: {},
+      retiredPlayers: { [playerId]: base.players[playerId] }, retiredPlayerIds: [playerId] });
+    const reloaded = JSON.parse(JSON.stringify(retired)) as GameState;
+    expect(knownScoutingIds(reloaded).has(playerId)).toBe(true);
+    expect(selectPlayerPortfolio(reloaded)).toMatchObject([{ playerId, name: "Test " + playerId, status: "retired" }]);
+  });
+
   it("includes senior placements, deduplicates a youth fee/alumni and repeated placements, preserves each destination", () => {
     const senior = away + "-1";
     const state = stateWith({ finances: placements([fee(playerId), fee(playerId, away), fee(senior, away)]) });

@@ -3,13 +3,16 @@ import { gameWeeksBetween } from "../core/gameDate";
 import { isWeekPlanningLocked } from "../core/quickScout";
 import { openPlacementAftercare, settlePlacementAftercareCheck } from "../youth/placementAftercare";
 import { isAgencyCareer } from "./agency";
+import { canAttendStaffVisit } from "./staffAttendance";
 
 export function availablePlacementStaff(state: GameState): AgencyEmployee[] {
   const f = state.finances;
   if (!f || isWeekPlanningLocked(state) || !isAgencyCareer(state.scout, f)) return [];
-  return f.employees.filter(e => (e.role === "scout" || e.role === "mentee") && !e.onLeave
-    && !e.activeTraining && !e.currentAssignment?.fieldworkId && !e.currentAssignment?.placementCheckId
-    && !f.satelliteOffices.some(office => office.employeeIds.includes(e.id)));
+  const visit = openPlacementAftercare(state);
+  if (!visit) return [];
+  const country = state.leagues[state.clubs[visit.clubId]?.leagueId]?.country;
+  return f.employees.filter(e => !e.currentAssignment?.fieldworkId && !e.currentAssignment?.placementCheckId
+    && canAttendStaffVisit(state, e, country, [visit.playerId], e.currentAssignment));
 }
 
 export function reservePlacementCheck(state: GameState, eventId: string, employeeId: string): GameState {
@@ -40,9 +43,10 @@ export function completeStaffPlacementChecks(state: GameState, completedWeek?: G
     if (state.currentSeason < job.assignedSeason || (state.currentSeason === job.assignedSeason
       && (state.currentWeek < job.assignedWeek || (state.currentWeek === job.assignedWeek && !completingBookedWeek)))) continue;
     const f = result.finances!;
-    const eligible = isAgencyCareer(result.scout, f) && !employee.onLeave && !employee.activeTraining
-      && (employee.role === "scout" || employee.role === "mentee")
-      && !f.satelliteOffices.some(office => office.employeeIds.includes(employee.id));
+    const host = job.targetClubId ? result.clubs[job.targetClubId] : undefined;
+    const country = host && result.leagues[host.leagueId]?.country;
+    const eligible = isAgencyCareer(result.scout, f) && canAttendStaffVisit(result, employee, country,
+      job.targetPlayerId ? [job.targetPlayerId] : [], job.resumeAfterPlacementCheck);
     const booked = { season: job.assignedSeason, week: job.assignedWeek };
     const earnedOn = gameWeeksBetween(state.fixtures, booked, { week: state.currentWeek, season: state.currentSeason }) === 1
       ? booked : undefined;

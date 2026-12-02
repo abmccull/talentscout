@@ -78,6 +78,10 @@ function readSubjects(state: GameState) {
     row.hasFeeRecord = true;
     row.placements.push({ season: item.season, week: item.week, clubId: item.clubId });
   }
+  for (const agreement of state.finances?.agencyPlacementAgreements ?? []) {
+    const row = subject(agreement.playerId);
+    row.placements.push({ ...agreement.signed, clubId: agreement.clubId });
+  }
   if (!subjects.size) return subjects;
   for (const event of state.playerMovementHistory ?? []) {
     if (event.season === state.currentSeason && event.week > 0 && event.week <= state.currentWeek

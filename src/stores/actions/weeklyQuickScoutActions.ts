@@ -70,7 +70,7 @@ export function createWeeklyQuickScoutActions(
 
     batchAdvance: async (weeks: number, priorities?: QuickScoutPriorities) => {
       const initialState = get().gameState;
-      if (!initialState) return;
+      if (!initialState || initialState.finances?.agencySolvency?.status === "bankrupt") return;
 
       // This is deliberately an input policy over the authoritative
       // day-by-day/week transaction. It must never own a second world
@@ -149,7 +149,8 @@ export function createWeeklyQuickScoutActions(
           totalPlayersDiscovered += newDiscoveries;
           totalObservationsGenerated += newObservations;
 
-          if (didTransition) break;
+          if (didTransition || after.finances?.agencySolvency?.status === "atRisk"
+            || after.finances?.agencySolvency?.status === "bankrupt") break;
         }
       } finally {
         batchAdvanceDepth = Math.max(0, batchAdvanceDepth - 1);

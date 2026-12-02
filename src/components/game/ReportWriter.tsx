@@ -639,8 +639,9 @@ export function ReportWriter() {
       gameState.scout.reputation,
       gameState.finances.marketTemperature,
       gameState.scout.primarySpecialization,
+      gameState.scout.independentTier,
     );
-  }, [isIndependent, effectiveConviction, craftRead.representativeScore, gameState?.scout.reputation, gameState?.scout.primarySpecialization, gameState?.finances]);
+  }, [isIndependent, effectiveConviction, craftRead.representativeScore, gameState?.scout.reputation, gameState?.scout.primarySpecialization, gameState?.scout.independentTier, gameState?.finances]);
 
   // Pre-populate form state from draft (one-shot) and auto-generate summary
   useEffect(() => {

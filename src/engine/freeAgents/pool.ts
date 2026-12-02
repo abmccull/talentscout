@@ -660,6 +660,14 @@ function findInterestedNPCClub(
 type InterestWorld = Pick<GameState, "players" | "managerProfiles" | "seed" | "currentSeason" | "leagues">
   & { runManifest?: Pick<GameState["runManifest"], "manifestVersion" | "contentDefinitionIds"> };
 
+/** The club evaluates an introduced free agent under the same sporting and financial rules as any NPC offer. */
+export function considersIntroducedFreeAgent(state: GameState, player: Player, agent: FreeAgent, club: Club, rng: RNG): boolean {
+  const context = buildClubAffordabilityContext({ [club.id]: club }, state.players,
+    { currentWeek: state.currentWeek, currentSeason: state.currentSeason });
+  return Boolean(findInterestedNPCClub(player, agent, state, context,
+    candidate => clubInterestFacts(candidate, state, listRegisteredAtClub(candidate, state.players)), rng));
+}
+
 interface ClubInterestFacts {
   registered: number;
   keepers: number;

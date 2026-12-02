@@ -6,6 +6,7 @@
  * prediction auto-generation, and retainer/client delivery tracking.
  */
 import { createScoutingDecisionReceipt, reconcileScoutingDecisionReviews } from "@/engine/youth/decisionReviews";
+import { sendSeniorIntroduction } from "@/engine/reports/seniorIntroductions";
 import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import type { GetState, SetState } from "./types";
 import {
@@ -109,6 +110,14 @@ function recordRetainerReportDelivery(
 
 export function createReportActions(get: GetState, set: SetState) {
   return {
+    sendSeniorIntroduction: (playerId: string, clubId: string, choice: "guaranteed" | "upside", quoteId: string, reportId?: string) => {
+      const current = get();
+      if (!current.gameState || current.weekSimulation) return;
+      const next = sendSeniorIntroduction(current.gameState, playerId, clubId, choice, quoteId, reportId);
+      if (next === current.gameState) return;
+      set({ gameState: next });
+      queueGameplayAutosave(snapshotPersistedGameState(next, current.activeSession), set);
+    },
     startReport: (playerId: string) => {
       const current = get();
       if (current.gameState && resolvePlayerEntity(current.gameState, playerId)?.isRetired) return;

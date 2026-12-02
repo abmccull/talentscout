@@ -32,7 +32,7 @@ export function createWeeklyAsyncActions(
       if (get().isAdvancingWeek) return activeCompletion;
       const sourceState = get().gameState;
       const sourceSimulation = get().weekSimulation;
-      if (!sourceState || !sourceSimulation) return;
+      if (!sourceState || !sourceSimulation || sourceState.finances?.agencySolvency?.status === "bankrupt") return;
       const transactionId = ++weeklyTransactionSequence;
       const ownsOperation = () => get().activeWeeklyTransactionId === transactionId;
       const sourceIsCurrent = () => {

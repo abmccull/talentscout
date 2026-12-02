@@ -5,6 +5,8 @@ import type {
 import { createRNG } from "../rng";
 import { normalizeCountryKey } from "../../lib/country";
 import { getReportMarketAudience, type ReportMarketAudience } from "../reports/reportAudience";
+import { quoteAgencyPlacement } from "../finance/agencyPlacementAgreements";
+import type { AgencyPlacementQuote } from "../core/types/agencyPlacement";
 import { isLiveEmployerVacancy } from "./employerVacancy";
 import { addGameWeeks, normalizeAcademyRecruitmentBrief } from "./recruitmentBriefs";
 
@@ -127,8 +129,14 @@ export function createPlacementOffer(
     : report.supportCondition === "educationPlan" ? "Education plan requested"
     : report.supportCondition === "playingPathway" ? "Coaching staff asked to review first-team access"
     : "Standard academy support";
+  const quotes = state.scout.careerPath === "independent" && state.finances
+    ? quoteAgencyPlacement(state, { playerId: youth.player.id, clubId: club.id, sourceId: report.id, pathway: "academy" })
+    : [];
   return {
     status: "open", priority, openedWeek: state.currentWeek, openedSeason: state.currentSeason,
+    ...(state.scout.careerPath === "independent" && {
+      agencyTerms: quotes.length ? { quotes, selected: "guaranteed" as const } : null,
+    }),
     expiresWeek: expires.week, expiresSeason: expires.season,
     terms: {
       route: seniorBench ? "seniorBench" : "academy", position: youth.player.position, competingPlayers,
@@ -138,6 +146,20 @@ export function createPlacementOffer(
       expectedMinutes: seniorBench ? Math.round((competingPlayers < 2 ? 540 : 270) * targetFraction) : 0,
     },
   };
+}
+
+/** Commercial terms belong to one club offer and never alter the family's advice or assessment of the route. */
+export function chooseYouthAgencyTerms(state: GameState, reportId: string, choice: AgencyPlacementQuote["choice"]): GameState {
+  const report = state.placementReports[reportId];
+  const offer = report?.offer;
+  const terms = offer?.agencyTerms;
+  if (state.scout.careerPath !== "independent" || !report || !offer || !terms
+    || report.clubResponse !== "pending" || offer.status !== "open" || !hasPlacementMandate(state, report)
+    || state.currentSeason > offer.expiresSeason || (state.currentSeason === offer.expiresSeason && state.currentWeek > offer.expiresWeek)
+    || terms.selected === choice || !terms.quotes.some(quote => quote.choice === choice)) return state;
+  return { ...state, placementReports: { ...state.placementReports, [reportId]: {
+    ...report, offer: { ...offer, agencyTerms: { ...terms, selected: choice } },
+  } } };
 }
 
 export type FamilyResolution = { status: "sign" | "declined" | "expired" | "withdrawn"; reason: string };

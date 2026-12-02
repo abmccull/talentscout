@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { NewGameConfig, RetainerContract } from "@/engine/core/types";
 import { initializeFinances } from "@/engine/finance/expenses";
 import {
@@ -71,6 +71,16 @@ function financesWithRetainer(contract: RetainerContract, satisfaction = 50) {
 }
 
 describe("retainer period-close invariant", () => {
+  it("honours an existing high-fee retainer when automatic expansion would reduce its rate", () => {
+    const deal = activeRetainer({ tier: 4, monthlyFee: 20_000, requiredReportsPerMonth: 7 });
+    const random = new RNG("retainer-grandfathered");
+    vi.spyOn(random, "chance").mockReturnValue(true);
+    const renewed = processRetainerRenewals(random, financesWithRetainer(deal, 95), 12, 1);
+    expect(renewed.retainerContracts[0]).toMatchObject({
+      tier: 4, requiredReportsPerMonth: 7, monthlyFee: 20_000, termEndsWeek: 24,
+    });
+  });
+
   it("pays and resets a fulfilled contract exactly once", () => {
     const before = financesWithRetainer(activeRetainer());
     const referenceId = getRetainerCloseReferenceId("retainer-club-1", 4, 1);

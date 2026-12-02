@@ -1,6 +1,7 @@
 import type { GameState, InboxMessage, TransferRecord } from "@/engine/core/types";
 import type { TickResult } from "@/engine/core/gameLoop";
 import { gameWeeksBetween } from "@/engine/core/gameDate";
+import { settleSeniorIntroductions } from "@/engine/reports/seniorRegistration";
 import { createRNG } from "@/engine/rng";
 import {
   linkReportsToTransfers,
@@ -29,9 +30,14 @@ export function processWeeklyTransferAccountability(
   input: WeeklyTransferAccountabilityInput,
 ): GameState {
   let state = input.state;
-  const newMovements = state.playerMovementHistory.slice(
-    input.beforeTick.playerMovementHistory.length,
-  );
+  const previousLedger = input.beforeTick.playerMovementHistory;
+  let newMovements = state.playerMovementHistory.slice(previousLedger.length);
+  // A rollover can compact the ledger prefix before this phase runs.
+  if (previousLedger.length && state.playerMovementHistory[previousLedger.length - 1]?.id !== previousLedger.at(-1)?.id) {
+    const seen = new Set(previousLedger.map(move => move.id));
+    newMovements = state.playerMovementHistory.filter(move => !seen.has(move.id));
+  }
+  state = settleSeniorIntroductions(input.beforeTick, state);
   const appliedTransferKeys = new Set(
     newMovements
       .filter((movement) => movement.type === "permanentTransfer")
@@ -113,6 +119,9 @@ export function processWeeklyTransferAccountability(
       );
       if (!eligibility) continue;
       const { report, opportunity } = eligibility;
+      // Prospective first-team terms settle through the agreement ledger, including a club that still owes payment.
+      if (state.reportDeliveries?.[opportunity.deliveryId]?.channel === "seniorIntroduction"
+        || state.finances?.agencyPlacementAgreements?.some(item => item.movementId === opportunity.transferMovementId)) continue;
       const causalReference = getRecruitmentOpportunityTransferReference(
         opportunity,
         datedTransfer,
@@ -160,6 +169,9 @@ export function processWeeklyTransferAccountability(
           });
         }
       } else if (state.scout.careerPath === "independent") {
+        // A purchased dossier or delivered pitch carries no implied success fee.
+        // Historical unmarked deliveries keep the terms in force when they were sent.
+        if (state.reportDeliveries[opportunity.deliveryId]?.agencyFeeTerms === "separateAgreement") continue;
         const referenceId = `${causalReference}:placementFee`;
         if (finances.transactions.some((transaction) => transaction.referenceId === referenceId)) {
           continue;

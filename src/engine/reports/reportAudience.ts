@@ -24,7 +24,7 @@ export function getReportMarketAudience(state: GameState, report: ScoutReport, t
     }
     // A direct delivery is a real disclosure even if no money changed hands or the academy declined.
     for (const delivery of Object.values(state.reportDeliveries ?? {})) {
-      if (delivery.reportId === report.id && delivery.channel === "directPlacement") scoped.push(delivery.clubId);
+      if (delivery.reportId === report.id && delivery.channel !== "marketplaceSale") scoped.push(delivery.clubId);
     }
   }
   const allowed = new Set(scoped);
