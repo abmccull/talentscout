@@ -1,5 +1,15 @@
 import { expect, type Page } from "@playwright/test";
 
+/** Start a deliberate frame review from the beginning, even if the film has finished. */
+export async function reviewFromFirstLandmark(page: Page) {
+  const pitch = page.getByTestId("observation-pitch");
+  const tools = pitch.getByRole("button", { name: "Watch tools", expanded: false });
+  if (await tools.isVisible()) await tools.click();
+  const slider = pitch.getByRole("slider", { name: "Passage frame" });
+  await slider.press("Home");
+  await expect(slider).toHaveValue("0");
+}
+
 /** Record a reading from the frame account visible to a player, using the film controls. */
 export async function saveFilmMark(page: Page, options: {
   playerName?: string;
@@ -14,6 +24,7 @@ export async function saveFilmMark(page: Page, options: {
     ? named.filter({ hasText: options.playerName }).first()
     : named.first();
   await player.click();
+  await reviewFromFirstLandmark(page);
   const next = pitch.getByRole("button", { name: "Next passage landmark" });
   const mark = pitch.getByRole("button", { name: "Interpret this frame" });
   const form = page.getByRole("form", { name: "Record your observation" });

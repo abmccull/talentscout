@@ -1,4 +1,4 @@
-import { finishFilmWatch, saveFilmMark } from "../helpers/eyeTestWatch";
+import { finishFilmWatch, reviewFromFirstLandmark, saveFilmMark } from "../helpers/eyeTestWatch";
 import { readNativeSave } from "../helpers/native-save";
 import AxeBuilder from "@axe-core/playwright";
 import { dismissCareerMomentOverlays, expect, test, type GamePage } from "../fixtures";
@@ -163,6 +163,7 @@ test.describe("guided opening discovery hook", () => {
     await expect(actors.nth(1)).toHaveAttribute("aria-pressed", "false");
     await page.keyboard.press("Enter");
     await expect(actors.nth(1)).toHaveAttribute("aria-pressed", "true");
+    await reviewFromFirstLandmark(page);
     await page.getByRole("button", { name: "Next passage landmark" }).click();
     await mark.click();
     await expect(page.getByLabel("What might it show?")).toBeFocused();

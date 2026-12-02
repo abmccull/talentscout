@@ -83,6 +83,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   const [announcement, setAnnouncement] = useState("");
   const quickMarkButton = useRef<HTMLButtonElement>(null);
   const openButton = useRef<HTMLButtonElement>(null);
+  const playButton = useRef<HTMLButtonElement>(null);
   const formRegion = useRef<HTMLDivElement>(null);
   const started = useRef(false);
   const presentedAt = useRef(0);
@@ -225,7 +226,10 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
     setAnnouncement(saved
       ? `Mark saved for ${selected.name} at ${seconds}s. You can leave your read open.`
       : "The frame could not be saved. Select it again to retry.");
-    if (saved && !session.fieldwork) openButton.current?.focus({ preventScroll: true });
+    if (saved) {
+      if (!session.fieldwork || !playing) openButton.current?.focus({ preventScroll: true });
+      else if (document.activeElement === quickMarkButton.current) playButton.current?.focus({ preventScroll: true });
+    }
   }
   function closeMark() {
     setDraft(null);
@@ -285,7 +289,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
       <button type="button" ref={quickMarkButton} aria-label="Mark this frame" aria-keyshortcuts="M" title="Mark this frame (M or controller X)" data-tutorial-id="observation-flag-moment" className="min-h-11 rounded bg-[var(--primary)] px-3 text-sm font-semibold text-[var(--primary-foreground)] disabled:opacity-50" disabled={!selected || Boolean(hasMark)} onClick={keepFrame}>
         {hasMark ? `Saved · ${markTime(hasMark)}s` : "Mark this frame"}
       </button>
-      <button type="button" className={buttonClass} onClick={playPause} aria-label={playing ? "Pause passage" : elapsed >= length * 2 ? "Replay passage" : "Play passage"}>{playing ? "Pause" : elapsed >= length * 2 ? "Replay" : "Play"}</button>
+      <button type="button" ref={playButton} className={buttonClass} onClick={playPause} aria-label={playing ? "Pause passage" : elapsed >= length * 2 ? "Replay passage" : "Play passage"}>{playing ? "Pause" : elapsed >= length * 2 ? "Replay" : "Play"}</button>
       {session.fieldwork && playing && <button type="button" className={buttonClass} aria-expanded={watchTools}
         onClick={() => setWatchTools(!watchTools)}>Watch tools</button>}
       {(!session.fieldwork || !playing || watchTools) && <>
