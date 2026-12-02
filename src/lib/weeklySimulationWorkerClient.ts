@@ -7,10 +7,6 @@ import {
   type WeeklyTransactionWorkerRequest,
   type WeeklyTransactionWorkerResponse,
 } from "@/engine/core/weeklyTransactionProtocol";
-import {
-  materializeWeeklyWorkerCommit,
-  runHeadlessWeeklyTransaction,
-} from "@/stores/actions/weeklyHeadlessTransaction";
 import { createWeeklyWorkerWireState } from "@/stores/actions/weeklyWorkerSync";
 import type {
   WeeklyHeadlessCommit,
@@ -164,6 +160,8 @@ export async function runWeeklyWorkerTransaction(
   input: WeeklyWorkerInput,
 ): Promise<WeeklyWorkerExecution> {
   const startedAt = monotonicNow();
+  const { materializeWeeklyWorkerCommit, runHeadlessWeeklyTransaction } =
+    await import("@/stores/actions/weeklyHeadlessTransaction");
   const baseJob = createWeeklyTransactionJob(input.gameState);
   transactionSequence += 1;
   const job = { ...baseJob, id: `${baseJob.id}:job${transactionSequence}` };

@@ -52,7 +52,7 @@ function bookReturnTeams(state: GameState, activity: Activity) {
 /** A local school plays one visiting catchment. Revisiting its pitch can bring back the same home players. */
 function schoolMatchEntrants(state: GameState, ground: GroundSnapshot, youth: UnsignedYouth[]) {
   const home = ground.subRegionId;
-  const regions = Object.values(state.subRegions).filter(region =>
+  const regions = Object.values(state.subRegions ?? {}).filter(region =>
     (region.countryKey ?? normalizeCountryKey(region.country)) === ground.country).map(region => region.id).sort();
   const visiting = regions.filter(region => region !== home);
   const fixture = createRNG([state.seed, ground.groundId, ground.season, ground.week, "school-opponent"].join("/"));

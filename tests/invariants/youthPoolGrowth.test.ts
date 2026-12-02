@@ -15,8 +15,10 @@ vi.mock("@/lib/db", () => ({
 }));
 
 describe("unsigned-youth population integrity", () => {
-  it("does not manufacture country-wide prospect batches during ordinary weeks", async () => {
+  it("advances the existing population with only the bounded regional registrations due on each date", async () => {
     const { useGameStore } = await import("@/stores/gameStore");
+    const { getSeasonLength } = await import("@/engine/core/gameDate");
+    const { regionalIntakeForNextWeek } = await import("@/engine/youth/regionalIntake");
     await useGameStore.getState().startNewGame({
       scoutFirstName: "Pool",
       scoutLastName: "Invariant",
@@ -38,14 +40,28 @@ describe("unsigned-youth population integrity", () => {
       doctrineIds: ["evidence-first"],
     });
     const initial = useGameStore.getState().gameState!;
-    const initialYouthIds = Object.keys(initial.unsignedYouth).sort();
+    const initialYouthIds = new Set(Object.keys(initial.unsignedYouth));
+    const length = getSeasonLength(initial.fixtures, initial.currentSeason);
+    const calendar = Array.from({ length: 8 }, (_, i) =>
+      regionalIntakeForNextWeek({ ...initial, currentWeek: i + 1 }, length));
+    const expectedEntrants = calendar.flat().map(y => y.id).sort();
+    expect(expectedEntrants.length).toBeGreaterThan(0);
+    for (const batch of calendar) {
+      const countries = new Set(batch.map(y => y.country));
+      for (const country of countries) {
+        expect(batch.filter(y => y.country === country).length).toBeLessThanOrEqual(country === "england" ? 12 : 5);
+      }
+    }
 
     await useGameStore.getState().batchAdvance(8);
 
     const after = useGameStore.getState().gameState!;
     expect(after.currentSeason).toBe(initial.currentSeason);
     expect(after.currentWeek).toBe(9);
-    expect(Object.keys(after.unsignedYouth).sort()).toEqual(initialYouthIds);
+    expect([...initialYouthIds].every(id => after.unsignedYouth[id])).toBe(true);
+    const arrivals = Object.values(after.unsignedYouth).filter(y => !initialYouthIds.has(y.id));
+    expect(arrivals.map(y => y.id).sort()).toEqual(expectedEntrants);
+    expect(arrivals.every(y => y.id === y.player.id && after.subRegions[y.regionId])).toBe(true);
   }, 90_000);
 
   it("removes an aged-out prospect at rollover while preserving scout-linked history", async () => {
