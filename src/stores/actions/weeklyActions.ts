@@ -434,6 +434,7 @@ export function createWeeklyActions(
     const { gameState } = get();
     if (!gameState || isWeekPlanningLocked(gameState) || !gameState.schedule.activities[dayIndex]) return;
     const schedule = removeActivity(gameState.schedule, dayIndex);
+    if (schedule === gameState.schedule) return;
     const reduced = matchesBookedTravel(gameState.scout.travelBooking, gameState.schedule.activities[dayIndex])
       ? cancelPendingTravel(gameState)
       : gameState;

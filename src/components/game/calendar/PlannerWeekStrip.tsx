@@ -28,6 +28,7 @@ interface PlannerWeekStripProps {
   onDaySlotClick: (dayIndex: number) => void;
   onUnscheduleActivity: (dayIndex: number) => void;
   planningLocked: boolean;
+  isElapsed?: (dayIndex: number) => boolean;
   onChoosePlacementAudience?: (dayIndex: number) => void;
   onDaySlotDrop: (event: React.DragEvent, dayIndex: number) => void;
   onDragEnterDay: (dayIndex: number) => void;
@@ -57,6 +58,7 @@ export function PlannerWeekStrip({
   onDaySlotClick,
   onUnscheduleActivity,
   planningLocked,
+  isElapsed,
   onChoosePlacementAudience,
   onDaySlotDrop,
   onDragEnterDay,
@@ -65,7 +67,7 @@ export function PlannerWeekStrip({
   canScheduleAt,
   translateDay,
 }: PlannerWeekStripProps) {
-  const firstOpenDayIndex = activities.findIndex((activity) => !activity);
+  const firstOpenDayIndex = activities.findIndex((activity, i) => !activity && !isElapsed?.(i));
   const previewStart = selectedActivity && hoverDay != null && canScheduleAt(selectedActivity, hoverDay)
     ? hoverDay
     : null;
@@ -151,6 +153,7 @@ export function PlannerWeekStrip({
       >
         {dayKeys.map((dayKey, dayIndex) => {
           const activity = activities[dayIndex];
+          const elapsed = isElapsed?.(dayIndex);
           const display = activity ? ACTIVITY_DISPLAY[activity.type] : null;
           const Icon = display?.icon;
           const canPlaceSelected = !!selectedActivity && canScheduleAt(selectedActivity, dayIndex);
@@ -204,7 +207,7 @@ export function PlannerWeekStrip({
                     {translateDay(dayKey)}
                   </p>
                   <p className="mt-1 text-xs text-zinc-400">
-                    {activity
+                    {elapsed ? "Closed to changes" : activity
                       ? "Committed"
                       : canPlaceSelected
                         ? "Available start"
@@ -218,7 +221,7 @@ export function PlannerWeekStrip({
                 {activity && display && (
                   <button
                     type="button"
-                    disabled={planningLocked}
+                    disabled={planningLocked || elapsed}
                     onClick={() => onUnscheduleActivity(dayIndex)}
                     className="flex h-11 w-11 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-red-500/10 hover:text-red-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"
                     aria-label={`Remove ${activity.observationGround ? groundActivityLabel(activity.type, activity.observationGround.setting) : display.label} from ${translateDay(dayKey)}`}
@@ -251,7 +254,7 @@ export function PlannerWeekStrip({
                     </div>
                   </div>
                   {activity.type === "writePlacementReport" && activity.targetId && !activity.destinationClubId
-                    && onChoosePlacementAudience && !planningLocked && (
+                    && onChoosePlacementAudience && !planningLocked && !elapsed && (
                     <button type="button" className="min-h-11 text-sm font-semibold text-[color:var(--primary)] underline"
                       onClick={() => onChoosePlacementAudience(dayIndex)}>
                       Choose recipient club
@@ -260,9 +263,9 @@ export function PlannerWeekStrip({
                   <p className="text-meta text-zinc-400">
                     Occupies {activity.slots} day{activity.slots === 1 ? "" : "s"}.
                   </p>
-                  {!planningLocked && <PersonalVisitToggle activity={activity} day={dayIndex} />}
+                  {!planningLocked && !elapsed && <PersonalVisitToggle activity={activity} day={dayIndex} />}
                 </div>
-              ) : (
+              ) : elapsed ? <p className="mt-4 text-sm text-zinc-300">Day complete</p> : (
                 <button
                   type="button"
                   onClick={() => {

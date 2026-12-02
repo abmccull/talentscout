@@ -1,6 +1,6 @@
 import type { Activity, AgencyEmployee, ClientFieldwork, EmployeeAssignment, GameDate, GameState } from "../core/types";
 import { HIDDEN_ATTRIBUTES } from "../core/types/player";
-import { addActivity, canScheduleActivity, isForcedRestRequired, removeActivity } from "../core/calendar";
+import { addActivity, canScheduleActivity, isElapsedScheduleSlot, isForcedRestRequired, removeActivity } from "../core/calendar";
 import { gameDateOrdinal } from "../core/gameDate";
 import { isWeekPlanningLocked } from "../core/quickScout";
 import { observePlayerLight } from "../scout/perception";
@@ -29,6 +29,17 @@ const sameWeek = (date: GameDate, state: GameState) => date.season === state.cur
 const presentJob = (state: GameState, id: string) => state.finances?.clientFieldwork?.find(j => j.id === id && j.status === "active");
 const hiddenAttributes = new Set<string>(HIDDEN_ATTRIBUTES);
 
+function invitationTiming(state: GameState, playerId: string) {
+  const seed = [state.seed, playerId, state.currentSeason, state.currentWeek, "invitation"].join("/");
+  const rng = createRNG(seed);
+  return { seed, rng, day: rng.nextInt(0, 6) };
+}
+
+/** The employee's calendar is independent of the owner's appointments, but their clock is shared. */
+export function hasCommissionDayPassed(state: GameState, day: number) {
+  return day < (state.schedule.decisionProgress?.day ?? 0);
+}
+
 function availableProspect(state: GameState, playerId: string, due: GameDate) {
   const entity = resolvePlayerEntity(state, playerId);
   if (!entity || entity.isRetired || entity.player.injured || entity.unsignedYouth?.placed) return;
@@ -42,9 +53,8 @@ export function buildCommissionVisit(state: GameState, job: Invite): ClientCover
   const subject = availableProspect(state, job.playerId, job.due);
   if (!subject) return;
   const { entity, date, country } = subject;
-  const seed = [state.seed, entity.playerId, date.season, date.week, "invitation"].join("/");
-  const rng = createRNG(seed);
-  const day = rng.nextInt(0, 6);
+  const { seed, rng, day } = invitationTiming(state, entity.playerId);
+  if (hasCommissionDayPassed(state, day)) return;
   const youth = entity.unsignedYouth;
   const club = state.clubs[entity.player.clubId];
   const ground = resolveGroundBooking({ ...date, day, country, seed,
@@ -116,9 +126,13 @@ function availableStaffForVisit(state: GameState, visit: ClientCoverageVisit) {
 
 export function offerVisitRestriction(state: GameState, offer: Pick<ClientFieldwork, "id" | "clubId" | "due" | "question">, playerId: string): string | undefined {
   if (offer.question?.evidenceRule !== "commissionVisit") return;
-  if (!availableProspect(state, playerId, offer.due)) return "This prospect is unavailable for the requested visit.";
+  const subject = availableProspect(state, playerId, offer.due);
+  if (!subject) return "This prospect is unavailable for the requested visit.";
   if (isWeekPlanningLocked(state)) return "Planning for this visit has closed.";
-  if (!isForcedRestRequired(state.scout.fatigue) && canAttendReturnWatch(state, playerId)) return;
+  const day = state.schedule.decisionProgress ? invitationTiming(state, subject.entity.playerId).day : undefined;
+  if (day !== undefined && hasCommissionDayPassed(state, day)) return "The requested visit has already passed.";
+  if ((day === undefined || !isElapsedScheduleSlot(state.schedule, day))
+    && !isForcedRestRequired(state.scout.fatigue) && canAttendReturnWatch(state, playerId)) return;
   if (state.finances?.employees.length) {
     const visit = buildCommissionVisit(state, { ...offer, playerId });
     if (visit && availableStaffForVisit(state, visit).length) return;
@@ -129,7 +143,7 @@ export function offerVisitRestriction(state: GameState, offer: Pick<ClientFieldw
 export function eligibleCoverageStaff(state: GameState, input: ClientFieldwork): AgencyEmployee[] {
   const job = presentJob(state, input.id), visit = job?.visit;
   if (!job || !visit || !sameWeek(visit, state) || visit.status !== "open" || isWeekPlanningLocked(state)
-    || !attendingTarget(state, job, visit)) return [];
+    || hasCommissionDayPassed(state, visit.day) || !attendingTarget(state, job, visit)) return [];
   return availableStaffForVisit(state, visit);
 }
 

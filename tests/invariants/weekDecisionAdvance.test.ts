@@ -16,6 +16,7 @@ vi.mock("@/lib/activeSaveProvider", () => ({
   isSupabaseCloudSaveActive: async () => false,
 }));
 const store = useGameStore.getState;
+const fastForwardWeek = store().fastForwardWeek;
 function seed() {
   const state = migrateSaveState(structuredClone(golden.state));
   state.openingCase = undefined;
@@ -31,7 +32,7 @@ function seed() {
   return state;
 }
 
-afterEach(() => { vi.restoreAllMocks(); useGameStore.setState({ weekSimulation: null, gameState: null, activeSession: null }); });
+afterEach(() => { vi.restoreAllMocks(); useGameStore.setState({ weekSimulation: null, gameState: null, activeSession: null, fastForwardWeek }); });
 
 describe("continue to next decision", () => {
   it("settles a quiet week once through the normal transaction on a double click", async () => {
@@ -165,4 +166,60 @@ describe("continue to next decision", () => {
       read: true, actionRequired: true, title: "Academy shortlist", body: "Which assignment can you take?" });
     expect(nextWeekDecision(state, 0)?.title).toBe("Academy shortlist");
   });
+
+  it("pays one real client invoice from either the planner or a suspended week and resumes the saved owner calls", async () => {
+    await store().startNewGame({ scoutFirstName: "Jay", scoutLastName: "Cole", scoutAge: 32, specialization: "youth",
+      difficulty: "normal", worldSeed: "decision-resume", startingCountry: "england", selectedCountries: ["england"],
+      openingMode: "desk", skillAllocations: { technicalEye: 2, psychologicalRead: 2, playerJudgment: 2, potentialAssessment: 2 } });
+    const opening = store().gameState!;
+    for (const midweek of [false, true]) {
+      const state = structuredClone(opening);
+      const youth = Object.values(state.unsignedYouth)[0];
+      const date = { season: state.currentSeason, week: state.currentWeek };
+      const job: ClientFieldwork = { id: "agency-question", playerId: youth.player.id, clubId: Object.keys(state.clubs)[0],
+        opened: date, due: date, fee: 100, kind: "grassroots", status: "active", question: { kind: "roleFit", scope: "single",
+          positions: [youth.player.position], maxAge: 19, minimumSources: 1, prompt: "Is he ready for a trial?", decisionContext: "A trial is open.", evidenceRule: "retained" } };
+      state.finances!.clientFieldwork = [job];
+      state.openingCase = undefined;
+      state.scout.careerPath = "independent";
+      state.observations.first = { id: "first", context: "schoolMatch", ...date, playerId: youth.player.id,
+        scoutId: state.scout.id, notes: [], flaggedMoments: [], attributeReadings: [{ attribute: "passing", perceivedValue: 10, confidence: .6, observationCount: 1 }] };
+      state.schedule.activities = [{ type: "networkMeeting", description: "Meet a local contact", slots: 1 }, null, null, null, null, null, null];
+      useGameStore.setState({ gameState: state, activeSession: null, weekSimulation: null, currentScreen: "calendar" });
+      if (midweek) {
+        store().requestWeekAdvance();
+        store().chooseSimulationInteraction("scan");
+        await store().advanceDay();
+        await store().advanceDay();
+      }
+      await store().continueToNextDecision();
+      expect(store().currentScreen).toBe("calendar");
+      expect(store().weekSimulation).toBeNull();
+      const paused = store().gameState!;
+      expect(paused.schedule.decisionProgress).toMatchObject({ day: midweek ? 2 : 0, pauseId: "commission:" + job.id });
+      if (midweek) {
+        store().scheduleActivity({ type: "study", slots: 1, description: "Too late" }, 1);
+        store().unscheduleActivity(0);
+        expect(store().gameState).toBe(paused);
+        expect(paused.schedule.decisionProgress?.calls[0]).toMatchObject({ selectedOptionId: "scan", resolutionMode: "player" });
+      }
+      store().openCareerClientWork(job.id);
+      expect(store().currentScreen).toBe("career");
+      const input = { playerId: job.playerId, decision: "watchAgain" as const, observationIds: ["first"] };
+      store().deliverClientAdvice(job.id, input);
+      store().deliverClientAdvice(job.id, input);
+      const paid = store().gameState!;
+      expect(paid.finances!.clientFieldwork![0].advice).toMatchObject({ decision: "watchAgain", observationIds: ["first"], feePaid: 100 });
+      expect(paid.finances!.balance).toBe(state.finances!.balance + 100);
+      await saveGame(5, "Client paid", paid);
+      store().loadGame((await loadGame(5))!);
+      store().requestWeekAdvance();
+      expect(store().weekSimulation?.currentDay).toBe(midweek ? 2 : 0);
+      if (midweek) expect(store().weekSimulation?.dayResults[0].interaction).toMatchObject({ selectedOptionId: "scan", resolutionMode: "player" });
+      await store().continueToNextDecision();
+      expect(store().weeklyTransactionError).toBeNull();
+      expect(store().gameState!.currentWeek).toBe(date.week + 1);
+      expect(store().gameState!.finances!.transactions.filter(t => t.referenceId === "fieldwork:" + job.id)).toHaveLength(1);
+    }
+  }, 30_000);
 });

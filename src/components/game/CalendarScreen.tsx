@@ -44,7 +44,7 @@ import {
   getCurrentTransferWindow,
   isDeadlineDayPressure,
 } from "@/engine/core/transferWindow";
-import { canScheduleActivity, countOpenScheduleDays, isForcedRestRequired, isPlacementAudienceEdit, removeActivity } from "@/engine/core/calendar";
+import { canScheduleActivity, countOpenScheduleDays, isElapsedScheduleSlot, isForcedRestRequired, isPlacementAudienceEdit, removeActivity } from "@/engine/core/calendar";
 import { canBookGroundTarget, otherActivityGrounds } from "@/engine/world/observationBooking";
 import { ACTIVITY_DISPLAY } from "./calendar/ActivityCard";
 import { ActivityPanel } from "./calendar/ActivityPanel";
@@ -936,6 +936,7 @@ export function CalendarScreen() {
           onDaySlotClick={handleDaySlotClick}
           onUnscheduleActivity={handleUnscheduleActivity}
           planningLocked={planningLocked}
+          isElapsed={dayIndex => isElapsedScheduleSlot(schedule, dayIndex)}
           onChoosePlacementAudience={isForcedRestRequired(scout.fatigue) ? undefined : chooseScheduledAudience}
           onDaySlotDrop={handleDaySlotDrop}
           onDragEnterDay={setDragOverDay}

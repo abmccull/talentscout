@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { AgencyEmployee, ClientFieldwork, GameState, Observation } from "@/engine/core/types";
-import { createWeekSchedule } from "@/engine/core/calendar";
+import { addActivity, createWeekSchedule } from "@/engine/core/calendar";
 import { bookOwnerCommissionVisit, buildCommissionVisit, commissionVisitEvidence, delegateCommissionVisit,
   eligibleCoverageStaff, isCommissionVisitSource, offerVisitRestriction, releaseCommissionEmployee, settleCommissionCoverage } from "@/engine/finance/clientCoverage";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
@@ -107,6 +107,48 @@ describe("commissioned date and staff coverage", () => {
     expect(current(finished).staffNote).toBeUndefined();
     expect(commissionVisitEvidence(finished, current(finished))).toEqual([]);
     expect(settleCommissionCoverage(finished, injured)).toBe(finished);
+  });
+
+  it("locks elapsed appointments while preserving earlier attendance and the employee's independent calendar", () => {
+    const template = current(base);
+    const subject = Object.values(base.unsignedYouth).map(y => y.player.id).find(playerId => {
+      const day = buildCommissionVisit(base, { ...template, playerId })?.day;
+      return day !== undefined && day > 0 && day < 6;
+    })!;
+    const visit = buildCommissionVisit(base, { ...template, playerId: subject })!;
+    const job: ClientFieldwork = { ...template, playerId: subject, visit, question: { kind: "secondWatch", evidenceRule: "commissionVisit",
+      scope: "single", prompt: "Second look?", decisionContext: "Trial place", minimumSources: 1, positions: [], maxAge: 21 } };
+    const state = { ...base, finances: { ...base.finances!, clientFieldwork: [job] } };
+    const paused = (s: GameState, day: number): GameState => ({ ...s, schedule: { ...s.schedule,
+      decisionProgress: { day, slots: [], calls: [], deferred: [] } } });
+    const overdue = paused(state, visit.day + 1);
+    expect(buildCommissionVisit(overdue, job)).toBeUndefined();
+    expect(offerVisitRestriction(overdue, job, subject)).toContain("passed");
+    expect(eligibleCoverageStaff(overdue, job)).toEqual([]);
+    expect(delegateCommissionVisit(overdue, job, employee.id)).toBe(overdue);
+    expect(bookOwnerCommissionVisit(overdue, job)).toBe(overdue);
+    const missed = settleCommissionCoverage({ ...overdue, currentWeek: 2 }, overdue);
+    expect(current(missed).visit?.status).toBe("missed");
+    expect(commissionVisitEvidence(missed, current(missed))).toEqual([]);
+
+    const started = addActivity(state.schedule, { type: "schoolMatch", slots: 2, description: "School fixture" }, visit.day - 1);
+    const busy = paused({ ...state, schedule: started }, visit.day);
+    expect(offerVisitRestriction({ ...busy, finances: { ...busy.finances!, employees: [] } }, job, subject)).toBeTruthy();
+    expect(offerVisitRestriction(busy, job, subject)).toBeUndefined();
+    expect(buildCommissionVisit(busy, job)).toEqual(visit);
+    expect(bookOwnerCommissionVisit(busy, job)).toBe(busy);
+    expect(eligibleCoverageStaff(paused(state, visit.day - 1), job).map(e => e.id)).toContain(employee.id);
+    const committed = delegateCommissionVisit(busy, job, employee.id);
+    expect(committed.schedule.activities[visit.day]?.type).toBe("schoolMatch");
+    const after = paused(committed, visit.day + 1);
+    const settled = settleCommissionCoverage({ ...after, currentWeek: 2 }, after);
+    expect(current(settled).visit?.status).toBe("attended");
+    expect(commissionVisitEvidence(settled, current(settled))[0].sourceId).toBe(visit.sourceId);
+
+    const booked = bookOwnerCommissionVisit(paused(state, visit.day), job);
+    const key = getInteractiveActivityCompletionKey(booked.schedule.activities[visit.day]!, visit.day);
+    const attended = paused({ ...booked, completedInteractiveSessions: [key] }, visit.day + 1);
+    expect(current(settleCommissionCoverage({ ...attended, currentWeek: 2 }, attended)).visit?.status).toBe("attended");
   });
 
   it.each(["summary", "marked", "unmarked"] as const)("settles owner %s attendance on the actual source and never assigns staff credit", async (mode) => {

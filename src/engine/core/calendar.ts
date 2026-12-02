@@ -660,8 +660,20 @@ export function createWeekSchedule(week: number, season: number): WeekSchedule {
 
 export function countOpenScheduleDays(schedule: WeekSchedule | null | undefined): number {
   if (!schedule) return TOTAL_WEEK_SLOTS;
-  const committedDays = (schedule.activities ?? []).filter(Boolean).length;
-  return Math.max(0, TOTAL_WEEK_SLOTS - committedDays);
+  const elapsed = schedule.decisionProgress?.day ?? 0;
+  const committedDays = (schedule.activities ?? []).slice(elapsed).filter(Boolean).length;
+  return Math.max(0, TOTAL_WEEK_SLOTS - elapsed - committedDays);
+}
+
+/** A partly completed multi-day appointment cannot be removed through its later slot. */
+export function isElapsedScheduleSlot(schedule: WeekSchedule, dayIndex: number): boolean {
+  const elapsed = schedule.decisionProgress?.day ?? 0;
+  if (dayIndex < elapsed) return true;
+  const activity = schedule.activities[dayIndex];
+  if (!elapsed || !activity || activity.slots <= 1) return false;
+  const key = getActivityInstanceKey(schedule.activities, dayIndex, activity);
+  return schedule.activities.slice(0, elapsed).some((earlier, i) => earlier
+    && getActivityInstanceKey(schedule.activities, i, earlier) === key);
 }
 
 /**
@@ -681,7 +693,7 @@ export function canAddActivity(
   dayIndex: number,
 ): boolean {
   if (dayIndex < 0 || dayIndex >= TOTAL_WEEK_SLOTS) return false;
-  if (schedule.completed) return false;
+  if (schedule.completed || isElapsedScheduleSlot(schedule, dayIndex)) return false;
 
   const cost = activity.slots;
 
@@ -733,7 +745,7 @@ export function removeActivity(
   schedule: WeekSchedule,
   dayIndex: number,
 ): WeekSchedule {
-  if (dayIndex < 0 || dayIndex >= TOTAL_WEEK_SLOTS) {
+  if (dayIndex < 0 || dayIndex >= TOTAL_WEEK_SLOTS || isElapsedScheduleSlot(schedule, dayIndex)) {
     return schedule;
   }
 

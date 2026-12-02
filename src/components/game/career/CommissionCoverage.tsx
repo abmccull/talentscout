@@ -2,7 +2,7 @@
 
 import type { GameState, ClientFieldwork } from "@/engine/core/types";
 import { WEEKDAY_NAMES } from "@/engine/core/gameDate";
-import { buildCommissionVisit, canBookOwnerCommissionVisit, eligibleCoverageStaff, offerVisitRestriction } from "@/engine/finance/clientCoverage";
+import { buildCommissionVisit, canBookOwnerCommissionVisit, eligibleCoverageStaff, hasCommissionDayPassed, offerVisitRestriction } from "@/engine/finance/clientCoverage";
 import type { ClientFieldworkOffer } from "@/engine/finance/clientFieldwork";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { useGameStore } from "@/stores/gameStore";
@@ -40,6 +40,8 @@ export function CommissionCoverage({ state, job }: { state: GameState; job: Clie
     {visit.status === "missed" ? <p>This visit passed without coverage.</p>
       : visit.status === "attended" ? <><p>{employeeName ? employeeName + " attended for the agency." : "You attended this visit."}</p>
         {job.staffNote && job.staffNote.readings.length > 0 && <p>{job.staffNote.readings.join(" · ")}</p>}</>
+      : isThisWeek && hasCommissionDayPassed(state, visit.day) ? <p>{personallyBooked || visit.status === "assigned"
+        ? "The booked visit has passed. Its outcome will appear at the end of the week." : "This visit passed without coverage."}</p>
       : visit.status === "assigned" ? <p>{employeeName ?? "Your employee"} covers the client visit. You can book your own work on {weekday}.</p>
       : <><p>{personallyBooked ? "Your calendar includes the client visit." : slot
         ? "Your " + weekday + " is booked for " + slot.description + ". Change that booking to attend personally."

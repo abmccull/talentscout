@@ -1,6 +1,7 @@
 import { decisionCheckpoint, canMarkPersonalVisit, nextWeekDecision, weekBookingChanged, weekOwnerDecision, bookedDayDecision } from "@/engine/core/weekDecisions";
 import { normalizeWeeklyStrategyState, resolveDelegatedDayInteraction } from "@/engine/core/weeklyStrategy";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
+import { isElapsedScheduleSlot } from "@/engine/core/calendar";
 import type { GameState, WeekSimulationState } from "@/engine/core/types";
 import type { GetState, SetState } from "./types";
 import { queueGameplayAutosave } from "./persistGameplayAutosave";
@@ -17,7 +18,7 @@ export function createWeekDecisionActions(get: GetState, set: SetState) {
       const { gameState: state, weekSimulation, isAdvancingWeek } = get();
       if (!state || isAdvancingWeek || weekSimulation || isWeekPlanningLocked(state) || !Number.isInteger(day)) return;
       const activity = state.schedule.activities[day];
-      if (!activity || !canMarkPersonalVisit(activity) || Boolean(activity.attendPersonally) === attend) return;
+      if (!activity || isElapsedScheduleSlot(state.schedule, day) || !canMarkPersonalVisit(activity) || Boolean(activity.attendPersonally) === attend) return;
       const activities = state.schedule.activities.map((a, i) => i === day ? { ...activity, attendPersonally: attend ? true as const : undefined } : a);
       const next = { ...state, schedule: { ...state.schedule, activities } };
       set({ gameState: next });
@@ -60,6 +61,15 @@ export function createWeekDecisionActions(get: GetState, set: SetState) {
       for (let day = sim.currentDay; day < days.length; day++) {
         const pending = ownerDecision ?? bookedDayDecision(current, day, days[day]);
         if (pending) {
+          if (pending.kind !== "watch") {
+            // Finance, inbox, and planner actions run against the live career. Preserve the
+            // completed calls before leaving the simulation, then rebuild its preview on return.
+            const progress = decisionCheckpoint(current, { ...sim, dayResults: days }, day, pending.id);
+            const next = { ...current, schedule: { ...current.schedule, decisionProgress: progress } };
+            set({ gameState: next, weekSimulation: null, currentScreen: "calendar" });
+            queueGameplayAutosave(next, set);
+            return;
+          }
           if (current.schedule.decisionProgress?.pauseId !== pending.id || sim.currentDay !== day)
             saveDecisionProgress(current, { ...sim, currentDay: day, dayResults: days }, day, set, pending.id);
           set({ currentScreen: "weekSimulation" });
