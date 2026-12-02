@@ -112,6 +112,25 @@ describe("durable gameplay decision commits", () => {
     expect(provider.saveState).not.toHaveBeenCalled();
   });
 
+  it("holds a browser refresh until the decision has reached storage", async () => {
+    const tab = new EventTarget();
+    vi.stubGlobal("window", tab);
+    const canRefresh = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      Object.defineProperty(event, "returnValue", { value: true, writable: true });
+      return tab.dispatchEvent(event);
+    };
+    try {
+      expect(canRefresh()).toBe(true);
+      useGameStore.getState().purchaseEquipItem("notebook_t2");
+      expect(canRefresh()).toBe(false);
+      await waitForSave();
+      await vi.waitFor(() => expect(canRefresh()).toBe(true));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("cannot list or settle stale bids for a private pass receipt", async () => {
     const state = useGameStore.getState().gameState!;
     const report = { id: "private-pass", scoutId: state.scout.id, playerId: "player", recommendedAction: "pass" } as unknown as ScoutReport;

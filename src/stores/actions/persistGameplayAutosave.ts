@@ -20,6 +20,19 @@ let generation = 0;
 let observationWorld: { source: GameState; bytes: Blob } | undefined;
 let latestRequest: AutosaveRequest | null = null;
 
+// A pagehide flush can be cut off while the browser is compressing or writing the career.
+// The desktop shell already holds its window open until the save is acknowledged.
+function holdUnsavedPage(event: BeforeUnloadEvent) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+
+function guardBrowserSave(pending: boolean) {
+  if (typeof window === "undefined" || window.electronAPI?.game?.onFlushSaveRequest) return;
+  if (pending) window.addEventListener?.("beforeunload", holdUnsavedPage);
+  else window.removeEventListener?.("beforeunload", holdUnsavedPage);
+}
+
 /** Return whether the previous career still has queued or in-flight work. */
 export function resetGameplayAutosaveWatermark(): boolean {
   const hadPendingAutosave = latestRequest !== null;
@@ -27,6 +40,7 @@ export function resetGameplayAutosaveWatermark(): boolean {
   committedSavedAt = 0;
   lastSnapshotSavedAt = 0;
   latestRequest = null;
+  guardBrowserSave(false);
   observationWorld = undefined;
   return hadPendingAutosave;
 }
@@ -67,12 +81,16 @@ const autosaveQueue = createAutosaveQueue<AutosaveRequest>({
   schedule: scheduleCoalescedGameplayPersist,
   onRequest: (request) => {
     latestRequest = request;
+    guardBrowserSave(true);
     request.set({ autosaveError: null });
   },
   persist: persistAutosaveSnapshot,
   onSuccess: (request) => {
     if (request.generation !== generation) return;
-    if (latestRequest === request) latestRequest = null;
+    if (latestRequest === request) {
+      latestRequest = null;
+      guardBrowserSave(false);
+    }
     request.set({ autosaveError: null });
   },
   onError: (error, request) => {
