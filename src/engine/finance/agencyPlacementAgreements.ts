@@ -149,7 +149,7 @@ function withReceipt(state: GameState, agreement: AgencyPlacementAgreement, clau
     title: settled ? `${club} paid ${cash(amount)}` : `${club} owes ${cash(amount)}`,
     body: `${name}’s ${clause.kind === "firstResale" ? "first resale" : clause.kind} clause ${settled ? "was paid into the agency account" : "was earned and is awaiting club funds"}.`,
     relatedEntityType: "agencyAgreement", relatedId: agreement.playerId, read: false, actionRequired: false };
-  return { ...state, inbox: [receipt, ...(state.inbox ?? []).filter(message => message.id !== receiptId)] };
+  return { ...state, inbox: [...(state.inbox ?? []).filter(message => message.id !== receiptId), receipt] };
 }
 
 /** Accept only a committed registration for this named player and payer. Old contracts keep their original settlement. */

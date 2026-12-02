@@ -33,6 +33,7 @@ export function LegacyTab({ awards, finances, currentSeason }: LegacyTabProps) {
     finances.retainerRevenue +
     finances.consultingRevenue +
     finances.bonusRevenue +
+    (finances.sellOnRevenue ?? 0) +
     finances.placementFeeRevenue;
 
   const totalReports =

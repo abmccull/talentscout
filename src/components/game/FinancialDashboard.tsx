@@ -5,13 +5,13 @@ import { useShallow } from "zustand/react/shallow";
 import { useGameStore } from "@/stores/gameStore";
 import { GameLayout } from "./GameLayout";
 import { RetainerReportDelivery } from "./agency/RetainerReportDelivery";
+import { PlacementRevenueHistory } from "./agency/PlacementRevenueHistory";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   TrendingUp,
   TrendingDown,
-  DollarSign,
   Wallet,
   BarChart2,
   FileText,
@@ -136,7 +136,6 @@ export function FinancialDashboard() {
     fixtures,
     currentSeason,
     currentWeek,
-    playersById,
     takeLoanAction,
     repayLoanAction,
     acceptRetainerContract,
@@ -154,7 +153,6 @@ export function FinancialDashboard() {
       fixtures: state.gameState?.fixtures,
       currentSeason: state.gameState?.currentSeason,
       currentWeek: state.gameState?.currentWeek,
-      playersById: state.gameState?.players,
       takeLoanAction: state.takeLoanAction,
       repayLoanAction: state.repayLoanAction,
       acceptRetainerContract: state.acceptRetainerContract,
@@ -167,6 +165,7 @@ export function FinancialDashboard() {
     })),
   );
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
+  const revenueState = useGameStore(state => activeTab === "revenue" ? state.gameState : null);
   const [selectedLoanType, setSelectedLoanType] = useState<LoanType | null>(null);
   const [loanAmount, setLoanAmount] = useState(1000);
 
@@ -177,7 +176,6 @@ export function FinancialDashboard() {
     || !fixtures
     || currentSeason == null
     || currentWeek == null
-    || !playersById
   ) {
     return (
       <GameLayout>
@@ -187,7 +185,7 @@ export function FinancialDashboard() {
   }
 
   const monthlyRunRate = calculateMonthlyRunRate(finances, scout);
-  const lifetimeRevenue = calculateRevenueBreakdown(finances, scout);
+  const lifetimeRevenue = revenueState ? calculateRevenueBreakdown(finances, scout) : null;
   const netWorth = calculateNetWorth(finances);
   const forecast = forecastCashFlow(finances, scout, 12);
   const agencyHealth = calculateAgencyHealth(finances, scout);
@@ -1026,7 +1024,7 @@ export function FinancialDashboard() {
         {/* ═══════════════════════════════════════════════════════════════ */}
         {/* REVENUE HISTORY TAB                                            */}
         {/* ═══════════════════════════════════════════════════════════════ */}
-        {activeTab === "revenue" && (
+        {revenueState && lifetimeRevenue && (
           <div className="space-y-6" data-tutorial-id="finances-marketplace">
             <Card>
               <CardHeader className="pb-3">
@@ -1058,81 +1056,7 @@ export function FinancialDashboard() {
                 </p>
               </CardContent>
             </Card>
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle as="h2" className="flex items-center gap-2 text-sm">
-                  <DollarSign size={14} className="text-emerald-400" aria-hidden="true" />
-                  Placement Fee Records
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {finances.placementFeeRecords.length === 0 ? (
-                  <p className="text-xs text-zinc-400">
-                    No placement fees earned yet. Fees are earned when players you scouted are transferred.
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {[...finances.placementFeeRecords]
-                      .sort((a, b) => b.season - a.season || b.week - a.week)
-                      .map((record) => {
-                        const playerName = (() => {
-                          const p = playersById[record.playerId];
-                          return p ? `${p.firstName} ${p.lastName}` : "Unknown Player";
-                        })();
-                        return (
-                          <div
-                            key={record.id}
-                            className="rounded-md border border-[#27272a] px-3 py-2 text-xs"
-                          >
-                            <div className="flex items-center justify-between mb-0.5">
-                              <div>
-                                <span className="text-zinc-500">
-                                  S{record.season} W{record.week}
-                                </span>
-                                <span className="text-zinc-300 font-medium ml-2">
-                                  {playerName} &rarr; {getClubName(record.clubId)}
-                                </span>
-                              </div>
-                              <span className="text-emerald-400 font-semibold">
-                                {formatCurrency(record.earnedFee)}
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between text-zinc-500">
-                              <span>
-                                Transfer fee: {formatCurrency(record.transferFee)}
-                              </span>
-                              {record.hasSellOnClause ? (
-                                <span className="flex items-center gap-1 text-emerald-500">
-                                  <CheckCircle size={10} />
-                                  Sell-on: {(record.sellOnPercentage * 100).toFixed(1)}%
-                                </span>
-                              ) : (
-                                <span className="text-zinc-400">No sell-on clause</span>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    <div className="border-t border-[#27272a] pt-3 space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-zinc-500">Total fees earned</span>
-                        <span className="font-bold text-emerald-400">
-                          {formatCurrency(
-                            finances.placementFeeRecords.reduce((sum, r) => sum + r.earnedFee, 0),
-                          )}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-zinc-500">Active sell-on clauses</span>
-                        <span className="text-zinc-300">
-                          {finances.placementFeeRecords.filter((r) => r.hasSellOnClause).length}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+            <PlacementRevenueHistory state={revenueState} />
           </div>
         )}
       </div>
