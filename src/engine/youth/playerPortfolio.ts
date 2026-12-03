@@ -18,7 +18,7 @@ export interface PortfolioFixtureUse {
   season: number;
   week: number;
   opponentName: string;
-  outcome: "started" | "substitute" | "played" | "unused" | "unknown";
+  outcome: "started" | "substitute" | "played" | "unused" | "unregistered" | "unknown";
   minutes: number | null;
 }
 
@@ -203,6 +203,8 @@ function readSeason(state: GameState, playerId: string, subject: Subject, curren
     const rating = sheet.ratings[playerId];
     const side = registeredClubId === fixture.homeClubId ? "home" : registeredClubId === fixture.awayClubId ? "away" : undefined;
     const recorded = rating?.playerId === playerId && rating.fixtureId === fixture.id;
+    const cupList = registeredClubId && fixture.continentalHostCountry
+      ? state.continentalCompetitions?.find(c => c.id === fixture.leagueId)?.squads[registeredClubId] : undefined;
     const namedSide = rating?.fixtureSide === "home" || rating?.fixtureSide === "away";
     const sideMatches = namedSide && (!side || rating.fixtureSide === side);
     const validMinutes = count(rating?.minutesPlayed);
@@ -229,6 +231,9 @@ function readSeason(state: GameState, playerId: string, subject: Subject, curren
       assists += assistCount ?? 0;
       if (goalCount == null) unknownGoals = true;
       if (assistCount == null) unknownAssists = true;
+    } else if (!rating && cupList && !cupList.includes(playerId)) {
+      outcome = "unregistered";
+      usedMinutes = 0;
     } else if ((recorded && sideMatches && rating.minutesPlayed === 0 && rating.started === false)
       || (!rating && side && sheet.complete[side])) {
       outcome = "unused";

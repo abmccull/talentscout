@@ -13,7 +13,8 @@ import { PlacementAftercare } from "../youth/PlacementAftercare";
 
 const statFields = [["Appearances", "appearances"], ["Starts", "starts"], ["Minutes", "minutes"], ["Goals", "goals"], ["Assists", "assists"]] as const;
 const movements = { youthSigning: "Youth registration", freeAgentSigning: "Free signing", permanentTransfer: "Permanent transfer", loanBuyOption: "Loan made permanent", loanStart: "Loan started", loanReturn: "Loan ended", loanRecall: "Loan recall", release: "Released" };
-const recentOutcomes = { started: "Started", substitute: "Came on", played: "Played", unused: "Did not play", unknown: "Participation unconfirmed" };
+const recentOutcomes = { started: "Started", substitute: "Came on", played: "Played", unused: "Did not play",
+  unregistered: "Outside the continental squad", unknown: "Participation unconfirmed" };
 const sectionHeading = "mb-2 font-semibold text-[var(--foreground)]";
 const secondary = "text-[var(--muted-foreground)]";
 const rightsLabels = { conditional: "Conditional on a qualifying sale", away: "Original club does not hold the contract", ended: "Player’s career ended", unverified: "Eligibility unconfirmed" };

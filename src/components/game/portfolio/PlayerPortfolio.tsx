@@ -19,7 +19,7 @@ const STATUS_LABELS: Record<PlayerPortfolioRow["status"], string> = {
 
 function recentUse(recent: PlayerPortfolioRow["recent"]) {
   const known = recent.filter(match => match.outcome !== "unknown");
-  const played = known.filter(match => match.outcome !== "unused").length;
+  const played = known.filter(match => match.outcome === "started" || match.outcome === "substitute" || match.outcome === "played").length;
   const representative = recent.length >= 3 && known.length === recent.length;
   const label = !known.length ? "Recent use unknown"
     : known.length < recent.length ? `Played in ${played} of ${known.length} verified · gaps`

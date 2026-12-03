@@ -20,7 +20,7 @@ import type {
   StandingEntry,
   TacticalStyle,
 } from "@/engine/core/types";
-import { buildStandingsByLeague, continentalTable } from "@/engine/core/standings";
+import { buildStandingsByLeague, continentalChampions } from "@/engine/core/standings";
 import { isFixtureInSeason } from "@/engine/world/fixtures";
 import type { RelegationResult } from "@/engine/world/relegation";
 import type { StoredMovementSummary } from "./archivedMovements";
@@ -487,12 +487,9 @@ function buildSeasonRecord(
     }));
 
   const continentalHonours = (snapshot.continentalCompetitions ?? []).flatMap(cup => {
-    if (cup.season !== completedSeason || !cup.fixtureIds.length || !cup.fixtureIds.every(id => snapshot.fixtures[id]?.played)) return [];
-    const table = continentalTable(cup, snapshot.fixtures);
-    const first = table[0];
-    if (!first?.played) return [];
-    return [{ competition: cup.name, champions: table.filter(c => c.points === first.points
-      && c.goalDifference === first.goalDifference && c.goalsFor === first.goalsFor).map(c => c.clubId) }];
+    if (cup.season !== completedSeason) return [];
+    const champions = continentalChampions(cup, snapshot.fixtures);
+    return champions.length ? [{ competition: cup.name, champions }] : [];
   });
   return {
     season: completedSeason,
