@@ -7,6 +7,7 @@ import { generateEmployeeName, recruitmentStartWeek } from "./employeeRecruitmen
 import { applicationSample, applicantConnection } from "./scoutApplications";
 import { canAttendStaffVisit, hasWeeklyFixtureDuty } from "./staffAttendance";
 import { describeCoachDrill, staffFieldSkills } from "./staffScouting";
+import { coverageObservationFocus, type OrdinaryObservationContext } from "./fixtureObservationFocus";
 
 export interface CoverageFixture extends GameDate {
   id: string;
@@ -126,7 +127,7 @@ function findDifferentReading(state: GameState, playerId: string, authorId: stri
 }
 
 /** Called once when the booked fixture is played. Never author a personal observation for the owner. */
-export function settleFixtureCoverage(state: GameState, visit: CoverageFixture, optionId: string) {
+export function settleFixtureCoverage(state: GameState, visit: CoverageFixture, optionId: string, context?: OrdinaryObservationContext) {
   const f = state.finances;
   if (!f || state.currentSeason !== visit.season || state.currentWeek !== visit.week ||
     !visit.roster?.includes(visit.playerId)) return;
@@ -136,9 +137,7 @@ export function settleFixtureCoverage(state: GameState, visit: CoverageFixture, 
   if (!person || person.isRetired || person.player.injured || person.unsignedYouth?.placed ||
       (person.unsignedYouth && !(visit.participantCountries ?? [visit.country]).some(country =>
         normalizeCountryKey(country) === normalizeCountryKey(person.unsignedYouth!.country)))) return;
-  const keeper = person.player.position === "GK";
-  const attribute = keeper ? "positioning" : "firstTouch";
-  const label = keeper ? "Positioning" : "First touch";
+  const { attribute, label, followUp } = coverageObservationFocus(state, visit.id, person.playerId, person.player.position, optionId, context);
   const staff = f.employees.find(employee => employee.id === optionId);
   const source = `fixture-coverage:${visit.id}`;
   const rng = createRNG(`${state.seed}/${source}/${optionId}`);
@@ -150,8 +149,6 @@ export function settleFixtureCoverage(state: GameState, visit: CoverageFixture, 
   const recommendation = judgment === "priorityFollowUp" ? "I would bring this player back."
     : judgment === "monitor" ? "I would keep the name on file and use the next visit elsewhere." : "I would see the player again before approaching a club.";
   const summary = `${recommendation} ${label} estimated at ${low}–${high}/20 from this visit.`;
-  const followUp = keeper ? "Watch the starting position when a second cross comes in."
-    : "Watch which foot takes the ball when the defender closes from the other side.";
   const disagreement = findDifferentReading(state, person.playerId, option.id, attribute, low, high);
   const report: FixtureCoverageReport = { id: source, visitId: visit.id, playerId: person.playerId,
     authorId: option.id, authorName: option.name, kind: option.kind, fee: option.fee, season: visit.season, week: visit.week,
