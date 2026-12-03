@@ -1,0 +1,88 @@
+import "fake-indexeddb/auto";
+import { beforeAll, expect, it } from "vitest";
+import { useGameStore } from "@/stores/gameStore";
+import type { GameState, Observation } from "@/engine/core/types";
+import { bookDelegateTeamSheet } from "@/stores/actions/bookObservationSchedule";
+import { ordinaryCoverageEvents, ordinaryFixtureObservers, ordinaryFixtureVisit, settleOrdinaryFixtureWeek } from "@/engine/finance/ordinaryFixtureCoverage";
+import { recordOwnerFollowUps, setFollowUpQuestion } from "@/engine/observation/followUpQuestions";
+import { migrateSaveState } from "@/lib/localSaveCodec";
+
+const game = useGameStore.getState;
+let opening: GameState;
+beforeAll(async () => {
+  await game().startNewGame({ scoutFirstName: "Jess", scoutLastName: "Bell", scoutAge: 32, specialization: "youth",
+    difficulty: "normal", startingCountry: "england", selectedCountries: ["england"], worldSeed: "ordinary-week-coverage", openingMode: "desk",
+    skillAllocations: { technicalEye: 2, psychologicalRead: 2, playerJudgment: 2, potentialAssessment: 2 } });
+  opening = game().gameState!;
+});
+
+function restore(state: GameState) {
+  useGameStore.setState({ gameState: state, weekSimulation: null, activeSession: null, activeMatch: null });
+}
+
+it("hands a named youth follow-up to a real observer, frees the school visit and files only their dated estimate", async () => {
+  restore(opening);
+  game().scheduleActivity(game().getAvailableCalendarActivities().find(a => a.type === "schoolMatch")!, 2);
+  const scheduled = game().gameState!;
+  const event = ordinaryCoverageEvents(scheduled).find(e => e.handoff?.activity.type === "schoolMatch")!;
+  const { visit } = ordinaryFixtureVisit(scheduled, event, 2, bookDelegateTeamSheet)!;
+  const id = event.handoff!.publicFocus[0];
+  expect(id).toBeTruthy();
+  const observer = ordinaryFixtureObservers(scheduled,visit)[0];
+  if (!scheduled.watchlist.includes(id)) game().toggleWatchlist(id);
+  game().setFollowUpQuestion(id, "firstTouch");
+  game().bookOrdinaryFixture(event.id, 2, observer.id, id);
+  const booked = game().gameState!;
+  expect(booked.finances!.ordinaryFixtureBookings?.[0].question).toBe("firstTouch");
+  expect(event.handoff!.source.occupiedDays.every(d => !booked.schedule.activities[d])).toBe(true);
+  restore(migrateSaveState(JSON.parse(JSON.stringify(booked))));
+  game().startWeekSimulation();
+  for (let d = 0; d < 8 && game().weekSimulation; d++) await game().advanceDay();
+  const after = game().gameState!;
+  const latest = after.followUpQuestions?.[id].latest;
+  expect(latest).toMatchObject({ observer: observer.name, week: scheduled.currentWeek, season: scheduled.currentSeason });
+  const product = after.finances!.staffWorkProducts.find(w => w.id === latest?.evidenceId)!;
+  expect(product.fixtureVisit?.attribute).toBe("firstTouch");
+  expect(latest?.detail).toContain(product.fixtureVisit!.low + "–" + product.fixtureVisit!.high);
+  expect(Object.values(after.observations).some(o => o.id === product.id)).toBe(false);
+  expect(migrateSaveState(JSON.parse(JSON.stringify(after))).followUpQuestions).toEqual(after.followUpQuestions);
+}, 60000);
+
+it("binds the delegate's answer to the selected question and actual player's matchday actions", () => {
+  const event = ordinaryCoverageEvents(opening).find(e => e.type === "attendMatch")!;
+  const { visit } = ordinaryFixtureVisit(opening,event,5,bookDelegateTeamSheet)!;
+  const id = visit.roster![0];
+  const observer = ordinaryFixtureObservers(opening,visit)[0];
+  const base = { ...opening, watchlist: [id] };
+  for (const question of ["receivingPressure", "chanceCreation"] as const) {
+    restore(base);
+    game().setFollowUpQuestion(id, question);
+    game().bookOrdinaryFixture(event.id, 5, observer.id, id);
+    const booked = game().gameState!;
+    const outcome = settleOrdinaryFixtureWeek(booked, booked, [{ id: event.id, playerRatings: { [id]: {stats:{ keyPasses: 2 }} } }]);
+    const latest = outcome.followUpQuestions![id].latest!;
+    expect(Boolean(latest.evidenceId)).toBe(question === "chanceCreation");
+    expect(latest.detail).toContain(question === "chanceCreation" ? "key passes 2" : "no recorded action");
+    const absent = settleOrdinaryFixtureWeek(booked, booked, [{ id:event.id, playerRatings: { [visit.roster![1]]: {stats:{ keyPasses: 2 }} } }]);
+    expect(absent.followUpQuestions![id].latest).toMatchObject({ detail:"The player did not play." });
+    expect(absent.followUpQuestions![id].latest?.evidenceId).toBeUndefined();
+    expect(settleOrdinaryFixtureWeek(booked, outcome, [])).toBe(outcome);
+  }
+});
+
+it("credits only a fresh field source from the owner, retains uncertainty, and ignores an unrelated simulated scoreline", () => {
+  const event = ordinaryCoverageEvents(opening).find(e => e.type === "attendMatch")!;
+  const { visit } = ordinaryFixtureVisit(opening,event,5,bookDelegateTeamSheet)!;
+  const id = visit.roster![0];
+  const obs: Observation = { id:"personal", scoutId:opening.scout.id, playerId:id, week:opening.currentWeek, season:opening.currentSeason,
+    matchId:event.id, context:"liveMatch", attributeReadings:[], flaggedMoments:[], notes:[] };
+  const old = { ...opening, observations:{[obs.id]:obs}, watchlist:[id] };
+  const opened = setFollowUpQuestion(old, id, "chanceCreation");
+  expect(recordOwnerFollowUps(opened, opened)).toBe(opened);
+  const attended = { ...opened, observations:{...opened.observations, next:{...obs, id:"next"}},
+    matchRatings:{[event.id]:{[id]:{source:"attended" as const, fixtureId:event.id, playerId:id, stats:{keyPasses:1}, rating:7, eventCount:1}}} };
+  expect(recordOwnerFollowUps(opened, attended).followUpQuestions![id].latest).toMatchObject({ evidenceId:"next", observer:"You", detail:"Match record · key passes 1." });
+  const background = { ...attended, matchRatings:{[event.id]:{[id]:{...attended.matchRatings[event.id][id], source:"simulated" as const}}} };
+  expect(recordOwnerFollowUps(opened, background).followUpQuestions![id].latest?.evidenceId).toBeUndefined();
+  expect(setFollowUpQuestion(opened, "nonexistent", "firstTouch")).toBe(opened);
+});

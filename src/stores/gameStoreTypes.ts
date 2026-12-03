@@ -329,7 +329,7 @@ export interface GameStoreState {
   advanceDay: () => Promise<void>;
   fastForwardWeek: () => Promise<void>;
 
-  scheduleMatch: (fixtureId: string, seniorCallId?: string) => boolean;
+  scheduleMatch: (fixtureId: string, seniorCallId?: string, watchQuestionPlayerId?: string) => boolean;
   startMatch: (fixtureId: string, seniorCallId?: string) => void;
   advancePhase: () => void;
   setFocus: (playerId: string, lens: FocusSelection["lens"]) => void;
@@ -562,6 +562,7 @@ export interface GameStoreState {
   clearPlayerComparison: () => void;
   setWatchlistTag: (id: string, tag: WatchlistTag | null) => void;
   setWatchlistNote: (id: string, note: string) => void;
+  setFollowUpQuestion: (playerId: string, question: import("@/engine/observation/watchQuestionDefinitions").FollowUpQuestionId | null) => void;
   savePrivateProspectRating: (id: string, input: import("@/types/privateProspectRating").PrivateRatingInput) => boolean;
   setProspectDisposition: (id: string, disposition: "track" | "pass") => void;
   setShadowSquadPlayer: (position: Position, role: ShadowSquadRole, id: string | null) => void;

@@ -251,6 +251,8 @@ export interface GameState {
   watchlist: string[];
   watchlistTags?: Record<string, WatchlistTag>;
   watchlistNotes?: Record<string, string>;
+  /** Open working questions and receipts from subsequent visits, keyed by canonical player ID. */
+  followUpQuestions?: Record<string, import("../../observation/watchQuestionDefinitions").FollowUpQuestion>;
   privateProspectRatings?: Record<string, import("@/types/privateProspectRating").PrivateProspectRating[]>;
   shadowSquad?: ShadowSquad;
 

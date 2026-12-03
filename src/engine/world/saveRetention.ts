@@ -475,6 +475,7 @@ function compactFinancialRecord(
 export function collectCausallyReferencedPlayerIds(state: GameState): Set<string> {
   const ids = new Set<string>([
     ...(state.watchlist ?? []),
+    ...Object.keys(state.followUpQuestions ?? {}),
     ...Object.keys(state.contactIntel ?? {}),
   ]);
   const add = (id: string | undefined): void => {

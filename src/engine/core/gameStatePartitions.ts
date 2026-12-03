@@ -101,6 +101,7 @@ export const SHARED_CAREER_STATE_KEYS = [
   "watchlist",
   "watchlistTags",
   "watchlistNotes",
+  "followUpQuestions",
   "privateProspectRatings",
   "shadowSquad",
   "contactIntel",

@@ -34,6 +34,7 @@ const recordedActions: ReadonlyArray<readonly [keyof MatchPlayerStats, Focus]> =
 ];
 
 export interface OrdinaryObservationContext {
+  requestedFirstTouch?: boolean;
   fixturePosition?: Position;
   stats?: MatchPlayerStats;
   recheck: boolean;
@@ -56,6 +57,7 @@ export function coverageObservationFocus(state: GameState, visitId: string, play
     const available = options.filter(a => evidenced.has(a));
     attribute = prior || createRNG([state.seed, visitId, playerId, "observation-focus"].join("/")).pick(available.length ? available : options);
   }
+  if (context?.requestedFirstTouch) attribute = "firstTouch";
   const [label, followUp] = questions[attribute];
   return { attribute, label, followUp };
 }

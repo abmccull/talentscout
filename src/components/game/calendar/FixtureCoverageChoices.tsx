@@ -9,6 +9,8 @@ import { getCountryDisplayName } from "@/lib/country";
 import { useGameStore } from "@/stores/gameStore";
 import { bookDelegateTeamSheet } from "@/stores/actions/bookObservationSchedule";
 import { Button } from "@/components/ui/button";
+import { FOLLOW_UP_QUESTIONS, type FollowUpQuestionId } from "@/engine/observation/watchQuestionDefinitions";
+import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { PayrollDecisionPreview } from "../agency/AgencyCashCalendar";
 
 const days = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
@@ -32,7 +34,7 @@ export default function FixtureCoverageChoices({ state }: { state: GameState }) 
   const details = useMemo(() => event && ordinaryFixtureVisit(state,event,chosenDay,bookDelegateTeamSheet), [state,event,chosenDay]);
   const options = useMemo(() => details ? ordinaryFixtureObservers(state,details.visit) : [], [state,details]);
   const option = options.find(o => o.id === observerId) ?? options[0];
-  const known = [...new Set([...(state.watchlist ?? []), ...(event?.handoff?.publicFocus ?? [])])].filter(id => details?.visit.roster?.includes(id));
+  const known = [...new Set([...(state.watchlist ?? []), ...Object.keys(state.followUpQuestions ?? {}), ...(event?.handoff?.publicFocus ?? [])])].filter(id => details?.visit.roster?.includes(id));
   const chosenFocus = known.includes(focus) ? focus : "";
   const cost = (option?.fee ?? 0) + (details?.expenses ?? 0);
   const remaining = (state.finances?.balance ?? 0) - bookings.reduce((n,b) => n + b.fee + b.expenses,0);
@@ -55,6 +57,14 @@ export default function FixtureCoverageChoices({ state }: { state: GameState }) 
           <option value="">Find a player at this fixture</option>{known.map(id => <option key={id} value={id}>{resolvePlayerDisplayName(state,id)}</option>)}
         </select></label>
       </div>
+      {chosenFocus && <label className="block">Question for this watch
+        <select className={field} disabled={locked} value={state.followUpQuestions?.[chosenFocus]?.question ?? ""}
+          onChange={e => useGameStore.getState().setFollowUpQuestion(chosenFocus, e.target.value as FollowUpQuestionId || null)}>
+          <option value="">General assessment</option>{(Object.entries(FOLLOW_UP_QUESTIONS) as [FollowUpQuestionId,string][])
+            .filter(([q]) => q !== "keeperHandling" || resolvePlayerEntity(state,chosenFocus)?.player.position === "GK")
+            .map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>}
       {details && option ? <>
         {event.handoff && <p>Your observer takes the booked team sheet at {details.visit.groundName} on {days[chosenDay]}. This frees {event.handoff.source.occupiedDays.map(i => days[i]).join(" and ")} on your calendar.</p>}
         <label className="block">Observer<select aria-label="Observer" className={field} value={option.id} onChange={e => setObserver(e.target.value)}>

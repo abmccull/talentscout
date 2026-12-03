@@ -1,4 +1,5 @@
 import { careerFilmVersion } from "@/engine/observation/filmRecordingVersion";
+import { recordFollowUpReading, recordOwnerFollowUps } from "@/engine/observation/followUpQuestions";
 import { createLoanSelectionPriorityIndex } from "@/engine/world/loans";
 import { resolveActivityGround } from "@/engine/world/observationBooking";
 import { buildOfficialFilmSheet } from "@/engine/observation/officialFilmSheet";
@@ -46,7 +47,7 @@ export function createMatchActions(get: GetState, set: SetState) {
   return {
     // Match Lifecycle (scheduleMatch, startMatch, advancePhase, setFocus, endMatch)
 
-  scheduleMatch: (fixtureId: string, seniorCallId?: string) => {
+  scheduleMatch: (fixtureId: string, seniorCallId?: string, watchQuestionPlayerId?: string) => {
     const { gameState } = get();
     if (!gameState) return false;
     // Youth scouts cannot attend first-team matches
@@ -54,6 +55,8 @@ export function createMatchActions(get: GetState, set: SetState) {
 
     const fixture = getAttendableFixture(gameState, fixtureId);
     if (!fixture || continentalVisitRestriction(gameState, fixture, CONTINENTAL_MATCH_DAY)) return false;
+    if (watchQuestionPlayerId && (!gameState.followUpQuestions?.[watchQuestionPlayerId]
+      || ![fixture.homeClubId, fixture.awayClubId].includes(gameState.players[watchQuestionPlayerId]?.clubId))) return false;
     const call = gameState.finances?.seniorScoutingCall;
     if (seniorCallId && (!call || call.id !== seniorCallId || call.closed || !call.fixtureIds.includes(fixture.id))) return false;
 
@@ -70,6 +73,7 @@ export function createMatchActions(get: GetState, set: SetState) {
       type: "attendMatch",
       slots: slotCost,
       ...(seniorCallId && { seniorCallId }),
+      ...(watchQuestionPlayerId && { watchQuestionPlayerId }),
       targetId: fixture.id,
       description: `Scout: ${homeClub?.shortName ?? "?"} vs ${awayClub?.shortName ?? "?"}`,
     };
@@ -94,6 +98,7 @@ export function createMatchActions(get: GetState, set: SetState) {
     if (gameState.scout.primarySpecialization === "youth") return;
     const fixture = getAttendableFixture(gameState, fixtureId);
     if (!fixture || continentalVisitRestriction(gameState, fixture, CONTINENTAL_MATCH_DAY)) return;
+    if (gameState.finances?.ordinaryFixtureBookings?.some(b => b.eventId === fixtureId)) return;
 
     if (!gameState.clubs[fixture.homeClubId] || !gameState.clubs[fixture.awayClubId]) return;
     const homeClub = clubForOfficialFixture(gameState.clubs[fixture.homeClubId], fixture, gameState.continentalCompetitions);
@@ -145,6 +150,8 @@ export function createMatchActions(get: GetState, set: SetState) {
 
     const call = gameState.finances?.seniorScoutingCall;
     const booked = gameState.schedule.activities.find(a => a?.type === "attendMatch" && a.targetId === fixtureId);
+    if (booked?.watchQuestionPlayerId && gameState.followUpQuestions?.[booked.watchQuestionPlayerId]
+      && [...homePlayers, ...awayPlayers].some(p => p.id === booked.watchQuestionPlayerId)) get().setFocus(booked.watchQuestionPlayerId, "general");
     if (call && !call.closed && booked && (booked.seniorCallId === call.id || seniorCallId === call.id) && call.fixtureIds.includes(fixtureId) &&
         [...homePlayers, ...awayPlayers].some(p => p.id === call.playerId)) get().setFocus(call.playerId, "general");
 
@@ -482,6 +489,15 @@ export function createMatchActions(get: GetState, set: SetState) {
       disciplinaryRecords: newDisciplinary,
     };
 
+    updatedGameState = recordOwnerFollowUps(gameState, updatedGameState);
+    const subjectId = gameState.schedule.activities.find(a => a?.type === "attendMatch" && a.targetId === fixture.id)?.watchQuestionPlayerId;
+    const open = subjectId && gameState.followUpQuestions?.[subjectId];
+    if (subjectId && open && !attendedRatings[subjectId]) {
+      updatedGameState = recordFollowUpReading(updatedGameState, subjectId, open.question, {
+        sourceId: fixture.id, season: gameState.currentSeason, week: gameState.currentWeek, observer: "You",
+        place: homeClub.shortName + " v " + awayClub.shortName, detail: "The player did not play.",
+      });
+    }
     set({
       gameState: updatedGameState,
       activeMatch: null,

@@ -2,6 +2,7 @@
 
 import { SeniorIntroductionPanel } from "./agency/SeniorIntroductionPanel";
 import { availableReportEvidence } from "@/engine/reports/bookedFieldEvidence";
+import { QuestionWatchPanel } from "./player-profile/QuestionWatchPanel";
 
 import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
 import { playerFilmNotebook } from "@/engine/observation/frameComparison";
@@ -728,6 +729,7 @@ export function PlayerProfile() {
             </Button>}
           </section>
           {!isRetired && <SeniorIntroductionPanel key={canonicalPlayerId} playerId={canonicalPlayerId} />}
+          {!isRetired && <QuestionWatchPanel key={"question:" + canonicalPlayerId} state={gameState} playerId={canonicalPlayerId} />}
           {!isRetired && <details className="mt-3 text-sm text-quiet">
             <summary className="min-h-11 cursor-pointer py-3">Player actions & contacts</summary>
             <div className="flex flex-wrap gap-2 pb-2">

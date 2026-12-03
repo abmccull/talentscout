@@ -15,6 +15,8 @@ import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { getReportMarketAudience } from "@/engine/reports/reportAudience";
 import { resolveGoalkeeperMandateChoice } from "@/engine/finance/goalkeeperMandate";
 import { bookOrdinaryFixture, cancelOrdinaryFixture, reserveOrdinaryClashes } from "@/engine/finance/ordinaryFixtureCoverage";
+import { setFollowUpQuestion, type FollowUpQuestionId } from "@/engine/observation/followUpQuestions";
+import { queueGameplayAutosave } from "./persistGameplayAutosave";
 import { bookDelegateTeamSheet } from "./bookObservationSchedule";
 import type { GameScreen } from "../gameStoreTypes";
 import type {
@@ -435,6 +437,15 @@ export function createFinanceActions(get: GetState, set: SetState) {
     bookOrdinaryFixture: (id: string, day: number, employeeId: string, playerId?: string) =>
       applyFieldwork(state => isWeekPlanningLocked(state) ? state : bookOrdinaryFixture(state, id, day, employeeId, playerId, bookDelegateTeamSheet)),
     cancelOrdinaryFixture: (id: string) => applyFieldwork(state => isWeekPlanningLocked(state) ? state : cancelOrdinaryFixture(state,id)),
+    setFollowUpQuestion: (id: string, question: FollowUpQuestionId | null) => {
+      const { gameState, weekSimulation, activeMatch, activeSession } = get();
+      if (!gameState || weekSimulation || activeMatch || activeSession) return;
+      const next = setFollowUpQuestion(gameState, id, question);
+      if (next !== gameState) {
+        set({ gameState: next });
+        queueGameplayAutosave(next, set);
+      }
+    },
     withdrawTerritoryTrial: (id: string) => applyFieldwork(state => isWeekPlanningLocked(state) ? state : withdrawTerritoryTrial(state, id)),
     buyTournamentAccreditation: (id: string) => applyFieldwork(state => isWeekPlanningLocked(state) ? state : buyTournamentAccreditation(state, id)),
     buyTouchlineCamera: () => applyFieldwork(state => isWeekPlanningLocked(state) ? state : buyTouchlineCamera(state)),

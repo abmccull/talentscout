@@ -13,6 +13,7 @@ import { getContactCoverageCountry } from "../network/contacts";
 import { delegableFieldVisits, type CoveredFieldSource } from "./fieldFixtureHandoff";
 import { removeActivity } from "../core/calendar";
 import { CONTINENTAL_MATCH_DAY } from "../world/continentalCompetition";
+import { FOLLOW_UP_QUESTIONS, matchQuestionDetail, recordFollowUpReading, type FollowUpQuestionId } from "../observation/followUpQuestions";
 
 export interface OrdinaryCoverageEvent {
   id: string;
@@ -31,6 +32,7 @@ export interface OrdinaryFixtureBooking extends CoverageFixture {
   fee: number;
   expenses: number;
   specificPlayer: boolean;
+  question?: FollowUpQuestionId;
   standing?: boolean;
   fieldSource?: CoveredFieldSource;
   originalSlots?: Activity[];
@@ -132,12 +134,14 @@ export function bookOrdinaryFixture(state: GameState, eventId: string, day: numb
   const details = ordinaryFixtureVisit(state, event, day, sheet);
   if (!details) return state;
   const { visit, expenses } = details;
-  if (playerId && (!(state.watchlist?.includes(playerId) || event.handoff?.publicFocus.includes(playerId)) || !visit.roster?.includes(playerId))) return state;
+  const pending = playerId && state.followUpQuestions?.[playerId];
+  if (playerId && (!(pending || state.watchlist?.includes(playerId) || event.handoff?.publicFocus.includes(playerId)) || !visit.roster?.includes(playerId))) return state;
   const observer = ordinaryFixtureObservers(state, visit).find(row => row.id === observerId);
   const reserved = (f.ordinaryFixtureBookings ?? []).reduce((sum, row) => sum + row.fee + row.expenses, 0);
   if (!observer || f.balance - reserved < observer.fee + expenses) return state;
   const booking: OrdinaryFixtureBooking = { ...visit, eventId, label: event.label, playerId: playerId ?? visit.playerId,
     specificPlayer: !!playerId, observerId, observerName: observer.name, observerKind: observer.kind, fee: observer.fee, expenses, standing,
+    ...(pending && !pending.latest?.evidenceId && { question: pending.question }),
     ...(event.handoff && { fieldSource:event.handoff.source, originalWatchSourceId:event.handoff.source.id,
       originalSlots:event.handoff.source.occupiedDays.map(i => {
         const { targetPool: _choices, ...original } = state.schedule.activities[i]!;
@@ -233,7 +237,7 @@ export function settleOrdinaryFixtureWeek(before: GameState, after: GameState,
       && ordinaryFixtureObservers(live, visit).some(o => o.id === b.observerId);
     const rating = prospect ? recorded?.[prospect] : undefined;
     const settled = canAttend && prospect ? settleFixtureCoverage(live, visit, b.observerId,
-      { recheck: b.specificPlayer, fixturePosition: rating?.fixturePosition, stats: rating?.stats }) : undefined;
+      { recheck: b.specificPlayer, requestedFirstTouch: b.question === "firstTouch", fixturePosition: rating?.fixturePosition, stats: rating?.stats }) : undefined;
     const paid = !!settled || (canAttend && !prospect && b.specificPlayer);
     let money = settled?.finances ?? f;
     if (paid) {
@@ -245,10 +249,27 @@ export function settleOrdinaryFixtureWeek(before: GameState, after: GameState,
         employeeCredit: { employeeId: b.observerId, kind: "otherCost", label: "Field visit" },
       }] };
     }
-    const subject = prospect && resolvePlayerEntity(before, prospect)?.player;
-    const feedback = settled && subject ? b.observerName + " returned a report on " + subject.firstName + " " + subject.lastName + ". " + settled.report.summary
+    const person = prospect ? resolvePlayerEntity(before, prospect) : undefined;
+    const subject = person?.player;
+    let feedback = settled && subject ? b.observerName + " returned a report on " + subject.firstName + " " + subject.lastName + ". " + settled.report.summary
       : paid ? b.observerName + " attended. The requested player did not play, so the visit produced no player assessment."
       : "The visit could not be completed. The assignment, matchday team sheet or available cash changed.";
+    if (b.question) {
+      const work = settled && money.staffWorkProducts.findLast(w => w.id === settled.report.id);
+      const drill = person?.unsignedYouth?.localCoachNote;
+      const coach = work?.signals.find(s => s.source === "networkCheck" && !f.staffWorkProducts.some(old => old.signals.some(prior => prior.id === s.id)));
+      const coachMatches = (b.question === "receivingPressure" && drill?.action === "receive")
+        || (b.question === "defensiveIntervention" && drill?.action === "intercept");
+      const touch = work?.fixtureVisit;
+      const detail = work && (matchQuestionDetail(b.question, rating?.stats)
+        || (coachMatches && coach?.statement)
+        || (b.question === "firstTouch" && touch?.attribute === "firstTouch" && "Field estimate for first touch: " + touch.low + "–" + touch.high + "/20."));
+      const result = detail || (settled ? "This visit produced no recorded action that answers the question."
+        : paid ? "The player did not play." : "The observer could not complete the visit.");
+      feedback += " " + FOLLOW_UP_QUESTIONS[b.question] + " " + result;
+      next = recordFollowUpReading(next, b.playerId, b.question, { sourceId: b.id, season: b.season, week: b.week,
+        place: b.label, observer: b.observerName, detail: result, ...(detail && work && { evidenceId: work.id }) });
+    }
     next = { ...next, finances: { ...money, ordinaryFixtureBookings: money.ordinaryFixtureBookings!.filter(row => row.id !== b.id) },
       inbox: [...next.inbox, { id: b.id + "/outcome", week: next.currentWeek, season: next.currentSeason, type: "feedback", title: b.label + " · fixture cover",
         body: feedback + (paid ? " Total cost £" + (b.fee + b.expenses) + "." : " No charge."), read: false, actionRequired: false }] };

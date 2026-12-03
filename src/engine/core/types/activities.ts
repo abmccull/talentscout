@@ -100,6 +100,8 @@ export interface Activity {
   fieldFixtureSourceId?: string;
   /** A named senior brief the owner chose to follow at this official match. */
   seniorCallId?: string;
+  /** Known subject the owner booked this official match to revisit. */
+  watchQuestionPlayerId?: string;
   /** Local practice opponent confirmed when this return visit took its planner slot. */
   returnOpponent?: import("./scouting").PlannedEyeTest["opponent"];
   /** Other one-day visit or footage session available when the scout booked the return. */
