@@ -111,7 +111,7 @@ export function clientFieldworkOffers(state: GameState): ClientFieldworkOffer[] 
   if (mandate?.callback && mandate.advice?.verdict==="pass" && mandate.season===day.season && day.week<=mandate.closingWeek
     && eligibleClub(mandate.clubId) && !ids.has(mandate.id+"/callback")) {
     offers.push({id:mandate.id+"/callback",kind:"repeat",clubId:mandate.clubId,positions:[],excludedPlayerId:mandate.keeper.playerId,
-      country:mandate.country,maxAge:19,fee:175,due:freshDue,reason:"Your two dated goalkeeper observations persuaded the director to call back about another prospect."});
+      country:mandate.country,maxAge:19,fee:175,due:freshDue,reason:"Your two dated observations of " + mandate.keeper.name + " persuaded the director to call back about another prospect."});
   }
   for (const referral of placementReferralOffers(state)) {
     if (!eligibleClub(referral.clubId)) continue;

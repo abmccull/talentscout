@@ -1,7 +1,7 @@
 import type { GameState } from "../core/types";
 import { normalizeCountryKey } from "@/lib/country";
 
-/** First call covers domestic unsigned goalkeepers until a closed vacancy or the agreed deadline. */
+/** First call covers unsigned players in the contracted position and country until a closed vacancy or the agreed deadline. */
 export function goalkeeperFirstCallClub(state: GameState, playerId: string): string | undefined {
   const m = state.finances?.goalkeeperMandate;
   if (
@@ -19,7 +19,7 @@ export function goalkeeperFirstCallClub(state: GameState, playerId: string): str
     youth &&
     !youth.placed &&
     !youth.retired &&
-    youth.player.position === "GK" &&
+    youth.player.position === (m.keeper.position ?? "GK") &&
     normalizeCountryKey(youth.country) === m.country
   )
     return m.clubId;

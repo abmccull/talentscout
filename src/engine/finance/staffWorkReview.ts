@@ -42,7 +42,7 @@ export function staffDeliveryRestriction(state: GameState, product: StaffScoutin
   if (person.unsignedYouth?.placed) return "The prospect has already registered";
   const client = product.clientClubId;
   if (!client) return;
-  if (conflictsWithGoalkeeperFirstCall(state,product.playerId,client)) return "The goalkeeper mandate gives another club first call";
+  if (conflictsWithGoalkeeperFirstCall(state,product.playerId,client)) return "The active mandate gives another club first call";
   if (product.fieldworkType && !hasDatedStaffPerformance(product)) {
     return "Keep this lead privately and obtain a dated football observation before sending work to a client";
   }

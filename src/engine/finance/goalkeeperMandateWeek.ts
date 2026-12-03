@@ -1,17 +1,15 @@
 import type { GameState } from "../core/types";
 import type { GoalkeeperMandate, MandateVisit } from "../core/types/goalkeeperMandate";
-import { getSeasonLength } from "../core/gameDate";
 import { removeActivity } from "../core/calendar";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
-import { normalizeCountryKey } from "@/lib/country";
 import { bookMandateOwnerVisit, canAttendBookedMandateVisit } from "../world/mandateBooking";
-import { getScoutHomeCountry } from "../world/travel";
 import { createRNG } from "../rng";
 import { settleFixtureCoverage } from "./fixtureCoverage";
 import { getClubScoutingBudget } from "./reportMarketplace";
 import { applyBalanceTransaction } from "./expenses";
 import { fixtureForCover, getGoalkeeperMandate, reserveStandingCover, withMandate } from "./goalkeeperMandate";
-import { makeOpeningGoalkeeperMandate } from "./goalkeeperMandateOffer";
+import { mandateRoleName } from "./mandateTerms";
+import { collectMandateVacancies, offerNextMandate } from "./agencyMandateVacancies";
 import { MANDATE_TRAVEL, postMandateTravel } from "./goalkeeperMandateCash";
 
 function record(m: GoalkeeperMandate, week: number, text: string): GoalkeeperMandate {
@@ -106,7 +104,7 @@ function payEarned(state: GameState, m: GoalkeeperMandate) {
       m.assessmentFee,
       m.deadlineWeek + 1,
       m.season,
-      state.clubs[m.clubId].name + " paid the goalkeeper assessment",
+      state.clubs[m.clubId].name + " paid the " + mandateRoleName(m) + " assessment",
       m.id + "/assessment",
     );
     const transaction = finances.transactions.at(-1)!;
@@ -133,12 +131,19 @@ function payEarned(state: GameState, m: GoalkeeperMandate) {
 function updateVacancy(state: GameState, m: GoalkeeperMandate): GoalkeeperMandate {
   const club = state.clubs[m.clubId];
   if (!club || m.vacancy === "filled") return m;
+  const brief = m.sourceBriefId ? state.youthRecruitmentBriefs?.[m.sourceBriefId] : undefined;
+  if (brief?.status === "fulfilled" && brief.fulfilledByPlayerId && brief.fulfilledByPlayerId !== m.keeper.playerId) {
+    const incoming = state.players[brief.fulfilledByPlayerId] ?? state.unsignedYouth[brief.fulfilledByPlayerId]?.player;
+    const outcome = club.name + " filled its academy brief" + (incoming ? " with " + incoming.firstName + " " + incoming.lastName : "") + ".";
+    return record({ ...m, vacancy: "filled", outcome, status: "closed" }, state.currentWeek, outcome);
+  }
+  const position = m.keeper.position ?? "GK";
   const replacement = club.playerIds
     .map((pid) => state.players[pid])
-    .find((p) => p?.position === "GK" && p.id !== m.keeper.playerId && !m.initialKeeperIds.includes(p.id));
+    .find((p) => p?.position === position && p.id !== m.keeper.playerId && !m.initialKeeperIds.includes(p.id));
   const reserve = club.playerIds
     .map((pid) => state.players[pid])
-    .find((p) => p?.position === "GK" && p.id !== m.incumbent.playerId && !p.injured);
+    .find((p) => p?.position === position && p.id !== m.incumbent?.playerId && !p.injured);
   const choseReserve =
     state.currentWeek === m.deadlineWeek &&
     !m.advice &&
@@ -149,7 +154,7 @@ function updateVacancy(state: GameState, m: GoalkeeperMandate): GoalkeeperMandat
     const reason = m.academyKeeperIds.includes(chosen.id)
       ? "promoted"
       : choseReserve
-        ? "backed its own goalkeeper"
+        ? "backed its own " + mandateRoleName(m)
         : "signed";
     const outcome =
       club.name + " " + reason + " " + chosen.firstName + " " + chosen.lastName + " and closed the external vacancy.";
@@ -159,7 +164,7 @@ function updateVacancy(state: GameState, m: GoalkeeperMandate): GoalkeeperMandat
       outcome,
     );
   }
-  if (m.vacancy === "expected" && !club.playerIds.includes(m.incumbent.playerId)) {
+  if (m.vacancy === "expected" && m.incumbent && !club.playerIds.includes(m.incumbent.playerId)) {
     return record(
       { ...m, vacancy: "departed" },
       state.currentWeek,
@@ -169,85 +174,18 @@ function updateVacancy(state: GameState, m: GoalkeeperMandate): GoalkeeperMandat
   return m;
 }
 
-function nextInstruction(before: GameState, state: GameState, m?: GoalkeeperMandate) {
-  if (
-    !state.finances ||
-    state.scout?.primarySpecialization !== "youth" ||
-    state.scout.careerPath !== "independent" ||
-    state.activeScenarioId ||
-    (m && state.currentSeason === m.season && state.currentWeek < m.closingWeek + 4)
-  )
-    return state;
-  const home = normalizeCountryKey(getScoutHomeCountry(state.scout));
-  const sale = (state.playerMovementHistory ?? []).find(
-    (e) =>
-      e.season === before.currentSeason &&
-      e.week === before.currentWeek &&
-      (e.type === "permanentTransfer" || e.type === "release") &&
-      e.fromClubId &&
-      state.clubs[e.fromClubId] &&
-      normalizeCountryKey(state.leagues[state.clubs[e.fromClubId].leagueId]?.country) === home &&
-      before.players[e.playerId]?.position === "GK" &&
-      before.clubs[e.fromClubId]?.playerIds.includes(e.playerId) &&
-      !state.clubs[e.fromClubId].playerIds.includes(e.playerId),
-  );
-  let pending = state.finances.pendingGoalkeeperVacancy;
-  if (sale?.fromClubId) {
-    const departed = before.players[sale.playerId];
-    pending = {
-      clubId: sale.fromClubId,
-      movementId: sale.id,
-      season: before.currentSeason,
-      departed: { id: departed.id, firstName: departed.firstName, lastName: departed.lastName },
-      remainingKeeperIds: state.clubs[sale.fromClubId].playerIds.filter((id) => state.players[id]?.position === "GK"),
-    };
-  }
-  const stillVacant =
-    pending &&
-    state.clubs[pending.clubId] &&
-    state.currentSeason <= pending.season + 1 &&
-    !state.clubs[pending.clubId].playerIds.some(
-      (id) => state.players[id]?.position === "GK" && !pending!.remainingKeeperIds.includes(id),
-    );
-  if (pending && !stillVacant) pending = undefined;
-  const vacancy = pending
-    ? { clubId: pending.clubId, departed: pending.departed }
-    : m?.callback && state.currentSeason > m.season && state.currentWeek === 1
-      ? { clubId: m.clubId }
-      : undefined;
-  const offer =
-    vacancy &&
-    state.currentWeek + 11 <= getSeasonLength(state.fixtures, state.currentSeason) &&
-    makeOpeningGoalkeeperMandate(state, vacancy);
-  if (!offer)
-    return pending === state.finances.pendingGoalkeeperVacancy
-      ? state
-      : { ...state, finances: { ...state.finances, pendingGoalkeeperVacancy: pending } };
-  const f = state.finances!;
-  return {
-    ...state,
-    finances: {
-      ...f,
-      goalkeeperMandate: offer,
-      pendingGoalkeeperVacancy: undefined,
-      goalkeeperMandateHistory: m
-        ? [...(f.goalkeeperMandateHistory ?? []), m].slice(-12)
-        : f.goalkeeperMandateHistory,
-    },
-  };
-}
-
 /** Run against the played week and the actual next planning calendar, after football, placement and payroll. */
 export function settleGoalkeeperMandateWeek(before: GameState, state: GameState): GameState {
   if (!state.finances || (before.currentSeason === state.currentSeason && before.currentWeek === state.currentWeek))
     return state;
   let m = getGoalkeeperMandate(before);
   if (state.finances.goalkeeperMandate && state.finances.goalkeeperMandate.id !== m?.id) return state;
-  if (!m) return nextInstruction(before, state);
+  state = collectMandateVacancies(before, state);
+  if (!m) return offerNextMandate(state);
   if (before.currentSeason !== m.season || before.currentWeek > m.closingWeek)
-    return nextInstruction(before, state, m);
+    return offerNextMandate(state, m);
   // A replay of this transaction may already include the settled version in the next-state ledger.
-  const persisted = state.finances.goalkeeperMandate;
+  const persisted = state.finances?.goalkeeperMandate;
   m = persisted ?? m;
   const played = m.visits.filter(
     (v) => v.week === before.currentWeek && (v.status === "open" || v.status === "booked"),

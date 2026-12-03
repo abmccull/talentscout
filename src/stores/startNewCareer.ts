@@ -78,6 +78,7 @@ import {
 import { generateManagerProfiles } from "@/engine/analytics";
 import { generateRegionalYouth } from "@/engine/youth/generation";
 import { completeOpeningMandatePool, makeOpeningGoalkeeperMandate } from "@/engine/finance/goalkeeperMandateOffer";
+import { offerNextMandate } from "@/engine/finance/agencyMandateVacancies";
 import { initializeFinances } from "@/engine/finance";
 import {
   createRivalOrganizationState,
@@ -298,7 +299,7 @@ export async function startNewCareer(config: NewGameConfig, get: GetState, set: 
       regionalYouthCountries[key] = { key, name, nativeNationality, nativeNamePool };
     }
   }
-  if (effectiveConfig.specialization === "youth") {
+  if (effectiveConfig.specialization === "youth" || scout.careerPath === "independent") {
     const youthRng = createRNG(`${effectiveConfig.worldSeed}-youth-s1`);
     for (const countryKey of worldCountries) {
       const countryData = getCountryDataSync(countryKey);
@@ -723,10 +724,13 @@ export async function startNewCareer(config: NewGameConfig, get: GetState, set: 
   if (openingCase?.playerId) {
     finalGameState = revealGamePortraits(finalGameState, [openingCase.playerId], "opening");
   }
-  finalGameState = completeOpeningMandatePool(finalGameState);
-  const goalkeeperMandate = makeOpeningGoalkeeperMandate(finalGameState);
-  if (goalkeeperMandate && finalGameState.finances) {
-    finalGameState = { ...finalGameState, finances: { ...finalGameState.finances, goalkeeperMandate } };
+  if (finalGameState.scout.primarySpecialization === "youth") {
+    finalGameState = completeOpeningMandatePool(finalGameState);
+    const goalkeeperMandate = makeOpeningGoalkeeperMandate(finalGameState);
+    if (goalkeeperMandate && finalGameState.finances)
+      finalGameState = { ...finalGameState, finances: { ...finalGameState.finances, goalkeeperMandate } };
+  } else {
+    finalGameState = offerNextMandate(finalGameState);
   }
 
   set({

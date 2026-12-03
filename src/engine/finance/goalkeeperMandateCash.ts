@@ -1,8 +1,9 @@
 import type { FinancialRecord, GameState, GameDate } from "../core/types";
 import type { MandateVisit } from "../core/types/goalkeeperMandate";
+import { mandateRoleName, MANDATE_TRAVEL } from "./mandateTerms";
 import { applyBalanceTransaction } from "./expenses";
 
-export const MANDATE_TRAVEL = 45;
+export { MANDATE_TRAVEL } from "./mandateTerms";
 export function getMandateCashEvents(
   state: GameState,
 ): { date: GameDate; label: string; amount: number; requiresAvailableCash?: boolean }[] {
@@ -12,7 +13,7 @@ export function getMandateCashEvents(
       ? [
           {
             date: { season: mandate.season, week: mandate.deadlineWeek + 1 },
-            label: "Earned goalkeeper assessment fee",
+            label: "Earned " + mandateRoleName(mandate) + " assessment fee",
             amount: mandate.assessmentFee,
           },
         ]
