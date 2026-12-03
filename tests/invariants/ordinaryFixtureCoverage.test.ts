@@ -84,7 +84,7 @@ it("standing instructions only cover another booked field day and can be cancell
   const candidate = getAgencyRecruitmentCandidates(opening,"mentee")[0];
   const f = hireRecruitmentCandidate(opening,candidate.role,candidate.id)!;
   const staffed = { ...opening, finances:{...f, employees:f.employees.map(e => ({...e,currentAssignment:{
-    type:"scoutRegion" as const,targetRegion:"england",coverFixtureClashes:true,assignedWeek:1,assignedSeason:1}}))}, schedule:createWeekSchedule(1,1) };
+    type:"scoutRegion" as const,targetRegion:"england",coverFixtureClashes:true as const,assignedWeek:1,assignedSeason:1}}))}, schedule:createWeekSchedule(1,1) };
   expect(reserveOrdinaryClashes(staffed,bookDelegateTeamSheet)).toBe(staffed);
   restore(staffed);
   const school = game().getAvailableCalendarActivities().find(a=>a.type === "schoolMatch")!;
