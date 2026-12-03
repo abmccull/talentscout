@@ -10,6 +10,7 @@ import { useGameStore } from "@/stores/gameStore";
 import { buildInteractivePlayerPool } from "@/components/game/WeekSimulationScreen";
 import { isHalfTimePhase } from "@/engine/observation/session";
 import { resolveEyeTestFact } from "@/engine/observation/eyeTestPossessions";
+import { getTravelEligibleCountryKeys } from "@/engine/world/countryAvailability";
 
 vi.mock("@/lib/activeSaveProvider", () => ({
   getActiveSaveProvider: async () => ({ save: async () => undefined }), isSupabaseCloudSaveActive: async () => false,
@@ -43,9 +44,11 @@ beforeAll(async () => {
 
 describe("commissioned date and staff coverage", () => {
   it("requires a field scout's standing assignment and satellite posting to agree in either order", () => {
-    const office = { id: "br-office", region: "brazil", employeeIds: [], maxEmployees: 2,
+    const abroad = getTravelEligibleCountryKeys(base).find(country => country !== "england");
+    expect(abroad, "generated overseas player pool").toBeTruthy();
+    const office = { id: "overseas-office", region: abroad!, employeeIds: [], maxEmployees: 2,
       monthlyCost: 1200, qualityBonus: 0.1, openedWeek: 1, openedSeason: 1 };
-    const available = { ...base, countries: ["england", "brazil"], finances: { ...base.finances!,
+    const available = { ...base, countries: ["england"], finances: { ...base.finances!,
       employees: [{ ...employee, currentAssignment: undefined }], satelliteOffices: [office] } };
     const assignment = { type: "scoutRegion" as const, targetRegion: "England", assignedWeek: 1, assignedSeason: 1 };
     useGameStore.setState({ gameState: available });
@@ -57,8 +60,8 @@ describe("commissioned date and staff coverage", () => {
     store().assignAgencyEmployee(employee.id, assignment);
     store().assignAgencyEmployee(employee.id, { type: "scoutPlayer", targetPlayerId: client, assignedWeek: 1, assignedSeason: 1 });
     expect(store().gameState!.finances!.employees[0].currentAssignment).toBeUndefined();
-    store().assignAgencyEmployee(employee.id, { ...assignment, targetRegion: "Brazil" });
-    expect(store().gameState!.finances!.employees[0].currentAssignment?.targetRegion).toBe("brazil");
+    store().assignAgencyEmployee(employee.id, { ...assignment, targetRegion: office.region });
+    expect(store().gameState!.finances!.employees[0].currentAssignment?.targetRegion).toBe(office.region);
   });
 
   it("turns an assigned Brazilian office into a real overseas visit and preserves the owner's day", async () => {

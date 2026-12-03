@@ -1,6 +1,8 @@
 import type { AgencyEmployee, AgencyEmployeeRole, EmployeeSkills, FinancialRecord, GameState } from "../core/types";
 import { createRNG, type RNG } from "../rng";
-import { normalizeCountryKey } from "@/lib/country";
+import { getCountryDisplayName, normalizeCountryKey } from "@/lib/country";
+import { getContactCoverageCountry, isContactAccessSuspended } from "../network/contacts";
+import { getTravelEligibleCountryKeys } from "../world/countryAvailability";
 import { getEmployeeSalaryBand } from "./employeeEconomics";
 import { deriveQuality, generateEmployeeSkills } from "./employeeSkills";
 import { getAgencyOperatingPolicyDefinition, normalizeAgencyStrategyState } from "./agencyStrategyState";
@@ -33,13 +35,41 @@ export interface AgencyRecruitmentCandidate {
   quality: number;
   salary: number;
   regionSpecialization?: string;
+  hiringSource?: string;
 }
 
 export function recruitmentStartWeek(week: number): number {
   return 1 + 4 * Math.floor((week - 1) / 4);
 }
 
-/** Rebuild the same applications from immutable career identity throughout the window. */
+function localHiringMarkets(state: GameState): Map<string, string> {
+  const markets = new Map<string, string>();
+  const live = new Set(getTravelEligibleCountryKeys(state));
+  const now = { season: state.currentSeason, week: state.currentWeek };
+  const add = (region: string | undefined, source: string) => {
+    const key = normalizeCountryKey(region);
+    if (key && live.has(key) && !markets.has(key)) markets.set(key, source);
+  };
+  for (const trial of state.finances?.territoryTrials ?? []) {
+    const contact = state.contacts?.[trial.contactId];
+    if (contact && !contact.dormant && !isContactAccessSuspended(contact, now) && !trial.withdrawn
+      && trial.started.season === now.season && trial.started.week <= now.week && trial.throughWeek >= now.week) {
+      add(trial.country, trial.contactName);
+    }
+  }
+  for (const contact of Object.values(state.contacts ?? {}).sort((a, b) => a.id.localeCompare(b.id))) {
+    if (contact.relationship >= 60 && !contact.dormant && !isContactAccessSuspended(contact, now)) {
+      add(getContactCoverageCountry(contact), contact.name);
+    }
+  }
+  for (const office of state.finances?.satelliteOffices ?? []) {
+    add(office.region, `your office in ${getCountryDisplayName(office.region)}`);
+  }
+  add(state.scout.homeCountry, "your headquarters");
+  return markets;
+}
+
+/** New local connections add field applicants without changing anyone else's terms. */
 export function getAgencyRecruitmentCandidates(state: GameState, role?: AgencyEmployeeRole): AgencyRecruitmentCandidate[] {
   const finances = state.finances;
   if (!finances || finances.careerPath !== "independent") return [];
@@ -51,13 +81,25 @@ export function getAgencyRecruitmentCandidates(state: GameState, role?: AgencyEm
   const selected = state.runManifest.selectedCountries?.length ? state.runManifest.selectedCountries : state.countries;
   const regions = [...new Set(selected.map(normalizeCountryKey).filter((value): value is string => !!value))].sort();
   const candidates: AgencyRecruitmentCandidate[] = [];
+  const localMarkets = localHiringMarkets(state);
   for (const profession of role ? [role] : ROLES) {
     const markets = createRNG(`${windowKey}:${profession}:regions`).shuffle(regions);
-    for (const slot of [0, 1]) {
+    const fieldRole = profession === "scout" || profession === "mentee";
+    const slots: { slot: string | number; region?: string; source?: string }[] = [0, 1].map(slot => ({
+      slot, region: fieldRole && markets.length ? markets[slot % markets.length] : undefined,
+    }));
+    if (fieldRole) {
+      const advertised = new Set(slots.map(item => item.region));
+      for (const [region, source] of localMarkets) {
+        if (!advertised.has(region)) slots.push({ slot: "local-" + region, region, source });
+      }
+    }
+    for (const { slot, region, source } of slots) {
       const rng = createRNG(`${windowKey}:${profession}:${slot}`);
       const id = `candidate_s${state.currentSeason}w${startWeek}_${profession}_${slot}_${rng.nextInt(0, 0x7fffffff).toString(36)}`;
       if (accepted.includes(id)) continue;
-      const level = profession === "mentee" ? "trainee" : slot === 0 ? "practitioner" : "senior";
+      const senior = typeof slot === "number" ? slot === 1 : rng.chance(0.4);
+      const level = profession === "mentee" ? "trainee" : senior ? "senior" : "practitioner";
       const yearsExperience = level === "trainee" ? rng.nextInt(0, 1)
         : level === "senior" ? rng.nextInt(8, 18) : rng.nextInt(2, 6);
       const experience = Math.min(1500, yearsExperience * 75 + rng.nextInt(0, 30));
@@ -72,10 +114,9 @@ export function getAgencyRecruitmentCandidates(state: GameState, role?: AgencyEm
       const quality = deriveQuality(skills);
       // An applicant's quoted terms stay fixed until this shortlist expires.
       const salary = getEmployeeSalaryBand({ role: profession, quality, experience }).marketRate;
-      const fieldRole = profession === "scout" || profession === "mentee";
       candidates.push({
         id, name: generateEmployeeName(rng), role: profession, level, yearsExperience, experience,
-        skills, quality, salary, regionSpecialization: fieldRole && markets.length ? markets[slot % markets.length] : undefined,
+        skills, quality, salary, regionSpecialization: region, ...(source && { hiringSource: source }),
       });
     }
   }

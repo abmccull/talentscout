@@ -269,6 +269,7 @@ export function EmployeeCard({
       </div>
 
       <EmployeeRecord employeeId={emp.id} role={emp.role} finances={finances} />
+      {emp.recruitment?.hiringSource && <p className="text-xs text-zinc-300">Recruited through {emp.recruitment.hiringSource}.</p>}
 
       {regionalWork.length > 0 && (
         <details className="border-b border-zinc-800">

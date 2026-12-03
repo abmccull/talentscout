@@ -471,9 +471,10 @@ export function hireRecruitmentCandidate(state: GameState, role: AgencyEmployeeR
   if (!finances || getEmployeeHireBlockReason(finances, role)) return null;
   const candidate = getAgencyRecruitmentCandidates(state, role).find(person => person.id === candidateId);
   if (!candidate) return null;
-  const { id, yearsExperience, level, ...profile } = candidate;
+  const { id, yearsExperience, level, hiringSource, ...profile } = candidate;
   const hired = recordEmployeeHire(finances, {
-    ...profile, recruitment: { candidateId: id, yearsExperience, level, startingSkills: { ...profile.skills } },
+    ...profile, recruitment: { candidateId: id, yearsExperience, level, startingSkills: { ...profile.skills },
+      ...(hiringSource && { hiringSource }) },
   }, state.currentWeek, state.currentSeason, (finances.actionSequence ?? 0) + 1);
   const startWeek = recruitmentStartWeek(state.currentWeek);
   const previous = finances.recruitmentWindow;

@@ -84,6 +84,7 @@ export function StaffRecruitment({ state, onHire }: {
                       {candidate.level === "senior" && "Senior "}{STAFF_ROLE_LABELS[candidate.role]} · {experience}
                       {candidate.regionSpecialization && ` · Knows ${getCountryDisplayName(candidate.regionSpecialization)}`}
                     </p>
+                    {candidate.hiringSource && <p className="mt-1 text-xs text-zinc-300">Introduced through {candidate.hiringSource}.</p>}
                   </div>
                   <Button size="sm" variant="outline" disabled={Boolean(restriction)}
                     aria-label={`Hire ${candidate.name} for ${staffMoney(candidate.salary)} a month`}

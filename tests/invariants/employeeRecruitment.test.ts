@@ -4,6 +4,8 @@ import { getAgencyRecruitmentCandidates, getEmployeePromotionOffer } from "@/eng
 import { fireEmployee, hireRecruitmentCandidate, OFFICE_TIERS, processEmployeeWeek, promoteAgencyTrainee } from "@/engine/finance/agency";
 import { enrollInTraining } from "@/engine/finance/employeeSkills";
 import { getEmployeeSalaryBand } from "@/engine/finance/employeeEconomics";
+import { openSatelliteOffice } from "@/engine/finance/internationalExpansion";
+import { startTerritoryTrial, withdrawTerritoryTrial } from "@/engine/finance/territoryTrials";
 import { RNG } from "@/engine/rng";
 
 function stateAt(week = 1): GameState {
@@ -17,6 +19,47 @@ function stateAt(week = 1): GameState {
 }
 
 describe("agency recruitment and qualifications", () => {
+  it("recruits in new territory, satellite and headquarters markets without redrawing the current shortlist", () => {
+    const state = stateAt(2);
+    state.countries.push("france");
+    // Spain and Germany have generated leagues and clubs outside the selected-country list.
+    const countries = ["france", "spain", "germany"];
+    state.leagues = Object.fromEntries(countries.map(country => [country, { id: country, country } as GameState["leagues"][string]]));
+    state.clubs = Object.fromEntries(countries.map(country => [country, { id: country, leagueId: country } as GameState["clubs"][string]]));
+    state.fixtures = {};
+    state.unsignedYouth = { youth: { id: "youth", country: "France", placed: false, retired: false } as GameState["unsignedYouth"][string] };
+    state.schedule = { activities: Array(7).fill(null), completed: false, week: 2, season: 1 };
+    const coach = { id: "coach", name: "Lou Martin", country: "France", organization: "Lille Youth",
+      type: "schoolCoach", relationship: 40 } as GameState["contacts"][string];
+    state.contacts = { coach };
+    const original = getAgencyRecruitmentCandidates(state, "mentee");
+    const trial = startTerritoryTrial(state, coach.id);
+    expect(trial.finances!.balance).toBe(state.finances!.balance - 120);
+    const applicants = getAgencyRecruitmentCandidates(trial, "mentee");
+    expect(applicants.slice(0, original.length)).toEqual(original);
+    const local = applicants.find(person => person.regionSpecialization === "france")!;
+    expect(local.hiringSource).toBe(coach.name);
+    const hiringState = JSON.parse(JSON.stringify(trial)) as GameState;
+    const hired = hireRecruitmentCandidate(hiringState, "mentee", local.id)!;
+    expect(hired.employees[0]).toMatchObject({ name: local.name, salary: local.salary, regionSpecialization: "france",
+      recruitment: { candidateId: local.id, hiringSource: coach.name } });
+    expect(hireRecruitmentCandidate({ ...hiringState, finances: hired }, "mentee", local.id)).toBeNull();
+    const withdrew = withdrawTerritoryTrial(trial, trial.finances!.territoryTrials![0].id);
+    expect(getAgencyRecruitmentCandidates(withdrew, "mentee")).toEqual(original);
+    const trusted = { ...withdrew, contacts: { coach: { ...coach, relationship: 65 } } };
+    expect(getAgencyRecruitmentCandidates(trusted, "mentee")).toEqual(applicants);
+    trusted.contacts.coach.accessSuspendedUntil = { week: 3, season: 1 };
+    expect(getAgencyRecruitmentCandidates(trusted, "mentee")).toEqual(original);
+    const finances = openSatelliteOffice({ ...state.finances!, independentTier: 4, balance: 100_000 }, "spain", 2, 1)!;
+    expect(finances).toBeTruthy();
+    const expanded = { ...state, finances, scout: { ...state.scout, homeCountry: "germany" } };
+    const specialists = getAgencyRecruitmentCandidates(expanded, "scout");
+    expect(specialists).toEqual(expect.arrayContaining([
+      expect.objectContaining({ regionSpecialization: "spain", hiringSource: "your office in Spain" }),
+      expect.objectContaining({ regionSpecialization: "germany", hiringSource: "your headquarters" }),
+    ]));
+    expect(getAgencyRecruitmentCandidates(expanded, "analyst")).toEqual(getAgencyRecruitmentCandidates(state, "analyst"));
+  });
   it("binds visible terms to the career, window and role across reloads and reputation changes", () => {
     const state = stateAt();
     const applications = getAgencyRecruitmentCandidates(state, "scout");
