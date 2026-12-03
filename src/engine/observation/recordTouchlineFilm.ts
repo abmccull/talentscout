@@ -423,7 +423,7 @@ export function recordPassage(input: FilmRecordingInput, recordingVersion: 2 | 3
   const firstRole = script.passes[0].from;
   const clip: EyeTestClipV2 = {
     v: 2,
-    ...(recordingVersion === 3 && { performanceRevision: 2 as const, observationRevision: 3 as const, watchRevision: 1 as const }),
+    ...(recordingVersion === 3 && { performanceRevision: 2 as const, observationRevision: 3 as const, watchRevision: 1 as const, sidelineRevision: 1 as const }),
     id: sourceId + "/film/2/" + (input.official ? slot : input.phaseIndex),
     sourceId,
     ...(input.official && {

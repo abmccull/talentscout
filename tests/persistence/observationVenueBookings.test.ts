@@ -39,6 +39,7 @@ beforeAll(async () => {
   start = { ...store().gameState!, schedule: { ...store().gameState!.schedule, activities: Array(7).fill(null) } };
 }, 30_000);
 afterEach(() => {
+  vi.unstubAllEnvs();
   resetGameplayAutosaveWatermark();
   useGameStore.setState({ gameState: null, activeSession: null, weekSimulation: null });
 });
@@ -157,7 +158,9 @@ describe("the place on the itinerary is the place on film", () => {
   }, 60_000);
 
   it.each(["grassroots", "park", "futsal"] as const)("books a %s watch through the public planner and launches its actual team sheet", setting => {
-    useGameStore.setState({ gameState: start, activeSession: null });
+    const internalV3 = setting === "futsal";
+    if (internalV3) vi.stubEnv("NEXT_PUBLIC_OBSERVATION_RECORDING_VERSION", "3");
+    useGameStore.setState({ gameState: internalV3 ? { ...start, observationRecordingVersion: 3 } : start, activeSession: null });
     const publicMatch = store().getAvailableCalendarActivities().find(a => a.type === "schoolMatch")!;
     const chosen = otherActivityGrounds(start, publicMatch).find(p => p.setting === setting)!;
     expect(chosen).toBeDefined();
@@ -182,6 +185,7 @@ describe("the place on the itinerary is the place on film", () => {
     expect(session.observationGround).toEqual(booked.observationGround);
     expect(session.recordedFilm?.every(clip => clip.ground.pitchId === chosen.pitchId)).toBe(true);
     expect(getEyeTestPossession(session, 0)).toBeDefined();
+    if (internalV3) expect(session.recordedFilm?.[0]).toMatchObject({ v: 3, sidelineRevision: 1 });
     if (setting === "grassroots") {
       const discovered = day.observations.find(o => !Object.values(start.observations).some(known => known.playerId === o.playerId))!;
       expect(discovered).toBeDefined();

@@ -98,6 +98,7 @@ describe("recorded glancing headers", () => {
     expect(isPlayableEyeTestClip(saved)).toBe(false);
     delete contact.header;
     delete event.header;
+    delete saved.sidelineRevision;
     delete saved.watchRevision;
     expect(isPlayableEyeTestClip(saved)).toBe(true);
   });

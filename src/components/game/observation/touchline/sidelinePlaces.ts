@@ -7,7 +7,7 @@ export function standDimensions(g: GroundSnapshot) {
 
 export function standSeat(g: GroundSnapshot, column: number, row: number) {
   const stand = standDimensions(g);
-  const timber = g.groundId === "ground/germany/isar/campus";
+  const timber = isTimberStand(g);
   return { x: stand.x - stand.length / 2 + .55 + column * 1.15,
     z: stand.z - row * .75 + .14, riserZ: stand.z - row * .75 + .41, seatTop: .27 + row * .36 + (timber ? .19 : .185),
     y: row === 0 ? 0 : .27 + (row - 1) * .36 };
@@ -15,6 +15,10 @@ export function standSeat(g: GroundSnapshot, column: number, row: number) {
 
 export function academyBench(g: GroundSnapshot, oppositeTechnicalArea = false) {
   return { x: oppositeTechnicalArea ? g.lengthM * .19 : -g.lengthM / 2 * .48, z: -g.widthM / 2 - 3.5, y: 0, seatTop: .515 };
+}
+
+export function isTimberStand(g: GroundSnapshot) {
+  return g.setting === "academy" && g.groundId === "ground/germany/isar/campus";
 }
 
 export function isIsarbogenBowl(g: GroundSnapshot) {
@@ -29,7 +33,7 @@ export function isFerryCommunityField(g: GroundSnapshot) {
 /** Fill nearby seats together, leaving the Isar access aisle and the animated spectators clear. */
 export function audienceSeats(g: GroundSnapshot, occupied: readonly { x: number; z: number }[]) {
   const { x, length } = standDimensions(g);
-  const isar = isIsarbogenBowl(g);
+  const isar = isTimberStand(g);
   const columns = Array.from({length: Math.floor(length / 1.15)}, (_, i) => i);
   const centre = isar ? 22 : 17;
   const seats: ReturnType<typeof standSeat>[] = [];
@@ -60,4 +64,101 @@ export function standingPlaces(g: GroundSnapshot, occupied: readonly { x: number
     places.push({ x, y: 0, z });
   }
   return places;
+}
+
+export type SidelineRole = "coach" | "assistant" | "parent" | "supporter" | "substitute" | "onlooker";
+
+type Place = { x: number; y: number; z: number; seatTop?: number; riserZ?: number; leaning?: boolean };
+
+export function hasSidelineGrandstand(g: GroundSnapshot) {
+  return !g.indoor && !g.layout.startsWith("stadium-") && (g.stand === "terrace" || g.stand === "covered");
+}
+
+/** Existing benches are 46 cm to centre, 11 cm thick, and face infield. */
+function onBench(x: number, z: number): Place {
+  return { x, y: 0, z: z + .10, seatTop: .515, leaning: true };
+}
+
+/** Only assign places that the renderer actually builds for this saved pitch.
+ * In an open space without a suitable facility the witness keeps their ordinary spot. */
+export function placeBookedWitness(g: GroundSnapshot, role: SidelineRole, slot: number,
+  ordinary: Place, occupied: readonly Place[]): Place {
+  const L = g.lengthM / 2, edge = -g.widthM / 2;
+  const outside = edge - 3.5;
+  const publicRole = role === "parent" || role === "supporter" || role === "onlooker";
+  if (publicRole && hasSidelineGrandstand(g) && g.enclosure !== "walled") {
+    const stand = standDimensions(g);
+    const columns = Math.floor(stand.length / 1.15);
+    const middle = Math.floor(columns / 2);
+    for (let offset = 0; offset < columns; offset++) {
+      const column = (middle + offset) % columns;
+      const seat = standSeat(g, column, 0);
+      const distance = Math.abs(seat.x - stand.x);
+      if (isTimberStand(g) && (distance < stand.length * .055 + .21 || distance > stand.length * .485 - .21)) continue;
+      if (occupied.every(person => Math.hypot(seat.x - person.x, seat.z - person.z) > .70)) return seat;
+    }
+  }
+  switch (g.layout) {
+    case "academy-bowl":
+      if (role === "substitute") return onBench(academyBench(g).x + .72, academyBench(g).z);
+      if (role === "coach") return { ...ordinary, x: -L * .38 };
+      break;
+    case "academy-rail":
+      if (role === "substitute") return onBench(L * .42 + .54, outside - 1);
+      if (role === "coach") return { ...ordinary, x: L * .42 - 2.9 };
+      break;
+    case "academy-terrace":
+      if (role === "substitute") return onBench(L * .71 + .48, outside - 1.5);
+      if (role === "coach") return { ...ordinary, x: L * .71 - 2.6 };
+      break;
+    case "training-grid":
+      if (role === "substitute") return onBench(L * .62 + .32, outside);
+      if (role === "coach") return { ...ordinary, x: -3.2 };
+      break;
+    case "training-lane":
+    case "training-bank":
+      if (role === "assistant") return { ...ordinary, x: L * .53 + 1.7 };
+      if (role === "substitute") return { ...ordinary, x: L * .53 + 3.15 };
+      break;
+    case "festival-overflow":
+      if (role === "parent") return onBench(0, outside - 1.3);
+      if (role === "supporter") return onBench((slot - 1) * 3.1, outside - 1.3);
+      break;
+    case "festival-corridor":
+      if (publicRole) return { ...ordinary, x: role === "parent" ? -10.1 : 9.9 + (slot-2)*1.2 };
+      break;
+    case "festival-final":
+      if (role === "coach") return { ...ordinary, x: -L * .61 + 2.7 };
+      break;
+    case "street-cage":
+      if (publicRole) return onBench((slot === 0 ? -1 : 1) * L * .71, outside - 1);
+      break;
+    case "street-square":
+      // Stand beside the public wall. A seated onlooker would lose sight of play.
+      if (publicRole) return { ...ordinary, x: slot === 0 ? -.9 : .95, z: edge - 2.92 };
+      break;
+    case "street-lane":
+      // Central public rail, away from workshop doors and cycle hoops.
+      if (publicRole) return { ...ordinary, x: slot === 0 ? -1.8 : 1.8, z: outside - .54 };
+      break;
+    case "park-meadow":
+      if (role === "supporter") return onBench(-L * .7 + .37, outside);
+      break;
+    case "park-crossfield":
+      if (role === "supporter") return onBench(-L * .49 + .37, outside - 2.5);
+      break;
+    case "grassroots-rope":
+      if (publicRole) return { ...ordinary, x: role === "parent" ? L * .18 : L * .18 - 1.35, z: outside - .62 };
+      break;
+    case "futsal-school":
+      if (role === "substitute") return onBench(L * .7, edge - 2);
+      break;
+    case "futsal-truss":
+      if (role === "substitute") return onBench(L * .57, edge - 1.82);
+      break;
+    case "futsal-balcony":
+      if (role === "supporter") return { ...ordinary, x: L * .11, z: edge - 1.93 };
+      break;
+  }
+  return ordinary;
 }

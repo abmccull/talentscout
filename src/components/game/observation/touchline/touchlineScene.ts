@@ -215,7 +215,7 @@ export async function createTouchlineScene(canvas: HTMLCanvasElement, film: EyeT
     if (canvas.clientWidth < 520) lighting.sun.shadow.mapSize.set(512, 512);
     const fallbackCrowd = buildStaticSideline(cast);
     scene.add(createGroundScene(ground, cast, grass, trees, film.clip.v === 3, revisedArt,
-      film.clip.v === 3 && film.clip.watchRevision === 1), fallbackCrowd);
+      film.clip.v === 3 && film.clip.watchRevision === 1, film.clip.v === 3 && film.clip.sidelineRevision === 1), fallbackCrowd);
     let sideline = createSidelineFigures(undefined, []);
     let disposed = false;
     const drops = precipitation(ground);

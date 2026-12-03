@@ -3,9 +3,9 @@ import type { BallSegmentV3, EyeTestClipV2, GroundPoint, RecordedContact } from 
 import { trackPosition } from "@/engine/observation/touchlineMotion";
 import type { GroundSetting, GroundSnapshot } from "@/engine/world/observationGroundTypes";
 
-import { academyBench, isFerryCommunityField, isIsarbogenBowl, standSeat } from "./sidelinePlaces";
+import { academyBench, isFerryCommunityField, isIsarbogenBowl, standSeat, placeBookedWitness, type SidelineRole } from "./sidelinePlaces";
 
-export type SidelineRole = "coach" | "assistant" | "parent" | "supporter" | "substitute" | "onlooker";
+export type { SidelineRole } from "./sidelinePlaces";
 export type SidelineGesture = "watch" | "film" | "applaud" | "point";
 
 interface GestureCue {
@@ -131,6 +131,8 @@ export function directSideline(clip: WitnessedFilm): SidelineActor[] {
     } else if (ferry) {
       if (role === "supporter") place = { ...standSeat(ground, 17, 0), leaning: true };
       if (role === "parent") place = standSeat(ground, 18, 0);
+    } else if (directed && clip.sidelineRevision === 1) {
+      place = placeBookedWitness(ground, role, index, ordinary, actors);
     }
     const { x, z } = place;
     let cue: GestureCue | undefined;

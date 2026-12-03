@@ -141,6 +141,8 @@ export interface EyeTestClipV2 {
   observationRevision?: 3;
   /** Selects the recorded header, shoulder check and touchline presentation for new watches. */
   watchRevision?: 1;
+  /** New recordings place their witnesses at the facilities of the saved pitch. */
+  sidelineRevision?: 1;
   id: string;
   sourceId: string;
   /** Football between recorded scoring incidents, reconstructed against the fixture's eligible appearances. */

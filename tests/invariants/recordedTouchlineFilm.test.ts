@@ -128,7 +128,13 @@ describe("physical touchline recordings", () => {
     expect(fresh.observationRevision).toBe(3);
     expect(fresh.watchRevision).toBe(1);
     expect(isPlayableEyeTestClip(fresh)).toBe(true);
-    const previousWatch = { ...fresh, watchRevision: undefined };
+    expect(fresh.sidelineRevision).toBe(1);
+    for (const sidelineRevision of [0, 2, "1", null]) expect(isPlayableEyeTestClip({ ...fresh, sidelineRevision })).toBe(false);
+    expect(isPlayableEyeTestClip({ ...fresh, watchRevision: undefined })).toBe(false);
+    const previousStaging = { ...fresh, sidelineRevision: undefined };
+    expect(isPlayableEyeTestClip(previousStaging)).toBe(true);
+    expect(recordEyeTestFilm(session, venue, players, [previousStaging]).recordedFilm![0]).toEqual(previousStaging);
+    const previousWatch = { ...previousStaging, watchRevision: undefined };
     expect(isPlayableEyeTestClip(previousWatch)).toBe(true);
     expect(recordEyeTestFilm(session, venue, players, [previousWatch]).recordedFilm![0]).toEqual(previousWatch);
     const archived = { ...previousWatch, observationRevision: undefined };

@@ -133,6 +133,7 @@ export function isPlayableEyeTestClip(value: unknown): value is ArchivedClip | P
   if (value.observationRevision !== undefined &&
       (value.v !== 3 || value.performanceRevision !== 2 || value.observationRevision !== 3)) return false;
   if (value.watchRevision !== undefined && (value.observationRevision !== 3 || value.watchRevision !== 1)) return false;
+  if (value.sidelineRevision !== undefined && (value.watchRevision !== 1 || value.sidelineRevision !== 1)) return false;
   if (value.v === 1) {
     if (
       !EYE_TEST_PATTERNS.some((p) => p === value.pattern) ||

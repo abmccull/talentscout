@@ -4,7 +4,7 @@ import { observationPitchGeometry } from "@/engine/world/observationPitchGeometr
 import { GroundScenery } from "./groundScenery";
 import { hallRoofHeight } from "./groundLighting";
 import { hallBlock, siteColors, tree } from "./groundArchitecture";
-import { academyBench, isFerryCommunityField, isIsarbogenBowl, standDimensions, audienceSeats, standingPlaces } from "./sidelinePlaces";
+import { academyBench, isFerryCommunityField, isIsarbogenBowl, standDimensions, audienceSeats, standingPlaces, hasSidelineGrandstand, isTimberStand } from "./sidelinePlaces";
 import type { SidelineActor } from "./sidelineDirection";
 
 const metal = 0x6a746d,
@@ -223,7 +223,7 @@ function indoorHall(s: GroundScenery, g: GroundSnapshot, paint: number, localFac
 }
 function grandstand(s: GroundScenery, g: GroundSnapshot, x: number, z: number, paint: number, localFacilities: boolean) {
   const len = standDimensions(g).length;
-  const timber = localFacilities && g.setting === "academy" && g.groundId === "ground/germany/isar/campus";
+  const timber = localFacilities && isTimberStand(g);
   const brick = localFacilities && g.setting === "academy" && g.groundId === "ground/england/bow/campus";
   s.shade(x + 0.22, z - 0.9, len + 5, 8);
   for (let row = 0; row < 4; row++) {
@@ -401,7 +401,7 @@ function dressTouchline(s: GroundScenery, g: GroundSnapshot, paint: number, rand
 }
 
 export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => number,
-  foreground: readonly SidelineActor[] = [], localFacilities = false, directed = false) {
+  foreground: readonly SidelineActor[] = [], localFacilities = false, directed = false, bookedSideline = false) {
   const L = g.lengthM / 2,
     W = g.widthM / 2,
     z = -W - 3.5,
@@ -519,9 +519,11 @@ export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => nu
   const jackets = [0x606f66, 0x937965, 0x697d82, 0xc4b495, 0x84665a, 0x757686];
   const skins = [0xd0aa86, 0xb08366, 0x8d6655, 0x77584b];
   const publicCast = foreground.filter(person => ["parent", "supporter", "onlooker"].includes(person.role)).length;
-  const bookedSeats = directed && (isIsarbogenBowl(g) || isFerryCommunityField(g)) ? audienceSeats(g, foreground) : undefined;
+  const pilotStand = directed && (isIsarbogenBowl(g) || isFerryCommunityField(g));
+  const assignedStand = bookedSideline && hasSidelineGrandstand(g);
+  const bookedSeats = pilotStand || assignedStand ? audienceSeats(g, foreground) : undefined;
   const audienceCount = Math.min(112, g.crowd) - publicCast;
-  const standing = bookedSeats && audienceCount > bookedSeats.length ? standingPlaces(g, foreground) : undefined;
+  const standing = pilotStand && bookedSeats && audienceCount > bookedSeats.length ? standingPlaces(g, foreground) : undefined;
   for (let i = 0; i < audienceCount; i++) {
     const x = (random() - 0.5) * g.lengthM * 0.83,
       row = Math.floor(random() * 3);
@@ -547,6 +549,8 @@ export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => nu
       staticSpectator(s, place.x, place.y, place.z, 1.61 + .07 * (i % 3), jacket, skin, i % 3 !== 0);
       continue;
     }
+    // An occupied terrace cannot seat another person. Keep entrances and the court apron clear.
+    if (assignedStand && !pilotStand) continue;
     if (foreground.some(person => Math.abs(person.y - base) < 1.8 &&
       Math.hypot(x - person.x, bz - person.z) < 1.05)) continue;
     if (base === 0) s.shade(x + 0.04, bz + 0.06, 0.83, 0.52);
