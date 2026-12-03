@@ -280,6 +280,7 @@ export function calculateAttendedMatchRatings(
   homeGoals: number,
   awayGoals: number,
   fixtureId: string,
+  matchPositions?: Readonly<Record<string, Player["position"]>>,
 ): Record<string, PlayerMatchRating> {
   // Flatten all events across all phases
   const allEvents = phases.flatMap((p) => p.events);
@@ -303,7 +304,7 @@ export function calculateAttendedMatchRatings(
       ...calculatePlayerMatchRating(
         player, allEvents, homeGoals, awayGoals, awayGoals, fixtureId,
       ),
-      fixtureSide: "home", fixturePosition: player.position,
+      fixtureSide: "home", fixturePosition: matchPositions?.[player.id] ?? player.position,
       ...participation(player.id),
     };
   }
@@ -313,7 +314,7 @@ export function calculateAttendedMatchRatings(
       ...calculatePlayerMatchRating(
         player, allEvents, awayGoals, homeGoals, homeGoals, fixtureId,
       ),
-      fixtureSide: "away", fixturePosition: player.position,
+      fixtureSide: "away", fixturePosition: matchPositions?.[player.id] ?? player.position,
       ...participation(player.id),
     };
   }
@@ -412,6 +413,7 @@ export function generateSimulatedMatchRatings(
 export function rateSimulatedAppearances(
   rng: RNG, home: MatchAppearance[], away: MatchAppearance[], homeGoals: number,
   awayGoals: number, scorers: ScoringEvent[], fixtureId: string,
+  matchPositions?: Readonly<Record<string, Player["position"]>>,
 ): Record<string, PlayerMatchRating> {
   const ratings: Record<string, PlayerMatchRating> = {};
   const goalsPerPlayer = new Map<string, number>();
@@ -455,7 +457,7 @@ export function rateSimulatedAppearances(
       ratings[player.id] = {
         playerId: player.id,
         fixtureId,
-        started, fixtureSide, fixturePosition: player.position,
+        started, fixtureSide, fixturePosition: matchPositions?.[player.id] ?? player.position,
         ...(!started ? { enteredMinute: entered } : {}),
         minutesPlayed: left - entered,
         rating,

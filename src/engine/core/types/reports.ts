@@ -41,6 +41,8 @@ export interface AttributeAssessment {
 export type SeniorMinutesForecast = "debut" | "sustainedMinutes";
 
 export interface ScoutReport {
+  /** Public position on the team sheet or player dossier when the scout recommended passing. */
+  positionAtPass?: Position;
   /** A dated forecast of senior opportunity during the first two academy seasons. */
   seniorMinutesForecast?: SeniorMinutesForecast;
   /** Independent firsthand fixtures, activities or sessions actually cited when this report was filed. */

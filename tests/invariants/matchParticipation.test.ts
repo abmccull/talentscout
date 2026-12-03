@@ -16,10 +16,10 @@ import {
   selectStartingXI,
   type SimulatedFixture,
 } from "@/engine/core/gameLoop";
-import { calculateAttendedMatchRatings } from "@/engine/match/ratings";
+import { calculateAttendedMatchRatings, rateSimulatedAppearances } from "@/engine/match/ratings";
 import { generatePlayer } from "@/engine/players/generation";
 import { getBestRole } from "@/engine/players/roles";
-import { playDiscipline, playGoals, planAppearances } from "@/engine/match/simulatedEvents";
+import { playDiscipline, playGoals, planAppearances, starter } from "@/engine/match/simulatedEvents";
 import { RNG } from "@/engine/rng";
 import { createLoanSelectionPriorityIndex } from "@/engine/world/loans";
 
@@ -109,6 +109,15 @@ describe("match participation invariants", () => {
     } as ManagerProfile;
 
     const starters = selectStartingXI(club, players, {}, undefined, manager);
+    const defender = squad.find(p => p.position === "RB")!;
+    const winger = { ...defender, position: "RW" as const, secondaryPositions: ["RB" as const] };
+    const reshaped = { ...players, [winger.id]: winger };
+    const matchPositions: Record<string, Position> = {};
+    const assigned = selectStartingXI(club, reshaped, {}, undefined, manager, undefined, undefined, matchPositions);
+    expect(matchPositions[winger.id]).toBe("RB");
+    expect(calculateAttendedMatchRatings([], assigned, [], 0, 0, "attended", matchPositions)[winger.id].fixturePosition).toBe("RB");
+    expect(rateSimulatedAppearances(new RNG("team-sheet"), assigned.map(starter), [], 0, 0, [], "simulated", matchPositions)[winger.id].fixturePosition).toBe("RB");
+    expect(winger.position).toBe("RW");
     const positions = starters.map((player) => player.position);
 
     expect(starters).toHaveLength(11);

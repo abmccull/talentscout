@@ -10,6 +10,7 @@ import type { GetState, SetState } from "./types";
 import type { GameScreen, PendingCalendarActivity } from "../gameStoreTypes";
 import type { InboxMessage, Contact, HiddenIntel, GameState, WatchlistTag, Position, ShadowSquadRole } from "@/engine/core/types";
 import { WATCHLIST_TAGS } from "@/engine/core/types";
+import { acknowledgeProspectReturn, snapshotProspectPass } from "@/engine/reports/prospectReturns";
 import { recordPrivateRating } from "@/lib/privateProspectRatings";
 import type { PrivateRatingInput } from "@/types/privateProspectRating";
 import { updateWatchlistMembership } from "@/lib/watchlistMembership";
@@ -376,10 +377,22 @@ export function createNavigationActions(get: GetState, set: SetState) {
       if (!known.has(player.playerId) && !known.has(player.unsignedYouth?.id ?? "")) return;
       const track = disposition === "track";
       const watched = state.watchlist.some(key => key === player.playerId || key === player.unsignedYouth?.id);
-      const tag = track ? "track" : "passedForNow";
+      const tag: WatchlistTag = track ? "track" : "passedForNow";
       if (watched === track && state.watchlistTags?.[player.playerId] === tag) return;
       const updated = updateWatchlistMembership(state, player, track);
-      saveWatchlistEdit({ ...updated, watchlistTags: { ...updated.watchlistTags, [player.playerId]: tag } });
+      const changed = { ...updated, watchlistTags: { ...updated.watchlistTags, [player.playerId]: tag } };
+      saveWatchlistEdit(track ? changed : snapshotProspectPass(changed, player.playerId));
+    },
+    resolveProspectReturn: (playerId: string, signalId: string, choice: "track" | "stand") => {
+      const state = get().gameState;
+      if (!state || get().weekSimulation || (choice !== "track" && choice !== "stand")) return;
+      const next = acknowledgeProspectReturn(state, playerId, signalId, choice);
+      if (next === state) return;
+      const player = resolvePlayerEntity(next, playerId);
+      if (!player || player.isRetired) return;
+      if (choice === "stand") return saveWatchlistEdit(next);
+      const tracked = updateWatchlistMembership(next, player, true);
+      saveWatchlistEdit({ ...tracked, watchlistTags: { ...tracked.watchlistTags, [playerId]: "track" } });
     },
     toggleComparisonPlayer: (id: string) => {
       const { gameState, comparisonPlayerIds } = get();
@@ -402,7 +415,8 @@ export function createNavigationActions(get: GetState, set: SetState) {
       if ((tags[tracked.id] ?? null) === tag) return;
       if (tag) tags[tracked.id] = tag;
       else delete tags[tracked.id];
-      saveWatchlistEdit({ ...tracked.state, watchlistTags: tags });
+      const changed = { ...tracked.state, watchlistTags: tags };
+      saveWatchlistEdit(tag === "passedForNow" ? snapshotProspectPass(changed, tracked.id) : changed);
     },
     setWatchlistNote: (id: string, text: string) => {
       const tracked = trackedPlayer(id);

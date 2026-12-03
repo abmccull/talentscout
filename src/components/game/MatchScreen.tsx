@@ -171,7 +171,7 @@ export function MatchScreen() {
   }
   const pitchPlayers = [...onPitch].flatMap((id) => {
     const p = getPlayer(id);
-    return p ? [{ id, name: p.firstName + " " + p.lastName, position: p.position, clubId: p.clubId }] : [];
+    return p ? [{ id, name: p.firstName + " " + p.lastName, position: activeMatch.matchPositions?.[id] ?? p.position, clubId: p.clubId }] : [];
   });
   const homePlayers = pitchPlayers.filter((p) => p.clubId === fixture.homeClubId);
   const awayPlayers = pitchPlayers.filter((p) => p.clubId === fixture.awayClubId);
@@ -482,7 +482,7 @@ export function MatchScreen() {
                                 ? `${player.firstName} ${player.lastName}`
                                 : "Unknown"}
                             </p>
-                            <p className="text-xs text-zinc-500">{player?.position}</p>
+                            <p className="text-xs text-zinc-500">{activeMatch.matchPositions?.[fs.playerId] ?? player?.position}</p>
                           </div>
                         </div>
                         <span className="text-xs text-zinc-500">{fs.phases.length} ph</span>
@@ -571,7 +571,7 @@ export function MatchScreen() {
                                       ? `${p.firstName} ${p.lastName}`
                                       : id}
                                   </span>
-                                  <span className="text-zinc-500">{p?.position}</span>
+                                  <span className="text-zinc-500">{activeMatch.matchPositions?.[id] ?? p?.position}</span>
                                 </button>
                               );
                             })}
@@ -623,7 +623,7 @@ export function MatchScreen() {
                             />
                             {p ? `${p.firstName} ${p.lastName}` : id}
                           </span>
-                          <span className="text-zinc-600">{p?.position}</span>
+                          <span className="text-zinc-600">{activeMatch.matchPositions?.[id] ?? p?.position}</span>
                         </div>
                       );
                     })}

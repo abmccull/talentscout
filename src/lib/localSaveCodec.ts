@@ -169,6 +169,24 @@ function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function validPassBook(value: unknown): boolean {
+  const date = (v: unknown): v is Record<string, unknown> => isObjectRecord(v)
+    && Number.isSafeInteger(v.season) && Number(v.season) > 0 && Number.isSafeInteger(v.week) && Number(v.week) > 0;
+  return isObjectRecord(value) && Object.entries(value).every(([id, row]) => {
+    if (!id || !isObjectRecord(row)) return false;
+    const { passed, handled, callbackPassId } = row;
+    if (callbackPassId !== undefined && typeof callbackPassId !== "string") return false;
+    if (passed !== undefined && (!date(passed)
+      || passed.note !== undefined && (typeof passed.note !== "string" || passed.note.length > 2000)
+      || passed.journalId !== undefined && typeof passed.journalId !== "string"
+      || passed.priorReportId !== undefined && typeof passed.priorReportId !== "string"
+      || passed.position !== undefined && !ALL_POSITIONS.some(p => p === passed.position))) return false;
+    if (handled !== undefined && (!date(handled) || typeof handled.passId !== "string" || typeof handled.changeKey !== "string"
+      || (handled.choice !== "track" && handled.choice !== "stand"))) return false;
+    return !!(passed || handled || callbackPassId);
+  });
+}
+
 function invalidState(reason: string): never {
   throw new SaveMigrationError("CORRUPT_SAVE", `Invalid save data: ${reason}`);
 }
@@ -233,6 +251,9 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
   if (raw.watchlistNotes !== undefined && (!isObjectRecord(raw.watchlistNotes)
     || Object.values(raw.watchlistNotes).some((note) => typeof note !== "string" || note.length > 2000))) {
     return invalidState("invalid watchlist note");
+  }
+  if (raw.prospectPassBook !== undefined && !validPassBook(raw.prospectPassBook)) {
+    return invalidState("invalid prospect pass book");
   }
   if (raw.privateProspectRatings !== undefined && !validPrivateRatingBook(raw.privateProspectRatings)) {
     return invalidState("invalid private prospect ratings");
