@@ -177,6 +177,7 @@ export function settleFixtureCoverage(state: GameState, visit: CoverageFixture, 
   const transactions = option.fee ? [...f.transactions, { season: visit.season, week: visit.week,
     amount: -option.fee, description: `One visit · ${option.name} · ${product.subjectName}`,
     category: "operatingCost" as const, referenceId: source, counterpartyId: option.id,
+    territoryCosts: [{ country: visit.country, amount: option.fee }],
     ...(visit.tournamentId && { territoryEventId: visit.tournamentId }),
     employeeCredit: { employeeId: option.id, kind: "otherCost" as const, label: "Associate visit" } }] : f.transactions;
   const employees = staff ? f.employees.map(employee => employee.id === staff.id ? {

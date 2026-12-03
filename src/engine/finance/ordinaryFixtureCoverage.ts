@@ -203,7 +203,8 @@ export function settleOrdinaryFixtureWeek(before: GameState, after: GameState,
       money = { ...money, balance: money.balance - amount, transactions: [...money.transactions, {
         week: b.week, season: b.season, amount: -amount, category: "operatingCost", referenceId: b.id + "/attendance",
         description: b.observerName + " · " + b.label + (settled ? " · travel and admission" : " · attended, target did not play"),
-        counterpartyId: b.observerId, territoryEventId: b.tournamentId, employeeCredit: { employeeId: b.observerId, kind: "otherCost", label: "Field visit" },
+        counterpartyId: b.observerId, territoryEventId: b.tournamentId, territoryCosts: [{ country: b.country, amount }],
+        employeeCredit: { employeeId: b.observerId, kind: "otherCost", label: "Field visit" },
       }] };
     }
     const subject = prospect && resolvePlayerEntity(before, prospect)?.player;
