@@ -80,14 +80,15 @@ function watchFixture(fixture: Fixture, call: SeniorScoutingCall | undefined, wa
       playerName: before.players[o.playerId].firstName + " " + before.players[o.playerId].lastName,
       firstSighting: !prior.has(o.playerId), sourceId: o.id,
       positive: o.flaggedMoments.some(m => m.positive) || o.attributeReadings.some(r => r.perceivedValue >= 12),
-      football: o.flaggedMoments.find(m => m.positive)?.description ?? events.get(o.playerId) ?? scoutReading(o) }));
+      football: scoutReading(o, events.get(o.playerId)) }));
 }
 
-function scoutReading(o: Observation): string | undefined {
-  const moment = o.flaggedMoments[0];
+function scoutReading(o: Observation, commentary?: string): string | undefined {
+  const moment = o.flaggedMoments.find(m => m.positive);
   if (moment) return moment.description;
-  const reading = o.attributeReadings[0];
-  if (reading) return "My " + reading.attribute + " estimate was " + reading.perceivedValue + " out of 20.";
+  const best = [...o.attributeReadings].sort((a, b) => b.perceivedValue - a.perceivedValue || b.confidence - a.confidence)[0];
+  const estimate = best && "My " + best.attribute + " estimate was " + best.perceivedValue + " out of 20.";
+  return [commentary, estimate].filter(Boolean).join(" ") || undefined;
 }
 
 function nominate(call: SeniorScoutingCall, pool: Watch[], named: boolean) {
