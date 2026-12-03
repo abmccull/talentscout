@@ -99,6 +99,7 @@ export function endorseVacancyFieldReport(state: GameState, callId: string, work
   const id = ["vacancy-endorsement", callId, work.id].join("/");
   if (state.reports[id]) return state;
   const report: ScoutReport = { id, playerId: work.playerId, scoutId: state.scout.id, intendedClubId: call.clubId,
+    caseId: id, evidenceObservationIds: [], evidenceWatchSourceIds: [],
     submittedSeason: state.currentSeason, submittedWeek: state.currentWeek, estimatedValue: 0, qualityScore: work.signedOffQualityScore ?? work.qualityScore,
     staffVacancySource: { callId, workProductId: work.id }, conviction: "recommend", attributeAssessments: [], strengths: [], weaknesses: [],
     summary: "I back " + work.employeeName + "’s S" + work.createdSeason + " W" + work.createdWeek + " fixture report. "

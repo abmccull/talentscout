@@ -4,6 +4,7 @@ import { initializeFinances } from "@/engine/finance";
 import { closeSeniorScoutingCall, endorseVacancyFieldReport, seniorVacancyBook } from "@/engine/finance/seniorVacancy";
 import { seniorIntroductionQuotes, seniorIntroductionRecipients, sendSeniorIntroduction } from "@/engine/reports/seniorIntroductions";
 import { settleSeniorIntroductions } from "@/engine/reports/seniorRegistration";
+import { getLatestReportInScope } from "@/engine/reports/reportAccountability";
 import { selectOpportunityDrivenTransfers } from "@/engine/core/gameLoop";
 import { createRNG } from "@/engine/rng";
 import { getLifecycleWorld, resolvePlayerMovements, withLifecycleWorld } from "@/engine/world/playerLifecycle";
@@ -100,6 +101,7 @@ describe("the director's single trial place", () => {
     const backed = endorseVacancyFieldReport(state, "vacancy", product.id), report = Object.values(backed.reports)[0];
     expect(report.summary).toContain(product.employeeName);
     expect(backed.observations).toEqual({});
+    expect(getLatestReportInScope(Object.values(backed.reports), state.scout.id, alternative)).toBeUndefined();
     expect(nomination(backed, report.id).sent.finances!.seniorScoutingCall?.nominationId).toBeTruthy();
     expect(endorseVacancyFieldReport(backed, "vacancy", product.id)).toBe(backed);
     const restricted = { ...state, finances: { ...state.finances!, staffWorkProducts: [{ ...product, clientClubId: seller }] } };

@@ -45,7 +45,7 @@ function filedReport(state: GameState, playerId: string, reportId?: string): Sco
     && gameDateOrdinal({ season: report.submittedSeason, week: report.submittedWeek }) <= now)
     .sort((a, b) => b.submittedSeason - a.submittedSeason || b.submittedWeek - a.submittedWeek
       || (b.revision ?? 1) - (a.revision ?? 1) || a.id.localeCompare(b.id))
-    .find(report => !reportId || report.id === reportId);
+    .find(report => reportId ? report.id === reportId : !report.staffVacancySource);
 }
 
 export function seniorIntroductionRecipients(state: GameState, playerId: string, reportId?: string): SeniorRecipient[] {

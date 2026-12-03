@@ -92,6 +92,7 @@ export function getLatestReportInScope(
     .filter((report) =>
       report.scoutId === scoutId
       && report.playerId === playerId
+      && !report.staffVacancySource
       && report.briefId === briefId
     )
     .sort((left, right) => compareReportDate(right, left))[0];
