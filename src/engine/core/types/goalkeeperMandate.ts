@@ -61,7 +61,12 @@ export interface GoalkeeperMandate {
   visits: MandateVisit[];
   status: "offered" | "accepted" | "declined" | "expired" | "answered" | "closed";
   vacancy: "expected" | "departed" | "filled";
-  advice?: { verdict: "recommend" | "pass"; week: number; sourceIds: string[] };
+  advice?: {
+    verdict: "recommend" | "pass"; week: number; sourceIds: string[];
+    alternative?: { prospect: MandateProspect; reportId: string; observationIds: string[] };
+    /** Earlier mandates required both commissioned watches for every verdict. */
+    assessmentEarned?: boolean;
+  };
   outcome?: string;
   callback?: boolean;
   assessmentFee: number;
@@ -73,4 +78,5 @@ export type GoalkeeperMandateChoice =
   | { kind: "accept" | "decline" }
   | { kind: "book"; visitId: string; cover: string }
   | { kind: "cancel"; visitId: string }
-  | { kind: "advise"; verdict: "recommend" | "pass" };
+  | { kind: "advise"; verdict: "recommend" | "pass" }
+  | { kind: "nominate"; reportId: string };

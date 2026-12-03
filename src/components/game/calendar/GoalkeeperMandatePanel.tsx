@@ -5,7 +5,8 @@ import dynamic from "next/dynamic";
 import type { GameState } from "@/engine/core/types";
 import type { GoalkeeperMandate, GoalkeeperMandateChoice, MandateVisit } from "@/engine/core/types/goalkeeperMandate";
 import { getGoalkeeperMandate, getMandateChoiceRestriction, mandateCoverageOptions } from "@/engine/finance/goalkeeperMandate";
-import { mandateRoleName } from "@/engine/finance/mandateTerms";
+import { mandateRoleName, mandateVisitSubject } from "@/engine/finance/mandateTerms";
+import { academyTrialAlternatives } from "@/engine/finance/academyTrialNominations";
 import { MANDATE_TRAVEL } from "@/engine/finance/goalkeeperMandateCash";
 import { getCountryDisplayName } from "@/lib/country";
 import { gameDateOrdinal } from "@/engine/core/gameDate";
@@ -56,7 +57,7 @@ function FixtureEntry({ state, mandate, visit, decide }: { state: GameState; man
   const selected = options.find(option => option.id === selection);
   const associate = options.find(option => option.kind === "associate");
   const cover = selected?.id ?? "owner";
-  const person = mandate[visit.role];
+  const person = mandateVisitSubject(mandate, visit);
   const booking: GoalkeeperMandateChoice = { kind: "book", visitId: visit.id, cover };
   const restriction = visit.status === "open" ? getMandateChoiceRestriction(state, booking) : undefined;
   const cancellation: GoalkeeperMandateChoice = { kind: "cancel", visitId: visit.id };
@@ -128,6 +129,7 @@ function AcademyMandatePanel({ state }: { state: GameState }) {
   const choice = (action: GoalkeeperMandateChoice, label: string, important = false) =>
     <button type="button" disabled={!!getMandateChoiceRestriction(state, action)} className={important ? primary : secondary} onClick={() => act(action)}>{label}</button>;
   const adviceRestriction = mandate.status === "accepted" && getMandateChoiceRestriction(state, { kind: "advise", verdict: "recommend" });
+  const alternative = mandate.advice?.alternative;
   const offerRestriction = mandate.status === "offered" && getMandateChoiceRestriction(state, { kind: "accept" });
   return <section aria-labelledby="keeper-mandate-heading" className="mb-6 border-y border-[var(--border)] py-5">
     <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 ref={title} tabIndex={-1} id="keeper-mandate-heading" className="scroll-mt-28 text-lg font-semibold text-white">{club}’s {mandateRoleName(mandate)} mandate</h2>
@@ -144,17 +146,23 @@ function AcademyMandatePanel({ state }: { state: GameState }) {
       <p className={detail}>{club} has first call on unsigned {mandateRoleName(mandate)} recommendations in {getCountryDisplayName(mandate.country)} through W{mandate.deadlineWeek}, unless the vacancy closes sooner.
         {mandate.status === "accepted" && " A supported recommendation or pass earns " + pounds.format(mandate.assessmentFee) + " in W" + (mandate.deadlineWeek + 1) + "."}</p>}
     {mandate.outcome && <p role="status" className="mt-2 text-sm font-semibold text-amber-100">{mandate.outcome}</p>}
+    {alternative && <button type="button" className={secondary + " mt-2"} onClick={() => {
+      const store = useGameStore.getState();
+      store.selectPlayer(alternative.prospect.playerId);
+      store.setScreen("playerProfile");
+    }}>Open {alternative.prospect.name}’s dossier</button>}
     {current.length > 0 && <div className="mt-3 grid gap-x-6 divide-y divide-[var(--border)] border-t border-[var(--border)] sm:grid-cols-2 sm:divide-y-0">
       {current.map(v => <FixtureEntry key={v.id} state={state} mandate={mandate} visit={v} decide={act} />)}
     </div>}
     {later.length > 0 && <details className="border-t border-[var(--border)]">
       <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-zinc-200">Later fixtures ({later.length})</summary>
       <p className="text-xs leading-5 text-zinc-400">Bookings open one week before kickoff.</p>
-      <ul className="my-2 space-y-1">{later.map(v => <li key={v.id} className={detail}>{date(v)} · {mandate[v.role].name} · {v.ground.groundName}{v.funded && " · Club covers travel"}</li>)}</ul>
+      <ul className="my-2 space-y-1">{later.map(v => <li key={v.id} className={detail}>{date(v)} · {mandateVisitSubject(mandate, v).name} · {v.ground.groundName}{v.funded && " · Club covers travel"}</li>)}</ul>
     </details>}
     {mandate.status === "accepted" && <div className="mt-3">
       <div className="flex flex-wrap gap-2">{choice({ kind: "advise", verdict: "recommend" }, "Recommend a trial")}{choice({ kind: "advise", verdict: "pass" }, "Advise the club to pass")}</div>
       {adviceRestriction && <p className="mt-1 text-xs leading-5 text-zinc-400">{adviceRestriction}</p>}
+      {mandate.vacancy !== "filled" && <AcademyTrialChoice key={mandate.id} state={state} mandate={mandate} decide={act} />}
     </div>}
     {(past.length > 0 || mandate.history.length > 0) && <details className="mt-3 border-t border-[var(--border)]">
       <summary className="cursor-pointer py-3 text-sm font-semibold text-zinc-200">Visits and club decisions</summary>
@@ -163,6 +171,30 @@ function AcademyMandatePanel({ state }: { state: GameState }) {
     </details>}
     <MandateArchive state={state} cases={archive} />
   </section>;
+}
+
+function AcademyTrialChoice({ state, mandate, decide }: { state: GameState; mandate: GoalkeeperMandate; decide: Decide }) {
+  const candidates = useMemo(() => academyTrialAlternatives(state, mandate), [state, mandate]);
+  const [reportId, selectReport] = useState("");
+  const candidate = candidates.find(row => row.reportId === reportId) ?? candidates[0];
+  const report = candidate && state.reports[candidate.reportId];
+  const watch = candidate && state.observations[candidate.observationIds[0]];
+  return <details className="mt-3 text-sm">
+    <summary className="min-h-11 cursor-pointer py-3 font-semibold text-[var(--accent)]">Put forward another {mandateRoleName(mandate)}</summary>
+    {candidate && report ? <>
+      <label className="block">Alternative for the academy trial
+        <select value={candidate.reportId} onChange={event => selectReport(event.target.value)}
+          className="mt-1 block min-h-11 max-w-full rounded border border-[var(--border)] bg-[var(--surface)] px-2 text-white">
+          {candidates.map(row => <option key={row.reportId} value={row.reportId}>{row.prospect.name} · S{state.reports[row.reportId].submittedSeason} W{state.reports[row.reportId].submittedWeek}</option>)}
+        </select>
+      </label>
+      <p className={detail}>{report.summary}</p>
+      {watch && <p className={detail}>Cited watch · S{watch.season} W{watch.week}{watch.flaggedMoments[0]?.description && " · " + watch.flaggedMoments[0].description}</p>}
+      <p className={detail}>Your recommendation uses the club’s one trial place. The assessment fee requires two completed visits to {mandate.keeper.name} before you advise.</p>
+      <button type="button" className={secondary + " mt-2"} disabled={Boolean(getMandateChoiceRestriction(state, { kind: "nominate", reportId: report.id }))}
+        onClick={() => decide({ kind: "nominate", reportId: report.id })}>Recommend {candidate.prospect.name} for the trial</button>
+    </> : <p className={detail}>Bring a shareable trial recommendation citing a personal watch of another unsigned local {mandateRoleName(mandate)} by week {mandate.deadlineWeek}.</p>}
+  </details>;
 }
 
 function MandateArchive({ state, cases }: { state: GameState; cases: GoalkeeperMandate[] }) {

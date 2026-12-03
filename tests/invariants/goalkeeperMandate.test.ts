@@ -1,6 +1,8 @@
 import "fake-indexeddb/auto";
 import { beforeAll, expect, it } from "vitest";
-import type { GameState, ScoutReport } from "@/engine/core/types";
+import type { GameState, Observation, ScoutReport } from "@/engine/core/types";
+import { academyTrialAlternatives } from "@/engine/finance/academyTrialNominations";
+import { deriveRecruitmentOpportunities } from "@/engine/recruitment/recruitmentOpportunities";
 import { createWeekSchedule } from "@/engine/core/calendar";
 import { getSeasonLength } from "@/engine/core/gameDate";
 import {
@@ -49,6 +51,49 @@ function twoPaidVisits() {
   }
   return s;
 }
+
+it("uses the scout's evidenced alternative in the only academy trial without billing for unworked visits", () => {
+  const accepted = resolveGoalkeeperMandateChoice(initial, { kind: "accept" });
+  const mandate = getGoalkeeperMandate(accepted)!;
+  const original = accepted.unsignedYouth[mandate.keeper.youthId];
+  const playerId = "independent-goalkeeper", youthId = "unsigned-independent-goalkeeper";
+  const alternative = { ...original, id: youthId, discoveredBy: [accepted.scout.id],
+    player: { ...original.player, id: playerId, firstName: "Ellis", lastName: "Banks" } };
+  const observation: Observation = { id: "earlier-watch", watchSourceId: "school-cup", season: 1, week: 1,
+    context: "schoolMatch", scoutId: accepted.scout.id, playerId, attributeReadings: [], notes: [],
+    flaggedMoments: [{ phase: 1, description: "Claimed the cross under pressure.", positive: true, attribute: "handling" }] };
+  const filed = { id: "independent-report", scoutId: accepted.scout.id, playerId, submittedWeek: 1, submittedSeason: 1,
+    evidenceObservationIds: [observation.id], recommendedAction: "inviteForTrial", conviction: "recommend",
+    summary: "Claimed the cross under pressure." } as ScoutReport;
+  const state = { ...accepted, unsignedYouth: { ...accepted.unsignedYouth, [youthId]: alternative },
+    reports: { [filed.id]: filed }, observations: { [observation.id]: observation } };
+  const nominate = { kind: "nominate", reportId: filed.id } as const;
+  expect(academyTrialAlternatives(state, mandate).map(row => row.reportId)).toEqual([filed.id]);
+  let next = resolveGoalkeeperMandateChoice(state, nominate);
+  const decision = getGoalkeeperMandate(next)!;
+  const trial = decision.visits.filter(item => item.purpose === "trial");
+  expect(trial).toHaveLength(1);
+  expect(trial[0].playerId).toBe(playerId);
+  expect(trial[0].roster[0]).toBe(playerId);
+  expect(decision.advice?.alternative?.observationIds).toEqual([observation.id]);
+  expect(resolveGoalkeeperMandateChoice(next, nominate)).toBe(next);
+  expect(next.finances!.balance).toBe(state.finances!.balance);
+  expect(getMandateCashEvents(next).some(item => item.amount === mandate.assessmentFee)).toBe(false);
+  expect(Object.values(next.reportDeliveries).some(row => row.channel === "academyTrialNomination" && row.reportId === filed.id)).toBe(true);
+  expect(deriveRecruitmentOpportunities(next).some(row => row.reportId === filed.id)).toBe(false);
+  while (next.currentWeek < trial[0].week) next = finish(next);
+  next = resolveGoalkeeperMandateChoice(next, { kind: "book", visitId: trial[0].id, cover: "owner" });
+  expect(next.schedule.activities[5]).toMatchObject({ targetId: playerId, description: expect.stringContaining("Ellis Banks") });
+  expect(next.finances!.transactions.some(tx => tx.referenceId === mandate.id + "/assessment")).toBe(false);
+  const blocked = [
+    { ...state, observations: {} },
+    { ...state, reports: { [filed.id]: { ...filed, intendedClubId: "another-academy" } } },
+    { ...state, reports: { [filed.id]: { ...filed, recommendedAction: "pass" as const } } },
+    { ...state, unsignedYouth: { ...state.unsignedYouth, [youthId]: { ...alternative, placed: true } } },
+    { ...state, currentWeek: mandate.deadlineWeek + 1 },
+  ];
+  for (const invalid of blocked) expect(resolveGoalkeeperMandateChoice(invalid, nominate)).toBe(invalid);
+});
 it("reserves one owner's Saturday, independent of the club's decision, and restores it on cancellation", () => {
   const m = getGoalkeeperMandate(initial)!;
   const first = m.visits.filter((v) => v.week === 2);

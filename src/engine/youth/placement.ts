@@ -296,7 +296,10 @@ export function getPlacementPitchOptions(state: GameState, targetId: string) {
     }
     if (!clubs.includes(pathwayClub)) clubs[clubs.length - 1] = pathwayClub;
     // Keep every expressly named eligible audience visible, including a busy league's smaller employer.
-    for (const club of ranked) if (named.has(club.id) && !clubs.includes(club)) clubs.push(club);
+    const mandate = state.finances?.goalkeeperMandate;
+    const trialClub = mandate?.advice?.alternative?.prospect.playerId === youth.player.id && mandate.vacancy !== "filled"
+      && mandate.season === state.currentSeason && state.currentWeek <= mandate.closingWeek ? mandate.clubId : undefined;
+    for (const club of ranked) if ((named.has(club.id) || club.id === trialClub) && !clubs.includes(club)) clubs.push(club);
   }
   if (!clubs.length && report.recommendedAction === "pass") return undefined;
   const reportByClubId = Object.fromEntries(clubs.map(club => [club.id, sources[club.id]]));

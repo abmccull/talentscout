@@ -5,6 +5,7 @@ import { isWeekPlanningLocked } from "../core/quickScout";
 import { getScoutHomeCountry, isScoutAbroad } from "./travel";
 import { normalizeCountryKey } from "@/lib/country";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
+import { mandateVisitSubject } from "../finance/mandateTerms";
 
 function presentAtFixture(state: GameState, visit: MandateVisit): boolean {
   const subject = resolvePlayerEntity(state, visit.playerId);
@@ -21,7 +22,7 @@ export function bookMandateOwnerVisit(state: GameState, mandate: GoalkeeperManda
   const activity: Activity = {
     type: "followUpSession", slots: 1, attendPersonally: true, instanceId: "mandate-visit:" + visit.id,
     mandateVisit: { mandateId: mandate.id, visitId: visit.id, role: visit.role },
-    targetId: visit.playerId, description: mandate[visit.role].name + " · " + visit.ground.groundName,
+    targetId: visit.playerId, description: mandateVisitSubject(mandate, visit).name + " · " + visit.ground.groundName,
     observationGround: visit.ground, groundRoster: visit.roster, fieldFixtureSourceId: visit.sourceId,
   };
   if (!canScheduleActivity(state.schedule, activity, visit.day, state.scout)) return state;

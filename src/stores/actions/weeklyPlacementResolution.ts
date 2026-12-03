@@ -348,8 +348,9 @@ export function processWeeklyPlacementResolution(
             })
           : undefined;
         const mandate=liveState.finances?.goalkeeperMandate;
-        const trial = mandate?.clubId===club.id && mandate.keeper.playerId===youth.player.id && mandate.vacancy!=="filled"
-          && mandate.visits.find(visit=>visit.purpose==="trial" && visit.status==="attended" && visit.evidenceId);
+        const trial = mandate?.clubId === club.id && mandate.status === "answered" && mandate.vacancy !== "filled"
+          && mandate.season === liveState.currentSeason && liveState.currentWeek <= mandate.closingWeek
+          && mandate.visits.find(visit => visit.playerId === youth.player.id && visit.purpose === "trial" && visit.status === "attended" && visit.evidenceId);
         const structuredDecision = sourceReport && brief
           ? scoreAcademyClubDecision({
               rng: createRNG(`${stateWithScheduleApplied.seed}-academy-decision-${report.id}`),

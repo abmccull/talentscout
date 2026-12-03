@@ -1,6 +1,6 @@
 import type { FinancialRecord, GameState, GameDate } from "../core/types";
 import type { MandateVisit } from "../core/types/goalkeeperMandate";
-import { mandateRoleName, MANDATE_TRAVEL } from "./mandateTerms";
+import { mandateRoleName, mandateVisitSubject, MANDATE_TRAVEL } from "./mandateTerms";
 import { applyBalanceTransaction } from "./expenses";
 
 export { MANDATE_TRAVEL } from "./mandateTerms";
@@ -9,7 +9,7 @@ export function getMandateCashEvents(
 ): { date: GameDate; label: string; amount: number; requiresAvailableCash?: boolean }[] {
   const mandate = state.finances?.goalkeeperMandate;
   const receipts =
-    mandate?.advice && !mandate.assessmentPaid
+    mandate?.advice && mandate.advice.assessmentEarned !== false && !mandate.assessmentPaid
       ? [
           {
             date: { season: mandate.season, week: mandate.deadlineWeek + 1 },
@@ -20,7 +20,7 @@ export function getMandateCashEvents(
       : [];
   return receipts.concat(
     (mandate?.visits ?? []).flatMap((visit) => {
-      const label = mandate![visit.role].name + " at " + visit.ground.groundName;
+      const label = mandateVisitSubject(mandate!, visit).name + " at " + visit.ground.groundName;
       if (visit.status === "booked")
         return [
           {

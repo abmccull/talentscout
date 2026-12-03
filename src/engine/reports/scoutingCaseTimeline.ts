@@ -295,7 +295,7 @@ export function buildScoutingCaseTimeline(
   for (const delivery of Object.values(state.reportDeliveries ?? {})) {
     if (delivery.caseId !== caseId && !caseDeliveryIds.has(delivery.id)) continue;
     const destination = clubName(state, delivery.clubId);
-    const channel = delivery.channel === "marketplaceSale"
+    const channel = delivery.channel === "academyTrialNomination" ? "Nominated for the academy trial" : delivery.channel === "marketplaceSale"
       ? "Marketplace intelligence delivered"
       : "Recommendation presented directly";
     entries.push({

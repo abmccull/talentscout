@@ -6,7 +6,8 @@ import { bookMandateOwnerVisit } from "../world/mandateBooking";
 import { getFixtureCoverageOptions, getStandingFixtureCover, type CoverageFixture } from "./fixtureCoverage";
 import { MANDATE_TRAVEL } from "./goalkeeperMandateCash";
 import { makeOpeningGoalkeeperMandate, makeMandateVisit } from "./goalkeeperMandateOffer";
-import { mandateRoleName } from "./mandateTerms";
+import { mandateRoleName, mandateVisitSubject } from "./mandateTerms";
+import { academyTrialAlternatives, recordAcademyTrialNomination } from "./academyTrialNominations";
 import { getClubScoutingBudget } from "./reportMarketplace";
 
 export function getGoalkeeperMandate(state: GameState) {
@@ -50,7 +51,7 @@ function cannotBook(state: GameState, m: GoalkeeperMandate, v: MandateVisit, cov
     return "Accept the " + mandateRoleName(m) + " mandate to use the club's invitation.";
   if (v.purpose === "trial" && (m.advice?.verdict !== "recommend" || m.vacancy === "filled"))
     return "The club's reserved trial has closed.";
-  const subject = state.unsignedYouth[m[v.role].youthId];
+  const subject = state.unsignedYouth[mandateVisitSubject(m, v).youthId];
   if (!subject || subject.placed || subject.retired || subject.player.injured)
     return "The named player is unavailable.";
   if (
@@ -88,9 +89,12 @@ export function getMandateChoiceRestriction(state: GameState, choice: Goalkeeper
       return "The director cannot fund the offer.";
     return;
   }
-  if (choice.kind === "advise") {
+  if (choice.kind === "advise" || choice.kind === "nominate") {
     if (m.status !== "accepted" || m.vacancy === "filled" || state.currentWeek > m.deadlineWeek)
       return "The director is no longer taking advice for this vacancy.";
+    if (choice.kind === "nominate")
+      return academyTrialAlternatives(state, m).some(candidate => candidate.reportId === choice.reportId)
+        ? undefined : "The director needs a shareable report citing your visit to an available player in this position.";
     if (mandateAdviceSources(m).length < 2) return "The director needs two dated " + mandateRoleName(m) + " observations.";
     const youth = state.unsignedYouth[m.keeper.youthId];
     if (choice.verdict === "recommend" && (!youth || youth.placed || youth.retired || youth.player.injured))
@@ -169,18 +173,23 @@ export function resolveGoalkeeperMandateChoice(state: GameState, choice: Goalkee
       status: "declined",
       outcome: "You declined the director's instruction. " + m.winger.name + " remains available to watch.",
     };
-  } else if (choice.kind === "advise") {
-    const recommended = choice.verdict === "recommend";
+  } else if (choice.kind === "advise" || choice.kind === "nominate") {
+    const alternative = choice.kind === "nominate" ? academyTrialAlternatives(state, m).find(row => row.reportId === choice.reportId) : undefined;
+    const verdict = choice.kind === "nominate" ? "recommend" : choice.verdict;
+    const recommended = verdict === "recommend";
+    const trialist = alternative?.prospect ?? m.keeper;
+    const sourceIds = mandateAdviceSources(m);
+    if (alternative) next = recordAcademyTrialNomination(next, m, state.reports[alternative.reportId]);
     updated = {
       ...m,
       status: "answered",
-      advice: { verdict: choice.verdict, week: state.currentWeek, sourceIds: mandateAdviceSources(m) },
+      advice: { verdict, week: state.currentWeek, sourceIds, ...(alternative && { alternative, assessmentEarned: sourceIds.length >= 2 }) },
       callback: !recommended,
       outcome: recommended
-        ? "The director reserved an academy trial for " + m.keeper.name + "."
+        ? "The director reserved the academy trial for " + trialist.name + (alternative ? " on your recommendation." : ".")
         : "The director accepted your recommendation to pass and offered a follow-up brief.",
       visits: recommended
-        ? [...m.visits, makeMandateVisit(state, m, "keeper", m.deadlineWeek + 1, "trial")]
+        ? [...m.visits, makeMandateVisit(state, { ...m, keeper: trialist }, "keeper", m.deadlineWeek + 1, "trial")]
         : m.visits,
     };
   } else if ("visitId" in choice) {

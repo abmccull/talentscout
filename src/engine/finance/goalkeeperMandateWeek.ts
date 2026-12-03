@@ -8,7 +8,7 @@ import { settleFixtureCoverage } from "./fixtureCoverage";
 import { getClubScoutingBudget } from "./reportMarketplace";
 import { applyBalanceTransaction } from "./expenses";
 import { fixtureForCover, getGoalkeeperMandate, reserveStandingCover, withMandate } from "./goalkeeperMandate";
-import { mandateRoleName } from "./mandateTerms";
+import { mandateRoleName, mandateTrialist, mandateVisitSubject } from "./mandateTerms";
 import { collectMandateVacancies, offerNextMandate } from "./agencyMandateVacancies";
 import { refreshSeniorScoutingCall } from "./seniorScoutingCalls";
 import { MANDATE_TRAVEL, postMandateTravel } from "./goalkeeperMandateCash";
@@ -21,7 +21,7 @@ function resolveVisit(before: GameState, after: GameState, m: GoalkeeperMandate,
     evidenceId: string | undefined,
     finding: string | undefined,
     attended = false;
-  const subject = before.unsignedYouth[m[v.role].youthId];
+  const subject = before.unsignedYouth[mandateVisitSubject(m, v).youthId];
   if (
     v.status === "booked" &&
     !(v.role === "keeper" && m.vacancy === "filled") &&
@@ -76,7 +76,7 @@ function resolveVisit(before: GameState, after: GameState, m: GoalkeeperMandate,
     mandate: record(
       { ...m, visits: m.visits.map((x) => (x.id === v.id ? changed : x)) },
       v.week,
-      verb + " " + m[v.role].name + " at " + v.ground.groundName + ".",
+      verb + " " + mandateVisitSubject(m, v).name + " at " + v.ground.groundName + ".",
     ),
   };
 }
@@ -99,7 +99,7 @@ function payEarned(state: GameState, m: GoalkeeperMandate) {
       visits: m.visits.map((x) => (x.id === v.id ? { ...x, reimbursed: v.travelPaid } : x)),
     };
   }
-  if (m.advice && !m.assessmentPaid && state.currentWeek > m.deadlineWeek && m.reservedExpenses >= m.assessmentFee) {
+  if (m.advice && m.advice.assessmentEarned !== false && !m.assessmentPaid && state.currentWeek > m.deadlineWeek && m.reservedExpenses >= m.assessmentFee) {
     finances = applyBalanceTransaction(
       finances,
       m.assessmentFee,
@@ -133,7 +133,8 @@ function updateVacancy(state: GameState, m: GoalkeeperMandate): GoalkeeperMandat
   const club = state.clubs[m.clubId];
   if (!club || m.vacancy === "filled") return m;
   const brief = m.sourceBriefId ? state.youthRecruitmentBriefs?.[m.sourceBriefId] : undefined;
-  if (brief?.status === "fulfilled" && brief.fulfilledByPlayerId && brief.fulfilledByPlayerId !== m.keeper.playerId) {
+  const trialist = mandateTrialist(m);
+  if (brief?.status === "fulfilled" && brief.fulfilledByPlayerId && brief.fulfilledByPlayerId !== trialist.playerId) {
     const incoming = state.players[brief.fulfilledByPlayerId] ?? state.unsignedYouth[brief.fulfilledByPlayerId]?.player;
     const outcome = club.name + " filled its academy brief" + (incoming ? " with " + incoming.firstName + " " + incoming.lastName : "") + ".";
     return record({ ...m, vacancy: "filled", outcome, status: "closed" }, state.currentWeek, outcome);
@@ -141,7 +142,7 @@ function updateVacancy(state: GameState, m: GoalkeeperMandate): GoalkeeperMandat
   const position = m.keeper.position ?? "GK";
   const replacement = club.playerIds
     .map((pid) => state.players[pid])
-    .find((p) => p?.position === position && p.id !== m.keeper.playerId && !m.initialKeeperIds.includes(p.id));
+    .find((p) => p?.position === position && p.id !== trialist.playerId && !m.initialKeeperIds.includes(p.id));
   const reserve = club.playerIds
     .map((pid) => state.players[pid])
     .find((p) => p?.position === position && p.id !== m.incumbent?.playerId && !p.injured);
@@ -226,7 +227,8 @@ export function settleGoalkeeperMandateWeek(before: GameState, state: GameState)
     m = { ...m, status: "expired", outcome: "The director's offer expired without a reply." };
   if (m.status === "accepted" && state.currentWeek > m.deadlineWeek)
     m = { ...m, status: "expired", outcome: "The director's deadline passed without an assessment." };
-  const keeper = state.unsignedYouth[m.keeper.youthId];
+  const trialist = mandateTrialist(m);
+  const keeper = state.unsignedYouth[trialist.youthId];
   if (
     keeper?.placed &&
     keeper.placedClubId === m.clubId &&
@@ -234,9 +236,9 @@ export function settleGoalkeeperMandateWeek(before: GameState, state: GameState)
     m.vacancy !== "filled"
   ) {
     m = record(
-      { ...m, vacancy: "filled", outcome: m.keeper.name + " registered with " + state.clubs[m.clubId].name + "." },
+      { ...m, vacancy: "filled", outcome: trialist.name + " registered with " + state.clubs[m.clubId].name + "." },
       state.currentWeek,
-      m.keeper.name + " registered with the client.",
+      trialist.name + " registered with the client.",
     );
   }
   if (before.currentWeek === m.closingWeek || state.scout.careerPath !== "independent") {
@@ -258,9 +260,9 @@ export function settleGoalkeeperMandateWeek(before: GameState, state: GameState)
     const trialResult =
       m.advice?.verdict === "recommend" && m.vacancy !== "filled"
         ? registration
-          ? m.keeper.name + " registered with " + registration + "."
+          ? trialist.name + " registered with " + registration + "."
           : trial?.status === "attended"
-            ? m.keeper.name +
+            ? trialist.name +
               " attended the academy trial. No registration was recorded by the close of the instruction."
             : "The reserved academy trial closed without a visit from your agency."
         : undefined;
@@ -287,7 +289,7 @@ export function settleGoalkeeperMandateWeek(before: GameState, state: GameState)
           ),
         },
         state.currentWeek,
-        "Your reservation for " + m[v.role].name + " could not be placed. Choose available cover before Saturday.",
+        "Your reservation for " + mandateVisitSubject(m, v).name + " could not be placed. Choose available cover before Saturday.",
       );
   }
   return reserveStandingCover(withMandate(state, m));

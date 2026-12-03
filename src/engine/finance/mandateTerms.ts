@@ -1,10 +1,18 @@
 import type { Club, Position } from "../core/types";
-import type { GoalkeeperMandate, MandateProspectRole } from "../core/types/goalkeeperMandate";
+import type { GoalkeeperMandate, MandateProspectRole, MandateVisit } from "../core/types/goalkeeperMandate";
 import { getClubScoutingBudget } from "./reportMarketplace";
 
 export const MANDATE_TRAVEL = 45;
 export const MIN_ASSESSMENT_FEE = 140;
 export const MAX_ASSESSMENT_FEE = 280;
+
+export function mandateTrialist(mandate: GoalkeeperMandate) {
+  return mandate.advice?.alternative?.prospect ?? mandate.keeper;
+}
+
+export function mandateVisitSubject(mandate: GoalkeeperMandate, visit: MandateVisit) {
+  return visit.purpose === "trial" ? mandateTrialist(mandate) : mandate[visit.role];
+}
 
 /** Two funded visits are reserved separately from the opinion fee. */
 export function availableAssessmentFee(club: Club): number {
