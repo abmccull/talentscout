@@ -9,6 +9,8 @@ import { useGameStore } from "@/stores/gameStore";
 import { getLifecycleWorld, resolvePlayerMovements, withLifecycleWorld } from "@/engine/world/playerLifecycle";
 import { seniorIntroductionQuotes, seniorIntroductionRecipients, sendSeniorIntroduction } from "@/engine/reports/seniorIntroductions";
 import * as placementMilestones from "@/engine/finance/agencyPlacementMilestones";
+import { getAgencyRecruitmentCandidates } from "@/engine/finance/employeeRecruitment";
+import { migrateSaveState } from "@/lib/db";
 
 vi.mock("@/lib/activeSaveProvider", () => ({
   getActiveSaveProvider:async()=>({save:async()=>undefined}),isSupabaseCloudSaveActive:async()=>false,
@@ -96,7 +98,7 @@ function financeSummary(entries:Transaction[]) {
 
 async function authoredCareer(){
   const bytes=await readFile(resolve(cache!,source+"-signed-"+sourceChoice+".json.gz"));
-  return JSON.parse(gunzipSync(bytes).toString("utf8")) as GameState;
+  return migrateSaveState(JSON.parse(gunzipSync(bytes).toString("utf8")) as GameState);
 }
 
 function planOrdinaryWork(week:number) {
@@ -123,9 +125,13 @@ describe.runIf(Boolean(evidence&&cache&&source&&sourceChoice&&staffing))("season
     const trace:Transaction[]=[];
     let lastTx=start.finances!.transactions;
     if(staffing==="staffed"){
-      store().upgradeAgencyOffice("coworking");store().hireAgencyEmployee("scout");
-      const employee=game().finances!.employees.find(e=>e.role==="scout");
-      expect(employee,"staff policy must actually hire a scout").toBeDefined();
+      const role = (start.finances!.independentTier ?? 1) >= 3 ? "scout" : "mentee";
+      if (role === "scout" && start.finances!.office.tier === "home") store().upgradeAgencyOffice("coworking");
+      const candidate = getAgencyRecruitmentCandidates(game(), role)[0];
+      expect(candidate, "an eligible field applicant in the current career").toBeDefined();
+      store().hireAgencyEmployee(role, candidate.id);
+      const employee=game().finances!.employees.find(e=>e.recruitment?.candidateId === candidate.id);
+      expect(employee,"staff policy must actually hire the selected fieldworker").toBeDefined();
       store().assignAgencyEmployee(employee!.id,{type:"scoutRegion",targetRegion:"england",assignedWeek:start.currentWeek,assignedSeason:start.currentSeason});
     }
     // Exercise a real optional investment only from the agency's available cash.
@@ -183,6 +189,8 @@ describe.runIf(Boolean(evidence&&cache&&source&&sourceChoice&&staffing))("season
     await mkdir(evidence!,{recursive:true});
     await writeFile(resolve(evidence!,[source,sourceChoice,staffing].join("-")+".json"),JSON.stringify(result,null,2));
     expect(final.received).toBeLessThanOrEqual(final.earned);
+    expect(result.lifetimeReconciliationDifference).toBe(0);
+    expect(weeks.every(week => week.budgetReconciliationDifference === 0)).toBe(true);
     if(f.agencySolvency?.status!=="bankrupt")expect(weeks.length).toBeGreaterThan((seasons-1)*20);
     expect(weeks.some(w=>w.newAgreementCash===0)).toBe(true);
     if(staffing==="staffed")expect(financial.payroll).toBeGreaterThan(0);
