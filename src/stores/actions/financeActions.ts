@@ -435,7 +435,7 @@ export function createFinanceActions(get: GetState, set: SetState) {
     deliverClientAdvice: (jobId: string, input: ClientAdviceInput) => applyFieldwork(state => deliverClientAdvice(state, jobId, input)),
     startTerritoryTrial: (id: string) => applyFieldwork(state => isWeekPlanningLocked(state) ? state : startTerritoryTrial(state, id)),
     bookOrdinaryFixture: (id: string, day: number, employeeId: string, playerId?: string) =>
-      applyFieldwork(state => isWeekPlanningLocked(state) ? state : bookOrdinaryFixture(state, id, day, employeeId, playerId, bookDelegateTeamSheet)),
+      applyFieldwork(state => get().activeMatch || isWeekPlanningLocked(state) ? state : bookOrdinaryFixture(state, id, day, employeeId, playerId, bookDelegateTeamSheet)),
     cancelOrdinaryFixture: (id: string) => applyFieldwork(state => isWeekPlanningLocked(state) ? state : cancelOrdinaryFixture(state,id)),
     setFollowUpQuestion: (id: string, question: FollowUpQuestionId | null) => {
       const { gameState, weekSimulation, activeMatch, activeSession } = get();

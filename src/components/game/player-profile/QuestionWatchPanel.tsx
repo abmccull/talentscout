@@ -117,6 +117,7 @@ export function QuestionWatchPanel({ state, playerId }: { state: GameState; play
     <summary className="cursor-pointer py-3 font-medium">Question for the next watch{saved && (saved.latest?.evidenceId ? " · evidence received" : " · open")}</summary>
     {expanded && <div className="pb-3">
       {saved && <div className="mb-2" role="status"><p>{FOLLOW_UP_QUESTIONS[saved.question]}</p>
+        {saved.previous && <p>Earlier watch · {saved.previous.observer} · S{saved.previous.season} W{saved.previous.week}. {saved.previous.detail}</p>}
         {saved.latest ? <p>{saved.latest.observer} · {saved.latest.place} · S{saved.latest.season} W{saved.latest.week}. {saved.latest.detail}</p>
           : <p>Waiting for a new field visit.</p>}
       </div>}
@@ -126,7 +127,8 @@ export function QuestionWatchPanel({ state, playerId }: { state: GameState; play
             {(Object.entries(FOLLOW_UP_QUESTIONS) as [FollowUpQuestionId, string][]).filter(([id]) => id !== "keeperHandling" || person.player.position === "GK")
               .map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select></label>
-          <Button variant="outline" size="sm" disabled={saved?.question === current} onClick={() => change(playerId, current)}>Save question</Button>
+          <Button variant="outline" size="sm" disabled={saved?.question === current && !saved.latest?.evidenceId} onClick={() => change(playerId, current)}>
+            {saved?.question === current && saved.latest?.evidenceId ? "Test this at another visit" : "Save question"}</Button>
           {saved && <Button size="sm" variant="ghost" onClick={() => { change(playerId, null); choose(undefined); }}>Close question</Button>}
         </div>
         {saved && !saved.latest?.evidenceId && <BookingChoices state={state} playerId={playerId}/>}
