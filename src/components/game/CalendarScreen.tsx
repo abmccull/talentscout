@@ -52,6 +52,7 @@ import { PlannerCompareTray } from "./calendar/PlannerCompareTray";
 import { PlannerOpportunitySheet } from "./calendar/PlannerOpportunitySheet";
 import { resolvePendingFeaturedActivity } from "./calendar/pendingFocus";
 import { FieldworkPlanQueue } from "./calendar/FieldworkPlanQueue";
+import { CalendarWatchQuestions } from "./calendar/CalendarWatchQuestions";
 import { CommissionCoverage } from "./career/CommissionCoverage";
 import { PlannerWeekStrip } from "./calendar/PlannerWeekStrip";
 import { GoalkeeperMandatePanel } from "./calendar/GoalkeeperMandatePanel";
@@ -901,6 +902,7 @@ export function CalendarScreen() {
         <ContinentalResults state={gameState} />
         {activeCommission?.visit && <CommissionCoverage state={gameState} job={activeCommission} />}
         <FieldworkPlanQueue />
+        <CalendarWatchQuestions state={gameState} />
         <WeekDecisionPrompt chooseAudience={chooseScheduledAudience} />
         <PlannerWeekStrip
           dayKeys={DAY_KEYS}

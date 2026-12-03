@@ -14,6 +14,8 @@ export interface CoveredFieldSource {
 }
 
 function fieldIdentity(state: GameState, a: Activity, day: number) {
+  if (a.fieldVisitReturn && a.observationGround) return ["return-game", state.seed, state.currentSeason, state.currentWeek,
+    day, a.observationGround.pitchId, a.fieldVisitReturn.match, a.returnOpponent?.clubId ?? "local-bibs"].join(":");
   return a.fieldFixtureSourceId ?? [state.currentSeason, state.currentWeek, day, a.type, a.observationGround?.pitchId, a.targetId ?? ""].join("/");
 }
 
@@ -21,11 +23,13 @@ function fieldIdentity(state: GameState, a: Activity, day: number) {
 export function delegableFieldVisits(state: GameState) {
   return getScheduledActivityInstances(state.schedule).flatMap(({activity:a,dayIndex,slotIndexes}) => {
     const ground = a.observationGround;
+    const questionVisit = a.type === "followUpSession" && a.fieldVisitReturn && a.targetId && state.followUpQuestions?.[a.targetId]
+      && a.groundRoster?.includes(a.targetId);
     if (!ground || !a.groundRoster?.length || ground.season !== state.currentSeason || ground.week !== state.currentWeek
-      || !FIELD_HANDOFF_TYPES.has(a.type) || a.mandateVisit || a.commissionVisitId || a.employerTrialBriefId
-      || a.briefId || a.caseObligationId || a.fieldworkPlanId || a.scoutPractice || a.hiddenLeagueId || a.fieldVisitReturn || a.eyeTestFollowUp
+      || (!FIELD_HANDOFF_TYPES.has(a.type) && !questionVisit) || a.mandateVisit || a.commissionVisitId || a.employerTrialBriefId
+      || a.briefId || a.caseObligationId || a.fieldworkPlanId || a.scoutPractice || a.hiddenLeagueId || (a.fieldVisitReturn && !questionVisit) || a.eyeTestFollowUp
       || (a.targetId && (state.fixtures?.[a.targetId] || state.youthTournaments?.[a.targetId]))) return [];
-    const publicFocus = [...new Set([...(a.identifiableYouthIds ?? []), ...(a.hostIntroductions ?? [])])];
+    const publicFocus = [...new Set([...(a.identifiableYouthIds ?? []), ...(a.hostIntroductions ?? []), ...(questionVisit && a.targetId ? [a.targetId] : [])])];
     const source: CoveredFieldSource = { id:fieldIdentity(state,a,dayIndex), pitchId:ground.pitchId, type:a.type, occupiedDays:slotIndexes };
     const keys = new Set(slotIndexes.map(day => getInteractiveActivityCompletionKey(a,day)));
     const active = state.activeObservationSession;

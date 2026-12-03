@@ -7,6 +7,7 @@
  */
 import { careerFilmVersion, internalFilmRecordingEnabled } from "@/engine/observation/filmRecordingVersion";
 import { ownsRecordingKit } from "@/engine/finance/colleagueFilm";
+import { recordOwnerFollowUps } from "@/engine/observation/followUpQuestions";
 import { canAttendTerritoryEdition, hasTerritoryAccess } from "@/engine/finance/territoryTrials";
 import { isCurrentOwnerCommissionSlot } from "@/engine/finance/clientCoverage";
 import { canAttendBookedMandateVisit } from "@/engine/world/mandateBooking";
@@ -1482,12 +1483,13 @@ export function createObservationActions(get: GetState, set: SetState) {
       });
       const openingDiscoveryCompleted = didCompleteLifecycle
         && isOpeningDiscoverySession(completed);
-      const nextGameState = openingDiscoveryCompleted
+      const discoveryState = openingDiscoveryCompleted
         ? completed.eyeTestVersion === 1
           ? claimMarkedOpeningDiscovery(synchronizedState, completed, openingLeadPlayerId)
           : claimOpeningDiscovery(synchronizedState)
         : synchronizedState;
 
+      const nextGameState = recordOwnerFollowUps(gameState, discoveryState);
       const openingWithoutLead = openingDiscoveryCompleted && !nextGameState.openingCase;
       if (openingWithoutLead) useTutorialStore.getState().skipGuidedSession();
       set({

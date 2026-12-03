@@ -69,6 +69,7 @@ export function resolvePlayerEntity(
 /** Entity IDs the scout can already identify from their own career. World rosters alone reveal nobody. */
 export function knownScoutingIds(state: GameState, includeStaffProducts = true): Set<string> {
   const ids = new Set(state.watchlist ?? []);
+  for (const id of Object.keys(state.followUpQuestions ?? {})) ids.add(id);
   for (const agent of state.freeAgentPool?.agents ?? []) {
     if (agent.discoveredByScout) ids.add(agent.playerId);
   }

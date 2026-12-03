@@ -1,6 +1,7 @@
 import { readObservationSnapshot, type ObservationSaveSnapshot } from "./observationSaveSnapshot";
 import { WATCHLIST_TAGS } from "@/engine/core/types";
 import { validPrivateRatingBook } from "@/types/privateProspectRating";
+import { validFollowUpQuestions } from "@/engine/observation/watchQuestionDefinitions";
 import { ALL_POSITIONS } from "@/engine/core/types/player";
 import { getSeasonLength } from "@/engine/core/gameDate";
 import { reconcileScenarioAuthority } from "@/engine/scenarios/scenarioAuthority";
@@ -234,6 +235,7 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
     || Object.values(raw.watchlistNotes).some((note) => typeof note !== "string" || note.length > 2000))) {
     return invalidState("invalid watchlist note");
   }
+  if (raw.followUpQuestions !== undefined && !validFollowUpQuestions(raw.followUpQuestions)) return invalidState("invalid follow-up questions");
   if (raw.privateProspectRatings !== undefined && !validPrivateRatingBook(raw.privateProspectRatings)) {
     return invalidState("invalid private prospect ratings");
   }
