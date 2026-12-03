@@ -9,6 +9,7 @@ import { ensureScoutingCaseForReport } from "@/engine/reports/scoutingCases";
 import { createRNG } from "@/engine/rng";
 import { getCommissionDisclosureRisk } from "@/engine/youth/caseWork";
 import { canPitchPlacementReport } from "@/engine/youth/placementOffers";
+import { seniorCallEvidence } from "../finance/seniorScoutingCalls";
 
 export interface SeniorRecipient {
   club: Club;
@@ -18,6 +19,11 @@ export interface SeniorRecipient {
 
 function knownRecipients(state: GameState, playerId: string): Map<string, string> {
   const known = new Map<string, string>();
+  const call = state.finances?.seniorScoutingCall;
+  if (call && call.playerId === playerId && !call.closed && seniorCallEvidence(state, call) &&
+    gameDateOrdinal({ season: state.currentSeason, week: state.currentWeek }) <= gameDateOrdinal(call.expires)) {
+    known.set(call.clubId, call.reason);
+  }
   for (const client of state.finances?.clientRelationships ?? []) {
     if (client.status !== "lost") known.set(client.clubId, "Agency client contact");
   }

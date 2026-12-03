@@ -11,14 +11,14 @@ const summaries = {
   expired: "Introduction expired", closed: "Introduction closed",
 };
 
-export function SeniorIntroductionPanel({ playerId, reportId }: { playerId: string; reportId?: string }) {
+export function SeniorIntroductionPanel({ playerId, reportId, preferredClubId }: { playerId: string; reportId?: string; preferredClubId?: string }) {
   const state = useGameStore(store => store.gameState);
   const busy = useGameStore(store => Boolean(store.weekSimulation));
   const send = useGameStore(store => store.sendSeniorIntroduction);
   const [clubId, selectClub] = useState("");
   const [choice, choose] = useState<"guaranteed" | "upside">("guaranteed");
   const recipients = useMemo(() => state ? seniorIntroductionRecipients(state, playerId, reportId) : [], [state, playerId, reportId]);
-  const selected = recipients.find(row => row.club.id === clubId) ?? recipients[0];
+  const selected = recipients.find(row => row.club.id === (clubId || preferredClubId)) ?? recipients[0];
   const quotes = useMemo(() => selected && state ? seniorIntroductionQuotes(state, selected) : [], [state, selected]);
   if (!state || state.scout.careerPath !== "independent" || !state.players[playerId] || state.players[playerId].age < 18) return null;
   const previous = Object.values(state.seniorIntroductions ?? {}).filter(item => item.playerId === playerId

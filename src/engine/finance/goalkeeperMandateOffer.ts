@@ -12,14 +12,14 @@ const isWinger = (p: Player) => p.position === "LW" || p.position === "RW";
 const name = (p: Pick<Player, "firstName" | "lastName">) => p.firstName + " " + p.lastName;
 
 /** A new opening always has both roles in the local football population, irrespective of the owner's decision. */
-export function completeOpeningMandatePool(state: GameState, vacancy?: MandateVacancy): GameState {
+export function completeOpeningMandatePool(state: GameState): GameState {
   if (
+    state.currentWeek !== 1 || state.currentSeason !== 1 || state.scout.primarySpecialization !== "youth" ||
     state.scout.careerPath !== "independent" ||
     state.activeScenarioId
   )
     return state;
-  const club = vacancy && state.clubs[vacancy.clubId];
-  const country = normalizeCountryKey(club ? state.leagues[club.leagueId]?.country : getScoutHomeCountry(state.scout));
+  const country = normalizeCountryKey(getScoutHomeCountry(state.scout));
   const profile = country && getRegionalYouthCountries(state)[country];
   if (!profile) return state;
   const domestic = Object.values(state.unsignedYouth).filter(
@@ -27,16 +27,14 @@ export function completeOpeningMandatePool(state: GameState, vacancy?: MandateVa
       normalizeCountryKey(y.country) === country && !y.sourceLeagueId && !y.placed && !y.retired && !y.player.injured,
   );
   const missing: Position[] = [];
-  const position = vacancy?.position ?? "GK";
-  if (!domestic.some((y) => y.player.position === position)) missing.push(position);
-  if (!domestic.some((y) => vacancy ? y.player.position !== position : isWinger(y.player)))
-    missing.push(position === "RW" ? "CM" : "RW");
+  if (!domestic.some((y) => y.player.position === "GK")) missing.push("GK");
+  if (!domestic.some((y) => isWinger(y.player))) missing.push("RW");
   if (!missing.length) return state;
   const regions = Object.values(state.subRegions).filter(
     (r) => normalizeCountryKey(r.countryKey ?? r.country) === country,
   );
   const newcomers = generateRegionalCohort(
-    createRNG(vacancy ? [state.seed, "local-fixture-registration", state.currentSeason, state.currentWeek, country, position].join("/") : state.seed + "/opening-fixture-registration"),
+    createRNG(state.seed + "/opening-fixture-registration"),
     profile,
     state.currentSeason,
     state.currentWeek,

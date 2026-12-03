@@ -4,7 +4,7 @@ import { getSeasonLength } from "../core/gameDate";
 import { createRNG } from "../rng";
 import { getScoutHomeCountry } from "../world/travel";
 import { normalizeCountryKey } from "@/lib/country";
-import { completeOpeningMandatePool, makeOpeningGoalkeeperMandate } from "./goalkeeperMandateOffer";
+import { makeOpeningGoalkeeperMandate } from "./goalkeeperMandateOffer";
 import { availableAssessmentFee, MIN_ASSESSMENT_FEE } from "./mandateTerms";
 
 function markets(state: GameState) {
@@ -51,7 +51,7 @@ export function collectMandateVacancies(before: GameState, state: GameState): Ga
 }
 
 /** Find an advertised academy brief or a club visibly relying on one player at the position. */
-function publicMandate(state: GameState, previous?: GoalkeeperMandate): MandateVacancy | undefined {
+function publicMandate(state: GameState, positions: Map<string, Set<Position>>, previous?: GoalkeeperMandate): MandateVacancy | undefined {
   const coverage = markets(state);
   const clubs = Object.values(state.clubs ?? {}).filter(club => coverage.has(normalizeCountryKey(state.leagues[club.leagueId]?.country))
     && availableAssessmentFee(club) >= MIN_ASSESSMENT_FEE).sort((a,b) => a.id.localeCompare(b.id));
@@ -63,14 +63,16 @@ function publicMandate(state: GameState, previous?: GoalkeeperMandate): MandateV
   const briefs = Object.values(state.youthRecruitmentBriefs ?? {}).filter(b => b.status === "open"
     && (b.expiresSeason > state.currentSeason || (b.expiresSeason === state.currentSeason && b.expiresWeek > state.currentWeek)));
   for (const club of ordered) {
+    const local = positions.get(normalizeCountryKey(state.leagues[club.leagueId]?.country) ?? "");
+    if (!local || local.size < 2) continue;
     const roster = club.playerIds.map(id => state.players[id]).filter(Boolean);
     const counts = new Map<Position, number>();
     for (const p of roster) counts.set(p.position, (counts.get(p.position) ?? 0) + 1);
     const brief = briefs.find(b => b.clubId === club.id && b.requiredPositions.length);
-    const requested = brief?.requiredPositions ?? [];
-    const thin = [...counts.entries()].filter(([, n]) => n === 1).map(([p]) => p);
+    const requested = (brief?.requiredPositions ?? []).filter(p => local.has(p));
+    const thin = [...counts.entries()].filter(([p, n]) => n === 1 && local.has(p)).map(([p]) => p);
     const options = requested.length ? requested : thin;
-    if (options.length) return { clubId: club.id, position: rng.pick(options), briefId: brief?.id,
+    if (options.length) return { clubId: club.id, position: rng.pick(options), briefId: requested.length ? brief?.id : undefined,
       reason: callback && club.id === previous.clubId ? "callback" : "depth" };
   }
 }
@@ -81,14 +83,25 @@ export function offerNextMandate(state: GameState, previous?: GoalkeeperMandate)
     (previous && state.currentSeason === previous.season && state.currentWeek < previous.closingWeek + 4) ||
     state.currentWeek + 11 > getSeasonLength(state.fixtures, state.currentSeason)) return state;
   const queue: PendingMandateVacancy[] = f.pendingMandateVacancies ?? (f.pendingGoalkeeperVacancy ? [f.pendingGoalkeeperVacancy] : []);
-  const request = queue.find(v => state.clubs[v.clubId] && availableAssessmentFee(state.clubs[v.clubId]) >= MIN_ASSESSMENT_FEE);
-  const vacancy = request ?? publicMandate(state, previous);
+  const positions = new Map<string, Set<Position>>();
+  for (const youth of Object.values(state.unsignedYouth ?? {})) {
+    const country = normalizeCountryKey(youth.country);
+    if (!country || youth.placed || youth.retired || youth.sourceLeagueId || youth.player.injured) continue;
+    const local = positions.get(country) ?? new Set<Position>();
+    local.add(youth.player.position);
+    positions.set(country, local);
+  }
+  const request = queue.find(v => {
+    const club = state.clubs[v.clubId];
+    const local = club && positions.get(normalizeCountryKey(state.leagues[club.leagueId]?.country) ?? "");
+    return local && local.size >= 2 && local.has(v.position ?? "GK") && availableAssessmentFee(club) >= MIN_ASSESSMENT_FEE;
+  });
+  const vacancy = request ?? publicMandate(state, positions, previous);
   if (!vacancy) return state;
-  const populated = completeOpeningMandatePool(state, vacancy);
-  const mandate = makeOpeningGoalkeeperMandate(populated, vacancy);
+  const mandate = makeOpeningGoalkeeperMandate(state, vacancy);
   if (!mandate) return state;
   const remaining = request ? queue.filter(v => v.movementId !== request.movementId) : queue;
-  const next = recordQueue(populated, remaining);
+  const next = recordQueue(state, remaining);
   return { ...next, finances: { ...next.finances!, goalkeeperMandate: mandate,
     goalkeeperMandateHistory: previous ? [...(f.goalkeeperMandateHistory ?? []), previous].slice(-12) : f.goalkeeperMandateHistory } };
 }

@@ -1,0 +1,101 @@
+import type { Fixture, GameState, Player, Position } from "../core/types";
+import type { SeniorScoutingCall } from "../core/types/seniorIntroduction";
+import { addGameWeeks, gameDateOrdinal } from "../core/gameDate";
+import { getEligibleMatchRoster } from "../match/eligibleRoster";
+import { selectStartingXI } from "../core/gameLoop";
+import { createLoanSelectionPriorityIndex } from "../world/loans";
+import { createRNG } from "../rng";
+import { getAttendableFixture } from "../world/fixtures";
+import { getScoutHomeCountry, isScoutAbroad } from "../world/travel";
+import { normalizeCountryKey } from "@/lib/country";
+
+export function seniorCallEvidence(state: GameState, call: SeniorScoutingCall) {
+  return Object.values(state.observations ?? {}).find(o => o.scoutId === state.scout.id && o.playerId === call.playerId
+    && o.context === "liveMatch" && !!o.matchId && call.fixtureIds.includes(o.matchId));
+}
+
+function eligibleFixtures(state: GameState): Fixture[] {
+  const location = normalizeCountryKey(isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
+    ? state.scout.travelBooking?.destinationCountry : getScoutHomeCountry(state.scout));
+  return Object.values(state.fixtures).filter(f => f.week === state.currentWeek && !f.played && f.simulationDetail !== "abstract"
+    && normalizeCountryKey(state.leagues[f.leagueId]?.country) === location && !!getAttendableFixture(state, f.id));
+}
+
+export function currentSeniorCallFixture(state: GameState, call: SeniorScoutingCall) {
+  const location = normalizeCountryKey(isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
+    ? state.scout.travelBooking?.destinationCountry : getScoutHomeCountry(state.scout));
+  return call.fixtureIds.map(id => getAttendableFixture(state, id)).find(f =>
+    f && normalizeCountryKey(state.leagues[f.leagueId]?.country) === location);
+}
+
+/** A club can request a look at another club's player. Only the real match and a subsequently filed report open the introduction. */
+export function refreshSeniorScoutingCall(state: GameState): GameState {
+  const f = state.finances;
+  if (!f || state.scout?.careerPath !== "independent" || state.scout.primarySpecialization === "youth" || state.activeScenarioId) return state;
+  const previous = f.seniorScoutingCall;
+  const now = { season: state.currentSeason, week: state.currentWeek };
+  const save = (call: SeniorScoutingCall) => ({ ...state, finances: { ...f, seniorScoutingCall: call } });
+  if (previous && gameDateOrdinal(now) <= gameDateOrdinal(previous.expires)) {
+    if (previous.closed) return state;
+    const player = state.players[previous.playerId], client = state.clubs[previous.clubId];
+    if (!client || !player || player.clubId !== previous.sourceClubId || player.onLoan || state.retiredPlayerIds?.includes(player.id))
+      return save({ ...previous, closed: "The player's registration changed." });
+    if (client.playerIds.some(id => state.players[id]?.position === previous.position && !previous.playersAtPosition.includes(id)))
+      return save({ ...previous, closed: "The club filled the vacancy." });
+    if (seniorCallEvidence(state, previous)) return state;
+    const fixture = eligibleFixtures(state).find(v => v.homeClubId === player.clubId || v.awayClubId === player.clubId);
+    return fixture && !previous.fixtureIds.includes(fixture.id) ? save({ ...previous, fixtureIds: [...previous.fixtureIds, fixture.id] }) : state;
+  }
+  const fixtures = eligibleFixtures(state);
+  if (!fixtures.length) return state;
+  const rng = createRNG([state.seed, "first-team-scouting-call", now.season, now.week].join("/"));
+  const domesticClubs = [...new Set(fixtures.flatMap(fix => [fix.homeClubId, fix.awayClubId]))];
+  const candidates = new Map<Position, { player: Player; fixture: Fixture }[]>();
+  for (const fx of rng.shuffle(fixtures)) {
+    for (const id of [fx.homeClubId, fx.awayClubId]) {
+      for (const p of getEligibleMatchRoster(state.clubs[id], state.players, state.disciplinaryRecords)) {
+        if (p.age < 18 || p.age > 25 || p.onLoan || p.contractClubId && p.contractClubId !== id || p.id === previous?.playerId) continue;
+        const group = candidates.get(p.position) ?? [];
+        group.push({ player: p, fixture: fx });
+        candidates.set(p.position, group);
+      }
+    }
+  }
+  const liveDepartures = f.pendingMandateVacancies ?? [];
+  const lineups = new Map<string, Set<string>>();
+  const loanPriority = createLoanSelectionPriorityIndex(state.activeLoans ?? []);
+  const inProjectedLineup = ({ player }: { player: Player }) => {
+    let xi = lineups.get(player.clubId);
+    if (!xi) {
+      xi = new Set(selectStartingXI(state.clubs[player.clubId], state.players, state.disciplinaryRecords,
+        loanPriority, state.managerProfiles?.[player.clubId]).map(p => p.id));
+      lineups.set(player.clubId, xi);
+    }
+    return xi.has(player.id);
+  };
+  const clubs = rng.shuffle(domesticClubs).sort((a, b) =>
+    Number(liveDepartures.some(v => v.clubId === b)) - Number(liveDepartures.some(v => v.clubId === a)));
+  for (const id of clubs) {
+    const club = state.clubs[id];
+    if (club.budget <= 0) continue;
+    const roster = club.playerIds.map(pid => state.players[pid]).filter(Boolean);
+    const opening = liveDepartures.find(v => v.clubId === id);
+    const positions = rng.shuffle([...candidates.keys()]).filter(position =>
+      (opening && (opening.position ?? "GK") === position) || roster.filter(p => p.position === position).length === 1)
+      .sort((a, b) => Number(opening && (opening.position ?? "GK") === b || false) - Number(opening && (opening.position ?? "GK") === a || false));
+    for (const position of positions) {
+      const targets = candidates.get(position)!.filter(c => c.player.clubId !== id);
+      const available = rng.shuffle(targets).find(inProjectedLineup);
+      if (!available) continue;
+      const { player, fixture } = available;
+      const reason = opening?.departed && (opening.position ?? "GK") === position
+        ? club.name + " sold or released " + opening.departed.firstName + " " + opening.departed.lastName
+        : club.name + " has one registered first-team player at " + position;
+      return save({ id: ["senior-call", id, player.id, now.season, now.week].join("/"), clubId: id,
+        playerId: player.id, sourceClubId: player.clubId, position, opened: now,
+        expires: addGameWeeks(state.fixtures, now, 4), fixtureIds: [fixture.id], reason,
+        playersAtPosition: roster.filter(p => p.position === position).map(p => p.id) });
+    }
+  }
+  return state;
+}

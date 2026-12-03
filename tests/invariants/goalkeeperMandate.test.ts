@@ -224,9 +224,22 @@ it("remembers a striker sale during a live instruction and scopes the later firs
 
 it("opens a real depth instruction after loading a mature independent save and plays the named prospect in the booked watch", () => {
   const legacy: GameState = { ...initial, currentSeason: 3, currentWeek: 5, schedule: createWeekSchedule(5, 3),
-    scout: { ...initial.scout, primarySpecialization: "regional" }, unsignedYouth: {}, youthRecruitmentBriefs: {},
+    scout: { ...initial.scout, primarySpecialization: "regional" }, youthRecruitmentBriefs: {},
     finances: { ...initial.finances!, goalkeeperMandate: undefined, goalkeeperMandateHistory: undefined } };
+  const empty = finish({ ...legacy, unsignedYouth: {} });
+  expect(empty.unsignedYouth).toEqual({});
+  expect(empty.finances?.goalkeeperMandate).toBeUndefined();
+  const club = initial.clubs[initial.finances!.goalkeeperMandate!.clubId];
+  const noStrikers = Object.fromEntries(Object.entries(legacy.unsignedYouth).filter(([, y]) => y.player.position !== "ST"));
+  const queued = { clubId: club.id, position: "ST" as const, movementId: "earlier-departure", season: 3,
+    remainingKeeperIds: club.playerIds.filter(id => legacy.players[id]?.position === "ST") };
+  const alternative = finish({ ...legacy, unsignedYouth: noStrikers, finances: { ...legacy.finances!, pendingMandateVacancies: [queued] } });
+  expect(alternative.finances?.pendingMandateVacancies).toEqual([queued]);
+  expect(alternative.finances?.goalkeeperMandate?.keeper.position).toBeDefined();
+  expect(alternative.finances?.goalkeeperMandate?.keeper.position).not.toBe("ST");
+  expect(alternative.unsignedYouth).toBe(noStrikers);
   let state = finish(legacy);
+  expect(state.unsignedYouth).toBe(legacy.unsignedYouth);
   const m = getGoalkeeperMandate(state)!;
   expect(m).toMatchObject({ openingWeek: 6, season: 3, source: "depth" });
   expect(state.clubs[m.clubId].playerIds.map(id => state.players[id]).filter(p => p?.position === m.keeper.position)).toHaveLength(1);

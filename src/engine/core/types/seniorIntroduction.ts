@@ -1,5 +1,11 @@
 import type { AgencyPlacementQuote } from "./agencyPlacement";
-import type { GameDate } from "./player";
+import type { GameDate, Position } from "./player";
+
+export interface SeniorScoutingCall {
+  id: string; clubId: string; position: Position; playerId: string; sourceClubId: string;
+  opened: GameDate; expires: GameDate; fixtureIds: string[]; playersAtPosition: string[];
+  reason: string; closed?: string;
+}
 
 /** An independent owner's disclosure and prospectively accepted club fee schedule. */
 export interface SeniorIntroduction {
