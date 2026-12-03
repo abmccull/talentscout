@@ -2,6 +2,7 @@
 
 import type { GameDate, GameState } from "@/engine/core/types";
 import type { AgencyPlacementAgreement } from "@/engine/core/types/agencyPlacement";
+import { PlacementValuationBasis } from "../agency/PlacementValuationBasis";
 import { useGameStore } from "@/stores/gameStore";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
@@ -113,6 +114,7 @@ function SignedAgreement({ state, agreement }: { state: GameState; agreement: Ag
     <header className="mb-2">
       <h5 className="font-semibold">{state.clubs[agreement.clubId]?.name ?? "Unidentified club"}</h5>
       <p className={secondary}>{agreement.label} · Signed {stamp(agreement.signed)} · {agreement.pathway === "academy" ? "Academy registration" : "First-team registration"}</p>
+      <PlacementValuationBasis basis={agreement.valuationBasis} />
     </header>
     {(agreement.staffOrigin?.employeeName || agreement.scoutingRecord) && <div className="mb-3 space-y-1 text-sm">
       {agreement.staffOrigin?.employeeName && <p>{agreement.staffOrigin.employeeName} brought the player to the agency

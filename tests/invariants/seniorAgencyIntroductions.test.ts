@@ -67,6 +67,8 @@ describe("independent first-team introductions", () => {
     const state = makeState();
     const sent = send(state);
     const intro = Object.values(sent.seniorIntroductions!)[0];
+    expect(intro.quoted.valuationBasis).toEqual({ sourceId: report.id, kind: "reportEstimate", value: 65_000,
+      season: 3, week: 2, guaranteeIncrease: 100 });
     expect(sent.players[playerId].clubId).toBe(seller);
     expect(sent.finances!.balance).toBe(state.finances!.balance);
     expect(intro).toMatchObject({ clubId: buyer, playerId, source: { kind: "report", id: report.id }, status: "open" });

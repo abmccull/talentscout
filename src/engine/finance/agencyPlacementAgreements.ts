@@ -8,6 +8,7 @@ import { getClubScoutingBudget } from "./reportMarketplace";
 import { getTransferContingentReserve } from "./clubEconomics";
 import { staffOriginAt } from "./employeeTrackRecord";
 import { placementScoutingRecord } from "./placementScoutingRecord";
+import { getPlayerPortfolioValuation } from "../reports/playerPortfolioValuation";
 import { stableFingerprint } from "../run/runManifest";
 
 interface PlacementInstruction {
@@ -89,7 +90,21 @@ function offeredMilestone(state: GameState, club: Club, position: Position | und
   return term("appearances", club.reputation >= 75 && club.scoutingPhilosophy === "globalRecruiter" ? 20 : 10, 2);
 }
 
-/** Draft terms use only the named player, role, available club funds and competition. */
+function placementValueEvidence(state: GameState, playerId: string): Omit<NonNullable<AgencyPlacementQuote["valuationBasis"]>, "guaranteeIncrease"> | undefined {
+  if (!state.scout?.id) return;
+  const { latestEstimate, movements } = getPlayerPortfolioValuation(state, playerId, Math.max(1, state.currentSeason - 1));
+  // A subsequent free signing or release supersedes an old fee. Loan fees never price a permanent placement.
+  const lastMove = movements.find(move => move.type === "permanentTransfer" || move.type === "loanBuyOption"
+    || move.type === "release" || move.type === "freeAgentSigning" || move.type === "youthSigning");
+  if (lastMove?.fee && (!latestEstimate || !before(lastMove, latestEstimate))) {
+    return { kind: "transferFee", sourceId: lastMove.id, season: lastMove.season, week: lastMove.week, value: lastMove.fee };
+  }
+  if (!latestEstimate) return;
+  return { kind: latestEstimate.range ? "reportFloor" : "reportEstimate", sourceId: latestEstimate.reportId,
+    season: latestEstimate.season, week: latestEstimate.week, value: latestEstimate.range?.[0] ?? latestEstimate.midpoint };
+}
+
+/** Draft terms use dated scouting evidence and available club funds. No hidden abilities are used. */
 export function quoteAgencyPlacement(state: GameState, instruction: PlacementInstruction): AgencyPlacementQuote[] {
   const finances = state.finances;
   const club = state.clubs?.[instruction.clubId];
@@ -109,8 +124,14 @@ export function quoteAgencyPlacement(state: GameState, instruction: PlacementIns
     + getTransferContingentReserve(obligations.filter(item => item.triggeredSeason === undefined));
   const headroom = Math.min(club.budget - existingClubCommitments, getClubScoutingBudget(club))
     - agencyPlacementLiability(state, club.id).reserve;
-  const guarantee = Math.floor(Math.min(calibreFee * tierFactor * routeFactor, headroom * 0.15) / 100) * 100;
+  const baseFee = calibreFee * tierFactor * routeFactor;
+  const evidence = placementValueEvidence(state, player.id);
+  // One published value can add a quarter of a percent, up to half the normal fee for this placement.
+  const valuePremium = Math.min(baseFee / 2, (evidence?.value ?? 0) * 0.0025);
+  const fundedFee = (fee: number) => Math.floor(Math.min(fee, headroom * 0.15) / 100) * 100;
+  const guarantee = fundedFee(baseFee + valuePremium);
   if (!positiveInteger(guarantee) || guarantee < 300) return [];
+  const valuationBasis = evidence && { ...evidence, guaranteeIncrease: guarantee - fundedFee(baseFee) };
   const quoted = { season: state.currentSeason, week: state.currentWeek };
   if (!dated(quoted)) return [];
   return (["guaranteed", "upside"] as const).map(choice => {
@@ -125,8 +146,8 @@ export function quoteAgencyPlacement(state: GameState, instruction: PlacementIns
         && (club.scoutingPhilosophy === "academyFirst" || club.youthAcademyRating >= 14)) clauses.push(resaleTerms(club));
     }
     return {
-      ...instruction, playerId: player.id, quoted, choice, clauses,
-      id: "agency-terms:" + stableFingerprint([instruction.sourceId, player.id, club.id, instruction.pathway, choice, quoted, clauses]),
+      ...instruction, playerId: player.id, quoted, choice, clauses, ...(valuationBasis && { valuationBasis }),
+      id: "agency-terms:" + stableFingerprint([instruction.sourceId, player.id, club.id, instruction.pathway, choice, quoted, clauses, ...(valuationBasis ? [valuationBasis] : [])]),
       label: choice === "guaranteed" ? "Guaranteed fee" : "Lower guarantee with add-ons",
     };
   });

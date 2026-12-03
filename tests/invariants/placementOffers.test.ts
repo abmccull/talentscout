@@ -60,7 +60,14 @@ function resolveWeek(state: GameState) {
 describe("weekly placement family decisions", () => {
   it("saves a club's original agency quote and lets the scout change payment terms without changing the family decision", () => {
     const { state, report, youth, club } = academyOfferFixture();
+    club.scoutingBudget = 60_000;
+    const base = createPlacementOffer(state, report, youth, club, 38, 250).agencyTerms!.quotes[0];
+    state.reports = { valuation: { id: "valuation", playerId: youth.id, scoutId: state.scout.id, submittedSeason: state.currentSeason,
+      submittedWeek: state.currentWeek, estimatedValue: 850_000, estimatedValueRange: [400_000, 1_300_000],
+      strengths: [], weaknesses: [], attributeAssessments: [], conviction: "recommend", summary: "Promising first touch.", qualityScore: 75 } };
     const open = createPlacementOffer(state, report, youth, club, 38, 250);
+    expect(open.agencyTerms!.quotes[0].valuationBasis).toMatchObject({ kind: "reportFloor", sourceId: "valuation", value: 400_000, guaranteeIncrease: 1_000 });
+    expect(open.agencyTerms!.quotes[0].clauses[0].amount - base.clauses[0].amount).toBe(1_000);
     expect(open.agencyTerms?.selected).toBe("guaranteed");
     expect(open.agencyTerms?.quotes.map(quote => quote.choice).sort()).toEqual(["guaranteed", "upside"]);
     const career = { ...state, placementReports: { [report.id]: { ...report, offer: open } } };
@@ -72,11 +79,13 @@ describe("weekly placement family decisions", () => {
       .toEqual(decidePlacementOffers(advised, Object.values(advised.placementReports), 38));
     const loaded = migrateSaveState(JSON.parse(JSON.stringify(alternate)));
     expect(loaded.placementReports[report.id].offer?.agencyTerms).toEqual(alternate.placementReports[report.id].offer?.agencyTerms);
+    loaded.reports = {};
     const signed = resolveWeek(loaded);
     const signedAgreement = signed.finances?.agencyPlacementAgreements?.[0];
     const quote = open.agencyTerms?.quotes.find(item => item.choice === "upside")!;
     const guaranteed = quote.clauses.find(item => item.kind === "registration")!.amount;
     expect(signedAgreement).toMatchObject({ quoteId: quote.id, choice: "upside", clubId: "local", playerId: youth.player.id });
+    expect(signedAgreement?.valuationBasis).toEqual(open.agencyTerms!.quotes[0].valuationBasis);
     expect(signed.playerMovementHistory).toContainEqual(expect.objectContaining({ id: signedAgreement?.movementId, type: "youthSigning" }));
     expect(signed.finances!.placementFeeRevenue - loaded.finances!.placementFeeRevenue).toBe(guaranteed);
     expect(loaded.clubs.local.budget - signed.clubs.local.budget).toBe(guaranteed);
