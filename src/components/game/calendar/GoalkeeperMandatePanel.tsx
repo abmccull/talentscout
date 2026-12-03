@@ -7,6 +7,7 @@ import type { GoalkeeperMandate, GoalkeeperMandateChoice, MandateVisit } from "@
 import { getGoalkeeperMandate, getMandateChoiceRestriction, mandateCoverageOptions } from "@/engine/finance/goalkeeperMandate";
 import { mandateRoleName, mandateVisitSubject } from "@/engine/finance/mandateTerms";
 import { academyTrialAlternatives } from "@/engine/finance/academyTrialNominations";
+import { vacancyBrief } from "@/engine/finance/seniorVacancy";
 import { MANDATE_TRAVEL } from "@/engine/finance/goalkeeperMandateCash";
 import { getCountryDisplayName } from "@/lib/country";
 import { gameDateOrdinal } from "@/engine/core/gameDate";
@@ -178,7 +179,12 @@ function AcademyTrialChoice({ state, mandate, decide }: { state: GameState; mand
   const [reportId, selectReport] = useState("");
   const candidate = candidates.find(row => row.reportId === reportId) ?? candidates[0];
   const report = candidate && state.reports[candidate.reportId];
-  const watch = candidate && state.observations[candidate.observationIds[0]];
+  const brief = vacancyBrief[mandate.keeper.position ?? "GK"];
+  const skill = brief.skill.replace(/([A-Z])/g, " $1").toLowerCase();
+  const watches = candidate?.observationIds.map(id => state.observations[id]) ?? [];
+  const moment = watches.flatMap(w => w.flaggedMoments.filter(mark => mark.attribute === brief.skill)
+    .map(mark => ({ watch: w, mark })))[0];
+  const reading = watches.find(w => w.attributeReadings.some(r => r.attribute === brief.skill && r.confidence > 0));
   return <details className="mt-3 text-sm">
     <summary className="min-h-11 cursor-pointer py-3 font-semibold text-[var(--accent)]">Put forward another {mandateRoleName(mandate)}</summary>
     {candidate && report ? <>
@@ -189,7 +195,11 @@ function AcademyTrialChoice({ state, mandate, decide }: { state: GameState; mand
         </select>
       </label>
       <p className={detail}>{report.summary}</p>
-      {watch && <p className={detail}>Cited watch · S{watch.season} W{watch.week}{watch.flaggedMoments[0]?.description && " · " + watch.flaggedMoments[0].description}</p>}
+      <p className={detail}>At the trial the club wants to see him {brief.request}.</p>
+      <p className={detail}>{moment
+        ? `Your cited watch · S${moment.watch.season} W${moment.watch.week} · ${moment.mark.description}`
+        : reading ? `Your cited watch includes a ${skill} reading from S${reading.season} W${reading.week}.`
+        : `Your cited watches leave ${skill} untested. You can use the trial to find out.`}</p>
       <p className={detail}>Your recommendation uses the club’s one trial place. The assessment fee requires two completed visits to {mandate.keeper.name} before you advise.</p>
       <button type="button" className={secondary + " mt-2"} disabled={Boolean(getMandateChoiceRestriction(state, { kind: "nominate", reportId: report.id }))}
         onClick={() => decide({ kind: "nominate", reportId: report.id })}>Recommend {candidate.prospect.name} for the trial</button>
