@@ -8,6 +8,7 @@ import { getGoalkeeperMandate, getMandateChoiceRestriction, mandateCoverageOptio
 import { mandateRoleName } from "@/engine/finance/mandateTerms";
 import { MANDATE_TRAVEL } from "@/engine/finance/goalkeeperMandateCash";
 import { getCountryDisplayName } from "@/lib/country";
+import { gameDateOrdinal } from "@/engine/core/gameDate";
 import { useGameStore } from "@/stores/gameStore";
 import { PayrollDecisionPreview } from "../agency/AgencyCashCalendar";
 const SeniorScoutingCallPanel = dynamic(() => import("./SeniorScoutingCall").then(module => module.SeniorScoutingCallPanel));
@@ -23,6 +24,17 @@ let requestedMandateId: string | undefined;
 
 export function MandateDeskNotice({ state, open }: { state: GameState; open: () => void }) {
   const mandate = useMemo(() => getGoalkeeperMandate(state), [state]);
+  const firstTeam = state.finances?.seniorScoutingCall;
+  if (firstTeam && !firstTeam.closed && state.scout.careerPath === "independent" && state.scout.primarySpecialization !== "youth" &&
+    gameDateOrdinal({ season: state.currentSeason, week: state.currentWeek }) <= gameDateOrdinal(firstTeam.expires) &&
+    (state.scout.primarySpecialization === "firstTeam" || !mandate || mandate.season !== state.currentSeason || state.currentWeek > mandate.deadlineWeek)) {
+    const player = state.players[firstTeam.playerId];
+    return <section aria-label="First-team scouting decision" className="my-4 flex flex-wrap items-center justify-between gap-3 border-y border-[var(--border)] py-3">
+      <div><h2 className="font-semibold">{state.clubs[firstTeam.clubId]?.name} wants a first-team report</h2>
+        <p className={detail}>{player?.firstName} {player?.lastName} · {firstTeam.position} · Due S{firstTeam.expires.season} W{firstTeam.expires.week}</p></div>
+      <button type="button" className={secondary} onClick={() => { requestedMandateId = firstTeam.id; open(); }}>Open scouting calendar</button>
+    </section>;
+  }
   if (!mandate || mandate.season !== state.currentSeason || state.currentWeek > mandate.closingWeek || state.scout.careerPath !== "independent") return null;
   const due = mandate.visits.find(v => v.week >= state.currentWeek && v.week <= state.currentWeek + 1 && v.status === "open");
   if (mandate.status !== "offered" && !due && !(mandate.status === "accepted" && state.currentWeek === mandate.deadlineWeek)) return null;
@@ -87,7 +99,9 @@ function FixtureEntry({ state, mandate, visit, decide }: { state: GameState; man
 }
 
 export function GoalkeeperMandatePanel({ state }: { state: GameState }) {
-  return <>{state.finances?.seniorScoutingCall && <SeniorScoutingCallPanel key={state.finances.seniorScoutingCall.id} state={state} />}<AcademyMandatePanel state={state} /></>;
+  const senior = state.finances?.seniorScoutingCall;
+  return <>{senior && <SeniorScoutingCallPanel key={senior.id} state={state}
+    focusOnOpen={requestedMandateId === senior.id} onFocusHandled={() => { requestedMandateId = undefined; }} />}<AcademyMandatePanel state={state} /></>;
 }
 
 function AcademyMandatePanel({ state }: { state: GameState }) {
