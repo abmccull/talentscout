@@ -162,7 +162,10 @@ async function runCareer(opening: GameState, country: string, policy: Policy, ac
     watches.push(...seen);
     if (live) {
       const earlier = watches.filter(w => w.week < week);
-      const sent = nominate(live, named ? [...seen, ...earlier] : [...earlier, ...seen], named);
+      // The twelve-week independent policies consult their notebook first. The extra two-window cohort
+      // reproduces the fresh-watch strategy, where the player seen this week gets first consideration.
+      const freshFirst = named || activeWeeks === 24;
+      const sent = nominate(live, freshFirst ? [...seen, ...earlier] : [...earlier, ...seen], named);
       if (sent) nominated.push(sent);
     }
     if (subject && followUp && (covered || seen.some(w => w.playerId === subject.id))) outstanding = undefined;
