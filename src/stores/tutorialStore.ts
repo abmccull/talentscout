@@ -7,7 +7,7 @@
  */
 
 import { create } from "zustand";
-import { getSequenceById } from "@/components/game/tutorial/tutorialSteps";
+import { getTutorialFlow } from "@/components/game/tutorial/tutorialFlow";
 import type { GameState, Specialization } from "@/engine/core/types";
 import { isOpeningDiscoverySession } from "@/engine/youth/openingCase";
 import type { GameScreen } from "@/stores/gameStoreTypes";
@@ -538,7 +538,7 @@ export const useTutorialStore = create<TutorialState>((set, get) => ({
     const { currentStep, currentSequence, completedSequences, pendingSequence } = get();
     if (!currentSequence) return;
 
-    const sequence = getSequenceById(currentSequence);
+    const sequence = getTutorialFlow(currentSequence);
     const totalSteps = sequence?.steps.length ?? 0;
 
     if (currentStep + 1 >= totalSteps) {
@@ -590,7 +590,7 @@ export const useTutorialStore = create<TutorialState>((set, get) => ({
     const { currentSequence, currentStep, tutorialActive } = get();
     if (!tutorialActive || !currentSequence) return;
 
-    const sequence = getSequenceById(currentSequence);
+    const sequence = getTutorialFlow(currentSequence);
     if (!sequence) return;
 
     const step = sequence.steps[currentStep];

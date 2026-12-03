@@ -1,5 +1,5 @@
 import type { Specialization } from "@/engine/core/types";
-import { getSequenceById } from "@/components/game/tutorial/tutorialSteps";
+import { getTutorialFlow } from "@/components/game/tutorial/tutorialFlow";
 import {
   IS_YOUTH_EARLY_ACCESS,
   YOUTH_EARLY_ACCESS_ALLOWED_SPECS,
@@ -185,7 +185,7 @@ export function isTutorialSequenceAvailableForBuild(sequenceId: string): boolean
     return false;
   }
 
-  const sequence = getSequenceById(sequenceId);
+  const sequence = getTutorialFlow(sequenceId);
   if (!sequence) return false;
 
   return sequence.steps.every((step) =>
