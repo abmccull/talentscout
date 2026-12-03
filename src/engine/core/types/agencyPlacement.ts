@@ -27,6 +27,13 @@ export interface AgencyPlacementQuote {
   label: string;
   quoted: GameDate;
   clauses: AgencyPlacementClauseTerms[];
+  /** Public evidence and its contribution to the full guarantee, frozen when terms were issued. */
+  valuationBasis?: GameDate & {
+    kind: "reportFloor" | "reportEstimate" | "transferFee";
+    sourceId: string;
+    value: number;
+    guaranteeIncrease: number;
+  };
 }
 
 export interface AgencyPlacementClause extends AgencyPlacementClauseTerms {

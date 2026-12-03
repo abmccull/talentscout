@@ -35,6 +35,28 @@ const clause = (state: GameState, kind: string) => deal(state).clauses.find(c =>
 const at = (week: number, season = 1) => ({ season, week });
 
 describe("signed independent agency placement agreements", () => {
+  it("uses one recent public source, respects funding, and freezes the offer through registration", () => {
+    const state = makeState();
+    state.scout.id = "owner";
+    const sale: PlayerMovementEvent = { id: "previous-sale", type: "permanentTransfer", fromClubId: "old", toClubId: host,
+      playerId, fee: 800_000, ...at(2) };
+    const report = { id: "estimate", playerId, scoutId: "owner", submittedSeason: 1, submittedWeek: 2,
+      estimatedValue: 3_000_000, estimatedValueRange: [2_000_000, 4_000_000] } as GameState["reports"][string];
+    state.reports = { estimate: report, future: { ...report, id: "future", submittedWeek: 6 },
+      foreign: { ...report, id: "foreign", submittedWeek: 4, scoutId: "other" } };
+    state.playerMovementHistory.push(sale, { ...sale, id: "loan", type: "loanStart", fee: 6_000_000, ...at(3) });
+    const issued = offer(state, "guaranteed");
+    expect(issued.valuationBasis).toEqual({ sourceId: sale.id, kind: "transferFee", value: 800_000,
+      season: 1, week: 2, guaranteeIncrease: 2_000 });
+    expect(issued.clauses[0].amount).toBe(8_000);
+    state.reports.estimate = { ...report, submittedWeek: 3 };
+    expect(offer(state).valuationBasis).toMatchObject({ sourceId: report.id, value: 2_000_000, guaranteeIncrease: 3_000 });
+    state.clubs[host].scoutingBudget = 38_000;
+    expect(offer(state, "guaranteed").valuationBasis?.guaranteeIncrease).toBe(0);
+    expect(offer(state, "guaranteed").clauses[0].amount).toBe(5_700);
+    expect(deal(sign(state, issued)).valuationBasis).toEqual(issued.valuationBasis);
+    expect(offer({ ...state, currentSeason: 3 }).valuationBasis).toBeUndefined();
+  });
   it("keeps the winning pitch's own dated watch and family explanation after its source file is archived", () => {
     const state = makeState({ scoutingPhilosophy: "academyFirst" });
     state.scout.id = "owner";

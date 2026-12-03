@@ -62,12 +62,12 @@ function movementFee(type: RegistrationChange, recorded?: number): number | unde
 }
 
 /** Read the facts retained for this player, without reading a simulated player price or ability. */
-export function getPlayerPortfolioValuation(state: ValuationSource, playerId: string): PlayerPortfolioValuation {
+export function getPlayerPortfolioValuation(state: ValuationSource, playerId: string, sinceSeason = 1): PlayerPortfolioValuation {
   const now = { season: state.currentSeason, week: state.currentWeek };
   const canonicalId = (id: string) => state.unsignedYouth?.[id]?.player.id ?? id;
   const subjectId = canonicalId(playerId);
   const estimates = Object.values(state.reports ?? {})
-    .filter(report => canonicalId(report.playerId) === subjectId && report.scoutId === state.scout.id && report.id
+    .filter(report => report.submittedSeason >= sinceSeason && canonicalId(report.playerId) === subjectId && report.scoutId === state.scout.id && report.id
       && isRetainedDate({ season: report.submittedSeason, week: report.submittedWeek }, now)
       && Number.isFinite(report.estimatedValue) && report.estimatedValue > 0)
     .sort((left, right) => right.submittedSeason - left.submittedSeason || right.submittedWeek - left.submittedWeek
@@ -84,7 +84,7 @@ export function getPlayerPortfolioValuation(state: ValuationSource, playerId: st
 
   const retained = new Map<string, PortfolioMovement>();
   const addMovement = (event: PlayerMovementArchiveSummary, season: number) => {
-    if (canonicalId(event.playerId) !== subjectId || !event.id || !registrationChange(event.type)
+    if (season < sinceSeason || canonicalId(event.playerId) !== subjectId || !event.id || !registrationChange(event.type)
       || !isRetainedDate({ season, week: event.week }, now)) return;
     const prior = retained.get(event.id);
     const sameEvent = prior?.type === event.type && prior.week === event.week && prior.season === season ? prior : undefined;
@@ -99,6 +99,7 @@ export function getPlayerPortfolioValuation(state: ValuationSource, playerId: st
     });
   };
   for (const season of state.worldHistory?.seasons ?? []) {
+    if (season.season < sinceSeason || season.season > now.season) continue;
     for (const event of readArchivedMovements(season)) addMovement(event, season.season);
   }
   for (const event of state.playerMovementHistory ?? []) addMovement(event, event.season);

@@ -4,6 +4,7 @@ import type { AgencyPlacementQuote } from "@/engine/core/types/agencyPlacement";
 import type { GameState } from "@/engine/core/types";
 import { useState } from "react";
 import { PayrollDecisionPreview } from "./AgencyCashCalendar";
+import { PlacementValuationBasis } from "./PlacementValuationBasis";
 
 const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 });
 const titles: Record<AgencyPlacementQuote["choice"], string> = { guaranteed: "Higher guarantee", upside: "Breakthrough upside" };
@@ -42,6 +43,7 @@ export function PlacementAgreementChoices({ state, sourceId, clubName, quotes, s
     ? Math.ceil(difference / resale.rate) : undefined;
   return <fieldset className="my-3 min-w-0 border-y border-[var(--border)] pb-2">
     <legend className="pr-2 text-sm font-semibold">Agency terms with {clubName}</legend>
+    <PlacementValuationBasis basis={quotes[0]?.valuationBasis} />
     <div className="space-y-1">
       {quotes.map(quote => <label key={quote.id}
         className="grid min-h-11 cursor-pointer grid-cols-[1rem_minmax(0,1fr)] items-start gap-2 rounded px-1 py-2 focus-within:outline focus-within:outline-2 focus-within:outline-[var(--primary)]">
