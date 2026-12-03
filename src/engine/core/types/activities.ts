@@ -98,6 +98,8 @@ export interface Activity {
   identifiableYouthIds?: string[];
   /** A single school fixture can consume two working days. Both cover the same football. */
   fieldFixtureSourceId?: string;
+  /** A named senior brief the owner chose to follow at this official match. */
+  seniorCallId?: string;
   /** Local practice opponent confirmed when this return visit took its planner slot. */
   returnOpponent?: import("./scouting").PlannedEyeTest["opponent"];
   /** Other one-day visit or footage session available when the scout booked the return. */

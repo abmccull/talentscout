@@ -45,7 +45,7 @@ export function createMatchActions(get: GetState, set: SetState) {
   return {
     // Match Lifecycle (scheduleMatch, startMatch, advancePhase, setFocus, endMatch)
 
-  scheduleMatch: (fixtureId: string) => {
+  scheduleMatch: (fixtureId: string, seniorCallId?: string) => {
     const { gameState } = get();
     if (!gameState) return false;
     // Youth scouts cannot attend first-team matches
@@ -53,6 +53,8 @@ export function createMatchActions(get: GetState, set: SetState) {
 
     const fixture = getAttendableFixture(gameState, fixtureId);
     if (!fixture) return false;
+    const call = gameState.finances?.seniorScoutingCall;
+    if (seniorCallId && (!call || call.id !== seniorCallId || call.closed || !call.fixtureIds.includes(fixture.id))) return false;
 
     // Guard: already scheduled
     const alreadyScheduled = gameState.schedule.activities.some(
@@ -66,6 +68,7 @@ export function createMatchActions(get: GetState, set: SetState) {
     const activity: Activity = {
       type: "attendMatch",
       slots: slotCost,
+      ...(seniorCallId && { seniorCallId }),
       targetId: fixture.id,
       description: `Scout: ${homeClub?.shortName ?? "?"} vs ${awayClub?.shortName ?? "?"}`,
     };
@@ -82,7 +85,7 @@ export function createMatchActions(get: GetState, set: SetState) {
   },
 
   // Match
-  startMatch: (fixtureId: string) => {
+  startMatch: (fixtureId: string, seniorCallId?: string) => {
     const { gameState } = get();
     if (!gameState) return;
     // Youth scouts cannot attend first-team league matches
@@ -137,6 +140,11 @@ export function createMatchActions(get: GetState, set: SetState) {
       },
       currentScreen: "match",
     });
+
+    const call = gameState.finances?.seniorScoutingCall;
+    const booked = gameState.schedule.activities.find(a => a?.type === "attendMatch" && a.targetId === fixtureId);
+    if (call && !call.closed && booked && (booked.seniorCallId === call.id || seniorCallId === call.id) && call.fixtureIds.includes(fixtureId) &&
+        [...homePlayers, ...awayPlayers].some(p => p.id === call.playerId)) get().setFocus(call.playerId, "general");
 
     // Trigger first-match tutorial if the scout has never attended a match
     if (gameState.playedFixtures.length === 0) {

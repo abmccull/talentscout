@@ -329,8 +329,8 @@ export interface GameStoreState {
   advanceDay: () => Promise<void>;
   fastForwardWeek: () => Promise<void>;
 
-  scheduleMatch: (fixtureId: string) => boolean;
-  startMatch: (fixtureId: string) => void;
+  scheduleMatch: (fixtureId: string, seniorCallId?: string) => boolean;
+  startMatch: (fixtureId: string, seniorCallId?: string) => void;
   advancePhase: () => void;
   setFocus: (playerId: string, lens: FocusSelection["lens"]) => void;
   endMatch: () => void;

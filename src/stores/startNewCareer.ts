@@ -79,6 +79,7 @@ import { generateManagerProfiles } from "@/engine/analytics";
 import { generateRegionalYouth } from "@/engine/youth/generation";
 import { completeOpeningMandatePool, makeOpeningGoalkeeperMandate } from "@/engine/finance/goalkeeperMandateOffer";
 import { offerNextMandate } from "@/engine/finance/agencyMandateVacancies";
+import { refreshSeniorScoutingCall } from "@/engine/finance/seniorScoutingCalls";
 import { initializeFinances } from "@/engine/finance";
 import {
   createRivalOrganizationState,
@@ -730,7 +731,7 @@ export async function startNewCareer(config: NewGameConfig, get: GetState, set: 
     if (goalkeeperMandate && finalGameState.finances)
       finalGameState = { ...finalGameState, finances: { ...finalGameState.finances, goalkeeperMandate } };
   } else {
-    finalGameState = offerNextMandate(finalGameState);
+    finalGameState = offerNextMandate(refreshSeniorScoutingCall(finalGameState));
   }
 
   set({

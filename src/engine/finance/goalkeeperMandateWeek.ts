@@ -10,6 +10,7 @@ import { applyBalanceTransaction } from "./expenses";
 import { fixtureForCover, getGoalkeeperMandate, reserveStandingCover, withMandate } from "./goalkeeperMandate";
 import { mandateRoleName } from "./mandateTerms";
 import { collectMandateVacancies, offerNextMandate } from "./agencyMandateVacancies";
+import { refreshSeniorScoutingCall } from "./seniorScoutingCalls";
 import { MANDATE_TRAVEL, postMandateTravel } from "./goalkeeperMandateCash";
 
 function record(m: GoalkeeperMandate, week: number, text: string): GoalkeeperMandate {
@@ -181,6 +182,7 @@ export function settleGoalkeeperMandateWeek(before: GameState, state: GameState)
   let m = getGoalkeeperMandate(before);
   if (state.finances.goalkeeperMandate && state.finances.goalkeeperMandate.id !== m?.id) return state;
   state = collectMandateVacancies(before, state);
+  state = refreshSeniorScoutingCall(state);
   if (!m) return offerNextMandate(state);
   if (before.currentSeason !== m.season || before.currentWeek > m.closingWeek)
     return offerNextMandate(state, m);

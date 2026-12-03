@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import type { GameState } from "@/engine/core/types";
 import type { GoalkeeperMandate, GoalkeeperMandateChoice, MandateVisit } from "@/engine/core/types/goalkeeperMandate";
 import { getGoalkeeperMandate, getMandateChoiceRestriction, mandateCoverageOptions } from "@/engine/finance/goalkeeperMandate";
@@ -9,6 +10,7 @@ import { MANDATE_TRAVEL } from "@/engine/finance/goalkeeperMandateCash";
 import { getCountryDisplayName } from "@/lib/country";
 import { useGameStore } from "@/stores/gameStore";
 import { PayrollDecisionPreview } from "../agency/AgencyCashCalendar";
+const SeniorScoutingCallPanel = dynamic(() => import("./SeniorScoutingCall").then(module => module.SeniorScoutingCallPanel));
 
 const pounds = new Intl.NumberFormat("en-GB", { currency: "GBP", style: "currency", maximumFractionDigits: 0 });
 const secondary = "min-h-11 rounded border border-[var(--border)] px-3 py-2 text-sm font-semibold text-zinc-200 hover:border-zinc-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 disabled:opacity-50";
@@ -85,6 +87,10 @@ function FixtureEntry({ state, mandate, visit, decide }: { state: GameState; man
 }
 
 export function GoalkeeperMandatePanel({ state }: { state: GameState }) {
+  return <>{state.finances?.seniorScoutingCall && <SeniorScoutingCallPanel key={state.finances.seniorScoutingCall.id} state={state} />}<AcademyMandatePanel state={state} /></>;
+}
+
+function AcademyMandatePanel({ state }: { state: GameState }) {
   const mandate = useMemo(() => getGoalkeeperMandate(state), [state]);
   const act = useGameStore(store => store.applyGoalkeeperMandateChoice);
   const title = useRef<HTMLHeadingElement>(null);
