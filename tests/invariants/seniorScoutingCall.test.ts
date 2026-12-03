@@ -43,6 +43,9 @@ it.skipIf(IS_YOUTH_EARLY_ACCESS)("takes a first-team club's call through an offi
     state = store().gameState!;
     const report = Object.values(state.reports).find(r => r.playerId === call.playerId)!;
     expect(report).toBeDefined();
+    const unlinked = { ...state, contacts: {}, finances: { ...state.finances!, clientRelationships: [], retainerContracts: [], clientFieldwork: [] },
+      reports: { ...state.reports, [report.id]: { ...report, evidenceObservationIds: [] } } };
+    expect(seniorIntroductionRecipients(unlinked, call.playerId, report.id).some(row => row.club.id === call.clubId)).toBe(false);
     const recipient = seniorIntroductionRecipients(state, call.playerId, report.id).find(row => row.club.id === call.clubId)!;
     expect(recipient).toBeDefined();
     const quote = seniorIntroductionQuotes(state, recipient).find(q => q.choice === "guaranteed")!;

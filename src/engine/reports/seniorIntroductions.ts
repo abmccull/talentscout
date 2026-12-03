@@ -17,10 +17,10 @@ export interface SeniorRecipient {
   introduction: Omit<SeniorIntroduction, "quoted" | "status">;
 }
 
-function knownRecipients(state: GameState, playerId: string): Map<string, string> {
+function knownRecipients(state: GameState, playerId: string, report?: ScoutReport): Map<string, string> {
   const known = new Map<string, string>();
   const call = state.finances?.seniorScoutingCall;
-  if (call && call.playerId === playerId && !call.closed && seniorCallEvidence(state, call) &&
+  if (call && report && call.playerId === playerId && !call.closed && seniorCallEvidence(state, call, report.evidenceObservationIds ?? []) &&
     gameDateOrdinal({ season: state.currentSeason, week: state.currentWeek }) <= gameDateOrdinal(call.expires)) {
     known.set(call.clubId, call.reason);
   }
@@ -72,7 +72,7 @@ export function seniorIntroductionRecipients(state: GameState, playerId: string,
     : observed ? { kind: "observation", id: observed.id }
     : agent && agent.discoveredByScout ? { kind: "freeAgentDiscovery", id: playerId } : undefined;
   if (!source) return [];
-  const recipients = knownRecipients(state, playerId);
+  const recipients = knownRecipients(state, playerId, report);
   if (loan) recipients.set(loan.loanClubId, "Borrowing club with an outstanding purchase option");
   const deadline = addGameWeeks(state.fixtures ?? {}, now, DEFAULT_RECRUITMENT_OPPORTUNITY_WEEKS);
   const reportDeadline = report?.decisionDeadlineWeek && report?.decisionDeadlineSeason
