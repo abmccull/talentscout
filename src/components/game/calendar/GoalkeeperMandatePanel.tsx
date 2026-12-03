@@ -82,7 +82,7 @@ function FixtureEntry({ state, mandate, visit, decide }: { state: GameState; man
       </div>}
       <p className="mt-2 text-xs leading-5 text-zinc-300">{pounds.format(MANDATE_TRAVEL)} travel{selected?.fee ? " + " + pounds.format(selected.fee) + " cover" : ""} on attendance in W{visit.week}.
         {visit.funded ? " Club travel repayment due W" + (visit.week + 1) + "." : " Agency pays the trip."}</p>
-      {cover !== "owner" && !restriction && <PayrollDecisionPreview state={state} events={[{ date: { season: visit.season, week: visit.week },
+      {!restriction && <PayrollDecisionPreview state={state} events={[{ date: { season: visit.season, week: visit.week },
         label: person.name + " visit", requiresAvailableCash: cover !== "owner", amount: -(MANDATE_TRAVEL + (selected?.fee ?? 0)) }]} />}
       <button type="button" disabled={!!restriction} onClick={() => decide(booking)} className={secondary + " mt-2"}>
         {cover === "owner" ? "Book my watch" : "Book " + selected?.name} · {person.name}

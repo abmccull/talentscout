@@ -9,6 +9,7 @@ import { getCountryDisplayName } from "@/lib/country";
 import { useGameStore } from "@/stores/gameStore";
 import { bookDelegateTeamSheet } from "@/stores/actions/bookObservationSchedule";
 import { Button } from "@/components/ui/button";
+import { PayrollDecisionPreview } from "../agency/AgencyCashCalendar";
 
 const days = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
 const field = "block w-full min-w-0 rounded border border-zinc-700 bg-zinc-900 px-2 py-2 text-zinc-100";
@@ -62,6 +63,10 @@ export default function FixtureCoverageChoices({ state }: { state: GameState }) 
         <p>{option.relationship} {option.availability}</p>
         <details><summary className="cursor-pointer">Sample report from {option.name}</summary><p className="my-2">{option.sampleReport}</p></details>
         <p>{details.visit.groundName} · £{details.expenses} travel and admission · £{cost} total on attendance.</p>
+        <PayrollDecisionPreview state={state} events={[{
+          date: { season: state.currentSeason, week: state.currentWeek }, label: option.name + " at " + event.label,
+          requiresAvailableCash: true, amount: -cost,
+        }]} />
         {remaining < cost && <p>Available cash after booked cover is £{remaining.toLocaleString("en-GB")}.</p>}
         <Button size="sm" disabled={locked || remaining < cost} onClick={() => book(event.id, chosenDay, option.id, chosenFocus || undefined)}>{event.handoff ? "Hand visit to observer" : "Book fixture cover"}</Button>
       </> : <p>{details ? canHireOrdinaryAssociate(state,details.visit) ? "No observer is currently available within your budget."
