@@ -27,7 +27,7 @@ export default function FixtureCoverageChoices({ state }: { state: GameState }) 
   const bookings = state.finances?.ordinaryFixtureBookings ?? [];
   const events = useMemo(() => ordinaryCoverageEvents(state).filter(e =>
     !state.finances?.ordinaryFixtureBookings?.some(b => b.eventId === e.id)
-    && !state.schedule.activities.some(a => a?.targetId === e.id && a.observationGround)), [state]);
+    && (e.handoff || !state.schedule.activities.some(a => a?.targetId === e.id && a.observationGround))), [state]);
   const event = events.find(e => e.id === eventId) ?? events[0];
   const earliest = state.schedule.decisionProgress?.day ?? 0;
   const chosenDay = event?.fixedDay ?? Math.max(day, earliest);

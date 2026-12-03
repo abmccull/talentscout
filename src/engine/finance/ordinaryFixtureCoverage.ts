@@ -84,6 +84,7 @@ export function ordinaryCoverageEvents(state: GameState): OrdinaryCoverageEvent[
     if (event) events.push(event);
   }
   for (const id of getWeekFixtureIds(state.fixtures, state.currentSeason, state.currentWeek)) {
+    if (events.some(event => event.handoff && event.id === id)) continue;
     const fixture = state.fixtures[id];
     const home = state.clubs[fixture.homeClubId], away = state.clubs[fixture.awayClubId];
     const country = fixture.continentalHostCountry ?? state.leagues[home?.leagueId]?.country ?? state.leagues[fixture.leagueId]?.country;
@@ -101,7 +102,7 @@ function ownerBooked(state: GameState, eventId: string) {
 }
 
 export function ordinaryFixtureVisit(state: GameState, event: OrdinaryCoverageEvent, day: number, sheet: TeamSheet) {
-  if (!Number.isInteger(day) || day < (state.schedule.decisionProgress?.day ?? 0) || day > 6 || ownerBooked(state, event.id)) return;
+  if (!Number.isInteger(day) || day < (state.schedule.decisionProgress?.day ?? 0) || day > 6 || (!event.handoff && ownerBooked(state, event.id))) return;
   if (event.fixedDay !== undefined && event.fixedDay !== day) return;
   const booked = event.handoff?.activity ?? sheet(state, { type: event.type, slots: 1, targetId: event.id, description: event.label }, day);
   const roster = booked.groundRoster?.filter(id => {
@@ -224,7 +225,7 @@ export function settleOrdinaryFixtureWeek(before: GameState, after: GameState,
       fieldVisitRosters:next.fieldVisitRosters, reflectionJournal:next.reflectionJournal, scoutingCases:next.scoutingCases, reports:next.reports };
     const official = played.find(match => match.id === b.eventId);
     const recorded = official?.playerRatings ?? next.matchRatings?.[b.eventId];
-    const roster = b.fieldSource ? (b.roster ?? []).filter(id => {
+    const roster = b.fieldSource && !before.fixtures?.[b.eventId] ? (b.roster ?? []).filter(id => {
       const person = resolvePlayerEntity(before,id);
       return person && !person.isRetired && !person.unsignedYouth?.placed && !person.player.injured;
     }) : tournament && competitionEvent(before, tournament) && !next.youthTournaments?.[b.eventId]?.attended

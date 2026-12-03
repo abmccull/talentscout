@@ -11,7 +11,7 @@ export function setFollowUpQuestion(state: GameState, id: string, question: Foll
   if (!person) return state;
   const playerId = person.playerId;
   const previous = state.followUpQuestions?.[playerId];
-  if (question === previous?.question) return state;
+  if (question === previous?.question && !previous.latest?.evidenceId) return state;
   if (question === null) {
     if (!previous) return state;
     const { [playerId]: _closed, ...remaining } = state.followUpQuestions!;
@@ -23,13 +23,15 @@ export function setFollowUpQuestion(state: GameState, id: string, question: Foll
   if (!Object.hasOwn(FOLLOW_UP_QUESTIONS, question) || person.isRetired || state.retiredPlayerIds?.includes(playerId)
     || (!onPublishedSheet && !known.has(playerId) && !known.has(person.unsignedYouth?.id ?? "")) || (question === "keeperHandling" && person.player.position !== "GK")) return state;
   return { ...state, followUpQuestions: { ...state.followUpQuestions,
-    [playerId]: { question, opened: { season: state.currentSeason, week: state.currentWeek } } } };
+    [playerId]: { question, opened: { season: state.currentSeason, week: state.currentWeek },
+      ...(question === previous?.question && previous.latest && { previous: previous.latest }) } } };
 }
 
 /** One receipt per actual source. Once there is relevant evidence the owner decides whether to commission another look. */
 export function recordFollowUpReading(state: GameState, playerId: string, question: FollowUpQuestionId, latest: FollowUpReading): GameState {
   const existing = state.followUpQuestions?.[playerId];
-  if (!existing || existing.question !== question || existing.latest?.evidenceId || existing.latest?.sourceId === latest.sourceId
+  if (!existing || existing.question !== question || existing.latest?.evidenceId || existing.latest?.sourceId === latest.sourceId || existing.previous?.sourceId === latest.sourceId
+    || latest.season > state.currentSeason || (latest.season === state.currentSeason && latest.week > state.currentWeek)
     || latest.season < existing.opened.season || (latest.season === existing.opened.season && latest.week < existing.opened.week)) return state;
   return { ...state, followUpQuestions: { ...state.followUpQuestions, [playerId]: { ...existing, latest } } };
 }
@@ -91,6 +93,8 @@ export function recordOwnerFollowUps(before: GameState, after: GameState): GameS
     if (!question || question.latest?.evidenceId || before.observations[observation.id] || observation.scoutId !== before.scout.id
       || !fieldContexts.has(observation.context) || !(observation.matchId || observation.sourceSessionId || observation.activityInstanceId)) continue;
     const journal = observation.sourceSessionId ? after.reflectionJournal?.[observation.sourceSessionId] : undefined;
+    if (observation.context === "followUpSession" && !observation.eyeTestMarkIds?.length && !journal?.eyeTestMarks?.length
+      && !before.schedule.activities.some(slot => slot?.observationGround && slot.targetId === id && slot.type === "followUpSession")) continue;
     const match = observation.matchId && after.fixtures[observation.matchId];
     if (match && (match.week !== observation.week || (match.season !== undefined && match.season !== observation.season))) continue;
     const rating = match && after.matchRatings?.[match.id]?.[id];

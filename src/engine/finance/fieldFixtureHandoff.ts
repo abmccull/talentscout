@@ -14,6 +14,7 @@ export interface CoveredFieldSource {
 }
 
 function fieldIdentity(state: GameState, a: Activity, day: number) {
+  if (a.type === "attendMatch" && a.targetId) return "fixture:" + a.targetId;
   if (a.fieldVisitReturn && a.observationGround) return ["return-game", state.seed, state.currentSeason, state.currentWeek,
     day, a.observationGround.pitchId, a.fieldVisitReturn.match, a.returnOpponent?.clubId ?? "local-bibs"].join(":");
   return a.fieldFixtureSourceId ?? [state.currentSeason, state.currentWeek, day, a.type, a.observationGround?.pitchId, a.targetId ?? ""].join("/");
@@ -25,11 +26,14 @@ export function delegableFieldVisits(state: GameState) {
     const ground = a.observationGround;
     const questionVisit = a.type === "followUpSession" && a.fieldVisitReturn && a.targetId && state.followUpQuestions?.[a.targetId]
       && a.groundRoster?.includes(a.targetId);
+    const questionMatch = a.type === "attendMatch" && !a.seniorCallId && a.targetId && !state.fixtures[a.targetId]?.played
+      && a.watchQuestionPlayerId && state.followUpQuestions?.[a.watchQuestionPlayerId] && a.groundRoster?.includes(a.watchQuestionPlayerId);
     if (!ground || !a.groundRoster?.length || ground.season !== state.currentSeason || ground.week !== state.currentWeek
-      || (!FIELD_HANDOFF_TYPES.has(a.type) && !questionVisit) || a.mandateVisit || a.commissionVisitId || a.employerTrialBriefId
+      || (!FIELD_HANDOFF_TYPES.has(a.type) && !questionVisit && !questionMatch) || a.mandateVisit || a.commissionVisitId || a.employerTrialBriefId
       || a.briefId || a.caseObligationId || a.fieldworkPlanId || a.scoutPractice || a.hiddenLeagueId || (a.fieldVisitReturn && !questionVisit) || a.eyeTestFollowUp
-      || (a.targetId && (state.fixtures?.[a.targetId] || state.youthTournaments?.[a.targetId]))) return [];
-    const publicFocus = [...new Set([...(a.identifiableYouthIds ?? []), ...(a.hostIntroductions ?? []), ...(questionVisit && a.targetId ? [a.targetId] : [])])];
+      || (a.targetId && !questionMatch && (state.fixtures?.[a.targetId] || state.youthTournaments?.[a.targetId]))) return [];
+    const namedTarget = questionMatch ? a.watchQuestionPlayerId : questionVisit ? a.targetId : undefined;
+    const publicFocus = [...new Set([...(a.identifiableYouthIds ?? []), ...(a.hostIntroductions ?? []), ...(namedTarget ? [namedTarget] : [])])];
     const source: CoveredFieldSource = { id:fieldIdentity(state,a,dayIndex), pitchId:ground.pitchId, type:a.type, occupiedDays:slotIndexes };
     const keys = new Set(slotIndexes.map(day => getInteractiveActivityCompletionKey(a,day)));
     const active = state.activeObservationSession;
@@ -40,7 +44,7 @@ export function delegableFieldVisits(state: GameState) {
         && (keys.has(v.activityInstanceId) || v.fixtureSourceId === source.id))
       || Object.values(state.observations ?? {}).some(o => o.season === state.currentSeason && o.week === state.currentWeek
         && (keys.has(o.activityInstanceId ?? "") || o.watchSourceId === source.id))) return [];
-    return [{ eventId: "booked-field/" + source.id, day:dayIndex, activity:a, source, publicFocus }];
+    return [{ eventId: questionMatch ? a.targetId! : "booked-field/" + source.id, day:dayIndex, activity:a, source, publicFocus }];
   });
 }
 

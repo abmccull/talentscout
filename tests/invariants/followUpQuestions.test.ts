@@ -1,11 +1,13 @@
 import "fake-indexeddb/auto";
 import { beforeAll, expect, it } from "vitest";
 import { useGameStore } from "@/stores/gameStore";
-import type { GameState, Observation } from "@/engine/core/types";
+import type { EyeTestMark, GameState, Observation, ReflectionJournalEntry } from "@/engine/core/types";
 import { bookDelegateTeamSheet } from "@/stores/actions/bookObservationSchedule";
 import { ordinaryCoverageEvents, ordinaryFixtureObservers, ordinaryFixtureVisit, settleOrdinaryFixtureWeek } from "@/engine/finance/ordinaryFixtureCoverage";
-import { recordOwnerFollowUps, setFollowUpQuestion } from "@/engine/observation/followUpQuestions";
+import { recordFollowUpReading, recordOwnerFollowUps, setFollowUpQuestion } from "@/engine/observation/followUpQuestions";
 import { migrateSaveState } from "@/lib/localSaveCodec";
+import { createTrainingFilm, eyeTestFrameAt, playEyeTestClip } from "@/engine/observation/eyeTestPossessions";
+import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
 
 const game = useGameStore.getState;
 let opening: GameState;
@@ -46,6 +48,10 @@ it("hands a named youth follow-up to a real observer, frees the school visit and
   expect(latest?.detail).toContain(product.fixtureVisit!.low + "–" + product.fixtureVisit!.high);
   expect(Object.values(after.observations).some(o => o.id === product.id)).toBe(false);
   expect(migrateSaveState(JSON.parse(JSON.stringify(after))).followUpQuestions).toEqual(after.followUpQuestions);
+  const repeat = setFollowUpQuestion(after, id, "firstTouch");
+  expect(repeat.followUpQuestions?.[id]).toMatchObject({ previous:latest });
+  expect(repeat.followUpQuestions?.[id].latest).toBeUndefined();
+  expect(recordFollowUpReading(repeat, id, "firstTouch", latest!)).toBe(repeat);
 }, 60000);
 
 it("binds the delegate's answer to the selected question and actual player's matchday actions", () => {
@@ -85,4 +91,57 @@ it("credits only a fresh field source from the owner, retains uncertainty, and i
   const background = { ...attended, matchRatings:{[event.id]:{[id]:{...attended.matchRatings[event.id][id], source:"simulated" as const}}} };
   expect(recordOwnerFollowUps(opened, background).followUpQuestions![id].latest?.evidenceId).toBeUndefined();
   expect(setFollowUpQuestion(opened, "nonexistent", "firstTouch")).toBe(opened);
+});
+
+it("preserves a withheld judgment on an actual first touch and does not trade it for an attribute estimate", () => {
+  const clip = createTrainingFilm("working-scout",0,3);
+  const touch = clip.events.find(e => e.kind === "receive")!;
+  const id = touch.actorId;
+  const t = Math.ceil(touch.at * 20) / 20;
+  const fact = eyeTestFrameAt(playEyeTestClip(clip), t).facts[id];
+  const question = { question:"firstTouch" as const, opened:{week:opening.currentWeek, season:opening.currentSeason} };
+  const before = {...opening, followUpQuestions:{[id]:question}};
+  const observation: Observation = { id:"watch-receive", sourceSessionId:"visit", watchSourceId:clip.sourceId, playerId:id, scoutId:before.scout.id,
+    week:before.currentWeek, season:before.currentSeason, context:"followUpSession", attributeReadings:[{attribute:"firstTouch",rangeLow:11,rangeHigh:15,
+      perceivedValue:13, confidence:.6, observationCount:1}], flaggedMoments:[], notes:[] };
+  const mark: EyeTestMark = {id:"marked-reception",clipId:clip.id, phaseIndex:0, frameIndex:Math.floor(t / 2), atSeconds:t, playerId:id,
+    factId:fact.id, description:fact.description,supported:fact.classifications,interpretation:"noConclusion", confidence:"tentative",
+    reaction:"needs_more_data",nextTest:"See a second reception."};
+  const entry: ReflectionJournalEntry = { id:"visit", sessionId:"visit", ...question.opened, activityType:"followUpSession",
+    playerIds:[id], notes:[], hypotheses:[], eyeTestMarks:[mark], eyeTestClips:[clip], createdAt:0 };
+  const after = {...before, observations:{...before.observations, [observation.id]:observation}, reflectionJournal:{visit:entry}};
+  const result = recordOwnerFollowUps(before, after);
+  expect(result.followUpQuestions?.[id].latest?.detail).toContain("left this question open");
+  expect(result.followUpQuestions?.[id].latest?.evidenceId).toBeUndefined();
+  expect(recordOwnerFollowUps(result, result)).toBe(result);
+  const read = fact.classifications.find(c => c !== "noConclusion")!;
+  const supported = {...after, reflectionJournal:{visit:{...entry, eyeTestMarks:[{...mark, interpretation:read, reaction:"promising" as const}]}}};
+  expect(recordOwnerFollowUps(before,supported).followUpQuestions?.[id].latest?.evidenceId).toBe(mark.id);
+});
+
+it.skipIf(IS_YOUTH_EARLY_ACCESS)("can hand off a personally booked first-team question and still requires the actual team sheet", async () => {
+  await game().startNewGame({ scoutFirstName:"Jules",scoutLastName:"Bell",scoutAge:32,specialization:"firstTeam",
+    difficulty:"normal", startingCountry:"england",selectedCountries:["england"],worldSeed:"personal-question-handoff",openingMode:"desk",
+    skillAllocations:{technicalEye:2,psychologicalRead:2,playerJudgment:2,potentialAssessment:2} });
+  const state = game().gameState!;
+  const event = ordinaryCoverageEvents(state).find(e => e.type === "attendMatch" && e.country.toLowerCase() === "england")!;
+  const details = ordinaryFixtureVisit(state,event,5,bookDelegateTeamSheet)!;
+  const id = details.visit.roster![0];
+  game().toggleWatchlist(id);
+  game().setFollowUpQuestion(id,"defensiveIntervention");
+  expect(game().scheduleMatch(event.id,undefined,id)).toBe(true);
+  const booked = game().gameState!;
+  const handoff = ordinaryCoverageEvents(booked).find(e => e.id === event.id)!;
+  const day = handoff.fixedDay!;
+  expect(handoff.handoff?.publicFocus).toContain(id);
+  const visit = ordinaryFixtureVisit(booked,handoff,day,bookDelegateTeamSheet)!.visit;
+  const associate = ordinaryFixtureObservers(booked,visit)[0];
+  game().bookOrdinaryFixture(event.id, day, associate.id, id);
+  const delegated = game().gameState!;
+  expect(handoff.handoff!.source.occupiedDays.every(d => !delegated.schedule.activities[d])).toBe(true);
+  game().startMatch(event.id);
+  expect(game().activeMatch).toBeNull();
+  const result = settleOrdinaryFixtureWeek(delegated,delegated,[{id:event.id,playerRatings:{[details.visit.roster![1]]:{stats:{tackles:5}}}}]);
+  expect(result.followUpQuestions![id].latest?.detail).toBe("The player did not play.");
+  expect(result.followUpQuestions![id].latest?.evidenceId).toBeUndefined();
 });
