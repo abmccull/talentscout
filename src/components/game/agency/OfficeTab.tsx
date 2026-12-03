@@ -25,6 +25,7 @@ import type { AgencyRecruitmentCandidate } from "@/engine/finance/employeeRecrui
 import { getEmployeeTrackRecord } from "@/engine/finance/employeeTrackRecord";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { getPlayerScoutingCountry } from "@/engine/world/regionalPresence";
+import { getTravelEligibleCountryKeys } from "@/engine/world/countryAvailability";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -82,7 +83,7 @@ export function OfficeTab() {
     .filter(contract => contract.status === "active").map(contract => contract.clubId));
   const clientBriefs = [...clientIds].flatMap(id => gameState.clubs[id] ? [{ id, name: gameState.clubs[id].name }] : []);
   const currentTierIndex = TIER_ORDER.indexOf(office.tier);
-  const countries = gameState.countries ?? [];
+  const countries = getTravelEligibleCountryKeys(gameState);
 
   const former = finances.formerEmployees ?? [];
   const activeEmployee = employees.find(person => person.id === selectedEmployeeId) ?? employees[0];

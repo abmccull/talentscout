@@ -790,7 +790,7 @@ export function createFinanceActions(get: GetState, set: SetState) {
           .some(contract => contract.status === "active" && contract.clubId === assignment.targetClubId)) return;
         if (assignment.type === "scoutRegion") {
           const region = normalizeCountryKey(assignment.targetRegion);
-          if (!region || !gameState.countries.some(country => normalizeCountryKey(country) === region)) return;
+          if (!region || !isTravelEligibleCountry(gameState, region)) return;
           assignment = { ...assignment, targetRegion: region };
         } else {
           const id = assignment.targetPlayerId;

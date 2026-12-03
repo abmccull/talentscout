@@ -174,6 +174,7 @@ export interface AgencyEmployee {
     yearsExperience: number;
     level: "trainee" | "practitioner" | "senior";
     startingSkills: EmployeeSkills;
+    hiringSource?: string;
   };
   weeklyLog: EmployeeLogEntry[];
   // --- Phase 4 fields ---
