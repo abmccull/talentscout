@@ -92,8 +92,8 @@ export function createMatchActions(get: GetState, set: SetState) {
     if (!gameState) return;
     // Youth scouts cannot attend first-team league matches
     if (gameState.scout.primarySpecialization === "youth") return;
-    const fixture = gameState.fixtures[fixtureId];
-    if (!fixture || fixture.played || continentalVisitRestriction(gameState, fixture, CONTINENTAL_MATCH_DAY)) return;
+    const fixture = getAttendableFixture(gameState, fixtureId);
+    if (!fixture || continentalVisitRestriction(gameState, fixture, CONTINENTAL_MATCH_DAY)) return;
 
     if (!gameState.clubs[fixture.homeClubId] || !gameState.clubs[fixture.awayClubId]) return;
     const homeClub = clubForOfficialFixture(gameState.clubs[fixture.homeClubId], fixture, gameState.continentalCompetitions);

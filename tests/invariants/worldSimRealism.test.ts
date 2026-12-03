@@ -146,6 +146,10 @@ describe("core football and career realism", () => {
       activeMatch: null, weekSimulation: null,
     });
     const game = useGameStore.getState;
+    const future = fixtures.find(f => f.week === 2)!;
+    game().startMatch(future.id);
+    expect(game().activeMatch).toBeNull();
+    expect(game().gameState!.fixtures[future.id].played).toBe(false);
     expect(game().scheduleMatch(completed.id)).toBe(false);
     expect(game().scheduleMatch(current.id)).toBe(true);
     const scheduled = game().gameState!;
