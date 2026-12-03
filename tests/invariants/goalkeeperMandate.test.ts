@@ -75,6 +75,7 @@ it("uses the scout's evidenced alternative in the only academy trial without bil
   expect(trial).toHaveLength(1);
   expect(trial[0].playerId).toBe(playerId);
   expect(trial[0].roster[0]).toBe(playerId);
+  expect(trial[0].roster).not.toContain(mandate.keeper.playerId);
   expect(decision.advice?.alternative?.observationIds).toEqual([observation.id]);
   expect(resolveGoalkeeperMandateChoice(next, nominate)).toBe(next);
   expect(next.finances!.balance).toBe(state.finances!.balance);

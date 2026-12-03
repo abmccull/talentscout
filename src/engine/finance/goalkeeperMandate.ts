@@ -179,17 +179,18 @@ export function resolveGoalkeeperMandateChoice(state: GameState, choice: Goalkee
     const recommended = verdict === "recommend";
     const trialist = alternative?.prospect ?? m.keeper;
     const sourceIds = mandateAdviceSources(m);
+    const advice = { verdict, week: state.currentWeek, sourceIds, ...(alternative && { alternative, assessmentEarned: sourceIds.length >= 2 }) };
     if (alternative) next = recordAcademyTrialNomination(next, m, state.reports[alternative.reportId]);
     updated = {
       ...m,
       status: "answered",
-      advice: { verdict, week: state.currentWeek, sourceIds, ...(alternative && { alternative, assessmentEarned: sourceIds.length >= 2 }) },
+      advice,
       callback: !recommended,
       outcome: recommended
         ? "The director reserved the academy trial for " + trialist.name + (alternative ? " on your recommendation." : ".")
         : "The director accepted your recommendation to pass and offered a follow-up brief.",
       visits: recommended
-        ? [...m.visits, makeMandateVisit(state, { ...m, keeper: trialist }, "keeper", m.deadlineWeek + 1, "trial")]
+        ? [...m.visits, makeMandateVisit(state, { ...m, advice }, "keeper", m.deadlineWeek + 1, "trial")]
         : m.visits,
     };
   } else if ("visitId" in choice) {

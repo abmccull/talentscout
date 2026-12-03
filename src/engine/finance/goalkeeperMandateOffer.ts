@@ -53,13 +53,13 @@ export function completeOpeningMandatePool(state: GameState): GameState {
 
 export function makeMandateVisit(
   state: GameState,
-  mandate: Pick<GoalkeeperMandate, "id" | "clubId" | "country" | "season" | "keeper" | "winger">,
+  mandate: Pick<GoalkeeperMandate, "id" | "clubId" | "country" | "season" | "keeper" | "winger" | "advice">,
   role: MandateProspectRole,
   week: number,
   purpose: MandateVisit["purpose"],
   funded = false,
 ): MandateVisit {
-  const target = mandate[role],
+  const target = (purpose === "trial" ? mandate.advice?.alternative?.prospect : undefined) ?? mandate[role],
     youth = state.unsignedYouth[target.youthId];
   const id = [mandate.id, role, week, purpose].join("/");
   const day = 5;
@@ -81,6 +81,7 @@ export function makeMandateVisit(
     (y) =>
       y.id !== mandate.keeper.youthId &&
       y.id !== mandate.winger.youthId &&
+      y.id !== target.youthId &&
       !y.sourceLeagueId &&
       !y.retired &&
       !y.placed &&
