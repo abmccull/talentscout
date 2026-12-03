@@ -61,7 +61,7 @@ it("uses the scout's evidenced alternative in the only academy trial without bil
     player: { ...original.player, id: playerId, firstName: "Ellis", lastName: "Banks" } };
   const observation: Observation = { id: "earlier-watch", watchSourceId: "school-cup", season: 1, week: 1,
     context: "schoolMatch", scoutId: accepted.scout.id, playerId, attributeReadings: [], notes: [],
-    flaggedMoments: [{ phase: 1, description: "Claimed the cross under pressure.", positive: true, attribute: "handling" }] };
+    flaggedMoments: [{ phase: 1, description: "Claimed the cross under pressure.", positive: true, attribute: "composure" }] };
   const filed = { id: "independent-report", scoutId: accepted.scout.id, playerId, submittedWeek: 1, submittedSeason: 1,
     evidenceObservationIds: [observation.id], recommendedAction: "inviteForTrial", conviction: "recommend",
     summary: "Claimed the cross under pressure." } as ScoutReport;
