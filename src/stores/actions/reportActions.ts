@@ -7,6 +7,8 @@
  */
 import { createScoutingDecisionReceipt, reconcileScoutingDecisionReviews } from "@/engine/youth/decisionReviews";
 import { sendSeniorIntroduction } from "@/engine/reports/seniorIntroductions";
+import { closeSeniorScoutingCall, endorseVacancyFieldReport } from "@/engine/finance/seniorVacancy";
+import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { conflictsWithGoalkeeperFirstCall } from "@/engine/finance/goalkeeperFirstCall";
 import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import type { GetState, SetState } from "./types";
@@ -111,9 +113,25 @@ function recordRetainerReportDelivery(
 
 export function createReportActions(get: GetState, set: SetState) {
   return {
+    endorseVacancyFieldReport: (callId: string, workId: string) => {
+      const current = get();
+      if (!current.gameState || current.weekSimulation || isWeekPlanningLocked(current.gameState)) return;
+      const next = endorseVacancyFieldReport(current.gameState, callId, workId);
+      if (next === current.gameState) return;
+      set({ gameState: next });
+      queueGameplayAutosave(snapshotPersistedGameState(next, current.activeSession), set);
+    },
+    closeSeniorScoutingCall: (id: string, reportId?: string) => {
+      const current = get();
+      if (!current.gameState || current.weekSimulation || isWeekPlanningLocked(current.gameState)) return;
+      const next = closeSeniorScoutingCall(current.gameState, id, reportId);
+      if (next === current.gameState) return;
+      set({ gameState: next });
+      queueGameplayAutosave(snapshotPersistedGameState(next, current.activeSession), set);
+    },
     sendSeniorIntroduction: (playerId: string, clubId: string, choice: "guaranteed" | "upside", quoteId: string, reportId?: string) => {
       const current = get();
-      if (!current.gameState || current.weekSimulation) return;
+      if (!current.gameState || current.weekSimulation || isWeekPlanningLocked(current.gameState)) return;
       const next = sendSeniorIntroduction(current.gameState, playerId, clubId, choice, quoteId, reportId);
       if (next === current.gameState) return;
       set({ gameState: next });
@@ -140,6 +158,7 @@ export function createReportActions(get: GetState, set: SetState) {
       weaknesses: string[],
       structured?: StructuredReportInput,
       initialAssessment?: InitialAssessmentInput,
+      seniorAction?: "pass",
     ) => {
       const { gameState, selectedPlayerId } = get();
       if (!gameState || !selectedPlayerId) return;
@@ -227,7 +246,8 @@ export function createReportActions(get: GetState, set: SetState) {
         if (comparison.challenge) comparison.challenge = illustrateFrame(comparison.challenge, journal);
       }
       const authoritativeSummary = evidenceAssessment?.generatedSummary ?? summary;
-      const isPass = (evidenceAssessment?.recommendation ?? structured?.recommendedAction) === "pass";
+      const seniorPass = seniorAction === "pass" && !structured && !initialAssessment && player.age >= 18;
+      const isPass = seniorPass || (evidenceAssessment?.recommendation ?? structured?.recommendedAction) === "pass";
       // Passing is a private allocation of attention, never a table-pound or
       // an implicit request to recruit the player.
       if (isPass) conviction = "note";
@@ -361,6 +381,7 @@ export function createReportActions(get: GetState, set: SetState) {
         analystReviewBonus: analystReview?.craftQualityBonus,
       });
       let report = prepared.report;
+      if (seniorPass) report = { ...report, recommendedAction: "pass" };
       if (evidenceAssessment) {
         const claim = evidenceAssessment.claims[0];
         const unknown = evidenceAssessment.unknowns[0];

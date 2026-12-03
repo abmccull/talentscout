@@ -11,25 +11,30 @@ const summaries = {
   expired: "Introduction expired", closed: "Introduction closed",
 };
 
-export function SeniorIntroductionPanel({ playerId, reportId, preferredClubId }: { playerId: string; reportId?: string; preferredClubId?: string }) {
+export function SeniorIntroductionPanel({ playerId, reportId, preferredClubId, onlyPreferred }: { playerId: string; reportId?: string; preferredClubId?: string; onlyPreferred?: boolean }) {
   const state = useGameStore(store => store.gameState);
   const busy = useGameStore(store => Boolean(store.weekSimulation));
   const send = useGameStore(store => store.sendSeniorIntroduction);
   const [clubId, selectClub] = useState("");
   const [choice, choose] = useState<"guaranteed" | "upside">("guaranteed");
-  const recipients = useMemo(() => state ? seniorIntroductionRecipients(state, playerId, reportId) : [], [state, playerId, reportId]);
+  const recipients = useMemo(() => state ? seniorIntroductionRecipients(state, playerId, reportId)
+    .filter(r => !onlyPreferred || r.club.id === preferredClubId) : [], [state, playerId, reportId, onlyPreferred, preferredClubId]);
   const selected = recipients.find(row => row.club.id === (clubId || preferredClubId)) ?? recipients[0];
   const quotes = useMemo(() => selected && state ? seniorIntroductionQuotes(state, selected) : [], [state, selected]);
   if (!state || state.scout.careerPath !== "independent" || !state.players[playerId] || state.players[playerId].age < 18) return null;
   const previous = Object.values(state.seniorIntroductions ?? {}).filter(item => item.playerId === playerId
+    && (!onlyPreferred || item.clubId === preferredClubId)
     && (!reportId || item.source.kind === "report" && item.source.id === reportId));
-  if (!recipients.length && !previous.length) return null;
+  if (!recipients.length && !previous.length) return onlyPreferred
+    ? <p className="my-2 text-sm">The club cannot take this introduction on the current report and terms.</p> : null;
   const quote = quotes.find(item => item.choice === choice);
   return <section aria-label="First-team introduction" className="my-4 border-y border-[var(--border)] py-3 text-sm">
     <h3 className="font-semibold">First-team introduction</h3>
     <div role="status">{previous.map(item => <p key={item.id} className="mt-1">
       {summaries[item.status]} · {state.clubs[item.clubId]?.name ?? "Unidentified club"} · S{item.sent.season} W{item.sent.week}
       {item.status === "open" && ` · Open through S${item.expires.season} W${item.expires.week}`}
+      {item.vacancyTrial && <span className="block">{state.players[playerId].firstName} {state.players[playerId].lastName} · {item.vacancyTrial.status === "booked" && item.status === "open"
+        ? `Trial booked for S${item.vacancyTrial.date.season} W${item.vacancyTrial.date.week}.` : item.vacancyTrial.reason}</span>}
     </p>)}</div>
     {selected && <details className="mt-2">
       <summary className="cursor-pointer py-2 font-medium">Introduce to a club</summary>
@@ -44,7 +49,7 @@ export function SeniorIntroductionPanel({ playerId, reportId, preferredClubId }:
       {quotes.length > 0 && <PlacementAgreementChoices state={state} sourceId={selected.introduction.id} clubName={selected.club.name}
         quotes={quotes} selected={choice} onChoose={choose} />}
       {quote ? <Button disabled={busy} onClick={() => send(playerId, selected.club.id, choice, quote.id, reportId)}>
-        Send introduction
+        {selected.introduction.vacancyTrial ? "Send to the reserved trial" : "Send introduction"}
       </Button> : <p>No funded terms are currently available.</p>}
     </details>}
   </section>;

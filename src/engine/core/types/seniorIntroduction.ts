@@ -5,6 +5,11 @@ export interface SeniorScoutingCall {
   id: string; clubId: string; position: Position; playerId: string; sourceClubId: string;
   opened: GameDate; expires: GameDate; fixtureIds: string[]; playersAtPosition: string[];
   reason: string; closed?: string;
+  /** Absent on legacy directed assignments. */
+  kind?: "openVacancy" | "namedOpinion";
+  nominationId?: string;
+  passReportId?: string;
+  passReportIds?: string[];
 }
 
 /** An independent owner's disclosure and prospectively accepted club fee schedule. */
@@ -25,4 +30,12 @@ export interface SeniorIntroduction {
   status: "open" | "declined" | "expired" | "closed" | "registered";
   movementId?: string;
   resolved?: GameDate;
+  vacancyTrial?: {
+    callId: string;
+    position: Position;
+    incumbentIds: string[];
+    date: GameDate;
+    status: "booked" | "passed" | "declined";
+    reason?: string;
+  };
 }

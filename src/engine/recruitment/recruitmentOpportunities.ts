@@ -302,6 +302,7 @@ function seniorOutcome(intro: SeniorIntroduction, today: { season: number; week:
   if (intro.status === "expired" || compareDates(today, intro.expires) > 0) {
     return { outcome: "expired", outcomeWeek: intro.expires.week, outcomeSeason: intro.expires.season };
   }
+  if (intro.vacancyTrial) return { outcome: intro.vacancyTrial.status === "booked" ? "trial" : "accepted" };
   return { outcome: "delivered" };
 }
 

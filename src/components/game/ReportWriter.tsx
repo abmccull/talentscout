@@ -848,6 +848,7 @@ export function ReportWriter() {
       selectedWeaknesses,
       isYouthCase && !initialAssessmentMode ? structuredInput : undefined,
       initialAssessmentMode ? initialAssessmentInput ?? undefined : undefined,
+      !isYouthCase && player.age >= 18 && recommendedAction === "pass" ? "pass" : undefined,
     );
   };
 
@@ -1722,8 +1723,13 @@ export function ReportWriter() {
               canSubmit={canSubmit}
               reportStatusTotalRemaining={reportStatus.totalRemaining}
               conviction={conviction}
+              seniorPass={!isYouthCase && player.age >= 18 ? {
+                selected: recommendedAction === "pass",
+                choose: () => { setIsDirty(true); setRecommendedAction("pass"); setConviction("note"); },
+              } : undefined}
               remainingTablePounds={remainingTablePounds}
               onConvictionChange={(key) => {
+                if (!isYouthCase) setRecommendedAction("inviteForTrial");
                 setIsDirty(true);
                 setConviction(key);
                 useTutorialStore.getState().completeMilestone("wroteReport");

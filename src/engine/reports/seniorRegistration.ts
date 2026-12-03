@@ -2,6 +2,7 @@ import type { GameState, PlayerMovementEvent } from "@/engine/core/types";
 import type { SeniorIntroduction } from "@/engine/core/types/seniorIntroduction";
 import { gameDateOrdinal } from "@/engine/core/gameDate";
 import { registerAgencyPlacement } from "@/engine/finance/agencyPlacementAgreements";
+import { settleSeniorVacancyTrial } from "./seniorVacancyTrial";
 
 /** Reconcile only recommendations present on the pre-tick state against new authoritative registrations. */
 export function settleSeniorIntroductions(before: GameState, state: GameState): GameState {
@@ -23,7 +24,7 @@ export function settleSeniorIntroductions(before: GameState, state: GameState): 
       const matchesPath = receipt.pathway === "transfer" ? move.type === "permanentTransfer" && move.fromClubId === receipt.ownerClubId
         : receipt.pathway === "freeAgent" ? move.type === "freeAgentSigning"
           : move.type === "loanBuyOption" && move.fromClubId === receipt.ownerClubId && move.loanDealId === receipt.loanDealId;
-      if (matchesPath && move.toClubId === receipt.clubId) {
+      if (matchesPath && move.toClubId === receipt.clubId && (!receipt.vacancyTrial || receipt.vacancyTrial.status === "passed")) {
         resolved = { season: move.season, week: move.week };
         const legacyReferenceId = ["recruitment-opportunity:" + receipt.id, "transfer", move.playerId,
           move.fromClubId ?? "", move.toClubId, `s${move.season}w${move.week}`, "placementFee"].join(":");
@@ -37,7 +38,10 @@ export function settleSeniorIntroductions(before: GameState, state: GameState): 
       if (move.type !== "contractRenewal") { status = "closed"; resolved = { season: move.season, week: move.week }; break; }
     }
     if (status === "open" && now > expiry) status = "expired";
-    if (status === "open") continue;
+    if (status === "open") {
+      state = settleSeniorVacancyTrial(state, receipt);
+      continue;
+    }
     const reportId = receipt.source.kind === "report" ? receipt.source.id : undefined;
     const report = reportId && state.reports[reportId];
     state = { ...state, seniorIntroductions: { ...state.seniorIntroductions,

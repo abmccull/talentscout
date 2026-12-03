@@ -9,7 +9,7 @@ import { ensureScoutingCaseForReport } from "@/engine/reports/scoutingCases";
 import { createRNG } from "@/engine/rng";
 import { getCommissionDisclosureRisk } from "@/engine/youth/caseWork";
 import { canPitchPlacementReport } from "@/engine/youth/placementOffers";
-import { seniorCallEvidence } from "../finance/seniorScoutingCalls";
+import { canNominateForSeniorCall, fitsSeniorVacancy } from "../finance/seniorVacancy";
 
 export interface SeniorRecipient {
   club: Club;
@@ -20,8 +20,7 @@ export interface SeniorRecipient {
 function knownRecipients(state: GameState, playerId: string, report?: ScoutReport): Map<string, string> {
   const known = new Map<string, string>();
   const call = state.finances?.seniorScoutingCall;
-  if (call && report && call.playerId === playerId && !call.closed && seniorCallEvidence(state, call, report.evidenceObservationIds ?? []) &&
-    gameDateOrdinal({ season: state.currentSeason, week: state.currentWeek }) <= gameDateOrdinal(call.expires)) {
+  if (call && report && canNominateForSeniorCall(state, call, report)) {
     known.set(call.clubId, call.reason);
   }
   for (const client of state.finances?.clientRelationships ?? []) {
@@ -56,6 +55,10 @@ export function seniorIntroductionRecipients(state: GameState, playerId: string,
   const now = { season: state.currentSeason, week: state.currentWeek };
   const nowOrdinal = gameDateOrdinal(now);
   const report = filedReport(state, playerId, reportId);
+  if (report?.staffVacancySource) {
+    const call = finance.seniorScoutingCall;
+    if (!call || call.id !== report.staffVacancySource.callId || !canNominateForSeniorCall(state, call, report)) return [];
+  }
   if ((reportId && !report) || (report && (report.conviction === "note" || report.recommendedAction === "pass"
     || Object.values(state.reports).some(newer => newer.supersedesReportId === report.id)
     || (report.decisionDeadlineWeek !== undefined && report.decisionDeadlineSeason !== undefined
@@ -85,6 +88,12 @@ export function seniorIntroductionRecipients(state: GameState, playerId: string,
     .map(item => item.targetClubId));
   return [...recipients].flatMap(([clubId, reason]): SeniorRecipient[] => {
     const club = state.clubs[clubId];
+    const call = finance.seniorScoutingCall;
+    const vacancy = call?.kind === "openVacancy" && call.clubId === clubId && report && canNominateForSeniorCall(state, call, report) ? call : undefined;
+    if (report?.staffVacancySource && !vacancy) return [];
+    if (vacancy && gameDateOrdinal(addGameWeeks(state.fixtures ?? {}, now, 1)) > gameDateOrdinal(expires)) return [];
+    if (Object.values(state.seniorIntroductions ?? {}).some(i => i.status === "open" && i.clubId === clubId && i.vacancyTrial
+      && fitsSeniorVacancy(player, i.vacancyTrial.position) && gameDateOrdinal(i.expires) >= nowOrdinal)) return [];
     if (!club || clubId === ownerClubId || (loan && loan.loanClubId !== clubId)
       || (agent && (agent.releasedFrom === clubId || agent.npcInterest.length >= 3 || agent.npcInterest.some(i => i.clubId === clubId)))
       || getCommissionDisclosureRisk(state, playerId, clubId) || (report && !canPitchPlacementReport(state, report, clubId))) return [];
@@ -92,10 +101,12 @@ export function seniorIntroductionRecipients(state: GameState, playerId: string,
       && move.season === now.season && move.week === now.week && move.type !== "loanStart");
     if (alreadyDelivered.has(clubId) || priorMove || report?.retainerDelivery?.clubId === clubId || report?.creditedClientClubId === clubId) return [];
     const id = "senior-introduction:" + [scout.id, playerId, clubId, source.kind, source.id,
-      loan?.id ?? (ownerClubId || String(agent && agent.releasedSeason))].map(encodeURIComponent).join(":");
+      loan?.id ?? (ownerClubId || String(agent && agent.releasedSeason)), ...(vacancy ? [vacancy.id] : [])].map(encodeURIComponent).join(":");
     if (state.seniorIntroductions?.[id] || Object.values(state.seniorIntroductions ?? {}).some(prior =>
       prior.playerId === playerId && prior.clubId === clubId && prior.status === "open" && gameDateOrdinal(prior.expires) >= nowOrdinal)) return [];
-    return [{ club, reason, introduction: { id, scoutId: scout.id, playerId, clubId, source,
+    return [{ club, reason: vacancy?.reason ?? reason, introduction: { id, scoutId: scout.id, playerId, clubId, source,
+      ...(vacancy && { vacancyTrial: { callId: vacancy.id, position: vacancy.position, incumbentIds: [...vacancy.playersAtPosition],
+        date: addGameWeeks(state.fixtures ?? {}, now, 1), status: "booked" as const } }),
       pathway, ownerClubId: ownerClubId || undefined, loanDealId: loan?.id, priorMovementIds, sent: now, expires } }];
   }).sort((a,b) => a.club.name.localeCompare(b.club.name) || a.club.id.localeCompare(b.club.id));
 }
@@ -114,7 +125,7 @@ export function sendSeniorIntroduction(state: GameState, playerId: string, clubI
   if (!quote) return state;
   const intro: SeniorIntroduction = { ...recipient.introduction, quoted: quote, status: "open" };
   let updated = state;
-  if (intro.pathway === "freeAgent") {
+  if (intro.pathway === "freeAgent" && !intro.vacancyTrial) {
     const agent = state.freeAgentPool!.agents.find(item => item.playerId === playerId)!;
     const considered = considersIntroducedFreeAgent(state, state.players[playerId], agent, recipient.club, createRNG(intro.id));
     if (considered) {
@@ -132,6 +143,10 @@ export function sendSeniorIntroduction(state: GameState, playerId: string, clubI
     updated = { ...updated, reports: { ...state.reports, [linked.report.id]: linked.report },
       reportDeliveries: { ...state.reportDeliveries, [intro.id]: delivery }, scoutingCases: { ...linked.scoutingCases,
         [delivery.caseId]: { ...linked.scoutingCase, deliveryIds: [...new Set([...linked.scoutingCase.deliveryIds, intro.id])] } } };
+  }
+  if (intro.vacancyTrial) {
+    const finance = updated.finances!;
+    updated = { ...updated, finances: { ...finance, seniorScoutingCall: { ...finance.seniorScoutingCall!, nominationId: intro.id } } };
   }
   return { ...updated, seniorIntroductions: { ...state.seniorIntroductions, [intro.id]: intro } };
 }
