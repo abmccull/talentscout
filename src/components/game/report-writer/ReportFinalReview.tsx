@@ -33,6 +33,7 @@ interface ReportFinalReviewProps {
   canSubmit: boolean;
   reportStatusTotalRemaining: number;
   conviction: ConvictionLevel;
+  seniorPass?: { selected: boolean; choose: () => void };
   remainingTablePounds: number;
   onConvictionChange: (conviction: ConvictionLevel) => void;
   isTablePound: boolean;
@@ -64,6 +65,7 @@ export function ReportFinalReview({
   canSubmit,
   reportStatusTotalRemaining,
   conviction,
+  seniorPass,
   remainingTablePounds,
   onConvictionChange,
   isTablePound,
@@ -95,6 +97,7 @@ export function ReportFinalReview({
         canSubmit={canSubmit}
         reportStatusTotalRemaining={reportStatusTotalRemaining}
         conviction={conviction}
+        seniorPass={seniorPass}
         remainingTablePounds={remainingTablePounds}
         onConvictionChange={onConvictionChange}
         isTablePound={isTablePound}
@@ -128,6 +131,7 @@ function CardLike({
   canSubmit,
   reportStatusTotalRemaining,
   conviction,
+  seniorPass,
   remainingTablePounds,
   onConvictionChange,
   isTablePound,
@@ -260,7 +264,7 @@ function CardLike({
                       type="radio"
                       name="report-conviction"
                       value={key}
-                      checked={conviction === key}
+                      checked={!seniorPass?.selected && conviction === key}
                       disabled={isDisabled}
                       onChange={() => onConvictionChange(key)}
                     />
@@ -269,18 +273,22 @@ function CardLike({
                       className={`block min-h-12 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--ring)] ${
                         isDisabled ? "cursor-not-allowed opacity-40" : "cursor-pointer hover:border-white/20"
                       } ${
-                        conviction === key
+                        !seniorPass?.selected && conviction === key
                           ? key === "tablePound"
                             ? "border-red-400/60 bg-red-400/10 text-red-200"
                             : "border-[var(--primary)] bg-[var(--surface-selected)] text-[var(--foreground)]"
                           : "border-white/10 bg-white/[0.025] text-zinc-300"
                       }`}
                     >
-                      <span className="flex items-center justify-between gap-2">{convictionLabel(key)}{conviction === key && <Check size={14} className="shrink-0" aria-hidden="true" />}</span>
+                      <span className="flex items-center justify-between gap-2">{convictionLabel(key)}{!seniorPass?.selected && conviction === key && <Check size={14} className="shrink-0" aria-hidden="true" />}</span>
                     </label>
                   </div>
                 );
               })}
+              {seniorPass && <label className="flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border border-white/10 px-3 text-xs">
+                <input type="radio" name="report-conviction" checked={seniorPass.selected} onChange={seniorPass.choose} />
+                Pass for now
+              </label>}
             </div>
           </fieldset>
           {isTablePound && (

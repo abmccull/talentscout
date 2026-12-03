@@ -39,6 +39,7 @@ it.skipIf(IS_YOUTH_EARLY_ACCESS)("takes a first-team club's call through an offi
     const watch = seniorCallEvidence(state, call)!;
     expect(watch).toMatchObject({ playerId: call.playerId, matchId: fixture.id, context: "liveMatch" });
     store().selectPlayer(call.playerId);
+    const beforeReport = state;
     store().submitReport("recommend", "The player kept his passing options open under pressure in the league match.", [], []);
     state = store().gameState!;
     const report = Object.values(state.reports).find(r => r.playerId === call.playerId)!;
@@ -54,6 +55,16 @@ it.skipIf(IS_YOUTH_EARLY_ACCESS)("takes a first-team club's call through an offi
     expect(store().gameState!.seniorIntroductions?.[recipient.introduction.id]).toMatchObject({
       status: "open", pathway: "transfer", source: { kind: "report", id: report.id }, playerId: call.playerId, clubId: call.clubId });
     expect(store().gameState!.finances!.balance).toBe(state.finances!.balance);
+    useGameStore.setState({ gameState: beforeReport });
+    store().selectPlayer(call.playerId);
+    store().submitReport("note", "I would pass after seeing him lose his runner twice.", [], [], undefined, undefined, "pass");
+    const pass = Object.values(store().gameState!.reports).find(r => r.playerId === call.playerId)!;
+    expect(pass).toMatchObject({ recommendedAction: "pass", conviction: "note", evidenceObservationIds: expect.arrayContaining([watch.id]) });
+    store().closeSeniorScoutingCall(call.id, pass.id);
+    const advised = store().gameState!;
+    expect(advised.finances!.seniorScoutingCall).toMatchObject({ passReportId: pass.id });
+    expect(advised.finances!.seniorScoutingCall!.closed).toBeUndefined();
+    expect(advised.finances!.balance).toBe(beforeReport.finances!.balance);
     return;
   }
   throw new Error("No called prospect could be watched: " + checked.join(", "));

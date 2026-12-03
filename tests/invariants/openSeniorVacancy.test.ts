@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import type { GameState, Observation, Scout, ScoutReport, StaffScoutingWorkProduct } from "@/engine/core/types";
+import { initializeFinances } from "@/engine/finance";
+import { closeSeniorScoutingCall, endorseVacancyFieldReport, seniorVacancyBook } from "@/engine/finance/seniorVacancy";
+import { seniorIntroductionQuotes, seniorIntroductionRecipients, sendSeniorIntroduction } from "@/engine/reports/seniorIntroductions";
+import { settleSeniorIntroductions } from "@/engine/reports/seniorRegistration";
+import { selectOpportunityDrivenTransfers } from "@/engine/core/gameLoop";
+import { createRNG } from "@/engine/rng";
+import { getLifecycleWorld, resolvePlayerMovements, withLifecycleWorld } from "@/engine/world/playerLifecycle";
+import { buildAbstractCompetitionHarness, minimalGameState } from "./abstractCompetitionHarness";
+
+const buyer = "abstract-b", seller = "abstract-a", alternative = seller + "-8", preferred = "abstract-c-8";
+function world() {
+  const w = buildAbstractCompetitionHarness();
+  const scout = { id: "owner", careerPath: "independent", careerTier: 2, reputation: 45 } as Scout;
+  const finances = initializeFinances(scout, "independent", "normal");
+  const reserve = { ...w.players[alternative], id: "cover" };
+  const players = { ...w.players, cover: reserve, [alternative]: { ...w.players[alternative], attributes: { ...w.players[alternative].attributes, dribbling: 20 } },
+    [buyer + "-8"]: { ...w.players[buyer + "-8"], attributes: { ...w.players[buyer + "-8"].attributes, dribbling: 10 } } };
+  const clubs = { ...w.clubs, [seller]: { ...w.clubs[seller], playerIds: [...w.clubs[seller].playerIds, reserve.id] },
+    [buyer]: { ...w.clubs[buyer], budget: 20_000_000, scoutingBudget: 90_000, weeklyWageBudget: 1_000_000 } };
+  const watch: Observation = { id: "old-match", context: "liveMatch", matchId: "earlier-fixture", scoutId: scout.id, playerId: alternative,
+    week: 1, season: 3, notes: [], flaggedMoments: [], attributeReadings: [] };
+  const report: ScoutReport = { id: "old-report", playerId: alternative, scoutId: scout.id, submittedWeek: 2, submittedSeason: 3,
+    conviction: "recommend", summary: "He got his body across the defender.", attributeAssessments: [], strengths: [], weaknesses: [],
+    evidenceObservationIds: [watch.id], qualityScore: 75, estimatedValue: 65_000 };
+  finances.seniorScoutingCall = { id: "vacancy", kind: "openVacancy", playerId: preferred, clubId: buyer, sourceClubId: "abstract-c", position: "LW",
+    playersAtPosition: [buyer + "-8"], reason: "Left wing cover", fixtureIds: ["preferred-fixture"], opened: { season: 3, week: 3 }, expires: { season: 3, week: 7 } };
+  return minimalGameState({ ...w, clubs, players, scout, finances, currentWeek: 3, currentSeason: 3, observations: { [watch.id]: watch },
+    reports: { [report.id]: report }, scoutingCases: {}, reportDeliveries: {}, inbox: [], contacts: {}, fixtures: {}, seed: "vacancy", playerMovementHistory: [],
+    freeAgentPool: { agents: [], lastRefreshSeason: 3, totalReleasedThisSeason: 0, totalSignedThisSeason: 0, totalRetiredThisSeason: 0 } });
+}
+function nomination(state: GameState, reportId = "old-report") {
+  const recipient = seniorIntroductionRecipients(state, alternative, reportId).find(row => row.club.id === buyer)!;
+  expect(recipient).toBeDefined();
+  const quote = seniorIntroductionQuotes(state, recipient)[0];
+  return { id: recipient.introduction.id, quote, sent: sendSeniorIntroduction(state, alternative, buyer, quote.choice, quote.id, reportId) };
+}
+
+describe("the director's single trial place", () => {
+  it("lets a known alternative earn the vacancy, reach real transfer selection and pay on one registration", () => {
+    const state = world(), call = state.finances!.seniorScoutingCall!;
+    expect(seniorVacancyBook(state, call).map(p => p.id)).toEqual([preferred, alternative]);
+    const { id, quote, sent } = nomination(state);
+    expect(sent.finances!.seniorScoutingCall?.nominationId).toBe(id);
+    expect(sent.finances!.balance).toBe(state.finances!.balance);
+    expect(sendSeniorIntroduction(sent, alternative, buyer, quote.choice, quote.id)).toBe(sent);
+    expect(closeSeniorScoutingCall(sent, call.id)).toBe(sent);
+    expect(selectOpportunityDrivenTransfers(sent, createRNG("before-trial"))).toEqual([]);
+    const passed = settleSeniorIntroductions(sent, { ...JSON.parse(JSON.stringify(sent)), currentWeek: 4 });
+    expect(passed.seniorIntroductions?.[id]).toMatchObject({ status: "open", vacancyTrial: { status: "passed" } });
+    expect(passed.finances!.balance).toBe(sent.finances!.balance);
+    expect(settleSeniorIntroductions(passed, passed)).toBe(passed);
+    const offer = Array.from({ length: 60 }, (_, i) => selectOpportunityDrivenTransfers(passed, createRNG("terms-" + i))[0]).find(Boolean)!;
+    expect(offer).toMatchObject({ playerId: alternative, toClubId: buyer });
+    const registered = resolvePlayerMovements(getLifecycleWorld(passed), [{ ...offer, type: "permanentTransfer" }], 4, 3, 38);
+    expect(registered.rejected).toEqual([]);
+    const paid = settleSeniorIntroductions(passed, withLifecycleWorld(passed, registered.state));
+    expect(paid.players[alternative].clubId).toBe(buyer);
+    expect(paid.seniorIntroductions?.[id]?.status).toBe("registered");
+    expect(paid.finances!.agencyPlacementAgreements).toHaveLength(1);
+    expect(settleSeniorIntroductions(sent, paid).finances!.balance).toBe(paid.finances!.balance);
+  });
+  it("accepts cited advice to pass or an uncredited decline, and rejects stale or unsupported recommendations", () => {
+    const state = world(), call = state.finances!.seniorScoutingCall!, r = state.reports["old-report"];
+    const { quote } = nomination(state);
+    for (const unavailable of [
+      { ...state, currentWeek: 8 }, { ...state, observations: {} },
+      { ...state, reports: { [r.id]: { ...r, intendedClubId: seller } } },
+      { ...state, finances: { ...state.finances!, seniorScoutingCall: { ...call, kind: undefined } } },
+      { ...state, clubs: { ...state.clubs, [buyer]: { ...state.clubs[buyer], playerIds: [...state.clubs[buyer].playerIds, preferred] } } },
+    ]) expect(sendSeniorIntroduction(unavailable, alternative, buyer, quote.choice, quote.id)).toBe(unavailable);
+    const pass = { ...state, reports: { [r.id]: { ...r, recommendedAction: "pass" as const, conviction: "note" as const } } };
+    const done = closeSeniorScoutingCall(pass, call.id, r.id);
+    expect(done.finances!.seniorScoutingCall?.passReportId).toBe(r.id);
+    expect(done.finances!.seniorScoutingCall?.closed).toBeUndefined();
+    expect(done.finances!.clientRelationships[0]?.totalReportsDelivered).toBe(1);
+    expect(closeSeniorScoutingCall(done, call.id, r.id)).toBe(done);
+    expect(closeSeniorScoutingCall(state, call.id).finances!.clientRelationships).toEqual(state.finances!.clientRelationships);
+  });
+  it("separates football, budget and vacancy closure with no payment for failed trials", () => {
+    const state = world();
+    const { sent, id } = nomination(state);
+    const rejected = (next: GameState) => settleSeniorIntroductions(sent, { ...next, currentWeek: 4 }).seniorIntroductions![id];
+    expect(rejected({ ...sent, players: { ...sent.players, [alternative]: { ...sent.players[alternative],
+      attributes: { ...sent.players[alternative].attributes, dribbling: 1 } } } })).toMatchObject({ status: "declined", vacancyTrial: { status: "declined" } });
+    expect(rejected({ ...sent, clubs: { ...sent.clubs, [buyer]: { ...sent.clubs[buyer], weeklyWageBudget: 1, budget: 1 } } })).toMatchObject({
+      status: "declined", vacancyTrial: { status: "passed", reason: expect.stringContaining("budget") } });
+    expect(rejected({ ...sent, clubs: { ...sent.clubs, [buyer]: { ...sent.clubs[buyer], playerIds: [...sent.clubs[buyer].playerIds, preferred] } } }))
+      .toMatchObject({ status: "declined", vacancyTrial: { reason: expect.stringContaining("filled") } });
+  });
+  it("lets the owner stand behind a signed-off staff fixture without claiming a personal watch or disclosing client work", () => {
+    const state = world();
+    const product: StaffScoutingWorkProduct = { id: "fixture-read", playerId: alternative, employeeId: "associate", employeeName: "R. Day",
+      createdSeason: 3, createdWeek: 1, status: "approved", reviewerId: "owner", qualityScore: 57, suggestedConviction: "investigate",
+      signals: [{ id: "field", category: "performance", evidenceDate: { season: 3, week: 1 }, source: "liveCoverage", statement: "Received under the marker.", confidence: "working" }],
+      limitation: "Only one half played.", fixtureVisit: { id: "match", day: 5, kind: "associate", fee: 150, attribute: "dribbling", low: 8, high: 13 } };
+    state.finances!.staffWorkProducts = [product]; state.observations = {}; state.reports = {};
+    expect(seniorVacancyBook(state, state.finances!.seniorScoutingCall!).map(p => p.id)).toContain(alternative);
+    const backed = endorseVacancyFieldReport(state, "vacancy", product.id), report = Object.values(backed.reports)[0];
+    expect(report.summary).toContain(product.employeeName);
+    expect(backed.observations).toEqual({});
+    expect(nomination(backed, report.id).sent.finances!.seniorScoutingCall?.nominationId).toBeTruthy();
+    expect(endorseVacancyFieldReport(backed, "vacancy", product.id)).toBe(backed);
+    const restricted = { ...state, finances: { ...state.finances!, staffWorkProducts: [{ ...product, clientClubId: seller }] } };
+    expect(endorseVacancyFieldReport(restricted, "vacancy", product.id)).toBe(restricted);
+  });
+});

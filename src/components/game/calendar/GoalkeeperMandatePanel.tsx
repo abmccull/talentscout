@@ -25,13 +25,13 @@ let requestedMandateId: string | undefined;
 export function MandateDeskNotice({ state, open }: { state: GameState; open: () => void }) {
   const mandate = useMemo(() => getGoalkeeperMandate(state), [state]);
   const firstTeam = state.finances?.seniorScoutingCall;
-  if (firstTeam && !firstTeam.closed && state.scout.careerPath === "independent" && state.scout.primarySpecialization !== "youth" &&
+  if (firstTeam && !firstTeam.closed && !firstTeam.nominationId && state.scout.careerPath === "independent" && state.scout.primarySpecialization !== "youth" &&
     gameDateOrdinal({ season: state.currentSeason, week: state.currentWeek }) <= gameDateOrdinal(firstTeam.expires) &&
     (state.scout.primarySpecialization === "firstTeam" || !mandate || mandate.season !== state.currentSeason || state.currentWeek > mandate.deadlineWeek)) {
     const player = state.players[firstTeam.playerId];
     return <section aria-label="First-team scouting decision" className="my-4 flex flex-wrap items-center justify-between gap-3 border-y border-[var(--border)] py-3">
-      <div><h2 className="font-semibold">{state.clubs[firstTeam.clubId]?.name} wants a first-team report</h2>
-        <p className={detail}>{player?.firstName} {player?.lastName} · {firstTeam.position} · Due S{firstTeam.expires.season} W{firstTeam.expires.week}</p></div>
+      <div><h2 className="font-semibold">{state.clubs[firstTeam.clubId]?.name} {firstTeam.kind === "openVacancy" ? "has a first-team trial place" : "wants a first-team report"}</h2>
+        <p className={detail}>{firstTeam.kind === "openVacancy" ? "Your recommendation" : [player?.firstName, player?.lastName].join(" ")} · {firstTeam.position} · Due S{firstTeam.expires.season} W{firstTeam.expires.week}</p></div>
       <button type="button" className={secondary} onClick={() => { requestedMandateId = firstTeam.id; open(); }}>Open scouting calendar</button>
     </section>;
   }

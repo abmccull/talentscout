@@ -1082,6 +1082,8 @@ export function selectOpportunityDrivenTransfers(
 
   for (const opportunity of deriveRecruitmentOpportunities(state)) {
     if (!ACTIONABLE_RECRUITMENT_OUTCOMES.has(opportunity.outcome)) continue;
+    const trial = state.seniorIntroductions?.[opportunity.deliveryId]?.vacancyTrial;
+    if (trial && trial.status !== "passed") continue;
     const report = state.reports[opportunity.reportId];
     if (!report || report.conviction === "note") continue;
     const player = state.players[opportunity.playerId];

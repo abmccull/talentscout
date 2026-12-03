@@ -3,6 +3,8 @@
 import type { GameState } from "@/engine/core/types";
 import { useEffect, useRef, useState } from "react";
 import { currentSeniorCallFixture, seniorCallEvidence } from "@/engine/finance/seniorScoutingCalls";
+import { seniorReportWatch, seniorStaffRead, seniorVacancyBook, vacancyBrief } from "@/engine/finance/seniorVacancy";
+import { getWeeklyStaffSignoffs } from "@/engine/finance/staffWorkReview";
 import { gameDateOrdinal } from "@/engine/core/gameDate";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { useGameStore } from "@/stores/gameStore";
@@ -14,6 +16,11 @@ export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: 
   const openMatch = useGameStore(s => s.startMatch);
   const select = useGameStore(s => s.selectPlayer);
   const open = useGameStore(s => s.setScreen);
+  const close = useGameStore(s => s.closeSeniorScoutingCall);
+  const approve = useGameStore(s => s.approveStaffWorkProduct);
+  const endorse = useGameStore(s => s.endorseVacancyFieldReport);
+  const busy = useGameStore(s => Boolean(s.weekSimulation));
+  const [picked, pick] = useState("");
   const [bookingFeedback, setBookingFeedback] = useState("");
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -25,23 +32,47 @@ export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: 
   const call = state.finances?.seniorScoutingCall;
   if (!call || state.scout.careerPath !== "independent" || state.scout.primarySpecialization === "youth" ||
     gameDateOrdinal({ season: state.currentSeason, week: state.currentWeek }) > gameDateOrdinal(call.expires)) return null;
-  const player = state.players[call.playerId], club = state.clubs[call.clubId];
-  if (!player || !club) return null;
-  const name = player.firstName + " " + player.lastName;
-  const fixture = currentSeniorCallFixture(state, call);
+  const club = state.clubs[call.clubId];
+  if (!club) return null;
+  const named = state.players[call.playerId];
+  const book = seniorVacancyBook(state, call);
+  const player = book.find(p => p.id === picked) ?? book[0];
+  const name = player ? player.firstName + " " + player.lastName : "";
+  const fixture = player && currentSeniorCallFixture(state, call, player.id);
   const booked = fixture && state.schedule.activities.some(a => a?.type === "attendMatch" && a.targetId === fixture.id);
-  const watched = seniorCallEvidence(state, call);
-  const filed = watched && Object.values(state.reports).some(r => r.playerId === player.id && r.scoutId === state.scout.id
-    && r.conviction !== "note" && r.recommendedAction !== "pass" && seniorCallEvidence(state, call, r.evidenceObservationIds ?? []));
+  const watched = call.kind === "openVacancy"
+    ? Object.values(state.observations).find(o => o.playerId === player?.id && o.scoutId === state.scout.id && o.context === "liveMatch" && o.matchId)
+    : seniorCallEvidence(state, call);
+  const field = player && call.kind === "openVacancy" ? seniorStaffRead(state, player.id) : undefined;
+  const filed = Object.values(state.reports).filter(r => r.playerId === player?.id && (r.conviction !== "note" || r.recommendedAction === "pass")
+    && seniorReportWatch(state, call, r)).sort((a,b) => b.submittedSeason - a.submittedSeason || b.submittedWeek - a.submittedWeek || (b.revision ?? 0) - (a.revision ?? 0))[0];
+  const nominee = call.nominationId && state.seniorIntroductions?.[call.nominationId];
+  const locked = busy || isWeekPlanningLocked(state);
+  const openVacancy = call.kind === "openVacancy";
   return <section aria-label="First-team scouting call" className="mb-5 border-b border-[var(--border)] pb-4">
     <h2 tabIndex={-1} ref={title} className="scroll-mt-28 font-semibold text-white">First-team call from {club.name}</h2>
-    <p className="mt-1 text-sm">{call.reason}. The director wants your view on {name} ({player.position}) by S{call.expires.season} W{call.expires.week}.</p>
-    {call.closed ? <p className="mt-2 text-sm">{call.closed}</p> : <>
-      {!watched && fixture && <div className="mt-2">
+    <p className="mt-1 text-sm">{call.reason}. {openVacancy ? <>One trial place for a {call.position} who can {vacancyBrief[call.position].request}.
+      {named && <> The director has mentioned {named.firstName} {named.lastName}.</>} You can put forward someone your agency has watched.</>
+      : <>The director wants your view on {name} ({call.position}).</>} Reply by S{call.expires.season} W{call.expires.week}.</p>
+    {call.closed ? <p className="mt-2 text-sm">{call.closed}</p> : nominee ? <SeniorIntroductionPanel playerId={nominee.playerId}
+      reportId={nominee.source.kind === "report" ? nominee.source.id : undefined} preferredClubId={club.id} onlyPreferred /> : <>
+      {openVacancy && book.length > 0 && <label className="mt-3 grid max-w-md gap-1 text-sm">Choose a candidate
+        <select value={player?.id} onChange={e => { pick(e.target.value); setBookingFeedback(""); }}
+          className="min-h-11 rounded border border-[var(--border)] bg-[var(--background)] px-2">
+          {book.map(p => <option key={p.id} value={p.id}>{p.firstName} {p.lastName} · {p.id === call.playerId ? "Director’s suggestion" : "Agency scouting book"}</option>)}
+        </select></label>}
+      {player && fixture && <div className="mt-2">
         <p className="mb-1 text-sm">{state.clubs[fixture.homeClubId]?.name} v {state.clubs[fixture.awayClubId]?.name} · W{fixture.week}. Check the team sheet for {name} at kickoff.</p>
         <Button size="sm" variant="outline" disabled={isWeekPlanningLocked(state)} onClick={() => {
-          if (booked) return openMatch(fixture.id, call.id);
-          schedule(fixture.id, call.id);
+          const callId = player.id === call.playerId && call.fixtureIds.includes(fixture.id) ? call.id : undefined;
+          if (booked) {
+            openMatch(fixture.id, callId);
+            const store = useGameStore.getState(), match = store.activeMatch;
+            if (match?.fixtureId === fixture.id && [...(match.homeStarterIds ?? []), ...(match.awayStarterIds ?? [])].includes(player.id))
+              store.setFocus(player.id, "general");
+            return;
+          }
+          schedule(fixture.id, callId);
           const saved = useGameStore.getState().gameState?.schedule.activities.some(a => a?.type === "attendMatch" && a.targetId === fixture.id);
           setBookingFeedback(saved ? "" : "Make room in this week's calendar before booking the match.");
         }}>
@@ -49,11 +80,26 @@ export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: 
         </Button>
         {bookingFeedback && !booked && <p role="status" className="mt-1 text-sm">{bookingFeedback}</p>}
       </div>}
-      {!watched && !fixture && <p className="mt-2 text-sm">Check the next team sheet for another chance to watch.</p>}
-      {watched && <div className="mt-2 text-sm">Watched in S{watched.season} W{watched.week}. {!filed && <Button size="sm" variant="outline" onClick={() => {
+      {!watched && !field && !fixture && <p className="mt-2 text-sm">Check the next team sheet for another chance to watch.</p>}
+      {field && !filed && <div className="my-3 text-sm">
+        <p>{field.employeeName} · S{field.createdSeason} W{field.createdWeek} · {field.fixtureVisit?.groundName ?? "Fixture coverage"}</p>
+        <p>{field.signals.find(s => s.category === "performance")?.statement} {field.limitation}</p>
+        {field.fixtureVisit?.disagreement && <p>{field.fixtureVisit.disagreement}</p>}
+        {field.status === "approved" ? <Button disabled={locked} variant="outline" onClick={() => endorse(call.id, field.id)}>
+          Back {field.employeeName}’s report</Button> : getWeeklyStaffSignoffs(state.finances!, state.scout, { week: state.currentWeek, season: state.currentSeason }).remaining > 0 ?
+          <Button disabled={locked} variant="outline" onClick={() => approve(field.id)}>Sign off {field.employeeName}’s work</Button>
+          : <p>Weekly report sign-offs used. Review again next week.</p>}
+      </div>}
+      {player && watched && <div className="mt-2 text-sm">Watched in S{watched.season} W{watched.week}. {!filed && <Button size="sm" variant="outline" onClick={() => {
         select(player.id); open("reportWriter");
       }}>Write a report on {name}</Button>}</div>}
-      {watched && filed && <SeniorIntroductionPanel playerId={player.id} preferredClubId={club.id} />}
+      {filed && <blockquote className="my-2 border-l border-[var(--border)] pl-3 text-sm">Your report · S{filed.submittedSeason} W{filed.submittedWeek}<p>{filed.summary}</p></blockquote>}
+      {player && filed && (filed.recommendedAction === "pass"
+        ? filed.seniorPassDeliveries?.some(d => d.clubId === club.id)
+          ? <p>{club.name} received your advice to pass on {name}. {openVacancy && "The trial place is still open."}</p>
+          : <Button variant="outline" disabled={locked} onClick={() => close(call.id, filed.id)}>Send advice to pass on {name}</Button>
+        : <SeniorIntroductionPanel key={player.id} playerId={player.id} reportId={filed.id} preferredClubId={club.id} onlyPreferred />)}
+      <Button size="sm" variant="ghost" disabled={locked} onClick={() => close(call.id)}>Close without a recommendation</Button>
     </>}
   </section>;
 }

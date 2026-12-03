@@ -17,6 +17,7 @@ export function getReportMarketAudience(state: GameState, report: ScoutReport, t
     state.scout.careerPath === "club" && state.scout.currentClubId, confidential?.creditor.id, targetClubId]
     .filter((id): id is string => Boolean(id));
   if (exclusive) {
+    for (const delivery of report.seniorPassDeliveries ?? []) scoped.push(delivery.clubId);
     if (report.retainerDelivery) scoped.push(report.retainerDelivery.clubId);
     const sources = reportVisitKeys(state, report);
     const playerId = state.unsignedYouth?.[report.playerId]?.player.id ?? report.playerId;

@@ -384,6 +384,8 @@ export interface GameStoreState {
 
   startReport: (playerId: string) => void;
   sendSeniorIntroduction: (playerId: string, clubId: string, choice: "guaranteed" | "upside", quoteId: string, reportId?: string) => void;
+  closeSeniorScoutingCall: (id: string, passReportId?: string) => void;
+  endorseVacancyFieldReport: (callId: string, workId: string) => void;
   submitReport: (
     conviction: ConvictionLevel,
     summary: string,
@@ -391,6 +393,7 @@ export interface GameStoreState {
     weaknesses: string[],
     structured?: StructuredReportInput,
     initialAssessment?: InitialAssessmentInput,
+    seniorAction?: "pass",
   ) => void;
 
   chooseCareerRecovery: (planId: CareerRecoveryPlanId) => void;
