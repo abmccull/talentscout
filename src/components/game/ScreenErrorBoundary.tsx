@@ -2,7 +2,6 @@
 
 import { Component, type ReactNode, type ErrorInfo } from "react";
 import { reportRendererError as captureException } from "@/lib/reportRendererError";
-import { AlertTriangle } from "lucide-react";
 
 interface Props {
   children: ReactNode;
@@ -34,7 +33,6 @@ export class ScreenErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       return (
         <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#0a0a0a] px-6 text-center">
-          <AlertTriangle size={40} className="text-amber-400" aria-hidden="true" />
           <h2 className="text-xl font-bold text-white">
             Something went wrong on this screen
           </h2>
