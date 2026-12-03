@@ -9,9 +9,9 @@ import { getAttendableFixture } from "../world/fixtures";
 import { getScoutHomeCountry, isScoutAbroad } from "../world/travel";
 import { normalizeCountryKey } from "@/lib/country";
 
-export function seniorCallEvidence(state: GameState, call: SeniorScoutingCall) {
+export function seniorCallEvidence(state: GameState, call: SeniorScoutingCall, reportEvidence?: readonly string[]) {
   return Object.values(state.observations ?? {}).find(o => o.scoutId === state.scout.id && o.playerId === call.playerId
-    && o.context === "liveMatch" && !!o.matchId && call.fixtureIds.includes(o.matchId));
+    && o.context === "liveMatch" && !!o.matchId && call.fixtureIds.includes(o.matchId) && (!reportEvidence || reportEvidence.includes(o.id)));
 }
 
 function eligibleFixtures(state: GameState): Fixture[] {

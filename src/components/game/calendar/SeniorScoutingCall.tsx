@@ -31,7 +31,8 @@ export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: 
   const fixture = currentSeniorCallFixture(state, call);
   const booked = fixture && state.schedule.activities.some(a => a?.type === "attendMatch" && a.targetId === fixture.id);
   const watched = seniorCallEvidence(state, call);
-  const filed = Object.values(state.reports).some(r => r.playerId === player.id && r.scoutId === state.scout.id);
+  const filed = watched && Object.values(state.reports).some(r => r.playerId === player.id && r.scoutId === state.scout.id
+    && r.conviction !== "note" && r.recommendedAction !== "pass" && seniorCallEvidence(state, call, r.evidenceObservationIds ?? []));
   return <section aria-label="First-team scouting call" className="mb-5 border-b border-[var(--border)] pb-4">
     <h2 tabIndex={-1} ref={title} className="scroll-mt-28 font-semibold text-white">First-team call from {club.name}</h2>
     <p className="mt-1 text-sm">{call.reason}. The director wants your view on {name} ({player.position}) by S{call.expires.season} W{call.expires.week}.</p>
