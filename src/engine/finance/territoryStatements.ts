@@ -49,7 +49,9 @@ export function closeTerritoryPeriod(state: GameState, date: GameDate, seasonLen
   for (const prior of f.territoryStatements ?? []) for (const person of prior.discoveries)
     recordOrigin(person.id, prior.country, prior);
   for (const source of f.staffWorkProducts ?? []) {
-    if (source.originatedOn) recordOrigin(source.playerId, source.coverageCountry, source.originatedOn);
+    const id = state.unsignedYouth?.[source.playerId]?.player.id ?? source.playerId;
+    if (source.fixtureVisit?.firstAgencySighting) recordOrigin(id, source.coverageCountry, { season: source.createdSeason, week: source.createdWeek });
+    else if (source.originatedOn) recordOrigin(id, source.coverageCountry, source.originatedOn);
   }
   const discoveryCountries = new Map<string, string>();
   for (const observation of Object.values(state.observations ?? {})) {
