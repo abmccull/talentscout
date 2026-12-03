@@ -1,7 +1,7 @@
 "use client";
 
 import type { GameState } from "@/engine/core/types";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { currentSeniorCallFixture, seniorCallEvidence } from "@/engine/finance/seniorScoutingCalls";
 import { gameDateOrdinal } from "@/engine/core/gameDate";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
@@ -9,12 +9,19 @@ import { useGameStore } from "@/stores/gameStore";
 import { Button } from "@/components/ui/button";
 import { SeniorIntroductionPanel } from "../agency/SeniorIntroductionPanel";
 
-export function SeniorScoutingCallPanel({ state }: { state: GameState }) {
+export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: { state: GameState; focusOnOpen: boolean; onFocusHandled: () => void }) {
   const schedule = useGameStore(s => s.scheduleMatch);
   const openMatch = useGameStore(s => s.startMatch);
   const select = useGameStore(s => s.selectPlayer);
   const open = useGameStore(s => s.setScreen);
   const [bookingFeedback, setBookingFeedback] = useState("");
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!focusOnOpen || !title.current) return;
+    title.current.focus({ preventScroll: true });
+    title.current.scrollIntoView({ block: "start", behavior: "instant" });
+    onFocusHandled();
+  }, [focusOnOpen, onFocusHandled]);
   const call = state.finances?.seniorScoutingCall;
   if (!call || state.scout.careerPath !== "independent" || state.scout.primarySpecialization === "youth" ||
     gameDateOrdinal({ season: state.currentSeason, week: state.currentWeek }) > gameDateOrdinal(call.expires)) return null;
@@ -26,7 +33,7 @@ export function SeniorScoutingCallPanel({ state }: { state: GameState }) {
   const watched = seniorCallEvidence(state, call);
   const filed = Object.values(state.reports).some(r => r.playerId === player.id && r.scoutId === state.scout.id);
   return <section aria-label="First-team scouting call" className="mb-5 border-b border-[var(--border)] pb-4">
-    <h2 className="font-semibold text-white">First-team call from {club.name}</h2>
+    <h2 tabIndex={-1} ref={title} className="scroll-mt-28 font-semibold text-white">First-team call from {club.name}</h2>
     <p className="mt-1 text-sm">{call.reason}. The director wants your view on {name} ({player.position}) by S{call.expires.season} W{call.expires.week}.</p>
     {call.closed ? <p className="mt-2 text-sm">{call.closed}</p> : <>
       {!watched && fixture && <div className="mt-2">
