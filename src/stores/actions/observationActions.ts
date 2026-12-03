@@ -5,7 +5,7 @@
  * investigation, quickInteraction), focus allocation, moment flagging,
  * reflection generation, insight spending, and session lifecycle.
  */
-import { careerFilmVersion } from "@/engine/observation/filmRecordingVersion";
+import { careerFilmVersion, internalFilmRecordingEnabled } from "@/engine/observation/filmRecordingVersion";
 import { ownsRecordingKit } from "@/engine/finance/colleagueFilm";
 import { canAttendTerritoryEdition, hasTerritoryAccess } from "@/engine/finance/territoryTrials";
 import { isCurrentOwnerCommissionSlot } from "@/engine/finance/clientCoverage";
@@ -825,6 +825,15 @@ export function createObservationActions(get: GetState, set: SetState) {
   }
 
   return {
+    setContactRecordingEnabled: (enabled: boolean) => {
+      const { gameState, activeSession } = get();
+      if (!internalFilmRecordingEnabled() || !gameState || (gameState.observationRecordingVersion === 3) === enabled) return;
+      const next = { ...gameState };
+      if (enabled) next.observationRecordingVersion = 3;
+      else delete next.observationRecordingVersion;
+      set({ gameState: next });
+      queueGameplayAutosave(snapshotPersistedGameState(next, activeSession), set);
+    },
     startObservationSession: (
       activityType: string,
       playerPool: Array<{ playerId: string; name: string; position: string }>,

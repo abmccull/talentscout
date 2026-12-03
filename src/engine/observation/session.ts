@@ -278,6 +278,7 @@ export function createSession(
     ...(config.observationGround ? { observationGround: config.observationGround } : {}),
     ...(config.eyeTestFollowUp ? { eyeTestFollowUp: config.eyeTestFollowUp } : {}),
     ...(config.fieldVisitReturn ? { fieldVisitReturn: config.fieldVisitReturn } : {}),
+    ...(config.commissionVisitId ? { commissionVisitId: config.commissionVisitId } : {}),
     ...(config.staffReferralWatch && { staffReferralWatch: true }),
     ...(config.mandateVisit && { mandateVisit: config.mandateVisit }),
     targetPlayerId: config.targetPlayerId,

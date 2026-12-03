@@ -338,6 +338,7 @@ export interface GameStoreState {
   activeSession: ObservationSession | null;
   sessionReturnScreen: GameScreen | null;
   lastReflectionResult: ReflectionResult | null;
+  setContactRecordingEnabled: (enabled: boolean) => void;
   startObservationSession: (
     activityType: string,
     playerPool: Array<{ playerId: string; name: string; position: string }>,

@@ -601,6 +601,7 @@ export interface ObservationSession {
   eyeTestVersion?: 1;
   /** Fieldwork interactions are frozen with a visit so earlier saves keep their original flow. */
   fieldwork?: { subjectId?: string; completedPassages?: number[]; finishedAtTouchline?: true };
+  commissionVisitId?: string;
   fieldVisitReturn?: import("../core/types/activities").Activity["fieldVisitReturn"];
   staffReferralWatch?: true;
   mandateVisit?: import("../core/types/activities").Activity["mandateVisit"];

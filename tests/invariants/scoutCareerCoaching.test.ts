@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { GameState, ReflectionJournalEntry, ScoutSkill } from "@/engine/core/types";
 import { getCheckedSources, getCoachingPatterns, getPreReceptionSheet, getReviewedCalls } from "@/engine/scout/careerCoaching";
 import { exerciseAtSettlement, nextPracticeExercise, validPracticeAnswer } from "@/engine/scout/practiceExercises";
@@ -100,6 +100,31 @@ describe("scout coaching", () => {
         exercise=nextPracticeExercise(state,skill);
       }
       expect(used.length).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("uses the career recorder for all twelve film studies, retaining booked answers on rollback", () => {
+    const state = history();
+    state.scout.development = { lessons: [], completedExercises: [] };
+    state.observationRecordingVersion = 3;
+    try {
+      for (let i = 0; i < 12; i++) {
+        vi.stubEnv("NEXT_PUBLIC_OBSERVATION_RECORDING_VERSION", "3");
+        const lesson = nextPracticeExercise(state, "technicalEye")!;
+        expect(lesson.id).toMatch(/^film:v3:/);
+        expect(lesson.resolution!.clip.v).toBe(3);
+        expect(lesson.preview!.frames.at(-1)!.seconds).toBeLessThan(lesson.resolution!.seconds);
+        vi.stubEnv("NEXT_PUBLIC_OBSERVATION_RECORDING_VERSION", "2");
+        expect(exerciseAtSettlement(state, "technicalEye", lesson.id)).toEqual(lesson);
+        const rolledBack = nextPracticeExercise(state, "technicalEye")!;
+        expect(rolledBack.id).toBe(lesson.id.replace("v3", "v2"));
+        vi.stubEnv("NEXT_PUBLIC_OBSERVATION_RECORDING_VERSION", "3");
+        expect(exerciseAtSettlement(state, "technicalEye", rolledBack.id)).toEqual(rolledBack);
+        state.scout.development.completedExercises!.push(i % 2 ? lesson.id : rolledBack.id);
+      }
+      expect(nextPracticeExercise(state, "technicalEye")).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 

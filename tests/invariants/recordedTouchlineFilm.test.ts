@@ -55,6 +55,30 @@ const players = [
 ];
 
 describe("weekly agency fieldwork", () => {
+  it.each([2, 3] as const)("keeps the named subject on the pitch for ordinary v%i referral, client and return bookings", version => {
+    const pitch = ground("futsal");
+    const roster = Array.from({ length: 34 }, (_, i) => makePlayer("invite-" + i, "LW", "unsigned"));
+    const config = { activityType: "followUpSession" as const, specialization: "youth" as const,
+      playerPool: roster, seed: "busy-hall", week: 7, season: 3 };
+    const ordinary = createSession({ ...config, activityType: "schoolMatch" }, createRNG(config.seed));
+    const source = "community-hall-week-7";
+    const ordinaryClip = recordEyeTestFilm({ ...ordinary, watchSourceId: source }, pitch, roster, [], undefined, version).recordedFilm![0];
+    const subject = roster.find(player => !ordinaryClip.actors.some(shirt => shirt.id === player.playerId))!;
+    expect(subject).toBeDefined();
+    for (const booking of [
+      { staffReferralWatch: true as const },
+      { commissionVisitId: "client-second-watch" },
+      { fieldVisitReturn: { sourceSessionId: "previous-fixture", match: "smallSided" as const } },
+    ]) {
+      const session = createSession({ ...config, ...booking, targetPlayerId: subject.playerId }, createRNG(config.seed));
+      const films = recordEyeTestFilm({ ...session, watchSourceId: source }, pitch, roster, [], undefined, version).recordedFilm!;
+      for (const clip of films) {
+        expect(clip.actors).toHaveLength(2 * pitch.playersPerSide);
+        expect(clip.actors.find(shirt => shirt.id === subject.playerId)).toMatchObject({ name: subject.name, position: "LW" });
+      }
+    }
+  });
+
   it.each(["smallSided", "fullPitch"] as const)("varies the opening and next passage on the same %s booking format", localMatch => {
     const opener = new Set<string>(), companion = new Set<string>();
     const venue = ground("academy");

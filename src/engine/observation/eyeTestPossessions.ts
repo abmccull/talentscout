@@ -75,6 +75,8 @@ export function recordEyeTestFilm(
 ): ObservationSession {
   if (session.mode !== "fullObservation" || session.recordedFilm || !session.players.length) return session;
   const sourceId = session.watchSourceId ?? "session:" + session.id;
+  const hasNamedBooking = session.mandateVisit || session.staffReferralWatch || session.commissionVisitId
+    || session.eyeTestFollowUp || session.fieldVisitReturn;
   const openingLead = session.staffReferralWatch || session.mandateVisit || session.activityInstanceId?.startsWith("opening-discovery")
     ? session.targetPlayerId
     : version === 3 ? session.eyeTestFollowUp?.playerId ?? (session.fieldVisitReturn && session.targetPlayerId) : undefined;
@@ -102,7 +104,7 @@ export function recordEyeTestFilm(
         minute,
         ...(match && official && { official: { sheet: official, appearances: match.appearances } }),
         openingLead,
-        ...(session.mandateVisit && { namedFixtureVisit: true }),
+        ...(hasNamedBooking && !official && { bookedPlayerId: session.eyeTestFollowUp?.playerId ?? session.targetPlayerId }),
         localMatch: openingLead && version === 3 && !official ? session.eyeTestFollowUp?.match ?? session.fieldVisitReturn?.match
           ?? (session.staffReferralWatch || session.mandateVisit ? (ground.playersPerSide === 11 ? "fullPitch" : "smallSided") : "opening") : undefined,
         opponentClubId: (session.eyeTestFollowUp?.opponent ?? session.fieldVisitOpponent)?.clubId,

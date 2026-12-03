@@ -198,6 +198,34 @@ describe("field notebook", () => {
     expect(eyeTestFrameAt(archived, 2.8)).toEqual(original.frames[1]);
   }, 30_000);
 
+  it("opts an existing career into future contact-timed watches without rewriting the live watch", async () => {
+    vi.stubEnv("NEXT_PUBLIC_OBSERVATION_RECORDING_VERSION", "2");
+    try {
+      const session = await open("tutorial", "legacy-field-settings");
+      const oldFilm = getEyeTestPossession(session, 0)!.clip;
+      expect(oldFilm.v).toBe(2);
+      const oldState = store().gameState!;
+      store().setContactRecordingEnabled(true);
+      expect(store().gameState).toBe(oldState);
+
+      vi.stubEnv("NEXT_PUBLIC_OBSERVATION_RECORDING_VERSION", "3");
+      store().setContactRecordingEnabled(true);
+      const enrolled = store().gameState!;
+      expect(enrolled.observationRecordingVersion).toBe(3);
+      expect(getEyeTestPossession(store().activeSession!, 0)!.clip).toEqual(oldFilm);
+      await saveGame(2, "Existing career enrolled", enrolled);
+      const stored = await loadGame(2);
+      useGameStore.setState({ gameState: null, activeSession: null });
+      store().loadGame(stored!);
+      expect(store().gameState!.observationRecordingVersion).toBe(3);
+      expect(getEyeTestPossession(store().activeSession!, 0)!.clip).toEqual(oldFilm);
+      store().setContactRecordingEnabled(false);
+      expect(store().gameState!.observationRecordingVersion).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }, 30_000);
+
   it("reopens an internal career under rollback, preserving its exact mark and backward seek", async () => {
     vi.stubEnv("NEXT_PUBLIC_OBSERVATION_RECORDING_VERSION", "3");
     try {
