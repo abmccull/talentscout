@@ -24,7 +24,9 @@ export function settleSeniorIntroductions(before: GameState, state: GameState): 
       const matchesPath = receipt.pathway === "transfer" ? move.type === "permanentTransfer" && move.fromClubId === receipt.ownerClubId
         : receipt.pathway === "freeAgent" ? move.type === "freeAgentSigning"
           : move.type === "loanBuyOption" && move.fromClubId === receipt.ownerClubId && move.loanDealId === receipt.loanDealId;
-      if (matchesPath && move.toClubId === receipt.clubId && (!receipt.vacancyTrial || receipt.vacancyTrial.status === "passed")) {
+      const trial = receipt.vacancyTrial;
+      const trialSupportsMovement = !trial || (trial.status === "passed" && gameDateOrdinal(move) >= gameDateOrdinal(trial.date));
+      if (matchesPath && move.toClubId === receipt.clubId && trialSupportsMovement) {
         resolved = { season: move.season, week: move.week };
         const legacyReferenceId = ["recruitment-opportunity:" + receipt.id, "transfer", move.playerId,
           move.fromClubId ?? "", move.toClubId, `s${move.season}w${move.week}`, "placementFee"].join(":");
