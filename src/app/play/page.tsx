@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
-import { MotionConfig } from "framer-motion";
+import { useEffect, useState, useCallback, useRef, type ComponentType } from "react";
 import { setRendererDiagnosticContext } from "@/lib/rendererDiagnostics";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
@@ -48,6 +47,15 @@ function DialogLoading() {
   );
 }
 
+// Fetch the message formatter alongside the first screen that translates game copy.
+// The menu and career creation have no translation consumers.
+async function loadLocalizedScreen(screen: Promise<ComponentType>) {
+  const [Screen, { GameMessages }] = await Promise.all([screen, import("@/i18n/gameMessages")]);
+  return function LocalizedScreen() {
+    return <GameMessages><Screen /></GameMessages>;
+  };
+}
+
 // Keep the route shell small. The immediately requested menu is its own chunk,
 // followed by career creation and the primary dashboard only when selected.
 const MainMenu = dynamic(
@@ -59,7 +67,7 @@ const NewGameScreen = dynamic(
   { ssr: false, loading: GameScreenLoading },
 );
 const Dashboard = dynamic(
-  () => import("@/components/game/Dashboard").then((module) => module.Dashboard),
+  () => loadLocalizedScreen(import("@/components/game/Dashboard").then((module) => module.Dashboard)),
   { ssr: false, loading: GameScreenLoading },
 );
 
@@ -109,7 +117,7 @@ const FeedbackModal = dynamic(
 // Full-release and later-career screens stay available, but no longer inflate
 // the Youth Early Access launch bundle before a player actually opens them.
 const CalendarScreen = dynamic(
-  () => import("@/components/game/CalendarScreen").then((module) => module.CalendarScreen),
+  () => loadLocalizedScreen(import("@/components/game/CalendarScreen").then((module) => module.CalendarScreen)),
   { ssr: false, loading: GameScreenLoading },
 );
 const ObservationScreen = dynamic(
@@ -125,7 +133,7 @@ const PlayerProfile = dynamic(
   { ssr: false, loading: GameScreenLoading },
 );
 const ReportWriter = dynamic(
-  () => import("@/components/game/ReportWriter").then((module) => module.ReportWriter),
+  () => loadLocalizedScreen(import("@/components/game/ReportWriter").then((module) => module.ReportWriter)),
   { ssr: false, loading: GameScreenLoading },
 );
 const ReportHistory = dynamic(
@@ -165,7 +173,7 @@ const WeekSimulationScreen = dynamic(
   { ssr: false, loading: GameScreenLoading },
 );
 const MatchScreen = dynamic(
-  () => import("@/components/game/MatchScreen").then((module) => module.MatchScreen),
+  () => loadLocalizedScreen(import("@/components/game/MatchScreen").then((module) => module.MatchScreen)),
   { ssr: false, loading: GameScreenLoading },
 );
 const PlayerDatabase = dynamic(
@@ -173,15 +181,15 @@ const PlayerDatabase = dynamic(
   { ssr: false, loading: GameScreenLoading },
 );
 const WatchlistScreen = dynamic(
-  () => import("@/components/game/WatchlistScreen").then((module) => module.WatchlistScreen),
+  () => loadLocalizedScreen(import("@/components/game/WatchlistScreen").then((module) => module.WatchlistScreen)),
   { ssr: false, loading: GameScreenLoading },
 );
 const ScoutedArchiveScreen = dynamic(
-  () => import("@/components/game/ScoutedArchiveScreen").then((module) => module.ScoutedArchiveScreen),
+  () => loadLocalizedScreen(import("@/components/game/ScoutedArchiveScreen").then((module) => module.ScoutedArchiveScreen)),
   { ssr: false, loading: GameScreenLoading },
 );
 const PlayerComparisonScreen = dynamic(
-  () => import("@/components/game/PlayerComparisonScreen").then((module) => module.PlayerComparisonScreen),
+  () => loadLocalizedScreen(import("@/components/game/PlayerComparisonScreen").then((module) => module.PlayerComparisonScreen)),
   { ssr: false, loading: GameScreenLoading },
 );
 const NetworkScreen = dynamic(
@@ -449,7 +457,6 @@ export default function Home() {
   const hasScenarioOutcome = useGameStore(
     (s) => s.scenarioOutcome !== null && s.scenarioOutcomeScenarioId !== null,
   );
-  const reducedMotion = useSettingsStore((s) => s.reducedMotion);
   const [saveMessage, setSaveMessage] = useState("");
   const saving = useRef(false);
   const [chooseSaveSlot, setChooseSaveSlot] = useState(false);
@@ -586,7 +593,7 @@ export default function Home() {
   );
 
   return (
-    <MotionConfig reducedMotion={reducedMotion ? "always" : "user"}>
+    <>
       <div role="status" className={saveMessage ? "fixed bottom-4 right-4 z-50 rounded-md bg-[var(--background)] px-4 py-2 text-sm shadow-lg" : "sr-only"}>
         {saveMessage}
       </div>
@@ -650,6 +657,6 @@ export default function Home() {
             }}
           />
         )}
-    </MotionConfig>
+    </>
   );
 }

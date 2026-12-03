@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ScreenBackground } from "@/components/ui/screen-background";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { motion, AnimatePresence, MotionConfig, useReducedMotion } from "framer-motion";
 import type { DayResult, GameState, ScoutSkill } from "@/engine/core/types";
 import { ACTIVITY_MODE_MAP, INTERACTIVE_ACTIVITIES } from "@/engine/observation/types";
 import { groundActivityLabel } from "@/engine/world/observationBooking";
@@ -705,6 +705,13 @@ function FreeDayCard({ dayName }: { dayName: string }) {
 // ---------------------------------------------------------------------------
 
 export function WeekSimulationScreen() {
+  const reducedMotionSetting = useSettingsStore((s) => s.reducedMotion);
+  return <MotionConfig reducedMotion={reducedMotionSetting ? "always" : "user"}>
+    <WeekSimulation reducedMotionSetting={reducedMotionSetting} />
+  </MotionConfig>;
+}
+
+function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolean }) {
   const weekSimulation = useGameStore((s) => s.weekSimulation);
   const gameState = useGameStore((s) => s.gameState);
   const advanceDay = useGameStore((s) => s.advanceDay);
@@ -717,7 +724,6 @@ export function WeekSimulationScreen() {
   const { playSFX } = useAudio();
   const systemReducedMotion = useReducedMotion();
   const autoPlayWeekSimulation = useSettingsStore((s) => s.autoPlayWeekSimulation);
-  const reducedMotionSetting = useSettingsStore((s) => s.reducedMotion);
   const shouldReduceMotion = Boolean(systemReducedMotion) || reducedMotionSetting;
 
   // All hooks must be called before any early return
