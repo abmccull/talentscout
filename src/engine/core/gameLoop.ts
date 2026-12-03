@@ -197,6 +197,7 @@ import {
 import { ADJACENT_POSITIONS, getFormationSlots, scoreTacticalFit } from "../firstTeam/systemFit";
 import { getBestRole } from "../players/roles";
 import { simulateAbstractCompetitionWeek } from "../world/abstractCompetition";
+import { clubForOfficialFixture, openContinentalCompetitions } from "../world/continentalCompetition";
 import {
   getEligibleMatchRoster,
   wouldBreachCompetitiveOutflowGuard,
@@ -516,6 +517,7 @@ function simulateFixture(
   cards: CardEvent[],
   disciplinaryRecords: Record<string, DisciplinaryRecord> = {},
   loanSelectionPriorities?: ReadonlyMap<string, LoanSelectionPriority>,
+  editions?: GameState["continentalCompetitions"],
 ): SimulatedFixture {
   const homeClub = clubs[fixture.homeClubId];
   const awayClub = clubs[fixture.awayClubId];
@@ -524,6 +526,7 @@ function simulateFixture(
   const weatherMod = weatherAbilityModifier(weather);
   const lineUp = (club: Club | undefined) => {
     if (!club) return { starters: [], bench: [] };
+    club = clubForOfficialFixture(club, fixture, editions);
     const eligible = getEligibleMatchRoster(club, players, disciplinaryRecords);
     const starters = selectStartingXI(club, players, disciplinaryRecords, loanSelectionPriorities, managerProfiles[club.id], matchRoleFitCache, eligible);
     const starterIds = new Set(starters.map((player) => player.id));
@@ -608,6 +611,7 @@ function simulateWeekFixtures(
           cards,
           records,
           loanSelectionPriorities,
+          state.continentalCompetitions,
         ),
       );
     }
@@ -3234,6 +3238,7 @@ export function advanceWeek(
         players: updatedPlayers,
         fixtures: updatedFixtures,
         managerProfiles: state.managerProfiles,
+        continentalCompetitions: state.continentalCompetitions,
         matchRatings: updatedMatchRatings,
         retiredPlayerIds: updatedRetiredPlayerIds,
         retiredPlayers: updatedRetiredPlayers,
@@ -3410,7 +3415,7 @@ export function advanceWeek(
   }
   const reconciledClubs = reconcileClubRosters(updatedClubs, updatedPlayers, state);
 
-  return {
+  return openContinentalCompetitions({
     ...state,
     fixtures: updatedFixtures,
     players: updatedPlayers,
@@ -3452,5 +3457,5 @@ export function advanceWeek(
     boardReactions: updatedBoardReactions,
     satisfactionHistory: updatedSatisfactionHistory,
     freeAgentPool: lifecycleFreeAgentPool,
-  };
+  });
 }

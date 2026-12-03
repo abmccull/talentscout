@@ -60,6 +60,7 @@ function clauseTitle(clause: Clause) {
     case "minutes": return "Senior minutes";
     case "promotion": return "Club promotion";
     case "survival": return "Club stays up";
+    case "continentalSquad": return "Named in the continental squad";
     case "firstResale": return "First permanent resale";
   }
 }

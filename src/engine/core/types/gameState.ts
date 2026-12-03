@@ -113,6 +113,8 @@ export interface GameState {
   clubs: Record<string, Club>;
   players: Record<string, Player>;
   fixtures: Record<string, Fixture>;
+  /** Current continental editions, registered from the previous season's completed domestic tables. */
+  continentalCompetitions?: import("../../world/continentalCompetition").ContinentalCompetition[];
 
   // Scout's personal working data keyed by entity ID
   observations: Record<string, Observation>;

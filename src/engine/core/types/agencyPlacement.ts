@@ -1,7 +1,7 @@
 import type { GameDate } from "./player";
 
 export type AgencyPlacementClauseKind = "registration" | "debut" | "appearances" | "minutes"
-  | "starts" | "goals" | "promotion" | "survival" | "firstResale";
+  | "starts" | "goals" | "promotion" | "survival" | "firstResale" | "continentalSquad";
 
 export interface AgencyPlacementClauseTerms {
   id: string;

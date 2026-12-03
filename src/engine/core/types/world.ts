@@ -104,6 +104,8 @@ export interface Fixture {
   homeClubId: string;
   awayClubId: string;
   leagueId: string;
+  /** A midweek continental tie uses its own competition ID and the home club's country. */
+  continentalHostCountry?: string;
   season?: number;
   week: number;
   played: boolean;

@@ -25,6 +25,7 @@ import { selectStartingXI } from "@/engine/core/gameLoop";
 import { createRNG } from "@/engine/rng";
 import { generateMatchPhases } from "@/engine/match/phases";
 import { getAttendableFixture } from "@/engine/world/fixtures";
+import { clubForOfficialFixture, continentalVisitRestriction } from "@/engine/world/continentalCompetition";
 import { getEligibleMatchRoster } from "@/engine/match/eligibleRoster";
 import {
   calculateAttendedMatchRatings,
@@ -52,7 +53,7 @@ export function createMatchActions(get: GetState, set: SetState) {
     if (gameState.scout.primarySpecialization === "youth") return false;
 
     const fixture = getAttendableFixture(gameState, fixtureId);
-    if (!fixture) return false;
+    if (!fixture || continentalVisitRestriction(gameState, fixture, 2)) return false;
 
     // Guard: already scheduled
     const alreadyScheduled = gameState.schedule.activities.some(
@@ -71,7 +72,8 @@ export function createMatchActions(get: GetState, set: SetState) {
     };
 
     // Find first available consecutive slot window
-    for (let dayIndex = 0; dayIndex <= 7 - slotCost; dayIndex++) {
+    const kickoffDays = fixture.continentalHostCountry ? [2] : Array.from({ length: 8 - slotCost }, (_, day) => day);
+    for (const dayIndex of kickoffDays) {
       if (canAddActivity(gameState.schedule, activity, dayIndex)) {
         get().scheduleActivity(activity, dayIndex);
         return true;
@@ -88,11 +90,11 @@ export function createMatchActions(get: GetState, set: SetState) {
     // Youth scouts cannot attend first-team league matches
     if (gameState.scout.primarySpecialization === "youth") return;
     const fixture = gameState.fixtures[fixtureId];
-    if (!fixture || fixture.played) return;
+    if (!fixture || fixture.played || continentalVisitRestriction(gameState, fixture, 2)) return;
 
-    const homeClub = gameState.clubs[fixture.homeClubId];
-    const awayClub = gameState.clubs[fixture.awayClubId];
-    if (!homeClub || !awayClub) return;
+    if (!gameState.clubs[fixture.homeClubId] || !gameState.clubs[fixture.awayClubId]) return;
+    const homeClub = clubForOfficialFixture(gameState.clubs[fixture.homeClubId], fixture, gameState.continentalCompetitions);
+    const awayClub = clubForOfficialFixture(gameState.clubs[fixture.awayClubId], fixture, gameState.continentalCompetitions);
 
     const loanPriorities = createLoanSelectionPriorityIndex(gameState.activeLoans ?? []);
     const homePlayers = selectStartingXI(

@@ -758,7 +758,9 @@ export function getAccessibleFixtures(
     if (fixture.week !== currentWeek) continue;
     if (currentSeason !== undefined && !isFixtureInSeason(fixture, currentSeason)) continue;
     if (fixture.played) continue;
-    if (accessibleLeagueIds.has(fixture.leagueId)) {
+    if (fixture.continentalHostCountry
+      ? normalise(fixture.continentalHostCountry) === locationCountry
+      : accessibleLeagueIds.has(fixture.leagueId)) {
       result.push(id);
     }
   }

@@ -20,7 +20,7 @@ import type {
   StandingEntry,
   TacticalStyle,
 } from "@/engine/core/types";
-import { buildStandingsByLeague } from "@/engine/core/standings";
+import { buildStandingsByLeague, continentalTable } from "@/engine/core/standings";
 import { isFixtureInSeason } from "@/engine/world/fixtures";
 import type { RelegationResult } from "@/engine/world/relegation";
 import type { StoredMovementSummary } from "./archivedMovements";
@@ -124,6 +124,7 @@ export type ArchivedDoctrineValues = Array<ArchivedDoctrine[keyof ArchivedDoctri
 
 export interface WorldSeasonHistory {
   season: number;
+  continentalHonours?: { competition: string; champions: string[] }[];
   /** Deterministic simulation clock, not wall-clock time. */
   recordedAfterTotalWeeks: number;
   leagues: LeagueSeasonHistory[];
@@ -152,6 +153,7 @@ export interface WorldHistoryState {
 
 /** Minimal authoritative snapshot needed to write a season record. */
 export interface WorldHistorySnapshot {
+  continentalCompetitions?: import("./continentalCompetition").ContinentalCompetition[];
   /** Optional on legacy/test snapshots; full GameState callers always provide it. */
   seed?: string;
   runManifest?: Pick<RunManifest, "manifestVersion" | "contentDefinitionIds">;
@@ -484,8 +486,17 @@ function buildSeasonRecord(
       playedFixtures: playedByLeague.get(league.id) ?? 0,
     }));
 
+  const continentalHonours = (snapshot.continentalCompetitions ?? []).flatMap(cup => {
+    if (cup.season !== completedSeason || !cup.fixtureIds.length || !cup.fixtureIds.every(id => snapshot.fixtures[id]?.played)) return [];
+    const table = continentalTable(cup, snapshot.fixtures);
+    const first = table[0];
+    if (!first?.played) return [];
+    return [{ competition: cup.name, champions: table.filter(c => c.points === first.points
+      && c.goalDifference === first.goalDifference && c.goalsFor === first.goalsFor).map(c => c.clubId) }];
+  });
   return {
     season: completedSeason,
+    ...(continentalHonours.length ? { continentalHonours } : {}),
     recordedAfterTotalWeeks: snapshot.totalWeeksPlayed + 1,
     leagues,
     clubs,

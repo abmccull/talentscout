@@ -12,6 +12,8 @@ import { Search, CalendarPlus, ArrowLeft } from "lucide-react";
 import { ClubCrest } from "@/components/game/ClubCrest";
 import { getSeasonLength } from "@/engine/core/gameDate";
 import { isFixtureInSeason } from "@/engine/world/fixtures";
+import { ContinentalResults } from "./calendar/ContinentalResults";
+import { continentalVisitRestriction } from "@/engine/world/continentalCompetition";
 
 export function FixtureBrowser() {
   const { gameState, scheduleMatch, getClub, getLeague, setScreen, pendingFixtureClubFilter, setPendingFixtureClubFilter } = useGameStore();
@@ -72,6 +74,7 @@ export function FixtureBrowser() {
   }, [gameState, leagueFilter, weekMin, weekMax, clubSearch, showPlayed]);
 
   if (!gameState) return null;
+  const cups = gameState.continentalCompetitions?.filter(c => c.season === gameState.currentSeason) ?? [];
   const seasonLength = getSeasonLength(
     gameState.fixtures,
     gameState.currentSeason,
@@ -95,6 +98,7 @@ export function FixtureBrowser() {
           </p>
         </div>
 
+        <ContinentalResults state={gameState} />
         {/* Filters */}
         <div className="mb-4 rounded-lg border border-[#27272a] bg-[#141414] p-4" data-tutorial-id="fixture-filter">
           <div className="flex flex-wrap gap-3">
@@ -104,7 +108,8 @@ export function FixtureBrowser() {
               className="rounded-md border border-[#27272a] bg-[#0a0a0a] px-3 py-2 text-sm text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
               aria-label="Filter by league"
             >
-              <option value="">All Leagues</option>
+              <option value="">All competitions</option>
+              {cups.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
               {leagues.map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.name}
@@ -181,7 +186,7 @@ export function FixtureBrowser() {
                     <th className="px-4 py-3 font-medium">Home</th>
                     <th className="px-4 py-3 font-medium text-center">Score</th>
                     <th className="px-4 py-3 font-medium">Away</th>
-                    <th className="px-4 py-3 font-medium">League</th>
+                    <th className="px-4 py-3 font-medium">Competition</th>
                     <th className="px-4 py-3 font-medium">Weather</th>
                     <th className="px-4 py-3 font-medium">
                       <span className="sr-only">Actions</span>
@@ -234,7 +239,7 @@ export function FixtureBrowser() {
                         </td>
                         <td className="px-4 py-3">
                           <Badge variant="outline" className="text-[10px]">
-                            {league?.shortName ?? "?"}
+                            {league?.shortName ?? cups.find(c => c.id === f.leagueId)?.name ?? "?"}
                           </Badge>
                         </td>
                         <td className="px-4 py-3 text-zinc-500 capitalize text-xs">
@@ -258,6 +263,8 @@ export function FixtureBrowser() {
                                 </Badge>
                               );
                             }
+                            const restriction = continentalVisitRestriction(gameState, f, 2);
+                            if (restriction) return <span className="text-xs text-zinc-400">{restriction}</span>;
                             return (
                               <Button
                                 size="sm"

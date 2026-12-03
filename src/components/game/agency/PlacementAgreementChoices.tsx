@@ -20,6 +20,7 @@ function clauseText(clause: AgencyPlacementQuote["clauses"][number]) {
     case "goals": return `${payment} at ${clause.threshold} senior goals for this club`;
     case "promotion": return `${payment} for promotion while with this club, after playing a quarter of available league minutes or 900 minutes, whichever is lower`;
     case "survival": return `${payment} for avoiding relegation while with this club, after playing a quarter of available league minutes or 900 minutes, whichever is lower`;
+    case "continentalSquad": return `${payment} when this club files the player in its continental squad after signing`;
     case "firstResale": return `${Number(((clause.rate ?? 0) * 100).toFixed(3))}% of cash received on the first qualifying permanent resale, up to ${money.format(clause.cap ?? clause.amount)}`;
   }
 }

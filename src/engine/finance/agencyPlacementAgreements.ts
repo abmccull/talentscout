@@ -10,6 +10,7 @@ import { staffOriginAt } from "./employeeTrackRecord";
 import { placementScoutingRecord } from "./placementScoutingRecord";
 import { getPlayerPortfolioValuation } from "../reports/playerPortfolioValuation";
 import { stableFingerprint } from "../run/runManifest";
+import { continentalRegistration, hasContinentalRoute } from "../world/continentalCompetition";
 
 interface PlacementInstruction {
   playerId: string;
@@ -142,6 +143,8 @@ export function quoteAgencyPlacement(state: GameState, instruction: PlacementIns
     if (choice === "upside") {
       const milestone = offeredMilestone(state, club, player.position, instruction.pathway, Math.round(guarantee / 2));
       clauses.push(milestone);
+      if (hasContinentalRoute(state, club)) clauses.push({ id: "continentalSquad", kind: "continentalSquad",
+        amount: Math.round(guarantee * 0.35), threshold: 1, windowSeasons: 3 });
       if (milestone.kind !== "firstResale" && instruction.pathway === "academy"
         && (club.scoutingPhilosophy === "academyFirst" || club.youthAcademyRating >= 14)) clauses.push(resaleTerms(club));
     }
@@ -173,7 +176,7 @@ function withReceipt(state: GameState, agreement: AgencyPlacementAgreement, clau
   const receiptId = settled && previous && !sameDate ? id + ":paid" : id;
   const receipt: InboxMessage = { id: receiptId, ...date, type: "financial",
     title: settled ? `${club} paid ${cash(amount)}` : `${club} owes ${cash(amount)}`,
-    body: `${name}’s ${clause.kind === "firstResale" ? "first resale" : clause.kind} clause ${settled ? "was paid into the agency account" : "was earned and is awaiting club funds"}.${reminder}`,
+    body: `${name}’s ${clause.kind === "firstResale" ? "first resale" : clause.kind === "continentalSquad" ? "continental squad" : clause.kind} clause ${settled ? "was paid into the agency account" : "was earned and is awaiting club funds"}.${reminder}`,
     relatedEntityType: "agencyAgreement", relatedId: agreement.playerId, read: false, actionRequired: false };
   return { ...state, inbox: [...(state.inbox ?? []).filter(message => message.id !== receiptId), receipt] };
 }
@@ -220,6 +223,9 @@ export function recordAgencyClauseEvidence(state: GameState, agreementId: string
   if (!agreement || !clause || !evidence.sourceId || !dated(evidence.date) || before(evidence.date, agreement.signed)
     || clause.status === "expired" || clause.evidenceIds.includes(evidence.sourceId)) return state;
   if (!clause.saleMovementId && evidence.date.season >= agreement.signed.season + clause.windowSeasons) return state;
+  if (clause.kind === "continentalSquad" && (!before(agreement.signed, evidence.date)
+    || evidence.sourceId !== continentalRegistration(state, agreement.clubId, agreement.playerId,
+      evidence.date.season, evidence.date.week)?.sourceId)) return state;
   const previous = clause.earnedAmount ?? 0;
   let earnedAmount = previous;
   let progress = clause.progress;
@@ -298,15 +304,16 @@ export function collectAgencyPlacementPayments(state: GameState, date: GameDate)
         payments: [...(promise.payments ?? []), { referenceId, amount, date: { ...date } }] };
       const agreements = finances.agencyPlacementAgreements!.map(agreement => agreement.id === contract.id
         ? { ...agreement, clauses: agreement.clauses.map(item => item.id === paid.id ? paid : item) } : agreement);
+      const paymentKind = promise.kind === "continentalSquad" ? "continental squad" : promise.kind;
       const credited = { ...finances, agencyPlacementAgreements: agreements, balance: finances.balance + amount,
         sellOnRevenue: (finances.sellOnRevenue ?? 0) + (resale ? amount : 0),
         placementFeeRevenue: (finances.placementFeeRevenue ?? 0) + (resale ? 0 : amount),
         clientRelationships: (finances.clientRelationships ?? []).map(client => client.clubId === club.id
           ? { ...client, totalRevenue: client.totalRevenue + amount } : client),
         transactions: [...finances.transactions, { ...date, amount, category: "placement" as const,
-          description: `Agency placement agreement: ${promise.kind}`, referenceId, counterpartyId: club.id,
+          description: `Agency placement agreement: ${paymentKind}`, referenceId, counterpartyId: club.id,
           ...(contract.staffOrigin ? { employeeCredit: { employeeId: contract.staffOrigin.employeeId, kind: "placement" as const,
-            label: contract.staffOrigin.playerName + " · " + promise.kind + " fee paid" } } : {}) }] };
+            label: contract.staffOrigin.playerName + " · " + paymentKind + " fee paid" } } : {}) }] };
       const funded = { ...club, budget: club.budget - amount,
         ...(!resale ? { scoutingBudget: getClubScoutingBudget(club) - amount } : {}) };
       result = { ...result, clubs: { ...result.clubs, [club.id]: funded },

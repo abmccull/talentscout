@@ -116,3 +116,15 @@ export function buildStandings(
 
   return standings;
 }
+
+/** Registered teams can share a cup table without changing their domestic league. */
+export function continentalTable(edition: import("../world/continentalCompetition").ContinentalCompetition,
+  fixtures: Record<string, Fixture>): StandingEntry[] {
+  const standings = Object.fromEntries(Object.keys(edition.squads).map(id => [id, createStanding(id)]));
+  for (const id of edition.fixtureIds) {
+    const fixture = fixtures[id];
+    if (fixture?.played && fixture.leagueId === edition.id && fixture.season === edition.season) tallyFixture(standings, fixture);
+  }
+  return Object.values(standings).sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference
+    || b.goalsFor - a.goalsFor || a.clubId.localeCompare(b.clubId));
+}

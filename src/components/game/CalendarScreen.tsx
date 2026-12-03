@@ -56,6 +56,7 @@ import { CommissionCoverage } from "./career/CommissionCoverage";
 import { PlannerWeekStrip } from "./calendar/PlannerWeekStrip";
 import { GoalkeeperMandatePanel } from "./calendar/GoalkeeperMandatePanel";
 import { TerritoryCalendarNotice } from "./agency/TerritoryTrialPanel";
+import { ContinentalResults } from "./calendar/ContinentalResults";
 import { ContinueDecisionButton, WeekDecisionPrompt } from "./calendar/WeekDecisionControls";
 import { PlannerWeeklyStanceCard } from "./calendar/PlannerWeeklyStanceCard";
 import { buildPlannerCareerPressure } from "./calendar/plannerCareerPressure";
@@ -897,6 +898,7 @@ export function CalendarScreen() {
           <summary className="cursor-pointer py-3 font-medium text-zinc-100">Delegate a fixture{gameState.finances?.ordinaryFixtureBookings?.length ? " · " + gameState.finances.ordinaryFixtureBookings.length + " booked" : ""}</summary>
           {coverageOpen && <Suspense fallback={<p>Loading this week’s fixtures…</p>}><FixtureCoverageChoices state={gameState} /></Suspense>}
         </details>}
+        <ContinentalResults state={gameState} />
         {activeCommission?.visit && <CommissionCoverage state={gameState} job={activeCommission} />}
         <FieldworkPlanQueue />
         <WeekDecisionPrompt chooseAudience={chooseScheduledAudience} />

@@ -11,7 +11,7 @@ import { agencyCash } from "@/engine/finance/agencySolvency";
 const names: Record<PortfolioPayment["kind"], string> = {
   registration: "Registration fee", debut: "First senior appearance", appearances: "Appearance bonus",
   starts: "Starts bonus", minutes: "Minutes bonus", goals: "Goals bonus", promotion: "Promotion bonus",
-  survival: "Survival bonus", firstResale: "First permanent resale", legacyPlacement: "Placement fee", legacySellOn: "Sell-on fee",
+  survival: "Survival bonus", continentalSquad: "Continental squad bonus", firstResale: "First permanent resale", legacyPlacement: "Placement fee", legacySellOn: "Sell-on fee",
 };
 
 export function selectPlacementRevenueHistory(state: GameState) {
