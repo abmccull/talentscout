@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Raycaster, Vector3 } from "three";
 import { listObservationGrounds } from "@/engine/world/observationGrounds";
 import type { GroundSetting, GroundSnapshot } from "@/engine/world/observationGroundTypes";
@@ -68,5 +68,32 @@ describe("facility-bound ordinary career sidelines", () => {
       }
     }
     expect(changed).toBeGreaterThan(0);
+  });
+  it("reserves a far-side seat and an attendance budget at each registered first-team stadium", () => {
+    const grounds = new Map<string, GroundSnapshot>();
+    for (const clubId of ["club-brentfield-fc", "club-red-vale-united", "club-northford-city", "club-wigan-latics",
+      "club-burnton-fc", "club-gillingham-gills", "club-sutton-united-fc", "club-wolves-run", "club-merseyton-fc"]) {
+      const [ground] = listObservationGrounds({ setting: "academy", clubId, country: "england", seed: "league",
+        season: 2, week: 8, seniorFixture: true, format: "elevenAside", attendance: 251 });
+      grounds.set(ground.layout, ground);
+    }
+    expect(grounds.size).toBe(3);
+    for (const ground of grounds.values()) {
+      const clip = recordEyeTestFilm(session, ground, undefined, [], undefined, 3).recordedFilm![0];
+      const cast = directSideline(clip);
+      const witness = cast.find(person => publicRoles.has(person.role))!;
+      expect(witness.seatTop).toBeCloseTo(.585);
+      expect(directSideline({ ...clip, sidelineRevision: undefined }).every(p => p.seatTop === undefined)).toBe(true);
+      const scene = new GroundScenery();
+      const shapes = vi.spyOn(scene, "solid");
+      dressVenue(scene, ground, groundRandom(ground.pitchId), cast, true, true, true);
+      const coarse = shapes.mock.calls.filter(([shape, color]) => shape === "oval" && color === 0xb79c82).length;
+      const detailed = shapes.mock.calls.filter(([shape]) => shape === "coat").length;
+      expect(detailed).toBeGreaterThan(80);
+      expect(coarse + detailed + cast.filter(person => publicRoles.has(person.role)).length).toBeLessThanOrEqual(ground.crowd);
+      const mesh = scene.finish().getObjectByName("Scenery box")!;
+      const ray = new Raycaster(new Vector3(witness.x, .605, witness.z), new Vector3(0, -1, 0), 0, .04);
+      expect(ray.intersectObject(mesh)[0]?.point.y).toBeCloseTo(witness.seatTop!, 4);
+    }
   });
 });

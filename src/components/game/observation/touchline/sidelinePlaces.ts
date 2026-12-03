@@ -74,6 +74,37 @@ export function hasSidelineGrandstand(g: GroundSnapshot) {
   return !g.indoor && !g.layout.startsWith("stadium-") && (g.stand === "terrace" || g.stand === "covered");
 }
 
+/** Front-facing seats on the far side of an official stadium, between stair aisles.
+ * The low-detail crowd uses even sections on these rows. Keep the detailed spectators
+ * in the other sections and keep the concrete tread in front of each row clear. */
+export function stadiumAudienceSeats(g: GroundSnapshot, occupied: readonly Place[], limit: number) {
+  const large = g.layout === "stadium-bowl";
+  const sections = large ? 6 : 4;
+  const rows = large ? 12 : g.layout === "stadium-touchline" ? 5 : 8;
+  const sectionWidth = g.lengthM / sections;
+  const columns = Math.floor((sectionWidth - 2) / .95);
+  const sectionsByDistance = Array.from({ length: sections / 2 }, (_, i) => 1 + 2 * i)
+    .sort((a, b) => Math.abs(a + .5 - sections / 2) - Math.abs(b + .5 - sections / 2));
+  const seats: ReturnType<typeof standSeat>[] = [];
+  for (let row = 0; row < rows; row += 2) {
+    const z = -g.widthM / 2 - 4.5 - .79 * row;
+    for (const section of sectionsByDistance) {
+      const centre = -g.lengthM / 2 + sectionWidth * (section + .5);
+      for (let i = 0; i < columns; i++) {
+        // Start around the centre of the section before filling either end.
+        const dx = Math.ceil(i / 2) * (i % 2 ? -1 : 1) * .95;
+        const x = centre + dx;
+        const place = { x, y: row ? .42 + (row - 1) * .34 : 0, z: z + .12,
+          seatTop: .585 + row * .34, riserZ: z + .425 };
+        if (occupied.some(person => Math.hypot(person.x - x, person.z - place.z) < .70)) continue;
+        seats.push(place);
+        if (seats.length === limit) return seats;
+      }
+    }
+  }
+  return seats;
+}
+
 /** Existing benches are 46 cm to centre, 11 cm thick, and face infield. */
 function onBench(x: number, z: number): Place {
   return { x, y: 0, z: z + .10, seatTop: .515, leaning: true };
@@ -86,6 +117,13 @@ export function placeBookedWitness(g: GroundSnapshot, role: SidelineRole, slot: 
   const L = g.lengthM / 2, edge = -g.widthM / 2;
   const outside = edge - 3.5;
   const publicRole = role === "parent" || role === "supporter" || role === "onlooker";
+  if (g.layout.startsWith("stadium-")) {
+    if (publicRole) return stadiumAudienceSeats(g, occupied, 1)[0] ?? ordinary;
+    if (role === "coach" || role === "substitute") {
+      return { ...ordinary, x: -L * .38 + (role === "coach" ? 1.45 : -1.45) };
+    }
+    return ordinary;
+  }
   if (publicRole && hasSidelineGrandstand(g) && g.enclosure !== "walled") {
     const stand = standDimensions(g);
     const columns = Math.floor(stand.length / 1.15);
