@@ -24,6 +24,19 @@ function opening(): GameState {
 }
 
 describe("named fixture cover", () => {
+  it("freezes first-agency credit before filing and recognizes an existing watchlist entry under either ID", () => {
+    for (const id of ["winger","youth"]) {
+      const state = {...opening(), watchlist:[id]};
+      const [option] = getFixtureCoverageOptions(state,fixture);
+      const filed = settleFixtureCoverage(state,{...fixture,tournamentId:"edition"},option.id)!;
+      const report = filed.finances.staffWorkProducts[0];
+      expect(report.fixtureVisit?.firstAgencySighting).toBe(false);
+      expect(staffDiscoveryDate({...state,watchlist:[],finances:filed.finances},report)).toBeUndefined();
+    }
+    const fresh = opening();
+    const [option] = getFixtureCoverageOptions(fresh,fixture);
+    expect(settleFixtureCoverage(fresh,{...fixture,tournamentId:"edition"},option.id)?.finances.staffWorkProducts[0].fixtureVisit?.firstAgencySighting).toBe(true);
+  });
   it("holds the local offer and sample stable until its visit, irrespective of future player ability", () => {
     const state = opening();
     const [offer] = getFixtureCoverageOptions(state, fixture);

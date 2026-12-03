@@ -188,7 +188,7 @@ export function deliverTerritoryStatements(state: GameState, completed: GameDate
     const clubs = result.callbacks.map(id => state.clubs[id]?.name).filter(Boolean);
     return { id: `${t.id}:statement`, season: state.currentSeason, week: state.currentWeek, type: "feedback" as const,
       title: `Territory statement · ${t.contactName}`,
-      body: `${t.contactName} arranged ${t.visits.length} fixtures. You attended ${t.visits.filter(v => v.attended).length}. Direct costs were £${result.costs.toLocaleString("en-GB")} and £${result.receipts.toLocaleString("en-GB")} arrived during the trial.\nFirst discoveries · ${players.join(", ") || "None"}.\nClubs calling back · ${clubs.join(", ") || "None"}.\nOpen Agency → Territories to review the figures or arrange another introduction.`,
+      body: `${t.contactName} arranged ${t.visits.length} fixtures. Your agency attended ${t.visits.filter(v => v.attended).length}. Direct costs were £${result.costs.toLocaleString("en-GB")} and £${result.receipts.toLocaleString("en-GB")} arrived during the trial.\nFirst discoveries · ${players.join(", ") || "None"}.\nClubs calling back · ${clubs.join(", ") || "None"}.\nOpen Agency → Territories to review the figures or arrange another introduction.`,
       read: false, actionRequired: false };
   });
   return notices.length ? { ...state, inbox: [...state.inbox, ...notices] } : state;

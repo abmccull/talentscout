@@ -34,7 +34,7 @@ export function staffDiscoveryDate(
   state: GameState, product: StaffScoutingWorkProduct,
 ): GameDate | undefined {
   if (product.originatedOn) return product.originatedOn;
-  if (product.fieldworkType !== "regionalSearch") return;
+  if (product.fieldworkType !== "regionalSearch" || product.fixtureVisit?.firstAgencySighting === false) return;
   const id = product.playerId;
   const known = knownScoutingIds(state, false);
   const alreadyKnown = known.has(id) || (product.unsignedYouthId && known.has(product.unsignedYouthId))

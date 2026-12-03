@@ -305,7 +305,7 @@ export interface StaffScoutingWorkProduct {
   id: string;
   /** Dated attendance underlying a delegated report; a hired observer never creates owner evidence. */
   fixtureVisit?: {
-    id: string; day: number; groundId?: string; groundName?: string; tournamentId?: string; firstAgencySighting?: boolean;
+    id: string; day: number; groundId?: string; groundName?: string; tournamentId?: string; firstAgencySighting?: boolean; originalWatchSourceId?: string;
     kind: "associate" | "employee"; fee: number;
     attribute: PlayerAttribute; low: number; high: number;
     disagreement?: string;

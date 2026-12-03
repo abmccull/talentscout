@@ -10,6 +10,7 @@ import { normalizeCountryKey } from "@/lib/country";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { findEyeTestSourceMark, getReturnMatchOpponents, suggestedReturnMatch } from "@/engine/observation/eyeTestFollowUp";
 import { bookFieldVisitNames } from "./fieldVisitRoster";
+import { alreadyHandedOff } from "@/engine/finance/fieldFixtureHandoff";
 import { isSchoolMatchProspect } from "@/engine/world/schoolMatch";
 
 function returnTeam(players: readonly Player[], places: number, needsKeeper: boolean) {
@@ -160,5 +161,5 @@ export function dateScheduleGrounds(state: GameState, schedule: WeekSchedule): W
     if (activity.instanceId && !first) chosen.set(activity.instanceId, confirmed);
     return confirmed;
   });
-  return { ...schedule, activities };
+  return alreadyHandedOff(state, { ...schedule, activities });
 }

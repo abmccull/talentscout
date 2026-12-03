@@ -84,7 +84,7 @@ it("standing instructions only cover another booked field day and can be cancell
   const candidate = getAgencyRecruitmentCandidates(opening,"mentee")[0];
   const f = hireRecruitmentCandidate(opening,candidate.role,candidate.id)!;
   const staffed = { ...opening, finances:{...f, employees:f.employees.map(e => ({...e,currentAssignment:{
-    type:"scoutRegion" as const,targetRegion:"england",coverFixtureClashes:true}}))}, schedule:createWeekSchedule(1,1) };
+    type:"scoutRegion" as const,targetRegion:"england",coverFixtureClashes:true,assignedWeek:1,assignedSeason:1}}))}, schedule:createWeekSchedule(1,1) };
   expect(reserveOrdinaryClashes(staffed,bookDelegateTeamSheet)).toBe(staffed);
   restore(staffed);
   const school = game().getAvailableCalendarActivities().find(a=>a.type === "schoolMatch")!;
@@ -109,4 +109,53 @@ it("a published foreign fixture needs a genuine local introduction before an ass
   const connected = { ...remote,contacts:{[contact.id]:contact} };
   expect(ordinaryFixtureObservers(connected,visit).find(o => o.kind === "associate")).toBeTruthy();
   expect(ordinaryFixtureObservers({...remote,contacts:{[contact.id]:{...contact,dormant:true}}},visit).find(o => o.kind === "associate")).toBeUndefined();
+});
+
+it("hands off the actual booked school sheet, restores it on cancellation, and preserves separate owner and staff visits", async () => {
+  restore(opening);
+  const school = game().getAvailableCalendarActivities().find(a => a.type === "schoolMatch")!;
+  game().scheduleActivity(school,2);
+  const originally = game().gameState!;
+  const event = ordinaryCoverageEvents(originally).find(e => e.handoff?.activity.type === "schoolMatch")!;
+  const handoff = event.handoff!;
+  const { visit } = ordinaryFixtureVisit(originally,event,2,() => { throw new Error("A handoff must use its saved sheet"); })!;
+  const [associate] = ordinaryFixtureObservers(originally,visit);
+  const named = handoff.publicFocus[0];
+  game().bookOrdinaryFixture(event.id,2,associate.id,named);
+  const handed = game().gameState!;
+  const reservation = handed.finances!.ordinaryFixtureBookings![0];
+  expect(reservation.roster).toEqual(handoff.activity.groundRoster);
+  expect(handoff.source.occupiedDays.every(i => !handed.schedule.activities[i])).toBe(true);
+  game().scheduleActivity(school,2);
+  expect(handoff.source.occupiedDays.every(i => !game().gameState!.schedule.activities[i])).toBe(true);
+  restore(structuredClone(handed));
+  game().cancelOrdinaryFixture(reservation.id);
+  for (const day of handoff.source.occupiedDays) expect(game().gameState!.schedule.activities[day]).toMatchObject({
+    instanceId:originally.schedule.activities[day]!.instanceId, groundRoster:originally.schedule.activities[day]!.groundRoster });
+  game().bookOrdinaryFixture(event.id,2,associate.id,named);
+  const anotherDay = handoff.source.occupiedDays.at(-1)! + 1;
+  game().scheduleActivity(school,anotherDay);
+  game().startWeekSimulation();
+  for (let d = 0; d < 8 && game().weekSimulation; d++) await game().advanceDay();
+  const after = game().gameState!;
+  expect(after.currentWeek).toBe(2);
+  const report = after.finances!.staffWorkProducts.find(w => w.fixtureVisit?.id === reservation.id)!;
+  expect(report.fixtureVisit).toMatchObject({groundName:handoff.activity.observationGround!.groundName, originalWatchSourceId:handoff.source.id, day:2});
+  expect(handoff.activity.groundRoster).toContain(report.playerId);
+  expect(Object.values(after.observations).some(o => o.watchSourceId === handoff.source.id)).toBe(false);
+  expect(after.finances!.transactions.filter(t => t.referenceId === reservation.id + "/attendance")).toHaveLength(1);
+},60000);
+
+it("requires a real untouched sheet and protects club duties, even on old schedule formats", () => {
+  restore(opening);
+  game().scheduleActivity(game().getAvailableCalendarActivities().find(a=>a.type === "academyVisit")!,2);
+  const state = game().gameState!;
+  const event = ordinaryCoverageEvents(state).find(e=>e.handoff?.activity.type === "academyVisit")!;
+  const activity = event.handoff!.activity;
+  for (const patch of [{groundRoster:undefined},{employerTrialBriefId:"private"},{commissionVisitId:"club"}]) {
+    const altered = {...state, schedule:{...state.schedule, activities:state.schedule.activities.map(a => a && a.instanceId === activity.instanceId ? {...a,...patch} : a)}};
+    expect(ordinaryCoverageEvents(altered).some(e => e.handoff)).toBe(false);
+  }
+  const watched = {...state,completedInteractiveSessions:[activity.instanceId + ":d2"]};
+  expect(ordinaryCoverageEvents(watched).some(e=>e.handoff)).toBe(false);
 });

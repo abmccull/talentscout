@@ -10,12 +10,15 @@ import { hasWeeklyFixtureDuty } from "./staffAttendance";
 import { createRNG } from "../rng";
 import { getScoutHomeCountry, isScoutAbroad } from "../world/travel";
 import { getContactCoverageCountry } from "../network/contacts";
+import { delegableFieldVisits, type CoveredFieldSource } from "./fieldFixtureHandoff";
+import { removeActivity } from "../core/calendar";
 
 export interface OrdinaryCoverageEvent {
   id: string;
   label: string;
   country: string;
-  type: "attendMatch" | "grassrootsTournament" | "youthFestival";
+  type: Activity["type"];
+  handoff?: ReturnType<typeof delegableFieldVisits>[number];
 }
 export interface OrdinaryFixtureBooking extends CoverageFixture {
   eventId: string;
@@ -27,6 +30,8 @@ export interface OrdinaryFixtureBooking extends CoverageFixture {
   expenses: number;
   specificPlayer: boolean;
   standing?: boolean;
+  fieldSource?: CoveredFieldSource;
+  originalSlots?: Activity[];
 }
 type TeamSheet = (state: GameState, activity: Activity, day: number) => Activity;
 
@@ -66,7 +71,10 @@ function competitionEvent(state: GameState, t: TournamentEvent): OrdinaryCoverag
 /** Only published fixtures have a stable match identity that can survive a career reload. */
 export function ordinaryCoverageEvents(state: GameState): OrdinaryCoverageEvent[] {
   if (!permitsCoverage(state)) return [];
-  const events: OrdinaryCoverageEvent[] = [];
+  const events: OrdinaryCoverageEvent[] = delegableFieldVisits(state).map(h => ({
+    id:h.eventId, label:h.activity.observationGround!.groundName + " · your " + h.activity.description,
+    country:h.activity.observationGround!.country, type:h.activity.type, handoff:h,
+  }));
   for (const t of Object.values(state.youthTournaments ?? {})) {
     const event = competitionEvent(state, t);
     if (event) events.push(event);
@@ -87,7 +95,8 @@ function ownerBooked(state: GameState, eventId: string) {
 
 export function ordinaryFixtureVisit(state: GameState, event: OrdinaryCoverageEvent, day: number, sheet: TeamSheet) {
   if (!Number.isInteger(day) || day < (state.schedule.decisionProgress?.day ?? 0) || day > 6 || ownerBooked(state, event.id)) return;
-  const booked = sheet(state, { type: event.type, slots: 1, targetId: event.id, description: event.label }, day);
+  if (event.handoff && event.handoff.day !== day) return;
+  const booked = event.handoff?.activity ?? sheet(state, { type: event.type, slots: 1, targetId: event.id, description: event.label }, day);
   const roster = booked.groundRoster?.filter(id => {
     const p = resolvePlayerEntity(state, id);
     return p && !p.player.injured && !p.isRetired && !p.unsignedYouth?.placed;
@@ -101,7 +110,8 @@ export function ordinaryFixtureVisit(state: GameState, event: OrdinaryCoverageEv
   const visit: CoverageFixture = { id: ["ordinary-visit", state.currentSeason, state.currentWeek, event.id].join("/"),
     season: state.currentSeason, week: state.currentWeek, day, country: booked.observationGround.country, groundId: booked.observationGround.groundId,
     groundName: booked.observationGround.groundName, roster, playerId,
-    ...(tournament && { tournamentId: tournament.id, participantCountries: tournament.participantCountries, sourceKind: "discovery" as const }) };
+    ...(tournament && { tournamentId: tournament.id, participantCountries: tournament.participantCountries }),
+    ...((tournament || event.handoff) && { sourceKind: "discovery" as const }) };
   // A local delegate still incurs a field trip. Travel and admission published by the organizer replace the basic travel allowance.
   const listedCosts = tournament ? getTournamentVisitCosts(state, tournament) : [];
   const expenses = listedCosts.reduce((sum, item) => sum - item.amount, tournament?.travelCost ? 0 : 45);
@@ -117,13 +127,20 @@ export function bookOrdinaryFixture(state: GameState, eventId: string, day: numb
   const details = ordinaryFixtureVisit(state, event, day, sheet);
   if (!details) return state;
   const { visit, expenses } = details;
-  if (playerId && (!state.watchlist?.includes(playerId) || !visit.roster?.includes(playerId))) return state;
+  if (playerId && (!(state.watchlist?.includes(playerId) || event.handoff?.publicFocus.includes(playerId)) || !visit.roster?.includes(playerId))) return state;
   const observer = ordinaryFixtureObservers(state, visit).find(row => row.id === observerId);
   const reserved = (f.ordinaryFixtureBookings ?? []).reduce((sum, row) => sum + row.fee + row.expenses, 0);
   if (!observer || f.balance - reserved < observer.fee + expenses) return state;
   const booking: OrdinaryFixtureBooking = { ...visit, eventId, label: event.label, playerId: playerId ?? visit.playerId,
-    specificPlayer: !!playerId, observerId, observerName: observer.name, observerKind: observer.kind, fee: observer.fee, expenses, standing };
-  return { ...state, finances: { ...f, ordinaryFixtureBookings: [...(f.ordinaryFixtureBookings ?? []), booking] } };
+    specificPlayer: !!playerId, observerId, observerName: observer.name, observerKind: observer.kind, fee: observer.fee, expenses, standing,
+    ...(event.handoff && { fieldSource:event.handoff.source, originalWatchSourceId:event.handoff.source.id,
+      originalSlots:event.handoff.source.occupiedDays.map(i => {
+        const { targetPool: _choices, ...original } = state.schedule.activities[i]!;
+        return original;
+      }) }) };
+  const schedule = event.handoff ? removeActivity(state.schedule, event.handoff.day) : state.schedule;
+  if (event.handoff && schedule === state.schedule) return state;
+  return { ...state, schedule, finances: { ...f, ordinaryFixtureBookings: [...(f.ordinaryFixtureBookings ?? []), booking] } };
 }
 
 export function cancelOrdinaryFixture(state: GameState, id: string): GameState {
@@ -132,7 +149,13 @@ export function cancelOrdinaryFixture(state: GameState, id: string): GameState {
   if (!visit || !entries || state.schedule.completed || visit.day < (state.schedule.decisionProgress?.day ?? 0)) return state;
   const prior = state.finances!.declinedStandingFixtures;
   const sameWeek = prior?.week === visit.week && prior.season === visit.season;
-  return { ...state, finances: { ...state.finances!, ordinaryFixtureBookings: entries.filter(v => v !== visit),
+  let schedule = state.schedule;
+  if (visit.originalSlots && visit.fieldSource?.occupiedDays.every(i => !schedule.activities[i])) {
+    const activities = [...schedule.activities];
+    visit.fieldSource.occupiedDays.forEach((i,j) => { activities[i] = visit.originalSlots![j]; });
+    schedule = { ...schedule, activities };
+  }
+  return { ...state, schedule, finances: { ...state.finances!, ordinaryFixtureBookings: entries.filter(v => v !== visit),
     declinedStandingFixtures: { season: visit.season, week: visit.week, eventIds: [...new Set([...(sameWeek ? prior.eventIds : []), visit.eventId])] } } };
 }
 
@@ -158,6 +181,7 @@ export function reserveOrdinaryClashes(state: GameState, sheet: TeamSheet): Game
     if (assignment?.type !== "scoutRegion" || !assignment.coverFixtureClashes || e.onLeave || e.activeTraining) continue;
     if (hasWeeklyFixtureDuty(next.finances, e.id, { season: state.currentSeason, week: state.currentWeek })) continue;
     for (const event of events) {
+      if (event.handoff) continue;
       if (skipped?.season === state.currentSeason && skipped.week === state.currentWeek && skipped.eventIds.includes(event.id)) continue;
       if (normalizeCountryKey(event.country) !== normalizeCountryKey(assignment.targetRegion)
         || ownerBooked(next, event.id) || next.finances?.ordinaryFixtureBookings?.some(b => b.eventId === event.id || b.observerId === e.id)) continue;
@@ -185,14 +209,18 @@ export function settleOrdinaryFixtureWeek(before: GameState, after: GameState,
     if (b.week !== before.currentWeek || b.season !== before.currentSeason) continue;
     const f = next.finances!;
     const tournament = before.youthTournaments?.[b.eventId];
-    const live = { ...before, finances: f, observations: next.observations, discoveryRecords: next.discoveryRecords };
+    const live = { ...before, finances: f, observations: next.observations, discoveryRecords: next.discoveryRecords,
+      fieldVisitRosters:next.fieldVisitRosters, reflectionJournal:next.reflectionJournal, scoutingCases:next.scoutingCases, reports:next.reports };
     const official = played.find(match => match.id === b.eventId);
     const recorded = official?.playerRatings ?? next.matchRatings?.[b.eventId];
-    const roster = tournament && competitionEvent(before, tournament) && !next.youthTournaments?.[b.eventId]?.attended
+    const roster = b.fieldSource ? (b.roster ?? []).filter(id => {
+      const person = resolvePlayerEntity(before,id);
+      return person && !person.isRetired && !person.unsignedYouth?.placed && !person.player.injured;
+    }) : tournament && competitionEvent(before, tournament) && !next.youthTournaments?.[b.eventId]?.attended
       ? b.roster ?? [] : Object.keys(recorded ?? {});
     const alternatives = !b.specificPlayer ? roster.filter(id => resolvePlayerEntity(before, id)) : [];
     const prospect = roster.includes(b.playerId) ? b.playerId : alternatives.length ? createRNG(b.id).pick(alternatives) : undefined;
-    const visit = { ...b, roster, playerId: prospect ?? b.playerId };
+    const visit = { ...b, roster, playerId: prospect ?? b.playerId, sourceKind: b.specificPlayer ? undefined : b.sourceKind };
     const canAttend = permitsCoverage(live) && roster.length > 0 && f.balance >= b.fee + b.expenses
       && ordinaryFixtureObservers(live, visit).some(o => o.id === b.observerId);
     const settled = canAttend && prospect ? settleFixtureCoverage(live, visit, b.observerId) : undefined;

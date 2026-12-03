@@ -2,7 +2,7 @@ import type { AgencyEmployee, GameDate, GameState, PlayerAttribute, StaffScoutin
 import { createRNG } from "../rng";
 import { perceiveAttribute } from "../scout/perception";
 import { normalizeCountryKey } from "@/lib/country";
-import { resolvePlayerEntity } from "@/lib/playerResolution";
+import { knownScoutingIds, resolvePlayerEntity } from "@/lib/playerResolution";
 import { generateEmployeeName, recruitmentStartWeek } from "./employeeRecruitment";
 import { applicationSample, applicantConnection } from "./scoutApplications";
 import { canAttendStaffVisit, hasWeeklyFixtureDuty } from "./staffAttendance";
@@ -17,6 +17,7 @@ export interface CoverageFixture extends GameDate {
   groundName?: string;
   roster?: readonly string[];
   tournamentId?: string;
+  originalWatchSourceId?: string;
   participantCountries?: readonly string[];
   /** An independent unsigned-player lead, as opposed to a client's named target. */
   sourceKind?: "discovery";
@@ -155,6 +156,9 @@ export function settleFixtureCoverage(state: GameState, visit: CoverageFixture, 
   const report: FixtureCoverageReport = { id: source, visitId: visit.id, playerId: person.playerId,
     authorId: option.id, authorName: option.name, kind: option.kind, fee: option.fee, season: visit.season, week: visit.week,
     day: visit.day, summary, judgment, ...(disagreement && { disagreement }) };
+  // Compare the completed week's agency evidence before inserting this report. A booking alone never identifies a player.
+  const known = visit.sourceKind === "discovery" && person.unsignedYouth ? knownScoutingIds(state) : undefined;
+  const firstAgencySighting = !!known && !known.has(person.playerId) && !known.has(person.unsignedYouth!.id);
   const product: StaffScoutingWorkProduct = {
     id: source, playerId: person.playerId, subjectName: `${person.player.firstName} ${person.player.lastName}`,
     employeeId: option.id, employeeName: option.name, createdWeek: visit.week, createdSeason: visit.season,
@@ -164,10 +168,9 @@ export function settleFixtureCoverage(state: GameState, visit: CoverageFixture, 
     signals: [{ id: source, category: "performance", evidenceDate: { season: visit.season, week: visit.week },
       source: "liveCoverage", confidence: "working", statement: summary }],
     limitation: followUp, fixtureVisit: { id: visit.id, groundId: visit.groundId, groundName: visit.groundName,
+      ...(visit.originalWatchSourceId && { originalWatchSourceId: visit.originalWatchSourceId }),
       day: visit.day, kind: option.kind, fee: option.fee, attribute, low, high,
-      ...(visit.tournamentId && { tournamentId: visit.tournamentId,
-        firstAgencySighting: !!person.unsignedYouth && !(state.discoveryRecords ?? []).some(r => r.playerId === person.playerId)
-          && !(f.staffWorkProducts ?? []).some(r => r.playerId === person.playerId) }), ...(disagreement && { disagreement }) },
+      firstAgencySighting, ...(visit.tournamentId && { tournamentId: visit.tournamentId }), ...(disagreement && { disagreement }) },
   };
   const drill = person.unsignedYouth?.localCoachNote;
   if (option.localReference && drill && (drill.season < visit.season || (drill.season === visit.season && drill.week <= visit.week))) {
