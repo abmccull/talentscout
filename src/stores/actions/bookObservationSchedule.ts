@@ -11,6 +11,7 @@ import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { findEyeTestSourceMark, getReturnMatchOpponents, suggestedReturnMatch } from "@/engine/observation/eyeTestFollowUp";
 import { bookFieldVisitNames } from "./fieldVisitRoster";
 import { alreadyHandedOff } from "@/engine/finance/fieldFixtureHandoff";
+import { clubForOfficialFixture } from "@/engine/world/continentalCompetition";
 import { isSchoolMatchProspect } from "@/engine/world/schoolMatch";
 
 function returnTeam(players: readonly Player[], places: number, needsKeeper: boolean) {
@@ -79,7 +80,8 @@ function settlePlayers(state: GameState, activity: Activity): Pick<Activity, "gr
     const loanPriorities = createLoanSelectionPriorityIndex(state.activeLoans ?? []);
     const groundRoster = [fixture.homeClubId, fixture.awayClubId].flatMap(id => {
       const club = state.clubs?.[id];
-      return club ? selectStartingXI(club, state.players, state.disciplinaryRecords, loanPriorities, state.managerProfiles?.[id]).map(p => p.id) : [];
+      return club ? selectStartingXI(clubForOfficialFixture(club, fixture, state.continentalCompetitions),
+        state.players, state.disciplinaryRecords, loanPriorities, state.managerProfiles?.[id]).map(p => p.id) : [];
     });
     return { groundRoster };
   }

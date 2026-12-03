@@ -27,7 +27,7 @@ export default function FixtureCoverageChoices({ state }: { state: GameState }) 
     && !state.schedule.activities.some(a => a?.targetId === e.id && a.observationGround)), [state]);
   const event = events.find(e => e.id === eventId) ?? events[0];
   const earliest = state.schedule.decisionProgress?.day ?? 0;
-  const chosenDay = event?.handoff?.day ?? Math.max(day, earliest);
+  const chosenDay = event?.fixedDay ?? Math.max(day, earliest);
   const details = useMemo(() => event && ordinaryFixtureVisit(state,event,chosenDay,bookDelegateTeamSheet), [state,event,chosenDay]);
   const options = useMemo(() => details ? ordinaryFixtureObservers(state,details.visit) : [], [state,details]);
   const option = options.find(o => o.id === observerId) ?? options[0];
@@ -47,7 +47,7 @@ export default function FixtureCoverageChoices({ state }: { state: GameState }) 
         {events.map(e => <option key={e.id} value={e.id}>{getCountryDisplayName(e.country)} · {e.label}</option>)}
       </select></label>
       <div className="grid gap-2 sm:grid-cols-2">
-        <label>Field day<select aria-label="Field day" className={field} disabled={!!event.handoff} value={chosenDay} onChange={e => setDay(Number(e.target.value))}>
+        <label>Field day<select aria-label="Field day" className={field} disabled={event.fixedDay !== undefined} value={chosenDay} onChange={e => setDay(Number(e.target.value))}>
           {days.map((d,i) => i >= earliest && <option key={d} value={i}>{d}</option>)}
         </select></label>
         <label>Focus<select aria-label="Focus" className={field} value={chosenFocus} onChange={e => setFocus(e.target.value)}>

@@ -19,7 +19,7 @@ export interface CoverageFixture extends GameDate {
   tournamentId?: string;
   originalWatchSourceId?: string;
   participantCountries?: readonly string[];
-  /** An independent unsigned-player lead, as opposed to a client's named target. */
+  /** An open scouting assignment can originate a new senior or unsigned prospect. */
   sourceKind?: "discovery";
 }
 
@@ -157,12 +157,12 @@ export function settleFixtureCoverage(state: GameState, visit: CoverageFixture, 
     authorId: option.id, authorName: option.name, kind: option.kind, fee: option.fee, season: visit.season, week: visit.week,
     day: visit.day, summary, judgment, ...(disagreement && { disagreement }) };
   // Compare the completed week's agency evidence before inserting this report. A booking alone never identifies a player.
-  const known = visit.sourceKind === "discovery" && person.unsignedYouth ? knownScoutingIds(state) : undefined;
-  const firstAgencySighting = !!known && !known.has(person.playerId) && !known.has(person.unsignedYouth!.id);
+  const known = visit.sourceKind === "discovery" ? knownScoutingIds(state) : undefined;
+  const firstAgencySighting = !!known && !known.has(person.playerId) && !(person.unsignedYouth && known.has(person.unsignedYouth.id));
   const product: StaffScoutingWorkProduct = {
     id: source, playerId: person.playerId, subjectName: `${person.player.firstName} ${person.player.lastName}`,
     employeeId: option.id, employeeName: option.name, createdWeek: visit.week, createdSeason: visit.season,
-    fieldworkType: visit.sourceKind === "discovery" && person.isUnsignedYouth ? "regionalSearch" : "targetCheck",
+    fieldworkType: firstAgencySighting ? "regionalSearch" : "targetCheck",
     coverageCountry: normalizeCountryKey(visit.country), unsignedYouthId: person.unsignedYouth?.id,
     status: "awaitingReview", suggestedConviction: judgment, qualityScore: Math.min(90, 27 + option.readingSkill * 3),
     signals: [{ id: source, category: "performance", evidenceDate: { season: visit.season, week: visit.week },

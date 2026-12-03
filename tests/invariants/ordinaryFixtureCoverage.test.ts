@@ -159,3 +159,44 @@ it("requires a real untouched sheet and protects club duties, even on old schedu
   const watched = {...state,completedInteractiveSessions:[activity.instanceId + ":d2"]};
   expect(ordinaryCoverageEvents(watched).some(e=>e.handoff)).toBe(false);
 });
+
+it("a remote owner can book local continental cover only for Wednesday and the registered squads", () => {
+  const first = ordinaryCoverageEvents(opening).find(e => e.type === "attendMatch")!;
+  const leagueMatch = opening.fixtures[first.id];
+  const fixture = { ...leagueMatch, id:"cup-midweek", leagueId:"continental-test", season:1, continentalHostCountry:"england" };
+  const home = opening.clubs[fixture.homeClubId], away = opening.clubs[fixture.awayClubId];
+  const squads = {[home.id]:home.playerIds.slice(-7),[away.id]:away.playerIds.slice(-7)};
+  const cup = {id:fixture.leagueId, name:"Continental Champions Cup", season:1, registrationWeek:1,squads,fixtureIds:[fixture.id]};
+  const abroad = {...opening,fixtures:{...opening.fixtures,[fixture.id]:fixture},continentalCompetitions:[cup],scout:{...opening.scout,
+    travelBooking:{ destinationCountry:"germany", departureWeek:1,departureSeason:1,returnWeek:4,returnSeason:1,isAbroad:true,cost:450 }}};
+  const event = ordinaryCoverageEvents(abroad).find(e=>e.id === fixture.id)!;
+  expect(event).toMatchObject({country:"england",fixedDay:2});
+  const details = ordinaryFixtureVisit(abroad,event,2,bookDelegateTeamSheet)!;
+  expect(details.visit.roster!.length).toBeGreaterThan(0);
+  expect(details.visit.roster!.every(id=>squads[home.id].includes(id) || squads[away.id].includes(id))).toBe(true);
+  const observer = ordinaryFixtureObservers(abroad,details.visit).find(o=>o.kind === "associate")!;
+  restore(abroad);
+  game().bookOrdinaryFixture(event.id,5,observer.id);
+  expect(game().gameState).toBe(abroad);
+  game().bookOrdinaryFixture(event.id,2,observer.id);
+  expect(game().gameState!.finances!.ordinaryFixtureBookings![0]).toMatchObject({day:2,country:"england"});
+});
+
+it("a generic senior visit can find a new name on the actual match return and credit the observer on retention", async () => {
+  restore(opening);
+  const event = ordinaryCoverageEvents(opening).find(e=>e.type === "attendMatch" && e.country.toLowerCase() === "england")!;
+  const visit = ordinaryFixtureVisit(opening,event,5,bookDelegateTeamSheet)!.visit;
+  const associate = ordinaryFixtureObservers(opening,visit).find(o=>o.kind === "associate")!;
+  game().bookOrdinaryFixture(event.id,5,associate.id);
+  game().startWeekSimulation();
+  for (let d = 0; d < 8 && game().weekSimulation; d++) await game().advanceDay();
+  const after = game().gameState!;
+  expect(after.currentWeek).toBe(2);
+  const work = after.finances!.staffWorkProducts.find(p=>p.fixtureVisit?.id === visit.id)!;
+  expect(work).toMatchObject({fieldworkType:"regionalSearch",employeeId:associate.id,createdWeek:1,fixtureVisit:{firstAgencySighting:true}});
+  expect(work.unsignedYouthId).toBeUndefined();
+  expect(after.players[work.playerId]).toBeDefined();
+  expect(after.matchRatings[event.id]?.[work.playerId]).toBeDefined();
+  game().triageStaffWorkProduct(work.id,"keptPrivate");
+  expect(game().gameState!.finances!.staffWorkProducts.find(p=>p.id===work.id)?.originatedOn).toEqual({season:1,week:2});
+},60000);

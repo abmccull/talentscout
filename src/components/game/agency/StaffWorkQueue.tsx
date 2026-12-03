@@ -19,6 +19,7 @@ export function StaffWorkQueue({ state }: { state: GameState }) {
   const triage = useGameStore(store => store.triageStaffWorkProduct);
   const signOff = useGameStore(store => store.approveStaffWorkProduct);
   const focusCalendar = useGameStore(store => store.setPendingCalendarActivity);
+  const selectPlayer = useGameStore(store => store.selectPlayer);
   const setScreen = useGameStore(store => store.setScreen);
   const [view, setView] = useState<View>("awaitingReview");
   const [page, setPage] = useState(0);
@@ -98,6 +99,11 @@ export function StaffWorkQueue({ state }: { state: GameState }) {
                 setScreen("calendar");
               }}>{planningClosed ? "Plan a watch next week" : "Arrange a personal watch"}</Button>
             )}
+            {(view === "keptPrivate" || view === "signed") && person && !person.isRetired && !person.isUnsignedYouth &&
+              <Button size="sm" variant="outline" className="mt-2" onClick={() => {
+                selectPlayer(product.playerId);
+                setScreen("playerProfile");
+              }}>Open player dossier</Button>}
           </article>;
         })}
         {pages > 1 && <nav aria-label="Staff lead pages" className="flex items-center gap-3">

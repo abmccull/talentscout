@@ -103,9 +103,11 @@ export function hasContinentalRoute(state: GameState, club: Club) {
     && l.tier === 1 && l.coverageTier !== "contactOnly" && getContinentId(l.country) === continent);
 }
 
+export const CONTINENTAL_MATCH_DAY = 2;
+
 export function continentalVisitRestriction(state: GameState, fixture: Fixture, day: number) {
   if (!fixture.continentalHostCountry) return;
-  if (day !== 2) return "This fixture kicks off on Wednesday.";
+  if (day !== CONTINENTAL_MATCH_DAY) return "This fixture kicks off on Wednesday.";
   const country = isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
     ? state.scout.travelBooking?.destinationCountry : getScoutHomeCountry(state.scout);
   if (normalizeCountryKey(country) !== normalizeCountryKey(fixture.continentalHostCountry)) return "Travel to the host country to attend.";

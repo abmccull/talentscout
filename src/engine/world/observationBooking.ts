@@ -6,6 +6,7 @@ import { getObservationVenueCountry, getPlayerScoutingCountry } from "./regional
 import { getScoutHomeCountry, isScoutAbroad } from "./travel";
 import { availableStaffReferrals } from "../finance/staffReferralWatch";
 import { hasSchoolMatchEntrants } from "./schoolMatch";
+import { CONTINENTAL_MATCH_DAY } from "./continentalCompetition";
 import {
   bookTournamentGround, listObservationGrounds, resolveGroundBooking,
   type GroundBookingInput, type GroundSetting, type GroundSnapshot,
@@ -53,7 +54,7 @@ function groundRequest(state: GameState, activity: Activity, day = 0) {
   const fixture = targetId ? state.fixtures?.[targetId] : undefined;
   const clubId = fixture?.homeClubId ?? (targetId && state.clubs?.[targetId] ? targetId : undefined)
     ?? (activity.employerTrialBriefId ? state.scout.currentClubId : undefined);
-  const host = getObservationVenueCountry(state, targetId)
+  const host = fixture?.continentalHostCountry ?? getObservationVenueCountry(state, targetId)
     ?? (clubId ? getObservationVenueCountry(state, clubId) : undefined);
   const destination = isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
     ? state.scout.travelBooking?.destinationCountry : undefined;
@@ -77,7 +78,7 @@ function groundRequest(state: GameState, activity: Activity, day = 0) {
     ...(localGround && { groundId: localGround.groundId, ...(sameFormat && { pitchId: localGround.pitchId }) }),
     seed: fixture?.id ?? tournament?.id ?? [state.seed, state.currentSeason, state.currentWeek, activity.type, clubId ?? ""].join(":"),
     subRegionName: referral ? state.subRegions?.[referral.regionId]?.name : targetId && state.subRegions?.[targetId] ? state.subRegions[targetId].name : undefined,
-    season: fixture?.season ?? state.currentSeason, week: fixture?.week ?? state.currentWeek, day: fixture ? 0 : day, clubId,
+    season: fixture?.season ?? state.currentSeason, week: fixture?.week ?? state.currentWeek, day: fixture?.continentalHostCountry ? CONTINENTAL_MATCH_DAY : fixture ? 0 : day, clubId,
     weather: fixture?.weather, ...(returnMatch === "fullPitch" ? { format: "elevenAside" as const } : {}), ...(fixture ? { format: "elevenAside", seniorFixture: true, attendance: fixture.attendance } as const : {}),
     stage: tournament && state.currentWeek === tournament.endWeek && (tournament.endWeek > tournament.startWeek || day >= 5) ? "final" : "group",
   };
