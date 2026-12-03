@@ -371,6 +371,7 @@ export function selectStartingXI(
   manager?: ManagerProfile,
   roleFitCache?: LineupRoleCache,
   eligible = getEligibleMatchRoster(club, players, disciplinaryRecords),
+  matchPositions?: Record<string, Position>,
 ): Player[] {
   const selectionScore = (player: Player): number => {
     const loanPriority = loanSelectionPriorities?.get(player.id);
@@ -456,6 +457,7 @@ export function selectStartingXI(
     if (best && Number.isFinite(bestScore)) {
       best.chosen = true;
       selected.push(best.player);
+      if (matchPositions && best.player.position !== position) matchPositions[best.player.id] = position;
     }
   }
   if (selected.length < 11) {
@@ -524,11 +526,12 @@ function simulateFixture(
 
   const weather = fixture.weather ?? fixtureWeather(rng, fixture.week, fixture.season ?? season, country);
   const weatherMod = weatherAbilityModifier(weather);
+  const matchPositions: Record<string, Position> = {};
   const lineUp = (club: Club | undefined) => {
     if (!club) return { starters: [], bench: [] };
     club = clubForOfficialFixture(club, fixture, editions);
     const eligible = getEligibleMatchRoster(club, players, disciplinaryRecords);
-    const starters = selectStartingXI(club, players, disciplinaryRecords, loanSelectionPriorities, managerProfiles[club.id], matchRoleFitCache, eligible);
+    const starters = selectStartingXI(club, players, disciplinaryRecords, loanSelectionPriorities, managerProfiles[club.id], matchRoleFitCache, eligible, matchPositions);
     const starterIds = new Set(starters.map((player) => player.id));
     const bench = eligible.filter((player) => !starterIds.has(player.id))
       .sort((a, b) => b.currentAbility - a.currentAbility || a.id.localeCompare(b.id));
@@ -567,7 +570,7 @@ function simulateFixture(
   const homeGoals = homeScorers.length;
   const awayGoals = awayScorers.length;
   const scorers = [...homeScorers, ...awayScorers].sort((a, b) => a.minute - b.minute);
-  const playerRatings = rateSimulatedAppearances(rng, homePlayed, awayPlayed, homeGoals, awayGoals, scorers, fixture.id);
+  const playerRatings = rateSimulatedAppearances(rng, homePlayed, awayPlayed, homeGoals, awayGoals, scorers, fixture.id, matchPositions);
 
   return {
     ...fixture,

@@ -250,6 +250,12 @@ export interface GameState {
   /** Player IDs bookmarked by the scout for quick access. */
   watchlist: string[];
   watchlistTags?: Record<string, WatchlistTag>;
+  /** The scout's dated private pass and the last change they chose to leave alone. */
+  prospectPassBook?: Record<string, {
+    passed?: import("./player").GameDate & { note?: string; journalId?: string; position?: Position; priorReportId?: string };
+    handled?: import("./player").GameDate & { passId: string; changeKey: string; choice: "track" | "stand" };
+    callbackPassId?: string;
+  }>;
   watchlistNotes?: Record<string, string>;
   /** Open working questions and receipts from subsequent visits, keyed by canonical player ID. */
   followUpQuestions?: Record<string, import("../../observation/watchQuestionDefinitions").FollowUpQuestion>;

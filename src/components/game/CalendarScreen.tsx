@@ -87,6 +87,8 @@ import {
   deriveCareerFingerprintProjection,
 } from "@/engine/career/fingerprint";
 
+const ReturningProspectNotice = lazy(() => import("./calendar/ReturningProspectNotice").then(m => ({ default: m.ReturningProspectNotice })));
+
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 const FixtureCoverageChoices = lazy(() => import("./calendar/FixtureCoverageChoices"));
 
@@ -900,6 +902,7 @@ export function CalendarScreen() {
           {coverageOpen && <Suspense fallback={<p>Loading this week’s fixtures…</p>}><FixtureCoverageChoices state={gameState} /></Suspense>}
         </details>}
         <ContinentalResults state={gameState} />
+        <Suspense fallback={null}><ReturningProspectNotice state={gameState} onSelect={handleSelectActivity} /></Suspense>
         {activeCommission?.visit && <CommissionCoverage state={gameState} job={activeCommission} />}
         <FieldworkPlanQueue />
         <CalendarWatchQuestions state={gameState} />

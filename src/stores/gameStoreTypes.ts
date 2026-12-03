@@ -218,6 +218,7 @@ export interface GameStoreState {
 
   activeMatch: {
     fixtureId: string;
+    matchPositions?: Record<string, import("@/engine/core/types").Position>;
     homeStarterIds?: string[];
     awayStarterIds?: string[];
     phases: MatchPhase[];
@@ -560,6 +561,7 @@ export interface GameStoreState {
   comparisonPlayerIds: string[];
   toggleComparisonPlayer: (id: string) => void;
   clearPlayerComparison: () => void;
+  resolveProspectReturn: (playerId: string, signalId: string, choice: "track" | "stand") => void;
   setWatchlistTag: (id: string, tag: WatchlistTag | null) => void;
   setWatchlistNote: (id: string, note: string) => void;
   setFollowUpQuestion: (playerId: string, question: import("@/engine/observation/watchQuestionDefinitions").FollowUpQuestionId | null) => void;

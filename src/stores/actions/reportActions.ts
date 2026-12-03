@@ -53,6 +53,7 @@ import {
   getFreshReportObservationIds,
   getLatestReportInScope,
 } from "@/engine/reports/reportAccountability";
+import { positionWhenPassing } from "@/engine/reports/prospectReturns";
 import {
   applyStructuredReportInput,
   validateStructuredReportInput,
@@ -474,6 +475,7 @@ export function createReportActions(get: GetState, set: SetState) {
       }
 
       report = attachReportEvidence(report, observations, previousReport);
+      if (isPass) report = { ...report, positionAtPass: positionWhenPassing(gameState, player, report) };
       if (report.seniorMinutesForecast) {
         report = { ...report, forecastWatchSourceIds: forecastWatchSources(report, availableEvidenceCards) };
       }

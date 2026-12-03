@@ -43,6 +43,12 @@ import { getObservationRegionalAccuracy } from "@/engine/world/regions";
 import { validateAnomalyFromObservation } from "@/engine/data";
 import { useTutorialStore } from "@/stores/tutorialStore";
 
+/** The team sheet applies to this match only; the registered player retains their usual position. */
+function onTeamSheet(player: Player, positions?: Record<string, Player["position"]>): Player {
+  const position = positions?.[player.id];
+  return position ? { ...player, position } : player;
+}
+
 export function createMatchActions(get: GetState, set: SetState) {
   return {
     // Match Lifecycle (scheduleMatch, startMatch, advancePhase, setFocus, endMatch)
@@ -105,19 +111,20 @@ export function createMatchActions(get: GetState, set: SetState) {
     const awayClub = clubForOfficialFixture(gameState.clubs[fixture.awayClubId], fixture, gameState.continentalCompetitions);
 
     const loanPriorities = createLoanSelectionPriorityIndex(gameState.activeLoans ?? []);
+    const matchPositions: Record<string, Player["position"]> = {};
     const homePlayers = selectStartingXI(
       homeClub,
       gameState.players,
       gameState.disciplinaryRecords,
       loanPriorities,
-      gameState.managerProfiles[homeClub.id],
+      gameState.managerProfiles[homeClub.id], undefined, undefined, matchPositions,
     );
     const awayPlayers = selectStartingXI(
       awayClub,
       gameState.players,
       gameState.disciplinaryRecords,
       loanPriorities,
-      gameState.managerProfiles[awayClub.id],
+      gameState.managerProfiles[awayClub.id], undefined, undefined, matchPositions,
     );
 
     const bench = (club: typeof homeClub, starters: Player[]) => {
@@ -129,8 +136,8 @@ export function createMatchActions(get: GetState, set: SetState) {
     const rng = createRNG(`${gameState.seed}-match-${fixtureId}`);
     const phases = generateMatchPhases(rng, {
       fixture,
-      homePlayers,
-      awayPlayers,
+      homePlayers: homePlayers.map(p => onTeamSheet(p, matchPositions)),
+      awayPlayers: awayPlayers.map(p => onTeamSheet(p, matchPositions)),
       homeBench: bench(homeClub, homePlayers),
       awayBench: bench(awayClub, awayPlayers),
       weather: fixture.weather || "clear",
@@ -139,6 +146,7 @@ export function createMatchActions(get: GetState, set: SetState) {
     set({
       activeMatch: {
         fixtureId,
+        matchPositions,
         homeStarterIds: homePlayers.map((p) => p.id),
         awayStarterIds: awayPlayers.map((p) => p.id),
         phases,
@@ -438,6 +446,7 @@ export function createMatchActions(get: GetState, set: SetState) {
       homeGoals,
       awayGoals,
       activeMatch.fixtureId,
+      activeMatch.matchPositions,
     );
 
     const booking = gameState.schedule.activities.find(a => a?.targetId === fixture.id && a.type === "attendMatch");
@@ -445,7 +454,7 @@ export function createMatchActions(get: GetState, set: SetState) {
       { type: "attendMatch", targetId: fixture.id, description: "", slots: 1 });
     if (ground) {
       const sheet = buildOfficialFilmSheet(updatedFixture, attendedRatings, activeMatch.homeStarterIds ?? [], activeMatch.awayStarterIds ?? [], gameState.players);
-      const cast = [...homePlayers, ...awayPlayers].map(p => filmPlayer(p, gameState.clubs));
+      const cast = [...homePlayers, ...awayPlayers].map(p => filmPlayer(onTeamSheet(p, activeMatch.matchPositions), gameState.clubs));
       const knownIds = new Set([...activeMatch.focusSelections.map(s => s.playerId), ...(gameState.watchlist ?? []),
         ...Object.values(newObservations).map(o => o.playerId), ...Object.values(gameState.reports ?? {}).map(r => r.playerId)]);
       const film = recordOfficialHighlights(sheet, ground, cast, knownIds, careerFilmVersion(gameState), gameState.playerPortraits);

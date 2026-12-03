@@ -100,6 +100,7 @@ export const SHARED_CAREER_STATE_KEYS = [
   "fieldworkPlans",
   "watchlist",
   "watchlistTags",
+  "prospectPassBook",
   "watchlistNotes",
   "followUpQuestions",
   "privateProspectRatings",
