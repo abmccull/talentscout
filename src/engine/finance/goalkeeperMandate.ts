@@ -6,6 +6,7 @@ import { bookMandateOwnerVisit } from "../world/mandateBooking";
 import { getFixtureCoverageOptions, getStandingFixtureCover, type CoverageFixture } from "./fixtureCoverage";
 import { MANDATE_TRAVEL } from "./goalkeeperMandateCash";
 import { makeOpeningGoalkeeperMandate, makeMandateVisit } from "./goalkeeperMandateOffer";
+import { mandateRoleName } from "./mandateTerms";
 import { getClubScoutingBudget } from "./reportMarketplace";
 
 export function getGoalkeeperMandate(state: GameState) {
@@ -46,7 +47,7 @@ export function mandateAdviceSources(m: GoalkeeperMandate) {
 function cannotBook(state: GameState, m: GoalkeeperMandate, v: MandateVisit, cover: string) {
   if (v.status !== "open") return "This fixture already has a decision.";
   if (v.role === "keeper" && v.purpose === "fixture" && m.status !== "accepted")
-    return "Accept the goalkeeper mandate to use the club's invitation.";
+    return "Accept the " + mandateRoleName(m) + " mandate to use the club's invitation.";
   if (v.purpose === "trial" && (m.advice?.verdict !== "recommend" || m.vacancy === "filled"))
     return "The club's reserved trial has closed.";
   const subject = state.unsignedYouth[m[v.role].youthId];
@@ -68,8 +69,8 @@ function cannotBook(state: GameState, m: GoalkeeperMandate, v: MandateVisit, cov
   }
   const option = coverOption(state, v, cover);
   if (!option) return "This person is unavailable for that fixture.";
-  if (option.fee > 0 && state.finances!.balance < option.fee + MANDATE_TRAVEL)
-    return "Available cash cannot cover the associate and travel.";
+  if (state.finances!.balance < option.fee + MANDATE_TRAVEL)
+    return option.fee ? "Available cash cannot cover the associate and travel." : "Available cash cannot cover the trip.";
 }
 export function getMandateChoiceRestriction(state: GameState, choice: GoalkeeperMandateChoice): string | undefined {
   const m = getGoalkeeperMandate(state);
@@ -90,10 +91,10 @@ export function getMandateChoiceRestriction(state: GameState, choice: Goalkeeper
   if (choice.kind === "advise") {
     if (m.status !== "accepted" || m.vacancy === "filled" || state.currentWeek > m.deadlineWeek)
       return "The director is no longer taking advice for this vacancy.";
-    if (mandateAdviceSources(m).length < 2) return "The director needs two dated goalkeeper observations.";
+    if (mandateAdviceSources(m).length < 2) return "The director needs two dated " + mandateRoleName(m) + " observations.";
     const youth = state.unsignedYouth[m.keeper.youthId];
     if (choice.verdict === "recommend" && (!youth || youth.placed || youth.retired || youth.player.injured))
-      return "The goalkeeper is unavailable for the trial.";
+      return m.keeper.name + " is unavailable for the trial.";
     return;
   }
   if (!("visitId" in choice)) return "Unknown instruction.";
@@ -114,12 +115,11 @@ export function getMandateChoiceRestriction(state: GameState, choice: Goalkeeper
 }
 export function reserveStandingCover(state: GameState): GameState {
   const m = state.finances?.goalkeeperMandate;
-  if (!m || m.status !== "accepted") return state;
+  if (!m || state.scout.careerPath !== "independent" || m.season !== state.currentSeason || state.currentWeek > m.closingWeek) return state;
   let next = state;
   for (const v of m.visits) {
     if (
       v.status !== "open" ||
-      v.role !== "keeper" ||
       state.finances!.balance < MANDATE_TRAVEL ||
       v.week < state.currentWeek ||
       v.week > state.currentWeek + 1
@@ -167,7 +167,7 @@ export function resolveGoalkeeperMandateChoice(state: GameState, choice: Goalkee
     updated = {
       ...m,
       status: "declined",
-      outcome: "You declined the director's instruction. The winger's fixture remains open.",
+      outcome: "You declined the director's instruction. " + m.winger.name + " remains available to watch.",
     };
   } else if (choice.kind === "advise") {
     const recommended = choice.verdict === "recommend";

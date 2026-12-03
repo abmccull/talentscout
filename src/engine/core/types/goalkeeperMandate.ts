@@ -1,10 +1,25 @@
 import type { GroundSnapshot } from "../../world/observationGrounds";
+import type { Position } from "./player";
 
 export type MandateProspectRole = "keeper" | "winger";
 export interface MandateProspect {
   playerId: string;
   youthId: string;
   name: string;
+  position?: Position;
+}
+/** Earlier saves use the keeper/winger keys for the club target and the independent lead. */
+export interface MandateVacancy {
+  clubId: string;
+  position?: Position;
+  departed?: { id: string; firstName: string; lastName: string };
+  reason?: "depth" | "callback";
+  briefId?: string;
+}
+export interface PendingMandateVacancy extends MandateVacancy {
+  movementId: string;
+  season: number;
+  remainingKeeperIds: string[];
 }
 export interface MandateVisit {
   id: string;
@@ -38,7 +53,9 @@ export interface GoalkeeperMandate {
   closingWeek: number;
   keeper: MandateProspect;
   winger: MandateProspect;
-  incumbent: { playerId: string; name: string };
+  incumbent?: { playerId: string; name: string };
+  source?: "depth" | "callback";
+  sourceBriefId?: string;
   initialKeeperIds: string[];
   academyKeeperIds: string[];
   visits: MandateVisit[];

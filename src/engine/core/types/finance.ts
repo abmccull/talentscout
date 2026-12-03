@@ -595,6 +595,7 @@ export interface FinancialRecord {
   goalkeeperMandateHistory?: import("./goalkeeperMandate").GoalkeeperMandate[];
   pendingGoalkeeperVacancy?: { clubId:string; movementId:string; departed:{id:string;firstName:string;lastName:string};
     remainingKeeperIds:string[]; season:number };
+  pendingMandateVacancies?: import("./goalkeeperMandate").PendingMandateVacancy[];
   /** Current balance. */
   balance: number;
   /** Monthly income (salary). */
