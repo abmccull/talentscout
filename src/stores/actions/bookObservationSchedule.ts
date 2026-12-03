@@ -130,11 +130,18 @@ function settlePlayers(state: GameState, activity: Activity): Pick<Activity, "gr
   return { groundRoster, hostIntroductions: second ? [first.id, second.id] : [first.id] };
 }
 
+/** A delegate sees the same venue and matchday sheet as the owner's visit on that date. */
+export function bookDelegateTeamSheet(state: GameState, activity: Activity, day: number): Activity {
+  const dated = withActivityGround(state, activity, day);
+  return dated.observationGround ? { ...dated, ...settlePlayers(state, dated) } : dated;
+}
+
 /** Settle every occupied day once at booking. A later scout focus or equipment change cannot replace the players. */
 export function dateScheduleGrounds(state: GameState, schedule: WeekSchedule): WeekSchedule {
   const chosen = new Map<string, Activity>();
   const activities = schedule.activities.map((activity, day) => {
     if (!activity || activity === state.schedule.activities[day]) return activity;
+    if (activity.targetId && state.finances?.ordinaryFixtureBookings?.some(b => b.eventId === activity.targetId)) return null;
     const first = activity.instanceId && chosen.get(activity.instanceId);
     const dated = withActivityGround(state, first || withActivityGround(state, activity), day);
     if (!dated.observationGround) return activity;

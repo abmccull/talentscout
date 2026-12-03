@@ -16,6 +16,8 @@ export interface CoverageFixture extends GameDate {
   groundId?: string;
   groundName?: string;
   roster?: readonly string[];
+  tournamentId?: string;
+  participantCountries?: readonly string[];
   /** An independent unsigned-player lead, as opposed to a client's named target. */
   sourceKind?: "discovery";
 }
@@ -48,6 +50,8 @@ function referenceAtGround(state: GameState, visit: CoverageFixture, country: st
 }
 
 function employeeCover(state: GameState, visit: CoverageFixture, employee: AgencyEmployee): FixtureCoverageOption | undefined {
+  if (Object.values(state.reflectionJournal ?? {}).some(row => row.filmOpinions?.some(opinion =>
+    opinion.employeeId === employee.id && opinion.date.season === visit.season && opinion.date.week === visit.week))) return;
   const assignment = employee.currentAssignment;
   const weeksAhead = visit.season === state.currentSeason ? visit.week - state.currentWeek : 0;
   const weeksAway = employee.activeTraining?.weeksRemaining ?? ((employee.leaveReturnWeek ?? Infinity) + 1);
@@ -129,7 +133,8 @@ export function settleFixtureCoverage(state: GameState, visit: CoverageFixture, 
   if (!option) return;
   const person = resolvePlayerEntity(state, visit.playerId);
   if (!person || person.isRetired || person.player.injured || person.unsignedYouth?.placed ||
-      (person.unsignedYouth && normalizeCountryKey(person.unsignedYouth.country) !== normalizeCountryKey(visit.country))) return;
+      (person.unsignedYouth && !(visit.participantCountries ?? [visit.country]).some(country =>
+        normalizeCountryKey(country) === normalizeCountryKey(person.unsignedYouth!.country)))) return;
   const keeper = person.player.position === "GK";
   const attribute = keeper ? "positioning" : "firstTouch";
   const label = keeper ? "Positioning" : "First touch";
@@ -159,7 +164,10 @@ export function settleFixtureCoverage(state: GameState, visit: CoverageFixture, 
     signals: [{ id: source, category: "performance", evidenceDate: { season: visit.season, week: visit.week },
       source: "liveCoverage", confidence: "working", statement: summary }],
     limitation: followUp, fixtureVisit: { id: visit.id, groundId: visit.groundId, groundName: visit.groundName,
-      day: visit.day, kind: option.kind, fee: option.fee, attribute, low, high, ...(disagreement && { disagreement }) },
+      day: visit.day, kind: option.kind, fee: option.fee, attribute, low, high,
+      ...(visit.tournamentId && { tournamentId: visit.tournamentId,
+        firstAgencySighting: !!person.unsignedYouth && !(state.discoveryRecords ?? []).some(r => r.playerId === person.playerId)
+          && !(f.staffWorkProducts ?? []).some(r => r.playerId === person.playerId) }), ...(disagreement && { disagreement }) },
   };
   const drill = person.unsignedYouth?.localCoachNote;
   if (option.localReference && drill && (drill.season < visit.season || (drill.season === visit.season && drill.week <= visit.week))) {
@@ -169,6 +177,7 @@ export function settleFixtureCoverage(state: GameState, visit: CoverageFixture, 
   const transactions = option.fee ? [...f.transactions, { season: visit.season, week: visit.week,
     amount: -option.fee, description: `One visit · ${option.name} · ${product.subjectName}`,
     category: "operatingCost" as const, referenceId: source, counterpartyId: option.id,
+    ...(visit.tournamentId && { territoryEventId: visit.tournamentId }),
     employeeCredit: { employeeId: option.id, kind: "otherCost" as const, label: "Associate visit" } }] : f.transactions;
   const employees = staff ? f.employees.map(employee => employee.id === staff.id ? {
     ...employee, workProductsGenerated: [...(employee.workProductsGenerated ?? []), source],

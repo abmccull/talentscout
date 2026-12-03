@@ -1,6 +1,7 @@
 import { canBookGroundTarget } from "@/engine/world/observationBooking";
 import { canScheduleFieldworkPlan, fieldworkDays, isVisitChoice } from "@/engine/observation/fieldworkPlanning";
-import { dateScheduleGrounds } from "./bookObservationSchedule";
+import { dateScheduleGrounds, bookDelegateTeamSheet } from "./bookObservationSchedule";
+import { reserveOrdinaryClashes, settleOrdinaryFixtureWeek } from "@/engine/finance/ordinaryFixtureCoverage";
 import { processScoutingDecisionReviews } from "@/engine/youth/decisionReviews";
 /**
  * Weekly cycle, calendar scheduling, match, day simulation, and season
@@ -94,7 +95,7 @@ import {
 } from "@/engine/career/legacy";
 import { getPlacementPitchOptions } from "@/engine/youth/placement";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
-import { canAttendTerritoryEdition, hasTerritoryAccess } from "@/engine/finance/territoryTrials";
+import { canAttendTerritoryEdition, hasTerritoryAccess, deliverTerritoryStatements } from "@/engine/finance/territoryTrials";
 import { canRunEmployerTrial } from "@/engine/youth/employerVacancy";
 import { findEyeTestSourceMark, getReturnWatchAlternative, validReturnWatch } from "@/engine/observation/eyeTestFollowUp";
 import { matchesBookedTravel } from "@/engine/world/travel";
@@ -281,6 +282,7 @@ export function createWeeklyActions(
     if (!gameState || isWeekPlanningLocked(gameState)) return;
     // The client invitation has exactly one dated place; its store action books only that slot.
     if (activity.mandateVisit) return;
+    if (activity.targetId && gameState.finances?.ordinaryFixtureBookings?.some(b => b.eventId === activity.targetId)) return;
     if (activity.commissionVisitId) {
       const job = gameState.finances?.clientFieldwork?.find(j => j.id === activity.commissionVisitId && j.status === "active");
       if (job?.visit?.day === dayIndex && !get().weekSimulation) get().bookPersonalClientVisit();
@@ -385,9 +387,9 @@ export function createWeeklyActions(
       effectiveActivity = { ...effectiveActivity, returnAlternative: alternative };
     }
     const schedule = dateScheduleGrounds(preparedState, addActivity(baseSchedule, effectiveActivity, dayIndex));
-    const nextState = { ...preparedState, schedule, ...(activity.fieldworkPlanId && {
+    const nextState = reserveOrdinaryClashes({ ...preparedState, schedule, ...(activity.fieldworkPlanId && {
       fieldworkPlans: preparedState.fieldworkPlans?.filter(plan => plan.sessionId !== activity.fieldworkPlanId),
-    }) };
+    }) }, bookDelegateTeamSheet);
     set({
       gameState: nextState,
       weekSimulation: null,
@@ -451,7 +453,7 @@ export function createWeeklyActions(
     const reduced = matchesBookedTravel(gameState.scout.travelBooking, gameState.schedule.activities[dayIndex])
       ? cancelPendingTravel(gameState)
       : gameState;
-    const nextState = { ...reduced, schedule };
+    const nextState = reserveOrdinaryClashes({ ...reduced, schedule }, bookDelegateTeamSheet);
     set({
       gameState: nextState,
       weekSimulation: null,
@@ -1498,6 +1500,8 @@ export function createWeeklyActions(
     // as action-required messages in long-running saves.
     newState = finalizeWeeklyState(gameState, newState);
     newState = settleGoalkeeperMandateWeek(gameState, newState);
+    newState = settleOrdinaryFixtureWeek(gameState, newState, tickResult.fixturesPlayed);
+    newState = deliverTerritoryStatements(newState, { week: gameState.currentWeek, season: gameState.currentSeason });
     newState = closeAgencySolvency(gameState, newState);
     newState = closeTerritoryPeriod(newState, { week: gameState.currentWeek, season: gameState.currentSeason },
       getSeasonLength(gameState.fixtures, gameState.currentSeason));

@@ -4,7 +4,8 @@
  * world updates back through the store's normal day/week actions instead of
  * owning a second simulation path.
  */
-import { dateScheduleGrounds } from "./bookObservationSchedule";
+import { dateScheduleGrounds, bookDelegateTeamSheet } from "./bookObservationSchedule";
+import { reserveOrdinaryClashes } from "@/engine/finance/ordinaryFixtureCoverage";
 import type { GetState, SetState } from "./types";
 import type { GameStoreState } from "../gameStoreTypes";
 import type {
@@ -63,7 +64,7 @@ export function createWeeklyQuickScoutActions(
       const schedule = autoScheduleWeek(gameState, priorities);
       if (schedule === gameState.schedule) return;
       set({
-        gameState: { ...gameState, schedule: dateScheduleGrounds(gameState, schedule) },
+        gameState: reserveOrdinaryClashes({ ...gameState, schedule: dateScheduleGrounds(gameState, schedule) }, bookDelegateTeamSheet),
         weekSimulation: null,
       });
     },

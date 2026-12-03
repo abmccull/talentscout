@@ -7,6 +7,8 @@ import { isInStaffTraining } from "./employeeSkills";
 export function hasWeeklyFixtureDuty(finances: FinancialRecord | undefined, employeeId: string, date: GameDate, exceptFixtureId?: string) {
   return Boolean(finances?.goalkeeperMandate?.visits.some(visit => visit.id !== exceptFixtureId && visit.cover === employeeId
     && visit.status === "booked" && visit.season === date.season && visit.week === date.week)
+    || finances?.ordinaryFixtureBookings?.some(visit => visit.id !== exceptFixtureId && visit.observerId === employeeId
+      && visit.season === date.season && visit.week === date.week)
     || finances?.staffWorkProducts?.some(work => work.fixtureVisit && work.fixtureVisit.id !== exceptFixtureId &&
       work.employeeId === employeeId && work.createdSeason === date.season && work.createdWeek === date.week));
 }

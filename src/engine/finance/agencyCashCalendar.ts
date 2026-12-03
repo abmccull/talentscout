@@ -11,6 +11,7 @@ import { processLoanPayment } from "./loans";
 import { processWeeklyInfrastructureCosts } from "./scoutingInvestment";
 import { getTournamentVisitCosts } from "./tournamentVisitCosts";
 import { getMandateCashEvents } from "./goalkeeperMandateCash";
+import { ordinaryCoverageCashEvents } from "./ordinaryFixtureCoverage";
 import { settleAgencyOperatingPolicy } from "./agencyStrategy";
 import { getSatelliteOfficeCostReferenceId, getSatelliteOfficeMonthlyCostTotal } from "./internationalExpansion";
 import { canAttendTerritoryEdition, hasTerritoryAccess } from "./territoryTrials";
@@ -82,7 +83,7 @@ export function getAgencyCashCalendar(state: GameState, options: ForecastOptions
   }
   let date = { week: state.currentWeek, season: state.currentSeason };
   const competitionCosts = bookedCompetitionCosts(state, date);
-  const promised: DatedCashEvent[] = [...getMandateCashEvents(state), ...(options.events ?? [])];
+  const promised: DatedCashEvent[] = [...getMandateCashEvents(state), ...ordinaryCoverageCashEvents(finances), ...(options.events ?? [])];
   const booking = state.scout.travelBooking;
   const departureBooked = booking && state.schedule.activities.some(activity => matchesBookedTravel(booking, activity));
   const bookedScout = booking && !booking.isAbroad && departureBooked

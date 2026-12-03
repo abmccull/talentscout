@@ -14,6 +14,8 @@ import { askForFilmOpinion, buyTouchlineCamera } from "@/engine/finance/colleagu
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { getReportMarketAudience } from "@/engine/reports/reportAudience";
 import { resolveGoalkeeperMandateChoice } from "@/engine/finance/goalkeeperMandate";
+import { bookOrdinaryFixture, cancelOrdinaryFixture, reserveOrdinaryClashes } from "@/engine/finance/ordinaryFixtureCoverage";
+import { bookDelegateTeamSheet } from "./bookObservationSchedule";
 import type { GameScreen } from "../gameStoreTypes";
 import type {
   InboxMessage,
@@ -430,6 +432,9 @@ export function createFinanceActions(get: GetState, set: SetState) {
     acceptClientFieldwork: (offerId: string, playerId: string, comparisonPlayerId?: string) => applyFieldwork((state) => acceptClientFieldwork(state, offerId, playerId, comparisonPlayerId)),
     deliverClientAdvice: (jobId: string, input: ClientAdviceInput) => applyFieldwork(state => deliverClientAdvice(state, jobId, input)),
     startTerritoryTrial: (id: string) => applyFieldwork(state => isWeekPlanningLocked(state) ? state : startTerritoryTrial(state, id)),
+    bookOrdinaryFixture: (id: string, day: number, employeeId: string, playerId?: string) =>
+      applyFieldwork(state => isWeekPlanningLocked(state) ? state : bookOrdinaryFixture(state, id, day, employeeId, playerId, bookDelegateTeamSheet)),
+    cancelOrdinaryFixture: (id: string) => applyFieldwork(state => isWeekPlanningLocked(state) ? state : cancelOrdinaryFixture(state,id)),
     withdrawTerritoryTrial: (id: string) => applyFieldwork(state => isWeekPlanningLocked(state) ? state : withdrawTerritoryTrial(state, id)),
     buyTournamentAccreditation: (id: string) => applyFieldwork(state => isWeekPlanningLocked(state) ? state : buyTournamentAccreditation(state, id)),
     buyTouchlineCamera: () => applyFieldwork(state => isWeekPlanningLocked(state) ? state : buyTouchlineCamera(state)),
@@ -807,7 +812,7 @@ export function createFinanceActions(get: GetState, set: SetState) {
           emp.id === employeeId ? { ...emp, currentAssignment: assignment } : emp,
         ),
       };
-      set({ gameState: { ...gameState, finances: updated } });
+      set({ gameState: reserveOrdinaryClashes({ ...gameState, finances: updated }, bookDelegateTeamSheet) });
     },
 
     pitchToClient: (clubId: string, pitchType: "coldCall" | "referral" | "showcase") => {

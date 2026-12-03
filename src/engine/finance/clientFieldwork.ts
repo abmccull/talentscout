@@ -18,6 +18,7 @@ import { settleClientAdvice } from "./clientAdvice";
 import { adviceVisitKey, paidFieldworkSources } from "./clientAdviceHistory";
 import { ROLE_DEFINITIONS } from "../players/roles";
 import { clientAdviceEvidence } from "./clientAdvice";
+import { hasWeeklyFixtureDuty } from "./staffAttendance";
 export { clientAdviceEvidence, clientAdviceRestriction, qualifyingAdviceRetainers } from "./clientAdvice";
 
 type OfferTerms = Pick<ClientFieldwork, "id" | "kind" | "clubId" | "briefId" | "parentId" | "fee" | "due"> & {
@@ -301,7 +302,7 @@ export function delegateClientFieldwork(state: GameState, employeeId: string): G
     (e) => e.id === employeeId && !e.onLeave && (e.role === "scout" || e.role === "mentee"),
   );
   if (
-    !employee ||
+    !employee || hasWeeklyFixtureDuty(f, employeeId, today(state)) ||
     (employee.currentAssignment && employee.currentAssignment.type !== "idle") ||
     f.satelliteOffices.some((office) => office.employeeIds.includes(employeeId))
   )

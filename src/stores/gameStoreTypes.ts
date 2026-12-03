@@ -602,4 +602,6 @@ export interface GameStoreState {
   buyTournamentAccreditation: (editionId: string) => void;
   buyTouchlineCamera: () => void;
   askForFilmOpinion: (markId: string, employeeId: string) => void;
+  bookOrdinaryFixture: (eventId: string, day: number, observerId: string, playerId?: string) => void;
+  cancelOrdinaryFixture: (bookingId: string) => void;
 }

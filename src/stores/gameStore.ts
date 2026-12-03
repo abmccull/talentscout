@@ -781,6 +781,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       })),
     });
     const eligibleActivities = () => ordinary.filter(activity => activity.type !== "schoolMatch" || activity.targetId || hasSchoolMatchEntrants(gameState))
+      .filter(activity => !activity.targetId || !gameState.finances?.ordinaryFixtureBookings?.some(b => b.eventId === activity.targetId))
       .map(activity => withActivityGround(gameState, activity));
     if (gameState.scout.careerPath !== "club") return eligibleActivities();
     for (const brief of Object.values(gameState.youthRecruitmentBriefs)) {

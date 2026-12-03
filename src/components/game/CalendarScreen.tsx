@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useGameStore } from "@/stores/gameStore";
 import {
@@ -86,6 +86,7 @@ import {
 } from "@/engine/career/fingerprint";
 
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+const FixtureCoverageChoices = lazy(() => import("./calendar/FixtureCoverageChoices"));
 
 const SEASON_PHASE_CLASSES: Record<
   "preseason" | "earlyseason" | "midseason" | "lateseason" | "endseason",
@@ -150,6 +151,7 @@ export function CalendarScreen() {
 
   // League filter for fixture activities — must be called before early return
   const [selectedLeagueId, setSelectedLeagueId] = useState<string>("all");
+  const [coverageOpen, setCoverageOpen] = useState(false);
 
   // When navigating from PlayerProfile quick actions, clear pending on unmount
   // so it doesn't persist if the user navigates away without scheduling.
@@ -891,6 +893,10 @@ export function CalendarScreen() {
         <div className="planner-schedule-and-opportunities">
         <GoalkeeperMandatePanel state={gameState} />
         <TerritoryCalendarNotice onSelect={setSelectedActivity} />
+        {gameState.scout.careerPath === "independent" && <details className="border-y border-zinc-800 text-sm" onToggle={e => setCoverageOpen(e.currentTarget.open)}>
+          <summary className="cursor-pointer py-3 font-medium text-zinc-100">Delegate a fixture{gameState.finances?.ordinaryFixtureBookings?.length ? " · " + gameState.finances.ordinaryFixtureBookings.length + " booked" : ""}</summary>
+          {coverageOpen && <Suspense fallback={<p>Loading this week’s fixtures…</p>}><FixtureCoverageChoices state={gameState} /></Suspense>}
+        </details>}
         {activeCommission?.visit && <CommissionCoverage state={gameState} job={activeCommission} />}
         <FieldworkPlanQueue />
         <WeekDecisionPrompt chooseAudience={chooseScheduledAudience} />

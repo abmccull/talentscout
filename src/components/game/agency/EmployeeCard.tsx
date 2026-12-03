@@ -482,8 +482,8 @@ export function EmployeeCard({
           <input type="checkbox" checked={Boolean(emp.currentAssignment.coverFixtureClashes)}
             onChange={event => assignAgencyEmployee(emp.id, { ...emp.currentAssignment!,
               coverFixtureClashes: event.target.checked ? true : undefined })} />
-          <span>Cover conflicting mandate fixtures in {getCountryDisplayName(emp.currentAssignment.targetRegion)}
-            <small className="block text-zinc-400">Each visit costs £45 in travel. The club reimburses its two funded visits.</small>
+          <span>Cover conflicting fixtures in {getCountryDisplayName(emp.currentAssignment.targetRegion)}
+            <small className="block text-zinc-400">One assignment a week. Check booked travel and competition fees in the scouting calendar.</small>
           </span>
         </label>
       )}

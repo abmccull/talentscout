@@ -3,6 +3,7 @@ import { getSeasonLength } from "../core/gameDate";
 import { getContactCoverageCountry } from "../network/contacts";
 import { bookTournamentEdition } from "../youth/tournamentGround";
 import { getScoutHomeCountry, isScoutAbroad } from "../world/travel";
+import { getTravelEligibleCountryKeys } from "../world/countryAvailability";
 import { normalizeCountryKey } from "@/lib/country";
 import { resolvePlayerDisplayName } from "@/lib/playerResolution";
 
@@ -33,15 +34,16 @@ export function trialIsOpen(state: GameState, trial: TerritoryTrial) {
 }
 
 export function territoryContacts(state: GameState): { contact: Contact; country: string }[] {
-  const activeCountries = new Set(state.countries.map(normalizeCountryKey));
+  const activeCountries = new Set(getTravelEligibleCountryKeys(state));
+  const home = normalizeCountryKey(getScoutHomeCountry(state.scout));
   const hosts = new Map<string, Contact>();
   for (const contact of Object.values(state.contacts).sort((a, b) => b.relationship - a.relationship || a.id.localeCompare(b.id))) {
     const country = getContactCoverageCountry(contact);
-    if (!country || !activeCountries.has(country) || hosts.has(country)) continue;
+    if (!country || !activeCountries.has(country) || hosts.has(country) || contact.dormant) continue;
     if (["journalist", "agent", "youthAgent"].includes(contact.type)) continue;
     hosts.set(country, contact);
   }
-  return Array.from(hosts, ([country, contact]) => ({ country, contact }));
+  return Array.from(hosts, ([country, contact]) => ({ country, contact })).sort((a,b) => Number(b.country === home) - Number(a.country === home));
 }
 
 function spend(state: GameState, amount: number, referenceId: string, description: string, eventId?: string): GameState {
@@ -88,7 +90,8 @@ export function startTerritoryTrial(state: GameState, contactId: string): GameSt
 
 export function withdrawTerritoryTrial(state: GameState, id: string): GameState {
   const trial = state.finances?.territoryTrials?.find(t => t.id === id);
-  if (!trial || !trialIsOpen(state, trial) || state.schedule.activities.some(a => a?.targetId && trial.visits.some(v => v.id === a.targetId))) return state;
+  if (!trial || !trialIsOpen(state, trial) || state.schedule.activities.some(a => a?.targetId && trial.visits.some(v => v.id === a.targetId))
+    || state.finances?.ordinaryFixtureBookings?.some(b => trial.visits.some(v => v.id === b.eventId))) return state;
   return { ...state, finances: { ...state.finances!, territoryTrials: state.finances!.territoryTrials!.map(t => t.id === id
     ? { ...t, withdrawn: { week: state.currentWeek, season: state.currentSeason } } : t) } };
 }
@@ -156,7 +159,10 @@ export function markTerritoryAttendance(state: GameState, event: TournamentEvent
 export function territoryResults(state: GameState, trial: TerritoryTrial) {
   const ids = new Set([...trial.visits.map(v => v.id), ...trial.accreditationIds]);
   const inPeriod = (season: number, week: number) => season === trial.started.season && week >= trial.started.week && week <= (trial.withdrawn?.week ?? trial.throughWeek);
-  const discoveries = (state.discoveryRecords ?? []).filter(d => d.tournamentId && ids.has(d.tournamentId) && inPeriod(d.discoveredSeason, d.discoveredWeek));
+  const personal = (state.discoveryRecords ?? []).filter(d => d.tournamentId && ids.has(d.tournamentId) && inPeriod(d.discoveredSeason, d.discoveredWeek));
+  const staff = (state.finances?.staffWorkProducts ?? []).filter(w => w.fixtureVisit?.firstAgencySighting && w.fixtureVisit.tournamentId
+    && ids.has(w.fixtureVisit.tournamentId) && inPeriod(w.createdSeason, w.createdWeek) && !personal.some(d => d.playerId === w.playerId));
+  const discoveries = [...personal, ...staff.map(w => ({ playerId: w.playerId, observerName: w.employeeName }))];
   const players = new Set(discoveries.map(d => d.playerId));
   const visitRefs = new Set([...ids].flatMap(id => [`competition-visit:${id}:travel`, `competition-visit:${id}:organisation`]));
   const costs = (state.finances?.transactions ?? []).filter(tx => tx.amount < 0 && inPeriod(tx.season, tx.week)

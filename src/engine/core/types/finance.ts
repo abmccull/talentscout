@@ -304,7 +304,7 @@ export interface StaffScoutingWorkProduct {
   id: string;
   /** Dated attendance underlying a delegated report; a hired observer never creates owner evidence. */
   fixtureVisit?: {
-    id: string; day: number; groundId?: string; groundName?: string;
+    id: string; day: number; groundId?: string; groundName?: string; tournamentId?: string; firstAgencySighting?: boolean;
     kind: "associate" | "employee"; fee: number;
     attribute: PlayerAttribute; low: number; high: number;
     disagreement?: string;
@@ -589,6 +589,9 @@ export interface EquipmentInventory {
 
 export interface FinancialRecord {
   territoryStatements?: import("../../finance/territoryStatements").TerritoryStatement[];
+  /** Outstanding appointments only. Completed work remains in the ordinary staff report and ledger. */
+  ordinaryFixtureBookings?: import("../../finance/ordinaryFixtureCoverage").OrdinaryFixtureBooking[];
+  declinedStandingFixtures?: { week: number; season: number; eventIds: string[] };
   territoryTrials?: import("../../finance/territoryTrials").TerritoryTrial[];
   tournamentAccreditations?: string[];
   touchlineCamera?: GameDate;

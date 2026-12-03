@@ -114,7 +114,8 @@ export function TerritoryTrialPanel() {
     {trials.map((trial, i) => {
       const r = territoryResults(state, trial);
       const open = trialIsOpen(state, trial);
-      const booked = state.schedule.activities.some(a => a?.targetId && trial.visits.some(v => v.id === a.targetId));
+      const booked = state.schedule.activities.some(a => a?.targetId && trial.visits.some(v => v.id === a.targetId))
+        || state.finances?.ordinaryFixtureBookings?.some(b => trial.visits.some(v => v.id === b.eventId));
       return <details key={trial.id} open={i === 0 ? true : undefined} className="border-t border-zinc-800 py-2">
         <summary className={summaryClass}>{getCountryDisplayName(trial.country)} · S{trial.started.season}, weeks {trial.started.week}–{trial.withdrawn?.week ?? trial.throughWeek} · {open ? "In progress" : "Territory statement"}</summary>
         <div className="space-y-2 text-zinc-300">
