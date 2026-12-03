@@ -4,7 +4,7 @@ import { observationPitchGeometry } from "@/engine/world/observationPitchGeometr
 import { GroundScenery } from "./groundScenery";
 import { hallRoofHeight } from "./groundLighting";
 import { hallBlock, siteColors, tree } from "./groundArchitecture";
-import { academyBench, isFerryCommunityField, isIsarbogenBowl, standDimensions, audienceSeats, standingPlaces, hasSidelineGrandstand, isTimberStand } from "./sidelinePlaces";
+import { academyBench, isFerryCommunityField, isIsarbogenBowl, standDimensions, audienceSeats, standingPlaces, hasSidelineGrandstand, isTimberStand, stadiumAudienceSeats } from "./sidelinePlaces";
 import type { SidelineActor } from "./sidelineDirection";
 
 const metal = 0x6a746d,
@@ -264,7 +264,7 @@ function grandstand(s: GroundScenery, g: GroundSnapshot, x: number, z: number, p
       s.rod(metal, [x + dx * len * 0.46, 0, z - 2.9], [x + dx * len * 0.46, 3.8, z - 2.9], 0.16);
   }
 }
-function leagueGround(s: GroundScenery, g: GroundSnapshot, paint: number, random: () => number) {
+function leagueGround(s: GroundScenery, g: GroundSnapshot, paint: number, random: () => number, crowdBudget = Infinity) {
   const L = g.lengthM / 2,
     W = g.widthM / 2,
     large = g.layout === "stadium-bowl",
@@ -294,7 +294,8 @@ function leagueGround(s: GroundScenery, g: GroundSnapshot, paint: number, random
           if (r % 2 === 0)
             s.box(paint, x, height + 0.085, z, end ? 0.4 : len - 0.29, 0.16, end ? len - 0.29 : 0.4);
           if (g.crowd > 250 && !near && (section + tier + r) % 2 === 0) {
-            const people = Math.min(9, Math.round((len / 1.6) * Math.min(1, g.crowd / 1900)));
+            const people = Math.min(crowdBudget, 9, Math.round((len / 1.6) * Math.min(1, g.crowd / 1900)));
+            crowdBudget -= people;
             for (let j = 0; j < people; j++) {
               const along = (j / (people || 1) - 0.43) * len,
                 px = x + (end ? 0 : along),
@@ -409,7 +410,7 @@ export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => nu
   if (g.indoor) {
     indoorHall(s, g, paint, localFacilities);
   } else {
-    if (g.layout.startsWith("stadium-")) leagueGround(s, g, paint, random);
+    if (g.layout.startsWith("stadium-")) leagueGround(s, g, paint, random, bookedSideline ? Math.max(0, g.crowd - 112) : Infinity);
     else if (g.stand === "covered" || g.stand === "terrace") grandstand(s, g, standDimensions(g).x, standDimensions(g).z, paint, localFacilities);
     else if (g.stand === "rail") rail(s, 0, z, g.lengthM * 0.8);
     switch (g.layout) {
@@ -521,8 +522,10 @@ export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => nu
   const publicCast = foreground.filter(person => ["parent", "supporter", "onlooker"].includes(person.role)).length;
   const pilotStand = directed && (isIsarbogenBowl(g) || isFerryCommunityField(g));
   const assignedStand = bookedSideline && hasSidelineGrandstand(g);
-  const bookedSeats = pilotStand || assignedStand ? audienceSeats(g, foreground) : undefined;
   const audienceCount = Math.min(112, g.crowd) - publicCast;
+  const stadium = bookedSideline && g.layout.startsWith("stadium-");
+  const bookedSeats = stadium && audienceCount > 0 ? stadiumAudienceSeats(g, foreground, audienceCount)
+    : pilotStand || assignedStand ? audienceSeats(g, foreground) : undefined;
   const standing = pilotStand && bookedSeats && audienceCount > bookedSeats.length ? standingPlaces(g, foreground) : undefined;
   for (let i = 0; i < audienceCount; i++) {
     const x = (random() - 0.5) * g.lengthM * 0.83,
@@ -550,7 +553,7 @@ export function dressVenue(s: GroundScenery, g: GroundSnapshot, random: () => nu
       continue;
     }
     // An occupied terrace cannot seat another person. Keep entrances and the court apron clear.
-    if (assignedStand && !pilotStand) continue;
+    if (stadium || (assignedStand && !pilotStand)) continue;
     if (foreground.some(person => Math.abs(person.y - base) < 1.8 &&
       Math.hypot(x - person.x, bz - person.z) < 1.05)) continue;
     if (base === 0) s.shade(x + 0.04, bz + 0.06, 0.83, 0.52);
