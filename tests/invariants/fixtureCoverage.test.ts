@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AgencyEmployee, GameState, Observation } from "@/engine/core/types";
+import type { AgencyEmployee, GameState, MatchPlayerStats, Observation, PlayerAttribute, Position } from "@/engine/core/types";
 import { getFixtureCoverageOptions, getStandingFixtureCover, settleFixtureCoverage, type CoverageFixture } from "@/engine/finance/fixtureCoverage";
 import { availableStaffReferrals } from "@/engine/finance/staffReferralWatch";
 import { getEmployeeTrackRecord, staffDiscoveryDate } from "@/engine/finance/employeeTrackRecord";
@@ -24,6 +24,31 @@ function opening(): GameState {
 }
 
 describe("named fixture cover", () => {
+  it("writes repeatable role and match questions and lets another scout revisit the original judgment", () => {
+    const state = opening();
+    const player = state.unsignedYouth.youth.player;
+    const cases: [Position, MatchPlayerStats, PlayerAttribute][] = [
+      ["LW", { crosses: 3 }, "crossing"], ["ST", { shots: 2 }, "finishing"],
+      ["GK", { saves: 1 }, "agility"], ["CB", { tackles: 2 }, "tackling"], ["CM", { keyPasses: 2 }, "vision"],
+    ];
+    for (const [fixturePosition, stats, expected] of cases) {
+      player.attributes[expected] = 10;
+      const context = { fixturePosition, stats, recheck: false };
+      const first = settleFixtureCoverage(state, fixture, local.id, context)!.finances.staffWorkProducts[0];
+      expect(first.fixtureVisit?.attribute).toBe(expected);
+      expect(settleFixtureCoverage(structuredClone(state), fixture, local.id, context)!.finances.staffWorkProducts[0]).toEqual(first);
+      expect(JSON.parse(JSON.stringify(first)).limitation).toBe(first.limitation);
+    }
+    const initial = settleFixtureCoverage(state, fixture, local.id, { recheck: false, stats: { crosses: 2 } })!.finances;
+    const next = structuredClone({ ...state, finances: initial, currentWeek: 2 });
+    const subsequent = { ...fixture, id: "second-ground", week: 2 };
+    const associate = getFixtureCoverageOptions(next, subsequent).find(observer => observer.kind === "associate")!;
+    const repeated = settleFixtureCoverage(next, subsequent, associate.id, { recheck: true, stats: { dribbles: 2 } })!;
+    expect(repeated.finances.staffWorkProducts.at(-1)?.fixtureVisit?.attribute).toBe("crossing");
+    expect(repeated.finances.staffWorkProducts[0]).toEqual(initial.staffWorkProducts[0]);
+    expect(settleFixtureCoverage(state, fixture, local.id)?.finances.staffWorkProducts[0].fixtureVisit?.attribute).toBe("firstTouch");
+  });
+
   it("freezes first-agency credit before filing and recognizes an existing watchlist entry under either ID", () => {
     for (const id of ["winger","youth"]) {
       const state = {...opening(), watchlist:[id]};

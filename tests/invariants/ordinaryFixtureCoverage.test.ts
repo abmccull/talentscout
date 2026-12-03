@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { migrateSaveState } from "@/lib/localSaveCodec";
 import { beforeAll, expect, it } from "vitest";
 import type { GameState } from "@/engine/core/types";
 import { useGameStore } from "@/stores/gameStore";
@@ -78,6 +79,15 @@ it("ordinary senior cover must reconcile with the match that played and cannot m
   expect(after.inbox.at(-1)?.body).toContain("did not play");
   const noSheet = settleOrdinaryFixtureWeek(before,{...before,currentWeek:2},[]);
   expect(noSheet.finances!.balance).toBe(before.finances!.balance);
+
+  const completed = settleOrdinaryFixtureWeek(before, {...before, currentWeek:2}, [{ id:event.id,
+    playerRatings:{ [target]:{ fixturePosition:"CB", stats:{ tackles:3 } } } }]);
+  const report = completed.finances!.staffWorkProducts.find(work => work.fixtureVisit?.id === visit.id)!;
+  expect(report.fixtureVisit?.attribute).toBe("tackling");
+  expect(report.signals[0].statement).toContain("Tackling estimated");
+  expect(report.limitation).toContain("delaying the attacker");
+  const reloaded = migrateSaveState(JSON.parse(JSON.stringify(completed)));
+  expect(reloaded.finances!.staffWorkProducts.find(work => work.id === report.id)).toEqual(report);
 });
 
 it("standing instructions only cover another booked field day and can be cancelled until attendance", () => {

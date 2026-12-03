@@ -1,4 +1,4 @@
-import type { Activity, FinancialRecord, GameState, TournamentEvent } from "../core/types";
+import type { Activity, FinancialRecord, GameState, PlayerMatchRating, TournamentEvent } from "../core/types";
 import { getWeekFixtureIds } from "../core/gameDate";
 import { getFixtureCoverageOptions, getStandingFixtureCover, settleFixtureCoverage, type CoverageFixture } from "./fixtureCoverage";
 import { resolveScoutPerkModifiers } from "../specializations/perks";
@@ -208,7 +208,7 @@ export function ordinaryCoverageCashEvents(f: FinancialRecord) {
 
 /** Weekly match results determine who played. A proposed XI or an anonymous shirt cannot create evidence. */
 export function settleOrdinaryFixtureWeek(before: GameState, after: GameState,
-  played: readonly { id: string; playerRatings?: Record<string, unknown> }[]): GameState {
+  played: readonly { id: string; playerRatings?: Record<string, Partial<PlayerMatchRating>> }[]): GameState {
   const bookings = after.finances?.ordinaryFixtureBookings;
   if (!bookings?.length) return after;
   let next = after;
@@ -231,7 +231,9 @@ export function settleOrdinaryFixtureWeek(before: GameState, after: GameState,
     const kickoffValid = !before.fixtures?.[b.eventId]?.continentalHostCountry || b.day === CONTINENTAL_MATCH_DAY;
     const canAttend = kickoffValid && permitsCoverage(live) && roster.length > 0 && f.balance >= b.fee + b.expenses
       && ordinaryFixtureObservers(live, visit).some(o => o.id === b.observerId);
-    const settled = canAttend && prospect ? settleFixtureCoverage(live, visit, b.observerId) : undefined;
+    const rating = prospect ? recorded?.[prospect] : undefined;
+    const settled = canAttend && prospect ? settleFixtureCoverage(live, visit, b.observerId,
+      { recheck: b.specificPlayer, fixturePosition: rating?.fixturePosition, stats: rating?.stats }) : undefined;
     const paid = !!settled || (canAttend && !prospect && b.specificPlayer);
     let money = settled?.finances ?? f;
     if (paid) {
