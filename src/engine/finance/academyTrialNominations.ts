@@ -19,6 +19,7 @@ export function academyTrialAlternatives(state: GameState, mandate: GoalkeeperMa
   const superseded = new Set(reports.map(r => r.supersedesReportId));
   const current = indexLatestPlayerReports(reports.filter(r => !superseded.has(r.id) && canPitchPlacementReport(state, r, club.id)), state.scout.id);
   const pool = new Map(Object.values(state.unsignedYouth).map(y => [y.player.id, y]));
+  const proposals = Object.values(state.placementReports ?? {}).filter(p => p.targetClubId === club.id);
   return [...current.values()].flatMap(report => {
     const youth = pool.get(report.playerId);
     if (!youth || youth.player.id === mandate.keeper.playerId || youth.placed || youth.retired || youth.player.injured
@@ -26,6 +27,8 @@ export function academyTrialAlternatives(state: GameState, mandate: GoalkeeperMa
       || youth.player.position !== (mandate.keeper.position ?? "GK")
       || report.conviction === "note" || report.recommendedAction === "pass" || report.recommendedAction === "monitor"
       || !getEligibleClubsForPlacement(youth, [club], state.scout, state.leagues).length) return [];
+    if (proposals.some(p => p.unsignedYouthId === youth.id && (p.clubResponse === "pending" || p.reportId === report.id
+      || p.offer?.status === "open"))) return [];
     const filed = gameDateOrdinal({ season: report.submittedSeason, week: report.submittedWeek });
     if (report.decisionDeadlineSeason != null && report.decisionDeadlineWeek != null
       && gameDateOrdinal({ season: report.decisionDeadlineSeason, week: report.decisionDeadlineWeek }) < now) return [];

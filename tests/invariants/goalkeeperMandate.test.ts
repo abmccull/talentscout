@@ -92,6 +92,10 @@ it("uses the scout's evidenced alternative in the only academy trial without bil
     { ...state, reports: { [filed.id]: { ...filed, recommendedAction: "pass" as const } } },
     { ...state, unsignedYouth: { ...state.unsignedYouth, [youthId]: { ...alternative, placed: true } } },
     { ...state, currentWeek: mandate.deadlineWeek + 1 },
+    ...(["pending", "rejected"] as const).map(clubResponse => ({ ...state, placementReports: {
+      prior: { id: "prior", unsignedYouthId: youthId, targetClubId: mandate.clubId, clubResponse,
+        reportId: clubResponse === "pending" ? "another-report" : filed.id },
+    } as GameState["placementReports"] })),
   ];
   for (const invalid of blocked) expect(resolveGoalkeeperMandateChoice(invalid, nominate)).toBe(invalid);
 });
