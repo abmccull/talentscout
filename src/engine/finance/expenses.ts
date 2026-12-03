@@ -31,6 +31,7 @@ import {
 import {
   getSatelliteOfficeCostReferenceId,
   getSatelliteOfficeMonthlyCostTotal,
+  satelliteRentAllocations,
 } from "./internationalExpansion";
 import { normalizeCanonicalLoanState } from "./saveMigration";
 import { accrueEmployeeWages, getEarnedEmployeePay } from "./employeePayroll";
@@ -543,16 +544,20 @@ export function processWeeklyFinances(
     season: currentSeason,
     amount: -operatingExpenses,
     description: "Monthly operating expenses",
+    ...(!alreadyChargedSatelliteCost && currentExpenses.officeCost > 0 && normalizedFinances.satelliteOffices?.length > 0
+      && { territoryCosts: satelliteRentAllocations(normalizedFinances) }),
     referenceId: `${payrollReference}:operating-expenses`,
   });
 
   for (const employee of normalizedFinances.employees) {
+    const posting = normalizedFinances.satelliteOffices?.find(office => office.employeeIds.includes(employee.id));
     transactions.push({
       week: currentWeek,
       season: currentSeason,
       amount: -salaryDue(employee),
       description: `Employee salary: ${employee.name} (${employee.role})`,
       employeeCredit: { employeeId: employee.id, kind: "salary" },
+      ...(posting && { territoryCosts: [{ country: posting.region, amount: salaryDue(employee) }] }),
       referenceId: `${payrollReference}:employee:${employee.id}`,
     });
   }

@@ -4,6 +4,8 @@ import type { Position } from "./player";
  * Tracks a player discovered by the scout across seasons.
  */
 export interface DiscoveryRecord {
+  /** Country of the original sighting, retained when the player changes clubs. */
+  discoveryCountry?: string;
   /** Exact tournament at the player's first discovery, when one was attended. */
   tournamentId?: string;
   playerId: string;

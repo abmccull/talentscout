@@ -588,6 +588,7 @@ export interface EquipmentInventory {
 }
 
 export interface FinancialRecord {
+  territoryStatements?: import("../../finance/territoryStatements").TerritoryStatement[];
   territoryTrials?: import("../../finance/territoryTrials").TerritoryTrial[];
   tournamentAccreditations?: string[];
   touchlineCamera?: GameDate;
@@ -618,6 +619,8 @@ export interface FinancialRecord {
     counterpartyId?: string;
     /** Tournament which incurred this entry, including local introductions and credentials. */
     territoryEventId?: string;
+    /** Identified costs within this posted debit. Central overhead remains unallocated. */
+    territoryCosts?: Array<{ country: string; amount: number }>;
     /** Attribution of this existing cash entry to one employee. */
     employeeCredit?: {
       employeeId: string;

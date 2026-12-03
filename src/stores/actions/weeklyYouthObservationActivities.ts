@@ -227,7 +227,9 @@ export function processWeeklyYouthObservationActivities(
 
   const discoverYouth = (youth: UnsignedYouth, tournamentId?: string) => {
     if (actDiscoveries.some((entry) => entry.playerId === youth.player.id)) return;
-    actDiscoveries.push({ ...recordDiscovery(youth.player, currentScout, week, season), ...(tournamentId && { tournamentId }) });
+    actDiscoveries.push({ ...recordDiscovery(youth.player, currentScout, week, season),
+      discoveryCountry: (tournamentId && stateWithScheduleApplied.youthTournaments[tournamentId]?.country) || youth.country,
+      ...(tournamentId && { tournamentId }) });
     weekPlayersDiscovered++;
   };
 

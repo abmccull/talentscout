@@ -7,6 +7,7 @@ import { useGameStore } from "@/stores/gameStore";
 import { getCountryDisplayName } from "@/lib/country";
 import { resolvePlayerDisplayName } from "@/lib/playerResolution";
 import { Button } from "@/components/ui/button";
+import { TerritoryStatements } from "./TerritoryStatements";
 import { availableAccreditations, canAttendTerritoryEdition, hasTerritoryAccess, territoryContacts, territoryResults, trialIsOpen, trialStartReason } from "@/engine/finance/territoryTrials";
 import { availableFilmColleagues, ownsRecordingKit, recordedMarks } from "@/engine/finance/colleagueFilm";
 import { FRAME_READ_LABELS } from "@/engine/observation/frameComparison";
@@ -144,6 +145,7 @@ export function TerritoryTrialPanel() {
         {(state.finances.tournamentAccreditations ?? []).map(id => state.youthTournaments[id]).filter(Boolean).map(t => <p key={t.id}>{t.name} · S{t.season}, W{t.startWeek}–{t.endWeek} · {t.attended ? "Attended" : "Accredited"}</p>)}
       </div>
     </details>
+    <TerritoryStatements statements={state.finances.territoryStatements ?? []} />
     <FilmDesk state={state} locked={locked}/>
   </section>;
 }

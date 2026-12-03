@@ -86,6 +86,11 @@ export function getSatelliteOfficeCostReferenceId(
   return `satellite-costs:s${season}w${week}`;
 }
 
+export function satelliteRentAllocations(finances: Pick<FinancialRecord, "satelliteOffices">) {
+  return finances.satelliteOffices.filter(office => office.monthlyCost > 0)
+    .map(office => ({ country: office.region, amount: office.monthlyCost }));
+}
+
 export function getHomeBaseRelocationQuote(
   finances: HomeBaseRelocationFinances,
   scout: HomeBaseRelocationScout,
@@ -218,6 +223,7 @@ export function relocateHomeBase(
           season,
           amount: -quote.cost,
           description: `Agency headquarters relocated: ${oldCountry} to ${quote.destination}`,
+          territoryCosts: [{ country: quote.destination, amount: quote.cost }],
           referenceId: relocationId,
         },
       ],
@@ -271,7 +277,8 @@ export function openSatelliteOffice(
     satelliteOffices: [...finances.satelliteOffices, office],
     transactions: [
       ...finances.transactions,
-      { week, season, amount: -setupCost, description: `Satellite office opened: ${region}` },
+      { week, season, amount: -setupCost, description: `Satellite office opened: ${region}`,
+        referenceId: `satellite-open:${office.id}`, territoryCosts: [{ country: normalizedRegion, amount: setupCost }] },
     ],
   };
 }
@@ -320,6 +327,7 @@ export function closeSatelliteOffice(
         season,
         amount: -closureCost,
         description: `Satellite office closure and reassignment: ${office.region}`,
+        territoryCosts: [{ country: office.region, amount: closureCost }],
         referenceId: `satellite-close:${office.id}:s${season}:w${week}:a${actionSequence}`,
       },
     ],
@@ -419,6 +427,7 @@ export function processSatelliteOfficeCosts(
         season,
         amount: -totalCost,
         description: `Satellite office costs (${finances.satelliteOffices.length} offices)`,
+        territoryCosts: satelliteRentAllocations(finances),
         referenceId,
       },
     ],

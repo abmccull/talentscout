@@ -236,6 +236,7 @@ import { runWeeklyNarrativeArbitration } from "./weeklyNarrativeArbitration";
 import { finalizeWeeklyState } from "./weeklyFinalizeState";
 import { settleGoalkeeperMandateWeek } from "@/engine/finance/goalkeeperMandateWeek";
 import { closeAgencySolvency } from "@/engine/finance/agencySolvency";
+import { closeTerritoryPeriod } from "@/engine/finance/territoryStatements";
 import { planCasePractice, resolveCasePractice } from "@/engine/scout/developmentPractice";
 import { prepareWeeklyActivityResolution } from "./weeklyActivityPreparation";
 import { runWeeklyRivalLifecycle } from "./weeklyRivalLifecycle";
@@ -1498,6 +1499,8 @@ export function createWeeklyActions(
     newState = finalizeWeeklyState(gameState, newState);
     newState = settleGoalkeeperMandateWeek(gameState, newState);
     newState = closeAgencySolvency(gameState, newState);
+    newState = closeTerritoryPeriod(newState, { week: gameState.currentWeek, season: gameState.currentSeason },
+      getSeasonLength(gameState.fixtures, gameState.currentSeason));
 
     // ── Build week summary for UI feedback ──────────────────────────────────
     completeWeeklyHandoff({
