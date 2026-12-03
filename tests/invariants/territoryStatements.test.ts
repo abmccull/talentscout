@@ -4,6 +4,9 @@ import { useGameStore } from "@/stores/gameStore";
 import { openSatelliteOffice, closeSatelliteOffice } from "@/engine/finance/internationalExpansion";
 import { settleWeeklyOperatingCash } from "@/engine/finance/expenses";
 import { closeTerritoryPeriod } from "@/engine/finance/territoryStatements";
+import { quoteAgencyPlacement } from "@/engine/finance/agencyPlacementAgreements";
+import { getGoalkeeperMandate } from "@/engine/finance/goalkeeperMandate";
+import type { SeniorIntroduction } from "@/engine/core/types/seniorIntroduction";
 import { recordDiscovery } from "@/engine/career/discoveryTracking";
 import type { ClubDecision, ScoutingCase } from "@/engine/core/types";
 
@@ -39,4 +42,19 @@ it("posts the real office cost on payday and keeps subsequent placement cash wit
   expect(second).toMatchObject({ country: "germany", fromWeek: 5, directCosts: 1000, placementReceipts: 5400, discoveries: [], callbacks: [] });
   const noCash = { ...later, finances: { ...later.finances, transactions: closed.transactions } };
   expect(closeTerritoryPeriod(noCash, { week: 7, season: 1 }, 38).finances!.territoryStatements!.at(-1)!.placementReceipts).toBe(0);
+
+  const resolved = { week: 6, season: 1 };
+  const quoted = quoteAgencyPlacement(initial, { playerId: person.id, clubId: club.id, sourceId: "introduction", pathway: "firstTeam" })[0];
+  expect(quoted).toBeDefined();
+  const introduction: SeniorIntroduction = { id: "introduction", clubId: club.id, playerId: person.id, scoutId: initial.scout.id,
+    quoted, status: "registered", resolved, sent: close, expires: resolved, priorMovementIds: [],
+    pathway: "transfer", source: { kind: "report", id: "filed" }, movementId: "transfer" };
+  const mandate = getGoalkeeperMandate(initial)!;
+  const other = Object.values(initial.clubs).find(candidate => candidate.id !== club.id && candidate.id !== mandate.clubId)!;
+  const answered = { ...later, seniorIntroductions: { signed: introduction, ignored: { ...introduction, status: "expired" as const, clubId: other.id } },
+    finances: { ...later.finances, goalkeeperMandate: { ...mandate, callback: true,
+      advice: { verdict: "pass" as const, week: 6, sourceIds: ["watch"] } } } };
+  const responses = closeTerritoryPeriod(answered, { week: 7, season: 1 }, 38).finances!.territoryStatements!;
+  expect(responses.find(r => r.week === 7 && r.country === "germany")!.callbacks).toEqual([{ id: club.id, name: club.name }]);
+  expect(responses.find(r => r.week === 7 && r.country === mandate.country)!.callbacks).toEqual([{ id: mandate.clubId, name: initial.clubs[mandate.clubId].name }]);
 });

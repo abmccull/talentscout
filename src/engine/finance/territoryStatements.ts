@@ -67,18 +67,27 @@ export function closeTerritoryPeriod(state: GameState, date: GameDate, seasonLen
   for (const [id, origin] of origins) {
     if (inPeriod(origin)) rowFor(origin.country).discoveries.push({ id, name: resolvePlayerDisplayName(state, id) });
   }
-  for (const decision of Object.values(state.clubDecisions ?? {})) {
-    if (decision.outcome === "rejected" || !inPeriod({ season: decision.decidedSeason, week: decision.decidedWeek })) continue;
-    const id = state.scoutingCases?.[decision.caseId]?.playerId;
-    const origin = id && origins.get(state.unsignedYouth?.[id]?.player.id ?? id);
-    const club = state.clubs[decision.clubId];
-    if (!origin || !club) continue;
-    const row = rowFor(origin.country);
+  function recordCallback(countryId: string | undefined, clubId: string, responded: GameDate) {
+    const country = normalizeCountryKey(countryId);
+    const club = state.clubs[clubId];
+    if (!country || !club || !inPeriod(responded)) return;
+    const row = rowFor(country);
     if (!row.callbacks.some(item => item.id === club.id)) row.callbacks.push({ id: club.id, name: club.name });
+  }
+  for (const decision of Object.values(state.clubDecisions ?? {})) {
+    const id = state.scoutingCases?.[decision.caseId]?.playerId;
+    if (id && decision.outcome !== "rejected") recordCallback(origins.get(state.unsignedYouth?.[id]?.player.id ?? id)?.country,
+      decision.clubId, { season: decision.decidedSeason, week: decision.decidedWeek });
+  }
+  for (const introduction of Object.values(state.seniorIntroductions ?? {})) {
+    if (introduction.status === "registered" && introduction.resolved)
+      recordCallback(origins.get(introduction.playerId)?.country, introduction.clubId, introduction.resolved);
   }
   const costsByRef = new Map<string, string>();
   const incomeByRef = new Map<string, string>();
   for (const m of [...(f.goalkeeperMandateHistory ?? []), ...(f.goalkeeperMandate ? [f.goalkeeperMandate] : [])]) {
+    if (m.advice && (m.callback || m.visits.some(v => v.purpose === "trial")))
+      recordCallback(m.country, m.clubId, { season: m.season, week: m.advice.week });
     incomeByRef.set(m.id + "/assessment", m.country);
     for (const visit of m.visits) {
       costsByRef.set(visit.id + "/trip", visit.country);
