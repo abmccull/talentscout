@@ -90,6 +90,17 @@ describe("the director's single trial place", () => {
     expect(rejected({ ...sent, clubs: { ...sent.clubs, [buyer]: { ...sent.clubs[buyer], playerIds: [...sent.clubs[buyer].playerIds, preferred] } } }))
       .toMatchObject({ status: "declined", vacancyTrial: { reason: expect.stringContaining("filled") } });
   });
+  it("never pays on a late-arriving transfer that actually occurred before the trial", () => {
+    const { sent, id } = nomination(world());
+    const passed = settleSeniorIntroductions(sent, { ...sent, currentWeek: 4 });
+    expect(passed.seniorIntroductions![id].vacancyTrial).toMatchObject({ date: { season: 3, week: 4 }, status: "passed" });
+    const late = { ...passed, currentWeek: 5, playerMovementHistory: [{ id: "prior-registration", type: "permanentTransfer" as const,
+      fromClubId: seller, toClubId: buyer, playerId: alternative, season: 3, week: 3, fee: 900_000 }] };
+    const reconciled = settleSeniorIntroductions(passed, late);
+    expect(reconciled.seniorIntroductions![id].status).toBe("closed");
+    expect(reconciled.finances!.agencyPlacementAgreements ?? []).toEqual([]);
+    expect(reconciled.finances!.balance).toBe(sent.finances!.balance);
+  });
   it("lets the owner stand behind a signed-off staff fixture without claiming a personal watch or disclosing client work", () => {
     const state = world();
     const product: StaffScoutingWorkProduct = { id: "fixture-read", playerId: alternative, employeeId: "associate", employeeName: "R. Day",
