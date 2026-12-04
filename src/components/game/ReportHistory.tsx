@@ -7,6 +7,8 @@ import { createPortal } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
 import { signedStanding } from "@/engine/career/standingDisplay";
 import { useGameStore } from "@/stores/gameStore";
+import { ReportCirculationSummary } from "./reports/ReportCirculationSummary";
+import { reportCirculation } from "@/engine/reports/reportCirculation";
 import { getReportMarketAudience } from "@/engine/reports/reportAudience";
 import { GameLayout } from "./GameLayout";
 import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
@@ -138,6 +140,7 @@ export function ReportDetailModal({
   onClose,
 }: ReportDetailModalProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const receiptState = useGameStore(s => s.gameState);
   const film = report.evidenceAssessment?.filedFilm ?? (report.evidenceAssessment ? archiveCitedFilm(report.evidenceAssessment, journal) : []);
   const canRevisit = useGameStore(s => Boolean(s.gameState?.players[report.playerId]) && s.gameState?.finances?.agencySolvency?.status !== "bankrupt");
 
@@ -184,6 +187,7 @@ export function ReportDetailModal({
         </div>
 
         <div className="space-y-5 p-4 pb-[max(2rem,env(safe-area-inset-bottom))] sm:p-5">
+          {receiptState && <ReportCirculationSummary receipt={reportCirculation(receiptState, report)} />}
           {/* Conviction & quality */}
           <div className="flex items-center gap-3 flex-wrap">
             <Badge variant={CONVICTION_VARIANT[report.conviction]}>
@@ -838,7 +842,7 @@ export function ReportHistory() {
     listReportForSale, withdrawReportListing,
     acceptMarketplaceBid, declineMarketplaceBid, acceptExclusiveUpgradeBid,
     comparisonReportIds, addToComparison, removeFromComparison, clearComparison,
-    pendingListingReportId, dismissPendingListing,
+    pendingListingReportId, dismissPendingListing, justFiledReportId,
   } = useGameStore(useShallow((state) => ({
     gameState: state.gameState,
     selectPlayer: state.selectPlayer,
@@ -853,6 +857,7 @@ export function ReportHistory() {
     removeFromComparison: state.removeFromComparison,
     clearComparison: state.clearComparison,
     pendingListingReportId: state.pendingListingReportId,
+    justFiledReportId: state.justFiledReportId,
     dismissPendingListing: state.dismissPendingListing,
   })));
   const [selectedReport, setSelectedReport] = useState<ScoutReport | null>(() => {
@@ -977,6 +982,7 @@ export function ReportHistory() {
     : undefined;
   const reportWorkspaceViewModel = buildReportWorkspaceViewModel({
     gameState,
+    justFiledReportId,
     reports,
     casesNeedingDelivery,
     awaitingDecisionDeliveries,

@@ -6,7 +6,7 @@ import { useGameStore, type GameScreen } from "@/stores/gameStore";
 import { ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
 import { getSequenceById } from "./tutorialSteps";
 import type { TutorialStep } from "./tutorialSteps";
-import { getGuidedMilestone } from "./guidedSession";
+import { allowsFiledCaseReview, getGuidedMilestone } from "./guidedSession";
 import type { GuidedMilestoneDefinition } from "./guidedSession";
 import { getGuidedMilestoneInstruction } from "./guidedMilestoneInstruction";
 import type { GuidedMilestoneId } from "@/stores/tutorialStore";
@@ -348,6 +348,7 @@ export function MentorOverlay() {
 
   if (activeMode.kind === "none" || leftTutorialScreen) return null;
   if (!gameState || NON_GAME_SCREENS.has(currentGameScreen)) return null;
+  if (activeMode.kind === "guided" && allowsFiledCaseReview(activeMode.milestone.id, Object.values(gameState.reports ?? {}).some(report => report.scoutId === gameState.scout.id), currentGameScreen)) return null;
   if (activeMode.kind === "guided") {
     const targets = Array.isArray(activeMode.milestone.target)
       ? activeMode.milestone.target

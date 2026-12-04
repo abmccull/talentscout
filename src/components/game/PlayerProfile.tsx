@@ -2,6 +2,7 @@
 
 import { SeniorIntroductionPanel } from "./agency/SeniorIntroductionPanel";
 import { ProspectBackingEntry } from "./agency/ProspectBackingEntry";
+import { NamedPlayerCase } from "./reports/NamedPlayerCase";
 import { availableReportEvidence } from "@/engine/reports/bookedFieldEvidence";
 import { QuestionWatchPanel } from "./player-profile/QuestionWatchPanel";
 import { TrialEnquiries } from "./calendar/TrialEnquiries";
@@ -725,11 +726,12 @@ export function PlayerProfile() {
               <p className="mt-3 text-meta text-quiet">{observations.length} {observations.length === 1 ? "observation" : "observations"} · {reportableEvidenceCount} {reportableEvidenceCount === 1 ? "source" : "sources"} · {reports.length} filed {reports.length === 1 ? "report" : "reports"}{aggregatedAbility ? ` · ${confidenceLabel(aggregatedAbility.caConfidence)} confidence` : " · Still unknown"}</p>
             </div>
             {!isRetired && <Button onClick={() => canStartReport && reports.length === 0 ? startReport(canonicalPlayerId)
-              : !canBrowseFixtures && (club || observations.length > 0) ? planPlayerFollowUp() : setScreen("calendar")}>
+              : club || observations.length > 0 || unsignedYouthRecord ? planPlayerFollowUp() : setScreen("calendar")}>
               {canStartReport && reports.length === 0 ? "Write the report" : observations.length === 0 ? "Plan first observation" : "Plan next observation"}
               <ChevronRight size={16} aria-hidden="true" />
             </Button>}
           </section>
+          <NamedPlayerCase state={gameState} playerId={canonicalPlayerId} name={player.firstName + " " + player.lastName} report={latestReport} />
           <div id="player-backing-case"><ProspectBackingEntry key={"backing:" + canonicalPlayerId} state={gameState} playerId={canonicalPlayerId} /></div>
           {!isRetired && <SeniorIntroductionPanel key={canonicalPlayerId} playerId={canonicalPlayerId} />}
           {!isRetired && <QuestionWatchPanel key={"question:" + canonicalPlayerId} state={gameState} playerId={canonicalPlayerId} />}

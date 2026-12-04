@@ -41,6 +41,7 @@ export function createNavigationActions(get: GetState, set: SetState) {
     set({
       currentScreen: resolvedScreen,
       ...(resolvedScreen !== "reportHistory" && { requestedReportId: null }),
+      justFiledReportId: null,
       ...(resolvedScreen !== "career" && { requestedClientWork: null }),
       ...(resolvedScreen !== "scoutedArchive" && { requestedProspectView: "all" as const }),
       ...(resolvedScreen !== "alumniDashboard" && resolvedScreen !== "playerProfile" && { portfolioReturnView: null }),

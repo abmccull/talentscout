@@ -10,6 +10,7 @@
 
 import type { GuidedMilestoneId } from "@/stores/tutorialStore";
 import { useGameStore } from "@/stores/gameStore";
+import type { GameScreen } from "@/stores/gameStoreTypes";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -337,6 +338,11 @@ export function getGuidedMilestone(
   id: GuidedMilestoneId,
 ): GuidedMilestoneDefinition | undefined {
   return getActiveGuidedMilestones().find((m) => m.id === id);
+}
+
+/** The scout can revisit their decision before committing the week, with the guide still available in the diary. */
+export function allowsFiledCaseReview(task: GuidedMilestoneId | null, hasFiledReport: boolean, screen: GameScreen) {
+  return task === "advancedWeek" && hasFiledReport && (screen === "dashboard" || screen === "playerProfile" || screen === "reportHistory");
 }
 
 /** Navigation is restricted only when this career can present an actual task. */
