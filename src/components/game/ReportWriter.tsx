@@ -160,6 +160,7 @@ export function ReportWriter() {
   const [recommendedAction, setRecommendedAction] = useState<StructuredReportInput["recommendedAction"]>("inviteForTrial");
   const [riskDrafts, setRiskDrafts] = useState<Partial<Record<string, RiskDraft>>>({});
   const [estimatedWeeklyWage, setEstimatedWeeklyWage] = useState(250);
+  const [seniorWageDraft, setSeniorWageDraft] = useState<{ scope: string; value: string }>();
   const [alternativePlayerId, setAlternativePlayerId] = useState("");
   const [categoryDrafts, setCategoryDrafts] = useState<Record<JudgmentCategory, CategoryDraft>>({
     potential: {
@@ -348,6 +349,17 @@ export function ReportWriter() {
       : undefined,
     [activeBrief?.id, canonicalPlayerId, gameState, isYouthCase],
   );
+  const seniorWageScope = JSON.stringify([gameState?.scout.id, canonicalPlayerId, previousReport?.id]);
+  const priorWage = previousReport?.estimatedWeeklyWage;
+  const seniorWageText = seniorWageDraft?.scope === seniorWageScope ? seniorWageDraft.value
+    : priorWage !== undefined && Number.isSafeInteger(priorWage) && priorWage > 0 ? String(priorWage) : "";
+  useEffect(() => { setSeniorWageDraft(undefined); }, [seniorWageScope]);
+  const seniorReport = Boolean(player && player.age >= 18 && !resolvedPlayer?.isUnsignedYouth && !isYouthCase);
+  const wageText = seniorWageText.trim();
+  const seniorWage = wageText ? Number(wageText) : null;
+  const wageInvalid = seniorReport && seniorWage !== null &&
+    (!/^\d+$/.test(wageText) || !Number.isSafeInteger(seniorWage) || seniorWage <= 0);
+  const seniorWageError = wageInvalid ? "Enter a positive whole amount in pounds, or leave it blank." : undefined;
   const freshObservationIds = useMemo(
     () => getFreshReportObservationIds(observations, previousReport),
     [observations, previousReport],
@@ -841,7 +853,7 @@ export function ReportWriter() {
     : undefined;
 
   const handleSubmit = () => {
-    if (!effectiveSummary.trim() || (isYouthCase && !structuredInput && !initialAssessmentMode)) return;
+    if (wageInvalid || !effectiveSummary.trim() || (isYouthCase && !structuredInput && !initialAssessmentMode)) return;
     setIsDirty(false);
     playSFX("report-submit");
     submitReport(
@@ -851,7 +863,8 @@ export function ReportWriter() {
       selectedWeaknesses,
       isYouthCase && !initialAssessmentMode ? structuredInput : undefined,
       initialAssessmentMode ? initialAssessmentInput ?? undefined : undefined,
-      !isYouthCase && player.age >= 18 && recommendedAction === "pass" ? "pass" : undefined,
+      seniorReport ? { action: recommendedAction === "pass" ? "pass" : undefined, estimatedWeeklyWage: seniorWage }
+        : !isYouthCase && player.age >= 18 && recommendedAction === "pass" ? "pass" : undefined,
       urgent && urgentConsent === urgent.id ? urgent.id : undefined,
     );
   };
@@ -865,6 +878,7 @@ export function ReportWriter() {
     initialAssessmentReady: Boolean(initialAssessmentInput && initialAssessmentResult?.valid),
     openingDecisionCount: 5 - initialAssessmentCompletedSteps,
     youthValidationErrors: structuredValidation.errors,
+    seniorWageError,
   });
   const canSubmit = reportStatus.canSubmit;
   const observationsBlocker = reportStatus.blockers.find((blocker) => blocker.id === "observation-required");
@@ -1691,6 +1705,22 @@ export function ReportWriter() {
           onHandleBack={handleBack}
         />
         {analystReview && <AnalystReviewBanner analystReview={analystReview} />}
+        {seniorReport && (
+          <div className="space-y-1">
+            <label htmlFor="senior-weekly-wage" className="block text-sm font-semibold text-white">
+              Weekly wage estimate (£, optional)
+            </label>
+            <input id="senior-weekly-wage" type="text" inputMode="numeric" autoComplete="off"
+              value={seniorWageText} placeholder="Unknown" aria-invalid={wageInvalid}
+              aria-describedby="senior-wage-guidance"
+              className="min-h-11 w-full max-w-xs rounded-md border border-white/20 bg-black/20 px-3 text-sm text-white focus-visible:ring-2 focus-visible:ring-emerald-400"
+              onChange={(event) => { setSeniorWageDraft({ scope: seniorWageScope, value: event.target.value }); setIsDirty(true); }}
+            />
+            <p id="senior-wage-guidance" className={wageInvalid ? "text-sm text-amber-300" : "text-sm text-zinc-400"}>
+              {seniorWageError ?? "Leave blank if you do not have a wage estimate."}
+            </p>
+          </div>
+        )}
 
         <div id="report-section-evidence" className="scroll-mt-28 space-y-6">
           {initialAssessmentMode ? (

@@ -40,6 +40,12 @@ export interface AttributeAssessment {
 
 export type SeniorMinutesForecast = "debut" | "sustainedMinutes";
 
+/** A senior scout may leave their wage estimate unknown on this revision. */
+export interface SeniorReportFiling {
+  action?: "pass";
+  estimatedWeeklyWage: number | null;
+}
+
 export interface ScoutReport {
   /** Receipt for an explicitly shared urgent assessment. No placement or cash is implied. */
   urgentAssessmentDelivery?: { requestId: string; clubId: string; season: number; week: number };

@@ -33,6 +33,7 @@ import type {
   InboxMessage,
   Player,
   ScoutReport,
+  SeniorReportFiling,
   StructuredReportInput,
   YouthRecruitmentBrief,
 } from "@/engine/core/types";
@@ -215,7 +216,7 @@ export function createReportActions(get: GetState, set: SetState) {
       weaknesses: string[],
       structured?: StructuredReportInput,
       initialAssessment?: InitialAssessmentInput,
-      seniorAction?: "pass",
+      seniorAction?: "pass" | SeniorReportFiling,
       urgentRequestId?: string,
     ) => {
       const { gameState, selectedPlayerId } = get();
@@ -226,6 +227,10 @@ export function createReportActions(get: GetState, set: SetState) {
 
       const player = resolvedPlayer.player;
       const canonicalPlayerId = resolvedPlayer.playerId;
+      const seniorReport = !structured && !initialAssessment && !resolvedPlayer.isUnsignedYouth && player.age >= 18;
+      const seniorFiling = typeof seniorAction === "object" ? seniorAction : undefined;
+      if (seniorFiling && (!seniorReport || (seniorFiling.estimatedWeeklyWage !== null &&
+        (!Number.isSafeInteger(seniorFiling.estimatedWeeklyWage) || seniorFiling.estimatedWeeklyWage <= 0)))) return;
       const availableEvidenceCards = availableReportEvidence(gameState, canonicalPlayerId);
       const initialAssessmentResult = initialAssessment
         ? buildInitialAssessment(
@@ -304,7 +309,7 @@ export function createReportActions(get: GetState, set: SetState) {
         if (comparison.challenge) comparison.challenge = illustrateFrame(comparison.challenge, journal);
       }
       const authoritativeSummary = evidenceAssessment?.generatedSummary ?? summary;
-      const seniorPass = seniorAction === "pass" && !structured && !initialAssessment && player.age >= 18;
+      const seniorPass = (seniorAction === "pass" || seniorFiling?.action === "pass") && !structured && !initialAssessment && player.age >= 18;
       const isPass = seniorPass || (evidenceAssessment?.recommendation ?? structured?.recommendedAction) === "pass";
       // Passing is a private allocation of attention, never a table-pound or
       // an implicit request to recruit the player.
@@ -439,6 +444,10 @@ export function createReportActions(get: GetState, set: SetState) {
         analystReviewBonus: analystReview?.craftQualityBonus,
       });
       let report = prepared.report;
+      const wageEstimate = seniorFiling ? seniorFiling.estimatedWeeklyWage : previousReport?.estimatedWeeklyWage;
+      if (seniorReport && wageEstimate != null && Number.isSafeInteger(wageEstimate) && wageEstimate > 0) {
+        report = { ...report, estimatedWeeklyWage: wageEstimate };
+      }
       if (seniorPass) report = { ...report, recommendedAction: "pass" };
       if (evidenceAssessment) {
         const claim = evidenceAssessment.claims[0];

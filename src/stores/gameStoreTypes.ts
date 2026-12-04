@@ -49,6 +49,7 @@ import type {
   ScoutingQuestionId,
   SeasonEvent,
   Specialization,
+  SeniorReportFiling,
   StructuredReportInput,
   Territory,
   TravelBudgetTier,
@@ -400,7 +401,7 @@ export interface GameStoreState {
     weaknesses: string[],
     structured?: StructuredReportInput,
     initialAssessment?: InitialAssessmentInput,
-    seniorAction?: "pass",
+    seniorAction?: "pass" | SeniorReportFiling,
     urgentRequestId?: string,
   ) => void;
 

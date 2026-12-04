@@ -251,6 +251,10 @@ export function ReportDetailModal({
             )}
           </div>
 
+          {!report.briefId && !report.evidenceAssessment && report.estimatedWeeklyWage !== undefined &&
+            Number.isSafeInteger(report.estimatedWeeklyWage) && report.estimatedWeeklyWage > 0 && (
+              <p className="text-sm text-zinc-300">Scout’s weekly wage estimate · £{report.estimatedWeeklyWage.toLocaleString("en-GB")} per week</p>
+            )}
           {report.analystReview && (
             <section className="rounded-xl border border-violet-400/20 bg-violet-400/[0.05] p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
