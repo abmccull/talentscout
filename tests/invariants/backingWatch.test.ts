@@ -11,6 +11,7 @@ import { quoteAgencyPlacement } from "@/engine/finance/agencyPlacementAgreements
 import { ensureClientRelationship } from "@/engine/finance/clientRelationships";
 import { backingReportEvidenceAllowed } from "@/engine/finance/backingEvidenceRights";
 import { migrateSaveState } from "@/lib/localSaveCodec";
+import { AUTOSAVE_SLOT, loadGame } from "@/lib/db";
 import { bookDelegateTeamSheet, dateScheduleGrounds } from "@/stores/actions/bookObservationSchedule";
 import { backingRoleQuestion, backingWatchEvidence } from "@/engine/finance/backingWatch";
 import { backingWatchFixtures, bookBackingVisit } from "@/engine/finance/backingWatchFixtures";
@@ -140,3 +141,22 @@ it("preserves restrictions when a new report copies private film, including supe
   expect(backingReportEvidenceAllowed(scoped,copied,clubId)).toBe(false);
   expect(backingReportEvidenceAllowed(scoped,{...copied,evidenceWatchSourceIds:["independent-return"]},clubId)).toBe(true);
 });
+
+it("autosaves a completed booked match and its unanswered question without a second user action",async () => {
+  const booked = bookBackingVisit(state,caseId,fixtureId,"owner",hooks);
+  const injured = {...booked.players[playerId],injured:true,injuryWeeksRemaining:1};
+  useGameStore.setState({gameState:{...booked,players:{...booked.players,[playerId]:injured}},activeMatch:null,activeSession:null,weekSimulation:null});
+  const game = useGameStore.getState;
+  await game().flushGameplaySave();
+  expect((await loadGame(AUTOSAVE_SLOT))?.fixtures[fixtureId].played).toBe(false);
+  game().startMatch(fixtureId);
+  const n = game().activeMatch!.phases.length;
+  for (let i=1;i<n;i++) game().advancePhase();
+  game().endMatch();
+  expect(game().currentScreen).toBe("matchSummary");
+  await expect.poll(async () => (await loadGame(AUTOSAVE_SLOT))?.fixtures[fixtureId].played,{timeout:15000,interval:300}).toBe(true);
+  const saved = (await loadGame(AUTOSAVE_SLOT))!;
+  expect(saved.matchRatings?.[fixtureId]).toBeDefined();
+  expect(saved.followUpQuestions?.[playerId].latest).toMatchObject({sourceId:fixtureId,observer:"You",detail:"The player did not play."});
+  expect(saved.followUpQuestions?.[playerId].latest?.evidenceId).toBeUndefined();
+},30000);

@@ -1549,6 +1549,6 @@ export function createWeeklyActions(
     isDayInteractionPending,
   }),
 
-  ...createMatchActions(get, set),
+  ...createMatchActions(get, set, runtime.persistenceEnabled),
   };
 }

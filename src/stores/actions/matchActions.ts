@@ -49,7 +49,7 @@ function onTeamSheet(player: Player, positions?: Record<string, Player["position
   return position ? { ...player, position } : player;
 }
 
-export function createMatchActions(get: GetState, set: SetState) {
+export function createMatchActions(get: GetState, set: SetState, persistenceEnabled = true) {
   return {
     // Match Lifecycle (scheduleMatch, startMatch, advancePhase, setFocus, endMatch)
 
@@ -223,7 +223,7 @@ export function createMatchActions(get: GetState, set: SetState) {
       const nextState = revealGamePortraits(current.gameState, [playerId], "observed");
       if (nextState !== current.gameState) {
         set({ gameState: nextState });
-        queueGameplayAutosave(snapshotPersistedGameState(nextState, current.activeSession), set);
+        if (persistenceEnabled) queueGameplayAutosave(snapshotPersistedGameState(nextState, current.activeSession), set);
       }
     }
     // Tutorial auto-advance: step expects "playerFocused"
@@ -522,6 +522,9 @@ export function createMatchActions(get: GetState, set: SetState) {
       },
       currentScreen: "matchSummary",
     });
+    const committed = get();
+    if (persistenceEnabled && committed.gameState === updatedGameState)
+      queueGameplayAutosave(snapshotPersistedGameState(updatedGameState, committed.activeSession), set);
 
     useTutorialStore.getState().completeMilestone("completedMatch");
 
