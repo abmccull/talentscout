@@ -168,7 +168,15 @@ export function returnDayAlternative(state: GameState, available: readonly Activ
 
 export function compareReturnReadings(previous: FollowUpReading | undefined, latest: FollowUpReading): string {
   if (!latest.evidenceId) return "Still open. This visit added no answer to the question.";
-  if (!previous?.evidenceId) return "First supporting evidence for this question.";
+  if (latest.direction === "mixed") return "This visit contains both a strength and a concern.";
+  if (latest.direction === "supports" || latest.direction === "concerns") {
+    if (previous?.evidenceId && previous.direction && previous.direction !== "mixed") {
+      if (previous.direction !== latest.direction) return "The two visits point in different directions.";
+      return latest.direction === "supports" ? "Both visits support this part of the role." : "Both visits raise the same concern.";
+    }
+    return latest.direction === "supports" ? "This action supports the case." : "This action raises a concern.";
+  }
+  if (!previous?.evidenceId) return "First evidence for this question.";
   const before = previous.estimate, after = latest.estimate;
   if (before && after && before.attribute === after.attribute) {
     return before.low > after.high || after.low > before.high

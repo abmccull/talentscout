@@ -25,6 +25,21 @@ function withReturn(s: GameState, id: string, value: FollowUpReading, q: FollowU
 const assess = (s: GameState) => assessTrialCandidateCases(s,"RB",pair);
 
 describe("using a second match in a trial decision", () => {
+  it("shows what each possible performance would change without reading the fixture or filing a watch", () => {
+    const s = state(watch("ash",[12,16]), watch("blair",[9,13]));
+    const prior = structuredClone(s);
+    const rival = assess(s).candidates.find(c => c.id === "blair")!;
+    expect(rival.visitOutcomes).toEqual({
+      supports: { standing: "supported", preferredId: "blair" }, concerns: { standing: "concern", preferredId: "ash" },
+    });
+    for (const direction of ["supports","concerns"] as const) {
+      const actual = assess(withReturn(s,"blair",reading(direction)));
+      expect(actual.preferredId).toBe(rival.visitOutcomes![direction].preferredId);
+      expect(actual.candidates.find(c => c.id === "blair")!.standing).toBe(rival.visitOutcomes![direction].standing);
+    }
+    expect(assessTrialCandidateCases(s,"RB",[...pair, {id:"third",name:"Third"}]).candidates.every(c => !c.visitOutcomes)).toBe(true);
+    expect(s).toEqual(prior);
+  });
   it("allows corroboration to break a close call and a poor return to move it the other way", () => {
     const base = state(watch("ash",[11,14]),watch("blair",[11,14]));
     expect(assess(base).preferredId).toBeUndefined();

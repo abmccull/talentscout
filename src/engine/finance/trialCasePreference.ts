@@ -15,6 +15,8 @@ export interface TrialCandidateCase extends Candidate {
   standing: TrialCaseStanding;
   reason: string;
   returns: TrialCaseReturn[];
+  visitQuestion?: string;
+  visitOutcomes?: Record<PossibleAction, VisitOutcome>;
 }
 
 export function trialReturnCitationId(question: FollowUpQuestionId, reading: FollowUpReading) {
@@ -108,25 +110,49 @@ function filedActions(watches: readonly Observation[], position: Position): File
   return actions;
 }
 
-function assessActions(actions: readonly FiledAction[]): TrialCaseStanding {
-  // A witnessed test of the actual remit carries more weight than a related skill estimate.
+type PossibleAction = "supports" | "concerns";
+interface RoleAssessment { standing: TrialCaseStanding; weight: number }
+interface VisitOutcome { standing: TrialCaseStanding; preferredId?: string }
+
+function assessActions(actions: readonly FiledAction[], possible?: PossibleAction): RoleAssessment {
+  // A witnessed test of the actual remit carries more weight than an adjacent skill estimate.
   const specific = actions.filter(action => action.specific);
-  const relevant = specific.length ? specific : actions;
-  const support = relevant.filter(a => a.polarity === "supports");
-  const concerns = relevant.some(a => a.polarity === "concerns");
-  if (relevant.some(a => a.polarity === "mixed") || (concerns && support.length > 0)) return "mixed";
-  if (concerns) return "concern";
-  if (support.length === 0) return "open";
-  const corroboratingSources = new Set(actions.filter(a => a.polarity === "supports").map(a => a.key));
-  return specific.length && corroboratingSources.size > 1 ? "strong" : "supported";
+  const exact = !!possible || specific.length > 0;
+  const relevant = exact ? specific : actions;
+  const supports = possible === "supports" || relevant.some(a => a.polarity === "supports");
+  const concerns = possible === "concerns" || relevant.some(a => a.polarity === "concerns");
+  if (relevant.some(a => a.polarity === "mixed") || (concerns && supports)) return { standing: "mixed", weight: 1 };
+  if (concerns) return { standing: "concern", weight: 0 };
+  if (!supports) return { standing: "open", weight: 1 };
+  const sources = new Set(actions.filter(a => a.polarity === "supports").map(a => a.key));
+  if (exact && sources.size + Number(possible === "supports") >= 2) return { standing: "strong", weight: 4 };
+  return { standing: "supported", weight: exact ? 3 : 2 };
 }
 
-const priority: Record<TrialCaseStanding, number> = { strong: 3, supported: 2, mixed: 1, open: 1, concern: 0 };
+function leader(files: ReadonlyArray<{ id: string; weight: number }>) {
+  const highest = Math.max(0, ...files.map(f => f.weight));
+  const best = files.filter(f => f.weight === highest);
+  return highest >= 2 && best.length === 1 ? best[0].id : undefined;
+}
 
-function leader(rows: TrialCandidateCase[], key: "standing" | "priorStanding") {
-  const high = Math.max(0, ...rows.map(r => priority[r[key]]));
-  const leaders = rows.filter(r => priority[r[key]] === high);
-  return high >= priority.supported && leaders.length === 1 ? leaders[0].id : undefined;
+function previewVisit(candidate: Candidate, actions: FiledAction[], rival: Candidate & { weight: number }) {
+  const outcome = (possible: PossibleAction): VisitOutcome => {
+    const { standing, weight } = assessActions(actions, possible);
+    return { standing, preferredId: leader([{ id: candidate.id, weight }, rival]) };
+  };
+  const supports = outcome("supports"), concerns = outcome("concerns");
+  const lead = (id?: string) => id === candidate.id ? candidate.name : rival.name;
+  let visitQuestion: string;
+  if (supports.preferredId === concerns.preferredId) {
+    visitQuestion = supports.preferredId
+      ? "Either outcome would leave " + lead(supports.preferredId) + " ahead on the evidence."
+      : "One more action would still leave this pair without a clear leader.";
+  } else {
+    const consequence = (id?: string) => id ? lead(id) + " would lead" : "the choice would stay open";
+    visitQuestion = "If the player handles the club’s test, " + consequence(supports.preferredId)
+      + ". If it breaks down, " + consequence(concerns.preferredId) + ".";
+  }
+  return { visitOutcomes: { supports, concerns }, visitQuestion };
 }
 
 /** Compare only the eligible people supplied by the open case. No simulation attributes, fee terms or future results. */
@@ -140,7 +166,7 @@ export function assessTrialCandidateCases(state: GameState, position: Position, 
     rows.push(watch);
     watches.set(watch.playerId, rows);
   }
-  const rows: TrialCandidateCase[] = candidates.map(candidate => {
+  const files = candidates.map(candidate => {
     const { rows: returns, visited } = trialCaseReturns(state, candidate.id, position, today);
     const observed = filedActions(watches.get(candidate.id) ?? [], position);
     const first = observed.filter(action => !visited.has(action.key));
@@ -150,16 +176,22 @@ export function assessTrialCandidateCases(state: GameState, position: Position, 
         polarity, detail: entry.reading.detail }] : [];
     });
     const all = [...observed, ...later];
-    const standing = assessActions(all);
+    const current = assessActions(all);
     const best = all.filter(a => a.specific);
     const latest = (best.length ? best : all).at(-1);
-    const reason = standing === "mixed" ? "The dated evidence includes both a strength and a concern for this brief."
+    const reason = current.standing === "mixed" ? "The dated evidence includes both a strength and a concern for this brief."
       : latest?.detail ?? "There is no decisive football evidence for this brief yet.";
-    return { ...candidate, priorStanding: assessActions(first), standing, reason, returns };
+    return { ...candidate, prior: assessActions(first), current, reason, returns, actions: all };
   });
-  const preferredId = leader(rows, "standing");
-  const priorPreferredId = leader(rows, "priorStanding");
-  rows.sort((a,b) => priority[b.standing] - priority[a.standing]);
+  const preferredId = leader(files.map(f => ({ id: f.id, weight: f.current.weight })));
+  const priorPreferredId = leader(files.map(f => ({ id: f.id, weight: f.prior.weight })));
+  files.sort((a,b) => b.current.weight - a.current.weight);
+  const rows: TrialCandidateCase[] = files.map((file, index) => {
+    const rival = files.length === 2 ? files[1 - index] : undefined;
+    return { id: file.id, name: file.name, priorStanding: file.prior.standing, standing: file.current.standing,
+      reason: file.reason, returns: file.returns,
+      ...(rival && previewVisit(file, file.actions, { id: rival.id, name: rival.name, weight: rival.current.weight })) };
+  });
   return { candidates: rows, preferredId, priorPreferredId, changed: preferredId !== priorPreferredId };
 }
 
