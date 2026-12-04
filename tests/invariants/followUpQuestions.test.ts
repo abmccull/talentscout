@@ -102,6 +102,36 @@ it("credits only a fresh field source from the owner, retains uncertainty, and i
   expect(setFollowUpQuestion(opened, "nonexistent", "firstTouch")).toBe(opened);
 });
 
+it("carries a new unsigned player's exact role flag from a field visit and respects explicit notebook uncertainty", () => {
+  const youth = Object.values(opening.unsignedYouth).find(y => y.player.position === "GK")!;
+  const id = youth.player.id;
+  const old: Observation = { id:"earlier-field", playerId:id, scoutId:opening.scout.id, week:opening.currentWeek, season:opening.currentSeason,
+    context:"schoolMatch", watchSourceId:"earlier-game", activityInstanceId:"school/1", attributeReadings:[], notes:[], flaggedMoments:[] };
+  const before = setFollowUpQuestion({ ...opening, watchlist:[id], observations:{ [old.id]:old } }, id, "trial-GK");
+  const fresh = { ...old, id:"second-field", watchSourceId:"second-game", activityInstanceId:"school/2" };
+  const gathered = { phase:2, attribute:"anticipation" as const, positive:true, description:"Gathered the cross in front of the runner." };
+  const dropped = { phase:3, attribute:"anticipation" as const, positive:false, description:"Spilled the high cross at the near post." };
+  const result = (flags:Observation["flaggedMoments"], source=fresh.watchSourceId) => {
+    const observed = { ...fresh, watchSourceId:source, flaggedMoments:flags };
+    return recordOwnerFollowUps(before, { ...before, observations:{ ...before.observations, [fresh.id]:observed } }).followUpQuestions![id].latest;
+  };
+  expect(result([gathered])).toMatchObject({ evidenceId:fresh.id, direction:"supports" });
+  expect(result([dropped])).toMatchObject({ evidenceId:fresh.id, direction:"concerns" });
+  expect(result([gathered,gathered])?.direction).toBe("supports");
+  expect(result([gathered,dropped])?.direction).toBe("mixed");
+  expect(result([gathered], old.watchSourceId)).toBeUndefined();
+  expect(result([{...gathered, description:"A clever pass found space for a teammate."}])?.evidenceId).toBeUndefined();
+  const journal: ReflectionJournalEntry = { id:"owner-session",sessionId:"owner-session",activityType:"schoolMatch",
+    week:old.week,season:old.season,playerIds:[id],observationIds:[fresh.id],notes:[],hypotheses:[],createdAt:1,
+    flaggedMoments:[{ id:"flag",playerId:id,phaseIndex:2,minute:12,description:gathered.description,reaction:"needs_more_data",
+      momentType:"technicalAction",attributesHinted:["anticipation"],pressureContext:true }] };
+  const observation = { ...fresh, sourceSessionId:journal.id, flaggedMoments:[gathered] };
+  const read = (entry:ReflectionJournalEntry) => recordOwnerFollowUps(before, { ...before, observations:{...before.observations,[fresh.id]:observation},
+    reflectionJournal:{[journal.id]:entry} }).followUpQuestions![id].latest;
+  expect(read(journal)?.evidenceId).toBeUndefined();
+  expect(read({...journal,flaggedMoments:[{...journal.flaggedMoments![0],reaction:"concerning"}]})?.direction).toBe("concerns");
+});
+
 it("preserves a withheld judgment on an actual first touch and does not trade it for an attribute estimate", () => {
   const training = createTrainingFilm("working-scout",0,3);
   const touch = training.events.find(e => e.kind === "receive")!;

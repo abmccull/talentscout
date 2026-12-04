@@ -16,10 +16,14 @@ const documentedCues: Record<Position, readonly RegExp[]> = {
   ST: [/marker|defender/i, /separat|breaks free|pulls away|lose|lost/i, /cross|deliver|before the (ball|pass)/i],
 };
 
-export function documentedRoleAction(observation: Observation, question: string) {
+export function documentedRoleFlags(observation: Observation, question: string) {
   const position = questionRole(question);
-  return position && observation.flaggedMoments?.find(m =>
-    documentedCues[position].every(test => test.test(m.description)))?.description;
+  return position ? (observation.flaggedMoments ?? []).filter(flag =>
+    documentedCues[position].every(test => test.test(flag.description))) : [];
+}
+
+export function documentedRoleAction(observation: Observation, question: string) {
+  return documentedRoleFlags(observation, question)[0]?.description;
 }
 
 function sceneMatches(clip: PhysicalEyeTestClip, id: string, question: string, event: FilmEvent) {
