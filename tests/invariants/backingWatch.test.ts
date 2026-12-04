@@ -6,7 +6,7 @@ import { BackingMatchBrief } from "@/components/game/calendar/BackingWatchMatchB
 import { useGameStore } from "@/stores/gameStore";
 import type { EyeTestMark, GameState, Observation, ReflectionJournalEntry, ScoutReport } from "@/engine/core/types";
 import type { SeniorIntroduction } from "@/engine/core/types/seniorIntroduction";
-import { originalBackingCase } from "@/engine/reports/prospectBackingRecords";
+import { applyProspectBackingDecision } from "@/engine/reports/prospectBacking";
 import { quoteAgencyPlacement } from "@/engine/finance/agencyPlacementAgreements";
 import { ensureClientRelationship } from "@/engine/finance/clientRelationships";
 import { backingReportEvidenceAllowed } from "@/engine/finance/backingEvidenceRights";
@@ -41,12 +41,13 @@ beforeAll(async () => {
       reason:"The coaches backed the trial. The director could not fit the proposed fee and wages into the club's recruitment budget."}};
   state = {...opening, scout:{...opening.scout,primarySpecialization:"firstTeam"}, watchlist:[playerId],
     finances:ensureClientRelationship(opening.finances!,clubId,1,1),
-    clubs:{...opening.clubs,[clubId]:{...club,playerIds:club.playerIds.filter(id=>opening.players[id]?.position !== player.position)}},
+    clubs:{...opening.clubs,[clubId]:{...club,tacticalStyle:{...club.tacticalStyle!,tacticalIdentity:"highPress"},
+      playerIds:club.playerIds.filter(id=>opening.players[id]?.position !== player.position)}},
     seniorIntroductions:{[caseId]:intro},reportDeliveries:{[caseId]:{id:caseId,caseId:"case",reportId:"report",clubId:orig.id,
       status:"resolved",channel:"seniorIntroduction",deliveredSeason:1,deliveredWeek:1}}};
-  const problem = originalBackingCase(state,intro)!;
-  state = {...state,prospectBacking:{[caseId]:{...problem,status:"investigating",destination:{clubId,clubName:club.name,position:player.position,
-    fee:0,need:"Position",contact:"Director",question:"chanceCreation",context:"Playing role",label:"Creates a chance?"}}}};
+  state = applyProspectBackingDecision(state,caseId,{kind:"chooseClub",clubId});
+  expect(state.prospectBacking?.[caseId]).toMatchObject({status:"investigating",destination:{clubId,question:"defensiveIntervention"},
+    history:[{kind:"approach",clubId,date,cost:0}]});
 });
 
 it("ties different questions for the same winger to actual receiving tactics",() => {
@@ -85,9 +86,9 @@ it("retains only a matching, already visible, attributable, shareable marked pas
 
 it("commits Saturday and Sunday to one owner appointment, without moving an occupied Saturday to Monday",() => {
   const owner = bookBackingVisit(state,caseId,fixtureId,"owner",hooks);
-  expect(owner.schedule.activities[5]).toMatchObject({type:"attendMatch",targetId:fixtureId,watchQuestionPlayerId:playerId,backingWatch:{caseId,clubId,question:"chanceCreation"}});
+  expect(owner.schedule.activities[5]).toMatchObject({type:"attendMatch",targetId:fixtureId,watchQuestionPlayerId:playerId,backingWatch:{caseId,clubId,question:"defensiveIntervention"}});
   expect(owner.schedule.activities[6]?.instanceId).toBe(owner.schedule.activities[5]?.instanceId);
-  expect(owner.followUpQuestions?.[playerId].question).toBe("chanceCreation");
+  expect(owner.followUpQuestions?.[playerId].question).toBe("defensiveIntervention");
   expect(bookBackingVisit(owner,caseId,fixtureId,"owner",hooks)).toBe(owner);
   const occupied = {...state,schedule:{...state.schedule,activities:[...state.schedule.activities]}};
   occupied.schedule.activities[5] = {type:"rest",slots:1,description:"Appointment with a club director"};
@@ -109,13 +110,13 @@ it("charges actual named cover and cites their report only when the player provi
   const observer = option.observers.find(o=>o.kind==="associate")!;
   const booked = bookBackingVisit(state,caseId,fixtureId,observer.id,hooks);
   const row = booked.finances!.ordinaryFixtureBookings![0];
-  expect(row).toMatchObject({eventId:fixtureId,observerId:observer.id,backingCaseId:caseId,day:5,fee:observer.fee,question:"chanceCreation",specificPlayer:true});
+  expect(row).toMatchObject({eventId:fixtureId,observerId:observer.id,backingCaseId:caseId,day:5,fee:observer.fee,question:"defensiveIntervention",specificPlayer:true});
   const restored = migrateSaveState(JSON.parse(JSON.stringify(booked)));
   expect(restored.finances!.ordinaryFixtureBookings![0].backingCaseId).toBe(caseId);
-  expect(restored.prospectBacking![caseId].history).toEqual([]);
+  expect(restored.prospectBacking![caseId].history).toEqual(state.prospectBacking![caseId].history);
   const cancelled = cancelOrdinaryFixture(restored,row.id);
   expect(cancelled.finances!.balance).toBe(state.finances!.balance);
-  expect(cancelled.prospectBacking![caseId].history).toEqual([]);
+  expect(cancelled.prospectBacking![caseId].history).toEqual(state.prospectBacking![caseId].history);
   expect(bookBackingVisit(booked,caseId,fixtureId,observer.id,hooks)).toBe(booked);
   const noCash = {...state,finances:{...state.finances!,balance:0}};
   expect(bookBackingVisit(noCash,caseId,fixtureId,observer.id,hooks)).toBe(noCash);
@@ -124,12 +125,12 @@ it("charges actual named cover and cites their report only when the player provi
   const noMinutes = settleOrdinaryFixtureWeek(booked,target,[{id:fixtureId,playerRatings:{[absent]:{}}}]);
   expect(noMinutes.finances!.balance).toBe(booked.finances!.balance-row.fee-row.expenses);
   expect(noMinutes.followUpQuestions?.[playerId].latest?.detail).toContain("did not play");
-  expect(backingWatchEvidence(noMinutes,playerId,clubId,"chanceCreation")).toBeUndefined();
-  const watched = settleOrdinaryFixtureWeek(booked,target,[{id:fixtureId,playerRatings:{[playerId]:{stats:{keyPasses:1}}}}]);
-  expect(backingWatchEvidence(watched,playerId,clubId,"chanceCreation")).toMatchObject({kind:"staffWatch",observer:observer.name,sourceId:row.id,detail:expect.stringContaining("key passes 1")});
+  expect(backingWatchEvidence(noMinutes,playerId,clubId,"defensiveIntervention")).toBeUndefined();
+  const watched = settleOrdinaryFixtureWeek(booked,target,[{id:fixtureId,playerRatings:{[playerId]:{stats:{tackles:1}}}}]);
+  expect(backingWatchEvidence(watched,playerId,clubId,"defensiveIntervention")).toMatchObject({kind:"staffWatch",observer:observer.name,sourceId:row.id,detail:expect.stringContaining("tackles 1")});
   expect(watched.finances!.balance).toBe(booked.finances!.balance-row.fee-row.expenses);
-  expect(watched.prospectBacking![caseId].history).toMatchObject([{sourceId:row.id+"/attendance",cost:row.fee+row.expenses}]);
-  expect(noMinutes.prospectBacking![caseId].history[0].cost).toBe(row.fee+row.expenses);
+  expect(watched.prospectBacking![caseId].history).toMatchObject([{kind:"approach",cost:0},{kind:"watch",sourceId:row.id+"/attendance",cost:row.fee+row.expenses}]);
+  expect(noMinutes.prospectBacking![caseId].history.at(-1)?.cost).toBe(row.fee+row.expenses);
 });
 
 it("preserves restrictions when a new report copies private film, including superseded reports",() => {
