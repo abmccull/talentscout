@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { seniorIntroductionQuotes, seniorIntroductionRecipients } from "@/engine/reports/seniorIntroductions";
 import { useGameStore } from "@/stores/gameStore";
 import { PlacementAgreementChoices } from "./PlacementAgreementChoices";
+import { ProspectBackingReceipt } from "./ProspectBackingEntry";
 
 const summaries = {
   open: "Introduction sent", registered: "Registration confirmed", declined: "Club declined the introduction",
@@ -25,7 +26,9 @@ export function SeniorIntroductionPanel({ playerId, reportId, preferredClubId, o
   const previous = Object.values(state.seniorIntroductions ?? {}).filter(item => item.playerId === playerId
     && (!onlyPreferred || item.clubId === preferredClubId)
     && (!reportId || item.source.kind === "report" && item.source.id === reportId));
-  if (!recipients.length && !previous.length) return onlyPreferred
+  const backing = Object.values(state.prospectBacking ?? {}).filter(c => c.playerId === playerId && c.destination
+    && ["investigating","revisit","open"].includes(c.status) && (!onlyPreferred || preferredClubId === c.destination.clubId));
+  if (!recipients.length && !previous.length && !backing.length) return onlyPreferred
     ? <p className="my-2 text-sm">The club cannot take this introduction on the current report and terms.</p> : null;
   const quote = quotes.find(item => item.choice === choice);
   return <section aria-label="First-team introduction" className="my-4 border-y border-[var(--border)] py-3 text-sm">
@@ -36,6 +39,11 @@ export function SeniorIntroductionPanel({ playerId, reportId, preferredClubId, o
       {item.vacancyTrial && <span className="block">{state.players[playerId].firstName} {state.players[playerId].lastName} · {item.vacancyTrial.status === "booked" && item.status === "open"
         ? `Trial booked for S${item.vacancyTrial.date.season} W${item.vacancyTrial.date.week}.` : item.vacancyTrial.reason}</span>}
     </p>)}</div>
+    {(onlyPreferred || reportId) ? [...new Set([...previous.filter(item => item.status === "declined" && item.vacancyTrial).map(item => item.id),
+      ...backing.map(item => item.id)])].map(id => <ProspectBackingReceipt key={id} id={id} />)
+      : backing.length > 0 && <a className="inline-block py-2 underline" href="#player-backing-case">
+        Continue your enquiry with {backing.map(c => c.destination!.clubName).join(", ")}
+      </a>}
     {selected && <details className="mt-2">
       <summary className="cursor-pointer py-2 font-medium">Introduce to a club</summary>
       <label className="mt-2 grid max-w-md gap-1">Receiving club

@@ -10,6 +10,7 @@ import { selectPlayerPortfolioEarnings } from "@/engine/finance/playerPortfolioE
 import { useGameStore } from "@/stores/gameStore";
 import { Button } from "@/components/ui/button";
 import { PlayerPortfolioDetails } from "./PlayerPortfolioDetails";
+import { ProspectBackingEntry } from "../agency/ProspectBackingEntry";
 import { portfolioMoney, progressLine, summarizeAgreements } from "./PlayerPortfolioAgreements";
 
 const STATUS_LABELS: Record<PlayerPortfolioRow["status"], string> = {
@@ -78,7 +79,8 @@ export function PlayerPortfolio({ state }: { state: GameState }) {
   const sellOns = finance.players.reduce((sum, row) => sum + row.sellOnReceipts, 0);
   const otherReceipts = finance.unallocatedWelcomeBonus + finance.unallocatedSellOnReceipts;
 
-  if (!players.length) return (
+  if (!players.length) return <>
+    <ProspectBackingEntry state={state} />
     <section className="dossier-section max-w-3xl p-5 sm:p-8" aria-label="Placements" data-tutorial-id="alumni-list">
       <h2 className="font-editorial text-2xl">No recorded placements yet</h2>
       <p className="my-3 max-w-xl text-sm leading-6 text-[var(--muted-foreground)]">
@@ -86,7 +88,7 @@ export function PlayerPortfolio({ state }: { state: GameState }) {
       </p>
       {!archived && <Button variant="outline" onClick={() => setScreen(state.scout.primarySpecialization === "youth" ? "youthScouting" : "playerDatabase")}>Review prospects</Button>}
     </section>
-  );
+  </>;
 
   return (
     <section aria-label="Placement overview" className="min-w-0" data-tutorial-id="alumni-list">
@@ -96,6 +98,7 @@ export function PlayerPortfolio({ state }: { state: GameState }) {
           ["Sell-ons received", portfolioMoney(sellOns)], ["Players with a sell-on", activeRightCount],
         ].map(([label, value]) => <div key={label}><dt className="text-xs text-[var(--muted-foreground)]">{label}</dt><dd className="mt-1 font-editorial text-xl tabular-nums text-[var(--foreground)]">{value}</dd></div>)}
       </dl>
+      <ProspectBackingEntry state={state} />
       {otherReceipts > 0 && <p className="mt-2 text-xs text-[var(--muted-foreground)]">Other recorded receipts without a player reference: {portfolioMoney(otherReceipts)}.</p>}
       {outstanding > 0 && <p className="mt-2 text-sm"><button type="button" className="min-h-9 text-left font-medium underline underline-offset-4"
         onClick={() => { setSearch(""); setFilter("owed"); setLimit(25); }}>{portfolioMoney(outstanding)} earned and awaiting payment</button></p>}

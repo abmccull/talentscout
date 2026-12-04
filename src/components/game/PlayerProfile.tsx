@@ -1,6 +1,7 @@
 "use client";
 
 import { SeniorIntroductionPanel } from "./agency/SeniorIntroductionPanel";
+import { ProspectBackingEntry } from "./agency/ProspectBackingEntry";
 import { availableReportEvidence } from "@/engine/reports/bookedFieldEvidence";
 import { QuestionWatchPanel } from "./player-profile/QuestionWatchPanel";
 import { TrialEnquiries } from "./calendar/TrialEnquiries";
@@ -729,6 +730,7 @@ export function PlayerProfile() {
               <ChevronRight size={16} aria-hidden="true" />
             </Button>}
           </section>
+          <div id="player-backing-case"><ProspectBackingEntry key={"backing:" + canonicalPlayerId} state={gameState} playerId={canonicalPlayerId} /></div>
           {!isRetired && <SeniorIntroductionPanel key={canonicalPlayerId} playerId={canonicalPlayerId} />}
           {!isRetired && <QuestionWatchPanel key={"question:" + canonicalPlayerId} state={gameState} playerId={canonicalPlayerId} />}
           <TrialEnquiries key={"enquiries:" + canonicalPlayerId} playerId={canonicalPlayerId} />
