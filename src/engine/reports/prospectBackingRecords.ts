@@ -5,7 +5,21 @@ import { addGameWeeks, gameDateOrdinal } from "../core/gameDate";
 import { ALL_POSITIONS } from "../core/types/player";
 import { FOLLOW_UP_QUESTIONS } from "../observation/watchQuestionDefinitions";
 
+const budgetRefusals = {
+  fee: "The transfer fee and signing payment exceed the club’s cash budget.",
+  reserve: "The club can pay the upfront terms but cannot reserve enough cash for the add-ons.",
+  wage: "The proposed weekly wage exceeds the club’s remaining payroll budget.",
+  feeAndWage: "The upfront transfer package exceeds the cash budget and the weekly wage exceeds the payroll budget.",
+  reserveAndWage: "The club can pay the upfront terms, but the add-on reserve and weekly wage exceed its budgets.",
+};
+export function trialBudgetReason(result: { remainingBudget: number; remainingBudgetAfterReserve: number; remainingWeeklyHeadroom: number }) {
+  const wages = result.remainingWeeklyHeadroom < 0;
+  if (result.remainingBudget < 0) return wages ? budgetRefusals.feeAndWage : budgetRefusals.fee;
+  if (result.remainingBudgetAfterReserve < 0) return wages ? budgetRefusals.reserveAndWage : budgetRefusals.reserve;
+  return budgetRefusals.wage;
+}
 const commercialReasons: Record<string, CommercialBlock> = {
+  ...Object.fromEntries(Object.values(budgetRefusals).map(text => [text, "budget" as const])),
   "The coaches backed the trial. The director could not fit the proposed fee and wages into the club's recruitment budget.":
     "budget",
   "The coaches backed the trial. The player declined the proposed role and terms.": "role",
@@ -31,7 +45,9 @@ export function originalBackingCase(state: GameState, intro: SeniorIntroduction)
     gameDateOrdinal(resolved) > gameDateOrdinal({ season: state.currentSeason, week: state.currentWeek })
   )
     return;
-  const historicalBlock = commercialBlockForReason(trial.reason);
+  const historicalReason = trial.footballDetail && trial.reason.startsWith(trial.footballDetail + " ")
+    ? trial.reason.slice(trial.footballDetail.length + 1) : trial.reason;
+  const historicalBlock = commercialBlockForReason(historicalReason);
   const blocker = trial.commercialBlock ?? historicalBlock;
   const delivery = state.reportDeliveries?.[intro.id],
     player = state.players[intro.playerId];

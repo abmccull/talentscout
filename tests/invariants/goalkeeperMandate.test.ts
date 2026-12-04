@@ -94,6 +94,14 @@ it("uses the scout's evidenced alternative in the only academy trial without bil
   while (next.currentWeek < trial[0].week) next = finish(next);
   next = resolveGoalkeeperMandateChoice(next, { kind: "book", visitId: trial[0].id, cover: "owner" });
   expect(next.schedule.activities[5]).toMatchObject({ targetId: playerId, description: expect.stringContaining("Ellis Banks") });
+  const beforeTrial = { ...next, completedInteractiveSessions: [getInteractiveActivityCompletionKey(next.schedule.activities[5]!, 5)] };
+  expect(getGoalkeeperMandate(beforeTrial)!.visits.find(v => v.id === trial[0].id)?.footballVerdict).toBeUndefined();
+  const afterTrial = finish(beforeTrial);
+  const assessment = getGoalkeeperMandate(afterTrial)!.visits.find(v => v.id === trial[0].id)!.footballVerdict!;
+  expect(assessment.detail).toMatch(/coaching exercise, Ellis/);
+  expect(afterTrial.inbox.filter(message => message.id === trial[0].id + "/coaches")).toHaveLength(1);
+  expect(settleGoalkeeperMandateWeek(beforeTrial, afterTrial).inbox).toEqual(afterTrial.inbox);
+  expect(afterTrial.unsignedYouth[youthId].placed).toBeFalsy();
   expect(next.finances!.transactions.some(tx => tx.referenceId === mandate.id + "/assessment")).toBe(false);
   const blocked = [
     { ...state, observations: {} },

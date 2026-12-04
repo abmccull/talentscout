@@ -40,6 +40,8 @@ export interface MandateVisit {
   coverFee?: number;
   evidenceId?: string;
   finding?: string;
+  /** Set once after the club holds this dated session. Earlier attended visits keep their original assessment. */
+  footballVerdict?: { passed: boolean; detail: string };
   travelPaid?: number;
   reimbursed?: number;
 }

@@ -144,6 +144,11 @@ describe("academy placement decisions", () => {
     const trial = scoreAcademyClubDecision({ ...context, rng: new RNG("reserved-trial"), reservedTrialGround: "Pump House Academy" });
     expect(trial.breakdown.total - routine.breakdown.total).toBe(5);
     expect(trial.reasons.some(reason => reason.includes("Pump House Academy"))).toBe(true);
+    const verdict = { passed: false, detail: "In the coaching exercise, Lee needed another touch and let the outlet close." };
+    const poorTrial = scoreAcademyClubDecision({ ...context, rng: new RNG("reserved-trial"),
+      reservedTrialGround: "Pump House Academy", reservedTrialVerdict: verdict });
+    expect(poorTrial.breakdown.total - routine.breakdown.total).toBe(-7);
+    expect(poorTrial.reasons.some(reason => reason.includes(verdict.detail))).toBe(true);
   });
   it("never treats a private pass as an acquisition request even when its evidence scores highly", () => {
     const result = scoreAcademyClubDecision({

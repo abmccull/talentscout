@@ -9,6 +9,8 @@ import { PlacementAgreementChoices } from "../agency/PlacementAgreementChoices";
 import { getProspectOffers } from "@/engine/youth/placementOffers";
 import { useGameStore } from "@/stores/gameStore";
 import { Button } from "@/components/ui/button";
+import { TrialRoleCase } from "../calendar/TrialRoleCase";
+import { normalizeAcademyRecruitmentBrief } from "@/engine/youth/recruitmentBriefs";
 
 const priorityText = { minutes: "a route to first-team minutes", coaching: "quality of coaching", home: "staying close to home" };
 
@@ -109,15 +111,12 @@ function AcademyVacancy({ state, brief }: { state: GameState; brief: YouthRecrui
       </label>}
       {candidate && <div className="grid gap-3 sm:grid-cols-2">
         {[candidate, ...(comparison ? [comparison] : [])].map(({ player }) => {
-          const observations = Object.values(state.observations).filter(observation => observation.playerId === player.id);
-          const cards = Object.values(state.reflectionJournal ?? {}).flatMap(entry => entry.evidenceCards ?? [])
-            .filter(card => card.playerId === player.id && card.eyeTestMark);
-          const latest = cards.at(-1)?.eyeTestMark;
+          const trial = brief.employerTrials?.[player.id];
           return <div key={player.id} className="border-l-2 border-[var(--border)] pl-3 text-sm">
             <h3 className="font-semibold">{player.firstName} {player.lastName}</h3>
-            <p>{player.age} · {player.position} · Observations on file · {observations.length}</p>
-            <p className="text-[var(--muted-foreground)]">{latest?.description ?? "No personally marked passage on file."}</p>
-            {latest?.nextTest && <p>Still to test · {latest.nextTest}</p>}
+            <p>{player.age} · {player.position}</p>
+            <TrialRoleCase state={state} playerId={player.id} name={player.firstName} position={normalizeAcademyRecruitmentBrief(brief).targetPosition} />
+            {trial && <p>Coaches at {trial.ground} · S{trial.season} W{trial.week}. {trial.detail}</p>}
           </div>;
         })}
       </div>}

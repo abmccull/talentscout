@@ -1,7 +1,7 @@
 import type { Observation, Position } from "../core/types";
 import type { EyeTestClip } from "./eyeTestPossessions";
 import type { FilmEvent, PhysicalEyeTestClip } from "./touchlineFilmTypes";
-import { questionRole, vacancyBrief } from "./trialRoleQuestions";
+import { questionRole } from "./trialRoleQuestions";
 
 /** An attribute estimate alone cannot establish that the requested situation happened. */
 const documentedCues: Record<Position, readonly RegExp[]> = {
@@ -18,8 +18,8 @@ const documentedCues: Record<Position, readonly RegExp[]> = {
 
 export function documentedRoleAction(observation: Observation, question: string) {
   const position = questionRole(question);
-  return position && observation.flaggedMoments.find(m => m.attribute === vacancyBrief[position].skill
-    && documentedCues[position].every(test => test.test(m.description)))?.description;
+  return position && observation.flaggedMoments?.find(m =>
+    documentedCues[position].every(test => test.test(m.description)))?.description;
 }
 
 function sceneMatches(clip: PhysicalEyeTestClip, id: string, question: string, event: FilmEvent) {

@@ -5,6 +5,7 @@ import { closeSeniorScoutingCall, endorseVacancyFieldReport, seniorVacancyBook }
 import { seniorIntroductionQuotes, seniorIntroductionRecipients, sendSeniorIntroduction } from "@/engine/reports/seniorIntroductions";
 import { settleSeniorIntroductions } from "@/engine/reports/seniorRegistration";
 import { registrationCreditsForClub } from "@/engine/reports/registrationCreditRecords";
+import { commercialBlockForReason, trialBudgetReason } from "@/engine/reports/prospectBackingRecords";
 import { getEmployeeTrackRecord } from "@/engine/finance/employeeTrackRecord";
 import { getLatestReportInScope } from "@/engine/reports/reportAccountability";
 import { selectOpportunityDrivenTransfers } from "@/engine/core/gameLoop";
@@ -18,8 +19,8 @@ function world() {
   const scout = { id: "owner", careerPath: "independent", careerTier: 2, reputation: 45 } as Scout;
   const finances = initializeFinances(scout, "independent", "normal");
   const reserve = { ...w.players[alternative], id: "cover" };
-  const players = { ...w.players, cover: reserve, [alternative]: { ...w.players[alternative], attributes: { ...w.players[alternative].attributes, dribbling: 20 } },
-    [buyer + "-8"]: { ...w.players[buyer + "-8"], attributes: { ...w.players[buyer + "-8"].attributes, dribbling: 10 } } };
+  const players = { ...w.players, cover: reserve, [alternative]: { ...w.players[alternative], attributes: { ...w.players[alternative].attributes, strength: 14, dribbling: 20 } },
+    [buyer + "-8"]: { ...w.players[buyer + "-8"], attributes: { ...w.players[buyer + "-8"].attributes, strength: 10, dribbling: 10 } } };
   const clubs = { ...w.clubs, [seller]: { ...w.clubs[seller], playerIds: [...w.clubs[seller].playerIds, reserve.id] },
     [buyer]: { ...w.clubs[buyer], budget: 20_000_000, scoutingBudget: 90_000, weeklyWageBudget: 1_000_000 } };
   const watch: Observation = { id: "old-match", context: "liveMatch", matchId: "earlier-fixture", scoutId: scout.id, playerId: alternative,
@@ -92,9 +93,21 @@ describe("the director's single trial place", () => {
     expect(rejected({ ...sent, players: { ...sent.players, [alternative]: { ...sent.players[alternative],
       attributes: { ...sent.players[alternative].attributes, dribbling: 1 } } } })).toMatchObject({ status: "declined", vacancyTrial: { status: "declined" } });
     expect(rejected({ ...sent, clubs: { ...sent.clubs, [buyer]: { ...sent.clubs[buyer], weeklyWageBudget: 1, budget: 1 } } })).toMatchObject({
-      status: "declined", vacancyTrial: { status: "passed", reason: expect.stringContaining("budget") } });
+      status: "declined", vacancyTrial: { status: "passed", commercialBlock: "budget", reason: expect.stringContaining("cash budget and the weekly wage") } });
+    const wagesOnly = rejected({ ...sent, clubs: { ...sent.clubs, [buyer]: { ...sent.clubs[buyer], weeklyWageBudget: 1 } } });
+    const cashOnly = rejected({ ...sent, clubs: { ...sent.clubs, [buyer]: { ...sent.clubs[buyer], budget: 1 } } });
+    expect(wagesOnly.vacancyTrial?.reason).toMatch(/coaching exercise,.*weekly wage exceeds the club’s remaining payroll budget/);
+    expect(cashOnly.vacancyTrial?.reason).toMatch(/coaching exercise,.*signing payment exceed the club’s cash budget/);
     expect(rejected({ ...sent, clubs: { ...sent.clubs, [buyer]: { ...sent.clubs[buyer], playerIds: [...sent.clubs[buyer].playerIds, preferred] } } }))
       .toMatchObject({ status: "declined", vacancyTrial: { reason: expect.stringContaining("filled") } });
+  });
+  it("explains a contingent reserve separately when the upfront payment itself fits", () => {
+    for (const weekly of [0, -1]) {
+      const reason = trialBudgetReason({ remainingBudget: 100, remainingBudgetAfterReserve: -1, remainingWeeklyHeadroom: weekly });
+      expect(reason).toMatch(weekly === 0 ? /reserve enough cash/ : /add-on reserve and weekly wage/);
+      expect(commercialBlockForReason(reason)).toBe("budget");
+    }
+    expect(commercialBlockForReason("The coaches backed the trial. The director could not fit the proposed fee and wages into the club's recruitment budget.")).toBe("budget");
   });
   it("never pays on a late-arriving transfer that actually occurred before the trial", () => {
     const { sent, id } = nomination(world());

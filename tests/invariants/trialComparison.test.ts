@@ -46,6 +46,8 @@ it("compares the same football against the requested role and freezes a dated, p
   expect(vacancy.candidates.map(p => p.id)).not.toContain("unknown-player");
   expect(trialComparisonEvidence(state, alternative, "GK")[0].detail).toContain("cross through traffic");
   expect(trialComparisonEvidence(state, alternative, "CM")[0].detail).toContain("first touch under pressure");
+  expect(trialComparisonEvidence(state, alternative, "CM")[0].roleReading).toBe(false);
+  expect(trialComparisonEvidence(state, alternative, "GK")[0].roleReading).toBe(true);
   const first = state.finances!.goalkeeperMandate!.keeper.playerId;
   const input = { vacancyId: vacancy.id, candidateIds: [first,alternative] as [string,string],
     preferredId: alternative, reason: "  Claimed the cross through traffic.  " };
@@ -65,6 +67,15 @@ it("compares the same football against the requested role and freezes a dated, p
   }
   const closed = { ...saved, currentWeek: state.finances!.goalkeeperMandate!.deadlineWeek + 1 };
   expect(saveTrialComparison(closed, { ...input, reason: "Hindsight" })).toBe(closed);
+});
+
+it("keeps an untested role visible when the cited watch contains only a goalkeeper’s field estimate", () => {
+  const original = state.observations["crowded-cross"];
+  const current = { ...state, observations: { ...state.observations, estimate: { ...original, id: "estimate", flaggedMoments: [],
+    attributeReadings: [{ attribute: "anticipation" as const, perceivedValue: 12, confidence: 0.8, rangeLow: 9, rangeHigh: 15, observationCount: 1 }] } } };
+  const report = { id: "cited", playerId: alternative, scoutId: state.scout.id, evidenceObservationIds: ["estimate"], submittedWeek: 1, submittedSeason: 1 } as import("@/engine/core/types").ScoutReport;
+  expect(trialComparisonEvidence(current, alternative, "GK", report)).toMatchObject([{ sourceId: "estimate", roleReading: false }]);
+  expect(trialComparisonEvidence(current, alternative, "GK", { ...report, scoutId: "someone else" })).toEqual([]);
 });
 
 it("opens the saved, identified mark at its original time; a contextual player cannot acquire that film later", () => {

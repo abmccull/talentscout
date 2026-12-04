@@ -4,11 +4,11 @@ import type { CommercialBlock } from "../core/types/prospectBacking";
 import { gameDateOrdinal } from "../core/gameDate";
 import { createRNG } from "../rng";
 import { considersIntroducedFreeAgent } from "../freeAgents/pool";
-import { seniorVacancyFilled, vacancyBrief } from "../finance/seniorVacancy";
+import { seniorVacancyFilled } from "../finance/seniorVacancy";
 import { wouldBreachCompetitiveOutflowGuard } from "../match/eligibleRoster";
 import { proposeTransferAgreement } from "../transfers/transferAgreement";
-import { seniorTrialFootballReason } from "./seniorTrialFootball";
-import { originalBackingCase } from "./prospectBackingRecords";
+import { seniorTrialFootball } from "./seniorTrialFootball";
+import { originalBackingCase, trialBudgetReason } from "./prospectBackingRecords";
 
 /** A single dated club session before the normal transfer, wage and registration decisions. */
 export function settleSeniorVacancyTrial(state: GameState, intro: SeniorIntroduction): GameState {
@@ -21,9 +21,9 @@ export function settleSeniorVacancyTrial(state: GameState, intro: SeniorIntroduc
     : !player || state.retiredPlayerIds?.includes(intro.playerId) || (player.contractClubId ?? player.clubId) !== (intro.ownerClubId ?? "")
       ? "The player's registration changed." : undefined;
   if (!reasonClosed && (trial.status !== "booked" || gameDateOrdinal(today) < gameDateOrdinal(trial.date))) return state;
-  const brief = vacancyBrief[trial.position];
-  let reason = reasonClosed ?? seniorTrialFootballReason(state, trial, player);
-  const footballPassed = !reason;
+  const football = !reasonClosed && seniorTrialFootball(state, trial, player);
+  let reason = reasonClosed || (football && !football.passed ? football.detail : undefined);
+  const footballPassed = trial.status === "passed" || !!football && football.passed;
   let commercialBlock: CommercialBlock | undefined;
   if (!reason && intro.pathway === "transfer") {
     const seller = state.clubs[intro.ownerClubId ?? ""];
@@ -34,7 +34,7 @@ export function settleSeniorVacancyTrial(state: GameState, intro: SeniorIntroduc
       const terms = proposeTransferAgreement({ player, buyingClub: club, sellingClub: seller, state });
       if (!terms.affordability.result.affordable) {
         commercialBlock = "budget";
-        reason = "The coaches backed the trial. The director could not fit the proposed fee and wages into the club's recruitment budget.";
+        reason = trialBudgetReason(terms.affordability.result);
       } else if (!terms.registration.eligible) {
         commercialBlock = "registration";
         reason = "The coaches backed the trial. The club could not secure registration clearance for this move.";
@@ -54,9 +54,13 @@ export function settleSeniorVacancyTrial(state: GameState, intro: SeniorIntroduc
         ? { ...a, npcInterest: [...a.npcInterest, { clubId: club.id, offerWeek: today.week, accepted: false }] } : a) } };
     }
   }
-  const message = reason ?? "The coaching staff saw enough when they asked the player to " + brief.request + ". Recruitment will consider terms.";
+  const footballDetail = football ? football.detail : trial.footballDetail;
+  const message = footballDetail && footballPassed
+    ? footballDetail + " " + (reason ?? "The coaches backed the trial. Recruitment will consider terms.")
+    : reason ?? "Recruitment will consider terms.";
   const receipt: SeniorIntroduction = { ...intro, ...(reason && { status: "declined", resolved: today }),
-    vacancyTrial: { ...trial, status: footballPassed ? "passed" : "declined", reason: message, ...(commercialBlock && { commercialBlock }) } };
+    vacancyTrial: { ...trial, status: footballPassed ? "passed" : "declined", reason: message,
+      ...(footballDetail && { footballDetail }), ...(commercialBlock && { commercialBlock }) } };
   const backingCase = commercialBlock && originalBackingCase(state,receipt);
   return { ...state, seniorIntroductions: { ...state.seniorIntroductions, [intro.id]: receipt },
     ...(backingCase && !state.prospectBacking?.[intro.id] && { prospectBacking: {...state.prospectBacking,[intro.id]:backingCase} }), inbox: [...state.inbox,

@@ -10,6 +10,7 @@ import { trialComparisonEvidence, type TrialComparisonEvidence } from "@/engine/
 import { vacancyBrief } from "@/engine/finance/seniorVacancy";
 import { useGameStore } from "@/stores/gameStore";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
+import { CaseSummary, trialSourceNames as types } from "./TrialRoleCase";
 
 const WatchPanel = dynamic(() => import("../player-profile/QuestionWatchPanel").then(m => m.QuestionWatchPanel));
 const SavedPassage = dynamic(() => import("./TrialEvidenceReplay").then(m => m.TrialEvidenceReplay));
@@ -18,7 +19,6 @@ const Enquiries = dynamic(() => import("./TrialEnquiries").then(m => m.TrialEnqu
 const control = "block min-h-11 w-full rounded border border-[var(--border)] bg-[var(--background)] px-2";
 const action = "min-h-11 rounded border border-[var(--border)] px-3 py-2 text-sm disabled:opacity-50";
 const date = (source: { season: number; week: number }) => "S" + source.season + " W" + source.week;
-const types = { mark: "Marked passage", watch: "Field observation", matchFilm: "Match film", colleague: "Colleague’s report" };
 
 function Candidate({ index, state, vacancy, id, other, selectCandidate, source, sources, selectSource }: {
   index: number; state: GameState; vacancy: TrialVacancy; id: string; other: string;
@@ -27,26 +27,22 @@ function Candidate({ index, state, vacancy, id, other, selectCandidate, source, 
 }) {
   const [planning, setPlanning] = useState(false);
   const who = vacancy.candidates.find(p => p.id === id)!;
-  const positionSkill = vacancyBrief[vacancy.position].skill.replace(/([A-Z])/g, " $1").toLowerCase();
   return <article className="min-w-0 space-y-2 py-3">
     <label className="block font-medium">{index === 0 ? "First candidate" : "Second candidate"}
       <select className={control} value={id} onChange={e => selectCandidate(e.target.value)}>
         {vacancy.candidates.filter(p => p.id !== other).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
     </label>
+    <CaseSummary sources={sources} position={vacancy.position} name={who.name} />
     {source && <>
       {sources.length > 1 && <label className="block">Evidence for {who.name}
         <select className={control} value={source.sourceId} onChange={e => selectSource(e.target.value)}>
           {sources.map(s => <option key={s.sourceId} value={s.sourceId}>{date(s)} · {types[s.kind]} · {s.detail.length > 65 ? s.detail.slice(0,64) + "…" : s.detail}</option>)}
         </select>
       </label>}
-      <p className="text-xs text-zinc-300">{types[source.kind]} · {source.observer} · {date(source)}</p>
-      <p>{source.detail}</p>
+      {sources.length > 1 && <p className="text-xs text-zinc-300">Selected citation · {types[source.kind]} · {source.observer} · {date(source)} · {source.detail}</p>}
       {source.clip && <SavedPassage key={source.sourceId} source={source}/>}
     </>}
-    {!sources.some(s => s.roleReading) && <p className="text-zinc-300">{sources.length
-      ? "The book has no field rating or flagged action for " + positionSkill + " yet."
-      : "Your book has no firsthand football evidence for this comparison yet."}</p>}
     <button className={action} type="button" aria-expanded={planning} onClick={() => setPlanning(!planning)}>
       {planning ? "Close return-watch options" : "Plan another watch of " + who.name}
     </button>

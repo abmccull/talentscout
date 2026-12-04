@@ -4,6 +4,8 @@ import type { Activity, EyeTestMark, GameState, Observation } from "@/engine/cor
 import { assessDirectorChallenge, canRunEmployerTrial, employerVacancyCandidates, getDirectorPreference, isLiveEmployerVacancy, recordVacancyChoice } from "@/engine/youth/employerVacancy";
 import { getYouthVenuePool } from "@/engine/youth/venues";
 import { createRNG } from "@/engine/rng";
+import { settleEmployerTrialFootball } from "@/engine/youth/employerTrialFootball";
+import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { useGameStore } from "@/stores/gameStore";
 
 vi.mock("@/lib/saveProvider", () => ({
@@ -114,7 +116,20 @@ describe("employer's academy vacancy", () => {
     const bookable = useGameStore.getState().getAvailableCalendarActivities().find(item => item.employerTrialBriefId === brief.id)!;
     expect(bookable.targetId).toBe(youth.player.id);
     useGameStore.getState().scheduleActivity(bookable, 0);
-    expect(useGameStore.getState().gameState!.schedule.activities[0]?.employerTrialBriefId).toBe(brief.id);
+    const booked = useGameStore.getState().gameState!;
+    const appointment = booked.schedule.activities[0]!;
+    expect(appointment.employerTrialBriefId).toBe(brief.id);
+    const after = { ...booked, currentWeek: booked.currentWeek + 1 };
+    expect(settleEmployerTrialFootball(booked, after)).toBe(after);
+    const watch: Observation = { id: "session", playerId: youth.player.id, context: "academyTrialDay", scoutId: booked.scout.id,
+      season: booked.currentSeason, week: booked.currentWeek, activityInstanceId: getInteractiveActivityCompletionKey(appointment, 0),
+      attributeReadings: [], flaggedMoments: [], notes: [] };
+    const attended = settleEmployerTrialFootball(booked, { ...after, observations: { session: watch } });
+    expect(attended.youthRecruitmentBriefs[brief.id].employerTrials?.[youth.player.id]).toMatchObject({
+      observationId: "session", detail: expect.stringContaining("coaching exercise"),
+    });
+    expect(settleEmployerTrialFootball(booked, attended)).toBe(attended);
+    expect(attended.finances).toBe(after.finances);
     expect(getYouthVenuePool(createRNG("invitation"), "academyTrialDay", chosen.unsignedYouth, chosen.scout, undefined, youth.player.id).map(y => y.id)).toEqual([youth.id]);
     const released = recordVacancyChoice(chosen, brief.id, "leaveOpen");
     expect(canRunEmployerTrial(released, bookable)).toBe(false);

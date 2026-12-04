@@ -13,6 +13,7 @@ import { SeniorIntroductionPanel } from "../agency/SeniorIntroductionPanel";
 import { RecordedTrialPreference, TrialComparison } from "./TrialComparison";
 import { TrialEnquiries } from "./TrialEnquiries";
 import { VacancyLoanChoice, VacancyLoanStatus } from "./VacancyLoanChoice";
+import { TrialRoleCase } from "./TrialRoleCase";
 
 export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: { state: GameState; focusOnOpen: boolean; onFocusHandled: () => void }) {
   const schedule = useGameStore(s => s.scheduleMatch);
@@ -65,6 +66,7 @@ export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: 
           className="min-h-11 rounded border border-[var(--border)] bg-[var(--background)] px-2">
           {book.map(p => <option key={p.id} value={p.id}>{p.firstName} {p.lastName} · {p.id === call.playerId ? "Director’s suggestion" : "Agency scouting book"}</option>)}
         </select></label>}
+      {openVacancy && player && <TrialRoleCase state={state} playerId={player.id} position={call.position} name={name} />}
       {openVacancy && <TrialComparison vacancyId={call.id} />}
       {openVacancy && player && <TrialEnquiries vacancyId={call.id} playerId={player.id} />}
       {openVacancy && player && filed && <VacancyLoanChoice callId={call.id} playerId={player.id} reportId={filed.id} />}
@@ -90,7 +92,6 @@ export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: 
       {!watched && !field && !fixture && <p className="mt-2 text-sm">Check the next team sheet for another chance to watch.</p>}
       {field && !filed && <div className="my-3 text-sm">
         <p>{field.employeeName} · S{field.createdSeason} W{field.createdWeek} · {field.fixtureVisit?.groundName ?? "Fixture coverage"}</p>
-        <p>{field.signals.find(s => s.category === "performance")?.statement} {field.limitation}</p>
         {field.fixtureVisit?.disagreement && <p>{field.fixtureVisit.disagreement}</p>}
         {field.status === "approved" ? <Button disabled={locked} variant="outline" onClick={() => endorse(call.id, field.id)}>
           Back {field.employeeName}’s report</Button> : getWeeklyStaffSignoffs(state.finances!, state.scout, { week: state.currentWeek, season: state.currentSeason }).remaining > 0 ?
@@ -100,7 +101,7 @@ export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: 
       {player && watched && <div className="mt-2 text-sm">Watched in S{watched.season} W{watched.week}. {!filed && <Button size="sm" variant="outline" onClick={() => {
         select(player.id); open("reportWriter");
       }}>Write a report on {name}</Button>}</div>}
-      {filed && <blockquote className="my-2 border-l border-[var(--border)] pl-3 text-sm">Your report · S{filed.submittedSeason} W{filed.submittedWeek}<p>{filed.summary}</p></blockquote>}
+      {filed && <details className="my-2 text-sm"><summary className="cursor-pointer py-2">Your report · S{filed.submittedSeason} W{filed.submittedWeek}</summary><p>{filed.summary}</p></details>}
       {player && filed && (filed.recommendedAction === "pass"
         ? filed.seniorPassDeliveries?.some(d => d.clubId === club.id)
           ? <p>{club.name} received your advice to pass on {name}. {openVacancy && "The trial place is still open."}</p>

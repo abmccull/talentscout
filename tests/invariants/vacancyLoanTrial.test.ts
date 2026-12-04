@@ -23,8 +23,8 @@ function world(): GameState {
   const cover = { ...w.players[playerId], id: "wing-cover" };
   w.players[cover.id] = cover;
   w.clubs[owner].playerIds.push(cover.id);
-  Object.assign(w.players[playerId], { age: 23, morale: 1, contractExpiry: 8, currentAbility: 48, attributes: { dribbling: 18 } });
-  Object.assign(w.players[target + "-8"], { attributes: { dribbling: 9 } });
+  Object.assign(w.players[playerId], { age: 23, morale: 1, contractExpiry: 8, currentAbility: 48, attributes: { strength: 16, dribbling: 18 } });
+  Object.assign(w.players[target + "-8"], { attributes: { strength: 10, dribbling: 9 } });
   Object.assign(w.clubs[target], { reputation: 59, budget: 2_000_000, weeklyWageBudget: 200_000 });
   finances.seniorScoutingCall = { id: callId, kind: "openVacancy", clubId: target, playerId, position: "LW", sourceClubId: owner,
     opened: { season: 3, week: 1 }, expires: { season: 3, week: 8 }, reason: "The club needs a winger", fixtureIds: [], playersAtPosition: [target + "-8"] };

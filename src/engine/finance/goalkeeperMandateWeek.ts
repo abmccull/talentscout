@@ -12,6 +12,7 @@ import { mandateRoleName, mandateTrialist, mandateVisitSubject } from "./mandate
 import { collectMandateVacancies, offerNextMandate } from "./agencyMandateVacancies";
 import { refreshSeniorScoutingCall } from "./seniorScoutingCalls";
 import { MANDATE_TRAVEL, postMandateTravel } from "./goalkeeperMandateCash";
+import { assessTrialFootball } from "../reports/trialFootball";
 
 function record(m: GoalkeeperMandate, week: number, text: string): GoalkeeperMandate {
   return { ...m, history: [...m.history, { week, text }] };
@@ -62,21 +63,33 @@ function resolveVisit(before: GameState, after: GameState, m: GoalkeeperMandate,
       }
     }
   }
+  const position = m.keeper.position ?? "GK";
+  const football = attended && v.purpose === "trial" && subject
+    ? assessTrialFootball(before.seed, v.id, position, subject.player,
+      (before.clubs[m.clubId]?.academyPlayerIds ?? []).map(id => before.players[id])
+        .filter(p => p?.position === position && p.id !== subject.player.id), true) : undefined;
+  const coachReply = football && football.detail + (football.passed
+    ? " The academy coaches support a placement discussion." : " The academy coaches would pass on this role after the session.");
   const changed: MandateVisit = {
     ...v,
     status: attended ? "attended" : "missed",
     evidenceId,
     finding,
+    ...(football && { footballVerdict: football }),
     ...(attended && { travelPaid: MANDATE_TRAVEL }),
   };
   if (attended) finances = postMandateTravel(finances, changed, m.clubId, false);
   const verb = attended ? (v.coverName ?? "You") + " covered" : "The agency missed";
   return {
-    state: { ...after, finances },
+    state: { ...after, finances, ...(coachReply && { inbox: [...after.inbox, {
+      id: v.id + "/coaches", season: after.currentSeason, week: after.currentWeek, type: "feedback" as const,
+      title: (before.clubs[m.clubId]?.name ?? "Academy") + " · " + mandateVisitSubject(m, v).name,
+      body: coachReply, read: false, actionRequired: false, relatedId: v.playerId, relatedEntityType: "player" as const,
+    }] }) },
     mandate: record(
       { ...m, visits: m.visits.map((x) => (x.id === v.id ? changed : x)) },
       v.week,
-      verb + " " + mandateVisitSubject(m, v).name + " at " + v.ground.groundName + ".",
+      verb + " " + mandateVisitSubject(m, v).name + " at " + v.ground.groundName + "." + (coachReply ? " " + coachReply : ""),
     ),
   };
 }
@@ -263,7 +276,8 @@ export function settleGoalkeeperMandateWeek(before: GameState, state: GameState)
           ? trialist.name + " registered with " + registration + "."
           : trial?.status === "attended"
             ? trialist.name +
-              " attended the academy trial. No registration was recorded by the close of the instruction."
+              " attended the academy trial. " + (trial.footballVerdict ? trial.footballVerdict.detail + " " : "") +
+              "No registration was recorded by the close of the instruction."
             : "The reserved academy trial closed without a visit from your agency."
         : undefined;
     return withMandate(state, {

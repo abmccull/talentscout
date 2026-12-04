@@ -74,6 +74,7 @@ export interface LoanRecommendation {
     expires: GameDate;
     status: "booked" | "passed" | "declined";
     reason?: string;
+    footballDetail?: string;
   };
   id: string;
   playerId: string;

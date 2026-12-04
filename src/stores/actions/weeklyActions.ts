@@ -243,6 +243,7 @@ import {
 import { runWeeklyNarrativeArbitration } from "./weeklyNarrativeArbitration";
 import { finalizeWeeklyState } from "./weeklyFinalizeState";
 import { settleGoalkeeperMandateWeek } from "@/engine/finance/goalkeeperMandateWeek";
+import { settleEmployerTrialFootball } from "@/engine/youth/employerTrialFootball";
 import { closeAgencySolvency } from "@/engine/finance/agencySolvency";
 import { closeTerritoryPeriod } from "@/engine/finance/territoryStatements";
 import { planCasePractice, resolveCasePractice } from "@/engine/scout/developmentPractice";
@@ -1490,6 +1491,7 @@ export function createWeeklyActions(
     // Resolved or orphaned narrative prompts must not remain permanently pinned
     // as action-required messages in long-running saves.
     newState = finalizeWeeklyState(gameState, newState);
+    newState = settleEmployerTrialFootball(gameState, newState);
     newState = settleGoalkeeperMandateWeek(gameState, newState);
     newState = settleOrdinaryFixtureWeek(gameState, newState, tickResult.fixturesPlayed);
     newState = recordOwnerFollowUps(gameState, newState);

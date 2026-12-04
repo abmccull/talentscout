@@ -45,7 +45,9 @@ function career() {
   w.players[reserve.id] = reserve;
   w.clubs[owner].playerIds.push(reserve.id);
   w.players[pId].attributes.dribbling = 20;
+  w.players[pId].attributes.strength = 16;
   w.players[first + "-8"].attributes.dribbling = 8;
+  w.players[first + "-8"].attributes.strength = 9;
   for (const id of [first, alternative])
     Object.assign(w.clubs[id], { budget: 20_000_000, scoutingBudget: 90_000, weeklyWageBudget: 2_000_000 });
   finances.seniorScoutingCall = {

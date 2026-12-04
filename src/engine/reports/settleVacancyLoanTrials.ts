@@ -1,7 +1,7 @@
 import type { GameState, InboxMessage, LoanRecommendation } from "../core/types";
 import { gameDateOrdinal } from "../core/gameDate";
 import { seniorVacancyFilled } from "../finance/seniorVacancy";
-import { seniorTrialFootballReason } from "./seniorTrialFootball";
+import { seniorTrialFootball } from "./seniorTrialFootball";
 
 export function settleVacancyLoanTrials(state: GameState): GameState {
   const recs = state.loanRecommendations;
@@ -20,13 +20,17 @@ export function settleVacancyLoanTrials(state: GameState): GameState {
       reason = "The club filled the position before the loan could be agreed.";
     }
     if (!reason && (trial.status !== "booked" || now < gameDateOrdinal(trial.date))) return rec;
-    if (!reason) reason = seniorTrialFootballReason(state, trial, player);
-    const summary = reason ?? "The coaching staff backed the trial. Both clubs will consider a temporary move in the registration window.";
+    const football = !reason && seniorTrialFootball(state, trial, player);
+    if (football && !football.passed) reason = football.detail;
+    const priorFootball = !football && trial.status === "passed" ? trial.footballDetail : undefined;
+    const summary = reason ? (priorFootball ? priorFootball + " " : "") + reason
+      : (football ? football.detail + " " : "") + "The coaching staff backed the trial. Both clubs will consider a temporary move in the registration window.";
     messages.push({ id: rec.id + (reason ? "/decision" : "/passed"), week: today.week, season: today.season, type: "feedback",
       title: (borrower?.name ?? "Club") + " · loan trial", body: summary, read: false, actionRequired: false,
       relatedId: rec.playerId, relatedEntityType: "player" });
     return { ...rec, ...(reason && { status: "rejected", responseWeek: today.week, responseSeason: today.season, responseReason: reason }),
-      agencyTrial: { ...trial, status: trial.status === "passed" || !reason ? "passed" : "declined", reason: summary } };
+      agencyTrial: { ...trial, status: trial.status === "passed" || !reason ? "passed" : "declined", reason: summary,
+        ...(football && { footballDetail: football.detail }) } };
   });
   return messages.length ? { ...state, loanRecommendations: updated, inbox: [...state.inbox, ...messages] } : state;
 }

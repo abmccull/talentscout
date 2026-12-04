@@ -49,6 +49,7 @@ export interface SeniorIntroduction {
     date: GameDate;
     status: "booked" | "passed" | "declined";
     reason?: string;
+    footballDetail?: string;
     commercialBlock?: import("./prospectBacking").CommercialBlock;
   };
 }

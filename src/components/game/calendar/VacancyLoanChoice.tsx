@@ -26,5 +26,6 @@ export function VacancyLoanStatus({ recommendationId }: { recommendationId: stri
   const text = record ? "Loan registered in S" + record.season + " W" + record.week + ". Agency fee £0."
     : rec.responseReason ?? trial.reason ?? "Trial booked for S" + trial.date.season + " W" + trial.date.week + ".";
   return <p role="status" className="my-3 text-sm"><strong>Loan trial{player && " · " + player.firstName + " " + player.lastName}</strong>
+    {trial.footballDetail && !text.includes(trial.footballDetail) && <span className="block">{trial.footballDetail}</span>}
     <span className="block">{text}</span></p>;
 }

@@ -436,6 +436,7 @@ export interface YouthRecruitmentBrief {
   };
   /** Last strict settlement checks that prevented this accepted case from closing the brief. */
   fulfillmentFailures?: string[];
+  employerTrials?: Record<string, { passed: boolean; detail: string; ground: string; observationId: string; season: number; week: number }>;
 }
 
 export type RecommendationReviewCheckpoint = "oneSeason" | "twoSeasons";

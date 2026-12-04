@@ -352,7 +352,11 @@ export function processWeeklyPlacementResolution(
         const mandate=liveState.finances?.goalkeeperMandate;
         const trial = mandate?.clubId === club.id && mandate.status === "answered" && mandate.vacancy !== "filled"
           && mandate.season === liveState.currentSeason && liveState.currentWeek <= mandate.closingWeek
-          && mandate.visits.find(visit => visit.playerId === youth.player.id && visit.purpose === "trial" && visit.status === "attended" && visit.evidenceId);
+          && mandate.visits.find(visit => visit.playerId === youth.player.id && visit.purpose === "trial" && visit.status === "attended"
+            && (visit.footballVerdict || visit.evidenceId));
+        const employerTrial = brief?.clubId === club.id && liveState.scout.currentClubId === club.id
+          ? brief.employerTrials?.[youth.player.id] : undefined;
+        const trialVerdict = trial ? trial.footballVerdict : employerTrial;
         const structuredDecision = sourceReport && brief
           ? scoreAcademyClubDecision({
               rng: createRNG(`${stateWithScheduleApplied.seed}-academy-decision-${report.id}`),
@@ -364,7 +368,8 @@ export function processWeeklyPlacementResolution(
               club,
               relationshipScore,
               directorChallenge: assessDirectorChallenge(liveState, brief, youth.player.id),
-              reservedTrialGround: trial ? trial.ground.groundName : undefined,
+              reservedTrialGround: trial ? trial.ground.groundName : employerTrial?.ground,
+              reservedTrialVerdict: trialVerdict,
               placementStrategy: {
                 pitchPosture: report.pitchPosture,
                 supportCondition: report.supportCondition,
@@ -396,15 +401,15 @@ export function processWeeklyPlacementResolution(
           + (mobilityAssessment?.clubDecisionAdjustment.score ?? 0)
           + (placementRng.next() - 0.5) * 8,
         );
+        const legacyTrialAdjustment = trial ? (trial.footballVerdict?.passed === false ? -7 : 7) : 0;
         let decisionOutcome = structuredDecision?.outcome
-          ?? (legacyDecisionScore >= (trial ? 51 : 58) ? "accepted" as const : "rejected" as const);
+          ?? (legacyDecisionScore + legacyTrialAdjustment >= 58 ? "accepted" as const : "rejected" as const);
         if (mobilityAssessment?.status === "blocked") {
           decisionOutcome = "followUpRequested";
         }
         const mobilityFallbackReasons = mobilityAssessment
           ? [
               mobilityAssessment.clubDecisionAdjustment.summary,
-              ...(trial ? ["The director had a dated assessment from the reserved academy trial."] : []),
               ...(mobilityAssessment.visibleReasons[0]
                 ? [mobilityAssessment.visibleReasons[0]]
                 : []),
@@ -413,7 +418,10 @@ export function processWeeklyPlacementResolution(
                 : []),
             ]
           : [];
-        const decisionReasons = report.offer?.clubReasons ?? structuredDecision?.reasons ?? mobilityFallbackReasons;
+        const decisionReasons = report.offer?.clubReasons ?? structuredDecision?.reasons ?? [
+          ...(trial ? [trial.footballVerdict?.detail ?? "The director had a dated assessment from the reserved academy trial."] : []),
+          ...mobilityFallbackReasons,
+        ];
         const decisionReasonText = decisionReasons.join(" ");
         if (report.offer && familyDecision?.status === "sign") {
           // The club has already made its offer; only live registration restrictions can veto it now.
