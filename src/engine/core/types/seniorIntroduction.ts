@@ -18,6 +18,8 @@ export interface SeniorIntroduction {
   playerId: string;
   clubId: string;
   scoutId: string;
+  /** Original commercially blocked trial when the agency followed its player to a second club. */
+  backingCaseId?: string;
   source: { kind: "report" | "observation" | "freeAgentDiscovery"; id: string };
   pathway: "transfer" | "freeAgent" | "loanPurchase";
   ownerClubId?: string;
@@ -37,5 +39,6 @@ export interface SeniorIntroduction {
     date: GameDate;
     status: "booked" | "passed" | "declined";
     reason?: string;
+    commercialBlock?: import("./prospectBacking").CommercialBlock;
   };
 }
