@@ -188,6 +188,19 @@ function matchActions(): AttendedMatchActions {
   return attendedMatchActions;
 }
 
+function needsMatchRuntime(raw: unknown): boolean {
+  return !attendedMatchActions && typeof raw === "object" && raw !== null && "activeFixtureWatch" in raw
+    && !!raw.activeFixtureWatch && !("activeObservationSession" in raw && raw.activeObservationSession);
+}
+
+/** Acquire gameplay before committing a suspended fixture. A newer load or career can supersede this one during import. */
+async function restoreOwnedCareer(get: () => GameStoreState, raw: unknown, isCurrent: () => boolean, notice?: string) {
+  if (needsMatchRuntime(raw)) await import("./gameStore");
+  if (!isCurrent()) return false;
+  await get().loadGame(raw, notice);
+  return true;
+}
+
 export const useMenuGameStore = create<GameStore>((set, get) => ({
   // Navigation
   currentScreen: "mainMenu",
@@ -299,7 +312,6 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
   },
 
   loadGame: (rawState, recoveryNotice) => {
-    terminateWeeklySimulationWorker();
     // Every runtime entrypoint, including direct test/import loads, passes
     // through the same pure and idempotent migration used by save providers.
     const migratedState = reconcileOpeningReportStage(migrateSaveState(rawState));
@@ -309,6 +321,13 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
     const scenarioSafeState = revealKnownGamePortraits(migratedState);
     const allocatedPortraitsOnLoad = scenarioSafeState !== migratedState;
     assertEarlyAccessSaveCompatibility(scenarioSafeState);
+    if (needsMatchRuntime(scenarioSafeState)) {
+      return runOwnedSaveLoad(get, set, "load", async isCurrent => {
+        await import("./gameStore");
+        if (isCurrent()) get().loadGame(rawState, recoveryNotice);
+      });
+    }
+    terminateWeeklySimulationWorker();
     const resumableSession = scenarioSafeState.activeObservationSession ?? null;
     const resumedReflection = resumableSession?.state === "reflection"
       ? createSessionReflectionResult(scenarioSafeState, resumableSession)
@@ -454,7 +473,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
       const loaded = await provider.load(slotName);
       if (!isCurrent() || !loaded) return;
 
-      get().loadGame(loadResultGameState(loaded), loaded.recovery?.message);
+      await restoreOwnedCareer(get, loadResultGameState(loaded), isCurrent, loaded.recovery?.message);
     });
   },
 
@@ -512,7 +531,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
       if (!isCurrent()) return;
       const restored = await provider.restoreRecoveryCopy(archiveId);
       if (!isCurrent()) return;
-      get().loadGame(loadResultGameState(restored));
+      if (!await restoreOwnedCareer(get, loadResultGameState(restored), isCurrent)) return;
       await get().refreshSaveSlots();
     });
   },
@@ -551,8 +570,9 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
         ? await provider.resolveBranchChoice(slotName, preferredSource, reviewed)
         : await provider.resolveConflict(slotName, preferredSource, reviewed);
       if (!isCurrent()) return;
-      if (resolved) get().loadGame(loadResultGameState(resolved));
-      set({ saveConflict: null });
+      if (resolved) {
+        if (!await restoreOwnedCareer(get, loadResultGameState(resolved), isCurrent)) return;
+      } else set({ saveConflict: null });
       await get().refreshSaveSlots();
       const next = await provider.checkConflict(slotName);
       if (next && isCurrent()) set({ saveConflict: { slot, conflict: next } });
