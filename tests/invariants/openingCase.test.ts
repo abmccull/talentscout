@@ -9,6 +9,7 @@ import { createConsequenceEngineState } from "@/engine/consequences";
 import type { ObservationSession } from "@/engine/observation/types";
 import {
   OPENING_CASE_CHOICES,
+  getOpeningCaseChoices,
   buildOpeningCaseProjection,
   claimOpeningDiscovery,
   createOpeningCase,
@@ -111,6 +112,21 @@ function openingState(): GameState {
 }
 
 describe("opening discovery case", () => {
+  it("names the office before the call and records that same destination without assigning a brief or delivering a report", () => {
+    const state = claimOpeningDiscovery(openingState());
+    state.clubs = { town: { id: "town", name: "Hill Town", leagueId: "local" } as GameState["clubs"][string] };
+    state.leagues = { local: { id: "local", country: "England" } as GameState["leagues"][string] };
+    expect(getOpeningCaseChoices(state).find(option => option.id === "callClub")?.description).toContain("Hill Town");
+    const result = resolveOpeningCaseChoice(state, "callClub");
+    const saved = JSON.parse(JSON.stringify(result.openingCase));
+    expect(saved.calledClubId).toBe("town");
+    expect(saved.briefId).toBeUndefined();
+    expect(saved.clubId).toBeUndefined();
+    expect(result.consequenceState.decisions[saved.decisionId].metadata?.clubId).toBe("town");
+    expect(Object.values(result.reportDeliveries ?? {})).toHaveLength(0);
+    expect(resolveOpeningCaseChoice(state, "verify").openingCase?.calledClubId).toBeUndefined();
+  });
+
   it("selects a genuine lead deterministically without leaking hidden ability", () => {
     const first = setup();
     const second = setup();
