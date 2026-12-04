@@ -143,7 +143,13 @@ export function returnDayAlternative(state: GameState, available: readonly Activ
     if (!id || id === fixtureId || ownerReturnFixtureDay(state,id) === undefined || state.schedule.activities.some(s => s?.targetId === id)) continue;
     const fixture = state.fixtures[id];
     if (fixture.homeClubId === club || fixture.awayClubId === club || (fixture.continentalHostCountry && day !== CONTINENTAL_MATCH_DAY)) continue;
-    return {...a,description:state.clubs[fixture.homeClubId].shortName + " v " + state.clubs[fixture.awayClubId].shortName};
+    const match = state.clubs[fixture.homeClubId].name + " v " + state.clubs[fixture.awayClubId].name;
+    const prospect = state.watchlist.map(key => state.players[key]).find(player =>
+      player && player.id !== playerId && state.watchlistTags?.[player.id] !== "passedForNow"
+      && !state.retiredPlayerIds?.includes(player.id)
+      && (player.clubId === fixture.homeClubId || player.clubId === fixture.awayClubId));
+    const description = prospect ? `${match} · ${prospect.firstName} ${prospect.lastName} is on your watchlist` : match;
+    return { ...a, description };
   }
   return getReturnWatchAlternative(options,playerId)
     ?? options.find(a => ["databaseQuery","statsBriefing","schoolMatch","streetFootball","scoutingMission"].includes(a.type)
