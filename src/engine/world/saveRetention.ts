@@ -501,6 +501,9 @@ export function collectCausallyReferencedPlayerIds(state: GameState): Set<string
   };
 
   Object.values(state.reports ?? {}).forEach((record) => add(record.playerId));
+  for (const enquiry of Object.values(state.trialEnquiries ?? {})) add(enquiry.playerId);
+  for (const decision of Object.values(state.trialComparisons ?? {})) decision.candidateIds.forEach(add);
+  for (const referral of Object.values(state.placementFollowThrough?.recommendations ?? {})) add(referral.playerId);
   for (const visit of Object.values(state.fieldVisitRosters ?? {})) visit.playerIds.forEach(add);
   Object.keys(state.privateProspectRatings ?? {}).forEach(add);
   Object.entries(state.watchlistTags ?? {}).forEach(([id, tag]) => { if (tag === "passedForNow") add(id); });
