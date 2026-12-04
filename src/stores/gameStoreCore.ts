@@ -1,3 +1,4 @@
+import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
 import { withActivityGround } from "@/engine/world/observationBooking";
 import { hasSchoolMatchEntrants } from "@/engine/world/schoolMatch";
 import { availableStaffReferrals } from "@/engine/finance/staffReferralWatch";
@@ -166,8 +167,8 @@ type GameStore = GameStoreState;
 // single-flight so double activation cannot race two careers into one store.
 let newGameStartInFlight = false;
 
-// The entry menu can navigate and resume a save without importing the investigation
-// and insight catalogues. The public gameplay store installs both synchronously.
+// Gameplay screens install the observation generators before offering a watch.
+// The menu can navigate and resume a save without loading those catalogues.
 let observationRuntime: ObservationRuntime | undefined;
 export function installObservationRuntime(runtime: ObservationRuntime) {
   observationRuntime = runtime;
@@ -896,10 +897,9 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
 
     // Apply reputation bonus
     if (perkResult.reputationBonus > 0) {
-      updatedScout.reputation = Math.min(
-        100,
-        updatedScout.reputation + perkResult.reputationBonus,
-      );
+      updatedScout = recordReputationChange(updatedScout, { ...careerDate(updatedState),
+        id: "legacy-standing", label: "Professional standing carried into a new career",
+      }, perkResult.reputationBonus);
     }
 
     // Apply fatigue reduction

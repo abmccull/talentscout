@@ -5,6 +5,7 @@ import type {
   Player,
   ScoutReport,
 } from "@/engine/core/types";
+import { careerDate, closeReputationSeason, reconcileReputation, recordReputationChange } from "@/engine/career/reputationJournal";
 import { getSeasonLength } from "@/engine/core/gameLoop";
 import { getDifficultyModifiers } from "@/engine/core/difficulty";
 import { generateSeasonAwardsData } from "@/engine/core/seasonAwards";
@@ -46,6 +47,8 @@ import {
   updateTransferRecords,
 } from "@/engine/firstTeam";
 import { generateBoardProfile } from "@/engine/firstTeam/boardAI";
+import { hasDeliveredTransferReport } from "@/engine/firstTeam/transferTracker";
+import { registrationCredits } from "@/engine/reports/registrationCreditRecords";
 import {
   calculateDepartmentBonusPool,
   calculateGoldenParachute,
@@ -300,12 +303,17 @@ export function validateMatureReportCasesAtSeasonEnd(
     const seasonsSinceReport = completedSeason - accountableReport.submittedSeason;
     const before = validationScout.reputation;
     if (!reportCase.wasPreviouslyValidated) {
-      validationScout = updateReputation(validationScout, { type: "reportValidated", accuracy: accountableAccuracy });
+      const projected = updateReputation(validationScout, { type: "reportValidated", accuracy: accountableAccuracy });
+      validationScout = recordReputationChange(validationScout, {
+        id: "accuracy:" + accountableReport.id, season: completedSeason, week: getSeasonLength(state.fixtures ?? {},completedSeason),
+        playerId: accountableReport.playerId, label: "Filed assessment reviewed · " + displayName,
+      }, projected.reputation - before);
       const comparison = originalAbilityComparison(accountableReport);
       if (comparison) accuracyHistory.push({ week: state.currentWeek, season: state.currentSeason, ...comparison });
     }
     const accuracyReputationDelta = +(validationScout.reputation - before).toFixed(1);
-    updatedReports[reviewed.id] = { ...reviewed, accuracyReputationDelta };
+    updatedReports[reviewed.id] = { ...reviewed, accuracyReputationDelta,
+      ...(!reportCase.wasPreviouslyValidated && {accuracyReviewDate:{season:completedSeason,week:getSeasonLength(state.fixtures ?? {},completedSeason)}}) };
     const reviewContext = reviewed.postTransferRating === undefined
       ? "The filing-time assessment is complete. The career outcome is still pending competitive evidence."
       : `Career outcome: ${reviewed.postTransferRating}/100.`;
@@ -448,18 +456,18 @@ export function processWeeklySeasonRollover(
         newState.transferRecords,
         { ...newState.retiredPlayers, ...newState.players },
         newState.clubs,
-        newState.currentWeek,
-        newState.currentSeason,
+        stateWithPhase2.currentWeek,
+        completedSeason,
+        record => hasDeliveredTransferReport(newState,record),
       );
       if (accountabilityResult.reputationDelta !== 0 || accountabilityResult.messages.length > 0) {
-        const newReputation = Math.max(
-          0,
-          Math.min(100, newState.scout.reputation + accountabilityResult.reputationDelta),
-        );
+        const settledScout = accountabilityResult.adjustments.reduce((scout, {record,delta,label}) =>
+          recordReputationChange(scout, {id:"transfer-outcome:" + record.id, playerId:record.playerId,clubId:record.toClubId,
+            season:completedSeason,week:stateWithPhase2.currentWeek,label:label+" · "+record.outcome},delta), newState.scout);
         newState = {
           ...newState,
           transferRecords: accountabilityResult.updatedRecords,
-          scout: { ...newState.scout, reputation: newReputation },
+          scout: settledScout,
           inbox: [...newState.inbox, ...accountabilityResult.messages],
         };
       }
@@ -627,10 +635,10 @@ export function processWeeklySeasonRollover(
       }
 
       // Apply reputation change from review
-      const reviewedScout = updateReputation(newState.scout, {
-        type: "seasonEnd",
-        reviewOutcome: effectiveReview.outcome,
-      });
+      const reviewedScout = recordReputationChange(newState.scout, {
+        id: `season-review:${completedSeason}`, season: completedSeason, week: stateWithPhase2.currentWeek,
+        label: `Season review · ${effectiveReview.outcome}`,
+      }, getPerformanceReviewReputationChange(effectiveReview.outcome));
       newState = { ...newState, scout: reviewedScout };
 
       // If promoted, advance career tier
@@ -993,19 +1001,23 @@ export function processWeeklySeasonRollover(
           newState.scout,
           completedSeason,
           getSeasonLength(newState.fixtures, completedSeason),
+          { registrations:registrationCredits(newState), reports:newState.reports },
         );
         if (industryAwards.wonAwards.length > 0) {
-          const reputationBonus = industryAwards.wonAwards.reduce(
-            (total, award) => total + award.reputationBonus,
-            0,
-          );
+          let awardedScout = newState.scout;
+          const awardChanges = new Map<string,number>();
+          for (const award of industryAwards.wonAwards) {
+            const beforeAward=awardedScout.reputation;
+            awardedScout = recordReputationChange(awardedScout, {id:`industry-award:${award.type}:s${completedSeason}`,
+              season:completedSeason,week:stateWithPhase2.currentWeek,playerId:award.playerId,clubId:award.clubId,label:award.title}, award.reputationBonus);
+            awardChanges.set(award.type, +(awardedScout.reputation - beforeAward).toFixed(3));
+          }
           newState = {
             ...newState,
-            finances: industryAwards.finances,
-            scout: {
-              ...newState.scout,
-              reputation: Math.min(100, newState.scout.reputation + reputationBonus),
-            },
+            finances: { ...industryAwards.finances, awards:industryAwards.finances.awards.map(award =>
+              award.season === completedSeason && awardChanges.has(award.type)
+                ? {...award,standingChange:awardChanges.get(award.type)} : award) },
+            scout: awardedScout,
           };
           seasonEndMessages.push(...industryAwards.wonAwards.map((award) => ({
             id: `industry-award-${award.type}-s${completedSeason}`,
@@ -1013,7 +1025,8 @@ export function processWeeklySeasonRollover(
             season: newState.currentSeason,
             type: "event" as const,
             title: award.title,
-            body: `Your agency won ${award.title}, earning £${award.cashBonus.toLocaleString()} and +${award.reputationBonus} reputation.`,
+            body: `${award.citation ?? award.title} The prize is £${award.cashBonus.toLocaleString()}. Personal reputation changed by +${awardChanges.get(award.type)}.`,
+            ...(award.playerId && {relatedEntityType:"player" as const,relatedId:award.playerId}),
             read: false,
             actionRequired: false,
           })));
@@ -1021,6 +1034,9 @@ export function processWeeklySeasonRollover(
       }
 
       // A8: Generate season awards data before transitioning
+      const finalStanding = reconcileReputation(newState.scout, careerDate(stateWithPhase2),
+        "Season-end scouting results", stateWithPhase2.scout.reputation);
+      newState = { ...newState, scout: closeReputationSeason(finalStanding, completedSeason, newState.currentSeason) };
       const seasonAwardsData = generateSeasonAwardsData(newState, completedSeason);
       newState = { ...newState, seasonAwardsData };
 

@@ -1,3 +1,4 @@
+import { canIntroduceAtClub, isClubBlacklisted } from "../network/clubAccess";
 import type { GameState, Position, ScoutReport } from "../core/types";
 import type { ProspectBackingCase } from "../core/types/prospectBacking";
 import { gameDateOrdinal } from "../core/gameDate";
@@ -63,7 +64,8 @@ function reach(s: GameState, c: ProspectBackingCase) {
   const contacts = new Map<string, ContactRoute>(),
     now = gameDateOrdinal({ season: s.currentSeason, week: s.currentWeek });
   function add(id: string, contact: string, fee: number, order: number) {
-    if (s.clubs[id] && (contacts.get(id)?.order ?? Infinity) > order) contacts.set(id, { contact, fee, order });
+    if (s.clubs[id] && !isClubBlacklisted(s.finances, id) && (contacts.get(id)?.order ?? Infinity) > order)
+      contacts.set(id, { contact, fee, order });
   }
   function match(id: string | undefined, source: string, staff?: string) {
     const f = id && s.fixtures?.[id];
@@ -89,10 +91,7 @@ function reach(s: GameState, c: ProspectBackingCase) {
     const clubId = named.get(contact.organization);
     if (
       clubId &&
-      !contact.dormant &&
-      contact.relationship > 0 &&
-      (!contact.accessSuspendedUntil || gameDateOrdinal(contact.accessSuspendedUntil) < now) &&
-      ["sportingDirector", "academyDirector", "academyCoach", "clubStaff", "scout", "coach"].includes(contact.type)
+      canIntroduceAtClub(contact, s.clubs[clubId], { season: s.currentSeason, week: s.currentWeek })
     )
       add(clubId, contact.name + " · " + contact.organization, 0, 0);
   }

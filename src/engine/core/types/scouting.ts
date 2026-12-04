@@ -824,6 +824,8 @@ export type ClubResponseType =
 // Authoritative loan-start movement completed
 
 export interface ClubResponse {
+  /** Employer who actually heard this advice. Older responses may have no recorded audience. */
+  clubId?: string;
   reportId: string;
   directiveId?: string;
   response: ClubResponseType;

@@ -5,6 +5,7 @@
  * quality scoring, club response generation, discovery recording,
  * prediction auto-generation, and retainer/client delivery tracking.
  */
+import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
 import { createScoutingDecisionReceipt, reconcileScoutingDecisionReviews } from "@/engine/youth/decisionReviews";
 import { sendSeniorIntroduction } from "@/engine/reports/seniorIntroductions";
 import { closeSeniorScoutingCall, endorseVacancyFieldReport } from "@/engine/finance/seniorVacancy";
@@ -13,9 +14,11 @@ import type { TrialComparisonInput } from "@/engine/finance/trialComparisonRecor
 import type { TrialEnquiryTopic } from "@/engine/finance/trialEnquiries";
 import type { ProspectBackingDecision } from "@/engine/core/types/prospectBacking";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
+import { deliverUrgentAssessment } from "@/engine/reports/urgentAssessment";
 import { conflictsWithGoalkeeperFirstCall } from "@/engine/finance/goalkeeperFirstCall";
 import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import type { GetState, SetState } from "./types";
+import { employerRecommendation } from "@/engine/reports/employerRecommendation";
 import {
   queueGameplayAutosave,
   snapshotPersistedGameState,
@@ -213,6 +216,7 @@ export function createReportActions(get: GetState, set: SetState) {
       structured?: StructuredReportInput,
       initialAssessment?: InitialAssessmentInput,
       seniorAction?: "pass",
+      urgentRequestId?: string,
     ) => {
       const { gameState, selectedPlayerId } = get();
       if (!gameState || !selectedPlayerId) return;
@@ -574,9 +578,13 @@ export function createReportActions(get: GetState, set: SetState) {
           + scaleReputationChange(repDelta, gameState.difficulty)
           - publicRevisionCost,
       ));
+      const reportSubject = `${player.firstName} ${player.lastName}`;
+      const reportStanding = recordReputationChange({ ...practicedScout, reputation: repBefore }, {
+        ...careerDate(gameState), id: `report-standing:${report.id}`, playerId: canonicalPlayerId,
+        label: publicRevisionCost ? `Revised public judgment on ${reportSubject}` : `Filed a firsthand report on ${reportSubject}`,
+      }, adjustedRep - repBefore);
       const updatedScout = {
-        ...practicedScout,
-        reputation: adjustedRep,
+        ...reportStanding,
         reportsSubmitted: isFirstProfessionalReport
           ? practicedScout.reportsSubmitted + 1
           : practicedScout.reportsSubmitted,
@@ -589,7 +597,7 @@ export function createReportActions(get: GetState, set: SetState) {
             }
           : {}),
       };
-      const reputationDelta = +(updatedScout.reputation - repBefore).toFixed(1);
+      const reputationDelta = +(updatedScout.reputation - repBefore).toFixed(6);
       let scoredReport: ScoutReport = {
         ...report,
         preparationWorkItemId: preparedWorkItem?.id,
@@ -630,6 +638,7 @@ export function createReportActions(get: GetState, set: SetState) {
 
       // First-team: evaluate report against directives and generate club response
       let updatedClubResponses = gameState.clubResponses;
+      let employerDelivery: ReturnType<typeof employerRecommendation>;
       let responseInboxMessage: InboxMessage | null = null;
       let updatedScoutAfterResponse = updatedScout;
       let firstTeamAhaTriggered = false;
@@ -691,7 +700,9 @@ export function createReportActions(get: GetState, set: SetState) {
             ).recruitmentScoreAdjustment,
           );
 
-          updatedClubResponses = [...gameState.clubResponses, clubResponse];
+          const heard = { ...clubResponse,clubId:responseClub.id };
+          updatedClubResponses = [...gameState.clubResponses, heard];
+          employerDelivery = employerRecommendation(scoredReport,heard,responseClub.id);
           const reportResponse = new Set(["interested", "trial"]).has(clubResponse.response)
             ? "shortlisted"
             : "ignored";
@@ -707,14 +718,11 @@ export function createReportActions(get: GetState, set: SetState) {
           }
 
           // Apply reputation delta from club response
-          const repAfterResponse = Math.max(
-            0,
-            Math.min(100, updatedScoutAfterResponse.reputation + clubResponse.reputationDelta),
-          );
-          updatedScoutAfterResponse = {
-            ...updatedScoutAfterResponse,
-            reputation: repAfterResponse,
-          };
+          updatedScoutAfterResponse = recordReputationChange(updatedScout, {
+            ...careerDate(gameState), id: `club-response:${scoredReport.id}`, playerId: canonicalPlayerId,
+            clubId: responseClub.id, label: `${responseClub.name} responded to the report on ${reportSubject}`,
+          }, clubResponse.reputationDelta);
+          const appliedResponse = +(updatedScoutAfterResponse.reputation - updatedScout.reputation).toFixed(3);
 
           responseInboxMessage = {
             id: `club-response-${scoredReport.id}`,
@@ -722,7 +730,7 @@ export function createReportActions(get: GetState, set: SetState) {
             season: gameState.currentSeason,
             type: "feedback" as const,
             title: `Club Response: ${responsePlayer.firstName} ${responsePlayer.lastName}`,
-            body: `${clubResponse.feedback}\n\nReputation change: ${clubResponse.reputationDelta >= 0 ? "+" : ""}${clubResponse.reputationDelta}`,
+            body: `${clubResponse.feedback}\n\nReputation change: ${appliedResponse >= 0 ? "+" : ""}${appliedResponse}`,
             read: false,
             actionRequired: false,
             relatedId: canonicalPlayerId,
@@ -840,6 +848,7 @@ export function createReportActions(get: GetState, set: SetState) {
 
       const committedState = reconcileScoutingDecisionReviews(synchronizeInternationalAssignmentProgress({
         ...gameState,
+        ...(employerDelivery && { reportDeliveries:{ ...gameState.reportDeliveries,[employerDelivery.id]:employerDelivery } }),
         reportWorkItems: preparedWorkItem
           ? Object.fromEntries(
               Object.entries(gameState.reportWorkItems ?? {}).map(([id, item]) => [
@@ -880,11 +889,12 @@ export function createReportActions(get: GetState, set: SetState) {
           }] : []),
         ],
       }));
+      const deliveredState = deliverUrgentAssessment(committedState, urgentRequestId, committedState.reports[scoredReport.id]);
       const nextState = isOpeningReport
         ? isPass
-          ? reconcileOpeningReportStage(committedState)
-          : bookOpeningFollowUp(reconcileOpeningReportStage(committedState))
-        : committedState;
+          ? reconcileOpeningReportStage(deliveredState)
+          : bookOpeningFollowUp(reconcileOpeningReportStage(deliveredState))
+        : deliveredState;
       set({
         gameState: nextState,
         currentScreen: isOpeningReport && !isPass ? "calendar" : "reportHistory",

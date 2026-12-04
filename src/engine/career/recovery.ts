@@ -4,6 +4,7 @@ import type {
   InboxMessage,
   WeekSchedule,
 } from "../core/types";
+import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
 import { addGameWeeks, getSeasonLength } from "../core/gameDate";
 import {
   createDecisionRecord,
@@ -412,10 +413,7 @@ export function chooseCareerRecoveryPlan(
     accepted: true,
     state: {
       ...state,
-      scout: {
-        ...state.scout,
-        reputation: Math.max(0, state.scout.reputation - reputationCost),
-      },
+      scout: recordReputationChange(state.scout, { ...careerDate(state), id: selectedMessage.id, label: selectedMessage.title }, -reputationCost),
       consequenceState: selected.state,
       careerRecovery: { ...recovery, current: selectedEpisode },
       inbox: [
@@ -559,8 +557,7 @@ function resolveRecovery(
   return {
     ...state,
     scout: {
-      ...state.scout,
-      reputation: Math.max(0, Math.min(100, state.scout.reputation + reputationDelta)),
+      ...recordReputationChange(state.scout, { ...careerDate(state), id: outcomeMessage.id, label: outcomeMessage.title }, reputationDelta),
       clubTrust: Math.max(0, Math.min(100, state.scout.clubTrust + clubTrustDelta)),
       fatigue,
     },

@@ -56,6 +56,8 @@ import {
 import { updateReputation } from "@/engine/career";
 import { scaleReputationChange } from "@/engine/core/difficulty";
 import { recordStaffYouthRegistration } from "@/engine/finance/employeeTrackRecord";
+import { makeSigningCredit } from "@/engine/reports/registrationCredit";
+import { recordReputationChange } from "@/engine/career/reputationJournal";
 
 import { advancePlacementAftercare } from "@/engine/youth/placementAftercare";
 
@@ -586,13 +588,14 @@ export function processWeeklyPlacementResolution(
             rawReputationGain,
             stateWithScheduleApplied.difficulty,
           );
-          updatedScout = {
-            ...placementReputation,
-            reputation: Math.max(
-              0,
-              Math.min(100, updatedScout.reputation + scaledReputationGain),
-            ),
-          };
+          if (signedMovement && !acceptedPlacement.signingCredit) {
+            const credit = makeSigningCredit({ ...liveState, scout:updatedScout, players:placementLifecycle.players, finances:updatedFinances },
+              signedMovement,club.id,report.id,report,sourceReport);
+            updatedScout = recordReputationChange(updatedScout,{ id:"registration:"+signedMovement.id, season:signedMovement.season,
+              week:signedMovement.week, label:club.name+" signed "+credit.playerName+" on your recommendation",
+              playerId:signedMovement.playerId,clubId:club.id },scaledReputationGain);
+            updatedPlacementReports[report.id] = { ...acceptedPlacement, signingCredit: { ...credit,delta:updatedScout.reputation-standingBeforePlacement } };
+          }
 
           let commercialOutcome = "Commercial outcome: no finance ledger was available to settle this placement.";
           const commercialTerms = acceptedPlacement.offer?.agencyTerms;
@@ -674,7 +677,7 @@ export function processWeeklyPlacementResolution(
             season: stateWithScheduleApplied.currentSeason,
             type: "event" as const,
             title: `Placement Accepted: ${youth.player.firstName} ${youth.player.lastName}`,
-            body: `${youth.player.firstName} ${youth.player.lastName} signed with ${club.name}. ${familyDecision?.reason ?? ""} The ${outcome.placementType === "academyIntake" ? "academy intake" : "youth contract"} has been finalized. Your standing increased by ${scaledReputationGain.toFixed(1)} reputation. ${commercialOutcome} You can track their career progress in your alumni records.`,
+            body: `${youth.player.firstName} ${youth.player.lastName} signed with ${club.name}. ${familyDecision?.reason ?? ""} The ${outcome.placementType === "academyIntake" ? "academy intake" : "youth contract"} has been finalized. Your standing increased by ${(updatedScout.reputation-standingBeforePlacement).toFixed(1)} reputation. ${commercialOutcome} You can track their career progress in your alumni records.`,
             read: false,
             actionRequired: false,
             relatedId: signedPlayerId,

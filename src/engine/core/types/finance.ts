@@ -318,6 +318,7 @@ export interface StaffScoutingWorkProduct {
   clientCommitment?: { kind: "retainer" | "consulting"; id: string };
   /** Actual agency standing earned on the prospect's first youth registration, including fee-free signings. */
   youthRegistration?: GameDate & { movementId: string; playerName: string; reputationChange: number };
+  seniorRegistrations?: import("./signingCredit").SigningCredit[];
   playerId: string;
   employeeId: string;
   employeeName: string;
@@ -452,6 +453,12 @@ export interface SatelliteOffice {
 }
 
 export interface AwardRecord {
+  citation?: string;
+  /** Actual personal standing after the career's reputation cap. */
+  standingChange?: number;
+  playerId?: string;
+  clubId?: string;
+  fixtureId?: string;
   season: number;
   type: "scoutOfYear" | "bestAgency" | "discoveryOfYear";
   title: string;
@@ -602,6 +609,8 @@ export interface FinancialRecord {
     remainingKeeperIds:string[]; season:number };
   pendingMandateVacancies?: import("./goalkeeperMandate").PendingMandateVacancy[];
   seniorScoutingCall?: import("./seniorIntroduction").SeniorScoutingCall;
+  /** Original dated sources already recalled by a director during their eligibility window. */
+  seniorCallbackHistory?: Array<GameDate & { sourceId: string; clubId: string }>;
   /** Current balance. */
   balance: number;
   /** Monthly income (salary). */

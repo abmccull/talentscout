@@ -1,3 +1,4 @@
+import { careerDate, reconcileReputation } from "@/engine/career/reputationJournal";
 import { recordReturningProspectCall } from "@/engine/reports/prospectReturns";
 import { revealKnownGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import { isFinancialPeriodClose } from "@/engine/core/annualization";
@@ -61,6 +62,8 @@ export function completeWeeklyHandoff(
   // compete with selections made in the live store while it was calculating.
   if (input.persistenceEnabled) state = revealKnownGamePortraits(state);
   const beforeWeek = input.beforeWeek;
+  const scout = reconcileReputation(state.scout, careerDate(beforeWeek), "Weekly scouting decisions", beforeWeek.scout.reputation);
+  if (scout !== state.scout) state = { ...state, scout };
   state = recordReturningProspectCall(state, { season: beforeWeek.currentSeason, week: beforeWeek.currentWeek });
   const newInboxCount = state.inbox.length - beforeWeek.inbox.length;
   const isPayWeek = isFinancialPeriodClose(

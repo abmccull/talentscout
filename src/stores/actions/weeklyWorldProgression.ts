@@ -16,6 +16,7 @@ import { settleProfessionalCaseWork } from "@/engine/youth/caseWork";
 
 export interface WeeklyWorldProgressionInput {
   state: GameState;
+  openingFatigue?: number;
   sourceWeek: number;
   sourceSeason: number;
   dayResults: readonly DayResult[];
@@ -35,7 +36,7 @@ export function processWeeklyWorldProgression(
   const work = input.dayResults.length ? input.dayResults.map(day => day.activity) : input.state.schedule.activities;
   const settled = settleProfessionalCaseWork(input.state, work, { week: input.sourceWeek, season: input.sourceSeason });
   const synchronized = synchronizeInternationalAssignmentProgress(settled);
-  const tick = processWeeklyTick(synchronized, input.rng);
+  const tick = processWeeklyTick(synchronized, input.rng, input.openingFatigue);
   let state = advanceWeek(synchronized, tick);
   // Close residual XI/GK gaps that only become visible after lifecycle apply
   // (loan returns, rejected claims, season-end settlement interactions).

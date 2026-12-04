@@ -88,9 +88,11 @@ export interface SeasonStats {
   recommendationsAccepted: number;
   recommendationsSigned: number;
   hitRate: number;
-  reputationStart: number;
-  reputationEnd: number;
-  reputationChange: number;
+  /** Older ceremonies estimated the opening from the annual employment review. */
+  reputationBasis?: "recorded";
+  reputationStart?: number;
+  reputationEnd?: number;
+  reputationChange?: number;
   income: number;
   expenses: number;
   profitLoss: number;

@@ -1,0 +1,275 @@
+import type { GameDate, GameState, InboxMessage, PlayerMovementEvent } from "../core/types";
+import type { VerifiedScoutFind } from "../core/types/discovery";
+import type { TickResult } from "../core/weekly/types";
+import { gameDateOrdinal } from "../core/gameDate";
+import { normalizeCountryKey } from "@/lib/country";
+import { officialSheets, hostRating } from "../finance/agencyPlacementMilestones";
+import { signingReport, SUSTAINED_SENIOR_MINUTES } from "./placementLearning";
+
+type Registration = {
+  playerId: string;
+  clubId: string;
+  sourceId: string;
+  registered: GameDate;
+  movementId?: string;
+  youth?: boolean;
+};
+type FindSource = Pick<
+  VerifiedScoutFind,
+  "playerId" | "clubId" | "registrationId" | "sourceId" | "employeeId" | "employeeName" | "country"
+>;
+
+function registrations(s: GameState): Registration[] {
+  const rows: Registration[] = [];
+  for (const intro of Object.values(s.seniorIntroductions ?? {})) {
+    if (intro.status === "registered" && intro.scoutId === s.scout.id && intro.resolved && intro.movementId) {
+      rows.push({
+        playerId: intro.playerId,
+        clubId: intro.clubId,
+        sourceId: intro.source.id,
+        registered: intro.resolved,
+        movementId: intro.movementId,
+      });
+    }
+  }
+  for (const alum of s.alumniRecords ?? []) {
+    const report = signingReport(s.scout, s, alum);
+    if (report)
+      rows.push({
+        playerId: alum.playerId,
+        clubId: alum.placedClubId,
+        sourceId: report.id,
+        registered: { season: alum.placedSeason, week: alum.placedWeek },
+        youth: true,
+      });
+  }
+  for (const transfer of s.transferRecords ?? []) {
+    if (
+      transfer.scoutId === s.scout.id &&
+      transfer.recruitmentOpportunityId &&
+      transfer.deliveredReportId === transfer.reportId &&
+      transfer.registrationMovementId
+    ) {
+      rows.push({
+        playerId: transfer.playerId,
+        clubId: transfer.toClubId,
+        sourceId: transfer.reportId,
+        registered: { season: transfer.transferSeason, week: transfer.transferWeek },
+        movementId: transfer.registrationMovementId,
+      });
+    }
+  }
+  return rows;
+}
+
+function discoverySource(s: GameState, registration: Registration, move: PlayerMovementEvent): FindSource | undefined {
+  const agreement = s.finances?.agencyPlacementAgreements?.find(
+    (a) => a.playerId === move.playerId && a.clubId === registration.clubId && a.movementId === move.id,
+  );
+  const staff = agreement?.staffOrigin;
+  const employee = s.finances?.staffWorkProducts?.find(
+    (p) =>
+      p.playerId === move.playerId &&
+      ((staff && p.id === staff.workProductId && p.employeeId === staff.employeeId) ||
+        (registration.youth && p.youthRegistration?.movementId === move.id)),
+  );
+  const discovery = s.discoveryRecords?.find(
+    (d) =>
+      d.playerId === move.playerId &&
+      (!d.scoutId || d.scoutId === s.scout.id) &&
+      gameDateOrdinal({ season: d.discoveredSeason, week: d.discoveredWeek }) <= gameDateOrdinal(move),
+  );
+  if (!staff && !employee && !discovery) return;
+  const sighting =
+    discovery &&
+    Object.values(s.observations ?? {}).find(
+      (o) =>
+        o.playerId === move.playerId &&
+        o.scoutId === s.scout.id &&
+        o.season === discovery.discoveredSeason &&
+        o.week === discovery.discoveredWeek,
+    );
+  const ground = sighting?.matchId ? s.fixtures[sighting.matchId] : undefined;
+  const employeeId = staff?.employeeId ?? employee?.employeeId;
+  const country = normalizeCountryKey(
+    employee?.coverageCountry ??
+      discovery?.discoveryCountry ??
+      (discovery?.tournamentId ? s.youthTournaments?.[discovery.tournamentId]?.country : undefined) ??
+      sighting?.regionalContext?.countryId ??
+      sighting?.situation?.countryId ??
+      (ground && s.leagues[ground.leagueId]?.country),
+  );
+  return {
+    playerId: move.playerId,
+    clubId: registration.clubId,
+    sourceId: registration.sourceId,
+    registrationId: move.id,
+    ...(employeeId && { employeeId, employeeName: staff?.employeeName ?? employee?.employeeName }),
+    ...(country && { country }),
+  };
+}
+
+function freshForm(season: number): VerifiedScoutFind["seasonForm"] {
+  return { season, appearances: 0, minutes: 0, ratingTotal: 0, lastWeek: 0, lastFixtureIds: [] };
+}
+
+/** Credit a player once on a later dated, competitive team sheet; unknown discovery geography stays unknown. */
+export function settleSuccessfulFinds(
+  before: GameState,
+  state: GameState,
+  fixturesPlayed: TickResult["fixturesPlayed"],
+): GameState {
+  const date = { season: before.currentSeason, week: before.currentWeek },
+    now = gameDateOrdinal(date);
+  const placements = registrations(state).filter(
+    (r) =>
+      gameDateOrdinal(r.registered) < now &&
+      before.players?.[r.playerId]?.clubId === r.clubId &&
+      !state.scout.verifiedFinds?.[r.playerId]?.awardEvidence,
+  );
+  if (!placements.length) return state;
+  const hosts = new Set(placements.map((r) => r.clubId));
+  const sheets = officialSheets(before, { fixturesPlayed }, false, hosts);
+  if (!sheets.size) return state;
+  const movesByPlayer = new Map<string, PlayerMovementEvent[]>();
+  for (const r of placements) movesByPlayer.set(r.playerId, []);
+  for (const m of state.playerMovementHistory ?? []) movesByPlayer.get(m.playerId)?.push(m);
+  let scout = state.scout;
+  const messages: InboxMessage[] = [];
+  for (const registration of placements) {
+    const { playerId, clubId } = registration;
+    let find = scout.verifiedFinds?.[playerId];
+    const moves = movesByPlayer.get(playerId)!;
+    const registered = gameDateOrdinal(registration.registered);
+    const move = moves.find(
+      (m) =>
+        m.toClubId === clubId &&
+        gameDateOrdinal(m) === registered &&
+        (registration.youth
+          ? m.type === "youthSigning"
+          : m.id === registration.movementId && ["permanentTransfer", "freeAgentSigning", "loanBuyOption"].includes(m.type)),
+    );
+    if (!move || (find && (find.registrationId !== move.id || find.awardEvidence))) continue;
+    if (
+      moves.some(
+        (m) =>
+          m.fromClubId === clubId &&
+          gameDateOrdinal(m) > registered &&
+          gameDateOrdinal(m) < now &&
+          m.type !== "contractRenewal",
+      )
+    )
+      continue;
+    for (const sheet of sheets.get(clubId) ?? []) {
+      const row = hostRating(sheet, registration);
+      if (!row || !Number.isFinite(row.rating) || row.rating < 1 || row.rating > 10) continue;
+      const cup =
+        sheet.fixture.continentalHostCountry &&
+        before.continentalCompetitions?.find((c) => c.id === sheet.fixture.leagueId && c.season === date.season);
+      if (sheet.fixture.continentalHostCountry && (!cup || !cup.squads[clubId]?.includes(playerId))) continue;
+      if (!find) {
+        const source = discoverySource(state, registration, move);
+        if (!source) break;
+        const player = before.players[playerId];
+        find = {
+          ...source,
+          scoutId: scout.id,
+          playerName: player.firstName + " " + player.lastName,
+          clubName: state.clubs[clubId].name,
+          firstAppearance: { ...date, fixtureId: sheet.fixture.id },
+          seasonForm: freshForm(date.season),
+        };
+        const country = source.country;
+        let countryReputations = scout.countryReputations;
+        if (country) {
+          const existing = countryReputations?.[country] ?? {
+            country,
+            familiarity: 0,
+            contactCount: 0,
+            reportsSubmitted: 0,
+            successfulFinds: 0,
+          };
+          countryReputations = {
+            ...countryReputations,
+            [country]: { ...existing, successfulFinds: existing.successfulFinds + 1 },
+          };
+        }
+        const specialist =
+          scout.primarySpecialization === "youth"
+            ? registration.youth
+            : scout.primarySpecialization === "firstTeam"
+              ? !registration.youth
+              : scout.primarySpecialization === "regional"
+                ? !!country
+                : scout.primarySpecialization === "data" &&
+                  state.reports?.[registration.sourceId]?.seniorMinutesForecast === "debut";
+        const standing = scout.specializationReputation ?? 0;
+        const specializationReputation = specialist ? Math.min(100, standing + 1) : standing;
+        scout = {
+          ...scout,
+          countryReputations,
+          successfulFinds: (scout.successfulFinds ?? 0) + 1,
+          specializationReputation,
+        };
+        messages.push({
+          id: "verified-find:" + scout.id + "/" + playerId,
+          week: date.week,
+          season: date.season,
+          type: "feedback",
+          title: "Confirmed find · " + find.playerName,
+          body:
+            find.playerName +
+            " played " +
+            row.minutesPlayed +
+            " minutes for " +
+            find.clubName +
+            ". Your placement is now a confirmed find." +
+            (find.employeeName ? " " + find.employeeName + " sourced the player." : "") +
+            (specializationReputation > standing
+              ? " Your professional standing in " +
+                scout.primarySpecialization.replace("firstTeam", "first-team scouting") +
+                " rose by " +
+                (specializationReputation - standing) +
+                "."
+              : ""),
+          relatedId: playerId,
+          relatedEntityType: "player",
+          read: false,
+          actionRequired: false,
+        });
+      }
+      if (find.awardEvidence || date.season < find.seasonForm.season) break;
+      const form = find.seasonForm.season === date.season ? find.seasonForm : freshForm(date.season);
+      if (date.week < form.lastWeek || (date.week === form.lastWeek && form.lastFixtureIds.includes(sheet.fixture.id)))
+        continue;
+      const seasonForm = {
+        season: date.season,
+        appearances: form.appearances + 1,
+        minutes: form.minutes + row.minutesPlayed!,
+        ratingTotal: form.ratingTotal + row.rating,
+        lastWeek: date.week,
+        lastFixtureIds: [...(date.week === form.lastWeek ? form.lastFixtureIds : []), sheet.fixture.id],
+      };
+      const averageRating = seasonForm.ratingTotal / seasonForm.appearances;
+      find = {
+        ...find,
+        seasonForm,
+        ...(seasonForm.appearances >= 5 &&
+          seasonForm.minutes >= SUSTAINED_SENIOR_MINUTES &&
+          averageRating >= 7.2 && {
+            awardEvidence: {
+              ...date,
+              fixtureId: sheet.fixture.id,
+              appearances: seasonForm.appearances,
+              minutes: seasonForm.minutes,
+              averageRating,
+            },
+          }),
+      };
+      scout = { ...scout, verifiedFinds: { ...scout.verifiedFinds, [playerId]: find } };
+    }
+  }
+  return scout === state.scout
+    ? state
+    : { ...state, scout, ...(messages.length && { inbox: [...(state.inbox ?? []), ...messages] }) };
+}

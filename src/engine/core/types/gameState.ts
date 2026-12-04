@@ -206,6 +206,7 @@ export interface GameState {
 
   /** Current transfer window state. */
   transferWindow?: TransferWindowState;
+  urgentAssessment?: import("./urgentAssessment").CareerUrgentAssessment;
   /** Pre-defined season calendar events. */
   seasonEvents: SeasonEvent[];
   /** Daily schedule (used during transfer windows). */

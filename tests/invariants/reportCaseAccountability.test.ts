@@ -9,7 +9,6 @@ import {
   applyPulseConsequences,
   generatePerformancePulse,
 } from "@/engine/career/performancePulse";
-import { hasSuccessfulSigningResponseThisWeek } from "@/engine/core/gameLoop";
 import { generateSeasonAwardsData } from "@/engine/core/seasonAwards";
 import { EVENT_TEMPLATES } from "@/engine/events/eventTemplates";
 import { checkPlacementFeeEligibility } from "@/engine/finance/placementFees";
@@ -312,52 +311,6 @@ describe("report case accountability", () => {
     } as unknown as GameState, 2);
     expect(awards.stats.reportsSubmitted).toBe(1);
     expect(awards.stats.avgReportQuality).toBe(72);
-  });
-
-  it("requires a same-week authoritative movement before signing reputation can pay", () => {
-    const signedReport = report("signed-report", "signed-case", "player-1", 5, 1);
-    const response = {
-      reportId: "signed-report",
-      response: "signed" as const,
-      feedback: "Approved",
-      reputationDelta: 2,
-      week: 6,
-      season: 1,
-    };
-    const base = {
-      clubResponses: [response],
-      reports: { [signedReport.id]: signedReport },
-      playerMovementHistory: [],
-    };
-    expect(hasSuccessfulSigningResponseThisWeek({
-      ...base,
-      currentWeek: 6,
-      currentSeason: 1,
-    })).toBe(false);
-
-    const withRegisteredMovement = {
-      ...base,
-      playerMovementHistory: [{
-        id: "movement-1",
-        playerId: "player-1",
-        type: "permanentTransfer" as const,
-        fromClubId: "club-a",
-        toClubId: "club-b",
-        fee: 1_000_000,
-        week: 6,
-        season: 1,
-      }],
-    };
-    expect(hasSuccessfulSigningResponseThisWeek({
-      ...withRegisteredMovement,
-      currentWeek: 6,
-      currentSeason: 1,
-    })).toBe(true);
-    expect(hasSuccessfulSigningResponseThisWeek({
-      ...withRegisteredMovement,
-      currentWeek: 7,
-      currentSeason: 1,
-    })).toBe(false);
   });
 
   it("makes mature no-deal cases eligible for exact-once validation", () => {

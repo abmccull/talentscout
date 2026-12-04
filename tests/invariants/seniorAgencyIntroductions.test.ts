@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { GameState, LoanDeal, PlayerMovementEvent, Scout, ScoutReport } from "@/engine/core/types";
+import type { Contact, GameState, LoanDeal, PlayerMovementEvent, Scout, ScoutReport } from "@/engine/core/types";
 import { initializeFinances } from "@/engine/finance";
 import { selectOpportunityDrivenTransfers } from "@/engine/core/gameLoop";
 import { createRNG } from "@/engine/rng";
@@ -46,6 +46,28 @@ function settle(before: GameState, after: GameState) {
 }
 
 describe("independent first-team introductions", () => {
+  it("rechecks club-wide refusals and an individual contact's access on the saved quote", () => {
+    const state = makeState();
+    const club = state.clubs[buyer];
+    const contact = { id: "director", name: "Morgan Jones", type: "sportingDirector", relationship: 35, organization: club.id } as Contact;
+    const local = { ...state, contacts: { director: contact }, finances: { ...state.finances!, clientRelationships: [] } };
+    const recipient = seniorIntroductionRecipients(local, playerId).find(row => row.club.id === buyer)!;
+    expect(recipient.reason).toContain(contact.name);
+    const quote = seniorIntroductionQuotes(local, recipient)[0];
+    const expires = { season: local.currentSeason, week: local.currentWeek + 1 };
+    for (const unavailable of [{ ...contact, dormant: true }, { ...contact, accessSuspendedUntil: expires },
+      { ...contact, relationship: 0 }, { ...contact, type: "journalist" as const }]) {
+      const blocked = { ...local, contacts: { director: unavailable } };
+      expect(sendSeniorIntroduction(blocked, playerId, buyer, quote.choice, quote.id)).toBe(blocked);
+    }
+    const reinstated = { ...local, contacts: { director: { ...contact,
+      accessSuspendedUntil: { season: local.currentSeason, week: local.currentWeek } } } };
+    expect(sendSeniorIntroduction(reinstated, playerId, buyer, quote.choice, quote.id)).not.toBe(reinstated);
+    const blacklist = { ...state, contacts: { director: contact }, finances: { ...state.finances!, blacklistedClubs: [buyer] } };
+    expect(seniorIntroductionQuotes(blacklist, recipient)).toEqual([]);
+    expect(sendSeniorIntroduction(blacklist, playerId, buyer, quote.choice, quote.id)).toBe(blacklist);
+  });
+
   it("lets a buying club act or pass on the report through the transfer market independently of the agency fee choice", () => {
     const state = makeState();
     const reserve = { ...state.players[playerId], id: "senior-reserve" };

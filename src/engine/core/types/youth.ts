@@ -90,6 +90,7 @@ export interface PlacementOffer {
 }
 
 export interface PlacementReport {
+  signingCredit?: import("./signingCredit").SigningCredit;
   /** Dated family introduction from an expired offer on which the scout advised waiting. */
   familyIntroduction?: PlacementAftercareRecord["familyIntroduction"];
   proposalMandate?: PlacementMandate;

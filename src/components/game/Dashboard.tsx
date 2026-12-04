@@ -7,6 +7,8 @@ import {
   useGuardedWeekAdvance,
   WeekAdvanceConfirmDialog,
 } from "./settings/useGuardedWeekAdvance";
+import { PersonalStandingHistory } from "./career/PersonalStandingHistory";
+import { formatStanding } from "@/engine/career/standingDisplay";
 import { GameLayout } from "./GameLayout";
 import { isYouthFirstHour } from "@/lib/youthFirstHour";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,14 +19,12 @@ import {
   CalendarPlus,
   Eye,
   FileText,
-  TrendingUp,
   Mail,
   DollarSign,
   AlertTriangle,
   Star,
   Shield,
   ChevronDown,
-  ChevronUp,
   ChevronRight,
   Bookmark,
   Compass,
@@ -120,7 +120,6 @@ export function Dashboard() {
     syncDashboardInsights: state.syncDashboardInsights,
   })));
   const [expandedExpenses, setExpandedExpenses] = useState(false);
-  const [showSatisfactionHistory, setShowSatisfactionHistory] = useState(false);
   const t = useTranslations("dashboard");
   const tCal = useTranslations("calendar");
 
@@ -197,8 +196,6 @@ export function Dashboard() {
   const unreadMessages = gameState.inbox.filter((m) => !m.read);
   const currentCareerEra = gameState.careerEraDirectorState?.current;
 
-  // Board satisfaction history -- most recent 5 entries
-  const satisfactionHistory = (gameState.satisfactionHistory ?? []).slice(-5);
   const hasMultipleCountries = gameState.countries.length > 1;
   const { travelBooking } = scout;
 
@@ -578,71 +575,11 @@ export function Dashboard() {
 
         {/* Quick Stats */}
         <div className="mb-4 md:mb-6 grid grid-cols-2 md:grid-cols-4 gap-4">
-          <Card
-            data-tutorial-id="dashboard-reputation"
-            className="cursor-pointer hover:border-zinc-600 transition"
-            onClick={() => setScreen("handbook")}
-          >
+          <Card data-tutorial-id="dashboard-reputation" className="has-[details[open]]:col-span-2">
             <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <Tooltip content="Your standing in the scouting world. Higher reputation unlocks better job offers and contact access." side="bottom">
-                    <p className="text-xs text-zinc-400">{t("reputation")}</p>
-                  </Tooltip>
-                  <p className="text-2xl font-bold text-emerald-400">
-                    {Math.round(scout.reputation)}
-                  </p>
-                </div>
-                <TrendingUp className="text-emerald-500" size={20} aria-hidden="true" />
-              </div>
-              {/* Expandable satisfaction history */}
-              {satisfactionHistory.length > 0 && (
-                <>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setShowSatisfactionHistory(!showSatisfactionHistory);
-                    }}
-                    className="mt-2 flex w-full items-center gap-1 text-[10px] text-zinc-400 hover:text-zinc-300 transition"
-                    aria-expanded={showSatisfactionHistory}
-                    aria-label="Toggle reputation change history"
-                  >
-                    {showSatisfactionHistory ? (
-                      <ChevronUp size={10} aria-hidden="true" />
-                    ) : (
-                      <ChevronDown size={10} aria-hidden="true" />
-                    )}
-                    Recent changes
-                  </button>
-                  {showSatisfactionHistory && (
-                    <div className="mt-1.5 space-y-1">
-                      {satisfactionHistory
-                        .slice()
-                        .reverse()
-                        .map((entry, i) => (
-                          <div
-                            key={`${entry.week}-${entry.season}-${i}`}
-                            className="flex items-center justify-between text-[10px]"
-                          >
-                            <span className="text-zinc-400 truncate mr-2">
-                              {entry.reason}
-                            </span>
-                            <span
-                              className={`shrink-0 font-semibold ${
-                                entry.delta > 0
-                                  ? "text-emerald-400"
-                                  : "text-red-400"
-                              }`}
-                            >
-                              {entry.delta > 0 ? "+" : ""}
-                              {entry.delta}
-                            </span>
-                          </div>
-                        ))}
-                    </div>
-                  )}
-                </>
-              )}
+              <button type="button" className="text-xs text-zinc-400 hover:underline" aria-label="Read about personal reputation in the handbook" onClick={() => setScreen("handbook")}>Personal reputation</button>
+              <p className="text-2xl font-bold tabular-nums text-emerald-400">{formatStanding(scout.reputation)}</p>
+              <PersonalStandingHistory scout={scout} />
             </CardContent>
           </Card>
           <Card

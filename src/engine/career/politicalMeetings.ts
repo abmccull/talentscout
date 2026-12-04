@@ -16,6 +16,7 @@ import {
   getSeasonLength,
   isGameDateAtOrAfter,
 } from "@/engine/core/gameDate";
+import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
 import { RNG } from "@/engine/rng";
 import {
   evaluateStakeholderMemoryPolicy,
@@ -667,11 +668,12 @@ export function conductBoardMeeting(
     state: {
       ...state,
       scout: {
-        ...state.scout,
+        ...recordReputationChange(state.scout, { ...careerDate(state), id: message.id, clubId,
+          label: `Board meeting · ${approachLabel}`,
+        }, reputationDelta),
         fatigue: options.fatigueAlreadyPaid
           ? state.scout.fatigue
           : clamp(state.scout.fatigue + BOARD_MEETING_FATIGUE_COST, 0, 100),
-        reputation,
       },
       boardProfile: updatedProfile,
       consequenceState: memoryResult.state,

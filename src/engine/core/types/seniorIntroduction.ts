@@ -1,12 +1,21 @@
 import type { AgencyPlacementQuote } from "./agencyPlacement";
 import type { GameDate, Position } from "./player";
 
+/** The particular scouting decision the director remembers when offering a later vacancy. */
+export interface SeniorCallback extends GameDate {
+  sourceId: string;
+  kind: "registration" | "pass";
+  playerId: string;
+  playerName: string;
+}
+
 export interface SeniorScoutingCall {
   id: string; clubId: string; position: Position; playerId: string; sourceClubId: string;
   opened: GameDate; expires: GameDate; fixtureIds: string[]; playersAtPosition: string[];
   reason: string; closed?: string;
   /** Absent on legacy directed assignments. */
   kind?: "openVacancy" | "namedOpinion";
+  callback?: SeniorCallback;
   nominationId?: string;
   passReportId?: string;
   passReportIds?: string[];
@@ -14,6 +23,7 @@ export interface SeniorScoutingCall {
 
 /** An independent owner's disclosure and prospectively accepted club fee schedule. */
 export interface SeniorIntroduction {
+  signingCredit?: import("./signingCredit").SigningCredit;
   id: string;
   playerId: string;
   clubId: string;

@@ -1,3 +1,4 @@
+import { canIntroduceAtClub, isClubBlacklisted } from "../network/clubAccess";
 import type { Club, GameState, ScoutReport } from "@/engine/core/types";
 import type { AgencyPlacementQuote } from "@/engine/core/types/agencyPlacement";
 import type { SeniorIntroduction } from "@/engine/core/types/seniorIntroduction";
@@ -37,9 +38,11 @@ function knownRecipients(state: GameState, playerId: string, report?: ScoutRepor
   for (const job of state.finances?.clientFieldwork ?? []) {
     if (job.playerId === playerId && job.status === "active") known.set(job.clubId, "Named client assignment");
   }
-  const contacts = new Set(Object.values(state.contacts ?? {}).filter(c => c.relationship > 0).map(c => c.organization));
+  const contacts = Object.values(state.contacts ?? {});
+  const date = { season: state.currentSeason, week: state.currentWeek };
   for (const club of Object.values(state.clubs)) {
-    if (contacts.has(club.name) || contacts.has(club.shortName)) known.set(club.id, "Club contact");
+    const source = contacts.find(contact => canIntroduceAtClub(contact, club, date));
+    if (source) known.set(club.id, source.name + " · " + club.name);
   }
   return known;
 }
@@ -111,7 +114,7 @@ export function seniorIntroductionRecipients(state: GameState, playerId: string,
     if (vacancy && gameDateOrdinal(addGameWeeks(state.fixtures ?? {}, now, 1)) > gameDateOrdinal(expires)) return [];
     if (Object.values(state.seniorIntroductions ?? {}).some(i => i.status === "open" && i.clubId === clubId && i.vacancyTrial
       && fitsSeniorVacancy(player, i.vacancyTrial.position) && gameDateOrdinal(i.expires) >= nowOrdinal)) return [];
-    if (!club || clubId === ownerClubId || (loan && loan.loanClubId !== clubId)
+    if (!club || isClubBlacklisted(finance, clubId) || clubId === ownerClubId || (loan && loan.loanClubId !== clubId)
       || (agent && (agent.releasedFrom === clubId || agent.npcInterest.length >= 3 || agent.npcInterest.some(i => i.clubId === clubId)))
       || getCommissionDisclosureRisk(state, playerId, clubId) || (report && (!canPitchPlacementReport(state, report, clubId) ||
         (!report.staffVacancySource && !backingReportEvidenceAllowed(state, report, clubId))))) return [];

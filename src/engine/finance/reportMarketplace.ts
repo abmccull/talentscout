@@ -1,3 +1,4 @@
+import { isClubBlacklisted } from "../network/clubAccess";
 /**
  * Report Marketplace — independent scouts list reports for sale. AI clubs
  * place bids over a three-week window, and the scout decides which to accept.
@@ -345,7 +346,7 @@ export function listReport(
   caseId?: string,
   seasonLength = LEGACY_SEASON_LENGTH_WEEKS,
 ): FinancialRecord {
-  if (!Number.isFinite(price) || price < 50) return finances;
+  if (!Number.isFinite(price) || price < 50 || (targetClubId && isClubBlacklisted(finances, targetClubId))) return finances;
   const hasOpenListing = finances.reportListings.some((listing) =>
     listing.reportId === reportId && listing.status === "active"
   );
@@ -756,6 +757,8 @@ export function processMarketplaceBids(
 
   if (activeListings.length === 0) return { finances: updatedFinances, inboxMessages: [] };
 
+  const eligibleBuyers = updatedFinances.blacklistedClubs?.length
+    ? Object.fromEntries(Object.entries(clubs).filter(([id]) => !isClubBlacklisted(updatedFinances, id))) : clubs;
   for (const listing of activeListings) {
     const report = reports[listing.reportId];
     if (!report || report.recommendedAction === "pass") continue;
@@ -768,7 +771,7 @@ export function processMarketplaceBids(
     const exclusiveAudience = listing.isExclusive ? audience : audienceFor?.(report, listing.targetClubId, true);
     const offerListing = audience?.targetClubId ? { ...listing, targetClubId: audience.targetClubId } : listing;
     const { bids: newBids, inboxMessages } = audience?.restriction ? { bids: [], inboxMessages: [] } : generateBidsForListing(
-      rng, offerListing, report, clubs, marketplacePlayers, scout, week, season,
+      rng, offerListing, report, eligibleBuyers, marketplacePlayers, scout, week, season,
       updatedFinances.clientRelationships,
       getPreviousReportBuyerIds(updatedFinances, listing.reportId),
       firstBidGuaranteeAvailable,
@@ -799,7 +802,7 @@ export function processMarketplaceBids(
         let changed = false;
         const updatedBids = l.bids.map((b) => {
           const rights = b.isExclusiveUpgrade ? exclusiveAudience : audience;
-          if (b.status === "pending" && (rights?.restriction || (rights?.targetClubId && rights.targetClubId !== b.clubId))) {
+          if (b.status === "pending" && (isClubBlacklisted(updatedFinances, b.clubId) || rights?.restriction || (rights?.targetClubId && rights.targetClubId !== b.clubId))) {
             changed = true;
             return { ...b, status: "declined" as const };
           }
@@ -853,7 +856,7 @@ export function acceptBid(
   if (!listing || listing.status !== "active") return finances;
 
   const bid = listing.bids.find((b) => b.id === bidId);
-  if (!bid || bid.status !== "pending") return finances;
+  if (!bid || bid.status !== "pending" || isClubBlacklisted(finances, bid.clubId)) return finances;
   const today = { week, season };
   if (isGameDateAtOrAfter(today, { week: bid.expiryWeek, season: bid.expirySeason })
     || isGameDateAtOrAfter(today, { week: listing.biddingEndsWeek, season: listing.biddingEndsSeason })) return finances;

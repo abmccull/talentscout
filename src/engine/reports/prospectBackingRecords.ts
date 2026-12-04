@@ -194,7 +194,7 @@ export function validProspectBacking(value: unknown): value is ProspectBackingBo
         !str(h.text) ||
         !opt(h.sourceId) ||
         !opt(h.clubId) ||
-        (h.kind !== undefined && !["approach", "watch", "refer", "review", "outcome"].includes(String(h.kind))) ||
+        (h.kind !== undefined && !["approach", "watch", "refer", "review", "outcome", "closedByOwner"].includes(String(h.kind))) ||
         (h.cost !== undefined && (!Number.isSafeInteger(h.cost) || Number(h.cost) < 0)) ||
         (h.kind === "approach" && (!h.clubId || h.cost === undefined || (Number(h.cost) > 0 && !h.sourceId)))
       )

@@ -103,6 +103,13 @@ export function getEmployeeTrackRecord(finances: FinancialRecord, employeeId: st
       history.push({ id: "registration:" + movementId, week, season,
         label: "Registration of " + playerName, ...(reputationChange ? { reputation: reputationChange } : {}) });
     }
+    for (const credit of work.seniorRegistrations ?? []) {
+      if (credit.staffId !== employeeId || credit.staffWorkId !== work.id || registrations.has(credit.movementId)) continue;
+      registrations.add(credit.movementId);
+      reputationGained += Math.max(0,credit.delta);
+      history.push({ id:"registration:"+credit.movementId, week:credit.week, season:credit.season,
+        label:"Registration of "+credit.playerName, ...(credit.delta && { reputation:credit.delta }) });
+    }
     if (work.status !== "delivered") continue;
     delivered++;
     const change = work.clientReputationChange ?? 0;

@@ -1,6 +1,7 @@
 "use client";
 
 import { ClubCrest } from "@/components/game/ClubCrest";
+import { PersonalStandingHistory } from "../career/PersonalStandingHistory";
 import { GameLayout } from "@/components/game/GameLayout";
 import { ScoutAvatar } from "@/components/game/ScoutAvatar";
 import CareerEraThread from "@/components/game/workspace/CareerEraThread";
@@ -163,6 +164,7 @@ export function YouthDeskDashboard({
             />
           </section>
 
+          <PersonalStandingHistory scout={scout} showScore />
           <PlacementAftercare state={gameState} />
           {!firstHour && dashboardWorkspace && (
             <DashboardCommandCenter

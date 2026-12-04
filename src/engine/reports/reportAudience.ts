@@ -20,6 +20,13 @@ export function getReportMarketAudience(state: GameState, report: ScoutReport, t
     for (const delivery of report.seniorPassDeliveries ?? []) scoped.push(delivery.clubId);
     if (report.retainerDelivery) scoped.push(report.retainerDelivery.clubId);
     const sources = reportVisitKeys(state, report);
+    if (report.urgentAssessmentDelivery) scoped.push(report.urgentAssessmentDelivery.clubId);
+    for (const previous of Object.values(state.reports ?? {})) {
+      if (previous.id === report.id || !previous.urgentAssessmentDelivery || previous.playerId !== report.playerId) continue;
+      if ([...reportVisitKeys(state, previous)].some(source => sources.has(source))) {
+        scoped.push(previous.urgentAssessmentDelivery.clubId);
+      }
+    }
     const playerId = state.unsignedYouth?.[report.playerId]?.player.id ?? report.playerId;
     for (const job of state.finances?.clientFieldwork ?? []) {
       if (job.advice?.citations.some(row => row.playerId === playerId && sources.has(row.sourceId))) scoped.push(job.clubId);

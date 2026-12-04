@@ -272,12 +272,18 @@ describe.each(CALENDAR_LENGTHS)("remaining calendar authority (%i-week season)",
       employees: [],
       clientRelationships: [],
     } as unknown as FinancialRecord;
+    const recipient = { ...scout(), reputation: 80, independentTier: 5 as const };
+    const registrations = ["First", "Second"].map(name => ({
+      season:1,week:3, scoutId:recipient.id, playerId:name, playerName:name, clubId:"home",
+      movementId:"move-"+name,sourceId:"source-"+name, reportId:"report-"+name, delta:1,
+    }));
+    const evidence = {registrations,reports:{"report-First":{
+      id:"report-First", playerId:"First",scoutId:recipient.id,attributeAccuracyRating:91,
+      accuracyReviewDate:{season:1,week:seasonLength},
+    } as import("@/engine/core/types").ScoutReport}};
     const awards = processAnnualAwards(
       alwaysRng,
-      awardFinances,
-      { ...scout(), reputation: 80, independentTier: 5 },
-      1,
-      seasonLength,
+      awardFinances, recipient, 1, seasonLength, evidence,
     );
     expect(awards.wonAwards.length).toBeGreaterThan(0);
     expect(awards.finances.transactions.at(-1)).toMatchObject({
@@ -286,10 +292,7 @@ describe.each(CALENDAR_LENGTHS)("remaining calendar authority (%i-week season)",
     });
     const replayedAwards = processAnnualAwards(
       alwaysRng,
-      awards.finances,
-      { ...scout(), reputation: 80, independentTier: 5 },
-      1,
-      seasonLength,
+      awards.finances, recipient, 1, seasonLength, evidence,
     );
     expect(replayedAwards.wonAwards).toEqual([]);
     expect(replayedAwards.finances).toBe(awards.finances);

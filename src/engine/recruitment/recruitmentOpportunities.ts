@@ -169,6 +169,10 @@ function matchingMovement(
   report: ScoutReport,
   index: RecruitmentProjectionIndex,
 ): PlayerMovementEvent | undefined {
+  if (report.conviction === "note" || report.recommendedAction === "pass" || report.recommendedAction === "monitor"
+    || (report.intendedClubId && report.intendedClubId !== delivery.clubId)
+    || compareDates({ season:report.submittedSeason,week:report.submittedWeek },
+      { season:delivery.deliveredSeason,week:delivery.deliveredWeek }) > 0) return;
   const candidates = index.movementsByPlayerAndDestination.get(
     movementIndexKey(report.playerId, delivery.clubId),
   ) ?? [];

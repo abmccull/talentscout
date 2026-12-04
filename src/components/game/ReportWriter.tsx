@@ -5,6 +5,7 @@ import { availableReportEvidence, reportEvidenceLabel } from "@/engine/reports/b
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { setEscapeGuardHandler } from "@/lib/useKeyboardNav";
 import { useDialogFocusTrap } from "@/lib/a11y/useDialogFocusTrap";
+import { openUrgentAssessment } from "@/engine/reports/urgentAssessment";
 import { useGameStore, type GameScreen } from "@/stores/gameStore";
 import { GameLayout } from "./GameLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -137,6 +138,7 @@ export function ReportWriter() {
   const [usedPrivateGrade, setUsedPrivateGrade] = useState("");
   const [adoptedInitialConfidence, setAdoptedInitialConfidence] = useState<EvidenceConfidenceBand>();
   const tc = useTranslations("common");
+  const [urgentConsent, setUrgentConsent] = useState<string>();
   const [isDirty, setIsDirty] = useState(false);
   const [seniorMinutesForecast, setSeniorMinutesForecast] = useState<StructuredReportInput["seniorMinutesForecast"]>();
   const [reviewSectionId, setReviewSectionId] = useState<string | null>(null);
@@ -827,6 +829,7 @@ export function ReportWriter() {
     else setScreen("playerProfile");
   };
 
+  const urgent = openUrgentAssessment(gameState, player.id);
   const sendsToBriefClub = isIndependent && activeBrief && activeBriefClub && structuredInput && !initialAssessmentMode
     && (assessment?.recommendation ?? recommendedAction) !== "pass"
     && !Object.values(gameState.reports).some(r => r.scoutId === gameState.scout.id && r.playerId === player.id
@@ -849,6 +852,7 @@ export function ReportWriter() {
       isYouthCase && !initialAssessmentMode ? structuredInput : undefined,
       initialAssessmentMode ? initialAssessmentInput ?? undefined : undefined,
       !isYouthCase && player.age >= 18 && recommendedAction === "pass" ? "pass" : undefined,
+      urgent && urgentConsent === urgent.id ? urgent.id : undefined,
     );
   };
 
@@ -920,6 +924,15 @@ export function ReportWriter() {
           {t("backToProfile")}
         </button>
 
+        {urgent && (
+          <label className="mb-4 flex min-h-11 items-start gap-3 text-sm text-zinc-200">
+            <input type="checkbox" className="mt-1" checked={urgentConsent === urgent.id}
+              onChange={event => { setUrgentConsent(event.target.checked ? urgent.id : undefined); setIsDirty(true); }} />
+            <span>Send this assessment to {gameState.clubs[urgent.clubId].name} when I file.
+              <span className="block text-zinc-400">Due by the end of week {urgent.dueWeek}. A shareable report with firsthand evidence and quality 60 or higher earns up to +3 reputation.</span>
+            </span>
+          </label>
+        )}
         <header className="mb-5 flex items-center gap-5 border-b border-[color:var(--border)] pb-6 sm:gap-7">
           <YouthPortraitWithFallback
             playerId={player.id}

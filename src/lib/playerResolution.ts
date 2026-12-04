@@ -129,6 +129,33 @@ export function getResolvedPlayerIds(
   return [...ids];
 }
 
+/** A personal source must already identify a player before their dossier can be surfaced by a career event. */
+export function isPlayerVisibleToScout(state: GameState, playerId: string): boolean {
+  const resolvedIds = new Set(getResolvedPlayerIds(state, playerId));
+  const discoveryCredits = new Set(state.scout.discoveryCredits ?? []);
+  for (const id of resolvedIds) {
+    if (discoveryCredits.has(id)) return true;
+    if ((state.contactIntel?.[id]?.length ?? 0) > 0) return true;
+  }
+
+  const resolvedEntity = resolvePlayerEntity(state, playerId);
+  if (resolvedEntity?.unsignedYouth?.discoveredBy.includes(state.scout.id)) return true;
+
+  if (Object.values(state.observations ?? {}).some((observation) =>
+    observation.scoutId === state.scout.id && resolvedIds.has(observation.playerId),
+  )) {
+    return true;
+  }
+
+  if (Object.values(state.reports ?? {}).some((report) =>
+    report.scoutId === state.scout.id && resolvedIds.has(report.playerId),
+  )) {
+    return true;
+  }
+
+  return false;
+}
+
 export function getResolvedContactIntel(
   state: Pick<GameState, "players" | "unsignedYouth" | "contactIntel"> & {
     retiredPlayers?: Record<string, Player>;

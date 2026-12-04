@@ -1,3 +1,4 @@
+import { careerDate, reconcileReputation } from "@/engine/career/reputationJournal";
 import type { GameState, InboxMessage } from "@/engine/core/types";
 import { getSeasonLength, type TickResult } from "@/engine/core/gameLoop";
 import { isFinancialPeriodClose } from "@/engine/core/annualization";
@@ -25,18 +26,20 @@ import { createDefaultInfrastructure, purchaseDataSubscription, upgradeTravelBud
 import { processDistress } from "@/engine/finance/distress";
 import { projectWeeklyProspectFollowUps } from "@/engine/youth/prospectFollowUps";
 import { projectWatchlistAlerts } from "./watchlistAlerts";
+import { settleSuccessfulFinds } from "@/engine/scout/successfulFinds";
 
 export interface WeeklyPostTickSystemsInput {
   beforeWeek: GameState;
   state: GameState;
   alumniMilestones: TickResult["alumniMilestones"];
+  fixturesPlayed?: TickResult["fixturesPlayed"];
 }
 
 /** Build post-tick feedback and apply weekly career-health consequences. */
 export function processWeeklyPostTickSystems(
   input: WeeklyPostTickSystemsInput,
 ): GameState {
-  let state = input.state;
+  let state = settleSuccessfulFinds(input.beforeWeek, input.state, input.fixturesPlayed ?? []);
 
   const prospectFollowUps = projectWeeklyProspectFollowUps(state);
   const watchlistAlerts = projectWatchlistAlerts(input.beforeWeek, state);
@@ -170,18 +173,26 @@ export function processWeeklyPostTickSystems(
     state.currentSeason,
   );
   finances = distress.finances;
-  scout = distress.scout;
+  scout = distress.scout.reputation === scout.reputation ? distress.scout
+    : reconcileReputation(distress.scout, careerDate(input.beforeWeek), "Agency financial distress", scout.reputation);
   messages.push(...distress.messages);
 
-  if (shouldGeneratePulse(state.currentWeek)) {
-    const pulse = generatePerformancePulse(state, scout);
+  const completed = input.beforeWeek;
+  if (shouldGeneratePulse(completed.currentWeek)) {
+    const pulse = generatePerformancePulse({
+      ...state,
+      currentSeason: completed.currentSeason,
+      currentWeek: completed.currentWeek,
+      schedule: completed.schedule,
+    }, scout);
     const result = applyPulseConsequences(
       scout,
       pulse,
-      state.currentWeek,
-      state.currentSeason,
+      completed.currentWeek,
+      completed.currentSeason,
     );
-    scout = result.scout;
+    scout = result.scout.reputation === scout.reputation ? result.scout
+      : reconcileReputation(result.scout, careerDate(completed), `Professional performance review · grade ${pulse.grade}`, scout.reputation);
     messages.push(...result.messages);
   }
 

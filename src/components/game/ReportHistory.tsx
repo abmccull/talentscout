@@ -5,6 +5,7 @@ import { SeniorIntroductionPanel } from "./agency/SeniorIntroductionPanel";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
+import { signedStanding } from "@/engine/career/standingDisplay";
 import { useGameStore } from "@/stores/gameStore";
 import { getReportMarketAudience } from "@/engine/reports/reportAudience";
 import { GameLayout } from "./GameLayout";
@@ -240,7 +241,7 @@ export function ReportDetailModal({
             )}
             {report.reputationDelta !== undefined && (
               <span className={`text-sm font-semibold ${report.reputationDelta >= 0 ? "text-emerald-400" : "text-red-400"}`}>
-                Rep: {report.reputationDelta >= 0 ? "+" : ""}{report.reputationDelta}
+                Rep: {signedStanding(report.reputationDelta)}
               </span>
             )}
             {report.clubResponse && (
@@ -1484,7 +1485,7 @@ export function ReportHistory() {
                               </span>
                               {report.reputationDelta !== undefined ? (
                                 <span className={`text-xs font-semibold ${report.reputationDelta >= 0 ? "text-emerald-400" : "text-red-400"}`}>
-                                  Rep {report.reputationDelta >= 0 ? "+" : ""}{report.reputationDelta}
+                                  Rep {signedStanding(report.reputationDelta)}
                                 </span>
                               ) : null}
                             </div>
@@ -1601,7 +1602,7 @@ export function ReportHistory() {
                           <td className="px-4 py-3">
                             {report.reputationDelta !== undefined ? (
                               <span className={`text-xs font-semibold ${report.reputationDelta >= 0 ? "text-emerald-400" : "text-red-400"}`}>
-                                {report.reputationDelta >= 0 ? "+" : ""}{report.reputationDelta}
+                                {signedStanding(report.reputationDelta)}
                               </span>
                             ) : (
                               <span className="text-zinc-600 text-xs">—</span>

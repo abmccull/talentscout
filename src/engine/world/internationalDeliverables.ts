@@ -9,6 +9,7 @@ import type {
   ObservationContext,
   ScoutReport,
 } from "@/engine/core/types";
+import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
 import { isScoutAbroad } from "@/engine/world/travel";
 import { normalizeCountryKey } from "@/lib/country";
 
@@ -389,8 +390,9 @@ export function resolveInternationalAssignment(
   const reportProgress = deliverables.find((deliverable) => deliverable.kind === "submittedReport")?.progress ?? 0;
   const networkProgress = deliverables.find((deliverable) => deliverable.kind === "networkOutcome")?.progress ?? 0;
   const updatedScout = {
-    ...state.scout,
-    reputation: Math.max(0, Math.min(100, state.scout.reputation + reputationDelta)),
+    ...recordReputationChange(state.scout, { ...careerDate(state), id: `international-work:${assignment.id}`,
+      label: `Assignment review · ${assignment.country}`,
+    }, reputationDelta),
     countryReputations: {
       ...state.scout.countryReputations,
       [countryKey]: {

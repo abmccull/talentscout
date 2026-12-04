@@ -13,6 +13,7 @@
  *   advanceWeek(state, tickResult) → GameState
  */
 
+import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
 import { playGoals, playDiscipline, planAppearances } from "../match/simulatedEvents";
 import { ALL_POSITIONS } from "./types";
 import { fixtureWeather } from "../world/fixtures";
@@ -127,6 +128,7 @@ import { tickFreeAgentPool } from "../freeAgents/pool";
 import { discoverFreeAgents } from "../freeAgents/discovery";
 import { processFreeAgentNegotiationDeadlines } from "../freeAgents/negotiation";
 import type { FreeAgentPool } from "./types";
+import { accountedScoutingWeek } from "./weeklyScoutingWork";
 import { isTransferWindowOpen } from "./transferWindow";
 import {
   processLoanReturns,
@@ -1674,43 +1676,8 @@ function generateEndOfSeasonMessage(
  * This is a lightweight heuristic — full reputation calculation happens
  * at the end of season performance review. Weekly changes are small.
  */
-export function hasSuccessfulSigningResponseThisWeek(
-  state: Pick<
-    GameState,
-    | "clubResponses"
-    | "reports"
-    | "playerMovementHistory"
-    | "currentWeek"
-    | "currentSeason"
-  >,
-): boolean {
-  const signingMovementTypes = new Set([
-    "permanentTransfer",
-    "freeAgentSigning",
-    "youthSigning",
-    "loanBuyOption",
-  ]);
-  return state.clubResponses.some((response) => {
-    if (
-      response.response !== "signed"
-      || response.week !== state.currentWeek
-      || response.season !== state.currentSeason
-    ) {
-      return false;
-    }
-    const report = state.reports[response.reportId];
-    if (!report) return false;
-    return state.playerMovementHistory.some((movement) =>
-      movement.playerId === report.playerId
-      && movement.week === response.week
-      && movement.season === response.season
-      && signingMovementTypes.has(movement.type),
-    );
-  });
-}
-
 function computeReputationChangeDetailed(
-  state: GameState,
+  state: GameState, openingFatigue: number,
 ): { total: number; deltas: BoardSatisfactionDelta[] } {
   const deltas: BoardSatisfactionDelta[] = [];
   const week = state.currentWeek;
@@ -1751,35 +1718,10 @@ function computeReputationChangeDetailed(
     }
   }
 
-  // ── Idle week: no scheduled activities at all ────────────────────────────
-  const scheduledCount = state.schedule.activities.filter(
-    (a) => a !== null,
-  ).length;
-  const professionalDevelopment = state.schedule.activities.some(
-    (activity) => activity?.type === "study",
-  )
-    || state.inbox.some((message) =>
-      message.title === "Course Completed"
-      && message.week === state.currentWeek
-      && message.season === state.currentSeason
-    );
-  if (scheduledCount === 0 && !professionalDevelopment) {
+  if (!accountedScoutingWeek(state, openingFatigue)) {
     deltas.push({
       reason: "Idle week (no scouting activity)",
       delta: -1,
-      week,
-      season,
-    });
-  }
-
-  // ── Successful signing: a report led to a "signed" club response ────────
-  // A response flag alone is never enough to award reputation. The same player
-  // must have a canonical signing movement in the dated week, preventing a
-  // report submission, legacy flag, or trial roll from fabricating success.
-  if (hasSuccessfulSigningResponseThisWeek(state)) {
-    deltas.push({
-      reason: `Successful signing recommendation`,
-      delta: 2,
       week,
       season,
     });
@@ -1998,7 +1940,7 @@ function evaluateBoardDirectivesForTick(
  * @param rng    The seeded PRNG (IS mutated — advances its internal state).
  * @returns      A TickResult describing all events that occurred this week.
  */
-export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
+export function processWeeklyTick(state: GameState, rng: RNG, openingFatigue = state.scout.fatigue): TickResult {
   // 0. Decrement suspensions at the start of the week
   const currentDisciplinary = decrementSuspensions(state.disciplinaryRecords ?? {});
 
@@ -2092,7 +2034,7 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
 
   // 7. Reputation change (with itemised deltas for transparency UI — A4)
   const { total: baseReputationChange, deltas: satisfactionDeltas } =
-    computeReputationChangeDetailed(state);
+    computeReputationChangeDetailed(state, openingFatigue);
   if (loanPhase.loanDealResult.reputationDelta !== 0) {
     satisfactionDeltas.push({
       reason: "Loan recommendation accepted",
@@ -2127,17 +2069,14 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
   // 10a. Board satisfaction summary inbox message (A4, only when net change is non-zero).
   const netSatisfactionDelta = satisfactionDeltas.reduce((sum, d) => sum + d.delta, 0);
   if (netSatisfactionDelta !== 0) {
-    const breakdown = satisfactionDeltas
-      .map((d) => `${d.delta > 0 ? "+" : ""}${d.delta} ${d.reason}`)
-      .join(", ");
-    const direction = netSatisfactionDelta > 0 ? "improved" : "declined";
+    const breakdown = satisfactionDeltas.map(item => item.reason).join(" · ");
     newMessages.push({
       id: makeMessageId("satisfaction", rng),
       week: state.currentWeek,
       season: state.currentSeason,
       type: "feedback",
-      title: `Board Satisfaction ${direction} (${netSatisfactionDelta > 0 ? "+" : ""}${netSatisfactionDelta})`,
-      body: `Your reputation this week: ${netSatisfactionDelta > 0 ? "+" : ""}${netSatisfactionDelta} (net). ${breakdown}.`,
+      title: "Weekly scouting work",
+      body: breakdown + ". Your reputation history records the applied change.",
       read: false,
       actionRequired: false,
       relatedId: undefined,
@@ -3130,14 +3069,13 @@ export function advanceWeek(
   const rawRepChange = tickResult.reputationChange + boardReputationChange + loanClosureSettlement.reputationDelta;
   const scaledRepChange = scaleReputationChange(rawRepChange, state.difficulty);
   const seasonScout = tickResult.seasonEventState?.scout ?? state.scout;
-  const reputationUpdatedScout = {
-    ...seasonScout,
-    reputation: clamp(
-      seasonScout.reputation + scaledRepChange,
-      0,
-      100,
-    ),
-  };
+  const activityReasons = tickResult.satisfactionDeltas.map(item => item.reason);
+  if (boardReputationChange) activityReasons.push("Board directive review");
+  if (loanClosureSettlement.reputationDelta) activityReasons.push("Completed loan assessment");
+  const reputationUpdatedScout = recordReputationChange(seasonScout, {
+    ...careerDate(state), id: `weekly-standing:${state.currentSeason}:${state.currentWeek}`,
+    label: activityReasons.join(" · ") || "Weekly scouting work",
+  }, scaledRepChange);
   let updatedScout = applyScoutSkillXp(
     reputationUpdatedScout,
     {

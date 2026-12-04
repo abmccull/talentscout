@@ -77,7 +77,7 @@ export function applyProspectBackingDecision(s: GameState, id: string, decision:
       ...c,
       status: "closed",
       due: undefined,
-      history: [...c.history, { kind: "outcome", date: today, text: "You closed the pursuit." }],
+      history: [...c.history, { kind: "closedByOwner", date: today, text: "You closed the pursuit." }],
     });
   if (decision.kind === "revisit") {
     if (![1, 2, 4].includes(decision.weeks)) return s;

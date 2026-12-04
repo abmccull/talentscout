@@ -53,6 +53,16 @@ function getCountriesScouted(state: GameState, season: number): Set<string> {
   );
 }
 
+/** Closing and opening are independent measurements. A legacy season may have only its closing. */
+export function seasonStandingRecord(scout: GameState["scout"], season: number, observedClosing?: number) {
+  const boundary = scout.reputationJournal?.seasons.find(row => row.season === season);
+  const reputationStart = boundary?.opening;
+  const reputationEnd = boundary?.closing ?? observedClosing;
+  const reputationChange = reputationStart !== undefined && reputationEnd !== undefined
+    ? Number((reputationEnd - reputationStart).toFixed(6)) : undefined;
+  return { reputationBasis: "recorded" as const, reputationStart, reputationEnd, reputationChange };
+}
+
 /**
  * Compute season statistics from game state.
  */
@@ -117,14 +127,6 @@ function computeSeasonStats(
         )
       : 0;
 
-  // Reputation change — use performance reviews if available
-  const currentReview = state.performanceReviews.find(
-    (r) => r.season === season,
-  );
-  const reputationEnd = Math.round(state.scout.reputation);
-  const reputationChange = currentReview?.reputationChange ?? 0;
-  const reputationStart = reputationEnd - reputationChange;
-
   // Financial data
   const finances = state.finances;
   const income = finances
@@ -154,9 +156,7 @@ function computeSeasonStats(
     recommendationsAccepted,
     recommendationsSigned,
     hitRate,
-    reputationStart,
-    reputationEnd,
-    reputationChange,
+    ...seasonStandingRecord(state.scout, season, state.currentSeason === season ? state.scout.reputation : undefined),
     income,
     expenses,
     profitLoss,
@@ -212,7 +212,7 @@ function generateScoutAwards(
   }
 
   // "Rising Star" — reputation increased by 10+ this season
-  if (stats.reputationChange >= 10) {
+  if (stats.reputationChange !== undefined && stats.reputationChange >= 10) {
     awards.push({
       id: "rising-star",
       name: "Rising Star",

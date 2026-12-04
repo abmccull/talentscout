@@ -401,6 +401,7 @@ export interface GameStoreState {
     structured?: StructuredReportInput,
     initialAssessment?: InitialAssessmentInput,
     seniorAction?: "pass",
+    urgentRequestId?: string,
   ) => void;
 
   chooseCareerRecovery: (planId: CareerRecoveryPlanId) => void;

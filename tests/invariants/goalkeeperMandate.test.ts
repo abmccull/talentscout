@@ -1,3 +1,4 @@
+import { accountedScoutingWeek } from "@/engine/core/weeklyScoutingWork";
 import "fake-indexeddb/auto";
 import { beforeAll, expect, it } from "vitest";
 import type { GameState, Observation, ScoutReport } from "@/engine/core/types";
@@ -69,6 +70,14 @@ it("uses the scout's evidenced alternative in the only academy trial without bil
     reports: { [filed.id]: filed }, observations: { [observation.id]: observation } };
   const nominate = { kind: "nominate", reportId: filed.id } as const;
   expect(academyTrialAlternatives(state, mandate).map(row => row.reportId)).toEqual([filed.id]);
+  // The earlier report now fills a real vacancy without occupying a new diary slot.
+  const later = { ...state, currentWeek: 3, schedule: createWeekSchedule(3, state.currentSeason) };
+  const nominated = resolveGoalkeeperMandateChoice(later, nominate);
+  expect(accountedScoutingWeek(later, 0)).toBe(false);
+  expect(accountedScoutingWeek(nominated, 0)).toBe(true);
+  expect(resolveGoalkeeperMandateChoice(nominated, nominate)).toBe(nominated);
+  expect(accountedScoutingWeek({ ...nominated, currentWeek: 4 }, 0)).toBe(false);
+  expect(accountedScoutingWeek({ ...nominated, currentSeason: state.currentSeason + 1 }, 0)).toBe(false);
   let next = resolveGoalkeeperMandateChoice(state, nominate);
   const decision = getGoalkeeperMandate(next)!;
   const trial = decision.visits.filter(item => item.purpose === "trial");
@@ -141,12 +150,17 @@ it("earns and posts a two-source fee once, with dated costs, an actionable callb
   expect(covered.finances!.staffWorkProducts.filter((p) => p.fixtureVisit)).toHaveLength(2);
   expect(Object.keys(covered.observations)).toEqual(Object.keys(initial.observations));
   let s = resolveGoalkeeperMandateChoice(covered, { kind: "advise", verdict: "pass" });
+  expect(accountedScoutingWeek(covered, 0)).toBe(false);
+  expect(accountedScoutingWeek(s, 0)).toBe(true);
+  expect(resolveGoalkeeperMandateChoice(s, { kind: "advise", verdict: "pass" })).toBe(s);
+  expect(accountedScoutingWeek({ ...s, currentSeason: s.currentSeason + 1 }, 0)).toBe(false);
   expect(getMandateCashEvents(s)).toContainEqual(
     expect.objectContaining({ date: { season: 1, week: 8 }, amount: m.assessmentFee }),
   );
   expect(clientFieldworkOffers(s).some((o) => o.id === m.id + "/callback")).toBe(true);
   while (s.currentWeek < 7) s = finish(s);
   const paid = finish(s);
+  expect(accountedScoutingWeek(paid, 0)).toBe(false);
   expect(paid.finances!.balance - s.finances!.balance).toBe(m.assessmentFee);
   expect(settleGoalkeeperMandateWeek(s, paid).finances!.balance).toBe(paid.finances!.balance);
   const rows = paid.finances!.transactions.filter((t) => t.referenceId?.startsWith(m.id));

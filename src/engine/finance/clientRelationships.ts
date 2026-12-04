@@ -1,3 +1,4 @@
+import { canIntroduceAtClub, isClubBlacklisted } from "../network/clubAccess";
 /**
  * Client relationship management — satisfaction tracking, pitching, negotiation.
  */
@@ -137,7 +138,7 @@ export function pitchToClub(
     return refused("You have already made two pitches this week.");
   }
   if (pitchType === "referral" && !Object.values(contacts).some(contact =>
-    !contact.dormant && (contact.organization === club.name || contact.organization === club.id)
+    canIntroduceAtClub(contact, club, date)
   )) return refused("A referral requires an active contact at the selected club.");
   if (finances.balance < CLIENT_PITCH_COST) return refused(`A pitch costs £${CLIENT_PITCH_COST}.`);
   const alreadyRetained = finances.retainerContracts.some(
@@ -388,7 +389,4 @@ export function processRetainerFailure(
 /**
  * Check if a club has reached permanent blacklist status.
  */
-export function isClubBlacklisted(finances: FinancialRecord, clubId: string): boolean {
-  const blacklist = finances.blacklistedClubs ?? [];
-  return blacklist.includes(clubId);
-}
+export { isClubBlacklisted };

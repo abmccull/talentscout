@@ -239,8 +239,8 @@ describe("transfer outcome evidence boundaries", () => {
       { fixtures: fixturesTwo, completedSeason: 2, seasonLength: 50 },
     )[0];
 
-    expect(afterTwo.outcome).toBe("flop");
-    expect(afterTwo.outcomeReason).toBe("limitedOpportunity");
+    expect(afterTwo.outcome).toBeUndefined();
+    expect(afterTwo.outcomeReason).toBe("insufficientEvidence");
     expect(afterTwo.outcomeReason).not.toMatch(/tactical|character/i);
   });
 
@@ -302,6 +302,7 @@ describe("transfer outcome evidence boundaries", () => {
     expect(afterTwo.seasonParticipation?.[0].minutesPlayed).toBeUndefined();
     expect(afterTwo.seasonParticipation?.[0].appearancesWithoutMinutes).toBeGreaterThan(0);
     expect(afterTwo.outcomeReason).toBe("injury");
+    expect(afterTwo.outcome).toBeUndefined();
     expect(afterTwo.outcomeEvidence).toContainEqual(
       expect.stringContaining("Exact minutes were unavailable"),
     );

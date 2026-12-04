@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { expect, it } from "vitest";
 import { seniorIntroductionQuotes, seniorIntroductionRecipients } from "@/engine/reports/seniorIntroductions";
+import { seniorCallbackSources } from "@/engine/finance/seniorCallbacks";
 import { currentSeniorCallFixture, seniorCallEvidence } from "@/engine/finance/seniorScoutingCalls";
 import { useGameStore } from "@/stores/gameStore";
 import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
@@ -65,6 +66,12 @@ it.skipIf(IS_YOUTH_EARLY_ACCESS)("takes a first-team club's call through an offi
     expect(advised.finances!.seniorScoutingCall).toMatchObject({ passReportId: pass.id });
     expect(advised.finances!.seniorScoutingCall!.closed).toBeUndefined();
     expect(advised.finances!.balance).toBe(beforeReport.finances!.balance);
+    expect(seniorCallbackSources(advised).get(call.clubId)).toBeUndefined();
+    const later = { ...advised, currentWeek: advised.currentWeek + 2 };
+    const earned = seniorCallbackSources(later).get(call.clubId)!;
+    expect(earned).toMatchObject({ kind: "pass", playerId: call.playerId, week: advised.currentWeek, sourceId: call.id + "/supported-pass" });
+    const used = { ...later, finances: { ...later.finances!, seniorCallbackHistory: [{ ...earned, clubId: call.clubId }] } };
+    expect(seniorCallbackSources(used).get(call.clubId)).toBeUndefined();
     return;
   }
   throw new Error("No called prospect could be watched: " + checked.join(", "));

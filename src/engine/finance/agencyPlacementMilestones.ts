@@ -17,7 +17,7 @@ const compare = (a: GameDate, b: GameDate) => a.season - b.season || a.week - b.
 const clubName = (s: GameState, id?: string) => id && s.clubs[id]?.name || "Club";
 
 /** Before retains manually attended fixtures even when the last week's raw ratings have already been compacted. */
-function officialSheets(before: GameState, tick: Events, wholeSeason: boolean, hosts: ReadonlySet<string>) {
+export function officialSheets(before: GameState, tick: Pick<Events,"fixturesPlayed">, wholeSeason: boolean, hosts: ReadonlySet<string>) {
   const byClub = new Map<string, Sheet[]>();
   if (!hosts.size) return byClub;
   const result = new Map<string, Sheet>();
@@ -54,7 +54,7 @@ function officialSheets(before: GameState, tick: Events, wholeSeason: boolean, h
   return byClub;
 }
 
-function hostRating(sheet: Sheet, deal: Terms) {
+export function hostRating(sheet: Sheet, deal: Pick<Terms,"clubId"|"playerId">) {
   const { fixture, ratings } = sheet;
   const row = ratings[deal.playerId];
   const side = fixture.homeClubId === deal.clubId ? "home" : fixture.awayClubId === deal.clubId ? "away" : undefined;

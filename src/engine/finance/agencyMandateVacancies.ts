@@ -1,3 +1,4 @@
+import { isClubBlacklisted } from "../network/clubAccess";
 import type { Club, GameState, Position } from "../core/types";
 import type { GoalkeeperMandate, MandateVacancy, PendingMandateVacancy } from "../core/types/goalkeeperMandate";
 import { getSeasonLength } from "../core/gameDate";
@@ -26,7 +27,7 @@ export function collectMandateVacancies(before: GameState, state: GameState): Ga
   if (!f || state.scout?.careerPath !== "independent" || state.activeScenarioId) return state;
   const prior: PendingMandateVacancy[] = f.pendingMandateVacancies ?? (f.pendingGoalkeeperVacancy ? [f.pendingGoalkeeperVacancy] : []);
   const coverage = markets(state);
-  const inMarket = (club: Club | undefined) => club && coverage.has(normalizeCountryKey(state.leagues[club.leagueId]?.country));
+  const inMarket = (club: Club | undefined) => club && !isClubBlacklisted(f, club.id) && coverage.has(normalizeCountryKey(state.leagues[club.leagueId]?.country));
   const queue = prior.filter((v: PendingMandateVacancy) => {
     const club = state.clubs[v.clubId];
     return inMarket(club) && state.currentSeason <= v.season + 1 &&
@@ -53,7 +54,7 @@ export function collectMandateVacancies(before: GameState, state: GameState): Ga
 /** Find an advertised academy brief or a club visibly relying on one player at the position. */
 function publicMandate(state: GameState, positions: Map<string, Set<Position>>, previous?: GoalkeeperMandate): MandateVacancy | undefined {
   const coverage = markets(state);
-  const clubs = Object.values(state.clubs ?? {}).filter(club => coverage.has(normalizeCountryKey(state.leagues[club.leagueId]?.country))
+  const clubs = Object.values(state.clubs ?? {}).filter(club => !isClubBlacklisted(state.finances, club.id) && coverage.has(normalizeCountryKey(state.leagues[club.leagueId]?.country))
     && availableAssessmentFee(club) >= MIN_ASSESSMENT_FEE).sort((a,b) => a.id.localeCompare(b.id));
   const rng = createRNG([state.seed, "agency-demand", state.currentSeason, state.currentWeek].join("/"));
   const callback = previous?.callback && state.currentSeason > previous.season;
@@ -94,7 +95,7 @@ export function offerNextMandate(state: GameState, previous?: GoalkeeperMandate)
   const request = queue.find(v => {
     const club = state.clubs[v.clubId];
     const local = club && positions.get(normalizeCountryKey(state.leagues[club.leagueId]?.country) ?? "");
-    return local && local.size >= 2 && local.has(v.position ?? "GK") && availableAssessmentFee(club) >= MIN_ASSESSMENT_FEE;
+    return !isClubBlacklisted(f, v.clubId) && local && local.size >= 2 && local.has(v.position ?? "GK") && availableAssessmentFee(club) >= MIN_ASSESSMENT_FEE;
   });
   const vacancy = request ?? publicMandate(state, positions, previous);
   if (!vacancy) return state;

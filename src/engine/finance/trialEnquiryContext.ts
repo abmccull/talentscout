@@ -1,5 +1,6 @@
 import type { Club, Contact, GameState, Player, UnsignedYouth } from "../core/types";
-import { gameDateOrdinal } from "../core/gameDate";
+import { canIntroduceAtClub, isClubBlacklisted } from "../network/clubAccess";
+import { isContactAccessSuspended } from "../network/contacts";
 import { getCommissionDisclosureRisk } from "../youth/caseWork";
 import { canPitchPlacementReport } from "../youth/placementOffers";
 import { isKnownAcademyAlternative } from "./academyTrialCandidates";
@@ -14,7 +15,7 @@ export interface EnquiryContext {
 }
 
 function canDiscuss(state: GameState, playerId: string, clubId: string) {
-  if (getCommissionDisclosureRisk(state, playerId, clubId)) return false;
+  if (isClubBlacklisted(state.finances, clubId) || getCommissionDisclosureRisk(state, playerId, clubId)) return false;
   // A current report reserved for another recipient cannot be used to sound out this director.
   const reports = Object.values(state.reports ?? {}).filter(r => r.playerId === playerId && r.scoutId === state.scout.id);
   const superseded = new Set(reports.map(r => r.supersedesReportId));
@@ -56,12 +57,12 @@ export interface EnquiryRoute {
 function relevantContact(state: GameState, context: EnquiryContext, topic: TrialEnquiryTopic) {
   const { club, player, youth } = context;
   const seller = state.clubs[player.contractClubId ?? player.clubId];
-  const now = gameDateOrdinal({ season: state.currentSeason, week: state.currentWeek });
+  const now = { season: state.currentSeason, week: state.currentWeek };
   return Object.values(state.contacts ?? {}).filter(c => {
-    if (c.dormant || (c.accessSuspendedUntil && gameDateOrdinal(c.accessSuspendedUntil) >= now)) return false;
+    if (c.dormant || c.relationship <= 0 || isContactAccessSuspended(c, now)) return false;
     const organization = topic === "director" ? club : seller;
     if (topic === "director" || (topic === "availability" && seller)) {
-      return organization && [organization.id, organization.name, organization.shortName].includes(c.organization)
+      return organization && canIntroduceAtClub(c, organization, now)
         && ["sportingDirector", "academyDirector", "academyCoach", "clubStaff"].includes(c.type);
     }
     const knowsPlayer = c.knownPlayerIds.includes(player.id) || (!!youth && c.knownPlayerIds.includes(youth.id));

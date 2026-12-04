@@ -3,6 +3,7 @@ import type { SeniorIntroduction } from "@/engine/core/types/seniorIntroduction"
 import { gameDateOrdinal } from "@/engine/core/gameDate";
 import { registerAgencyPlacement } from "@/engine/finance/agencyPlacementAgreements";
 import { settleSeniorVacancyTrial } from "./seniorVacancyTrial";
+import { awardSeniorSigningCredit, makeSigningCredit } from "./registrationCredit";
 
 /** Reconcile only recommendations present on the pre-tick state against new authoritative registrations. */
 export function settleSeniorIntroductions(before: GameState, state: GameState): GameState {
@@ -13,7 +14,8 @@ export function settleSeniorIntroductions(before: GameState, state: GameState): 
   for (const move of state.playerMovementHistory ?? []) byPlayer.get(move.playerId)?.push(move);
   for (const previous of pending) {
     const receipt = state.seniorIntroductions?.[previous.id];
-    if (!receipt || receipt.status !== "open") continue;
+    if (!receipt || receipt.status !== "open" || receipt.scoutId !== state.scout.id || receipt.quoted.sourceId !== receipt.id
+      || receipt.quoted.playerId !== receipt.playerId || receipt.quoted.clubId !== receipt.clubId) continue;
     const date = gameDateOrdinal(receipt.sent), expiry = gameDateOrdinal(receipt.expires);
     let status: SeniorIntroduction["status"] = "open";
     let matched: PlayerMovementEvent | undefined;
@@ -31,7 +33,8 @@ export function settleSeniorIntroductions(before: GameState, state: GameState): 
         const legacyReferenceId = ["recruitment-opportunity:" + receipt.id, "transfer", move.playerId,
           move.fromClubId ?? "", move.toClubId, `s${move.season}w${move.week}`, "placementFee"].join(":");
         state = registerAgencyPlacement(state, receipt.quoted, { movementId: move.id, legacyReferenceId });
-        const agreement = state.finances?.agencyPlacementAgreements?.find(item => item.movementId === move.id && item.quoteId === receipt.quoted.id);
+        const agreement = state.finances?.agencyPlacementAgreements?.find(item => item.movementId === move.id && item.quoteId === receipt.quoted.id
+          && item.playerId === receipt.playerId && item.clubId === receipt.clubId && item.sourceId === receipt.id);
         status = agreement ? "registered" : "closed";
         if (agreement) matched = move;
         break;
@@ -45,10 +48,15 @@ export function settleSeniorIntroductions(before: GameState, state: GameState): 
       continue;
     }
     const reportId = receipt.source.kind === "report" ? receipt.source.id : undefined;
-    const report = reportId && state.reports[reportId];
+    const original = reportId ? state.reports[reportId] : undefined;
+    const report = original && original.scoutId === receipt.scoutId && original.playerId === receipt.playerId
+      && (!original.intendedClubId || original.intendedClubId === receipt.clubId)
+      && gameDateOrdinal({ season:original.submittedSeason,week:original.submittedWeek }) <= date ? original : undefined;
     state = { ...state, seniorIntroductions: { ...state.seniorIntroductions,
       [receipt.id]: { ...receipt, status, resolved, ...(matched ? { movementId: matched.id } : {}) } },
       ...(matched && report ? { reports: { ...state.reports, [report.id]: { ...report, clubResponse: "signed" } } } : {}) };
+    if (matched) state = awardSeniorSigningCredit(state,makeSigningCredit(state,matched,receipt.clubId,receipt.id,receipt.sent,
+      report,receipt.source.kind === "observation" ? receipt.source.id : undefined),"introduction");
   }
   return state;
 }

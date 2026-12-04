@@ -1,3 +1,4 @@
+import { isClubBlacklisted } from "../network/clubAccess";
 import type {
   Club, GameState, PlacementAdvice, PlacementMandate,
   PlacementOffer, PlacementReport, ScoutReport, UnsignedYouth,
@@ -22,6 +23,7 @@ export function getPlacementReportAudience(state: GameState, report: ScoutReport
 }
 
 export function canPitchPlacementReport(state: GameState, report: ScoutReport, clubId: string): boolean {
+  if (state.scout?.careerPath === "independent" && isClubBlacklisted(state.finances, clubId)) return false;
   const rights = getPlacementReportAudience(state, report);
   return !rights.restriction && (!rights.targetClubId || rights.targetClubId === clubId);
 }

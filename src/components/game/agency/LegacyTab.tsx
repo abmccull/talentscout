@@ -60,12 +60,12 @@ export function LegacyTab({ awards, finances, currentSeason }: LegacyTabProps) {
               <Star size={32} className="text-zinc-700 mb-3" aria-hidden="true" />
               <p className="text-sm text-zinc-400">No awards yet</p>
               <p className="text-xs text-zinc-600 mt-1 max-w-xs">
-                End-of-season industry ceremonies recognise the best agencies. Keep growing your reputation and client satisfaction to be nominated.
+                At the end of each season, elite agencies can earn these awards.
               </p>
               <div className="mt-4 space-y-1 text-xs text-zinc-600">
-                <p>Scout of the Year — reach reputation 70+</p>
-                <p>Best Agency — avg. client satisfaction 70+, 3+ employees</p>
-                <p>Discovery of the Year — any elite-tier agency</p>
+                <p>Scout of the Year requires two different players placed this season and an original placement report reviewed at 85/100 or better this season.</p>
+                <p>Best Agency requires paid client work and two employees credited for different players through registrations or strong reports a client paid for.</p>
+                <p>Discovery of the Year recognises a confirmed find who reaches 450 competitive minutes with a 7.2 average over at least five appearances.</p>
               </div>
             </div>
           ) : (
@@ -82,8 +82,9 @@ export function LegacyTab({ awards, finances, currentSeason }: LegacyTabProps) {
                         <span className="text-sm font-semibold text-white">{award.title}</span>
                         <span className="text-xs text-zinc-500">Season {award.season}</span>
                       </div>
+                      {award.citation && <p className="mt-1 text-xs text-zinc-300">{award.citation}</p>}
                       <div className="flex gap-3 mt-0.5 text-xs text-zinc-400">
-                        <span>+{award.reputationBonus} reputation</span>
+                        <span>{award.standingChange !== undefined ? `+${award.standingChange} reputation` : `Up to +${award.reputationBonus} reputation`}</span>
                         <span>£{award.cashBonus.toLocaleString()} bonus</span>
                       </div>
                     </div>

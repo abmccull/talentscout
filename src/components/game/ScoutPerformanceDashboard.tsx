@@ -1,5 +1,7 @@
 "use client";
 
+import { formatStanding } from "@/engine/career/standingDisplay";
+
 import { useMemo } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { Button } from "@/components/ui/button";
@@ -169,7 +171,7 @@ export function ScoutPerformanceDashboard() {
         <div className="min-h-full p-4 sm:p-6">
           <header className="mb-6">
             <h1 className="font-editorial text-3xl text-white">Scout Performance</h1>
-            <p className="mt-1 text-sm text-zinc-400">{scout.firstName} {scout.lastName} · {data.tierLabel} · Reputation {data.reputation}/100</p>
+            <p className="mt-1 text-sm text-zinc-400">{scout.firstName} {scout.lastName} · {data.tierLabel} · Reputation {formatStanding(data.reputation)}/100</p>
           </header>
           <section className="dossier-section max-w-3xl px-5 py-8 sm:px-8 sm:py-10" data-tutorial-id="performance-overview" aria-labelledby="performance-first-record">
             <Target size={24} className="mb-5 text-[var(--accent)]" aria-hidden="true" />
@@ -216,7 +218,7 @@ export function ScoutPerformanceDashboard() {
           />
           <StatCard
             label="Reputation"
-            value={data.reputation}
+            value={formatStanding(data.reputation)}
             subtext="out of 100"
             icon={<Star size={20} className="text-emerald-500" aria-hidden="true" />}
             valueClassName="text-emerald-400"
@@ -955,7 +957,7 @@ function getMilestones(data: ScoutPerformanceData): Milestone[] {
     {
       label: "Elite Reputation",
       achieved: data.reputation >= 80,
-      detail: `${data.reputation}/80`,
+      detail: `${formatStanding(data.reputation)}/80`,
     },
   ];
 }

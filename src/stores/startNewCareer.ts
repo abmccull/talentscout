@@ -1,3 +1,4 @@
+import { openReputationJournal } from "@/engine/career/reputationJournal";
 import { internalFilmRecordingEnabled } from "@/engine/observation/filmRecordingVersion";
 import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import type {
@@ -736,7 +737,7 @@ export async function startNewCareer(config: NewGameConfig, get: GetState, set: 
 
   set({
     comparisonPlayerIds: [],
-    gameState: finalGameState,
+    gameState: { ...finalGameState, scout: openReputationJournal(finalGameState.scout, finalGameState.currentSeason, true) },
     isLoaded: true,
     saveRecoveryNotice: null,
     currentScreen: "dashboard",

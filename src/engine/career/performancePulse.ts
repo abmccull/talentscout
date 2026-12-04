@@ -3,6 +3,7 @@
  * Runs every 4 weeks during advanceWeek to evaluate scout performance.
  */
 
+import { registrationCredits } from "../reports/registrationCreditRecords";
 import type {
   Scout,
   PerformancePulse,
@@ -81,6 +82,7 @@ export function generatePerformancePulse(
   const recentAccuracy = (scout.accuracyHistory ?? []).filter(
     (a) =>
       a.season === state.currentSeason &&
+      a.week <= state.currentWeek &&
       a.week > state.currentWeek - PULSE_INTERVAL_WEEKS,
   );
   const accuracyRate =
@@ -92,12 +94,17 @@ export function generatePerformancePulse(
       : 50; // default to neutral if no data
 
   // Signing success — count of placed/discovered players recently
-  const signingSuccess = state.discoveryRecords.filter(
-    (d) =>
-      d.discoveredSeason === state.currentSeason &&
-      d.placementWeek !== undefined &&
-      d.placementWeek > state.currentWeek - PULSE_INTERVAL_WEEKS,
-  ).length;
+  const inPeriod = (season: number, week: number) => season === state.currentSeason
+    && week <= state.currentWeek && week > state.currentWeek - PULSE_INTERVAL_WEEKS;
+  const signings = new Set(registrationCredits(state)
+    .filter(credit => inPeriod(credit.season, credit.week)).map(credit => credit.playerId));
+  // Retain dated academy outcomes in older saves that predate signing receipts.
+  for (const discovery of state.discoveryRecords) {
+    if ((!discovery.scoutId || discovery.scoutId === scout.id) && discovery.placementClubId
+      && discovery.placementSeason !== undefined && discovery.placementWeek !== undefined
+      && inPeriod(discovery.placementSeason, discovery.placementWeek)) signings.add(discovery.playerId);
+  }
+  const signingSuccess = signings.size;
 
   // Average fatigue over the period (rough estimate from current)
   const fatigueAvg = scout.fatigue;
@@ -151,9 +158,12 @@ export function applyPulseConsequences(
   week: number,
   season: number,
 ): { scout: Scout; messages: InboxMessage[] } {
+  if (scout.performancePulses?.some(previous => previous.season === season && previous.period === pulse.period)) {
+    return { scout, messages: [] };
+  }
   const messages: InboxMessage[] = [];
-  const repChange = GRADE_REPUTATION[pulse.grade];
-  const newRep = Math.max(0, Math.min(100, scout.reputation + repChange));
+  const newRep = Math.max(0, Math.min(100, scout.reputation + GRADE_REPUTATION[pulse.grade]));
+  const repChange = Number((newRep - scout.reputation).toFixed(6));
 
   // Build message
   const gradeMessages: Record<PerformancePulse["grade"], string> = {
@@ -163,6 +173,13 @@ export function applyPulseConsequences(
     D: "Below expectations this month. Your employer has expressed concern about your recent performance. Two consecutive D grades may lead to assignment changes.",
     F: "Poor performance this month. You've received a formal warning. Two F grades in a season may result in contract termination for club scouts.",
   };
+  if (scout.careerPath === "independent") {
+    gradeMessages.A = "Clubs have seen an outstanding month of scouting work.";
+    gradeMessages.B = "Your agency's work strengthened your professional standing this month.";
+    gradeMessages.C = "Your professional standing held steady this month.";
+    gradeMessages.D = "Recent scouting activity fell below the standard for this monthly review.";
+    gradeMessages.F = "Your agency's monthly scouting record earned its lowest grade.";
+  }
   if (pulse.professionalDevelopment && pulse.grade === "C") {
     gradeMessages.C = "A productive month of formal study. Your course work maintained professional standing while case output was lower, but qualifications do not replace accountable scouting outcomes.";
   }
@@ -173,7 +190,7 @@ export function applyPulseConsequences(
     season,
     type: "performance" as any,
     title: `Monthly Review: Grade ${pulse.grade}`,
-    body: `${gradeMessages[pulse.grade]}\n\nReports: ${pulse.reportsSubmitted} | Quality: ${pulse.reportQualityAvg}% | Accuracy: ${pulse.accuracyRate}% | Trend: ${pulse.trend}${pulse.professionalDevelopment ? " | Professional development: active" : ""}${repChange !== 0 ? `\nReputation ${repChange > 0 ? "+" : ""}${repChange}` : ""}`,
+    body: `${gradeMessages[pulse.grade]}\n\nReports: ${pulse.reportsSubmitted} | Quality: ${pulse.reportQualityAvg}% | Accuracy: ${pulse.accuracyRate}% | Registrations: ${pulse.signingSuccess} | Trend: ${pulse.trend}${pulse.professionalDevelopment ? " | Professional development: active" : ""}${repChange !== 0 ? `\nReputation ${repChange > 0 ? "+" : ""}${repChange}` : ""}`,
     read: false,
     actionRequired: pulse.grade === "D" || pulse.grade === "F",
     relatedId: "performance",

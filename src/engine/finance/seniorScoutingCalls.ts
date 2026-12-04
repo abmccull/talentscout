@@ -1,7 +1,10 @@
 import type { Fixture, GameState, Player, Position } from "../core/types";
 import type { SeniorScoutingCall } from "../core/types/seniorIntroduction";
-import { addGameWeeks, gameDateOrdinal } from "../core/gameDate";
+import { isClubBlacklisted } from "../network/clubAccess";
+import { seniorCallbackSources, CALLBACK_WINDOW_WEEKS } from "./seniorCallbacks";
+import { addGameWeeks, gameDateOrdinal, gameWeeksBetween } from "../core/gameDate";
 import { getEligibleMatchRoster } from "../match/eligibleRoster";
+import { getFormationSlots } from "../firstTeam/systemFit";
 import { selectStartingXI } from "../core/gameLoop";
 import { createLoanSelectionPriorityIndex } from "../world/loans";
 import { createRNG } from "../rng";
@@ -43,6 +46,7 @@ function eligibleFixtures(state: GameState): Fixture[] {
 export function currentSeniorCallFixture(state: GameState, call: SeniorScoutingCall, playerId = call.playerId) {
   const location = normalizeCountryKey(isScoutAbroad(state.scout, state.currentWeek, state.currentSeason)
     ? state.scout.travelBooking?.destinationCountry : getScoutHomeCountry(state.scout));
+  if (isClubBlacklisted(state.finances, call.clubId)) return;
   if (call.kind === "openVacancy") {
     const source = state.players[playerId]?.clubId;
     if (!source) return;
@@ -62,6 +66,7 @@ export function refreshSeniorScoutingCall(state: GameState): GameState {
   const save = (call: SeniorScoutingCall) => ({ ...state, finances: { ...f, seniorScoutingCall: call } });
   if (previous && gameDateOrdinal(now) <= gameDateOrdinal(previous.expires)) {
     if (previous.closed || previous.nominationId) return state;
+    if (isClubBlacklisted(f, previous.clubId)) return save({ ...previous, closed: "The club has stopped accepting agency business." });
     const player = state.players[previous.playerId], client = state.clubs[previous.clubId];
     if (!client || (previous.kind !== "openVacancy" && (!player || player.clubId !== previous.sourceClubId || player.onLoan || state.retiredPlayerIds?.includes(player.id))))
       return save({ ...previous, closed: "The player's registration changed." });
@@ -106,15 +111,24 @@ export function refreshSeniorScoutingCall(state: GameState): GameState {
     }
     return xi.has(player.id);
   };
-  const clubs = rng.shuffle(domesticClubs).sort((a, b) =>
+  const callbacks = seniorCallbackSources(state);
+  const clubs = rng.shuffle(domesticClubs).filter(id => !isClubBlacklisted(f, id)).sort((a, b) =>
+    Number(callbacks.has(b)) - Number(callbacks.has(a)) ||
     Number(liveDepartures.some(v => v.clubId === b)) - Number(liveDepartures.some(v => v.clubId === a)));
   for (const id of clubs) {
     const club = state.clubs[id];
     if (club.budget <= 0) continue;
     const roster = club.playerIds.map(pid => state.players[pid]).filter(Boolean);
     const opening = liveDepartures.find(v => v.clubId === id);
-    const positions = rng.shuffle([...candidates.keys()]).filter(position =>
-      (opening && (opening.position ?? "GK") === position) || roster.filter(p => p.position === position).length === 1)
+    const callback = callbacks.get(id);
+    const formation = state.managerProfiles?.[id]?.preferredFormation;
+    const neededRoles = callback && formation ? getFormationSlots(formation) : [];
+    const positions = rng.shuffle([...candidates.keys()]).filter(position => {
+      const specialists = roster.filter(p => p.position === position).length;
+      // Directors can privately ask for a specialist where their actual formation relies on temporary cover.
+      return (opening && (opening.position ?? "GK") === position) || specialists === 1 ||
+        (specialists === 0 && neededRoles.includes(position) && roster.filter(p => p.secondaryPositions?.includes(position)).length <= 1);
+    })
       .sort((a, b) => Number(opening && (opening.position ?? "GK") === b || false) - Number(opening && (opening.position ?? "GK") === a || false));
     for (const position of positions) {
       if (loanCover.get(id)?.has(position) && (!opening || (opening.position ?? "GK") !== position)) continue;
@@ -126,14 +140,25 @@ export function refreshSeniorScoutingCall(state: GameState): GameState {
       const available = rng.shuffle(targets).find(inProjectedLineup);
       if (!available) continue;
       const { player, fixture } = available;
-      const reason = opening?.departed && (opening.position ?? "GK") === position
+      const vacancyReason = opening?.departed && (opening.position ?? "GK") === position
         ? club.name + " sold or released " + opening.departed.firstName + " " + opening.departed.lastName
-        : club.name + " has one registered first-team player at " + position;
-      return save({ id: ["senior-call", id, player.id, now.season, now.week].join("/"), clubId: id,
+        : roster.some(p => p.position === position) ? club.name + " has one registered first-team player at " + position
+        : "Their " + formation + " uses " + position + ", and nobody in the squad has it as their primary position";
+      const reason = callback
+        ? club.name + (callback.kind === "registration" ? " remembers your placement of " : " remembers your advice to pass on ")
+          + callback.playerName + " in S" + callback.season + " W" + callback.week + ". " + vacancyReason
+        : vacancyReason;
+      const next = save({ id: ["senior-call", id, player.id, now.season, now.week].join("/"), clubId: id,
+        ...(callback && { callback }),
         kind: previous?.kind === "openVacancy" ? "namedOpinion" : "openVacancy",
         playerId: player.id, sourceClubId: player.clubId, position, opened: now,
         expires: addGameWeeks(state.fixtures, now, 4), fixtureIds: [fixture.id], reason,
         playersAtPosition: roster.filter(p => p.position === position).map(p => p.id) });
+      if (!callback) return next;
+      const history = (f.seniorCallbackHistory ?? []).filter(row => gameWeeksBetween(state.fixtures, row, now) <= CALLBACK_WINDOW_WEEKS);
+      return { ...next, finances: { ...next.finances!, seniorCallbackHistory: [
+        ...history, { sourceId: callback.sourceId, clubId: id, season: callback.season, week: callback.week },
+      ] } };
     }
   }
   return state;

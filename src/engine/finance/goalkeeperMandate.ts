@@ -1,3 +1,4 @@
+import { isClubBlacklisted } from "../network/clubAccess";
 import type { GameState } from "../core/types";
 import { rememberAcademyRecommendation } from "./placementRecommendationMemory";
 import type { GoalkeeperMandate, GoalkeeperMandateChoice, MandateVisit } from "../core/types/goalkeeperMandate";
@@ -83,6 +84,7 @@ export function getMandateChoiceRestriction(state: GameState, choice: Goalkeeper
     if (m.status !== "offered" || state.currentWeek > m.openingWeek + 1 || m.vacancy === "filled")
       return "The club has closed the offer.";
     const club = state.clubs[m.clubId];
+    if (choice.kind === "accept" && isClubBlacklisted(state.finances, m.clubId)) return "The club has stopped accepting agency business.";
     if (
       choice.kind === "accept" &&
       (!club || Math.min(club.budget, getClubScoutingBudget(club)) < 2 * MANDATE_TRAVEL + m.assessmentFee)
@@ -91,6 +93,7 @@ export function getMandateChoiceRestriction(state: GameState, choice: Goalkeeper
     return;
   }
   if (choice.kind === "advise" || choice.kind === "nominate") {
+    if (isClubBlacklisted(state.finances, m.clubId)) return "The club has stopped accepting agency advice.";
     if (m.status !== "accepted" || m.vacancy === "filled" || state.currentWeek > m.deadlineWeek)
       return "The director is no longer taking advice for this vacancy.";
     if (choice.kind === "nominate")

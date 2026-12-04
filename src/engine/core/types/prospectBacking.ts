@@ -43,7 +43,7 @@ export interface ProspectBackingCase {
   history: {
     date: GameDate;
     text: string;
-    kind?: "approach" | "watch" | "refer" | "review" | "outcome";
+    kind?: "closedByOwner" | "approach" | "watch" | "refer" | "review" | "outcome";
     clubId?: string;
     sourceId?: string;
     cost?: number;

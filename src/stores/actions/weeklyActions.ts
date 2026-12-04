@@ -1,3 +1,4 @@
+import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
 import { canBookGroundTarget } from "@/engine/world/observationBooking";
 import { canScheduleFieldworkPlan, fieldworkDays, isVisitChoice } from "@/engine/observation/fieldworkPlanning";
 import { dateScheduleGrounds, bookDelegateTeamSheet } from "./bookObservationSchedule";
@@ -53,10 +54,11 @@ import type {
   ConvictionLevel,
 } from "@/engine/core/types";
 import { createRNG } from "@/engine/rng";
+import { updateUrgentAssessment } from "@/engine/reports/urgentAssessment";
 import { getActiveSeasonEvents } from "@/engine/core/seasonEvents";
 import { resolveSeasonEventChoice } from "@/engine/core/seasonEventEffects";
 import {
-  generateUrgentAssessment,
+
   isDeadlineDayPressure,
 } from "@/engine/core/transferWindow";
 import {
@@ -888,10 +890,10 @@ export function createWeeklyActions(
       const monitoringRep = weekResult.loanMonitoringExecuted * 1;
       stateWithScheduleApplied = {
         ...stateWithScheduleApplied,
-        scout: {
-          ...stateWithScheduleApplied.scout,
-          reputation: Math.min(100, stateWithScheduleApplied.scout.reputation + monitoringRep),
-        },
+        scout: recordReputationChange(stateWithScheduleApplied.scout, {
+          ...careerDate(gameState), id: `loan-monitoring:${gameState.currentSeason}:${gameState.currentWeek}`,
+          label: "Completed scheduled loan monitoring",
+        }, monitoringRep),
       };
     }
 
@@ -1307,29 +1309,6 @@ export function createWeeklyActions(
     // urgent assessment requests for signed players.
     const activeTransferWindow = stateWithPhase2.transferWindow;
     if (activeTransferWindow?.isOpen && stateWithPhase2.scout.primarySpecialization !== "youth") {
-      const twRng = createRNG(
-        `${gameState.seed}-tw-${gameState.currentWeek}-${gameState.currentSeason}`,
-      );
-      const urgent = generateUrgentAssessment(twRng, stateWithPhase2);
-      if (urgent) {
-        const urgentPlayer = stateWithPhase2.players[urgent.playerId];
-        const urgentMsg: InboxMessage = {
-          id: `urgent-${urgent.id}`,
-          week: stateWithPhase2.currentWeek,
-          season: stateWithPhase2.currentSeason,
-          type: "assignment" as const,
-          title: "Urgent Assessment Request",
-          body: `${urgent.requestedBy} needs a report on ${urgentPlayer ? `${urgentPlayer.firstName} ${urgentPlayer.lastName}` : "a player"} by day ${urgent.deadline}. Reward: +${urgent.reputationReward} reputation.`,
-          read: false,
-          actionRequired: true,
-          relatedId: urgent.playerId,
-          relatedEntityType: "player" as const,
-        };
-        stateWithPhase2 = {
-          ...stateWithPhase2,
-          inbox: [...stateWithPhase2.inbox, urgentMsg],
-        };
-      }
       if (isDeadlineDayPressure(activeTransferWindow, stateWithPhase2.currentWeek)) {
         const deadlineMsg: InboxMessage = {
           id: `deadline-w${stateWithPhase2.currentWeek}-s${stateWithPhase2.currentSeason}`,
@@ -1412,6 +1391,7 @@ export function createWeeklyActions(
 
     weeklyPipeline.enter("core-world-tick");
     const worldProgression = processWeeklyWorldProgression({
+      openingFatigue: gameState.scout.fatigue,
       state: stateWithPhase2,
       bookedTravelExecuted: weekResult.bookedTravelExecuted,
       sourceWeek: gameState.currentWeek,
@@ -1437,6 +1417,7 @@ export function createWeeklyActions(
     newState = processWeeklyPostTickSystems({
       beforeWeek: gameState,
       state: newState,
+      fixturesPlayed: tickResult.fixturesPlayed,
       alumniMilestones: tickResult.alumniMilestones,
     });
     // ── Season transition: regenerate events, fixtures, and transfer windows ─
@@ -1452,7 +1433,7 @@ export function createWeeklyActions(
       set({ gameState: null, isLoaded: false, currentScreen: "mainMenu" });
       return;
     }
-    newState = seasonRollover.state;
+    newState = updateUrgentAssessment(seasonRollover.state);
     if (tickResult.endOfSeasonTriggered) {
       newState = {
         ...newState,

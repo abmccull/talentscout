@@ -5,6 +5,7 @@
  * investigation, quickInteraction), focus allocation, moment flagging,
  * reflection generation, insight spending, and session lifecycle.
  */
+import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
 import { careerFilmVersion, internalFilmRecordingEnabled } from "@/engine/observation/filmRecordingVersion";
 import { ownsRecordingKit } from "@/engine/finance/colleagueFilm";
 import { recordOwnerFollowUps } from "@/engine/observation/followUpQuestions";
@@ -65,8 +66,6 @@ import {
   setSessionScoutingQuestion,
   startSession,
 } from "@/engine/observation/session";
-import { populateFullObservationPhases } from "@/engine/observation/fullObservation";
-import { collectAnalysisSubjects, populateAnalysisPhases } from "@/engine/observation/analysis";
 import { collectIndirectSessionNotes, indirectSessionObservation } from "@/engine/observation/sessionDossier";
 import { processParentCoachMeeting } from "@/engine/youth/venues";
 import { projectAfterHandwrittenWatch } from "@/engine/scout/abilityProjection";
@@ -810,6 +809,9 @@ function buildSessionObserverContext(
 }
 
 export interface ObservationRuntime {
+  populateFullObservationPhases: typeof import("@/engine/observation/fullObservation").populateFullObservationPhases;
+  collectAnalysisSubjects: typeof import("@/engine/observation/analysis").collectAnalysisSubjects;
+  populateAnalysisPhases: typeof import("@/engine/observation/analysis").populateAnalysisPhases;
   populateInvestigationPhases: typeof import("@/engine/observation/investigation").populateInvestigationPhases;
   executeInsightAction: typeof import("@/engine/insight/actions").executeInsightAction;
 }
@@ -1003,13 +1005,15 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
       // Populate phases for the session's observation mode
       switch (session.mode) {
         case "fullObservation":
-          session = populateFullObservationPhases(session, rng, playerProfiles,
+          session = runtime().populateFullObservationPhases(session, rng, playerProfiles,
             Object.values(gameState.reflectionJournal ?? {}).slice(-12).flatMap(entry =>
               entry.flaggedMoments?.map(moment => moment.description) ?? []));
           break;
-        case "analysis":
+        case "analysis": {
+          const { collectAnalysisSubjects, populateAnalysisPhases } = runtime();
           session = populateAnalysisPhases(session, rng, collectAnalysisSubjects(gameState, playerProfiles));
           break;
+        }
         case "investigation": {
           if (!sourceContact && session.players.length) {
             const subject = session.players[0];
@@ -1661,7 +1665,9 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
           }
         : gameState.contacts;
       const scout = selection.resolution.reputationCost
-        ? { ...gameState.scout, reputation: Math.max(0, gameState.scout.reputation - selection.resolution.reputationCost) }
+        ? recordReputationChange(gameState.scout, { ...careerDate(gameState),
+            id: `inquiry:${activeSession.id}:${nodeId}`, label: sourceContact ? `Inquiry with ${sourceContact.name}` : "Touchline inquiry",
+          }, -selection.resolution.reputationCost)
         : gameState.scout;
       const updatedGameState = {
         ...gameState,

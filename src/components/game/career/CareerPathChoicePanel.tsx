@@ -1,3 +1,4 @@
+import { formatStanding } from "@/engine/career/standingDisplay";
 import type { FinancialRecord } from "@/engine/core/types";
 import { getProfessionalPlacementReferences } from "@/engine/career/pathChoice";
 
@@ -19,7 +20,7 @@ export function CareerPathChoicePanel({ gameState, eligible, onClub, onIndepende
         Reach 20 reputation or place three different prospects at two or more clubs through your own recommendations.
       </p>
       <p className="text-sm text-zinc-300">
-        Reputation {Math.floor(scout.reputation)}/20 · Registered prospects {references.players}/3 · Receiving clubs {references.clubs}/2
+        Reputation {formatStanding(scout.reputation)}/20 · Registered prospects {references.players}/3 · Receiving clubs {references.clubs}/2
       </p>
       <p className="text-sm text-zinc-300">The choice opens at tier 2 with five filed reports and at least £500 on hand.</p>
       {eligible && <div className="grid gap-3 pt-1 sm:grid-cols-2">

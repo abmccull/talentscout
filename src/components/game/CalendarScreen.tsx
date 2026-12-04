@@ -889,7 +889,7 @@ export function CalendarScreen() {
             <p className="text-xs opacity-80">
               {isDeadlineDay
                 ? "Assessment requests are more frequent. Don't miss any."
-                : "Clubs are making signings. Check your Inbox for urgent assessment requests (+3 reputation)."}
+                : "Clubs are making signings. Check your inbox for dated assessment requests."}
             </p>
           </div>
         )}

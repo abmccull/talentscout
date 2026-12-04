@@ -196,7 +196,7 @@ describe("Youth Early Access retainer scope", () => {
     expect(pitchToClub(rng, { ...scout, careerPath: "club" }, finances, target, "coldCall", context).finances).toBe(finances);
     const blacklisted = { ...finances, blacklistedClubs: [target.id] };
     expect(pitchToClub(rng, scout, blacklisted, target, "coldCall", context).finances).toBe(blacklisted);
-    const referral = { ...context, contacts: { source: { organization: target.name } as Contact } };
+    const referral = { ...context, contacts: { source: { organization: target.name, type: "sportingDirector", relationship: 50 } as Contact } };
     const offer = pitchToClub(rng, scout, finances, target, "referral", referral);
     expect(offer.offeredContract).toMatchObject({ tier: 2, offerExpiresWeek: 2, offerExpiresSeason: 2 });
     expect(offer.finances.balance).toBe(finances.balance - CLIENT_PITCH_COST);

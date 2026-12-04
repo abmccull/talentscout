@@ -1,9 +1,94 @@
 import type { Position } from "./player";
+import type { GameDate } from "./player";
+
+/** Public match and original scouting sources behind a single player's career find. */
+export interface VerifiedScoutFind {
+  scoutId: string;
+  playerId: string;
+  playerName: string;
+  clubId: string;
+  clubName: string;
+  registrationId: string;
+  sourceId: string;
+  country?: string;
+  employeeId?: string;
+  employeeName?: string;
+  firstAppearance: GameDate & { fixtureId: string };
+  /** Compact replay guard and running form for the active award season. */
+  seasonForm: {
+    season: number;
+    appearances: number;
+    minutes: number;
+    ratingTotal: number;
+    lastWeek: number;
+    lastFixtureIds: string[];
+  };
+  awardEvidence?: GameDate & { fixtureId: string; appearances: number; minutes: number; averageRating: number };
+}
+
+export function validVerifiedScoutFinds(value: unknown, scoutId?: string): value is Record<string, VerifiedScoutFind> {
+  const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+  const text = (v: unknown) => typeof v === "string" && !!v.trim();
+  const positive = (v: unknown) => Number.isSafeInteger(v) && Number(v) > 0;
+  const date = (v: unknown): v is GameDate => object(v) && positive(v.week) && Number(v.week) < 1000 && positive(v.season);
+  if (!object(value)) return false;
+  return Object.entries(value).every(([id, r]) => {
+    if (
+      !object(r) ||
+      r.playerId !== id ||
+      ![r.playerId, r.scoutId, r.playerName, r.clubId, r.clubName, r.registrationId, r.sourceId].every(text) ||
+      (scoutId !== undefined && r.scoutId !== scoutId) ||
+      ![r.country, r.employeeId, r.employeeName].every((v) => v === undefined || text(v))
+    )
+      return false;
+    const first = r.firstAppearance,
+      form = r.seasonForm,
+      award = r.awardEvidence;
+    if (
+      !object(first) ||
+      !date(first) ||
+      !text(first.fixtureId) ||
+      !object(form) ||
+      !date({ season: form.season, week: form.lastWeek }) ||
+      Number(form.season) * 1000 + Number(form.lastWeek) < first.season * 1000 + first.week ||
+      !positive(form.appearances) ||
+      !positive(form.minutes) ||
+      Number(form.minutes) > 90 * Number(form.appearances) ||
+      typeof form.ratingTotal !== "number" ||
+      !Number.isFinite(form.ratingTotal) ||
+      form.ratingTotal < Number(form.appearances) ||
+      form.ratingTotal > 10 * Number(form.appearances) ||
+      !Array.isArray(form.lastFixtureIds) ||
+      !form.lastFixtureIds.length ||
+      form.lastFixtureIds.length > Number(form.appearances) ||
+      !form.lastFixtureIds.every(text) ||
+      new Set(form.lastFixtureIds).size !== form.lastFixtureIds.length
+    )
+      return false;
+    return (
+      award === undefined ||
+      (object(award) &&
+        date(award) &&
+        award.season === form.season &&
+        award.week === form.lastWeek &&
+        form.lastFixtureIds.includes(award.fixtureId) &&
+        award.minutes === form.minutes &&
+        award.appearances === form.appearances &&
+        Number(award.appearances) >= 5 &&
+        Number(award.minutes) >= 450 &&
+        typeof award.averageRating === "number" &&
+        award.averageRating >= 7.2 &&
+        Math.abs(award.averageRating - form.ratingTotal / Number(form.appearances)) < 0.0001)
+    );
+  });
+}
 
 /**
  * Tracks a player discovered by the scout across seasons.
  */
 export interface DiscoveryRecord {
+  /** Owner of this first sighting. Earlier saves scoped this record to the career. */
+  scoutId?: string;
   /** Country of the original sighting, retained when the player changes clubs. */
   discoveryCountry?: string;
   /** Exact tournament at the player's first discovery, when one was attended. */

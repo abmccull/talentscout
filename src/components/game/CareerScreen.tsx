@@ -98,6 +98,8 @@ import {
 } from "@/engine/career/fingerprint";
 import { projectDevelopmentPressureForState } from "@/engine/career/developmentPressure";
 import { deriveSeasonReviewMetrics } from "@/engine/career/seasonReviewContext";
+import { formatStanding } from "@/engine/career/standingDisplay";
+import { PersonalStandingHistory } from "./career/PersonalStandingHistory";
 import { CareerYouthWorkspace } from "./career/CareerYouthWorkspace";
 import {
   ATTRIBUTE_LABELS,
@@ -822,7 +824,7 @@ export function CareerScreen() {
                       <span className="text-zinc-500">Reputation</span>
                     </Tooltip>
                     <span className="text-emerald-400 font-semibold">
-                      {Math.round(scout.reputation)}/100
+                      {formatStanding(scout.reputation)}/100
                     </span>
                   </div>
                   <Progress
@@ -832,6 +834,8 @@ export function CareerScreen() {
                     indicatorClassName="bg-emerald-500"
                   />
                 </div>
+
+                <PersonalStandingHistory scout={scout} />
 
                 {/* Club trust */}
                 {currentClub && (

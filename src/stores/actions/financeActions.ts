@@ -1,4 +1,7 @@
+import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
 import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
+import { employerNegotiationSources } from "@/engine/reports/employerRecommendation";
+import { accountForAppliedTransfers } from "./weeklyTransferAccountability";
 /**
  * Finance, economics, equipment, agency, transfer negotiation, free agent,
  * and player loan actions extracted from gameStore.
@@ -31,7 +34,6 @@ import type {
   DataSubscriptionTier,
   TravelBudgetTier,
   OfficeEquipmentTier,
-  TransferRecord,
   EmployeeAssignment,
   TransferAddOn,
   GameState,
@@ -532,8 +534,9 @@ export function createFinanceActions(get: GetState, set: SetState) {
           ...gameState,
           finances,
           scout: {
-            ...gameState.scout,
-            reputation: standing,
+            ...recordReputationChange(gameState.scout, { ...careerDate(gameState), id: `staff-report:${workProductId}`,
+              label: `${product.employeeName} delivered a scouting report`, playerId: product.playerId,
+            }, standingChange),
             fatigue: Math.min(100, gameState.scout.fatigue + 2),
           },
           watchlist: gameState.watchlist.includes(product.playerId)
@@ -1170,6 +1173,8 @@ export function createFinanceActions(get: GetState, set: SetState) {
       const rng = createRNG(`${gameState.seed}-neg-init-${playerId}-${gameState.currentWeek}`);
       const negotiation = negotiationEngine.initiateNegotiation(rng, gameState, playerId, gameState.scout.currentClubId);
       if (!negotiation) return;
+      negotiation.startingDeliveryIds = [...employerNegotiationSources(gameState,playerId,negotiation.toClubId,
+        {season:gameState.currentSeason,week:gameState.currentWeek}).keys()];
       const player = gameState.players[playerId];
       const fromClub = gameState.clubs[negotiation.fromClubId];
       const playerName = player ? `${player.firstName} ${player.lastName}` : "Unknown";
@@ -1259,7 +1264,8 @@ export function createFinanceActions(get: GetState, set: SetState) {
       if (!windowOpen) return;
       const negotiations = gameState.activeNegotiations ?? [];
       const neg = negotiations.find((n) => n.id === negotiationId);
-      if (!neg || neg.phase !== "completed") return;
+      if (!neg || neg.phase !== "completed" || neg.registrationMovementId || gameState.scout.careerPath !== "club"
+        || gameState.scout.currentClubId !== neg.toClubId) return;
       const player = gameState.players[neg.playerId];
       const fromClub = gameState.clubs[neg.fromClubId];
       const toClub = gameState.clubs[neg.toClubId];
@@ -1328,21 +1334,16 @@ export function createFinanceActions(get: GetState, set: SetState) {
         return;
       }
 
-      const lifecycleState = withLifecycleWorld(gameState, resolution.state);
-      const matchingReport = Object.values(gameState.reports)
-        .filter((report) => report.playerId === neg.playerId && report.scoutId === gameState.scout.id)
-        .sort((a, b) => b.submittedSeason - a.submittedSeason || b.submittedWeek - a.submittedWeek)[0];
-      const transferRecord: TransferRecord = {
-        id: `tr_${neg.id}`, playerId: neg.playerId, reportId: matchingReport?.id ?? "",
-        scoutId: gameState.scout.id,
-        fromClubId: neg.fromClubId, toClubId: neg.toClubId, fee: transferFee,
-        transferSeason: gameState.currentSeason, transferWeek: gameState.currentWeek,
-        scoutConviction: matchingReport?.conviction ?? "recommend",
-        caAtTransfer: player.currentAbility,
-        seasonsSinceTransfer: 0,
-        accountabilityApplied: false,
-      };
-      const updatedNegs = negotiations.map((n) => n.id === negotiationId ? { ...n, phase: "completed" as const } : n);
+      const move = resolution.applied[0];
+      const sources = employerNegotiationSources(gameState,player.id,neg.toClubId,{ season:neg.season,week:neg.startWeek });
+      // Historic talks did not save source IDs. A same-week document has no reliable ordering in those saves.
+      const known = new Set(neg.startingDeliveryIds ?? [...sources.values()].filter(d =>
+        d.deliveredSeason < neg.season || (d.deliveredSeason === neg.season && d.deliveredWeek < neg.startWeek)).map(d => d.id));
+      const prior = { ...gameState, reportDeliveries:{ ...gameState.reportDeliveries,
+        ...Object.fromEntries([...sources].filter(([id]) => known.has(id))) } };
+      const lifecycleState = accountForAppliedTransfers({ beforeTick:prior,state:withLifecycleWorld(prior,resolution.state),
+        transfers:[{ playerId:player.id,fromClubId:neg.fromClubId,toClubId:neg.toClubId,fee:transferFee,season:move.season,week:move.week }] },[move],known);
+      const updatedNegs = negotiations.map((n) => n.id === negotiationId ? { ...n, phase:"completed" as const,registrationMovementId:move.id } : n);
       const feeLabel = transferFee >= 1_000_000
         ? `£${(transferFee / 1_000_000).toFixed(1)}M`
         : `£${Math.round(transferFee / 1_000)}K`;
@@ -1361,11 +1362,7 @@ export function createFinanceActions(get: GetState, set: SetState) {
       set({
         gameState: {
           ...lifecycleState,
-          activeNegotiations: updatedNegs, transferRecords: [...gameState.transferRecords, transferRecord],
-          reports: matchingReport
-            ? { ...gameState.reports, [matchingReport.id]: { ...matchingReport, clubResponse: "signed" } }
-            : gameState.reports,
-          inbox: [...gameState.inbox, completionMessage],
+          activeNegotiations: updatedNegs, inbox: [...lifecycleState.inbox, completionMessage],
         },
         activeNegotiationId: null, currentScreen: "dashboard" as GameScreen,
       });
@@ -1383,7 +1380,9 @@ export function createFinanceActions(get: GetState, set: SetState) {
       set({
         gameState: {
           ...gameState, activeNegotiations: updatedNegs, inbox: [...gameState.inbox, result.message],
-          scout: { ...gameState.scout, reputation: Math.max(0, Math.min(100, gameState.scout.reputation + result.reputationDelta)) },
+          scout: recordReputationChange(gameState.scout, { ...careerDate(gameState), id: `walk-away:${negotiationId}`,
+            label: result.message.title, playerId: neg.playerId,
+          }, result.reputationDelta),
         },
         activeNegotiationId: null, currentScreen: "dashboard" as GameScreen,
       });
@@ -1619,10 +1618,9 @@ export function createFinanceActions(get: GetState, set: SetState) {
         gameState.scout, deal, player, gameState.currentWeek, gameState.currentSeason, rng,
       );
 
-      const reputationUpdatedScout = {
-        ...gameState.scout,
-        reputation: Math.min(100, gameState.scout.reputation + result.reputationDelta),
-      };
+      const reputationUpdatedScout = recordReputationChange(gameState.scout, { ...careerDate(gameState),
+        id: `loan-monitor:${deal.id}:${monitoringKey}`, label: result.message.title, playerId: deal.playerId,
+      }, result.reputationDelta);
       const updatedScout = applyScoutSkillXp(
         reputationUpdatedScout,
         {

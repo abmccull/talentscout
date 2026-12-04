@@ -4,6 +4,9 @@ import { validPrivateRatingBook } from "@/types/privateProspectRating";
 import { FOLLOW_UP_QUESTIONS, validFollowUpQuestions } from "@/engine/observation/watchQuestionDefinitions";
 import { validTrialComparisons } from "@/engine/finance/trialComparisonRecords";
 import { validTrialEnquiries } from "@/engine/finance/trialEnquiryRecords";
+import { validReputationJournal } from "@/engine/career/reputationJournalValidation";
+import { validVerifiedScoutFinds } from "@/engine/core/types/discovery";
+import { validUrgentAssessment } from "@/engine/core/types/urgentAssessment";
 import { validProspectBacking } from "@/engine/reports/prospectBackingRecords";
 import { isPlacementFollowThroughBook } from "@/engine/finance/placementFollowThroughValidation";
 import { ALL_POSITIONS } from "@/engine/core/types/player";
@@ -239,6 +242,8 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
     || !Number.isFinite(scout.reputation) || !isObjectRecord(scout.skills)) {
     return invalidState("invalid scout identity or skills");
   }
+  if (scout.reputationJournal !== undefined && !validReputationJournal(scout.reputationJournal)) return invalidState("invalid reputation journal");
+  if (scout.verifiedFinds !== undefined && !validVerifiedScoutFinds(scout.verifiedFinds, scout.id)) return invalidState("invalid credited discoveries");
   if ("assistantScouts" in raw) return invalidState("obsolete staff roster in schema 5");
   if (raw.fieldworkPlans !== undefined && (!Array.isArray(raw.fieldworkPlans) || raw.fieldworkPlans.some(plan =>
     !isObjectRecord(plan) || typeof plan.sessionId !== "string" || !isObjectRecord(plan.activity)
@@ -260,6 +265,7 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
   if (raw.followUpQuestions !== undefined && !validFollowUpQuestions(raw.followUpQuestions)) return invalidState("invalid follow-up questions");
   if (raw.trialEnquiries !== undefined && !validTrialEnquiries(raw.trialEnquiries)) return invalidState("invalid trial enquiries");
   if (raw.trialComparisons !== undefined && !validTrialComparisons(raw.trialComparisons)) return invalidState("invalid trial comparisons");
+  if (raw.urgentAssessment !== undefined && !validUrgentAssessment(raw.urgentAssessment)) return invalidState("invalid urgent assessment");
   if (raw.prospectBacking !== undefined && !validProspectBacking(raw.prospectBacking)) return invalidState("invalid prospect follow-up");
   if (Array.isArray(state.schedule.activities) && state.schedule.activities.some(activity => {
     if (!activity || activity.backingWatch === undefined) return false;
@@ -309,6 +315,15 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
     loaded = ownsData ? state : structuredClone(state);
   } catch {
     return invalidState("game state is not cloneable");
+  }
+  // Legacy windows issued advisory mail without a stored recipient, deadline or settlement.
+  for (const message of loaded.inbox) {
+    if (typeof message?.id === "string" && message.id.startsWith("urgent-ua_")
+      && message.title === "Urgent Assessment Request" && typeof message.body === "string") {
+      message.title = "Archived assessment enquiry";
+      message.body = message.body.split(" by day ")[0] + ". This earlier enquiry closed without an assessment agreement.";
+      message.actionRequired = false;
+    }
   }
   const session = loaded.activeObservationSession;
   if (session && (session.state === "complete"

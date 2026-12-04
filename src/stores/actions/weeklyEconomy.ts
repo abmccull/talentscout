@@ -1,3 +1,4 @@
+import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
 import { settleAgencyOperatingPolicy } from "@/engine/finance/agencyStrategy";
 import type { GameState } from "@/engine/core/types";
 import { getReportMarketAudience } from "@/engine/reports/reportAudience";
@@ -190,10 +191,9 @@ export function processWeeklyEconomy(
       for (const effect of completedCourse.effects) {
         switch (effect.type) {
           case "reputationBonus":
-            updatedScout = {
-              ...updatedScout,
-              reputation: Math.min(100, updatedScout.reputation + effect.value),
-            };
+            updatedScout = recordReputationChange(updatedScout, {
+              ...careerDate(nextState), id: `qualification:${newCourseId}`, label: `Qualified · ${completedCourse.name}`,
+            }, effect.value);
             break;
           case "skillBonus":
             if (effect.target && effect.target in updatedScout.skills) {
@@ -346,10 +346,10 @@ export function processWeeklyEconomy(
     const reputationPenalty = Math.min(6, newlyFailedConsulting.length * 2);
     nextState = {
       ...nextState,
-      scout: {
-        ...nextState.scout,
-        reputation: Math.max(0, nextState.scout.reputation - reputationPenalty),
-      },
+      scout: recordReputationChange(nextState.scout, {
+        ...careerDate(nextState), id: "missed-engagement:" + newlyFailedConsulting.map(item => item.id).join("/"),
+        label: "Missed consulting deadline · " + newlyFailedConsulting.map(item => nextState.clubs[item.clubId]?.name ?? "Client").join(", "),
+      }, -reputationPenalty),
       inbox: [
         ...newlyFailedConsulting.map((contract) => ({
           id: `consulting:${contract.id}:failed`,
@@ -394,13 +394,10 @@ export function processWeeklyEconomy(
     nextState = {
       ...nextState,
       scout: retainerClose.reputationPenalty > 0
-        ? {
-            ...nextState.scout,
-            reputation: Math.max(
-              0,
-              nextState.scout.reputation - retainerClose.reputationPenalty,
-            ),
-          }
+        ? recordReputationChange(nextState.scout, {
+            ...careerDate(nextState), id: "retainer-closure:" + retainerProblems.map(event => event.referenceId).join("/"),
+            label: retainerProblems.map(event => event.title).join(" · "),
+          }, -retainerClose.reputationPenalty)
         : nextState.scout,
       inbox: [...retainerMessages, ...nextState.inbox],
     };
@@ -581,13 +578,11 @@ export function processWeeklyEconomy(
     lifestyleRepPenalty !== 0
     && !transactionReferenceIds.has(lifestyleReferenceId)
   ) {
-    const newReputation = Math.max(
-      0,
-      Math.min(100, nextState.scout.reputation + lifestyleRepPenalty),
-    );
     nextState = {
       ...nextState,
-      scout: { ...nextState.scout, reputation: newReputation },
+      scout: recordReputationChange(nextState.scout, { ...careerDate(nextState), id: lifestyleReferenceId,
+        label: "Professional lifestyle expectations",
+      }, lifestyleRepPenalty),
     };
     econFinances = {
       ...econFinances,

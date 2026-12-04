@@ -1,3 +1,4 @@
+import { isClubBlacklisted } from "../network/clubAccess";
 import type { Club, GameDate, GameState, InboxMessage, Position } from "../core/types";
 import type {
   AgencyPlacementAgreement, AgencyPlacementClause, AgencyPlacementClauseKind,
@@ -110,7 +111,7 @@ export function quoteAgencyPlacement(state: GameState, instruction: PlacementIns
   const finances = state.finances;
   const club = state.clubs?.[instruction.clubId];
   if (!finances || finances.careerPath !== "independent" || state.scout?.careerPath === "club"
-    || !club || !instruction.sourceId || !instruction.playerId || !Number.isFinite(club.budget)) return [];
+    || !club || isClubBlacklisted(finances, club.id) || !instruction.sourceId || !instruction.playerId || !Number.isFinite(club.budget)) return [];
   const player = state.players?.[instruction.playerId] ?? state.unsignedYouth?.[instruction.playerId]?.player
     ?? Object.values(state.unsignedYouth ?? {}).find(youth => youth.player.id === instruction.playerId)?.player;
   if (!player || state.retiredPlayers?.[player.id] || state.retiredPlayerIds?.includes(player.id)) return [];

@@ -1,3 +1,4 @@
+import { recordReputationChange } from "@/engine/career/reputationJournal";
 import type { GameState, InboxMessage, NarrativeEvent } from "@/engine/core/types";
 import { getSeasonLength } from "@/engine/core/gameLoop";
 import { createRNG } from "@/engine/rng";
@@ -398,10 +399,8 @@ export function projectExpiredNarrativeDefaults(
       eventChains: updatedChains,
       activeStorylines: updatedStorylines,
       scout: {
-        ...updated.scout,
-        reputation: Math.round(
-          Math.min(100, Math.max(0, processed.state.metrics[reputationMetric])) * 1_000,
-        ) / 1_000,
+        ...recordReputationChange(updated.scout, { ...now, id: `deadline:${decisionId}`, label: event.title },
+          processed.state.metrics[reputationMetric] - updated.scout.reputation),
         fatigue: Math.round(processed.state.metrics[fatigueMetric]),
       },
       inbox: [
@@ -421,7 +420,7 @@ export function projectExpiredNarrativeDefaults(
       ],
     };
     if (eventResult.updatedEvent.consequences?.length) {
-      updated = applyConsequences(updated, eventResult.updatedEvent.consequences);
+      updated = applyConsequences(updated, eventResult.updatedEvent.consequences, event);
     }
     updated = applyNarrativeRelationshipChoice(updated, event, choiceIndex);
     updated = applyRivalPoachBidConcession(updated, event, choiceIndex);
@@ -561,7 +560,7 @@ export function processWeeklyConsequenceLifecycle(state: GameState): GameState {
       ),
     };
   }
-  const projected = projectConsequenceMetrics(updated, maintained.state);
+  const projected = projectConsequenceMetrics(updated, maintained.state, processed.appliedConsequenceIds, processed.state);
   const repairedInbox = clearTerminalConsequenceInboxActions(
     projected.inbox,
     maintained.state,

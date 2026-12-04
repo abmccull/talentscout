@@ -1,3 +1,4 @@
+import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
 import { createConsequenceEngineState } from "@/engine/consequences";
 import type { WorldFact } from "@/engine/consequences/types";
 import type {
@@ -414,12 +415,9 @@ export function processWeeklyRoleResponsibilities(input: {
   };
 
   const scout = {
-    ...input.state.scout,
-    reputation: clamp(
-      input.state.scout.reputation + (resolution.reputationDelta ?? 0),
-      0,
-      100,
-    ),
+    ...recordReputationChange(input.state.scout, { ...careerDate(input.state), id: factId,
+      label: resolution.title,
+    }, resolution.reputationDelta ?? 0),
     clubTrust: clamp(
       input.state.scout.clubTrust + (resolution.clubTrustDelta ?? 0),
       0,

@@ -1,3 +1,4 @@
+import { isClubBlacklisted } from "../network/clubAccess";
 import type { GameState, Player, Position, UnsignedYouth } from "../core/types";
 import type { GoalkeeperMandate, MandateProspectRole, MandateVacancy, MandateVisit } from "../core/types/goalkeeperMandate";
 import { createRNG } from "../rng";
@@ -179,7 +180,7 @@ export function makeOpeningGoalkeeperMandate(
     .filter(
       (c) =>
         normalizeCountryKey(state.leagues[c.leagueId]?.country) === country &&
-        (!vacancy || c.id === vacancy.clubId) &&
+        !isClubBlacklisted(state.finances, c.id) && (!vacancy || c.id === vacancy.clubId) &&
         (!!vacancy || c.playerIds.some((pid) => state.players[pid]?.position === position)),
     )
     .sort((a, b) => a.reputation - b.reputation || a.id.localeCompare(b.id));

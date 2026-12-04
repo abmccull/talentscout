@@ -49,6 +49,8 @@ import {
   AGENCY_POLICY_DEFINITIONS,
   type AgencyStrategicPressure,
 } from "@/engine/finance/agencyStrategy";
+import { PersonalStandingHistory } from "./PersonalStandingHistory";
+import { formatStanding } from "@/engine/career/standingDisplay";
 import { LIFESTYLE_TIERS } from "@/engine/finance/lifestyle";
 import { TOTAL_ACHIEVEMENT_COUNT } from "@/stores/achievementStore";
 import {
@@ -238,12 +240,14 @@ export function CareerYouthWorkspace({
                   <span className="hidden text-xs font-normal text-zinc-400 group-open:inline">Hide measures</span>
                 </summary>
                 <div className="grid grid-cols-2 gap-3 border-t border-white/10 p-3 lg:grid-cols-4">
-                  <CareerMetricTile label="Reputation" value={`${Math.round(scout.reputation)}/100`} helper="Trust earned through decisions" tone="emerald" />
+                  <CareerMetricTile label="Reputation" value={`${formatStanding(scout.reputation)}/100`} helper="Trust earned through decisions" tone="emerald" />
                   <CareerMetricTile label="Placements" value={`${acceptedPlacements}`} helper={`${pendingPlacements} awaiting response`} tone="blue" />
                   <CareerMetricTile label="Discoveries" value={`${youthDiscoveryRecords.length}`} helper={`${scout.discoveryCredits.length} credited outcomes`} tone="amber" />
                   <CareerMetricTile label="Skill Average" value={`${averageSkill.toFixed(1)}/20`} helper={`${scout.reportsSubmitted} reports submitted`} />
                 </div>
               </details>
+
+              <PersonalStandingHistory scout={scout} />
 
               {scout.careerPath === "independent" && scout.careerTier >= 3 && finances && agencyPressure && (
                 <WorkspaceDisclosure

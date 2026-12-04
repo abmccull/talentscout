@@ -4,6 +4,8 @@ import { initializeFinances } from "@/engine/finance";
 import { closeSeniorScoutingCall, endorseVacancyFieldReport, seniorVacancyBook } from "@/engine/finance/seniorVacancy";
 import { seniorIntroductionQuotes, seniorIntroductionRecipients, sendSeniorIntroduction } from "@/engine/reports/seniorIntroductions";
 import { settleSeniorIntroductions } from "@/engine/reports/seniorRegistration";
+import { registrationCreditsForClub } from "@/engine/reports/registrationCreditRecords";
+import { getEmployeeTrackRecord } from "@/engine/finance/employeeTrackRecord";
 import { getLatestReportInScope } from "@/engine/reports/reportAccountability";
 import { selectOpportunityDrivenTransfers } from "@/engine/core/gameLoop";
 import { createRNG } from "@/engine/rng";
@@ -21,7 +23,7 @@ function world() {
   const clubs = { ...w.clubs, [seller]: { ...w.clubs[seller], playerIds: [...w.clubs[seller].playerIds, reserve.id] },
     [buyer]: { ...w.clubs[buyer], budget: 20_000_000, scoutingBudget: 90_000, weeklyWageBudget: 1_000_000 } };
   const watch: Observation = { id: "old-match", context: "liveMatch", matchId: "earlier-fixture", scoutId: scout.id, playerId: alternative,
-    week: 1, season: 3, notes: [], flaggedMoments: [], attributeReadings: [] };
+    week: 1, season: 3, notes: [], flaggedMoments: [{ phase:2,description:"Carried beyond the marker.",attribute:"dribbling",positive:true }], attributeReadings: [] };
   const report: ScoutReport = { id: "old-report", playerId: alternative, scoutId: scout.id, submittedWeek: 2, submittedSeason: 3,
     conviction: "recommend", summary: "He got his body across the defender.", attributeAssessments: [], strengths: [], weaknesses: [],
     evidenceObservationIds: [watch.id], qualityScore: 75, estimatedValue: 65_000 };
@@ -60,6 +62,10 @@ describe("the director's single trial place", () => {
     expect(paid.players[alternative].clubId).toBe(buyer);
     expect(paid.seniorIntroductions?.[id]?.status).toBe("registered");
     expect(paid.finances!.agencyPlacementAgreements).toHaveLength(1);
+    expect(paid.scout.reputation).toBe(sent.scout.reputation+2);
+    expect(registrationCreditsForClub(paid,buyer)).toMatchObject([{ sourceId:id,evidenceId:"old-match",reportId:"old-report",delta:2,
+      playerId:alternative,clubId:buyer,scoutId:"owner",season:3,week:4 }]);
+    expect(settleSeniorIntroductions(sent, JSON.parse(JSON.stringify(paid))).scout.reputation).toBe(paid.scout.reputation);
     expect(settleSeniorIntroductions(sent, paid).finances!.balance).toBe(paid.finances!.balance);
   });
   it("accepts cited advice to pass or an uncredited decline, and rejects stale or unsupported recommendations", () => {
@@ -113,7 +119,16 @@ describe("the director's single trial place", () => {
     expect(report.summary).toContain(product.employeeName);
     expect(backed.observations).toEqual({});
     expect(getLatestReportInScope(Object.values(backed.reports), state.scout.id, alternative)).toBeUndefined();
-    expect(nomination(backed, report.id).sent.finances!.seniorScoutingCall?.nominationId).toBeTruthy();
+    const { id,sent } = nomination(backed, report.id);
+    expect(sent.finances!.seniorScoutingCall?.nominationId).toBe(id);
+    const passed = settleSeniorIntroductions(sent,{ ...sent,currentWeek:4 });
+    const offer = Array.from({ length:60 },(_,i)=>selectOpportunityDrivenTransfers(passed,createRNG("terms-"+i))[0]).find(Boolean)!;
+    const move = resolvePlayerMovements(getLifecycleWorld(passed),[{...offer,type:"permanentTransfer"}],4,3,38);
+    const registered = settleSeniorIntroductions(passed,withLifecycleWorld(passed,move.state));
+    const cash = registered.finances!.transactions.find(t=>t.category === "placement")!;
+    expect(registered.observations).toEqual({});
+    expect(registrationCreditsForClub(registered,buyer)).toMatchObject([{ staffId:"associate",staffName:"R. Day",evidenceId:product.id }]);
+    expect(getEmployeeTrackRecord(registered.finances!,"associate")).toMatchObject({ placements:1,reputationGained:2,revenue:cash.amount });
     expect(endorseVacancyFieldReport(backed, "vacancy", product.id)).toBe(backed);
     const restricted = { ...state, finances: { ...state.finances!, staffWorkProducts: [{ ...product, clientClubId: seller }] } };
     expect(endorseVacancyFieldReport(restricted, "vacancy", product.id)).toBe(restricted);

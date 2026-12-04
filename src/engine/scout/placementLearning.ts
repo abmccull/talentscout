@@ -31,13 +31,15 @@ export function forecastWatchSources(
 type PlacementSources = Pick<GameState, "reports" | "placementReports">;
 type LearningCheckpoint = "debut" | "oneSeason" | "twoSeasons";
 
-function signingReport(scout: Scout, sources: PlacementSources, record: AlumniRecord): ScoutReport | undefined {
+export function signingReport(scout: Scout, sources: PlacementSources, record: AlumniRecord): ScoutReport | undefined {
   if (!record.placementReportId || !record.originatingReportId || !record.caseId) return;
   const pitch = sources.placementReports[record.placementReportId];
   const report = sources.reports[record.originatingReportId];
   if (report?.scoutId !== scout.id || pitch?.scoutId !== scout.id || report.playerId !== record.playerId
     || record.placedClubId !== pitch.targetClubId || pitch.clubResponse !== "accepted"
     || pitch.reportId !== report.id || pitch.caseId !== record.caseId || report.caseId !== record.caseId
+    || pitch.season > record.placedSeason || (pitch.season === record.placedSeason && pitch.week > record.placedWeek)
+    || report.submittedSeason > pitch.season || (report.submittedSeason === pitch.season && report.submittedWeek > pitch.week)
     || report.submittedSeason > record.placedSeason || (report.submittedSeason === record.placedSeason
       && report.submittedWeek > record.placedWeek)) return;
   return report;

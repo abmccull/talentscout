@@ -41,6 +41,8 @@ export interface AttributeAssessment {
 export type SeniorMinutesForecast = "debut" | "sustainedMinutes";
 
 export interface ScoutReport {
+  /** Receipt for an explicitly shared urgent assessment. No placement or cash is implied. */
+  urgentAssessmentDelivery?: { requestId: string; clubId: string; season: number; week: number };
   /** An owner's explicit endorsement of a signed-off colleague's match report for one vacancy. */
   staffVacancySource?: { workProductId: string; callId: string };
   seniorPassDeliveries?: { clubId: string; callId: string; season: number; week: number }[];
@@ -122,6 +124,8 @@ export interface ScoutReport {
   reputationDelta?: number;
   /** Reputation change applied when the report was retrospectively validated. */
   accuracyReputationDelta?: number;
+  /** Dated first review of the original accountable report. */
+  accuracyReviewDate?: import("./player").GameDate;
 
   /** Club's subsequent decision on the scouted player. */
   clubResponse?: "ignored" | "shortlisted" | "signed";
@@ -247,12 +251,13 @@ export interface ScoutingCase {
   legacyUnlinked?: boolean;
 }
 
-export type ReportDeliveryChannel = "marketplaceSale" | "directPlacement" | "seniorIntroduction" | "academyTrialNomination" | "seniorLoanTrial";
+export type ReportDeliveryChannel = "marketplaceSale" | "directPlacement" | "seniorIntroduction" | "academyTrialNomination" | "seniorLoanTrial" | "employerRecommendation";
 
 export type ReportDeliveryStatus = "delivered" | "awaitingDecision" | "resolved";
 
 /** An immutable record of report intelligence reaching a particular audience. */
 export interface ReportDelivery {
+  signingCredit?: import("./signingCredit").SigningCredit;
   id: string;
   caseId: string;
   /** Optional only for legacy placements that predate authored reports. */

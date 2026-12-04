@@ -104,6 +104,26 @@ export interface ScoutDevelopment {
   watchWeek?: { season: number; week: number; playerIds: string[]; sessionIds: string[] };
 }
 
+export interface ReputationEntry {
+  id: string;
+  season: number;
+  week: number;
+  label: string;
+  playerId?: string;
+  clubId?: string;
+  before: number;
+  delta: number;
+  after: number;
+}
+
+export interface ReputationJournal {
+  entries: ReputationEntry[];
+  seasons: { season: number; opening?: number; closing?: number }[];
+  /** The last observed balance survives trimming old display entries. */
+  balance: number;
+  sequence: number;
+}
+
 export interface Scout {
   id: string;
   firstName: string;
@@ -153,6 +173,7 @@ export interface Scout {
   independentTier?: IndependentTier;
   /** Global scouting reputation, 0–100. Determines job offer quality. */
   reputation: number;
+  reputationJournal?: ReputationJournal;
   /** Current-week responses to sources outside the contact book, including access costs. */
   unconnectedInquiries?: Contact["inquiryDecisions"];
   /** Trust level with current employer club, 0–100. Affects report weight. */
@@ -172,6 +193,7 @@ export interface Scout {
   // Lifetime career statistics
   reportsSubmitted: number;
   successfulFinds: number;
+  verifiedFinds?: Record<string, import("./discovery").VerifiedScoutFind>;
   /** IDs of players the scout discovered before any other scout. */
   discoveryCredits: string[];
 

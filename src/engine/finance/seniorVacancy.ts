@@ -1,3 +1,4 @@
+import { isClubBlacklisted } from "../network/clubAccess";
 import type { GameState, Player, Position, ScoutReport, StaffScoutingWorkProduct } from "../core/types";
 import type { SeniorScoutingCall } from "../core/types/seniorIntroduction";
 import { gameDateOrdinal } from "../core/gameDate";
@@ -17,7 +18,7 @@ export function seniorVacancyFilled(state: GameState, clubId: string, position: 
 }
 
 export function canAnswerSeniorCall(state: GameState, call: SeniorScoutingCall): boolean {
-  return state.finances?.seniorScoutingCall?.id === call.id && !call.closed && !call.nominationId
+  return state.finances?.seniorScoutingCall?.id === call.id && !isClubBlacklisted(state.finances, call.clubId) && !call.closed && !call.nominationId
     && state.scout.careerPath === "independent" && !state.scout.currentClubId && !!state.clubs[call.clubId]
     && gameDateOrdinal({ season: state.currentSeason, week: state.currentWeek }) <= gameDateOrdinal(call.expires)
     && !seniorVacancyFilled(state, call.clubId, call.position, call.playersAtPosition);

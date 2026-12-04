@@ -93,6 +93,13 @@ describe("weekly placement family decisions", () => {
     expect(signed.finances?.transactions.some(item => item.referenceId?.startsWith("youth-placement:"))).toBe(false);
     const replay = resolveWeek(signed);
     expect(replay.finances?.balance).toBe(signed.finances?.balance);
+    const credit = signed.placementReports[report.id].signingCredit;
+    expect(credit).toMatchObject({ movementId:signedAgreement!.movementId,sourceId:report.id,clubId:club.id,
+      playerId:youth.player.id,scoutId:loaded.scout.id,delta:signed.scout.reputation-loaded.scout.reputation });
+    expect(credit!.delta).toBeGreaterThan(0);
+    expect(signed.scout.reputationJournal!.entries.filter(e => e.id === "registration:"+signedAgreement!.movementId)).toHaveLength(1);
+    expect(replay.scout.reputation).toBe(signed.scout.reputation);
+    expect(replay.placementReports[report.id].signingCredit).toEqual(credit);
     expect(chooseYouthAgencyTerms(signed, report.id, "guaranteed")).toBe(signed);
     expect(chooseYouthAgencyTerms(alternate, report.id, "upside")).toBe(alternate);
     const expired = { ...alternate, currentSeason: open.expiresSeason + 1 };

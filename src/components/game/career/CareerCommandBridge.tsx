@@ -1,5 +1,7 @@
 "use client";
 
+import { formatStanding } from "@/engine/career/standingDisplay";
+
 import type { ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -43,7 +45,7 @@ export function CareerCommandBridge({
           <h1 id="career-command-bridge-title" className="mt-1 font-editorial text-3xl text-white sm:text-4xl">{scoutName}</h1>
           <p className="mt-2 text-sm font-medium text-zinc-200" data-testid="career-role-title">{viewModel.roleTitle}</p>
           <p className="mt-1 text-sm text-zinc-400">{viewModel.roleBase}</p>
-          <p className="mt-2 text-xs leading-5 text-zinc-400">Tier {careerTier} · {Math.round(reputation)} reputation · Youth mastery {specializationLevel}/20</p>
+          <p className="mt-2 text-xs leading-5 text-zinc-400">Tier {careerTier} · {formatStanding(reputation)} reputation · Youth mastery {specializationLevel}/20</p>
         </div>
       </header>
 

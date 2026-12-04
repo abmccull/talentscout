@@ -1,5 +1,7 @@
 "use client";
 
+import { formatStanding } from "@/engine/career/standingDisplay";
+
 import { useState, useEffect, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useGameStore, type GameScreen } from "@/stores/gameStore";
@@ -775,10 +777,10 @@ export function GameLayout({
           </div>
           <div className="mt-2 flex items-center justify-between text-xs">
             <span className="text-zinc-400">Reputation</span>
-            <span className="text-[color:var(--success)]">{Math.round(scoutReputation)}</span>
+            <span className="text-[color:var(--success)]">{formatStanding(scoutReputation)}</span>
           </div>
           <div role="progressbar" aria-label="Reputation" aria-valuemin={0} aria-valuemax={100}
-            aria-valuenow={Math.round(scoutReputation)} className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+            aria-valuenow={scoutReputation} className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
             <div
               className="h-full rounded-full bg-[color:var(--success)] transition-all"
               style={{ width: `${scoutReputation}%` }}
