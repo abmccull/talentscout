@@ -31,7 +31,7 @@ import type {
   ScoutingQuestionId,
 } from "@/engine/core/types";
 import { ACTIVITY_MODE_MAP, VENUE_PHASE_RANGES } from "@/engine/observation/types";
-import { getStrategicChoiceResolutions } from "@/engine/observation/quickInteraction";
+import { getStrategicChoiceResolutions } from "./strategicChoiceResults";
 import { createObservationSituation, createReturnGameSituation } from "@/engine/observation/situations";
 import { getSupportedCueClassifications } from "@/engine/scout/cueSemantics";
 import {

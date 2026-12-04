@@ -19,8 +19,10 @@ import type {
   SessionPhase,
   StrategicChoice,
   StrategicChoiceImpact,
-  StrategicChoiceResolution,
 } from "@/engine/observation/types";
+
+import { QUICK_CHOICE_IMPACTS, sanitizeChoiceImpact, normalizeLegacyChoice, buildChoiceResolution } from "./strategicChoiceResults";
+export { QUICK_CHOICE_IMPACTS, getStrategicChoiceResolutions } from "./strategicChoiceResults";
 
 // =============================================================================
 // INTERNAL TYPES
@@ -59,23 +61,6 @@ interface QuickInteractionTemplate {
   phase3Pool?: QuickPhaseTemplate[];
 }
 
-/**
- * Every outcome profile offers a different benefit/cost curve. None strictly
- * dominates another across insight, fatigue, and completed-session quality.
- */
-export const QUICK_CHOICE_IMPACTS: Record<
-  StrategicChoice["outcomeType"],
-  StrategicChoiceImpact
-> = {
-  priority: { insightPoints: 5, fatigueDelta: 2, qualityModifier: 0 },
-  technique: { insightPoints: 3, fatigueDelta: 1, qualityModifier: 2 },
-  network: { insightPoints: 2, fatigueDelta: 0, qualityModifier: 1 },
-  territory: { insightPoints: 4, fatigueDelta: 1, qualityModifier: 0 },
-};
-
-const MAX_CHOICE_INSIGHT = 6;
-const MAX_CHOICE_FATIGUE = 3;
-const MAX_CHOICE_QUALITY = 3;
 const PENDING_FOLLOW_UP_DESCRIPTION =
   "Your next decision will be shaped by the approach you lock in here.";
 
@@ -621,22 +606,6 @@ function buildChoice(
   };
 }
 
-/**
- * Clamps authored or legacy impacts so malformed state cannot create runaway
- * rewards or fatigue.
- */
-function sanitizeChoiceImpact(impact: StrategicChoiceImpact): StrategicChoiceImpact {
-  const boundedInteger = (value: number, maximum: number) =>
-    Number.isFinite(value)
-      ? Math.max(0, Math.min(maximum, Math.round(value)))
-      : 0;
-  return {
-    insightPoints: boundedInteger(impact.insightPoints, MAX_CHOICE_INSIGHT),
-    fatigueDelta: boundedInteger(impact.fatigueDelta, MAX_CHOICE_FATIGUE),
-    qualityModifier: boundedInteger(impact.qualityModifier, MAX_CHOICE_QUALITY),
-  };
-}
-
 /** Selects Phase 2 from the outcome the player actually locked in. */
 function resolvePhase2Template(
   template: QuickInteractionTemplate,
@@ -699,45 +668,6 @@ function createPendingFollowUpPhase(phase: SessionPhase): SessionPhase {
     selectedChoiceId: undefined,
     choiceResolution: undefined,
   };
-}
-
-function normalizeLegacyChoice(choice: StrategicChoice): StrategicChoice {
-  const legacyChoice = choice as StrategicChoice & { impact?: StrategicChoiceImpact };
-  return {
-    ...choice,
-    impact: sanitizeChoiceImpact(
-      legacyChoice.impact ?? QUICK_CHOICE_IMPACTS[choice.outcomeType],
-    ),
-  };
-}
-
-function buildChoiceResolution(
-  phaseIndex: number,
-  choice: StrategicChoice,
-): StrategicChoiceResolution {
-  return {
-    phaseIndex,
-    choiceId: choice.id,
-    choiceText: choice.text,
-    outcomeType: choice.outcomeType,
-    insightPointsAwarded: choice.impact.insightPoints,
-    fatigueDelta: choice.impact.fatigueDelta,
-    qualityModifier: choice.impact.qualityModifier,
-  };
-}
-
-/** Returns immutable strategic-choice snapshots in phase order. */
-export function getStrategicChoiceResolutions(
-  session: ObservationSession,
-): StrategicChoiceResolution[] {
-  if (session.mode !== "quickInteraction") return [];
-
-  return session.phases.flatMap((phase) => {
-    if (phase.choiceResolution) return [phase.choiceResolution];
-    if (!phase.selectedChoiceId) return [];
-    const selected = phase.choices?.find((choice) => choice.id === phase.selectedChoiceId);
-    return selected ? [buildChoiceResolution(phase.index, normalizeLegacyChoice(selected))] : [];
-  });
 }
 
 /**

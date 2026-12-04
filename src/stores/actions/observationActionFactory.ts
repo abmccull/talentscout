@@ -80,11 +80,6 @@ import {
   inquiryDecisionKey, recordInquiryDecision,
   restoreInquiryDecisions,
 } from "@/engine/observation/inquiryConsequences";
-import {
-  migrateQuickInteractionSession,
-  populateQuickInteractionPhases,
-  resolveQuickInteractionChoice,
-} from "@/engine/observation/quickInteraction";
 import type { ReflectionResult } from "@/engine/observation/reflection";
 import { applySessionEvidenceToHypotheses } from "@/engine/observation/evidence";
 import { chooseTouchlineAction, findTouchlineEncounter } from "@/engine/rivals/touchlineEncounter";
@@ -809,6 +804,9 @@ function buildSessionObserverContext(
 }
 
 export interface ObservationRuntime {
+  populateQuickInteractionPhases: typeof import("@/engine/observation/quickInteraction").populateQuickInteractionPhases;
+  migrateQuickInteractionSession: typeof import("@/engine/observation/quickInteraction").migrateQuickInteractionSession;
+  resolveQuickInteractionChoice: typeof import("@/engine/observation/quickInteraction").resolveQuickInteractionChoice;
   populateFullObservationPhases: typeof import("@/engine/observation/fullObservation").populateFullObservationPhases;
   collectAnalysisSubjects: typeof import("@/engine/observation/analysis").collectAnalysisSubjects;
   populateAnalysisPhases: typeof import("@/engine/observation/analysis").populateAnalysisPhases;
@@ -1037,7 +1035,7 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
           break;
         }
         case "quickInteraction":
-          session = populateQuickInteractionPhases(session, rng);
+          session = runtime().populateQuickInteractionPhases(session, rng);
           break;
       }
 
@@ -1113,7 +1111,7 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
       const { activeSession, gameState } = get();
       if (!activeSession) return;
       const sessionForStart = activeSession.mode === "quickInteraction"
-        ? migrateQuickInteractionSession(
+        ? runtime().migrateQuickInteractionSession(
             activeSession,
             createRNG(`${gameState?.seed ?? activeSession.id}-quick-branch-${activeSession.id}`),
           )
@@ -1209,7 +1207,7 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
       if (!activeSession) return;
       if (gameState && findTouchlineEncounter(gameState, activeSession)) return;
       const sessionForAdvance = activeSession.mode === "quickInteraction"
-        ? migrateQuickInteractionSession(
+        ? runtime().migrateQuickInteractionSession(
             activeSession,
             createRNG(`${gameState?.seed ?? activeSession.id}-quick-branch-${activeSession.id}`),
           )
@@ -1702,11 +1700,11 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
 
     selectStrategicChoice: (choiceId: string) => {
       const { activeSession, gameState } = get();
-      if (!activeSession || activeSession.state !== "active") return;
+      if (!activeSession || activeSession.state !== "active" || activeSession.mode !== "quickInteraction") return;
       const rng = createRNG(
         `${gameState?.seed ?? activeSession.id}-quick-branch-${activeSession.id}`,
       );
-      const updatedSession = resolveQuickInteractionChoice(activeSession, choiceId, rng);
+      const updatedSession = runtime().resolveQuickInteractionChoice(activeSession, choiceId, rng);
       commitSessionUpdate(updatedSession, gameState);
     },
   };
