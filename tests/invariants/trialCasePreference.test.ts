@@ -88,6 +88,13 @@ describe("using a second match in a trial decision", () => {
     const cited=trialComparisonEvidence(result,"blair","RB").find(x=>x.kind==="return");
     expect(cited?.sourceId).toBe(trialReturnCitationId(b.returns[0].question,b.returns[0].reading));
   });
+  it("lets a colleague's exact timed contest distinguish a positional brief, including from an adjacent question", () => {
+    const trial = {...reading("supports"),observer:"Jo Small",rolePassage:{position:"RB" as const,minute:49,route:1 as const,completed:true}};
+    const base = state(watch("ash",[11,14]),watch("blair",[11,14]));
+    const changed = assess(withReturn(base,"ash",trial,"defensiveIntervention"));
+    expect(changed.preferredId).toBe("ash");
+    expect(changed.candidates[0].returns[0]).toMatchObject({specificity:"role",reading:{observer:"Jo Small"}});
+  });
   it("keeps a strong established role case ahead of a thin adjacent question", () => {
     const direct = {...watch("ash",[11,14]),rolePassage:{position:"RB" as const,route:1 as const,minute:42,completed:true}};
     const base = withReturn(state(direct,watch("blair",[8,11])),"ash",reading("supports","ash-two"));

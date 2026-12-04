@@ -159,3 +159,28 @@ it("accepts a recorded goalkeeper action on the cross only after it happens", ()
   expect(recordedRoleAction([known], keeper.id, "trial-ST", at)).toBeUndefined();
   expect(recordedRoleAction([recorded], keeper.id, "trial-GK", at)).toBeUndefined();
 });
+
+it("keeps the owner's competing preference and files the return source they actually select", () => {
+  const vacancy = activeTrialVacancies(state)[0];
+  const original = state.finances!.goalkeeperMandate!.keeper.playerId;
+  const manual = { vacancyId: vacancy.id, candidateIds: [original,alternative] as [string,string],
+    preferredId: original, reason: "Keep the original nominee while we check traffic at the far post." };
+  const before = saveTrialComparison(state, manual);
+  const source = before.observations["crowded-cross"];
+  const second = { ...source, id: "other-day", watchSourceId: "other-ground" };
+  const reading = { sourceId: "other-ground", footballSourceId: "other-ground", evidenceId: second.id, observer: "Sam Walsh",
+    place: "Petworth", detail: "Stepped across the runner and caught the cross.", direction: "supports" as const,
+    season: before.currentSeason, week: before.currentWeek };
+  const after = { ...before, observations: { ...before.observations, [second.id]:second }, followUpWatchHistory: {
+    [alternative]:{"trial-GK":[reading]} } };
+  expect(activeTrialVacancies(after)[0].candidates[0].id).toBe(alternative);
+  expect(getTrialPreference(after,vacancy.id,original)).toEqual(before.trialComparisons?.[vacancy.id]);
+  const selected = trialComparisonEvidence(after,alternative,"GK").find(s=>s.kind==="return")!;
+  const revised = saveTrialComparison(after,{...manual, preferredId:alternative, reason:"A second ground supplied the cross.",
+    sourceIds:[undefined,selected.sourceId]});
+  const saved = getTrialPreference(revised,vacancy.id,alternative);
+  expect(saved?.sourceRefs).toContainEqual(expect.objectContaining({playerId:alternative,sourceId:selected.sourceId,observer:"Sam Walsh",
+    detail:"Petworth · Stepped across the runner and caught the cross."}));
+  expect(revised.finances).toBe(before.finances);
+  expect(migrateSaveState(JSON.parse(JSON.stringify(revised))).trialComparisons?.[vacancy.id]).toEqual(saved);
+});

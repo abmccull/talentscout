@@ -1,5 +1,5 @@
-import type { GameState, MatchRolePassage, Observation, Position } from "../core/types";
-import { describeRolePassage, rolePassageAnswers } from "../match/rolePassages";
+import type { GameState, Observation, Position } from "../core/types";
+import { describeRolePassage, isMatchRolePassage, rolePassageAnswers } from "../match/rolePassages";
 import { gameDateOrdinal } from "../core/gameDate";
 import { footballKey, questionReadings, returnSourceKey } from "../observation/returnReadingHistory";
 import { documentedRoleAction } from "../observation/trialRoleEvidence";
@@ -37,11 +37,6 @@ function direction(entry: TrialCaseReturn) {
   return entry.reading.evidenceId && (value === "supports" || value === "concerns" || value === "mixed") ? value : undefined;
 }
 
-function usablePassage(p: MatchRolePassage | undefined): p is MatchRolePassage {
-  return !!p && Object.hasOwn(vacancyBrief, p.position) && typeof p.completed === "boolean" && (p.route === 0 || p.route === 1)
-    && Number.isInteger(p.minute) && p.minute >= 0 && p.minute <= 120;
-}
-
 function observationKey(watch: Observation) {
   return footballKey(watch.watchSourceId ?? watch.matchId ?? watch.sourceSessionId ?? watch.activityInstanceId ?? watch.id);
 }
@@ -59,9 +54,10 @@ export function trialCaseReturns(state: GameState, playerId: string, position: P
       const original = reading.commissionedFrom && state.observations?.[reading.commissionedFrom];
       if (original && original.playerId === playerId && observationKey(original) === key) continue;
       const source = reading.evidenceId && state.observations?.[reading.evidenceId];
-      const passage = source && source.playerId === playerId && source.scoutId === state.scout.id
+      const observed = source && source.playerId === playerId && source.scoutId === state.scout.id
         && observationKey(source) === key && gameDateOrdinal(source) === gameDateOrdinal(reading) ? source.rolePassage : undefined;
-      const exact = usablePassage(passage) && vacancyBrief[passage.position].request === vacancyBrief[position].request && rolePassageAnswers(passage, question);
+      const passage = isMatchRolePassage(reading.rolePassage) ? reading.rolePassage : observed;
+      const exact = isMatchRolePassage(passage) && vacancyBrief[passage.position].request === vacancyBrief[position].request && rolePassageAnswers(passage, question);
       const specificity = exact ? "role" : relevance(question, position);
       if (!specificity) continue;
       const item = { question, reading, specificity };
@@ -81,14 +77,13 @@ interface FiledAction {
   detail: string;
 }
 
-function initialActions(watches: readonly Observation[], position: Position, visits: Set<string>): FiledAction[] {
+function filedActions(watches: readonly Observation[], position: Position): FiledAction[] {
   const skill = vacancyBrief[position].skill;
   const actions: FiledAction[] = [];
   for (const watch of watches) {
     const key = observationKey(watch);
-    if (visits.has(key)) continue;
     const passage = watch.rolePassage;
-    if (usablePassage(passage) && vacancyBrief[position].request === vacancyBrief[passage.position].request) {
+    if (isMatchRolePassage(passage) && vacancyBrief[position].request === vacancyBrief[passage.position].request) {
       actions.push({ key, specific: true, polarity: passage.completed ? "supports" : "concerns",
         detail: passage.minute + "′ · The player " + describeRolePassage(passage) + "." });
       continue;
@@ -140,20 +135,21 @@ export function assessTrialCandidateCases(state: GameState, position: Position, 
   const watches = new Map<string, Observation[]>();
   const ids = new Set(candidates.map(c => c.id));
   for (const watch of Object.values(state.observations ?? {})) {
-    if (!ids.has(watch.playerId) || watch.scoutId !== state.scout.id || gameDateOrdinal(watch) > today || !isFirsthandVisit(watch)) continue;
+    if (!ids.has(watch.playerId) || watch.scoutId !== state.scout.id || gameDateOrdinal(watch) > today || !(isFirsthandVisit(watch) || (watch.context === "liveMatch" && watch.matchId && isMatchRolePassage(watch.rolePassage)))) continue;
     const rows = watches.get(watch.playerId) ?? [];
     rows.push(watch);
     watches.set(watch.playerId, rows);
   }
   const rows: TrialCandidateCase[] = candidates.map(candidate => {
     const { rows: returns, visited } = trialCaseReturns(state, candidate.id, position, today);
-    const first = initialActions(watches.get(candidate.id) ?? [], position, visited);
+    const observed = filedActions(watches.get(candidate.id) ?? [], position);
+    const first = observed.filter(action => !visited.has(action.key));
     const later = returns.flatMap(entry => {
       const polarity = direction(entry);
       return polarity ? [{ key: returnSourceKey(entry.reading), specific: entry.specificity === "role",
         polarity, detail: entry.reading.detail }] : [];
     });
-    const all = [...first, ...later];
+    const all = [...observed, ...later];
     const standing = assessActions(all);
     const best = all.filter(a => a.specific);
     const latest = (best.length ? best : all).at(-1);
