@@ -387,6 +387,10 @@ export interface GameStoreState {
   sendSeniorIntroduction: (playerId: string, clubId: string, choice: "guaranteed" | "upside", quoteId: string, reportId?: string) => void;
   closeSeniorScoutingCall: (id: string, passReportId?: string) => void;
   endorseVacancyFieldReport: (callId: string, workId: string) => void;
+  askTrialEnquiry: (vacancyId: string, playerId: string, topic: import("@/engine/finance/trialEnquiries").TrialEnquiryTopic) => Promise<void>;
+  saveTrialComparison: (input: import("@/engine/finance/trialComparisonRecords").TrialComparisonInput) => Promise<void>;
+  submitVacancyLoan: (callId: string, playerId: string, reportId: string) => Promise<void>;
+  enquirePlacementMinutes: (playerId: string, clubId: string) => Promise<void>;
   submitReport: (
     conviction: ConvictionLevel,
     summary: string,

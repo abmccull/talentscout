@@ -8,6 +8,9 @@
 import { createScoutingDecisionReceipt, reconcileScoutingDecisionReviews } from "@/engine/youth/decisionReviews";
 import { sendSeniorIntroduction } from "@/engine/reports/seniorIntroductions";
 import { closeSeniorScoutingCall, endorseVacancyFieldReport } from "@/engine/finance/seniorVacancy";
+import type { GameState } from "@/engine/core/types";
+import type { TrialComparisonInput } from "@/engine/finance/trialComparisonRecords";
+import type { TrialEnquiryTopic } from "@/engine/finance/trialEnquiries";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { conflictsWithGoalkeeperFirstCall } from "@/engine/finance/goalkeeperFirstCall";
 import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
@@ -113,7 +116,42 @@ function recordRetainerReportDelivery(
 }
 
 export function createReportActions(get: GetState, set: SetState) {
+  // A lazy workspace may finish loading after the owner has advanced or switched careers.
+  async function applyTrialDecision(load: () => Promise<(state: GameState) => GameState>) {
+    const initial = get().gameState;
+    if (!initial || get().weekSimulation || isWeekPlanningLocked(initial)) return;
+    const decide = await load();
+    const current = get();
+    const state = current.gameState;
+    if (!state || current.weekSimulation || isWeekPlanningLocked(state) ||
+      state.scout.id !== initial.scout.id || state.seed !== initial.seed ||
+      state.currentSeason !== initial.currentSeason || state.currentWeek !== initial.currentWeek) return;
+    const next = decide(state);
+    if (next === state) return;
+    set({ gameState: next });
+    queueGameplayAutosave(snapshotPersistedGameState(next, current.activeSession), set);
+  }
   return {
+    askTrialEnquiry: (vacancyId: string, playerId: string, topic: TrialEnquiryTopic) =>
+      applyTrialDecision(async () => {
+        const { askTrialEnquiry } = await import("@/engine/finance/trialEnquiries");
+        return state => askTrialEnquiry(state, vacancyId, playerId, topic);
+      }),
+    saveTrialComparison: (input: TrialComparisonInput) =>
+      applyTrialDecision(async () => {
+        const { saveTrialComparison } = await import("@/engine/finance/trialComparisons");
+        return state => saveTrialComparison(state, input);
+      }),
+    submitVacancyLoan: (callId: string, playerId: string, reportId: string) =>
+      applyTrialDecision(async () => {
+        const { submitVacancyLoan } = await import("@/engine/finance/vacancyLoanTrial");
+        return state => submitVacancyLoan(state, callId, playerId, reportId);
+      }),
+    enquirePlacementMinutes: (playerId: string, clubId: string) =>
+      applyTrialDecision(async () => {
+        const { enquirePlacementMinutes } = await import("@/engine/finance/placementFollowThrough");
+        return state => enquirePlacementMinutes(state, playerId, clubId);
+      }),
     endorseVacancyFieldReport: (callId: string, workId: string) => {
       const current = get();
       if (!current.gameState || current.weekSimulation || isWeekPlanningLocked(current.gameState)) return;

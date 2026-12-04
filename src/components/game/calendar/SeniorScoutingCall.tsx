@@ -10,6 +10,9 @@ import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { useGameStore } from "@/stores/gameStore";
 import { Button } from "@/components/ui/button";
 import { SeniorIntroductionPanel } from "../agency/SeniorIntroductionPanel";
+import { RecordedTrialPreference, TrialComparison } from "./TrialComparison";
+import { TrialEnquiries } from "./TrialEnquiries";
+import { VacancyLoanChoice, VacancyLoanStatus } from "./VacancyLoanChoice";
 
 export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: { state: GameState; focusOnOpen: boolean; onFocusHandled: () => void }) {
   const schedule = useGameStore(s => s.scheduleMatch);
@@ -47,6 +50,7 @@ export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: 
   const filed = Object.values(state.reports).filter(r => r.playerId === player?.id && (r.conviction !== "note" || r.recommendedAction === "pass")
     && seniorReportWatch(state, call, r)).sort((a,b) => b.submittedSeason - a.submittedSeason || b.submittedWeek - a.submittedWeek || (b.revision ?? 0) - (a.revision ?? 0))[0];
   const nominee = call.nominationId && state.seniorIntroductions?.[call.nominationId];
+  const loan = call.nominationId && state.loanRecommendations?.find(row => row.id === call.nominationId);
   const locked = busy || isWeekPlanningLocked(state);
   const openVacancy = call.kind === "openVacancy";
   return <section aria-label="First-team scouting call" className="mb-5 border-b border-[var(--border)] pb-4">
@@ -54,13 +58,16 @@ export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: 
     <p className="mt-1 text-sm">{call.reason}. {openVacancy ? <>One trial place for a {call.position} who can {vacancyBrief[call.position].request}.
       {named && <> The director has mentioned {named.firstName} {named.lastName}.</>} You can put forward someone your agency has watched.</>
       : <>The director wants your view on {name} ({call.position}).</>} Reply by S{call.expires.season} W{call.expires.week}.</p>
-    {call.closed ? <p className="mt-2 text-sm">{call.closed}</p> : nominee ? <SeniorIntroductionPanel playerId={nominee.playerId}
+    {loan ? <VacancyLoanStatus recommendationId={loan.id} /> : call.closed ? <p className="mt-2 text-sm">{call.closed}</p> : nominee ? <SeniorIntroductionPanel playerId={nominee.playerId}
       reportId={nominee.source.kind === "report" ? nominee.source.id : undefined} preferredClubId={club.id} onlyPreferred /> : <>
       {openVacancy && book.length > 0 && <label className="mt-3 grid max-w-md gap-1 text-sm">Choose a candidate
         <select value={player?.id} onChange={e => { pick(e.target.value); setBookingFeedback(""); }}
           className="min-h-11 rounded border border-[var(--border)] bg-[var(--background)] px-2">
           {book.map(p => <option key={p.id} value={p.id}>{p.firstName} {p.lastName} · {p.id === call.playerId ? "Director’s suggestion" : "Agency scouting book"}</option>)}
         </select></label>}
+      {openVacancy && <TrialComparison vacancyId={call.id} />}
+      {openVacancy && player && <TrialEnquiries vacancyId={call.id} playerId={player.id} />}
+      {openVacancy && player && filed && <VacancyLoanChoice callId={call.id} playerId={player.id} reportId={filed.id} />}
       {player && fixture && <div className="mt-2">
         <p className="mb-1 text-sm">{state.clubs[fixture.homeClubId]?.name} v {state.clubs[fixture.awayClubId]?.name} · W{fixture.week}. Check the team sheet for {name} at kickoff.</p>
         <Button size="sm" variant="outline" disabled={isWeekPlanningLocked(state)} onClick={() => {
@@ -101,5 +108,6 @@ export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: 
         : <SeniorIntroductionPanel key={player.id} playerId={player.id} reportId={filed.id} preferredClubId={club.id} onlyPreferred />)}
       <Button size="sm" variant="ghost" disabled={locked} onClick={() => close(call.id)}>Close without a recommendation</Button>
     </>}
+    {(call.closed || call.nominationId) && <RecordedTrialPreference vacancyId={call.id} />}
   </section>;
 }

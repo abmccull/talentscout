@@ -1,4 +1,5 @@
 import type { GameState } from "../core/types";
+import { rememberAcademyRecommendation } from "./placementRecommendationMemory";
 import type { GoalkeeperMandate, GoalkeeperMandateChoice, MandateVisit } from "../core/types/goalkeeperMandate";
 import { removeActivity } from "../core/calendar";
 import { isWeekPlanningLocked } from "../core/quickScout";
@@ -214,5 +215,7 @@ export function resolveGoalkeeperMandateChoice(state: GameState, choice: Goalkee
     }
     updated = { ...m, visits: m.visits.map((v) => (v.id === visit.id ? changed : v)) };
   }
-  return reserveStandingCover(withMandate(next, updated));
+  const booked = reserveStandingCover(withMandate(next, updated));
+  return choice.kind === "nominate" || (choice.kind === "advise" && choice.verdict === "recommend")
+    ? rememberAcademyRecommendation(booked) : booked;
 }

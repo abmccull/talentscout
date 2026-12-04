@@ -2,6 +2,9 @@ import { readObservationSnapshot, type ObservationSaveSnapshot } from "./observa
 import { WATCHLIST_TAGS } from "@/engine/core/types";
 import { validPrivateRatingBook } from "@/types/privateProspectRating";
 import { validFollowUpQuestions } from "@/engine/observation/watchQuestionDefinitions";
+import { validTrialComparisons } from "@/engine/finance/trialComparisonRecords";
+import { validTrialEnquiries } from "@/engine/finance/trialEnquiryRecords";
+import { isPlacementFollowThroughBook } from "@/engine/finance/placementFollowThroughValidation";
 import { ALL_POSITIONS } from "@/engine/core/types/player";
 import { getSeasonLength } from "@/engine/core/gameDate";
 import { reconcileScenarioAuthority } from "@/engine/scenarios/scenarioAuthority";
@@ -254,6 +257,9 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
     return invalidState("invalid watchlist note");
   }
   if (raw.followUpQuestions !== undefined && !validFollowUpQuestions(raw.followUpQuestions)) return invalidState("invalid follow-up questions");
+  if (raw.trialEnquiries !== undefined && !validTrialEnquiries(raw.trialEnquiries)) return invalidState("invalid trial enquiries");
+  if (raw.trialComparisons !== undefined && !validTrialComparisons(raw.trialComparisons)) return invalidState("invalid trial comparisons");
+  if (raw.placementFollowThrough !== undefined && !isPlacementFollowThroughBook(raw.placementFollowThrough)) return invalidState("invalid placement follow-through");
   if (raw.prospectPassBook !== undefined && !validPassBook(raw.prospectPassBook)) {
     return invalidState("invalid prospect pass book");
   }

@@ -10,6 +10,7 @@ import { createRNG } from "@/engine/rng";
 import { getCommissionDisclosureRisk } from "@/engine/youth/caseWork";
 import { canPitchPlacementReport } from "@/engine/youth/placementOffers";
 import { canNominateForSeniorCall, fitsSeniorVacancy } from "../finance/seniorVacancy";
+import { rememberSeniorRecommendation } from "../finance/placementRecommendationMemory";
 
 export interface SeniorRecipient {
   club: Club;
@@ -88,6 +89,7 @@ export function seniorIntroductionRecipients(state: GameState, playerId: string,
     .map(item => item.targetClubId));
   return [...recipients].flatMap(([clubId, reason]): SeniorRecipient[] => {
     const club = state.clubs[clubId];
+    if (state.loanRecommendations?.some(r => r.agencyTrial && r.status === "pending" && r.playerId === playerId && r.targetClubId === clubId)) return [];
     const call = finance.seniorScoutingCall;
     const vacancy = call?.kind === "openVacancy" && call.clubId === clubId && report && canNominateForSeniorCall(state, call, report) ? call : undefined;
     if (report?.staffVacancySource && !vacancy) return [];
@@ -148,5 +150,5 @@ export function sendSeniorIntroduction(state: GameState, playerId: string, clubI
     const finance = updated.finances!;
     updated = { ...updated, finances: { ...finance, seniorScoutingCall: { ...finance.seniorScoutingCall!, nominationId: intro.id } } };
   }
-  return { ...updated, seniorIntroductions: { ...state.seniorIntroductions, [intro.id]: intro } };
+  return rememberSeniorRecommendation({ ...updated, seniorIntroductions: { ...state.seniorIntroductions, [intro.id]: intro } }, intro.id);
 }

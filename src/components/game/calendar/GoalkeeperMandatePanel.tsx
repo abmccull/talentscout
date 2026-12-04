@@ -13,6 +13,8 @@ import { getCountryDisplayName } from "@/lib/country";
 import { gameDateOrdinal } from "@/engine/core/gameDate";
 import { useGameStore } from "@/stores/gameStore";
 import { PayrollDecisionPreview } from "../agency/AgencyCashCalendar";
+import { RecordedTrialPreference, TrialComparison } from "./TrialComparison";
+import { TrialEnquiries } from "./TrialEnquiries";
 const SeniorScoutingCallPanel = dynamic(() => import("./SeniorScoutingCall").then(module => module.SeniorScoutingCallPanel));
 
 const pounds = new Intl.NumberFormat("en-GB", { currency: "GBP", style: "currency", maximumFractionDigits: 0 });
@@ -147,6 +149,7 @@ function AcademyMandatePanel({ state }: { state: GameState }) {
       <p className={detail}>{club} has first call on unsigned {mandateRoleName(mandate)} recommendations in {getCountryDisplayName(mandate.country)} through W{mandate.deadlineWeek}, unless the vacancy closes sooner.
         {mandate.status === "accepted" && " A supported recommendation or pass earns " + pounds.format(mandate.assessmentFee) + " in W" + (mandate.deadlineWeek + 1) + "."}</p>}
     {mandate.outcome && <p role="status" className="mt-2 text-sm font-semibold text-amber-100">{mandate.outcome}</p>}
+    {mandate.advice && <RecordedTrialPreference vacancyId={mandate.id} />}
     {alternative && <button type="button" className={secondary + " mt-2"} onClick={() => {
       const store = useGameStore.getState();
       store.selectPlayer(alternative.prospect.playerId);
@@ -161,6 +164,10 @@ function AcademyMandatePanel({ state }: { state: GameState }) {
       <ul className="my-2 space-y-1">{later.map(v => <li key={v.id} className={detail}>{date(v)} · {mandateVisitSubject(mandate, v).name} · {v.ground.groundName}{v.funded && " · Club covers travel"}</li>)}</ul>
     </details>}
     {mandate.status === "accepted" && <div className="mt-3">
+      {mandate.vacancy !== "filled" && <>
+        <TrialComparison vacancyId={mandate.id} />
+        <TrialEnquiries vacancyId={mandate.id} playerId={mandate.keeper.playerId} />
+      </>}
       <div className="flex flex-wrap gap-2">{choice({ kind: "advise", verdict: "recommend" }, "Recommend a trial")}{choice({ kind: "advise", verdict: "pass" }, "Advise the club to pass")}</div>
       {adviceRestriction && <p className="mt-1 text-xs leading-5 text-zinc-400">{adviceRestriction}</p>}
       {mandate.vacancy !== "filled" && <AcademyTrialChoice key={mandate.id} state={state} mandate={mandate} decide={act} />}
@@ -195,6 +202,7 @@ function AcademyTrialChoice({ state, mandate, decide }: { state: GameState; mand
         </select>
       </label>
       <p className={detail}>{report.summary}</p>
+      <TrialEnquiries vacancyId={mandate.id} playerId={candidate.prospect.playerId} />
       <p className={detail}>At the trial the club wants to see him {brief.request}.</p>
       <p className={detail}>{moment
         ? `Your cited watch · S${moment.watch.season} W${moment.watch.week} · ${moment.mark.description}`
@@ -215,6 +223,7 @@ function MandateArchive({ state, cases }: { state: GameState; cases: GoalkeeperM
       <h3 className="font-semibold">S{record.season} · {state.clubs[record.clubId]?.name}</h3>
       <p className={detail}>{record.keeper.name} · {record.winger.name}</p>
       <p className={detail}>{record.outcome}</p>
+      <RecordedTrialPreference vacancyId={record.id} />
       <ul className="mt-2">{record.history.map((entry, i) => <li key={i} className="text-xs leading-5 text-zinc-400">W{entry.week} · {entry.text}</li>)}</ul>
     </article>)}
   </details>;
