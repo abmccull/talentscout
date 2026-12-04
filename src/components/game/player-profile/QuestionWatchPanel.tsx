@@ -28,7 +28,7 @@ function BookingChoices({ state, playerId }: { state: GameState; playerId: strin
   const [dayChoice, setDay] = useState(5);
   const who = resolvePlayerEntity(state, playerId)!;
   const store = useGameStore.getState();
-  const available = useMemo(() => store.getAvailableCalendarActivities(), [store,state]);
+  const available = useMemo(() => store.getAvailableCalendarActivities(), [store]);
   const earliest = state.schedule.decisionProgress?.day ?? 0;
   const day = Math.max(earliest, dayChoice);
   const fixtures = useMemo(() => getWeekFixtureIds(state.fixtures, state.currentSeason, state.currentWeek)
@@ -94,7 +94,7 @@ function BookingChoices({ state, playerId }: { state: GameState; playerId: strin
       }}>{booked ? "Watch the booked match" : "Book this match"}</Button>
       {!booked && otherWork(ownerDay,ownerMatch.id)}
     </div>}
-    {nextFixture && <p>Next published fixture · W{nextFixture.week} · {state.clubs[nextFixture.homeClubId]?.name} v {state.clubs[nextFixture.awayClubId]?.name}. Check that week's calendar for access and selection.</p>}
+    {nextFixture && <p>Next published fixture · W{nextFixture.week} · {state.clubs[nextFixture.homeClubId]?.name} v {state.clubs[nextFixture.awayClubId]?.name}. Check that week’s calendar for access and selection.</p>}
     {!reserved && option && <div className="space-y-2">
       <label className="grid gap-1">Fixture for a colleague
         <select className={control} value={option.event.id} onChange={e => { setEvent(e.target.value); setFeedback(""); }}>
