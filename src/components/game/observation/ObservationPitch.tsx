@@ -24,6 +24,7 @@ interface ObservationPitchProps {
   phase: SessionPhase;
   selectedPlayerId: string | null;
   onSelectPlayer: (playerId: string) => void;
+  showHalfTimeLink?: boolean;
 }
 
 const buttonClass = "min-h-11 rounded border border-[var(--border)] px-3 text-sm font-medium text-[var(--foreground)] hover:bg-[var(--surface-raised)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)] disabled:opacity-45";
@@ -51,7 +52,7 @@ function FrameAccount({ film, seconds, label, angle }: { film: EyeTestPossession
   </section>;
 }
 
-function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: ObservationPitchProps) {
+function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer, showHalfTimeLink }: ObservationPitchProps) {
   const film = useMemo(() => session.recordedFilm
     ? session.recordedFilm[phase.index] && preparedFilm(session.recordedFilm[phase.index])
     : getEyeTestPossession(session, phase.index), [session, phase.index]);
@@ -263,6 +264,7 @@ function EyeTestPitch({ session, phase, selectedPlayerId, onSelectPlayer }: Obse
   return <section ref={surface} className="min-w-0 bg-[var(--surface)] px-2 py-2 sm:px-4 lg:px-5" aria-labelledby="observation-pitch-heading" data-testid="observation-pitch" data-field-watch>
     <header className="mb-1 flex items-baseline justify-between gap-2 text-sm">
       <h2 id="observation-pitch-heading" tabIndex={-1} className="font-editorial text-lg">{film.clip.v !== 1 ? (film.clip.ground?.groundName ?? "Touchline watch") : "Touchline watch"}</h2>
+      {showHalfTimeLink && <button type="button" className="min-h-11 text-sm font-semibold text-[var(--primary)]" onClick={() => document.getElementById("halftime-read-title")?.focus()}>Half-time choices</button>}
       <span className="text-sm tabular-nums text-[var(--muted-foreground)]">{phase.minute}′ · Passage {phase.index + 1}</span>
     </header>
     <div className={comparison ? "grid gap-3 xl:grid-cols-2" : ""}>
