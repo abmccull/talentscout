@@ -99,7 +99,7 @@ const fieldContexts = new Set<Observation["context"]>(["liveMatch","followUpSess
 export function markedDetail(entry: Pick<ReflectionJournalEntry, "eyeTestMarks" | "eyeTestClips"> | undefined, playerId: string, question: FollowUpQuestionId) {
   type MarkFinding = Pick<FollowUpReading, "evidenceId" | "detail" | "direction">;
   let withheld: MarkFinding | undefined;
-  let accepted: MarkFinding | undefined;
+  const findings = new Map<string, MarkFinding>();
   for (const mark of entry?.eyeTestMarks ?? []) {
     if (mark.contextual || mark.playerId !== playerId) continue;
     const clip = entry?.eyeTestClips?.find(c => c.id === mark.clipId);
@@ -109,29 +109,35 @@ export function markedDetail(entry: Pick<ReflectionJournalEntry, "eyeTestMarks" 
     const event = clip.events.findLast(e => e.actorId === playerId && e.at <= t && t - e.at <= 1.95);
     const receiving = event?.kind === "receive";
     const underPressure = receiving && mark.supported.includes("pressureResponse");
-    const shirt = clip.actors.find(a => a.id === playerId);
+    const shirt = clip.actors.find(a => a.id === playerId && !a.contextual);
+    if (!shirt) continue;
     const lastBall = clip.ballTravel.findLast(ball => ball.toId === playerId && ball.end <= t && t - ball.end <= 1.2);
     const lastPasser = lastBall && clip.actors.find(a => a.id === lastBall.fromId);
     const intervening = lastPasser && shirt && lastPasser.side !== shirt.side;
-    const keeper = shirt?.position === "GK" && (event?.capture === "save" || event?.capture === "saveAttempt");
+    const keeper = shirt.position === "GK" && (event?.capture === "save" || event?.capture === "saveAttempt")
+      && clip.events.some(e => e.capture === "shoot" && e.at < event.at && event.at - e.at <= 2.5);
     const shot = clip.events.findLast(e => e.capture === "shoot" && e.at <= t && t - e.at <= 1.2);
     const shotPass = shot && clip.ballTravel.findLast(b => b.toId === shot.actorId && b.end <= shot.at);
     const createdChance = shot && shot.actorId !== playerId && shotPass?.fromId === playerId
       && clip.actors.some(a => a.id === shot.actorId && a.side === shirt?.side);
     if (recordedRoleAction([clip], playerId, question, t) || (question === "firstTouch" && receiving) || (question === "receivingPressure" && underPressure)
       || (question === "chanceCreation" && createdChance) || (question === "defensiveIntervention" && intervening) || (question === "keeperHandling" && keeper)) {
+      const contact = question === "chanceCreation" ? shot?.at : question === "defensiveIntervention" ? lastBall?.end : event?.at;
+      const key = clip.id + "/" + (contact ?? mark.factId);
       if (mark.interpretation === "noConclusion" || mark.reaction === "needs_more_data" || !mark.supported.includes(mark.interpretation)) {
+        findings.delete(key);
         withheld = { detail: mark.description + " Your note left this question open." };
         continue;
       }
       const direction = mark.reaction === "promising" ? "supports" : mark.reaction === "concerning" ? "concerns" : undefined;
-      if (accepted?.direction && direction && direction !== accepted.direction) {
-        return { evidenceId: mark.id, direction: "mixed" as const, detail: accepted.detail + " " + mark.description };
-      }
-      if (!accepted || direction) accepted = { evidenceId: mark.id, detail: mark.description, ...(direction && {direction}) };
+      findings.set(key, { evidenceId: mark.id, detail: mark.description, ...(direction && {direction}) });
     }
   }
-  return accepted ?? withheld;
+  const readings = [...findings.values()];
+  const support = readings.find(r => r.direction === "supports");
+  const concern = readings.find(r => r.direction === "concerns");
+  if (support && concern) return { evidenceId: concern.evidenceId, direction: "mixed" as const, detail: support.detail + " " + concern.detail };
+  return support ?? concern ?? readings.at(-1) ?? withheld;
 }
 
 /** Consume only newly filed firsthand material. Old reports, calendars and public scorelines alone cannot settle a question. */

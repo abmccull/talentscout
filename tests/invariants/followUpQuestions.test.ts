@@ -103,9 +103,10 @@ it("credits only a fresh field source from the owner, retains uncertainty, and i
 });
 
 it("preserves a withheld judgment on an actual first touch and does not trade it for an attribute estimate", () => {
-  const clip = createTrainingFilm("working-scout",0,3);
-  const touch = clip.events.find(e => e.kind === "receive")!;
+  const training = createTrainingFilm("working-scout",0,3);
+  const touch = training.events.find(e => e.kind === "receive")!;
   const id = touch.actorId;
+  const clip = { ...training, actors: training.actors.map(a => a.id === id ? { ...a, contextual: undefined } : a) };
   const t = Math.ceil(touch.at * 20) / 20;
   const fact = eyeTestFrameAt(playEyeTestClip(clip), t).facts[id];
   const question = { question:"firstTouch" as const, opened:{week:opening.currentWeek, season:opening.currentSeason} };
@@ -125,7 +126,20 @@ it("preserves a withheld judgment on an actual first touch and does not trade it
   expect(recordOwnerFollowUps(result, result)).toBe(result);
   const read = fact.classifications.find(c => c !== "noConclusion")!;
   const supported = {...after, reflectionJournal:{visit:{...entry, eyeTestMarks:[{...mark, interpretation:read, reaction:"promising" as const}]}}};
-  expect(recordOwnerFollowUps(before,supported).followUpQuestions?.[id].latest?.evidenceId).toBe(mark.id);
+  expect(recordOwnerFollowUps(before,supported).followUpQuestions?.[id].latest).toMatchObject({evidenceId:mark.id,direction:"supports"});
+  const first = supported.reflectionJournal.visit.eyeTestMarks[0];
+  const second = { ...first, id:"second-receive", reaction:"concerning" as const };
+  const revised = { ...supported, reflectionJournal:{visit:{...entry,eyeTestMarks:[first,second]}} };
+  expect(recordOwnerFollowUps(before,revised).followUpQuestions?.[id].latest?.direction).toBe("concerns");
+  const retracted = {...supported, reflectionJournal:{visit:{...entry,eyeTestMarks:[first,mark]}}};
+  expect(recordOwnerFollowUps(before,retracted).followUpQuestions?.[id].latest?.evidenceId).toBeUndefined();
+  // Two separate passages from one visit may disagree, while an edited reaction at a single contact is still one reading.
+  const replay = { ...clip, id:clip.id + "/next-passage" };
+  const contrasting = { ...supported, reflectionJournal:{visit:{...entry,eyeTestClips:[clip,replay],
+    eyeTestMarks:[first,{...second,clipId:replay.id}]}} };
+  const mixed = recordOwnerFollowUps(before,contrasting);
+  expect(mixed.followUpQuestions?.[id].latest?.direction).toBe("mixed");
+  expect(mixed.followUpWatchHistory?.[id].firstTouch).toHaveLength(1);
 });
 
 it.skipIf(IS_YOUTH_EARLY_ACCESS)("can hand off a personally booked first-team question and still requires the actual team sheet", async () => {

@@ -264,7 +264,7 @@ export function settleOrdinaryFixtureWeek(before: GameState, after: GameState,
       : paid ? b.observerName + " attended. The requested player did not play, so the visit produced no player assessment."
       : "The visit could not be completed. The assignment, matchday team sheet or available cash changed.";
     if (b.question) {
-      const work = settled && money.staffWorkProducts.findLast(w => w.id === settled.report.id);
+      const work = settled && money.staffWorkProducts.findLast(w => w.id === settled.report.id && w.playerId === b.playerId);
       const drill = person?.unsignedYouth?.localCoachNote;
       const coach = work?.signals.find(s => s.source === "networkCheck" && !f.staffWorkProducts.some(old => old.signals.some(prior => prior.id === s.id)));
       const coachMatches = (b.question === "receivingPressure" && drill?.action === "receive")
@@ -276,16 +276,16 @@ export function settleOrdinaryFixtureWeek(before: GameState, after: GameState,
       const seenRole = work && passage && rolePassageAnswers(passage, b.question) ? passage : undefined;
       const roleDetail = seenRole && subject && seenRole.minute + "′ · " + subject.firstName + " " + subject.lastName + " " + describeRolePassage(seenRole) + ".";
       const detail = work && (roleDetail || matchQuestionDetail(b.question, rating?.stats)
-        || (coachMatches && coach?.statement)
         || (estimate && "Field estimate for " + estimate.attribute.replace(/([A-Z])/g," $1").toLowerCase() + ": " + estimate.low + "–" + estimate.high + "/20."));
       const roleEstimate = touch && questionRole(b.question) && "Field estimate for " + touch.attribute.replace(/([A-Z])/g," $1").toLowerCase()
         + " was " + touch.low + "–" + touch.high + "/20. This visit produced no recorded action that answers the question.";
       const result = detail || roleEstimate || (settled ? "This visit produced no recorded action that answers the question."
         : paid ? "The player did not play." : "The observer could not complete the visit.");
-      feedback += " " + FOLLOW_UP_QUESTIONS[b.question] + " " + result;
+      const coachContext = coachMatches && coach ? " The host also shared an earlier drill. " + coach.statement : "";
+      feedback += " " + FOLLOW_UP_QUESTIONS[b.question] + " " + result + coachContext;
       next = recordFollowUpReading(next, b.playerId, b.question, { sourceId: b.id, season: b.season, week: b.week,
         footballSourceId: b.originalWatchSourceId ?? b.eventId,
-        place: b.label, observer: b.observerName, detail: result, ...(detail && work && { evidenceId: work.id }),
+        place: b.label, observer: b.observerName, detail: result + coachContext, ...(detail && work && { evidenceId: work.id }),
         ...(seenRole && roleDetail && { rolePassage: seenRole, direction: seenRole.completed ? "supports" : "concerns" }),
         ...(detail && !roleDetail && estimate && {estimate}) });
     }
