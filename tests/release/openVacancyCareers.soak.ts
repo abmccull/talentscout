@@ -306,7 +306,8 @@ async function runCareer(opening: GameState, country: string, policy: Policy, ac
     const state = game(), receipt = state.loanRecommendations!.find(r => r.id === loan.recommendationId)!;
     const start = state.playerMovementHistory.find(m => m.type === "loanStart" && m.loanDealId === receipt.loanDealId &&
       m.playerId === loan.nominee && m.toClubId === receipt.targetClubId);
-    return { ...loan, status: receipt.status, loanDealId: receipt.loanDealId, movementId: start?.id };
+    return { ...loan, status: receipt.status, trial: receipt.agencyTrial?.status, clubDecision: receipt.responseReason ?? receipt.agencyTrial?.reason,
+      loanDealId: receipt.loanDealId, movementId: start?.id };
   });
   const enquiryEvidence = process.env.VACANCY_COMPARE_ENQUIRIES ? { vacancyIds: [...vacancyIds], enquiries, comparisons, interventions, revisits, loans: loanOutcomes } : {};
   return { policy, activeWeeks, balance, watches, delegated, nominations, ...enquiryEvidence, followThroughWeek: game().currentWeek - 1,
