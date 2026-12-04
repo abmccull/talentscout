@@ -7,6 +7,7 @@ import { trialRoleQuestion } from "../observation/trialRoleQuestions";
 import { FOLLOW_UP_QUESTIONS, type FollowUpQuestionId } from "../observation/watchQuestionDefinitions";
 import { getCommissionDisclosureRisk } from "../youth/caseWork";
 import { backingRestrictedSources } from "./backingEvidenceRights";
+import { getFixtureSeason } from "../world/fixtures";
 
 const identities: Record<TacticalIdentity,string> = {
   possessionBased: "build through possession", highPress: "press high up the pitch", counterAttacking: "attack on the break",
@@ -83,7 +84,7 @@ function filedMatchEvidence(state: GameState, playerId: string, clubId: string, 
     const sourceId = watch.watchSourceId ?? watch.matchId;
     if ([watch.id, sourceId, watch.matchId, watch.activityInstanceId].some(id => id && restricted.has(id))) continue;
     const fixture = state.fixtures?.[watch.matchId];
-    if (!fixture?.played || fixture.week !== watch.week || (fixture.season ?? state.currentSeason) !== watch.season) continue;
+    if (!fixture?.played || fixture.week !== watch.week || (getFixtureSeason(fixture) ?? state.currentSeason) !== watch.season) continue;
     const rating = state.matchRatings?.[fixture.id]?.[playerId];
     const detail = documentedRoleAction(watch, question)
       || (rating?.source === "attended" && rating.fixtureId === fixture.id && rating.playerId === playerId
@@ -101,11 +102,13 @@ export function backingWatchEvidence(state: GameState, playerId: string, clubId:
   if (mark) return mark.evidence;
   const pending = state.followUpQuestions?.[playerId];
   const reading = pending?.question === question && pending.latest;
-  if (!reading) return filedMatchEvidence(state,playerId,clubId,question);
-  if (!reading.evidenceId || gameDateOrdinal(reading) > gameDateOrdinal({season:state.currentSeason,week:state.currentWeek})
-    || (opened && gameDateOrdinal(reading) < gameDateOrdinal(opened))) return;
+  const archived = () => filedMatchEvidence(state,playerId,clubId,question);
+  if (!reading || (opened && gameDateOrdinal(reading) < gameDateOrdinal(opened)) ||
+    gameDateOrdinal(reading) > gameDateOrdinal({season:state.currentSeason,week:state.currentWeek})) return archived();
+  // A recent inconclusive return is itself evidence. Keep the question open.
+  if (!reading.evidenceId) return;
   const restricted = backingRestrictedSources(state,playerId,clubId);
-  if (restricted.has(reading.evidenceId) || restricted.has(reading.sourceId)) return;
+  if (restricted.has(reading.evidenceId) || restricted.has(reading.sourceId)) return archived();
   const facts = { season:reading.season, week:reading.week, sourceId:reading.sourceId, evidenceId:reading.evidenceId, detail:reading.detail };
   const field = state.observations[reading.evidenceId];
   if (field?.playerId === playerId && field.scoutId === state.scout.id && gameDateOrdinal(field) === gameDateOrdinal(reading)
@@ -115,4 +118,5 @@ export function backingWatchEvidence(state: GameState, playerId: string, clubId:
     w.fixtureVisit?.id === reading.sourceId && w.createdSeason === reading.season && w.createdWeek === reading.week &&
     (!w.clientClubId || w.clientClubId === clubId) && !["rejected","passedPrivate","keptPrivate"].includes(w.status));
   if (staff) return { ...facts, observer:staff.employeeName, kind:"staffWatch" };
+  return archived();
 }

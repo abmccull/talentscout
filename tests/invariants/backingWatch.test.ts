@@ -59,6 +59,9 @@ it("reuses a dated shareable field note without booking a second visit, preservi
     matchRatings: { [fixtureId]: { [playerId]: rating } } };
   const answer = (s: GameState) => backingWatchEvidence(s, playerId, clubId, "defensiveIntervention", { season: 1, week: 3 });
   expect(answer(s)).toMatchObject({ kind: "ownerWatch", evidenceId: "filed", sourceId: fixtureId, week: 1, detail: "Match record · tackles 2." });
+  expect(answer({ ...s, followUpQuestions: { [playerId]: { question: "defensiveIntervention", opened: { season: 1, week: 1 },
+    latest: { season: 1, week: 2, sourceId: "early", observer: "You", place: "training", detail: "No action recorded." } } } }))
+    .toMatchObject({ evidenceId: "filed", week: 1 });
   expect(answer({ ...s, matchRatings: { [fixtureId]: { [playerId]: { ...rating, source: "simulated" } } } })).toBeUndefined();
   expect(answer({ ...s, observations: { filed: { ...watch, week: 5 } } })).toBeUndefined();
   expect(answer({ ...s, followUpQuestions: { [playerId]: { question: "defensiveIntervention", opened: { season: 1, week: 3 },
