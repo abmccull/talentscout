@@ -1354,7 +1354,7 @@ export function ObservationScreen() {
                   ref={filmWatch ? filmViewportRef : undefined}
                   className={filmWatch ? "flex min-h-0 flex-1 flex-col overflow-y-auto scroll-py-2" : "grid min-h-0 min-w-0 flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:grid-cols-[minmax(0,1fr)_390px] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden lg:pb-0 xl:grid-cols-[minmax(0,1fr)_420px]"}>
                 <div className={filmWatch ? "contents" : "flex min-h-0 min-w-0 flex-col"}>
-                  <ObservationPitch session={activeSession} phase={currentPhase} selectedPlayerId={selectedPitchPlayerId} onSelectPlayer={handlePitchPlayerSelect} />
+                  <ObservationPitch session={activeSession} phase={currentPhase} selectedPlayerId={selectedPitchPlayerId} onSelectPlayer={handlePitchPlayerSelect} showHalfTimeLink={filmWatch && isHalfTime && !activeSession.halftimeApproach} />
                   {filmWatch && Boolean(activeSession.fieldwork?.completedPassages?.length) && <FieldworkExit session={activeSession} subjectId={selectedPitchPlayerId} />}
                 </div>
                 {filmWatch && isHalfTime && <HalftimeApproachPanel selected={activeSession.halftimeApproach} onSelect={handleHalftimeApproach} onReturnToFilm={returnToFilm} />}
@@ -1406,7 +1406,6 @@ export function ObservationScreen() {
                   <div className="flex items-center justify-between gap-3">
                     <div className="hidden text-xs leading-5 text-zinc-400 sm:block"><span className="font-medium text-zinc-200">Passage {activeSession.currentPhaseIndex + 1} of {activeSession.phases.length}</span><br />{filmWatch ? activeSession.eyeTestMarks?.length ?? 0 : activeSession.flaggedMoments.length} recorded · {filmWatch ? "from your watch" : `${activeSession.focusTokens.available} focus remaining`}</div>
                     <div className="flex w-full items-center gap-2 sm:w-auto">
-                      {isHalfTime && !requiresHalftimeChoice && !activeSession.halftimeApproach && <Button variant="link" size="sm" onClick={() => document.getElementById("halftime-read-title")?.focus()}>Half-time choices</Button>}
                       {!isOpeningWatch && <LeaveObservationButton session={activeSession} />}
                       {insightActions.length > 0 && <Button variant="outline" className="min-h-11 shrink-0 gap-2 text-zinc-300" onClick={openInsightOverlay} aria-label="Use Insight action"><Zap size={14} aria-hidden="true" /><span className="hidden min-[430px]:inline">Insight</span><span className="tabular-nums">{insightState.points}</span></Button>}
                       <Button ref={nextPhaseRef} variant={filmWatch ? "outline" : "default"} className="min-h-11 min-w-0 flex-1 gap-2 sm:min-w-40 sm:flex-none" onClick={openingPhaseRequiresFlag ? revealOpeningFlag : requiresHalftimeChoice ? () => document.getElementById("halftime-read-title")?.focus() : handleAdvancePhase} data-tutorial-id={isOpeningWatch && activeSession.currentPhaseIndex === 0 ? "observation-advance-to-standout" : undefined}>
