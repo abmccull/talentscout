@@ -74,7 +74,8 @@ function originalLiveObservation(s: GameState, registration: Registration) {
   if (referral.kind === "report") {
     const report = s.reports?.[registration.sourceId];
     if (
-      report?.playerId !== registration.playerId ||
+      report?.id !== registration.sourceId ||
+      report.playerId !== registration.playerId ||
       report.scoutId !== s.scout.id ||
       gameDateOrdinal({ season: report.submittedSeason, week: report.submittedWeek }) > sent
     )
@@ -85,7 +86,8 @@ function originalLiveObservation(s: GameState, registration: Registration) {
     ];
   }
   return ids
-    .map((id) => s.observations?.[id])
+    .filter((id) => s.observations?.[id]?.id === id)
+    .map((id) => s.observations[id])
     .filter((o) => {
       if (
         !o ||
@@ -98,7 +100,7 @@ function originalLiveObservation(s: GameState, registration: Registration) {
         return false;
       const f = s.fixtures[o.matchId];
       if (!f?.played || f.id !== o.matchId || f.week !== o.week || getFixtureSeason(f) !== o.season) return false;
-      const row = (s.matchRatings?.[f.id] ?? f.playerRatings)?.[o.playerId];
+      const row = s.matchRatings?.[f.id]?.[o.playerId];
       return (
         (row?.playerId === o.playerId && row.fixtureId === f.id && (row.minutesPlayed ?? 0) > 0) ||
         !!o.eyeTestMarkIds?.length ||
