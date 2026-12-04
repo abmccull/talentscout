@@ -1,7 +1,7 @@
 import { readObservationSnapshot, type ObservationSaveSnapshot } from "./observationSaveSnapshot";
 import { WATCHLIST_TAGS } from "@/engine/core/types";
 import { validPrivateRatingBook } from "@/types/privateProspectRating";
-import { validFollowUpQuestions } from "@/engine/observation/watchQuestionDefinitions";
+import { FOLLOW_UP_QUESTIONS, validFollowUpQuestions } from "@/engine/observation/watchQuestionDefinitions";
 import { validTrialComparisons } from "@/engine/finance/trialComparisonRecords";
 import { validTrialEnquiries } from "@/engine/finance/trialEnquiryRecords";
 import { validProspectBacking } from "@/engine/reports/prospectBackingRecords";
@@ -261,6 +261,13 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
   if (raw.trialEnquiries !== undefined && !validTrialEnquiries(raw.trialEnquiries)) return invalidState("invalid trial enquiries");
   if (raw.trialComparisons !== undefined && !validTrialComparisons(raw.trialComparisons)) return invalidState("invalid trial comparisons");
   if (raw.prospectBacking !== undefined && !validProspectBacking(raw.prospectBacking)) return invalidState("invalid prospect follow-up");
+  if (Array.isArray(state.schedule.activities) && state.schedule.activities.some(activity => {
+    if (!activity || activity.backingWatch === undefined) return false;
+    const visit = activity.backingWatch;
+    return activity.type !== "attendMatch" || !activity.watchQuestionPlayerId ||
+      !isObjectRecord(visit) || typeof visit.caseId !== "string" || !visit.caseId ||
+      typeof visit.clubId !== "string" || !visit.clubId || !Object.hasOwn(FOLLOW_UP_QUESTIONS, visit.question);
+  })) return invalidState("invalid booked prospect follow-up");
   if (raw.placementFollowThrough !== undefined && !isPlacementFollowThroughBook(raw.placementFollowThrough)) return invalidState("invalid placement follow-through");
   if (raw.prospectPassBook !== undefined && !validPassBook(raw.prospectPassBook)) {
     return invalidState("invalid prospect pass book");

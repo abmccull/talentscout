@@ -102,6 +102,12 @@ export interface Activity {
   seniorCallId?: string;
   /** Known subject the owner booked this official match to revisit. */
   watchQuestionPlayerId?: string;
+  /** The receiving club's question at the time the owner booked this match. */
+  backingWatch?: {
+    caseId: string;
+    clubId: string;
+    question: import("../../observation/watchQuestionDefinitions").FollowUpQuestionId;
+  };
   /** Local practice opponent confirmed when this return visit took its planner slot. */
   returnOpponent?: import("./scouting").PlannedEyeTest["opponent"];
   /** Other one-day visit or footage session available when the scout booked the return. */

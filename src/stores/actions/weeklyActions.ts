@@ -5,6 +5,7 @@ import { reserveOrdinaryClashes, settleOrdinaryFixtureWeek } from "@/engine/fina
 import { recordOwnerFollowUps } from "@/engine/observation/followUpQuestions";
 import { settlePlacementMinutesReplies } from "@/engine/finance/placementFollowThrough";
 import { settleProspectBacking } from "@/engine/reports/prospectBackingSettlement";
+import { archiveBackingMinutes } from "@/engine/reports/prospectBackingMinutes";
 import { processScoutingDecisionReviews } from "@/engine/youth/decisionReviews";
 /**
  * Weekly cycle, calendar scheduling, match, day simulation, and season
@@ -1510,6 +1511,7 @@ export function createWeeklyActions(
     newState = recordOwnerFollowUps(gameState, newState);
     newState = settlePlacementMinutesReplies(newState, stateWithPhase2, tickResult.fixturesPlayed);
     newState = settleProspectBacking(newState);
+    newState = archiveBackingMinutes(newState, stateWithPhase2, tickResult.fixturesPlayed);
     newState = deliverTerritoryStatements(newState, { week: gameState.currentWeek, season: gameState.currentSeason });
     newState = closeAgencySolvency(gameState, newState);
     newState = closeTerritoryPeriod(newState, { week: gameState.currentWeek, season: gameState.currentSeason },
