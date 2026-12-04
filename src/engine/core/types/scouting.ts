@@ -65,6 +65,8 @@ export interface AttributeReading {
 }
 
 export interface Observation {
+  /** Only filed when the scout was watching this player's timed decision. */
+  rolePassage?: import("./player").MatchRolePassage;
   /** Underlying match or appointment for a firsthand watch. */
   watchSourceId?: string;
   id: string;

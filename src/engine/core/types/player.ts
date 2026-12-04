@@ -407,7 +407,16 @@ export interface Player {
 // MATCH RATING SYSTEM
 // =============================================================================
 
+/** A positional contest played during an official appearance. Earlier sheets can omit it. */
+export interface MatchRolePassage {
+  minute: number;
+  position: Position;
+  route: 0 | 1;
+  completed: boolean;
+}
+
 export interface PlayerMatchRating {
+  rolePassage?: MatchRolePassage;
   /** The recorded side survives transfers. Substitution entry is measured from kick-off. */
   fixtureSide?: "home" | "away";
   fixturePosition?: Position;
