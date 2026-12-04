@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import type { GameDate, GameState, Position } from "@/engine/core/types";
 import { assessTrialCandidateCases } from "@/engine/finance/trialCasePreference";
@@ -16,6 +16,7 @@ type Candidate = { id: string; name: string };
 export function TrialReturnRead({ state, position, candidates, deadline, onReview, onDefer, savedPair }: {
   state: GameState; position: Position; candidates: Candidate[]; deadline: GameDate; onReview: (id: string) => void; onDefer?: () => void; savedPair?: boolean;
 }) {
+  const questionId = useId();
   const [planning, plan] = useState("");
   const assessment = useMemo(() => assessTrialCandidateCases(state, position, candidates), [state, position, candidates]);
   const rows = assessment.candidates;
@@ -35,15 +36,17 @@ export function TrialReturnRead({ state, position, candidates, deadline, onRevie
     {savedPair && <p className="mb-1 text-[var(--muted-foreground)]">Your saved comparison · {candidates.map(row => row.name).join(" and ")}</p>}
     <h3 className="font-semibold">{heading}</h3>
     <p className="mt-1 text-[var(--muted-foreground)]">Club decision due S{deadline.season} W{deadline.week}.</p>
-    <ul className="mt-1 divide-y divide-[var(--border)]">{contenders.map(row => {
+    <ul className="mt-1 divide-y divide-[var(--border)]">{contenders.map((row, index) => {
       const visit = row.returns.at(-1);
+      const questionLabel = row.visitQuestion && bookable.has(row.id) ? questionId + "-" + index : undefined;
       return <li key={row.id} className="min-w-0 py-2">
         <button type="button" className={link} onClick={() => onReview(row.id)}>Review {row.name}</button>
         {visit && row.priorStanding !== row.standing && <p>First evidence · {standingLabel[row.priorStanding]}. After the return · {standingLabel[row.standing]}.</p>}
         {row.reason !== visit?.reading.detail && <p>{row.reason}</p>}
         {visit && <p className="mt-1 text-[var(--muted-foreground)]">{visit.reading.observer} · S{visit.reading.season} W{visit.reading.week}
           {visit.reading.place && " · " + visit.reading.place}. {visit.reading.detail}</p>}
-        {bookable.has(row.id) && <button type="button" className={link} aria-expanded={planning === row.id}
+        {questionLabel && <p id={questionLabel} className="mt-1">{row.visitQuestion}</p>}
+        {bookable.has(row.id) && <button type="button" className={link} aria-describedby={questionLabel} aria-expanded={planning === row.id}
           onClick={() => plan(planning === row.id ? "" : row.id)}>{planning === row.id ? "Close watch options" : "Plan a return for " + row.name}</button>}
         {planning === row.id && bookable.has(row.id) && <div>
           <p>{FOLLOW_UP_QUESTIONS[trialRoleQuestion(position)]}</p>

@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import type { GameDate, GameState } from "@/engine/core/types";
 import { trialRoleQuestion } from "@/engine/observation/trialRoleQuestions";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
@@ -10,6 +10,7 @@ import { trialComparisonEvidence, type TrialComparisonEvidence } from "@/engine/
 import { vacancyBrief } from "@/engine/finance/seniorVacancy";
 import { useGameStore } from "@/stores/gameStore";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
+import { assessTrialCandidateCases } from "@/engine/finance/trialCasePreference";
 import { savedTrialPair } from "@/engine/finance/independentTrialReceipt";
 import { TrialReturnRead } from "./TrialReturnRead";
 import { CaseSummary, trialSourceNames as types } from "./TrialRoleCase";
@@ -22,11 +23,12 @@ const control = "block min-h-11 w-full rounded border border-[var(--border)] bg-
 const action = "min-h-11 rounded border border-[var(--border)] px-3 py-2 text-sm disabled:opacity-50";
 const date = (source: { season: number; week: number }) => "S" + source.season + " W" + source.week;
 
-function Candidate({ index, state, vacancy, id, other, selectCandidate, source, sources, selectSource }: {
+function Candidate({ index, state, vacancy, id, other, selectCandidate, source, sources, selectSource, deadline, visitQuestion }: {
   index: number; state: GameState; vacancy: TrialVacancy; id: string; other: string;
   selectCandidate: (id: string) => void; source?: TrialComparisonEvidence; sources: TrialComparisonEvidence[];
-  selectSource: (id: string) => void;
+  selectSource: (id: string) => void; deadline: GameDate; visitQuestion?: string;
 }) {
+  const questionId = useId();
   const [planning, setPlanning] = useState(false);
   const who = vacancy.candidates.find(p => p.id === id)!;
   return <article className="min-w-0 space-y-2 py-3">
@@ -45,12 +47,13 @@ function Candidate({ index, state, vacancy, id, other, selectCandidate, source, 
       {sources.length > 1 && <p className="text-xs text-zinc-300">Selected citation · {types[source.kind]} · {source.observer} · {date(source)} · {source.detail}</p>}
       {source.clip && <SavedPassage key={source.sourceId} source={source}/>}
     </>}
-    <button className={action} type="button" aria-expanded={planning} onClick={() => setPlanning(!planning)}>
+    {visitQuestion && <p id={questionId}>{visitQuestion}</p>}
+    <button className={action} type="button" aria-describedby={visitQuestion ? questionId : undefined} aria-expanded={planning} onClick={() => setPlanning(!planning)}>
       {planning ? "Close return-watch options" : "Plan another watch of " + who.name}
     </button>
     {planning && <div>
       <p>On this visit, look for {who.name} to {vacancyBrief[vacancy.position].request}.</p>
-      <WatchPanel state={state} playerId={id} defaultOpen suggestedQuestion={trialRoleQuestion(vacancy.position)} />
+      <WatchPanel state={state} playerId={id} defaultOpen suggestedQuestion={trialRoleQuestion(vacancy.position)} deadline={deadline} />
       {vacancy.kind === "academy" && state.finances?.goalkeeperMandate?.keeper.playerId === id &&
         <p className="text-zinc-300">The club’s scheduled visits and cover options are on this calendar.</p>}
       {vacancy.kind === "senior" && state.finances?.seniorScoutingCall?.playerId === id &&
@@ -60,7 +63,7 @@ function Candidate({ index, state, vacancy, id, other, selectCandidate, source, 
   </article>;
 }
 
-function Choice({ state, vacancy }: { state: GameState; vacancy: TrialVacancy }) {
+function Choice({ state, vacancy, deadline }: { state: GameState; vacancy: TrialVacancy; deadline: GameDate }) {
   const saved = state.trialComparisons?.[vacancy.id];
   const available = vacancy.candidates.map(p => p.id);
   const [firstId, setFirst] = useState(saved?.candidateIds[0] ?? "");
@@ -74,6 +77,8 @@ function Choice({ state, vacancy }: { state: GameState; vacancy: TrialVacancy })
   const first = available.includes(firstId) ? firstId : available[0];
   const second = available.includes(secondId) && secondId !== first ? secondId : available.find(id => id !== first)!;
   const pair: [string,string] = [first,second];
+  const { candidates } = useMemo(() => assessTrialCandidateCases(state, vacancy.position,
+    vacancy.candidates.filter(person => person.id === first || person.id === second)), [state, vacancy, first, second]);
   const left = useMemo(() => trialComparisonEvidence(state, first, vacancy.position), [state,first,vacancy.position]);
   const right = useMemo(() => trialComparisonEvidence(state, second, vacancy.position), [state,second,vacancy.position]);
   const options = [left,right];
@@ -84,8 +89,8 @@ function Choice({ state, vacancy }: { state: GameState; vacancy: TrialVacancy })
     <p>One trial place. The club wants to see the player {vacancyBrief[vacancy.position].request}.</p>
     <div className="grid gap-x-5 divide-y divide-[var(--border)] md:grid-cols-2 md:divide-y-0">
       {pair.map((id,i) => <Candidate key={id} index={i} state={state} vacancy={vacancy} id={id} other={pair[1-i]}
-        selectCandidate={value => { (i === 0 ? setFirst : setSecond)(value); setNotice(""); }} source={picks[i]}
-        sources={options[i]} selectSource={value => setSources({ ...chosenSources,[id]:value })} />)}
+        selectCandidate={value => { (i === 0 ? setFirst : setSecond)(value); setNotice(""); }} source={picks[i]} deadline={deadline}
+        visitQuestion={candidates.find(c => c.id === id)?.visitQuestion} sources={options[i]} selectSource={value => setSources({ ...chosenSources,[id]:value })} />)}
     </div>
     <label className="grid max-w-md gap-1">Who would you put forward?
       <select className={control} value={preferred} onChange={e => setPreference(e.target.value)}>
@@ -108,12 +113,12 @@ function Choice({ state, vacancy }: { state: GameState; vacancy: TrialVacancy })
   </div>;
 }
 
-function VacancyComparison({ state, vacancy }: { state: GameState; vacancy: TrialVacancy }) {
+function VacancyComparison({ state, vacancy, deadline }: { state: GameState; vacancy: TrialVacancy; deadline: GameDate }) {
   const [open, toggle] = useState(false);
   if (vacancy.candidates.length < 2) return null;
   return <details className="mt-2 border-y border-[var(--border)] text-sm" onToggle={e => toggle(e.currentTarget.open)}>
     <summary className="min-h-11 cursor-pointer py-3 font-semibold text-[var(--accent)]">Compare candidates for the trial</summary>
-    {open && <Choice state={state} vacancy={vacancy} />}
+    {open && <Choice state={state} vacancy={vacancy} deadline={deadline} />}
   </details>;
 }
 
@@ -127,7 +132,7 @@ export function TrialComparison({ vacancyId, deadline, onReview, nomineeId }: { 
   return <>
     <TrialReturnRead state={state} position={vacancy.position} candidates={pair ?? vacancy.candidates} savedPair={!!pair} deadline={deadline} onReview={onReview}
       onDefer={() => useGameStore.getState().setScreen("dashboard")} />
-    <VacancyComparison key={vacancy.id} state={state} vacancy={vacancy} />
+    <VacancyComparison key={vacancy.id} state={state} vacancy={vacancy} deadline={deadline} />
   </>;
 }
 
