@@ -277,6 +277,9 @@ describe("scouting case timeline", () => {
     expect(buildScoutingCaseTimeline(state, "case-1")?.filedSource).toEqual({
       label: "Stats Briefing · S1 W2", description: "Two tackles in the sample.",
     });
+    state.observations.query.notes = [];
+    state.observations.query.attributeReadings = [{ attribute: "marking", perceivedValue: 12, confidence: 0.4 }];
+    expect(buildScoutingCaseTimeline(state, "case-1")?.filedSource?.description).toContain("estimated marking");
     state.reports.revision = { ...report, id: "revision", caseId: "case-1", revision: 2, evidenceObservationIds: ["other"] };
     expect(buildScoutingCaseTimeline(state, "case-1")?.filedSource).toBeUndefined();
   });

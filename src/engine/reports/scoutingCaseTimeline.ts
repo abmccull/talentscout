@@ -475,10 +475,19 @@ function caseReportSource(state: GameState, report: ScoutReport): ScoutingCaseTi
     label: `Cited frame · ${mark.atSeconds ?? mark.frameIndex * 2}s · filed S${report.submittedSeason} W${report.submittedWeek}`,
     description: mark.description,
   };
+  let uncitedAction: ScoutingCaseTimeline["filedSource"];
   for (const id of report.evidenceObservationIds ?? []) {
     const obs = state.observations?.[id];
     if (!obs || obs.playerId !== report.playerId) continue;
     const detail = obs.flaggedMoments?.find(m => m.description.trim())?.description || obs.notes?.find(n => n.trim());
-    if (detail) return { label: `${humanize(obs.context)} · S${obs.season} W${obs.week}`, description: detail };
+    const label = `${humanize(obs.context)} · S${obs.season} W${obs.week}`;
+    if (detail) return { label, description: detail };
+    if (!uncitedAction) {
+      const estimated = obs.attributeReadings?.slice(0, 2).map(reading => humanize(reading.attribute).toLowerCase());
+      uncitedAction = { label, description: estimated?.length
+        ? `The scout estimated ${estimated.join(" and ")}. The filing gives no specific action to check.`
+        : "The filing records this source without a specific action." };
+    }
   }
+  return uncitedAction;
 }
