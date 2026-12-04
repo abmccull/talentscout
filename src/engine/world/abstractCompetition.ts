@@ -1,4 +1,4 @@
-import { playDiscipline, planAppearances, playGoals, recordedShots, positionGroup, type MatchAppearance, type ScoringEvent } from "../match/simulatedEvents";
+import { recordedSubstitutions, playDiscipline, planAppearances, playGoals, recordedShots, positionGroup, type MatchAppearance, type ScoringEvent } from "../match/simulatedEvents";
 import type {
   CardEvent,
   Club,
@@ -267,6 +267,8 @@ function isResolvedFixture(
   matchRatings: Record<string, Record<string, PlayerMatchRating>> | undefined,
 ): boolean {
   if (!fixture || fixture.played !== true) return false;
+  // Legacy final scores can outlive their individual performance records.
+  if (Number.isInteger(fixture.homeGoals) && Number.isInteger(fixture.awayGoals)) return true;
   const ratings = matchRatings?.[fixture.id];
   return Boolean(ratings && Object.keys(ratings).length > 0);
 }
@@ -492,6 +494,7 @@ function simulateFixture(
   // the current fixture remains deterministic and recoverable in the meantime.
   const homeChances = homeLineup.length ? samplePoisson(homeExpectedGoals, rng) : 0;
   const awayChances = awayLineup.length ? samplePoisson(awayExpectedGoals, rng) : 0;
+  const firstCard = cards.length;
   const homeParticipants = playDiscipline(rng, fixtureId, homeLineup, cards);
   const awayParticipants = playDiscipline(rng, fixtureId, awayLineup, cards);
   const homeScorers = playGoals(rng, homeParticipants, homeChances);
@@ -533,6 +536,8 @@ function simulateFixture(
     awayGoals,
     attendance: calculateAttendance(homeClub, awayClub, league, homeGoals, awayGoals),
     weather,
+    scorers: [...homeScorers, ...awayScorers].sort((a, b) => a.minute - b.minute),
+    officialEvents: { cards: cards.slice(firstCard), substitutions: recordedSubstitutions(homeParticipants, awayParticipants) },
     simulationDetail: ABSTRACT_COMPETITION_SIMULATION_DETAIL,
     playerRatings,
   };

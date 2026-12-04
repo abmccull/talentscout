@@ -10,6 +10,12 @@ export interface MatchAppearance {
   replaces?: string;
 }
 
+export function recordedSubstitutions(home: MatchAppearance[], away: MatchAppearance[]) {
+  return [...home, ...away].flatMap(p => p.replaces ? [{
+    playerOutId: p.replaces, playerInId: p.player.id, minute: p.entered,
+  }] : []);
+}
+
 export interface ScoringEvent {
   playerId: string;
   minute: number;

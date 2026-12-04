@@ -211,6 +211,23 @@ describe("abstract competition simulation", () => {
     expect(first.skippedFixtureIds).toEqual([]);
   });
 
+  it("keeps a recorded legacy score even when individual grades are unavailable", () => {
+    const world = buildWorld();
+    const input = { worldSeed: "incomplete-abstract-archive", week: 2, season: 3, ...world };
+    const round = simulateAbstractCompetitionWeek(input);
+    const played = round.fixturesPlayed.find(f => f.officialEvents?.cards.length)!;
+    expect(played).toBeDefined();
+    expect(played.scorers).toHaveLength(played.homeGoals + played.awayGoals);
+    expect(played.officialEvents!.cards.every(card => card.fixtureId === played.id)).toBe(true);
+    const legacy: Fixture = { id: played.id, homeClubId: played.homeClubId, awayClubId: played.awayClubId,
+      leagueId: played.leagueId, season: 3, week: 2, played: true, homeGoals: 8, awayGoals: 4 };
+    const next = simulateAbstractCompetitionWeek({ ...input, fixtures: { [legacy.id]: legacy }, matchRatings: {} });
+    expect(next.skippedFixtureIds).toContain(legacy.id);
+    expect(next.fixturesPlayed.some(f => f.id === legacy.id)).toBe(false);
+    expect(next.cardEvents.some(card => card.fixtureId === legacy.id)).toBe(false);
+    expect(next.matchRatingsByFixture[legacy.id]).toBeUndefined();
+  });
+
   it("is idempotent once the same abstract fixtures and ratings already exist", () => {
     const world = buildWorld();
     const first = simulateAbstractCompetitionWeek({

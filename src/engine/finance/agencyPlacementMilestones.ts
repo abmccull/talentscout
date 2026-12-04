@@ -40,7 +40,6 @@ export function officialSheets(before: GameState, tick: Pick<Events,"fixturesPla
     if (fixture?.id === id) accept(fixture, before.matchRatings?.[id]);
   }
   for (const fixture of tick.fixturesPlayed) {
-    // The tick can repair an existing abstract result whose rating sheet was lost.
     accept(fixture, fixture.playerRatings);
   }
   for (const sheet of [...result.values()].sort((a, b) => a.fixture.week - b.fixture.week || a.fixture.id.localeCompare(b.fixture.id))) {
