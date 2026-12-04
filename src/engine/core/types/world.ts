@@ -114,6 +114,13 @@ export interface Fixture {
   homeGoals?: number;
   awayGoals?: number;
   attendance?: number;
+  /** Recorded football events survive transfers and do not depend on who watched. */
+  officialEvents?: {
+    cards: import("./player").CardEvent[];
+    substitutions: Array<{ playerOutId: string; playerInId: string; minute: number }>;
+  };
+  /** A personally watched match awaits the normal weekly football accounting. */
+  pendingWeeklyAccounting?: true;
   scorers?: Array<{ playerId: string; minute: number; assistId?: string }>;
   weather?: Weather;
   simulationDetail?: "full" | "abstract";

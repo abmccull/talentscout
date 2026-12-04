@@ -6,7 +6,7 @@ import {
 } from "@/engine/core/gameLoop";
 import { processNPCDelegations } from "@/engine/core/quickScout";
 import { recordWeeklyStrategyOutcome } from "@/engine/core/weeklyStrategy";
-import type { RNG } from "@/engine/rng";
+import { createRNG, type RNG } from "@/engine/rng";
 import { synchronizeInternationalAssignmentProgress } from "@/engine/world/internationalDeliverables";
 import { repairCompetitiveRosterGaps } from "@/engine/freeAgents/emergencyRestock";
 import { processInternationalTravelLifecycle } from "./weeklySimulationSupport";
@@ -41,11 +41,14 @@ export function processWeeklyWorldProgression(
   const work = input.dayResults.length ? input.dayResults.map(day => day.activity) : input.state.schedule.activities;
   const settled = settleProfessionalCaseWork(input.state, work, { week: input.sourceWeek, season: input.sourceSeason });
   const synchronized = synchronizeInternationalAssignmentProgress(settled);
-  const tick = processWeeklyTick(synchronized, input.rng, input.openingFatigue);
+  // Scouting visits consume calendar draws. Football development, injuries and roster
+  // repairs use the world's own stream so watching Saturday cannot injure another player.
+  const football = createRNG(`${synchronized.runManifest?.rootSeed ?? synchronized.seed}:world-tick:s${input.sourceSeason}:w${input.sourceWeek}`);
+  const tick = processWeeklyTick(synchronized, football, input.openingFatigue);
   let state = advanceWeek(synchronized, tick);
   // Close residual XI/GK gaps that only become visible after lifecycle apply
   // (loan returns, rejected claims, season-end settlement interactions).
-  state = repairCompetitiveRosterGaps(state, input.rng);
+  state = repairCompetitiveRosterGaps(state, football);
   state = processNPCDelegations(state, input.rng).state;
   state = processInternationalTravelLifecycle(state, input.bookedTravelExecuted);
   state = {

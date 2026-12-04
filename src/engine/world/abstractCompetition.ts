@@ -36,6 +36,8 @@ export interface AbstractPlayedFixture extends AbstractCompetitionFixture {
 }
 
 export interface AbstractCompetitionWeekInput {
+  /** Explicit fixtures already resolved by the detailed match engine in this batch. */
+  resolvedFixtureIds?: ReadonlySet<string>;
   worldSeed: string;
   season: number;
   week: number;
@@ -580,7 +582,7 @@ export function simulateAbstractCompetitionWeek(
         scheduled.homeClubId,
         scheduled.awayClubId,
       );
-      if (isResolvedFixture(existingFixture, input.matchRatings)) {
+      if (existingFixture && (input.resolvedFixtureIds?.has(existingFixture.id) || isResolvedFixture(existingFixture, input.matchRatings))) {
         skippedFixtureIds.push(existingFixture!.id);
         continue;
       }

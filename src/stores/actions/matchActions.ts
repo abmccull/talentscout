@@ -1,6 +1,5 @@
 import { careerFilmVersion } from "@/engine/observation/filmRecordingVersion";
 import { recordFollowUpReading, recordOwnerFollowUps } from "@/engine/observation/followUpQuestions";
-import { createLoanSelectionPriorityIndex } from "@/engine/world/loans";
 import { resolveActivityGround } from "@/engine/world/observationBooking";
 import { buildOfficialFilmSheet } from "@/engine/observation/officialFilmSheet";
 import { recordOfficialHighlights } from "@/engine/observation/eyeTestPossessions";
@@ -22,17 +21,13 @@ import {
   ACTIVITY_SLOT_COSTS,
   canAddActivity,
 } from "@/engine/core/calendar";
-import { selectStartingXI } from "@/engine/core/gameLoop";
+import { resolveOfficialFixture } from "@/engine/core/gameLoop";
 import { createRNG } from "@/engine/rng";
 import { generateMatchPhases } from "@/engine/match/phases";
+import { hasOfficialFocusEvidence } from "@/engine/match/officialPassages";
 import { getAttendableFixture } from "@/engine/world/fixtures";
-import { clubForOfficialFixture, continentalVisitRestriction, CONTINENTAL_MATCH_DAY } from "@/engine/world/continentalCompetition";
-import { getEligibleMatchRoster } from "@/engine/match/eligibleRoster";
-import {
-  calculateAttendedMatchRatings,
-  computeFormFromRatings,
-} from "@/engine/match/ratings";
-import { processCardAccumulation } from "@/engine/match/discipline";
+import { continentalVisitRestriction, CONTINENTAL_MATCH_DAY } from "@/engine/world/continentalCompetition";
+import { extractMatchStats } from "@/engine/match/ratings";
 import { processFocusedObservations } from "@/engine/match/focus";
 import { computeScoutingBreakthroughBonus } from "@/engine/scout/perception";
 import { getActiveToolBonuses } from "@/engine/tools/unlockables";
@@ -107,54 +102,39 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
     if (gameState.finances?.ordinaryFixtureBookings?.some(b => b.eventId === fixtureId)) return;
 
     if (!gameState.clubs[fixture.homeClubId] || !gameState.clubs[fixture.awayClubId]) return;
-    const homeClub = clubForOfficialFixture(gameState.clubs[fixture.homeClubId], fixture, gameState.continentalCompetitions);
-    const awayClub = clubForOfficialFixture(gameState.clubs[fixture.awayClubId], fixture, gameState.continentalCompetitions);
-
-    const loanPriorities = createLoanSelectionPriorityIndex(gameState.activeLoans ?? []);
+    const official = resolveOfficialFixture(gameState, fixture);
     const matchPositions: Record<string, Player["position"]> = {};
-    const homePlayers = selectStartingXI(
-      homeClub,
-      gameState.players,
-      gameState.disciplinaryRecords,
-      loanPriorities,
-      gameState.managerProfiles[homeClub.id], undefined, undefined, matchPositions,
-    );
-    const awayPlayers = selectStartingXI(
-      awayClub,
-      gameState.players,
-      gameState.disciplinaryRecords,
-      loanPriorities,
-      gameState.managerProfiles[awayClub.id], undefined, undefined, matchPositions,
-    );
-
-    const bench = (club: typeof homeClub, starters: Player[]) => {
-      const starterIds = new Set(starters.map((p) => p.id));
-      return getEligibleMatchRoster(club, gameState.players, gameState.disciplinaryRecords)
-        .filter((p) => !starterIds.has(p.id))
-        .sort((a, b) => b.currentAbility - a.currentAbility || a.id.localeCompare(b.id));
+    const sides = {
+      home: { starters: [] as Player[], bench: [] as Player[] },
+      away: { starters: [] as Player[], bench: [] as Player[] },
     };
+    for (const rating of Object.values(official.playerRatings)) {
+      const player = gameState.players[rating.playerId];
+      if (rating.fixturePosition) matchPositions[player.id] = rating.fixturePosition;
+      const side = sides[rating.fixtureSide!];
+      (rating.started ? side.starters : side.bench).push(onTeamSheet(player, matchPositions));
+    }
+    const { starters: homePlayers, bench: homeBench } = sides.home;
+    const { starters: awayPlayers, bench: awayBench } = sides.away;
     const rng = createRNG(`${gameState.seed}-match-${fixtureId}`);
     const phases = generateMatchPhases(rng, {
-      fixture,
-      homePlayers: homePlayers.map(p => onTeamSheet(p, matchPositions)),
-      awayPlayers: awayPlayers.map(p => onTeamSheet(p, matchPositions)),
-      homeBench: bench(homeClub, homePlayers),
-      awayBench: bench(awayClub, awayPlayers),
-      weather: fixture.weather || "clear",
+      fixture, homePlayers, awayPlayers, homeBench, awayBench, weather: official.weather,
+      official: { ...official.officialEvents, scorers: official.scorers ?? [], ratings: official.playerRatings },
     });
 
+    const resume = gameState.activeFixtureWatch?.fixtureId === fixtureId ? gameState.activeFixtureWatch : undefined;
+    const currentPhase = Math.max(0, Math.min(phases.length - 1, Math.trunc(resume?.currentPhase ?? 0)));
+    const focusSelections = resume?.focusSelections ?? [];
     set({
       activeMatch: {
-        fixtureId,
-        matchPositions,
-        homeStarterIds: homePlayers.map((p) => p.id),
-        awayStarterIds: awayPlayers.map((p) => p.id),
-        phases,
-        currentPhase: 0,
-        focusSelections: [],
+        fixtureId, officialResult: official, matchPositions,
+        homeStarterIds: homePlayers.map(p => p.id), awayStarterIds: awayPlayers.map(p => p.id),
+        phases, currentPhase, focusSelections,
       },
+      gameState: { ...gameState, activeFixtureWatch: { fixtureId, currentPhase, focusSelections } },
       currentScreen: "match",
     });
+    if (resume) return;
 
     const call = gameState.finances?.seniorScoutingCall;
     const booked = gameState.schedule.activities.find(a => a?.type === "attendMatch" && a.targetId === fixtureId);
@@ -171,20 +151,22 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
   },
 
   advancePhase: () => {
-    const { activeMatch } = get();
-    if (!activeMatch) return;
-    if (activeMatch.currentPhase >= activeMatch.phases.length - 1) return;
-    set({
-      activeMatch: {
-        ...activeMatch,
-        currentPhase: activeMatch.currentPhase + 1,
-      },
-    });
+    const { activeMatch, gameState } = get();
+    if (!activeMatch || !gameState || activeMatch.currentPhase >= activeMatch.phases.length - 1) return;
+    const currentPhase = activeMatch.currentPhase + 1;
+    const phase = activeMatch.phases[currentPhase];
+    const focusSelections = activeMatch.focusSelections.map(focus =>
+      activeMatch.officialResult && hasOfficialFocusEvidence(phase, focus.playerId) && !focus.phases.includes(currentPhase)
+        ? { ...focus, phases: [...focus.phases, currentPhase] } : focus);
+    const next = { ...activeMatch, currentPhase, focusSelections };
+    set({ activeMatch: next, gameState: { ...gameState, activeFixtureWatch: {
+      fixtureId: next.fixtureId, currentPhase: next.currentPhase, focusSelections: next.focusSelections,
+    } } });
   },
 
   setFocus: (playerId: string, lens: LensType) => {
     const { activeMatch } = get();
-    if (!activeMatch) return;
+    if (!activeMatch || (activeMatch.officialResult && !activeMatch.officialResult.playerRatings[playerId])) return;
     const existing = activeMatch.focusSelections.find((f) => f.playerId === playerId);
     if (existing) {
       set({
@@ -219,12 +201,13 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
     // Focus is the first photograph boundary for the legacy match experience.
     // Do not spend a finite catalog on every unselected starting player.
     const current = get();
-    if (current.gameState) {
-      const nextState = revealGamePortraits(current.gameState, [playerId], "observed");
-      if (nextState !== current.gameState) {
-        set({ gameState: nextState });
-        if (persistenceEnabled) queueGameplayAutosave(snapshotPersistedGameState(nextState, current.activeSession), set);
-      }
+    if (current.gameState && current.activeMatch) {
+      const revealed = revealGamePortraits(current.gameState, [playerId], "observed");
+      const { fixtureId, currentPhase, focusSelections } = current.activeMatch;
+      const nextState = { ...revealed, activeFixtureWatch: { fixtureId, currentPhase, focusSelections } };
+      set({ gameState: nextState });
+      if (persistenceEnabled && revealed !== current.gameState)
+        queueGameplayAutosave(snapshotPersistedGameState(nextState, current.activeSession), set);
     }
     // Tutorial auto-advance: step expects "playerFocused"
     useTutorialStore.getState().checkAutoAdvance("playerFocused");
@@ -251,6 +234,10 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
     const venueCountry = getObservationVenueCountry(gameState, activeMatch.fixtureId);
     const regionalAccuracy = getObservationRegionalAccuracy(gameState.scout, venueCountry, gameState.regionalKnowledge);
     for (const focus of activeMatch.focusSelections) {
+      if (activeMatch.officialResult && !focus.phases.some(index => {
+        const phase = activeMatch.phases[index];
+        return index <= activeMatch.currentPhase && phase && hasOfficialFocusEvidence(phase, focus.playerId);
+      })) continue;
       const player = updatedPlayers[focus.playerId];
       if (!player) continue;
       const existingObs = Object.values(gameState.observations).filter(
@@ -340,7 +327,6 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
       newObservations[presenceAdjustedObservation.id] = presenceAdjustedObservation;
     }
 
-    // The score, minutes and discipline come from the passages the scout watched.
     const fixture = gameState.fixtures[activeMatch.fixtureId];
     if (!fixture || fixture.played) {
       set({ activeMatch: null, lastMatchResult: null, currentScreen: "dashboard" });
@@ -352,29 +338,17 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
       set({ activeMatch: null, lastMatchResult: null, currentScreen: "dashboard" });
       return;
     }
-    const events = activeMatch.phases.flatMap((p) => p.events);
-    const matchCards = events.flatMap((e) => e.card ? [e.card] : []);
-    const participants = (club: typeof homeClub, starterIds?: string[]) => {
-      const ids = new Set(starterIds ?? selectStartingXI(club, gameState.players, gameState.disciplinaryRecords,
-        undefined, gameState.managerProfiles[club.id]).map((p) => p.id));
-      for (const e of events) {
-        if (e.substituteId && ids.has(e.playerId)) ids.add(e.substituteId);
-      }
-      return [...ids].map((id) => gameState.players[id]).filter((p): p is Player => !!p);
-    };
-    const homePlayers = participants(homeClub, activeMatch.homeStarterIds);
-    const awayPlayers = participants(awayClub, activeMatch.awayStarterIds);
-    const homeIds = new Set(homePlayers.map((p) => p.id));
-    const goals = events.filter((e) => e.type === "goal");
-    const homeGoals = goals.filter((e) => homeIds.has(e.playerId)).length;
-    const awayGoals = goals.length - homeGoals;
-
+    const official = activeMatch.officialResult ?? resolveOfficialFixture(gameState, fixture);
+    const { playerRatings, homeGoals, awayGoals, officialEvents, ...matchFacts } = official;
+    const matchCards = officialEvents.cards;
+    // Attendance unlocks first-hand evidence. Both desks receive the same grades and stats.
+    const witnessed = activeMatch.phases.slice(0, activeMatch.currentPhase + 1).flatMap(phase => phase.events);
+    const attendedRatings = Object.fromEntries(Object.entries(playerRatings).map(([id, rating]) => [id, {
+      ...rating, source: "attended" as const,
+      witnessedStats: extractMatchStats(id, witnessed, rating.fixtureSide === "home" ? awayGoals : homeGoals),
+    }]));
     const updatedFixture: Fixture = {
-      ...fixture,
-      played: true,
-      homeGoals,
-      awayGoals,
-      scorers: goals.map(({ playerId, minute, assistId }) => assistId ? { playerId, minute, assistId } : { playerId, minute }),
+      ...matchFacts, homeGoals, awayGoals, officialEvents, pendingWeeklyAccounting: true,
     };
 
     // Mark this fixture as interactively played so advanceWeek() won't re-queue it
@@ -389,6 +363,7 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
       observations: newObservations,
       fixtures: { ...gameState.fixtures, [fixture.id]: updatedFixture },
       playedFixtures: updatedPlayedFixtures,
+      activeFixtureWatch: undefined,
       inbox: [...gameState.inbox, ...breakthroughMessages],
     };
 
@@ -438,23 +413,12 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
     );
     const continueScreen: GameScreen = wasScheduled ? "calendar" : "dashboard";
 
-    // --- Match ratings: calculate attended ratings for all players ---
-    const attendedRatings = calculateAttendedMatchRatings(
-      activeMatch.phases,
-      homePlayers,
-      awayPlayers,
-      homeGoals,
-      awayGoals,
-      activeMatch.fixtureId,
-      activeMatch.matchPositions,
-    );
-
     const booking = gameState.schedule.activities.find(a => a?.targetId === fixture.id && a.type === "attendMatch");
     const ground = booking?.observationGround ?? resolveActivityGround(gameState,
       { type: "attendMatch", targetId: fixture.id, description: "", slots: 1 });
     if (ground) {
       const sheet = buildOfficialFilmSheet(updatedFixture, attendedRatings, activeMatch.homeStarterIds ?? [], activeMatch.awayStarterIds ?? [], gameState.players);
-      const cast = [...homePlayers, ...awayPlayers].map(p => filmPlayer(onTeamSheet(p, activeMatch.matchPositions), gameState.clubs));
+      const cast = Object.keys(playerRatings).map(id => filmPlayer(onTeamSheet(gameState.players[id], activeMatch.matchPositions), gameState.clubs));
       const knownIds = new Set([...activeMatch.focusSelections.map(s => s.playerId), ...(gameState.watchlist ?? []),
         ...Object.values(newObservations).map(o => o.playerId), ...Object.values(gameState.reports ?? {}).map(r => r.playerId)]);
       const film = recordOfficialHighlights(sheet, ground, cast, knownIds, careerFilmVersion(gameState), gameState.playerPortraits);
@@ -462,40 +426,9 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
         fixtures: { ...updatedGameState.fixtures, [fixture.id]: { ...updatedFixture, attendedFilm: film } } };
     }
 
-    // Store ratings in gameState.matchRatings and update player form
-    const ratingPlayers = { ...updatedGameState.players };
-    for (const [playerId, rating] of Object.entries(attendedRatings)) {
-      const player = ratingPlayers[playerId];
-      if (!player) continue;
-      const newEntry = {
-        fixtureId: activeMatch.fixtureId,
-        week: gameState.currentWeek,
-        season: gameState.currentSeason,
-        rating: rating.rating,
-      };
-      const recent = [...(player.recentMatchRatings ?? []), newEntry].slice(-6);
-      const form = computeFormFromRatings(recent);
-      ratingPlayers[playerId] = { ...player, recentMatchRatings: recent, form };
-    }
-
     updatedGameState = {
       ...updatedGameState,
-      players: ratingPlayers,
-      matchRatings: {
-        ...updatedGameState.matchRatings,
-        [activeMatch.fixtureId]: attendedRatings,
-      },
-    };
-
-    // Process card accumulation
-    const currentDisciplinary = gameState.disciplinaryRecords ?? {};
-    const { updatedRecords: newDisciplinary } =
-      processCardAccumulation(matchCards, currentDisciplinary, gameState.currentSeason);
-
-    // Apply disciplinary records to game state
-    updatedGameState = {
-      ...updatedGameState,
-      disciplinaryRecords: newDisciplinary,
+      matchRatings: { ...updatedGameState.matchRatings, [fixture.id]: attendedRatings },
     };
 
     updatedGameState = recordOwnerFollowUps(gameState, updatedGameState);

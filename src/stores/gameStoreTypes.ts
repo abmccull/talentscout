@@ -219,6 +219,7 @@ export interface GameStoreState {
 
   activeMatch: {
     fixtureId: string;
+    officialResult?: import("@/engine/core/weekly/types").OfficialFixture;
     matchPositions?: Record<string, import("@/engine/core/types").Position>;
     homeStarterIds?: string[];
     awayStarterIds?: string[];

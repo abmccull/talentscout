@@ -114,7 +114,7 @@ export function measureAnalysisMetric(metric: PlayerMetric, subject: AnalysisSub
     const event = metric as CountedEvent;
     // Attended matches record discrete events sparsely. Simulated matches only
     // model certain events for each position; an absent field there is unknown.
-    const measured = played.filter((row) => row.source === "attended" || event === "goals" || event === "assists" || row.stats[event] !== undefined);
+    const measured = played.filter((row) => (row.source === "attended" && !row.witnessedStats) || event === "goals" || event === "assists" || row.stats[event] !== undefined);
     if (!measured.length) return { missing: "No event coverage" };
     const total = measured.reduce((sum, row) => sum + (row.stats[event] ?? 0), 0);
     return round(total * 90 / measured.reduce((sum, row) => sum + row.minutesPlayed!, 0));

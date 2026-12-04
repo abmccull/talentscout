@@ -89,6 +89,11 @@ export interface SimulatedFixture extends Fixture {
   playerRatings?: Record<string, PlayerMatchRating>;
 }
 
+export interface OfficialFixture extends SimulatedFixture {
+  playerRatings: Record<string, PlayerMatchRating>;
+  officialEvents: NonNullable<Fixture["officialEvents"]>;
+}
+
 export interface HistoricalWorldMatchState {
   fixtures: GameState["fixtures"];
   players: GameState["players"];

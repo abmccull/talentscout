@@ -194,7 +194,7 @@ export function MatchScreen() {
   const primaryFocusedId = activeMatch.focusSelections[0]?.playerId;
 
   // Weather string from fixture (may be undefined)
-  const weather = fixture.weather;
+  const weather = activeMatch.officialResult?.weather ?? fixture.weather;
 
   // ── Match stats (derived from accumulated events) ─────────────────────
   const matchStats = (() => {
