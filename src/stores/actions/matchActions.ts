@@ -173,6 +173,13 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
     const focusSelections = activeMatch.focusSelections.map(focus =>
       activeMatch.officialResult && hasOfficialFocusEvidence(phase, focus.playerId) && !focus.phases.includes(currentPhase)
         ? { ...focus, phases: [...focus.phases, currentPhase] } : focus);
+    const returnSubject = gameState.schedule.activities.find(activity =>
+      activity?.type === "attendMatch" && activity.targetId === activeMatch.fixtureId)?.watchQuestionPlayerId;
+    if (returnSubject && gameState.followUpQuestions?.[returnSubject] && focusSelections.length < 3
+      && !focusSelections.some(f => f.playerId === returnSubject)
+      && phase.events.some(event => event.substituteId === returnSubject)) {
+      focusSelections.push({ playerId: returnSubject, lens: "general", phases: [currentPhase] });
+    }
     const next = { ...activeMatch, currentPhase, focusSelections };
     set({ activeMatch: next, gameState: { ...gameState, activeFixtureWatch: {
       fixtureId: next.fixtureId, currentPhase: next.currentPhase, focusSelections: next.focusSelections,
@@ -449,10 +456,15 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
     updatedGameState = recordOwnerFollowUps(gameState, updatedGameState);
     const subjectId = gameState.schedule.activities.find(a => a?.type === "attendMatch" && a.targetId === fixture.id)?.watchQuestionPlayerId;
     const open = subjectId && gameState.followUpQuestions?.[subjectId];
-    if (subjectId && open && !attendedRatings[subjectId]) {
+    if (subjectId && open) {
+      // Recording a real observation above takes precedence. The receipt helper ignores duplicate fixture sources.
       updatedGameState = recordFollowUpReading(updatedGameState, subjectId, open.question, {
-        sourceId: fixture.id, season: gameState.currentSeason, week: gameState.currentWeek, observer: "You",
-        place: homeClub.shortName + " v " + awayClub.shortName, detail: "The player did not play.",
+        sourceId: fixture.id, footballSourceId: fixture.id,
+        season: gameState.currentSeason, week: gameState.currentWeek, observer: "You",
+        place: homeClub.shortName + " v " + awayClub.shortName,
+        detail: attendedRatings[subjectId]?.minutesPlayed
+          ? "The player appeared. You recorded no passage that answered the question."
+          : "The player did not play.",
       });
     }
     set({

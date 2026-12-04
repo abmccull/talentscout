@@ -109,6 +109,16 @@ it.skipIf(IS_YOUTH_EARLY_ACCESS).each(["regional","data","firstTeam"] as const)(
   expect(questionReadings(done,id,brief.question)).toEqual([expect.objectContaining({observer:"You",sourceId:event.id,otherWork:other.description})]);
   await game().flushGameplaySave();
   expect((await loadGame(AUTOSAVE_SLOT))?.followUpWatchHistory).toEqual(done.followUpWatchHistory);
+  // Leave the fixture without a witnessed action. Match minutes alone cannot answer a football question.
+  useGameStore.setState({gameState:saved, activeMatch:null});
+  game().startMatch(event.id);
+  const unattendedSubject = game().activeMatch!;
+  useGameStore.setState({activeMatch:{...unattendedSubject, focusSelections:[]}});
+  game().endMatch();
+  const quiet = questionReadings(game().gameState!,id,brief.question);
+  expect(quiet).toHaveLength(1);
+  expect(quiet[0]).toMatchObject({sourceId:event.id,otherWork:other.description,detail:expect.stringContaining("player appeared")});
+  expect(quiet[0].evidenceId).toBeUndefined();
   useGameStore.setState({gameState:prepared,activeMatch:null});
   expect(game().scheduleMatch(event.id)).toBe(true);
   const occupied = game().gameState!.schedule.activities.filter(Boolean).length;
