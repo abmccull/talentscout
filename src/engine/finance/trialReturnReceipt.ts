@@ -29,5 +29,5 @@ export function snapshotTrialReturn(
     }
     evidence.push(...recentByDirection.values());
   }
-  return evidence.length ? { nominee, before, after, evidence } : undefined;
+  return evidence.length ? { nominee, before, after, compared: candidates.filter(c => compared.has(c.id)).map(({ id, name }) => ({ id, name })), evidence } : undefined;
 }
