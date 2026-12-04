@@ -16,6 +16,8 @@ export interface OpeningCaseState {
   sourceContactName: string;
   briefId?: string;
   clubId?: string;
+  /** Office the scout actually rang. Independent of the vacancy that originally brought the player to attention. */
+  calledClubId?: string;
   stage: OpeningCaseStage;
   startedWeek: number;
   startedSeason: number;

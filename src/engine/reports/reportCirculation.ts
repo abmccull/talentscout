@@ -25,7 +25,8 @@ export function reportCirculation(state: GameState, report: ScoutReport): Report
   }
   const disclosures: string[] = [];
   if (opening?.selectedChoiceId === "callClub") {
-    disclosures.push(opening.clubId ? "You called " + clubName(opening.clubId) + " about this player." : "You called a club about this player. Its name was not recorded.");
+    const office = opening.calledClubId ?? opening.clubId;
+    disclosures.push(office ? "You called " + clubName(office) + " about this player." : "You called a club about this player. Its name was not recorded.");
   } else if (opening?.selectedChoiceId === "verify") {
     disclosures.push("You asked " + (opening.sourceContactName || "your source") + " to verify the lead.");
   } else if (opening?.selectedChoiceId === "protect") {
