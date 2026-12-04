@@ -1,3 +1,5 @@
+import { fileRoleReturn } from "./returnReceiptHarness";
+import { migrateSaveState } from "@/lib/localSaveCodec";
 import "fake-indexeddb/auto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Activity, EyeTestMark, GameState, Observation } from "@/engine/core/types";
@@ -145,4 +147,49 @@ describe("employer's academy vacancy", () => {
     }, 0);
     expect(useGameStore.getState().gameState!.schedule).toBe(state.schedule);
   });
+});
+
+it("keeps the second reading with its player when an employee holds, recommends, or invites the other candidate", () => {
+  const { state, brief, youth, peer } = fixture();
+  const watched = fileRoleReturn({ ...state, unsignedYouth: {
+    ...state.unsignedYouth, [peer.id]: { ...state.unsignedYouth[peer.id], discoveredBy: [state.scout.id] },
+  } }, peer.player.id, youth.player.position, "employer-return");
+  const held = recordVacancyChoice(watched, brief.id, "leaveOpen");
+  expect(held.youthRecruitmentBriefs[brief.id].employerChoice?.returnEvidence).toBeUndefined();
+  for (const kind of ["recommend", "trial"] as const) {
+    const chosen = recordVacancyChoice(held, brief.id, kind, youth.player.id);
+    const pick = chosen.youthRecruitmentBriefs[brief.id].employerChoice!;
+    expect(pick).toMatchObject({ kind, playerId: youth.player.id, returnEvidence: {
+      nominee: { id: youth.player.id }, after: { id: peer.player.id },
+      evidence: [{ playerId: peer.player.id, sourceId: "employer-return" }] } });
+    const reloaded = migrateSaveState(JSON.parse(JSON.stringify(chosen)));
+    expect(reloaded.youthRecruitmentBriefs[brief.id].employerChoice).toEqual(pick);
+    for (const incorrect of [{ playerId: "outsider" }, { playerName: "Different Person" }]) {
+      const corrupted = structuredClone(chosen);
+      const evidence = corrupted.youthRecruitmentBriefs[brief.id].employerChoice!.returnEvidence!.evidence;
+      Object.assign(evidence[0], incorrect);
+      expect(() => migrateSaveState(corrupted)).toThrow();
+    }
+    expect(recordVacancyChoice(reloaded, brief.id, kind, youth.player.id)).toBe(reloaded);
+    const unrelated = recordVacancyChoice(held, "different-brief", kind, youth.player.id);
+    expect(unrelated).toBe(held);
+    expect(chosen.finances).toEqual(watched.finances);
+  }
+});
+
+it("retains both second readings when neither candidate has a unique lead", () => {
+  const { state, brief, youth, peer } = fixture();
+  const known = { ...state, unsignedYouth: { ...state.unsignedYouth,
+    [peer.id]: { ...state.unsignedYouth[peer.id], discoveredBy: [state.scout.id] } } };
+  const first = fileRoleReturn(known, youth.player.id, youth.player.position, "first-return");
+  const both = fileRoleReturn(first, peer.player.id, youth.player.position, "other-return");
+  const chosen = recordVacancyChoice(both, brief.id, "trial", youth.player.id);
+  const receipt = chosen.youthRecruitmentBriefs[brief.id].employerChoice!.returnEvidence!;
+  expect(receipt.nominee.id).toBe(youth.player.id);
+  expect(receipt.before).toBeUndefined();
+  expect(receipt.after).toBeUndefined();
+  expect(receipt.evidence.map(row => [row.playerId, row.sourceId]).sort()).toEqual([
+    [peer.player.id, "other-return"], [youth.player.id, "first-return"],
+  ].sort());
+  expect(migrateSaveState(JSON.parse(JSON.stringify(chosen))).youthRecruitmentBriefs[brief.id].employerChoice?.returnEvidence).toEqual(receipt);
 });

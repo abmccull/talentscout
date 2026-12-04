@@ -1,3 +1,7 @@
+import { assessTrialCandidateCases } from "@/engine/finance/trialCasePreference";
+import { fileRoleReturn } from "./returnReceiptHarness";
+import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
+import { isPlacementFollowThroughBook } from "@/engine/finance/placementFollowThroughValidation";
 import { describe, expect, it } from "vitest";
 import type { GameState, Observation, Scout, ScoutReport, StaffScoutingWorkProduct } from "@/engine/core/types";
 import { initializeFinances } from "@/engine/finance";
@@ -44,7 +48,7 @@ function nomination(state: GameState, reportId = "old-report") {
 describe("the director's single trial place", () => {
   it("lets a known alternative earn the vacancy, reach real transfer selection and pay on one registration", () => {
     const state = world(), call = state.finances!.seniorScoutingCall!;
-    expect(seniorVacancyBook(state, call).map(p => p.id)).toEqual([preferred, alternative]);
+    expect(seniorVacancyBook(state, call).map(p => p.id)).toEqual([alternative, preferred]);
     const { id, quote, sent } = nomination(state);
     expect(sent.finances!.seniorScoutingCall?.nominationId).toBe(id);
     expect(sent.finances!.balance).toBe(state.finances!.balance);
@@ -146,4 +150,40 @@ describe("the director's single trial place", () => {
     const restricted = { ...state, finances: { ...state.finances!, staffWorkProducts: [{ ...product, clientClubId: seller }] } };
     expect(endorseVacancyFieldReport(restricted, "vacancy", product.id)).toBe(restricted);
   });
+});
+
+it.skipIf(IS_YOUTH_EARLY_ACCESS)("remembers the rival's second reading when the owner sends a different permanent nominee", () => {
+  const s = world(), original = s.observations["old-match"];
+  const opponent: Observation = { ...original, id: "incumbent-first-look", playerId: preferred, matchId: "incumbent-first-game" };
+  const tied = { ...s, observations: { ...s.observations, [opponent.id]: opponent } };
+  const outsider = seller + "-1";
+  const separateCase = fileRoleReturn(tied, outsider, s.players[outsider].position, "different-ground");
+  const state = fileRoleReturn(separateCase, preferred, "LW", "second-saturday");
+  const { sent, quote, id } = nomination(state);
+  const saved = sent.placementFollowThrough?.recommendations?.[id]?.returnEvidence;
+  expect(saved).toMatchObject({ nominee: { id: alternative }, after: { id: preferred },
+    evidence: [{ playerId: preferred, sourceId: "second-saturday", week: s.currentWeek, observer: "You" }] });
+  expect(saved?.before).toBeUndefined();
+  expect(sent.seniorIntroductions?.[id].playerId).toBe(alternative);
+  expect(sent.finances!.balance).toBe(state.finances!.balance);
+  expect(sent.fixtures).toEqual(state.fixtures);
+  const late = fileRoleReturn({ ...sent, currentWeek: 4 }, alternative, "LW", "third-saturday");
+  expect(sendSeniorIntroduction(late, alternative, buyer, quote.choice, quote.id, "old-report")).toBe(late);
+  expect(late.placementFollowThrough?.recommendations?.[id]?.returnEvidence).toEqual(saved);
+  expect(isPlacementFollowThroughBook(JSON.parse(JSON.stringify(sent.placementFollowThrough)))).toBe(true);
+});
+
+it.skipIf(IS_YOUTH_EARLY_ACCESS)("never attributes another player's existing observation to the submitted case", () => {
+  const s = world();
+  const withReturn = fileRoleReturn(s, preferred, "LW", "shared-ground");
+  const evidenceId = "shared-ground/" + preferred;
+  const misplaced = { ...withReturn, observations: { ...withReturn.observations,
+    [evidenceId]: { ...withReturn.observations[evidenceId], playerId: seller + "-1" } } };
+  const cases = assessTrialCandidateCases(misplaced, "LW", [
+    { id: preferred, name: "Club candidate" }, { id: alternative, name: "Agency alternative" },
+  ]);
+  expect(cases.candidates.find(row => row.id === preferred)?.returns).toEqual([]);
+  const { sent, id } = nomination(misplaced);
+  expect(sent.seniorIntroductions?.[id].playerId).toBe(alternative);
+  expect(sent.placementFollowThrough?.recommendations?.[id]?.returnEvidence).toBeUndefined();
 });

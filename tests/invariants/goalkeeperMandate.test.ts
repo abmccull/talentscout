@@ -1,3 +1,5 @@
+import { fileRoleReturn } from "./returnReceiptHarness";
+import { migrateSaveState } from "@/lib/localSaveCodec";
 import { accountedScoutingWeek } from "@/engine/core/weeklyScoutingWork";
 import "fake-indexeddb/auto";
 import { beforeAll, expect, it } from "vitest";
@@ -72,6 +74,16 @@ it("uses the scout's evidenced alternative in the only academy trial without bil
   expect(academyTrialAlternatives(state, mandate).map(row => row.reportId)).toEqual([filed.id]);
   // The earlier report now fills a real vacancy without occupying a new diary slot.
   const later = { ...state, currentWeek: 3, schedule: createWeekSchedule(3, state.currentSeason) };
+
+  const watched = fileRoleReturn(later, playerId, mandate.keeper.position ?? "GK", "independent-return");
+  const returned = resolveGoalkeeperMandateChoice(watched, nominate);
+  const receipt = returned.placementFollowThrough?.recommendations?.[mandate.id]?.returnEvidence;
+  expect(receipt).toMatchObject({ nominee: { id: playerId }, after: { id: playerId },
+    evidence: [{ playerId, playerName: "Ellis Banks", sourceId: "independent-return" }] });
+  expect(getGoalkeeperMandate(returned)!.visits.filter(v => v.purpose === "trial").map(v => v.playerId)).toEqual([playerId]);
+  expect(resolveGoalkeeperMandateChoice(returned, nominate)).toBe(returned);
+  expect(migrateSaveState(JSON.parse(JSON.stringify(returned))).placementFollowThrough?.recommendations?.[mandate.id]?.returnEvidence).toEqual(receipt);
+
   const nominated = resolveGoalkeeperMandateChoice(later, nominate);
   expect(accountedScoutingWeek(later, 0)).toBe(false);
   expect(accountedScoutingWeek(nominated, 0)).toBe(true);

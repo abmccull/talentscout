@@ -1,3 +1,5 @@
+import { fileRoleReturn } from "./returnReceiptHarness";
+import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
 import { expect, it } from "vitest";
 import type { GameState, Scout, ScoutReport } from "@/engine/core/types";
 import { initializeFinances } from "@/engine/finance";
@@ -96,4 +98,22 @@ it("lets a filled position, failed trial or unaffordable package defeat a loan r
   const result = processAILoanDeals(penniless, 3, 3, createRNG("no-funds"), 38, []);
   expect(result.updatedRecommendations[0].status).toBe("rejected");
   expect(result.deals).toEqual([]);
+});
+
+it.skipIf(IS_YOUTH_EARLY_ACCESS)("freezes the candidate's second reading only on a successful loan trial submission", () => {
+  const s = world(), rival = "abstract-c-8", rivalWatch = { ...s.observations.touchline, id: "rival-watch", playerId: rival, matchId: "rival-fixture" };
+  const compared = { ...s, observations: { ...s.observations, [rivalWatch.id]: rivalWatch } };
+  const state = fileRoleReturn(compared, playerId, "LW", "loan-return");
+  const refused = { ...state, trialEnquiries: {} };
+  expect(submitVacancyLoan(refused, callId, playerId, reportId)).toBe(refused);
+  const sent = submitVacancyLoan(state, callId, playerId, reportId);
+  const id = sent.finances!.seniorScoutingCall!.nominationId!;
+  expect(sent.loanRecommendations?.find(r => r.id === id)).toMatchObject({ playerId, agencyTrial: { status: "booked" } });
+  const proof = sent.placementFollowThrough?.recommendations?.[id]?.returnEvidence;
+  expect(proof).toMatchObject({ nominee: { id: playerId }, after: { id: playerId },
+    evidence: [{ playerId, sourceId: "loan-return" }] });
+  expect(proof?.before).toBeUndefined();
+  expect(submitVacancyLoan(sent, callId, playerId, reportId)).toBe(sent);
+  expect(sent.playerMovementHistory).toEqual(s.playerMovementHistory);
+  expect(sent.finances!.balance).toBe(s.finances!.balance);
 });
