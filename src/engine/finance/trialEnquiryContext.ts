@@ -2,7 +2,7 @@ import type { Club, Contact, GameState, Player, UnsignedYouth } from "../core/ty
 import { gameDateOrdinal } from "../core/gameDate";
 import { getCommissionDisclosureRisk } from "../youth/caseWork";
 import { canPitchPlacementReport } from "../youth/placementOffers";
-import { academyTrialAlternatives } from "./academyTrialNominations";
+import { isKnownAcademyAlternative } from "./academyTrialCandidates";
 import { canAnswerSeniorCall, fitsSeniorVacancy, seniorVacancyBook } from "./seniorVacancy";
 import type { TrialEnquiryTopic } from "./trialEnquiryRecords";
 
@@ -36,9 +36,9 @@ export function trialEnquiryContext(state: GameState, playerId: string, vacancyI
   const m = state.finances.goalkeeperMandate;
   if (!m || (vacancyId && m.id !== vacancyId) || m.status !== "accepted" || m.advice || m.vacancy === "filled"
     || state.currentSeason !== m.season || state.currentWeek > m.deadlineWeek || !state.clubs[m.clubId]) return;
-  const prospect = m.keeper.playerId === playerId ? m.keeper
-    : academyTrialAlternatives(state, m).find(row => row.prospect.playerId === playerId)?.prospect;
-  const youth = prospect && state.unsignedYouth[prospect.youthId];
+  const club = state.clubs[m.clubId];
+  const youth = m.keeper.playerId === playerId ? state.unsignedYouth[m.keeper.youthId]
+    : Object.values(state.unsignedYouth).find(y => y.player.id === playerId && isKnownAcademyAlternative(state, m, club, y));
   if (youth && !youth.placed && !youth.retired && youth.player.id === playerId && canDiscuss(state, playerId, m.clubId)) {
     return { vacancyId: m.id, club: state.clubs[m.clubId], player: youth.player, youth };
   }

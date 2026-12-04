@@ -1,9 +1,8 @@
 import type { GameState, Position } from "../core/types";
 import { gameDateOrdinal } from "../core/gameDate";
 import { isWeekPlanningLocked } from "../core/quickScout";
-import { normalizeCountryKey } from "@/lib/country";
+import { isKnownAcademyAlternative } from "./academyTrialCandidates";
 import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
-import { getEligibleClubsForPlacement } from "../youth/placement";
 import { canAnswerSeniorCall, fitsSeniorVacancy, seniorStaffRead, seniorVacancyBook } from "./seniorVacancy";
 import { trialComparisonEvidence } from "./trialComparisonEvidence";
 import type { TrialComparisonInput, TrialComparisonRecord, TrialComparisonSource } from "./trialComparisonRecords";
@@ -36,9 +35,7 @@ export function activeTrialVacancies(state: GameState): TrialVacancy[] {
   if (mandate && club && mandate.status === "accepted" && !mandate.advice && mandate.vacancy !== "filled"
     && state.currentSeason === mandate.season && state.currentWeek <= mandate.deadlineWeek) {
     const position = mandate.keeper.position ?? "GK";
-    const others = Object.values(state.unsignedYouth ?? {}).filter(y => y.player.id !== mandate.keeper.playerId && !y.retired && !y.placed
-      && y.discoveredBy.includes(state.scout.id) && y.player.position === position && normalizeCountryKey(y.country) === mandate.country
-      && getEligibleClubsForPlacement(y, [club], state.scout, state.leagues).length > 0)
+    const others = Object.values(state.unsignedYouth ?? {}).filter(y => isKnownAcademyAlternative(state, mandate, club, y))
       .map(y => ({ id: y.player.id, name: y.player.firstName + " " + y.player.lastName }))
       .sort((a,b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     const original = state.unsignedYouth[mandate.keeper.youthId];

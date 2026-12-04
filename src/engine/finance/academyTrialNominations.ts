@@ -4,9 +4,8 @@ import { gameDateOrdinal } from "../core/gameDate";
 import { ensureScoutingCaseForReport } from "../reports/scoutingCases";
 import { indexLatestPlayerReports } from "../reports/reportAccountability";
 import { isFirsthandVisit } from "../scout/firsthandVisit";
-import { getEligibleClubsForPlacement } from "../youth/placement";
+import { isKnownAcademyAlternative } from "./academyTrialCandidates";
 import { canPitchPlacementReport } from "../youth/placementOffers";
-import { normalizeCountryKey } from "@/lib/country";
 
 /** Only reports the owner can share with this director belong in the trial conversation. */
 export function academyTrialAlternatives(state: GameState, mandate: GoalkeeperMandate) {
@@ -22,11 +21,8 @@ export function academyTrialAlternatives(state: GameState, mandate: GoalkeeperMa
   const proposals = Object.values(state.placementReports ?? {}).filter(p => p.targetClubId === club.id);
   return [...current.values()].flatMap(report => {
     const youth = pool.get(report.playerId);
-    if (!youth || youth.player.id === mandate.keeper.playerId || youth.placed || youth.retired || youth.player.injured
-      || !youth.discoveredBy.includes(state.scout.id) || normalizeCountryKey(youth.country) !== mandate.country
-      || youth.player.position !== (mandate.keeper.position ?? "GK")
-      || report.conviction === "note" || report.recommendedAction === "pass" || report.recommendedAction === "monitor"
-      || !getEligibleClubsForPlacement(youth, [club], state.scout, state.leagues).length) return [];
+    if (!youth || youth.player.injured || !isKnownAcademyAlternative(state, mandate, club, youth)
+      || report.conviction === "note" || report.recommendedAction === "pass" || report.recommendedAction === "monitor") return [];
     if (proposals.some(p => p.unsignedYouthId === youth.id && (p.clubResponse === "pending" || p.reportId === report.id
       || p.offer?.status === "open"))) return [];
     const filed = gameDateOrdinal({ season: report.submittedSeason, week: report.submittedWeek });

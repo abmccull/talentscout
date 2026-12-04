@@ -4,6 +4,8 @@ import type { EyeTestMark, GameState, Observation, ReflectionJournalEntry } from
 import { resolveGoalkeeperMandateChoice } from "@/engine/finance/goalkeeperMandate";
 import { activeTrialVacancies, getTrialPreference, saveTrialComparison, validTrialComparisons } from "@/engine/finance/trialComparisons";
 import { trialComparisonEvidence } from "@/engine/finance/trialComparisonEvidence";
+import { askTrialEnquiry } from "@/engine/finance/trialEnquiries";
+import { academyTrialAlternatives } from "@/engine/finance/academyTrialNominations";
 import { createTrainingFilm, recordEyeTestFilm } from "@/engine/observation/eyeTestPossessions";
 import { createSession } from "@/engine/observation/session";
 import { createRNG } from "@/engine/rng";
@@ -82,6 +84,17 @@ it("opens the saved, identified mark at its original time; a contextual player c
   expect(footage[0]).toMatchObject({ sourceId: mark.id, mark: { atSeconds: 2.35 }, clip: { id: clip.id } });
   expect(trialComparisonEvidence({ ...resumed, reflectionJournal: { [entry.id]: { ...entry, eyeTestClips: [] } } }, playerId, "CM")
     .find(e => e.kind === "mark")?.clip).toBeUndefined();
+});
+
+it("lets the owner enquire about a known academy alternative before filing a trial recommendation", () => {
+  const m = state.finances!.goalkeeperMandate!;
+  const early = { ...state, reports: {} };
+  const withReply = askTrialEnquiry(early, m.id, alternative, "director");
+  expect(Object.values(withReply.trialEnquiries ?? {})).toEqual([expect.objectContaining({ vacancyId: m.id, playerId: alternative, topic: "director" })]);
+  expect(academyTrialAlternatives(withReply, m)).toEqual([]);
+  const unknown = { ...early, unsignedYouth: Object.fromEntries(Object.entries(early.unsignedYouth).map(([id,y]) =>
+    [id, y.player.id === alternative ? { ...y, discoveredBy: [] } : y])) };
+  expect(askTrialEnquiry(unknown, m.id, alternative, "director")).toBe(unknown);
 });
 
 it.skipIf(IS_YOUTH_EARLY_ACCESS)("requires a dated watch of an alternative for a senior vacancy", () => {
