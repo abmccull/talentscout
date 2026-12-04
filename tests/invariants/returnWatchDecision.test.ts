@@ -3,7 +3,7 @@ import { beforeAll, expect, it } from "vitest";
 import { useGameStore } from "@/stores/gameStore";
 import { bookDelegateTeamSheet } from "@/stores/actions/bookObservationSchedule";
 import type { GameState, Observation, StaffScoutingWorkProduct } from "@/engine/core/types";
-import { compareReturnReadings, ownerReturnFixtureDay, returnDayAlternative, returnWatchBrief } from "@/engine/observation/returnWatchDecision";
+import { allowsReservationFocus, compareReturnReadings, ownerReturnFixtureDay, returnDayAlternative, returnWatchBrief } from "@/engine/observation/returnWatchDecision";
 import { questionReadings, recordFollowUpReading, setFollowUpQuestion } from "@/engine/observation/followUpQuestions";
 import { ordinaryCoverageEvents, ordinaryFixtureVisit } from "@/engine/finance/ordinaryFixtureCoverage";
 import { migrateSaveState } from "@/lib/localSaveCodec";
@@ -24,6 +24,26 @@ beforeAll(async () => {
   firstLook = { id:"first-look", watchSourceId:"fixture:match-a",playerId,scoutId:base.scout.id, context:"liveMatch",
     season:base.currentSeason,week:base.currentWeek, attributeReadings:[{attribute:"firstTouch",perceivedValue:10,confidence:.65,
       observationCount:1,rangeLow:8,rangeHigh:12}],notes:[],flaggedMoments:[] };
+});
+
+it("can target an open club brief without misrepresenting the original watch as role evidence", () => {
+  const state = { ...base, observations: { [firstLook.id]: firstLook } };
+  const open = setFollowUpQuestion(state, playerId, "trial-CM");
+  expect(open.followUpQuestions?.[playerId]).toMatchObject({ question: "trial-CM", commissionedFrom: firstLook.id });
+  expect(open.followUpQuestions?.[playerId].basis).toBeUndefined();
+  expect(questionReadings(open, playerId, "trial-CM")).toEqual([]);
+});
+
+it("keeps the named subject, deadline and single booking when planning a return at the director's match", () => {
+  const call = { id: "vacancy", playerId, position: "CM" as const, clubId: "buyer", sourceClubId: "seller",
+    opened: { season:1, week:1 }, expires: { season:1, week:3 }, reason:"Cover in midfield", fixtureIds:["fixture1"], playersAtPosition:[] };
+  const state = { ...base, finances:{...base.finances!, seniorScoutingCall:call} };
+  const activity = { type:"attendMatch" as const, slots:1, description:"Director's fixture", seniorCallId:call.id, targetId:"fixture1" };
+  expect(allowsReservationFocus(state, activity, playerId)).toBe(true);
+  expect(allowsReservationFocus(state, activity, "alternative")).toBe(false);
+  expect(allowsReservationFocus({ ...state,currentWeek:4 }, activity, playerId)).toBe(false);
+  expect(allowsReservationFocus(state, {...activity,targetId:"another-fixture"}, playerId)).toBe(false);
+  expect(allowsReservationFocus(state, {...activity,watchQuestionPlayerId:"alternative"}, playerId)).toBe(false);
 });
 
 it("keeps three independent dates across closure, reload and a different observer's copy of the original fixture", () => {

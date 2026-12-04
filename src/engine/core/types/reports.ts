@@ -430,6 +430,7 @@ export interface YouthRecruitmentBrief {
     playerId?: string;
     /** Public alternative the director raised, and the firsthand watch the scout volunteered. */
     directorAlternativeId?: string;
+    returnEvidence?: import("../../finance/trialReturnReceiptTypes").TrialReturnReceipt;
     citedObservationId?: string;
     week: number;
     season: number;

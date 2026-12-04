@@ -70,7 +70,7 @@ export function setFollowUpQuestion(state: GameState, id: string, question: Foll
   return { ...archived, followUpQuestions: { ...state.followUpQuestions,
     [playerId]: { question, opened: { season: state.currentSeason, week: state.currentWeek },
       ...(priorSourceIds.size && {priorSourceIds:[...priorSourceIds]}),
-      ...(brief?.question === question && {commissionedFrom:brief.sourceId}),
+      ...(brief && (brief.question === question || briefPosition) && {commissionedFrom:brief.sourceId}),
       ...(basis && {basis}),
       ...(earlier && { previous: earlier }) } } };
 }

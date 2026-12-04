@@ -8,6 +8,7 @@ import { validReputationJournal } from "@/engine/career/reputationJournalValidat
 import { validVerifiedScoutFinds } from "@/engine/core/types/discovery";
 import { validUrgentAssessment } from "@/engine/core/types/urgentAssessment";
 import { validProspectBacking } from "@/engine/reports/prospectBackingRecords";
+import { isTrialReturnReceipt } from "@/engine/finance/trialReturnReceiptTypes";
 import { isPlacementFollowThroughBook } from "@/engine/finance/placementFollowThroughValidation";
 import { ALL_POSITIONS } from "@/engine/core/types/player";
 import { getSeasonLength } from "@/engine/core/gameDate";
@@ -283,6 +284,10 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
       !isObjectRecord(visit) || typeof visit.caseId !== "string" || !visit.caseId ||
       typeof visit.clubId !== "string" || !visit.clubId || !Object.hasOwn(FOLLOW_UP_QUESTIONS, visit.question);
   })) return invalidState("invalid booked prospect follow-up");
+  if (Object.values(state.youthRecruitmentBriefs).some(brief => {
+    const choice = brief?.employerChoice;
+    return choice?.returnEvidence !== undefined && !isTrialReturnReceipt(choice.returnEvidence, choice.playerId);
+  })) return invalidState("invalid academy return evidence");
   if (raw.placementFollowThrough !== undefined && !isPlacementFollowThroughBook(raw.placementFollowThrough)) return invalidState("invalid placement follow-through");
   if (raw.prospectPassBook !== undefined && !validPassBook(raw.prospectPassBook)) {
     return invalidState("invalid prospect pass book");

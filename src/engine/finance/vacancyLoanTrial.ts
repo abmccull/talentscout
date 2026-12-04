@@ -46,5 +46,5 @@ export function submitVacancyLoan(state: GameState, callId: string, playerId: st
     reports: { ...state.reports, [reportId]: linked.report },
     reportDeliveries: { ...state.reportDeliveries, [id]: delivery },
     scoutingCases: { ...linked.scoutingCases, [delivery.caseId]: { ...linked.scoutingCase, deliveryIds: [...new Set([...linked.scoutingCase.deliveryIds, id])] } },
-  }, id);
+  }, id, state);
 }

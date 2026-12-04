@@ -220,5 +220,5 @@ export function resolveGoalkeeperMandateChoice(state: GameState, choice: Goalkee
   }
   const booked = reserveStandingCover(withMandate(next, updated));
   return choice.kind === "nominate" || (choice.kind === "advise" && choice.verdict === "recommend")
-    ? rememberAcademyRecommendation(booked) : booked;
+    ? rememberAcademyRecommendation(booked, state) : booked;
 }

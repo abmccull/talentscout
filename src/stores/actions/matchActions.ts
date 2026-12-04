@@ -28,7 +28,7 @@ import { hasOfficialFocusEvidence } from "@/engine/match/officialPassages";
 import { getAttendableFixture } from "@/engine/world/fixtures";
 import { continentalVisitRestriction, CONTINENTAL_MATCH_DAY } from "@/engine/world/continentalCompetition";
 import { extractMatchStats } from "@/engine/match/ratings";
-import { ownerReturnFixtureDay } from "@/engine/observation/returnWatchDecision";
+import { allowsReservationFocus, ownerReturnFixtureDay } from "@/engine/observation/returnWatchDecision";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { processFocusedObservations } from "@/engine/match/focus";
 import { computeScoutingBreakthroughBonus } from "@/engine/scout/perception";
@@ -63,13 +63,15 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
     const call = gameState.finances?.seniorScoutingCall;
     if (seniorCallId && (!call || call.id !== seniorCallId || call.closed || !call.fixtureIds.includes(fixture.id))) return false;
 
+    if (seniorCallId && watchQuestionPlayerId && (call?.playerId !== watchQuestionPlayerId || call.nominationId)) return false;
+
     // Guard: already scheduled
     const alreadyScheduled = gameState.schedule.activities.find(
       (a) => a !== null && a.type === "attendMatch" && a.targetId === fixtureId,
     );
     if (alreadyScheduled) {
       if (!watchQuestionPlayerId || isWeekPlanningLocked(gameState) || get().weekSimulation || get().activeMatch
-        || alreadyScheduled.seniorCallId || (alreadyScheduled.watchQuestionPlayerId && alreadyScheduled.watchQuestionPlayerId !== watchQuestionPlayerId)
+        || !allowsReservationFocus(gameState, alreadyScheduled, watchQuestionPlayerId)
         || ownerReturnFixtureDay(gameState,fixtureId) === undefined) return false;
       if (alreadyScheduled.watchQuestionPlayerId === watchQuestionPlayerId) return true;
       const activities = gameState.schedule.activities.map(a => a?.type === "attendMatch" && a.targetId === fixtureId

@@ -1,5 +1,6 @@
 import type { Activity, GameState, Observation, UnsignedYouth, YouthRecruitmentBrief } from "@/engine/core/types";
 import { hasAcademyPositionVacancy, normalizeAcademyRecruitmentBrief } from "./recruitmentBriefs";
+import { snapshotTrialReturn } from "../finance/trialReturnReceipt";
 import { isFirsthandVisit } from "../scout/firsthandVisit";
 
 export type VacancyChoice = NonNullable<YouthRecruitmentBrief["employerChoice"]>["kind"];
@@ -73,7 +74,11 @@ export function recordVacancyChoice(state: GameState, briefId: string, kind: Vac
   if (citedObservationId && (!directorAlternativeId || !playerId || !candidateWatches(state, playerId).some(w => w.id === citedObservationId))) return state;
   if (brief.employerChoice?.kind === kind && brief.employerChoice.playerId === playerId
     && brief.employerChoice.citedObservationId === citedObservationId && brief.employerChoice.directorAlternativeId === directorAlternativeId) return state;
-  const employerChoice = { kind, playerId, directorAlternativeId, citedObservationId, week: state.currentWeek, season: state.currentSeason };
+  const returnEvidence = playerId && (kind === "recommend" || kind === "trial")
+    ? snapshotTrialReturn(state, normalizeAcademyRecruitmentBrief(brief).targetPosition, candidates.map(({player}) =>
+      ({ id: player.id, name: player.firstName + " " + player.lastName })), playerId) : undefined;
+  const employerChoice = { kind, playerId, directorAlternativeId, citedObservationId, week: state.currentWeek, season: state.currentSeason,
+    ...(returnEvidence && { returnEvidence }) };
   return { ...state, youthRecruitmentBriefs: { ...state.youthRecruitmentBriefs, [briefId]: { ...brief, employerChoice } } };
 }
 

@@ -1,3 +1,5 @@
+import { isTrialReturnReceipt } from "./trialReturnReceiptTypes";
+
 type Row = Record<string, unknown>;
 const record = (v: unknown): v is Row => typeof v === "object" && v !== null && !Array.isArray(v);
 const string = (v: unknown) => typeof v === "string" && v.length > 0;
@@ -11,6 +13,7 @@ export function isPlacementFollowThroughBook(v: unknown): boolean {
   if (!record(v)) return false;
   return entries(v.recommendations, (row,key) => row.id === key && string(row.playerId) && string(row.clubId) && dated(row.sent)
     && (row.lastTrialWeek === undefined || integer(row.lastTrialWeek)) && (row.reportId === undefined || string(row.reportId))
+    && (row.returnEvidence === undefined || isTrialReturnReceipt(row.returnEvidence, row.playerId))
     && (row.judgment === undefined || (record(row.judgment) && dated(row.judgment.date) && string(row.judgment.reason)
       && (row.judgment.fromComparison === undefined || typeof row.judgment.fromComparison === "boolean")))
     && (row.witness === undefined || (record(row.witness) && dated(row.witness.date) && string(row.witness.name)

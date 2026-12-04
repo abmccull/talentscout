@@ -193,5 +193,5 @@ export function sendSeniorIntroduction(state: GameState, playerId: string, clubI
       ...backingCase, status:"referred", referralId:intro.id, due:undefined, reserve:undefined, history
     }}};
   }
-  return rememberSeniorRecommendation({ ...updated, seniorIntroductions: { ...state.seniorIntroductions, [intro.id]: intro } }, intro.id);
+  return rememberSeniorRecommendation({ ...updated, seniorIntroductions: { ...state.seniorIntroductions, [intro.id]: intro } }, intro.id, state);
 }

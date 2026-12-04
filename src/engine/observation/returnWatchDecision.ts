@@ -118,6 +118,16 @@ export function returnWatchBrief(state: GameState, playerId: string): ReturnWatc
     at:{season:best.at.season,week:best.at.week}, reason:best.reason};
 }
 
+/** An existing club assignment keeps its named subject when a scout adds a return question. */
+export function allowsReservationFocus(state: GameState, activity: Activity, playerId: string): boolean {
+  if (activity.watchQuestionPlayerId && activity.watchQuestionPlayerId !== playerId) return false;
+  if (!activity.seniorCallId) return true;
+  const call = state.finances?.seniorScoutingCall;
+  return !!call && call.id === activity.seniorCallId && !call.closed && !call.nominationId
+    && call.playerId === playerId && !!activity.targetId && call.fixtureIds.includes(activity.targetId)
+    && gameDateOrdinal({ season: state.currentSeason, week: state.currentWeek }) <= gameDateOrdinal(call.expires);
+}
+
 export function ownerReturnFixtureDay(state: GameState, fixtureId: string): number | undefined {
   const fixture = getAttendableFixture(state, fixtureId);
   if (!fixture || state.scout.primarySpecialization === "youth" || fixture.simulationDetail === "abstract"
