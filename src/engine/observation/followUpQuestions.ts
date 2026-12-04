@@ -55,7 +55,7 @@ export function matchQuestionDetail(question: FollowUpQuestionId, stats: MatchPl
 const fieldContexts = new Set<Observation["context"]>(["liveMatch","followUpSession","schoolMatch","streetFootball",
   "grassrootsTournament","youthFestival","youthTournament","trainingGround","academyVisit","academyTrialDay","reserveMatch","trialMatch","agentShowcase"]);
 
-function markedDetail(entry: ReflectionJournalEntry | undefined, playerId: string, question: FollowUpQuestionId) {
+export function markedDetail(entry: Pick<ReflectionJournalEntry, "eyeTestMarks" | "eyeTestClips"> | undefined, playerId: string, question: FollowUpQuestionId) {
   let withheld: { evidenceId?: string; detail: string } | undefined;
   for (const mark of entry?.eyeTestMarks ?? []) {
     if (mark.contextual || mark.playerId !== playerId) continue;

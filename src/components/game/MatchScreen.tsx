@@ -10,6 +10,7 @@ import { checkRivalPresence } from "@/engine/rivals";
 import { Tooltip } from "@/components/ui/tooltip";
 import { PitchCanvas } from "./match/PitchCanvas";
 import { Commentary } from "./match/Commentary";
+import { BackingMatchBrief } from "./calendar/BackingWatchMatchBrief";
 import { PlayerAvatar } from "@/components/game/PlayerAvatar";
 import { useAudio } from "@/lib/audio/useAudio";
 import { ScreenBackground } from "@/components/ui/screen-background";
@@ -461,6 +462,8 @@ export function MatchScreen() {
               </div>
 
               {/* Active focus selections */}
+              <BackingMatchBrief state={gameState} fixtureId={fixture.id} onPitch={onPitch} focused={focusedIds}
+                declaredLineups={!!activeMatch.homeStarterIds && !!activeMatch.awayStarterIds} focus={handleAddFocus} />
               <div className="space-y-2">
                 {activeMatch.focusSelections.map((fs) => {
                   const player = getPlayer(fs.playerId);

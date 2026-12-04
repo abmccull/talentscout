@@ -27,6 +27,9 @@ export interface OrdinaryCoverageEvent {
 }
 export interface OrdinaryFixtureBooking extends CoverageFixture {
   eventId: string;
+  /** A visit commissioned for this named backing case. Removed if the appointment is cancelled. */
+  backingCaseId?: string;
+  backingClubId?: string;
   label: string;
   observerId: string;
   observerName: string;
@@ -282,6 +285,14 @@ export function settleOrdinaryFixtureWeek(before: GameState, after: GameState,
     next = { ...next, finances: { ...money, ordinaryFixtureBookings: money.ordinaryFixtureBookings!.filter(row => row.id !== b.id) },
       inbox: [...next.inbox, { id: b.id + "/outcome", week: next.currentWeek, season: next.currentSeason, type: "feedback", title: b.label + " · fixture cover",
         body: feedback + (paid ? " Total cost £" + (b.fee + b.expenses) + "." : " No charge."), read: false, actionRequired: false }] };
+    const backing = b.backingCaseId && next.prospectBacking?.[b.backingCaseId];
+    if (backing && backing.playerId === b.playerId && !backing.history.some(h => h.sourceId === b.id + "/attendance")) {
+      const cost = money.transactions.slice(f.transactions.length).reduce((sum,t) =>
+        t.counterpartyId === b.observerId && (t.referenceId === b.id + "/attendance" || t.referenceId === "fixture-coverage:" + b.id) ? sum - t.amount : sum, 0);
+      next = { ...next, prospectBacking: { ...next.prospectBacking, [backing.id]: { ...backing, history: [...backing.history, {
+        date: {season:b.season,week:b.week}, kind:"watch", clubId:b.backingClubId, sourceId:b.id + "/attendance", cost, text:feedback,
+      }] } } };
+    }
     if (paid && tournament) {
       next = markTerritoryAttendance(next, tournament);
       if (next.youthTournaments[tournament.id]) next = { ...next, youthTournaments: { ...next.youthTournaments, [tournament.id]: { ...next.youthTournaments[tournament.id], attended: true } } };
