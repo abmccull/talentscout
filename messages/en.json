@@ -48,6 +48,8 @@
     "possession": "Poss",
     "shots": "Shots",
     "fouls": "Fouls",
+    "cards": "Cards",
+    "recordedPassage": "Match passage",
     "phaseTypes": {
       "buildUp": "Build-Up",
       "transition": "Transition",

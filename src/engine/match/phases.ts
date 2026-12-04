@@ -26,8 +26,8 @@ import {
 import { generateCommentary } from "./recordedCommentary";
 import { applyTacticalModifiers, getTacticalQualityModifier } from "./tactics";
 
-import { generateCardEvents, REASON_DESCRIPTIONS } from "./discipline";
-import { officialPassages, type OfficialMatchSheet } from "./officialPassages";
+import { generateCardEvents } from "./discipline";
+import { describeOfficialEvent, officialPassages, type OfficialMatchSheet } from "./officialPassages";
 import { playGoals, starter, type MatchAppearance } from "./simulatedEvents";
 
 export interface MatchContext {
@@ -796,14 +796,18 @@ function observeOfficialMatch(rng: RNG, context: MatchContext, sheet: OfficialMa
   const players = new Map([...context.homePlayers, ...context.awayPlayers,
     ...(context.homeBench ?? []), ...(context.awayBench ?? [])].map(p => [p.id, p]));
   const homeIds = new Set([...context.homePlayers, ...(context.homeBench ?? [])].map(p => p.id));
-  const targets = new Set(context.scoutedPlayerIds);
-  const phaseTypes = buildTacticalPhasePool(context.tacticalMatchup);
+  const playerName = (id: string) => {
+    const p = players.get(id);
+    return p && `${p.firstName} ${p.lastName}`;
+  };
   const passages = officialPassages(sheet, rng, rng.nextInt(6, 9) * 2);
   const homeQualities: number[] = [];
   const awayQualities: number[] = [];
+  const score = { home: 0, away: 0 };
   return passages.map((passage, index) => {
     const minute = 1 + Math.floor(index * 90 / passages.length);
-    const type = rng.pick(phaseTypes);
+    const endMinute = Math.floor((index + 1) * 90 / passages.length);
+    const type = passage.some(e => e.type === "tackle" || e.type === "interception") ? "transition" : "possession";
     const active = [...players.values()].filter(player => {
       const rating = sheet.ratings[player.id];
       if (!rating) return false;
@@ -813,29 +817,30 @@ function observeOfficialMatch(rng: RNG, context: MatchContext, sheet: OfficialMa
     // Quiet spells still show where players offer support. A positional observation adds no official statistic.
     if (!passage.length && active.length) passage.push({ minute, type: "positioning", playerId: rng.pick(active).id });
     const events: MatchEvent[] = passage.map(event => {
-      const player = players.get(event.playerId)!;
-      const name = player.firstName + " " + player.lastName;
-      const attributesRevealed = EVENT_REVEALED[event.type];
-      let description = generateCommentary({ eventType: event.type, minute: event.minute, playerName: name,
-        position: player.position, form: player.form, isScoutingTarget: targets.has(player.id) });
-      if (event.card) description = `${event.minute}' — ${name} receives a ${event.card.type} card for ${REASON_DESCRIPTIONS[event.card.reason]}.`;
-      if (event.substituteId) {
-        const replacement = players.get(event.substituteId)!;
-        description = `${event.minute}' — ${replacement.firstName} ${replacement.lastName} replaces ${name}.`;
+      const player = players.get(event.playerId);
+      const attributesRevealed = player && !event.card ? EVENT_REVEALED[event.type] : [];
+      const fixtureSide = sheet.ratings[event.playerId]?.fixtureSide ?? (player && (homeIds.has(player.id) ? "home" : "away"));
+      let description = describeOfficialEvent(event, playerName);
+      if (fixtureSide && event.type === "goal") {
+        score[fixtureSide]++;
+        description += ` ${score.home}–${score.away}.`;
       }
-      let quality = attributesRevealed.length
+      let quality = player && attributesRevealed.length
         ? computeEventQuality(rng, player, attributesRevealed, context.weather, getFatigueMultiplier(player, index, passages.length))
         : 5;
-      if (context.tacticalMatchup && attributesRevealed.length) {
+      if (player && context.tacticalMatchup && attributesRevealed.length) {
         const bonus = getTacticalQualityModifier(context.tacticalMatchup, player.id, homeIds);
         quality = Math.min(10, Math.max(1, Math.round(quality + bonus)));
       }
-      (homeIds.has(player.id) ? homeQualities : awayQualities).push(quality);
-      return { ...event, description, attributesRevealed, quality };
+      if (player && attributesRevealed.length) (homeIds.has(player.id) ? homeQualities : awayQualities).push(quality);
+      return { ...event, fixtureSide, description, attributesRevealed, quality };
     });
     const nearby = selectInvolvedPlayers(rng, active.filter(p => homeIds.has(p.id)), active.filter(p => !homeIds.has(p.id)));
-    const involvedPlayerIds = [...new Set([...nearby, ...events.map(e => e.playerId)])];
-    return { minute, type, description: rng.pick(PHASE_DESCRIPTIONS[type]), involvedPlayerIds, events,
+    const participants = events.flatMap(e => e.substituteId ? [e.playerId, e.substituteId] : [e.playerId]);
+    const involvedPlayerIds = [...new Set([...nearby, ...participants.filter(id => players.has(id))])];
+    const names = [...new Set(events.flatMap(e => playerName(e.playerId) ?? []))];
+    const description = names.length ? `Involved in this passage: ${names.join(", ")}.` : "No identifiable action in this passage.";
+    return { minute, endMinute, type, description, involvedPlayerIds, events,
       observableAttributes: collectObservableAttributes(events),
       momentum: { home: recentMomentum(homeQualities), away: recentMomentum(awayQualities) } };
   });

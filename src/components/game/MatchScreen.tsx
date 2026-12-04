@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Eye, Plus, X, ChevronRight, Trophy, ChevronDown, BarChart3, Binoculars } from "lucide-react";
 import { checkRivalPresence } from "@/engine/rivals";
 import { Tooltip } from "@/components/ui/tooltip";
+import { passageClock } from "@/engine/match/officialPassages";
 import { PitchCanvas } from "./match/PitchCanvas";
 import { Commentary } from "./match/Commentary";
 import { BackingMatchBrief } from "./calendar/BackingWatchMatchBrief";
@@ -127,10 +128,11 @@ export function MatchScreen() {
   const homeClub = getClub(fixture.homeClubId);
   const awayClub = getClub(fixture.awayClubId);
   const currentPhase = activeMatch.phases[activeMatch.currentPhase];
+  const officialPassage = currentPhase?.endMinute !== undefined;
   const isLastPhase = activeMatch.currentPhase >= activeMatch.phases.length - 1;
 
   // Running score from all phases up to and including current
-  const homeGoals = visibleEvents.filter((event) => event.type === "goal" && getPlayer(event.playerId)?.clubId === fixture.homeClubId).length;
+  const homeGoals = visibleEvents.filter((event) => event.type === "goal" && (event.fixtureSide ? event.fixtureSide === "home" : getPlayer(event.playerId)?.clubId === fixture.homeClubId)).length;
   const awayGoals = totalGoals - homeGoals;
 
   const allInvolvedPlayerIds = currentPhase
@@ -200,15 +202,19 @@ export function MatchScreen() {
   const matchStats = (() => {
     let homePoss = 0, awayPoss = 0;
     let homeShots = 0, awayShots = 0;
+    let homeCards = 0, awayCards = 0;
     let homeFouls = 0, awayFouls = 0;
     for (let pi = 0; pi <= activeMatch.currentPhase && pi < activeMatch.phases.length; pi++) {
       for (const ev of activeMatch.phases[pi].events) {
-        const isHomePlayer = homePlayerIdSet.has(ev.playerId);
+        const isHomePlayer = ev.fixtureSide ? ev.fixtureSide === "home" : homePlayerIdSet.has(ev.playerId);
         if (ev.type === "pass" || ev.type === "positioning") {
           if (isHomePlayer) homePoss++; else awayPoss++;
         }
         if (ev.type === "shot" || ev.type === "goal") {
           if (isHomePlayer) homeShots++; else awayShots++;
+        }
+        if (ev.card) {
+          if (isHomePlayer) homeCards++; else awayCards++;
         }
         if (ev.type === "foul") {
           if (isHomePlayer) homeFouls++; else awayFouls++;
@@ -221,8 +227,7 @@ export function MatchScreen() {
       awayPossession: Math.round((awayPoss / totalPoss) * 100),
       homeShots,
       awayShots,
-      homeFouls,
-      awayFouls,
+      homeFouls, awayFouls, homeCards, awayCards,
     };
   })();
 
@@ -266,7 +271,7 @@ export function MatchScreen() {
             </div>
             <div className="flex items-center gap-2">
               <Badge variant="outline" className="tabular-nums text-xs">
-                {currentPhase ? `${currentPhase.minute}'` : "FT"}
+                {currentPhase ? passageClock(currentPhase) : "FT"}
               </Badge>
               <Badge variant="secondary" className="text-xs">
                 {activeMatch.currentPhase + 1} / {activeMatch.phases.length}
@@ -309,25 +314,27 @@ export function MatchScreen() {
           </button>
           {showStats && (
             <div className="px-4 pb-2 flex items-center justify-center gap-6 text-[11px]">
-              <div className="flex items-center gap-2">
-                <span className="text-zinc-400 tabular-nums">{matchStats.homePossession}%</span>
-                <div className="w-20 h-1.5 bg-[#27272a] rounded-full overflow-hidden flex">
-                  <div className="bg-white/60 h-full rounded-full" style={{ width: `${matchStats.homePossession}%` }} />
+              {!officialPassage && (
+                <div className="flex items-center gap-2">
+                  <span className="text-zinc-400 tabular-nums">{matchStats.homePossession}%</span>
+                  <div className="w-20 h-1.5 bg-[#27272a] rounded-full overflow-hidden flex">
+                    <div className="bg-white/60 h-full rounded-full" style={{ width: `${matchStats.homePossession}%` }} />
+                  </div>
+                  <span className="text-zinc-600 tabular-nums">{matchStats.awayPossession}%</span>
+                  <span className="text-zinc-700 text-[9px]">{t("possession")}</span>
                 </div>
-                <span className="text-zinc-600 tabular-nums">{matchStats.awayPossession}%</span>
-                <span className="text-zinc-700 text-[9px]">{t("possession")}</span>
-              </div>
+              )}
               <div className="flex items-center gap-1.5">
                 <span className="text-zinc-400 tabular-nums">{matchStats.homeShots}</span>
-                <span className="text-zinc-700">-</span>
-                <span className="text-zinc-600 tabular-nums">{matchStats.awayShots}</span>
-                <span className="text-zinc-700 text-[9px]">{t("shots")}</span>
+                <span className="text-zinc-400">-</span>
+                <span className="text-zinc-300 tabular-nums">{matchStats.awayShots}</span>
+                <span className="text-zinc-400 text-[11px]">{t("shots")}</span>
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="text-zinc-400 tabular-nums">{matchStats.homeFouls}</span>
-                <span className="text-zinc-700">-</span>
-                <span className="text-zinc-600 tabular-nums">{matchStats.awayFouls}</span>
-                <span className="text-zinc-700 text-[9px]">{t("fouls")}</span>
+                <span className="text-zinc-400 tabular-nums">{officialPassage ? matchStats.homeCards : matchStats.homeFouls}</span>
+                <span className="text-zinc-400">-</span>
+                <span className="text-zinc-300 tabular-nums">{officialPassage ? matchStats.awayCards : matchStats.awayFouls}</span>
+                <span className="text-zinc-400 text-[11px]">{officialPassage ? t("cards") : t("fouls")}</span>
               </div>
             </div>
           )}
@@ -347,7 +354,7 @@ export function MatchScreen() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <Badge variant="secondary" className="shrink-0 text-[10px]">
-                      {t(`phaseTypes.${currentPhase.type}`)}
+                      {officialPassage ? t("recordedPassage") : t(`phaseTypes.${currentPhase.type}`)}
                     </Badge>
                     {descExpanded && (
                       <p className="text-xs text-zinc-400 leading-snug truncate">
@@ -412,6 +419,7 @@ export function MatchScreen() {
                   {currentPhase ? (
                     <Commentary
                       events={currentPhase.events}
+                      recorded={officialPassage}
                       players={playerMap}
                       clubs={clubMap}
                       focusedPlayerIds={focusedIds}

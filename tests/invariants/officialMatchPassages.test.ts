@@ -1,8 +1,12 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Commentary } from "@/components/game/match/Commentary";
 import { describe, expect, it } from "vitest";
 import type { Fixture, Player, PlayerMatchRating } from "@/engine/core/types";
 import { generatePlayer } from "@/engine/players/generation";
 import { generateMatchPhases } from "@/engine/match/phases";
-import type { OfficialMatchSheet } from "@/engine/match/officialPassages";
+import { hasOfficialFocusEvidence, passageClock, type OfficialMatchSheet } from "@/engine/match/officialPassages";
+import { getVisibleAttributes } from "@/engine/scout/perception";
 import { RNG } from "@/engine/rng";
 
 const fixture: Fixture = { id: "cup-final", leagueId: "cup", homeClubId: "home", awayClubId: "away", week: 2, played: false };
@@ -44,6 +48,28 @@ describe("watching official football", () => {
       expect(own.filter(e => e.type === "shot" || e.type === "goal")).toHaveLength(entry.stats.shots ?? 0);
       expect(own.every(e => e.minute > entry.enteredMinute! && e.minute <= entry.enteredMinute! + entry.minutesPlayed!)).toBe(true);
     }
+    for (const p of phases) {
+      expect(p.events.every(e => e.minute >= p.minute && e.minute <= p.endMinute!)).toBe(true);
+    }
+    const last = phases.at(-1)!;
+    expect(last.endMinute).toBe(90);
+    expect(passageClock(last)).toBe(`${last.minute}–90′`);
+    expect(last.events.find(e => e.type === "goal")?.description).toContain(`${substitute.lastName} scores, assisted by ${winger.firstName} ${winger.lastName}. 1–0.`);
+    const change = phases.find(p => p.events.some(e => e.substituteId === "sub"))!;
+    expect(change.involvedPlayerIds).toContain("sub");
+    const officialChanges = events.filter(e => e.card || e.substituteId);
+    const displayed = renderToStaticMarkup(createElement(Commentary, { recorded: true, events: officialChanges, players: {}, clubs: {} }));
+    expect(displayed).toContain(`${substitute.lastName} replaces ${forward.firstName} ${forward.lastName}`);
+    expect(displayed).toContain("red card for a deliberate handball");
+    expect(displayed).not.toContain("is involved in the play");
+    const goal = last.events.find(e => e.type === "goal")!;
+    const evidence = { ...last, involvedPlayerIds: ["sub", "forward"], events: [goal] };
+    const skills = { technicalEye: 20, physicalAssessment: 20, tacticalUnderstanding: 20, psychologicalRead: 20, playerJudgment: 20, potentialAssessment: 20, dataLiteracy: 20 };
+    expect(getVisibleAttributes(evidence, "liveMatch", skills, "sub")).toEqual(goal.attributesRevealed);
+    expect(getVisibleAttributes(evidence, "liveMatch", skills, "forward")).toEqual([]);
+    expect(hasOfficialFocusEvidence(evidence, "forward")).toBe(true);
+    expect(hasOfficialFocusEvidence(evidence, "absent")).toBe(false);
+    expect(hasOfficialFocusEvidence({ ...change, events: change.events.filter(e => e.substituteId) }, "sub")).toBe(false);
     const football = (f: typeof phases) => f.flatMap(p => p.events.map(({ description: _commentary, ...event }) => event));
     expect(football(watch(["winger"]))).toEqual(football(phases));
   });

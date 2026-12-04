@@ -1,6 +1,7 @@
-import type { CardEvent, MatchEvent, MatchPlayerStats, PlayerMatchRating } from "../core/types";
+import type { CardEvent, MatchEvent, MatchPhase, MatchPlayerStats, PlayerMatchRating } from "../core/types";
 import type { RNG } from "../rng";
 import type { ScoringEvent } from "./simulatedEvents";
+import { REASON_DESCRIPTIONS } from "./discipline";
 
 export interface OfficialMatchSheet {
   ratings: Record<string, PlayerMatchRating>;
@@ -14,6 +15,44 @@ const optionalActions = {
   keyPasses: "throughBall", crosses: "cross", dribbles: "dribble", tackles: "tackle",
   interceptions: "interception", aerialDuelsWon: "aerialDuel", saves: "save", errors: "error",
 } as const satisfies Partial<Record<keyof MatchPlayerStats, MatchEvent["type"]>>;
+
+const observedActions: Partial<Record<MatchEvent["type"], string>> = {
+  assist: "sets up the goal", shot: "gets a shot away without scoring",
+  throughBall: "creates a shooting opportunity with a pass", cross: "sends in a cross",
+  dribble: "carries the ball past an opponent", tackle: "makes a tackle",
+  interception: "intercepts the pass", aerialDuel: "wins the aerial duel",
+  save: "makes a save", error: "makes an error", positioning: "moves into a supporting position",
+};
+
+/** A sheet can identify a scorer without recording the foot, shot placement or keeper's reaction. */
+export function describeOfficialEvent(event: PassageEvent, playerName: (id: string) => string | undefined): string {
+  const actor = playerName(event.playerId) ?? "An unidentified player";
+  let action: string;
+  if (event.type === "goal") {
+    const provider = event.assistId && playerName(event.assistId);
+    action = provider ? `${actor} scores, assisted by ${provider}` : `${actor} scores`;
+  } else if (event.card) {
+    action = `${actor} receives a ${event.card.type} card for ${REASON_DESCRIPTIONS[event.card.reason]}`;
+  } else if (event.substituteId) {
+    const replacement = playerName(event.substituteId) ?? "A substitute";
+    action = `${replacement} replaces ${actor}`;
+  } else {
+    action = `${actor} ${observedActions[event.type] ?? "is involved in play"}`;
+  }
+  return `${event.minute}' — ${action}.`;
+}
+
+export function hasOfficialFocusEvidence(phase: MatchPhase, playerId: string): boolean {
+  if (phase.endMinute === undefined) return true;
+  if (!phase.involvedPlayerIds.includes(playerId)) return false;
+  const personal = phase.events.filter(e => e.playerId === playerId || e.substituteId === playerId);
+  // Other named participants were visible supporting players. A substitution or card in isolation only identifies the actor.
+  return !personal.length || personal.some(e => e.playerId === playerId && e.attributesRevealed.length > 0);
+}
+
+export function passageClock(phase: Pick<MatchPhase, "minute" | "endMinute">): string {
+  return phase.endMinute === undefined ? `${phase.minute}′` : `${phase.minute}–${phase.endMinute}′`;
+}
 
 /** Place highlights inside recorded appearances. Goals, shots, cards and changes always make the cut. */
 export function officialPassages(sheet: OfficialMatchSheet, rng: RNG, count: number): PassageEvent[][] {

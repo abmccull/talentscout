@@ -14,6 +14,7 @@ export type MatchPhaseType =
   | "possession";
 
 export interface MatchEvent {
+  fixtureSide?: "home" | "away";
   card?: CardEvent;
   assistId?: string;
   substituteId?: string;
@@ -29,6 +30,8 @@ export type SetPieceVariant = "corner" | "freeKick" | "penalty" | "throwIn";
 
 export interface MatchPhase {
   minute: number;
+  /** Inclusive last minute for a passage of recorded match events. Legacy phases use their start clock. */
+  endMinute?: number;
   type: MatchPhaseType;
   description: string;
   involvedPlayerIds: string[];
