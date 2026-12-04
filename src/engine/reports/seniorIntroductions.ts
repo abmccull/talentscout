@@ -13,6 +13,7 @@ import { createRNG } from "@/engine/rng";
 import { getCommissionDisclosureRisk } from "@/engine/youth/caseWork";
 import { canPitchPlacementReport } from "@/engine/youth/placementOffers";
 import { canNominateForSeniorCall, fitsSeniorVacancy } from "../finance/seniorVacancy";
+import { independentTrialReceipt } from "../finance/independentTrialReceipt";
 import { rememberSeniorRecommendation } from "../finance/placementRecommendationMemory";
 import { backingDestinations, backingReports, canWorkBackingCase, hasBackingApproach } from "./prospectBackingAccess";
 import { backingReportEvidenceAllowed } from "../finance/backingEvidenceRights";
@@ -193,5 +194,6 @@ export function sendSeniorIntroduction(state: GameState, playerId: string, clubI
       ...backingCase, status:"referred", referralId:intro.id, due:undefined, reserve:undefined, history
     }}};
   }
-  return rememberSeniorRecommendation({ ...updated, seniorIntroductions: { ...state.seniorIntroductions, [intro.id]: intro } }, intro.id, state);
+  const returnEvidence = independentTrialReceipt(state, intro.vacancyTrial?.callId, playerId);
+  return rememberSeniorRecommendation({ ...updated, seniorIntroductions: { ...state.seniorIntroductions, [intro.id]: intro } }, intro.id, returnEvidence);
 }

@@ -1,5 +1,6 @@
 import { isClubBlacklisted } from "../network/clubAccess";
 import type { GameState } from "../core/types";
+import { independentTrialReceipt } from "./independentTrialReceipt";
 import { rememberAcademyRecommendation } from "./placementRecommendationMemory";
 import type { GoalkeeperMandate, GoalkeeperMandateChoice, MandateVisit } from "../core/types/goalkeeperMandate";
 import { removeActivity } from "../core/calendar";
@@ -219,6 +220,9 @@ export function resolveGoalkeeperMandateChoice(state: GameState, choice: Goalkee
     updated = { ...m, visits: m.visits.map((v) => (v.id === visit.id ? changed : v)) };
   }
   const booked = reserveStandingCover(withMandate(next, updated));
-  return choice.kind === "nominate" || (choice.kind === "advise" && choice.verdict === "recommend")
-    ? rememberAcademyRecommendation(booked, state) : booked;
+  if (updated.advice?.verdict === "recommend" && !m.advice) {
+    const nominee = updated.advice.alternative?.prospect.playerId ?? m.keeper.playerId;
+    return rememberAcademyRecommendation(booked, independentTrialReceipt(state, m.id, nominee));
+  }
+  return booked;
 }

@@ -4,6 +4,7 @@ import { isWeekPlanningLocked } from "../core/quickScout";
 import { seniorIntroductionRecipients } from "../reports/seniorIntroductions";
 import { ensureScoutingCaseForReport } from "../reports/scoutingCases";
 import { trialEnquiryReceipts } from "./trialEnquiries";
+import { independentTrialReceipt } from "./independentTrialReceipt";
 import { rememberLoanRecommendation } from "./placementRecommendationMemory";
 
 function prepareVacancyLoan(state: GameState, callId: string, playerId: string, reportId: string) {
@@ -46,5 +47,5 @@ export function submitVacancyLoan(state: GameState, callId: string, playerId: st
     reports: { ...state.reports, [reportId]: linked.report },
     reportDeliveries: { ...state.reportDeliveries, [id]: delivery },
     scoutingCases: { ...linked.scoutingCases, [delivery.caseId]: { ...linked.scoutingCase, deliveryIds: [...new Set([...linked.scoutingCase.deliveryIds, id])] } },
-  }, id, state);
+  }, id, independentTrialReceipt(state, call.id, playerId));
 }

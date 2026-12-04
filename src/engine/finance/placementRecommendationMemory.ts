@@ -2,8 +2,6 @@ import type { GameDate, GameState, ScoutReport } from "../core/types";
 import { gameDateOrdinal } from "../core/gameDate";
 import { isFirsthandVisit } from "../scout/firsthandVisit";
 import type { TrialReturnReceipt } from "./trialReturnReceiptTypes";
-import { snapshotTrialReturn } from "./trialReturnReceipt";
-import { activeTrialVacancies } from "./trialComparisons";
 import { getTrialPreference } from "./trialComparisonRecords";
 
 export interface PlacementRecommendation {
@@ -64,7 +62,7 @@ export function reportRecommendation(state: GameState, id: string, playerId: str
   return row;
 }
 
-function remember(state: GameState, row: PlacementRecommendation, vacancyId?: string, beforeDisclosure?: GameState): GameState {
+function remember(state: GameState, row: PlacementRecommendation, vacancyId?: string, returnEvidence?: TrialReturnReceipt): GameState {
   const book = state.placementFollowThrough;
   if (book?.recommendations?.[row.id]) return state;
   const preference = vacancyId && getTrialPreference(state, vacancyId, row.playerId);
@@ -74,35 +72,29 @@ function remember(state: GameState, row: PlacementRecommendation, vacancyId?: st
     const cited = preference.sourceRefs.find(ref => ref.playerId === row.playerId && gameDateOrdinal(ref) <= gameDateOrdinal(preference));
     if (cited) row.witness = { date: dateOf(cited.season, cited.week), name: cited.observer, detail: cited.detail, sourceId: cited.sourceId };
   }
-  if (vacancyId && beforeDisclosure && (beforeDisclosure.followUpWatchHistory || beforeDisclosure.followUpQuestions)) {
-    const vacancy = activeTrialVacancies(beforeDisclosure).find(item => item.id === vacancyId);
-    if (vacancy) {
-      const receipt = snapshotTrialReturn(beforeDisclosure, vacancy.position, vacancy.candidates, row.playerId);
-      if (receipt) row.returnEvidence = receipt;
-    }
-  }
+  if (returnEvidence) row.returnEvidence = returnEvidence;
   if (!row.judgment && !row.witness && !row.returnEvidence) return state;
   return { ...state, placementFollowThrough: { ...book, recommendations: { ...book?.recommendations, [row.id]: row } } };
 }
 
-export function rememberSeniorRecommendation(state: GameState, introductionId: string, beforeDisclosure?: GameState): GameState {
+export function rememberSeniorRecommendation(state: GameState, introductionId: string, returnEvidence?: TrialReturnReceipt): GameState {
   const intro = state.seniorIntroductions?.[introductionId];
   if (!intro || intro.scoutId !== state.scout.id || intro.status !== "open") return state;
   const row = reportRecommendation(state, intro.id, intro.playerId, intro.clubId, intro.sent,
     intro.source.kind === "report" ? state.reports?.[intro.source.id] : undefined,
     intro.source.kind === "observation" ? intro.source.id : undefined);
-  return remember(state, row, intro.vacancyTrial?.callId, beforeDisclosure);
+  return remember(state, row, intro.vacancyTrial?.callId, returnEvidence);
 }
 
-export function rememberLoanRecommendation(state: GameState, id: string, beforeDisclosure?: GameState): GameState {
+export function rememberLoanRecommendation(state: GameState, id: string, returnEvidence?: TrialReturnReceipt): GameState {
   const rec = state.loanRecommendations?.find(r => r.id === id);
   const trial = rec?.agencyTrial;
   if (!rec || !trial || rec.scoutId !== state.scout.id || rec.status !== "pending") return state;
   const row = reportRecommendation(state, rec.id, rec.playerId, rec.targetClubId, dateOf(rec.season, rec.week), state.reports?.[trial.reportId]);
-  return remember(state, row, trial.callId, beforeDisclosure);
+  return remember(state, row, trial.callId, returnEvidence);
 }
 
-export function rememberAcademyRecommendation(state: GameState, beforeDisclosure?: GameState): GameState {
+export function rememberAcademyRecommendation(state: GameState, returnEvidence?: TrialReturnReceipt): GameState {
   const mandate = state.finances?.goalkeeperMandate;
   if (!mandate || mandate.status !== "answered" || mandate.advice?.verdict !== "recommend") return state;
   const alternative = mandate.advice.alternative;
@@ -117,7 +109,7 @@ export function rememberAcademyRecommendation(state: GameState, beforeDisclosure
       row.witness = { date: dateOf(visit.season, visit.week), name: visit.coverName || "You", sourceId: visit.evidenceId, detail: visit.finding };
     }
   }
-  return remember(state, row, mandate.id, beforeDisclosure);
+  return remember(state, row, mandate.id, returnEvidence);
 }
 
 /** Only carry a dated academy comparison into the pitch for that exact report and club in the reserved window. */

@@ -15,7 +15,7 @@ export function snapshotTrialReturn(
   const assessment = assessTrialCandidateCases(state, position, candidates);
   const before = findName(assessment.priorPreferredId);
   const after = findName(assessment.preferredId);
-  const compared = new Set([nominee.id, before?.id, after?.id]);
+  const compared = new Set(candidates.length === 2 ? candidates.map(c => c.id) : [nominee.id, before?.id, after?.id]);
   const evidence: TrialReturnReceipt["evidence"] = [];
   for (const candidate of assessment.candidates) {
     if (!compared.has(candidate.id)) continue;
