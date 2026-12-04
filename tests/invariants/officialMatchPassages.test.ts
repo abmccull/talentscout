@@ -63,6 +63,10 @@ describe("watching official football", () => {
     expect(displayed).toContain("red card for a deliberate handball");
     expect(displayed).not.toContain("is involved in the play");
     const goal = last.events.find(e => e.type === "goal")!;
+    const goalMarkup = renderToStaticMarkup(createElement(Commentary, { recorded: true, events: [goal], players: {}, clubs: {} }));
+    expect(goalMarkup).toContain("scores, assisted by");
+    expect(goalMarkup).not.toContain("out of 10");
+    expect(goalMarkup).not.toContain('aria-label="Minute 90"');
     const evidence = { ...last, involvedPlayerIds: ["sub", "forward"], events: [goal] };
     const skills = { technicalEye: 20, physicalAssessment: 20, tacticalUnderstanding: 20, psychologicalRead: 20, playerJudgment: 20, potentialAssessment: 20, dataLiteracy: 20 };
     expect(getVisibleAttributes(evidence, "liveMatch", skills, "sub")).toEqual(goal.attributesRevealed);
