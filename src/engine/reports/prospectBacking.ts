@@ -30,7 +30,7 @@ export function prospectBackingOptions(s: GameState, id: string): BackingOption[
   const c = currentBackingCase(s, id);
   if (!c || !canWorkBackingCase(s, c)) return [];
   const earlierCall = agencyTrialCallUsed(s);
-  return backingDestinations(s, c).map(({ clubId, clubName, position, need, contact, fee, requiresRoleEvidence }) => {
+  return backingDestinations(s, c).map(({ clubId, clubName, position, need, contact, fee, requiresRoleEvidence, advertisedPosition }) => {
     const previous = hasBackingApproach(s, c, clubId);
     const selected = c.destination?.clubId === clubId ? c.destination : undefined;
     const price = previous ? 0 : fee;
@@ -51,6 +51,7 @@ export function prospectBackingOptions(s: GameState, id: string): BackingOption[
       clubId,
       clubName,
       position,
+      advertisedPosition,
       need,
       contact,
       market,

@@ -70,6 +70,7 @@ export interface ProspectBackingCase {
 }
 export type ProspectBackingBook = Record<string, ProspectBackingCase>;
 export interface BackingOption extends BackingDestination {
+  advertisedPosition?: Position;
   market: {
     signal: "withinRange" | "aboveRange" | "unknown";
     detail: string;

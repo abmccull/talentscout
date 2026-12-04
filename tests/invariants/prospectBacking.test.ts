@@ -23,6 +23,8 @@ import {
 } from "@/engine/reports/prospectBacking";
 import { buildAbstractCompetitionHarness, minimalGameState } from "./abstractCompetitionHarness";
 import { bookBackingVisit } from "@/engine/finance/backingWatchFixtures";
+import { backingCircularPayroll } from "@/engine/reports/backingCircularPayroll";
+import { assessClubAffordability } from "@/engine/finance/clubEconomics";
 
 const owner = "abstract-a",
   first = "abstract-b",
@@ -464,6 +466,56 @@ it("opens a domestic advertised shortage from an existing report, with a real da
   const badFormation = { ...stateWithFunds, managerProfiles: { ...stateWithFunds.managerProfiles,
     [clubId]: { ...stateWithFunds.managerProfiles[clubId], preferredFormation: "4-4-2" } } };
   expect(options(badFormation,id).find(o => o.clubId === clubId)).toBeUndefined();
+});
+
+it("publishes broad payroll capacity from the circular, including live obligations, before a call costs anything", () => {
+  const { state, id, report } = career();
+  const clubId = "abstract-d";
+  const club = state.clubs[clubId];
+  const wages = assessClubAffordability({ club, players: state.players }).currentWeeklyCommitment;
+  const obligation = { id: "loan-wages", type: "loanWageContribution" as const, status: "active" as const,
+    weeklyAmount: 700, createdSeason: 3, createdWeek: 1 };
+  function circular(room: number, estimate?: number) {
+    const s = { ...state, clubs: { ...state.clubs, [clubId]: { ...club, budget: 2_500_000,
+      weeklyWageBudget: wages + obligation.weeklyAmount + room, financialObligations: [obligation] } },
+      reports: { ...state.reports, [report.id]: { ...report, estimatedWeeklyWage: estimate } } };
+    const destinations = options(s, id);
+    return backingCircularPayroll(s, destinations)[clubId];
+  }
+  expect(circular(-50, 250)).toMatchObject({ lower: 0, upperExclusive: 1, comparison: "noRoom" });
+  expect(circular(0)).toEqual({ date: { season: 3, week: 3 }, lower: 0, upperExclusive: 1,
+    estimate: undefined, comparison: "noRoom" });
+  expect(circular(1, 499)).toMatchObject({ lower: 1, upperExclusive: 500, comparison: "uncertain" });
+  expect(circular(499, 500)).toMatchObject({ lower: 1, upperExclusive: 500, comparison: "above" });
+  expect(circular(500, 500)).toMatchObject({ lower: 500, upperExclusive: 2_000, comparison: "covered" });
+  expect(circular(1_999, 2_000)).toMatchObject({ lower: 500, upperExclusive: 2_000, comparison: "above" });
+  expect(circular(2_000)).toMatchObject({ lower: 2_000, upperExclusive: 5_000, comparison: "unknown" });
+  expect(circular(250_000, 300_000)).toMatchObject({ lower: 250_000, upperExclusive: undefined, comparison: "uncertain" });
+  expect(state.prospectBacking![id].history.some(h => h.kind === "approach")).toBe(false);
+});
+
+it("keeps private offices, player expectations and historical answers out of live circular estimates", () => {
+  const { state, id, report } = career();
+  const clubId = "abstract-d", baseClub = state.clubs[clubId];
+  const s = { ...state, clubs: { ...state.clubs, [clubId]: { ...baseClub, weeklyWageBudget: undefined } } };
+  const optionsBefore = options(s,id);
+  const publicOption = optionsBefore.find(o => o.clubId === clubId)!;
+  expect(publicOption.advertisedPosition).toBe(publicOption.position);
+  const published = backingCircularPayroll(s, optionsBefore)[clubId];
+  const actualRoom = assessClubAffordability({club:s.clubs[clubId],players:s.players}).remainingWeeklyHeadroom;
+  expect(published.lower).toBeLessThanOrEqual(Math.max(0,actualRoom));
+  if (published.upperExclusive !== undefined) expect(published.upperExclusive).toBeGreaterThan(actualRoom);
+  expect(published.estimate).toBeUndefined();
+  const privateState = { ...s, leagues: {} };
+  expect(options(privateState,id).some(o => o.clubId === alternative)).toBe(true);
+  expect(backingCircularPayroll(privateState, options(privateState,id))).toEqual({});
+  const player = { ...s.players[pId], wage: 987_654, currentAbility: 200, potentialAbility: 200 };
+  const hidden = { ...s, players: { ...s.players, [pId]: player } };
+  expect(backingCircularPayroll(hidden, options(hidden,id))[clubId]).toEqual(published);
+  const called = JSON.parse(JSON.stringify(decide(s,id,{kind:"chooseClub",clubId,reportId:report.id}))) as GameState;
+  const after = options(called,id);
+  expect(after.find(o => o.clubId === clubId)?.market.reply?.date).toEqual({ season: 3, week: 3 });
+  expect(backingCircularPayroll(called,after)[clubId]).toBeUndefined();
 });
 
 it("preserves an office's dated wage refusal through reload, case closure and a later improvement in club cash", () => {

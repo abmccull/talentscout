@@ -12,6 +12,7 @@ import { currentBackingCase, prospectBackingCases } from "@/engine/reports/prosp
 import { canWorkBackingCase, hasBackingApproach } from "@/engine/reports/prospectBackingAccess";
 import { backingRegistrationTiming } from "@/engine/reports/backingRegistrationTiming";
 import { backingOfficeReply } from "@/engine/reports/prospectBackingMarket";
+import { backingCircularPayroll, type CircularPayroll } from "@/engine/reports/backingCircularPayroll";
 import { prospectBackingSummary } from "@/engine/reports/prospectBackingSummary";
 import { useGameStore } from "@/stores/gameStore";
 import { BackingWatch } from "../calendar/BackingWatch";
@@ -36,6 +37,25 @@ type Decide = (input: ProspectBackingDecision) => Promise<void>;
 
 const feeSignal = { withinRange: "Within fee range", aboveRange: "Above fee range", unknown: "Fee range unknown" };
 const signalOrder = { withinRange: 0, unknown: 1, aboveRange: 2 };
+
+function PayrollIndication({ entry }: { entry: CircularPayroll }) {
+  let room = "Our weekly wage budget is fully committed.";
+  if (entry.lower > 0) {
+    const lower = money.format(entry.lower);
+    const range = entry.upperExclusive === undefined ? lower + " or more"
+      : entry.lower === 1 ? "under " + money.format(entry.upperExclusive)
+      : lower + " to under " + money.format(entry.upperExclusive);
+    room = "We have " + range + " per week available for wages.";
+  }
+  const comparisons = { noRoom: "The club has no room for this estimate.", covered: "That fits the published allowance.",
+    above: "That exceeds the published allowance.", uncertain: "The circular is too broad to confirm a fit.", unknown: "" };
+  return <div className="border-l-2 border-[var(--border)] pl-3">
+    <p><strong>Club payroll circular · {when(entry.date)}</strong></p>
+    <p>{room}</p>
+    <p className={muted}>{entry.estimate === undefined ? "Your agency has no filed weekly wage estimate for this player."
+      : "Your filed estimate is " + money.format(entry.estimate) + " per week. " + comparisons[entry.comparison]}</p>
+  </div>;
+}
 
 function ReceiverReply({ reply }: { reply: NonNullable<BackingOption["market"]["reply"]> }) {
   return <div role="status" className="border-l-2 border-[var(--border)] pl-3">
@@ -71,6 +91,8 @@ function ClubChoice({ state, item, options, disabled, decide }: {
   state: GameState; item: Case; options: BackingOption[]; disabled: boolean; decide: Decide;
 }) {
   const [selectedId, select] = useState("");
+  const [open, setOpen] = useState(false);
+  const payroll = useMemo(() => open ? backingCircularPayroll(state, options) : {}, [state, options, open]);
   const available = options.filter(option => item.status !== "investigating" || option.clubId !== item.destination?.clubId)
     .sort((a,b) => {
       const aClosed = a.restriction || a.market.reply?.status === "decline";
@@ -82,16 +104,19 @@ function ClubChoice({ state, item, options, disabled, decide }: {
   const canPay = !selected?.fee || (state.finances?.balance ?? 0) >= selected.fee;
   const timing = selected?.reportId && selected.market.reply?.status !== "decline"
     ? backingRegistrationTiming(state,item,selected.reportId,selected.clubId) : undefined;
-  return <details className="mt-2">
+  return <details className="mt-2" onToggle={e => setOpen(e.currentTarget.open)}>
     <summary className="min-h-11 w-fit cursor-pointer py-3 font-medium">{item.destination ? item.status === "investigating" ? "Consider another club" : "Reopen a club enquiry" : "Find another club"}</summary>
     {!selected ? <p className={muted}>Your agency has no other club with a known opening or relevant contact for this player. You can revisit the case before it expires.</p> : <div className="space-y-2 pb-3">
       <label className="grid gap-1">Known destination
         <select className={control} value={selected.clubId} onChange={e => select(e.target.value)}>
-          {available.map(option => <option key={option.clubId} value={option.clubId}>{option.clubName} · {option.position} · {option.market.reply?.status === "decline" ? "Enquiry declined" : feeSignal[option.market.signal]}</option>)}
+          {available.map(option => <option key={option.clubId} value={option.clubId}>{option.clubName} · {option.position} · {option.market.reply?.status === "decline" ? "Enquiry declined" : feeSignal[option.market.signal]}
+            {payroll[option.clubId]?.comparison === "noRoom" ? " · Payroll full" : payroll[option.clubId]?.comparison === "above" ? " · Wage estimate too high" : ""}</option>)}
         </select>
       </label>
       <p>{selected.need}</p>
       <p>{selected.market.detail}</p>
+      {payroll[selected.clubId] && <PayrollIndication entry={payroll[selected.clubId]} />}
+      {!selected.advertisedPosition && !selected.market.reply && <p className={muted}>This office has not published its weekly wage allowance.</p>}
       <p className={muted}>{selected.contact} · {selected.context}</p>
       {timing && <RegistrationWindow timing={timing} />}
       {selected.market.reply && <ReceiverReply reply={selected.market.reply} />}
