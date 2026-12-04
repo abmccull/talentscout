@@ -3,6 +3,7 @@ import type { TutorialState } from "@/stores/tutorialStore";
 import { observeWeeklySimulationTelemetry } from "@/engine/core/weeklySimulationPipeline";
 import type { GameStoreState } from "../gameStoreTypes";
 import { createProgressionActions } from "./progressionActions";
+import { createMatchActions } from "./matchActions";
 import type { GetState, SetState } from "./types";
 import {
   createWeeklyActions,
@@ -100,6 +101,7 @@ export function runHeadlessWeeklyTransaction(
     ...store,
     ...progressionActions,
     ...weeklyActions,
+    ...createMatchActions(get, set, false),
     getPendingMatches: () => [],
   };
 

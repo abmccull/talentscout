@@ -19,7 +19,6 @@ import { processScoutingDecisionReviews } from "@/engine/youth/decisionReviews";
 import type { GetState, SetState } from "./types";
 import type { GameScreen } from "../gameStoreTypes";
 import { createWeekSimulationActions } from "./weekSimulationActions";
-import { createMatchActions } from "./matchActions";
 import { processWeeklyEconomy } from "./weeklyEconomy";
 import {
   flushGameplayAutosave,
@@ -1547,6 +1546,5 @@ export function createWeeklyActions(
     isDayInteractionPending,
   }),
 
-  ...createMatchActions(get, set, runtime.persistenceEnabled),
   };
 }

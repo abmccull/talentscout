@@ -1,7 +1,9 @@
-import { installObservationRuntime, useMenuGameStore } from "./gameStoreCore";
+import { installAttendedMatchActions, installObservationRuntime, useMenuGameStore } from "./gameStoreCore";
 import { observationRuntime } from "./actions/observationRuntime";
+import { createMatchActions } from "./actions/matchActions";
 
 installObservationRuntime(observationRuntime);
+installAttendedMatchActions(createMatchActions(useMenuGameStore.getState, useMenuGameStore.setState));
 export const useGameStore = useMenuGameStore;
 export type { ClubStanding, GameScreen, GameStoreState, SaveConflictState, SaveSlotSummary, WeekSummary } from "./gameStoreTypes";
 

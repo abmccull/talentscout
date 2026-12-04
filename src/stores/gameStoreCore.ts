@@ -178,6 +178,16 @@ function getObservationRuntime(): ObservationRuntime {
   return observationRuntime;
 }
 
+type AttendedMatchActions = ReturnType<typeof import("./actions/matchActions").createMatchActions>;
+let attendedMatchActions: AttendedMatchActions | undefined;
+export function installAttendedMatchActions(actions: AttendedMatchActions) {
+  attendedMatchActions = actions;
+}
+function matchActions(): AttendedMatchActions {
+  if (!attendedMatchActions) throw new Error("Attending a match requires the gameplay store.");
+  return attendedMatchActions;
+}
+
 export const useMenuGameStore = create<GameStore>((set, get) => ({
   // Navigation
   currentScreen: "mainMenu",
@@ -551,6 +561,11 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
 
   // Weekly cycle actions (extracted to actions/weeklyActions.ts)
   ...createWeeklyActions(get, set),
+  scheduleMatch: (...args) => matchActions().scheduleMatch(...args),
+  startMatch: (...args) => matchActions().startMatch(...args),
+  advancePhase: () => matchActions().advancePhase(),
+  setFocus: (...args) => matchActions().setFocus(...args),
+  endMatch: () => matchActions().endMatch(),
   ...createWeeklyAsyncActions(get, set),
   // Observation session & insight actions (extracted to actions/observationActions.ts)
   ...createObservationActionFactory(get, set, getObservationRuntime),
