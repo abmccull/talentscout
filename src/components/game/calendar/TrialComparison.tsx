@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
-import type { GameState } from "@/engine/core/types";
+import type { GameDate, GameState } from "@/engine/core/types";
 import { trialRoleQuestion } from "@/engine/observation/trialRoleQuestions";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { activeTrialVacancies, type TrialVacancy } from "@/engine/finance/trialComparisons";
@@ -10,6 +10,7 @@ import { trialComparisonEvidence, type TrialComparisonEvidence } from "@/engine/
 import { vacancyBrief } from "@/engine/finance/seniorVacancy";
 import { useGameStore } from "@/stores/gameStore";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
+import { TrialReturnRead } from "./TrialReturnRead";
 import { CaseSummary, trialSourceNames as types } from "./TrialRoleCase";
 
 const WatchPanel = dynamic(() => import("../player-profile/QuestionWatchPanel").then(m => m.QuestionWatchPanel));
@@ -115,12 +116,17 @@ function VacancyComparison({ state, vacancy }: { state: GameState; vacancy: Tria
   </details>;
 }
 
-export function TrialComparison({ vacancyId }: { vacancyId?: string }) {
+export function TrialComparison({ vacancyId, deadline, onReview }: { vacancyId: string; deadline: GameDate; onReview: (id: string) => void }) {
   const state = useGameStore(s => s.gameState);
   const vacancies = useMemo(() => state ? activeTrialVacancies(state) : [], [state]);
   if (!state) return null;
-  return <>{vacancies.filter(v => !vacancyId || v.id === vacancyId)
-    .map(v => <VacancyComparison key={v.id} state={state} vacancy={v} />)}</>;
+  const vacancy = vacancies.find(v => v.id === vacancyId);
+  if (!vacancy) return null;
+  return <>
+    <TrialReturnRead state={state} position={vacancy.position} candidates={vacancy.candidates} deadline={deadline} onReview={onReview}
+      onDefer={() => useGameStore.getState().setScreen("dashboard")} />
+    <VacancyComparison key={vacancy.id} state={state} vacancy={vacancy} />
+  </>;
 }
 
 export function RecordedTrialPreference({ vacancyId }: { vacancyId: string }) {

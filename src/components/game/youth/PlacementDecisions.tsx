@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { GameState, YouthRecruitmentBrief } from "@/engine/core/types";
 import { candidateWatches, describeCandidateWatch, employerVacancyCandidates, getDirectorPreference, isLiveEmployerVacancy, type VacancyChoice } from "@/engine/youth/employerVacancy";
 import { getPlacementPitchOptions } from "@/engine/youth/placement";
@@ -9,6 +9,8 @@ import { PlacementAgreementChoices } from "../agency/PlacementAgreementChoices";
 import { getProspectOffers } from "@/engine/youth/placementOffers";
 import { useGameStore } from "@/stores/gameStore";
 import { Button } from "@/components/ui/button";
+import { TrialReturnRead } from "../calendar/TrialReturnRead";
+import { TrialReturnReceiptNote } from "../calendar/TrialReturnReceipt";
 import { TrialRoleCase } from "../calendar/TrialRoleCase";
 import { normalizeAcademyRecruitmentBrief } from "@/engine/youth/recruitmentBriefs";
 
@@ -64,7 +66,9 @@ function AcademyVacancy({ state, brief }: { state: GameState; brief: YouthRecrui
   const [comparisonId, setComparisonId] = useState("");
   const [citation, setCitation] = useState(brief.employerChoice?.citedObservationId ?? "");
   const choose = useGameStore(s => s.chooseAcademyCandidate);
-  const candidates = employerVacancyCandidates(state, brief);
+  const candidatePicker = useRef<HTMLSelectElement>(null);
+  const candidates = useMemo(() => employerVacancyCandidates(state, brief), [state, brief]);
+  const caseCandidates = useMemo(() => candidates.map(({ player }) => ({ id: player.id, name: player.firstName + " " + player.lastName })), [candidates]);
   const preferred = getDirectorPreference(brief, candidates);
   const candidate = candidates.find(youth => youth.player.id === (selected || preferred?.player.id));
   const candidateId = candidate?.player.id;
@@ -97,8 +101,12 @@ function AcademyVacancy({ state, brief }: { state: GameState; brief: YouthRecrui
     <p className="text-sm">One {brief.requiredPositions.join("/")} place. Your director reviews the recommendation before the family decides.</p>
     {preferred && <p className="text-sm">The director favors {preferred.player.firstName} {preferred.player.lastName}, who {preferred.reason}.</p>}
     {candidates.length > 0 ? <>
+      <TrialReturnRead state={state} position={normalizeAcademyRecruitmentBrief(brief).targetPosition} candidates={caseCandidates}
+        deadline={{season:brief.expiresSeason, week:brief.expiresWeek}} onReview={id => {
+          setSelected(id); setCitation(""); candidatePicker.current?.focus();
+        }} />
       <label className="block text-sm">Candidates from your scouting record
-        <select className="ml-2 min-h-11 rounded bg-[var(--background)] px-2" value={candidate?.player.id ?? ""} onChange={e => { setSelected(e.target.value); setCitation(""); }}>
+        <select ref={candidatePicker} className="ml-2 min-h-11 max-w-full rounded bg-[var(--background)] px-2" value={candidate?.player.id ?? ""} onChange={e => { setSelected(e.target.value); setCitation(""); }}>
           <option value="">Choose a prospect</option>
           {candidates.map(({ player }) => <option key={player.id} value={player.id}>{player.firstName} {player.lastName} · {player.age} · {player.position}</option>)}
         </select>
@@ -141,6 +149,7 @@ function AcademyVacancy({ state, brief }: { state: GameState; brief: YouthRecrui
       </div>
       {candidate && !canPrepare && <p className="text-sm text-[var(--muted-foreground)]">Record a watch before preparing this recommendation.</p>}
     </> : <p className="text-sm">Your scouting record has no eligible candidate for this position yet.</p>}
+    <TrialReturnReceiptNote receipt={decision?.returnEvidence} />
     <Button variant="outline" onClick={() => handle("leaveOpen")}>Leave the place open</Button>
     {decision && <p aria-live="polite" className="text-sm">Week {decision.week} · {decision.kind === "leaveOpen" ? "Place left open" : ({ trial: "Trial requested", observe: "Another watch requested", recommend: "Recommendation in preparation" }[decision.kind])}{decisionName && " · " + decisionName.firstName + " " + decisionName.lastName}</p>}
   </section>;

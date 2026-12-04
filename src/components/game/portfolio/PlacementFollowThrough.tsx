@@ -14,12 +14,14 @@ import { registeredAgencyLoans } from "@/engine/finance/agencyLoanPlacements";
 import type { PlayerPortfolioRow } from "@/engine/youth/playerPortfolio";
 import { useGameStore } from "@/stores/gameStore";
 import { Button } from "@/components/ui/button";
+import { TrialReturnReceiptNote } from "../calendar/TrialReturnReceipt";
 import { portfolioMoney } from "./PlayerPortfolioAgreements";
 
 const dated = (date: GameDate) => "S" + date.season + " W" + date.week;
 
 function Judgment({ row }: { row: PlacementRecommendation }) {
   return <>
+    <TrialReturnReceiptNote receipt={row.returnEvidence} />
     {row.judgment && <p><strong>{row.judgment.fromComparison ? "Your trial preference" : "Your report"} · {dated(row.judgment.date)}</strong> · {row.judgment.reason}</p>}
     {row.witness && <p>{row.witness.name} · {dated(row.witness.date)}{row.witness.detail ? " · " + row.witness.detail : " · personally watched this player."}</p>}
   </>;

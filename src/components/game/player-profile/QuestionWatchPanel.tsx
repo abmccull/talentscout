@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { Activity, GameState } from "@/engine/core/types";
-import { getWeekFixtureIds, WEEKDAY_NAMES as days } from "@/engine/core/gameDate";
+import type { Activity, GameDate, GameState } from "@/engine/core/types";
+import { gameDateOrdinal, getWeekFixtureIds, WEEKDAY_NAMES as days } from "@/engine/core/gameDate";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { ordinaryCoverageEvents, ordinaryFixtureObservers, ordinaryFixtureVisit } from "@/engine/finance/ordinaryFixtureCoverage";
 import { FOLLOW_UP_QUESTIONS, practiceConditions, questionPracticeFormat, watchQuestionLens, type FollowUpQuestionId } from "@/engine/observation/watchQuestionDefinitions";
@@ -11,7 +11,7 @@ import { questionRole } from "@/engine/observation/trialRoleQuestions";
 import { rangeAttribute } from "@/engine/finance/fixtureObservationFocus";
 import { canScheduleFieldworkPlan, fieldworkDays } from "@/engine/observation/fieldworkPlanning";
 import { getReturnMatchOpponents } from "@/engine/observation/eyeTestFollowUp";
-import { compareReturnReadings, ownerReturnFixtureDay, returnDayAlternative, returnWatchBrief } from "@/engine/observation/returnWatchDecision";
+import { allowsReservationFocus, compareReturnReadings, ownerReturnFixtureDay, returnDayAlternative, returnWatchBrief } from "@/engine/observation/returnWatchDecision";
 import { questionReadings } from "@/engine/observation/followUpQuestions";
 import { getAttendableFixture, isFixtureInSeason } from "@/engine/world/fixtures";
 import { knownScoutingIds, resolvePlayerEntity } from "@/lib/playerResolution";
@@ -22,7 +22,7 @@ import { useGameStore } from "@/stores/gameStore";
 const pickerLabel = "grid min-w-0 max-w-full gap-1";
 const control = "min-h-10 w-full min-w-0 max-w-full rounded border border-[var(--border)] bg-[var(--background)] px-2";
 
-function BookingChoices({ state, playerId }: { state: GameState; playerId: string }) {
+function BookingChoices({ state, playerId, deadline }: { state: GameState; playerId: string; deadline?: GameDate }) {
   const [eventId, setEvent] = useState("");
   const [observerId, setObserver] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -51,7 +51,7 @@ function BookingChoices({ state, playerId }: { state: GameState; playerId: strin
   const reserved = state.finances?.ordinaryFixtureBookings?.find(b => b.specificPlayer && b.playerId === playerId);
   const ownerMatch = personal ? fixtures.find(f => f && ownerReturnFixtureDay(state,f.id) !== undefined
     && !state.schedule.activities.some(a => a?.type === "attendMatch" && a.targetId === f.id &&
-      (a.seniorCallId || (a.watchQuestionPlayerId && a.watchQuestionPlayerId !== playerId)))) : undefined;
+      !allowsReservationFocus(state, a, playerId))) : undefined;
   const ownerDay = ownerMatch && ownerReturnFixtureDay(state,ownerMatch.id);
   const nextFixture = !ownerMatch && who.player.clubId && state.scout.primarySpecialization !== "youth" ? Object.values(state.fixtures)
     .filter(f => isFixtureInSeason(f,state.currentSeason) && !f.played && f.week > state.currentWeek && (f.homeClubId === who.player.clubId || f.awayClubId === who.player.clubId))
@@ -95,7 +95,8 @@ function BookingChoices({ state, playerId }: { state: GameState; playerId: strin
       }}>{booked ? "Watch the booked match" : "Book this match"}</Button>
       {!booked && otherWork(ownerDay,ownerMatch.id)}
     </div>}
-    {nextFixture && <p>Next published fixture · W{nextFixture.week} · {state.clubs[nextFixture.homeClubId]?.name} v {state.clubs[nextFixture.awayClubId]?.name}. Check that week’s calendar for access and selection.</p>}
+    {nextFixture && <p>Next published fixture · W{nextFixture.week} · {state.clubs[nextFixture.homeClubId]?.name} v {state.clubs[nextFixture.awayClubId]?.name}. {deadline && gameDateOrdinal({ season: state.currentSeason, week: nextFixture.week }) > gameDateOrdinal(deadline)
+      ? "This fixture takes place after the club’s deadline." : "Check that week’s calendar for access and selection."}</p>}
     {!reserved && option && <div className="space-y-2">
       <label className={pickerLabel}>Fixture for a colleague
         <select className={control} value={option.event.id} onChange={e => { setEvent(e.target.value); setFeedback(""); }}>
@@ -128,8 +129,8 @@ function BookingChoices({ state, playerId }: { state: GameState; playerId: strin
   </div>;
 }
 
-export function QuestionWatchPanel({ state, playerId, defaultOpen = false, suggestedQuestion }: {
-  state: GameState; playerId: string; defaultOpen?: boolean; suggestedQuestion?: FollowUpQuestionId;
+export function QuestionWatchPanel({ state, playerId, defaultOpen = false, suggestedQuestion, deadline }: {
+  state: GameState; playerId: string; defaultOpen?: boolean; suggestedQuestion?: FollowUpQuestionId; deadline?: GameDate;
 }) {
   const saved = state.followUpQuestions?.[playerId];
   const [expanded, expand] = useState(defaultOpen);
@@ -140,7 +141,7 @@ export function QuestionWatchPanel({ state, playerId, defaultOpen = false, sugge
   const person = resolvePlayerEntity(state, playerId);
   const brief = useMemo(() => expanded ? returnWatchBrief(state,playerId) : undefined,[state,playerId,expanded]);
   if (!person || (!known.has(playerId) && !known.has(person.unsignedYouth?.id ?? ""))) return null;
-  const current = choice ?? saved?.question ?? suggestedQuestion ?? brief?.question ?? "receivingPressure";
+  const current = choice ?? (deadline && suggestedQuestion) ?? saved?.question ?? suggestedQuestion ?? brief?.question ?? "receivingPressure";
   const receipts = expanded ? questionReadings(state,playerId,current) : [];
   const earlier = saved?.previous ?? saved?.basis;
   return <details open={expanded} className="mt-4 border-y border-[var(--border)] py-1 text-sm" onToggle={e => expand(e.currentTarget.open)}>
@@ -153,7 +154,7 @@ export function QuestionWatchPanel({ state, playerId, defaultOpen = false, sugge
       {receipts.length > 0 && <details className="my-2"><summary className="cursor-pointer">{receipts.length} distinct {receipts.length === 1 ? "visit" : "visits"} on this question</summary>
         <ul>{receipts.map(row => <li key={row.sourceId}>{row.observer} · {row.place} · S{row.season} W{row.week}. {row.detail}
           {row.otherWork && <span> Other work that day · {row.otherWork}.</span>}</li>)}</ul></details>}
-      {saved && <div className="mb-2" role="status"><p>{FOLLOW_UP_QUESTIONS[saved.question]}</p>
+      {saved && <div className="mb-2" role="status"><p>{saved.question !== current && "Question currently on file · "}{FOLLOW_UP_QUESTIONS[saved.question]}</p>
         {earlier && <p>Earlier watch · {earlier.observer} · S{earlier.season} W{earlier.week}. {earlier.detail}</p>}
         {saved.latest ? <p>{saved.latest.observer} · {saved.latest.place} · S{saved.latest.season} W{saved.latest.week}. {saved.latest.detail} {compareReturnReadings(earlier,saved.latest)}</p>
           : <p>Waiting for a new field visit.</p>}
@@ -170,7 +171,7 @@ export function QuestionWatchPanel({ state, playerId, defaultOpen = false, sugge
             {saved?.question === current && saved.latest?.evidenceId ? "Test this at another visit" : "Save question"}</Button>
           {saved && <Button size="sm" variant="ghost" onClick={() => { change(playerId, null); choose(undefined); }}>Close question</Button>}
         </div>
-        {saved && !saved.latest?.evidenceId && <BookingChoices state={state} playerId={playerId}/>}
+        {saved?.question === current && !saved.latest?.evidenceId && <BookingChoices state={state} playerId={playerId} deadline={deadline}/>}
       </fieldset>
     </div>}
   </details>;

@@ -7,6 +7,7 @@ import type { GoalkeeperMandate, GoalkeeperMandateChoice, MandateVisit } from "@
 import { getGoalkeeperMandate, getMandateChoiceRestriction, mandateCoverageOptions } from "@/engine/finance/goalkeeperMandate";
 import { mandateRoleName, mandateVisitSubject } from "@/engine/finance/mandateTerms";
 import { academyTrialAlternatives } from "@/engine/finance/academyTrialNominations";
+import { TrialReturnReceiptNote } from "./TrialReturnReceipt";
 import { TrialRoleCase } from "./TrialRoleCase";
 import { vacancyBrief } from "@/engine/observation/trialRoleQuestions";
 import { MANDATE_TRAVEL } from "@/engine/finance/goalkeeperMandateCash";
@@ -121,6 +122,11 @@ function AcademyMandatePanel({ state }: { state: GameState }) {
     title.current.scrollIntoView({ block: "start", behavior: "instant" });
   }, [mandate]);
   const archive = state.finances?.goalkeeperMandateHistory ?? [];
+  const alternatives = useMemo(() => mandate ? academyTrialAlternatives(state, mandate) : [], [state, mandate]);
+  const [reportId, selectReport] = useState("");
+  const nomineeDetails = useRef<HTMLDetailsElement>(null);
+  const nomineePicker = useRef<HTMLSelectElement>(null);
+  const originalCase = useRef<HTMLDivElement>(null);
   if (!mandate) return null;
   if (state.currentSeason !== mandate.season || state.currentWeek > mandate.closingWeek) {
     return <MandateArchive state={state} cases={[...archive, mandate]} />;
@@ -152,7 +158,8 @@ function AcademyMandatePanel({ state }: { state: GameState }) {
       <p className={detail}>{club} has first call on unsigned {mandateRoleName(mandate)} recommendations in {getCountryDisplayName(mandate.country)} through W{mandate.deadlineWeek}, unless the vacancy closes sooner.
         {mandate.status === "accepted" && " A supported recommendation or pass earns " + pounds.format(mandate.assessmentFee) + " in W" + (mandate.deadlineWeek + 1) + "."}</p>}
     {mandate.outcome && <p role="status" className="mt-2 text-sm font-semibold text-amber-100">{mandate.outcome}</p>}
-    {mandate.advice && <RecordedTrialPreference vacancyId={mandate.id} />}
+    {mandate.advice && <><RecordedTrialPreference vacancyId={mandate.id} />
+      <TrialReturnReceiptNote receipt={state.placementFollowThrough?.recommendations?.[mandate.id]?.returnEvidence} /></>}
     {alternative && <button type="button" className={secondary + " mt-2"} onClick={() => {
       const store = useGameStore.getState();
       store.selectPlayer(alternative.prospect.playerId);
@@ -168,13 +175,27 @@ function AcademyMandatePanel({ state }: { state: GameState }) {
     </details>}
     {mandate.status === "accepted" && <div className="mt-3">
       {mandate.vacancy !== "filled" && <>
-        <TrialRoleCase state={state} playerId={mandate.keeper.playerId} position={mandate.keeper.position ?? "GK"} name={mandate.keeper.name} />
-        <TrialComparison vacancyId={mandate.id} />
+        <div ref={originalCase} tabIndex={-1}>
+          <TrialRoleCase state={state} playerId={mandate.keeper.playerId} position={mandate.keeper.position ?? "GK"} name={mandate.keeper.name} />
+        </div>
+        <TrialComparison vacancyId={mandate.id} deadline={{ season: mandate.season, week: mandate.deadlineWeek }} onReview={id => {
+          if (id === mandate.keeper.playerId) { originalCase.current?.focus(); return; }
+          const alternative = alternatives.find(row => row.prospect.playerId === id);
+          if (alternative && nomineeDetails.current) {
+            selectReport(alternative.reportId);
+            nomineeDetails.current.open = true;
+            nomineePicker.current?.focus();
+          } else {
+            const store = useGameStore.getState();
+            store.selectPlayer(id); store.setScreen("playerProfile");
+          }
+        }} />
         <TrialEnquiries vacancyId={mandate.id} playerId={mandate.keeper.playerId} />
       </>}
       <div className="flex flex-wrap gap-2">{choice({ kind: "advise", verdict: "recommend" }, "Recommend a trial")}{choice({ kind: "advise", verdict: "pass" }, "Advise the club to pass")}</div>
       {adviceRestriction && <p className="mt-1 text-xs leading-5 text-zinc-400">{adviceRestriction}</p>}
-      {mandate.vacancy !== "filled" && <AcademyTrialChoice key={mandate.id} state={state} mandate={mandate} decide={act} />}
+      {mandate.vacancy !== "filled" && <AcademyTrialChoice key={mandate.id} state={state} mandate={mandate} decide={act} candidates={alternatives}
+        reportId={reportId} selectReport={selectReport} detailsRef={nomineeDetails} selectRef={nomineePicker} />}
     </div>}
     {(past.length > 0 || mandate.history.length > 0) && <details className="mt-3 border-t border-[var(--border)]">
       <summary className="cursor-pointer py-3 text-sm font-semibold text-zinc-200">Visits and club decisions</summary>
@@ -185,16 +206,18 @@ function AcademyMandatePanel({ state }: { state: GameState }) {
   </section>;
 }
 
-function AcademyTrialChoice({ state, mandate, decide }: { state: GameState; mandate: GoalkeeperMandate; decide: Decide }) {
-  const candidates = useMemo(() => academyTrialAlternatives(state, mandate), [state, mandate]);
-  const [reportId, selectReport] = useState("");
+function AcademyTrialChoice({ state, mandate, decide, candidates, reportId, selectReport, detailsRef, selectRef }: {
+  state: GameState; mandate: GoalkeeperMandate; decide: Decide; candidates: ReturnType<typeof academyTrialAlternatives>;
+  reportId: string; selectReport: (id: string) => void; detailsRef: React.RefObject<HTMLDetailsElement | null>;
+  selectRef: React.RefObject<HTMLSelectElement | null>;
+}) {
   const candidate = candidates.find(row => row.reportId === reportId) ?? candidates[0];
   const report = candidate && state.reports[candidate.reportId];
-  return <details className="mt-3 text-sm">
+  return <details ref={detailsRef} className="mt-3 text-sm">
     <summary className="min-h-11 cursor-pointer py-3 font-semibold text-[var(--accent)]">Put forward another {mandateRoleName(mandate)}</summary>
     {candidate && report ? <>
       <label className="block">Alternative for the academy trial
-        <select value={candidate.reportId} onChange={event => selectReport(event.target.value)}
+        <select ref={selectRef} value={candidate.reportId} onChange={event => selectReport(event.target.value)}
           className="mt-1 block min-h-11 max-w-full rounded border border-[var(--border)] bg-[var(--surface)] px-2 text-white">
           {candidates.map(row => <option key={row.reportId} value={row.reportId}>{row.prospect.name} · S{state.reports[row.reportId].submittedSeason} W{state.reports[row.reportId].submittedWeek}</option>)}
         </select>
@@ -219,6 +242,7 @@ function MandateArchive({ state, cases }: { state: GameState; cases: GoalkeeperM
       <p className={detail}>{record.keeper.name} · {record.winger.name}</p>
       <p className={detail}>{record.outcome}</p>
       <RecordedTrialPreference vacancyId={record.id} />
+      <TrialReturnReceiptNote receipt={state.placementFollowThrough?.recommendations?.[record.id]?.returnEvidence} />
       <ul className="mt-2">{record.history.map((entry, i) => <li key={i} className="text-xs leading-5 text-zinc-400">W{entry.week} · {entry.text}</li>)}</ul>
     </article>)}
   </details>;

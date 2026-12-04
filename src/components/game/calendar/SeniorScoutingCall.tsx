@@ -13,6 +13,7 @@ import { SeniorIntroductionPanel } from "../agency/SeniorIntroductionPanel";
 import { RecordedTrialPreference, TrialComparison } from "./TrialComparison";
 import { TrialEnquiries } from "./TrialEnquiries";
 import { VacancyLoanChoice, VacancyLoanStatus } from "./VacancyLoanChoice";
+import { TrialReturnReceiptNote } from "./TrialReturnReceipt";
 import { TrialRoleCase } from "./TrialRoleCase";
 
 export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: { state: GameState; focusOnOpen: boolean; onFocusHandled: () => void }) {
@@ -26,6 +27,7 @@ export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: 
   const busy = useGameStore(s => Boolean(s.weekSimulation));
   const [picked, pick] = useState("");
   const [bookingFeedback, setBookingFeedback] = useState("");
+  const candidatePicker = useRef<HTMLSelectElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (!focusOnOpen || !title.current) return;
@@ -62,12 +64,14 @@ export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: 
     {loan ? <VacancyLoanStatus recommendationId={loan.id} /> : call.closed ? <p className="mt-2 text-sm">{call.closed}</p> : nominee ? <SeniorIntroductionPanel playerId={nominee.playerId}
       reportId={nominee.source.kind === "report" ? nominee.source.id : undefined} preferredClubId={club.id} onlyPreferred /> : <>
       {openVacancy && book.length > 0 && <label className="mt-3 grid max-w-md gap-1 text-sm">Choose a candidate
-        <select value={player?.id} onChange={e => { pick(e.target.value); setBookingFeedback(""); }}
+        <select ref={candidatePicker} value={player?.id} onChange={e => { pick(e.target.value); setBookingFeedback(""); }}
           className="min-h-11 rounded border border-[var(--border)] bg-[var(--background)] px-2">
           {book.map(p => <option key={p.id} value={p.id}>{p.firstName} {p.lastName} · {p.id === call.playerId ? "Director’s suggestion" : "Agency scouting book"}</option>)}
         </select></label>}
       {openVacancy && player && <TrialRoleCase state={state} playerId={player.id} position={call.position} name={name} />}
-      {openVacancy && <TrialComparison vacancyId={call.id} />}
+      {openVacancy && <TrialComparison vacancyId={call.id} deadline={call.expires} onReview={id => {
+        pick(id); setBookingFeedback(""); candidatePicker.current?.focus();
+      }} />}
       {openVacancy && player && <TrialEnquiries vacancyId={call.id} playerId={player.id} />}
       {openVacancy && player && filed && <VacancyLoanChoice callId={call.id} playerId={player.id} reportId={filed.id} />}
       {player && fixture && <div className="mt-2">
@@ -109,6 +113,7 @@ export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: 
         : <SeniorIntroductionPanel key={player.id} playerId={player.id} reportId={filed.id} preferredClubId={club.id} onlyPreferred />)}
       <Button size="sm" variant="ghost" disabled={locked} onClick={() => close(call.id)}>Close without a recommendation</Button>
     </>}
+    {call.nominationId && <TrialReturnReceiptNote receipt={state.placementFollowThrough?.recommendations?.[call.nominationId]?.returnEvidence} />}
     {(call.closed || call.nominationId) && <RecordedTrialPreference vacancyId={call.id} />}
   </section>;
 }
