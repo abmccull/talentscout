@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { AlumniRecord, GameState, PlayerMatchRating } from "@/engine/core/types";
+import type { AlumniRecord, GameState, LoanDeal, LoanRecommendation, PlayerMatchRating } from "@/engine/core/types";
 import type { SimulatedFixture } from "@/engine/core/weekly/types";
 import type { SeniorIntroduction } from "@/engine/core/types/seniorIntroduction";
 import { rememberAcademyRecommendation, rememberSeniorRecommendation, academyPitchRecommendation } from "@/engine/finance/placementRecommendationMemory";
@@ -9,6 +9,9 @@ import { isPlacementFollowThroughBook } from "@/engine/finance/placementFollowTh
 import { settleAgencyPlacementWeek } from "@/engine/finance/agencyPlacementMilestones";
 import type { AgencyPlacementAgreement, AgencyPlacementQuote } from "@/engine/core/types/agencyPlacement";
 import { placementScoutingRecord } from "@/engine/finance/placementScoutingRecord";
+import { registeredAgencyLoans } from "@/engine/finance/agencyLoanPlacements";
+import { selectPlayerPortfolio } from "@/engine/youth/playerPortfolio";
+import { selectPlayerPortfolioEarnings } from "@/engine/finance/playerPortfolioEarnings";
 
 const club = "abstract-a", id = club + "-10", other = "abstract-b";
 const date = (week: number) => ({ season: 3, week });
@@ -132,4 +135,37 @@ it("retains a dated first appearance for a guarantee-only signing without awardi
   const wrongSide: SimulatedFixture = { ...fixture, playerRatings: { [id]: { ...fixture.playerRatings![id], fixtureSide: "away" } as PlayerMatchRating } };
   const noOldSheet = { ...state, fixtures: {}, matchRatings: {} };
   expect(settleAgencyPlacementWeek(noOldSheet,next,{ ...events, fixturesPlayed: [wrongSide] }).placementFollowThrough).toBeUndefined();
+});
+
+it("carries an actual agency loan through the host's minutes and the return to its parent club with zero agency receipts", () => {
+  const s = enquiryState(12);
+  s.alumniRecords = [];
+  const loan: LoanDeal = { id: "deal", playerId: id, parentClubId: other, loanClubId: club, startSeason: 3, startWeek: 2,
+    endSeason: 3, endWeek: 18, status: "active", agreedPlayingTime: "regular", scoutId: s.scout.id,
+    loanFee: 1280, wageContribution: 50, recallClause: true };
+  const rec: LoanRecommendation = { id: "nomination", scoutId: s.scout.id, targetClubId: club, playerId: id, season: 3, week: 1,
+    status: "accepted", rationale: "playing-time", suggestedDuration: 16, suggestedWageContribution: 50, reputationApplied: false,
+    loanDealId: loan.id, agencyTrial: { callId: "vacancy", date: date(2), expires: date(8), position: "CM", reportId: "report",
+      ownerClubId: other, enquiryId: "call", incumbentIds: [], status: "passed" } };
+  s.loanRecommendations = [rec];
+  s.activeLoans = [loan];
+  s.players[id].contractClubId = other; s.players[id].onLoan = true; s.players[id].loanParentClubId = other;
+  expect(selectPlayerPortfolio(s)).toEqual([]);
+  s.playerMovementHistory = [{ id: "posted", type: "loanStart", ...date(2), fromClubId: other, toClubId: club, contractClubId: other,
+    playerId: id, loanDealId: loan.id, fee: 1280 }];
+  expect(registeredAgencyLoans({ ...s, activeLoans: [{ ...loan, scoutId: "different" }] })).toEqual([]);
+  expect(registeredAgencyLoans({ ...s, loanRecommendations: [{ ...rec, status: "pending" }] })).toEqual([]);
+  const stillHere = settlePlacementMinutesReplies(s);
+  expect(stillHere.placementFollowThrough?.firstAppearances?.posted).toMatchObject({ minutes: 12 });
+  expect(selectPlayerPortfolio(stillHere)[0]).toMatchObject({ playerId: id, status: "loaned", placementClubIds: [club] });
+  expect(enquirePlacementMinutes(stillHere,id,club).placementFollowThrough?.minutesCalls?.[key]).toBeDefined();
+  const end: GameState = JSON.parse(JSON.stringify(stillHere));
+  end.activeLoans = []; end.loanHistory = []; end.loanRecommendations = []; end.playerMovementHistory = [];
+  end.players[id].clubId = other; end.players[id].onLoan = false;
+  expect(registeredAgencyLoans(end)).toContainEqual(expect.objectContaining({ role: "regular", clubId: club, parentClubId: other, clubLoanFee: 1280 }));
+  expect(selectPlayerPortfolio(end)[0]?.currentClubId).toBe(other);
+  expect(enquirePlacementMinutes(end,id,club)).toBe(end);
+  expect(end.finances!.balance).toBe(s.finances!.balance);
+  expect(selectPlayerPortfolioEarnings(end).players.map(p => p.totalEarned)).toEqual([]);
+  expect(isPlacementFollowThroughBook(end.placementFollowThrough)).toBe(true);
 });

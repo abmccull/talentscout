@@ -4,6 +4,7 @@ import { isWeekPlanningLocked } from "../core/quickScout";
 import { seniorIntroductionRecipients } from "../reports/seniorIntroductions";
 import { ensureScoutingCaseForReport } from "../reports/scoutingCases";
 import { trialEnquiryReceipts } from "./trialEnquiries";
+import { rememberLoanRecommendation } from "./placementRecommendationMemory";
 
 function prepareVacancyLoan(state: GameState, callId: string, playerId: string, reportId: string) {
   const call = state.finances?.seniorScoutingCall, report = state.reports[reportId], player = state.players[playerId];
@@ -40,10 +41,10 @@ export function submitVacancyLoan(state: GameState, callId: string, playerId: st
   const linked = ensureScoutingCaseForReport(state.scoutingCases ?? {}, report, { activateReport: false });
   const delivery = { id, caseId: linked.scoutingCase.id, reportId, clubId: call.clubId, channel: "seniorLoanTrial" as const,
     status: "delivered" as const, agencyFeeTerms: "separateAgreement" as const, deliveredWeek: state.currentWeek, deliveredSeason: state.currentSeason };
-  return { ...state, loanRecommendations: [...(state.loanRecommendations ?? []), recommendation],
+  return rememberLoanRecommendation({ ...state, loanRecommendations: [...(state.loanRecommendations ?? []), recommendation],
     finances: { ...state.finances!, seniorScoutingCall: { ...call, nominationId: id } },
     reports: { ...state.reports, [reportId]: linked.report },
     reportDeliveries: { ...state.reportDeliveries, [id]: delivery },
     scoutingCases: { ...linked.scoutingCases, [delivery.caseId]: { ...linked.scoutingCase, deliveryIds: [...new Set([...linked.scoutingCase.deliveryIds, id])] } },
-  };
+  }, id);
 }

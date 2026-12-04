@@ -4,6 +4,7 @@ import { gameDateOrdinal, getWeekFixtureIds } from "../core/gameDate";
 import { isWeekPlanningLocked } from "../core/quickScout";
 import { selectPlayerPortfolio, type PlayerPortfolioRow } from "../youth/playerPortfolio";
 import type { MinutesConversation } from "./placementRecommendationMemory";
+import { registeredAgencyLoans, retainRegisteredAgencyLoans } from "./agencyLoanPlacements";
 
 export type { PlacementFollowThroughBook } from "./placementRecommendationMemory";
 
@@ -13,6 +14,7 @@ export function minutesConversationKey(playerId: string, clubId: string) {
 
 function latestPlacementDate(state: GameState, playerId: string, clubId: string): GameDate | undefined {
   const dates: GameDate[] = [];
+  for (const loan of registeredAgencyLoans(state)) if (loan.playerId === playerId && loan.clubId === clubId) dates.push(loan.signed);
   for (const a of state.finances?.agencyPlacementAgreements ?? []) {
     if (a.playerId === playerId && a.clubId === clubId) dates.push(a.signed);
   }
@@ -68,26 +70,38 @@ export function enquirePlacementMinutes(state: GameState, playerId: string, club
 
 /** A requested return ends on one verified later sheet or a recorded change of club. */
 export function settlePlacementMinutesReplies(state: GameState, before?: GameState, fixturesPlayed: readonly SimulatedFixture[] = []): GameState {
+  state = retainRegisteredAgencyLoans(state);
   const calls = state.placementFollowThrough?.minutesCalls;
-  if (!calls || !Object.values(calls).some(c => !c.update)) return state;
+  const awaitingAppearance = Object.values(state.placementFollowThrough?.loans ?? {}).filter(loan =>
+    !state.placementFollowThrough?.firstAppearances?.[loan.movementId]
+    && state.activeLoans?.some(deal => deal.id === loan.loanDealId && deal.status === "active"));
+  if (!awaitingAppearance.length && !Object.values(calls ?? {}).some(c => !c.update)) return state;
   const rows = new Map(selectPlayerPortfolio(state).map(row => [row.playerId, row]));
   const rollover = before && before.currentSeason !== state.currentSeason
     ? new Map(selectPlayerPortfolio({ ...before, fixtures: { ...before.fixtures, ...Object.fromEntries(fixturesPlayed.map(f => [f.id,f])) },
       matchRatings: { ...before.matchRatings, ...Object.fromEntries(fixturesPlayed.filter(f => f.playerRatings).map(f => [f.id,f.playerRatings!])) } })
       .map(row => [row.playerId, row])) : undefined;
   let next = state;
-  for (const [key, call] of Object.entries(calls)) {
+  function sheetsAt(id: string, clubId: string) {
+    const row = rows.get(id), past = rollover?.get(id);
+    return [...(past?.currentClubId === clubId ? past.recent : []), ...(row?.currentClubId === clubId ? row.recent : [])]
+      .sort((a,b) => gameDateOrdinal(a) - gameDateOrdinal(b) || a.fixtureId.localeCompare(b.fixtureId));
+  }
+  for (const loan of awaitingAppearance) {
+    const first = sheetsAt(loan.playerId,loan.clubId).find(f => f.minutes !== null && f.minutes > 0 && gameDateOrdinal(f) > gameDateOrdinal(loan.signed));
+    if (first) next = { ...next, placementFollowThrough: { ...next.placementFollowThrough, firstAppearances: {
+      ...next.placementFollowThrough?.firstAppearances, [loan.movementId]: { fixtureId: first.fixtureId,
+        date: { season: first.season, week: first.week }, minutes: first.minutes!, opponent: first.opponentName },
+    } } };
+  }
+  for (const [key, call] of Object.entries(calls ?? {})) {
     if (call.update) continue;
     const row = rows.get(call.playerId);
     if (!row) continue;
     const now = { season: state.currentSeason, week: state.currentWeek };
-    const closedSeason = rollover?.get(call.playerId);
-    const sheets = [...(closedSeason?.currentClubId === call.clubId ? closedSeason.recent : []),
-      ...(row.currentClubId === call.clubId ? row.recent : [])];
-    const sheet = sheets.filter(f => f.outcome !== "unknown" && f.minutes !== null
+    const sheet = sheetsAt(call.playerId,call.clubId).find(f => f.outcome !== "unknown" && f.minutes !== null
       && (gameDateOrdinal(f) > gameDateOrdinal(call.date) || gameDateOrdinal(f) === gameDateOrdinal(call.date)
-        && call.knownThisWeek && !call.knownThisWeek.includes(f.fixtureId)))
-      .sort((a,b) => gameDateOrdinal(a) - gameDateOrdinal(b) || a.fixtureId.localeCompare(b.fixtureId))[0];
+        && call.knownThisWeek && !call.knownThisWeek.includes(f.fixtureId)));
     const move = state.playerMovementHistory?.find(m => !sheet && m.playerId === call.playerId && m.fromClubId === call.clubId && m.toClubId !== call.clubId
       && row.currentClubId !== call.clubId && gameDateOrdinal(m) >= gameDateOrdinal(call.date) && gameDateOrdinal(m) <= gameDateOrdinal(now));
     if (!sheet && !move) continue;

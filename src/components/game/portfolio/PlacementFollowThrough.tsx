@@ -10,6 +10,7 @@ import { canAttendReturnWatch } from "@/engine/world/observationBooking";
 import { academyPitchRecommendation, reportRecommendation, type PlacementRecommendation } from "@/engine/finance/placementRecommendationMemory";
 import { minutesConversationKey, playingTimeEvidence } from "@/engine/finance/placementFollowThrough";
 import { placementScoutingRecord } from "@/engine/finance/placementScoutingRecord";
+import { registeredAgencyLoans } from "@/engine/finance/agencyLoanPlacements";
 import type { PlayerPortfolioRow } from "@/engine/youth/playerPortfolio";
 import { useGameStore } from "@/stores/gameStore";
 import { Button } from "@/components/ui/button";
@@ -36,7 +37,21 @@ export function PlacementFollowThrough({ state, player, agreements }: { state: G
     && canAttendReturnWatch(state, player.playerId) ? getWeekFixtureIds(state.fixtures, state.currentSeason, state.currentWeek)
       .map(id => getAttendableFixture(state,id)).find(f => f && (f.homeClubId === clubId || f.awayClubId === clubId)) : undefined;
   const booked = fixture && state.schedule.activities.some(a => a?.type === "attendMatch" && a.targetId === fixture.id);
-  const notes: { id: string; clubId: string; signed: GameDate; row?: PlacementRecommendation; origin?: string; outcome?: string; payment?: string }[] = [];
+  const notes: { id: string; clubId: string; signed: GameDate; row?: PlacementRecommendation; origin?: string; outcome?: string; payment?: string; loanTerms?: string }[] = [];
+  for (const loan of registeredAgencyLoans(state)) {
+    if (loan.playerId !== player.playerId) continue;
+    const rec = state.loanRecommendations?.find(r => r.id === loan.recommendationId);
+    const row = state.placementFollowThrough?.recommendations?.[loan.recommendationId] ?? (rec && reportRecommendation(
+      state, loan.recommendationId, loan.playerId, loan.clubId, { season: rec.season, week: rec.week }, state.reports?.[loan.reportId]));
+    const roleLabels = { key: "key player", regular: "regular first-team player", rotation: "rotation player", prospect: "development prospect" };
+    const appearance = state.placementFollowThrough?.firstAppearances?.[loan.movementId];
+    notes.push({ id: loan.loanDealId, clubId: loan.clubId, signed: loan.signed, row, loanTerms:
+      "Loan from " + (state.clubs[loan.parentClubId]?.name ?? "the parent club") + (loan.role ? " as a " + roleLabels[loan.role] : "")
+      + " · planned return " + dated(loan.plannedReturn) + ".",
+      outcome: appearance && "First recorded appearance at the borrowing club · " + dated(appearance.date) + " · " + appearance.opponent + " · " + appearance.minutes + " min.",
+      payment:
+      "£0 agency fee for this loan." + (loan.clubLoanFee ? " Club-to-club loan fee " + portfolioMoney(loan.clubLoanFee) + "." : "") });
+  }
   for (const agreement of agreements) {
     const row = agreement.scoutingRecord?.recommendation ?? placementScoutingRecord(state, { ...agreement, id: agreement.quoteId })?.recommendation;
     const source = state.placementFollowThrough?.firstAppearances?.[agreement.id];
@@ -63,7 +78,8 @@ export function PlacementFollowThrough({ state, player, agreements }: { state: G
   return <section className="space-y-3 border-t border-[var(--border)] pt-3" aria-label="Placement follow-through">
     <h3 className="font-semibold">Why you backed this player</h3>
     {notes.length ? notes.map(note => <div key={note.id} className="space-y-1">
-      <h4 className="font-medium">{state.clubs[note.clubId]?.name ?? "Placement club"} · signed {dated(note.signed)}</h4>
+      <h4 className="font-medium">{state.clubs[note.clubId]?.name ?? "Placement club"} · {note.loanTerms ? "loan started" : "signed"} {dated(note.signed)}</h4>
+      {note.loanTerms && <p>{note.loanTerms}</p>}
       {note.row?.judgment || note.row?.witness ? <Judgment row={note.row} /> : <p className="text-[var(--muted-foreground)]">No dated recommendation survives for this placement.</p>}
       {note.origin && <p>{note.origin}</p>}
       {note.outcome && <p>{note.outcome}</p>}{note.payment && <p>{note.payment}</p>}

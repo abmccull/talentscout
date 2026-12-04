@@ -26,6 +26,7 @@ export interface MinutesConversation {
   update?: { date: GameDate; sourceId: string; detail: string };
 }
 export interface PlacementFollowThroughBook {
+  loans?: Record<string, import("./agencyLoanPlacements").AgencyLoanPlacement>;
   recommendations?: Record<string, PlacementRecommendation>;
   minutesCalls?: Record<string, MinutesConversation>;
   firstAppearances?: Record<string, { fixtureId: string; date: GameDate; opponent: string; minutes: number }>;
@@ -80,6 +81,14 @@ export function rememberSeniorRecommendation(state: GameState, introductionId: s
     intro.source.kind === "report" ? state.reports?.[intro.source.id] : undefined,
     intro.source.kind === "observation" ? intro.source.id : undefined);
   return remember(state, row, intro.vacancyTrial?.callId);
+}
+
+export function rememberLoanRecommendation(state: GameState, id: string): GameState {
+  const rec = state.loanRecommendations?.find(r => r.id === id);
+  const trial = rec?.agencyTrial;
+  if (!rec || !trial || rec.scoutId !== state.scout.id || rec.status !== "pending") return state;
+  const row = reportRecommendation(state, rec.id, rec.playerId, rec.targetClubId, dateOf(rec.season, rec.week), state.reports?.[trial.reportId]);
+  return remember(state, row, trial.callId);
 }
 
 export function rememberAcademyRecommendation(state: GameState): GameState {

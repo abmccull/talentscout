@@ -2,6 +2,7 @@ import type { AlumniRecord, Club, Fixture, GameState, Player, PlayerMatchRating,
 import type { PlayerSeasonHistory } from "@/engine/world/worldHistoryTypes";
 import { getFixtureSeason } from "@/engine/world/fixtures";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
+import { registeredAgencyLoans } from "../finance/agencyLoanPlacements";
 
 export interface PortfolioSeasonStats {
   season: number;
@@ -81,6 +82,9 @@ function readSubjects(state: GameState) {
   for (const agreement of state.finances?.agencyPlacementAgreements ?? []) {
     const row = subject(agreement.playerId);
     row.placements.push({ ...agreement.signed, clubId: agreement.clubId });
+  }
+  for (const loan of registeredAgencyLoans(state)) {
+    subject(loan.playerId).placements.push({ ...loan.signed, clubId: loan.clubId });
   }
   if (!subjects.size) return subjects;
   for (const event of state.playerMovementHistory ?? []) {
