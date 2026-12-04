@@ -1,6 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as caseEvidence from "@/engine/finance/trialCasePreference";
+import * as watchDecision from "@/engine/observation/returnWatchDecision";
 import { savedTrialPair } from "@/engine/finance/independentTrialReceipt";
 import type { TrialVacancy } from "@/engine/finance/trialComparisons";
 import { TrialReturnRead } from "@/components/game/calendar/TrialReturnRead";
@@ -37,6 +39,29 @@ describe("return evidence at the nomination", () => {
     expect(savedTrialPair(state, vacancy, "left")).toEqual(candidates);
     expect(savedTrialPair(state, vacancy, outsider.id)).toBeUndefined();
     expect(savedTrialPair(state, {...vacancy, candidates: [outsider, candidates[0]]})).toBeUndefined();
+  });
+
+  it("puts the scout's conditional pre-visit question on the corresponding booking control", () => {
+    const preview = "A clean far-post recovery would give Dani a clearer claim.";
+    const projection = vi.spyOn(caseEvidence, "assessTrialCandidateCases").mockReturnValue({
+      candidates: candidates.map(candidate => ({ ...candidate, priorStanding: "open", standing: "open", reason: "One filed watch.",
+        returns: [], visitQuestion: candidate.id === "right" ? preview : undefined })),
+      preferredId: undefined, priorPreferredId: undefined, changed: false,
+    });
+    const availability = vi.spyOn(watchDecision, "returnWatchBrief").mockReturnValue({
+      question, source: "Filed watch", sourceId: "earlier", at: {season: 1, week: 2}, reason: "Watch the far-post delivery.",
+    });
+    try {
+      const html = render(reading);
+      const id = html.match(/<p id="([^"]+)"[^>]*>A clean far-post recovery/);
+      expect(id).toBeTruthy();
+      expect(html).toContain('aria-describedby="' + id![1] + '" aria-expanded="false">Plan a return for Dani Rowan');
+      expect(html).toContain("Before you use the trial place");
+      expect(html.split(preview)).toHaveLength(2);
+    } finally {
+      availability.mockRestore();
+      projection.mockRestore();
+    }
   });
 
   it("names both candidates, the witnessed change, its source and the option to leave a trial open", () => {
