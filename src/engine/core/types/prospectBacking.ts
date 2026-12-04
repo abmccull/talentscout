@@ -36,6 +36,19 @@ export interface ProspectBackingCase {
   due?: GameDate;
   destination?: BackingDestination;
   referralId?: string;
+  /** Internal reminder. The receiving club has not received the report or committed to these terms. */
+  reserve?: {
+    primaryReferralId: string;
+    primaryClubId: string;
+    primaryClubName: string;
+    clubId: string;
+    reportId: string;
+    choice: AgencyPlacementQuote["choice"];
+    quoteId: string;
+    acceptUncertainty?: true;
+    held: GameDate;
+    ready?: GameDate;
+  };
   movementId?: string;
   /** Official post-decision match sheets retained before the competition rolls into its next season. */
   archivedPlayingTime?: {
@@ -47,7 +60,7 @@ export interface ProspectBackingCase {
   history: {
     date: GameDate;
     text: string;
-    kind?: "closedByOwner" | "approach" | "watch" | "refer" | "review" | "outcome";
+    kind?: "closedByOwner" | "approach" | "watch" | "refer" | "reserve" | "review" | "outcome";
     clubId?: string;
     sourceId?: string;
     cost?: number;
@@ -69,15 +82,17 @@ export interface BackingOption extends BackingDestination {
   reportId?: string;
   quotes: AgencyPlacementQuote[];
 }
+interface BackingFiling {
+  clubId: string;
+  reportId: string;
+  choice: "guaranteed" | "upside";
+  quoteId: string;
+  acceptUncertainty?: boolean;
+}
 export type ProspectBackingDecision =
   | { kind: "close" }
+  | { kind: "cancelReserve" }
   | { kind: "revisit"; weeks: 1 | 2 | 4 }
   | { kind: "chooseClub"; clubId: string; reportId?: string }
-  | {
-      kind: "refer";
-      clubId: string;
-      reportId: string;
-      choice: "guaranteed" | "upside";
-      quoteId: string;
-      acceptUncertainty?: boolean;
-    };
+  | ({ kind: "refer" } & BackingFiling)
+  | ({ kind: "reserve"; primaryReferralId: string } & BackingFiling);

@@ -10,10 +10,13 @@ import { isWeekPlanningLocked } from "../core/quickScout";
 import { agencyTrialCallUsed } from "../finance/agencyTrialCall";
 import { applyBalanceTransaction } from "../finance/expenses";
 import { backingRoleQuestion } from "../finance/backingWatch";
+import { backingWatchEvidence } from "../finance/backingWatch";
 import { backingDestinations, backingReports, canWorkBackingCase, hasBackingApproach } from "./prospectBackingAccess";
 import { currentBackingCase } from "./prospectBackingRecords";
 import { backingMarketBrief, soundOutBackingOffice } from "./prospectBackingMarket";
-import { seniorIntroductionRecipients, seniorIntroductionQuotes, sendSeniorIntroduction } from "./seniorIntroductions";
+import { backingFilingTerms, backingReservePrimaries } from "./prospectBackingReserve";
+export { backingOpenApproaches, backingReservePrimaries } from "./prospectBackingReserve";
+import { sendSeniorIntroduction } from "./seniorIntroductions";
 export { prospectBackingCases } from "./prospectBackingRecords";
 export { settleProspectBacking } from "./prospectBackingSettlement";
 export { validProspectBacking } from "./prospectBackingRecords";
@@ -32,7 +35,7 @@ export function prospectBackingOptions(s: GameState, id: string): BackingOption[
     const selected = c.destination?.clubId === clubId ? c.destination : undefined;
     const price = previous ? 0 : fee;
     const question = selected ?? backingRoleQuestion(s, clubId, position);
-    const report = backingReports(s, c, clubId)[0];
+    const { report, quotes } = backingFilingTerms(s, c, clubId);
     const market = backingMarketBrief(s.clubs[clubId], c, report);
     const restriction = market.reply?.status === "decline"
       ? "The recruitment office has declined this enquiry."
@@ -41,11 +44,6 @@ export function prospectBackingOptions(s: GameState, id: string): BackingOption[
         : price > (s.finances?.balance ?? 0) && price > 0
           ? "The agency cannot cover this introduction."
           : undefined;
-    const recipient =
-      selected &&
-      market.reply?.status !== "decline" &&
-      report &&
-      seniorIntroductionRecipients(s, c.playerId, report.id, c.id).find((row) => row.club.id === clubId);
     const evidenceRequest = requiresRoleEvidence
       ? clubName + " already has cover. Its recruitment office wants a witnessed example before circulating your report."
       : undefined;
@@ -64,7 +62,7 @@ export function prospectBackingOptions(s: GameState, id: string): BackingOption[
       label: question.label,
       context: question.context,
       reportId: report?.id,
-      quotes: recipient ? seniorIntroductionQuotes(s, recipient) : [],
+      quotes,
     };
   });
 }
@@ -82,8 +80,34 @@ export function applyProspectBackingDecision(s: GameState, id: string, decision:
       ...c,
       status: "closed",
       due: undefined,
+      reserve: undefined,
       history: [...c.history, { kind: "closedByOwner", date: today, text: "You closed the pursuit." }],
     });
+  if (decision.kind === "cancelReserve") {
+    if (!c.reserve) return s;
+    return save(s, { ...c, reserve: undefined, history: [...c.history, {
+      kind: "review", date: today, text: "You cancelled the reminder for " + c.destination!.clubName + ".",
+    }] });
+  }
+  if (c.reserve && (!c.reserve.ready || decision.kind !== "refer")) return s;
+  if (decision.kind === "reserve") {
+    if (c.status !== "investigating" || c.destination?.clubId !== decision.clubId) return s;
+    const primary = backingReservePrimaries(s, c).find((row) => row.id === decision.primaryReferralId);
+    if (!primary) return s;
+    const option = prospectBackingOptions(s, id).find((row) => row.clubId === decision.clubId);
+    if (!option || option.market.reply?.status !== "invite" || option.restriction || option.reportId !== decision.reportId ||
+      !option.quotes.some((quote) => quote.choice === decision.choice && quote.id === decision.quoteId)) return s;
+    const evidence = backingWatchEvidence(s, c.playerId, option.clubId, option.question, c.opened);
+    if (!evidence && (option.requiresRoleEvidence || decision.acceptUncertainty !== true)) return s;
+    const priorHold = c.history.some((entry) => entry.kind === "reserve" && entry.sourceId === primary.id && entry.clubId === option.clubId);
+    return save(s, {
+      ...c, reserve: { primaryReferralId: primary.id, primaryClubId: primary.clubId, primaryClubName: primary.clubName,
+        clubId: option.clubId, reportId: decision.reportId, choice: decision.choice, quoteId: decision.quoteId, held: today,
+        ...(!evidence && { acceptUncertainty: true as const }) },
+      history: [...c.history, { kind: priorHold ? "review" : "reserve", date: today, sourceId: primary.id, clubId: option.clubId,
+        text: "You kept " + option.clubName + " in reserve while " + primary.clubName + " considers the player. No recommendation was sent." }],
+    });
+  }
   if (decision.kind === "revisit") {
     if (![1, 2, 4].includes(decision.weeks)) return s;
     const due = addGameWeeks(s.fixtures ?? {}, today, decision.weeks);

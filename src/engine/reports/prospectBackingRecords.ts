@@ -152,6 +152,18 @@ export function validProspectBacking(value: unknown): value is ProspectBackingBo
     )
       return false;
     let last = from;
+    const reserve = c.reserve;
+    if (reserve !== undefined) {
+      if (!record(reserve) || c.status !== "investigating" || !record(dest) || reserve.clubId !== dest.clubId ||
+        !textFields(reserve, ["primaryReferralId", "primaryClubId", "primaryClubName", "clubId", "reportId", "quoteId"]) ||
+        reserve.primaryReferralId === c.id || reserve.primaryClubId === reserve.clubId ||
+        !["guaranteed", "upside"].includes(String(reserve.choice)) ||
+        (reserve.acceptUncertainty !== undefined && reserve.acceptUncertainty !== true) || !date(reserve.held) ||
+        gameDateOrdinal(reserve.held) < from || gameDateOrdinal(reserve.held) > gameDateOrdinal(c.expires) ||
+        (reserve.ready !== undefined && (!date(reserve.ready) || gameDateOrdinal(reserve.ready) < gameDateOrdinal(reserve.held) ||
+          gameDateOrdinal(reserve.ready) > gameDateOrdinal(c.expires))) ||
+        !c.history.some(h => record(h) && h.kind === "reserve" && h.clubId === reserve.clubId && h.sourceId === reserve.primaryReferralId)) return false;
+    }
     if (c.archivedPlayingTime !== undefined) {
       const seasons = new Set<number>();
       if (
@@ -194,9 +206,10 @@ export function validProspectBacking(value: unknown): value is ProspectBackingBo
         !str(h.text) ||
         !opt(h.sourceId) ||
         !opt(h.clubId) ||
-        (h.kind !== undefined && !["approach", "watch", "refer", "review", "outcome", "closedByOwner"].includes(String(h.kind))) ||
+        (h.kind !== undefined && !["approach", "watch", "refer", "reserve", "review", "outcome", "closedByOwner"].includes(String(h.kind))) ||
         (h.cost !== undefined && (!Number.isSafeInteger(h.cost) || Number(h.cost) < 0)) ||
         (h.kind === "approach" && (!h.clubId || h.cost === undefined || (Number(h.cost) > 0 && !h.sourceId))) ||
+        (h.kind === "reserve" && (!h.clubId || !h.sourceId)) ||
         (h.reply !== undefined && (h.kind !== "approach" || !record(h.reply) || !["invite","decline"].includes(String(h.reply.status)) || !str(h.reply.detail)))
       )
         return false;

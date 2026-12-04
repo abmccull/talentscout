@@ -10,7 +10,7 @@ import { getTransferContingentReserve } from "./clubEconomics";
 import { staffOriginAt } from "./employeeTrackRecord";
 import { placementScoutingRecord } from "./placementScoutingRecord";
 import { getPlayerPortfolioValuation } from "../reports/playerPortfolioValuation";
-import { stableFingerprint } from "../run/runManifest";
+import { agencyPlacementQuoteId } from "./agencyPlacementQuoteId";
 import { continentalRegistration, hasContinentalRoute } from "../world/continentalCompetition";
 
 interface PlacementInstruction {
@@ -149,9 +149,9 @@ export function quoteAgencyPlacement(state: GameState, instruction: PlacementIns
       if (milestone.kind !== "firstResale" && instruction.pathway === "academy"
         && (club.scoutingPhilosophy === "academyFirst" || club.youthAcademyRating >= 14)) clauses.push(resaleTerms(club));
     }
+    const terms = { ...instruction, playerId: player.id, quoted, choice, clauses, ...(valuationBasis && { valuationBasis }) };
     return {
-      ...instruction, playerId: player.id, quoted, choice, clauses, ...(valuationBasis && { valuationBasis }),
-      id: "agency-terms:" + stableFingerprint([instruction.sourceId, player.id, club.id, instruction.pathway, choice, quoted, clauses, ...(valuationBasis ? [valuationBasis] : [])]),
+      ...terms, id: agencyPlacementQuoteId(terms),
       label: choice === "guaranteed" ? "Guaranteed fee" : "Lower guarantee with add-ons",
     };
   });

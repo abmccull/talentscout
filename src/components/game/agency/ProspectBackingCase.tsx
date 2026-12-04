@@ -7,7 +7,7 @@ import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import type { GameDate, GameState } from "@/engine/core/types";
 import type { BackingOption, BackingStatus, ProspectBackingCase as Case, ProspectBackingDecision } from "@/engine/core/types/prospectBacking";
 import { backingWatchEvidence } from "@/engine/finance/backingWatch";
-import { prospectBackingOptions } from "@/engine/reports/prospectBacking";
+import { backingOpenApproaches, prospectBackingOptions } from "@/engine/reports/prospectBacking";
 import { currentBackingCase, prospectBackingCases } from "@/engine/reports/prospectBackingRecords";
 import { canWorkBackingCase, hasBackingApproach } from "@/engine/reports/prospectBackingAccess";
 import { backingRegistrationTiming } from "@/engine/reports/backingRegistrationTiming";
@@ -15,6 +15,7 @@ import { backingOfficeReply } from "@/engine/reports/prospectBackingMarket";
 import { prospectBackingSummary } from "@/engine/reports/prospectBackingSummary";
 import { useGameStore } from "@/stores/gameStore";
 import { BackingWatch } from "../calendar/BackingWatch";
+import { OtherPlayerApproaches, ReserveDeadlines } from "./OtherPlayerApproaches";
 import { PlacementAgreementChoices } from "./PlacementAgreementChoices";
 
 const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 });
@@ -110,40 +111,74 @@ function ClubChoice({ state, item, options, disabled, decide }: {
   </details>;
 }
 
-function Refer({ state, item, option, disabled, decide }: {
-  state: GameState; item: Case; option: BackingOption; disabled: boolean; decide: Decide;
-}) {
-  const [terms, choose] = useState<"guaranteed" | "upside">("guaranteed");
+type Approaches = ReturnType<typeof backingOpenApproaches>;
+type InvestigationProps = {
+  state: GameState; item: Case; option: BackingOption; disabled: boolean; decide: Decide; approaches: Approaches;
+};
+
+function offerDeadlines(state: GameState, item: Case, reportId?: string) {
+  const report = reportId ? state.reports[reportId] : undefined;
+  const call = state.finances?.seniorScoutingCall;
+  return {
+    caseEnds: item.expires,
+    reportEnds: report?.decisionDeadlineSeason && report.decisionDeadlineWeek
+      ? { season: report.decisionDeadlineSeason, week: report.decisionDeadlineWeek } : undefined,
+    sourceEnds: call && call.id === report?.staffVacancySource?.callId ? call.expires : undefined,
+  };
+}
+
+function Refer({ state, item, option, disabled, decide, approaches }: InvestigationProps) {
+  const [terms, choose] = useState<"guaranteed" | "upside">(item.reserve?.choice ?? "guaranteed");
   const [acceptedReport, accept] = useState("");
+  const [primaryId, selectPrimary] = useState("");
+  const primaries = option.market.reply?.status === "invite" && !option.restriction ? approaches.filter(row => row.quoted) : [];
   const club = item.destination!;
   const evidence = backingWatchEvidence(state,item.playerId,club.clubId,club.question,item.opened);
   const quote = option.quotes.find(row => row.choice === terms);
   const risk = !!option.reportId && acceptedReport === option.reportId;
-  return <details className="mt-2">
+  const canSend = !disabled && (Boolean(evidence) || (!option.requiresRoleEvidence && risk));
+  const primary = primaries.find(p => p.id === primaryId) ?? primaries[0];
+  const offer = quote && option.reportId ? { clubId: club.clubId, reportId: option.reportId, quoteId: quote.id,
+    choice: terms, ...(!evidence && { acceptUncertainty: true }) } : undefined;
+  return <details className="mt-2" open={approaches.length > 0 || Boolean(item.reserve?.ready) || undefined}>
     <summary className="min-h-11 w-fit cursor-pointer py-3 font-medium">Recommend to {club.clubName}</summary>
+    <OtherPlayerApproaches playerId={item.playerId} playerName={item.playerName} approaches={approaches} />
     {!option.reportId ? <div className="space-y-2 pb-2">
       <p>The receiving club needs a report your agency can share with them.</p>
       <Button size="sm" variant="outline" disabled={disabled} onClick={() => useGameStore.getState().startReport(item.playerId)}>Prepare a report</Button>
-    </div> : !quote ? <p className={muted}>This club has no funded registration terms available.</p> : <div className="space-y-2 pb-3">
+    </div> : !quote || !offer ? <p className={muted}>This club has no funded registration terms available.</p> : <div className="space-y-2 pb-3">
       <PlacementAgreementChoices state={state} sourceId={quote.sourceId} clubName={club.clubName} quotes={option.quotes} selected={terms} onChoose={choose} />
       {!evidence && !option.requiresRoleEvidence && <label className="flex min-h-11 items-start gap-2 py-2">
         <input type="checkbox" className="mt-1" checked={risk} disabled={disabled} onChange={e => accept(e.target.checked ? option.reportId! : "")} />
         <span>Send with the role question still open. I’ll tell the director what my evidence leaves uncertain.</span>
       </label>}
-      <Button size="sm" disabled={disabled || (!evidence && (option.requiresRoleEvidence || !risk))} onClick={() => decide({ kind: "refer", clubId: club.clubId, reportId: option.reportId!,
-        quoteId: quote.id, choice: terms, ...(!evidence && { acceptUncertainty: true }) })}>Send recommendation</Button>
+      {primary && !item.reserve && <>
+        {primaries.length > 1 && <label className="grid gap-1">Wait for a reply from
+          <select className={control} value={primary.id} disabled={disabled} onChange={event => selectPrimary(event.target.value)}>
+            {primaries.map(row => <option key={row.id} value={row.id}>{row.clubName} · sent {when(row.sent)}</option>)}
+          </select>
+        </label>}
+        <ReserveDeadlines primary={primary} secondClub={club.clubName} {...offerDeadlines(state, item, option.reportId)} />
+        <p className={muted}>Keeping {club.clubName} in reserve sets a reminder. You decide whether to send if the opportunity is still open.</p>
+      </>}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" disabled={!canSend} onClick={() => decide({ kind: "refer", ...offer })}>Send recommendation</Button>
+        {primary && !item.reserve && <Button size="sm" variant="outline" className="max-w-full whitespace-normal text-start"
+          disabled={!canSend} onClick={() => decide({ kind: "reserve", primaryReferralId: primary.id, ...offer })}>
+          Keep {club.clubName} in reserve
+        </Button>}
+      </div>
     </div>}
   </details>;
 }
 
-function Investigation({ state, item, option, disabled, decide }: {
-  state: GameState; item: Case; option: BackingOption; disabled: boolean; decide: Decide;
-}) {
+function Investigation(props: InvestigationProps) {
+  const { state, item, option } = props;
   const [review, setReview] = useState(false);
   const visit = <BackingWatch state={state} caseId={item.id} playerId={item.playerId} clubId={option.clubId} question={option.question} opened={item.opened} />;
   return <>
     {option.evidenceRequest && <p>{option.evidenceRequest}</p>}
-    <Refer state={state} item={item} disabled={disabled} decide={decide} option={option} />
+    <Refer {...props} />
     {option.requiresRoleEvidence || !option.reportId ? visit : <details onToggle={event => setReview(event.currentTarget.open)}>
       <summary className="min-h-11 w-fit cursor-pointer py-3 font-medium">Review the role evidence or book a return visit</summary>
       {review && visit}
@@ -191,6 +226,10 @@ function CaseBody({ state, item }: { state: GameState; item: Case }) {
   const reply = item.destination && backingOfficeReply(item,item.destination.clubId);
   const timing = item.status === "referred" || (item.status === "investigating" && destinationOption?.reportId && reply?.status !== "decline")
     ? backingRegistrationTiming(state,item,destinationOption?.reportId) : undefined;
+  const approaches = useMemo(() => canAct ? backingOpenApproaches(state, item) : [], [canAct, state, item]);
+  const pendingReserve = item.reserve && !item.reserve.ready;
+  const heldPrimary = item.reserve && approaches.find(row => row.id === item.reserve!.primaryReferralId);
+  const showInvestigation = canAct && item.status === "investigating" && reply?.status !== "decline" && timing?.status !== "outOfTime" && !pendingReserve;
   async function decide(input: ProspectBackingDecision) {
     if (disabled || !canAct) return;
     setSaving(true);
@@ -216,12 +255,21 @@ function CaseBody({ state, item }: { state: GameState; item: Case }) {
       onClick={() => useGameStore.getState().startReport(item.playerId)}>Prepare a fresh report</Button>}
     {canAct && reply?.status === "decline" && <p>That enquiry is closed. You can try a different club or set the case aside.</p>}
     {canAct && <OtherClientWork state={state} playerId={item.playerId} />}
-    {canAct && item.status === "investigating" && reply?.status !== "decline" && timing?.status !== "outOfTime" &&
-      (destinationOption ? <Investigation key={destinationOption.clubId} state={state} item={item} option={destinationOption} disabled={disabled} decide={decide} />
-        : <p className={muted}>The club no longer has an available route for this referral.</p>)}
+    {(!showInvestigation || !destinationOption) &&
+      <OtherPlayerApproaches playerId={item.playerId} playerName={item.playerName} approaches={approaches} />}
+    {canAct && item.reserve && item.destination && <div className="space-y-1 py-2">
+      {latest?.sourceId !== item.reserve.primaryReferralId && <p role="status">{pendingReserve
+        ? `${item.destination.clubName} has been in reserve since ${when(item.reserve.held)}. You’re waiting for ${item.reserve.primaryClubName}’s approach to end.`
+        : `Review ${item.destination.clubName}’s current terms. The reminder opened ${when(item.reserve.ready!)} after ${item.reserve.primaryClubName}’s approach ended.`}</p>}
+      {pendingReserve && heldPrimary && <ReserveDeadlines primary={heldPrimary} secondClub={item.destination.clubName}
+        {...offerDeadlines(state, item, item.reserve.reportId)} />}
+      <Button size="sm" variant="outline" disabled={disabled} onClick={() => decide({ kind: "cancelReserve" })}>Cancel reserve</Button>
+    </div>}
+    {showInvestigation && (destinationOption ? <Investigation key={destinationOption.clubId} state={state} item={item} option={destinationOption}
+      disabled={disabled} decide={decide} approaches={approaches} /> : <p className={muted}>The club no longer has an available route for this referral.</p>)}
     {canAct && <fieldset disabled={disabled} className="min-w-0">
-      <ClubChoice state={state} item={item} options={options} disabled={disabled} decide={decide} />
-      <div className="flex flex-wrap items-center gap-x-4">{next && <details>
+      {!item.reserve && <ClubChoice state={state} item={item} options={options} disabled={disabled} decide={decide} />}
+      <div className="flex flex-wrap items-center gap-x-4">{next && !item.reserve && <details>
         <summary className="min-h-11 cursor-pointer py-3">Revisit later</summary>
         <div className="flex flex-wrap items-end gap-2 pb-3"><label className="grid gap-1">Review date
           <select className={control} value={next.weeks} onChange={e => setWeeks(Number(e.target.value) as 1|2|4)}>

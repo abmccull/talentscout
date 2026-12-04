@@ -34,14 +34,21 @@ function hashString(str: string): number {
 // ---------------------------------------------------------------------------
 
 export class RNG {
+  private readonly seedHash: number;
   private state: number;
 
   constructor(seed: string) {
-    this.state = hashString(seed);
+    this.seedHash = hashString(seed);
+    this.state = this.seedHash;
     // Warm up: the very first output of Mulberry32 can be weakly correlated
     // with the seed when the seed is small.
     this.next();
     this.next();
+  }
+
+  /** Derive a named stream from the original seed without reading or advancing the parent. */
+  fork(key: string): RNG {
+    return new RNG(this.seedHash + ":" + key);
   }
 
   /**

@@ -18,6 +18,7 @@ import { backingDestinations, backingReports, canWorkBackingCase, hasBackingAppr
 import { backingReportEvidenceAllowed } from "../finance/backingEvidenceRights";
 import { backingWatchEvidence } from "../finance/backingWatch";
 import { backingOfficeReply, declinedBackingClubs } from "./prospectBackingMarket";
+import { reservePrimaryFailed } from "./prospectBackingSources";
 
 export interface SeniorRecipient {
   club: Club;
@@ -148,6 +149,7 @@ export function sendSeniorIntroduction(state: GameState, playerId: string, clubI
   if (!recipient) return state;
   const backingCase = backingCaseId ? state.prospectBacking?.[backingCaseId] : undefined;
   const destination = backingCase?.destination;
+  if (backingCase?.reserve && (!backingCase.reserve.ready || !reservePrimaryFailed(state, backingCase))) return state;
   const evidence = backingCase && destination && backingWatchEvidence(state,playerId,clubId,destination.question,backingCase.opened);
   if (backingCase && !evidence) {
     const target = backingDestinations(state,backingCase).find(row => row.clubId === clubId);
@@ -188,7 +190,7 @@ export function sendSeniorIntroduction(state: GameState, playerId: string, clubI
       text:evidence ? "You recommended "+backingCase.playerName+" to "+destination.clubName+"."
         : "You sent the report to "+destination.clubName+" and recorded that the new role was still untested." });
     updated = { ...updated, prospectBacking: { ...updated.prospectBacking, [backingCase.id]: {
-      ...backingCase, status:"referred", referralId:intro.id, due:undefined, history
+      ...backingCase, status:"referred", referralId:intro.id, due:undefined, reserve:undefined, history
     }}};
   }
   return rememberSeniorRecommendation({ ...updated, seniorIntroductions: { ...state.seniorIntroductions, [intro.id]: intro } }, intro.id);

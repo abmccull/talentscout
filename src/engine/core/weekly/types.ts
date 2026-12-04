@@ -37,6 +37,8 @@ import type { RelegationResult } from "../../world/relegation";
 import type { DeferredLoanClosure } from "../../world/loanClosureSettlement";
 
 export interface Transfer {
+  /** Set only when the club elected to act on this second-office report in the weekly market. */
+  backingReferralId?: string;
   playerId: string;
   fromClubId: string;
   toClubId: string;

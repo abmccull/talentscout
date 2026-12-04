@@ -9,7 +9,7 @@ import { PlacementValuationBasis } from "./PlacementValuationBasis";
 const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 });
 const titles: Record<AgencyPlacementQuote["choice"], string> = { guaranteed: "Higher guarantee", upside: "Breakthrough upside" };
 
-function clauseText(clause: AgencyPlacementQuote["clauses"][number]) {
+export function placementClauseText(clause: AgencyPlacementQuote["clauses"][number]) {
   const payment = money.format(clause.amount);
   switch (clause.kind) {
     case "registration": return `${payment} on registration`;
@@ -23,6 +23,10 @@ function clauseText(clause: AgencyPlacementQuote["clauses"][number]) {
     case "continentalSquad": return `${payment} when this club files the player in its continental squad after signing`;
     case "firstResale": return `${Number(((clause.rate ?? 0) * 100).toFixed(3))}% of cash received on the first qualifying permanent resale, up to ${money.format(clause.cap ?? clause.amount)}`;
   }
+}
+
+export function placementClauseWindow(clause: AgencyPlacementQuote["clauses"][number]) {
+  return clause.kind === "registration" ? "" : ` · ${clause.windowSeasons} season${clause.windowSeasons === 1 ? "" : "s"}, including the signing season`;
 }
 
 export function PlacementAgreementChoices({ state, sourceId, clubName, quotes, selected, onChoose }: {
@@ -55,7 +59,7 @@ export function PlacementAgreementChoices({ state, sourceId, clubName, quotes, s
         <span className="min-w-0">
           <strong className="block text-sm">{titles[quote.choice]}</strong>
           <span id={`agency-clauses-${quote.id}`}>{quote.clauses.map(clause => <span key={clause.id} className="mt-1 block text-xs leading-5 text-[var(--muted-foreground)]">
-            {clauseText(clause)}{clause.kind !== "registration" && ` · ${clause.windowSeasons} season${clause.windowSeasons === 1 ? "" : "s"}, including the signing season`}
+            {placementClauseText(clause)}{placementClauseWindow(clause)}
           </span>)}</span>
         </span>
       </label>)}

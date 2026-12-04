@@ -14,8 +14,9 @@ export function settleSeniorIntroductions(before: GameState, state: GameState): 
   for (const move of state.playerMovementHistory ?? []) byPlayer.get(move.playerId)?.push(move);
   for (const previous of pending) {
     const receipt = state.seniorIntroductions?.[previous.id];
-    if (!receipt || receipt.status !== "open" || receipt.scoutId !== state.scout.id || receipt.quoted.sourceId !== receipt.id
-      || receipt.quoted.playerId !== receipt.playerId || receipt.quoted.clubId !== receipt.clubId) continue;
+    if (!receipt || receipt.status !== "open" || receipt.scoutId !== state.scout.id) continue;
+    const quote = receipt.quoted;
+    const identifiedTerms = quote?.sourceId === receipt.id && quote.playerId === receipt.playerId && quote.clubId === receipt.clubId;
     const date = gameDateOrdinal(receipt.sent), expiry = gameDateOrdinal(receipt.expires);
     let status: SeniorIntroduction["status"] = "open";
     let matched: PlayerMovementEvent | undefined;
@@ -30,6 +31,7 @@ export function settleSeniorIntroductions(before: GameState, state: GameState): 
       const trialSupportsMovement = !trial || (trial.status === "passed" && gameDateOrdinal(move) >= gameDateOrdinal(trial.date));
       if (matchesPath && move.toClubId === receipt.clubId && trialSupportsMovement) {
         resolved = { season: move.season, week: move.week };
+        if (!identifiedTerms) { status = "closed"; break; }
         const legacyReferenceId = ["recruitment-opportunity:" + receipt.id, "transfer", move.playerId,
           move.fromClubId ?? "", move.toClubId, `s${move.season}w${move.week}`, "placementFee"].join(":");
         state = registerAgencyPlacement(state, receipt.quoted, { movementId: move.id, legacyReferenceId });

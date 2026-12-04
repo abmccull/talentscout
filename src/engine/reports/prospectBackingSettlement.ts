@@ -1,34 +1,11 @@
-import type { GameState, InboxMessage, PlayerMovementEvent } from "../core/types";
+import type { GameState, InboxMessage } from "../core/types";
 import type { ProspectBackingCase } from "../core/types/prospectBacking";
 import { gameDateOrdinal } from "../core/gameDate";
+import { laterBackingMovement } from "./prospectBackingMovement";
+import { reviewBackingReserve } from "./prospectBackingReserve";
 import { proposeTransferAgreement } from "../transfers/transferAgreement";
 import { wouldBreachCompetitiveOutflowGuard } from "../match/eligibleRoster";
 
-const materialMove = (move: PlayerMovementEvent) =>
-  ["permanentTransfer", "freeAgentSigning", "release", "loanStart", "loanBuyOption", "retirement", "footballExit"].includes(
-    move.type,
-  );
-let indexed: GameState["playerMovementHistory"] | undefined,
-  indexedLength = 0;
-let movesByPlayer = new Map<string, PlayerMovementEvent[]>();
-export function laterBackingMovement(s: GameState, c: ProspectBackingCase) {
-  const start = gameDateOrdinal(c.opened),
-    now = gameDateOrdinal({ season: s.currentSeason, week: s.currentWeek });
-  const ledger = s.playerMovementHistory;
-  if (!ledger) return;
-  if (indexed !== ledger || indexedLength !== ledger.length) {
-    movesByPlayer = new Map();
-    indexed = ledger;
-    indexedLength = ledger.length;
-    for (const m of ledger)
-      if (materialMove(m)) {
-        const list = movesByPlayer.get(m.playerId);
-        if (list) list.push(m);
-        else movesByPlayer.set(m.playerId, [m]);
-      }
-  }
-  return movesByPlayer.get(c.playerId)?.find((m) => gameDateOrdinal(m) > start && gameDateOrdinal(m) <= now);
-}
 export function settleProspectBacking(s: GameState): GameState {
   if (!s.prospectBacking) return s;
   const today = { season: s.currentSeason, week: s.currentWeek },
@@ -43,7 +20,8 @@ export function settleProspectBacking(s: GameState): GameState {
     let next: ProspectBackingCase["status"] = c.status,
       text = "",
       sourceId: string | undefined,
-      movementId: string | undefined;
+      movementId: string | undefined,
+      reserve = c.reserve;
     const matches =
       secondary &&
       secondary.backingCaseId === c.id &&
@@ -131,6 +109,14 @@ export function settleProspectBacking(s: GameState): GameState {
       } else if (c.status === "revisit" && c.due && now >= gameDateOrdinal(c.due)) {
         next = "open";
         text = "Your agreed review date for " + c.playerName + " has arrived.";
+      } else if (c.reserve) {
+        const update = reviewBackingReserve(s, c);
+        if (update) {
+          next = update.status;
+          text = update.text;
+          sourceId = c.reserve.primaryReferralId;
+          reserve = update.reserve;
+        }
       }
     }
     if (!text) continue;
@@ -138,10 +124,11 @@ export function settleProspectBacking(s: GameState): GameState {
       date: today,
       text,
       sourceId,
-      kind: next === "open" || next === "referred" ? ("review" as const) : ("outcome" as const),
+      kind: next === "open" || next === "referred" || next === "investigating" ? ("review" as const) : ("outcome" as const),
     };
     if (book === s.prospectBacking) book = { ...book };
-    book[c.id] = { ...c, status: next, due: undefined, movementId, history: [...c.history, event] };
+    book[c.id] = { ...c, status: next, due: undefined, reserve: next === "investigating" ? reserve : undefined,
+      movementId, history: [...c.history, event] };
     if (!terminal)
       inbox.push({
         id: "prospect-backing/" + c.id + "/" + next + "/" + today.season + "/" + today.week,

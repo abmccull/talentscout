@@ -9,7 +9,7 @@ import { getScoutHomeCountry, isScoutAbroad } from "../world/travel";
 import { normalizeCountryKey } from "@/lib/country";
 import { backingWatchEvidence } from "./backingWatch";
 import { backingDestinations } from "../reports/prospectBackingAccess";
-import { laterBackingMovement } from "../reports/prospectBackingSettlement";
+import { laterBackingMovement } from "../reports/prospectBackingMovement";
 import { backingOfficeReply } from "../reports/prospectBackingMarket";
 import { bookOrdinaryFixture, ordinaryCoverageEvents, ordinaryFixtureObservers, ordinaryFixtureVisit, reserveOrdinaryClashes } from "./ordinaryFixtureCoverage";
 
@@ -54,7 +54,7 @@ export function backingWatchFixtures(state: GameState, playerId: string, teamShe
 /** Re-read the actual case and reserve either the owner's published appointment or one available human observer. */
 export function bookBackingVisit(state: GameState, caseId: string, fixtureId: string, observerId: string, hooks: BookingHooks): GameState {
   const problem = state.prospectBacking?.[caseId], destination = problem?.destination;
-  if (!problem || !destination || problem.status !== "investigating" || state.activeObservationSession || isWeekPlanningLocked(state) ||
+  if (!problem || !destination || problem.status !== "investigating" || (problem.reserve && !problem.reserve.ready) || state.activeObservationSession || isWeekPlanningLocked(state) ||
     state.finances?.agencySolvency?.status === "bankrupt" || laterBackingMovement(state,problem) ||
     gameDateOrdinal({season:state.currentSeason,week:state.currentWeek}) > gameDateOrdinal(problem.expires) ||
     backingOfficeReply(problem,destination.clubId)?.status === "decline" ||

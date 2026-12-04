@@ -8,7 +8,7 @@ import { originalBackingCase } from "./prospectBackingRecords";
 import { backingReportEvidenceAllowed } from "../finance/backingEvidenceRights";
 import { isCareerPlayEnded } from "../career/legacy";
 import { isBankruptcyRecoveryActive } from "../finance/distress";
-import { laterBackingMovement } from "./prospectBackingSettlement";
+import { laterBackingMovement } from "./prospectBackingMovement";
 import { transferFormationPositions, transferPositionCoverage } from "../transfers/squadContext";
 import { declinedBackingClubs } from "./prospectBackingMarket";
 

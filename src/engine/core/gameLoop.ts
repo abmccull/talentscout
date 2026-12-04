@@ -128,7 +128,7 @@ import { tickFreeAgentPool } from "../freeAgents/pool";
 import { discoverFreeAgents } from "../freeAgents/discovery";
 import { processFreeAgentNegotiationDeadlines } from "../freeAgents/negotiation";
 import type { FreeAgentPool } from "./types";
-import { accountedScoutingWeek } from "./weeklyScoutingWork";
+import { weeklyScoutingWork } from "./weeklyScoutingWork";
 import { isTransferWindowOpen } from "./transferWindow";
 import {
   processLoanReturns,
@@ -1071,6 +1071,18 @@ export interface OpportunityDrivenTransferSelectionOptions {
   maxTransfers?: number;
 }
 
+function isPendingBackingReferral(state: GameState, opportunity: RecruitmentOpportunity): boolean {
+  const deliveryId = opportunity.deliveryId;
+  if (state.reportDeliveries[deliveryId]?.channel !== "seniorIntroduction") return false;
+  const introduction = state.seniorIntroductions?.[deliveryId];
+  if (!introduction?.backingCaseId || introduction.status !== "open" || introduction.pathway !== "transfer") return false;
+  const file = state.prospectBacking?.[introduction.backingCaseId];
+  return file?.status === "referred"
+    && file.referralId === deliveryId
+    && file.playerId === opportunity.playerId
+    && file.destination?.clubId === opportunity.targetClubId;
+}
+
 /**
  * Delivered recommendations can influence real club action, but only within a
  * bounded lane and never by bypassing the authoritative lifecycle.
@@ -1085,7 +1097,12 @@ export function selectOpportunityDrivenTransfers(
   const candidateKeys = new Set<string>();
   const candidates: Array<{ transfer: Transfer; score: number; weeklyCommitment: number }> = [];
 
-  for (const opportunity of deriveRecruitmentOpportunities(state)) {
+  const opportunities = deriveRecruitmentOpportunities(state);
+  const backed = new Set(opportunities.filter(opportunity => isPendingBackingReferral(state, opportunity))
+    .map(opportunity => opportunity.deliveryId));
+  // Preserve ordinary draws even when a club holds more than one report on the same player.
+  if (backed.size) opportunities.sort((a, b) => Number(backed.has(a.deliveryId)) - Number(backed.has(b.deliveryId)));
+  for (const opportunity of opportunities) {
     if (!ACTIONABLE_RECRUITMENT_OUTCOMES.has(opportunity.outcome)) continue;
     const trial = state.seniorIntroductions?.[opportunity.deliveryId]?.vacancyTrial;
     if (trial && trial.status !== "passed") continue;
@@ -1128,19 +1145,21 @@ export function selectOpportunityDrivenTransfers(
       fee,
     );
     if (score < 0.9) continue;
-    // A credible recommendation changes the odds; it never guarantees a deal.
-    // This keeps transfer stories seed-distinct while the shared weekly RNG
-    // preserves save/reload and manual/batch determinism.
     const actionProbability = clamp(
       0.12 + (score - 0.9) * 0.32,
       0.08,
       0.48,
     );
-    if (!rng.chance(actionProbability)) continue;
+    // Sounding out a second buyer must not reroll business elsewhere in the league.
+    const buyerRng = backed.has(opportunity.deliveryId)
+      ? rng.fork(JSON.stringify(["backed-transfer", state.currentSeason, state.currentWeek, player.id, destination.id]))
+      : rng;
+    if (!buyerRng.chance(actionProbability)) continue;
 
     candidateKeys.add(candidateKey);
     candidates.push({
       transfer: {
+        ...(backed.has(opportunity.deliveryId) && { backingReferralId: opportunity.deliveryId }),
         playerId: player.id,
         fromClubId: fromClub.id,
         toClubId: destination.id,
@@ -1362,8 +1381,9 @@ function generateNewsMessages(
   for (const transfer of transfers) {
     const player = state.players[transfer.playerId];
     if (!player) continue;
+    const newsRng = transfer.backingReferralId ? rng.fork("backed-transfer-news/" + transfer.backingReferralId) : rng;
     const tracked = trackedTransferPlayerIds.has(player.id);
-    if (!tracked && (player.currentAbility < 130 || !rng.chance(0.5))) continue;
+    if (!tracked && (player.currentAbility < 130 || !newsRng.chance(0.5))) continue;
 
     const fromClub = state.clubs[transfer.fromClubId];
     const toClub = state.clubs[transfer.toClubId];
@@ -1377,7 +1397,7 @@ function generateNewsMessages(
       : "";
 
     messages.push({
-      id: makeMessageId("news", rng),
+      id: makeMessageId("news", newsRng),
       week: state.currentWeek,
       season: state.currentSeason,
       type: "news",
@@ -1666,6 +1686,8 @@ function generateEndOfSeasonMessage(
 // REPUTATION CHANGE
 // =============================================================================
 
+const IDLE_WEEK_PENALTY = -1;
+
 /**
  * Compute reputation change for the scout this week, returning both a
  * net numeric delta and an itemised list of reasons for transparency.
@@ -1678,7 +1700,7 @@ function generateEndOfSeasonMessage(
  */
 function computeReputationChangeDetailed(
   state: GameState, openingFatigue: number,
-): { total: number; deltas: BoardSatisfactionDelta[] } {
+): { total: number; deltas: BoardSatisfactionDelta[]; backingOnly: boolean } {
   const deltas: BoardSatisfactionDelta[] = [];
   const week = state.currentWeek;
   const season = state.currentSeason;
@@ -1718,10 +1740,11 @@ function computeReputationChangeDetailed(
     }
   }
 
-  if (!accountedScoutingWeek(state, openingFatigue)) {
+  const work = weeklyScoutingWork(state, openingFatigue);
+  if (work === "idle") {
     deltas.push({
       reason: "Idle week (no scouting activity)",
-      delta: -1,
+      delta: IDLE_WEEK_PENALTY,
       week,
       season,
     });
@@ -1743,7 +1766,7 @@ function computeReputationChangeDetailed(
   }
 
   const total = deltas.reduce((sum, d) => sum + d.delta, 0);
-  return { total, deltas };
+  return { total, deltas, backingOnly: work === "backing" };
 }
 
 // =============================================================================
@@ -2033,7 +2056,7 @@ export function processWeeklyTick(state: GameState, rng: RNG, openingFatigue = s
   }
 
   // 7. Reputation change (with itemised deltas for transparency UI — A4)
-  const { total: baseReputationChange, deltas: satisfactionDeltas } =
+  const { total: baseReputationChange, deltas: satisfactionDeltas, backingOnly } =
     computeReputationChangeDetailed(state, openingFatigue);
   if (loanPhase.loanDealResult.reputationDelta !== 0) {
     satisfactionDeltas.push({
@@ -2068,10 +2091,15 @@ export function processWeeklyTick(state: GameState, rng: RNG, openingFatigue = s
 
   // 10a. Board satisfaction summary inbox message (A4, only when net change is non-zero).
   const netSatisfactionDelta = satisfactionDeltas.reduce((sum, d) => sum + d.delta, 0);
+  // The historical world stream reserved an inbox ID when ordinary work produced feedback.
+  // Credit a week spent backing a prospect without moving the next free-agent or release draw.
+  const ordinaryDelta = backingOnly ? netSatisfactionDelta + IDLE_WEEK_PENALTY : netSatisfactionDelta;
+  const satisfactionId = ordinaryDelta !== 0 ? makeMessageId("satisfaction", rng)
+    : `msg_satisfaction_s${state.currentSeason}_w${state.currentWeek}`;
   if (netSatisfactionDelta !== 0) {
     const breakdown = satisfactionDeltas.map(item => item.reason).join(" · ");
     newMessages.push({
-      id: makeMessageId("satisfaction", rng),
+      id: satisfactionId,
       week: state.currentWeek,
       season: state.currentSeason,
       type: "feedback",

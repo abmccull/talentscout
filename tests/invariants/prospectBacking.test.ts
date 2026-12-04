@@ -14,6 +14,8 @@ import { createRNG } from "@/engine/rng";
 import { getLifecycleWorld, resolvePlayerMovements, withLifecycleWorld } from "@/engine/world/playerLifecycle";
 import {
   applyProspectBackingDecision as decide,
+  backingOpenApproaches,
+  backingReservePrimaries,
   prospectBackingCases,
   prospectBackingOptions as options,
   settleProspectBacking,
@@ -182,6 +184,103 @@ it("keeps a selected client tied to the original case during its reminder and af
   expect(available(decide(reminded, id, { kind: "close" }))).toContain(alternative);
 });
 
+function twoBuyers() {
+  const { state, id, report } = career();
+  const buyer = "abstract-d", club = state.clubs[alternative];
+  const opening = { ...state,
+    clubs: { ...state.clubs, [alternative]: { ...club, playerIds: club.playerIds.filter(pid => state.players[pid].position !== "LW") } },
+    finances: { ...state.finances!, seniorScoutingCall: { ...state.finances!.seniorScoutingCall!,
+      id: "incoming-vacancy", clubId: buyer, opened: { season: 3, week: 3 }, nominationId: undefined,
+      closed: undefined, playersAtPosition: [buyer + "-8"] } } };
+  const primary = seniorIntroductionRecipients(opening, pId, report.id).find(row => row.club.id === buyer)!;
+  const firstQuote = seniorIntroductionQuotes(opening, primary)[0];
+  const disclosed = sendSeniorIntroduction(opening, pId, buyer, firstQuote.choice, firstQuote.id, report.id);
+  const approached = decide(disclosed, id, { kind: "chooseClub", clubId: alternative });
+  const option = options(approached, id).find(row => row.clubId === alternative)!;
+  const quote = option.quotes[0];
+  const filing = { reportId: report.id, clubId: alternative, choice: quote.choice, quoteId: quote.id, acceptUncertainty: true };
+  const hold = { kind: "reserve" as const, primaryReferralId: primary.introduction.id, ...filing };
+  const held = decide(approached, id, hold);
+  expect(held.prospectBacking![id].reserve).toMatchObject({ primaryReferralId: hold.primaryReferralId, clubId: alternative,
+    held: { season: 3, week: 3 }, quoteId: quote.id });
+  return { disclosed, approached, held, hold, filing, id, primaryId: hold.primaryReferralId, buyer };
+}
+
+it("distinguishes a dated ordinary approach from verified registration terms even before the second call", () => {
+  const { disclosed, approached, held, id, hold, primaryId } = twoBuyers();
+  const c = disclosed.prospectBacking![id], original = disclosed.seniorIntroductions![primaryId];
+  expect(c.destination).toBeUndefined();
+  expect(backingReservePrimaries(disclosed, c)).toMatchObject([{ id: primaryId, quoted: original.quoted }]);
+  const corruptTerms = { ...original.quoted, clauses: original.quoted.clauses.map(clause => ({ ...clause, amount: 7_000_000 })) };
+  for (const quoted of [undefined, corruptTerms]) {
+    const legacy = { ...disclosed, seniorIntroductions: { ...disclosed.seniorIntroductions,
+      [primaryId]: { ...original, quoted: quoted! } } };
+    expect(backingOpenApproaches(legacy, c)).toMatchObject([{ id: primaryId, quoted: undefined }]);
+    expect(backingReservePrimaries(legacy, c)).toEqual([]);
+  }
+  const legacy = { ...disclosed, seniorIntroductions: { ...disclosed.seniorIntroductions,
+    [primaryId]: { ...original, quoted: undefined!, vacancyTrial: undefined } } };
+  const late = { ...legacy, currentWeek: original.expires.week + 1 };
+  expect(settleSeniorIntroductions(legacy, late).seniorIntroductions![primaryId].status).toBe("expired");
+  expect(backingOpenApproaches({ ...disclosed, reportDeliveries: {} }, c)).toEqual([]);
+  expect(backingOpenApproaches({ ...disclosed, seniorIntroductions: { ...disclosed.seniorIntroductions,
+    [primaryId]: { ...original, source: { kind: "observation", id: "watch" } } } }, c)).toEqual([]);
+  expect(held.finances).toBe(approached.finances);
+  expect(held.seniorIntroductions).toBe(approached.seniorIntroductions);
+  expect(held.reportDeliveries).toBe(approached.reportDeliveries);
+  expect(decide(held, id, hold)).toBe(held);
+  const cancelled = decide(held, id, { kind: "cancelReserve" });
+  expect(cancelled.prospectBacking![id].reserve).toBeUndefined();
+  expect(decide(cancelled, id, hold).prospectBacking![id].history.filter(h => h.kind === "reserve")).toHaveLength(1);
+});
+
+it("waits for a real first-club trial refusal and requires fresh owner authority, including after a reload", () => {
+  const { held, filing, id, primaryId, buyer } = twoBuyers();
+  const reload: GameState = JSON.parse(JSON.stringify(held));
+  expect(validProspectBacking(reload.prospectBacking)).toBe(true);
+  const manual = { ...filing, kind: "refer" as const };
+  expect(decide(reload, id, manual)).toBe(reload);
+  const c = reload.prospectBacking![id];
+  const forged = { ...reload, prospectBacking: { ...reload.prospectBacking, [id]: { ...c,
+    reserve: { ...c.reserve!, ready: c.reserve!.held } } } };
+  expect(sendSeniorIntroduction(forged, pId, alternative, filing.choice, filing.quoteId, filing.reportId, id, true)).toBe(forged);
+  const weekFour = { ...reload, currentWeek: 4, schedule: createWeekSchedule(4, 3),
+    clubs: { ...reload.clubs, [buyer]: { ...reload.clubs[buyer], budget: 0, weeklyWageBudget: 0 } } };
+  const refused = settleSeniorIntroductions(reload, weekFour);
+  expect(refused.seniorIntroductions![primaryId]).toMatchObject({ status: "declined", resolved: { season: 3, week: 4 } });
+  const locked = { ...refused, schedule: { ...refused.schedule, completed: true } };
+  expect(settleProspectBacking(locked)).toBe(locked);
+  const reminder = settleProspectBacking(refused);
+  expect(reminder.prospectBacking![id].reserve?.ready).toEqual({ season: 3, week: 4 });
+  expect(reminder.finances).toBe(refused.finances);
+  expect(reminder.reportDeliveries).toBe(refused.reportDeliveries);
+  expect(reminder.inbox.filter(m => m.relatedId === id && m.body.includes("current terms"))).toHaveLength(1);
+  expect(settleProspectBacking(reminder)).toBe(reminder);
+  const later = { ...reminder, currentWeek: 5, schedule: createWeekSchedule(5, 3) };
+  expect(settleProspectBacking(later)).toBe(later);
+  expect(decide(reminder, id, manual)).toBe(reminder);
+  const current = options(reminder, id).find(row => row.clubId === alternative)!.quotes[0];
+  const fresh = { ...manual, quoteId: current.id };
+  expect(decide(reminder, id, { ...fresh, acceptUncertainty: false })).toBe(reminder);
+  const confirmed = decide(reminder, id, fresh);
+  expect(confirmed.prospectBacking![id].status).toBe("referred");
+  expect(confirmed.prospectBacking![id].reserve).toBeUndefined();
+  expect(confirmed.finances).toBe(reminder.finances);
+  expect(confirmed.seniorIntroductions![primaryId].status).toBe("declined");
+  expect(decide(confirmed, id, fresh)).toBe(confirmed);
+
+  const noRights = { ...refused, reports: {} };
+  expect(settleProspectBacking(noRights).prospectBacking![id].reserve).toBeUndefined();
+  const expired = settleProspectBacking({ ...refused, currentWeek: c.expires.week + 1 });
+  expect(expired.prospectBacking![id]).toMatchObject({ status: "expired", reserve: undefined });
+  const movement = resolvePlayerMovements(getLifecycleWorld(weekFour), [{ playerId: pId, fromClubId: owner,
+    toClubId: alternative, type: "permanentTransfer", fee: 0 }], 4, 3, 38);
+  expect(movement.rejected).toEqual([]);
+  const registeredElsewhere = settleProspectBacking(withLifecycleWorld(refused, movement.state));
+  expect(registeredElsewhere.prospectBacking![id]).toMatchObject({ status: "closed", reserve: undefined });
+  expect(registeredElsewhere.reportDeliveries).toBe(refused.reportDeliveries);
+});
+
 it("a paid public office can ask for witnessed football; replay, cash, selection and the general profile respect that decision", () => {
   const { state: s, id, report } = career();
   const offer = options(s, id).find((o) => o.clubId === alternative)!;
@@ -253,6 +352,7 @@ it("pays the second quote once only after world transfer selection and registrat
     (_, i) => selectOpportunityDrivenTransfers(following, createRNG("second-" + i))[0],
   ).find((v) => v?.playerId === pId && v.toClubId === alternative);
   expect(offer).toBeDefined();
+  expect(offer!.backingReferralId).toBe(following.prospectBacking![id].referralId);
   const moved = resolvePlayerMovements(getLifecycleWorld(following), [{ ...offer!, type: "permanentTransfer" }], 4, 3, 38);
   expect(moved.rejected).toEqual([]);
   const paid = settleProspectBacking(settleSeniorIntroductions(following, withLifecycleWorld(following, moved.state)));

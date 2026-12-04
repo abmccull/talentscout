@@ -3,6 +3,7 @@ import { createRNG } from "@/engine/rng";
 import type { Activity, GameState, Observation, ScoutReport } from "@/engine/core/types";
 import { accountedScoutingWeek } from "@/engine/core/weeklyScoutingWork";
 import { createWeekSchedule } from "@/engine/core/calendar";
+import { processWeeklyTick } from "@/engine/core/gameLoop";
 import { generateReportContent } from "@/engine/reports/reporting";
 import { observePlayerLight } from "@/engine/scout/perception";
 import { deliverUrgentAssessment, updateUrgentAssessment } from "@/engine/reports/urgentAssessment";
@@ -83,11 +84,30 @@ describe("week-end recognition", () => {
     const sample = (kind: string, week = 2) => ({ ...base, prospectBacking: {
       c: { history: [{ kind, date: { ...date, week }, text: "case entry" }] },
     } } as unknown as GameState);
-    for (const kind of ["approach", "refer", "closedByOwner"]) {
+    for (const kind of ["approach", "refer", "reserve", "closedByOwner"]) {
       expect(accountedScoutingWeek(sample(kind), 0)).toBe(true);
       expect(accountedScoutingWeek(sample(kind, 1), 0)).toBe(false);
     }
     for (const kind of ["review", "outcome"]) expect(accountedScoutingWeek(sample(kind), 0)).toBe(false);
+  });
+
+  it.each([false, true])("weekly backing credit preserves world draws when prior quality-report credit is %s", (priorReport) => {
+    const date = { season: base.currentSeason, week: base.currentWeek };
+    const report: ScoutReport = { id: "rated-report", playerId, scoutId: base.scout.id,
+      submittedSeason: date.season, submittedWeek: date.week - 1, conviction: "recommend", qualityScore: 80,
+      summary: "Moves into space before the pass.", strengths: [], weaknesses: [], attributeAssessments: [], estimatedValue: 100_000 };
+    const normal = { ...base, reports: priorReport ? { [report.id]: report } : {} };
+    const backed = { ...normal, prospectBacking: { c: { history: [{ kind: "refer", date, text: "Owner sent a second referral." }] } } } as unknown as GameState;
+    const ordinaryRng = createRNG("work-credit-" + priorReport), backingRng = createRNG("work-credit-" + priorReport);
+    const routine = processWeeklyTick(normal, ordinaryRng, 0);
+    const withReferral = processWeeklyTick(backed, backingRng, 0);
+    expect(withReferral.reputationChange).toBe(routine.reputationChange + 1);
+    const hasFeedback = (tick: typeof routine) => tick.newMessages.some(m => m.title === "Weekly scouting work");
+    expect(hasFeedback(routine)).toBe(!priorReport);
+    expect(hasFeedback(withReferral)).toBe(priorReport);
+    expect(withReferral.freeAgentNPCSignings).toEqual(routine.freeAgentNPCSignings);
+    expect(withReferral.midSeasonReleases).toEqual(routine.midSeasonReleases);
+    expect(backingRng.next()).toBe(ordinaryRng.next());
   });
 });
 
