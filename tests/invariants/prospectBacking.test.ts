@@ -473,7 +473,7 @@ it("publishes broad payroll capacity from the circular, including live obligatio
   const clubId = "abstract-d";
   const club = state.clubs[clubId];
   const wages = assessClubAffordability({ club, players: state.players }).currentWeeklyCommitment;
-  const obligation = { id: "loan-wages", type: "loanWageContribution" as const, status: "active" as const,
+  const obligation = { id: "loan-wages", playerId: clubId + "-8", type: "loanWageContribution" as const, status: "active" as const,
     weeklyAmount: 700, createdSeason: 3, createdWeek: 1 };
   function circular(room: number, estimate?: number) {
     const s = { ...state, clubs: { ...state.clubs, [clubId]: { ...club, budget: 2_500_000,
