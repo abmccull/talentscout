@@ -3,6 +3,7 @@
 import { formatStanding } from "@/engine/career/standingDisplay";
 
 import { useState, useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { useGameStore, type GameScreen } from "@/stores/gameStore";
 import { useTutorialStore, type TutorialSequenceId } from "@/stores/tutorialStore";
@@ -276,6 +277,8 @@ function getNavLockState(
   // Agency is now always unlocked (gating is internal via tabs)
   return null;
 }
+
+const AchievementToast = dynamic(() => import("./AchievementToast").then(module => module.AchievementToast));
 
 export function GameLayout({
   children,
@@ -877,6 +880,7 @@ export function GameLayout({
           </aside>
         )}
         {!watchChrome && guidedSessionActive && <div className="relative z-20 flex justify-end px-3"><GuidedChecklist /></div>}
+        {!watchChrome && <AchievementToast />}
         {children}
       </main>
     </div>
