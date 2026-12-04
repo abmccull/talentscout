@@ -2,6 +2,8 @@ import { expect, it } from "vitest";
 import type { GameState } from "@/engine/core/types";
 import type { ProspectBackingCase } from "@/engine/core/types/prospectBacking";
 import { prospectBackingSummary } from "@/engine/reports/prospectBackingSummary";
+import { archiveBackingMinutes } from "@/engine/reports/prospectBackingMinutes";
+import type { SimulatedFixture } from "@/engine/core/weekly/types";
 
 const date = (week: number) => ({ season: 1, week });
 const source = { id: "original", playerId: "p", clubId: "first", opened: date(2), movementId: "registration", referralId: "second",
@@ -37,4 +39,28 @@ it("can report a closed player's subsequent minutes without attributing agency i
   }
   const { minutes, appearances, lastAppearance, totalPaid } = prospectBackingSummary(s,{ ...source,status:"closed",referralId:undefined });
   expect({minutes,appearances,lastAppearance,totalPaid}).toEqual({ minutes:28, appearances:1, totalPaid:0,lastAppearance:{season:1,week:3,club:"New Club",minutes:28} });
+});
+it("retains post-refusal minutes for a closed case over rollover, counting a replayed final match once", () => {
+  const before = career();
+  before.currentWeek = 38;
+  const item = { ...source, status: "closed" as const, referralId: undefined };
+  before.prospectBacking = { [item.id]: item };
+  function sheet(id: string, week: number, minutes: number): SimulatedFixture {
+    return { id, season: 1, week, played: true, leagueId: "division", homeClubId: "new", awayClubId: "old",
+      playerRatings: { p: { fixtureId: id, playerId: "p", fixtureSide: "home", minutesPlayed:minutes, started:true, source:"simulated", stats:{}, rating:7,eventCount:0 } } } as SimulatedFixture;
+  }
+  const final = sheet("final",38,25);
+  for (const f of [sheet("pre-refusal",1,90),sheet("after-refusal",26,65),final]) {
+    before.fixtures[f.id] = f;
+    before.matchRatings[f.id] = f.playerRatings!;
+  }
+  const after = { ...before, currentSeason: 2, currentWeek: 1, fixtures:{},matchRatings:{} };
+  const updated = archiveBackingMinutes(after,before,[final]);
+  const persisted = JSON.parse(JSON.stringify(updated)) as GameState;
+  const archived = persisted.prospectBacking![item.id];
+  expect(archived.archivedPlayingTime).toEqual([{ season:1, appearances:2, minutes:90,
+    last:{fixtureId:"final",week:38,minutes:25,clubId:"new",clubName:"New Club"} }]);
+  expect(prospectBackingSummary(persisted,archived)).toMatchObject({ minutes:90,appearances:2,totalPaid:0,lastAppearance:{season:1,week:38} });
+  expect(archiveBackingMinutes(updated,before,[final])).toBe(updated);
+  expect(archiveBackingMinutes(before,before,[final])).toBe(before);
 });

@@ -1,7 +1,7 @@
 import type { GameDate, GameState } from "../core/types";
 import type { ProspectBackingCase } from "../core/types/prospectBacking";
 import { gameDateOrdinal } from "../core/gameDate";
-import { getFixtureSeason } from "../world/fixtures";
+import { backingPlayingTime } from "./prospectBackingMinutes";
 
 const stamp = (season: number, week: number): GameDate => ({ season, week });
 const count = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
@@ -10,25 +10,7 @@ const count = (n: unknown): n is number => typeof n === "number" && Number.isSaf
 export function prospectBackingSummary(state: GameState, item: ProspectBackingCase) {
   const today = gameDateOrdinal(stamp(state.currentSeason, state.currentWeek));
   const opened = gameDateOrdinal(item.opened);
-  let minutes = 0, appearances = 0;
-  let lastAppearance: { season: number; week: number; club: string; minutes: number } | undefined;
-  for (const [fixtureId, ratings] of Object.entries(state.matchRatings ?? {})) {
-    const rating = ratings[item.playerId];
-    if (!rating || rating.playerId !== item.playerId || rating.fixtureId !== fixtureId || !count(rating.minutesPlayed)
-      || rating.minutesPlayed === 0 || rating.minutesPlayed > 120 || !["home","away"].includes(rating.fixtureSide ?? "")) continue;
-    const fixture = state.fixtures?.[fixtureId];
-    const season = fixture && getFixtureSeason(fixture);
-    if (!season || !fixture.played || fixture.id !== fixtureId) continue;
-    const date = stamp(season,fixture.week), at = gameDateOrdinal(date);
-    // Historic same-week fixtures cannot establish whether the match followed the club's decision.
-    if (at <= opened || at > today) continue;
-    const clubId = rating.fixtureSide === "home" ? fixture.homeClubId : fixture.awayClubId;
-    appearances++;
-    minutes += rating.minutesPlayed;
-    if (!lastAppearance || gameDateOrdinal(lastAppearance) < at) {
-      lastAppearance = { ...date, minutes: rating.minutesPlayed, club: state.clubs[clubId]?.name ?? "Unidentified club" };
-    }
-  }
+  const { minutes, appearances, lastAppearance } = backingPlayingTime(state,item);
   const arch = state.worldHistory?.seasons ?? [];
   const archived = arch.filter(year => year.season > item.opened.season && year.season < state.currentSeason)
     .map(year => ({ season: year.season, stats: year.players?.find(p => p.playerId === item.playerId)?.performance }))
