@@ -1,7 +1,7 @@
 import type { Activity, FinancialRecord, GameState, PlayerMatchRating, TournamentEvent } from "../core/types";
 import { questionRole } from "../observation/trialRoleQuestions";
 import { rangeAttribute } from "./fixtureObservationFocus";
-import { recordedRoleAction } from "../observation/trialRoleEvidence";
+import { describeRolePassage, rolePassageAnswers } from "../match/rolePassages";
 import { getWeekFixtureIds } from "../core/gameDate";
 import { getFixtureCoverageOptions, getStandingFixtureCover, settleFixtureCoverage, type CoverageFixture } from "./fixtureCoverage";
 import { resolveScoutPerkModifiers } from "../specializations/perks";
@@ -272,10 +272,10 @@ export function settleOrdinaryFixtureWeek(before: GameState, after: GameState,
       const touch = work?.fixtureVisit;
       const requested = b.question === "firstTouch" ? "firstTouch" : rangeAttribute(b.question);
       const estimate = requested && touch?.attribute === requested ? {attribute:touch.attribute,low:touch.low,high:touch.high} : undefined;
-      const tape = next.fixtures?.[b.eventId]?.attendedFilm?.filter(c => c.officialFixture?.id === b.eventId);
-      const scene = work && recordedRoleAction(tape, b.playerId, b.question);
-      const detail = work && (matchQuestionDetail(b.question, rating?.stats)
-        || (scene && scene.detail)
+      const passage = rating?.rolePassage;
+      const seenRole = work && passage && rolePassageAnswers(passage, b.question) ? passage : undefined;
+      const roleDetail = seenRole && subject && seenRole.minute + "′ · " + subject.firstName + " " + subject.lastName + " " + describeRolePassage(seenRole) + ".";
+      const detail = work && (roleDetail || matchQuestionDetail(b.question, rating?.stats)
         || (coachMatches && coach?.statement)
         || (estimate && "Field estimate for " + estimate.attribute.replace(/([A-Z])/g," $1").toLowerCase() + ": " + estimate.low + "–" + estimate.high + "/20."));
       const roleEstimate = touch && questionRole(b.question) && "Field estimate for " + touch.attribute.replace(/([A-Z])/g," $1").toLowerCase()
@@ -286,7 +286,8 @@ export function settleOrdinaryFixtureWeek(before: GameState, after: GameState,
       next = recordFollowUpReading(next, b.playerId, b.question, { sourceId: b.id, season: b.season, week: b.week,
         footballSourceId: b.originalWatchSourceId ?? b.eventId,
         place: b.label, observer: b.observerName, detail: result, ...(detail && work && { evidenceId: work.id }),
-        ...(detail && estimate && {estimate}) });
+        ...(seenRole && roleDetail && { rolePassage: seenRole, direction: seenRole.completed ? "supports" : "concerns" }),
+        ...(detail && !roleDetail && estimate && {estimate}) });
     }
     next = { ...next, finances: { ...money, ordinaryFixtureBookings: money.ordinaryFixtureBookings!.filter(row => row.id !== b.id) },
       inbox: [...next.inbox, { id: b.id + "/outcome", week: next.currentWeek, season: next.currentSeason, type: "feedback", title: b.label + " · fixture cover",

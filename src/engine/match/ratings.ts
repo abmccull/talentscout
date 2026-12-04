@@ -1,3 +1,4 @@
+import { playRolePassage } from "./rolePassages";
 import { chooseAssister, recordedShots, starter, type MatchAppearance, type ScoringEvent } from "./simulatedEvents";
 /**
  * Player Match Rating Engine
@@ -416,6 +417,7 @@ export function rateSimulatedAppearances(
   matchPositions?: Readonly<Record<string, Player["position"]>>,
 ): Record<string, PlayerMatchRating> {
   const ratings: Record<string, PlayerMatchRating> = {};
+  const passageRng = rng.fork(fixtureId + "/positional-contests");
   const goalsPerPlayer = new Map<string, number>();
   const assistsPerPlayer = new Map<string, number>();
   for (const { playerId, assistId } of scorers) {
@@ -454,10 +456,13 @@ export function rateSimulatedAppearances(
 
       rating = round1(clamp(rating, 1.0, 10.0));
 
+      const fixturePosition = matchPositions?.[player.id] ?? player.position;
+      const rolePassage = playRolePassage(passageRng, appearance, fixturePosition, fixtureSide === "home" ? away : home, matchPositions);
       ratings[player.id] = {
+        ...(rolePassage && { rolePassage }),
         playerId: player.id,
         fixtureId,
-        started, fixtureSide, fixturePosition: matchPositions?.[player.id] ?? player.position,
+        started, fixtureSide, fixturePosition,
         ...(!started ? { enteredMinute: entered } : {}),
         minutesPlayed: left - entered,
         rating,

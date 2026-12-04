@@ -6,6 +6,7 @@ import { FOLLOW_UP_QUESTIONS, type FollowUpQuestionId, type FollowUpReading } fr
 import { questionRole } from "./trialRoleQuestions";
 import { returnEstimateBasis, returnWatchBrief } from "./returnWatchDecision";
 import { rangeAttribute } from "../finance/fixtureObservationFocus";
+import { describeRolePassage, rolePassageAnswers } from "../match/rolePassages";
 import { documentedRoleAction, recordedRoleAction } from "./trialRoleEvidence";
 export { FOLLOW_UP_QUESTIONS, watchQuestionLens, type FollowUpQuestion, type FollowUpQuestionId } from "./watchQuestionDefinitions";
 
@@ -96,7 +97,9 @@ const fieldContexts = new Set<Observation["context"]>(["liveMatch","followUpSess
   "grassrootsTournament","youthFestival","youthTournament","trainingGround","academyVisit","academyTrialDay","reserveMatch","trialMatch","agentShowcase"]);
 
 export function markedDetail(entry: Pick<ReflectionJournalEntry, "eyeTestMarks" | "eyeTestClips"> | undefined, playerId: string, question: FollowUpQuestionId) {
-  let withheld: { evidenceId?: string; detail: string } | undefined;
+  type MarkFinding = Pick<FollowUpReading, "evidenceId" | "detail" | "direction">;
+  let withheld: MarkFinding | undefined;
+  let accepted: MarkFinding | undefined;
   for (const mark of entry?.eyeTestMarks ?? []) {
     if (mark.contextual || mark.playerId !== playerId) continue;
     const clip = entry?.eyeTestClips?.find(c => c.id === mark.clipId);
@@ -121,10 +124,14 @@ export function markedDetail(entry: Pick<ReflectionJournalEntry, "eyeTestMarks" 
         withheld = { detail: mark.description + " Your note left this question open." };
         continue;
       }
-      return { evidenceId: mark.id, detail: mark.description };
+      const direction = mark.reaction === "promising" ? "supports" : mark.reaction === "concerning" ? "concerns" : undefined;
+      if (accepted?.direction && direction && direction !== accepted.direction) {
+        return { evidenceId: mark.id, direction: "mixed" as const, detail: accepted.detail + " " + mark.description };
+      }
+      if (!accepted || direction) accepted = { evidenceId: mark.id, detail: mark.description, ...(direction && {direction}) };
     }
   }
-  return withheld;
+  return accepted ?? withheld;
 }
 
 /** Consume only newly filed firsthand material. Old reports, calendars and public scorelines alone cannot settle a question. */
@@ -149,16 +156,12 @@ export function recordOwnerFollowUps(before: GameState, after: GameState): GameS
       && Number.isInteger(r.rangeLow) && Number.isInteger(r.rangeHigh));
     const marked = markedDetail(journal, id, question.question);
     const observed = !journal && documentedRoleAction(observation, question.question);
-    const footage = match && !journal && rating?.source === "attended"
-      ? match.attendedFilm?.filter(clip => clip.officialFixture?.id === match.id) : undefined;
-    const recordedRole = recordedRoleAction(footage,id,question.question);
-    const reception = question.question === "receivingPressure" && footage?.find(clip => clip.v === 3
-      && clip.pressureReception?.receiverId === id && clip.actors.some(actor => actor.id === id && !actor.contextual));
-    const outcome = reception && reception.v === 3 && reception.pressureReception?.outcome;
-    const filmDetail = recordedRole ? "Recorded match footage · " + recordedRole.detail
-      : outcome ? "Recorded match footage · " + ({turn:"The receiver turned away from the marker.",protect:"The receiver protected the ball from the marker.",
-        heavy:"The receiver's touch left the ball loose under pressure."} as const)[outcome] : undefined;
-    const detail = marked?.detail || observed || filmDetail || matchDetail || (touch && "Your field estimate for "
+    // An archived full-match highlight is available for later review, not a firsthand event from a phase the scout missed.
+    const passage = !journal && rating?.source === "attended" && observation.rolePassage;
+    const seenRole = passage && rolePassageAnswers(passage, question.question) ? passage : undefined;
+    const player = after.players[id];
+    const roleDetail = seenRole && player && seenRole.minute + "′ · " + player.firstName + " " + player.lastName + " " + describeRolePassage(seenRole) + ".";
+    const detail = marked?.detail || roleDetail || observed || matchDetail || (touch && "Your field estimate for "
       + touch.attribute.replace(/([A-Z])/g," $1").toLowerCase() + " was " + touch.rangeLow + "–" + touch.rangeHigh + "/20.");
     state = recordFollowUpReading(state, id, question.question, {
       season: observation.season, week: observation.week, sourceId: observation.watchSourceId ?? observation.matchId ?? observation.activityInstanceId ?? observation.id,
@@ -167,7 +170,9 @@ export function recordOwnerFollowUps(before: GameState, after: GameState): GameS
       ...(marked?.evidenceId ? { evidenceId: marked.evidenceId } : !marked && detail ? { evidenceId: observation.id } : {}),
       ...(journal?.watchedDayIndex !== undefined && before.schedule.activities[journal.watchedDayIndex]?.returnAlternative &&
         {otherWork:before.schedule.activities[journal.watchedDayIndex]!.returnAlternative!.description}),
-      ...(!marked && !observed && !filmDetail && !matchDetail && touch && {estimate:{attribute:touch.attribute,low:touch.rangeLow!,high:touch.rangeHigh!}}),
+      ...(marked?.direction && { direction: marked.direction }),
+      ...(seenRole && roleDetail && { rolePassage: seenRole, direction: seenRole.completed ? "supports" : "concerns" }),
+      ...(!marked && !observed && !roleDetail && !matchDetail && touch && {estimate:{attribute:touch.attribute,low:touch.rangeLow!,high:touch.rangeHigh!}}),
       detail: detail || "This watch produced no recorded action that answers the question.",
     });
   }
