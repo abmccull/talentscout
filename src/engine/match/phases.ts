@@ -834,7 +834,7 @@ function observeOfficialMatch(rng: RNG, context: MatchContext, sheet: OfficialMa
         const bonus = getTacticalQualityModifier(context.tacticalMatchup, player.id, homeIds);
         quality = Math.min(10, Math.max(1, Math.round(quality + bonus)));
       }
-      if (player && attributesRevealed.length) (homeIds.has(player.id) ? homeQualities : awayQualities).push(quality);
+      if (!role && player && attributesRevealed.length) (homeIds.has(player.id) ? homeQualities : awayQualities).push(quality);
       return { ...event, fixtureSide, description, attributesRevealed, quality: role ? 5 : quality };
     });
     const nearby = selectInvolvedPlayers(rng, active.filter(p => homeIds.has(p.id)), active.filter(p => !homeIds.has(p.id)));
