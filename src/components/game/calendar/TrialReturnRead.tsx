@@ -13,8 +13,8 @@ const standingLabel = { open: "Unanswered", mixed: "Conflicting evidence", suppo
 const link = "min-h-11 text-left font-medium text-[var(--accent)] underline underline-offset-4";
 type Candidate = { id: string; name: string };
 
-export function TrialReturnRead({ state, position, candidates, deadline, onReview, onDefer }: {
-  state: GameState; position: Position; candidates: Candidate[]; deadline: GameDate; onReview: (id: string) => void; onDefer?: () => void;
+export function TrialReturnRead({ state, position, candidates, deadline, onReview, onDefer, savedPair }: {
+  state: GameState; position: Position; candidates: Candidate[]; deadline: GameDate; onReview: (id: string) => void; onDefer?: () => void; savedPair?: boolean;
 }) {
   const [planning, plan] = useState("");
   const assessment = useMemo(() => assessTrialCandidateCases(state, position, candidates), [state, position, candidates]);
@@ -32,6 +32,7 @@ export function TrialReturnRead({ state, position, candidates, deadline, onRevie
     : leader ? leader.name + (previous ? " still has the strongest case" : " now has the strongest case")
     : previous ? previous.name + " no longer has a clear lead" : "The choice is still open after the return";
   return <section aria-label="Trial shortlist evidence" className="my-3 min-w-0 border-l-2 border-[var(--border)] pl-3 text-sm">
+    {savedPair && <p className="mb-1 text-[var(--muted-foreground)]">Your saved comparison · {candidates.map(row => row.name).join(" and ")}</p>}
     <h3 className="font-semibold">{heading}</h3>
     <p className="mt-1 text-[var(--muted-foreground)]">Club decision due S{deadline.season} W{deadline.week}.</p>
     <ul className="mt-1 divide-y divide-[var(--border)]">{contenders.map(row => {

@@ -178,8 +178,8 @@ function AcademyMandatePanel({ state }: { state: GameState }) {
         <div ref={originalCase} tabIndex={-1}>
           <TrialRoleCase state={state} playerId={mandate.keeper.playerId} position={mandate.keeper.position ?? "GK"} name={mandate.keeper.name} />
         </div>
-        <TrialComparison vacancyId={mandate.id} deadline={{ season: mandate.season, week: mandate.deadlineWeek }} onReview={id => {
-          if (id === mandate.keeper.playerId) { originalCase.current?.focus(); return; }
+        <TrialComparison vacancyId={mandate.id} nomineeId={alternatives.find(row => row.reportId === reportId)?.prospect.playerId} deadline={{ season: mandate.season, week: mandate.deadlineWeek }} onReview={id => {
+          if (id === mandate.keeper.playerId) { selectReport(""); originalCase.current?.focus(); return; }
           const alternative = alternatives.find(row => row.prospect.playerId === id);
           if (alternative && nomineeDetails.current) {
             selectReport(alternative.reportId);

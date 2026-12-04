@@ -1,6 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { savedTrialPair } from "@/engine/finance/independentTrialReceipt";
+import type { TrialVacancy } from "@/engine/finance/trialComparisons";
 import { TrialReturnRead } from "@/components/game/calendar/TrialReturnRead";
 import { TrialReturnReceiptNote } from "@/components/game/calendar/TrialReturnReceipt";
 import type { GameState, Observation } from "@/engine/core/types";
@@ -26,6 +28,17 @@ function render(read: FollowUpReading) {
 }
 
 describe("return evidence at the nomination", () => {
+  it("uses the saved pair in the live shortlist and receipt until eligibility or an explicit nominee changes the field", () => {
+    const outsider = { id: "third", name: "Jamie Grey" };
+    const vacancy: TrialVacancy = { id: "vacancy", kind: "senior", position: "RB", clubId: "home", candidates: [outsider, ...candidates] };
+    const state = { currentSeason: 1, currentWeek: 3, scout: { id: "owner" },
+      trialComparisons: { vacancy: { reviewerId: "owner", position: "RB", clubId: "home", season: 1, week: 2, candidateIds: ["left", "right"] } } } as unknown as GameState;
+    expect(savedTrialPair(state, vacancy)).toEqual(candidates);
+    expect(savedTrialPair(state, vacancy, "left")).toEqual(candidates);
+    expect(savedTrialPair(state, vacancy, outsider.id)).toBeUndefined();
+    expect(savedTrialPair(state, {...vacancy, candidates: [outsider, candidates[0]]})).toBeUndefined();
+  });
+
   it("names both candidates, the witnessed change, its source and the option to leave a trial open", () => {
     const html = render(reading);
     expect(html).toContain("Marin Vale no longer has a clear lead");

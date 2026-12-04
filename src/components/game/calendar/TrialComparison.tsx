@@ -10,6 +10,7 @@ import { trialComparisonEvidence, type TrialComparisonEvidence } from "@/engine/
 import { vacancyBrief } from "@/engine/finance/seniorVacancy";
 import { useGameStore } from "@/stores/gameStore";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
+import { savedTrialPair } from "@/engine/finance/independentTrialReceipt";
 import { TrialReturnRead } from "./TrialReturnRead";
 import { CaseSummary, trialSourceNames as types } from "./TrialRoleCase";
 
@@ -116,14 +117,15 @@ function VacancyComparison({ state, vacancy }: { state: GameState; vacancy: Tria
   </details>;
 }
 
-export function TrialComparison({ vacancyId, deadline, onReview }: { vacancyId: string; deadline: GameDate; onReview: (id: string) => void }) {
+export function TrialComparison({ vacancyId, deadline, onReview, nomineeId }: { vacancyId: string; deadline: GameDate; nomineeId?: string; onReview: (id: string) => void }) {
   const state = useGameStore(s => s.gameState);
   const vacancies = useMemo(() => state ? activeTrialVacancies(state) : [], [state]);
   if (!state) return null;
   const vacancy = vacancies.find(v => v.id === vacancyId);
   if (!vacancy) return null;
+  const pair = savedTrialPair(state, vacancy, nomineeId);
   return <>
-    <TrialReturnRead state={state} position={vacancy.position} candidates={vacancy.candidates} deadline={deadline} onReview={onReview}
+    <TrialReturnRead state={state} position={vacancy.position} candidates={pair ?? vacancy.candidates} savedPair={!!pair} deadline={deadline} onReview={onReview}
       onDefer={() => useGameStore.getState().setScreen("dashboard")} />
     <VacancyComparison key={vacancy.id} state={state} vacancy={vacancy} />
   </>;
