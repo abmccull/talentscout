@@ -1,3 +1,4 @@
+import { orderTrialCandidates } from "../finance/trialCasePreference";
 import type { Activity, GameState, Observation, UnsignedYouth, YouthRecruitmentBrief } from "@/engine/core/types";
 import { hasAcademyPositionVacancy, normalizeAcademyRecruitmentBrief } from "./recruitmentBriefs";
 import { snapshotTrialReturn } from "../finance/trialReturnReceipt";
@@ -23,12 +24,13 @@ export function employerVacancyCandidates(state: GameState, brief: YouthRecruitm
   if (!isLiveEmployerVacancy(state, brief)) return [];
   const mandate = normalizeAcademyRecruitmentBrief(brief);
   const known = new Set(Object.values(state.observations).filter(o => o.scoutId === state.scout.id).map(o => o.playerId));
-  return Object.values(state.unsignedYouth).filter(youth => {
+  const eligible = Object.values(state.unsignedYouth).filter(youth => {
     const p = youth.player;
     return !youth.placed && !youth.retired && (known.has(p.id) || youth.discoveredBy.includes(state.scout.id))
       && p.age >= mandate.ageRange[0] && p.age <= mandate.ageRange[1]
       && (p.position === mandate.targetPosition || p.secondaryPositions?.includes(mandate.targetPosition));
   }).sort((a, b) => a.player.lastName.localeCompare(b.player.lastName) || a.id.localeCompare(b.id));
+  return orderTrialCandidates(state, mandate.targetPosition, eligible, y => y.player.id);
 }
 
 /** A director can prefer a public profile; the list contains only prospects this scout already knows. */

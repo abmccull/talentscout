@@ -1,3 +1,4 @@
+import { orderTrialCandidates } from "./trialCasePreference";
 import { isClubBlacklisted } from "../network/clubAccess";
 import type { GameState, Player, Position, ScoutReport, StaffScoutingWorkProduct } from "../core/types";
 import type { SeniorScoutingCall } from "../core/types/seniorIntroduction";
@@ -55,9 +56,10 @@ export function canNominateForSeniorCall(state: GameState, call: SeniorScoutingC
 export function seniorVacancyBook(state: GameState, call: SeniorScoutingCall): Player[] {
   const candidates = new Set([call.playerId]);
   if (call.kind === "openVacancy") {
+    const today = gameDateOrdinal({ season: state.currentSeason, week: state.currentWeek });
     for (const watch of Object.values(state.observations)) {
       const p = state.players[watch.playerId];
-      if (watch.scoutId === state.scout.id && watch.context === "liveMatch" && watch.matchId && p && fitsSeniorVacancy(p, call.position))
+      if (watch.scoutId === state.scout.id && watch.context === "liveMatch" && watch.matchId && gameDateOrdinal(watch) <= today && p && fitsSeniorVacancy(p, call.position))
         candidates.add(p.id);
     }
     for (const product of state.finances?.staffWorkProducts ?? []) {
@@ -65,9 +67,10 @@ export function seniorVacancyBook(state: GameState, call: SeniorScoutingCall): P
       if (p && fitsSeniorVacancy(p, call.position) && isEligibleStaffRead(state, product)) candidates.add(p.id);
     }
   }
-  return [...candidates].map(id => state.players[id]).filter(p => p && p.age >= 18 && !p.onLoan && p.clubId !== call.clubId
+  const eligible = [...candidates].map(id => state.players[id]).filter(p => p && p.age >= 18 && !p.onLoan && p.clubId !== call.clubId
     && !state.retiredPlayerIds?.includes(p.id)).sort((a, b) => Number(b.id === call.playerId) - Number(a.id === call.playerId)
     || a.lastName.localeCompare(b.lastName) || a.id.localeCompare(b.id));
+  return orderTrialCandidates(state, call.position, eligible, p => p.id);
 }
 
 function isEligibleStaffRead(state: GameState, product: StaffScoutingWorkProduct) {

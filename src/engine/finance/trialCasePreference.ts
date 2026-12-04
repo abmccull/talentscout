@@ -1,0 +1,169 @@
+import type { GameState, Observation, Position } from "../core/types";
+import { describeRolePassage, rolePassageAnswers } from "../match/rolePassages";
+import { gameDateOrdinal } from "../core/gameDate";
+import { footballKey, questionReadings, returnSourceKey } from "../observation/returnReadingHistory";
+import { documentedRoleAction } from "../observation/trialRoleEvidence";
+import { questionRole, trialRoleQuestion, vacancyBrief } from "../observation/trialRoleQuestions";
+import type { FollowUpQuestionId, FollowUpReading } from "../observation/watchQuestionDefinitions";
+import { isFirsthandVisit } from "../scout/firsthandVisit";
+
+export type TrialCaseStanding = "strong" | "supported" | "open" | "mixed" | "concern";
+type Candidate = { id: string; name: string };
+export type TrialCaseReturn = { question: FollowUpQuestionId; reading: FollowUpReading; specificity: "role" | "related" };
+export interface TrialCandidateCase extends Candidate {
+  priorStanding: TrialCaseStanding;
+  standing: TrialCaseStanding;
+  reason: string;
+  returns: TrialCaseReturn[];
+}
+
+export function trialReturnCitationId(question: FollowUpQuestionId, reading: FollowUpReading) {
+  return "return/" + question + "/" + returnSourceKey(reading);
+}
+
+function relevance(question: FollowUpQuestionId, position: Position): TrialCaseReturn["specificity"] | undefined {
+  const role = questionRole(question);
+  if (role && vacancyBrief[role].request === vacancyBrief[position].request) return "role";
+  if (question === "range-" + vacancyBrief[position].skill) return "related";
+  if ((question === "firstTouch" || question === "receivingPressure") && ["CM","LW","RW"].includes(position)) return "related";
+  if (question === "defensiveIntervention" && ["RB","LB","CB","CDM"].includes(position)) return "related";
+  if (question === "chanceCreation" && position === "CAM") return "related";
+  return undefined;
+}
+
+/** Quiet visits are visible, but a ranking needs a directional action the observer actually filed. */
+function direction(entry: TrialCaseReturn) {
+  return entry.reading.evidenceId ? entry.reading.direction : undefined;
+}
+
+function observationKey(watch: Observation) {
+  return footballKey(watch.watchSourceId ?? watch.matchId ?? watch.sourceSessionId ?? watch.activityInstanceId ?? watch.id);
+}
+
+export function trialCaseReturns(state: GameState, playerId: string, position: Position, today: number) {
+  const active = state.followUpQuestions?.[playerId];
+  const questions = new Set(Object.keys(state.followUpWatchHistory?.[playerId] ?? {}) as FollowUpQuestionId[]);
+  if (active) questions.add(active.question);
+  const selected = new Map<string, TrialCaseReturn>();
+  const visited = new Set<string>();
+  for (const question of questions) {
+    for (const reading of questionReadings(state, playerId, question)) {
+      if (gameDateOrdinal(reading) > today) continue;
+      const key = returnSourceKey(reading);
+      const original = reading.commissionedFrom && state.observations?.[reading.commissionedFrom];
+      if (original && original.playerId === playerId && observationKey(original) === key) continue;
+      visited.add(key);
+      const source = reading.evidenceId && state.observations?.[reading.evidenceId];
+      const passage = source && source.playerId === playerId && source.scoutId === state.scout.id
+        && observationKey(source) === key && gameDateOrdinal(source) === gameDateOrdinal(reading) ? source.rolePassage : undefined;
+      const exact = passage && vacancyBrief[passage.position].request === vacancyBrief[position].request && rolePassageAnswers(passage, question);
+      const specificity = exact ? "role" : relevance(question, position);
+      if (!specificity) continue;
+      const item = { question, reading, specificity };
+      const previous = selected.get(key);
+      if (!previous || (direction(item) ? !direction(previous) || (specificity === "role" && previous.specificity === "related")
+        : !direction(previous) && specificity === "role")) selected.set(key, item);
+    }
+  }
+  return { visited, rows: [...selected.values()].sort((a,b) => gameDateOrdinal(a.reading) - gameDateOrdinal(b.reading)) };
+}
+
+interface FiledAction {
+  key: string;
+  specific: boolean;
+  polarity: "supports" | "concerns" | "mixed";
+  detail: string;
+}
+
+function initialActions(watches: readonly Observation[], position: Position, visits: Set<string>): FiledAction[] {
+  const skill = vacancyBrief[position].skill;
+  const actions: FiledAction[] = [];
+  for (const watch of watches) {
+    const key = observationKey(watch);
+    if (visits.has(key)) continue;
+    const passage = watch.rolePassage;
+    if (passage && vacancyBrief[position].request === vacancyBrief[passage.position].request) {
+      actions.push({ key, specific: true, polarity: passage.completed ? "supports" : "concerns",
+        detail: passage.minute + "′ · The player " + describeRolePassage(passage) + "." });
+      continue;
+    }
+    const documented = (watch.flaggedMoments ?? []).filter(m => documentedRoleAction({ ...watch, flaggedMoments: [m] }, trialRoleQuestion(position)));
+    const flagged = documented.length ? documented : watch.flaggedMoments?.filter(m => m.attribute === skill);
+    if (flagged?.length) {
+      const positive = flagged.some(m => m.positive);
+      const negative = flagged.some(m => !m.positive);
+      actions.push({ key, specific: documented.length > 0, polarity: positive && negative ? "mixed" : positive ? "supports" : "concerns",
+        detail: positive && negative ? "The watch recorded both a strength and a concern in this part of the role." : flagged[0].description });
+      continue;
+    }
+    // A bounded field estimate can suggest a trial. An interval straddling midscale cannot distinguish candidates.
+    const estimate = watch.attributeReadings?.find(r => r.attribute === skill && r.confidence > 0
+      && r.rangeLow !== undefined && r.rangeHigh !== undefined && r.rangeLow <= r.rangeHigh);
+    if (!estimate || (estimate.rangeLow! <= 10 && estimate.rangeHigh! >= 10)) continue;
+    const label = skill.replace(/([A-Z])/g, " $1").toLowerCase();
+    actions.push({ key, specific: false, polarity: estimate.rangeLow! > 10 ? "supports" : "concerns",
+      detail: "The scout estimated " + label + " at " + estimate.rangeLow + "–" + estimate.rangeHigh + " out of 20." });
+  }
+  return actions;
+}
+
+function assessActions(actions: readonly FiledAction[]): TrialCaseStanding {
+  // A witnessed test of the actual remit carries more weight than a related skill estimate.
+  const specific = actions.filter(action => action.specific);
+  const relevant = specific.length ? specific : actions;
+  const support = relevant.filter(a => a.polarity === "supports");
+  const concerns = relevant.some(a => a.polarity === "concerns");
+  if (relevant.some(a => a.polarity === "mixed") || (concerns && support.length > 0)) return "mixed";
+  if (concerns) return "concern";
+  if (support.length === 0) return "open";
+  const corroboratingSources = new Set(actions.filter(a => a.polarity === "supports").map(a => a.key));
+  return specific.length && corroboratingSources.size > 1 ? "strong" : "supported";
+}
+
+const priority: Record<TrialCaseStanding, number> = { strong: 3, supported: 2, mixed: 1, open: 1, concern: 0 };
+
+function leader(rows: TrialCandidateCase[], key: "standing" | "priorStanding") {
+  const high = Math.max(0, ...rows.map(r => priority[r[key]]));
+  const leaders = rows.filter(r => priority[r[key]] === high);
+  return high >= priority.supported && leaders.length === 1 ? leaders[0].id : undefined;
+}
+
+/** Compare only the eligible people supplied by the open case. No simulation attributes, fee terms or future results. */
+export function assessTrialCandidateCases(state: GameState, position: Position, candidates: readonly Candidate[]) {
+  const today = gameDateOrdinal({ season: state.currentSeason, week: state.currentWeek });
+  const watches = new Map<string, Observation[]>();
+  const ids = new Set(candidates.map(c => c.id));
+  for (const watch of Object.values(state.observations ?? {})) {
+    if (!ids.has(watch.playerId) || watch.scoutId !== state.scout.id || gameDateOrdinal(watch) > today || !isFirsthandVisit(watch)) continue;
+    const rows = watches.get(watch.playerId) ?? [];
+    rows.push(watch);
+    watches.set(watch.playerId, rows);
+  }
+  const rows: TrialCandidateCase[] = candidates.map(candidate => {
+    const { rows: returns, visited } = trialCaseReturns(state, candidate.id, position, today);
+    const first = initialActions(watches.get(candidate.id) ?? [], position, visited);
+    const later = returns.flatMap(entry => {
+      const polarity = direction(entry);
+      return polarity ? [{ key: returnSourceKey(entry.reading), specific: entry.specificity === "role",
+        polarity, detail: entry.reading.detail }] : [];
+    });
+    const all = [...first, ...later];
+    const standing = assessActions(all);
+    const best = all.filter(a => a.specific);
+    const latest = (best.length ? best : all).at(-1);
+    const reason = standing === "mixed" ? "The dated evidence includes both a strength and a concern for this brief."
+      : latest?.detail ?? "There is no decisive football evidence for this brief yet.";
+    return { ...candidate, priorStanding: assessActions(first), standing, reason, returns };
+  });
+  const preferredId = leader(rows, "standing");
+  const priorPreferredId = leader(rows, "priorStanding");
+  rows.sort((a,b) => priority[b.standing] - priority[a.standing]);
+  return { candidates: rows, preferredId, priorPreferredId, changed: preferredId !== priorPreferredId };
+}
+
+/** Preserve the original stable order for ties and expose the same evidence order in the career pickers. */
+export function orderTrialCandidates<T>(state: GameState, position: Position, candidates: T[], playerId: (row: T) => string) {
+  if (candidates.length < 2) return candidates;
+  const byId = new Map(candidates.map(row => [playerId(row), row]));
+  return assessTrialCandidateCases(state, position, [...byId.keys()].map(id => ({ id, name: "" }))).candidates.map(c => byId.get(c.id)!);
+}

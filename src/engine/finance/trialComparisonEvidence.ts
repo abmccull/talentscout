@@ -1,3 +1,4 @@
+import { trialCaseReturns, trialReturnCitationId } from "./trialCasePreference";
 import type { EyeTestMark, GameState, Observation, Position, ScoutReport } from "../core/types";
 import { gameDateOrdinal } from "../core/gameDate";
 import type { EyeTestClip } from "../observation/eyeTestPossessions";
@@ -8,7 +9,7 @@ import { documentedRoleAction, recordedRoleAction } from "../observation/trialRo
 import type { TrialComparisonSource } from "./trialComparisonRecords";
 
 export interface TrialComparisonEvidence extends TrialComparisonSource {
-  kind: "watch" | "mark" | "matchFilm" | "colleague";
+  kind: "watch" | "mark" | "matchFilm" | "colleague" | "return";
   roleReading: boolean;
   mark?: EyeTestMark;
   clip?: EyeTestClip;
@@ -114,6 +115,15 @@ export function trialComparisonEvidence(state: GameState, playerId: string, posi
       playerId, sourceId: film.id, kind: "matchFilm", ...date, observer: "Match recording",
       detail: recorded.detail, roleReading: true, clip: film,
     });
+  }
+  // A private return may support the owner's current comparison without rewriting an already-filed report.
+  if (!citedReport) {
+    for (const { question, reading, specificity } of trialCaseReturns(state, playerId, position, today).rows) {
+      if (!reading.evidenceId || !reading.direction) continue;
+      const sourceId = trialReturnCitationId(question, reading);
+      choices.set(sourceId, { playerId, sourceId, kind: "return", season: reading.season, week: reading.week,
+        roleReading: specificity === "role", observer: reading.observer, detail: reading.place + " · " + reading.detail });
+    }
   }
   return [...choices.values()].sort((a,b) => Number(b.roleReading) - Number(a.roleReading) || gameDateOrdinal(b) - gameDateOrdinal(a)
     || Number(!!b.clip) - Number(!!a.clip) || a.sourceId.localeCompare(b.sourceId));

@@ -1,3 +1,4 @@
+import { orderTrialCandidates } from "./trialCasePreference";
 import type { GameState, Position } from "../core/types";
 import { gameDateOrdinal } from "../core/gameDate";
 import { isWeekPlanningLocked } from "../core/quickScout";
@@ -41,7 +42,7 @@ export function activeTrialVacancies(state: GameState): TrialVacancy[] {
     const original = state.unsignedYouth[mandate.keeper.youthId];
     const candidates = original && original.player.id === mandate.keeper.playerId && !original.retired && !original.placed
       ? [{ id: mandate.keeper.playerId, name: mandate.keeper.name }, ...others] : others;
-    vacancies.push({ id: mandate.id, kind: "academy", clubId: club.id, position, candidates });
+    vacancies.push({ id: mandate.id, kind: "academy", clubId: club.id, position, candidates: orderTrialCandidates(state, position, candidates, person => person.id) });
   }
   return vacancies;
 }

@@ -1,3 +1,4 @@
+import { orderTrialCandidates } from "./trialCasePreference";
 import type { GameState, ScoutReport } from "../core/types";
 import type { GoalkeeperMandate } from "../core/types/goalkeeperMandate";
 import { gameDateOrdinal } from "../core/gameDate";
@@ -19,7 +20,7 @@ export function academyTrialAlternatives(state: GameState, mandate: GoalkeeperMa
   const current = indexLatestPlayerReports(reports.filter(r => !superseded.has(r.id) && canPitchPlacementReport(state, r, club.id)), state.scout.id);
   const pool = new Map(Object.values(state.unsignedYouth).map(y => [y.player.id, y]));
   const proposals = Object.values(state.placementReports ?? {}).filter(p => p.targetClubId === club.id);
-  return [...current.values()].flatMap(report => {
+  const eligible = [...current.values()].flatMap(report => {
     const youth = pool.get(report.playerId);
     if (!youth || youth.player.injured || !isKnownAcademyAlternative(state, mandate, club, youth)
       || report.conviction === "note" || report.recommendedAction === "pass" || report.recommendedAction === "monitor") return [];
@@ -36,6 +37,7 @@ export function academyTrialAlternatives(state: GameState, mandate: GoalkeeperMa
     const prospect = { playerId: youth.player.id, youthId: youth.id, position: youth.player.position, name: youth.player.firstName + " " + youth.player.lastName };
     return [{ prospect, reportId: report.id, observationIds }];
   }).sort((a, b) => a.prospect.name.localeCompare(b.prospect.name) || a.reportId.localeCompare(b.reportId));
+  return orderTrialCandidates(state, mandate.keeper.position ?? "GK", eligible, row => row.prospect.playerId);
 }
 
 export function recordAcademyTrialNomination(state: GameState, mandate: GoalkeeperMandate, report: ScoutReport): GameState {
