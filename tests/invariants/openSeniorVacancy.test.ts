@@ -48,7 +48,7 @@ function nomination(state: GameState, reportId = "old-report") {
 describe("the director's single trial place", () => {
   it("lets a known alternative earn the vacancy, reach real transfer selection and pay on one registration", () => {
     const state = world(), call = state.finances!.seniorScoutingCall!;
-    expect(seniorVacancyBook(state, call).map(p => p.id)).toEqual([alternative, preferred]);
+    expect(seniorVacancyBook(state, call).map(p => p.id)).toEqual([preferred, alternative]);
     const { id, quote, sent } = nomination(state);
     expect(sent.finances!.seniorScoutingCall?.nominationId).toBe(id);
     expect(sent.finances!.balance).toBe(state.finances!.balance);
