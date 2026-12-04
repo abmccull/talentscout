@@ -117,9 +117,7 @@ function SignedAgreement({ state, agreement }: { state: GameState; agreement: Ag
       <p className={secondary}>{agreement.label} · Signed {stamp(agreement.signed)} · {agreement.pathway === "academy" ? "Academy registration" : "First-team registration"}</p>
       <PlacementValuationBasis basis={agreement.valuationBasis} />
     </header>
-    {(agreement.staffOrigin?.employeeName || agreement.scoutingRecord) && <div className="mb-3 space-y-1 text-sm">
-      {agreement.staffOrigin?.employeeName && <p>{agreement.staffOrigin.employeeName} brought the player to the agency
-        {agreement.staffOrigin.retainedOn && ` in ${stamp(agreement.staffOrigin.retainedOn)}`}.</p>}
+    {(agreement.scoutingRecord?.watch || agreement.scoutingRecord?.familyDecision) && <div className="mb-3 space-y-1 text-sm">
       {agreement.scoutingRecord?.watch && <p>You watched this player in {stamp(agreement.scoutingRecord.watch)}
         {agreement.scoutingRecord.watch.groundName && ` at ${agreement.scoutingRecord.watch.groundName}`}.
         {agreement.scoutingRecord.watch.markedAction && <> You marked “{agreement.scoutingRecord.watch.markedAction}”</>}</p>}

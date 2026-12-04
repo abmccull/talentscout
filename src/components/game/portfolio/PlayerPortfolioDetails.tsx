@@ -10,6 +10,7 @@ import { resolvePlayerEntity } from "@/lib/playerResolution";
 import type { AgencyPlacementAgreement } from "@/engine/core/types/agencyPlacement";
 import { PlayerPortfolioAgreements, portfolioMoney } from "./PlayerPortfolioAgreements";
 import { PlacementAftercare } from "../youth/PlacementAftercare";
+import { PlacementFollowThrough } from "./PlacementFollowThrough";
 
 const statFields = [["Appearances", "appearances"], ["Starts", "starts"], ["Minutes", "minutes"], ["Goals", "goals"], ["Assists", "assists"]] as const;
 const movements = { youthSigning: "Youth registration", freeAgentSigning: "Free signing", permanentTransfer: "Permanent transfer", loanBuyOption: "Loan made permanent", loanStart: "Loan started", loanReturn: "Loan ended", loanRecall: "Loan recall", release: "Released" };
@@ -109,6 +110,7 @@ export function PlayerPortfolioDetails({ state, player, earnings, agreements, sh
       </section>
       <ContractEarnings state={state} earnings={earnings} agreements={agreements} />
     </div>
+    <PlacementFollowThrough state={state} player={player} agreements={agreements} />
     {showFamilyCheck && <PlacementAftercare state={state} />}
     <section>
       <h3 className={sectionHeading}>Value and moves</h3>

@@ -207,11 +207,13 @@ export function settleAgencyPlacementWeek(before: GameState, after: GameState, t
   const date = { season: before.currentSeason, week: before.currentWeek };
   const actionable = (clause: AgencyPlacementClause) => !clause.saleClosed && (clause.status === "contingent" ||
     (clause.kind === "firstResale" && !!clause.saleMovementId && (clause.earnedAmount ?? 0) < (clause.cap ?? clause.amount)));
-  const active = agreements.filter(a => a.clauses.some(actionable));
+  const awaitingAppearance = new Set(agreements.filter(a => a.trackFirstAppearance && !after.placementFollowThrough?.firstAppearances?.[a.id]
+    && before.players?.[a.playerId]?.clubId === a.clubId && compare(date, a.signed) > 0).map(a => a.id));
+  const active = agreements.filter(a => awaitingAppearance.has(a.id) || a.clauses.some(actionable));
   if (!active.length) return collectAgencyPlacementPayments(after, date);
   const teamFinal = tick.endOfSeasonTriggered && active.some(a => a.clauses.some(c =>
     c.status === "contingent" && (c.kind === "promotion" || c.kind === "survival")));
-  const sportingHosts = new Set(active.filter(a => a.clauses.some(c => {
+  const sportingHosts = new Set(active.filter(a => awaitingAppearance.has(a.id) || a.clauses.some(c => {
     if (c.status !== "contingent" || c.kind === "firstResale" || c.kind === "registration" || c.kind === "continentalSquad") return false;
     if (c.kind === "promotion" || c.kind === "survival") return teamFinal;
     return true;
@@ -236,6 +238,21 @@ export function settleAgencyPlacementWeek(before: GameState, after: GameState, t
     const exit = ordered.find((m, i) => exitsHost(m, deal) && (compare(m, deal.signed) > 0 ||
       compare(m, deal.signed) === 0 && signing >= 0 && i > signing));
     const clubSheets = sheets.get(deal.clubId) ?? [];
+    if (!exit && awaitingAppearance.has(deal.id)) {
+      for (const sheet of clubSheets) {
+        if (sheet.fixture.week !== date.week || (sheet.fixture.continentalHostCountry
+          && !before.continentalCompetitions?.find(c => c.id === sheet.fixture.leagueId)?.squads[deal.clubId]?.includes(deal.playerId))) continue;
+        const row = hostRating(sheet, deal);
+        if (!row) continue;
+        const opponentId = sheet.fixture.homeClubId === deal.clubId ? sheet.fixture.awayClubId : sheet.fixture.homeClubId;
+        state = { ...state, placementFollowThrough: { ...state.placementFollowThrough, firstAppearances: {
+          ...state.placementFollowThrough?.firstAppearances, [deal.id]: {
+            fixtureId: sheet.fixture.id, date, opponent: clubName(before, opponentId), minutes: row.minutesPlayed!,
+          },
+        } } };
+        break;
+      }
+    }
     for (const clause of deal.clauses) {
       if (!actionable(clause) || clause.kind === "registration") continue;
       const endSeason = deal.signed.season + clause.windowSeasons - 1;

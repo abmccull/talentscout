@@ -54,8 +54,11 @@ export interface AgencyPlacementClause extends AgencyPlacementClauseTerms {
 }
 
 export interface AgencyPlacementAgreement extends Omit<AgencyPlacementQuote, "clauses"> {
+  /** Starts prospective team-sheet tracking on the actual registration. */
+  trackFirstAppearance?: true;
   /** Dated sources attached to the accepted recommendation before the case is archived. */
   scoutingRecord?: {
+    recommendation?: import("../../finance/placementRecommendationMemory").PlacementRecommendation;
     watch?: GameDate & { observationId: string; groundName?: string; markedAction?: string };
     familyDecision?: string;
   };

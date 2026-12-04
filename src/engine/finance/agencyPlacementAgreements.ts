@@ -204,7 +204,7 @@ export function registerAgencyPlacement(state: GameState, quote: AgencyPlacement
   const origin = staffOriginAt(finances, move.playerId, quote.quoted);
   const player = state.players?.[move.playerId];
   const agreement: AgencyPlacementAgreement = { ...quote, id: `agency-placement:${move.id}`, quoteId: quote.id,
-    scoutingRecord: placementScoutingRecord(state, quote),
+    scoutingRecord: placementScoutingRecord(state, quote), trackFirstAppearance: true,
     ...(origin ? { staffOrigin: { employeeId: origin.employeeId, workProductId: origin.id,
       employeeName: origin.employeeName, retainedOn: origin.originatedOn,
       playerName: player ? player.firstName + " " + player.lastName : origin.subjectName ?? "the placed player" } } : {}),
