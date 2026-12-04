@@ -25,11 +25,13 @@ export default function FixtureCoverageChoices({ state }: { state: GameState }) 
   const [day, setDay] = useState(5);
   const [observerId, setObserver] = useState("");
   const [focus, setFocus] = useState("");
+  const [attendance, setAttendance] = useState<"delegate" | "coAttend">("delegate");
   const bookings = state.finances?.ordinaryFixtureBookings ?? [];
   const events = useMemo(() => ordinaryCoverageEvents(state).filter(e =>
     !state.finances?.ordinaryFixtureBookings?.some(b => b.eventId === e.id)
     && (e.handoff || !state.schedule.activities.some(a => a?.targetId === e.id && a.observationGround))), [state]);
   const event = events.find(e => e.id === eventId) ?? events[0];
+  const mode = event?.handoff?.sharedOnly ? "coAttend" : event?.handoff ? attendance : "delegate";
   const earliest = state.schedule.decisionProgress?.day ?? 0;
   const chosenDay = event?.fixedDay ?? Math.max(day, earliest);
   const details = useMemo(() => event && ordinaryFixtureVisit(state,event,chosenDay,bookDelegateTeamSheet), [state,event,chosenDay]);
@@ -43,7 +45,8 @@ export default function FixtureCoverageChoices({ state }: { state: GameState }) 
   return <div className="space-y-3 pb-3 text-sm text-zinc-300">
     {bookings.map(b => <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-2">
       <span>{b.observerName} · {b.label} · {days[b.day]} · £{b.fee + b.expenses}{b.standing ? " · standing assignment" : ""}</span>
-      {b.fieldSource && <span>{b.fieldSource.occupiedDays.every(i => !state.schedule.activities[i]) ? "Cancelling returns the visit to your calendar." : "You have other work booked. Cancelling releases the observer and keeps your current schedule."}</span>}
+      {b.mode === "coAttend" && <span>Booked alongside you · {b.specificPlayer ? resolvePlayerDisplayName(state,b.playerId) : "open scouting remit"}. Your appointment stays in the diary.</span>}
+      {b.fieldSource && b.mode !== "coAttend" && <span>{b.fieldSource.occupiedDays.every(i => !state.schedule.activities[i]) ? "Cancelling returns the visit to your calendar." : "You have other work booked. Cancelling releases the observer and keeps your current schedule."}</span>}
       <Button variant="outline" size="sm" disabled={locked || b.day < earliest} onClick={() => cancel(b.id)}>Cancel cover</Button>
     </div>)}
     {event ? <>
@@ -68,7 +71,14 @@ export default function FixtureCoverageChoices({ state }: { state: GameState }) 
         </select>
       </label>}
       {details && option ? <>
-        {event.handoff && <p>Your observer takes the booked team sheet at {details.visit.groundName} on {days[chosenDay]}. This frees {event.handoff.source.occupiedDays.map(i => days[i]).join(" and ")} on your calendar.</p>}
+        {event.handoff && !event.handoff.sharedOnly && <label className="block">Who attends?
+          <select className={field} value={attendance} onChange={e => setAttendance(e.target.value === "coAttend" ? "coAttend" : "delegate")}>
+            <option value="delegate">Send the observer in my place</option>
+            <option value="coAttend">Attend with the observer</option>
+          </select>
+        </label>}
+        {event.handoff && <p>{mode === "coAttend" ? "You keep your appointment. Your colleague follows their own remit on the same pitch."
+          : "Your observer takes the booked team sheet. This frees " + event.handoff.source.occupiedDays.map(i => days[i]).join(" and ") + " on your calendar."}</p>}
         <label className="block">Observer<select aria-label="Observer" className={field} value={option.id} onChange={e => setObserver(e.target.value)}>
           {options.map(o => <option key={o.id} value={o.id}>{o.name} · {o.kind === "employee" ? "on payroll" : "£" + o.fee + " per visit"}</option>)}
         </select></label>
@@ -80,7 +90,7 @@ export default function FixtureCoverageChoices({ state }: { state: GameState }) 
           requiresAvailableCash: true, amount: -cost,
         }]} />
         {remaining < cost && <p>Available cash after booked cover is £{remaining.toLocaleString("en-GB")}.</p>}
-        <Button size="sm" disabled={locked || remaining < cost} onClick={() => book(event.id, chosenDay, option.id, chosenFocus || undefined)}>{event.handoff ? "Hand visit to observer" : "Book fixture cover"}</Button>
+        <Button size="sm" disabled={locked || remaining < cost} onClick={() => book(event.id, chosenDay, option.id, chosenFocus || undefined, mode)}>{mode === "coAttend" ? "Book a second observer" : event.handoff ? "Hand visit to observer" : "Book fixture cover"}</Button>
       </> : <p>{details ? canHireOrdinaryAssociate(state,details.visit) ? "No observer is currently available within your budget."
         : "To cover this market, post a scout, arrange a local introduction or travel there." : "No eligible team sheet is available for this visit."}</p>}
     </> : <p>No additional published fixtures are available for cover this week.</p>}

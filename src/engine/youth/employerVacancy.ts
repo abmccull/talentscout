@@ -1,3 +1,4 @@
+import { qualifyRoleRecommendation, rememberVacancyRole } from "../finance/vacancyRoleCondition";
 import { orderTrialCandidates } from "../finance/trialCasePreference";
 import type { Activity, GameState, Observation, UnsignedYouth, YouthRecruitmentBrief } from "@/engine/core/types";
 import { hasAcademyPositionVacancy, normalizeAcademyRecruitmentBrief } from "./recruitmentBriefs";
@@ -65,7 +66,7 @@ export function describeCandidateWatch(watch: Observation): string {
   return `S${watch.season} W${watch.week} · ${context}${detail ? " · " + detail : ""}`;
 }
 
-export function recordVacancyChoice(state: GameState, briefId: string, kind: VacancyChoice, playerId?: string, citedObservationId?: string): GameState {
+export function recordVacancyChoice(state: GameState, briefId: string, kind: VacancyChoice, playerId?: string, citedObservationId?: string, conditionId?: string): GameState {
   const brief = state.youthRecruitmentBriefs[briefId];
   if (!brief || !isLiveEmployerVacancy(state, brief)) return state;
   const candidates = employerVacancyCandidates(state, brief);
@@ -74,14 +75,18 @@ export function recordVacancyChoice(state: GameState, briefId: string, kind: Vac
   const preferred = kind === "recommend" ? getDirectorPreference(brief, candidates) : undefined;
   const directorAlternativeId = preferred && preferred.player.id !== playerId ? preferred.player.id : undefined;
   if (citedObservationId && (!directorAlternativeId || !playerId || !candidateWatches(state, playerId).some(w => w.id === citedObservationId))) return state;
-  if (brief.employerChoice?.kind === kind && brief.employerChoice.playerId === playerId
+  const reply = conditionId && playerId && (kind === "recommend" || kind === "trial") ? qualifyRoleRecommendation(state,playerId,brief.roleDemand,conditionId) : undefined;
+  if (conditionId && !reply) return state;
+  if (reply?.response === "seekEvidence") kind = "observe";
+  if (brief.employerChoice?.roleCondition?.evidenceId === reply?.evidenceId && brief.employerChoice?.kind === kind && brief.employerChoice.playerId === playerId
     && brief.employerChoice.citedObservationId === citedObservationId && brief.employerChoice.directorAlternativeId === directorAlternativeId) return state;
   const returnEvidence = playerId && (kind === "recommend" || kind === "trial")
     ? snapshotTrialReturn(state, normalizeAcademyRecruitmentBrief(brief).targetPosition, candidates.map(({player}) =>
       ({ id: player.id, name: player.firstName + " " + player.lastName })), playerId) : undefined;
-  const employerChoice = { kind, playerId, directorAlternativeId, citedObservationId, week: state.currentWeek, season: state.currentSeason,
+  const employerChoice = { kind, playerId, ...(reply && {roleCondition:reply}), directorAlternativeId, citedObservationId, week: state.currentWeek, season: state.currentSeason,
     ...(returnEvidence && { returnEvidence }) };
-  return { ...state, youthRecruitmentBriefs: { ...state.youthRecruitmentBriefs, [briefId]: { ...brief, employerChoice } } };
+  const saved=reply ? rememberVacancyRole(state,brief.id,reply) : state;
+  return { ...saved, youthRecruitmentBriefs: { ...saved.youthRecruitmentBriefs, [briefId]: { ...brief, employerChoice } } };
 }
 
 export function assessDirectorChallenge(state: GameState, brief: YouthRecruitmentBrief, playerId: string) {

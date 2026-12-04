@@ -108,7 +108,7 @@ export function eyeTestCard(session: ObservationSession, mark: EyeTestMark): Sco
   const direction = mark.reaction === "promising" ? "positive" : mark.reaction === "concerning" ? "negative" : "mixed";
   return {
     id: mark.id, watchSourceId: session.watchSourceId, eyeTestMark: mark, sessionId: session.id, momentId: mark.id,
-    playerId: mark.playerId, phaseIndex: mark.phaseIndex, minute: session.phases[mark.phaseIndex].minute,
+    playerId: mark.playerId, phaseIndex: mark.phaseIndex, minute: mark.witnessedMinute ?? session.phases[mark.phaseIndex].minute,
     questionId: session.scoutingQuestionId ?? "projection", lens: "general",
     clarity: classification === "noConclusion" ? "glimpse" : "usable", score: classification === "noConclusion" ? 0.38 : 0.55,
     // Reporting compares the scout's stated confidence with independently bounded evidentiary weight.

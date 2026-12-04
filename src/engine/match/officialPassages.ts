@@ -1,5 +1,6 @@
 import type { CardEvent, MatchEvent, MatchPhase, MatchPlayerStats, PlayerMatchRating } from "../core/types";
 import { describeRolePassage } from "./rolePassages";
+import { describeFieldworkIncident } from "../fieldwork/incidents";
 import type { RNG } from "../rng";
 import type { ScoringEvent } from "./simulatedEvents";
 import { REASON_DESCRIPTIONS } from "./discipline";
@@ -29,6 +30,9 @@ const observedActions: Partial<Record<MatchEvent["type"], string>> = {
 export function describeOfficialEvent(event: PassageEvent, playerName: (id: string) => string | undefined): string {
   const actor = playerName(event.playerId) ?? "An unidentified player";
   let action: string;
+  if (event.rolePassage?.fieldwork) {
+    return `${event.minute}′ ${describeFieldworkIncident(event.rolePassage.fieldwork, "wide")}`;
+  }
   if (event.rolePassage) {
     action = `${actor} ${describeRolePassage(event.rolePassage)}`;
   } else if (event.type === "goal") {
@@ -81,6 +85,9 @@ export function officialPassages(sheet: OfficialMatchSheet, rng: RNG, count: num
     if (last <= entered) continue;
     if (rating.rolePassage && rating.rolePassage.minute > entered && rating.rolePassage.minute <= last) {
       record({ playerId, type: "positioning", minute: rating.rolePassage.minute, rolePassage: rating.rolePassage });
+    }
+    if (rating.fieldworkPassage?.fieldwork && rating.fieldworkPassage.minute > entered && rating.fieldworkPassage.minute <= last) {
+      record({ playerId, type: "positioning", minute: rating.fieldworkPassage.minute, rolePassage: rating.fieldworkPassage });
     }
     const nextMinute = () => rng.nextInt(entered + 1, last);
     const openShots = (stats.shots ?? 0) - (stats.goals ?? 0);

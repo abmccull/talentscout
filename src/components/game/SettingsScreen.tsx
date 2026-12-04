@@ -23,7 +23,6 @@ import {
 import { availableQuickSaveSlot } from "@/lib/quickSave";
 import { MAX_MANUAL_SLOTS } from "@/lib/db";
 import { SettingsPreferences } from "./settings/SettingsPreferences";
-import { internalFilmRecordingEnabled } from "@/engine/observation/filmRecordingVersion";
 import {
   exportGameData,
   importGameData,
@@ -55,7 +54,6 @@ export function SettingsScreen() {
     refreshSaveSyncStatus,
     retryPendingSaveSync,
     saveToSlot,
-    setContactRecordingEnabled,
     isSaving,
     setScreen,
   } = useGameStore(
@@ -67,7 +65,6 @@ export function SettingsScreen() {
       refreshSaveSyncStatus: state.refreshSaveSyncStatus,
       retryPendingSaveSync: state.retryPendingSaveSync,
       saveToSlot: state.saveToSlot,
-      setContactRecordingEnabled: state.setContactRecordingEnabled,
       isSaving: state.isSaving,
       setScreen: state.setScreen,
     })),
@@ -196,10 +193,7 @@ export function SettingsScreen() {
           </Button>
         </div>
 
-        <SettingsPreferences recording={gameState && internalFilmRecordingEnabled() ? {
-          enabled: gameState.observationRecordingVersion === 3,
-          onChange: setContactRecordingEnabled,
-        } : undefined} />
+        <SettingsPreferences />
 
         {hasActiveCareer && (
         <Card className="dossier-panel rounded-none">

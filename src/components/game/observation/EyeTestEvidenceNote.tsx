@@ -3,8 +3,9 @@ import { useState } from "react";
 import { FOLLOW_UP_CONDITIONS, RETURN_MATCHES, WATCH_POSITIONS, suggestedReturnMatch, type getReturnMatchOpponents } from "@/engine/observation/eyeTestFollowUp";
 import type { Activity } from "@/engine/core/types";
 import { Button } from "@/components/ui/button";
-import { isUnannotatedBookmark, markTime } from "@/engine/observation/frameComparison";
+import { isUnannotatedBookmark } from "@/engine/observation/frameComparison";
 import type { EyeTestClip } from "@/engine/observation/eyeTestPossessions";
+import { markedTimeLabel } from "@/engine/observation/archivedAccount";
 import { ArchivedFilmReplay } from "./ArchivedFilmReplay";
 import { WATCH_QUESTIONS } from "@/engine/observation/footballCase";
 
@@ -40,9 +41,8 @@ export function EyeTestEvidenceNote({ mark, actor, privateNotebook = false, plan
   const [viewpoint, setViewpoint] = useState<keyof typeof WATCH_POSITIONS>("touchline");
   const match = chosenMatch ?? (condition === "open" && mark.hypothesis?.question === "receivingSpace" ? "smallSided" : suggestedReturnMatch(condition));
   return <div className="space-y-1 border-l-2 border-[var(--border)] pl-3 text-sm" data-testid="witnessed-frame">
-    <p className="font-semibold">{actor && actor + " · "}Passage {mark.phaseIndex + 1}, {markTime(mark)}s</p>
-    <details><summary className="w-fit cursor-pointer py-2">Recorded account</summary><p>{mark.description}</p></details>
-    {clip && <ArchivedFilmReplay clip={clip} mark={mark} />}
+    <p className="font-semibold">{actor && actor + " · "}Passage {mark.phaseIndex + 1}, {markedTimeLabel(mark)}</p>
+    <ArchivedFilmReplay clip={clip} mark={mark} />
     {!isUnannotatedBookmark(mark) && <p className="text-[var(--muted-foreground)]">Your original read · {labels[mark.interpretation]} · {mark.confidence} confidence</p>}
     {mark.nextTest && <p>Next watch · {mark.nextTest}</p>}
     {privateNotebook && mark.note && <p className="italic">Private note · {mark.note}</p>}
@@ -53,7 +53,7 @@ export function EyeTestEvidenceNote({ mark, actor, privateNotebook = false, plan
     }[mark.comparedPrediction]}</p>}
     {planTest && <div className="mt-2 space-y-2">
       <details>
-        <summary className="w-fit cursor-pointer py-2 text-sm">Choose match or viewing angle</summary>
+        <summary className="w-fit cursor-pointer py-2 text-sm">Choose the next visit</summary>
         <div className="flex flex-wrap items-end gap-3">
           <label className="grid gap-1">On the next watch
             <select className="min-h-11 rounded border border-[var(--border)] bg-[var(--background)] px-2"

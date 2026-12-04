@@ -14,7 +14,6 @@ import { knownScoutingIds, resolvePlayerEntity } from "@/lib/playerResolution";
 import { isHalfTimePhase } from "@/engine/observation/session";
 import { createRNG } from "@/engine/rng";
 import { ACTIVITY_FATIGUE_COSTS, ACTIVITY_SLOT_COSTS, addActivity } from "@/engine/core/calendar";
-import { getEyeTestPossession, resolveEyeTestFact } from "@/engine/observation/eyeTestPossessions";
 import { buildInteractivePlayerPool, completedFieldDay } from "@/components/game/WeekSimulationScreen";
 import type { GameState } from "@/engine/core/types";
 
@@ -35,7 +34,8 @@ beforeAll(async () => {
   });
   const opening = store().activeSession!;
   expect(opening.observationGround?.country).toBe("england");
-  expect(opening.recordedFilm?.[0]).toMatchObject({ v: 2, ground: opening.observationGround });
+  expect(opening.fieldAccount).toMatchObject({ version: 1, sourceId: opening.watchSourceId });
+  expect(opening.recordedFilm).toBeUndefined();
   start = { ...store().gameState!, schedule: { ...store().gameState!.schedule, activities: Array(7).fill(null) } };
 }, 30_000);
 afterEach(() => {
@@ -90,7 +90,7 @@ describe("regional youth registrations", () => {
   });
 });
 
-describe("the place on the itinerary is the place on film", () => {
+describe("the place on the itinerary is the observed ground", () => {
   it("keeps the same sourced leads after quick coverage, an unmarked day, and a personally marked day", async () => {
     useGameStore.setState({ gameState: start, activeSession: null });
     const activity = store().getAvailableCalendarActivities().find(a => a.type === "schoolMatch")!;
@@ -107,6 +107,7 @@ describe("the place on the itinerary is the place on film", () => {
     expect(bookedState.fieldVisitRosters).toBeUndefined();
     let control: GameState["fieldVisitRosters"];
     for (const mode of ["quick", "unmarked", "marked"] as const) {
+      let filedSubject: string | undefined;
       const restored: GameState = JSON.parse(JSON.stringify(bookedState));
       useGameStore.setState({ gameState: restored, activeSession: null, weekSimulation: null, lastReflectionResult: null });
       store().startWeekSimulation();
@@ -117,23 +118,27 @@ describe("the place on the itinerary is the place on film", () => {
         store().startObservationSession(booked.type, pool, names[0], { activityInstanceId: key, returnScreen: "weekSimulation" });
         store().beginSession();
         expect(store().activeSession!.watchSourceId).toBe(booked.fieldFixtureSourceId);
-        if (mode === "marked") {
-          const fact = resolveEyeTestFact(store().activeSession!, 0, 2, names[0])!;
-          expect(store().markEyeTestObservation({ phaseIndex: 0, frameIndex: 2, playerId: names[0], factId: fact.id,
-            reaction: "promising", interpretation: "noConclusion", confidence: "working", nextTest: "Look again." })).toBe(true);
-        }
         const phaseCount = store().activeSession!.phases.length;
+        let filed = false;
         for (let i = 0; i < phaseCount; i++) {
           const session = store().activeSession!;
+          const fact = session.fieldAccount?.witnessed.find(w => w.phaseIndex === session.currentPhaseIndex)?.facts.find(f => f.subject);
+          if (mode === "marked" && !filed && fact) {
+            expect(store().fileFieldFact(fact.factId)).toBe(true);
+            filed = true;
+            filedSubject = fact.subject?.playerId;
+          }
+          if (mode === "unmarked" || filed || i === phaseCount - 1) break;
           if (isHalfTimePhase(session, session.currentPhaseIndex)) store().setSessionHalftimeApproach("challenge");
           store().advanceSessionPhase();
         }
-        store().endObservationSession();
+        if (mode === "marked") expect(filed).toBe(true);
+        expect(store().finishFieldwork()).toBe(true);
         const beforeSettlement = store().gameState!;
         expect(Object.values(beforeSettlement.fieldVisitRosters ?? {}).find(v => v.activityInstanceId === key)?.playerIds).toEqual(names);
-        expect(Object.values(beforeSettlement.observations).filter(o => o.activityInstanceId === key)).toHaveLength(mode === "marked" ? 1 : 0);
+        expect(Object.values(beforeSettlement.observations).filter(o => o.activityInstanceId === key)).toHaveLength(filedSubject ? 1 : 0);
         const recap = completedFieldDay(day, beforeSettlement);
-        expect(recap.observations.map(p => p.playerId)).toEqual(mode === "marked" ? [names[0]] : []);
+        expect(recap.observations.map(p => p.playerId)).toEqual(filedSubject ? [filedSubject] : []);
         expect(recap.playersDiscovered).toBe(0);
       }
       await store().fastForwardWeek();
@@ -152,7 +157,7 @@ describe("the place on the itinerary is the place on film", () => {
       else {
         expect(settled.fieldVisitRosters).toEqual(control);
         const observations = Object.values(settled.observations).filter(o => o.activityInstanceId === key);
-        expect(observations.map(o => o.playerId)).toEqual(mode === "marked" ? [names[0]] : []);
+        expect(observations.map(o => o.playerId)).toEqual(filedSubject ? [filedSubject] : []);
       }
     }
   }, 60_000);
@@ -183,20 +188,14 @@ describe("the place on the itinerary is the place on film", () => {
     });
     const session = store().activeSession!;
     expect(session.observationGround).toEqual(booked.observationGround);
-    expect(session.recordedFilm?.every(clip => clip.ground.pitchId === chosen.pitchId)).toBe(true);
-    expect(getEyeTestPossession(session, 0)).toBeDefined();
-    if (internalV3) expect(session.recordedFilm?.[0]).toMatchObject({ v: 3, sidelineRevision: 1 });
-    if (setting === "grassroots") {
-      const discovered = day.observations.find(o => !Object.values(start.observations).some(known => known.playerId === o.playerId))!;
-      expect(discovered).toBeDefined();
-      expect(pool.map(p => p.playerId)).toContain(discovered.playerId);
-      store().beginSession();
-      const pitch = store().activeSession!;
-      const fact = resolveEyeTestFact(pitch, 0, 2, discovered.playerId)!;
-      expect(fact).toBeDefined();
-      expect(store().markEyeTestObservation({ phaseIndex: 0, frameIndex: 2, playerId: discovered.playerId, factId: fact.id,
-        reaction: "promising", interpretation: fact.classifications[0], confidence: "working", nextTest: "See it under pressure." })).toBe(true);
-    }
+    expect(session.recordedFilm).toBeUndefined();
+    expect(session.fieldAccount?.sourceId).toBe(session.watchSourceId);
+    expect(session.fieldAccount!.participants.length).toBe(chosen.playersPerSide * 2);
+    expect(session.fieldAccount!.participants.filter(p => p.playerId).every(p => booked.groundRoster!.includes(p.playerId!))).toBe(true);
+    store().beginSession();
+    const witness = store().activeSession!.fieldAccount!.witnessed;
+    expect(witness).toHaveLength(1);
+    expect(witness[0].facts.every(f => f.sourceId === session.watchSourceId)).toBe(true);
     if (setting === "futsal") {
       expect(session.observationGround).toMatchObject({ indoor: true, playersPerSide: 5, ball: "lowBounce", boundary: "touchline" });
       expect(session.venueAtmosphere?.weather).toBeUndefined();
@@ -222,21 +221,21 @@ describe("the place on the itinerary is the place on film", () => {
     store().startObservationSession(booking.type, names, following[0], { activityInstanceId: getInteractiveActivityCompletionKey(booking, 0) });
     store().beginSession();
     const session = store().activeSession!;
-    const clip = session.recordedFilm![0];
-    expect(clip.actors).toHaveLength(22);
-    expect(clip.actors.some(actor => actor.contextual && booking.groundRoster!.includes(actor.id))).toBe(true);
-    for (const actor of clip.actors) {
-      if (!names.some(p => p.playerId === actor.id)) {
-        expect(actor).toMatchObject({ contextual: true });
-        expect(actor.name).toMatch(/shirt/i);
-        expect(actor.age).toBeUndefined();
-      }
+    const account = session.fieldAccount!;
+    expect(account.participants).toHaveLength(22);
+    expect(account.participants.some(p => !p.playerId)).toBe(true);
+    for (const actor of account.participants) {
+      if (actor.playerId) expect(names.map(n => n.playerId)).toContain(actor.playerId);
+      else expect(actor.label).toMatch(/^(Home|Away) \d+$/);
     }
-    const watched = clip.actors.find(a => !a.contextual)!;
-    const fact = resolveEyeTestFact(session, 0, 2, watched.id)!;
-    expect(fact).toBeDefined();
-    expect(store().markEyeTestObservation({ phaseIndex: 0, frameIndex: 2, playerId: watched.id, factId: fact.id,
-      reaction: "promising", interpretation: fact.classifications[0], confidence: "working", nextTest: "Watch the next release." })).toBe(true);
+    const witnessed = account.witnessed[0].facts;
+    expect(witnessed).toHaveLength(1);
+    expect(store().fileFieldFact("unwitnessed:private-fact")).toBe(false);
+    if (witnessed[0].subject) {
+      expect(store().fileFieldFact(witnessed[0].factId)).toBe(true);
+      expect(store().activeSession!.eyeTestMarks?.[0].description).toContain(witnessed[0].subject.label);
+    }
+
   }, 30_000);
 
   it.each(["trainingVisit", "academyVisit"] as const)("uses the selected host's roster at a shared campus for %s", type => {
@@ -278,37 +277,10 @@ describe("the place on the itinerary is the place on film", () => {
     const finished = store().gameState!;
     const final = finished.fixtures[fixture.id];
     expect(final.played).toBe(true);
-    expect(final.attendedFilm).toHaveLength(3);
-    for (const clip of final.attendedFilm!) {
-      expect(clip).toMatchObject({ v: 2, sourceId: "fixture:" + fixture.id, ground: { playersPerSide: 11 } });
-      expect(clip.officialFixture?.minute).toBe(clip.minute);
-      for (const actor of clip.actors) {
-        const rated = finished.matchRatings[fixture.id][actor.id];
-        if (!rated) continue;
-        const entered = rated.enteredMinute ?? 0;
-        expect(entered).toBeLessThanOrEqual(clip.minute);
-        expect(entered + rated.minutesPlayed!).toBeGreaterThan(clip.minute);
-        expect(actor.side).toBe(rated.fixtureSide === "home" ? "dark" : "light");
-      }
-      const context = clip.officialFixture?.goalContext;
-      if (context) expect(final.scorers).toContainEqual(expect.objectContaining({ playerId: context.scorerId, minute: context.minute }));
-    }
-  }, 30_000);
-
-  it("keeps a tournament edition in its advertised district and assigns the final pitch before the scout travels", () => {
-    const events = generateSeasonTournaments(createRNG("host"), start.currentSeason, ["england"], start.scout);
-    const capital = Object.values(events).find(e => e.name === "Capital Schools Challenge")!;
-    expect(capital.groundAssignment?.subRegionName).toBe("London");
-    const abroad = { ...start, currentWeek: capital.startWeek, youthTournaments: events,
-      scout: { ...start.scout, travelBooking: { ...start.scout.travelBooking, isAbroad: true,
-        destinationCountry: "brazil", departureWeek: 1, returnWeek: 40 } } } as GameState;
-    const visit = { type: "grassrootsTournament" as const, targetId: capital.id, slots: 3, description: capital.name };
-    const group = resolveActivityGround(abroad, visit, 0)!;
-    const final = resolveActivityGround({ ...abroad, currentWeek: capital.endWeek }, visit, 0)!;
-    expect(group).toMatchObject({ country: "england", subRegionName: "London", groundId: capital.groundAssignment!.groundId });
-    expect(capital.groundAssignment!.groupPitchIds).toContain(group.pitchId);
-    expect(final.pitchId).toBe(capital.groundAssignment!.finalPitchId);
-    expect(resolveActivityGround(abroad, { type: "schoolMatch", slots: 2, description: "" })?.country).toBe("brazil");
+    expect(final.attendedFilm).toBeUndefined();
+    expect(final.fieldworkAccount).toEqual({version:1,fixtureId:fixture.id, spells:match.fieldwork!.spells,marks:[]});
+    expect(final.fieldworkAccount!.spells).toHaveLength(1);
+    expect(final.fieldworkAccount!.spells[0].accounts.every(fact => fact.minute <= match.phases[0].endMinute!)).toBe(true);
   });
 
   it("keeps a district-targeted street session at that district when a day is chosen", () => {

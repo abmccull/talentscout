@@ -1,3 +1,4 @@
+import { qualifyRoleRecommendation, roleReplyText, rememberVacancyRole } from "./vacancyRoleCondition";
 import { isClubBlacklisted } from "../network/clubAccess";
 import type { GameState } from "../core/types";
 import { independentTrialReceipt } from "./independentTrialReceipt";
@@ -184,7 +185,17 @@ export function resolveGoalkeeperMandateChoice(state: GameState, choice: Goalkee
     const recommended = verdict === "recommend";
     const trialist = alternative?.prospect ?? m.keeper;
     const sourceIds = mandateAdviceSources(m);
-    const advice = { verdict, week: state.currentWeek, sourceIds, ...(alternative && { alternative, assessmentEarned: sourceIds.length >= 2 }) };
+    const report = alternative && state.reports[alternative.reportId];
+    const ids = alternative?.observationIds ?? Object.values(state.observations ?? {}).filter(w => !!w.watchSourceId && sourceIds.includes(w.watchSourceId)).map(w=>w.id);
+    const reply = recommended && choice.conditionId ? qualifyRoleRecommendation(state,trialist.playerId,m.roleDemand,choice.conditionId,ids,
+      report ? {season:report.submittedSeason,week:report.submittedWeek} : undefined, report?.id) : undefined;
+    if (choice.conditionId && !reply) return state;
+    if (reply) next=rememberVacancyRole(state,m.id,reply);
+    if (reply?.response === "seekEvidence") {
+      if (m.roleReplies?.some(r=>r.evidenceId===reply.evidenceId && r.playerId===reply.playerId)) return state;
+      return withMandate(next,{...m,roleReplies:[...(m.roleReplies ?? []),reply],history:[...m.history,{week:state.currentWeek,text:roleReplyText(reply)}]});
+    }
+    const advice = { verdict, week: state.currentWeek, sourceIds, ...(reply && {roleCondition:reply}), ...(alternative && { alternative, assessmentEarned: sourceIds.length >= 2 }) };
     if (alternative) next = recordAcademyTrialNomination(next, m, state.reports[alternative.reportId]);
     updated = {
       ...m,

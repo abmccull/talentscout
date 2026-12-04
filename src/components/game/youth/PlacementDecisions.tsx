@@ -8,6 +8,8 @@ import { ClubPathwayHistory } from "./PlacementAftercare";
 import { PlacementAgreementChoices } from "../agency/PlacementAgreementChoices";
 import { getProspectOffers } from "@/engine/youth/placementOffers";
 import { useGameStore } from "@/stores/gameStore";
+import { RoleDemandLine, RoleRecommendationCondition } from "../calendar/RoleRecommendationCondition";
+import { roleReplyText } from "@/engine/finance/vacancyRoleCondition";
 import { Button } from "@/components/ui/button";
 import { TrialReturnRead } from "../calendar/TrialReturnRead";
 import { TrialReturnReceiptNote } from "../calendar/TrialReturnReceipt";
@@ -62,6 +64,7 @@ function OfferComparison({ state, youthId }: { state: GameState; youthId: string
 }
 
 function AcademyVacancy({ state, brief }: { state: GameState; brief: YouthRecruitmentBrief }) {
+  const [condition,setCondition] = useState("");
   const [selected, setSelected] = useState(brief.employerChoice?.playerId ?? "");
   const [comparisonId, setComparisonId] = useState("");
   const [citation, setCitation] = useState(brief.employerChoice?.citedObservationId ?? "");
@@ -80,7 +83,8 @@ function AcademyVacancy({ state, brief }: { state: GameState; brief: YouthRecrui
     || Object.values(state.reflectionJournal ?? {}).some(entry => entry.evidenceCards?.some(card => card.playerId === candidateId)));
   const handle = (kind: VacancyChoice) => {
     if (kind !== "leaveOpen" && !candidate) return;
-    choose(brief.id, kind, candidate?.player.id, kind === "recommend" ? cited?.id : undefined);
+    choose(brief.id, kind, candidate?.player.id, kind === "recommend" ? cited?.id : undefined,
+      kind === "recommend" || kind === "trial" ? condition || undefined : undefined);
     const store = useGameStore.getState();
     const current = store.gameState;
     const choice = current?.youthRecruitmentBriefs[brief.id]?.employerChoice;
@@ -99,14 +103,17 @@ function AcademyVacancy({ state, brief }: { state: GameState; brief: YouthRecrui
   return <section aria-label="Employer academy vacancy" className="space-y-3 border-y border-[var(--border)] py-5">
     <h2 className="font-editorial text-2xl">{state.clubs[brief.clubId]?.name} · Academy vacancy</h2>
     <p className="text-sm">One {brief.requiredPositions.join("/")} place. Your director reviews the recommendation before the family decides.</p>
+    <RoleDemandLine demand={brief.roleDemand} />
+    {decision?.roleCondition && <p role="status">{roleReplyText(decision.roleCondition)}</p>}
+    {candidate && <RoleRecommendationCondition state={state} playerId={candidate.player.id} demand={brief.roleDemand} value={condition} onChange={setCondition} />}
     {preferred && <p className="text-sm">The director favors {preferred.player.firstName} {preferred.player.lastName}, who {preferred.reason}.</p>}
     {candidates.length > 0 ? <>
       <TrialReturnRead state={state} position={normalizeAcademyRecruitmentBrief(brief).targetPosition} candidates={caseCandidates}
         deadline={{season:brief.expiresSeason, week:brief.expiresWeek}} onReview={id => {
-          setSelected(id); setCitation(""); candidatePicker.current?.focus();
+          setSelected(id); setCitation(""); setCondition(""); candidatePicker.current?.focus();
         }} />
       <label className="block text-sm">Candidates from your scouting record
-        <select ref={candidatePicker} className="ml-2 min-h-11 max-w-full rounded bg-[var(--background)] px-2" value={candidate?.player.id ?? ""} onChange={e => { setSelected(e.target.value); setCitation(""); }}>
+        <select ref={candidatePicker} className="ml-2 min-h-11 max-w-full rounded bg-[var(--background)] px-2" value={candidate?.player.id ?? ""} onChange={e => { setSelected(e.target.value); setCitation(""); setCondition(""); }}>
           <option value="">Choose a prospect</option>
           {candidates.map(({ player }) => <option key={player.id} value={player.id}>{player.firstName} {player.lastName} · {player.age} · {player.position}</option>)}
         </select>

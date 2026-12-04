@@ -10,6 +10,8 @@ export interface SeniorCallback extends GameDate {
 }
 
 export interface SeniorScoutingCall {
+  roleDemand?: import("../../finance/clubRoleDemand").ClubRoleDemand;
+  roleReplies?: import("../../finance/clubRoleDemand").VacancyRoleReply[];
   id: string; clubId: string; position: Position; playerId: string; sourceClubId: string;
   opened: GameDate; expires: GameDate; fixtureIds: string[]; playersAtPosition: string[];
   reason: string; closed?: string;
@@ -43,6 +45,7 @@ export interface SeniorIntroduction {
   movementId?: string;
   resolved?: GameDate;
   vacancyTrial?: {
+    roleCondition?: import("../../finance/clubRoleDemand").VacancyRoleReply;
     callId: string;
     position: Position;
     incumbentIds: string[];

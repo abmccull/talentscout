@@ -8,6 +8,7 @@ import { useShallow } from "zustand/react/shallow";
 import { signedStanding } from "@/engine/career/standingDisplay";
 import { useGameStore } from "@/stores/gameStore";
 import { ReportCirculationSummary } from "./reports/ReportCirculationSummary";
+import { FieldJournalNotes } from "./reports/FieldJournalNotes";
 import { reportCirculation } from "@/engine/reports/reportCirculation";
 import { getReportMarketAudience } from "@/engine/reports/reportAudience";
 import { GameLayout } from "./GameLayout";
@@ -517,6 +518,10 @@ export function ReportDetailModal({
           )}
 
           {/* Summary */}
+          {Boolean(report.publicMatchSheet?.length) && <section className="mt-3 text-sm">
+            <h3 className="font-semibold">Public match sheet</h3>
+            <ul>{report.publicMatchSheet?.map(fact => <li key={fact.factId}>{fact.minute}′ · {fact.detail}</li>)}</ul>
+          </section>}
           {report.summary && (
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 mb-2">
@@ -2002,6 +2007,7 @@ export function ReportHistory() {
 
                     {isExpanded && (
                       <div className="mt-4 space-y-4 border-t border-[#27272a] pt-4">
+                        <FieldJournalNotes entry={entry} />
                         {entry.notes.length > 0 && (
                           <div>
                             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">

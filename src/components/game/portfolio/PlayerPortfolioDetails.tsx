@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { GameState } from "@/engine/core/types";
+import { roleReplyText } from "@/engine/finance/vacancyRoleCondition";
 import { estimateResaleProceeds, type PlayerPortfolioEarnings } from "@/engine/finance/playerPortfolioEarnings";
 import { getPlayerPortfolioValuation, type PortfolioMovement } from "@/engine/reports/playerPortfolioValuation";
 import type { PlayerPortfolioRow, PortfolioSeasonStats } from "@/engine/youth/playerPortfolio";
@@ -92,11 +93,14 @@ export function PlayerPortfolioDetails({ state, player, earnings, agreements, sh
   const valuation = useMemo(() => getPlayerPortfolioValuation(state, player.playerId), [state, player.playerId]);
   const placementClubs = player.placementClubIds.map(id => state.clubs[id]?.name).filter(Boolean);
   const estimate = valuation.latestEstimate;
+  const advice = state.finances?.vacancyRoleDecisions?.filter(r=>r.playerId===player.playerId) ?? [];
   return <div className="space-y-4 text-sm">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <p className={secondary}>{placementClubs.length > 0 && `Placed with ${placementClubs.join(", ")}.`} {player.loanParentName && `On loan from ${player.loanParentName}.`}</p>
       {state.finances?.agencySolvency?.status !== "bankrupt" && resolvePlayerEntity(state, player.playerId) && <Button variant="outline" size="sm" onClick={onOpenDossier}>Open dossier</Button>}
     </div>
+    {advice.length > 0 && <details><summary className="cursor-pointer py-2 font-semibold">Roles you recommended</summary>
+      {advice.map(r=><p key={r.vacancyId + "/" + r.evidenceId} className="my-2">S{r.submitted.season} W{r.submitted.week} · {state.clubs[r.demand.clubId]?.name} · {roleReplyText(r)} {r.evidenceDetail && <span className={secondary}>{r.evidenceDetail}</span>}</p>)}</details>}
     <div className="grid min-w-0 gap-5 border-y border-[var(--border)] py-4 lg:grid-cols-2 lg:gap-8">
       <section className="min-w-0">
         <h3 className={sectionHeading}>Season {player.current.season} · Senior football</h3>

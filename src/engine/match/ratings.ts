@@ -1,4 +1,5 @@
 import { playRolePassage } from "./rolePassages";
+import { recordFixtureFieldwork, type FixtureFieldworkContext } from "../fieldwork/fixtureIncidents";
 import { chooseAssister, recordedShots, starter, type MatchAppearance, type ScoringEvent } from "./simulatedEvents";
 /**
  * Player Match Rating Engine
@@ -415,6 +416,7 @@ export function rateSimulatedAppearances(
   rng: RNG, home: MatchAppearance[], away: MatchAppearance[], homeGoals: number,
   awayGoals: number, scorers: ScoringEvent[], fixtureId: string,
   matchPositions?: Readonly<Record<string, Player["position"]>>,
+  fieldwork?: FixtureFieldworkContext,
 ): Record<string, PlayerMatchRating> {
   const ratings: Record<string, PlayerMatchRating> = {};
   const passageRng = rng.fork(fixtureId + "/positional-contests");
@@ -475,6 +477,7 @@ export function rateSimulatedAppearances(
 
   generateForTeam("home", home, homeGoals, awayGoals, awayGoals);
   generateForTeam("away", away, awayGoals, homeGoals, homeGoals);
+  if (fieldwork) recordFixtureFieldwork(rng.fork(fixtureId + "/fieldwork-v1"), fixtureId, home, away, matchPositions ?? {}, ratings, fieldwork);
 
   return ratings;
 }

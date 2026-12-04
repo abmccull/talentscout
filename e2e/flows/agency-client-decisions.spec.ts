@@ -8,7 +8,7 @@ import type { useGameStore } from "../../src/stores/gameStore";
 import { dismissCareerMomentOverlays, expect, GamePage, test } from "../fixtures";
 import { bookSchool, startAtDesk } from "../helpers/agencyCareer";
 import { readNativeSave } from "../helpers/native-save";
-import { reviewFromFirstLandmark } from "../helpers/eyeTestWatch";
+import { findWitnessedSubject, saveFilmMark } from "../helpers/eyeTestWatch";
 
 const seed = "agency-generalist-week";
 const days = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
@@ -38,42 +38,11 @@ async function savedSchedule(page: Page) {
 const panel = (page: Page) => page.getByRole("region", { name: "Client fieldwork", exact: true });
 
 async function signVisibleClientMoment(movie: Page, name: string, info: TestInfo) {
-  const pitch = movie.getByTestId("observation-pitch");
-  const form = pitch.getByRole("form", { name: "Record your observation" });
-  const inspected: string[] = [];
-  for (let passage = 0; passage < 4; passage++) {
-    await pitch.getByRole("button", { name: "Track " + name + ",", exact: false }).click();
-    await reviewFromFirstLandmark(movie);
-    const next = pitch.getByRole("button", { name: "Next passage landmark" });
-    while (await next.isEnabled()) {
-      await next.click();
-      await pitch.getByRole("button", { name: "Interpret this frame" }).click();
-      await form.getByText("Recorded account", { exact: true }).click();
-      const account = await form.locator("details p").first().innerText();
-      inspected.push(account);
-      const reading = /the ball reaches|carries the ball with short touches|takes the first touch|plays the ball|drives the ball|strikes the ball|meets the ball|controls the ball/i.test(account) ? "technicalExecution"
-        : /within closing distance|turns with the ball between the two closing shirts/i.test(account) ? "pressureResponse"
-        : /turns their head (away|from)/i.test(account) ? "preReceiveDecision"
-        : /moves off the ball|tracks the inside runner|accelerates diagonally|sprints back|steps diagonally out|holds position in the outside passing lane|runs back on the ball side|curves toward|checks the forward run|steps across toward|presses toward|steps forward toward|backs up between/i.test(account) ? "offBallMovement" : undefined;
-      if (reading) {
-        await form.getByLabel("What might it show?").selectOption(reading);
-        await form.getByLabel("Initial impression").selectOption("needs_more_data");
-        await form.getByLabel("Notebook annotation").fill(account);
-        await form.getByRole("button", { name: "Save mark" }).click();
-        await expect(pitch.getByRole("status")).toContainText("Mark saved for " + name);
-        await capture(info, "personally-inspected-football.json", JSON.stringify({ name, passage: passage + 1, inspected, signed: { account, reading } }, null, 2));
-        return;
-      }
-      await form.getByRole("button", { name: "Cancel", exact: true }).click();
-    }
-    const footer = movie.getByTestId("mobile-observation-controls");
-    const nextPhase = footer.getByRole("button", { name: "Next phase", exact: true });
-    if (!await nextPhase.isVisible()) break;
-    await nextPhase.click();
-    const halftime = movie.getByRole("button", { name: /^Try to prove yourself wrong/ });
-    if (await halftime.isVisible()) await halftime.click();
-  }
-  throw new Error("No identifiable action for this client in the inspected passages: " + inspected.join(" / "));
+  const reader = await findWitnessedSubject(movie,name);
+  const account = await reader.locator("article > p").nth(1).innerText();
+  const reading = /support|run|wide|marker|lane|space/i.test(account) ? "offBallMovement" : "decisionMaking";
+  await saveFilmMark(movie,{playerName:name,interpretation:reading,note:account});
+  await capture(info,"personally-inspected-football.json",JSON.stringify({name,account,reading}));
 }
 
 async function openActiveCommission(game: GamePage) {
@@ -323,15 +292,11 @@ test("a solo calendar conflict costs the scout a visit and a local employee can 
           await attendingScout.navigateTo("calendar");
           await viewer.bringToFront();
           await attendingScout.advanceCanonicalWeek({ launchLiveSession: true, async watchSession(movie) {
-            await movie.locator('[data-tutorial-id="observation-begin-session"]').click();
-            const pitch = movie.getByTestId("observation-pitch");
-            await pitch.getByRole("button", { name: "Track " + name + ",", exact: false }).click();
-            await pitch.getByRole("button", { name: "Mark this frame", exact: true }).click();
-            await expect(pitch.getByRole("status")).toContainText("Mark saved for " + name);
-            const finish = movie.getByRole("button", { name: "Finish this visit", exact: true });
-            await expect(finish).toBeVisible({ timeout: 25_000 });
-            // A live bookmark preserves the frame. A paid assessment needs a reading
-            // the named player's visible action can actually support.
+            await movie.getByTestId("fieldwork-begin").click();
+            const reader = await findWitnessedSubject(movie,name);
+            await reader.getByTestId("fieldwork-mark").click();
+            await expect(reader.getByTestId("fieldwork-mark")).toBeDisabled();
+            const finish = reader.getByTestId("fieldwork-finish");
             if (reading === "signed") {
               await signVisibleClientMoment(movie, name, info);
               await capture(info, "personally-witnessed-client-visit.png", await movie.screenshot());

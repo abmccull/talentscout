@@ -409,6 +409,7 @@ export interface Player {
 
 /** A positional contest played during an official appearance. Earlier sheets can omit it. */
 export interface MatchRolePassage {
+  fieldwork?: import("../../fieldwork/footballTypes").FieldworkIncident;
   minute: number;
   position: Position;
   route: 0 | 1;
@@ -416,6 +417,7 @@ export interface MatchRolePassage {
 }
 
 export interface PlayerMatchRating {
+  fieldworkPassage?: MatchRolePassage;
   rolePassage?: MatchRolePassage;
   /** The recorded side survives transfers. Substitution entry is measured from kick-off. */
   fixtureSide?: "home" | "away";

@@ -1,8 +1,14 @@
-import { installAttendedMatchActions, installObservationRuntime, useMenuGameStore } from "./gameStoreCore";
+import { installAttendedMatchActions, installObservationRuntime, installWeeklyActions, useMenuGameStore } from "./gameStoreCore";
 import { observationRuntime } from "./actions/observationRuntime";
 import { createMatchActions } from "./actions/matchActions";
+import { createWeeklyActions } from "./actions/weeklyActions";
+import { createWeeklyAsyncActions } from "./actions/weeklyAsyncActions";
 
 installObservationRuntime(observationRuntime);
+installWeeklyActions({
+  ...createWeeklyActions(useMenuGameStore.getState, useMenuGameStore.setState),
+  ...createWeeklyAsyncActions(useMenuGameStore.getState, useMenuGameStore.setState),
+});
 installAttendedMatchActions(createMatchActions(useMenuGameStore.getState, useMenuGameStore.setState));
 export const useGameStore = useMenuGameStore;
 export type { ClubStanding, GameScreen, GameStoreState, SaveConflictState, SaveSlotSummary, WeekSummary } from "./gameStoreTypes";

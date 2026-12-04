@@ -49,6 +49,38 @@ test.describe("Planned full-game fixture and match observation flow", () => {
     gamePage.expectNoConsoleErrors();
   });
 
+  test("marks a witnessed official account and reads it back after finishing early", async ({ gamePage }) => {
+    const page=gamePage.page;
+    const fixtureId=await page.evaluate(() => {
+      const api=(window as any).__GAME_STORE__.getState();
+      const state=api.gameState;
+      const f=(Object.values(state.fixtures) as any[]).find(f=>!f.played && f.week===state.currentWeek
+        && state.clubs[f.homeClubId] && state.clubs[f.awayClubId] && f.simulationDetail!=="abstract");
+      if(!f || !api.scheduleMatch(f.id)) throw Error("No bookable full-career fixture");
+      api.startMatch(f.id);
+      return f.id;
+    });
+    const screen=page.locator('[data-game-screen="match"]');
+    await expect(screen.getByLabel("Watch next spell")).toBeVisible();
+    const mark=screen.getByRole("button",{name:/^Mark .+ at [0-9]+ minutes$/}).first();
+    for(let i=0;i<18 && !await mark.isVisible();i++) await screen.getByRole("button",{name:"Next Phase",exact:true}).click();
+    await mark.click();
+    await expect(screen.getByRole("status")).toHaveText("1 observation marked");
+    await screen.getByText("Add your reading",{exact:true}).click();
+    await screen.getByLabel("What did you make of it?").fill("I need another look at the support runner.");
+    await screen.getByRole("button",{name:"Save reading",exact:true}).click();
+    await screen.getByRole("button",{name:/Finish visit now|End Match/}).click();
+    const summary=page.locator('[data-game-screen="matchSummary"]');
+    await expect(summary.getByText(/Your reading · I need another look/)).toBeVisible();
+    const result=await page.evaluate((fixtureId:string)=>{
+      const game=(window as any).__GAME_STORE__.getState().gameState;
+      return {played:game.fixtures[fixtureId].played,marks:game.fixtures[fixtureId].fieldworkAccount.marks.length,
+        observations:Object.values(game.observations).filter((o:any)=>o.matchId===fixtureId && o.fieldworkMarkIds?.length).length};
+    },fixtureId);
+    expect(result).toEqual({played:true,marks:1,observations:1});
+    gamePage.expectNoConsoleErrors();
+  });
+
   test("observation session can be started via store", async ({ gamePage }) => {
     // Check for players in the database
     const hasPlayers = await gamePage.page.evaluate(() => {

@@ -94,6 +94,8 @@ export interface Activity {
   scoutPractice?: { skill: ScoutSkill; observationId: string; comparisonObservationId?: string; exercise?: { exerciseId: string; answer: number } };
   /** Player ids on that day's official team sheet, including guests and opposing players. */
   groundRoster?: string[];
+  /** Dated, disjoint group matches at the same tournament. Older visits have only the booked pitch. */
+  tournamentPitches?: import("../../fieldwork/tournament").TournamentPitchPlan;
   /** People identifiable from the booking's field sheet or organizer. Other shirts remain anonymous. */
   identifiableYouthIds?: string[];
   /** A single school fixture can consume two working days. Both cover the same football. */

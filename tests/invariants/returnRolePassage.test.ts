@@ -29,7 +29,7 @@ it.skipIf(IS_YOUTH_EARLY_ACCESS)("lets the owner and a delegate witness the same
     r.fixturePosition === opening.players[r.playerId]?.position && visit.roster!.includes(r.playerId));
   const negative = actors.find(r => r.rolePassage && !r.rolePassage.completed && r.rolePassage.minute > reference.phases[0].endMinute!)!;
   const positive = actors.find(r => r.rolePassage?.completed)!;
-  const quiet = actors.find(r => !r.rolePassage)!;
+  const quiet = actors.find(r => !r.rolePassage && (!r.fieldworkPassage || !rolePassageAnswers(r.fieldworkPassage, trialRoleQuestion(r.fixturePosition!))))!;
   expect(negative?.rolePassage).toBeDefined();
   expect(positive?.rolePassage).toBeDefined();
   expect(quiet).toBeDefined();

@@ -15,8 +15,8 @@ export async function readNativeSave(page: Page, slot: number, fields?: (keyof G
       };
     });
     if (!row) return null;
-    if (row.schemaVersion !== 5 || !(row.compressedState instanceof Uint8Array)) {
-      throw new Error("Expected a schema 5 compressed save");
+    if (![5, 6].includes(row.schemaVersion) || !(row.compressedState instanceof Uint8Array)) {
+      throw new Error("Expected a supported compressed career save");
     }
     const { compressedState, ...metadata } = row;
     const decoded = new Blob([new Uint8Array(compressedState)]).stream().pipeThrough(new DecompressionStream("gzip"));

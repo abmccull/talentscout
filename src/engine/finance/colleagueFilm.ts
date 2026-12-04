@@ -1,4 +1,6 @@
 import type { EvidenceClassificationId, EyeTestMark, GameDate, GameState, ReflectionJournalEntry } from "../core/types";
+import type { WitnessedFieldAccount } from "../fieldwork/account";
+import { getFieldworkProblem } from "../fieldwork/incidents";
 import { hasWeeklyFixtureDuty } from "./staffAttendance";
 
 export interface ColleagueFilmOpinion {
@@ -10,6 +12,8 @@ export interface ColleagueFilmOpinion {
   date: GameDate;
   reading: EvidenceClassificationId;
   nextWatch: string;
+  /** Physical fixture/session behind this reading. A second opinion does not create a second visit. */
+  watchSourceId?: string;
 }
 
 export const TOUCHLINE_CAMERA_PRICE = 180;
@@ -30,11 +34,15 @@ export function buyTouchlineCamera(state: GameState): GameState {
 }
 
 export function recordedMarks(state: GameState) {
-  const marks: { entry: ReflectionJournalEntry; mark: EyeTestMark }[] = [];
+  const marks: { entry: ReflectionJournalEntry; mark: EyeTestMark; fact?: WitnessedFieldAccount }[] = [];
   for (const entry of Object.values(state.reflectionJournal ?? {})) {
     if (!entry.recordedForStaff) continue;
     for (const mark of entry.eyeTestMarks ?? []) {
-      if (!mark.contextual && entry.eyeTestClips?.some(clip => clip.id === mark.clipId && clip.actors.some(a => a.id === mark.playerId))) marks.push({ entry, mark });
+      if (mark.contextual) continue;
+      const admitted = entry.fieldAccounts?.find(fact => fact.subject?.playerId === mark.playerId && fact.factId === mark.factId
+        && mark.clipId === `field:${fact.sourceId}:${fact.phaseIndex}`);
+      const legacy = entry.eyeTestClips?.some(clip => clip.id === mark.clipId && clip.actors.some(a => a.id === mark.playerId));
+      if (admitted || legacy) marks.push({entry,mark,fact:admitted});
     }
   }
   return marks.sort((a, b) => b.entry.season - a.entry.season || b.entry.week - a.entry.week || a.mark.id.localeCompare(b.mark.id));
@@ -64,14 +72,23 @@ export function askForFilmOpinion(state: GameState, markId: string, employeeId: 
   const item = recordedMarks(state).find(row => row.mark.id === markId);
   const e = availableFilmColleagues(state).find(emp => emp.id === employeeId);
   if (!item || !e || item.entry.filmOpinions?.some(o => o.markId === markId)) return state;
-  const { mark, entry } = item;
+  const { mark, entry, fact } = item;
+  const football = fact?.vantage === "actor" && fact.problemId ? getFieldworkProblem(fact.problemId) : undefined;
   const visible: EvidenceClassificationId[] = mark.supported.filter(read => read !== "noConclusion");
+  // The recorded actor view shows a choice and its effect. A wide account alone cannot establish technique.
+  if (football && visible.length === 0) {
+    visible.push("decisionMaking");
+    if (football.phase === "press" || football.phase === "buildup") visible.push("pressureResponse");
+    if (["positioning","offTheBall","marking"].includes(football.skill)) visible.push("offBallMovement");
+    if (["firstTouch","tackling","heading","finishing","crossing","passing"].includes(football.skill)) visible.push("technicalExecution");
+  }
   const priority: EvidenceClassificationId[] = e.role === "analyst" ? ["decisionMaking", "offBallMovement", "preReceiveDecision"]
     : ["technicalExecution", "pressureResponse", "physicalExecution"];
   const ambiguous = visible.length > 1 && mark.confidence === "tentative";
   const reading = ambiguous && e.quality < 9 ? "noConclusion"
     : priority.find(read => visible.includes(read)) ?? visible[0] ?? "noConclusion";
   const opinion: ColleagueFilmOpinion = { markId, clipId: mark.clipId, employeeId, employeeName: e.name, playerId: mark.playerId,
-    date: { week: state.currentWeek, season: state.currentSeason }, reading, nextWatch: NEXT_LOOK[reading] };
+    date: { week: state.currentWeek, season: state.currentSeason }, reading, nextWatch: football?.nextTest || mark.nextTest || NEXT_LOOK[reading],
+    watchSourceId: fact?.sourceId ?? entry.watchSourceId };
   return { ...state, reflectionJournal: { ...state.reflectionJournal, [entry.id]: { ...entry, filmOpinions: [...(entry.filmOpinions ?? []), opinion] } } };
 }

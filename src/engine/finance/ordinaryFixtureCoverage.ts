@@ -1,4 +1,5 @@
 import type { Activity, FinancialRecord, GameState, PlayerMatchRating, TournamentEvent } from "../core/types";
+import { officialStaffWitness, localStaffFixture, localStaffWitness } from "./fixtureWitness";
 import { questionRole } from "../observation/trialRoleQuestions";
 import { rangeAttribute } from "./fixtureObservationFocus";
 import { describeRolePassage, rolePassageAnswers } from "../match/rolePassages";
@@ -28,6 +29,7 @@ export interface OrdinaryCoverageEvent {
 }
 export interface OrdinaryFixtureBooking extends CoverageFixture {
   eventId: string;
+  mode?: "delegate" | "coAttend";
   /** A visit commissioned for this named backing case. Removed if the appointment is cancelled. */
   backingCaseId?: string;
   backingClubId?: string;
@@ -41,6 +43,8 @@ export interface OrdinaryFixtureBooking extends CoverageFixture {
   question?: FollowUpQuestionId;
   standing?: boolean;
   fieldSource?: CoveredFieldSource;
+  /** The observer owns their own booking even if the owner later frees that diary slot. */
+  sharedGround?: Activity["observationGround"];
   originalSlots?: Activity[];
 }
 type TeamSheet = (state: GameState, activity: Activity, day: number) => Activity;
@@ -81,13 +85,13 @@ function competitionEvent(state: GameState, t: TournamentEvent): OrdinaryCoverag
 /** Only published fixtures have a stable match identity that can survive a career reload. */
 export function ordinaryCoverageEvents(state: GameState): OrdinaryCoverageEvent[] {
   if (!permitsCoverage(state)) return [];
-  const events: OrdinaryCoverageEvent[] = delegableFieldVisits(state).map(h => ({
+  const events: OrdinaryCoverageEvent[] = delegableFieldVisits(state, true).map(h => ({
     id:h.eventId, fixedDay:h.day, label:h.activity.observationGround!.groundName + " · your " + h.activity.description,
     country:h.activity.observationGround!.country, type:h.activity.type, handoff:h,
   }));
   for (const t of Object.values(state.youthTournaments ?? {})) {
     const event = competitionEvent(state, t);
-    if (event) events.push(event);
+    if (event && !events.some(row => row.id === event.id)) events.push(event);
   }
   for (const id of getWeekFixtureIds(state.fixtures, state.currentSeason, state.currentWeek)) {
     if (events.some(event => event.handoff && event.id === id)) continue;
@@ -133,11 +137,11 @@ export function ordinaryFixtureVisit(state: GameState, event: OrdinaryCoverageEv
 }
 
 export function bookOrdinaryFixture(state: GameState, eventId: string, day: number, observerId: string, playerId: string | undefined,
-  sheet: TeamSheet, standing = false): GameState {
+  sheet: TeamSheet, standing = false, mode: "delegate" | "coAttend" = "delegate"): GameState {
   const f = state.finances;
   if (!f || state.schedule.completed || f.ordinaryFixtureBookings?.some(row => row.eventId === eventId)) return state;
   const event = ordinaryCoverageEvents(state).find(row => row.id === eventId);
-  if (!event) return state;
+  if (!event || (mode === "coAttend" && (!event.handoff || standing)) || (mode === "delegate" && event.handoff?.sharedOnly)) return state;
   const details = ordinaryFixtureVisit(state, event, day, sheet);
   if (!details) return state;
   const { visit, expenses } = details;
@@ -146,16 +150,18 @@ export function bookOrdinaryFixture(state: GameState, eventId: string, day: numb
   const observer = ordinaryFixtureObservers(state, visit).find(row => row.id === observerId);
   const reserved = (f.ordinaryFixtureBookings ?? []).reduce((sum, row) => sum + row.fee + row.expenses, 0);
   if (!observer || f.balance - reserved < observer.fee + expenses) return state;
-  const booking: OrdinaryFixtureBooking = { ...visit, eventId, label: event.label, playerId: playerId ?? visit.playerId,
+  const booking: OrdinaryFixtureBooking = { ...visit, eventId, mode, label: event.label, playerId: playerId ?? visit.playerId,
     specificPlayer: !!playerId, observerId, observerName: observer.name, observerKind: observer.kind, fee: observer.fee, expenses, standing,
+    ...(mode === "coAttend" && event.handoff && {sharedGround:event.handoff.activity.observationGround}),
     ...(pending && !pending.latest?.evidenceId && { question: pending.question }),
     ...(event.handoff && { fieldSource:event.handoff.source, originalWatchSourceId:event.handoff.source.id,
-      originalSlots:event.handoff.source.occupiedDays.map(i => {
+      originalSlots:mode === "coAttend" ? undefined : event.handoff.source.occupiedDays.map(i => {
         const { targetPool: _choices, ...original } = state.schedule.activities[i]!;
         return original;
       }) }) };
-  const schedule = event.handoff ? removeActivity(state.schedule, event.handoff.day) : state.schedule;
-  if (event.handoff && schedule === state.schedule) return state;
+  const replaceOwner = event.handoff && mode === "delegate";
+  const schedule = replaceOwner ? removeActivity(state.schedule, event.handoff!.day) : state.schedule;
+  if (replaceOwner && schedule === state.schedule) return state;
   return { ...state, schedule, finances: { ...f, ordinaryFixtureBookings: [...(f.ordinaryFixtureBookings ?? []), booking] } };
 }
 
@@ -163,6 +169,11 @@ export function cancelOrdinaryFixture(state: GameState, id: string): GameState {
   const entries = state.finances?.ordinaryFixtureBookings;
   const visit = entries?.find(v => v.id === id);
   if (!visit || !entries || state.schedule.completed || visit.day < (state.schedule.decisionProgress?.day ?? 0)) return state;
+  const source = visit.originalWatchSourceId;
+  if (state.fixtures[visit.eventId]?.played || state.activeFixtureWatch?.fixtureId === visit.eventId
+    || (visit.mode === "coAttend" && source && (state.activeObservationSession?.watchSourceId === source ||
+      Object.values(state.fieldVisitRosters ?? {}).some(v=>v.season===visit.season && v.week===visit.week && v.fixtureSourceId===source) ||
+      Object.values(state.reflectionJournal ?? {}).some(v=>v.watchSourceId===source)))) return state;
   const prior = state.finances!.declinedStandingFixtures;
   const sameWeek = prior?.week === visit.week && prior.season === visit.season;
   let schedule = state.schedule;
@@ -231,11 +242,18 @@ export function settleOrdinaryFixtureWeek(before: GameState, after: GameState,
       fieldVisitRosters:next.fieldVisitRosters, reflectionJournal:next.reflectionJournal, scoutingCases:next.scoutingCases, reports:next.reports };
     const official = played.find(match => match.id === b.eventId);
     const recorded = official?.playerRatings ?? next.matchRatings?.[b.eventId];
-    const roster = b.fieldSource && !before.fixtures?.[b.eventId] ? (b.roster ?? []).filter(id => {
+    const physicalSource = b.originalWatchSourceId ?? (before.fixtures[b.eventId] ? "fixture:" + b.eventId : b.eventId);
+    const sharedSlot = b.fieldSource && before.schedule.activities[b.fieldSource.occupiedDays[0]];
+    const savedPitch: Activity | undefined = b.sharedGround && b.fieldSource ? {type:b.fieldSource.type,description:b.label,slots:1,
+      observationGround:b.sharedGround,groundRoster:[...(b.roster ?? [])]} : undefined;
+    const originalActivity = b.originalSlots?.[0] ?? (sharedSlot?.observationGround?.pitchId === b.fieldSource?.pitchId ? sharedSlot ?? undefined : undefined) ?? savedPitch;
+    const field = !before.fixtures[b.eventId] && originalActivity ? localStaffFixture(before,originalActivity,physicalSource) : undefined;
+    const entrants = field ? field.participants.flatMap(p=>p.playerId ? [p.playerId] : []) : b.roster ?? [];
+    const roster = b.fieldSource && !before.fixtures?.[b.eventId] ? entrants.filter(id => {
       const person = resolvePlayerEntity(before,id);
       return person && !person.isRetired && !person.unsignedYouth?.placed && !person.player.injured;
-    }) : tournament && competitionEvent(before, tournament) && !next.youthTournaments?.[b.eventId]?.attended
-      ? b.roster ?? [] : Object.keys(recorded ?? {});
+    }) : tournament && (b.mode === "coAttend" || competitionEvent(before, tournament) && !next.youthTournaments?.[b.eventId]?.attended)
+      ? b.roster ?? [] : Object.entries(recorded ?? {}).filter(([,r])=>r.minutesPlayed !== 0).map(([id])=>id);
     const alternatives = !b.specificPlayer ? roster.filter(id => resolvePlayerEntity(before, id)) : [];
     const prospect = roster.includes(b.playerId) ? b.playerId : alternatives.length ? createRNG(b.id).pick(alternatives) : undefined;
     const visit = { ...b, roster, playerId: prospect ?? b.playerId, sourceKind: b.specificPlayer ? undefined : b.sourceKind };
@@ -243,8 +261,10 @@ export function settleOrdinaryFixtureWeek(before: GameState, after: GameState,
     const canAttend = kickoffValid && permitsCoverage(live) && roster.length > 0 && f.balance >= b.fee + b.expenses
       && ordinaryFixtureObservers(live, visit).some(o => o.id === b.observerId);
     const rating = prospect ? recorded?.[prospect] : undefined;
+    const witness = canAttend && prospect ? (before.fixtures[b.eventId] ? officialStaffWitness(physicalSource,prospect,rating?.fieldworkPassage)
+      : localStaffWitness(field,prospect)) : undefined;
     const settled = canAttend && prospect ? settleFixtureCoverage(live, visit, b.observerId,
-      { recheck: b.specificPlayer, requestedFirstTouch: b.question === "firstTouch", requestedRole: b.question && questionRole(b.question),
+      { witness, recheck: b.specificPlayer, requestedFirstTouch: b.question === "firstTouch", requestedRole: b.question && questionRole(b.question),
         disputedAttribute:rangeAttribute(b.question),
         fixturePosition: rating?.fixturePosition, stats: rating?.stats }) : undefined;
     const paid = !!settled || (canAttend && !prospect && b.specificPlayer);
@@ -300,7 +320,7 @@ export function settleOrdinaryFixtureWeek(before: GameState, after: GameState,
         date: {season:b.season,week:b.week}, kind:"watch", clubId:b.backingClubId, sourceId:b.id + "/attendance", cost, text:feedback,
       }] } } };
     }
-    if (paid && tournament) {
+    if (paid && tournament && !next.youthTournaments?.[tournament.id]?.attended) {
       next = markTerritoryAttendance(next, tournament);
       if (next.youthTournaments[tournament.id]) next = { ...next, youthTournaments: { ...next.youthTournaments, [tournament.id]: { ...next.youthTournaments[tournament.id], attended: true } } };
     }

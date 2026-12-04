@@ -1,5 +1,6 @@
 "use client";
 
+import { FixtureAccount } from "./match/FixtureAccount";
 import { OfficialMatchFilm } from "./observation/OfficialMatchFilm";
 
 import { useState } from "react";
@@ -159,7 +160,7 @@ export function MatchSummaryScreen() {
   const playerRows = focusedPlayerIds.map((playerId) => {
     const player = getPlayer(playerId);
     const playerClub = player ? getClub(player.clubId) : undefined;
-    const observations = getPlayerObservations(playerId);
+    const observations = getPlayerObservations(playerId).filter(o => o.matchId === lastMatchResult.fixtureId);
     const totalReadings = observations.reduce(
       (sum, o) => sum + o.attributeReadings.length,
       0,
@@ -255,6 +256,7 @@ export function MatchSummaryScreen() {
             </CardContent>
           </Card>
 
+          {fixture?.fieldworkAccount && <FixtureAccount account={fixture.fieldworkAccount} open />}
           {fixture?.attendedFilm?.length ? <OfficialMatchFilm fixture={fixture} /> : null}
 
           {/* Match Ratings section */}
@@ -330,8 +332,7 @@ export function MatchSummaryScreen() {
                 aria-hidden="true"
               />
               <p className="text-sm text-amber-300">
-                No players were focused this match. Add focus players during a match to generate
-                observations you can use for reports.
+                You left without a firsthand finding for a player. The official match result is available below.
               </p>
             </div>
           )}

@@ -113,12 +113,12 @@ export function getCoachingPatterns(calls: readonly ReviewedCall[]) {
 /** The tape deck only presents a captured passage that the scout actually marked. */
 export type ReceptionFilter = "all" | "marked" | "space";
 
-function findReception(film: EyeTestPossession, actorId: string, filter: ReceptionFilter) {
+function findReception(film: EyeTestPossession, actorId: string, filter: ReceptionFilter, through: number) {
   const { clip, frames } = film;
   const accepts = (pressured: boolean) => filter === "all" || (filter === "marked") === pressured;
   if (clip.v !== 1) {
     for (const journey of clip.ballTravel) {
-      if (journey.toId !== actorId || journey.fromId === actorId) continue;
+      if (journey.toId !== actorId || journey.fromId === actorId || Math.ceil(journey.end * 20) / 20 > through) continue;
       // The first available witness instant on/after contact, including a one-touch layoff between two stops.
       const received = eyeTestFrameAt(film, Math.ceil(journey.end * 20) / 20);
       if (accepts(received.facts[actorId].classifications.includes("pressureResponse"))) {
@@ -127,7 +127,7 @@ function findReception(film: EyeTestPossession, actorId: string, filter: Recepti
     }
     return;
   }
-  const index = frames.findIndex((frame, i) => i > 0 && frame.ownerId === actorId && frames[i - 1].ownerId !== actorId
+  const index = frames.findIndex((frame, i) => i > 0 && frame.seconds <= through && frame.ownerId === actorId && frames[i - 1].ownerId !== actorId
     && accepts(frame.facts[actorId].classifications.includes("pressureResponse")));
   if (index > 0) return { before: frames[index - 1], received: frames[index] };
 }
@@ -150,7 +150,10 @@ export function getPreReceptionSheet(state: GameState, filter: ReceptionFilter =
       const film = playEyeTestClip(clip);
       for (const actor of clip.actors) {
         if (actor.contextual || !marked.some(mark => mark.playerId === actor.id) || rows.some(row => row.playerId === actor.id)) continue;
-        const pair = findReception(film, actor.id, filter);
+        const instants = marked.filter(mark => mark.playerId === actor.id).map(mark => mark.atSeconds ?? mark.frameIndex * 2)
+          .filter(seconds => Number.isFinite(seconds) && seconds >= 0 && seconds <= 8);
+        if (!instants.length) continue;
+        const pair = findReception(film, actor.id, filter, Math.max(...instants));
         if (!pair) continue;
         const { before, received } = pair;
         rows.push({ playerId: actor.id, name: actor.name, frame: before.facts[actor.id].description, clip, atSeconds: received.seconds,

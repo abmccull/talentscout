@@ -5,9 +5,10 @@ import type {
   FiledFrameCitation, FiledFrameComparison, FrameComparisonInput, ReflectionJournalEntry, ScoutingEvidenceCard,
 } from "@/engine/core/types";
 import {
-  comparisonWatchOrder, fileFrameComparison, findSavedFilm, FRAME_READ_LABELS, illustrateFrame, isSeparateComparisonWatch, isWitnessedFrame, markTime, savedFilmList, watchedSource,
+  comparisonWatchOrder, fileFrameComparison, findSavedFilm, FRAME_READ_LABELS, illustrateFrame, isSeparateComparisonWatch, isWitnessedFrame, savedFilmList, watchedSource,
 } from "@/engine/observation/frameComparison";
 import { pitchOrientationLabel, type EyeTestClip } from "@/engine/observation/eyeTestPossessions";
+import { markedTimeLabel } from "@/engine/observation/archivedAccount";
 import { ArchivedFilmReplay } from "./ArchivedFilmReplay";
 import { DAY_LABELS } from "../calendar/activityPlanning";
 import { Button } from "@/components/ui/button";
@@ -48,16 +49,16 @@ export function FiledFrameReview({ comparison, showVerdict = true, film }: {
 }) {
   const knownFirst = [comparison.support, comparison.challenge].every(frame => !frame
     || comparisonWatchOrder(comparison.original.observedAt, frame.observedAt) > 0);
-  return <section aria-label="Witnessed frame comparison" className="space-y-3">
+  return <section aria-label="Witnessed evidence comparison" className="space-y-3">
     <div className="grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]">
       {ROLES.map(([role,label]) => {
         const frame = comparison[role];
         if (!frame) return null;
         return <figure key={role} className="min-w-0 border-l-2 border-[var(--border)] pl-3 sm:has-[[data-film-replay][open]]:col-span-full">
-          <figcaption className="font-semibold">{role === "original" && !knownFirst ? "Frame under review" : label}</figcaption>
+          <figcaption className="font-semibold">{role === "original" && !knownFirst ? "Mark under review" : label}</figcaption>
           <p className="text-sm text-[var(--muted-foreground)]">{role !== "original" &&
             (comparisonWatchOrder(comparison.original.observedAt, frame.observedAt) > 0 ? "Later watch · " : "Another watch · ")}
-            {watchDate(frame.observedAt)}Passage {frame.phaseIndex + 1} · {markTime(frame)}s</p>
+            {watchDate(frame.observedAt)}Passage {frame.phaseIndex + 1} · {markedTimeLabel(frame)}</p>
           <Still frame={frame} />
           <ArchivedFilmReplay mark={frame} clip={findSavedFilm(film, frame.clipId)} />
           {frame.still && <p className="text-xs text-[var(--muted-foreground)]">{pitchOrientationLabel(frame.still.viewpoint, frame.still.attackingSide)}</p>}
@@ -73,7 +74,7 @@ export function FiledFrameReview({ comparison, showVerdict = true, film }: {
 
 function frameLabel(card: ScoutingEvidenceCard) {
   const mark = card.eyeTestMark!;
-  return `${watchDate(card.observedAt)}Passage ${mark.phaseIndex + 1}, ${markTime(mark)}s · ${mark.description}`;
+  return `${watchDate(card.observedAt)}Passage ${mark.phaseIndex + 1}, ${markedTimeLabel(mark)} · ${mark.description}`;
 }
 
 export function ReportFrameComparison({ cards, journal, attachment, onAttach }: {
@@ -112,16 +113,16 @@ export function ReportFrameComparison({ cards, journal, attachment, onAttach }: 
     if (attachment) onAttach(undefined);
   }
   return <details className="my-4 border-y border-[var(--border)] py-2" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="min-h-11 cursor-pointer content-center font-semibold">Compare saved frames{attachment ? " · attached" : " (optional)"}</summary>
+    <summary className="min-h-11 cursor-pointer content-center font-semibold">Compare saved observations{attachment ? " · attached" : " (optional)"}</summary>
     {open && <div className="space-y-3 pb-3 text-sm">
-      <p>Choose a frame to review and a frame from another watch that supports or challenges it.</p>
-      <label className="block">Original frame<select className={selectClass} value={draft.originalId} onChange={event => change({
+      <p>Choose an observation to review and a mark from another watch that supports or challenges it.</p>
+      <label className="block">Original observation<select className={selectClass} value={draft.originalId} onChange={event => change({
         originalId: event.target.value, verdict: "open",
-      })}><option value="">Choose a marked frame</option>
+      })}><option value="">Choose a marked observation</option>
         {frames.filter(card => frames.some(other => isSeparateComparisonWatch(card, other))).map(card => <option key={card.id} value={card.id}>{frameLabel(card)}</option>)}
       </select></label>
       {original && <div className="grid gap-3 sm:grid-cols-2">
-        {(["supportId", "challengeId"] as const).map(key => <label key={key}>{key === "supportId" ? "Supporting frame" : "Challenging frame"}
+        {(["supportId", "challengeId"] as const).map(key => <label key={key}>{key === "supportId" ? "Supporting observation" : "Challenging observation"}
           <select className={selectClass} value={draft[key] ?? ""} onChange={event => change({ ...draft, [key]: event.target.value || undefined })}>
             <option value="">Leave out</option>
             {later.filter(card => card.id !== draft[key === "supportId" ? "challengeId" : "supportId"]).map(card => <option key={card.id} value={card.id}>{frameLabel(card)}</option>)}

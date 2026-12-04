@@ -293,7 +293,7 @@ export function createWeeklyActions(
     if (fixture && continentalVisitRestriction(gameState, fixture, dayIndex)) return;
     // The client invitation has exactly one dated place; its store action books only that slot.
     if (activity.mandateVisit) return;
-    if (activity.targetId && gameState.finances?.ordinaryFixtureBookings?.some(b => b.eventId === activity.targetId)) return;
+    if (activity.targetId && gameState.finances?.ordinaryFixtureBookings?.some(b => b.eventId === activity.targetId && b.mode !== "coAttend")) return;
     if (activity.commissionVisitId) {
       const job = gameState.finances?.clientFieldwork?.find(j => j.id === activity.commissionVisitId && j.status === "active");
       if (job?.visit?.day === dayIndex && !get().weekSimulation) get().bookPersonalClientVisit();

@@ -76,6 +76,8 @@ export interface Observation {
   studiedForDevelopment?: boolean;
   /** Domains supported by the scout's personally marked actions; never an attribute rating. */
   firsthandSkills?: ScoutSkill[];
+  /** Dated fieldwork accounts personally marked on this visit. */
+  fieldworkMarkIds?: string[];
   /** Factual notebook marks underlying a firsthand watch. */
   eyeTestMarkIds?: string[];
   /** Interactive session that produced this evidence, when applicable. */
@@ -393,6 +395,8 @@ export interface EyeTestFollowUpReview extends PlannedEyeTest {
 }
 
 export interface EyeTestMark extends EyeTestMarkInput {
+  /** Match minute of a field account. Historical footage instead retains its exact local timestamp. */
+  witnessedMinute?: number;
   /** An unidentified shirt can be annotated only as part of the passage. */
   contextual?: true;
   id: string;
@@ -548,7 +552,7 @@ export interface FrameComparisonInput {
 
 /** Public, immutable citations keep just the witnessed action and its original read. */
 export type FiledFrameCitation = Pick<EyeTestMark,
-  "id" | "clipId" | "phaseIndex" | "frameIndex" | "atSeconds" | "cameraAngle" | "cameraTargetId" | "playerId" | "description" | "interpretation" | "confidence"> & {
+  "id" | "clipId" | "phaseIndex" | "frameIndex" | "atSeconds" | "cameraAngle" | "cameraTargetId" | "playerId" | "description" | "interpretation" | "confidence" | "witnessedMinute"> & {
     observedAt?: ScoutingEvidenceCard["observedAt"];
     still?: {
       viewpoint: "touchline" | "goalEnd";

@@ -120,6 +120,7 @@ export function recordEyeTestFilm(
 }
 
 export function captureEyeTestClip(session: ObservationSession, phaseIndex: number): EyeTestClip | undefined {
+  if (session.fieldAccount) return;
   if (session.recordedFilm) {
     const clip = Number.isInteger(phaseIndex) ? session.recordedFilm[phaseIndex] : undefined;
     return isPlayableEyeTestClip(clip) ? clip : undefined;

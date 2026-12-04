@@ -14,9 +14,8 @@ const YOUTH_SCREEN_SOURCES: Record<string, string[]> = {
   observation: [
     "src/components/game/ObservationScreen.tsx",
     "src/components/game/ReflectionScreen.tsx",
-    "src/components/game/observation/FilmPitch.tsx",
     "src/components/game/observation/ObservationPitch.tsx",
-    "src/components/game/observation/FrameMarkForm.tsx",
+    "src/components/game/observation/FieldVisitReader.tsx",
   ],
   openingDiscovery: ["src/components/game/OpeningDiscoveryScreen.tsx"],
   reportWriter: [
@@ -82,18 +81,18 @@ describe("youth day-to-day guided loop", () => {
       milestoneId: "attendedMatch",
       currentScreen: "observation",
       isYouthDiscoveryHook: true,
-    })).toMatch(/Start the live session/i);
+    })).toMatch(/Start the visit/i);
     expect(getGuidedMilestoneInstruction({
       milestoneId: "focusedPlayer",
       currentScreen: "observation",
       isYouthDiscoveryHook: true,
-    })).toBe("Choose any named shirt in Players in view. Pause or step through its movement.");
+    })).toBe("Choose which shirt to follow for the next passage, or keep the wider view.");
     expect(getGuidedMilestoneInstruction({
       milestoneId: "flaggedBreakthrough",
       currentScreen: "observation",
       observationPhaseIndex: 1,
       isYouthDiscoveryHook: true,
-    })).toBe("Choose a shirt and frame to mark what you saw. You can also leave this passage open.");
+    })).toBe("Mark the action you saw, or leave the question open.");
     expect(getGuidedMilestoneInstruction({
       milestoneId: "completedMatch",
       currentScreen: "observation",
@@ -122,11 +121,11 @@ describe("youth day-to-day guided loop", () => {
     })).toBe("Advance the week to let the plan play out.");
   });
 
-  it("points every youth highlight at a real control and drops notebook leftover copy", () => {
+  it("points every youth highlight at a real control and drops retired film instructions", () => {
     const youthCopy = getYouthGuidedMilestones()
       .map((milestone) => `${milestone.mentorText} ${milestone.mentorTextFreelance}`)
       .join("\n");
-    expect(youthCopy).not.toMatch(/notebook|write the name down|File the name/i);
+    expect(youthCopy).not.toMatch(/step through|frame transcript|Mark this frame|write the name down|File the name/i);
 
     for (const milestone of getYouthGuidedMilestones()) {
       const targets = typeof milestone.target === "string"

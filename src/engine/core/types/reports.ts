@@ -47,6 +47,8 @@ export interface SeniorReportFiling {
 }
 
 export interface ScoutReport {
+  /** Marked official-sheet context, excluded from all calculations of firsthand confidence. */
+  publicMatchSheet?: { factId: string; fixtureId: string; minute: number; detail: string }[];
   /** Receipt for an explicitly shared urgent assessment. No placement or cash is implied. */
   urgentAssessmentDelivery?: { requestId: string; clubId: string; season: number; week: number };
   /** An owner's explicit endorsement of a signed-off colleague's match report for one vacancy. */
@@ -404,6 +406,8 @@ export type YouthBriefPriority =
   | "resale";
 
 export interface YouthRecruitmentBrief {
+  roleDemand?: import("../../finance/clubRoleDemand").ClubRoleDemand;
+  roleReplies?: import("../../finance/clubRoleDemand").VacancyRoleReply[];
   id: string;
   clubId: string;
   type: "academyPlacement";
@@ -426,6 +430,7 @@ export interface YouthRecruitmentBrief {
   fulfilledByPlayerId?: string;
   /** The employed scout's advice for this particular vacancy. */
   employerChoice?: {
+    roleCondition?: import("../../finance/clubRoleDemand").VacancyRoleReply;
     kind: "recommend" | "trial" | "observe" | "leaveOpen";
     playerId?: string;
     /** Public alternative the director raised, and the firsthand watch the scout volunteered. */

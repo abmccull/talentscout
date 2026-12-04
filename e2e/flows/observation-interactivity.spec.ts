@@ -1,163 +1,63 @@
 import AxeBuilder from "@axe-core/playwright";
-import { finishFilmWatch, fileFilmReflection } from "../helpers/eyeTestWatch";
+import { findWitnessedSubject } from "../helpers/eyeTestWatch";
 import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "../fixtures";
 
-test.describe("interactive observation pitch", () => {
-  test.use({ hasTouch: true });
-
-  test.beforeEach(async ({ gamePage }) => {
-    await gamePage.page.setViewportSize({ width: 390, height: 844 });
-    await gamePage.page.emulateMedia({ reducedMotion: "reduce" });
+test.describe("witnessed field account", () => {
+  test.use({hasTouch:true});
+  test.beforeEach(async ({gamePage,page}) => {
+    await page.setViewportSize({width:390,height:844});
     await gamePage.goto();
     await gamePage.injectMidGameState("youth");
     await gamePage.startObservationSession("schoolMatch");
-    await gamePage.page.getByRole("button", { name: /^Begin Observation$/ }).click();
-    await expect(gamePage.page.getByTestId("observation-pitch")).toBeVisible();
+    await page.getByTestId("fieldwork-begin").click();
   });
 
-  test("keyboard scout can choose a shirt, read a frame, and record an independent judgment", async ({ gamePage }) => {
-    const page = gamePage.page;
-    const pitch = page.getByTestId("observation-pitch");
-    const players = pitch.getByRole("group", { name: "Players in view" }).getByRole("button");
-    const count = await page.evaluate(() => (window as any).__GAME_STORE__.getState().activeSession.players.length);
-    await expect(pitch.locator("[data-observation-pitch-marker]:not([data-unidentified-shirt])")).toHaveCount(count);
-    await expect(page.locator('[data-observation-pitch-marker][tabindex="0"]')).toHaveCount(1);
-    const mark = pitch.getByRole("button", { name: "Interpret this frame" });
-    await expect(mark).toBeDisabled();
-    await players.first().focus();
-    if (count > 1) {
-      await page.keyboard.press("ArrowRight");
-      await expect(players.nth(1)).toBeFocused();
-      await expect(players.nth(1)).toHaveAttribute("aria-pressed", "false");
-      await page.keyboard.press("Home");
-      await expect(players.first()).toBeFocused();
-    }
-    await page.keyboard.press("Enter");
-    await expect(players.first()).toHaveAttribute("aria-pressed", "true");
-    await pitch.getByRole("slider", { name: "Passage frame" }).press("End");
-    await pitch.getByRole("slider", { name: "Passage frame" }).press("Home");
-    await pitch.getByRole("button", { name: "Next passage landmark" }).click();
-    await expect(pitch.getByRole("slider", { name: "Passage frame" })).toHaveValue("1");
+  test("a keyboard scout can record uncertainty without upgrading the witnessed account", async ({page,gamePage})=>{
+    const reader=await findWitnessedSubject(page);
+    const mark=reader.getByTestId("fieldwork-mark");
+    const before=await reader.locator("article > p").nth(1).innerText();
     await mark.focus();
     await page.keyboard.press("Enter");
-    const form = page.getByRole("form", { name: "Record your observation" });
-    await expect(form.getByLabel("What might it show?")).toBeFocused();
-    await form.getByLabel("What might it show?").selectOption("noConclusion");
-    await form.getByLabel("What would you test next?").fill("Watch against a narrower defence.");
-    await form.getByRole("button", { name: "Save mark" }).click();
-    await expect(mark).toBeFocused();
-    await expect(pitch.getByRole("status")).toContainText("Mark saved");
-    expect(await page.evaluate(() => (window as any).__GAME_STORE__.getState().activeSession.eyeTestMarks[0])).toMatchObject({
-      frameIndex: 1, interpretation: "noConclusion", nextTest: "Watch against a narrower defence.",
-    });
-
-    const layoutWidths = await page.evaluate(() => {
-      const layout = document.querySelector<HTMLElement>('[data-testid="active-observation-layout"]');
-      if (!layout) throw new Error("Active observation layout is unavailable");
-      return {
-        viewport: document.documentElement.clientWidth,
-        document: document.documentElement.scrollWidth,
-        layoutClient: layout.clientWidth,
-        layoutScroll: layout.scrollWidth,
-      };
-    });
-    expect(layoutWidths.document).toBeLessThanOrEqual(layoutWidths.viewport + 1);
-    expect(layoutWidths.layoutScroll).toBeLessThanOrEqual(layoutWidths.layoutClient + 1);
-    const controls = page.getByTestId("mobile-observation-controls");
-    const controlsBox = await controls.boundingBox();
-    expect(controlsBox).not.toBeNull();
-    expect(controlsBox!.y + controlsBox!.height).toBeLessThanOrEqual(844 + 1);
-    await expect(controls.getByRole("button", { name: "Next phase", exact: true })).toBeVisible();
-
-    const frame = pitch.getByRole("slider", { name: "Passage frame" });
-    await expect(frame).toHaveValue("1");
-    await expect(pitch.getByRole("button", { name: "Play passage" })).toBeVisible();
-    const axe = await new AxeBuilder({ page }).analyze();
-    expect(axe.violations.filter((violation) => violation.impact === "serious" || violation.impact === "critical")).toEqual([]);
+    await expect(mark).toBeDisabled();
+    await reader.getByText("Add your reading",{exact:true}).press("Enter");
+    await reader.getByLabel("Your assessment").selectOption("needs_more_data");
+    await reader.getByLabel("What would you test next?").fill("Watch against a narrower defence.");
+    await reader.getByRole("button",{name:"Save reading"}).press("Enter");
+    const [stored]=await page.evaluate(()=>(window as any).__GAME_STORE__.getState().activeSession.eyeTestMarks);
+    expect(stored).toMatchObject({interpretation:"noConclusion",nextTest:"Watch against a narrower defence."});
+    expect(stored.description).toContain(before);
+    const axe=await new AxeBuilder({page}).include('[data-testid="fieldwork-reader"]').analyze();
+    expect(axe.violations.filter(v=>v.impact==="serious" || v.impact==="critical")).toEqual([]);
     gamePage.expectNoConsoleErrors();
   });
 
-  test("touch selection opens the correct player's mark editor and transcript", async ({ gamePage }) => {
-    const page = gamePage.page;
-    const pitch = page.getByTestId("observation-pitch");
-    const players = pitch.getByRole("group", { name: "Players in view" }).getByRole("button");
-    const shirt = players.nth((await players.count()) > 1 ? 1 : 0);
-    await shirt.tap();
-    await expect(shirt).toHaveAttribute("aria-pressed", "true");
-    const selectedName = (await shirt.getAttribute("aria-label"))!.match(/^Track (.+?), /)![1];
-    const transcript = pitch.getByRole("button", { name: "Frame transcript" });
-    await transcript.tap();
-    await expect(transcript).toHaveAttribute("aria-expanded", "true");
-    await pitch.getByRole("button", { name: "Interpret this frame" }).tap();
-    const form = page.getByRole("form", { name: "Record your observation" });
-    await expect(form.getByRole("heading")).toContainText(selectedName);
-    const box = await form.getByRole("button", { name: "Save mark" }).boundingBox();
-    expect(box?.height).toBeGreaterThanOrEqual(44);
-    expect(box?.width).toBeGreaterThanOrEqual(44);
-    await form.getByRole("button", { name: "Cancel" }).tap();
-    await expect(form).toHaveCount(0);
-    gamePage.expectNoConsoleErrors();
+  test("an unknown shirt can be filed without discovering or rewarding a new player",async({page})=>{
+    const authority=()=>page.evaluate(()=>{
+      const g=(window as any).__GAME_STORE__.getState().gameState;
+      return {observations:Object.keys(g.observations),insight:g.scout.insightState?.points ?? 0,discoveries:g.discoveryRecords};
+    });
+    const before=await authority();
+    const reader=await findWitnessedSubject(page,/^(Home|Away) \d+$/);
+    const name=await reader.locator("article h2").innerText();
+    const mark=reader.getByTestId("fieldwork-mark");
+    expect((await mark.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await mark.tap();
+    await reader.getByTestId("fieldwork-finish").tap();
+    const marks=await page.evaluate(()=>Object.values((window as any).__GAME_STORE__.getState().gameState.reflectionJournal).flatMap((e:any)=>e.eyeTestMarks ?? []));
+    expect(marks).toContainEqual(expect.objectContaining({contextual:true, description:expect.stringContaining(name)}));
+    expect(await authority()).toEqual(before);
   });
 
-  test("tablet action controls sit on the watch floor without overflowing", async ({ gamePage }) => {
-    const page = gamePage.page;
-
-    for (const viewport of [
-      { width: 768, height: 900 },
-      { width: 1023, height: 900 },
-    ]) {
-      await page.setViewportSize(viewport);
-      const controls = page.getByTestId("mobile-observation-controls");
-      await expect(controls).toBeVisible();
-      const box = await controls.boundingBox();
-      expect(box).not.toBeNull();
-      expect(box!.x).toBeGreaterThanOrEqual(0);
-      expect(Math.abs(box!.y + box!.height - viewport.height)).toBeLessThanOrEqual(1);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 1);
-
-      const widths = await page.evaluate(() => ({
-        client: document.documentElement.clientWidth,
-        scroll: document.documentElement.scrollWidth,
-      }));
-      expect(widths.scroll).toBeLessThanOrEqual(widths.client + 1);
+  test("reader and controls fit tablet widths with no horizontal scrolling",async({page})=>{
+    for(const width of [768,1023]){
+      await page.setViewportSize({width,height:900});
+      const reader=page.getByTestId("fieldwork-reader");
+      expect(await reader.evaluate(el=>el.scrollWidth)).toBeLessThanOrEqual(width);
+      await expect(reader.getByTestId("fieldwork-finish")).toBeEnabled();
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
     }
-
-    gamePage.expectNoConsoleErrors();
   });
-});
-
-test("an unidentified shirt can be marked without creating a prospect", async ({ gamePage, page }) => {
-  await gamePage.goto();
-  await gamePage.injectMidGameState("youth");
-  const initial = await page.evaluate(() => {
-    const store = (window as any).__GAME_STORE__.getState();
-    const state = store.gameState;
-    const player = (Object.values(state.players) as Array<{ id: string; firstName: string; lastName: string; position: string }>)[0];
-    store.startObservationSession("schoolMatch", [{ playerId: player.id, name: `${player.firstName} ${player.lastName}`, position: player.position }], player.id);
-    return { observations: Object.keys(state.observations), insight: state.scout.insightState?.points ?? 0,
-      lessons: state.scout.development?.lessons ?? [], discoveries: state.discoveryRecords };
-  });
-  await page.getByRole("button", { name: "Begin Observation" }).click();
-  const pitch = page.getByTestId("observation-pitch");
-  await pitch.getByRole("button", { name: /^Track unidentified/ }).first().click();
-  await pitch.getByRole("button", { name: "Interpret this frame" }).click();
-  const form = page.getByRole("form", { name: "Record your observation" });
-  await form.getByLabel("Notebook annotation").fill("A light shirt cut off the near pass.");
-  await form.getByRole("button", { name: "Save mark" }).click();
-  await finishFilmWatch(page);
-  await fileFilmReflection(page);
-  const result = await page.evaluate(() => {
-    const state = (window as any).__GAME_STORE__.getState().gameState;
-    return {
-      initial: { observations: Object.keys(state.observations), insight: state.scout.insightState?.points ?? 0,
-        lessons: state.scout.development?.lessons ?? [], discoveries: state.discoveryRecords },
-      marks: (Object.values(state.reflectionJournal) as Array<{ eyeTestMarks?: { contextual?: true; note?: string }[] }>).flatMap(entry => entry.eyeTestMarks ?? []),
-    };
-  });
-  expect(result.marks).toContainEqual(expect.objectContaining({ contextual: true, note: "A light shirt cut off the near pass." }));
-  expect(result.initial).toEqual(initial);
-  gamePage.expectNoConsoleErrors();
 });
 
 test.describe("observation choice and insight integrity", () => {
@@ -444,39 +344,20 @@ test.describe("normal-motion mobile workspace anchoring", () => {
     });
   }
 
-  test("normal motion keeps the Watch phase bar on screen before and after scrolling", async ({ gamePage }, testInfo) => {
-    const page = gamePage.page;
+  test("mobile reader advances by touch while the game header remains anchored", async ({ gamePage }, testInfo) => {
+    const page=gamePage.page;
     await gamePage.startObservationSession("schoolMatch");
-    await page.getByRole("button", { name: /^Begin Observation$/ }).click();
-    const screen = page.locator('[data-game-screen="observation"]');
-    const style = await settleScreen(screen);
-    const controls = page.getByTestId("mobile-observation-controls");
-    const header = page.getByRole("banner");
-    const nextPhase = controls.getByRole("button", { name: "Next phase", exact: true });
-    await expect(nextPhase).toBeEnabled();
-    await page.getByRole("button", { name: "Frame transcript" }).click();
-    const before = { controls: await bounds(controls), header: await bounds(header) };
-    await testInfo.attach("watch-before-scroll", { body: await page.screenshot(), contentType: "image/png" });
-    const scrolling = await scrollContent(screen);
-    const after = { controls: await bounds(controls), header: await bounds(header) };
-    await testInfo.attach("watch-after-scroll", { body: await page.screenshot(), contentType: "image/png" });
-    await testInfo.attach("normal-motion-watch-geometry", {
-      body: JSON.stringify({ syntheticMidCareerBoundary: true, style, scrolling, before, after }, null, 2),
-      contentType: "application/json",
-    });
-    for (const frame of [before, after]) {
-      expectViewportAnchor(frame.controls, "bottom");
-      expectViewportAnchor(frame.header, "top");
-    }
-    expect.soft(Math.abs(after.controls.y - before.controls.y)).toBeLessThanOrEqual(1);
-    // Even translateY(0) retains a containing block with animation-fill-mode:both.
-    expect.soft(style.transform).toBe("none");
-    const phaseBefore = (await gamePage.getActiveSession())!.currentPhaseIndex;
-    await nextPhase.tap();
-    await expect.poll(async () => (await gamePage.getActiveSession())!.currentPhaseIndex).toBe(phaseBefore + 1);
+    await page.getByTestId("fieldwork-begin").tap();
+    const reader=page.getByTestId("fieldwork-reader");
+    await reader.getByTestId("fieldwork-focus").scrollIntoViewIfNeeded();
+    await expect(reader.getByTestId("fieldwork-focus")).toBeInViewport();
+    await testInfo.attach("touchline-before-advance",{body:await page.screenshot(),contentType:"image/png"});
+    expectViewportAnchor(await bounds(page.getByRole("banner")),"top");
+    const before=(await gamePage.getActiveSession())!.currentPhaseIndex;
+    await reader.getByTestId("fieldwork-next").tap();
+    await expect.poll(async()=>(await gamePage.getActiveSession())!.currentPhaseIndex).toBe(before+1);
     gamePage.expectNoConsoleErrors();
   });
-
   test("normal motion keeps mobile workspace header and navigation anchored while content scrolls", async ({ gamePage }, testInfo) => {
     const page = gamePage.page;
     await gamePage.navigateTo("calendar");

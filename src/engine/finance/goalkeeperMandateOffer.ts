@@ -1,3 +1,4 @@
+import { currentClubRoleDemand } from "./clubRoleDemand";
 import { isClubBlacklisted } from "../network/clubAccess";
 import type { GameState, Player, Position, UnsignedYouth } from "../core/types";
 import type { GoalkeeperMandate, MandateProspectRole, MandateVacancy, MandateVisit } from "../core/types/goalkeeperMandate";
@@ -203,6 +204,7 @@ export function makeOpeningGoalkeeperMandate(
     clubId: club.id,
     season: state.currentSeason,
     openingWeek: start,
+    roleDemand: currentClubRoleDemand(state,club,position,{season:state.currentSeason,week:start},{season:state.currentSeason,week:start+leadWeeks}),
     deadlineWeek: start + leadWeeks,
     closingWeek: start + 11,
     keeper: { ...prospect(keeper), ...(vacancy && { position }) },

@@ -71,7 +71,7 @@ async function overwriteHeadWithCorruptRecord(slot: number): Promise<void> {
     transaction.onerror = () => reject(transaction.error);
     transaction.oncomplete = () => resolve();
     transaction.objectStore("saves").put({
-      slot,
+      slot, fieldworkSlot: slot,
       schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
       savedAt: Date.now(),
       compressedState: Uint8Array.of(0),

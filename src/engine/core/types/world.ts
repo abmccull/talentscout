@@ -109,7 +109,9 @@ export interface Fixture {
   season?: number;
   week: number;
   played: boolean;
-  /** A few short passages retained only for league fixtures the scout personally attended. */
+  /** Facts actually witnessed on the touchline, including marks for later reports. */
+  fieldworkAccount?: import("../../match/officialFieldworkTypes").OfficialFieldworkAccount;
+  /** Historical pre-fieldwork match recordings. */
   attendedFilm?: import("../../observation/touchlineFilmTypes").PhysicalEyeTestClip[];
   homeGoals?: number;
   awayGoals?: number;

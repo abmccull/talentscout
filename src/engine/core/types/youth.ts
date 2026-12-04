@@ -181,6 +181,15 @@ export interface ReflectionFlaggedMomentRecord {
 }
 
 export interface ReflectionJournalEntry {
+  filedAsRoutine?: true;
+  /** Public source information pinned when the scout visited each pitch. */
+  fieldSources?: Record<string, { country: string; publishedSheet?: string }>;
+  /** Subsequent identification enquiries. The original anonymous note stays as witnessed. */
+  fieldIdentifications?: import("../../fieldwork/identification").FieldIdentification[];
+  /** Immutable accounts of the spells actually witnessed. */
+  fieldAccounts?: import("../../fieldwork/account").WitnessedFieldAccount[];
+  /** Private reconciliation for an anonymous shirt actually seen at a real rostered visit. */
+  fieldIdentityIndex?: Record<string,string>;
   recordedForStaff?: boolean;
   filmOpinions?: import("../../finance/colleagueFilm").ColleagueFilmOpinion[];
   /** Named shirts identifiable in the passages attended. Kept separate from personally marked players. */

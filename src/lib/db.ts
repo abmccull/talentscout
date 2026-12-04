@@ -11,7 +11,7 @@ import { AUTOSAVE_SLOT, SAVE_DATABASE_NAME } from "./saveDatabase";
 export { AUTOSAVE_SLOT } from "./saveDatabase";
 import Dexie, { type EntityTable } from "dexie";
 import {
-  createSaveRecord, decodeSave, migrateSaveRecord, migrateSaveState, recordsHaveEquivalentPersistentContent,
+  createSaveRecord, decodeSave, migrateSaveRecord, migrateSaveState, recordsHaveEquivalentPersistentContent, verifyEncodedMigration,
   MAX_MANUAL_SLOTS, type PreparedSave, type SaveHeadMetadata, type SaveRecord, type StoredSaveRecord,
 } from "./localSaveCodec";
 export { migrateSaveRecord, migrateSaveState, MAX_MANUAL_SLOTS, type SaveRecord } from "./localSaveCodec";
@@ -20,7 +20,7 @@ import { encodeSaveState } from "./saveEncodingWorkerClient";
 import type { GameState, LeaderboardEntry } from "@/engine/core/types";
 import type { CountryData } from "@/data/types";
 import {
-  CURRENT_SAVE_SCHEMA_VERSION,
+  CURRENT_SAVE_SCHEMA_VERSION, assertSaveSchemaVersion, supportsSaveSchema,
   SaveMigrationError,
 } from "@/lib/saveEnvelope";
 import { readPlayerExperience, mergePersistedPlayerExperience } from "@/lib/playerExperience";
@@ -247,8 +247,27 @@ db.version(6).stores({
   await transaction.table("saveMetadata").bulkPut(entries);
 });
 
-// Remote acknowledgement metadata only. All portable careers remain schema v5.
+// Remote acknowledgement metadata only. Database versions and portable envelopes are independent.
 db.version(7).stores({ steamSyncBases: "slot" });
+
+// IndexedDB enforces the inbound primary key even for an older binary. A v5
+// writer constructs rows with only "slot"; its put aborts instead of replacing
+// the v6 head. All versions below run in one native versionchange transaction.
+// Retain every slot, including invalid legacy payloads, across the table swap.
+db.version(8).stores({ fieldworkUpgrade: "slot" }).upgrade(async tx => {
+  for (const slot of await tx.table("saves").toCollection().primaryKeys()) {
+    const row = await tx.table("saves").get(slot);
+    await tx.table("fieldworkUpgrade").put({ ...row, fieldworkSlot: row.slot });
+  }
+});
+db.version(9).stores({ saves: null });
+db.version(10).stores({ saves: "fieldworkSlot, &headToken, slot" }).upgrade(async tx => {
+  for (const slot of await tx.table("fieldworkUpgrade").toCollection().primaryKeys()) {
+    await tx.table("saves").put(await tx.table("fieldworkUpgrade").get(slot));
+  }
+});
+db.version(11).stores({ fieldworkUpgrade: null });
+
 
 export async function rememberSteamBase(slot: number, account: string, digest: string): Promise<void> {
   await db.steamSyncBases.put({ slot, account, digest });
@@ -259,6 +278,7 @@ export async function rememberSteamBase(slot: number, account: string, digest: s
 // Public API
 // ---------------------------------------------------------------------------
 
+const FIELDWORK_UPGRADE_BACKUP = "Original career before the fieldwork upgrade";
 export const MAX_PREVIOUS_GENERATIONS_PER_SLOT = 3;
 export const MAX_CONFLICT_ARCHIVES_PER_SLOT = 10;
 export const MAX_ARCHIVE_LOGICAL_BYTES_PER_SLOT = 128 * 1024 * 1024;
@@ -359,8 +379,8 @@ async function isVerifiedPriorWeek(row: StoredSaveRecord, candidate: SaveRecord)
 }
 
 async function putSave(row: StoredSaveRecord): Promise<void> {
-  const { compressedState: _compressedState, headToken: _headToken, ...metadata } = row;
-  const head = { ...row, headToken: globalThis.crypto.randomUUID() };
+  const { compressedState: _compressedState, headToken: _headToken, fieldworkSlot: _key, ...metadata } = row;
+  const head = { ...row, fieldworkSlot: row.slot, headToken: globalThis.crypto.randomUUID() };
   await db.saves.put(head);
   rememberVerifiedHead(head);
   await db.saveMetadata.put(metadata);
@@ -434,6 +454,9 @@ async function archivePendingSupabaseHead(slot: number, pins: Set<string>): Prom
 async function pruneArchives(slot: number): Promise<void> {
   const archives = await db.archiveMetadata.where("slot").equals(slot).toArray();
   const protectedIds = await queuedSupabaseArchives(slot);
+  // Retain the last verified pre-fieldwork source even after several new autosaves.
+  const preUpgrade = archives.filter(row => row.reason === FIELDWORK_UPGRADE_BACKUP).sort(newestArchiveFirst)[0];
+  if (preUpgrade) protectedIds.add(preUpgrade.id);
   const deleteIds = new Set<string>();
   for (const kind of ["previous-generation", "conflict-loser"] as const) {
     const matching = archives.filter(archive => archive.kind === kind).sort(newestArchiveFirst);
@@ -514,12 +537,18 @@ async function commitCandidate(candidate: SaveRecord, startedAt: number): Promis
     const verified = previous && await isVerifiedPriorWeek(previous, candidate);
     let current: SaveRecord | undefined;
     if (previous && !verified) {
-      try { current = await unpackSave(previous); } catch { /* Damaged heads cannot be archived. */ }
+      try { current = await unpackSave(previous); } catch (error) {
+        if (error instanceof SaveMigrationError && error.code === "FUTURE_VERSION") throw error;
+        if (previous.schemaVersion === 5) throw new SaveMigrationError("CORRUPT_SAVE",
+          "The original career could not be verified for upgrade. Use another slot or restore a verified backup.");
+        // Damaged current-schema heads cannot enter the recovery archive.
+      }
     }
-    if (current && recordsHaveEquivalentPersistentContent(current, candidate)) {
+    if (previous?.schemaVersion === candidate.schemaVersion && current && recordsHaveEquivalentPersistentContent(current, candidate)) {
       return { record: current, previousValid: true };
     }
     packed ??= await packSave(candidate);
+    if (previous?.schemaVersion === 5) await verifyEncodedMigration(candidate, packed);
     return { record: candidate, previousValid: Boolean(current || verified), packed };
   });
 }
@@ -532,6 +561,7 @@ async function commitPrepared<R extends SaveHeadMetadata>(
   while (!commit) {
     // Preparation may yield. Recheck the same head under the write lock before deduping or replacing it.
     const previous = await db.saves.get(slot);
+    if (previous && previous.schemaVersion > CURRENT_SAVE_SCHEMA_VERSION) assertSaveSchemaVersion(previous.schemaVersion);
     const { record, previousValid, packed } = await prepare(previous);
     commit = await db.transaction("rw", [db.saves, db.saveMetadata, db.saveArchives, db.archiveMetadata, db.saveSyncIntents], async (): Promise<SaveGameCommit<R> | null> => {
       if (previous?.headToken) {
@@ -551,7 +581,8 @@ async function commitPrepared<R extends SaveHeadMetadata>(
       if (previous && previousValid) {
         const archive = await putArchive({
           id: archiveIdForPrevious(previous), slot, kind: "previous-generation", source: "local",
-          createdAt: record.savedAt, reason: "Replaced by a newer local save",
+          createdAt: record.savedAt, reason: previous.schemaVersion === 5 && packed.schemaVersion === 6
+            ? FIELDWORK_UPGRADE_BACKUP : "Replaced by a newer local save",
         }, previous);
         archivedBytes = archive.logicalBytes ?? 0;
         persistenceFaultInjector?.("after-archive-before-head");
@@ -606,7 +637,7 @@ export async function loadGameWithRecovery(
     mergePersistedPlayerExperience(record.playerExperience);
     return { state: record.state, record };
   } catch (headError) {
-    if (rawRecord.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION) throw headError;
+    if (!supportsSaveSchema(rawRecord.schemaVersion) || (headError instanceof SaveMigrationError && headError.code === "FUTURE_VERSION")) throw headError;
     const archives = await db.archiveMetadata
       .where("[slot+kind]")
       .equals([slot, "previous-generation"])
@@ -854,6 +885,7 @@ export async function restoreSaveArchive(id: string): Promise<SaveRecord> {
     const currentRaw = await db.saves.get(archive.slot);
     let current: SaveRecord | undefined;
     if (currentRaw) {
+      if (currentRaw.schemaVersion > CURRENT_SAVE_SCHEMA_VERSION) assertSaveSchemaVersion(currentRaw.schemaVersion);
       try {
         current = await unpackSave(currentRaw);
       } catch {
@@ -1076,7 +1108,7 @@ async function hydrateSaveSyncTask(
       return { status: "upload" as const, task, head: archived.record };
     }
     if (!head) throw new Error("The queued cloud upload has no authoritative local save.");
-    if (head.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION || !Number.isSafeInteger(head.storageRevision)
+    if (!supportsSaveSchema(head.schemaVersion) || !Number.isSafeInteger(head.storageRevision)
       || !Number.isSafeInteger(task.sourceStorageRevision) || task.sourceStorageRevision < 1
       || head.storageRevision! < task.sourceStorageRevision) {
       throw new Error("The local save journal is older than the queued cloud revision or its revision is invalid.");

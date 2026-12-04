@@ -27,6 +27,7 @@ import { generateCommentary } from "./recordedCommentary";
 import { applyTacticalModifiers, getTacticalQualityModifier } from "./tactics";
 
 import { generateCardEvents } from "./discipline";
+import { getFieldworkProblem } from "../fieldwork/incidents";
 import { trialRoutes } from "../reports/trialFootball";
 import { describeOfficialEvent, officialPassages, type OfficialMatchSheet } from "./officialPassages";
 import { playGoals, starter, type MatchAppearance } from "./simulatedEvents";
@@ -820,7 +821,9 @@ function observeOfficialMatch(rng: RNG, context: MatchContext, sheet: OfficialMa
     const events: MatchEvent[] = passage.map(event => {
       const player = players.get(event.playerId);
       const role = event.rolePassage;
-      const attributesRevealed = role ? [...trialRoutes[role.position][role.route].skills] : player && !event.card ? EVENT_REVEALED[event.type] : [];
+      const skill = role?.fieldwork && getFieldworkProblem(role.fieldwork.problemId)?.skill;
+      const attributesRevealed = role?.fieldwork ? (skill ? [skill] : [])
+        : role ? [...trialRoutes[role.position][role.route].skills] : player && !event.card ? EVENT_REVEALED[event.type] : [];
       const fixtureSide = sheet.ratings[event.playerId]?.fixtureSide ?? (player && (homeIds.has(player.id) ? "home" : "away"));
       let description = describeOfficialEvent(event, playerName);
       if (fixtureSide && event.type === "goal") {
@@ -838,7 +841,11 @@ function observeOfficialMatch(rng: RNG, context: MatchContext, sheet: OfficialMa
       return { ...event, fixtureSide, description, attributesRevealed, quality: role ? 5 : quality };
     });
     const nearby = selectInvolvedPlayers(rng, active.filter(p => homeIds.has(p.id)), active.filter(p => !homeIds.has(p.id)));
-    const participants = events.flatMap(e => e.substituteId ? [e.playerId, e.substituteId] : [e.playerId]);
+    const participants = events.flatMap(e => {
+      const incident = e.rolePassage?.fieldwork;
+      if (incident) return [e.playerId, incident.partnerId, incident.opponentId];
+      return e.substituteId ? [e.playerId, e.substituteId] : [e.playerId];
+    });
     const involvedPlayerIds = [...new Set([...nearby, ...participants.filter(id => players.has(id))])];
     const names = [...new Set(events.flatMap(e => playerName(e.playerId) ?? []))];
     const description = names.length ? `Involved in this passage: ${names.join(", ")}.` : "No identifiable action in this passage.";

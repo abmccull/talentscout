@@ -5,7 +5,7 @@ import {
 } from "@/lib/saveEnvelope";
 import { migrateSaveRecord, migrateSaveState } from "@/lib/db";
 
-describe("schema-five saves", () => {
+describe("v5 and v6 career envelopes", () => {
   it("preserves a native golden career and isolates both the live state and a second load", () => {
     const record = migrateSaveRecord(golden);
     expect(record.schemaVersion).toBe(CURRENT_SAVE_SCHEMA_VERSION);
@@ -29,7 +29,7 @@ describe("schema-five saves", () => {
   });
 
   it("distinguishes a future schema from a damaged current envelope", () => {
-    expect(() => migrateSaveRecord({...golden, schemaVersion: 6})).toThrowError(expect.objectContaining({code: "FUTURE_VERSION"}));
+    expect(() => migrateSaveRecord({...golden, schemaVersion: CURRENT_SAVE_SCHEMA_VERSION + 1})).toThrowError(expect.objectContaining({code: "FUTURE_VERSION"}));
     for (const invalid of [{state: null}, {savedAt: -1}, {buildVersion: ""}, {slot: 6}, {name: ""}]) {
       expect(() => migrateSaveRecord({...golden, ...invalid})).toThrowError(expect.objectContaining({code: "CORRUPT_SAVE"}));
     }

@@ -78,6 +78,8 @@ export interface HomeBaseRelocationRecord {
 }
 
 export interface ScoutDevelopmentLesson {
+  /** Frozen account for an anonymous field exercise, retained at settlement. */
+  practiceAccount?: { prompt: string; question: string; answer: string; feedback: string };
   /** Held-out teaching film. Anonymous practice actors never enter a real prospect's dossier. */
   practiceFilm?: {
     clip: import("../../observation/eyeTestPossessions").EyeTestClip;

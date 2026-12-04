@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const e2ePort = Number(process.env.PLAYWRIGHT_PORT ?? "3000");
+const e2eBuildDir = process.env.PLAYWRIGHT_BUILD_DIR ?? "out-e2e";
 const e2eBaseUrl = `http://127.0.0.1:${e2ePort}`;
 
 export default defineConfig({
@@ -33,7 +34,7 @@ export default defineConfig({
   ],
 
   webServer: {
-    command: `node scripts/serve-static.mjs --dir out-e2e --port ${e2ePort} --require-e2e-bridge`,
+    command: `node scripts/serve-static.mjs --dir "${e2eBuildDir}" --port ${e2ePort} --require-e2e-bridge`,
     url: e2eBaseUrl,
     reuseExistingServer: false,
     timeout: 30_000,

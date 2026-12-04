@@ -66,7 +66,7 @@ import {
 import { YouthPortraitWithFallback } from "./YouthPortrait";
 import { ObservationPitch } from "./observation/ObservationPitch";
 import { FieldworkExit } from "./observation/FieldworkExit";
-import { scheduleFilmPreparation } from "./observation/prepareObservationFilm";
+import { FieldVisitReader } from "./observation/FieldVisitReader";
 import { OriginalWatchRead } from "./observation/EyeTestEvidenceNote";
 import { LeaveObservationButton } from "./observation/LeaveObservationButton";
 import { FOLLOW_UP_CONDITIONS, RETURN_MATCHES, WATCH_POSITIONS } from "@/engine/observation/eyeTestFollowUp";
@@ -1028,11 +1028,6 @@ export function ObservationScreen() {
   const setScreen = useGameStore((s) => s.setScreen);
   const { playSFX } = useAudio();
 
-  const openingFilm = activeSession?.state === "setup" ? activeSession.recordedFilm?.[0] : undefined;
-  useEffect(() => {
-    if (openingFilm?.v === 3 && openingFilm.performanceRevision === 2) return scheduleFilmPreparation(openingFilm);
-  }, [openingFilm]);
-
   useEffect(() => {
     if (!activeSession) setScreen("dashboard");
   }, [activeSession, setScreen]);
@@ -1268,6 +1263,9 @@ export function ObservationScreen() {
     );
   }
 
+  if (activeSession.fieldAccount && (activeSession.state==="setup" || activeSession.state==="active")) {
+    return <GameLayout chrome="watch"><FieldVisitReader key={activeSession.id} session={activeSession}/></GameLayout>;
+  }
   const { state, mode } = activeSession;
   const ModeIcon = MODE_ICONS[mode];
   const isLiveWatch = mode === "fullObservation";
@@ -1352,11 +1350,11 @@ export function ObservationScreen() {
               <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="active-observation-layout">
                 <div key={filmWatch ? `${activeSession.id}:${currentPhase.index}` : "notebook"}
                   ref={filmWatch ? filmViewportRef : undefined}
-                  className={filmWatch ? "flex min-h-0 flex-1 flex-col overflow-y-auto scroll-py-2" : "grid min-h-0 min-w-0 flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:grid-cols-[minmax(0,1fr)_390px] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden lg:pb-0 xl:grid-cols-[minmax(0,1fr)_420px]"}>
-                <div className={filmWatch ? "contents" : "flex min-h-0 min-w-0 flex-col"}>
-                  <ObservationPitch session={activeSession} phase={currentPhase} selectedPlayerId={selectedPitchPlayerId} onSelectPlayer={handlePitchPlayerSelect} showHalfTimeLink={filmWatch && isHalfTime && !activeSession.halftimeApproach} />
-                  {filmWatch && Boolean(activeSession.fieldwork?.completedPassages?.length) && <FieldworkExit session={activeSession} subjectId={selectedPitchPlayerId} />}
-                </div>
+                  className={filmWatch ? "flex min-h-0 flex-1 flex-col overflow-y-auto scroll-py-2" : "grid min-h-0 min-w-0 flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:mx-auto lg:w-full lg:max-w-4xl lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden lg:pb-0"}>
+                {filmWatch && <div className="contents">
+                  <ObservationPitch session={activeSession} phase={currentPhase} selectedPlayerId={selectedPitchPlayerId} onSelectPlayer={handlePitchPlayerSelect} showHalfTimeLink={isHalfTime && !activeSession.halftimeApproach} />
+                  {Boolean(activeSession.fieldwork?.completedPassages?.length) && <FieldworkExit session={activeSession} subjectId={selectedPitchPlayerId} />}
+                </div>}
                 {filmWatch && isHalfTime && <HalftimeApproachPanel selected={activeSession.halftimeApproach} onSelect={handleHalftimeApproach} onReturnToFilm={returnToFilm} />}
                 {!filmWatch && <aside className="flex min-h-0 min-w-0 flex-col bg-[var(--background)] pb-6 lg:overflow-y-auto" aria-label="Your scouting notebook" ref={notebookRef}>
                   {activeSession.eyeTestVersion !== 1 && <FocusPanel session={activeSession} onAllocateFocus={handleAllocateFocus} onRemoveFocus={handleRemoveFocus} selectedPlayerId={selectedPitchPlayerId} />}

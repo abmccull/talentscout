@@ -342,8 +342,10 @@ it("opens a real depth instruction after loading a mature independent save and p
   useGameStore.getState().startObservationSession(booked.type,
     [{ playerId: m.keeper.playerId, name: m.keeper.name, position: m.keeper.position! }], first.playerId,
     { activityInstanceId: getInteractiveActivityCompletionKey(booked, first.day) });
-  const film = useGameStore.getState().activeSession!.recordedFilm![0];
-  expect(film.actors).toEqual(expect.arrayContaining([expect.objectContaining({ id: first.playerId, position: m.keeper.position })]));
+  const account = useGameStore.getState().activeSession!.fieldAccount!;
+  expect(account.sourceId).toBe(first.sourceId);
+  expect(account.participants).toEqual(expect.arrayContaining([expect.objectContaining({playerId:first.playerId})]));
+  expect(account.witnessed).toEqual([]);
   useGameStore.setState({ activeSession: null });
 });
 

@@ -7,14 +7,14 @@
  */
 
 import { RUN_RULES_VERSION } from "@/engine/run";
-import { packSaveRecord } from "../../electron/save-rating-codec";
+import { CURRENT_SAVE_SCHEMA_VERSION, supportsSaveSchema, packSaveRecord } from "../../electron/save-rating-codec";
 import {
   migratePlayerExperience,
   readPlayerExperience,
   type PlayerExperienceRecord,
 } from "@/lib/playerExperience";
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 5;
+export { CURRENT_SAVE_SCHEMA_VERSION, supportsSaveSchema };
 export const CURRENT_RULES_VERSION = RUN_RULES_VERSION;
 export const CURRENT_BUILD_VERSION =
   process.env.NEXT_PUBLIC_BUILD_VERSION ?? "development";
@@ -104,10 +104,10 @@ export function assertSaveSchemaVersion(version: unknown): void {
     );
   }
 
-  if (suppliedVersion < CURRENT_SAVE_SCHEMA_VERSION) {
+  if (!supportsSaveSchema(suppliedVersion)) {
     throw new SaveMigrationError(
       "UNSUPPORTED_VERSION",
-      `Save schema ${suppliedVersion} is from an earlier development build. This build supports schema ${CURRENT_SAVE_SCHEMA_VERSION}. Start a new career to continue.`,
+      `Save schema ${suppliedVersion} is from an earlier development build. Open it with its original build.`,
     );
   }
 }
@@ -123,7 +123,9 @@ export function migrateSaveEnvelope(raw: unknown): SaveEnvelope<unknown> & Recor
 
   assertSaveSchemaVersion(raw.schemaVersion);
   assertEnvelopeShape(raw);
-  return { ...raw, playerExperience: migratePlayerExperience(raw.playerExperience) };
+  // Do not change the source envelope or regenerate evidence on load. v6 adds optional
+  // visit records. Old citations, paid bookings, clip versions and progress carry through.
+  return { ...raw, schemaVersion: CURRENT_SAVE_SCHEMA_VERSION, playerExperience: migratePlayerExperience(raw.playerExperience) };
 }
 
 export function createSaveEnvelope<TState>(
@@ -150,7 +152,7 @@ export function extractSaveStatePayload(raw: unknown): unknown {
   return migrateSaveEnvelope(raw).state;
 }
 
-/** Produce portable v5 JSON before enforcing file or IPC byte limits. */
+/** Produce portable career JSON before enforcing file or IPC byte limits. */
 export function serializeSaveEnvelope(record: SaveEnvelope<unknown>): string {
   return JSON.stringify(packSaveRecord(record));
 }

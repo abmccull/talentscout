@@ -201,7 +201,7 @@ export interface GameStoreState {
   respondToPlacementCheck: (eventId: string, choice: "visit" | "file") => void;
   adviseYouthPlacement: (youthId: string, advice: { kind: "recommend"; offerId: string } | { kind: "wait" | "decline" }) => void;
   chooseYouthAgencyTerms: (reportId: string, choice: import("@/engine/core/types/agencyPlacement").AgencyPlacementQuote["choice"]) => void;
-  chooseAcademyCandidate: (briefId: string, choice: import("@/engine/youth/employerVacancy").VacancyChoice, playerId?: string, citedObservationId?: string) => void;
+  chooseAcademyCandidate: (briefId: string, choice: import("@/engine/youth/employerVacancy").VacancyChoice, playerId?: string, citedObservationId?: string, conditionId?: string) => void;
   delegatePlacementCheck: (eventId: string, employeeId: string) => void;
   currentScreen: GameScreen;
   setScreen: (screen: GameScreen) => void;
@@ -220,6 +220,9 @@ export interface GameStoreState {
   activeMatch: {
     fixtureId: string;
     officialResult?: import("@/engine/core/weekly/types").OfficialFixture;
+    commentaryOnly?: true;
+    commentaryTargetId?: string | null;
+    fieldwork?: import("@/engine/match/officialFieldworkTypes").OfficialFieldworkProgress;
     matchPositions?: Record<string, import("@/engine/core/types").Position>;
     homeStarterIds?: string[];
     awayStarterIds?: string[];
@@ -335,13 +338,16 @@ export interface GameStoreState {
   scheduleMatch: (fixtureId: string, seniorCallId?: string, watchQuestionPlayerId?: string) => boolean;
   startMatch: (fixtureId: string, seniorCallId?: string) => void;
   advancePhase: () => void;
+  chooseMatchVantage: (playerId: string | null, lens?: FocusSelection["lens"], area?: import("@/engine/fieldwork/areas").FieldArea) => void;
+  interpretMatchMark: (sourceId:string,reading:import("@/engine/match/officialFieldworkTypes").OfficialScoutReading) => void;
+  markMatchAccount: (sourceId: string) => void;
+  undoMatchMark: (sourceId: string) => void;
   setFocus: (playerId: string, lens: FocusSelection["lens"]) => void;
   endMatch: () => void;
 
   activeSession: ObservationSession | null;
   sessionReturnScreen: GameScreen | null;
   lastReflectionResult: ReflectionResult | null;
-  setContactRecordingEnabled: (enabled: boolean) => void;
   startObservationSession: (
     activityType: string,
     playerPool: Array<{ playerId: string; name: string; position: string }>,
@@ -357,6 +363,13 @@ export interface GameStoreState {
   chooseTouchlineAction: (choice: "introduction" | "stay") => void;
   checkContactClaim: (playerId: string, claimId: string) => void;
   advanceSessionPhase: () => void;
+  fileRoutineVisit: () => boolean;
+  draftFieldReading: (factId:string,reading:import("@/engine/fieldwork/account").FieldReading) => void;
+  addFieldReading: (factId:string, reading:import("@/engine/fieldwork/account").FieldReading) => boolean;
+  undoFieldMark: (factId:string) => boolean;
+  fileFieldFact: (factId:string) => boolean;
+  chooseFieldFocus: (alias:number | null, area?: import("@/engine/fieldwork/areas").FieldArea) => void;
+  chooseFieldPitch: (pitchId:string) => void;
   selectFieldworkSubject: (playerId: string) => void;
   completeFieldworkPassage: (sessionId: string, phaseIndex: number) => void;
   finishFieldwork: (subject?: string | null) => boolean;
@@ -386,14 +399,14 @@ export interface GameStoreState {
   dismissInsightResult: () => void;
 
   startReport: (playerId: string) => void;
-  sendSeniorIntroduction: (playerId: string, clubId: string, choice: "guaranteed" | "upside", quoteId: string, reportId?: string) => void;
+  sendSeniorIntroduction: (playerId: string, clubId: string, choice: "guaranteed" | "upside", quoteId: string, reportId?: string, conditionId?: string) => void;
   closeSeniorScoutingCall: (id: string, passReportId?: string) => void;
   endorseVacancyFieldReport: (callId: string, workId: string) => void;
   askTrialEnquiry: (vacancyId: string, playerId: string, topic: import("@/engine/finance/trialEnquiries").TrialEnquiryTopic) => Promise<void>;
   saveTrialComparison: (input: import("@/engine/finance/trialComparisonRecords").TrialComparisonInput) => Promise<void>;
   applyProspectBackingDecision: (caseId: string, decision: import("@/engine/core/types/prospectBacking").ProspectBackingDecision) => Promise<void>;
   bookBackingVisit: (caseId: string, fixtureId: string, observerId: string) => Promise<void>;
-  submitVacancyLoan: (callId: string, playerId: string, reportId: string) => Promise<void>;
+  submitVacancyLoan: (callId: string, playerId: string, reportId: string, conditionId?: string) => Promise<void>;
   enquirePlacementMinutes: (playerId: string, clubId: string) => Promise<void>;
   submitReport: (
     conviction: ConvictionLevel,
@@ -619,6 +632,7 @@ export interface GameStoreState {
   buyTournamentAccreditation: (editionId: string) => void;
   buyTouchlineCamera: () => void;
   askForFilmOpinion: (markId: string, employeeId: string) => void;
-  bookOrdinaryFixture: (eventId: string, day: number, observerId: string, playerId?: string) => void;
+  identifyFieldShirt: (entryId: string, markId: string, source: string) => Promise<void>;
+  bookOrdinaryFixture: (eventId: string, day: number, observerId: string, playerId?: string, mode?: "delegate" | "coAttend") => void;
   cancelOrdinaryFixture: (bookingId: string) => void;
 }

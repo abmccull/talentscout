@@ -1,3 +1,4 @@
+import { filedPublicSheetContext } from "@/engine/match/officialFieldworkTypes";
 /**
  * Report writing & submission actions extracted from gameStore.
  *
@@ -151,6 +152,11 @@ export function createReportActions(get: GetState, set: SetState) {
           teamSheet: bookDelegateTeamSheet, dateGrounds: dateScheduleGrounds,
         });
       }),
+    identifyFieldShirt: (entryId: string, markId: string, source: string) =>
+      applyTrialDecision(async () => {
+        const { identifyFieldShirt } = await import("@/engine/fieldwork/identification");
+        return state => identifyFieldShirt(state, entryId, markId, source);
+      }),
     askTrialEnquiry: (vacancyId: string, playerId: string, topic: TrialEnquiryTopic) =>
       applyTrialDecision(async () => {
         const { askTrialEnquiry } = await import("@/engine/finance/trialEnquiries");
@@ -161,10 +167,10 @@ export function createReportActions(get: GetState, set: SetState) {
         const { saveTrialComparison } = await import("@/engine/finance/trialComparisons");
         return state => saveTrialComparison(state, input);
       }),
-    submitVacancyLoan: (callId: string, playerId: string, reportId: string) =>
+    submitVacancyLoan: (callId: string, playerId: string, reportId: string, conditionId?: string) =>
       applyTrialDecision(async () => {
         const { submitVacancyLoan } = await import("@/engine/finance/vacancyLoanTrial");
-        return state => submitVacancyLoan(state, callId, playerId, reportId);
+        return state => submitVacancyLoan(state, callId, playerId, reportId, conditionId);
       }),
     enquirePlacementMinutes: (playerId: string, clubId: string) =>
       applyTrialDecision(async () => {
@@ -187,10 +193,10 @@ export function createReportActions(get: GetState, set: SetState) {
       set({ gameState: next });
       queueGameplayAutosave(snapshotPersistedGameState(next, current.activeSession), set);
     },
-    sendSeniorIntroduction: (playerId: string, clubId: string, choice: "guaranteed" | "upside", quoteId: string, reportId?: string) => {
+    sendSeniorIntroduction: (playerId: string, clubId: string, choice: "guaranteed" | "upside", quoteId: string, reportId?: string, conditionId?: string) => {
       const current = get();
       if (!current.gameState || current.weekSimulation || isWeekPlanningLocked(current.gameState)) return;
-      const next = sendSeniorIntroduction(current.gameState, playerId, clubId, choice, quoteId, reportId);
+      const next = sendSeniorIntroduction(current.gameState, playerId, clubId, choice, quoteId, reportId, undefined, undefined, conditionId);
       if (next === current.gameState) return;
       set({ gameState: next });
       queueGameplayAutosave(snapshotPersistedGameState(next, current.activeSession), set);
@@ -541,6 +547,10 @@ export function createReportActions(get: GetState, set: SetState) {
       }
 
       report = attachReportEvidence(report, observations, previousReport);
+      if (seniorReport) {
+        const publicMatchSheet = filedPublicSheetContext(gameState,report.playerId);
+        if (publicMatchSheet.length) report = { ...report, publicMatchSheet };
+      }
       if (isPass) report = { ...report, positionAtPass: positionWhenPassing(gameState, player, report) };
       if (report.seniorMinutesForecast) {
         report = { ...report, forecastWatchSourceIds: forecastWatchSources(report, availableEvidenceCards) };

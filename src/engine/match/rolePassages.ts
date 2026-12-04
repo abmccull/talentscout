@@ -1,5 +1,6 @@
 import type { MatchRolePassage, PlayerAttribute, Position } from "../core/types";
 import type { RNG } from "../rng";
+import { describeFieldworkIncident, getFieldworkProblem, isFieldworkIncident } from "../fieldwork/incidents";
 import type { MatchAppearance } from "./simulatedEvents";
 import { trialRoutes } from "../reports/trialFootball";
 
@@ -48,7 +49,9 @@ export function isMatchRolePassage(value: unknown): value is MatchRolePassage {
   const row = value as Partial<MatchRolePassage>;
   return typeof row.position === "string" && Object.hasOwn(actions, row.position)
     && typeof row.minute === "number" && Number.isInteger(row.minute) && row.minute >= 1 && row.minute <= 90
-    && (row.route === 0 || row.route === 1) && typeof row.completed === "boolean";
+    && (row.route === 0 || row.route === 1) && typeof row.completed === "boolean"
+    && (row.fieldwork === undefined || (isFieldworkIncident(row.fieldwork)
+      && getFieldworkProblem(row.fieldwork.problemId)?.position === row.position && row.completed === (row.fieldwork.resolution === 0)));
 }
 
 const matchups: Record<Position, readonly Position[]> = {
@@ -79,11 +82,16 @@ export function playRolePassage(rng: RNG, appearance: MatchAppearance, position:
 }
 
 export function describeRolePassage(action: MatchRolePassage): string {
+  if (action.fieldwork) return "was observed in this passage. " + describeFieldworkIncident(action.fieldwork, "actor").replace(/\.$/, "");
   return actions[action.position][action.route][action.completed ? 0 : 1];
 }
 
 /** A cross and a shot are different handling questions. A cleared passing lane need not create a shooting opportunity. */
 export function rolePassageAnswers(passage: MatchRolePassage, question: string): boolean {
+  if (passage.fieldwork) {
+    const problem = getFieldworkProblem(passage.fieldwork.problemId);
+    return problem !== undefined && (question === problem.briefId || problem.questions.includes(question));
+  }
   const { position, route } = passage;
   if (question === "trial-" + position) return true;
   if ((position === "LB" || position === "RB") && (question === "trial-LB" || question === "trial-RB")) return true;

@@ -49,6 +49,7 @@ const recordedActions: ReadonlyArray<readonly [keyof MatchPlayerStats, Focus]> =
 ];
 
 export interface OrdinaryObservationContext {
+  witness?: import("./fixtureWitness").StaffWitness;
   disputedAttribute?: Focus;
   requestedRole?: Position;
   requestedFirstTouch?: boolean;

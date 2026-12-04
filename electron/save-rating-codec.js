@@ -2,6 +2,9 @@
 
 // Pure JSON codec shared by the renderer and Electron. Per-match property order is
 // retained so restoring a save reproduces its original JSON, including custom stats.
+const CURRENT_SAVE_SCHEMA_VERSION = 6;
+// The envelope is additive. Older clip formats retain their own independent recording version.
+const supportsSaveSchema = version => version === 5 || version === CURRENT_SAVE_SCHEMA_VERSION;
 const FORMAT = "TSMR1";
 const PLAYER = -1;
 const FIXTURE = -2;
@@ -73,7 +76,7 @@ function invalid() {
 }
 
 function packSaveRecord(record) {
-  if (!isObject(record) || record.schemaVersion !== 5) return record;
+  if (!isObject(record) || !supportsSaveSchema(record.schemaVersion)) return record;
   const state = packRatingState(record.state);
   return state === record.state ? record : { ...record, state };
 }
@@ -168,4 +171,4 @@ function unpackRatingState(state) {
   return { ...state, fixtures, matchRatings: ratings };
 }
 
-module.exports = { packRatingState, unpackRatingState, packSaveRecord, packSaveFileText };
+module.exports = { CURRENT_SAVE_SCHEMA_VERSION, supportsSaveSchema, packRatingState, unpackRatingState, packSaveRecord, packSaveFileText };

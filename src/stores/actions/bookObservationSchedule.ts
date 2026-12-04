@@ -10,6 +10,7 @@ import { normalizeCountryKey } from "@/lib/country";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { findEyeTestSourceMark, getReturnMatchOpponents, suggestedReturnMatch } from "@/engine/observation/eyeTestFollowUp";
 import { bookFieldVisitNames } from "./fieldVisitRoster";
+import { buildTournamentPitchPlan } from "@/engine/fieldwork/tournament";
 import { alreadyHandedOff } from "@/engine/finance/fieldFixtureHandoff";
 import { clubForOfficialFixture } from "@/engine/world/continentalCompetition";
 import { isSchoolMatchProspect } from "@/engine/world/schoolMatch";
@@ -70,7 +71,7 @@ function schoolMatchEntrants(state: GameState, ground: GroundSnapshot, youth: Un
   return [...team(home), ...team(away)];
 }
 
-function settlePlayers(state: GameState, activity: Activity): Pick<Activity, "groundRoster" | "hostIntroductions"> {
+function settlePlayers(state: GameState, activity: Activity, alreadyPlaying?: ReadonlySet<string>): Pick<Activity, "groundRoster" | "hostIntroductions"> {
   const ground = activity.observationGround!;
   const fixture = activity.targetId ? state.fixtures?.[activity.targetId] : undefined;
   if (fixture) {
@@ -90,6 +91,8 @@ function settlePlayers(state: GameState, activity: Activity): Pick<Activity, "gr
   const countries = new Set((competition?.participantCountries ?? [ground.country]).map(normalizeCountryKey));
   const rng = createRNG([state.seed, ground.pitchId, ground.season, ground.week, ground.day, competition?.id ?? activity.type].join(":"));
   const youth = Object.values(state.unsignedYouth ?? {}).filter(y => !y.retired && !y.placed
+    && (!competition || (!y.player.injured && (!competition.ageGroup || y.player.age <= competition.ageGroup)))
+    && !alreadyPlaying?.has(y.player.id)
     && (!activity.staffReferralWatch || !y.player.injured)
     && countries.has(normalizeCountryKey(y.country))
     && y.sourceLeagueId === competition?.sourceLeagueId && (!y.sourceLeagueId || y.generatedSeason === ground.season)
@@ -134,9 +137,26 @@ function settlePlayers(state: GameState, activity: Activity): Pick<Activity, "gr
 }
 
 /** A delegate sees the same venue and matchday sheet as the owner's visit on that date. */
+function bookDatedSheet(state: GameState, dated: Activity): Activity {
+  const ground = dated.observationGround;
+  if (!ground) return dated;
+  const edition = dated.targetId && state.youthTournaments?.[dated.targetId];
+  if (edition && ground.setting === "tournament") {
+    const plan = buildTournamentPitchPlan(ground, edition,
+      (pitch, used) => settlePlayers(state, { ...dated, observationGround: pitch }, used).groundRoster ?? [],
+      (pitch, entrants) => bookFieldVisitNames(state, { ...dated, observationGround: pitch, groundRoster: entrants }) ?? []);
+    if (plan) return { ...dated, tournamentPitches: plan, groundRoster: plan.pitches[0].participantIds,
+      identifiableYouthIds: plan.pitches[0].identifiableIds };
+  }
+  // A fresh day never inherits the prior group-stage timetable if the competition is now at its final.
+  const booking = { ...dated, ...(bookReturnTeams(state, dated) ?? settlePlayers(state, dated)) };
+  delete booking.tournamentPitches;
+  return booking;
+}
+
 export function bookDelegateTeamSheet(state: GameState, activity: Activity, day: number): Activity {
   const dated = withActivityGround(state, activity, day);
-  return dated.observationGround ? { ...dated, ...settlePlayers(state, dated) } : dated;
+  return bookDatedSheet(state, dated);
 }
 
 /** Settle every occupied day once at booking. A later scout focus or equipment change cannot replace the players. */
@@ -144,7 +164,7 @@ export function dateScheduleGrounds(state: GameState, schedule: WeekSchedule): W
   const chosen = new Map<string, Activity>();
   const activities = schedule.activities.map((activity, day) => {
     if (!activity || activity === state.schedule.activities[day]) return activity;
-    if (activity.targetId && state.finances?.ordinaryFixtureBookings?.some(b => b.eventId === activity.targetId)) return null;
+    if (activity.targetId && state.finances?.ordinaryFixtureBookings?.some(b => b.eventId === activity.targetId && b.mode !== "coAttend")) return null;
     const first = activity.instanceId && chosen.get(activity.instanceId);
     const dated = withActivityGround(state, first || withActivityGround(state, activity), day);
     if (!dated.observationGround) return activity;
@@ -152,9 +172,9 @@ export function dateScheduleGrounds(state: GameState, schedule: WeekSchedule): W
       return { ...dated, groundRoster: first.groundRoster, identifiableYouthIds: first.identifiableYouthIds,
         fieldFixtureSourceId: first.fieldFixtureSourceId };
     }
-    const booking = { ...dated, ...(bookReturnTeams(state, dated) ?? settlePlayers(state, dated)) };
+    const booking = bookDatedSheet(state, dated);
     if (activity.type === "schoolMatch" && !activity.targetId && !booking.groundRoster?.length) return null;
-    const identifiableYouthIds = bookFieldVisitNames(state, booking);
+    const identifiableYouthIds = booking.tournamentPitches?.pitches[0].identifiableIds ?? bookFieldVisitNames(state, booking);
     const confirmed: Activity = identifiableYouthIds ? { ...booking, identifiableYouthIds } : booking;
     if ((activity.type === "schoolMatch" && !activity.targetId) || activity.staffReferralWatch) {
       confirmed.fieldFixtureSourceId = ["ground", state.seed, dated.observationGround.pitchId,

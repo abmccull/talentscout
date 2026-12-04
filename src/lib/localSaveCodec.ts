@@ -1,3 +1,4 @@
+import { validateFieldworkSave } from "./fieldworkSaveValidation";
 import { readObservationSnapshot, type ObservationSaveSnapshot } from "./observationSaveSnapshot";
 import { WATCHLIST_TAGS } from "@/engine/core/types";
 import { validPrivateRatingBook } from "@/types/privateProspectRating";
@@ -36,7 +37,7 @@ export interface SaveRecord extends SaveEnvelope<GameState> {
   storageRevision?: number;
 }
 
-export type StoredSaveRecord = Omit<SaveRecord, "state"> & { compressedState: Uint8Array; logicalBytes: number; headToken?: string };
+export type StoredSaveRecord = Omit<SaveRecord, "state"> & { compressedState: Uint8Array; logicalBytes: number; headToken?: string; fieldworkSlot?: number };
 export const MAX_MANUAL_SLOTS = 5;
 
 export function createSaveRecord(
@@ -68,7 +69,7 @@ export async function decodeSave(raw: StoredSaveRecord): Promise<SaveRecord> {
   if (!(raw.compressedState instanceof Uint8Array) || !Number.isSafeInteger(raw.logicalBytes) || raw.logicalBytes < 1) {
     throw new SaveMigrationError("CORRUPT_SAVE", "Invalid compressed save payload.");
   }
-  const { compressedState, logicalBytes, headToken: _headToken, ...metadata } = raw;
+  const { compressedState, logicalBytes, headToken: _headToken, fieldworkSlot: _key, ...metadata } = raw;
   const bytes = await gunzipBytes(compressedState, logicalBytes);
   if (bytes.length !== logicalBytes) throw new SaveMigrationError("CORRUPT_SAVE", "The save length does not match its metadata.");
   // JSON.parse owns the entire tree. Preserve validation and normalization without
@@ -88,7 +89,7 @@ export function recordsHaveEquivalentPersistentContent(
     && areEquivalentSaveStates(current.state, candidate.state);
 }
 
-/** Validate a complete v5 record and derive its display metadata from the career. */
+/** Validate a supported career record and derive its display metadata from the career. */
 export function migrateSaveRecord(raw: unknown): SaveRecord {
   return normalizeSaveRecord(raw, false);
 }
@@ -225,6 +226,7 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
     if (!Array.isArray(raw[key])) return invalidState(`expected array ${key}`);
   }
   const state = raw as unknown as GameState;
+  validateFieldworkSave(state);
   const watch = state.activeFixtureWatch;
   if (watch !== undefined && (!isObjectRecord(watch) || typeof watch.fixtureId !== "string"
     || !Number.isInteger(watch.currentPhase) || watch.currentPhase < 0 || !Array.isArray(watch.focusSelections)
@@ -253,7 +255,7 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
   }
   if (scout.reputationJournal !== undefined && !validReputationJournal(scout.reputationJournal)) return invalidState("invalid reputation journal");
   if (scout.verifiedFinds !== undefined && !validVerifiedScoutFinds(scout.verifiedFinds, scout.id)) return invalidState("invalid credited discoveries");
-  if ("assistantScouts" in raw) return invalidState("obsolete staff roster in schema 5");
+  if ("assistantScouts" in raw) return invalidState("obsolete staff roster");
   if (raw.fieldworkPlans !== undefined && (!Array.isArray(raw.fieldworkPlans) || raw.fieldworkPlans.some(plan =>
     !isObjectRecord(plan) || typeof plan.sessionId !== "string" || !isObjectRecord(plan.activity)
     || !["followUpSession", "watchVideo", "study"].includes(String(plan.activity.type))
@@ -383,6 +385,14 @@ export interface PreparedSave<RecordType extends SaveHeadMetadata = SaveHeadMeta
   packed?: StoredSaveRecord;
 }
 
+/** Decode candidate bytes before promoting a v5 head. A failed conversion leaves its original bytes in place. */
+export async function verifyEncodedMigration(candidate: SaveRecord, packed: StoredSaveRecord): Promise<void> {
+  const verified = await decodeSave(packed);
+  if (candidate.savedAt !== verified.savedAt || !recordsHaveEquivalentPersistentContent(candidate, verified)) {
+    throw new SaveMigrationError("CORRUPT_SAVE", "The fieldwork upgrade could not verify the encoded career.");
+  }
+}
+
 export interface GameplaySavePreparation {
   snapshot: ObservationSaveSnapshot;
   slot: number;
@@ -405,14 +415,19 @@ export async function prepareGameplaySave(input: GameplaySavePreparation): Promi
   if (input.previous) {
     try {
       previous = await decodeSave(input.previous);
-    } catch {
+    } catch (error) {
+      if (error instanceof SaveMigrationError && error.code === "FUTURE_VERSION") throw error;
+      if (input.previous.schemaVersion === 5) throw new SaveMigrationError("CORRUPT_SAVE",
+        "The original career could not be verified for upgrade. Use another slot or restore a verified backup.");
       // Only a fully decoded, valid head may enter the recovery journal.
     }
   }
-  if (previous && recordsHaveEquivalentPersistentContent(previous, candidate)) {
+  if (input.previous?.schemaVersion === candidate.schemaVersion && previous && recordsHaveEquivalentPersistentContent(previous, candidate)) {
     return { record: metadataOf(previous), previousValid: true };
   }
   const record = metadataOf(candidate);
   const payload = await encodeSaveStateDirect(state);
-  return { record, previousValid: previous !== undefined, packed: { ...record, ...payload } };
+  const packed = { ...record, ...payload };
+  if (input.previous?.schemaVersion === 5) await verifyEncodedMigration(candidate, packed);
+  return { record, previousValid: previous !== undefined, packed };
 }

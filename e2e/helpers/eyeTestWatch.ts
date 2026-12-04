@@ -1,75 +1,51 @@
 import { expect, type Page } from "@playwright/test";
 
-/** Start a deliberate frame review from the beginning, even if the film has finished. */
-export async function reviewFromFirstLandmark(page: Page) {
-  const pitch = page.getByTestId("observation-pitch");
-  const slider = pitch.getByRole("slider", { name: "Passage frame" });
-  await expect(slider).toBeVisible({ timeout: 20_000 });
-  await slider.press("Home");
-  await expect(slider).toHaveValue("0");
-}
+type MarkOptions = { playerName?: string; interpretation?: string; note?: string; nextTest?: string };
 
-/** Record a reading from the frame account visible to a player, using the film controls. */
-export async function saveFilmMark(page: Page, options: {
-  playerName?: string;
-  interpretation?: string;
-  note?: string;
-  nextTest?: string;
-} = {}) {
-  const pitch = page.getByTestId("observation-pitch");
-  const roster = pitch.getByRole("group", { name: "Players in view" });
-  const named = roster.locator("[data-observation-pitch-marker]:not([data-unidentified-shirt])");
-  const player = options.playerName
-    ? named.filter({ hasText: options.playerName }).first()
-    : named.first();
-  await player.click();
-  await reviewFromFirstLandmark(page);
-  const next = pitch.getByRole("button", { name: "Next passage landmark" });
-  const mark = pitch.getByRole("button", { name: "Interpret this frame" });
-  const form = page.getByRole("form", { name: "Record your observation" });
-  let read: string;
-  for (;;) {
-    if (await next.isEnabled()) await next.click();
-    await mark.click();
-    const account = await form.locator("p").first().innerText();
-    read = options.interpretation ?? (
-      /carries the ball|ball has reached|the ball reaches/i.test(account) ? "technicalExecution"
-        : /move[sd] (toward the|off the ball)|runs toward the|tracks the inside runner/i.test(account) ? "offBallMovement"
-        : /within closing distance/i.test(account) ? "pressureResponse"
-        : /turns their head away from the approaching ball/i.test(account) ? "preReceiveDecision" : "noConclusion"
-    );
-    if (options.interpretation || read !== "noConclusion" || await next.isDisabled()) break;
-    await form.getByRole("button", { name: "Cancel" }).click();
-  }
-  await form.getByLabel("What might it show?").selectOption(read);
-  await form.getByLabel("Initial impression").selectOption(read === "noConclusion" ? "needs_more_data" : "promising");
-  await form.getByLabel("Notebook annotation").fill(options.note ?? "Compare this movement with the next watch.");
-  await form.getByLabel("What would you test next?").fill(options.nextTest ?? "Repeat against a different press.");
-  const frameIndex = Number(await pitch.getByRole("slider", { name: "Passage frame" }).inputValue());
-  await form.getByRole("button", { name: "Save mark" }).click();
-  await expect(pitch.getByRole("status")).toContainText("Mark saved");
-  return frameIndex;
-}
-
-/** Move through every remaining passage and make the half-time decision in the UI. */
-export async function finishFilmWatch(page: Page, approach: "confirm" | "challenge" = "confirm") {
-  const footer = page.getByTestId("mobile-observation-controls");
-  const next = footer.getByRole("button", { name: "Next phase", exact: true });
-  const reflect = footer.getByRole("button", { name: "Reflect on the watch", exact: true });
-  const halftime = page.getByRole("button", { name: approach === "confirm" ? /^Confirm the first read/ : /^Try to prove yourself wrong/ });
-  for (let passage = 0; passage < 40; passage++) {
-    const stay = page.getByRole("region", { name: "Touchline decision" }).getByRole("button", { name: "Stay and watch" });
-    if (await stay.isVisible()) await stay.click();
-    if (await reflect.isVisible()) {
-      await reflect.click();
-      return;
+/** Select only public lineup entries and wait for action the scout actually witnesses. */
+export async function findWitnessedSubject(page: Page, wanted?: string | RegExp) {
+  const reader = page.getByTestId("fieldwork-reader");
+  const matches = (label: string) => wanted instanceof RegExp ? wanted.test(label)
+    : wanted ? label.split(" · ")[0] === wanted : label.includes(" · ");
+  for (let attempt = 0; attempt < 32; attempt++) {
+    const title = (await reader.locator("article h2").innerText()).trim();
+    if (matches(title) && await reader.getByTestId("fieldwork-mark").isVisible()) return reader;
+    const focus = reader.getByTestId("fieldwork-focus");
+    if (await focus.isVisible()) {
+      const options = await focus.locator("option").evaluateAll(nodes => nodes.map(node => ({
+        text: node.textContent ?? "", value: (node as HTMLOptionElement).value,
+      })));
+      const shirt = options.find(option => option.value && matches(option.text));
+      if (shirt) await focus.selectOption(shirt.value);
     }
-    if (await halftime.isVisible()) await halftime.click();
+    const stay = reader.getByRole("button", {name:"Stay and watch", exact:true});
+    if (await stay.isVisible()) await stay.click();
+    const next = reader.getByTestId("fieldwork-next");
+    if (!await next.isVisible()) break;
     await next.click();
   }
-  throw new Error("The film did not reach reflection after 40 passages");
+  throw new Error("The visit ended without a witnessed action for " + (wanted ?? "a named player"));
 }
 
+export async function saveFilmMark(page: Page, options: MarkOptions = {}) {
+  const reader = await findWitnessedSubject(page, options.playerName);
+  const mark = reader.getByTestId("fieldwork-mark");
+  if (await mark.isEnabled()) await mark.click();
+  await expect(mark).toBeDisabled();
+  const note = reader.getByLabel("What did you notice?");
+  if (!await note.isVisible()) await reader.getByText("Add your reading", {exact:true}).click();
+  const interpretation = options.interpretation ?? "decisionMaking";
+  await reader.getByLabel("What does the passage tell you about?").selectOption(interpretation);
+  await reader.getByLabel("Your assessment").selectOption(interpretation === "noConclusion" ? "needs_more_data" : "promising");
+  await note.fill(options.note ?? "Compare this movement with the next visit.");
+  await reader.getByLabel("What would you test next?").fill(options.nextTest ?? "Repeat against a different press.");
+  await reader.getByRole("button", {name:"Save reading",exact:true}).click();
+  await expect(reader.getByRole("status")).toContainText("saved");
+}
+export async function finishFilmWatch(page: Page, _oldApproach?: string) {
+  await page.getByTestId("fieldwork-finish").click();
+}
+/** Existing journey checkpoint immediately after the witnessed notebook has been filed. */
 export async function fileFilmReflection(page: Page) {
-  await page.getByRole("button", { name: "Complete Reflection", exact: true }).click();
+  await expect(page.getByTestId("fieldwork-reader")).toHaveCount(0);
 }

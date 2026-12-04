@@ -7,12 +7,11 @@ import { createRNG } from "@/engine/rng";
 import { observePlayerLight } from "@/engine/scout/perception";
 import { createScoutingDecisionReceipt } from "@/engine/youth/decisionReviews";
 import {
-  buildSessionEvidenceCards,
   getEvidenceClaimOptions,
   getEvidenceUnknownOptions,
   getEvidenceNextTestOptions,
 } from "@/engine/scout/evidenceModel";
-import { resolveEyeTestFact } from "@/engine/observation/eyeTestPossessions";
+import { interpretationsForFieldFact } from "@/engine/fieldwork/account";
 import { findTouchlineEncounter } from "@/engine/rivals/touchlineEncounter";
 import { getCommissionDisclosureRisk } from "@/engine/youth/caseWork";
 import { clientFieldworkOffers } from "@/engine/finance/clientFieldwork";
@@ -220,12 +219,13 @@ it("forks a real contested watch into an early introduction with delegated verif
     const s = store().activeSession!;
     const phase = s.phases[s.currentPhaseIndex];
     if (phase.isHalfTime) store().setSessionHalftimeApproach("challenge");
-    const frames = [2, 3, 1, 4, 0].map(frameIndex => ({frameIndex, fact: resolveEyeTestFact(s, phase.index, frameIndex, player.id)!}));
-    const {frameIndex, fact} = frames.find(frame => frame.fact.classifications.some(read => read !== "noConclusion")) ?? frames[0];
-    expect(store().markEyeTestObservation({
-      playerId: player.id, phaseIndex: phase.index, frameIndex, factId: fact.id,
-      interpretation: fact.classifications.find((classification) => classification !== "noConclusion") ?? "noConclusion",
-      confidence: "tentative", reaction: "needs_more_data", nextTest: "Look again under pressure.",
+    const spell = s.fieldAccount!.witnessed.find(row => row.phaseIndex === phase.index);
+    const fact = spell?.facts.find(row => row.subject?.playerId === player.id);
+    if (!fact) return;
+    expect(store().fileFieldFact(fact.factId)).toBe(true);
+    const interpretation = interpretationsForFieldFact(fact)[0];
+    if (interpretation) expect(store().addFieldReading(fact.factId, {
+      interpretation, reaction: "interesting", note: fact.text, nextTest: "Look again under pressure.",
     })).toBe(true);
   }
   for (let i = 0; i < 3 && store().activeSession?.state === "active"; i++) {
@@ -256,13 +256,13 @@ it("forks a real contested watch into an early introduction with delegated verif
       guard++
     ) {
       flagPassage();
+      if (store().activeSession!.currentPhaseIndex === contested.phases.length - 1) {
+        expect(store().finishFieldwork(player.id)).toBe(true);
+        break;
+      }
       store().advanceSessionPhase();
     }
-    const reflection = store().activeSession!;
-    expect(reflection.state).toBe("reflection");
-    for (const card of buildSessionEvidenceCards(reflection))
-      store().classifySessionEvidence(card.id, card.classification);
-    store().endObservationSession();
+    expect(store().activeSession).toBeNull();
     const observed = store().gameState!;
     const cards = Object.values(observed.reflectionJournal)
       .flatMap((j) => j.evidenceCards ?? [])

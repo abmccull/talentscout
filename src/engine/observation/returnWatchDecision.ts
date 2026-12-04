@@ -131,7 +131,7 @@ export function allowsReservationFocus(state: GameState, activity: Activity, pla
 export function ownerReturnFixtureDay(state: GameState, fixtureId: string): number | undefined {
   const fixture = getAttendableFixture(state, fixtureId);
   if (!fixture || state.scout.primarySpecialization === "youth" || fixture.simulationDetail === "abstract"
-    || state.finances?.ordinaryFixtureBookings?.some(book => book.eventId === fixtureId)
+    || state.finances?.ordinaryFixtureBookings?.some(book => book.eventId === fixtureId && book.mode !== "coAttend")
     || continentalVisitRestriction(state, fixture, CONTINENTAL_MATCH_DAY)) return;
   const location = isScoutAbroad(state.scout,state.currentWeek,state.currentSeason) ? state.scout.travelBooking?.destinationCountry : getScoutHomeCountry(state.scout);
   if (normalizeCountryKey(fixture.continentalHostCountry ?? state.leagues[fixture.leagueId]?.country) !== normalizeCountryKey(location)) return;

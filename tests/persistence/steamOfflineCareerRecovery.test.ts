@@ -8,7 +8,6 @@ import { deleteSave, getSaveSyncTask, loadGame, migrateSaveState } from "@/lib/d
 import { createSaveProvider } from "@/lib/saveProvider";
 import type { SteamCloudSlotMeta } from "@/lib/steam/steamContract";
 import { createPlacementOffer, advisePlacement } from "@/engine/youth/placementOffers";
-import { resolveEyeTestFact } from "@/engine/observation/eyeTestPossessions";
 import { generatePlayer } from "@/engine/players/generation";
 import { createRNG } from "@/engine/rng";
 import { getPracticeProspects, planCasePractice, resolveCasePractice } from "@/engine/scout/developmentPractice";
@@ -67,16 +66,22 @@ describe.sequential("player recovery after Steam reconnects", () => {
         worldSeed: "cloud-notebook", openingMode: "tutorial", guideFirstHour: true, nationality: "English",
         skillAllocations: { technicalEye: 2, psychologicalRead: 2, playerJudgment: 2, potentialAssessment: 2 } });
       store().beginSession();
-      const session = store().activeSession!;
       const playerId = store().gameState!.openingCase!.playerId;
-      const fact = resolveEyeTestFact(session, session.currentPhaseIndex, 2, playerId)!;
-      expect(store().markEyeTestObservation({ phaseIndex: session.currentPhaseIndex, frameIndex: 2, playerId, factId: fact.id,
-        interpretation: "noConclusion", confidence: "tentative", reaction: "interesting", nextTest: "Watch the return run." })).toBe(true);
+      // An official public sheet or an anonymous shirt can both be a legitimate notebook mark.
+      for (;;) {
+        const live = store().activeSession!;
+        const fact = live.fieldAccount!.witnessed.find(w => w.phaseIndex === live.currentPhaseIndex)?.facts.find(f => f.subject);
+        if (fact) { expect(store().fileFieldFact(fact.factId)).toBe(true); break; }
+        expect(live.currentPhaseIndex).toBeLessThan(live.phases.length - 1);
+        store().advanceSessionPhase();
+      }
+      const session = store().activeSession!;
+      const mark = session.eyeTestMarks![0];
       const state = store().gameState!;
       const youth = Object.values(state.unsignedYouth).find(y => y.player.id === playerId)!;
       const club = Object.values(state.clubs)[0];
       const work = { sessionId: session.id, season: state.currentSeason, week: state.currentWeek, playerId,
-        skill: "tacticalUnderstanding" as const, independentTest: false, description: fact.description };
+        skill: "tacticalUnderstanding" as const, independentTest: false, description: mark.description };
       const report: PlacementReport = { id: "placement-cloud", targetClubId: club.id, unsignedYouthId: youth.id,
         scoutId: state.scout.id, week: state.currentWeek, season: state.currentSeason, qualityScore: 64,
         conviction: "recommend", clubResponse: "pending", proposalMandate: { path: "independent" } };
@@ -88,7 +93,8 @@ describe.sequential("player recovery after Steam reconnects", () => {
       await deleteSave(slot);
       const remote = (await createSaveProvider().loadFromSource("slot_5", "steam"))?.state;
       for (const restored of [local, remote]) {
-        expect(restored?.activeObservationSession?.eyeTestMarks).toMatchObject([{ playerId, factId: fact.id, frameIndex: 2 }]);
+        expect(restored?.activeObservationSession?.eyeTestMarks).toEqual([mark]);
+        expect(restored?.activeObservationSession?.fieldAccount).toEqual(JSON.parse(JSON.stringify(session.fieldAccount)));
         expect(restored?.placementReports[report.id].offer).toEqual(advised.placementReports[report.id].offer);
         expect(restored?.scout.development).toEqual(advised.scout.development);
         expect(recordJudgmentPractice(restored!.scout, work)).toBe(restored!.scout);
@@ -232,7 +238,7 @@ describe.sequential("player recovery after Steam reconnects", () => {
       const conflict = (await fresh.checkConflict("slot_2"))!;
       expect(conflict.cloud).toMatchObject({ digest: "empty", deleted: true });
       await fresh.resolveBranchChoice("slot_2", "local", conflict);
-      expect(driver.listRevisions(cloud)[0].week).toBe(4);
+      expect(driver.listRevisions(cloud).find(row => row.slot === slot)?.week).toBe(4);
     } finally { runtime.online = true; await deleteSave(slot); cloud.files.clear(); }
   });
 

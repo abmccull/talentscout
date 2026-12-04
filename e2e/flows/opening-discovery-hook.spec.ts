@@ -1,4 +1,4 @@
-import { finishFilmWatch, reviewFromFirstLandmark, saveFilmMark } from "../helpers/eyeTestWatch";
+import { markNamedFieldAccount } from "../helpers/fieldwork";
 import { readNativeSave } from "../helpers/native-save";
 import AxeBuilder from "@axe-core/playwright";
 import { dismissCareerMomentOverlays, expect, test, type GamePage } from "../fixtures";
@@ -27,42 +27,22 @@ test.describe("guided opening discovery hook", () => {
       await page.getByRole("button", { name: "Take the call", exact: true }).click();
       await page.getByRole("button", { name: "Watch the match", exact: true }).click();
 
-      const pitch = page.getByTestId("observation-pitch");
-      const shirt = pitch.locator("[data-observation-pitch-marker]:not([data-unidentified-shirt])").first();
-      const selectedName = (await shirt.getAttribute("aria-label"))!.match(/^Track (.+?),/)![1];
-      const quickMark = pitch.getByRole("button", { name: "Mark this frame", exact: true });
-      await expect(quickMark).toBeDisabled();
-      const help = pitch.getByRole("button", { name: "How to watch", exact: true });
-      await expect(help).toHaveAttribute("aria-expanded", "false");
-      await shirt.click();
-      const picture = pitch.getByRole("group", { name: "Live passage pitch", exact: true });
-      await expect(pitch.getByTestId("touchline-film-canvas")).toHaveAttribute("data-render-state", /^(ready|unavailable)$/, { timeout: 20_000 });
-      const openingPicture = await picture.screenshot();
-      await pitch.getByRole("button", { name: "Next passage landmark", exact: true }).click();
-      await expect.poll(async () => (await picture.screenshot()).equals(openingPicture)).toBe(false);
-      await quickMark.focus();
-      await page.keyboard.press("Enter");
-      await expect(pitch.getByRole("status")).toContainText("Mark saved");
-      await expect(page.getByRole("form", { name: "Record your observation" })).toHaveCount(0);
-      await expect(quickMark).toBeDisabled();
-      await expect(pitch.getByRole("button", { name: "Interpret this frame", exact: true })).toBeFocused();
+      const reader = page.getByTestId("fieldwork-reader");
+      const { account } = await markNamedFieldAccount(page);
+      await expect(reader.getByRole("status")).toContainText(/saved|marked/i);
+      await expect(page.getByTestId("touchline-film-canvas")).toHaveCount(0);
+      const accessibility = await new AxeBuilder({ page }).include('[data-testid="fieldwork-reader"]').analyze();
+      expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
       await page.screenshot({ path: testInfo.outputPath("quick-observation.png") });
-      const accessibility = await new AxeBuilder({ page }).include('[data-testid="active-observation-layout"]').analyze();
-      expect(accessibility.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([]);
-
-      await finishFilmWatch(page);
-      const witnessed = page.getByRole("region", { name: "Your witnessed actions" });
-      await expect(witnessed.getByTestId("witnessed-frame")).toHaveCount(1);
-      await expect(witnessed).toContainText(selectedName);
-      await page.getByRole("button", { name: "Complete Reflection", exact: true }).click();
+      await reader.getByTestId("fieldwork-finish").click();
       await gamePage.waitForScreen("openingDiscovery");
       await expect.poll(async () => {
         const save = await readNativeSave(page, 0, ["reflectionJournal"]);
         const journal: GameState["reflectionJournal"] = save?.state.reflectionJournal ?? {};
         return Object.values(journal).flatMap(entry => entry.eyeTestMarks ?? []);
       }, { timeout: 20_000 }).toEqual([expect.objectContaining({
-        frameIndex: 1, interpretation: "noConclusion", confidence: "tentative", nextTest: "",
-        description: expect.stringMatching(/\S/),
+        factId: expect.any(String), interpretation: "noConclusion", confidence: "tentative", nextTest: "",
+        description: expect.stringContaining(account),
       })]);
       gamePage.expectNoConsoleErrors();
     });
@@ -148,27 +128,15 @@ test.describe("guided opening discovery hook", () => {
 
     await gamePage.waitForScreen("observation", 60_000);
     await telemetry.mark("first-watch");
-    await expect(page.getByRole("heading", { name: "The match started early." })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Players on the pitch" })).toBeVisible();
-    await expect(page.getByText("Your lead", { exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /End (Session )?Early/i })).toHaveCount(0);
-
-    await page.getByRole("button", { name: "Watch the match" }).click();
-    const actors = page.getByRole("group", { name: "Players in view" }).getByRole("button");
-    const mark = page.getByRole("button", { name: "Interpret this frame" });
-    await expect(mark).toBeDisabled();
-    await actors.first().focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(actors.nth(1)).toBeFocused();
-    await expect(actors.nth(1)).toHaveAttribute("aria-pressed", "false");
-    await page.keyboard.press("Enter");
-    await expect(actors.nth(1)).toHaveAttribute("aria-pressed", "true");
-    await reviewFromFirstLandmark(page);
-    await page.getByRole("button", { name: "Next passage landmark" }).click();
-    await mark.click();
-    await expect(page.getByLabel("What might it show?")).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(mark).toBeFocused();
+    const reader = page.getByTestId("fieldwork-reader");
+    await expect(reader.getByRole("heading", { name: "Your first look" })).toBeVisible();
+    await reader.getByTestId("fieldwork-begin").click();
+    const focus = reader.getByTestId("fieldwork-focus");
+    await expect(focus).toBeVisible();
+    const openingText = await reader.locator("article > p").nth(1).innerText();
+    await focus.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(reader.locator("article > p").nth(1)).toHaveText(openingText);
 
     // The Watch room omits workspace navigation at both viewport sizes.
     await expect(page.locator('[data-tutorial-id="nav-calendar"]')).toHaveCount(0);
@@ -195,56 +163,10 @@ test.describe("guided opening discovery hook", () => {
     const mobileAxe = await new AxeBuilder({ page }).analyze();
     expect(mobileAxe.violations.filter(v => v.impact === "serious" || v.impact === "critical")).toEqual([]);
     await page.setViewportSize({ width: 1280, height: 720 });
-    const tracked = await page.locator("[data-observation-pitch-marker]:not([data-unidentified-shirt])").last().getAttribute("aria-label");
-    const name = tracked!.match(/^Track (.+?),/)![1];
-    await saveFilmMark(page, { playerName: name, nextTest: "Follow the return run in a second watch." });
-    const evidence = page.locator('[data-tutorial-id="observation-evidence-feed"]');
-    await expect(evidence.getByRole("heading", { name: "Your bookmarks" })).toBeVisible();
-    await expect.poll(() => page.evaluate(() => {
-      const state = (window as any).__GAME_STORE__.getState();
-      return state.activeSession.eyeTestMarks.map((m: any) => m.playerId);
-    })).toHaveLength(1);
-    await finishFilmWatch(page, "confirm");
-    const reflection = page.getByRole("region", { name: "Your witnessed actions" });
-    const markedFrame = reflection.getByTestId("witnessed-frame").first();
-    await markedFrame.getByText("Recorded account", { exact: true }).click();
-    const witnessed = await markedFrame.locator("details").filter({ has: page.getByText("Recorded account", { exact: true }) }).locator("p").innerText();
-    await expect(reflection).toContainText(name);
-    await expect(reflection).toContainText("Follow the return run in a second watch.");
-    const completeReflection = page.getByRole("button", { name: "Complete Reflection" });
-    await expect(completeReflection).toBeVisible();
-    const nominated = page.getByLabel("Who earned another watch?");
-    await expect(nominated.locator("option:checked")).toContainText(name);
-    await completeReflection.scrollIntoViewIfNeeded();
-    await expect.poll(async () => completeReflection.evaluate((button) => {
-      const rect = button.getBoundingClientRect();
-      return rect.top >= 12 && rect.bottom <= window.innerHeight - 12;
-    })).toBe(true);
-    await expect(page.locator('[data-tutorial-id="observation-complete-reflection"]')).toBeVisible();
-    await expect.poll(async () => page.evaluate(() => {
-      const button = document.querySelector<HTMLElement>(
-        '[data-tutorial-id="observation-complete-reflection"]',
-      );
-      const mentor = document.querySelector<HTMLElement>(
-        '[aria-label="Mentor: Complete the observation session"]',
-      );
-      if (!button || !mentor) return false;
-      const buttonRect = button.getBoundingClientRect();
-      const mentorRect = mentor.getBoundingClientRect();
-      const overlapWidth = Math.max(
-        0,
-        Math.min(buttonRect.right, mentorRect.right) - Math.max(buttonRect.left, mentorRect.left),
-      );
-      const overlapHeight = Math.max(
-        0,
-        Math.min(buttonRect.bottom, mentorRect.bottom) - Math.max(buttonRect.top, mentorRect.top),
-      );
-      return overlapWidth * overlapHeight === 0;
-    })).toBe(true);
-    await page.screenshot({
-      path: testInfo.outputPath("tutorial-complete-reflection-desktop.png"),
-    });
-    await completeReflection.click();
+    const { account:witnessed } = await markNamedFieldAccount(page, "Follow the return run in a second watch.");
+    await expect(reader.getByRole("complementary", { name:"Your scouting notebook" })).toContainText("1 observation marked");
+    await page.screenshot({ path: testInfo.outputPath("marked-field-account-desktop.png") });
+    await reader.getByTestId("fieldwork-finish").click();
 
     await gamePage.waitForScreen("openingDiscovery");
     const openingDecision = page.getByTestId("opening-discovery");
@@ -518,8 +440,7 @@ test('assessment selection survives desktop and phone layouts through a real fir
   await startResponsiveAssessmentCareer(gamePage, 'Casey');
   await expectUnguidedNavigation(page);
   await page.getByRole('button', { name: 'Watch the match', exact: true }).click();
-  await saveFilmMark(page, { nextTest: "Watch the same movement against a high line." });
-  await finishFilmWatch(page, "challenge");
+  await markNamedFieldAccount(page, "Watch the same movement against a high line.");
   const savedReflection = await page.evaluate(() => JSON.parse(JSON.stringify(
     (window as any).__GAME_STORE__.getState().activeSession,
   )));
@@ -536,9 +457,10 @@ test('assessment selection survives desktop and phone layouts through a real fir
   await expect(savedLoad).toBeEnabled();
   await savedContinue.click();
   await gamePage.waitForScreen('observation');
-  await expect(page.getByRole("region", { name: "Your witnessed actions" })).toContainText("Watch the same movement against a high line.");
+  await expect(page.getByTestId("fieldwork-reader")).toBeVisible();
+  await expect(page.getByTestId("fieldwork-mark")).toBeDisabled();
   await expectUnguidedNavigation(page);
-  await page.getByRole('button', { name: 'Complete Reflection', exact: true }).click();
+  await page.getByTestId('fieldwork-finish').click();
   await gamePage.waitForScreen('openingDiscovery');
   await page.getByRole('button', { name: /Call a club now/ }).click();
   await gamePage.waitForScreen('reportWriter');

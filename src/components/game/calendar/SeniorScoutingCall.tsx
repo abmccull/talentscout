@@ -1,5 +1,6 @@
 "use client";
 
+import { RoleDemandLine } from "./RoleRecommendationCondition";
 import type { GameState } from "@/engine/core/types";
 import { useEffect, useRef, useState } from "react";
 import { currentSeniorCallFixture, seniorCallEvidence } from "@/engine/finance/seniorScoutingCalls";
@@ -61,6 +62,7 @@ export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: 
     <p className="mt-1 text-sm">{call.reason}. {openVacancy ? <>One trial place for a {call.position} who can {vacancyBrief[call.position].request}.
       {named && <> The director has mentioned {named.firstName} {named.lastName}.</>} You can put forward someone your agency has watched.</>
       : <>The director wants your view on {name} ({call.position}).</>} Reply by S{call.expires.season} W{call.expires.week}.</p>
+    <RoleDemandLine demand={call.roleDemand} />
     {loan ? <VacancyLoanStatus recommendationId={loan.id} /> : call.closed ? <p className="mt-2 text-sm">{call.closed}</p> : nominee ? <SeniorIntroductionPanel playerId={nominee.playerId}
       reportId={nominee.source.kind === "report" ? nominee.source.id : undefined} preferredClubId={club.id} onlyPreferred /> : <>
       {openVacancy && book.length > 0 && <label className="mt-3 grid max-w-md gap-1 text-sm">Choose a candidate

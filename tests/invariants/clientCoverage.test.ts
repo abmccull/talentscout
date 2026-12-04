@@ -9,7 +9,7 @@ import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { useGameStore } from "@/stores/gameStore";
 import { buildInteractivePlayerPool } from "@/components/game/WeekSimulationScreen";
 import { isHalfTimePhase } from "@/engine/observation/session";
-import { resolveEyeTestFact } from "@/engine/observation/eyeTestPossessions";
+import { interpretationsForFieldFact } from "@/engine/fieldwork/account";
 import { getTravelEligibleCountryKeys } from "@/engine/world/countryAvailability";
 
 vi.mock("@/lib/activeSaveProvider", () => ({
@@ -227,30 +227,30 @@ describe("commissioned date and staff coverage", () => {
       store().beginSession();
       const session = store().activeSession!;
       expect(session).toMatchObject({ mode: "fullObservation", watchSourceId: visit.sourceId, observationGround: visit.ground });
-      if (mode === "bookmark") {
-        const fact = resolveEyeTestFact(session, 0, 2, client)!;
-        expect(store().markEyeTestObservation({ phaseIndex: 0, frameIndex: 2, playerId: client, factId: fact.id,
-          reaction: "needs_more_data", interpretation: "noConclusion", confidence: "tentative", nextTest: "" })).toBe(true);
-      }
       let recorded = false;
       for (let index = 0; index < session.phases.length; index++) {
         const live = store().activeSession!;
         if (isHalfTimePhase(live, live.currentPhaseIndex)) store().setSessionHalftimeApproach("challenge");
-        else if (mode === "interpreted" && !recorded) {
-          for (let frame = 0; frame <= 4; frame++) {
-            const fact = resolveEyeTestFact(live, live.currentPhaseIndex, frame, client);
-            const interpretation = fact?.classifications.find(read => read !== "noConclusion");
-            if (!fact || !interpretation) continue;
-            recorded = store().markEyeTestObservation({ phaseIndex: live.currentPhaseIndex, frameIndex: frame,
-              playerId: client, factId: fact.id, interpretation, reaction: "interesting", confidence: "working", nextTest: "Look for it under pressure." });
+        if (mode !== "unmarked" && !recorded) {
+          const spell = live.fieldAccount!.witnessed.find(row => row.phaseIndex === live.currentPhaseIndex);
+          const fact = spell?.facts.find(f => f.subject?.playerId === client);
+          const interpretation = fact && interpretationsForFieldFact(fact)[0];
+          if (fact && (mode === "bookmark" || interpretation)) {
+            recorded = store().fileFieldFact(fact.factId);
             expect(recorded).toBe(true);
-            break;
+            if (mode === "interpreted") expect(store().addFieldReading(fact.factId, {
+              interpretation: interpretation!, reaction: "interesting", note: fact.text, nextTest: "Look for it under pressure.",
+            })).toBe(true);
           }
+        }
+        if (recorded || index === session.phases.length - 1) {
+          expect(store().finishFieldwork(client)).toBe(true);
+          break;
         }
         store().advanceSessionPhase();
       }
-      if (mode === "interpreted") expect(recorded).toBe(true);
-      store().endObservationSession();
+      if (mode !== "unmarked") expect(recorded).toBe(true);
+      expect(store().activeSession).toBeNull();
     }
     await store().fastForwardWeek();
     const finished = store().gameState!, result = current(finished);

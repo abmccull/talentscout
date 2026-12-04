@@ -42,10 +42,10 @@ export function createPlacementAdviceActions(get: GetState, set: SetState) {
       const next = reservePlacementCheck(state, eventId, employeeId);
       if (next !== state) set({ gameState: next });
     },
-    chooseAcademyCandidate(briefId: string, choice: VacancyChoice, playerId?: string, citedObservationId?: string) {
+    chooseAcademyCandidate(briefId: string, choice: VacancyChoice, playerId?: string, citedObservationId?: string, conditionId?: string) {
       const state = get().gameState;
       if (!state) return;
-      const next = recordVacancyChoice(state, briefId, choice, playerId, citedObservationId);
+      const next = recordVacancyChoice(state, briefId, choice, playerId, citedObservationId, conditionId);
       if (next !== state) set({ gameState: next });
     },
   };

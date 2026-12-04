@@ -1,3 +1,4 @@
+import { fieldworkWritesEnabled } from "@/lib/fieldworkRollout";
 /**
  * Observation session & insight actions extracted from gameStore.
  *
@@ -5,8 +6,8 @@
  * investigation, quickInteraction), focus allocation, moment flagging,
  * reflection generation, insight spending, and session lifecycle.
  */
+import { resolveOfficialFixture } from "@/engine/core/gameLoop";
 import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
-import { careerFilmVersion, internalFilmRecordingEnabled } from "@/engine/observation/filmRecordingVersion";
 import { ownsRecordingKit } from "@/engine/finance/colleagueFilm";
 import { recordOwnerFollowUps } from "@/engine/observation/followUpQuestions";
 import { canAttendTerritoryEdition, hasTerritoryAccess } from "@/engine/finance/territoryTrials";
@@ -122,17 +123,20 @@ import {
 } from "@/engine/youth/openingCase";
 import { shapeVeteranPrologueSession } from "@/engine/youth/veteranPrologueSession";
 import { deriveScoutingCaseObservationFocus } from "@/engine/reports/caseQuestions";
-import { filmPlayer } from "@/engine/observation/filmPlayer";
-import { buildOfficialFilmSheet } from "@/engine/observation/officialFilmSheet";
-import { recordedFilmForSource } from "@/engine/observation/frameComparison";
+import { isFieldArea, type FieldArea } from "@/engine/fieldwork/areas";
+import { buildFieldVisit, revealFieldVisit, fileFieldFact, witnessedFact, type FieldVisitPlayer } from "@/engine/fieldwork/account";
+import { recentFieldworkProblems, recordFieldworkExposure } from "@/engine/fieldwork/history";
+
+
 import { resolveActivityGround } from "@/engine/world/observationBooking";
-import { recordEyeTestFilm, captureEyeTestClip } from "@/engine/observation/eyeTestPossessions";
+import { captureEyeTestClip } from "@/engine/observation/eyeTestPossessions";
 import { localReturnMatchSource } from "@/engine/observation/eyeTestFollowUp";
 import { canScheduleFieldworkPlan, fieldworkNamedPlayers, isVisitChoice } from "@/engine/observation/fieldworkPlanning";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
+import { witnessedReturnQuestion } from "@/engine/fieldwork/returnQuestion";
 import { recordFieldVisit } from "./fieldVisitRoster";
 import { plannedEyeTest, reviewEyeTestFollowUp } from "@/engine/observation/eyeTestRetest";
-import { eyeTestPractice, hasRecordedFilmSource, recordEyeTestMark, skillForEyeTestMark } from "@/engine/observation/eyeTestNotebook";
+import { eyeTestCard, eyeTestPractice, hasRecordedFilmSource, recordEyeTestMark, skillForEyeTestMark } from "@/engine/observation/eyeTestNotebook";
 import { recordJudgmentPractice } from "@/engine/scout/development";
 import type { EyeTestMarkInput } from "@/engine/core/types";
 import { describeFlaggedMoment } from "@/engine/observation/momentReading";
@@ -391,13 +395,15 @@ function buildInteractiveObservationBatch(
       const marked = (session.eyeTestMarks ?? []).filter((mark) => !mark.contextual && mark.playerId === sessionPlayer.playerId);
       if (!marked.length) continue;
       const id = `observation:${session.id}:${player.id}`;
+      const sourceId=witnessedFact(session,marked[0].factId)?.sourceId ?? session.watchSourceId;
       const observation: Observation = {
         id, playerId: player.id, scoutId: gameState.scout.id,
         sourceSessionId: session.id, activityInstanceId: session.activityInstanceId,
         week: session.startedAtWeek, season: session.startedAtSeason, context, situation: session.situation,
-        watchSourceId: session.watchSourceId,
-        ...(session.watchSourceId?.startsWith("fixture:") ? { matchId: session.watchSourceId.slice(8) } : {}),
+        watchSourceId: sourceId,
+        ...(sourceId?.startsWith("fixture:") ? { matchId: sourceId.slice(8) } : {}),
         eyeTestMarkIds: marked.map((mark) => mark.id),
+        ...(session.fieldAccount ? {fieldworkMarkIds:marked.map(mark=>mark.id)} : {}),
         firsthandSkills: [...new Set(marked.filter((mark) => mark.interpretation !== "noConclusion"
           && mark.supported.includes(mark.interpretation)).map(skillForEyeTestMark))],
         notes: marked.map((mark) => mark.description), attributeReadings: [], flaggedMoments: [],
@@ -572,6 +578,13 @@ function buildReflectionJournalEntry(
   const summary = reflectionResult?.sessionSummary?.trim();
   const attendedPassages = session.fieldwork?.completedPassages ?? [];
   const fieldworkRoster = session.fieldwork ? fieldworkNamedPlayers(session) : undefined;
+  const accounts = session.fieldAccount ? [session.fieldAccount,...(session.fieldPitches ?? []).map(p=>p.account)] : [];
+  const fieldAccounts = accounts.flatMap(a=>a.witnessed.flatMap(w=>w.facts)).sort((a,b)=>a.phaseIndex-b.phaseIndex);
+  const fieldSources = Object.fromEntries(accounts.flatMap(a=>a.witnessed.length && a.source ? [[a.sourceId,a.source] as const] : []));
+  const fieldIdentityIndex = Object.fromEntries(accounts.flatMap(a=>a.witnessed.flatMap(w=>w.facts.flatMap(f=>{
+    const alias=f.subject?.alias, id=alias && a.fieldIdentityIndex?.[alias];
+    return id ? [[a.sourceId+"#"+alias,id] as const] : [];
+  }))));
   const gutFeelingPlayerId = reflectionResult?.gutFeelingCandidate?.playerId;
   const playerIds = Array.from(new Set([
     ...observedPlayerIds,
@@ -610,8 +623,8 @@ function buildReflectionJournalEntry(
       ...(session.watchedDayIndex !== undefined ? { watchedDayIndex: session.watchedDayIndex } : {}),
       ...(session.eyeTestFollowUp ? { eyeTestFollowUp: reviewEyeTestFollowUp(session) } : {}),
       eyeTestMarks: session.eyeTestMarks ?? [],
-      eyeTestClips: [...new Set((session.eyeTestMarks ?? []).map((mark) => mark.phaseIndex))]
-        .flatMap((index) => captureEyeTestClip(session, index) ?? []),
+      ...(session.fieldAccount ? {fieldAccounts,fieldSources,fieldIdentityIndex} :
+        {eyeTestClips:[...new Set((session.eyeTestMarks ?? []).map((mark) => mark.phaseIndex))].flatMap((index) => captureEyeTestClip(session, index) ?? [])}),
     } : {}),
     touchlineDecision: session.touchlineDecision,
     scoutingQuestionId: session.scoutingQuestionId,
@@ -828,16 +841,27 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
     }
   }
 
+  function commitFieldReveal(session:ObservationSession, source:GameState | null) {
+    let current=session;
+    const pitch=session.fieldPitches?.find(p=>p.id===session.nextFieldPitchId);
+    if(pitch && session.fieldAccount && session.observationGround) {
+      current={...session,fieldAccount:pitch.account,observationGround:pitch.ground,nextFieldPitchId:undefined,
+        fieldPitches:[...session.fieldPitches!.filter(p=>p.id!==pitch.id), {id:session.observationGround.pitchId,ground:session.observationGround,account:session.fieldAccount}]};
+    }
+    const subject = current.fieldAccount?.participants.find(p=>p.alias===current.fieldAccount?.nextFocus);
+    const recent=source && !current.fieldVisitReturn && !current.eyeTestFollowUp ? recentFieldworkProblems(source,subject?.playerId) : [];
+    const read=revealFieldVisit(current,recent);
+    let next=source;
+    const facts=read.fieldAccount?.witnessed.find(w=>w.phaseIndex===read.currentPhaseIndex)?.facts ?? [];
+    if(source && next) for(const fact of facts) {
+
+      const ids=fact.subject?.playerId ? [fact.subject.playerId] : [];
+      next=recordFieldworkExposure(next,{sourceId:fact.sourceId,problemId:fact.problemId,subjectIds:ids});
+    }
+    if(next) next=revealGamePortraits(next,facts.flatMap(f=>f.subject?.playerId ? [f.subject.playerId] : []),"observed");
+    commitSessionUpdate(read,next);
+  }
   return {
-    setContactRecordingEnabled: (enabled: boolean) => {
-      const { gameState, activeSession } = get();
-      if (!internalFilmRecordingEnabled() || !gameState || (gameState.observationRecordingVersion === 3) === enabled) return;
-      const next = { ...gameState };
-      if (enabled) next.observationRecordingVersion = 3;
-      else delete next.observationRecordingVersion;
-      set({ gameState: next });
-      queueGameplayAutosave(snapshotPersistedGameState(next, activeSession), set);
-    },
     startObservationSession: (
       activityType: string,
       playerPool: Array<{ playerId: string; name: string; position: string }>,
@@ -848,8 +872,12 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
         contactId?: string;
       },
     ) => {
-      const { gameState, weekSimulation } = get();
+      const { gameState, weekSimulation, activeSession: existing } = get();
       if (!gameState) return;
+      if (existing?.fieldAccount && existing.id===gameState.activeObservationSession?.id && existing.state !== "complete") {
+        set({currentScreen:"observation"});
+        return;
+      }
 
       const dedupedPool = Array.from(
         playerPool.reduce((map, player) => {
@@ -862,7 +890,7 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
         .values(),
       );
       const mode = ACTIVITY_MODE_MAP[activityType] ?? "fullObservation";
-      if (dedupedPool.length === 0 && mode === "fullObservation") return;
+
 
       const activityInstanceId = options?.activityInstanceId;
       const targetId = (
@@ -999,13 +1027,16 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
       };
 
       let session = createSession(config, rng);
+      const writeFieldAccount = session.mode === "fullObservation" && fieldworkWritesEnabled();
 
       // Populate phases for the session's observation mode
       switch (session.mode) {
         case "fullObservation":
-          session = runtime().populateFullObservationPhases(session, rng, playerProfiles,
-            Object.values(gameState.reflectionJournal ?? {}).slice(-12).flatMap(entry =>
-              entry.flaggedMoments?.map(moment => moment.description) ?? []));
+          if (!writeFieldAccount) {
+            session = runtime().populateFullObservationPhases(session, rng, playerProfiles,
+              Object.values(gameState.reflectionJournal ?? {}).slice(-12).flatMap(entry =>
+                entry.flaggedMoments?.map(moment => moment.description) ?? []));
+          }
           break;
         case "analysis": {
           const { collectAnalysisSubjects, populateAnalysisPhases } = runtime();
@@ -1040,7 +1071,7 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
       }
 
       const openingLead = targetId ? playerProfiles[targetId] : undefined;
-      if (openingLead && isOpeningDiscoverySession(session)) {
+      if (!writeFieldAccount && openingLead && isOpeningDiscoverySession(session)) {
         const veteranPrologue = gameState.veteranPrologue;
         session = veteranPrologue
           && veteranPrologue.activityInstanceId === session.activityInstanceId
@@ -1050,40 +1081,48 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
 
       const completionId = session.activityInstanceId ?? session.id;
       if ((gameState.completedInteractiveSessions ?? []).includes(completionId)) return;
-      const observedState = revealGamePortraits(gameState, [
+      const observedState = session.mode === "fullObservation" ? gameState : revealGamePortraits(gameState, [
         ...(canonicalTargetId ? [canonicalTargetId] : []),
         ...session.players.map((player) => player.playerId).sort(),
       ], "observed", Object.values(playerProfiles));
-      if (session.mode === "fullObservation") {
+      if (writeFieldAccount) {
         const watchSourceId = footballSource ?? (scheduledActivity
           ? ["activity", gameState.currentSeason, gameState.currentWeek, scheduledActivity.instanceId ?? activityInstanceId].join(":")
           : "session:" + session.id);
-        session = {
-          ...session, eyeTestVersion: 1, contextualFilm: true, eyeTestMarks: [], watchSourceId, watchedDayIndex,
-          fieldwork: {
-            subjectId: followUp?.playerId ?? (isOpeningDiscoverySession(session) && !gameState.veteranPrologue
-              ? undefined : resolvePlayerEntity(gameState, scheduledActivity?.targetId ?? (!scheduledActivity ? targetPlayerId ?? "" : ""))?.player.id),
-          },
-          fieldVisitOpponent: dailyActivity?.returnOpponent,
-          players: session.players.map((participant) => {
-            const profile = playerProfiles[participant.playerId];
-            return profile ? { ...filmPlayer(profile, gameState.clubs), ...participant } : participant;
-          }),
-        };
-        if (observationGround) {
-          const prior = recordedFilmForSource(gameState, watchSourceId);
-          const cast = dailyActivity?.groundRoster?.flatMap(id => {
-            const player = resolveSessionPlayerProfile(gameState, simulatedYouth, id);
-            if (!player) return [];
-            return [filmPlayer(player, gameState.clubs)];
+        const bookedSubject = followUp?.playerId ?? (isOpeningDiscoverySession(session) && !gameState.veteranPrologue
+          ? undefined : resolvePlayerEntity(gameState, scheduledActivity?.targetId ?? (!scheduledActivity ? targetPlayerId ?? "" : ""))?.player.id);
+        const fixture = fixtureId ? gameState.fixtures[fixtureId] : undefined;
+        const ratings = fixture ? (fixture.played ? gameState.matchRatings?.[fixture.id] : resolveOfficialFixture(gameState,fixture).playerRatings) : undefined;
+        const publicPool = new Set(dedupedPool.map(p=>p.playerId));
+        const timetable = session.phases.map(phase => phase.minute);
+        const available = new Map(session.players.map(p=>[p.playerId,p]));
+        const makeVisit = (ids: readonly string[], publicIds: ReadonlySet<string>, ground=observationGround, sourceId=watchSourceId) => {
+          const roster = ids.flatMap((id):FieldVisitPlayer[] => {
+            const p = resolveSessionPlayerProfile(gameState, simulatedYouth,id);
+            if (!p) return [];
+            const name=publicIds.has(id) ? [p.firstName,p.lastName].join(" ") : undefined;
+            if(name && !available.has(id)) available.set(id,{playerId:id,name,position:p.position,focusedPhases:[],focusHistory:[],isFocused:false});
+            const club=gameState.clubs[p.clubId];
+            return [{id:p.id,position:ratings?.[p.id]?.fixturePosition ?? p.position,name,clubId:p.clubId,
+              team:club && {formation:gameState.managerProfiles?.[p.clubId]?.preferredFormation,style:club.tacticalStyle?.tacticalIdentity},
+              profile:{attributes:p.attributes,naturalRole:p.naturalRole,traits:p.playerTraits}}];
           });
-          const fixture = fixtureId ? gameState.fixtures[fixtureId] : undefined;
-          const official = fixture && buildOfficialFilmSheet(fixture, gameState.matchRatings?.[fixture.id],
-            !fixture.played ? cast?.filter(p => p.clubId === fixture.homeClubId).map(p => p.playerId) ?? [] : [],
-            !fixture.played ? cast?.filter(p => p.clubId === fixture.awayClubId).map(p => p.playerId) ?? [] : [], gameState.players);
-          session = recordEyeTestFilm(session, observationGround, cast?.length ? cast : undefined, prior, official,
-            careerFilmVersion(gameState), observedState.playerPortraits);
-        }
+          return buildFieldVisit({sourceId,roster,periods:timetable,ground,fixture,ratings,awayClubId:dailyActivity?.returnOpponent?.clubId,
+            publishedSheet:edition && (edition.prestige==="national" || edition.prestige==="international") && edition.discovered && dailyActivity?.groundRoster?.length ? edition.name : undefined});
+        };
+        const pitchPlan=dailyActivity?.tournamentPitches?.pitches ?? [];
+        const baseIds=fixture ? Object.keys(ratings ?? {}) : dailyActivity?.groundRoster ?? dedupedPool.map(p=>p.playerId);
+        const fieldAccount=makeVisit(baseIds,publicPool);
+        const fieldPitches=pitchPlan.filter(p=>p.ground.pitchId!==observationGround?.pitchId).map(p=>({
+          id:p.id,ground:p.ground,account:makeVisit(p.participantIds,new Set(p.identifiableIds),p.ground,["ground", gameState.seed, p.ground.pitchId, gameState.currentSeason, gameState.currentWeek, watchedDayIndex ?? 0,edition?.id ?? activityType].join(":")),
+        }));
+        const initialFocus=bookedSubject && fieldAccount.participants.find(p=>p.playerId===bookedSubject);
+        session = {...session, eyeTestVersion:1, eyeTestMarks:[], watchSourceId, watchedDayIndex,
+          fieldwork:{subjectId:bookedSubject},fieldVisitOpponent:dailyActivity?.returnOpponent,players:[...available.values()],
+          fieldKitAtArrival: ownsRecordingKit(gameState),
+          fieldAccount:{...fieldAccount,nextFocus:initialFocus ? initialFocus.alias : null},
+          ...(fieldPitches.length ? {fieldPitches} : {}),
+        };
       }
       const initialQuestion = session.scoutingQuestionId
         ?? session.questionOptions?.[0]?.id
@@ -1104,7 +1143,11 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
           ?? (get().weekSimulation ? "weekSimulation" : "dashboard"),
         currentScreen: "observation" as GameScreen,
       });
-      queueGameplayAutosave(nextState, set);
+      const repeatBooking = session.fieldAccount && dailyActivity && !isOpeningDiscoverySession(session)
+        && !dailyActivity.mandateVisit && !dailyActivity.commissionVisitId && !dailyActivity.staffReferralWatch
+        && Object.values(gameState.reflectionJournal ?? {}).some(entry => entry.fieldAccounts?.length);
+      if (repeatBooking) get().beginSession();
+      else queueGameplayAutosave(nextState, set);
     },
 
     beginSession: () => {
@@ -1117,7 +1160,8 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
           )
         : activeSession;
       const updatedSession = startSession(sessionForStart);
-      commitSessionUpdate(updatedSession, gameState);
+      if (updatedSession.fieldAccount && updatedSession !== activeSession) commitFieldReveal(updatedSession,gameState);
+      else commitSessionUpdate(updatedSession, gameState);
       if (
         gameState?.scout.primarySpecialization === "youth" &&
         activeSession.state === "setup" &&
@@ -1143,6 +1187,12 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
       if (!activeSession || !gameState) return;
       const result = chooseTouchlineAction(gameState, activeSession, choice);
       if (!result) return;
+      if (choice === "introduction" && result.session.fieldAccount) {
+        commitSessionUpdate({...result.session,fieldwork:{...result.session.fieldwork,finishedAtTouchline:true}}, result.state);
+        set({lastReflectionResult:null});
+        get().endObservationSession();
+        return;
+      }
       commitSessionUpdate(result.session, result.state);
       if (choice === "introduction") set({ lastReflectionResult: createSessionReflectionResult(result.state, result.session) });
     },
@@ -1156,9 +1206,84 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
       queueGameplayAutosave(next, set);
     },
 
+    draftFieldReading: (factId:string,reading:import("@/engine/fieldwork/account").FieldReading) => {
+      const {activeSession,gameState}=get();
+      if(!activeSession?.fieldAccount || activeSession.state!=="active" || !activeSession.eyeTestMarks?.some(m=>m.factId===factId && m.phaseIndex===activeSession.currentPhaseIndex)) return;
+      if(typeof reading.note!=="string" || typeof reading.nextTest!=="string") return;
+      commitSessionUpdate({...activeSession,fieldReadingDraft:{factId,reading:{...reading,note:reading.note.slice(0,500),nextTest:reading.nextTest.slice(0,300)}}},gameState);
+    },
+    addFieldReading: (factId:string, reading:import("@/engine/fieldwork/account").FieldReading) => {
+      const {activeSession,gameState}=get();
+      const visit=activeSession?.fieldAccount;
+      if(!activeSession || !visit || activeSession.state!=="active" || !["promising","concerning","interesting","needs_more_data"].includes(reading.reaction)
+        || !["decisionMaking","offBallMovement","technicalExecution","physicalExecution","pressureResponse","noConclusion"].includes(reading.interpretation) || typeof reading.note!=="string" || typeof reading.nextTest!=="string") return false;
+      const receipt=visit.witnessed.find(w=>w.phaseIndex===activeSession.currentPhaseIndex);
+      if(!receipt?.facts.some(f=>f.factId===factId && f.subject) || !activeSession.eyeTestMarks?.some(m=>m.factId===factId)) return false;
+      const prediction = activeSession.eyeTestFollowUp;
+      const comparison = reading.comparedPrediction && ["held", "changed", "uncertain"].includes(reading.comparedPrediction)
+        && prediction?.hypothesis && witnessedReturnQuestion(prediction.hypothesis.question, prediction.playerId, witnessedFact(activeSession, factId))
+        ? reading.comparedPrediction : undefined;
+      const marks=activeSession.eyeTestMarks.map(m=>m.factId!==factId ? m : {...m,comparedPrediction:comparison,reaction:reading.reaction,interpretation:reading.reaction==="needs_more_data" ? "noConclusion" as const : reading.interpretation,note:reading.note.trim().slice(0,500),nextTest:reading.nextTest.trim().slice(0,300)});
+      const known=marks.filter(m=>!m.contextual);
+      const cards=known.map(m=>eyeTestCard({...activeSession,watchSourceId:witnessedFact(activeSession,m.factId)?.sourceId ?? activeSession.watchSourceId},m));
+      commitSessionUpdate({...activeSession,fieldReadingDraft:undefined,eyeTestMarks:marks,cueReadings:cards,flaggedMoments:activeSession.flaggedMoments.map(f=>marks.find(m=>m.id===f.id && m.factId===factId) ? {...f,reaction:reading.reaction,note:reading.note.trim().slice(0,500)} : f),evidenceDecisions:Object.fromEntries(cards.map(c=>[c.id,{cueId:c.id,classification:c.classification}]))},gameState);
+      return true;
+    },
+    undoFieldMark: (factId:string) => {
+      const {activeSession,gameState}=get();
+      if(!activeSession?.fieldAccount || activeSession.state!=="active") return false;
+      const mark=activeSession.eyeTestMarks?.find(m=>m.factId===factId);
+      if(!mark) return false;
+      const decisions={...activeSession.evidenceDecisions};
+      delete decisions[mark.id];
+      commitSessionUpdate({...activeSession,
+        fieldReadingDraft:activeSession.fieldReadingDraft?.factId===factId ? undefined : activeSession.fieldReadingDraft,
+        eyeTestMarks:activeSession.eyeTestMarks!.filter(m=>m.id!==mark.id),
+        cueReadings:activeSession.cueReadings?.filter(c=>c.id!==mark.id),
+        flaggedMoments:activeSession.flaggedMoments.filter(f=>f.id!==mark.id),
+        evidenceDecisions:decisions,
+      },gameState);
+      return true;
+    },
+    fileFieldFact: (factId:string) => {
+      const {activeSession,gameState}=get();
+      if(!activeSession?.fieldAccount || !gameState) return false;
+      const next=fileFieldFact(activeSession,factId);
+      if(next===activeSession) return false;
+      const added=next.eyeTestMarks?.find(m=>m.factId===factId && !m.contextual);
+      const card=added && eyeTestCard({...next,watchSourceId:witnessedFact(next,added.factId)?.sourceId ?? next.watchSourceId},added);
+      const subject=(added && next.players.some(p=>p.playerId===added.playerId)) ? added.playerId : undefined;
+      const flagged=added && subject ? {id:added.id,phaseIndex:added.phaseIndex,minute:next.phases[added.phaseIndex].minute,reaction:added.reaction,moment:{
+        id:added.id,playerId:subject,momentType:"tacticalDecision" as const,quality:5,attributesHinted:[],description:added.description,vagueDescription:added.description,isStandout:false,pressureContext:false}} : undefined;
+      commitSessionUpdate({...next,cueReadings:card ? [...(next.cueReadings ?? []),card] : next.cueReadings,
+        flaggedMoments:flagged ? [...next.flaggedMoments,flagged] : next.flaggedMoments},gameState);
+      if (isOpeningDiscoverySession(next)) {
+        const guide = useTutorialStore.getState();
+        // Keeping a wide account is also a valid choice of attention.
+        guide.completeMilestone("focusedPlayer");
+        guide.completeMilestone("flaggedBreakthrough");
+      }
+      return true;
+    },
+    chooseFieldFocus: (alias:number | null, area?:FieldArea) => {
+      const {activeSession,gameState}=get();
+      const visit=activeSession?.fieldAccount;
+      if(!activeSession || !visit || activeSession.state!=="active" || (alias===visit.nextFocus && area===visit.nextArea) ||
+        (area!==undefined && (!isFieldArea(area) || alias!==null)) ||
+        (alias!==null && !visit.participants.some(p=>p.alias===alias))) return;
+      const subject=visit.participants.find(p=>p.alias===alias);
+      commitSessionUpdate({...activeSession,fieldAccount:{...visit,nextFocus:alias,nextArea:area},fieldwork:{...activeSession.fieldwork,subjectId:subject?.playerId}},gameState);
+      if(isOpeningDiscoverySession(activeSession)) useTutorialStore.getState().completeMilestone("focusedPlayer");
+    },
+    chooseFieldPitch: (pitchId:string) => {
+      const {activeSession,gameState}=get();
+      if(!activeSession?.fieldAccount || activeSession.state!=="active") return;
+      if(pitchId!==activeSession.observationGround?.pitchId && !activeSession.fieldPitches?.some(p=>p.id===pitchId)) return;
+      commitSessionUpdate({...activeSession,nextFieldPitchId:pitchId},gameState);
+    },
     selectFieldworkSubject: (playerId: string) => {
       const { activeSession, gameState } = get();
-      if (!activeSession?.fieldwork || activeSession.state !== "active" || activeSession.fieldwork.subjectId === playerId) return;
+      if (!activeSession?.fieldwork || activeSession.fieldAccount || activeSession.state !== "active" || activeSession.fieldwork.subjectId === playerId) return;
       const clip = captureEyeTestClip(activeSession, activeSession.currentPhaseIndex);
       if (!clip?.actors.some(actor => actor.id === playerId)) return;
       commitSessionUpdate({ ...activeSession, fieldwork: { ...activeSession.fieldwork, subjectId: playerId } }, gameState);
@@ -1166,7 +1291,7 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
 
     completeFieldworkPassage: (sessionId: string, phaseIndex: number) => {
       const { activeSession, gameState } = get();
-      if (!activeSession?.fieldwork || activeSession.id !== sessionId || activeSession.state !== "active"
+      if (!activeSession?.fieldwork || activeSession.fieldAccount || activeSession.id !== sessionId || activeSession.state !== "active"
         || activeSession.currentPhaseIndex !== phaseIndex || activeSession.fieldwork.completedPassages?.includes(phaseIndex)) return;
       commitSessionUpdate({ ...activeSession, fieldwork: { ...activeSession.fieldwork,
         completedPassages: [...activeSession.fieldwork.completedPassages ?? [], phaseIndex] } }, gameState);
@@ -1213,7 +1338,11 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
           )
         : activeSession;
       const advanced = advanceSessionPhase(sessionForAdvance);
-      const updated = advanced.scoutingQuestionId && gameState
+      if(advanced.fieldAccount && advanced.state==="active") {
+        if(advanced!==activeSession) commitFieldReveal(advanced,gameState);
+        return;
+      }
+      const updated = !advanced.fieldAccount && advanced.scoutingQuestionId && gameState
         ? {
             ...advanced,
             cueReadings: resolveCuesForSession(gameState, advanced),
@@ -1261,6 +1390,7 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
     markEyeTestObservation: (input: EyeTestMarkInput) => {
       const { activeSession, gameState } = get();
       if (!activeSession || !gameState) return false;
+      if (activeSession.fieldAccount) return false;
       const updated = recordEyeTestMark(activeSession, input);
       if (updated === activeSession) return false;
       commitSessionUpdate(updated, gameState);
@@ -1456,7 +1586,9 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
       const reflectionJournal = reflectionJournalEntry
         ? {
             ...gameState.reflectionJournal,
-            [reflectionJournalEntry.id]: reflectionJournalEntry.eyeTestClips?.length && ownsRecordingKit(gameState)
+            [reflectionJournalEntry.id]: (completed.fieldAccount
+              ? completed.fieldKitAtArrival === true && reflectionJournalEntry.fieldAccounts?.some(f => f.subject)
+              : reflectionJournalEntry.eyeTestClips?.length && ownsRecordingKit(gameState))
               ? { ...reflectionJournalEntry, recordedForStaff: true } : reflectionJournalEntry,
           }
         : gameState.reflectionJournal;

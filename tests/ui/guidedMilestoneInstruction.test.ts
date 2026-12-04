@@ -26,7 +26,7 @@ describe("guided milestone blocker copy", () => {
       currentScreen: "observation",
       observationState: "active",
       observationPhaseIndex: 0,
-    })).toBe("Choose a shirt and frame to mark what you saw. You can also leave this passage open.");
+    })).toBe("Mark the action you saw, or leave the question open.");
   });
 
   it("keeps classification neutral in later phases", () => {
@@ -35,7 +35,7 @@ describe("guided milestone blocker copy", () => {
       currentScreen: "observation",
       observationState: "active",
       observationPhaseIndex: 1,
-    })).toBe("Choose a shirt and frame to mark what you saw. You can also leave this passage open.");
+    })).toBe("Mark the action you saw, or leave the question open.");
   });
 
   it("names the exact reflection action when the session is blocked there", () => {

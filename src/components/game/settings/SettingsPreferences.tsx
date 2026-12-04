@@ -29,9 +29,7 @@ const TABS: { id: SettingsTab; label: string; icon: typeof Volume2 }[] = [
 const SLIDER_CLASS =
   "h-2 w-full cursor-pointer appearance-none rounded-full bg-zinc-700 outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--ring)] [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:cursor-pointer [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-[var(--primary)] [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[var(--primary)]";
 
-export function SettingsPreferences({ recording }: {
-  recording?: { enabled: boolean; onChange: (enabled: boolean) => void };
-}) {
+export function SettingsPreferences() {
   const [tab, setTab] = useState<SettingsTab>("audio");
   const { setSetting, resetDefaults, ...settings } = useSettingsStore(
     useShallow((state) => ({
@@ -262,13 +260,6 @@ export function SettingsPreferences({ recording }: {
                 label="Toggle auto-play week simulation"
               />
             </SettingRow>
-
-            {recording && <SettingRow
-              title="Contact-timed scouting film"
-              description="Use the internal contact-timed recorder for future watches and film study in this career."
-            >
-              <PillToggle checked={recording.enabled} onChange={recording.onChange} label="Contact-timed scouting film" />
-            </SettingRow>}
 
             <SettingRow
               title="Confirm before advancing week"

@@ -33,7 +33,7 @@ test("a firsthand watch earns a paid Planner brief and the following week's prep
     api.startObservationSession("schoolMatch", [prospect], prospect.playerId,
       { activityInstanceId: "school-planner-brief", returnScreen: "calendar" });
   }, target);
-  await page.getByRole("button", { name: "Begin Observation", exact: true }).click();
+  await page.getByTestId("fieldwork-begin").click();
   await saveFilmMark(page, { playerName: target.name, interpretation: "noConclusion",
     note: "This passage leaves the movement under pressure unresolved.", nextTest: "See the next touch against a closer marker." });
   await finishFilmWatch(page);

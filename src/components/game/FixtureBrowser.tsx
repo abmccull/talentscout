@@ -1,5 +1,6 @@
 "use client";
 
+import { FixtureAccount } from "./match/FixtureAccount";
 import { OfficialMatchFilm } from "./observation/OfficialMatchFilm";
 
 import { useState, useMemo, useEffect } from "react";
@@ -167,6 +168,7 @@ export function FixtureBrowser() {
           </div>
         </div>
 
+        {filmId && gameState.fixtures[filmId]?.fieldworkAccount && <FixtureAccount account={gameState.fixtures[filmId].fieldworkAccount!} open />}
         {filmId && gameState.fixtures[filmId]?.attendedFilm?.length ? (
           <OfficialMatchFilm initialOpen key={filmId} fixture={gameState.fixtures[filmId]} />
         ) : null}
@@ -248,9 +250,9 @@ export function FixtureBrowser() {
                             : "—"}
                         </td>
                         <td className="px-4 py-3">
-                          {f.attendedFilm?.length ? <Button size="sm" variant="secondary"
+                          {f.fieldworkAccount || f.attendedFilm?.length ? <Button size="sm" variant="secondary"
                             aria-pressed={filmId === f.id} onClick={() => setFilmId(filmId === f.id ? null : f.id)}>
-                            Match film
+                            Match account
                           </Button> : null}
                           {!f.played && f.week === gameState.currentWeek && gameState.scout.primarySpecialization !== "youth" && (() => {
                             const scheduled = gameState.schedule.activities.some(

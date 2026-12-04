@@ -201,11 +201,16 @@ describe("background observation situation authority", () => {
     const store = useGameStore.getState();
     store.startMatch(fixture.id);
     const active = useGameStore.getState().activeMatch!;
-    const phaseIndex = active.phases.findIndex(phase => phase.events.some(e => e.attributesRevealed.length && away.playerIds.includes(e.playerId)));
-    expect(phaseIndex).toBeGreaterThanOrEqual(0);
-    for (let i = 0; i < phaseIndex; i++) store.advancePhase();
-    const playerId = active.phases[phaseIndex].events.find(e => e.attributesRevealed.length && away.playerIds.includes(e.playerId))!.playerId;
-    store.setFocus(playerId, "technical");
+    let viewed = useGameStore.getState().activeMatch!;
+    let fact = viewed.fieldwork!.spells.at(-1)!.accounts.find(a => !a.publicSheet && away.playerIds.includes(a.playerId));
+    while (!fact && viewed.currentPhase < active.phases.length - 1) {
+      store.advancePhase();
+      viewed = useGameStore.getState().activeMatch!;
+      fact = viewed.fieldwork!.spells.at(-1)!.accounts.find(a => !a.publicSheet && away.playerIds.includes(a.playerId));
+    }
+    expect(fact).toBeDefined();
+    const playerId = fact!.playerId;
+    store.markMatchAccount(fact!.id);
     store.endMatch();
     const observation = Object.values(useGameStore.getState().gameState!.observations)
       .find((record) => record.matchId === fixture.id && record.playerId === playerId);

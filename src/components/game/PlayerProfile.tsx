@@ -422,6 +422,12 @@ export function PlayerProfile() {
   const reportableCards = availableReportEvidence(gameState, canonicalPlayerId);
   const reportableEvidenceCount = reportableCards.length;
   const notebook = activeTab === "evidence" ? playerFilmNotebook(gameState.reflectionJournal ?? {}, reports, relatedPlayerIds, gameState.scout.id) : [];
+  const identifiedNotes = activeTab === "evidence" ? Object.values(gameState.reflectionJournal ?? {}).flatMap(entry =>
+    (entry.fieldIdentifications ?? []).flatMap(reply => {
+      if (!reply.confirmed || !relatedPlayerIds.has(reply.confirmed.playerId)) return [];
+      const mark = entry.eyeTestMarks?.find(item => item.id === reply.markId);
+      return mark ? [{ mark, reply, week: entry.week, season: entry.season }] : [];
+    })) : [];
   const needsReportableYouthEvidence = specialization === "youth"
     && reportableEvidenceCount === 0;
   const canStartReport = !isRetired
@@ -1509,6 +1515,13 @@ export function PlayerProfile() {
         >
           {/* Attribute table */}
           <div className={activeTab === "evidence" ? "space-y-4 lg:col-span-2" : "hidden"}>
+            {identifiedNotes.length > 0 && <section aria-label="Notes identified after the visit" className="space-y-2">
+              <h3 className="font-semibold">Notes identified after the visit</h3>
+              {identifiedNotes.map(({ mark, reply, week, season }) => <div className="border-l-2 border-[var(--border)] pl-3 text-sm" key={mark.id}>
+                <p>{mark.description}</p>
+                <p className="text-[var(--muted-foreground)]">Observed W{week}, S{season} · Shirt confirmed by {reply.sourceName}, W{reply.date.week}, S{reply.date.season}</p>
+              </div>)}
+            </section>}
             {notebook.length > 0 && <section className="space-y-3" aria-label="Witnessed actions">
               <h3 className="font-semibold">Witnessed actions</h3>
               {notebook.map(({ mark, clip, inNotebook }) => <EyeTestEvidenceNote key={mark.id} mark={mark} clip={clip} privateNotebook={inNotebook} returnOpponents={activeTab === "evidence" && inNotebook ? getReturnMatchOpponents(gameState, canonicalPlayerId, mark.id) : undefined}

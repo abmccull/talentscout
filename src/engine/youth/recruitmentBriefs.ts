@@ -4,6 +4,7 @@
  * persistence and all variation comes from the supplied seeded RNG.
  */
 
+import { makeClubRoleDemand } from "../finance/clubRoleDemand";
 import type { RNG } from "@/engine/rng";
 import type {
   Club,
@@ -327,6 +328,7 @@ export function generateAcademyRecruitmentBriefs(
       id: `academy_brief_${club.id}_s${season}w${week}_${gap.position}_${deterministicNonce(rng)}`,
       clubId: club.id,
       type: "academyPlacement",
+      roleDemand: makeClubRoleDemand(club,gap.position,{season,week},expiry),
       createdWeek: week,
       createdSeason: season,
       requiredPositions: [gap.position],

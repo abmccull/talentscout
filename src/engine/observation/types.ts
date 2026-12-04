@@ -594,6 +594,13 @@ export interface SessionPlayer {
  * into a SessionResult when state reaches 'complete'.
  */
 export interface ObservationSession {
+  /** Staff can review only evidence gathered with a kit present when the visit began. */
+  fieldKitAtArrival?: boolean;
+  fieldAccount?: import("../fieldwork/account").FieldVisitAccount;
+  fieldReadingDraft?: {factId:string; reading:import("../fieldwork/account").FieldReading};
+  /** Other simultaneously booked tournament pitches; a switch takes effect at the next window. */
+  fieldPitches?: {id:string; ground:import("../world/observationGroundTypes").GroundSnapshot; account:import("../fieldwork/account").FieldVisitAccount}[];
+  nextFieldPitchId?: string;
   /** Recorded once for a new watch. An earlier save can still finish its original film. */
   recordedFilm?: import("./touchlineFilmTypes").PhysicalEyeTestClip[];
   observationGround?: import("../world/observationGrounds").GroundSnapshot;

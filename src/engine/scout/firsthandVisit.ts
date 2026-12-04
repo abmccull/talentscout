@@ -9,6 +9,6 @@ const IN_PERSON_CONTEXTS = new Set<ObservationContext>([
 /** A visit verifies a source only if the scout retained something they actually saw. */
 export function isFirsthandVisit(observation: Observation): boolean {
   return IN_PERSON_CONTEXTS.has(observation.context) && Boolean(
-    observation.eyeTestMarkIds?.length || observation.flaggedMoments?.length || observation.attributeReadings?.length,
+    observation.fieldworkMarkIds?.length || observation.eyeTestMarkIds?.length || observation.flaggedMoments?.length || observation.attributeReadings?.length,
   );
 }

@@ -6,6 +6,7 @@ import { reportRendererError } from "@/lib/reportRendererError";
 import { revealKnownGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import { create } from "zustand";
 import { createNavigationActions } from "./actions/navigationActions";
+import { fileRoutineVisit } from "./actions/routineFieldwork";
 import { createObservationActionFactory, type ObservationRuntime } from "./actions/observationActionFactory";
 import { createReportActions } from "./actions/reportActions";
 import { createPlacementAdviceActions } from "./actions/placementAdviceActions";
@@ -14,8 +15,6 @@ import { createFinanceActions } from "./actions/financeActions";
 import { addTerritoryOpportunities } from "@/engine/finance/territoryTrials";
 import { createDurableGameplaySetter } from "./actions/durableGameplayCommit";
 import { runOwnedSaveLoad } from "./actions/saveLoadOwnership";
-import { createWeeklyActions } from "./actions/weeklyActions";
-import { createWeeklyAsyncActions } from "./actions/weeklyAsyncActions";
 import { createDashboardActions } from "./actions/dashboardActions";
 import { terminateWeeklySimulationWorker } from "@/lib/weeklySimulationWorkerClient";
 import type {
@@ -188,6 +187,17 @@ function matchActions(): AttendedMatchActions {
   return attendedMatchActions;
 }
 
+type WeeklyActions = ReturnType<typeof import("./actions/weeklyActions").createWeeklyActions>
+  & import("./actions/weeklyAsyncActions").WeeklyAsyncActions;
+let weeklyActions: WeeklyActions | undefined;
+export function installWeeklyActions(actions: WeeklyActions) {
+  weeklyActions = actions;
+}
+function weekActions(): WeeklyActions {
+  if (!weeklyActions) throw new Error("Managing a scouting week requires the gameplay store.");
+  return weeklyActions;
+}
+
 function needsMatchRuntime(raw: unknown): boolean {
   return !attendedMatchActions && typeof raw === "object" && raw !== null && "activeFixtureWatch" in raw
     && !!raw.activeFixtureWatch && !("activeObservationSession" in raw && raw.activeObservationSession);
@@ -304,7 +314,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
     });
     newGameStartInFlight = true;
     try {
-      const { startNewCareer } = await import("./startNewCareer");
+      const [{ startNewCareer }] = await Promise.all([import("./startNewCareer"), import("./gameStore")]);
       await startNewCareer(config, get, set);
     } finally {
       newGameStartInFlight = false;
@@ -579,16 +589,38 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
     });
   },
 
-  // Weekly cycle actions (extracted to actions/weeklyActions.ts)
-  ...createWeeklyActions(get, set),
+  // Keep the opening menu and cold save inspection independent of the weekly simulation.
+  scheduleActivity: (...args) => weekActions().scheduleActivity(...args),
+  unscheduleActivity: (...args) => weekActions().unscheduleActivity(...args),
+  setWeeklyIntent: (...args) => weekActions().setWeeklyIntent(...args),
+  setDelegationPolicy: (...args) => weekActions().setDelegationPolicy(...args),
+  requestWeekAdvance: () => weekActions().requestWeekAdvance(),
+  resolveSeasonEvent: (...args) => weekActions().resolveSeasonEvent(...args),
+  advanceWeek: () => weekActions().advanceWeek(),
+  autoSchedule: (...args) => weekActions().autoSchedule(...args),
+  batchAdvance: (...args) => weekActions().batchAdvance(...args),
+  delegateScouting: (...args) => weekActions().delegateScouting(...args),
+  resolveLeadershipResponsibility: (...args) => weekActions().resolveLeadershipResponsibility(...args),
+  startWeekSimulation: () => weekActions().startWeekSimulation(),
+  continueToNextDecision: () => weekActions().continueToNextDecision(),
+  deferWeekDecision: (...args) => weekActions().deferWeekDecision(...args),
+  setPersonalVisit: (...args) => weekActions().setPersonalVisit(...args),
+  chooseSimulationInteraction: (...args) => weekActions().chooseSimulationInteraction(...args),
+  advanceDay: () => weekActions().advanceDay(),
+  fastForwardWeek: () => weekActions().fastForwardWeek(),
+  advanceWeekAsync: () => weekActions().advanceWeekAsync(),
   scheduleMatch: (...args) => matchActions().scheduleMatch(...args),
   startMatch: (...args) => matchActions().startMatch(...args),
   advancePhase: () => matchActions().advancePhase(),
+  chooseMatchVantage: (...args) => matchActions().chooseMatchVantage(...args),
+  interpretMatchMark: (...args) => matchActions().interpretMatchMark(...args),
+  markMatchAccount: (...args) => matchActions().markMatchAccount(...args),
+  undoMatchMark: (...args) => matchActions().undoMatchMark(...args),
   setFocus: (...args) => matchActions().setFocus(...args),
   endMatch: () => matchActions().endMatch(),
-  ...createWeeklyAsyncActions(get, set),
   // Observation session & insight actions (extracted to actions/observationActions.ts)
   ...createObservationActionFactory(get, set, getObservationRuntime),
+  fileRoutineVisit: () => fileRoutineVisit(get, createDurableGameplaySetter(get, set)),
 
   // Report actions (extracted to actions/reportActions.ts)
   ...createReportActions(get, set),
@@ -838,7 +870,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
       })),
     });
     const eligibleActivities = () => ordinary.filter(activity => activity.type !== "schoolMatch" || activity.targetId || hasSchoolMatchEntrants(gameState))
-      .filter(activity => !activity.targetId || !gameState.finances?.ordinaryFixtureBookings?.some(b => b.eventId === activity.targetId))
+      .filter(activity => !activity.targetId || !gameState.finances?.ordinaryFixtureBookings?.some(b => b.eventId === activity.targetId && b.mode !== "coAttend"))
       .map(activity => withActivityGround(gameState, activity));
     if (gameState.scout.careerPath !== "club") return eligibleActivities();
     for (const brief of Object.values(gameState.youthRecruitmentBriefs)) {

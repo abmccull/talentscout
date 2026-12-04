@@ -5,6 +5,11 @@ import golden from "../fixtures/saves/v5-save-record.json";
 const loadObservationRuntime = vi.hoisted(() => vi.fn());
 const loadStrategicActivities = vi.hoisted(() => vi.fn());
 const loadMatchPhases = vi.hoisted(() => vi.fn());
+const loadWeeklyActions = vi.hoisted(() => vi.fn());
+vi.mock("@/stores/actions/weeklyActions", async (importOriginal) => {
+  loadWeeklyActions();
+  return importOriginal<typeof import("@/stores/actions/weeklyActions")>();
+});
 vi.mock("@/engine/match/phases", async (importOriginal) => {
   loadMatchPhases();
   return importOriginal<typeof import("@/engine/match/phases")>();
@@ -26,11 +31,13 @@ it("resumes a save from the menu and starts a synchronous investigation on the s
   expect(loadObservationRuntime).not.toHaveBeenCalled();
   expect(loadStrategicActivities).not.toHaveBeenCalled();
   expect(loadMatchPhases).not.toHaveBeenCalled();
+  expect(loadWeeklyActions).not.toHaveBeenCalled();
 
   const { useGameStore } = await import("@/stores/gameStore");
   expect(loadObservationRuntime).toHaveBeenCalledOnce();
   expect(loadStrategicActivities).toHaveBeenCalledOnce();
   expect(loadMatchPhases).toHaveBeenCalledOnce();
+  expect(loadWeeklyActions).toHaveBeenCalledOnce();
   expect(useGameStore).toBe(useMenuGameStore);
   expect(useGameStore.getState()).toBe(menuSnapshot);
 

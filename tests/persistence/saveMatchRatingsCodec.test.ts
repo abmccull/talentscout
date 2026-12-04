@@ -53,10 +53,12 @@ describe("lossless v5 match-rating persistence", () => {
     expect(() => unpackRatingState({ fixtures: {}, matchRatings: oversized })).toThrow();
   });
 
-  it("writes portable v5 file exports and leaves unrelated exports byte-identical", () => {
-    const table = appearances("cup", "academy", 7.2);
+  it.each([5, 6])("writes schema %i portable files with full match evidence and leaves unrelated exports byte-identical", (schemaVersion) => {
+    const table = { academy: { ...appearances("cup", "academy", 7.2).academy,
+      rolePassage: { minute: 35, position: "CM", route: 0, completed: false },
+      fieldworkPassage: { version: 1, problemId: "tempo", actorId: "academy", opponentId: "opposition", partnerId: "home-eight" } } };
     const state = { fixtures: { cup: { playerRatings: table } }, matchRatings: { cup: table } };
-    const file = packSaveFileText(JSON.stringify({ schemaVersion: 5, name: "Scouting career", state }));
+    const file = packSaveFileText(JSON.stringify({ schemaVersion, name: "Scouting career", state }));
     expect(JSON.parse(file).state.matchRatings[0]).toBe("TSMR1");
     expect(unpackRatingState(JSON.parse(file).state)).toEqual(state);
     expect(packSaveFileText(file)).toBe(file);

@@ -148,7 +148,8 @@ export function settleFixtureCoverage(state: GameState, visit: CoverageFixture, 
   const judgment = low >= 12 ? "priorityFollowUp" : high <= 10 ? "monitor" : "investigate";
   const recommendation = judgment === "priorityFollowUp" ? "I would bring this player back."
     : judgment === "monitor" ? "I would keep the name on file and use the next visit elsewhere." : "I would see the player again before approaching a club.";
-  const summary = `${recommendation} ${label} estimated at ${low}–${high}/20 from this visit.`;
+  const witness = context?.witness;
+  const summary = (witness ? (witness.minute ? witness.minute + "′ · " : "") + witness.detail + " " : "") + `${recommendation} ${label} estimated at ${low}–${high}/20 from this visit.`;
   const disagreement = findDifferentReading(state, person.playerId, option.id, attribute, low, high);
   const report: FixtureCoverageReport = { id: source, visitId: visit.id, playerId: person.playerId,
     authorId: option.id, authorName: option.name, kind: option.kind, fee: option.fee, season: visit.season, week: visit.week,
@@ -164,7 +165,7 @@ export function settleFixtureCoverage(state: GameState, visit: CoverageFixture, 
     status: "awaitingReview", suggestedConviction: judgment, qualityScore: Math.min(90, 27 + option.readingSkill * 3),
     signals: [{ id: source, category: "performance", evidenceDate: { season: visit.season, week: visit.week },
       source: "liveCoverage", confidence: "working", statement: summary }],
-    limitation: followUp, fixtureVisit: { id: visit.id, groundId: visit.groundId, groundName: visit.groundName,
+    limitation: followUp, fixtureVisit: { id: visit.id, ...(witness && { witness }), groundId: visit.groundId, groundName: visit.groundName,
       ...(visit.originalWatchSourceId && { originalWatchSourceId: visit.originalWatchSourceId }),
       day: visit.day, kind: option.kind, fee: option.fee, attribute, low, high,
       firstAgencySighting, ...(visit.tournamentId && { tournamentId: visit.tournamentId }), ...(disagreement && { disagreement }) },

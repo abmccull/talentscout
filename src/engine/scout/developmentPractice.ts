@@ -113,6 +113,10 @@ export function resolveCasePractice(state: GameState): GameState {
       id: `study:${sourceIdentity(source)}`, season: state.currentSeason, week: state.currentWeek,
       source: "study", playerId: source.playerId,
       ...(checked && exercise.resolution && { practiceFilm: exercise.resolution }),
+      ...(checked && exercise.id.startsWith("field-study:1:") && { practiceAccount: {
+        prompt: exercise.prompt, question: exercise.question,
+        answer: exercise.options[commitment.answer], feedback: exercise.feedback,
+      } }),
       description: `${name} · ${focus.label}. ${practice} Source: season ${source.season}, week ${source.week}.${drillFeedback}`,
       skillXp: { [skill]: xp },
     });

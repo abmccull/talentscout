@@ -52,17 +52,17 @@ function FilmDesk({ state, locked }: { state: GameState; locked: boolean }) {
   const opinion = selected?.entry.filmOpinions?.find(o => o.markId === selected.mark.id);
   const kit = ownsRecordingKit(state);
   return <details className="border-t border-zinc-800 py-2">
-    <summary className={summaryClass}>Touchline film and second opinions</summary>
+    <summary className={summaryClass}>Recorded visits and second opinions</summary>
     <div className="space-y-3 text-sm text-zinc-300">
       {!kit && <div className="space-y-2">
         <p>A portable camera records the passages you mark on future visits. A colleague can examine the same action before you put it in a report.</p>
         <Button size="sm" variant="outline" disabled={locked || (state.finances?.balance ?? 0) < 180} onClick={buy}>Buy touchline camera · £180</Button>
       </div>}
-      {kit && !marks.length && <p>Your camera is ready. Mark a named player during a visit and finish the observation to bring their footage here.</p>}
+      {kit && !marks.length && <p>Your camera is ready. Mark a named player during a visit and finish the observation to bring the dated passage here.</p>}
       {selected && <>
         <label className="block">Recorded passage
           <select className={fieldClass} value={selected.mark.id} onChange={e => setMark(e.currentTarget.value)}>
-            {marks.map(({ mark, entry }) => <option key={mark.id} value={mark.id}>S{entry.season} W{entry.week} · {resolvePlayerDisplayName(state, mark.playerId)} · {mark.atSeconds ?? mark.frameIndex * 2}s · {mark.description}</option>)}
+            {marks.map(({ mark, entry, fact }) => <option key={mark.id} value={mark.id}>S{entry.season} W{entry.week} · {resolvePlayerDisplayName(state, mark.playerId)} · {fact ? fact.minute + "′" : (mark.atSeconds ?? mark.frameIndex * 2) + "s"} · {mark.description}</option>)}
           </select>
         </label>
         <p>{selected.mark.description} Your reading was {FRAME_READ_LABELS[selected.mark.interpretation].toLowerCase()}.</p>

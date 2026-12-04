@@ -1,3 +1,4 @@
+import { qualifyRoleRecommendation, disclosedRoleSources, recordSeniorRoleReply } from "../finance/vacancyRoleCondition";
 import { canIntroduceAtClub, isClubBlacklisted } from "../network/clubAccess";
 import type { Club, GameState, ScoutReport } from "@/engine/core/types";
 import type { AgencyPlacementQuote } from "@/engine/core/types/agencyPlacement";
@@ -145,7 +146,7 @@ export function seniorIntroductionQuotes(state: GameState, recipient: SeniorReci
 
 /** Re-evaluate authority, scope, current terms and club availability at the actual point of disclosure. */
 export function sendSeniorIntroduction(state: GameState, playerId: string, clubId: string,
-  choice: AgencyPlacementQuote["choice"], quoteId: string, reportId?: string, backingCaseId?: string, acceptUncertainty?: boolean): GameState {
+  choice: AgencyPlacementQuote["choice"], quoteId: string, reportId?: string, backingCaseId?: string, acceptUncertainty?: boolean, conditionId?: string): GameState {
   const recipient = seniorIntroductionRecipients(state, playerId, reportId, backingCaseId).find(row => row.club.id === clubId);
   if (!recipient) return state;
   const backingCase = backingCaseId ? state.prospectBacking?.[backingCaseId] : undefined;
@@ -160,6 +161,17 @@ export function sendSeniorIntroduction(state: GameState, playerId: string, clubI
   if (!quote) return state;
   const intro: SeniorIntroduction = { ...recipient.introduction, quoted: quote, status: "open", ...(backingCaseId && {backingCaseId}) };
   let updated = state;
+  if (conditionId) {
+    const call = state.finances?.seniorScoutingCall;
+    const report = intro.source.kind === "report" && state.reports[intro.source.id];
+    if (!call || !report || call.id !== intro.vacancyTrial?.callId) return state;
+    const reply = qualifyRoleRecommendation(state,playerId,call.roleDemand,conditionId,disclosedRoleSources(report),
+      {season:report.submittedSeason,week:report.submittedWeek}, report.id);
+    if (!reply) return state;
+    updated = recordSeniorRoleReply(state,call,reply);
+    if (reply.response === "seekEvidence") return updated;
+    intro.vacancyTrial = { ...intro.vacancyTrial!, roleCondition:reply };
+  }
   if (intro.pathway === "freeAgent" && !intro.vacancyTrial) {
     const agent = state.freeAgentPool!.agents.find(item => item.playerId === playerId)!;
     const considered = considersIntroducedFreeAgent(state, state.players[playerId], agent, recipient.club, createRNG(intro.id));

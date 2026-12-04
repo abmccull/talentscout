@@ -88,6 +88,8 @@ export type ShadowSquadRole = "firstChoice" | "cover";
 export type ShadowSquad = Partial<Record<Position, Partial<Record<ShadowSquadRole, string>>>>;
 
 export interface GameState {
+  /** Recently witnessed problems, grouped by visit. Used only to choose between equally relevant accounts. */
+  fieldworkExposureHistory?: import("../../fieldwork/history").FieldworkExposureHistory;
   /** Internal career setting for future film. Existing saves can opt in from Gameplay settings. */
   observationRecordingVersion?: 3;
   /** First-assignment guide choice. Missing in legacy saves; false keeps navigation open. */
@@ -246,7 +248,7 @@ export interface GameState {
    */
   activeObservationSession?: import("../../observation/types").ObservationSession | null;
   /** The watched passages regenerate from the official fixture and the career seed on load. */
-  activeFixtureWatch?: { fixtureId: string; currentPhase: number; focusSelections: import("./scouting").FocusSelection[] };
+  activeFixtureWatch?: { commentaryOnly?: true; commentaryTargetId?: string | null; fixtureId: string; currentPhase: number; focusSelections: import("./scouting").FocusSelection[]; fieldwork?: import("../../match/officialFieldworkTypes").OfficialFieldworkProgress };
   /** Private working intentions from a completed visit, pending a real planner slot. */
   fieldworkPlans?: { sessionId: string; activity: import("./activities").Activity }[];
 

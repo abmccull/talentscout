@@ -58,6 +58,11 @@ export function DevelopmentLessons({
               <span className="text-xs text-[var(--muted-foreground)]">Season {lesson.season} · Week {lesson.week}</span>
             </div>
             <p className="leading-relaxed text-zinc-200">{lesson.description}</p>
+            {lesson.practiceAccount && <details>
+              <summary className="min-h-11 cursor-pointer py-3 underline">Read the practice case</summary>
+              <p>{lesson.practiceAccount.prompt}</p><p>{lesson.practiceAccount.question}</p>
+              <p>Your answer · {lesson.practiceAccount.answer}</p><p>{lesson.practiceAccount.feedback}</p>
+            </details>}
             {lesson.practiceFilm?.clip && <ArchivedFilmReplay clip={lesson.practiceFilm.clip} mark={{
               clipId: lesson.practiceFilm.clip.id, playerId: lesson.practiceFilm.actorId,
               atSeconds: lesson.practiceFilm.seconds, frameIndex: Math.floor(lesson.practiceFilm.seconds / 2),

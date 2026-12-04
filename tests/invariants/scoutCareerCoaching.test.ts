@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { GameState, ReflectionJournalEntry, ScoutSkill } from "@/engine/core/types";
 import { getCheckedSources, getCoachingPatterns, getPreReceptionSheet, getReviewedCalls } from "@/engine/scout/careerCoaching";
 import { exerciseAtSettlement, nextPracticeExercise, validPracticeAnswer } from "@/engine/scout/practiceExercises";
@@ -103,29 +103,21 @@ describe("scout coaching", () => {
     }
   });
 
-  it("uses the career recorder for all twelve film studies, retaining booked answers on rollback", () => {
+  it("offers twelve text studies and honours already booked v2 and v3 practice", () => {
     const state = history();
     state.scout.development = { lessons: [], completedExercises: [] };
-    state.observationRecordingVersion = 3;
-    try {
-      for (let i = 0; i < 12; i++) {
-        vi.stubEnv("NEXT_PUBLIC_OBSERVATION_RECORDING_VERSION", "3");
-        const lesson = nextPracticeExercise(state, "technicalEye")!;
-        expect(lesson.id).toMatch(/^film:v3:/);
-        expect(lesson.resolution!.clip.v).toBe(3);
-        expect(lesson.preview!.frames.at(-1)!.seconds).toBeLessThan(lesson.resolution!.seconds);
-        vi.stubEnv("NEXT_PUBLIC_OBSERVATION_RECORDING_VERSION", "2");
-        expect(exerciseAtSettlement(state, "technicalEye", lesson.id)).toEqual(lesson);
-        const rolledBack = nextPracticeExercise(state, "technicalEye")!;
-        expect(rolledBack.id).toBe(lesson.id.replace("v3", "v2"));
-        vi.stubEnv("NEXT_PUBLIC_OBSERVATION_RECORDING_VERSION", "3");
-        expect(exerciseAtSettlement(state, "technicalEye", rolledBack.id)).toEqual(rolledBack);
-        state.scout.development.completedExercises!.push(i % 2 ? lesson.id : rolledBack.id);
-      }
-      expect(nextPracticeExercise(state, "technicalEye")).toBeUndefined();
-    } finally {
-      vi.unstubAllEnvs();
+    const legacy = exerciseAtSettlement(state, "technicalEye", "film:v2:0")!;
+    expect(legacy.preview!.frames.at(-1)!.seconds).toBeLessThan(legacy.resolution!.seconds);
+    expect(exerciseAtSettlement(state, "technicalEye", legacy.id.replace("v2", "v3"))!.resolution!.clip.v).toBe(3);
+    for (let i = 0; i < 12; i++) {
+      const lesson = nextPracticeExercise(state, "technicalEye")!;
+      expect(lesson.id).toMatch(/^field-study:1:/);
+      expect(lesson.preview).toBeUndefined();
+      expect(exerciseAtSettlement(state, "technicalEye", lesson.id)).toEqual(lesson);
+      expect(lesson.options).toHaveLength(3);
+      state.scout.development.completedExercises!.push(lesson.id);
     }
+    expect(nextPracticeExercise(state, "technicalEye")).toBeUndefined();
   });
 
   it("allows a trained scout to compare three actual marked receivers and excludes borrowed or unmarked accounts",() => {
@@ -137,7 +129,7 @@ describe("scout coaching", () => {
     for(const playerId of receivers) {
       const clip={...base, id:playerId, pattern:"supportAngle" as const, actors:base.actors.map(a=>a.role === "runner" ? {...a,id:playerId} : a)} as EyeTestClip;
       state.reflectionJournal[playerId]={ id:playerId, week:2, season:1, eyeTestClips:[clip],
-        eyeTestMarks:playerId === "uncited" ? [] : [{playerId,clipId:clip.id}] } as ReflectionJournalEntry;
+        eyeTestMarks:playerId === "uncited" ? [] : [{playerId,clipId:clip.id,frameIndex:4}] } as ReflectionJournalEntry;
     }
     expect(getPreReceptionSheet(state).map(row=>row.playerId)).toEqual(["a","b","c"]);
     const matched = getPreReceptionSheet(state, "marked");
@@ -172,7 +164,7 @@ describe("scout coaching", () => {
     const actor = clip.actors.find(actor => actor.id === transfer.toId)!;
     delete actor.contextual;
     state.reports = { filed: { id: "filed", playerId: actor.id, scoutId: "scout", evidenceAssessment: {
-      filedFilm: [clip], witnessedMarks: [{ id: "mark", playerId: actor.id, clipId: clip.id }],
+      filedFilm: [clip], witnessedMarks: [{ id: "mark", playerId: actor.id, clipId: clip.id, frameIndex: 4 }],
     } } } as unknown as GameState["reports"];
     const [row] = getPreReceptionSheet(state);
     expect(row.playerId).toBe(actor.id);
@@ -180,5 +172,7 @@ describe("scout coaching", () => {
     const film = playEyeTestClip(clip);
     expect(row.frame).toBe(eyeTestFrameAt(film, row.atSeconds - 0.5).facts[actor.id].description);
     expect(row.received).toBe(eyeTestFrameAt(film, row.atSeconds).facts[actor.id].description);
+    state.reports.filed.evidenceAssessment!.witnessedMarks![0].frameIndex = 0;
+    expect(getPreReceptionSheet(state)).toEqual([]);
   });
 });

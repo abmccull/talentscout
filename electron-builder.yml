@@ -46,9 +46,7 @@ files:
   - out/_next/**/*
   - out/audio/**/*
   - out/images/{avatars,backgrounds,branding,portraits}/**/*
-  - out/models/touchline/footballer-v1.glb
-  - out/models/touchline/sideline-v1.glb
-  - out/models/touchline/skies/{daylight,overcast,dusk}.webp
+  - "!out/images/backgrounds/touchline-{grass,broadleaf}.webp"
   - "!out/**/*.map"
   # Electron Builder otherwise pulls the entire production dependency graph
   # into app.asar. TalentScout's static desktop shell only needs the Steam

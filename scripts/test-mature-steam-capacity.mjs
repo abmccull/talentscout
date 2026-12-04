@@ -27,7 +27,7 @@ function checkpoint(file) {
   const raw = JSON.parse((file.endsWith(".gz") ? gunzipSync(bytes) : bytes).toString("utf8"));
   const state = JSON.stringify(codec.packRatingState(raw));
   const header = {
-    schemaVersion: 5, season: raw.currentSeason, week: raw.currentWeek, scoutName: "Release Soak",
+    schemaVersion: 6, season: raw.currentSeason, week: raw.currentWeek, scoutName: "Release Soak",
     name: "Mature capacity replay", specialization: "youth", reputation: raw.scout.reputation,
     savedAt: Date.UTC(2026, 0, 1) + (raw.currentSeason * 52 + raw.currentWeek) * 1000,
   };

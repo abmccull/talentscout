@@ -41,7 +41,14 @@ it("books a retained local tip on its actual team sheet before any personal evid
   store().startObservationSession("followUpSession", [{ playerId: id, name: youth.player.firstName,
     position: youth.player.position }], id, { activityInstanceId: getInteractiveActivityCompletionKey(booked, 2) });
   expect(store().activeSession).toMatchObject({ mode: "fullObservation", targetPlayerId: id, staffReferralWatch: true });
-  expect(store().activeSession!.recordedFilm?.length).toBeGreaterThan(0);
+  const account = store().activeSession!.fieldAccount!;
+  const shirt = account.participants.find(p => p.playerId === id);
+  expect(shirt?.alias).toBeDefined();
+  expect(account.nextFocus).toBe(shirt!.alias);
+  expect(account.witnessed).toHaveLength(0);
+  store().beginSession();
+  expect(store().activeSession!.fieldAccount!.witnessed[0]).toMatchObject({ phaseIndex: 0, focus: shirt!.alias });
+  expect(availableReportEvidence(store().gameState!, id)).toEqual([]);
   const injured = { ...state, unsignedYouth: { ...state.unsignedYouth, [youth.id]: { ...youth, player: { ...youth.player, injured: true } } } };
   expect(canAttendBookedStaffReferral(injured, booked)).toBe(false);
   expect(availableStaffReferrals({ ...state, finances: { ...state.finances!, staffWorkProducts: [{ ...tip, status: "passedPrivate" }] } }).size).toBe(0);

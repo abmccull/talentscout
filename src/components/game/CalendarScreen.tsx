@@ -901,7 +901,7 @@ export function CalendarScreen() {
         <GoalkeeperMandatePanel state={gameState} />
         <TerritoryCalendarNotice onSelect={setSelectedActivity} />
         {gameState.scout.careerPath === "independent" && <details className="border-y border-zinc-800 text-sm" onToggle={e => setCoverageOpen(e.currentTarget.open)}>
-          <summary className="cursor-pointer py-3 font-medium text-zinc-100">Delegate a fixture{gameState.finances?.ordinaryFixtureBookings?.length ? " · " + gameState.finances.ordinaryFixtureBookings.length + " booked" : ""}</summary>
+          <summary className="cursor-pointer py-3 font-medium text-zinc-100">Arrange fixture coverage{gameState.finances?.ordinaryFixtureBookings?.length ? " · " + gameState.finances.ordinaryFixtureBookings.length + " booked" : ""}</summary>
           {coverageOpen && <Suspense fallback={<p>Loading this week’s fixtures…</p>}><FixtureCoverageChoices state={gameState} /></Suspense>}
         </details>}
         <ContinentalResults state={gameState} />

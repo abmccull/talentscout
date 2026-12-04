@@ -1,9 +1,5 @@
-import { careerFilmVersion } from "@/engine/observation/filmRecordingVersion";
+import { fieldworkWritesEnabled } from "@/lib/fieldworkRollout";
 import { recordFollowUpReading, recordOwnerFollowUps } from "@/engine/observation/followUpQuestions";
-import { resolveActivityGround } from "@/engine/world/observationBooking";
-import { buildOfficialFilmSheet } from "@/engine/observation/officialFilmSheet";
-import { recordOfficialHighlights } from "@/engine/observation/eyeTestPossessions";
-import { filmPlayer } from "@/engine/observation/filmPlayer";
 import type { GetState, SetState } from "./types";
 import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import { queueGameplayAutosave, snapshotPersistedGameState } from "./persistGameplayAutosave";
@@ -24,7 +20,13 @@ import {
 import { resolveOfficialFixture } from "@/engine/core/gameLoop";
 import { createRNG } from "@/engine/rng";
 import { generateMatchPhases } from "@/engine/match/phases";
+import { rolePassageAnswers } from "@/engine/match/rolePassages";
 import { hasOfficialFocusEvidence } from "@/engine/match/officialPassages";
+import { isFieldArea, type FieldArea } from "@/engine/fieldwork/areas";
+import { officialLineup, witnessOfficialSpell } from "@/engine/match/officialFieldwork";
+import { validOfficialReading, type OfficialScoutReading, type OfficialFieldworkProgress } from "@/engine/match/officialFieldworkTypes";
+import { recentFieldworkProblems, recordFieldworkExposure } from "@/engine/fieldwork/history";
+import type { GameStoreState } from "../gameStoreTypes";
 import { getAttendableFixture } from "@/engine/world/fixtures";
 import { continentalVisitRestriction, CONTINENTAL_MATCH_DAY } from "@/engine/world/continentalCompetition";
 import { extractMatchStats } from "@/engine/match/ratings";
@@ -33,6 +35,8 @@ import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { processFocusedObservations } from "@/engine/match/focus";
 import { computeScoutingBreakthroughBonus } from "@/engine/scout/perception";
 import { getActiveToolBonuses } from "@/engine/tools/unlockables";
+import { ownsRecordingKit } from "@/engine/finance/colleagueFilm";
+import { officialRecordingJournal } from "@/engine/match/officialFieldworkJournal";
 import { getActiveEquipmentBonuses } from "@/engine/finance";
 import { checkTraitReveal } from "@/engine/players/traitReveal";
 import { applyRegionalPresenceToObservation, getObservationVenueCountry } from "@/engine/world/regionalPresence";
@@ -47,7 +51,140 @@ function onTeamSheet(player: Player, positions?: Record<string, Player["position
 }
 
 export function createMatchActions(get: GetState, set: SetState, persistenceEnabled = true) {
+  type Active = NonNullable<GameStoreState["activeMatch"]>;
+  function commit(game: GameState, match: Active, open = false) {
+    const { fixtureId, currentPhase, focusSelections, fieldwork } = match;
+    const next = { ...game, activeFixtureWatch: { fixtureId, currentPhase, focusSelections, ...(fieldwork && {fieldwork}),
+      ...(match.commentaryOnly && {commentaryOnly:true as const, commentaryTargetId:match.commentaryTargetId ?? null}) } };
+    set({ activeMatch: match, gameState: next, ...(open && {currentScreen: "match" as const}) });
+    if (persistenceEnabled) queueGameplayAutosave(snapshotPersistedGameState(next, get().activeSession), set);
+  }
+  function reveal(game: GameState, match: Active, prior: OfficialFieldworkProgress, subjectId: string | null, open = false) {
+    const i = match.currentPhase;
+    const recent = subjectId ? [] : recentFieldworkProblems(game);
+    const spell = witnessOfficialSpell(match.fixtureId, i, match.phases[i], subjectId, game.players, new Set(recent), prior.nextArea);
+    const fieldwork = {...prior, nextSubjectId: subjectId, spells:[...prior.spells, spell]};
+    let next = recordFieldworkExposure(game,{sourceId:match.fixtureId});
+    for (const account of spell.accounts) {
+      if (account.problemId) next = recordFieldworkExposure(next, {sourceId:match.fixtureId,
+        problemId:account.problemId, subjectIds:account.people.map(person => person.id)});
+    }
+    commit(next, {...match, fieldwork}, open);
+  }
+  function chooseMatchVantage(playerId: string | null, lens: LensType = "general", area?: FieldArea) {
+    const {gameState,activeMatch} = get();
+    if (!gameState || !activeMatch) return;
+    if (activeMatch.commentaryOnly) {
+      const lineup=officialLineup(activeMatch.homeStarterIds ?? [],activeMatch.awayStarterIds ?? [],activeMatch.phases,activeMatch.currentPhase);
+      if (area || (playerId && !lineup.home.has(playerId) && !lineup.away.has(playerId))) return;
+      if (activeMatch.commentaryTargetId !== playerId) commit(gameState,{...activeMatch,commentaryTargetId:playerId});
+      return;
+    }
+    if (!activeMatch.fieldwork) return;
+    const lineup = officialLineup(activeMatch.homeStarterIds ?? [],activeMatch.awayStarterIds ?? [],activeMatch.phases,activeMatch.currentPhase);
+    if (playerId && !lineup.home.has(playerId) && !lineup.away.has(playerId)) return;
+    if (area !== undefined && (!isFieldArea(area) || playerId !== null)) return;
+    const previous = activeMatch.focusSelections.find(s => s.playerId === playerId);
+    if (!activeMatch.fieldwork.waitingFor && activeMatch.fieldwork.nextArea === area && activeMatch.fieldwork.nextSubjectId === playerId && (!playerId || previous?.lens === lens)) return;
+    const focusSelections = playerId ? [...activeMatch.focusSelections.filter(s => s.playerId !== playerId),
+      {playerId, lens, phases:previous?.phases ?? []}].slice(-3) : activeMatch.focusSelections;
+    const next = playerId ? revealGamePortraits(gameState, [playerId], "observed") : gameState;
+    commit(next, {...activeMatch, focusSelections, fieldwork:{...activeMatch.fieldwork,waitingFor:undefined,nextSubjectId:playerId,nextArea:area}});
+    if (playerId) {
+      useTutorialStore.getState().checkAutoAdvance("playerFocused");
+      useTutorialStore.getState().completeMilestone("focusedPlayer");
+    }
+  }
   return {
+    chooseMatchVantage,
+    interpretMatchMark: (sourceId:string, reading:OfficialScoutReading) => {
+      const {gameState,activeMatch} = get();
+      const fw = activeMatch?.fieldwork;
+      if (!gameState || !activeMatch || !fw?.marks.includes(sourceId) || !validOfficialReading(reading)) return;
+      const normalized = {reaction:reading.reaction,note:reading.note.trim(),nextTest:reading.nextTest.trim()};
+      const old = fw.readings?.[sourceId];
+      if (old?.reaction === normalized.reaction && old.note === normalized.note && old.nextTest === normalized.nextTest) return;
+      const readings={...fw.readings,[sourceId]:normalized};
+      const facts=fw.spells.flatMap(s => s.accounts).filter(a => fw.marks.includes(a.id));
+      if (facts.find(a => a.id === sourceId)?.publicSheet) {
+        commit(gameState, {...activeMatch,fieldwork:{...fw,readings}});
+        return;
+      }
+      const subject=facts.find(a => a.id === sourceId)?.playerId;
+      const id="fieldmark/" + activeMatch.fixtureId + "/" + subject;
+      const file=gameState.observations[id];
+      if (!file) return;
+      const notes=facts.filter(a => !a.publicSheet && a.playerId === subject).flatMap(a => {
+        const value=readings[a.id];
+        return [a.minute + "′ · " + a.playerName + " · " + a.detail,...(value?.note ? ["Your reading · " + value.note] : []),
+          ...(value?.nextTest ? ["Next visit · " + value.nextTest] : [])];
+      });
+      commit({...gameState,observations:{...gameState.observations,[id]:{...file,notes}}},
+        {...activeMatch,fieldwork:{...fw,readings}});
+    },
+    undoMatchMark: (sourceId: string) => {
+      const {gameState, activeMatch}=get();
+      const fw=activeMatch?.fieldwork;
+      if (!gameState || !activeMatch || !fw?.marks.includes(sourceId)) return;
+      const accounts=fw.spells.flatMap(spell => spell.accounts.map(fact => ({fact,phase:spell.index})));
+      const fact=accounts.find(a => a.fact.id === sourceId)?.fact;
+      if (!fact) return;
+      if (fact.publicSheet) {
+        if (Object.values(gameState.reports).some(r => r.publicMatchSheet?.some(entry => entry.factId === sourceId))) return;
+        const readings={...fw.readings};
+        delete readings[sourceId];
+        commit(gameState,{...activeMatch,fieldwork:{...fw,marks:fw.marks.filter(id=>id!==sourceId),readings}});
+        return;
+      }
+      const id="fieldmark/" + activeMatch.fixtureId + "/" + fact.playerId;
+      if (Object.values(gameState.reports).some(r => r.evidenceObservationIds?.includes(id))) return;
+      const marks=fw.marks.filter(mark => mark !== sourceId);
+      const readings={...fw.readings};
+      delete readings[sourceId];
+      const others=accounts.filter(row => marks.includes(row.fact.id) && !row.fact.publicSheet && row.fact.playerId === fact.playerId);
+      const observations={...gameState.observations};
+      if (!others.length) delete observations[id];
+      else if (observations[id]) {
+        const notes=others.flatMap(({fact:f}) => {
+          const read=readings[f.id];
+          return [f.minute + "′ · " + f.playerName + " · " + f.detail,...(read?.note ? ["Your reading · " + read.note] : []),
+            ...(read?.nextTest ? ["Next visit · " + read.nextTest] : [])];
+        });
+        const role=others.filter(({fact:f})=>f.vantage==="actor").flatMap(({fact:f,phase})=>{
+          const e=activeMatch.phases[phase]?.events[f.eventIndex];
+          return e?.rolePassage && e.minute===f.minute && e.playerId===f.playerId && e.rolePassage.fieldwork?.problemId===f.problemId ? [e.rolePassage] : [];
+        }).at(-1);
+        observations[id]={...observations[id],fieldworkMarkIds:others.map(o=>o.fact.id),notes,rolePassage:role};
+      }
+      commit({...gameState,observations},{...activeMatch,fieldwork:{...fw,marks,readings}});
+    },
+    markMatchAccount: (sourceId: string) => {
+      const {gameState, activeMatch} = get();
+      const fw = activeMatch?.fieldwork;
+      if (!activeMatch || !gameState || !fw || fw.marks.includes(sourceId)) return;
+      // A review may file an already witnessed account. The model rejects future and hidden vantages.
+      const account = fw.spells.flatMap(s => s.accounts).find(a => a.id === sourceId);
+      if (!account) return;
+      if (account.publicSheet) {
+        commit(gameState,{...activeMatch,fieldwork:{...fw,marks:[...fw.marks,sourceId]}});
+        return;
+      }
+      const id = "fieldmark/" + activeMatch.fixtureId + "/" + account.playerId;
+      const existing = gameState.observations[id];
+      const spell = fw.spells.find(s => s.accounts.some(a => a.id === sourceId))!;
+      const source = activeMatch.phases[spell.index]?.events[account.eventIndex];
+      const specific = account.vantage === "actor" && source?.playerId === account.playerId && source.minute === account.minute
+        && source.rolePassage?.fieldwork?.problemId === account.problemId ? source.rolePassage : undefined;
+      const observation = applyRegionalPresenceToObservation(gameState, {
+        id, playerId:account.playerId, scoutId:gameState.scout.id, week:gameState.currentWeek, season:gameState.currentSeason,
+        context:"liveMatch", matchId:activeMatch.fixtureId, watchSourceId:activeMatch.fixtureId, attributeReadings:[],
+        fieldworkMarkIds:[...(existing?.fieldworkMarkIds ?? []),sourceId],
+        notes:[...(existing?.notes ?? []),account.minute + "′ · " + account.playerName + " · " + account.detail], flaggedMoments:[],
+        ...(specific || existing?.rolePassage ? {rolePassage:specific ?? existing?.rolePassage} : {}),
+      });
+      const next = {...gameState, observations:{...gameState.observations,[id]:observation}};
+      commit(next, {...activeMatch,fieldwork:{...fw,marks:[...fw.marks,sourceId]}});
+    },
     // Match Lifecycle (scheduleMatch, startMatch, advancePhase, setFocus, endMatch)
 
   scheduleMatch: (fixtureId: string, seniorCallId?: string, watchQuestionPlayerId?: string) => {
@@ -116,7 +253,8 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
     if (gameState.scout.primarySpecialization === "youth") return;
     const fixture = getAttendableFixture(gameState, fixtureId);
     if (!fixture || continentalVisitRestriction(gameState, fixture, CONTINENTAL_MATCH_DAY)) return;
-    if (gameState.finances?.ordinaryFixtureBookings?.some(b => b.eventId === fixtureId)) return;
+    if (gameState.finances?.ordinaryFixtureBookings?.some(b => b.eventId === fixtureId && b.mode !== "coAttend")) return;
+    if (get().activeMatch && get().activeMatch!.fixtureId !== fixtureId) return;
 
     if (!gameState.clubs[fixture.homeClubId] || !gameState.clubs[fixture.awayClubId]) return;
     const official = resolveOfficialFixture(gameState, fixture);
@@ -141,24 +279,27 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
 
     const resume = gameState.activeFixtureWatch?.fixtureId === fixtureId ? gameState.activeFixtureWatch : undefined;
     const currentPhase = Math.max(0, Math.min(phases.length - 1, Math.trunc(resume?.currentPhase ?? 0)));
-    const focusSelections = resume?.focusSelections ?? [];
-    set({
-      activeMatch: {
-        fixtureId, officialResult: official, matchPositions,
-        homeStarterIds: homePlayers.map(p => p.id), awayStarterIds: awayPlayers.map(p => p.id),
-        phases, currentPhase, focusSelections,
-      },
-      gameState: { ...gameState, activeFixtureWatch: { fixtureId, currentPhase, focusSelections } },
-      currentScreen: "match",
-    });
-    if (resume) return;
-
     const call = gameState.finances?.seniorScoutingCall;
     const booked = gameState.schedule.activities.find(a => a?.type === "attendMatch" && a.targetId === fixtureId);
-    if (booked?.watchQuestionPlayerId && gameState.followUpQuestions?.[booked.watchQuestionPlayerId]
-      && [...homePlayers, ...awayPlayers].some(p => p.id === booked.watchQuestionPlayerId)) get().setFocus(booked.watchQuestionPlayerId, "general");
-    if (call && !call.closed && booked && (booked.seniorCallId === call.id || seniorCallId === call.id) && call.fixtureIds.includes(fixtureId) &&
-        [...homePlayers, ...awayPlayers].some(p => p.id === call.playerId)) get().setFocus(call.playerId, "general");
+    const requested = booked?.watchQuestionPlayerId ?? (call && !call.closed && booked &&
+      (booked.seniorCallId === call.id || seniorCallId === call.id) && call.fixtureIds.includes(fixtureId) ? call.playerId : undefined);
+    const selected = requested && [...homePlayers,...awayPlayers].some(p => p.id === requested) ? requested : null;
+    const focusSelections = resume?.focusSelections ?? (selected ? [{playerId:selected, lens:"general" as const, phases:[0]}] : []);
+    const match: Active = {fixtureId, officialResult:official, matchPositions,
+      homeStarterIds:homePlayers.map(p => p.id), awayStarterIds:awayPlayers.map(p => p.id), phases,currentPhase,focusSelections};
+    if (resume?.commentaryOnly || (!resume?.fieldwork && !fieldworkWritesEnabled())) {
+      commit(gameState,{...match,commentaryOnly:true,commentaryTargetId:resume?.commentaryOnly ? resume.commentaryTargetId ?? null : selected},true);
+      return;
+    }
+    if (resume) {
+      const recovered = resume.fieldwork ?? {version:1 as const, fixtureId, recovered:true as const,
+        nextSubjectId:resume.focusSelections.at(-1)?.playerId ?? null, marks:[],
+        spells:[{index:currentPhase,start:phases[currentPhase].minute,end:phases[currentPhase].endMinute ?? phases[currentPhase].minute,subjectId:null,accounts:[]}]};
+      commit(gameState,{...match, fieldwork:recovered},true);
+      return;
+    }
+    reveal(gameState, match, {version:1,fixtureId,nextSubjectId:selected,spells:[],marks:[],
+      ...(ownsRecordingKit(gameState) && {recordedForStaff:true}), ...(requested && !selected && {waitingFor:requested})},selected,true);
 
     // Trigger first-match tutorial if the scout has never attended a match
     if (gameState.playedFixtures.length === 0) {
@@ -172,6 +313,33 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
     if (!activeMatch || !gameState || activeMatch.currentPhase >= activeMatch.phases.length - 1) return;
     const currentPhase = activeMatch.currentPhase + 1;
     const phase = activeMatch.phases[currentPhase];
+    if (activeMatch.fieldwork) {
+      const requested = activeMatch.fieldwork.nextSubjectId ?? activeMatch.fieldwork.waitingFor;
+      const lineup = officialLineup(activeMatch.homeStarterIds ?? [], activeMatch.awayStarterIds ?? [],
+        activeMatch.phases, activeMatch.currentPhase);
+      const subjectId = requested && (lineup.home.has(requested) || lineup.away.has(requested)) ? requested : null;
+      const focusSelections = activeMatch.focusSelections.map(f => f.playerId === subjectId && !f.phases.includes(currentPhase)
+        ? {...f, phases:[...f.phases,currentPhase]} : f);
+      if (subjectId && !focusSelections.some(f => f.playerId === subjectId)) {
+        if (focusSelections.length === 3) focusSelections.shift();
+        focusSelections.push({playerId:subjectId,lens:"general",phases:[currentPhase]});
+      }
+      const prior = subjectId && activeMatch.fieldwork.waitingFor ? {...activeMatch.fieldwork,waitingFor:undefined} : activeMatch.fieldwork;
+      reveal(gameState,{...activeMatch, currentPhase, focusSelections},prior,subjectId);
+      return;
+    }
+    if (activeMatch.commentaryOnly) {
+      const subjectId=activeMatch.commentaryTargetId;
+      const lineup=officialLineup(activeMatch.homeStarterIds ?? [],activeMatch.awayStarterIds ?? [],activeMatch.phases,activeMatch.currentPhase);
+      if (!subjectId || (!lineup.home.has(subjectId) && !lineup.away.has(subjectId))) {
+        commit(gameState,{...activeMatch,currentPhase,commentaryTargetId:null});
+        return;
+      }
+      const existing=activeMatch.focusSelections.find(s=>s.playerId===subjectId);
+      const focus={playerId:subjectId,lens:existing?.lens ?? "general" as const,phases:[...(existing?.phases ?? []),currentPhase]};
+      commit(gameState,{...activeMatch,currentPhase,focusSelections:[...activeMatch.focusSelections.filter(s=>s.playerId!==subjectId),focus]});
+      return;
+    }
     const focusSelections = activeMatch.focusSelections.map(focus =>
       activeMatch.officialResult && hasOfficialFocusEvidence(phase, focus.playerId) && !focus.phases.includes(currentPhase)
         ? { ...focus, phases: [...focus.phases, currentPhase] } : focus);
@@ -191,6 +359,7 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
   setFocus: (playerId: string, lens: LensType) => {
     const { activeMatch } = get();
     if (!activeMatch || (activeMatch.officialResult && !activeMatch.officialResult.playerRatings[playerId])) return;
+    if (activeMatch.fieldwork || activeMatch.commentaryOnly) { chooseMatchVantage(playerId,lens); return; }
     const existing = activeMatch.focusSelections.find((f) => f.playerId === playerId);
     if (existing) {
       set({
@@ -255,17 +424,44 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
       : undefined;
     const equipBonus = equipBonuses?.observationConfidence ?? 0;
 
+    const fw = activeMatch.fieldwork;
+    const files = new Map<string, {playerId:string; lens:LensType; phases:number[]}>();
+    for (const spell of fw?.spells ?? []) {
+      if (!spell.subjectId || !spell.accounts.some(a => a.playerId === spell.subjectId && a.vantage !== "wide")) continue;
+      const previous = files.get(spell.subjectId);
+      if (previous) previous.phases.push(spell.index);
+      else files.set(spell.subjectId, {playerId:spell.subjectId, lens:activeMatch.focusSelections.find(f => f.playerId === spell.subjectId)?.lens ?? "general", phases:[spell.index]});
+    }
+    const focused = fw ? [...files.values()] : activeMatch.focusSelections;
+    // Build personal estimates only from events the committed perspective actually admitted.
+    const seenPhases = fw ? activeMatch.phases.map((phase,index) => {
+      const spell = fw.spells.find(s => s.index === index);
+      const events = (spell?.accounts ?? []).filter(a => a.vantage === "actor" && a.playerId === spell?.subjectId)
+        .flatMap(a => {
+          const source = phase.events[a.eventIndex];
+          // A recompiled or changed historical row must never become new evidence behind an older citation.
+          if (!source || source.minute !== a.minute || source.playerId !== a.playerId
+            || source.rolePassage?.fieldwork?.problemId !== a.problemId) return [];
+          return [{...source,description:a.minute + "′ · " + a.playerName + " · " + a.detail}];
+        });
+      return {...phase, events, involvedPlayerIds:[...new Set(events.map(e => e.playerId))],
+        observableAttributes:[...new Set(events.flatMap(e => e.attributesRevealed))]};
+    }) : activeMatch.commentaryOnly ? activeMatch.phases.map((phase,index) => {
+      const watched=activeMatch.focusSelections.filter(s=>s.phases.includes(index)).map(s=>s.playerId);
+      const events=phase.events.filter(e => watched.includes(e.playerId) && e.rolePassage && !e.rolePassage.fieldwork);
+      return {...phase,events,involvedPlayerIds:events.map(e=>e.playerId),observableAttributes:events.flatMap(e=>e.attributesRevealed)};
+    }) : activeMatch.phases;
     const venueCountry = getObservationVenueCountry(gameState, activeMatch.fixtureId);
     const regionalAccuracy = getObservationRegionalAccuracy(gameState.scout, venueCountry, gameState.regionalKnowledge);
-    for (const focus of activeMatch.focusSelections) {
+    for (const focus of focused) {
       if (activeMatch.officialResult && !focus.phases.some(index => {
-        const phase = activeMatch.phases[index];
+        const phase = seenPhases[index];
         return index <= activeMatch.currentPhase && phase && hasOfficialFocusEvidence(phase, focus.playerId);
       })) continue;
       const player = updatedPlayers[focus.playerId];
       if (!player) continue;
       const existingObs = Object.values(gameState.observations).filter(
-        (o) => o.playerId === focus.playerId
+        (o) => o.playerId === focus.playerId && o.matchId !== activeMatch.fixtureId
       );
 
       // Check for breakthrough BEFORE creating the observation
@@ -281,7 +477,7 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
         rng,
         player,
         gameState.scout,
-        activeMatch.phases,
+        seenPhases,
         { ...focus, phases: observedPhases },
         "liveMatch",
         existingObs,
@@ -290,7 +486,10 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
       observation.week = gameState.currentWeek;
       observation.season = gameState.currentSeason;
       observation.matchId = activeMatch.fixtureId;
-      const roleEvent = observedPhases.flatMap(i => activeMatch.phases[i]?.events ?? []).find(e => e.playerId === player.id && e.rolePassage);
+      const observedEvents = observedPhases.flatMap(i => seenPhases[i]?.events ?? []);
+      const remit = gameState.followUpQuestions?.[player.id]?.question;
+      const roleEvents = observedEvents.filter(e => e.playerId === player.id && e.rolePassage);
+      const roleEvent = roleEvents.find(e => remit && rolePassageAnswers(e.rolePassage!,remit)) ?? roleEvents[0];
       if (roleEvent?.rolePassage) {
         observation.rolePassage = roleEvent.rolePassage;
         observation.notes.push(roleEvent.description);
@@ -327,7 +526,7 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
       if (unrevealed.length > 0) {
         const eventTypes = new Set(
           observedPhases.flatMap(index =>
-            activeMatch.phases[index].events
+            seenPhases[index].events
               .filter((e) => e.playerId === player.id)
               .map((e) => e.type)
           )
@@ -350,6 +549,16 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
         }
       }
 
+      // Multiple marks and a sustained personal watch are one physical visit for confidence and reporting.
+      const markedFile = gameState.observations["fieldmark/" + activeMatch.fixtureId + "/" + player.id];
+      if (markedFile) {
+        observation.id = markedFile.id;
+        observation.fieldworkMarkIds = markedFile.fieldworkMarkIds;
+        observation.watchSourceId = activeMatch.fixtureId;
+        observation.notes = [...new Set([...markedFile.notes, ...observation.notes])];
+        const markedRole = markedFile.rolePassage;
+        if (markedRole && (!observation.rolePassage || !remit || rolePassageAnswers(markedRole,remit))) observation.rolePassage = markedRole;
+      }
       const presenceAdjustedObservation = applyRegionalPresenceToObservation(
         gameState,
         observation,
@@ -373,9 +582,9 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
     const matchCards = officialEvents.cards;
     // Attendance unlocks first-hand evidence. Both desks receive the same grades and stats.
     const attendedRatings = Object.fromEntries(Object.entries(playerRatings).map(([id, rating]) => {
-      const focus = activeMatch.focusSelections.find(f => f.playerId === id);
+      const focus = focused.find(f => f.playerId === id);
       const witnessed = (focus?.phases ?? []).filter(i => i >= 0 && i <= activeMatch.currentPhase)
-        .flatMap(i => activeMatch.phases[i]?.events ?? []);
+        .flatMap(i => seenPhases[i]?.events ?? []);
       return [id, { ...rating, source: "attended" as const,
         witnessedStats: extractMatchStats(id, witnessed, rating.fixtureSide === "home" ? awayGoals : homeGoals) }];
     }));
@@ -409,7 +618,7 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
     ) {
       const uninvestigated = gameState.anomalyFlags.filter((a) => !a.investigated);
       const observedPlayerIds = new Set(
-        activeMatch.focusSelections.map((f) => f.playerId),
+        Object.values(newObservations).filter(o => o.matchId === activeMatch.fixtureId).map(o => o.playerId),
       );
 
       let updatedAnomalyFlags = [...gameState.anomalyFlags];
@@ -445,25 +654,23 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
     );
     const continueScreen: GameScreen = wasScheduled ? "calendar" : "dashboard";
 
-    const booking = gameState.schedule.activities.find(a => a?.targetId === fixture.id && a.type === "attendMatch");
-    const ground = booking?.observationGround ?? resolveActivityGround(gameState,
-      { type: "attendMatch", targetId: fixture.id, description: "", slots: 1 });
-    if (ground) {
-      const sheet = buildOfficialFilmSheet(updatedFixture, attendedRatings, activeMatch.homeStarterIds ?? [], activeMatch.awayStarterIds ?? [], gameState.players);
-      const cast = Object.keys(playerRatings).map(id => filmPlayer(onTeamSheet(gameState.players[id], activeMatch.matchPositions), gameState.clubs));
-      const knownIds = new Set([...activeMatch.focusSelections.map(s => s.playerId), ...(gameState.watchlist ?? []),
-        ...Object.values(newObservations).map(o => o.playerId), ...Object.values(gameState.reports ?? {}).map(r => r.playerId)]);
-      const film = recordOfficialHighlights(sheet, ground, cast, knownIds, careerFilmVersion(gameState), gameState.playerPortraits);
-      if (film.length) updatedGameState = { ...updatedGameState,
-        fixtures: { ...updatedGameState.fixtures, [fixture.id]: { ...updatedFixture, attendedFilm: film } } };
+    if (activeMatch.fieldwork) {
+      const {version,fixtureId,spells,marks,recordedForStaff,readings} = activeMatch.fieldwork;
+      updatedGameState = {...updatedGameState, fixtures:{...updatedGameState.fixtures,
+        [fixtureId]:{...updatedFixture,fieldworkAccount:{version,fixtureId,spells,marks,recordedForStaff,readings}}}};
+      if (recordedForStaff && marks.length) {
+        const entry=officialRecordingJournal(updatedGameState,activeMatch.fieldwork);
+        if (entry.eyeTestMarks?.length) updatedGameState={...updatedGameState,reflectionJournal:{...updatedGameState.reflectionJournal,[entry.id]:entry}};
+      }
     }
-
     updatedGameState = {
       ...updatedGameState,
       matchRatings: { ...updatedGameState.matchRatings, [fixture.id]: attendedRatings },
     };
 
-    updatedGameState = recordOwnerFollowUps(gameState, updatedGameState);
+    const prior = fw?.marks.length ? {...gameState, observations:Object.fromEntries(Object.entries(gameState.observations)
+      .filter(([,o]) => o.matchId !== activeMatch.fixtureId))} : gameState;
+    updatedGameState = recordOwnerFollowUps(prior, updatedGameState);
     const subjectId = gameState.schedule.activities.find(a => a?.type === "attendMatch" && a.targetId === fixture.id)?.watchQuestionPlayerId;
     const open = subjectId && gameState.followUpQuestions?.[subjectId];
     if (subjectId && open) {
@@ -482,7 +689,7 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
       activeMatch: null,
       lastMatchResult: {
         fixtureId: activeMatch.fixtureId,
-        focusedPlayerIds: activeMatch.focusSelections.map((f) => f.playerId),
+        focusedPlayerIds: [...new Set(Object.values(newObservations).filter(o => o.matchId === fixture.id).map(o => o.playerId))],
         homeGoals,
         awayGoals,
         continueScreen,

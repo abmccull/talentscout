@@ -571,7 +571,11 @@ export function resolveOfficialFixture(
   const homeGoals = homeScorers.length;
   const awayGoals = awayScorers.length;
   const scorers = [...homeScorers, ...awayScorers].sort((a, b) => a.minute - b.minute);
-  const playerRatings = rateSimulatedAppearances(rng, homePlayed, awayPlayed, homeGoals, awayGoals, scorers, fixture.id, matchPositions);
+  const playerRatings = rateSimulatedAppearances(rng, homePlayed, awayPlayed, homeGoals, awayGoals, scorers, fixture.id, matchPositions, {
+    home: { formation: managerProfiles[fixture.homeClubId]?.preferredFormation, style: homeClub?.tacticalStyle?.tacticalIdentity },
+    away: { formation: managerProfiles[fixture.awayClubId]?.preferredFormation, style: awayClub?.tacticalStyle?.tacticalIdentity },
+    occupiedMinutes: [...scorers, ...cards, ...recordedSubstitutions(homePlayed, awayPlayed)].map(event => event.minute),
+  });
 
   return {
     ...fixture,

@@ -1,4 +1,5 @@
 import type { GameState, LoanRecommendation } from "../core/types";
+import { qualifyRoleRecommendation, disclosedRoleSources, recordSeniorRoleReply, rememberVacancyRole } from "./vacancyRoleCondition";
 import { gameDateOrdinal } from "../core/gameDate";
 import { isWeekPlanningLocked } from "../core/quickScout";
 import { seniorIntroductionRecipients } from "../reports/seniorIntroductions";
@@ -29,15 +30,19 @@ export function canSubmitVacancyLoan(state: GameState, callId: string, playerId:
 }
 
 /** The scout sends a temporary proposal. Both clubs and the player retain their decision at the window. */
-export function submitVacancyLoan(state: GameState, callId: string, playerId: string, reportId: string): GameState {
+export function submitVacancyLoan(state: GameState, callId: string, playerId: string, reportId: string, conditionId?: string): GameState {
   const offer = prepareVacancyLoan(state, callId, playerId, reportId);
   if (!offer) return state;
   const { call, report, trial, ownerClubId, enquiry, expires } = offer;
+  const reply = conditionId ? qualifyRoleRecommendation(state,playerId,call.roleDemand,conditionId,disclosedRoleSources(report),{season:report.submittedSeason,week:report.submittedWeek}, report.id) : undefined;
+  if (conditionId && !reply) return state;
+  if (reply?.response === "seekEvidence") return recordSeniorRoleReply(state,call,reply);
+  if (reply) state=rememberVacancyRole(state,callId,reply);
   const id = callId + "/loan-trial";
   const recommendation: LoanRecommendation = {
     id, playerId, targetClubId: call.clubId, scoutId: state.scout.id, week: state.currentWeek, season: state.currentSeason,
     rationale: "playing-time", suggestedDuration: 16, suggestedWageContribution: 50, reputationApplied: false, status: "pending",
-    agencyTrial: { ...trial, ownerClubId, enquiryId: enquiry.id, reportId, expires },
+    agencyTrial: { ...trial, ...(reply && {roleCondition:reply}), ownerClubId, enquiryId: enquiry.id, reportId, expires },
   };
   const linked = ensureScoutingCaseForReport(state.scoutingCases ?? {}, report, { activateReport: false });
   const delivery = { id, caseId: linked.scoutingCase.id, reportId, clubId: call.clubId, channel: "seniorLoanTrial" as const,

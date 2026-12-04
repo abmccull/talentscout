@@ -5,6 +5,7 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import { mobileNavItem, navItem, SELECTORS } from "./helpers/selectors";
 import { saveFilmMark } from "./helpers/eyeTestWatch";
+import { markNamedFieldAccount } from "./helpers/fieldwork";
 import {
   navigateToGame,
   injectGameState,
@@ -657,6 +658,19 @@ export class GamePage {
 
   async completeObservationViaUI(): Promise<void> {
     await dismissTutorials(this.page);
+    const field = this.page.getByTestId("fieldwork-reader");
+    if (await field.isVisible()) {
+      const begin = field.getByTestId("fieldwork-begin");
+      if (await begin.isVisible()) await begin.click();
+      const mark = field.getByTestId("fieldwork-mark");
+      if (await mark.isVisible() && await mark.isEnabled()) await mark.click();
+      else if (await field.getByTestId("fieldwork-focus").isVisible()) {
+        const publiclyNamed = await field.getByTestId("fieldwork-focus").locator("option").allTextContents();
+        if (publiclyNamed.some(name => name.includes(" · "))) await markNamedFieldAccount(this.page);
+      }
+      await field.getByTestId("fieldwork-finish").click();
+      return;
+    }
     const beginObservation = this.page.locator(
       '[data-tutorial-id="observation-begin-session"]',
     );

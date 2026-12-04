@@ -1,5 +1,4 @@
 import { openReputationJournal } from "@/engine/career/reputationJournal";
-import { internalFilmRecordingEnabled } from "@/engine/observation/filmRecordingVersion";
 import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import type {
   GameState,
@@ -381,7 +380,6 @@ export async function startNewCareer(config: NewGameConfig, get: GetState, set: 
 
   // Build a temporary state object so Phase 2 generators can read world data
   const tempState: GameState = {
-    ...(internalFilmRecordingEnabled() && { observationRecordingVersion: 3 }),
     seed: effectiveConfig.worldSeed,
     runManifest,
     currentWeek: 1,

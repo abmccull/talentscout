@@ -24,6 +24,7 @@ vi.mock("@/lib/supabaseCloudSave", () => ({
       if (storage.offline.has(this.account)) throw Error("offline");
       storage.careers.delete(this.account + "/" + slot);
     }
+    async readCareer() { return null; }
     async listCloudSaves() { return []; }
   },
 }));

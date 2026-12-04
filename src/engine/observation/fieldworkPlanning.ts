@@ -11,6 +11,10 @@ export { WEEKDAY_NAMES as FIELDWORK_DAYS } from "../core/gameDate";
 
 /** An incomplete passage can identify the specific person bookmarked without admitting its whole roster. */
 export function fieldworkNamedPlayers(session: ObservationSession): string[] {
+  if (session.fieldAccount) {
+    const visits = [session.fieldAccount,...(session.fieldPitches ?? []).map(p => p.account)];
+    return [...new Set(visits.flatMap(v => v.witnessed.flatMap(w => w.facts.flatMap(f => f.subject?.playerId ? [f.subject.playerId] : []))))];
+  }
   return [...new Set([
     ...(session.fieldwork?.completedPassages ?? []).flatMap(index => captureEyeTestClip(session, index)?.actors
       .filter(actor => !actor.contextual).map(actor => actor.id) ?? []),

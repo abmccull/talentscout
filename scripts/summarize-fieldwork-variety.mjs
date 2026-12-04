@@ -1,0 +1,143 @@
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const directory = process.argv[2];
+const cohort = process.argv[3] ?? "original";
+if (!["original","reserve"].includes(cohort)) throw Error("Use original or reserve.");
+if (!directory) throw Error("Provide the directory containing the 30 world results.");
+const worlds = readdirSync(directory).filter(name=>/^world-\d\d\.json$/.test(name)).sort().map(name=>JSON.parse(readFileSync(join(directory,name),"utf8")));
+const positions=["GK","CB","LB","RB","CDM","CM","CAM","LW","RW","ST"];
+const markets=["england","germany","brazil"];
+const family=cohort==="reserve"?"fieldwork-specialist-reserve-v1":"fieldwork-specialist-qualification-v1";
+const expected=markets.flatMap(country=>Array.from({length:10},(_,i)=>family+"/"+country+"/"+String(i+1).padStart(2,"0")));
+const seeds=new Set(worlds.map(w=>w.seed));
+const missing=expected.filter(s=>!seeds.has(s));
+if(worlds.some(w=>!expected.includes(w.seed)) || worlds.length!==seeds.size) throw Error("Unregistered or duplicate world.");
+
+function summarize(rows) {
+  const problems=new Set(), briefs=new Set();
+  let eligible=0,fresh=0,two=0,quiet=0;
+  for(const row of rows) {
+    for(const id of row.seen) problems.add(id);
+    for(const id of row.briefs) briefs.add(id);
+    eligible+=row.eligibleSelections;
+    fresh+=row.freshSelections;
+    two+=Number(row.offersTwo);
+    quiet+=Number(row.seen.length===0);
+  }
+  return {visits:rows.length,quiet,problems:[...problems].sort(),briefs:[...briefs].sort(),two,
+    supply:rows.length ? two/rows.length : null,eligible,fresh,freshRate:eligible ? fresh/eligible : null};
+}
+function rows(world,position,season){
+  return world.visits.filter(v=>season===undefined || v.season-world.firstSeason+1===season)
+    .flatMap(v=>v.policies.filter(p=>p.position===position));
+}
+function longestRepeat(visits) {
+  let last, length=0,longest=0;
+  for(const row of visits) for(const problem of row.seen) {
+    length=last===problem ? length+1 : 1;
+    longest=Math.max(length,longest);
+    last=problem;
+  }
+  return longest;
+}
+function repeatIntervals(calendars) {
+  const distances=[];
+  let firstSightings=0,withinThree=0;
+  for(const visits of calendars) {
+    const lastVisit=new Map();
+    for(const [i,row] of visits.entries()) {
+      for(const id of new Set(row.seen)) {
+        const previous=lastVisit.get(id);
+        if(previous===undefined) firstSightings++;
+        else {
+          const distance=i-previous;
+          distances.push(distance);
+          if(distance<=3) withinThree++;
+        }
+        lastVisit.set(id,i);
+      }
+    }
+  }
+  distances.sort((a,b)=>a-b);
+  const percentile=p=>distances.length?distances[Math.floor((distances.length-1)*p)]:null;
+  return {firstSightings,repeated:distances.length,withinThree,medianVisits:percentile(.5),p90Visits:percentile(.9)};
+}
+const byPosition={},marketCells=[],careerCells=[],strata=[];
+const quietControls={};
+for(const position of ["general",...positions]) {
+  const all=worlds.flatMap(w=>rows(w,position));
+  if(position!=="general" && all.some(row=>row.minutes!==undefined)){
+    const count=rs=>({visits:rs.length,quiet:rs.filter(r=>!r.seen.length).length});
+    const full=all.filter(r=>r.minutes===90);
+    quietControls[position]={
+      slotAbsent:worlds.reduce((n,w)=>n+w.visits.length,0)-all.length,
+      partial:count(all.filter(r=>r.minutes<90)),fullWithoutCountedActions:count(full.filter(r=>r.involvement===0)),
+      fullWithOneToThree:count(full.filter(r=>r.involvement>=1 && r.involvement<=3)),
+      fullWithFourPlus:count(full.filter(r=>r.involvement>=4)),
+    };
+  }
+  const firstTwelve=worlds.map(w=>rows(w,position).slice(0,12)).filter(v=>v.length===12);
+  const met=firstTwelve.filter(v=>{ const s=summarize(v); return s.problems.length>=4 && s.briefs.length>=2; }).length;
+  const total=summarize(all);
+  byPosition[position]={...total,repeatIntervals:repeatIntervals(worlds.map(w=>rows(w,position))),
+    qualifyingCareers:firstTwelve.length,firstTwelvePass:met,firstTwelveRate:firstTwelve.length?met/firstTwelve.length:null};
+  for(const market of markets) {
+    const ws=worlds.filter(w=>w.country===market);
+    const cell=summarize(ws.flatMap(w=>rows(w,position)));
+    marketCells.push({market,position,...cell,coverageStatus:position==="general"?"notApplicable":cell.visits<60?"underSampled":
+      cell.problems.length>=6&&cell.briefs.length===4?"passed":"failed"});
+    for(const season of [1,3,5]) {
+      const s=summarize(ws.flatMap(w=>rows(w,position,season)));
+      strata.push({market,position,season,...s,repeatIntervals:repeatIntervals(ws.map(w=>rows(w,position,season)))});
+    }
+  }
+  for(const world of worlds) {
+    const sample=rows(world,position);
+    const counts=summarize(sample);
+    const first=summarize(sample.slice(0,12));
+    careerCells.push({seed:world.seed,market:world.country,clubId:world.clubId,position,visits:sample.length,
+      problems:counts.problems.length,briefs:counts.briefs.length,two:counts.two,eligible:counts.eligible,fresh:counts.fresh,
+      quiet:counts.quiet,longestRepeat:longestRepeat(sample),firstTwelveProblems:first.problems.length,firstTwelveBriefs:first.briefs.length});
+  }
+}
+const tests={
+  completeWorlds:missing.length?"incomplete":"passed",
+  generalSupply:byPosition.general.supply===null?"underSampled":byPosition.general.supply>=.7?"passed":"failed",
+  generalConditionalFreshness:byPosition.general.freshRate===null?"underSampled":byPosition.general.freshRate>=.9?"passed":"failed",
+  byPositionReach:marketCells.filter(c=>c.position!=="general"&&c.coverageStatus!=="passed").map(c=>({market:c.market,position:c.position,status:c.coverageStatus,visits:c.visits,problems:c.problems.length,briefs:c.briefs.length})),
+  firstTwelveFailures:positions.filter(p=>byPosition[p].firstTwelveRate===null||byPosition[p].firstTwelveRate<.75),
+};
+const sum=(key)=>worlds.reduce((n,w)=>n+w[key],0);
+const files=["src/engine/fieldwork/incidents.ts","src/engine/fieldwork/fixtureIncidents.ts","src/engine/fieldwork/tacticalMatchups.ts",
+  "src/engine/fieldwork/keepersAndDefenders.ts","src/engine/fieldwork/midfielders.ts","src/engine/fieldwork/forwards.ts",
+  "src/engine/match/officialFieldwork.ts","src/engine/match/officialPassages.ts","scripts/audit-fieldwork-variety.proof.ts"];
+const sourceAtSummary=Object.fromEntries(files.map(f=>[f,createHash("sha256").update(readFileSync(f)).digest("hex")]));
+const output={suite:"Fieldwork specialist exposure v1",cohort,sourceAtSummary,completed:worlds.length,missing,totals:{weeks:sum("weeks"),
+  developmentUpdates:sum("developed"),intakes:sum("intakes"),transfers:sum("transfers")},tests,byPosition,marketCells,strata,careerCells,quietControls};
+writeFileSync(join(directory,"Summary.json"),JSON.stringify(output,null,2)+"\n");
+const pct=value=>value===null?"unmeasured":(value*100).toFixed(1)+"%";
+const table=positions.map(p=>{
+  const a=byPosition[p];
+  const reach=markets.map(m=>{
+    const c=marketCells.find(v=>v.market===m&&v.position===p);
+    return c.problems.length+"/8";
+  });
+  return "| "+[p,a.visits,a.quiet,a.firstTwelvePass+"/"+a.qualifyingCareers+" ("+pct(a.firstTwelveRate)+")",...reach].join(" | ")+" |";
+});
+const report=[
+  "# Five-season fieldwork qualification"+(cohort==="reserve"?" — independent reserve":""), "",
+  "Completed "+worlds.length+" of 30 registered career worlds across "+sum("weeks")+" evolving career weeks. The generalist and each eligible specialist followed the same weekly fixture through the shipping phase generator and witness projection. The sample includes "+sum("transfers")+" transfers and "+sum("intakes")+" new academy players at season rollover.", "",
+  "The generalist saw at least two prospectively followable perspectives in "+byPosition.general.two+" of "+byPosition.general.visits+" ordinary visits ("+pct(byPosition.general.supply)+"). Among optional slots with an equally relevant unfamiliar problem still available, "+byPosition.general.fresh+" of "+byPosition.general.eligible+" selections were fresh ("+pct(byPosition.general.freshRate)+"). A quiet personal appearance counts in the first-12 denominator. The role-specific coverage cells below count only the chosen actor's witnessed problem.", "",
+  "| Specialist | Eligible visits | Without a personal role problem | Careers reaching four problems and two briefs in first 12 | England | Germany | Brazil |",
+  "|---|---:|---:|---:|---:|---:|---:|", ...table, "",
+  "The first-12 target is 75% for each specialist. In each sufficiently sampled position and market, the target is all four briefs and at least six of eight authored problems. Generalist opportunity supply and conditional freshness target 70% and 90%.", "",
+  "First-12 position targets missed: "+(tests.firstTwelveFailures.length?tests.firstTwelveFailures.join(", "):"none")+". Market/position coverage cells below target or short of 60 visits: "+tests.byPositionReach.length+".",
+  "", "The audit exercises official career football, lineup choices and the actual reading controls. It does not measure human preferences, club nominations, secondary-source uptake, the finances of attending every fixture or handheld performance. Separate those results from the fixture supply measured here.", "",
+  "[Frozen protocol](Protocol.md) · [Raw cells, per-career exposure, repeat intervals and seasons one, three and five](Summary.json)", "",
+];
+writeFileSync(join(directory,"Results.md"),report.join("\n"));
+console.log(JSON.stringify({completed:worlds.length,tests,visits:byPosition.general.visits,
+  generalSupply:byPosition.general.supply,generalFreshness:byPosition.general.freshRate,
+  firstTwelve:Object.fromEntries(positions.map(p=>[p,[byPosition[p].firstTwelvePass,byPosition[p].qualifyingCareers]]))}));

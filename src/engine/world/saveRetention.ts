@@ -520,6 +520,10 @@ export function collectCausallyReferencedPlayerIds(state: GameState): Set<string
   (state.gutFeelings ?? []).forEach((record) => add(record.playerId));
   Object.values(state.reflectionJournal ?? {}).forEach((entry) => {
     entry.playerIds.forEach(add);
+    // Keep the person behind a retained anonymous sighting resolvable for a future
+    // enquiry. This private retention dependency grants no dossier permission.
+    for (const id of Object.values(entry.fieldIdentityIndex ?? {})) add(id);
+    for (const fact of entry.fieldAccounts ?? []) add(fact.subject?.playerId);
     entry.hypotheses.forEach((record) => add(record.playerId));
     entry.flaggedMoments?.forEach((record) => add(record.playerId));
   });

@@ -1,9 +1,8 @@
 import type { GameState } from "../../src/engine/core/types";
 import type { useGameStore } from "../../src/stores/gameStore";
 import { dismissCareerMomentOverlays, expect, test } from "../fixtures";
-import { fileFilmReflection, finishFilmWatch, saveFilmMark } from "../helpers/eyeTestWatch";
+import { seedArchivedVisit } from "../helpers/archived-field-visit";
 import { readNativeSave } from "../helpers/native-save";
-import { eyeTestFrameAt, pitchOrientationLabel, playEyeTestClip, projectEyeTestPoint } from "../../src/engine/observation/eyeTestPossessions";
 
 type TestWindow = Window & { __GAME_STORE__: typeof useGameStore };
 
@@ -16,28 +15,12 @@ test("a scout plans a test from their dossier and can leave it honestly untested
     const state = api.gameState!;
     const player = Object.values(state.unsignedYouth).find(youth => !youth.placed && !youth.retired)!.player;
     const name = `${player.firstName} ${player.lastName}`;
-    api.startObservationSession("schoolMatch", [{ playerId: player.id, name, position: player.position }], player.id,
-      { activityInstanceId: "school-match-initial-watch", returnScreen: "career" });
-    return { id: player.id, name };
+    return { id: player.id, name, position: player.position };
   });
   const question = "Can the same player do this when pressed?";
-  await page.getByRole("button", { name: "Begin Observation" }).click();
-  await saveFilmMark(page, { playerName: prospect.name, nextTest: question });
-  const livePitch = page.getByTestId("observation-pitch");
-  const camera = livePitch.getByRole("combobox", { name: "Camera angle" });
-  await camera.selectOption("wide");
-  await livePitch.getByRole("button", { name: "Follow play" }).click();
-  await livePitch.getByRole("button", { name: "Interpret this frame" }).click();
-  // A scout can look behind the goal to cross-check while an interpretation is still open.
-  await camera.selectOption("goalEnd");
-  await livePitch.getByRole("group", { name: "Players in view" }).getByRole("button").filter({ hasText: prospect.name }).click();
-  await page.getByRole("form", { name: "Record your observation" }).getByRole("button", { name: "Save mark" }).click();
-  await finishFilmWatch(page);
-  await fileFilmReflection(page);
-  await gamePage.waitForScreen("career");
+  await seedArchivedVisit(page, { ...prospect, playerId: prospect.id }, "schoolMatch", question);
+  await page.evaluate(playerId => (window as unknown as TestWindow).__GAME_STORE__.getState().openDashboardTarget({ screen: "playerProfile", playerId }), prospect.id);
   await dismissCareerMomentOverlays(page);
-  await page.getByRole("tab", { name: "Development" }).click();
-  await page.getByRole("button", { name: `Open dossier for ${prospect.name}` }).click();
   await page.getByRole("tab", { name: /^Evidence/ }).click();
 
   const note = page.getByTestId("witnessed-frame").filter({ hasText: question });
@@ -50,22 +33,12 @@ test("a scout plans a test from their dossier and can leave it honestly untested
     return { id: clip.id, ground: clip.ground.groundName, xp: state.scout.skillXp,
       observations: Object.keys(state.observations).length };
   });
-  const replay = note.getByText("Replay marked passage", { exact: true });
+  const replay = note.getByText("Read marked passage", { exact: true });
   await replay.click();
-  const passage = note.locator("[data-clip-id]");
-  await expect(passage).toHaveAttribute("data-clip-id", archived.id);
+  const passage = note.locator("details[data-film-replay]");
   await expect(passage).toContainText(archived.ground);
-  await expect(passage).toHaveAttribute("data-camera-target", "play");
-  await expect(passage).toHaveAttribute("data-note-subject", prospect.id);
-  await passage.getByRole("group", { name: "Players in view" }).getByRole("button").filter({ hasText: prospect.name }).click();
-  await expect(passage.getByRole("combobox", { name: "Camera angle" })).toHaveValue("wide");
-  await passage.getByRole("combobox", { name: "Camera angle" }).selectOption("tactical");
-  const time = note.getByRole("slider", { name: "Film time" });
-  await time.focus();
-  await time.press("End");
-  await note.getByRole("button", { name: "Return to my mark" }).click();
-  await expect(passage).toHaveAttribute("data-camera-target", "play");
-  await expect(passage.getByRole("combobox", { name: "Camera angle" })).toHaveValue("wide");
+  await expect(passage).toContainText("into the passage");
+  await expect(passage.locator("canvas")).toHaveCount(0);
   const afterReplay = await page.evaluate(() => {
     const state = (window as unknown as TestWindow).__GAME_STORE__.getState().gameState!;
     return { observations: Object.keys(state.observations).length, xp: state.scout.skillXp };
@@ -74,7 +47,7 @@ test("a scout plans a test from their dossier and can leave it honestly untested
   await replay.click();
   await expect(note.getByRole("button", { name: "Plan this test" })).toBeVisible();
   await expect(note.getByRole("combobox", { name: "Return match" })).toBeHidden();
-  await note.getByText("Choose match or viewing angle", { exact: true }).click();
+  await note.getByText("Choose the next visit", { exact: true }).click();
   await note.getByRole("combobox", { name: "On the next watch" }).selectOption("underPressure");
   await note.getByRole("combobox", { name: "Return match" }).selectOption("smallSided");
   await note.getByRole("combobox", { name: "Viewing position" }).selectOption("goalEnd");
@@ -110,30 +83,13 @@ test("a scout plans a test from their dossier and can leave it honestly untested
   await gamePage.waitForScreen("weekSimulation");
   await page.getByRole("button", { name: "Launch Live Session" }).click();
   await gamePage.waitForScreen("observation");
-  const brief = page.getByRole("region", { name: "Your planned test" });
-  await expect(brief).toContainText("Against pressure");
-  await expect(brief).toContainText(/behind the goal/i);
-  await expect(brief).toContainText(question);
-  await page.getByRole("button", { name: "Begin Observation" }).click();
-  const live = page.getByTestId("observation-pitch");
-  await expect(live).toContainText(/Small-sided game/i);
-  await expect(live.getByRole("combobox", { name: "Camera angle" })).toHaveValue("goalEnd");
-  await live.getByRole("button", { name: "Frame transcript" }).click();
-  const transcript = live.getByRole("region", { name: "Live frame transcript", exact: true });
-  await expect(transcript).toBeVisible();
-  const clip = await page.evaluate(() => {
-    const session = (window as unknown as TestWindow).__GAME_STORE__.getState().activeSession!;
-    return session.recordedFilm?.[session.currentPhaseIndex];
-  });
-  if (!clip) throw Error("The return visit has no recorded passage");
-  await expect(live).toContainText(pitchOrientationLabel("goalEnd", clip.attackingSide));
-  const seconds = Number(await live.locator("[data-film-seconds]").getAttribute("data-film-seconds"));
-  const point = eyeTestFrameAt(playEyeTestClip(clip), seconds).ball;
-  const ball = projectEyeTestPoint(point, "goalEnd").map(Math.round);
-  await expect(transcript).toContainText(`Ball position ${ball[0]}% across and ${ball[1]}% down`);
+  const visit = page.getByTestId("fieldwork-reader");
+  await expect(visit).toContainText(question);
+  await page.getByTestId("fieldwork-begin").click();
+  await expect(visit).toBeVisible();
+  await expect(visit.locator("canvas")).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("designed-return-watch.png") });
-  await finishFilmWatch(page);
-  await fileFilmReflection(page);
+  await page.getByTestId("fieldwork-finish").click();
   await gamePage.waitForScreen("weekSimulation");
 
   await expect.poll(async () => {

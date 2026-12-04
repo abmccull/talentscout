@@ -1,4 +1,5 @@
 import type { Fixture, GameState, Player, Position } from "../core/types";
+import { currentClubRoleDemand } from "./clubRoleDemand";
 import type { SeniorScoutingCall } from "../core/types/seniorIntroduction";
 import { isClubBlacklisted } from "../network/clubAccess";
 import { seniorCallbackSources, CALLBACK_WINDOW_WEEKS } from "./seniorCallbacks";
@@ -152,6 +153,7 @@ export function refreshSeniorScoutingCall(state: GameState): GameState {
         ...(callback && { callback }),
         kind: previous?.kind === "openVacancy" ? "namedOpinion" : "openVacancy",
         playerId: player.id, sourceClubId: player.clubId, position, opened: now,
+        roleDemand: currentClubRoleDemand(state,club,position,now,addGameWeeks(state.fixtures,now,4)),
         expires: addGameWeeks(state.fixtures, now, 4), fixtureIds: [fixture.id], reason,
         playersAtPosition: roster.filter(p => p.position === position).map(p => p.id) });
       if (!callback) return next;

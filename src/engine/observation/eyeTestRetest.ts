@@ -2,6 +2,8 @@ import type { Activity, EyeTestFollowUpReview, EyeTestMark, GameState, PlannedEy
 import { findEyeTestSourceMark, getReturnMatchOpponents, suggestedReturnMatch, validReturnWatch } from "./eyeTestFollowUp";
 import type { ObservationSession } from "./types";
 import { isUnannotatedBookmark } from "./frameComparison";
+import { witnessedFact } from "../fieldwork/account";
+import { witnessedReturnQuestion } from "../fieldwork/returnQuestion";
 import { sawWatchQuestion } from "./footballCase";
 
 export function plannedEyeTest(state: GameState, activity: Activity, playerId: string): PlannedEyeTest | undefined {
@@ -15,7 +17,7 @@ export function plannedEyeTest(state: GameState, activity: Activity, playerId: s
   return {
     markId: source.mark.id, playerId, condition: booking.condition, question: source.mark.nextTest,
     match, opponent, viewpoint: booking.viewpoint ?? "touchline",
-    originalSource: source.entry.watchSourceId ?? "session:" + source.entry.sessionId,
+    originalSource: source.entry.fieldAccounts?.find(f=>f.factId===source.mark.factId)?.sourceId ?? source.entry.watchSourceId ?? "session:" + source.entry.sessionId,
     originalInterpretation: source.mark.interpretation, originalReaction: source.mark.reaction,
     originalConfidence: source.mark.confidence, originalNote: source.mark.note,
     ...(source.mark.hypothesis && { hypothesis: { ...source.mark.hypothesis } }),
@@ -30,11 +32,14 @@ export function reviewEyeTestFollowUp(session: ObservationSession): EyeTestFollo
   const plan = session.eyeTestFollowUp;
   if (!plan) return;
   const untested: EyeTestFollowUpReview = { ...plan, outcome: "untested", markIds: [] };
-  if (plan.originalSource === (session.watchSourceId ?? "session:" + session.id)) return untested;
+  if (!session.fieldAccount && plan.originalSource === (session.watchSourceId ?? "session:" + session.id)) return untested;
   const question = plan.hypothesis?.question;
   const playerMarks = (session.eyeTestMarks ?? []).filter(mark => !mark.contextual && mark.playerId === plan.playerId
     && !isUnannotatedBookmark(mark)
-    && (!question || sawWatchQuestion(question, session.recordedFilm?.[mark.phaseIndex], mark)));
+    && (witnessedFact(session, mark.factId)?.sourceId ?? session.watchSourceId) !== plan.originalSource
+    && (!question || (session.fieldAccount
+      ? witnessedReturnQuestion(question, plan.playerId, witnessedFact(session, mark.factId))
+      : sawWatchQuestion(question, session.recordedFilm?.[mark.phaseIndex], mark))));
   let matching: EyeTestMark[];
   switch (plan.condition) {
     case "underPressure": matching = playerMarks.filter((mark) => mark.supported.includes("pressureResponse")); break;

@@ -58,7 +58,7 @@ export function ReturningProspectNotice({ state, onSelect }: { state: GameState;
     }
   }
   const mark = visit?.eyeTestMarks?.find(m => (!citedMarkId || citedMarkId === m.id) && m.playerId === playerId
-    && identifiedFilmMark(m, visit?.eyeTestClips) && findSavedFilm(visit?.eyeTestClips, m.clipId));
+    && identifiedFilmMark(m, visit?.eyeTestClips));
   const canRevisit = state.players[playerId]?.clubId || Object.values(state.unsignedYouth ?? {}).some(y => y.player.id === playerId && !y.retired && !y.placed);
   const followUp = !game && canRevisit && canAttendReturnWatch(state, playerId)
     ? resolvePendingFeaturedActivity(store.getAvailableCalendarActivities(), { type: "followUpSession", targetId: playerId, label: "Revisit " + name }, state.players)

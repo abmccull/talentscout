@@ -156,6 +156,35 @@ it("hands off the actual booked school sheet, restores it on cancellation, and p
   expect(after.finances!.transactions.filter(t => t.referenceId === reservation.id + "/attendance")).toHaveLength(1);
 },60000);
 
+it("co-attendance keeps the owner's full appointment and settles the named observer exactly once", () => {
+  restore(opening);
+  game().scheduleActivity(game().getAvailableCalendarActivities().find(a=>a.type==="schoolMatch")!,2);
+  const first = game().gameState!;
+  const event = ordinaryCoverageEvents(first).find(e=>e.handoff?.activity.type==="schoolMatch")!;
+  const {visit,expenses} = ordinaryFixtureVisit(first,event,2,bookDelegateTeamSheet)!;
+  const [associate] = ordinaryFixtureObservers(first,visit);
+  const target=event.handoff!.publicFocus[0];
+  game().bookOrdinaryFixture(event.id,2,associate.id,target,"coAttend");
+  const together=game().gameState!;
+  const booked=together.finances!.ordinaryFixtureBookings![0];
+  expect(booked).toMatchObject({mode:"coAttend",observerId:associate.id,originalWatchSourceId:event.handoff!.source.id});
+  expect(together.schedule.activities).toEqual(first.schedule.activities);
+  expect(together.finances!.balance).toBe(first.finances!.balance);
+  game().bookOrdinaryFixture(event.id,2,associate.id,target,"coAttend");
+  expect(game().gameState).toBe(together);
+  restore(structuredClone(together));
+  game().cancelOrdinaryFixture(booked.id);
+  expect(game().gameState!.schedule).toEqual(first.schedule);
+  expect(game().gameState!.finances!.balance).toBe(first.finances!.balance);
+  const closed=settleOrdinaryFixtureWeek(together,{...together,currentWeek:2},[]);
+  expect(closed.finances!.balance).toBe(first.finances!.balance-expenses-associate.fee);
+  expect(closed.finances!.staffWorkProducts.find(w=>w.fixtureVisit?.id===booked.id)).toMatchObject({
+    playerId:target,employeeId:associate.id,fixtureVisit:{ originalWatchSourceId:event.handoff!.source.id }
+  });
+  expect(closed.observations).toEqual(first.observations);
+  expect(settleOrdinaryFixtureWeek(together,closed,[])).toBe(closed);
+});
+
 it("requires a real untouched sheet and protects club duties, even on old schedule formats", () => {
   restore(opening);
   game().scheduleActivity(game().getAvailableCalendarActivities().find(a=>a.type === "academyVisit")!,2);

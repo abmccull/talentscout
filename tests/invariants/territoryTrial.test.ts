@@ -110,6 +110,18 @@ it("a camera preserves only footage captured with the kit; colleagues can agree,
     employee("mentee", 4), employee("analyst", 14), employee("scout", 15)] } };
   expect(recordedMarks(state)).toHaveLength(0);
   const captured = { ...state, reflectionJournal: { session: { ...entry, recordedForStaff: true } } };
+  const sourceId="school-visit";
+  const actor={alias:3,label:"Sam Day",playerId:mark.playerId};
+  const fact={sourceId,phaseIndex:1,minute:29,factId:"touch",text:"The keeper stepped around a screen.",subject:actor,problemId:"gk-stopper-screened-shot",vantage:"actor" as const};
+  const fieldMark={...entry.eyeTestMarks![0],clipId:"field:"+sourceId+":1",factId:fact.factId};
+  const field={...state,reflectionJournal:{session:{...entry,recordedForStaff:true,eyeTestClips:[],eyeTestMarks:[fieldMark],fieldAccounts:[fact]}}};
+  expect(recordedMarks(field)).toHaveLength(1);
+  const second=askForFilmOpinion(field,mark.id,"analyst");
+  expect(second.reflectionJournal.session.filmOpinions?.[0]).toMatchObject({watchSourceId:sourceId,playerId:mark.playerId,employeeId:"analyst"});
+  expect(second.reflectionJournal.session.filmOpinions?.[0].nextWatch.length).toBeGreaterThan(10);
+  expect(second.observations).toBe(field.observations);
+  expect(askForFilmOpinion(second,mark.id,"scout")).toBe(second);
+  expect(recordedMarks({...field,reflectionJournal:{session:{...field.reflectionJournal.session,fieldAccounts:[{...fact,subject:{...actor,playerId:"another-player"}}]}}})).toEqual([]);
   for (const [role, expected] of [["mentee", "noConclusion"], ["analyst", "decisionMaking"], ["scout", "technicalExecution"]]) {
     const reviewed = askForFilmOpinion(captured, "mark", role);
     expect(reviewed.reflectionJournal.session.filmOpinions?.[0]).toMatchObject({ markId: "mark", employeeId: role, clipId: clip.id, reading: expected });

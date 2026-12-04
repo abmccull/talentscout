@@ -64,6 +64,7 @@ export type LoanOutcome =
 export interface LoanRecommendation {
   /** Independent referral for temporary registration only. An ordinary club recommendation has no trial. */
   agencyTrial?: {
+    roleCondition?: import("../../finance/clubRoleDemand").VacancyRoleReply;
     callId: string;
     ownerClubId: string;
     reportId: string;

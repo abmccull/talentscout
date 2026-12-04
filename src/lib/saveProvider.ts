@@ -68,7 +68,7 @@ import type { GameState } from "@/engine/core/types";
 import { reportRendererError as captureException } from "@/lib/reportRendererError";
 import { mergePersistedPlayerExperience } from "@/lib/playerExperience";
 import { SaveMigrationError } from "@/lib/saveEnvelope";
-import { createSaveEnvelope, serializeSaveEnvelope } from "@/lib/saveEnvelope";
+import { serializeSaveEnvelope } from "@/lib/saveEnvelope";
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -390,7 +390,8 @@ function parseSteamSaveRecord(raw: string | null): SaveRecord | null {
   if (!raw) return null;
   try {
     return migrateSaveRecord(JSON.parse(raw) as unknown);
-  } catch {
+  } catch (error) {
+    if (error instanceof SaveMigrationError && error.code === "FUTURE_VERSION") throw error;
     return null;
   }
 }
@@ -584,6 +585,7 @@ class SaveProviderImpl implements SaveProvider {
       record.state,
       record.name,
       record.savedAt,
+      record.playerExperience,
     );
   }
 
@@ -841,6 +843,7 @@ class SaveProviderImpl implements SaveProvider {
         recovery: loaded.recovery,
       };
     } catch (err) {
+      if (err instanceof SaveMigrationError && err.code === "FUTURE_VERSION") throw err;
       console.warn("SaveProvider: IndexedDB load error:", err);
       captureException(err);
       return null;
@@ -871,6 +874,7 @@ class SaveProviderImpl implements SaveProvider {
         record,
       };
     } catch (err) {
+      if (err instanceof SaveMigrationError && err.code === "FUTURE_VERSION") throw err;
       console.warn("SaveProvider: Steam Cloud load error:", err);
       captureException(err);
       if (expectedDigest !== undefined || String(err).includes("STEAM_CLOUD_CONFLICT:")) throw err;
@@ -885,28 +889,21 @@ class SaveProviderImpl implements SaveProvider {
     try {
       const { SupabaseCloudSaveProvider } = await import("@/lib/supabaseCloudSave");
       const supabaseProvider = new SupabaseCloudSaveProvider(this.userId);
-      // We need the timestamp alongside the state.  Fetch metadata first,
-      // then download the full state only when a record exists.
-      const metas = await supabaseProvider.listCloudSaves();
-      const meta = metas.find((m) => m.slot === slot);
-      if (!meta) return null;
-
-      const state = await supabaseProvider.downloadSave(slot);
-      if (!state) return null;
-
-      const envelope = createSaveEnvelope(state, meta.savedAt);
-      const record = migrateSaveRecord({
-        ...envelope,
-        slot: meta.slot,
-        name: meta.name,
-        season: meta.season,
-        week: meta.week,
-        scoutName: meta.scoutName,
-        specialization: meta.specialization,
-        reputation: meta.reputation,
-      });
-      return { source: "supabase", record };
+      try {
+        const record = await supabaseProvider.readCareer(slot);
+        return record ? { source: "supabase", record } : null;
+      } catch (error) {
+        if (!(error instanceof SaveMigrationError) || error.code !== "CORRUPT_SAVE") throw error;
+        const backup = await supabaseProvider.readFieldworkBackup(slot);
+        if (!backup) throw error;
+        return { source: "supabase", record: backup, recovery: {
+          archiveId: `supabase-upgrade:${slot}:${backup.savedAt}`, slot,
+          reason: "newest-corrupt", recoveredSavedAt: backup.savedAt,
+          message: `The cloud save was damaged. Recovered the pre-fieldwork career from season ${backup.season}, week ${backup.week}.`,
+        } };
+      }
     } catch (err) {
+      if (err instanceof SaveMigrationError && err.code === "FUTURE_VERSION") throw err;
       console.warn("SaveProvider: Supabase load error:", err);
       captureException(err);
       return null;

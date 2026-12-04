@@ -11,7 +11,7 @@ import { AUTOSAVE_SLOT, loadGame } from "@/lib/db";
 import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
 
 it("describes an adverse, repeated, conflicting and inconclusive return in the scout's book", () => {
-  const evidence = { season: 1, week: 2, sourceId: "game", observer: "You", detail: "Lost the runner.", evidenceId: "notes", direction: "concerns" as const };
+  const evidence = { season: 1, week: 2, place: "County ground", sourceId: "game", observer: "You", detail: "Lost the runner.", evidenceId: "notes", direction: "concerns" as const };
   expect(compareReturnReadings(undefined,evidence)).toContain("raises a concern");
   expect(compareReturnReadings(evidence,evidence)).toContain("same concern");
   expect(compareReturnReadings({...evidence,direction:"supports"},evidence)).toContain("different directions");

@@ -1,9 +1,10 @@
+import { makeClubRoleDemand } from "@/engine/finance/clubRoleDemand";
 import { assessTrialCandidateCases } from "@/engine/finance/trialCasePreference";
 import { fileRoleReturn } from "./returnReceiptHarness";
 import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
 import { isPlacementFollowThroughBook } from "@/engine/finance/placementFollowThroughValidation";
 import { describe, expect, it } from "vitest";
-import type { GameState, Observation, Scout, ScoutReport, StaffScoutingWorkProduct } from "@/engine/core/types";
+import type { Fixture, GameState, Observation, Scout, ScoutReport, StaffScoutingWorkProduct } from "@/engine/core/types";
 import { initializeFinances } from "@/engine/finance";
 import { closeSeniorScoutingCall, endorseVacancyFieldReport, seniorVacancyBook } from "@/engine/finance/seniorVacancy";
 import { seniorIntroductionQuotes, seniorIntroductionRecipients, sendSeniorIntroduction } from "@/engine/reports/seniorIntroductions";
@@ -44,6 +45,59 @@ function nomination(state: GameState, reportId = "old-report") {
   const quote = seniorIntroductionQuotes(state, recipient)[0];
   return { id: recipient.introduction.id, quote, sent: sendSeniorIntroduction(state, alternative, buyer, quote.choice, quote.id, reportId) };
 }
+
+it("two different directors can accept or hold the same conditional recommendation without changing cash or granting a placement", () => {
+  const baseline=world();
+  const watch=baseline.observations["old-match"];
+  const fixtureId = watch.matchId!, factId = fixtureId + "/0/2";
+  const detail = "Drew the pressing forward and returned the ball to the free holder.";
+  const fixture: Fixture = { id: fixtureId, leagueId: baseline.clubs[seller].leagueId, homeClubId: seller,
+    awayClubId: buyer, played: true, season: watch.season, week: watch.week,
+    fieldworkAccount: {version: 1, fixtureId, spells: [{index: 0, start: 1, end: 30, subjectId: alternative, accounts: [{
+      id: factId, playerId: alternative, playerName: "Test midfielder", minute: 27, detail, vantage: "actor", eventIndex: 2,
+      people: [{id: alternative, name: "Test midfielder", job: "Actor"}], problemId: "cdm-distributor-pivot-escape",
+    }]}], marks: [factId]},
+  };
+  const state: GameState = {...baseline, fixtures: {...baseline.fixtures,[fixtureId]:fixture},
+    players:{...baseline.players,[alternative]:{...baseline.players[alternative],position:"CDM"}},
+    observations:{...baseline.observations,[watch.id]:{...watch,fieldworkMarkIds:[factId]}}};
+  const source=state.finances!.seniorScoutingCall!;
+  function fork(clubId:string,formation:string) {
+    const club=state.clubs[clubId], position="CDM" as const;
+    const call={...source,clubId,position,playersAtPosition:club.playerIds.filter(id=>state.players[id]?.position===position),
+      roleDemand:makeClubRoleDemand(club,position,source.opened,source.expires,formation)};
+    const branch={...state,finances:{...state.finances!,seniorScoutingCall:call}};
+    const recipient=seniorIntroductionRecipients(branch,alternative,"old-report").find(r=>r.club.id===clubId)!;
+    expect(recipient.introduction.vacancyTrial).toBeDefined();
+    const quote=seniorIntroductionQuotes(branch,recipient)[0];
+    const send=(s:GameState,id:string)=>sendSeniorIntroduction(s,alternative,clubId,quote.choice,quote.id,"old-report",undefined,undefined,id);
+    return {branch,result:send(branch,factId),send};
+  }
+  const pair=fork(buyer,"4-2-3-1"), solo=fork("abstract-c","4-3-3");
+  expect(pair.result.finances!.seniorScoutingCall?.nominationId).toBeTruthy();
+  const receipt=Object.values(pair.result.seniorIntroductions!)[0];
+  expect(JSON.parse(JSON.stringify(receipt.vacancyTrial)).roleCondition).toMatchObject({observationId:watch.id,sourceId:watch.matchId,evidenceId:factId,evidenceDetail:detail,reportId:"old-report",response:"consider",demand:{briefId:"cdm-distributor"}});
+  expect(solo.result.finances!.seniorScoutingCall).toMatchObject({clubId:"abstract-c",roleReplies:[{response:"seekEvidence",demand:{briefId:"cdm-screen"},observationId:watch.id}]});
+  expect(solo.result.finances!.seniorScoutingCall?.nominationId).toBeUndefined();
+  expect(solo.send(solo.result,factId)).toBe(solo.result);
+  const blank = {...solo.branch, fixtures: {[fixtureId]: {...fixture, fieldworkAccount: {...fixture.fieldworkAccount!, marks: []}}}};
+  expect(solo.send(blank, factId)).toBe(blank);
+  const account = fixture.fieldworkAccount!, spell = account.spells[0];
+  const wide = {...solo.branch, fixtures: {[fixtureId]: {...fixture, fieldworkAccount: {...account,
+    spells: [{...spell, accounts: [{...spell.accounts[0],vantage:"wide" as const}]}]}}}};
+  expect(solo.send(wide, factId)).toBe(wide);
+  const late = {...solo.branch, observations:{[watch.id]:{...state.observations[watch.id],week:3}}};
+  expect(solo.send(late, factId)).toBe(late);
+  expect(solo.send(solo.branch,"private-other-watch")).toBe(solo.branch);
+  expect(fork("abstract-c","4-2-3-1").result.finances!.seniorScoutingCall?.nominationId).toBeTruthy();
+  for(const branch of [pair,solo]) {
+    expect(branch.result.finances!.balance).toBe(branch.branch.finances!.balance);
+    expect(branch.result.finances!.transactions).toEqual(branch.branch.finances!.transactions);
+    expect(branch.result.players).toBe(branch.branch.players);
+    const stale={...branch.branch,currentWeek:source.expires.week+1};
+    expect(branch.send(stale,factId)).toBe(stale);
+  }
+});
 
 describe("the director's single trial place", () => {
   it("lets a known alternative earn the vacancy, reach real transfer selection and pay on one registration", () => {

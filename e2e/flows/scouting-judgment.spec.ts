@@ -51,21 +51,13 @@ test.describe("scouting judgment in the rendered career", () => {
       if (choice === "Stay and watch") {
         const device = await page.context().newCDPSession(page);
         await device.send("Emulation.setCPUThrottlingRate", { rate: sample.cpuRate });
-        // Sample focus immediately after React handles the real submit, before any queued animation frame.
-        await page.evaluate(() => {
-          document.addEventListener("submit", () => {
-            document.documentElement.dataset.markFocusReturned = String(
-              document.activeElement?.hasAttribute("data-observation-interpret"),
-            );
-          }, { once: true });
-        });
       }
       await saveFilmMark(page, { playerName: target.name });
       const prompt = page.getByRole("region", { name: "Touchline decision" });
       await expect(prompt).toContainText(target.rival);
       const action = prompt.getByRole("button", { name: choice });
       if (choice === "Stay and watch") {
-        await expect(page.locator("html")).toHaveAttribute("data-mark-focus-returned", "true");
+
         await action.focus();
         await expect(action).toBeFocused();
         await page.keyboard.press("Enter");

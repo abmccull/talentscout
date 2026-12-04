@@ -26,10 +26,10 @@
 import { supabase } from "./supabase";
 import { packRatingState } from "../../electron/save-rating-codec";
 import type { GameState } from "@/engine/core/types";
-import { migrateSaveState } from "./db";
+import { migrateSaveRecord, type SaveRecord } from "./localSaveCodec";
 import {
   createSaveEnvelope,
-  migrateSaveEnvelope,
+  SaveMigrationError,
 } from "./saveEnvelope";
 import { mergePersistedPlayerExperience } from "./playerExperience";
 import type {
@@ -53,7 +53,7 @@ interface SaveSlotMetaRow {
   saved_at: number | string;   // bigint comes back as string
 }
 
-interface SaveSlotStateRow {
+interface SaveSlotStateRow extends SaveSlotMetaRow {
   state: Record<string, unknown>;
 }
 
@@ -113,10 +113,11 @@ export class SupabaseCloudSaveProvider implements CloudSaveProvider {
     state: GameState,
     name?: string,
     savedAt = Date.now(),
+    playerExperience?: SaveRecord["playerExperience"],
   ): Promise<void> {
     if (!supabase) throw new Error("Cloud features are not configured");
     const userId = await this.requireAuthenticatedUserId();
-    const { error } = await supabase.from("save_slots").upsert(
+    const { data, error } = await supabase.from("save_slots").upsert(
       {
         user_id: userId,
         slot,
@@ -127,12 +128,16 @@ export class SupabaseCloudSaveProvider implements CloudSaveProvider {
         specialization: state.scout.primarySpecialization,
         reputation: state.scout.reputation,
         saved_at: savedAt,
-        state: createSaveEnvelope(packRatingState(state), savedAt) as unknown as Record<string, unknown>,
+        // The trigger owns this column. Requesting it also keeps a pre-migration backend
+        // from replacing a v5 slot before recoverable upgrades are available there.
+        fieldwork_previous: null,
+        state: createSaveEnvelope(packRatingState(state), savedAt, playerExperience) as unknown as Record<string, unknown>,
       },
       { onConflict: "user_id,slot" },
-    );
+    ).select("saved_at").single<SaveSlotTimestampRow>();
 
     if (error) throw new Error(`Cloud save failed: ${error.message}`);
+    if (!data || Number(data.saved_at) !== savedAt) throw new Error("The cloud save acknowledgement did not match the queued revision.");
   }
 
   /**
@@ -140,22 +145,43 @@ export class SupabaseCloudSaveProvider implements CloudSaveProvider {
    * Returns null when the slot is empty or does not exist for this user.
    */
   async downloadSave(slot: number): Promise<GameState | null> {
+    const record = await this.readCareer(slot);
+    if (!record) return null;
+    mergePersistedPlayerExperience(record.playerExperience);
+    return record.state;
+  }
+
+  /** Read metadata, profile and state from one revision on the authenticated account. */
+  async readCareer(slot: number): Promise<SaveRecord | null> {
     if (!supabase) return null;
     const userId = await this.requireAuthenticatedUserId();
-    const { data, error } = await supabase
-      .from("save_slots")
-      .select("state")
-      .eq("user_id", userId)
-      .eq("slot", slot)
-      .maybeSingle<SaveSlotStateRow>();
-
+    const { data, error } = await supabase.from("save_slots")
+      .select("slot, name, scout_name, season, week, specialization, reputation, saved_at, state")
+      .eq("user_id", userId).eq("slot", slot).maybeSingle<SaveSlotStateRow>();
     if (error) throw new Error(`Cloud load failed: ${error.message}`);
     if (!data) return null;
+    const record = migrateSaveRecord({ ...data.state, slot, name: data.name, season: data.season, week: data.week,
+      specialization: data.specialization, scoutName: data.scout_name, reputation: Number(data.reputation) });
+    if (record.savedAt !== Number(data.saved_at) || data.slot !== slot) {
+      throw new SaveMigrationError("CORRUPT_SAVE", "The cloud record and its slot revision disagree.");
+    }
+    return record;
+  }
 
-    const envelope = migrateSaveEnvelope(data.state);
-    const state = migrateSaveState(envelope.state);
-    mergePersistedPlayerExperience(envelope.playerExperience);
-    return state;
+  /** Read the transactionally retained source only when a supported cloud head cannot be decoded. */
+  async readFieldworkBackup(slot: number): Promise<SaveRecord | null> {
+    if (!supabase) return null;
+    const userId = await this.requireAuthenticatedUserId();
+    const { data, error } = await supabase.from("save_slots").select("fieldwork_previous")
+      .eq("user_id", userId).eq("slot", slot).maybeSingle<{ fieldwork_previous: Record<string, unknown> | null }>();
+    if (error) throw new Error(`Cloud recovery failed: ${error.message}`);
+    const row = data?.fieldwork_previous;
+    if (!row) return null;
+    if (row.user_id !== userId || row.slot !== slot || !row.state || typeof row.state !== "object") {
+      throw new SaveMigrationError("CORRUPT_SAVE", "The cloud backup belongs to a different career slot.");
+    }
+    return migrateSaveRecord({ ...row.state, slot, name: row.name, season: row.season, week: row.week,
+      specialization: row.specialization, scoutName: row.scout_name, reputation: Number(row.reputation) });
   }
 
   /**

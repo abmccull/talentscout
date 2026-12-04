@@ -46,6 +46,8 @@ export interface MandateVisit {
   reimbursed?: number;
 }
 export interface GoalkeeperMandate {
+  roleDemand?: import("../../finance/clubRoleDemand").ClubRoleDemand;
+  roleReplies?: import("../../finance/clubRoleDemand").VacancyRoleReply[];
   id: string;
   clubId: string;
   country: string;
@@ -64,6 +66,7 @@ export interface GoalkeeperMandate {
   status: "offered" | "accepted" | "declined" | "expired" | "answered" | "closed";
   vacancy: "expected" | "departed" | "filled";
   advice?: {
+    roleCondition?: import("../../finance/clubRoleDemand").VacancyRoleReply;
     verdict: "recommend" | "pass"; week: number; sourceIds: string[];
     alternative?: { prospect: MandateProspect; reportId: string; observationIds: string[] };
     /** Earlier mandates required both commissioned watches for every verdict. */
@@ -80,5 +83,5 @@ export type GoalkeeperMandateChoice =
   | { kind: "accept" | "decline" }
   | { kind: "book"; visitId: string; cover: string }
   | { kind: "cancel"; visitId: string }
-  | { kind: "advise"; verdict: "recommend" | "pass" }
-  | { kind: "nominate"; reportId: string };
+  | { kind: "advise"; verdict: "recommend" | "pass"; conditionId?: string }
+  | { kind: "nominate"; reportId: string; conditionId?: string };

@@ -31,8 +31,6 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { captureTouchlinePassage } from "./lib/capture-touchline-passage.mjs";
-import { touchlineTextures } from "./packaged-runtime-boundary.mjs";
 
 const ROOT = process.cwd();
 const DIST_DIR = path.resolve(ROOT, "dist");
@@ -249,6 +247,7 @@ async function connectToPackagedApp({ executable, profileDirectory, entryPath = 
     "--proxy-bypass-list=<-loopback>",
     "--host-resolver-rules=MAP * 127.0.0.1, EXCLUDE 127.0.0.1",
     "--disable-background-networking",
+    "--disable-webgl",
     "--no-first-run",
   ];
   const child = spawn(executable, launchArgs, {
@@ -402,62 +401,46 @@ async function createOfflineCareer(page, openingScreenshot) {
   await page.locator("#scout-last-name").fill("Verifier");
   await page.getByText("Field Investigator", { exact: true }).click();
   if (openingScreenshot) {
-    // Pin the public opening so an actual visible reaction can be compared between builds.
+    // Pin the public opening for comparable offline account and save evidence.
     await page.getByRole("button", { name: "Customize scout first", exact: true }).click();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
-    await page.getByLabel("World Seed", { exact: true }).fill("touchline-motion-check");
+    await page.getByLabel("World Seed", { exact: true }).fill("fieldwork-offline-check");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.getByRole("button", { name: "Begin Career", exact: true }).click();
   } else {
     await page.getByRole("button", { name: "Take the call", exact: true }).click();
   }
   await page.getByRole("button", { name: "Watch the match", exact: true }).click({ timeout: 60_000 });
-  const pitch = page.getByTestId("observation-pitch");
-  const scene = pitch.getByTestId("touchline-film-canvas");
-  await scene.scrollIntoViewIfNeeded();
-  await page.waitForFunction(() => ["ready", "unavailable"].includes(document.querySelector("[data-testid='touchline-film-canvas']")?.getAttribute("data-render-state")), undefined, { timeout: 30000 });
-  const [model, sidelineModel] = await Promise.all(["footballer-v1", "sideline-v1"].map(name => page.evaluate(async modelName => {
-    const response = await fetch(`app://host/models/touchline/${modelName}.glb`);
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-    const header = new DataView(bytes.buffer);
-    const document = header.byteLength >= 20 && header.getUint32(16, true) === 0x4e4f534a
-      ? JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + header.getUint32(12, true))))
-      : {};
-    const capturedClips = (document.animations ?? [])
-      .filter(animation => animation.extras?.sourceFps > 0 && animation.extras.sourceFrames?.length === 2
-        && animation.channels.some(channel => channel.target.path === "rotation"
-          && document.accessors[animation.samplers[channel.sampler].input].count > 2))
-      .map(animation => animation.name);
-    return {
-      status: response.status, mime: response.headers.get("content-type"), bytes: bytes.length,
-      magic: String.fromCharCode(...bytes.slice(0, 4)),
-      sha256: Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join(""),
-      capturedClips,
-    };
-  }, name)));
-  const renderState = await scene.getAttribute("data-render-state");
-  let playback;
-  if (openingScreenshot) {
-    await pitch.screenshot({ path: openingScreenshot });
-    if (renderState === "ready") {
-      playback = await captureTouchlinePassage(pitch, scene, path.join(path.dirname(openingScreenshot), "offline-opening-motion.webm"));
+  const visit = page.getByTestId("fieldwork-reader");
+  await visit.waitFor({ timeout: 30_000 });
+  const mark = visit.getByTestId("fieldwork-mark");
+  let markedSubject;
+  for (;;) {
+    const subject = (await visit.locator("article h2").innerText()).trim();
+    if (await mark.isVisible() && !/^(Home|Away) \d+$/.test(subject)) {
+      await mark.click();
+      await visit.getByRole("status").filter({ hasText: "saved" }).waitFor();
+      markedSubject = subject;
+      break;
     }
+    const focus = visit.getByTestId("fieldwork-focus");
+    if (await focus.isVisible()) {
+      const known = await focus.locator("option").evaluateAll(options =>
+        options.find(option => option.value && !/^(Home|Away) \d+$/.test(option.textContent.trim()))?.value);
+      if (known) await focus.selectOption(known);
+    }
+    const stay = visit.getByRole("button", { name: "Stay and watch", exact: true });
+    if (await stay.isVisible()) await stay.click();
+    const next = visit.getByTestId("fieldwork-next");
+    if (!await next.isVisible()) throw new Error("No named observation became available during the opening visit.");
+    await next.click();
   }
-  await pitch.locator("[data-observation-pitch-marker]:not([data-unidentified-shirt])").first().click();
-  await pitch.getByRole("button", { name: "Next passage landmark" }).click();
-  await pitch.getByRole("button", { name: "Interpret this frame" }).click();
-  const form = page.getByRole("form", { name: "Record your observation" });
-  const action = await form.locator("p").first().innerText();
-  await form.getByLabel("What might it show?").selectOption(/has the ball|receives the ball|carries the ball|moves apart from the ball/i.test(action) ? "technicalExecution" : "offBallMovement");
-  await form.getByLabel("What would you test next?").fill("Watch against different opponents.");
-  await form.getByRole("button", { name: "Save mark" }).click();
-  const controls = page.getByTestId("mobile-observation-controls");
-  await controls.getByRole("button", { name: "Next phase", exact: true }).click();
-  await page.getByRole("button", { name: /^Confirm the first read/ }).click();
-  await controls.getByRole("button", { name: "Next phase", exact: true }).click();
-  await controls.getByRole("button", { name: "Reflect on the watch", exact: true }).click();
-  await page.getByRole("button", { name: "Complete Reflection", exact: true }).click();
+  if (openingScreenshot) await visit.screenshot({ path: openingScreenshot });
+  const account = await visit.innerText();
+  const retiredRequests = await page.evaluate(() => performance.getEntriesByType("resource")
+    .map(entry => entry.name).filter(url => /models\/touchline\/|touchline-(?:grass|broadleaf)\.webp/.test(url)));
+  const hasWebGL = await page.evaluate(() => Boolean(document.createElement("canvas").getContext("webgl2")));
+  await page.getByTestId("fieldwork-finish").click();
   await page.getByRole("button", { name: /Keep the name private/ }).click();
   await page.getByRole("heading", { name: "Write Scouting Report", exact: true }).waitFor();
   const fileTheName = page.getByRole("button", { name: "File the name", exact: true });
@@ -482,7 +465,7 @@ async function createOfflineCareer(page, openingScreenshot) {
     timeout: 60_000,
   });
   await page.getByText("Offline Verifier", { exact: true }).waitFor({ timeout: 30_000 });
-  return { model, sidelineModel, renderState, playback };
+  return { account, markedSubject, retiredRequests, hasWebGL };
 }
 
 async function packagedWeeklyWorkerProbe(page) {
@@ -492,32 +475,6 @@ async function packagedWeeklyWorkerProbe(page) {
     active: workerUrls.some((url) => /weekly(?:Simulation|-simulation)/i.test(url)),
     workerUrls,
   };
-}
-
-// Read the release textures through the same offline origin as the displayed pitch.
-// Decode as well as hash them so a missing file or an HTML fallback cannot pass.
-async function inspectTouchlineTextures(page) {
-  const observations = await page.evaluate(async paths => {
-    const requestedByScene = new Set(performance.getEntriesByType("resource").map(entry => entry.name));
-    return Promise.all(paths.map(async file => {
-      const url = `app://host/${file}`;
-      const response = await fetch(url);
-      const blob = await response.blob();
-      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()));
-      const bitmap = await createImageBitmap(blob).catch(() => null);
-      const dimensions = bitmap ? [bitmap.width, bitmap.height] : [];
-      bitmap?.close();
-      return { file, status: response.status, mime: blob.type, dimensions, bytes: blob.size,
-        requestedByScene: requestedByScene.has(url),
-        sha256: Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("") };
-    }));
-  }, touchlineTextures);
-  return Promise.all(observations.map(async observed => {
-    const source = await readFile(path.join(ROOT, "public", observed.file));
-    const matchesSource = observed.sha256 === createHash("sha256").update(source).digest("hex");
-    return { ...observed, verified: matchesSource && observed.status === 200 && observed.mime === "image/webp"
-      && observed.dimensions.length === 2 && observed.dimensions.every(size => size > 0) };
-  }));
 }
 
 async function openSettings(page) {
@@ -585,7 +542,7 @@ async function inspectPersistence(page, knownDamagedHead = null) {
         .toUpperCase();
     };
     const decodeRecord = async (row) => {
-      if (!row || row.schemaVersion !== 5 || !(row.compressedState instanceof Uint8Array)) {
+      if (!row || row.schemaVersion !== 6 || !(row.compressedState instanceof Uint8Array)) {
         throw new Error("Expected a v5 save journal row");
       }
       const { compressedState, headToken: _headToken, ...metadata } = row;
@@ -595,7 +552,7 @@ async function inspectPersistence(page, knownDamagedHead = null) {
       return { ...metadata, state: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) };
     };
     const manual = saves.find((record) => record.slot === 1);
-    const retainedDamagedHead = Boolean(expectedDamage && manual?.schemaVersion === 5
+    const retainedDamagedHead = Boolean(expectedDamage && manual?.schemaVersion === 6
       && manual.savedAt === expectedDamage.savedAt && manual.storageRevision === expectedDamage.storageRevision
       && manual.scoutName === expectedDamage.scoutName && manual.compressedState instanceof Uint8Array
       && manual.compressedState.length === 1 && manual.compressedState[0] === 0);
@@ -1071,35 +1028,10 @@ async function main() {
     const initialOffline = await offlineProbe(firstRun.page);
     const audio = await audioRangeProbe(firstRun.page);
     const steam = await steamUnavailableProbe(firstRun.page);
-    const film = await createOfflineCareer(firstRun.page,path.join(evidenceDir,"offline-opening-film.png"));
-    const textures = await inspectTouchlineTextures(firstRun.page);
-    evidence.controls.packagedOfflineTouchlineTextures = control(
-      textures.every(texture => texture.verified) ? "Passed" : "Failed", textures,
-    );
-    async function matchesBundledAsset(model, filename) {
-      const source = await readFile(path.join(ROOT, "public", "models", "touchline", filename));
-      return model.status === 200 && model.mime === "model/gltf-binary" && model.magic === "glTF"
-        && model.sha256 === createHash("sha256").update(source).digest("hex");
-    }
-    evidence.controls.packagedOfflineTouchlineFilm=control(
-      await matchesBundledAsset(film.model, "footballer-v1.glb") && film.renderState === "ready" ? "Passed" : "Failed", film);
-    const sampledClips = film.playback?.sampledClips ?? [];
-    evidence.controls.packagedOfflineTouchlineMotion = control(
-      film.playback?.advancingSamples > 1 && film.playback.bytes > 0
-        && sampledClips.some(name => ["pass", "shoot", "dribble", "defend", "dive", "catch"].includes(name))
-        && sampledClips.every(clip => film.model.capturedClips.includes(clip)) ? "Passed" : "Failed",
-      { sampledClips, advancingSamples: film.playback?.advancingSamples ?? 0,
-        capturedClips: film.model.capturedClips, video: "offline-opening-motion.webm" },
-    );
-    const sidelineActions = film.playback?.sidelineActions ?? [];
-    evidence.controls.packagedOfflineSidelineMotion = control(
-      await matchesBundledAsset(film.sidelineModel, "sideline-v1.glb")
-        && film.playback?.visibleSidelineSamples > 1
-        && sidelineActions.some(action => ["applaud", "film", "point"].includes(action))
-        && sidelineActions.every(action => film.sidelineModel.capturedClips.includes(action)) ? "Passed" : "Failed",
-      { sidelineActions, visibleSamples: film.playback?.visibleSidelineSamples ?? 0,
-        maxVisibleActors: film.playback?.maxVisibleSidelineActors ?? 0, model: film.sidelineModel,
-        video: "offline-opening-motion.webm", worldSeed: "touchline-motion-check" },
+    const fieldwork = await createOfflineCareer(firstRun.page, path.join(evidenceDir, "offline-opening-account.png"));
+    evidence.controls.packagedOfflineFieldwork = control(
+      fieldwork.account.length > 0 && !fieldwork.hasWebGL && fieldwork.retiredRequests.length === 0 ? "Passed" : "Failed",
+      fieldwork,
     );
     const weeklyWorker = await packagedWeeklyWorkerProbe(firstRun.page);
     await openSettings(firstRun.page);
@@ -1413,7 +1345,7 @@ async function main() {
   );
   evidence.controls.saveSchemaV5Compatibility = control(
     "Unverified",
-    "The packaged check requires a v5 golden career to round-trip and a pre-v5 import to be rejected while preserving the active v5 slot.",
+    "The packaged check requires a v5 golden career to round-trip and a pre-v5 import to be rejected while preserving the active slot on schema v6.",
   );
   evidence.controls.offlineReconnectNoDuplicateEffects = control(
     "Unverified",

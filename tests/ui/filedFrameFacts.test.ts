@@ -37,7 +37,7 @@ describe("stored frame fidelity", () => {
     const markup = formatFrames(legacy, { ...legacy, id: "other" });
     expect(markup).toContain("Touchline");
     expect(markup).toContain("Another watch");
-    expect(markup).toContain("Frame under review");
+    expect(markup).toContain("Mark under review");
     expect(markup).not.toMatch(/shirts attack|Later watch|First impression/);
   });
 

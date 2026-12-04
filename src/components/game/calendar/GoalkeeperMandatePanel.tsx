@@ -8,6 +8,8 @@ import { getGoalkeeperMandate, getMandateChoiceRestriction, mandateCoverageOptio
 import { mandateRoleName, mandateVisitSubject } from "@/engine/finance/mandateTerms";
 import { academyTrialAlternatives } from "@/engine/finance/academyTrialNominations";
 import { TrialReturnReceiptNote } from "./TrialReturnReceipt";
+import { RoleDemandLine, RoleRecommendationCondition } from "./RoleRecommendationCondition";
+import { roleReplyText } from "@/engine/finance/vacancyRoleCondition";
 import { TrialRoleCase } from "./TrialRoleCase";
 import { vacancyBrief } from "@/engine/observation/trialRoleQuestions";
 import { MANDATE_TRAVEL } from "@/engine/finance/goalkeeperMandateCash";
@@ -123,6 +125,7 @@ function AcademyMandatePanel({ state }: { state: GameState }) {
   }, [mandate]);
   const archive = state.finances?.goalkeeperMandateHistory ?? [];
   const alternatives = useMemo(() => mandate ? academyTrialAlternatives(state, mandate) : [], [state, mandate]);
+  const [condition, setCondition] = useState("");
   const [reportId, selectReport] = useState("");
   const nomineeDetails = useRef<HTMLDetailsElement>(null);
   const nomineePicker = useRef<HTMLSelectElement>(null);
@@ -145,6 +148,8 @@ function AcademyMandatePanel({ state }: { state: GameState }) {
   return <section aria-labelledby="keeper-mandate-heading" className="mb-6 border-y border-[var(--border)] py-5">
     <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 ref={title} tabIndex={-1} id="keeper-mandate-heading" className="scroll-mt-28 text-lg font-semibold text-white">{club}’s {mandateRoleName(mandate)} mandate</h2>
       <span className="text-xs text-zinc-400">Recommendation due W{mandate.deadlineWeek}</span></div>
+    <RoleDemandLine demand={mandate.roleDemand} />
+    {mandate.advice?.roleCondition && <p>{roleReplyText(mandate.advice.roleCondition)}</p>}
     {mandate.status === "offered" && <p className="mt-2 font-medium">Can {mandate.keeper.name} {vacancyBrief[mandate.keeper.position ?? "GK"].request}?</p>}
     {clash && <p className="my-2 font-semibold text-amber-100">Saturday, week {clash.week} · {mandate.keeper.name} and {mandate.winger.name} kick off at the same time.</p>}
     {mandate.status === "offered" && <>
@@ -192,7 +197,10 @@ function AcademyMandatePanel({ state }: { state: GameState }) {
         }} />
         <TrialEnquiries vacancyId={mandate.id} playerId={mandate.keeper.playerId} />
       </>}
-      <div className="flex flex-wrap gap-2">{choice({ kind: "advise", verdict: "recommend" }, "Recommend a trial")}{choice({ kind: "advise", verdict: "pass" }, "Advise the club to pass")}</div>
+      <RoleRecommendationCondition state={state} demand={mandate.roleDemand} playerId={mandate.keeper.playerId} value={condition} onChange={setCondition}
+        allowedIds={Object.values(state.observations).filter(w => w.watchSourceId && mandate.visits.some(v=>v.role === "keeper" && v.evidenceId && v.sourceId === w.watchSourceId)).map(w=>w.id)} />
+      {mandate.roleReplies?.at(-1) && <p role="status">{roleReplyText(mandate.roleReplies.at(-1)!)}</p>}
+      <div className="flex flex-wrap gap-2">{choice({ kind: "advise", verdict: "recommend", conditionId:condition || undefined }, "Recommend a trial")}{choice({ kind: "advise", verdict: "pass" }, "Advise the club to pass")}</div>
       {adviceRestriction && <p className="mt-1 text-xs leading-5 text-zinc-400">{adviceRestriction}</p>}
       {mandate.vacancy !== "filled" && <AcademyTrialChoice key={mandate.id} state={state} mandate={mandate} decide={act} candidates={alternatives}
         reportId={reportId} selectReport={selectReport} detailsRef={nomineeDetails} selectRef={nomineePicker} />}
@@ -211,13 +219,14 @@ function AcademyTrialChoice({ state, mandate, decide, candidates, reportId, sele
   reportId: string; selectReport: (id: string) => void; detailsRef: React.RefObject<HTMLDetailsElement | null>;
   selectRef: React.RefObject<HTMLSelectElement | null>;
 }) {
+  const [condition,setCondition] = useState("");
   const candidate = candidates.find(row => row.reportId === reportId) ?? candidates[0];
   const report = candidate && state.reports[candidate.reportId];
   return <details ref={detailsRef} className="mt-3 text-sm">
     <summary className="min-h-11 cursor-pointer py-3 font-semibold text-[var(--accent)]">Put forward another {mandateRoleName(mandate)}</summary>
     {candidate && report ? <>
       <label className="block">Alternative for the academy trial
-        <select ref={selectRef} value={candidate.reportId} onChange={event => selectReport(event.target.value)}
+        <select ref={selectRef} value={candidate.reportId} onChange={event => {selectReport(event.target.value);setCondition("");}}
           className="mt-1 block min-h-11 max-w-full rounded border border-[var(--border)] bg-[var(--surface)] px-2 text-white">
           {candidates.map(row => <option key={row.reportId} value={row.reportId}>{row.prospect.name} · S{state.reports[row.reportId].submittedSeason} W{state.reports[row.reportId].submittedWeek}</option>)}
         </select>
@@ -226,9 +235,10 @@ function AcademyTrialChoice({ state, mandate, decide, candidates, reportId, sele
         name={candidate.prospect.name} report={report} />
       <details><summary className="cursor-pointer py-2">Read the filed recommendation</summary><p className={detail}>{report.summary}</p></details>
       <TrialEnquiries vacancyId={mandate.id} playerId={candidate.prospect.playerId} />
+      <RoleRecommendationCondition state={state} demand={mandate.roleDemand} playerId={candidate.prospect.playerId} report={report} value={condition} onChange={setCondition} />
       <p className={detail}>Your recommendation uses the club’s one trial place. The assessment fee requires two completed visits to {mandate.keeper.name} before you advise.</p>
       <button type="button" className={secondary + " mt-2"} disabled={Boolean(getMandateChoiceRestriction(state, { kind: "nominate", reportId: report.id }))}
-        onClick={() => decide({ kind: "nominate", reportId: report.id })}>Recommend {candidate.prospect.name} for the trial</button>
+        onClick={() => decide({ kind: "nominate", reportId: report.id, conditionId:condition || undefined })}>Recommend {candidate.prospect.name} for the trial</button>
     </> : <p className={detail}>Bring a shareable trial recommendation citing a personal watch of another unsigned local {mandateRoleName(mandate)} by week {mandate.deadlineWeek}.</p>}
   </details>;
 }

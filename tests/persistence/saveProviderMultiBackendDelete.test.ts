@@ -6,6 +6,7 @@ import Dexie from "dexie";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { GameState } from "@/engine/core/types";
+import { createSaveEnvelope } from "@/lib/saveEnvelope";
 import type { CloudSaveSlot } from "@/lib/cloudSave";
 import { deleteSave, migrateSaveRecord, migrateSaveState } from "@/lib/db";
 
@@ -76,8 +77,9 @@ vi.mock("@/lib/supabaseCloudSave", () => ({
       });
     }
 
-    async downloadSave(slot: number): Promise<GameState | null> {
-      return supabaseState.records.get(slot)?.state ?? null;
+    async readCareer(slot: number) {
+      const entry = supabaseState.records.get(slot);
+      return entry ? { ...createSaveEnvelope(entry.state, entry.meta.savedAt), ...entry.meta } : null;
     }
 
     async listCloudSaves(): Promise<CloudSaveSlot[]> {
