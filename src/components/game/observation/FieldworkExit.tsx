@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import type { Activity } from "@/engine/core/types";
 import type { ObservationSession } from "@/engine/observation/types";
 import { getReturnMatchOpponents, getReturnWatchAlternative, RETURN_MATCHES } from "@/engine/observation/eyeTestFollowUp";
+import { returnDayAlternative } from "@/engine/observation/returnWatchDecision";
 import { isUnannotatedBookmark } from "@/engine/observation/frameComparison";
 import { canScheduleFieldworkPlan, fieldworkDays, fieldworkNamedPlayers, FIELDWORK_DAYS } from "@/engine/observation/fieldworkPlanning";
 import { useGameStore } from "@/stores/gameStore";
@@ -27,21 +28,27 @@ export function FieldworkExit({ session, subjectId }: { session: ObservationSess
   const visit: Activity | undefined = subject && {
     type: "followUpSession", slots: 1, targetId: subject.playerId, description: `Watch ${subject.name} again`,
     scoutingQuestionId: session.scoutingQuestionId,
-    ...(mark ? { eyeTestFollowUp: { match, condition: "open", markId: mark.id } } : { fieldVisitReturn: { match, sourceSessionId: session.id } }),
+    ...(mark ? { eyeTestFollowUp: { match, condition: mark.interpretation === "pressureResponse" ? "underPressure"
+      : mark.interpretation === "offBallMovement" ? "withoutBall" : mark.interpretation === "physicalRepeatability" ? "repeatEffort" : "open",
+      markId: mark.id } } : { fieldVisitReturn: { match, sourceSessionId: session.id } }),
   };
   const other = getReturnWatchAlternative(available, subject?.playerId ?? "");
   const study = available.find(activity => activity.type === "study" && activity.slots === 1);
-  const choices = [visit, other, study].filter((item): item is Activity => Boolean(item));
-  const days = !inWeek && choices[0] ? fieldworkDays(state, choices[0], {
+  const first = visit ?? other ?? study;
+  const days = !inWeek && first ? fieldworkDays(state, first, {
     season: session.startedAtSeason, week: session.startedAtWeek, watchedDayIndex: session.watchedDayIndex,
   }) : [];
   const day = preferredDay !== undefined && days.includes(preferredDay) ? preferredDay : days[0];
+  const comparison = day !== undefined && subject ? returnDayAlternative(state,available,subject.playerId,day) : other;
+  const choices = [visit, comparison, study]
+    .filter((item): item is Activity => Boolean(item));
   function finish(activity?: Activity) {
     const store = useGameStore.getState();
     if (!store.finishFieldwork(subject?.playerId ?? null)) return;
     if (!activity) return;
-    store.keepFieldworkPlan(session.id, activity);
-    if (day !== undefined && !inWeek) store.scheduleActivity({ ...activity, fieldworkPlanId: session.id }, day);
+    const canKeep = activity.slots === 1 && ["followUpSession","watchVideo","study"].includes(activity.type);
+    if (canKeep) store.keepFieldworkPlan(session.id, activity);
+    if (day !== undefined && !inWeek) store.scheduleActivity(canKeep ? { ...activity, fieldworkPlanId: session.id } : activity, day);
     if (!inWeek) store.setScreen("calendar");
   }
   return <section aria-label="Next working day" className="border-t border-[var(--border)] px-3 py-3 sm:px-5">
@@ -56,12 +63,15 @@ export function FieldworkExit({ session, subjectId }: { session: ObservationSess
       <select className="min-h-11 rounded border border-[var(--border)] bg-[var(--background)] px-2" value={match} onChange={event => setMatch(event.target.value as typeof match)}>
         {Object.entries(RETURN_MATCHES).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
       </select>{opponent?.name}</label>}
+    {visit && <p className="my-1 text-sm">{mark?.nextTest.trim() || (match === "smallSided"
+      ? "Look for the receiver’s first touch when the defender closes."
+      : "Watch the runs the player makes before a teammate releases the ball.")}</p>}
     <p className="my-1 text-sm text-[var(--muted-foreground)]">{day === undefined
       ? "Keep an option for the planner. No day is booked until you choose an available slot."
       : `Book one day on ${FIELDWORK_DAYS[day]}, or finish with the day free.`}</p>
     <div className="flex flex-wrap gap-2">{choices.map(choice =>
       <Button key={choice.type + choice.targetId} variant="outline" disabled={!canScheduleFieldworkPlan(state, choice, available)}
-        onClick={() => finish(choice)}>{choice.description} · 1 day</Button>)}
+        onClick={() => finish(choice)}>{choice.description} · {choice.slots} {choice.slots === 1 ? "day" : "days"}</Button>)}
       <Button variant="outline" onClick={() => finish()}>Finish this visit</Button>
     </div>
   </section>;

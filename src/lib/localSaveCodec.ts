@@ -1,7 +1,7 @@
 import { readObservationSnapshot, type ObservationSaveSnapshot } from "./observationSaveSnapshot";
 import { WATCHLIST_TAGS } from "@/engine/core/types";
 import { validPrivateRatingBook } from "@/types/privateProspectRating";
-import { FOLLOW_UP_QUESTIONS, validFollowUpQuestions } from "@/engine/observation/watchQuestionDefinitions";
+import { FOLLOW_UP_QUESTIONS, validFollowUpQuestions, validFollowUpWatchHistory } from "@/engine/observation/watchQuestionDefinitions";
 import { validTrialComparisons } from "@/engine/finance/trialComparisonRecords";
 import { validTrialEnquiries } from "@/engine/finance/trialEnquiryRecords";
 import { validReputationJournal } from "@/engine/career/reputationJournalValidation";
@@ -271,6 +271,7 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
     return invalidState("invalid watchlist note");
   }
   if (raw.followUpQuestions !== undefined && !validFollowUpQuestions(raw.followUpQuestions)) return invalidState("invalid follow-up questions");
+  if (raw.followUpWatchHistory !== undefined && !validFollowUpWatchHistory(raw.followUpWatchHistory)) return invalidState("invalid return watch history");
   if (raw.trialEnquiries !== undefined && !validTrialEnquiries(raw.trialEnquiries)) return invalidState("invalid trial enquiries");
   if (raw.trialComparisons !== undefined && !validTrialComparisons(raw.trialComparisons)) return invalidState("invalid trial comparisons");
   if (raw.urgentAssessment !== undefined && !validUrgentAssessment(raw.urgentAssessment)) return invalidState("invalid urgent assessment");

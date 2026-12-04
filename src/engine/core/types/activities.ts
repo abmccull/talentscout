@@ -111,7 +111,7 @@ export interface Activity {
   /** Local practice opponent confirmed when this return visit took its planner slot. */
   returnOpponent?: import("./scouting").PlannedEyeTest["opponent"];
   /** Other one-day visit or footage session available when the scout booked the return. */
-  returnAlternative?: { type: ActivityType; targetId: string; description: string };
+  returnAlternative?: Pick<Activity,"type" | "targetId" | "description" | "excludeFromFootage"> & {slots?:number};
   /** Participants identified by the coach when the academy or training visit was arranged. */
   hostIntroductions?: string[];
   /** Dated physical pitch booked for this outing. */

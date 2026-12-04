@@ -90,7 +90,8 @@ it("credits only a fresh field source from the owner, retains uncertainty, and i
   const id = visit.roster![0];
   const obs: Observation = { id:"personal", scoutId:opening.scout.id, playerId:id, week:opening.currentWeek, season:opening.currentSeason,
     matchId:event.id, context:"liveMatch", attributeReadings:[], flaggedMoments:[], notes:[] };
-  const old = { ...opening, observations:{[obs.id]:obs}, watchlist:[id] };
+  const earlier: Observation = { ...obs, context:"academyVisit", matchId:undefined, watchSourceId:"earlier-academy-visit" };
+  const old = { ...opening, observations:{[obs.id]:earlier}, watchlist:[id] };
   const opened = setFollowUpQuestion(old, id, "chanceCreation");
   expect(recordOwnerFollowUps(opened, opened)).toBe(opened);
   const attended = { ...opened, observations:{...opened.observations, next:{...obs, id:"next"}},

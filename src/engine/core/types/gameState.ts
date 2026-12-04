@@ -262,6 +262,8 @@ export interface GameState {
   watchlistNotes?: Record<string, string>;
   /** Open working questions and receipts from subsequent visits, keyed by canonical player ID. */
   followUpQuestions?: Record<string, import("../../observation/watchQuestionDefinitions").FollowUpQuestion>;
+  /** Completed, dated watches survive closing or changing a question. */
+  followUpWatchHistory?: import("../../observation/watchQuestionDefinitions").FollowUpWatchHistory;
   trialEnquiries?: import("../../finance/trialEnquiries").TrialEnquiryBook;
   trialComparisons?: import("../../finance/trialComparisonRecords").TrialComparisonBook;
   prospectBacking?: import("./prospectBacking").ProspectBackingBook;

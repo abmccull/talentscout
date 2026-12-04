@@ -103,7 +103,9 @@ import { getPlacementPitchOptions } from "@/engine/youth/placement";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { canAttendTerritoryEdition, hasTerritoryAccess, deliverTerritoryStatements } from "@/engine/finance/territoryTrials";
 import { canRunEmployerTrial } from "@/engine/youth/employerVacancy";
-import { findEyeTestSourceMark, getReturnWatchAlternative, validReturnWatch } from "@/engine/observation/eyeTestFollowUp";
+import { findEyeTestSourceMark, validReturnWatch } from "@/engine/observation/eyeTestFollowUp";
+import { returnDayAlternative, returnWatchBrief } from "@/engine/observation/returnWatchDecision";
+import { setFollowUpQuestion } from "@/engine/observation/followUpQuestions";
 import { matchesBookedTravel } from "@/engine/world/travel";
 import { cancelPendingTravel } from "./cancelPendingTravel";
 import {
@@ -392,9 +394,19 @@ export function createWeeklyActions(
       if (!prepared) return;
       preparedState = prepared;
     }
-    if (effectiveActivity.eyeTestFollowUp && effectiveActivity.targetId) {
-      const alternative = getReturnWatchAlternative(get().getAvailableCalendarActivities(), effectiveActivity.targetId);
-      effectiveActivity = { ...effectiveActivity, returnAlternative: alternative };
+    const returnSubject = effectiveActivity.watchQuestionPlayerId
+      ?? ((effectiveActivity.eyeTestFollowUp || effectiveActivity.fieldVisitReturn) && effectiveActivity.targetId);
+    if (returnSubject) {
+      if (effectiveActivity.eyeTestFollowUp || effectiveActivity.fieldVisitReturn) {
+        const question = gameState.followUpQuestions?.[returnSubject]?.question ?? returnWatchBrief(gameState,returnSubject)?.question;
+        if (question) preparedState = setFollowUpQuestion(preparedState,returnSubject,question);
+      }
+      const alternative = returnDayAlternative(gameState, get().getAvailableCalendarActivities(), returnSubject, dayIndex,
+        effectiveActivity.type === "attendMatch" ? effectiveActivity.targetId : undefined);
+      effectiveActivity = { ...effectiveActivity, returnAlternative: alternative && {
+        type: alternative.type, slots:alternative.slots, targetId:alternative.targetId, description:alternative.description,
+        ...(alternative.excludeFromFootage && {excludeFromFootage:alternative.excludeFromFootage}),
+      } };
     }
     const schedule = dateScheduleGrounds(preparedState, addActivity(baseSchedule, effectiveActivity, dayIndex));
     const nextState = reserveOrdinaryClashes({ ...preparedState, schedule, ...(activity.fieldworkPlanId && {

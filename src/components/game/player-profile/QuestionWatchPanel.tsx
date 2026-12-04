@@ -8,9 +8,12 @@ import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { ordinaryCoverageEvents, ordinaryFixtureObservers, ordinaryFixtureVisit } from "@/engine/finance/ordinaryFixtureCoverage";
 import { FOLLOW_UP_QUESTIONS, watchQuestionLens, type FollowUpQuestionId } from "@/engine/observation/watchQuestionDefinitions";
 import { questionRole } from "@/engine/observation/trialRoleQuestions";
+import { rangeAttribute } from "@/engine/finance/fixtureObservationFocus";
 import { canScheduleFieldworkPlan, fieldworkDays } from "@/engine/observation/fieldworkPlanning";
 import { getReturnMatchOpponents } from "@/engine/observation/eyeTestFollowUp";
-import { getAttendableFixture } from "@/engine/world/fixtures";
+import { compareReturnReadings, ownerReturnFixtureDay, returnDayAlternative, returnWatchBrief } from "@/engine/observation/returnWatchDecision";
+import { questionReadings } from "@/engine/observation/followUpQuestions";
+import { getAttendableFixture, isFixtureInSeason } from "@/engine/world/fixtures";
 import { knownScoutingIds, resolvePlayerEntity } from "@/lib/playerResolution";
 import { canAttendReturnWatch } from "@/engine/world/observationBooking";
 import { bookDelegateTeamSheet } from "@/stores/actions/bookObservationSchedule";
@@ -25,6 +28,7 @@ function BookingChoices({ state, playerId }: { state: GameState; playerId: strin
   const [dayChoice, setDay] = useState(5);
   const who = resolvePlayerEntity(state, playerId)!;
   const store = useGameStore.getState();
+  const available = useMemo(() => store.getAvailableCalendarActivities(), [store,state]);
   const earliest = state.schedule.decisionProgress?.day ?? 0;
   const day = Math.max(earliest, dayChoice);
   const fixtures = useMemo(() => getWeekFixtureIds(state.fixtures, state.currentSeason, state.currentWeek)
@@ -44,7 +48,13 @@ function BookingChoices({ state, playerId }: { state: GameState; playerId: strin
   const observers = option ? ordinaryFixtureObservers(state, option.details.visit) : [];
   const observer = observers.find(o => o.id === observerId) ?? observers[0];
   const reserved = state.finances?.ordinaryFixtureBookings?.find(b => b.specificPlayer && b.playerId === playerId);
-  const ownerMatch = fixtures.find(f => f && !state.finances?.ordinaryFixtureBookings?.some(b => b.eventId === f.id));
+  const ownerMatch = personal ? fixtures.find(f => f && ownerReturnFixtureDay(state,f.id) !== undefined
+    && !state.schedule.activities.some(a => a?.type === "attendMatch" && a.targetId === f.id &&
+      (a.seniorCallId || (a.watchQuestionPlayerId && a.watchQuestionPlayerId !== playerId)))) : undefined;
+  const ownerDay = ownerMatch && ownerReturnFixtureDay(state,ownerMatch.id);
+  const nextFixture = !ownerMatch && who.player.clubId && state.scout.primarySpecialization !== "youth" ? Object.values(state.fixtures)
+    .filter(f => isFixtureInSeason(f,state.currentSeason) && !f.played && f.week > state.currentWeek && (f.homeClubId === who.player.clubId || f.awayClubId === who.player.clubId))
+    .sort((a,b) => a.week-b.week)[0] : undefined;
   const booked = ownerMatch && state.schedule.activities.some(a => a?.type === "attendMatch" && a.targetId === ownerMatch.id);
   const question = state.followUpQuestions![playerId].question;
   const prior = Object.values(state.reflectionJournal ?? {}).findLast(entry => entry.fieldworkRoster?.includes(playerId));
@@ -54,24 +64,37 @@ function BookingChoices({ state, playerId }: { state: GameState; playerId: strin
     fieldVisitReturn: { sourceSessionId: prior.id, match }, scoutingQuestionId: watchQuestionLens[question],
     attendPersonally: true, description: who.player.lastName + " · return game against " + opponent.name } : undefined;
   const returnBooked = state.schedule.activities.some(a => a?.fieldVisitReturn && a.targetId === playerId);
-  const returnDay = returnVisit && prior && !returnBooked && !reserved && canScheduleFieldworkPlan(state,returnVisit,store.getAvailableCalendarActivities())
+  const returnDay = returnVisit && prior && !returnBooked && !reserved && canScheduleFieldworkPlan(state,returnVisit,available)
     ? fieldworkDays(state, returnVisit, prior)[0] : undefined;
+  function otherWork(onDay: number | undefined, fixtureId?: string) {
+    if (onDay === undefined) return null;
+    const alternative = returnDayAlternative(state,available,playerId,onDay,fixtureId);
+    if (!alternative) return <p>You can leave {days[onDay]} free.</p>;
+    return <div className="mt-1 text-sm"><p>Other work available on {days[onDay]} · {alternative.description}</p>
+      <Button variant="ghost" size="sm" onClick={() => {
+        store.scheduleActivity(alternative,onDay);
+        const slot = useGameStore.getState().gameState?.schedule.activities[onDay];
+        setFeedback(slot?.type === alternative.type && slot.targetId === alternative.targetId
+          ? alternative.description + " is on the calendar. The question stays open." : "That work could not be booked.");
+      }}>Book the other work</Button></div>;
+  }
   return <div className="mt-3 space-y-2">
     {reserved && <p>{reserved.observerName} is booked at {reserved.label} on {days[reserved.day]}.</p>}
     {personal && ownerMatch && <div>
-      <p>{state.clubs[ownerMatch.homeClubId].name} v {state.clubs[ownerMatch.awayClubId].name} · W{state.currentWeek}</p>
+      <p>{state.clubs[ownerMatch.homeClubId].name} v {state.clubs[ownerMatch.awayClubId].name} · {ownerDay !== undefined && days[ownerDay]} · W{state.currentWeek}</p>
       <Button variant="outline" size="sm" onClick={() => {
         if (booked) {
-          store.startMatch(ownerMatch.id);
-          const match = useGameStore.getState().activeMatch;
-          if (match?.fixtureId === ownerMatch.id && [...(match.homeStarterIds ?? []), ...(match.awayStarterIds ?? [])].includes(playerId)) store.setFocus(playerId,"general");
+          if (store.scheduleMatch(ownerMatch.id,undefined,playerId)) store.startMatch(ownerMatch.id);
+          else setFeedback("This fixture already has a commitment or can no longer be watched.");
         } else {
           store.scheduleMatch(ownerMatch.id, undefined, playerId);
           const saved = useGameStore.getState().gameState?.schedule.activities.some(a => a?.type === "attendMatch" && a.targetId === ownerMatch.id);
           setFeedback(saved ? "" : "The fixture could not be booked. Check travel and clear enough calendar slots.");
         }
       }}>{booked ? "Watch the booked match" : "Book this match"}</Button>
+      {!booked && otherWork(ownerDay,ownerMatch.id)}
     </div>}
+    {nextFixture && <p>Next published fixture · W{nextFixture.week} · {state.clubs[nextFixture.homeClubId]?.name} v {state.clubs[nextFixture.awayClubId]?.name}. Check that week's calendar for access and selection.</p>}
     {!reserved && option && <div className="space-y-2">
       <label className="grid gap-1">Fixture for a colleague
         <select className={control} value={option.event.id} onChange={e => { setEvent(e.target.value); setFeedback(""); }}>
@@ -94,11 +117,11 @@ function BookingChoices({ state, playerId }: { state: GameState; playerId: strin
       </div>
     </div>}
     {returnBooked && <p>Your return game is on the calendar.</p>}
-    {returnVisit && returnDay !== undefined && <Button size="sm" variant="outline" onClick={() => {
+    {returnVisit && returnDay !== undefined && <div><p>{match === "smallSided" ? "Small-sided practice gives you a chance to see a touch in traffic." : "The full-pitch practice opens space to follow the player away from the ball."}</p><Button size="sm" variant="outline" onClick={() => {
       store.scheduleActivity(returnVisit, returnDay);
       if (!useGameStore.getState().gameState?.schedule.activities.some(a => a?.fieldVisitReturn && a.targetId === playerId))
         setFeedback("That appointment is no longer available.");
-    }}>Book {days[returnDay]} against {opponent?.name}</Button>}
+    }}>Book {days[returnDay]} against {opponent?.name}</Button>{otherWork(returnDay)}</div>}
     {!reserved && !personal && returnDay === undefined && !returnBooked && <p>Check the calendar for a local fixture where you can watch in person.</p>}
     {feedback && <p role="status">{feedback}</p>}
   </div>;
@@ -114,21 +137,32 @@ export function QuestionWatchPanel({ state, playerId, defaultOpen = false, sugge
   const locked = useGameStore(s => !!s.weekSimulation) || isWeekPlanningLocked(state);
   const known = useMemo(() => knownScoutingIds(state), [state]);
   const person = resolvePlayerEntity(state, playerId);
+  const brief = useMemo(() => expanded ? returnWatchBrief(state,playerId) : undefined,[state,playerId,expanded]);
   if (!person || (!known.has(playerId) && !known.has(person.unsignedYouth?.id ?? ""))) return null;
-  const current = choice ?? saved?.question ?? suggestedQuestion ?? "receivingPressure";
+  const current = choice ?? saved?.question ?? suggestedQuestion ?? brief?.question ?? "receivingPressure";
+  const receipts = expanded ? questionReadings(state,playerId,current) : [];
+  const earlier = saved?.previous ?? saved?.basis;
   return <details open={expanded} className="mt-4 border-y border-[var(--border)] py-1 text-sm" onToggle={e => expand(e.currentTarget.open)}>
     <summary className="cursor-pointer py-3 font-medium">Question for the next watch{saved && (saved.latest?.evidenceId ? " · evidence received" : " · open")}</summary>
     {expanded && <div className="pb-3">
+      {brief && <blockquote className="mb-2 border-l-2 border-[var(--border)] pl-3">
+        <span className="block text-[var(--muted-foreground)]">{brief.source} · S{brief.at.season} W{brief.at.week}</span>{brief.reason}
+      </blockquote>}
+      {!brief && !saved && <p className="mb-2 text-[var(--muted-foreground)]">No outstanding question from the file. Keep the day free or choose what you want to test.</p>}
+      {receipts.length > 0 && <details className="my-2"><summary className="cursor-pointer">{receipts.length} distinct {receipts.length === 1 ? "visit" : "visits"} on this question</summary>
+        <ul>{receipts.map(row => <li key={row.sourceId}>{row.observer} · {row.place} · S{row.season} W{row.week}. {row.detail}
+          {row.otherWork && <span> Other work that day · {row.otherWork}.</span>}</li>)}</ul></details>}
       {saved && <div className="mb-2" role="status"><p>{FOLLOW_UP_QUESTIONS[saved.question]}</p>
-        {saved.previous && <p>Earlier watch · {saved.previous.observer} · S{saved.previous.season} W{saved.previous.week}. {saved.previous.detail}</p>}
-        {saved.latest ? <p>{saved.latest.observer} · {saved.latest.place} · S{saved.latest.season} W{saved.latest.week}. {saved.latest.detail}</p>
+        {earlier && <p>Earlier watch · {earlier.observer} · S{earlier.season} W{earlier.week}. {earlier.detail}</p>}
+        {saved.latest ? <p>{saved.latest.observer} · {saved.latest.place} · S{saved.latest.season} W{saved.latest.week}. {saved.latest.detail} {compareReturnReadings(earlier,saved.latest)}</p>
           : <p>Waiting for a new field visit.</p>}
       </div>}
       <fieldset disabled={locked} className="space-y-2">
         <div className="flex flex-wrap items-end gap-2">
           <label className="grid gap-1">Scouting question<select className={control} value={current} onChange={e => choose(e.target.value as FollowUpQuestionId)}>
             {(Object.entries(FOLLOW_UP_QUESTIONS) as [FollowUpQuestionId, string][]).filter(([id]) =>
-              (!questionRole(id) || id === suggestedQuestion || id === saved?.question) && (id !== "keeperHandling" || person.player.position === "GK"))
+              ((!questionRole(id) && !rangeAttribute(id)) || id === suggestedQuestion || id === saved?.question || id === brief?.question)
+                && (id !== "keeperHandling" || person.player.position === "GK"))
               .map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select></label>
           <Button variant="outline" size="sm" disabled={saved?.question === current && !saved.latest?.evidenceId} onClick={() => change(playerId, current)}>

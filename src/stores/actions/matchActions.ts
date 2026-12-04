@@ -28,6 +28,8 @@ import { hasOfficialFocusEvidence } from "@/engine/match/officialPassages";
 import { getAttendableFixture } from "@/engine/world/fixtures";
 import { continentalVisitRestriction, CONTINENTAL_MATCH_DAY } from "@/engine/world/continentalCompetition";
 import { extractMatchStats } from "@/engine/match/ratings";
+import { ownerReturnFixtureDay } from "@/engine/observation/returnWatchDecision";
+import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { processFocusedObservations } from "@/engine/match/focus";
 import { computeScoutingBreakthroughBonus } from "@/engine/scout/perception";
 import { getActiveToolBonuses } from "@/engine/tools/unlockables";
@@ -62,10 +64,21 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
     if (seniorCallId && (!call || call.id !== seniorCallId || call.closed || !call.fixtureIds.includes(fixture.id))) return false;
 
     // Guard: already scheduled
-    const alreadyScheduled = gameState.schedule.activities.some(
+    const alreadyScheduled = gameState.schedule.activities.find(
       (a) => a !== null && a.type === "attendMatch" && a.targetId === fixtureId,
     );
-    if (alreadyScheduled) return false;
+    if (alreadyScheduled) {
+      if (!watchQuestionPlayerId || isWeekPlanningLocked(gameState) || get().weekSimulation || get().activeMatch
+        || alreadyScheduled.seniorCallId || (alreadyScheduled.watchQuestionPlayerId && alreadyScheduled.watchQuestionPlayerId !== watchQuestionPlayerId)
+        || ownerReturnFixtureDay(gameState,fixtureId) === undefined) return false;
+      if (alreadyScheduled.watchQuestionPlayerId === watchQuestionPlayerId) return true;
+      const activities = gameState.schedule.activities.map(a => a?.type === "attendMatch" && a.targetId === fixtureId
+        ? {...a,watchQuestionPlayerId} : a);
+      const next = {...gameState,schedule:{...gameState.schedule,activities}};
+      set({gameState:next});
+      if (persistenceEnabled) queueGameplayAutosave(snapshotPersistedGameState(next),set);
+      return true;
+    }
 
     const slotCost = ACTIVITY_SLOT_COSTS.attendMatch;
     const homeClub = gameState.clubs[fixture.homeClubId];
@@ -80,11 +93,13 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
     };
 
     // Find first available consecutive slot window
-    const kickoffDays = fixture.continentalHostCountry ? [CONTINENTAL_MATCH_DAY] : Array.from({ length: 8 - slotCost }, (_, day) => day);
+    const returnDay = watchQuestionPlayerId ? ownerReturnFixtureDay(gameState,fixture.id) : undefined;
+    if (watchQuestionPlayerId && returnDay === undefined) return false;
+    const kickoffDays = returnDay !== undefined ? [returnDay] : fixture.continentalHostCountry ? [CONTINENTAL_MATCH_DAY] : Array.from({ length: 8 - slotCost }, (_, day) => day);
     for (const dayIndex of kickoffDays) {
       if (canAddActivity(gameState.schedule, activity, dayIndex)) {
         get().scheduleActivity(activity, dayIndex);
-        return true;
+        return !!get().gameState?.schedule.activities.some(a => a?.type === "attendMatch" && a.targetId === fixture.id);
       }
     }
 
