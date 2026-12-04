@@ -157,7 +157,7 @@ function previewVisit(candidate: Candidate, actions: FiledAction[], rival: Candi
       ? "Either outcome would leave " + lead(supports.preferredId) + " ahead on the evidence."
       : "One more action would still leave this pair without a clear leader.";
   } else {
-    const consequence = (id?: string) => id ? lead(id) + " would lead" : "the choice would stay open";
+    const consequence = (id?: string) => id ? lead(id) + " would lead" : "neither player would have a clear lead";
     visitQuestion = "If the player handles the club’s test, " + consequence(supports.preferredId)
       + ". If it breaks down, " + consequence(concerns.preferredId) + ".";
   }
