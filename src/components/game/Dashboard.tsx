@@ -75,6 +75,7 @@ import {
   threatLabel,
 } from "./dashboard/helpers";
 import { MandateDeskNotice } from "./calendar/GoalkeeperMandatePanel";
+import { ReserveDeadlineEntry } from "./agency/ProspectBackingEntry";
 import { YouthDeskDashboard } from "./dashboard/YouthDeskDashboard";
 import { PlacementAftercare } from "./youth/PlacementAftercare";
 import { DashboardCommandCenter } from "./dashboard/DashboardCommandCenter";
@@ -477,6 +478,7 @@ export function Dashboard() {
         <ScreenBackground src="/images/backgrounds/dashboard-office.png" opacity={0.82} />
         <div className="relative z-10">
         <MandateDeskNotice state={gameState} open={() => setScreen("calendar")} />
+        <ReserveDeadlineEntry state={gameState} />
         {/* Header */}
         <div className="mb-4 md:mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>

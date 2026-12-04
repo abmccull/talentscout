@@ -12,6 +12,7 @@ import { isYouthFirstHour } from "@/lib/youthFirstHour";
 import { DashboardCommandCenter } from "./DashboardCommandCenter";
 import { AgencyWeekBook } from "./AgencyWeekBook";
 import { MandateDeskNotice } from "../calendar/GoalkeeperMandatePanel";
+import { ReserveDeadlineEntry } from "../agency/ProspectBackingEntry";
 import type { DashboardActionTarget } from "./dashboardPriorityModel";
 import type { DashboardPriorityItem } from "./dashboardPriorityModel";
 import { getYouthDeskRepresentedObjectiveKey, type DashboardWorkspaceModel } from "./dashboardWorkspaceModel";
@@ -125,6 +126,7 @@ export function YouthDeskDashboard({
 
           <AgencyWeekBook state={gameState} navigate={setScreen} />
           <MandateDeskNotice state={gameState} open={() => setScreen("calendar")} />
+          <ReserveDeadlineEntry state={gameState} />
 
           <section aria-labelledby="dashboard-active-case-title" className="mt-5">
             <div className="mb-3">

@@ -49,6 +49,7 @@ import { useShallow } from "zustand/react/shallow";
 import { getActionableGossipItems } from "@/engine/network/gossip";
 import { ConsequenceDecisionCard } from "@/components/game/inbox/ConsequenceDecisionCard";
 import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
+import { ReserveDeadlineEntry } from "./agency/ProspectBackingEntry";
 import { collectYouthCasePlayerIds, shouldShowYouthInboxMessage } from "@/engine/youth/youthCaseFocus";
 
 const ProspectBackingCase = dynamic(() => import("./agency/ProspectBackingCase").then(module => module.ProspectBackingCase));
@@ -1046,6 +1047,7 @@ export function InboxScreen() {
           )}
         </div>
 
+        <ReserveDeadlineEntry state={gameState} />
         {activeCareerDecisions.length > 0 && (
           <section aria-label="Career decisions" className="mb-6">
             <div className="mb-3 flex items-center gap-2">

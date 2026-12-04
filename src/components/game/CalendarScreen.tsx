@@ -56,6 +56,7 @@ import { CalendarWatchQuestions } from "./calendar/CalendarWatchQuestions";
 import { CommissionCoverage } from "./career/CommissionCoverage";
 import { PlannerWeekStrip } from "./calendar/PlannerWeekStrip";
 import { GoalkeeperMandatePanel } from "./calendar/GoalkeeperMandatePanel";
+import { ReserveDeadlineEntry } from "./agency/ProspectBackingEntry";
 import { TerritoryCalendarNotice } from "./agency/TerritoryTrialPanel";
 import { ContinentalResults } from "./calendar/ContinentalResults";
 import { ContinueDecisionButton, WeekDecisionPrompt } from "./calendar/WeekDecisionControls";
@@ -895,6 +896,7 @@ export function CalendarScreen() {
         )}
 
         <div className="planner-schedule-and-opportunities">
+        <ReserveDeadlineEntry state={gameState} />
         <GoalkeeperMandatePanel state={gameState} />
         <TerritoryCalendarNotice onSelect={setSelectedActivity} />
         {gameState.scout.careerPath === "independent" && <details className="border-y border-zinc-800 text-sm" onToggle={e => setCoverageOpen(e.currentTarget.open)}>

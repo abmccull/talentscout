@@ -44,10 +44,10 @@ function ReceiverReply({ reply }: { reply: NonNullable<BackingOption["market"]["
   </div>;
 }
 
-function RegistrationWindow({ timing }: { timing: NonNullable<ReturnType<typeof backingRegistrationTiming>> }) {
+function RegistrationWindow({ timing, sent = false }: { timing: NonNullable<ReturnType<typeof backingRegistrationTiming>>; sent?: boolean }) {
   return <p className="text-sm leading-6">{timing.status === "outOfTime"
     ? `The referral deadline is ${when(timing.deadline)}. The earliest the club can register this player is ${when(timing.firstPossible)}, after this report expires.`
-    : `Registration ${timing.status === "waiting" ? "opens" : "is open from"} ${when(timing.opens)} through ${when(timing.closes)}. The referral runs through ${when(timing.deadline)}. The agency earns its registration fee when the player signs.`}</p>;
+    : `Registration ${timing.status === "waiting" ? "opens" : "is open from"} ${when(timing.opens)} through ${when(timing.closes)}. ${sent ? "The club can act on the referral" : "If you send the report this week, the club can act on it"} through ${when(timing.deadline)}. The agency earns its registration fee when the player signs.`}</p>;
 }
 
 function OtherClientWork({ state, playerId }: { state: GameState; playerId: string }) {
@@ -250,7 +250,7 @@ function CaseBody({ state, item }: { state: GameState; item: Case }) {
     {item.status === "revisit" && item.due && <p role="status">Revisit booked for {when(item.due)}.</p>}
     {item.destination && <p><strong>{item.destination.clubName}</strong> · {item.destination.need}</p>}
     {reply && <ReceiverReply reply={reply} />}
-    {timing && <RegistrationWindow timing={timing} />}
+    {timing && <RegistrationWindow timing={timing} sent={Boolean(item.referralId)} />}
     {canAct && timing?.status === "outOfTime" && <Button size="sm" variant="outline" disabled={disabled}
       onClick={() => useGameStore.getState().startReport(item.playerId)}>Prepare a fresh report</Button>}
     {canAct && reply?.status === "decline" && <p>That enquiry is closed. You can try a different club or set the case aside.</p>}
