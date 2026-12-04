@@ -13,6 +13,8 @@ export interface VerifiedScoutFind {
   country?: string;
   employeeId?: string;
   employeeName?: string;
+  /** Exact live observation named in the original introduction or report, when used as the discovery source. */
+  observationId?: string;
   firstAppearance: GameDate & { fixtureId: string };
   /** Compact replay guard and running form for the active award season. */
   seasonForm: {
@@ -38,7 +40,7 @@ export function validVerifiedScoutFinds(value: unknown, scoutId?: string): value
       r.playerId !== id ||
       ![r.playerId, r.scoutId, r.playerName, r.clubId, r.clubName, r.registrationId, r.sourceId].every(text) ||
       (scoutId !== undefined && r.scoutId !== scoutId) ||
-      ![r.country, r.employeeId, r.employeeName].every((v) => v === undefined || text(v))
+      ![r.country, r.employeeId, r.employeeName, r.observationId].every((v) => v === undefined || text(v))
     )
       return false;
     const first = r.firstAppearance,

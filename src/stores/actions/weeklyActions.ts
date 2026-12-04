@@ -223,7 +223,7 @@ function withScoutingCaseFocus(
 }
 import { HIDDEN_LEAGUE_DEFINITIONS } from "@/engine/world/hiddenLeagues";
 import { prepareHiddenLeagueVisit } from "@/engine/world/hiddenLeagueVisits";
-import { processWeeklyWorldProgression } from "./weeklyWorldProgression";
+import { processNewWeekConsequences, processWeeklyWorldProgression } from "./weeklyWorldProgression";
 import { settleAgencyPlacementWeek } from "@/engine/finance/agencyPlacementMilestones";
 import { continentalVisitRestriction } from "@/engine/world/continentalCompetition";
 import { processWeeklyTransferAccountability } from "./weeklyTransferAccountability";
@@ -1433,7 +1433,10 @@ export function createWeeklyActions(
       set({ gameState: null, isLoaded: false, currentScreen: "mainMenu" });
       return;
     }
-    newState = updateUrgentAssessment(seasonRollover.state);
+    const openingWeek = tickResult.endOfSeasonTriggered
+      ? processNewWeekConsequences(seasonRollover.state)
+      : seasonRollover.state;
+    newState = updateUrgentAssessment(openingWeek);
     if (tickResult.endOfSeasonTriggered) {
       newState = {
         ...newState,

@@ -2,6 +2,7 @@ import type { GameDate, GameState, InboxMessage, PlayerMovementEvent } from "../
 import type { VerifiedScoutFind } from "../core/types/discovery";
 import type { TickResult } from "../core/weekly/types";
 import { gameDateOrdinal } from "../core/gameDate";
+import { getFixtureSeason } from "../world/fixtures";
 import { normalizeCountryKey } from "@/lib/country";
 import { officialSheets, hostRating } from "../finance/agencyPlacementMilestones";
 import { signingReport, SUSTAINED_SENIOR_MINUTES } from "./placementLearning";
@@ -12,11 +13,12 @@ type Registration = {
   sourceId: string;
   registered: GameDate;
   movementId?: string;
+  referral?: { kind: "observation" | "report"; sent: GameDate };
   youth?: boolean;
 };
 type FindSource = Pick<
   VerifiedScoutFind,
-  "playerId" | "clubId" | "registrationId" | "sourceId" | "employeeId" | "employeeName" | "country"
+  "playerId" | "clubId" | "registrationId" | "sourceId" | "employeeId" | "employeeName" | "country" | "observationId"
 >;
 
 function registrations(s: GameState): Registration[] {
@@ -29,6 +31,7 @@ function registrations(s: GameState): Registration[] {
         sourceId: intro.source.id,
         registered: intro.resolved,
         movementId: intro.movementId,
+        ...(intro.source.kind !== "freeAgentDiscovery" && { referral: { kind: intro.source.kind, sent: intro.sent } }),
       });
     }
   }
@@ -62,6 +65,49 @@ function registrations(s: GameState): Registration[] {
   return rows;
 }
 
+function originalLiveObservation(s: GameState, registration: Registration) {
+  const referral = registration.referral;
+  if (!referral?.sent) return;
+  const sent = gameDateOrdinal(referral.sent);
+  let evidenceCutoff = sent;
+  let ids = [registration.sourceId];
+  if (referral.kind === "report") {
+    const report = s.reports?.[registration.sourceId];
+    if (
+      report?.playerId !== registration.playerId ||
+      report.scoutId !== s.scout.id ||
+      gameDateOrdinal({ season: report.submittedSeason, week: report.submittedWeek }) > sent
+    )
+      return;
+    evidenceCutoff = gameDateOrdinal({ season: report.submittedSeason, week: report.submittedWeek });
+    ids = [
+      ...new Set([...(report.evidenceObservationIds ?? []), ...(report.decisionReceipt?.evidenceObservationIds ?? [])]),
+    ];
+  }
+  return ids
+    .map((id) => s.observations?.[id])
+    .filter((o) => {
+      if (
+        !o ||
+        o.scoutId !== s.scout.id ||
+        o.playerId !== registration.playerId ||
+        o.context !== "liveMatch" ||
+        !o.matchId ||
+        gameDateOrdinal(o) > evidenceCutoff
+      )
+        return false;
+      const f = s.fixtures[o.matchId];
+      if (!f?.played || f.id !== o.matchId || f.week !== o.week || getFixtureSeason(f) !== o.season) return false;
+      const row = (s.matchRatings?.[f.id] ?? f.playerRatings)?.[o.playerId];
+      return (
+        (row?.playerId === o.playerId && row.fixtureId === f.id && (row.minutesPlayed ?? 0) > 0) ||
+        !!o.eyeTestMarkIds?.length ||
+        !!o.attributeReadings?.length
+      );
+    })
+    .sort((a, b) => gameDateOrdinal(a) - gameDateOrdinal(b) || a.id.localeCompare(b.id))[0];
+}
+
 function discoverySource(s: GameState, registration: Registration, move: PlayerMovementEvent): FindSource | undefined {
   const agreement = s.finances?.agencyPlacementAgreements?.find(
     (a) => a.playerId === move.playerId && a.clubId === registration.clubId && a.movementId === move.id,
@@ -79,7 +125,8 @@ function discoverySource(s: GameState, registration: Registration, move: PlayerM
       (!d.scoutId || d.scoutId === s.scout.id) &&
       gameDateOrdinal({ season: d.discoveredSeason, week: d.discoveredWeek }) <= gameDateOrdinal(move),
   );
-  if (!staff && !employee && !discovery) return;
+  const witnessed = !discovery && originalLiveObservation(s, registration);
+  if (!staff && !employee && !discovery && !witnessed) return;
   const sighting =
     discovery &&
     Object.values(s.observations ?? {}).find(
@@ -97,13 +144,15 @@ function discoverySource(s: GameState, registration: Registration, move: PlayerM
       (discovery?.tournamentId ? s.youthTournaments?.[discovery.tournamentId]?.country : undefined) ??
       sighting?.regionalContext?.countryId ??
       sighting?.situation?.countryId ??
-      (ground && s.leagues[ground.leagueId]?.country),
+      (ground && s.leagues[ground.leagueId]?.country) ??
+      (witnessed ? (witnessed.regionalContext?.countryId ?? witnessed.situation?.countryId) : undefined),
   );
   return {
     playerId: move.playerId,
     clubId: registration.clubId,
     sourceId: registration.sourceId,
     registrationId: move.id,
+    ...(witnessed && { observationId: witnessed.id }),
     ...(employeeId && { employeeId, employeeName: staff?.employeeName ?? employee?.employeeName }),
     ...(country && { country }),
   };

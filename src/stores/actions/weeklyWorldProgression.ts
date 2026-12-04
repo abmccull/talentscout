@@ -29,7 +29,12 @@ export interface WeeklyWorldProgressionResult {
   tick: TickResult;
 }
 
-/** Advance the living world and apply every consequence due on the new date. */
+/** Process invitations and decisions due on the date the owner is about to play. */
+export function processNewWeekConsequences(state: GameState): GameState {
+  return emitProfessionalCaseCallbacks(processWeeklyConsequenceLifecycle(state));
+}
+
+/** Advance the living world. At rollover the old season must close before the new week's decisions settle. */
 export function processWeeklyWorldProgression(
   input: WeeklyWorldProgressionInput,
 ): WeeklyWorldProgressionResult {
@@ -52,9 +57,8 @@ export function processWeeklyWorldProgression(
       input.dayResults,
     ),
   };
-  state = processWeeklyConsequenceLifecycle(state);
   return {
-    state: emitProfessionalCaseCallbacks(state),
+    state: tick.endOfSeasonTriggered ? state : processNewWeekConsequences(state),
     tick,
   };
 }

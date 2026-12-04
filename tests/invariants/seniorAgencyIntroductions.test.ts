@@ -7,6 +7,8 @@ import { deriveRecruitmentOpportunities } from "@/engine/recruitment";
 import { seniorIntroductionRecipients, seniorIntroductionQuotes, sendSeniorIntroduction } from "@/engine/reports/seniorIntroductions";
 import { getLifecycleWorld, resolvePlayerMovements, withLifecycleWorld, type PlayerMovementIntent } from "@/engine/world/playerLifecycle";
 import { knownScoutingIds } from "@/lib/playerResolution";
+import { settleSuccessfulFinds } from "@/engine/scout/successfulFinds";
+import type { SimulatedFixture } from "@/engine/core/weekly/types";
 import { processWeeklyTransferAccountability } from "@/stores/actions/weeklyTransferAccountability";
 import { buildAbstractCompetitionHarness, minimalGameState } from "./abstractCompetitionHarness";
 
@@ -131,6 +133,130 @@ describe("independent first-team introductions", () => {
     expect(result.finances!.agencyPlacementAgreements).toHaveLength(1);
     expect(result.finances!.agencyPlacementAgreements![0].choice).toBe("guaranteed");
     expect(result.reports).toEqual({});
+  });
+
+  it("confirms an observation-only free-agent referral on a later official appearance", () => {
+    const initial = makeState(),
+      seen = "owner-at-ground";
+    const sheet = (week: number, host: string): SimulatedFixture => {
+      const id = "fixture-s3-w" + week;
+      return {
+        id,
+        season: 3,
+        week,
+        leagueId: "league-abstract",
+        homeClubId: host,
+        awayClubId: "abstract-c",
+        played: true,
+        attendance: 300,
+        weather: "clear",
+        homeGoals: 0,
+        awayGoals: 0,
+        playerRatings: {
+          [playerId]: {
+            fixtureId: id,
+            playerId,
+            fixtureSide: "home",
+            rating: 7.1,
+            minutesPlayed: 63,
+            eventCount: 1,
+            source: "simulated",
+            stats: {},
+          },
+        },
+      };
+    };
+    const firstMatch = sheet(2, seller);
+    const sighting = {
+      id: seen,
+      playerId,
+      scoutId: initial.scout.id,
+      context: "liveMatch" as const,
+      season: 3,
+      week: 2,
+      matchId: firstMatch.id,
+      attributeReadings: [],
+      flaggedMoments: [],
+      notes: [],
+      regionalContext: {
+        countryId: "spain",
+        accessTier: "remote" as const,
+        accessScore: 0,
+        confidenceBonus: 0,
+        explanation: "Scouted in Spain.",
+      },
+    };
+    const state = apply(
+      {
+        ...initial,
+        reports: {},
+        discoveryRecords: [],
+        fixtures: { [firstMatch.id]: firstMatch },
+        observations: { [seen]: sighting },
+        matchRatings: { [firstMatch.id]: firstMatch.playerRatings! },
+      },
+      { type: "release", playerId, fromClubId: seller },
+    );
+    state.freeAgentPool.agents.push({
+      playerId,
+      country: "England",
+      releasedFrom: seller,
+      releasedSeason: 3,
+      weeksInPool: 1,
+      maxWeeksInPool: 20,
+      wageExpectation: 100,
+      signingBonusExpectation: 250,
+      discoveredByScout: true,
+      discoverySource: "contactTip",
+      npcInterest: [],
+      status: "available",
+    });
+    const introduced = send(state);
+    expect(Object.values(introduced.seniorIntroductions!)[0].source).toEqual({ kind: "observation", id: seen });
+    const signed = settle(
+      introduced,
+      apply(introduced, {
+        type: "freeAgentSigning",
+        playerId,
+        toClubId: buyer,
+        signingBonus: 250,
+        wage: 100,
+        contractLength: 3,
+      }),
+    );
+    const at = { ...signed, currentWeek: 4 };
+    const play = (s: GameState) => settleSuccessfulFinds(s, s, [sheet(4, buyer)]);
+    expect(play(at).scout.verifiedFinds?.[playerId]).toMatchObject({
+      sourceId: seen,
+      observationId: seen,
+      country: "spain",
+      clubId: buyer,
+    });
+    const noRegion = play({ ...at, observations: { [seen]: { ...sighting, regionalContext: undefined } } });
+    expect(noRegion.scout.verifiedFinds?.[playerId]).toBeDefined();
+    expect(noRegion.scout.verifiedFinds?.[playerId].country).toBeUndefined();
+    const original = Object.values(at.seniorIntroductions!)[0];
+    const withReport = {
+      ...at,
+      seniorIntroductions: { [original.id]: { ...original, source: { kind: "report" as const, id: report.id } } },
+      reports: { [report.id]: { ...report, evidenceObservationIds: [seen] } },
+    };
+    expect(play(withReport).scout.verifiedFinds?.[playerId]).toMatchObject({ sourceId: report.id, observationId: seen });
+    expect(
+      play({ ...withReport, reports: { [report.id]: { ...report, evidenceObservationIds: ["another-sighting"] } } }).scout
+        .verifiedFinds?.[playerId],
+    ).toBeUndefined();
+    const unrelated = { ...sighting, id: "other" };
+    for (const invalid of [
+      { ...sighting, scoutId: "other" },
+      { ...sighting, week: 4 },
+      { ...sighting, playerId: "teammate" },
+      { ...sighting, context: "videoAnalysis" as const },
+    ]) {
+      expect(
+        play({ ...at, observations: { [seen]: invalid, other: unrelated } }).scout.verifiedFinds?.[playerId],
+      ).toBeUndefined();
+    }
   });
 
   it("honours an actual loan purchase with the correct outstanding option, regardless of tick transfer list", () => {

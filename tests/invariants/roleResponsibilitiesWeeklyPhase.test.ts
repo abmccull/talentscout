@@ -87,6 +87,7 @@ function state(): GameState {
       starterBonus: {} as never,
     },
     fixtures: {},
+    discoveryRecords: [],
     reports: {},
     observations: {},
     clubs: {
@@ -119,6 +120,7 @@ describe("weekly post-tick role accountability", () => {
       alumniMilestones: [],
     });
 
+    expect(processed.scout.performancePulses?.at(-1)).toMatchObject({ season: 2, period: 2 });
     expect(processed.scout.clubTrust).toBe(51);
     expect(processed.scout.specializationReputation).toBe(41);
     expect(processed.consequenceState.facts["fact:career-role:s2w8"]).toBeTruthy();
