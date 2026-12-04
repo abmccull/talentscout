@@ -94,7 +94,7 @@ function Record({ state, item, showReport }: { state: GameState; item: Case; sho
         : <p className={muted}>The original written judgment is unavailable in this save.</p>}
       {facts.witness && <p>{when(facts.witness.date)} · {facts.witness.name}{facts.witness.detail && " · " + facts.witness.detail}</p>}
       {facts.report && showReport && <Button size="sm" variant="ghost" onClick={() => useGameStore.getState().openFiledReport(item.reportId)}>Open original report</Button>}
-      {!!item.history.length && <ol className="space-y-1">{item.history.map((event,i) => <li key={event.sourceId ?? i}>
+      {!!item.history.length && <ol className="space-y-1">{item.history.map((event,i) => <li key={item.id + "/" + i}>
         <span className={muted}>{when(event.date)}</span> · {event.text}
       </li>)}</ol>}
       {facts.lastAppearance ? <p>{facts.minutes} verified minutes in {facts.appearances} {facts.appearances === 1 ? "match" : "matches"} after the original decision.
