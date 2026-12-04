@@ -103,17 +103,19 @@ function BookingChoices({ state, playerId }: { state: GameState; playerId: strin
   </div>;
 }
 
-export function QuestionWatchPanel({ state, playerId }: { state: GameState; playerId: string }) {
+export function QuestionWatchPanel({ state, playerId, defaultOpen = false, suggestedQuestion }: {
+  state: GameState; playerId: string; defaultOpen?: boolean; suggestedQuestion?: FollowUpQuestionId;
+}) {
   const saved = state.followUpQuestions?.[playerId];
-  const [expanded, expand] = useState(false);
+  const [expanded, expand] = useState(defaultOpen);
   const [choice, choose] = useState<FollowUpQuestionId | undefined>();
   const change = useGameStore(s => s.setFollowUpQuestion);
   const locked = useGameStore(s => !!s.weekSimulation) || isWeekPlanningLocked(state);
   const known = useMemo(() => knownScoutingIds(state), [state]);
   const person = resolvePlayerEntity(state, playerId);
   if (!person || (!known.has(playerId) && !known.has(person.unsignedYouth?.id ?? ""))) return null;
-  const current = choice ?? saved?.question ?? "receivingPressure";
-  return <details className="mt-4 border-y border-[var(--border)] py-1 text-sm" onToggle={e => expand(e.currentTarget.open)}>
+  const current = choice ?? saved?.question ?? suggestedQuestion ?? "receivingPressure";
+  return <details open={expanded} className="mt-4 border-y border-[var(--border)] py-1 text-sm" onToggle={e => expand(e.currentTarget.open)}>
     <summary className="cursor-pointer py-3 font-medium">Question for the next watch{saved && (saved.latest?.evidenceId ? " · evidence received" : " · open")}</summary>
     {expanded && <div className="pb-3">
       {saved && <div className="mb-2" role="status"><p>{FOLLOW_UP_QUESTIONS[saved.question]}</p>
