@@ -100,16 +100,17 @@ export function LeagueStandingsWidget() {
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="flex items-center justify-between text-sm">
+        <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <span className="flex items-center gap-2">
             <Trophy size={14} className="text-amber-400" aria-hidden="true" />
             League Table
           </span>
           {leagues.length > 1 && (
             <select
+              aria-label="League for standings"
               value={activeLeagueId}
               onChange={(e) => setSelectedLeagueId(e.target.value)}
-              className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-xs text-zinc-300 focus:outline-none focus:ring-1 focus:ring-zinc-500"
+              className="min-h-11 min-w-0 max-w-full rounded border border-zinc-700 bg-zinc-900 px-2 text-sm text-zinc-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
             >
               {leagues.map((l) => (
                 <option key={l.id} value={l.id}>
@@ -123,7 +124,7 @@ export function LeagueStandingsWidget() {
       <CardContent>
         {/* Legend */}
         {(hasPromotion || hasRelegation) && (
-          <div className="mb-2 flex gap-3 text-[10px]">
+          <div className="mb-2 flex gap-3 text-xs">
             {hasPromotion && (
               <span className="flex items-center gap-1 text-emerald-400">
                 <span className="inline-block h-2 w-2 rounded-sm bg-emerald-500" aria-hidden="true" />
@@ -142,8 +143,9 @@ export function LeagueStandingsWidget() {
         {/* Table */}
         <div className="overflow-hidden rounded border border-zinc-800">
           <table className="w-full text-xs">
+            <caption className="sr-only">{selectedLeague?.name} standings</caption>
             <thead>
-              <tr className="border-b border-zinc-800 bg-zinc-900/50 text-zinc-500">
+              <tr className="border-b border-zinc-800 bg-zinc-900/50 text-zinc-400">
                 <th className="w-6 px-2 py-1.5 text-center">#</th>
                 <th className="px-2 py-1.5 text-left">Club</th>
                 <th className="w-8 px-1 py-1.5 text-center">P</th>
@@ -172,12 +174,13 @@ export function LeagueStandingsWidget() {
                     </td>
                     <td className={`px-2 py-1.5 font-medium ${zoneTextClass(row.zone)}`}>
                       {row.clubName}
+                      {(row.zone === "promotion" || row.zone === "relegation") && <span className="sr-only">, {row.zone} zone</span>}
                     </td>
-                    <td className="px-1 py-1.5 text-center text-zinc-500">{row.played}</td>
+                    <td className="px-1 py-1.5 text-center text-zinc-400">{row.played}</td>
                     <td className="px-1 py-1.5 text-center text-zinc-400">{row.won}</td>
-                    <td className="px-1 py-1.5 text-center text-zinc-500">{row.drawn}</td>
-                    <td className="px-1 py-1.5 text-center text-zinc-500">{row.lost}</td>
-                    <td className={`px-1 py-1.5 text-center ${row.goalDifference > 0 ? "text-emerald-400" : row.goalDifference < 0 ? "text-red-400" : "text-zinc-500"}`}>
+                    <td className="px-1 py-1.5 text-center text-zinc-400">{row.drawn}</td>
+                    <td className="px-1 py-1.5 text-center text-zinc-400">{row.lost}</td>
+                    <td className={`px-1 py-1.5 text-center ${row.goalDifference > 0 ? "text-emerald-400" : row.goalDifference < 0 ? "text-red-400" : "text-zinc-400"}`}>
                       {row.goalDifference > 0 ? "+" : ""}{row.goalDifference}
                     </td>
                     <td className="px-1 py-1.5 text-center font-bold text-white">{row.points}</td>
@@ -186,7 +189,7 @@ export function LeagueStandingsWidget() {
               })}
               {isCompact && (
                 <tr className="border-b border-zinc-800/50">
-                  <td colSpan={8} className="px-2 py-1 text-center text-zinc-600 text-[10px]">
+                  <td colSpan={8} className="px-2 py-1 text-center text-zinc-400 text-xs">
                     ...
                   </td>
                 </tr>
@@ -199,7 +202,8 @@ export function LeagueStandingsWidget() {
         {standings.length > 10 && (
           <button
             onClick={() => setExpanded(!expanded)}
-            className="mt-2 flex w-full items-center justify-center gap-1 text-[10px] text-zinc-500 hover:text-zinc-300 transition"
+            aria-expanded={expanded}
+            className="mt-2 flex min-h-11 w-full items-center justify-center gap-1 text-xs text-zinc-400 hover:text-zinc-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
           >
             {expanded ? (
               <>
@@ -217,7 +221,7 @@ export function LeagueStandingsWidget() {
 
         {/* League info */}
         {selectedLeague && (
-          <p className="mt-1.5 text-[10px] text-zinc-600">
+          <p className="mt-1.5 text-xs text-zinc-400">
             {selectedLeague.name} &middot; Tier {selectedLeague.tier} &middot; {selectedLeague.country}
           </p>
         )}
