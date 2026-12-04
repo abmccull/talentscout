@@ -26,10 +26,12 @@ import {
 import { generateCommentary } from "./recordedCommentary";
 import { applyTacticalModifiers, getTacticalQualityModifier } from "./tactics";
 
-import { generateCardEvents } from "./discipline";
+import { generateCardEvents, REASON_DESCRIPTIONS } from "./discipline";
+import { officialPassages, type OfficialMatchSheet } from "./officialPassages";
 import { playGoals, starter, type MatchAppearance } from "./simulatedEvents";
 
 export interface MatchContext {
+  official?: OfficialMatchSheet;
   homeBench?: Player[];
   awayBench?: Player[];
   fixture: Fixture;
@@ -408,6 +410,11 @@ function collectObservableAttributes(events: MatchEvent[]): PlayerAttribute[] {
   return Array.from(set);
 }
 
+function recentMomentum(qualities: number[]): number {
+  const recent = qualities.slice(-8);
+  return recent.length ? Math.round(10 * recent.reduce((sum, value) => sum + value, 0) / recent.length) : 50;
+}
+
 // ---------------------------------------------------------------------------
 // Tactical phase pool — bias phase types based on matchup styles
 // ---------------------------------------------------------------------------
@@ -471,6 +478,7 @@ function buildTacticalPhasePool(matchup?: TacticalMatchup): MatchPhaseType[] {
 // ---------------------------------------------------------------------------
 
 export function generateMatchPhases(rng: RNG, context: MatchContext): MatchPhase[] {
+  if (context.official) return observeOfficialMatch(rng, context, context.official);
   const { fixture, homePlayers, awayPlayers, weather, scoutedPlayerIds, tacticalMatchup } = context;
   const home = homePlayers.map(starter);
   const away = awayPlayers.map(starter);
@@ -712,17 +720,9 @@ export function generateMatchPhases(rng: RNG, context: MatchContext): MatchPhase
     }
 
     // Compute per-team momentum from recent event qualities (last ~8 per team)
-    const homeSlice = recentHomeQualities.slice(-8);
-    const awaySlice = recentAwayQualities.slice(-8);
-    const homeAvg = homeSlice.length > 0
-      ? homeSlice.reduce((s, v) => s + v, 0) / homeSlice.length
-      : 5;
-    const awayAvg = awaySlice.length > 0
-      ? awaySlice.reduce((s, v) => s + v, 0) / awaySlice.length
-      : 5;
     const momentum = {
-      home: Math.round(Math.min(100, Math.max(0, (homeAvg / 10) * 100))),
-      away: Math.round(Math.min(100, Math.max(0, (awayAvg / 10) * 100))),
+      home: recentMomentum(recentHomeQualities),
+      away: recentMomentum(recentAwayQualities),
     };
 
     // Use variant-specific description for set pieces
@@ -790,6 +790,55 @@ export function generateMatchPhases(rng: RNG, context: MatchContext): MatchPhase
     phase.observableAttributes = collectObservableAttributes(phase.events);
   }
   return phases;
+}
+
+function observeOfficialMatch(rng: RNG, context: MatchContext, sheet: OfficialMatchSheet): MatchPhase[] {
+  const players = new Map([...context.homePlayers, ...context.awayPlayers,
+    ...(context.homeBench ?? []), ...(context.awayBench ?? [])].map(p => [p.id, p]));
+  const homeIds = new Set([...context.homePlayers, ...(context.homeBench ?? [])].map(p => p.id));
+  const targets = new Set(context.scoutedPlayerIds);
+  const phaseTypes = buildTacticalPhasePool(context.tacticalMatchup);
+  const passages = officialPassages(sheet, rng, rng.nextInt(6, 9) * 2);
+  const homeQualities: number[] = [];
+  const awayQualities: number[] = [];
+  return passages.map((passage, index) => {
+    const minute = 1 + Math.floor(index * 90 / passages.length);
+    const type = rng.pick(phaseTypes);
+    const active = [...players.values()].filter(player => {
+      const rating = sheet.ratings[player.id];
+      if (!rating) return false;
+      const entered = rating.enteredMinute ?? 0;
+      return minute > entered && minute <= entered + (rating.minutesPlayed ?? 90);
+    });
+    // Quiet spells still show where players offer support. A positional observation adds no official statistic.
+    if (!passage.length && active.length) passage.push({ minute, type: "positioning", playerId: rng.pick(active).id });
+    const events: MatchEvent[] = passage.map(event => {
+      const player = players.get(event.playerId)!;
+      const name = player.firstName + " " + player.lastName;
+      const attributesRevealed = EVENT_REVEALED[event.type];
+      let description = generateCommentary({ eventType: event.type, minute: event.minute, playerName: name,
+        position: player.position, form: player.form, isScoutingTarget: targets.has(player.id) });
+      if (event.card) description = `${event.minute}' — ${name} receives a ${event.card.type} card for ${REASON_DESCRIPTIONS[event.card.reason]}.`;
+      if (event.substituteId) {
+        const replacement = players.get(event.substituteId)!;
+        description = `${event.minute}' — ${replacement.firstName} ${replacement.lastName} replaces ${name}.`;
+      }
+      let quality = attributesRevealed.length
+        ? computeEventQuality(rng, player, attributesRevealed, context.weather, getFatigueMultiplier(player, index, passages.length))
+        : 5;
+      if (context.tacticalMatchup && attributesRevealed.length) {
+        const bonus = getTacticalQualityModifier(context.tacticalMatchup, player.id, homeIds);
+        quality = Math.min(10, Math.max(1, Math.round(quality + bonus)));
+      }
+      (homeIds.has(player.id) ? homeQualities : awayQualities).push(quality);
+      return { ...event, description, attributesRevealed, quality };
+    });
+    const nearby = selectInvolvedPlayers(rng, active.filter(p => homeIds.has(p.id)), active.filter(p => !homeIds.has(p.id)));
+    const involvedPlayerIds = [...new Set([...nearby, ...events.map(e => e.playerId)])];
+    return { minute, type, description: rng.pick(PHASE_DESCRIPTIONS[type]), involvedPlayerIds, events,
+      observableAttributes: collectObservableAttributes(events),
+      momentum: { home: recentMomentum(homeQualities), away: recentMomentum(awayQualities) } };
+  });
 }
 
 function attendedScoring(rng: RNG, home: MatchAppearance[], away: MatchAppearance[]) {

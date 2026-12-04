@@ -93,7 +93,7 @@ const CARD_COMMENTARY = {
 };
 
 /** Human-readable reason descriptions. */
-const REASON_DESCRIPTIONS: Record<CardReason, string> = {
+export const REASON_DESCRIPTIONS: Record<CardReason, string> = {
   recklessTackle: "a reckless tackle",
   professionalFoul: "a professional foul",
   dissent: "dissent towards the referee",
