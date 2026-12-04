@@ -1,4 +1,5 @@
-import type { GameDate, PlayerAttribute, ScoutingQuestionId } from "../core/types";
+import type { GameDate, MatchRolePassage, PlayerAttribute, ScoutingQuestionId } from "../core/types";
+import { isMatchRolePassage } from "../match/rolePassages";
 import { trialRoleLabels, trialRoleLenses } from "./trialRoleQuestions";
 import { rangeLenses, rangeQuestions } from "../finance/fixtureObservationFocus";
 
@@ -40,6 +41,7 @@ export interface FollowUpReading extends GameDate {
   evidenceId?: string;
   /** Meaning of the cited action for this question. Silence or a count alone carries no verdict. */
   direction?: ReturnDirection;
+  rolePassage?: MatchRolePassage;
   detail: string;
 }
 export type FollowUpWatchHistory = Record<string, Partial<Record<FollowUpQuestionId, FollowUpReading[]>>>;
@@ -62,6 +64,8 @@ const validReading = (v: unknown) => object(v) && date(v)
   && ["sourceId", "place", "observer", "detail"].every(key => typeof v[key] === "string")
   && ["evidenceId","footballSourceId","otherWork","commissionedFrom"].every(key => v[key] === undefined || typeof v[key] === "string")
   && (v.direction === undefined || (typeof v.evidenceId === "string" && ["supports", "concerns", "mixed"].includes(String(v.direction))))
+  && (v.rolePassage === undefined || (isMatchRolePassage(v.rolePassage) && typeof v.evidenceId === "string"
+    && v.direction === (v.rolePassage.completed ? "supports" : "concerns")))
   && (v.estimate === undefined || (object(v.estimate) && typeof v.estimate.attribute === "string"
     && Number.isFinite(v.estimate.low) && Number.isFinite(v.estimate.high) && Number(v.estimate.low) <= Number(v.estimate.high)));
 

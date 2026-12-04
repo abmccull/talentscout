@@ -274,12 +274,13 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
         focus.lens,
       );
 
+      const observedPhases = focus.phases.filter(index => index >= 0 && index <= activeMatch.currentPhase);
       const observation = processFocusedObservations(
         rng,
         player,
         gameState.scout,
         activeMatch.phases,
-        focus,
+        { ...focus, phases: observedPhases },
         "liveMatch",
         existingObs,
         regionalAccuracy,
@@ -287,6 +288,11 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
       observation.week = gameState.currentWeek;
       observation.season = gameState.currentSeason;
       observation.matchId = activeMatch.fixtureId;
+      const roleEvent = observedPhases.flatMap(i => activeMatch.phases[i]?.events ?? []).find(e => e.playerId === player.id && e.rolePassage);
+      if (roleEvent?.rolePassage) {
+        observation.rolePassage = roleEvent.rolePassage;
+        observation.notes.push(roleEvent.description);
+      }
 
       // Generate breakthrough inbox message
       if (isBreakthrough) {
@@ -318,8 +324,8 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
       const unrevealed = playerTraits.filter((t) => !revealed.has(t));
       if (unrevealed.length > 0) {
         const eventTypes = new Set(
-          activeMatch.phases.flatMap((ph) =>
-            ph.events
+          observedPhases.flatMap(index =>
+            activeMatch.phases[index].events
               .filter((e) => e.playerId === player.id)
               .map((e) => e.type)
           )
@@ -364,11 +370,13 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
     const { playerRatings, homeGoals, awayGoals, officialEvents, ...matchFacts } = official;
     const matchCards = officialEvents.cards;
     // Attendance unlocks first-hand evidence. Both desks receive the same grades and stats.
-    const witnessed = activeMatch.phases.slice(0, activeMatch.currentPhase + 1).flatMap(phase => phase.events);
-    const attendedRatings = Object.fromEntries(Object.entries(playerRatings).map(([id, rating]) => [id, {
-      ...rating, source: "attended" as const,
-      witnessedStats: extractMatchStats(id, witnessed, rating.fixtureSide === "home" ? awayGoals : homeGoals),
-    }]));
+    const attendedRatings = Object.fromEntries(Object.entries(playerRatings).map(([id, rating]) => {
+      const focus = activeMatch.focusSelections.find(f => f.playerId === id);
+      const witnessed = (focus?.phases ?? []).filter(i => i >= 0 && i <= activeMatch.currentPhase)
+        .flatMap(i => activeMatch.phases[i]?.events ?? []);
+      return [id, { ...rating, source: "attended" as const,
+        witnessedStats: extractMatchStats(id, witnessed, rating.fixtureSide === "home" ? awayGoals : homeGoals) }];
+    }));
     const updatedFixture: Fixture = {
       ...matchFacts, homeGoals, awayGoals, officialEvents, pendingWeeklyAccounting: true,
     };

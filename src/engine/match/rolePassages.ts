@@ -43,8 +43,22 @@ const actions: Record<Position, Alternatives> = {
   ],
 };
 
+export function isMatchRolePassage(value: unknown): value is MatchRolePassage {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Partial<MatchRolePassage>;
+  return typeof row.position === "string" && Object.hasOwn(actions, row.position)
+    && typeof row.minute === "number" && Number.isInteger(row.minute) && row.minute >= 1 && row.minute <= 90
+    && (row.route === 0 || row.route === 1) && typeof row.completed === "boolean";
+}
+
+const matchups: Record<Position, readonly Position[]> = {
+  GK: ["ST","CAM","LW","RW"], CB: ["ST","CAM"], LB: ["RW","RB"], RB: ["LW","LB"],
+  CDM: ["CAM","CM"], CM: ["CDM","CM"], CAM: ["CDM","CB"], LW: ["RB"], RW: ["LB"], ST: ["CB"],
+};
+
 /** The world plays the contest once. A return booking, attendance and scout's ability never enter this roll. */
-export function playRolePassage(rng: RNG, appearance: MatchAppearance, position: Position, opposing: MatchAppearance[]): MatchRolePassage | undefined {
+export function playRolePassage(rng: RNG, appearance: MatchAppearance, position: Position, opposing: MatchAppearance[],
+  matchPositions?: Readonly<Record<string, Position>>): MatchRolePassage | undefined {
   const { entered, left, dismissed, player } = appearance;
   const last = left === 90 && !dismissed ? 90 : left - 1;
   if (last <= entered || !rng.chance(0.55 * (last - entered) / 90)) return;
@@ -52,7 +66,8 @@ export function playRolePassage(rng: RNG, appearance: MatchAppearance, position:
   const opposition = opposing.filter(a => a.player.position !== "GK" && a.entered < minute &&
     (minute < a.left || (minute === 90 && a.left === 90 && !a.dismissed)));
   if (!opposition.length) return;
-  const opponent = rng.pick(opposition).player;
+  const nearby = opposition.filter(a => matchups[position].includes(matchPositions?.[a.player.id] ?? a.player.position));
+  const opponent = rng.pick(nearby.length ? nearby : opposition).player;
   const route = rng.chance(0.5) ? 0 : 1;
   const [first, second] = trialRoutes[position][route].skills;
   const opponentSkill: PlayerAttribute = ["GK","CB","LB","RB","CDM"].includes(position) ? "offTheBall" : "marking";
@@ -71,6 +86,8 @@ export function describeRolePassage(action: MatchRolePassage): string {
 export function rolePassageAnswers(passage: MatchRolePassage, question: string): boolean {
   const { position, route } = passage;
   if (question === "trial-" + position) return true;
+  if ((position === "LB" || position === "RB") && (question === "trial-LB" || question === "trial-RB")) return true;
+  if ((position === "LW" || position === "RW") && (question === "trial-LW" || question === "trial-RW")) return true;
   if (question === "defensiveIntervention") return ["CB", "LB", "RB", "CDM"].includes(position);
   if (question === "receivingPressure" || question === "firstTouch") return ["LW", "RW", "CM"].includes(position);
   return question === "chanceCreation" && (position === "CAM" || (route === 1 && ["LW","RW","ST","CM"].includes(position)));

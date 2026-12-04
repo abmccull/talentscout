@@ -1,4 +1,5 @@
 import type { CardEvent, MatchEvent, MatchPhase, MatchPlayerStats, PlayerMatchRating } from "../core/types";
+import { describeRolePassage } from "./rolePassages";
 import type { RNG } from "../rng";
 import type { ScoringEvent } from "./simulatedEvents";
 import { REASON_DESCRIPTIONS } from "./discipline";
@@ -10,7 +11,7 @@ export interface OfficialMatchSheet {
   substitutions: Array<{ playerOutId: string; playerInId: string; minute: number }>;
 }
 
-type PassageEvent = Pick<MatchEvent, "minute" | "type" | "playerId" | "assistId" | "card" | "substituteId">;
+type PassageEvent = Pick<MatchEvent, "minute" | "type" | "playerId" | "assistId" | "card" | "substituteId" | "rolePassage">;
 const optionalActions = {
   keyPasses: "throughBall", crosses: "cross", dribbles: "dribble", tackles: "tackle",
   interceptions: "interception", aerialDuelsWon: "aerialDuel", saves: "save", errors: "error",
@@ -28,7 +29,9 @@ const observedActions: Partial<Record<MatchEvent["type"], string>> = {
 export function describeOfficialEvent(event: PassageEvent, playerName: (id: string) => string | undefined): string {
   const actor = playerName(event.playerId) ?? "An unidentified player";
   let action: string;
-  if (event.type === "goal") {
+  if (event.rolePassage) {
+    action = `${actor} ${describeRolePassage(event.rolePassage)}`;
+  } else if (event.type === "goal") {
     const provider = event.assistId && playerName(event.assistId);
     action = provider ? `${actor} scores, assisted by ${provider}` : `${actor} scores`;
   } else if (event.card) {
@@ -76,6 +79,9 @@ export function officialPassages(sheet: OfficialMatchSheet, rng: RNG, count: num
     const left = entered + (rating.minutesPlayed ?? 90);
     const last = left === 90 && !dismissed.has(playerId) ? 90 : left - 1;
     if (last <= entered) continue;
+    if (rating.rolePassage && rating.rolePassage.minute > entered && rating.rolePassage.minute <= last) {
+      record({ playerId, type: "positioning", minute: rating.rolePassage.minute, rolePassage: rating.rolePassage });
+    }
     const nextMinute = () => rng.nextInt(entered + 1, last);
     const openShots = (stats.shots ?? 0) - (stats.goals ?? 0);
     for (let i = 0; i < openShots; i++) record({ playerId, type: "shot", minute: nextMinute() });

@@ -27,6 +27,7 @@ import { generateCommentary } from "./recordedCommentary";
 import { applyTacticalModifiers, getTacticalQualityModifier } from "./tactics";
 
 import { generateCardEvents } from "./discipline";
+import { trialRoutes } from "../reports/trialFootball";
 import { describeOfficialEvent, officialPassages, type OfficialMatchSheet } from "./officialPassages";
 import { playGoals, starter, type MatchAppearance } from "./simulatedEvents";
 
@@ -818,7 +819,8 @@ function observeOfficialMatch(rng: RNG, context: MatchContext, sheet: OfficialMa
     if (!passage.length && active.length) passage.push({ minute, type: "positioning", playerId: rng.pick(active).id });
     const events: MatchEvent[] = passage.map(event => {
       const player = players.get(event.playerId);
-      const attributesRevealed = player && !event.card ? EVENT_REVEALED[event.type] : [];
+      const role = event.rolePassage;
+      const attributesRevealed = role ? [...trialRoutes[role.position][role.route].skills] : player && !event.card ? EVENT_REVEALED[event.type] : [];
       const fixtureSide = sheet.ratings[event.playerId]?.fixtureSide ?? (player && (homeIds.has(player.id) ? "home" : "away"));
       let description = describeOfficialEvent(event, playerName);
       if (fixtureSide && event.type === "goal") {
@@ -833,7 +835,7 @@ function observeOfficialMatch(rng: RNG, context: MatchContext, sheet: OfficialMa
         quality = Math.min(10, Math.max(1, Math.round(quality + bonus)));
       }
       if (player && attributesRevealed.length) (homeIds.has(player.id) ? homeQualities : awayQualities).push(quality);
-      return { ...event, fixtureSide, description, attributesRevealed, quality };
+      return { ...event, fixtureSide, description, attributesRevealed, quality: role ? 5 : quality };
     });
     const nearby = selectInvolvedPlayers(rng, active.filter(p => homeIds.has(p.id)), active.filter(p => !homeIds.has(p.id)));
     const participants = events.flatMap(e => e.substituteId ? [e.playerId, e.substituteId] : [e.playerId]);
