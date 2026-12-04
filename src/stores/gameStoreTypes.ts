@@ -389,6 +389,8 @@ export interface GameStoreState {
   endorseVacancyFieldReport: (callId: string, workId: string) => void;
   askTrialEnquiry: (vacancyId: string, playerId: string, topic: import("@/engine/finance/trialEnquiries").TrialEnquiryTopic) => Promise<void>;
   saveTrialComparison: (input: import("@/engine/finance/trialComparisonRecords").TrialComparisonInput) => Promise<void>;
+  applyProspectBackingDecision: (caseId: string, decision: import("@/engine/core/types/prospectBacking").ProspectBackingDecision) => Promise<void>;
+  bookBackingVisit: (caseId: string, fixtureId: string, observerId: string) => Promise<void>;
   submitVacancyLoan: (callId: string, playerId: string, reportId: string) => Promise<void>;
   enquirePlacementMinutes: (playerId: string, clubId: string) => Promise<void>;
   submitReport: (

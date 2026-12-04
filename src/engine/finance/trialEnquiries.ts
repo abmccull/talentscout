@@ -5,6 +5,7 @@ import { applyBalanceTransaction } from "./expenses";
 import { enquiryRoute, trialEnquiryContext } from "./trialEnquiryContext";
 import type { TrialEnquiryReceipt, TrialEnquiryTopic } from "./trialEnquiryRecords";
 import { answerTrialEnquiry } from "./trialEnquiryAnswers";
+import { agencyTrialCallUsed } from "./agencyTrialCall";
 
 export { trialEnquiryContext };
 export type { TrialEnquiryBook, TrialEnquiryReceipt, TrialEnquiryTopic } from "./trialEnquiryRecords";
@@ -19,11 +20,11 @@ const topics: TrialEnquiryTopic[] = ["director", "availability", "representative
 export function trialEnquiryOptions(state: GameState, vacancyId: string, playerId: string) {
   const context = trialEnquiryContext(state, playerId, vacancyId);
   if (!context) return [];
-  const used = Object.values(state.trialEnquiries ?? {}).find(r => r.season === state.currentSeason && r.week === state.currentWeek);
+  const used = agencyTrialCallUsed(state);
   return topics.map(topic => {
     const route = enquiryRoute(state, context, topic);
     const restriction = route.restriction ?? (isWeekPlanningLocked(state) ? "Planning has closed for this week."
-      : used ? "This week’s call was used with " + used.source + "."
+      : used ? "This week’s call was used with " + used + "."
       : route.cost > 0 && route.cost > (state.finances?.balance ?? 0) ? "Insufficient cash for an introduction." : undefined);
     return { topic, label: route.label, source: route.source, cost: route.cost, restriction };
   });
@@ -38,7 +39,7 @@ export function askTrialEnquiry(state: GameState, vacancyId: string, playerId: s
   const season = state.currentSeason, week = state.currentWeek;
   const id = ["trial-call", state.scout.id, season, week].join("/");
   const book = state.trialEnquiries ?? {};
-  if (book[id] || Object.values(book).some(r => r.season === season && r.week === week)) return state;
+  if (book[id] || agencyTrialCallUsed(state)) return state;
   const route = enquiryRoute(state, context, topic);
   if (route.restriction || (route.cost > finances.balance && route.cost > 0)) return state;
   if (finances.transactions.some(tx => tx.referenceId === id)) return state;

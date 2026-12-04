@@ -4,6 +4,7 @@ import { dateScheduleGrounds, bookDelegateTeamSheet } from "./bookObservationSch
 import { reserveOrdinaryClashes, settleOrdinaryFixtureWeek } from "@/engine/finance/ordinaryFixtureCoverage";
 import { recordOwnerFollowUps } from "@/engine/observation/followUpQuestions";
 import { settlePlacementMinutesReplies } from "@/engine/finance/placementFollowThrough";
+import { settleProspectBacking } from "@/engine/reports/prospectBackingSettlement";
 import { processScoutingDecisionReviews } from "@/engine/youth/decisionReviews";
 /**
  * Weekly cycle, calendar scheduling, match, day simulation, and season
@@ -1508,6 +1509,7 @@ export function createWeeklyActions(
     newState = settleOrdinaryFixtureWeek(gameState, newState, tickResult.fixturesPlayed);
     newState = recordOwnerFollowUps(gameState, newState);
     newState = settlePlacementMinutesReplies(newState, stateWithPhase2, tickResult.fixturesPlayed);
+    newState = settleProspectBacking(newState);
     newState = deliverTerritoryStatements(newState, { week: gameState.currentWeek, season: gameState.currentSeason });
     newState = closeAgencySolvency(gameState, newState);
     newState = closeTerritoryPeriod(newState, { week: gameState.currentWeek, season: gameState.currentSeason },

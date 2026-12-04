@@ -261,6 +261,7 @@ export interface GameState {
   followUpQuestions?: Record<string, import("../../observation/watchQuestionDefinitions").FollowUpQuestion>;
   trialEnquiries?: import("../../finance/trialEnquiries").TrialEnquiryBook;
   trialComparisons?: import("../../finance/trialComparisonRecords").TrialComparisonBook;
+  prospectBacking?: import("./prospectBacking").ProspectBackingBook;
   placementFollowThrough?: import("../../finance/placementFollowThrough").PlacementFollowThroughBook;
   privateProspectRatings?: Record<string, import("@/types/privateProspectRating").PrivateProspectRating[]>;
   shadowSquad?: ShadowSquad;

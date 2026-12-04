@@ -11,6 +11,7 @@ import { closeSeniorScoutingCall, endorseVacancyFieldReport } from "@/engine/fin
 import type { GameState } from "@/engine/core/types";
 import type { TrialComparisonInput } from "@/engine/finance/trialComparisonRecords";
 import type { TrialEnquiryTopic } from "@/engine/finance/trialEnquiries";
+import type { ProspectBackingDecision } from "@/engine/core/types/prospectBacking";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { conflictsWithGoalkeeperFirstCall } from "@/engine/finance/goalkeeperFirstCall";
 import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
@@ -132,6 +133,20 @@ export function createReportActions(get: GetState, set: SetState) {
     queueGameplayAutosave(snapshotPersistedGameState(next, current.activeSession), set);
   }
   return {
+    applyProspectBackingDecision: (caseId: string, decision: ProspectBackingDecision) =>
+      applyTrialDecision(async () => {
+        const { applyProspectBackingDecision } = await import("@/engine/reports/prospectBacking");
+        return state => get().activeMatch ? state : applyProspectBackingDecision(state, caseId, decision);
+      }),
+    bookBackingVisit: (caseId: string, fixtureId: string, observerId: string) =>
+      applyTrialDecision(async () => {
+        const [{ bookBackingVisit }, { bookDelegateTeamSheet, dateScheduleGrounds }] = await Promise.all([
+          import("@/engine/finance/backingWatchFixtures"), import("./bookObservationSchedule"),
+        ]);
+        return state => get().activeMatch ? state : bookBackingVisit(state, caseId, fixtureId, observerId, {
+          teamSheet: bookDelegateTeamSheet, dateGrounds: dateScheduleGrounds,
+        });
+      }),
     askTrialEnquiry: (vacancyId: string, playerId: string, topic: TrialEnquiryTopic) =>
       applyTrialDecision(async () => {
         const { askTrialEnquiry } = await import("@/engine/finance/trialEnquiries");

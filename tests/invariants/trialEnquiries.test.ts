@@ -70,6 +70,21 @@ describe("the scout's one weekly pre-trial call", () => {
       .map(o=>Boolean(o.restriction))).toEqual([false,true,true]);
   });
 
+  it("keeps the trial call spent after the owner approaches another club and closes that case", () => {
+    const s = world();
+    const date = {season:1, week:1};
+    s.prospectBacking = { past: {
+      id:"past", playerId:candidate, playerName:"Trialist", clubId:client, clubName:s.clubs[client].name,
+      reportId:"report", position:"LB", opened:date, expires:{season:1,week:12}, blocker:"budget",
+      originalReason:"The director could not fund the move.", status:"closed",
+      history:[{kind:"approach", date, clubId:owner, cost:0, text:"Called a known director."}],
+    } };
+    const reloaded: GameState = JSON.parse(JSON.stringify(s));
+    expect(askTrialEnquiry(reloaded,"call",candidate,"director")).toBe(reloaded);
+    expect(trialEnquiryOptions(reloaded,"call",candidate)[0].restriction).toContain(s.clubs[owner].name);
+    expect(askTrialEnquiry({...reloaded,currentWeek:2},"call",candidate,"director").trialEnquiries).toBeDefined();
+  });
+
   it("rejects an unknown, wrong vacancy, employee, or prospect reserved for another client before ringing", () => {
     const s = world();
     expect(askTrialEnquiry(s,"other",candidate,"director")).toBe(s);

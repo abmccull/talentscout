@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import dynamic from "next/dynamic";
 import { canResolveSeasonEvent, getSeasonEventChoiceOptions } from "@/engine/core/seasonEventEffects";
 import { useGameStore } from "@/stores/gameStore";
 import { resolvePlayerDisplayName } from "@/lib/playerResolution";
@@ -49,6 +50,17 @@ import { getActionableGossipItems } from "@/engine/network/gossip";
 import { ConsequenceDecisionCard } from "@/components/game/inbox/ConsequenceDecisionCard";
 import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
 import { collectYouthCasePlayerIds, shouldShowYouthInboxMessage } from "@/engine/youth/youthCaseFocus";
+
+const ProspectBackingCase = dynamic(() => import("./agency/ProspectBackingCase").then(module => module.ProspectBackingCase));
+
+// Earlier recordings of the trial decision identified their source introduction in the message ID.
+function backingCaseForMessage(message: InboxMessage): string | undefined {
+  if (message.relatedEntityType === "prospectBacking") return message.relatedId;
+  const suffix = "/trial/passed";
+  if (message.type === "feedback" && message.id.startsWith("senior-introduction:") && message.id.endsWith(suffix)) {
+    return message.id.slice(0, -suffix.length);
+  }
+}
 
 // ─── Message type config ──────────────────────────────────────────────────────
 
@@ -562,6 +574,7 @@ function MessageItem({
     ? `${seasonEvent.description}. Check your planner for scheduled activities.` : message.body;
   const relatedPlayerId = gossipItem?.playerId
     ?? (message.relatedEntityType === "player" ? message.relatedId : undefined);
+  const backingCaseId = isExpanded ? backingCaseForMessage(message) : undefined;
   const MessageContainer = isExpanded ? "div" : "button";
   const collapsedMessageProps = isExpanded
     ? {}
@@ -636,6 +649,7 @@ function MessageItem({
               <p className="text-sm text-zinc-300 leading-relaxed whitespace-pre-line">
                 {displayBody}
               </p>
+              {backingCaseId && <ProspectBackingCase caseId={backingCaseId} />}
               {relatedPlayerId && (
                 <div className="mt-3 flex gap-2">
                   <Button
