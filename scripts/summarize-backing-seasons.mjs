@@ -50,7 +50,7 @@ function metrics(r) {
   const out = -sum(r.ledger.filter(t=>t.amount<0),t=>t.amount);
   assert.equal(inc-out,r.net);
   assert.equal(r.openingCash+r.net,r.endingCash);
-  const caseExpenses = -sum(r.ledger.filter(t=>t.referenceId?.startsWith("prospect-backing/")&&t.amount<0),t=>t.amount);
+  const caseExpenses = sum(r.ledger.filter(t=>t.referenceId?.startsWith("prospect-backing/")&&t.amount<0),t=>-t.amount);
   assert.equal(caseExpenses,sum(r.cases.flatMap(c=>c.attempts.filter(a=>a.action==="investigate destination")),a=>a.cost));
   return {careers:1,fullSeasons:Number(r.endingDate.season>r.season),bankruptcies:Number(r.bankrupt),weeks:r.completedWeeks,
     eligibleCases:r.cases.length,profileReferrals:ordinaryTargets(r).length,backingReferrals:backed.length,
