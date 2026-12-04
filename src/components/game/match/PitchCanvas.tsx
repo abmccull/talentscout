@@ -1,5 +1,7 @@
 "use client";
 
+import { passageClock } from "@/engine/match/officialPassages";
+
 import { useRef, useEffect, useCallback, useMemo, useState } from "react";
 import type { MatchPhase } from "@/engine/core/types";
 import {
@@ -250,10 +252,10 @@ function drawPhaseLabel(
   ctx: CanvasRenderingContext2D,
   w: number,
   phaseType: string,
-  minute: number,
+  clock: string,
 ): void {
   const label = PHASE_LABELS[phaseType] ?? phaseType;
-  const text = `${label}  ${minute}'`;
+  const text = `${label}  ${clock}`;
 
   ctx.save();
   ctx.font = "bold 11px system-ui, sans-serif";
@@ -537,7 +539,7 @@ export function PitchCanvas({
     // Phase label overlay
     ctx.save();
     ctx.translate(offsetX, offsetY);
-    drawPhaseLabel(ctx, pitchW, phase.type, phase.minute);
+    drawPhaseLabel(ctx, pitchW, phase.endMinute === undefined ? phase.type : "Match passage", passageClock(phase));
     ctx.restore();
 
     // Team name labels (small, at top/bottom)
@@ -647,7 +649,7 @@ export function PitchCanvas({
     <div
       ref={containerRef}
       className="relative w-full h-full"
-      aria-label={`Pitch view — ${phase.type} phase at ${phase.minute} minutes`}
+      aria-label={phase.endMinute === undefined ? `Pitch view — ${phase.type} phase at ${phase.minute} minutes` : `Pitch at the start of minutes ${phase.minute} to ${phase.endMinute}`}
       role="img"
     >
       <canvas
