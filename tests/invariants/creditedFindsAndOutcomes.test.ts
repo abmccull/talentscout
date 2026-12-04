@@ -120,7 +120,7 @@ function world(youth = false) {
   return state;
 }
 
-function match(s: GameState, week: number, minutes = 90, side: "home" | "away" = "home", rating = 7.5) {
+function match(s: GameState, week: number, minutes = 90, side: "home" | "away" = "home", rating = 7.5, after = s) {
   const date = { ...s, currentWeek: week };
   const id = "fixture-s3-w" + week;
   const fixture: SimulatedFixture = {
@@ -148,7 +148,7 @@ function match(s: GameState, week: number, minutes = 90, side: "home" | "away" =
       },
     },
   };
-  return settleSuccessfulFinds(date, date, [fixture]);
+  return settleSuccessfulFinds(date, { ...after, currentWeek: week }, [fixture]);
 }
 
 it.each([false, true])(
@@ -181,6 +181,87 @@ it.each([false, true])(
     expect(validVerifiedScoutFinds(replay.scout.verifiedFinds, "wrong-scout")).toBe(false);
   },
 );
+
+it.each(["loanReturn", "loanRecall"] as const)(
+  "resumes an original placement after %s and ignores the borrower's matches",
+  (endType) => {
+    const s = world(),
+      transfer = s.playerMovementHistory[0];
+    const loan = {
+      id: "loan",
+      type: "loanStart" as const,
+      playerId,
+      fromClubId: home,
+      toClubId: opponent,
+      contractClubId: home,
+      season: 3,
+      week: 2,
+      loanDealId: "temporary",
+    };
+    const away = {
+      ...s,
+      playerMovementHistory: [transfer, loan],
+      players: {
+        ...s.players,
+        [playerId]: {
+          ...s.players[playerId],
+          onLoan: true,
+          loanParentClubId: home,
+          clubId: opponent,
+          contractClubId: home,
+        },
+      },
+    };
+    expect(match(away, 3, 90, "away").scout.verifiedFinds).toBeUndefined();
+    const returned = {
+      id: "home-again",
+      type: endType,
+      playerId,
+      fromClubId: opponent,
+      toClubId: home,
+      contractClubId: home,
+      season: 3,
+      week: 4,
+      loanDealId: "temporary",
+    };
+    const back = { ...s, playerMovementHistory: [transfer, loan, returned] };
+    const found = match(back, 4);
+    expect(found.scout.verifiedFinds?.[playerId]).toMatchObject({
+      registrationId: transfer.id,
+      firstAppearance: { week: 4 },
+    });
+    expect(match(JSON.parse(JSON.stringify(found)), 4).scout.successfulFinds).toBe(1);
+    const prior = match(s, 2);
+    const established = { ...back, scout: prior.scout };
+    expect(match(established, 4).scout.verifiedFinds?.[playerId].seasonForm.appearances).toBe(2);
+  },
+);
+
+it.each(["permanentTransfer", "loanBuyOption", "release", "footballExit", "retirement"] as const)(
+  "never reattaches the original placement after %s even if the player appears there again",
+  (type) => {
+    const s = world(),
+      transfer = s.playerMovementHistory[0];
+    const left = { id: "departed", type, playerId, fromClubId: home, toClubId: opponent, season: 3, week: 1 };
+    const boughtBack = { ...transfer, id: "new-registration", week: 3, fromClubId: opponent };
+    const s2 = { ...s, playerMovementHistory: [transfer, left, boughtBack] };
+    expect(match(s2, 4).scout.verifiedFinds).toBeUndefined();
+    const renewed = { ...left, id: "renew", type: "contractRenewal" as const, toClubId: home };
+    expect(match({ ...s, playerMovementHistory: [left, transfer, renewed] }, 4).scout.successfulFinds).toBe(1);
+  },
+);
+
+it("keeps an opening-weekend team sheet earned before a later sale settled on the same weekly tick", () => {
+  const s = world(),
+    departure = { ...s.playerMovementHistory[0], id: "after-match", week: 3, fromClubId: home, toClubId: opponent };
+  const after = {
+    ...s,
+    playerMovementHistory: [...s.playerMovementHistory, departure],
+    players: { ...s.players, [playerId]: { ...s.players[playerId], clubId: opponent, contractClubId: opponent } },
+  };
+  expect(match(s, 3, 90, "home", 7, after).scout.verifiedFinds?.[playerId].clubId).toBe(home);
+  expect(match(after, 4).scout.verifiedFinds).toBeUndefined();
+});
 
 it("requires an identifiable discovery and preserves geographic uncertainty", () => {
   const start = world(),

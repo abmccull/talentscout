@@ -164,6 +164,37 @@ function freshForm(season: number): VerifiedScoutFind["seasonForm"] {
   return { season, appearances: 0, minutes: 0, ratingTotal: 0, lastWeek: 0, lastFixtureIds: [] };
 }
 
+/** The original owner can loan the player out. A later purchase opens a new registration spell. */
+function atOriginalClub(moves: PlayerMovementEvent[], registration: PlayerMovementEvent, matchDate: number): boolean {
+  const owner = registration.toClubId;
+  let loan: PlayerMovementEvent | undefined;
+  for (const move of moves.slice(moves.indexOf(registration) + 1)) {
+    if (gameDateOrdinal(move) > matchDate) continue;
+    switch (move.type) {
+      case "contractRenewal":
+        break;
+      case "loanStart":
+        if (loan || move.fromClubId !== owner || !move.toClubId) return false;
+        loan = move;
+        break;
+      case "loanRecall":
+      case "loanReturn":
+        if (
+          !loan ||
+          move.toClubId !== owner ||
+          move.fromClubId !== loan.toClubId ||
+          (loan.loanDealId && move.loanDealId && loan.loanDealId !== move.loanDealId)
+        )
+          return false;
+        loan = undefined;
+        break;
+      default:
+        return false;
+    }
+  }
+  return !loan;
+}
+
 /** Credit a player once on a later dated, competitive team sheet; unknown discovery geography stays unknown. */
 export function settleSuccessfulFinds(
   before: GameState,
@@ -172,19 +203,24 @@ export function settleSuccessfulFinds(
 ): GameState {
   const date = { season: before.currentSeason, week: before.currentWeek },
     now = gameDateOrdinal(date);
-  const placements = registrations(state).filter(
-    (r) =>
+  const placements = registrations(state).filter((r) => {
+    const player = before.players?.[r.playerId];
+    return (
       gameDateOrdinal(r.registered) < now &&
-      before.players?.[r.playerId]?.clubId === r.clubId &&
-      !state.scout.verifiedFinds?.[r.playerId]?.awardEvidence,
-  );
+      player?.clubId === r.clubId &&
+      !player.onLoan &&
+      (!player.contractClubId || player.contractClubId === r.clubId) &&
+      !state.scout.verifiedFinds?.[r.playerId]?.awardEvidence
+    );
+  });
   if (!placements.length) return state;
   const hosts = new Set(placements.map((r) => r.clubId));
   const sheets = officialSheets(before, { fixturesPlayed }, false, hosts);
   if (!sheets.size) return state;
   const movesByPlayer = new Map<string, PlayerMovementEvent[]>();
   for (const r of placements) movesByPlayer.set(r.playerId, []);
-  for (const m of state.playerMovementHistory ?? []) movesByPlayer.get(m.playerId)?.push(m);
+  // The tick can also settle deals after its fixtures. Use the registration history at kickoff.
+  for (const m of before.playerMovementHistory ?? []) movesByPlayer.get(m.playerId)?.push(m);
   let scout = state.scout;
   const messages: InboxMessage[] = [];
   for (const registration of placements) {
@@ -200,16 +236,7 @@ export function settleSuccessfulFinds(
           ? m.type === "youthSigning"
           : m.id === registration.movementId && ["permanentTransfer", "freeAgentSigning", "loanBuyOption"].includes(m.type)),
     );
-    if (!move || (find && (find.registrationId !== move.id || find.awardEvidence))) continue;
-    if (
-      moves.some(
-        (m) =>
-          m.fromClubId === clubId &&
-          gameDateOrdinal(m) > registered &&
-          gameDateOrdinal(m) < now &&
-          m.type !== "contractRenewal",
-      )
-    )
+    if (!move || (find && (find.registrationId !== move.id || find.awardEvidence)) || !atOriginalClub(moves, move, now))
       continue;
     for (const sheet of sheets.get(clubId) ?? []) {
       const row = hostRating(sheet, registration);
