@@ -192,12 +192,14 @@ export function Commentary({
           >
             <div className="flex items-start gap-2.5">
               {/* Minute */}
-              <span
-                className="shrink-0 tabular-nums text-xs text-zinc-500 pt-0.5 min-w-[28px]"
-                aria-label={`Minute ${event.minute}`}
-              >
-                {event.minute}&apos;
-              </span>
+              {!recorded && (
+                <span
+                  className="shrink-0 tabular-nums text-xs text-zinc-500 pt-0.5 min-w-[28px]"
+                  aria-label={`Minute ${event.minute}`}
+                >
+                  {event.minute}&apos;
+                </span>
+              )}
 
               {/* Event icon */}
               <span
@@ -238,7 +240,7 @@ export function Commentary({
               </div>
 
               {/* Quality indicator */}
-              {(!recorded || event.attributesRevealed.length > 0) && (
+              {!recorded && (
                 <div className="shrink-0 flex items-center gap-1.5 pt-0.5">
                   <div
                     className={`h-2 w-2 rounded-full ${qualityDotClass(event.quality)}`}
