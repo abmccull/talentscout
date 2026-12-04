@@ -103,6 +103,25 @@ describe("using a second match in a trial decision", () => {
     const cited=trialComparisonEvidence(result,"blair","RB").find(x=>x.kind==="return");
     expect(cited?.sourceId).toBe(trialReturnCitationId(b.returns[0].question,b.returns[0].reading));
   });
+  it("rejects a conflicting retained notebook citation, including its embedded role passage", () => {
+    const fixture = "later-fixture";
+    const own = { ...watch("blair",[11,14],fixture),week:3 };
+    const receipt = { ...reading("supports",fixture),evidenceId:own.id,
+      rolePassage:{position:"RB" as const,minute:49,route:1 as const,completed:true} };
+    const base = state(watch("ash",[11,14]),watch("blair",[11,14]));
+    for (const invalid of [
+      {...own,playerId:"ash"}, {...own,scoutId:"another-scout"}, {...own,week:1}, {...own,season:0},
+      {...own,matchId:"another-match"},{...own,matchId:"another-match",watchSourceId:fixture},{...own,context:"databaseQuery" as const},{...own,id:"different-observation"}
+    ]) {
+      const s = withReturn({...base,observations:{...base.observations,[own.id]:invalid}},"blair",receipt);
+      expect(assess(s).candidates.find(c=>c.id==="blair")?.returns).toEqual([]);
+      expect(trialComparisonEvidence(s,"blair","RB").some(e=>e.kind==="return")).toBe(false);
+    }
+    const authenticated = withReturn({...base,observations:{...base.observations,[own.id]:own}},"blair",receipt);
+    // A real return is still available after old observations are compacted.
+    expect(assess(authenticated).preferredId).toBe("blair");
+    expect(assess(withReturn(base,"blair",receipt)).preferredId).toBe("blair");
+  });
   it("lets a colleague's exact timed contest distinguish a positional brief, including from an adjacent question", () => {
     const trial = {...reading("supports"),observer:"Jo Small",rolePassage:{position:"RB" as const,minute:49,route:1 as const,completed:true}};
     const base = state(watch("ash",[11,14]),watch("blair",[11,14]));

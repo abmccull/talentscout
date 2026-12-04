@@ -56,8 +56,17 @@ export function trialCaseReturns(state: GameState, playerId: string, position: P
       const original = reading.commissionedFrom && state.observations?.[reading.commissionedFrom];
       if (original && original.playerId === playerId && observationKey(original) === key) continue;
       const source = reading.evidenceId && state.observations?.[reading.evidenceId];
-      const observed = source && source.playerId === playerId && source.scoutId === state.scout.id
-        && observationKey(source) === key && gameDateOrdinal(source) === gameDateOrdinal(reading) ? source.rolePassage : undefined;
+      // A retained citation can disprove attribution. Compaction can remove the original
+      // notebook row while preserving a valid self-contained receipt.
+      if (source) {
+        const sameMatch = !!source.matchId && footballKey(source.matchId) === key;
+        const sameFootball = source.matchId && reading.footballSourceId ? sameMatch : sameMatch || observationKey(source) === key;
+        const firsthand = isFirsthandVisit(source) || (source.context === "liveMatch" && sameMatch && isMatchRolePassage(source.rolePassage));
+        if (source.id !== reading.evidenceId || source.playerId !== playerId || source.scoutId !== state.scout.id
+          || source.season !== reading.season || source.week !== reading.week || !firsthand
+          || !sameFootball) continue;
+      }
+      const observed = source ? source.rolePassage : undefined;
       const passage = isMatchRolePassage(reading.rolePassage) ? reading.rolePassage : observed;
       const exact = isMatchRolePassage(passage) && vacancyBrief[passage.position].request === vacancyBrief[position].request && rolePassageAnswers(passage, question);
       const specificity = exact ? "role" : relevance(question, position);
