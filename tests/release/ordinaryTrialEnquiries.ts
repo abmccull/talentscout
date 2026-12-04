@@ -2,6 +2,7 @@ import { expect } from "vitest";
 import type { GameState } from "@/engine/core/types";
 import type { SeniorScoutingCall } from "@/engine/core/types/seniorIntroduction";
 import { activeTrialVacancies } from "@/engine/finance/trialComparisons";
+import { trialComparisonEvidence } from "@/engine/finance/trialComparisonEvidence";
 import { trialEnquiryReceipts } from "@/engine/finance/trialEnquiries";
 import { vacancyBrief } from "@/engine/finance/seniorVacancy";
 import { useGameStore } from "@/stores/gameStore";
@@ -78,10 +79,12 @@ export async function compareForVacancy<T extends NotebookEntry>(call: SeniorSco
   const available = 320 - lead.length;
   const note = choice.football ?? "";
   const reason = lead + (note.length <= available ? note : note.slice(0, available - 1).replace(/\s+\S*$/, "") + "…");
+  const shown = (row: T) => trialComparisonEvidence(state(), row.playerId, call.position).find(s => s.sourceId === row.sourceId)?.sourceId;
   const before = state().trialComparisons;
   await store().saveTrialComparison({ vacancyId: call.id, candidateIds: [original.playerId, choice.playerId],
-    preferredId: choice.playerId, reason });
+    preferredId: choice.playerId, sourceIds: [shown(original), shown(choice)], reason });
   if (before === state().trialComparisons) return;
   return { callId: call.id, week: state().currentWeek, original: original.playerId, preferred: choice.playerId,
-    citedSource: choice.sourceId, hasRoleEvidence: hasRoleEvidence(state(), call, choice), reason };
+    citedSource: choice.sourceId, savedSources: state().trialComparisons?.[call.id]?.sourceRefs,
+    hasRoleEvidence: hasRoleEvidence(state(), call, choice), reason };
 }
