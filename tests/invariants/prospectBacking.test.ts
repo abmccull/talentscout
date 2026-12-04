@@ -161,6 +161,25 @@ it("continues only the owner's verified, commercially declined trial, including 
   }
 });
 
+it("keeps a selected client tied to the original case during its reminder and after it becomes due", () => {
+  const { state, id, report } = career();
+  const clients = [alternative, "abstract-d"].map((clubId) => ({
+    clubId, satisfaction: 70, totalReportsDelivered: 1, totalRevenue: 0, tenureWeeks: 4, preferences: [],
+    status: "active" as const, lastInteractionWeek: 1, lastInteractionSeason: 3,
+  }));
+  const reachable = { ...state, finances: { ...state.finances!, clientRelationships: clients } };
+  const available = (s: GameState) => seniorIntroductionRecipients(s, pId, report.id).map((row) => row.club.id);
+  expect(available(reachable)).toEqual(expect.arrayContaining([alternative, "abstract-d"]));
+  const selected = decide(reachable, id, { kind: "chooseClub", clubId: alternative });
+  const paused = decide(selected, id, { kind: "revisit", weeks: 1 });
+  const reminded = settleProspectBacking({ ...paused, currentWeek: paused.currentWeek + 1 });
+  for (const current of [selected, paused, reminded]) {
+    expect(available(current)).not.toContain(alternative);
+    expect(available(current)).toContain("abstract-d");
+  }
+  expect(available(decide(reminded, id, { kind: "close" }))).toContain(alternative);
+});
+
 it("a paid public office can ask for witnessed football; replay, cash, selection and the general profile respect that decision", () => {
   const { state: s, id, report } = career();
   const offer = options(s, id).find((o) => o.clubId === alternative)!;

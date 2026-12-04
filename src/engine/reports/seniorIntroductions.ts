@@ -103,7 +103,7 @@ export function seniorIntroductionRecipients(state: GameState, playerId: string,
   return [...recipients].flatMap(([clubId, reason]): SeniorRecipient[] => {
     const club = state.clubs[clubId];
     if (!backingCaseId && Object.values(state.prospectBacking ?? {}).some(c => c.playerId === playerId &&
-        c.status === "investigating" && c.destination?.clubId === clubId && canWorkBackingCase(state,c))) return [];
+        c.destination?.clubId === clubId && canWorkBackingCase(state,c))) return [];
     if (state.loanRecommendations?.some(r => r.agencyTrial && r.status === "pending" && r.playerId === playerId && r.targetClubId === clubId)) return [];
     const call = finance.seniorScoutingCall;
     const vacancy = call?.kind === "openVacancy" && call.clubId === clubId && report && canNominateForSeniorCall(state, call, report) ? call : undefined;
