@@ -562,6 +562,8 @@ export interface GameStoreState {
   openCareerClientWork: (offerId?: string, playerId?: string) => void;
   openFiledReport: (reportId: string) => void;
   pendingListingReportId: string | null;
+  /** Receipt for the report just filed on this screen transition. */
+  justFiledReportId?: string | null;
   dismissPendingListing: () => void;
 
   tapNetworkForPlayer: (

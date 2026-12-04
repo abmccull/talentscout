@@ -10,6 +10,7 @@ import {
 import { GameLayout } from "./GameLayout";
 import { DevelopmentLessons } from "./career/ScoutDevelopmentPanel";
 import { isYouthOpeningShell } from "@/lib/youthFirstHour";
+import { FiledCaseReceipt } from "./calendar/FiledCaseReceipt";
 import { openingFollowUpDayIndex } from "@/engine/youth/openingFollowUp";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -904,6 +905,7 @@ export function CalendarScreen() {
           {coverageOpen && <Suspense fallback={<p>Loading this week’s fixtures…</p>}><FixtureCoverageChoices state={gameState} /></Suspense>}
         </details>}
         <ContinentalResults state={gameState} />
+        <FiledCaseReceipt />
         <Suspense fallback={null}><ReturningProspectNotice state={gameState} onSelect={handleSelectActivity} /></Suspense>
         {activeCommission?.visit && <CommissionCoverage state={gameState} job={activeCommission} />}
         <FieldworkPlanQueue />

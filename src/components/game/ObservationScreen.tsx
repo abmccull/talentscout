@@ -626,10 +626,16 @@ const HALFTIME_APPROACHES: Array<{
 const HalftimeApproachPanel = memo(function HalftimeApproachPanel({
   selected,
   onSelect,
+  onReturnToFilm,
 }: {
   selected?: ObservationHalftimeApproach;
   onSelect: (approach: ObservationHalftimeApproach) => void;
+  onReturnToFilm?: () => void;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!selected) heading.current?.focus();
+  }, [selected]);
   return (
     <section
       className="shrink-0 border-y border-white/10 px-4 py-4 sm:px-6"
@@ -639,7 +645,7 @@ const HalftimeApproachPanel = memo(function HalftimeApproachPanel({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="dossier-eyebrow text-[var(--signal-moment)]">Half-time adjustment</p>
-          <h2 id="halftime-read-title" className="mt-0.5 text-sm font-semibold text-white">How will you watch the second half?</h2>
+          <h2 id="halftime-read-title" ref={heading} tabIndex={-1} className="mt-0.5 text-sm font-semibold text-white">How will you watch the second half?</h2>
         </div>
         {selected && <Badge variant="warning" className="text-eyebrow">Locked</Badge>}
       </div>
@@ -658,6 +664,7 @@ const HalftimeApproachPanel = memo(function HalftimeApproachPanel({
           </ChoiceCard>
         ))}
       </div>
+      {onReturnToFilm && <Button variant="link" className="mt-1" onClick={onReturnToFilm}>Back to film</Button>}
     </section>
   );
 });
@@ -1038,6 +1045,7 @@ export function ObservationScreen() {
   const insightCloseRef = useRef<HTMLButtonElement>(null);
   const notebookRef = useRef<HTMLElement>(null);
   const filmViewportRef = useRef<HTMLDivElement>(null);
+  const nextPhaseRef = useRef<HTMLButtonElement>(null);
   const insightReturnFocusRef = useRef<HTMLButtonElement | null>(null);
 
   // Derived data — optional-chain safely when activeSession is null
@@ -1205,12 +1213,16 @@ export function ObservationScreen() {
   const handleHalftimeApproach = useCallback((approach: ObservationHalftimeApproach) => {
     playSFX("page-turn");
     useGameStore.getState().setSessionHalftimeApproach(approach);
+    nextPhaseRef.current?.focus();
+  }, [playSFX]);
+
+  const returnToFilm = useCallback(() => {
     const viewport = filmViewportRef.current;
     if (viewport) {
       viewport.scrollTo({ top: 0, behavior: "instant" });
       viewport.querySelector<HTMLElement>("#observation-pitch-heading")?.focus({ preventScroll: true });
     }
-  }, [playSFX]);
+  }, []);
 
   const handleDialogueChoice = useCallback(
     (nodeId: string, optionId: string) => {
@@ -1345,7 +1357,7 @@ export function ObservationScreen() {
                   <ObservationPitch session={activeSession} phase={currentPhase} selectedPlayerId={selectedPitchPlayerId} onSelectPlayer={handlePitchPlayerSelect} />
                   {filmWatch && Boolean(activeSession.fieldwork?.completedPassages?.length) && <FieldworkExit session={activeSession} subjectId={selectedPitchPlayerId} />}
                 </div>
-                {filmWatch && isHalfTime && <HalftimeApproachPanel selected={activeSession.halftimeApproach} onSelect={handleHalftimeApproach} />}
+                {filmWatch && isHalfTime && <HalftimeApproachPanel selected={activeSession.halftimeApproach} onSelect={handleHalftimeApproach} onReturnToFilm={returnToFilm} />}
                 {!filmWatch && <aside className="flex min-h-0 min-w-0 flex-col bg-[var(--background)] pb-6 lg:overflow-y-auto" aria-label="Your scouting notebook" ref={notebookRef}>
                   {activeSession.eyeTestVersion !== 1 && <FocusPanel session={activeSession} onAllocateFocus={handleAllocateFocus} onRemoveFocus={handleRemoveFocus} selectedPlayerId={selectedPitchPlayerId} />}
                   {isHalfTime && <HalftimeApproachPanel selected={activeSession.halftimeApproach} onSelect={handleHalftimeApproach} />}
@@ -1394,9 +1406,10 @@ export function ObservationScreen() {
                   <div className="flex items-center justify-between gap-3">
                     <div className="hidden text-xs leading-5 text-zinc-400 sm:block"><span className="font-medium text-zinc-200">Passage {activeSession.currentPhaseIndex + 1} of {activeSession.phases.length}</span><br />{filmWatch ? activeSession.eyeTestMarks?.length ?? 0 : activeSession.flaggedMoments.length} recorded · {filmWatch ? "from your watch" : `${activeSession.focusTokens.available} focus remaining`}</div>
                     <div className="flex w-full items-center gap-2 sm:w-auto">
+                      {isHalfTime && !requiresHalftimeChoice && !activeSession.halftimeApproach && <Button variant="link" size="sm" onClick={() => document.getElementById("halftime-read-title")?.focus()}>Half-time choices</Button>}
                       {!isOpeningWatch && <LeaveObservationButton session={activeSession} />}
                       {insightActions.length > 0 && <Button variant="outline" className="min-h-11 shrink-0 gap-2 text-zinc-300" onClick={openInsightOverlay} aria-label="Use Insight action"><Zap size={14} aria-hidden="true" /><span className="hidden min-[430px]:inline">Insight</span><span className="tabular-nums">{insightState.points}</span></Button>}
-                      <Button variant={filmWatch ? "outline" : "default"} className="min-h-11 min-w-0 flex-1 gap-2 sm:min-w-40 sm:flex-none" onClick={openingPhaseRequiresFlag ? revealOpeningFlag : handleAdvancePhase} disabled={!isLastPhase && requiresHalftimeChoice && !openingPhaseRequiresFlag} data-tutorial-id={isOpeningWatch && activeSession.currentPhaseIndex === 0 ? "observation-advance-to-standout" : undefined}>
+                      <Button ref={nextPhaseRef} variant={filmWatch ? "outline" : "default"} className="min-h-11 min-w-0 flex-1 gap-2 sm:min-w-40 sm:flex-none" onClick={openingPhaseRequiresFlag ? revealOpeningFlag : requiresHalftimeChoice ? () => document.getElementById("halftime-read-title")?.focus() : handleAdvancePhase} data-tutorial-id={isOpeningWatch && activeSession.currentPhaseIndex === 0 ? "observation-advance-to-standout" : undefined}>
                         {isLastPhase ? "Reflect on the watch" : openingPhaseRequiresFlag ? "Find a moment to flag" : requiresHalftimeChoice ? "Choose how to watch" : "Next phase"}<ChevronRight size={16} className="shrink-0" aria-hidden="true" />
                       </Button>
                     </div>

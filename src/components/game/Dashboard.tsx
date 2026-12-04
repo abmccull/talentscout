@@ -79,6 +79,7 @@ import { ReserveDeadlineEntry } from "./agency/ProspectBackingEntry";
 import { YouthDeskDashboard } from "./dashboard/YouthDeskDashboard";
 import { PlacementAftercare } from "./youth/PlacementAftercare";
 import { DashboardCommandCenter } from "./dashboard/DashboardCommandCenter";
+import { LastFiledCaseLink } from "./dashboard/LastFiledCaseLink";
 
 // ─── component ────────────────────────────────────────────────────────────────
 
@@ -479,6 +480,7 @@ export function Dashboard() {
         <div className="relative z-10">
         <MandateDeskNotice state={gameState} open={() => setScreen("calendar")} />
         <ReserveDeadlineEntry state={gameState} />
+        <LastFiledCaseLink state={gameState} onOpen={id => { selectPlayer(id); setScreen("playerProfile"); }} />
         {/* Header */}
         <div className="mb-4 md:mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>

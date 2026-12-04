@@ -907,6 +907,7 @@ export function createReportActions(get: GetState, set: SetState) {
       set({
         gameState: nextState,
         currentScreen: isOpeningReport && !isPass ? "calendar" : "reportHistory",
+        justFiledReportId: scoredReport.id,
         ...(isPass ? { pendingListingReportId: null } : shouldOfferMarketplaceListing ? { pendingListingReportId: scoredReport.id } : {}),
       });
       queueGameplayAutosave(snapshotPersistedGameState(nextState), set);

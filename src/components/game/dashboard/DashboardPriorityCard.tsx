@@ -1,6 +1,9 @@
 "use client";
 import { ArrowRight, BellOff, Eye, Pin, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useMemo } from "react";
+import { useGameStore } from "@/stores/gameStore";
+import { weeklyCasePlayer } from "@/engine/reports/namedCaseFacts";
 import type { DashboardActionTarget, DashboardPriorityItem } from "./dashboardPriorityModel";
 export interface DashboardPriorityCardProps {
   item: DashboardPriorityItem;
@@ -18,6 +21,8 @@ const SOURCE_LABELS: Record<DashboardPriorityItem["sourceSystem"], string> = {
 };
 export function DashboardPriorityCard({ item, featured = false, orderIndex, onAction, onMarkReviewed, onSnooze, onTogglePin, onDismiss, variant = "priority" }: DashboardPriorityCardProps) {
   const isPlanning = item.id.startsWith("dashboard-planner-gap-");
+  const state = useGameStore(store => store.gameState);
+  const subject = useMemo(() => state && weeklyCasePlayer(state, item.actionTarget, item.relatedEntityIds), [state, item]);
   const urgent = !isPlanning && (item.severity === "critical" || item.severity === "high");
   return (
     <article data-testid={variant === "opportunity" ? "dashboard-opportunity-card" : "dashboard-priority-card"} data-dashboard-item-id={item.id} className={featured ? "border-l-2 border-[var(--primary)] pl-5 py-2" : "py-5"}>
@@ -31,6 +36,7 @@ export function DashboardPriorityCard({ item, featured = false, orderIndex, onAc
       {featured && item.consequence && <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--signal-moment)]">{item.consequence}</p>}
       <div className="mt-4 flex flex-wrap items-start gap-3">
         <Button variant={featured ? "default" : "outline"} onClick={() => { onMarkReviewed?.(item); onAction(item.actionTarget); }}>{item.actionLabel} <ArrowRight size={15} /></Button>
+        {subject && item.actionTarget.screen !== "playerProfile" && <Button variant="link" className="max-w-full whitespace-normal text-left" onClick={() => onAction({ screen: "playerProfile", playerId: subject.id })}>Open {subject.name}’s case</Button>}
         {(onMarkReviewed || (item.snoozable && onSnooze) || (item.pinnable && onTogglePin) || (item.dismissible && onDismiss) || item.outcomeExplanation) && (
           <details className="text-sm text-quiet">
             <summary className="min-h-11 cursor-pointer px-2 py-3">File options</summary>

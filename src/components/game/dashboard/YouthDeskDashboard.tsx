@@ -1,6 +1,8 @@
 "use client";
 
 import { ClubCrest } from "@/components/game/ClubCrest";
+import { Button } from "@/components/ui/button";
+import { weeklyCasePlayer } from "@/engine/reports/namedCaseFacts";
 import { PersonalStandingHistory } from "../career/PersonalStandingHistory";
 import { GameLayout } from "@/components/game/GameLayout";
 import { ScoutAvatar } from "@/components/game/ScoutAvatar";
@@ -10,6 +12,7 @@ import { PlacementAftercare } from "@/components/game/youth/PlacementAftercare";
 import type { GameState } from "@/engine/core/types";
 import { isYouthFirstHour } from "@/lib/youthFirstHour";
 import { DashboardCommandCenter } from "./DashboardCommandCenter";
+import { LastFiledCaseLink } from "./LastFiledCaseLink";
 import { AgencyWeekBook } from "./AgencyWeekBook";
 import { MandateDeskNotice } from "../calendar/GoalkeeperMandatePanel";
 import { ReserveDeadlineEntry } from "../agency/ProspectBackingEntry";
@@ -75,6 +78,8 @@ export function YouthDeskDashboard({
 }: YouthDeskDashboardProps) {
   const club = scout.currentClubId ? gameState.clubs[scout.currentClubId] : undefined;
   const firstHour = isYouthFirstHour(gameState);
+  const casePlayerId = activeCaseModel.playerId ?? (firstHour ? gameState.openingCase?.playerId : undefined);
+  const casePlayer = casePlayerId ? weeklyCasePlayer(gameState, { screen: "playerProfile", playerId: casePlayerId }, []) : undefined;
   const representedObjectiveKey = getYouthDeskRepresentedObjectiveKey(
     youthDeskAction.kind, currentSeason, currentWeek,
   );
@@ -127,13 +132,15 @@ export function YouthDeskDashboard({
           <AgencyWeekBook state={gameState} navigate={setScreen} />
           <MandateDeskNotice state={gameState} open={() => setScreen("calendar")} />
           <ReserveDeadlineEntry state={gameState} />
+          <LastFiledCaseLink state={gameState} exceptPlayerId={casePlayer?.id} onOpen={id => onDashboardAction({ screen: "playerProfile", playerId: id })} />
 
           <section aria-labelledby="dashboard-active-case-title" className="mt-5">
-            <div className="mb-3">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3">
 
               <h2 id="dashboard-active-case-title" className="dossier-eyebrow">
                 Active case
               </h2>
+              {casePlayer && <Button variant="link" className="max-w-full whitespace-normal text-left" onClick={() => onDashboardAction({ screen: "playerProfile", playerId: casePlayer.id })}>Open {casePlayer.name}’s case</Button>}
 
             </div>
             <YouthActiveCaseBoard

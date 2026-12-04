@@ -7,7 +7,7 @@ import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { useGameStore, type GameScreen } from "@/stores/gameStore";
 import { useTutorialStore, type TutorialSequenceId } from "@/stores/tutorialStore";
-import { shouldLockGuidedNavigation } from "@/components/game/tutorial/guidedSession";
+import { allowsFiledCaseReview, shouldLockGuidedNavigation } from "@/components/game/tutorial/guidedSession";
 import { ScreenHelpButton } from "@/components/game/tutorial/ScreenHelpButton";
 import { GuidedChecklist } from "@/components/game/tutorial/GuidedChecklist";
 import { ScoutAvatar } from "@/components/game/ScoutAvatar";
@@ -367,6 +367,7 @@ export function GameLayout({
   const { playSFX } = useAudio();
   const guidedSessionInProgress = useTutorialStore((state) => state.guidedSessionActive);
   const currentGuidedTask = useTutorialStore((state) => state.currentGuidedTask);
+  const hasFiledReport = useGameStore(({ gameState }) => currentGuidedTask === "advancedWeek" && Boolean(gameState && Object.values(gameState.reports ?? {}).some(report => report.scoutId === gameState.scout.id)));
   // A stale task absent from this career's mentor catalog cannot lock navigation.
   const guidedSessionActive = shouldLockGuidedNavigation(guidedSessionInProgress, currentGuidedTask);
 
@@ -490,6 +491,7 @@ export function GameLayout({
 
   function isGuidedNavigationLocked(screen: GameScreen): boolean {
     if (!guidedSessionActive) return false;
+    if (allowsFiledCaseReview(currentGuidedTask, hasFiledReport, screen)) return false;
     if (screen === currentScreen) return false;
     return screen !== guidedNavigationDestination;
   }
@@ -567,7 +569,7 @@ export function GameLayout({
           <button
             ref={menuButtonRef}
             onClick={() => setSidebarOpen(true)}
-            disabled={guidedSessionActive}
+            disabled={guidedSessionActive && !allowsFiledCaseReview(currentGuidedTask, hasFiledReport, "dashboard")}
             title={guidedSessionActive ? "Finish the highlighted tutorial step first" : undefined}
             className={`flex h-11 w-11 items-center justify-center rounded-lg text-zinc-300 transition hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 ${firstHourFocus} disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent`}
             aria-label="Open navigation menu"
