@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import type { GameState, Observation } from "@/engine/core/types";
+import { assessTrialCandidateCases, orderTrialCandidates, trialReturnCitationId } from "@/engine/finance/trialCasePreference";
+import { trialComparisonEvidence } from "@/engine/finance/trialComparisonEvidence";
+import type { FollowUpQuestionId, FollowUpReading } from "@/engine/observation/watchQuestionDefinitions";
+
+const pair = [{ id: "ash", name: "Ash" }, { id: "blair", name: "Blair" }];
+function watch(playerId: string, range: [number,number], fixture = playerId + "/first"): Observation {
+  return { id: playerId + "/" + fixture, matchId: fixture, playerId, scoutId: "me", season: 1, week: 1, context: "liveMatch",
+    notes: [], flaggedMoments: [], attributeReadings: [{ attribute: "marking", perceivedValue: 12, confidence: .6,
+      observationCount: 1, rangeLow: range[0], rangeHigh: range[1] }] };
+}
+function state(...observations: Observation[]): GameState {
+  return { currentSeason: 1, currentWeek: 5, scout: { id: "me", firstName: "Dorothy", lastName: "Reid" },
+    observations: Object.fromEntries(observations.map(o => [o.id,o])), fixtures: {}, reflectionJournal: {}, reports: {} } as GameState;
+}
+function reading(polarity?: FollowUpReading["direction"], source = "game-two"): FollowUpReading {
+  return { sourceId: source, footballSourceId: source, observer: "D. Reid", place: "Moorfield", evidenceId: source + "/note",
+    direction: polarity, detail: "The defender recovered in time to head the far-post delivery clear.", season: 1, week: 3 };
+}
+function withReturn(s: GameState, id: string, value: FollowUpReading, q: FollowUpQuestionId = "trial-RB"): GameState {
+  return { ...s, followUpWatchHistory: { ...s.followUpWatchHistory, [id]: { ...s.followUpWatchHistory?.[id],
+    [q]: [...(s.followUpWatchHistory?.[id]?.[q] ?? []), value] } } };
+}
+const assess = (s: GameState) => assessTrialCandidateCases(s,"RB",pair);
+
+describe("using a second match in a trial decision", () => {
+  it("allows corroboration to break a close call and a poor return to move it the other way", () => {
+    const base = state(watch("ash",[11,14]),watch("blair",[11,14]));
+    expect(assess(base).preferredId).toBeUndefined();
+    const confirms = withReturn(base,"blair",reading("supports"));
+    expect(assess(confirms)).toMatchObject({preferredId:"blair", priorPreferredId:undefined, changed:true});
+    expect(assess(confirms).candidates[0]).toMatchObject({id:"blair",standing:"strong",priorStanding:"supported"});
+    const weak = withReturn(base,"blair",reading("concerns"));
+    expect(assess(weak).preferredId).toBe("ash");
+    expect(assess(weak).candidates[1].standing).toBe("concern");
+    expect(orderTrialCandidates(weak,"RB",pair,p=>p.id)).toEqual(pair);
+    expect(orderTrialCandidates(confirms,"RB",pair,p=>p.id)).toEqual([pair[1],pair[0]]);
+  });
+  it("holds an opposed pair of direct observations open while leaving other eligible players selectable", () => {
+    const first = { ...watch("ash",[11,14]),rolePassage:{position:"RB" as const, route:0 as const, minute:15, completed:false} };
+    const base = state(first,watch("blair",[8,11]));
+    const opposed = withReturn(base,"ash",reading("supports"));
+    expect(assess(opposed).candidates.find(c=>c.id==="ash")).toMatchObject({standing:"mixed",priorStanding:"concern"});
+    expect(assess(opposed).preferredId).toBeUndefined();
+    expect(assess(opposed).candidates).toHaveLength(2);
+  });
+  it("abstains on quiet, out-of-role, future, copied, uncited or unsigned legacy returns", () => {
+    const base = state(watch("ash",[11,14]),watch("blair",[11,14]));
+    const onFile = Object.values(base.observations)[1];
+    for (const candidate of [
+      withReturn(base,"blair",reading()),
+      withReturn(base,"blair",reading("supports"),"chanceCreation"),
+      withReturn(base,"blair",{...reading("supports"),week:7}),
+      withReturn(base,"blair",{...reading("supports",onFile.matchId),commissionedFrom:onFile.id}),
+      withReturn(base,"blair",{...reading("supports"),evidenceId:undefined}),
+    ]) {
+      expect(assess(candidate).preferredId).toBeUndefined();
+      expect(assess(candidate).changed).toBe(false);
+    }
+    const observedOnly = withReturn(base,"blair",{...reading(),detail:"Two tackles and an interception."},"defensiveIntervention");
+    expect(assess(observedOnly).candidates[1].standing).toBe("supported");
+  });
+  it("preserves an independently observed action when its return question was unrelated or inconclusive", () => {
+    const event = { ...watch("ash",[10,13],"game-two"),week:3,rolePassage:{position:"RB" as const,route:1 as const,minute:42,completed:true} };
+    const base = state(event,watch("blair",[8,11]));
+    for (const q of ["chanceCreation","trial-RB"] as const) {
+      const quiet = withReturn(base,"ash",{...reading(),evidenceId:undefined},q);
+      expect(assess(quiet).preferredId).toBe("ash");
+      expect(assess(quiet).priorPreferredId).toBe("ash");
+      expect(assess(quiet).changed).toBe(false);
+    }
+  });
+  it("tolerates incomplete old passages and estimates without a valid known range", () => {
+    const damaged = {...watch("blair",[11,99]),rolePassage:{position:"RB",route:7,minute:38}} as unknown as Observation;
+    expect(assess(state(watch("ash",[8,11]),damaged)).preferredId).toBeUndefined();
+  });
+  it("counts one physical match once across question history, a filed watch and a forwarded copy", () => {
+    const event = {...watch("blair",[11,14],"match:sum"), week:3, rolePassage:{position:"RB" as const,route:0 as const,minute:32,completed:true}};
+    const r = {...reading("supports","sum"),evidenceId:event.id};
+    const base=state(watch("ash",[8,11]),event);
+    let result=withReturn(base,"blair",r,"defensiveIntervention");
+    result=withReturn(result,"blair",{...r,sourceId:"colleague",footballSourceId:"fixture:sum"});
+    const b=assess(result).candidates[0];
+    expect(b).toMatchObject({id:"blair",standing:"supported",priorStanding:"open"});
+    expect(b.returns).toHaveLength(1);
+    expect(b.returns[0].specificity).toBe("role");
+    const cited=trialComparisonEvidence(result,"blair","RB").find(x=>x.kind==="return");
+    expect(cited?.sourceId).toBe(trialReturnCitationId(b.returns[0].question,b.returns[0].reading));
+  });
+  it("keeps a strong established role case ahead of a thin adjacent question", () => {
+    const direct = {...watch("ash",[11,14]),rolePassage:{position:"RB" as const,route:1 as const,minute:42,completed:true}};
+    const base = withReturn(state(direct,watch("blair",[8,11])),"ash",reading("supports","ash-two"));
+    const noisy = withReturn(base,"blair",reading("supports"),"defensiveIntervention");
+    expect(assess(noisy).preferredId).toBe("ash");
+    expect(assess(noisy).candidates[1].standing).toBe("supported");
+  });
+});

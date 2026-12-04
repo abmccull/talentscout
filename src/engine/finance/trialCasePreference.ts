@@ -1,4 +1,4 @@
-import type { GameState, Observation, Position } from "../core/types";
+import type { GameState, MatchRolePassage, Observation, Position } from "../core/types";
 import { describeRolePassage, rolePassageAnswers } from "../match/rolePassages";
 import { gameDateOrdinal } from "../core/gameDate";
 import { footballKey, questionReadings, returnSourceKey } from "../observation/returnReadingHistory";
@@ -33,7 +33,13 @@ function relevance(question: FollowUpQuestionId, position: Position): TrialCaseR
 
 /** Quiet visits are visible, but a ranking needs a directional action the observer actually filed. */
 function direction(entry: TrialCaseReturn) {
-  return entry.reading.evidenceId ? entry.reading.direction : undefined;
+  const value = entry.reading.direction;
+  return entry.reading.evidenceId && (value === "supports" || value === "concerns" || value === "mixed") ? value : undefined;
+}
+
+function usablePassage(p: MatchRolePassage | undefined): p is MatchRolePassage {
+  return !!p && Object.hasOwn(vacancyBrief, p.position) && typeof p.completed === "boolean" && (p.route === 0 || p.route === 1)
+    && Number.isInteger(p.minute) && p.minute >= 0 && p.minute <= 120;
 }
 
 function observationKey(watch: Observation) {
@@ -52,14 +58,14 @@ export function trialCaseReturns(state: GameState, playerId: string, position: P
       const key = returnSourceKey(reading);
       const original = reading.commissionedFrom && state.observations?.[reading.commissionedFrom];
       if (original && original.playerId === playerId && observationKey(original) === key) continue;
-      visited.add(key);
       const source = reading.evidenceId && state.observations?.[reading.evidenceId];
       const passage = source && source.playerId === playerId && source.scoutId === state.scout.id
         && observationKey(source) === key && gameDateOrdinal(source) === gameDateOrdinal(reading) ? source.rolePassage : undefined;
-      const exact = passage && vacancyBrief[passage.position].request === vacancyBrief[position].request && rolePassageAnswers(passage, question);
+      const exact = usablePassage(passage) && vacancyBrief[passage.position].request === vacancyBrief[position].request && rolePassageAnswers(passage, question);
       const specificity = exact ? "role" : relevance(question, position);
       if (!specificity) continue;
       const item = { question, reading, specificity };
+      if (direction(item)) visited.add(key);
       const previous = selected.get(key);
       if (!previous || (direction(item) ? !direction(previous) || (specificity === "role" && previous.specificity === "related")
         : !direction(previous) && specificity === "role")) selected.set(key, item);
@@ -82,7 +88,7 @@ function initialActions(watches: readonly Observation[], position: Position, vis
     const key = observationKey(watch);
     if (visits.has(key)) continue;
     const passage = watch.rolePassage;
-    if (passage && vacancyBrief[position].request === vacancyBrief[passage.position].request) {
+    if (usablePassage(passage) && vacancyBrief[position].request === vacancyBrief[passage.position].request) {
       actions.push({ key, specific: true, polarity: passage.completed ? "supports" : "concerns",
         detail: passage.minute + "′ · The player " + describeRolePassage(passage) + "." });
       continue;
@@ -97,8 +103,8 @@ function initialActions(watches: readonly Observation[], position: Position, vis
       continue;
     }
     // A bounded field estimate can suggest a trial. An interval straddling midscale cannot distinguish candidates.
-    const estimate = watch.attributeReadings?.find(r => r.attribute === skill && r.confidence > 0
-      && r.rangeLow !== undefined && r.rangeHigh !== undefined && r.rangeLow <= r.rangeHigh);
+    const estimate = watch.attributeReadings?.find(r => r.attribute === skill && r.confidence > 0 && r.confidence <= 1
+      && Number.isFinite(r.rangeLow) && Number.isFinite(r.rangeHigh) && r.rangeLow! >= 1 && r.rangeHigh! <= 20 && r.rangeLow! <= r.rangeHigh!);
     if (!estimate || (estimate.rangeLow! <= 10 && estimate.rangeHigh! >= 10)) continue;
     const label = skill.replace(/([A-Z])/g, " $1").toLowerCase();
     actions.push({ key, specific: false, polarity: estimate.rangeLow! > 10 ? "supports" : "concerns",
@@ -163,7 +169,10 @@ export function assessTrialCandidateCases(state: GameState, position: Position, 
 
 /** Preserve the original stable order for ties and expose the same evidence order in the career pickers. */
 export function orderTrialCandidates<T>(state: GameState, position: Position, candidates: T[], playerId: (row: T) => string) {
-  if (candidates.length < 2) return candidates;
+  if (candidates.length < 2 || (!state.followUpQuestions && !state.followUpWatchHistory)) return candidates;
   const byId = new Map(candidates.map(row => [playerId(row), row]));
-  return assessTrialCandidateCases(state, position, [...byId.keys()].map(id => ({ id, name: "" }))).candidates.map(c => byId.get(c.id)!);
+  const assessment = assessTrialCandidateCases(state, position, [...byId.keys()].map(id => ({ id, name: "" })));
+  // A quietly completed visit does not displace the director's original listing.
+  if (!assessment.candidates.some(c => c.returns.some(direction))) return candidates;
+  return assessment.candidates.map(c => byId.get(c.id)!);
 }
