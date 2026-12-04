@@ -1,8 +1,8 @@
 import type {
-  Club, GameState, PlacementAdvice, PlacementFamilyPriority, PlacementMandate,
+  Club, GameState, PlacementAdvice, PlacementMandate,
   PlacementOffer, PlacementReport, ScoutReport, UnsignedYouth,
 } from "../core/types";
-import { createRNG } from "../rng";
+import { placementFamilyPriority } from "./placementFamilyPriority";
 import { normalizeCountryKey } from "../../lib/country";
 import { getReportMarketAudience, type ReportMarketAudience } from "../reports/reportAudience";
 import { quoteAgencyPlacement } from "../finance/agencyPlacementAgreements";
@@ -119,8 +119,7 @@ export function createPlacementOffer(
 ): PlacementOffer {
   const competingPlayers = countPlacementPositionCompetition(state, club, youth.player.position);
   const seniorBench = youth.player.age >= 16 && competingPlayers <= 2;
-  const priority = createRNG(`${state.seed}/family-priority/${youth.player.id}`)
-    .pick<PlacementFamilyPriority>(["home", "coaching", "minutes"]);
+  const priority = placementFamilyPriority(state.seed, youth.player.id);
   const expires = addGameWeeks(state.currentWeek, state.currentSeason, 4, seasonLength);
   const remainingWeeks = seasonLength - state.currentWeek;
   const targetSeason = remainingWeeks < 8 ? state.currentSeason + 1 : state.currentSeason;
