@@ -17,6 +17,15 @@ export const watchQuestionLens: Record<FollowUpQuestionId, ScoutingQuestionId> =
   receivingPressure: "pressure", chanceCreation: "decisions", defensiveIntervention: "movement", keeperHandling: "execution", firstTouch: "execution",
 };
 
+export function questionPracticeFormat(question: FollowUpQuestionId): "smallSided" | "fullPitch" {
+  return question === "firstTouch" || watchQuestionLens[question] === "pressure" ? "smallSided" : "fullPitch";
+}
+
+export function practiceConditions(match: "smallSided" | "fullPitch") {
+  return match === "smallSided" ? "Small-sided practice gives the receiver less space. Watch whether a defender closes."
+    : "Eleven-a-side practice. The player may have to wait for a chance to show this action.";
+}
+
 export interface FollowUpReading extends GameDate {
   sourceId: string;
   /** Physical source independent of a booking, file or observer receipt. */

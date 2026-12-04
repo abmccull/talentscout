@@ -6,7 +6,7 @@ import type { Activity, GameState } from "@/engine/core/types";
 import { getWeekFixtureIds, WEEKDAY_NAMES as days } from "@/engine/core/gameDate";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { ordinaryCoverageEvents, ordinaryFixtureObservers, ordinaryFixtureVisit } from "@/engine/finance/ordinaryFixtureCoverage";
-import { FOLLOW_UP_QUESTIONS, watchQuestionLens, type FollowUpQuestionId } from "@/engine/observation/watchQuestionDefinitions";
+import { FOLLOW_UP_QUESTIONS, practiceConditions, questionPracticeFormat, watchQuestionLens, type FollowUpQuestionId } from "@/engine/observation/watchQuestionDefinitions";
 import { questionRole } from "@/engine/observation/trialRoleQuestions";
 import { rangeAttribute } from "@/engine/finance/fixtureObservationFocus";
 import { canScheduleFieldworkPlan, fieldworkDays } from "@/engine/observation/fieldworkPlanning";
@@ -58,7 +58,7 @@ function BookingChoices({ state, playerId }: { state: GameState; playerId: strin
   const booked = ownerMatch && state.schedule.activities.some(a => a?.type === "attendMatch" && a.targetId === ownerMatch.id);
   const question = state.followUpQuestions![playerId].question;
   const prior = Object.values(state.reflectionJournal ?? {}).findLast(entry => entry.fieldworkRoster?.includes(playerId));
-  const match = question === "receivingPressure" || question === "firstTouch" ? "smallSided" : "fullPitch";
+  const match = questionPracticeFormat(question);
   const opponent = useMemo(() => prior && getReturnMatchOpponents(state, playerId)[match], [state, prior, playerId, match]);
   const returnVisit: Activity | undefined = prior && opponent ? { type: "followUpSession", slots: 1, targetId: playerId,
     fieldVisitReturn: { sourceSessionId: prior.id, match }, scoutingQuestionId: watchQuestionLens[question],
@@ -117,7 +117,7 @@ function BookingChoices({ state, playerId }: { state: GameState; playerId: strin
       </div>
     </div>}
     {returnBooked && <p>Your return game is on the calendar.</p>}
-    {returnVisit && returnDay !== undefined && <div><p>{match === "smallSided" ? "Small-sided practice gives you a chance to see a touch in traffic." : "The full-pitch practice opens space to follow the player away from the ball."}</p><Button size="sm" variant="outline" onClick={() => {
+    {returnVisit && returnDay !== undefined && <div><p>{practiceConditions(match)}</p><Button size="sm" variant="outline" onClick={() => {
       store.scheduleActivity(returnVisit, returnDay);
       if (!useGameStore.getState().gameState?.schedule.activities.some(a => a?.fieldVisitReturn && a.targetId === playerId))
         setFeedback("That appointment is no longer available.");

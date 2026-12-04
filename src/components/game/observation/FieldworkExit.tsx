@@ -5,6 +5,7 @@ import type { Activity } from "@/engine/core/types";
 import type { ObservationSession } from "@/engine/observation/types";
 import { getReturnMatchOpponents, getReturnWatchAlternative, RETURN_MATCHES } from "@/engine/observation/eyeTestFollowUp";
 import { returnDayAlternative } from "@/engine/observation/returnWatchDecision";
+import { practiceConditions, questionPracticeFormat } from "@/engine/observation/watchQuestionDefinitions";
 import { isUnannotatedBookmark } from "@/engine/observation/frameComparison";
 import { canScheduleFieldworkPlan, fieldworkDays, fieldworkNamedPlayers, FIELDWORK_DAYS } from "@/engine/observation/fieldworkPlanning";
 import { useGameStore } from "@/stores/gameStore";
@@ -13,12 +14,16 @@ import { Button } from "@/components/ui/button";
 export function FieldworkExit({ session, subjectId }: { session: ObservationSession; subjectId: string | null }) {
   const state = useGameStore(s => s.gameState);
   const inWeek = useGameStore(s => Boolean(s.weekSimulation));
-  const [match, setMatch] = useState<keyof typeof RETURN_MATCHES>("fullPitch");
+  const [chosenFormat, setFormat] = useState<{subjectId:string; match:keyof typeof RETURN_MATCHES}>();
   const [preferredDay, setDay] = useState<number>();
   const available = useGameStore.getState().getAvailableCalendarActivities();
   const subject = subjectId && fieldworkNamedPlayers(session).includes(subjectId)
     ? session.players.find(player => player.playerId === subjectId) : undefined;
   const mark = session.eyeTestMarks?.findLast(item => item.playerId === subject?.playerId && !item.contextual && !isUnannotatedBookmark(item));
+  const commissioned = subject ? state?.followUpQuestions?.[subject.playerId]?.question : undefined;
+  const pressure = mark?.interpretation === "pressureResponse" || mark?.hypothesis?.question === "receivingSpace" || mark?.hypothesis?.question === "pressExit";
+  const suggested = commissioned ? questionPracticeFormat(commissioned) : pressure || session.scoutingQuestionId === "pressure" ? "smallSided" : "fullPitch";
+  const match = subject && chosenFormat?.subjectId === subject.playerId ? chosenFormat.match : suggested;
   const markedClip = mark && session.recordedFilm?.[mark.phaseIndex];
   const earlierOpponent = session.eyeTestFollowUp?.opponent?.clubId;
   const opponent = useMemo(() => state && subject ? getReturnMatchOpponents(state, subject.playerId, mark?.id,
@@ -60,12 +65,10 @@ export function FieldworkExit({ session, subjectId }: { session: ObservationSess
         </select></label>}
     </div>
     {visit && <label className="flex flex-wrap items-center gap-2 text-sm">Return fixture
-      <select className="min-h-11 rounded border border-[var(--border)] bg-[var(--background)] px-2" value={match} onChange={event => setMatch(event.target.value as typeof match)}>
+      <select className="min-h-11 rounded border border-[var(--border)] bg-[var(--background)] px-2" value={match} onChange={event => subject && setFormat({subjectId:subject.playerId,match:event.target.value as typeof match})}>
         {Object.entries(RETURN_MATCHES).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
       </select>{opponent?.name}</label>}
-    {visit && <p className="my-1 text-sm">{mark?.nextTest.trim() || (match === "smallSided"
-      ? "Look for the receiver’s first touch when the defender closes."
-      : "Watch the runs the player makes before a teammate releases the ball.")}</p>}
+    {visit && <p className="my-1 text-sm">{mark?.nextTest.trim() || practiceConditions(match)}</p>}
     <p className="my-1 text-sm text-[var(--muted-foreground)]">{day === undefined
       ? "Keep an option for the planner. No day is booked until you choose an available slot."
       : `Book one day on ${FIELDWORK_DAYS[day]}, or finish with the day free.`}</p>

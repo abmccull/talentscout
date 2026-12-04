@@ -10,12 +10,14 @@ import type { EyeTestClipV3 } from "@/engine/observation/touchlineFilmTypes";
 import { getReturnMatchOpponents, getReturnWatchAlternative } from "@/engine/observation/eyeTestFollowUp";
 import { isHalfTimePhase } from "@/engine/observation/session";
 import { fieldworkDays } from "@/engine/observation/fieldworkPlanning";
+import { practiceConditions, questionPracticeFormat } from "@/engine/observation/watchQuestionDefinitions";
 import { findTouchlineEncounter } from "@/engine/rivals/touchlineEncounter";
 import { loadGame, saveGame } from "@/lib/db";
+import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { executeInsightAction } from "@/engine/insight/actions";
 import { createRNG } from "@/engine/rng";
-import type { EyeTestMarkInput } from "@/engine/core/types";
+import type { Activity, EyeTestMarkInput } from "@/engine/core/types";
 import { eyeTestFrameAt, getEyeTestPossession, sampleTouchlineFilm, playEyeTestClip, projectEyeTestPoint, recordEyeTestFilm, resolveEyeTestFact } from "@/engine/observation/eyeTestPossessions";
 import { buildInitialAssessment, buildSessionEvidenceCards, getEvidenceClaimOptions,
   getEvidenceNextTestOptions, getEvidenceUnknownOptions } from "@/engine/scout/evidenceModel";
@@ -66,6 +68,40 @@ afterEach(() => {
 });
 
 describe("field notebook", () => {
+  it("books pressure work on the small-sided pitch and preserves the ground and opponents across reload", async () => {
+    for (const q of ["receivingPressure","firstTouch","trial-CM","trial-LW","trial-RW"] as const)
+      expect(questionPracticeFormat(q)).toBe("smallSided");
+    for (const q of ["trial-GK","keeperHandling","trial-CB","chanceCreation"] as const)
+      expect(questionPracticeFormat(q)).toBe("fullPitch");
+    expect(practiceConditions("smallSided")).toContain("whether a defender closes");
+    const opened = await open();
+    const actors = opened.recordedFilm![0].actors.filter(actor => !actor.contextual);
+    const player = actors.find(a => a.position === "LW" || a.position === "RW" || a.position === "CM") ?? actors[0];
+    store().selectFieldworkSubject(player.id);
+    expect(store().markEyeTestObservation(markFor(player.id,2))).toBe(true);
+    store().completeFieldworkPassage(opened.id,0);
+    expect(store().finishFieldwork(player.id)).toBe(true);
+    const position = resolvePlayerEntity(store().gameState!,player.id)!.player.position;
+    const question = position === "LW" ? "trial-LW" : position === "RW" ? "trial-RW" : position === "CM" ? "trial-CM" : "receivingPressure";
+    store().setFollowUpQuestion(player.id,question);
+    const state = store().gameState!;
+    expect(state.followUpQuestions?.[player.id]?.question).toBe(question);
+    const match = questionPracticeFormat(question);
+    const opponent = getReturnMatchOpponents(state,player.id)[match]!;
+    const request:Activity = {type:"followUpSession",targetId:player.id,slots:1,description:"Return against "+opponent.name,
+      scoutingQuestionId:"pressure",fieldVisitReturn:{sourceSessionId:opened.id,match},attendPersonally:true};
+    const day = fieldworkDays(state,request,state.reflectionJournal[opened.id])[0];
+    store().scheduleActivity(request,day);
+    await saveGame(2,"Pressure return",store().gameState!);
+    const restored = (await loadGame(2))!;
+    const booking = restored.schedule.activities[day]!;
+    expect(booking.fieldVisitReturn).toEqual({sourceSessionId:opened.id,match:"smallSided"});
+    expect(booking.returnOpponent?.clubId).toBe(opponent.clubId);
+    expect(booking.observationGround!.playersPerSide).toBeLessThan(11);
+    expect(booking.groundRoster).toContain(player.id);
+    expect(restored.followUpQuestions![player.id].latest).toBeUndefined();
+  },30000);
+
   it("settles one field passage with zero claims and books a named ordinary return exactly once after reload", async () => {
     const opened = await open();
     const subject = opened.recordedFilm![0].actors.find(actor => !actor.contextual)!;
