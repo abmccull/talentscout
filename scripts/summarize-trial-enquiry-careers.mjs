@@ -51,7 +51,8 @@ export function summarizeTrialEnquiries(runs) {
   const totals = {};
   for (const policy of ["own-solo", "director-first", "player-first"]) {
     const careers = runs.filter(r => r.policy === policy);
-    const moves = careers.flatMap(r => r.nominations), follow = careers.flatMap(r => r.afterNextWindow);
+    const moves = careers.flatMap(r => r.nominations.filter(n => r.vacancyIds.includes(n.callId)));
+    const follow = careers.flatMap(r => r.afterNextWindow.filter(n => r.vacancyIds.includes(n.callId)));
     const calls = careers.flatMap(r => r.enquiries);
     for (const career of careers) assert.equal(career.enquiries.length, new Set(career.enquiries.map(r => r.season + "/" + r.week)).size,
       "More than one introduction charged in a week");
