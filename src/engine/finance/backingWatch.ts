@@ -88,7 +88,7 @@ function filedMatchEvidence(state: GameState, playerId: string, clubId: string, 
     const rating = state.matchRatings?.[fixture.id]?.[playerId];
     const detail = documentedRoleAction(watch, question)
       || (rating?.source === "attended" && rating.fixtureId === fixture.id && rating.playerId === playerId
-        && (rating.minutesPlayed ?? 0) > 0 && matchQuestionDetail(question, rating.stats));
+        && (rating.minutesPlayed ?? 0) > 0 && matchQuestionDetail(question, rating.witnessedStats ?? rating.stats));
     if (detail && (!latest || gameDateOrdinal(watch) > gameDateOrdinal(latest))) {
       latest = { kind: "ownerWatch", evidenceId: watch.id, sourceId, detail, observer: ownerName(state), week: watch.week, season: watch.season };
     }

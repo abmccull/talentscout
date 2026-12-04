@@ -102,7 +102,7 @@ export function recordOwnerFollowUps(before: GameState, after: GameState): GameS
     const match = observation.matchId && after.fixtures[observation.matchId];
     if (match && (match.week !== observation.week || (match.season !== undefined && match.season !== observation.season))) continue;
     const rating = match && after.matchRatings?.[match.id]?.[id];
-    const stats = rating && rating.source === "attended" && !journal && rating.stats;
+    const stats = rating && rating.source === "attended" && !journal && (rating.witnessedStats ?? rating.stats);
     const matchDetail = stats && matchQuestionDetail(question.question, stats);
     const touch = question.question === "firstTouch" && observation.attributeReadings.find(r => r.attribute === "firstTouch" && r.confidence > 0
       && Number.isInteger(r.rangeLow) && Number.isInteger(r.rangeHigh));

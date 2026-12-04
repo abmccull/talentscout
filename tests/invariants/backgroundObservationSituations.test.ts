@@ -200,10 +200,15 @@ describe("background observation situation authority", () => {
     useGameStore.setState({ gameState: { ...state, fixtures: { ...state.fixtures, [fixture.id]: fixture } } });
     const store = useGameStore.getState();
     store.startMatch(fixture.id);
-    store.setFocus(away.playerIds[0], "technical");
+    const active = useGameStore.getState().activeMatch!;
+    const phaseIndex = active.phases.findIndex(phase => phase.events.some(e => e.attributesRevealed.length && away.playerIds.includes(e.playerId)));
+    expect(phaseIndex).toBeGreaterThanOrEqual(0);
+    for (let i = 0; i < phaseIndex; i++) store.advancePhase();
+    const playerId = active.phases[phaseIndex].events.find(e => e.attributesRevealed.length && away.playerIds.includes(e.playerId))!.playerId;
+    store.setFocus(playerId, "technical");
     store.endMatch();
     const observation = Object.values(useGameStore.getState().gameState!.observations)
-      .find((record) => record.matchId === fixture.id && record.playerId === away.playerIds[0]);
+      .find((record) => record.matchId === fixture.id && record.playerId === playerId);
     expect(observation?.regionalContext?.countryId).toBe("brazil");
   }, 30_000);
 

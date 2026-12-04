@@ -224,6 +224,14 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
     if (!Array.isArray(raw[key])) return invalidState(`expected array ${key}`);
   }
   const state = raw as unknown as GameState;
+  const watch = state.activeFixtureWatch;
+  if (watch !== undefined && (!isObjectRecord(watch) || typeof watch.fixtureId !== "string"
+    || !Number.isInteger(watch.currentPhase) || watch.currentPhase < 0 || !Array.isArray(watch.focusSelections)
+    || watch.focusSelections.length > 3 || watch.focusSelections.some(focus => !isObjectRecord(focus)
+      || typeof focus.playerId !== "string" || !["technical","physical","mental","tactical","general"].includes(focus.lens)
+      || !Array.isArray(focus.phases) || focus.phases.some(i => !Number.isInteger(i) || i < 0 || i > watch.currentPhase)))) {
+    return invalidState("invalid match watch");
+  }
   if (!state.countries.length || !state.countries.every((country) => typeof country === "string" && country.length > 0)) {
     return invalidState("invalid country list");
   }

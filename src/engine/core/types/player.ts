@@ -418,6 +418,8 @@ export interface PlayerMatchRating {
   minutesPlayed?: number;
   rating: number;
   eventCount: number;
+  /** Actions shown in the scout’s passages. Older attended rows kept these in stats. */
+  witnessedStats?: MatchPlayerStats;
   stats: MatchPlayerStats;
   source: "attended" | "simulated";
 }

@@ -61,6 +61,7 @@ import type {
   InjuryResult,
   InjurySetbackResult,
   NPCScoutWeekResult,
+  OfficialFixture,
   PlayerDevelopmentResult,
   SimulatedFixture,
   TickResult,
@@ -510,19 +511,17 @@ function generateAttendance(
  *
  * Match tempo and the share of chances depend on lineups, conditions and home advantage.
  */
-function simulateFixture(
+export function resolveOfficialFixture(
+  state: GameState,
   fixture: Fixture,
-  season: number,
-  country: string,
-  clubs: Record<string, Club>,
-  managerProfiles: Record<string, ManagerProfile>,
-  players: Record<string, Player>,
-  rng: RNG,
-  cards: CardEvent[],
-  disciplinaryRecords: Record<string, DisciplinaryRecord> = {},
-  loanSelectionPriorities?: ReadonlyMap<string, LoanSelectionPriority>,
-  editions?: GameState["continentalCompetitions"],
-): SimulatedFixture {
+  disciplinaryRecords = decrementSuspensions(state.disciplinaryRecords ?? {}),
+  loanSelectionPriorities = createLoanSelectionPriorityIndex(state.activeLoans ?? []),
+): OfficialFixture {
+  const { clubs, managerProfiles, players, continentalCompetitions: editions } = state;
+  const season = fixture.season ?? state.currentSeason;
+  const country = fixture.continentalHostCountry ?? state.leagues[fixture.leagueId]?.country ?? "";
+  const rng = createRNG(`${state.runManifest?.rootSeed ?? state.seed}:official:s${season}:w${fixture.week}:${fixture.id}`);
+  const cards: CardEvent[] = [];
   const homeClub = clubs[fixture.homeClubId];
   const awayClub = clubs[fixture.awayClubId];
 
@@ -583,6 +582,12 @@ function simulateFixture(
     weather,
     scorers,
     playerRatings,
+    officialEvents: {
+      cards,
+      substitutions: [...homePlayed, ...awayPlayed].flatMap(appearance => appearance.replaces ? [{
+        playerOutId: appearance.replaces, playerInId: appearance.player.id, minute: appearance.entered,
+      }] : []),
+    },
   };
 }
 
@@ -591,7 +596,6 @@ function simulateFixture(
  */
 function simulateWeekFixtures(
   state: GameState,
-  rng: RNG,
   cards: CardEvent[],
   disciplinaryRecords?: Record<string, DisciplinaryRecord>,
 ): SimulatedFixture[] {
@@ -601,24 +605,20 @@ function simulateWeekFixtures(
     state.activeLoans ?? [],
   );
 
-  for (const id of getWeekFixtureIds(state.fixtures, state.currentSeason, state.currentWeek)) {
+  for (const id of [...getWeekFixtureIds(state.fixtures, state.currentSeason, state.currentWeek)].sort()) {
     const fixture = state.fixtures[id];
     if (!fixture.played) {
-      results.push(
-        simulateFixture(
-          fixture,
-          state.currentSeason,
-          state.leagues[fixture.leagueId]?.country ?? "",
-          state.clubs,
-          state.managerProfiles,
-          state.players,
-          rng,
-          cards,
-          records,
-          loanSelectionPriorities,
-          state.continentalCompetitions,
-        ),
-      );
+      const official = resolveOfficialFixture(state, fixture, records, loanSelectionPriorities);
+      results.push(official);
+      cards.push(...official.officialEvents.cards);
+    } else if (fixture.pendingWeeklyAccounting && fixture.officialEvents && fixture.homeGoals !== undefined
+      && fixture.awayGoals !== undefined && fixture.attendance !== undefined && fixture.weather) {
+      // The match summary posted the score. Apply form, appearances, cards and injuries
+      // here with the rest of the competition, including after a save and reload.
+      const { pendingWeeklyAccounting: _pending, ...played } = fixture;
+      results.push({ ...played, played: true, homeGoals: fixture.homeGoals, awayGoals: fixture.awayGoals,
+        attendance: fixture.attendance, weather: fixture.weather, playerRatings: state.matchRatings[id] });
+      cards.push(...fixture.officialEvents.cards);
     }
   }
 
@@ -710,11 +710,11 @@ export function simulateHistoricalWorldMatchWeeks(
     const cardEvents: CardEvent[] = [];
     const detailedFixtures = simulateWeekFixtures(
       weekState,
-      rng,
       cardEvents,
       availableDisciplinaryRecords,
     );
     const abstractWeek = simulateAbstractCompetitionWeek({
+      resolvedFixtureIds: new Set(detailedFixtures.map(f => f.id)),
       worldSeed: state.seed,
       disciplinaryRecords: availableDisciplinaryRecords,
       season: state.currentSeason,
@@ -1969,8 +1969,9 @@ export function processWeeklyTick(state: GameState, rng: RNG, openingFatigue = s
 
   // 1. Simulate fixtures (pass decremented disciplinary records so suspended players are excluded)
   const allCardEvents: CardEvent[] = [];
-  const detailedFixturesPlayed = simulateWeekFixtures(state, rng, allCardEvents, currentDisciplinary);
+  const detailedFixturesPlayed = simulateWeekFixtures(state, allCardEvents, currentDisciplinary);
   const abstractWeek = simulateAbstractCompetitionWeek({
+    resolvedFixtureIds: new Set(detailedFixturesPlayed.map(f => f.id)),
     worldSeed: state.seed,
     disciplinaryRecords: currentDisciplinary,
     season: state.currentSeason,
@@ -2022,11 +2023,12 @@ export function processWeeklyTick(state: GameState, rng: RNG, openingFatigue = s
   );
 
   // 5. Injuries
-  const injuries = processInjuries(state, rng, fixturesPlayed, playerInputs);
+  const injuryRng = createRNG(`${state.runManifest?.rootSeed ?? state.seed}:injuries:s${state.currentSeason}:w${state.currentWeek}`);
+  const injuries = processInjuries(state, injuryRng, fixturesPlayed, playerInputs);
 
   const injurySetbacks = buildWeeklyInjurySetbacks(
     state,
-    rng,
+    injuryRng,
     injuries,
     SERIOUS_INJURY_THRESHOLD,
     developmentEnvironmentIndex,

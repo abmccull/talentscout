@@ -268,6 +268,8 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
     resetGameplayAutosaveWatermark();
     terminateWeeklySimulationWorker();
     set({
+      activeMatch: null,
+      lastMatchResult: null,
       isAdvancingWeek: false,
       activeWeeklyTransactionId: null,
       activeSaveLoadId: null,
@@ -324,6 +326,8 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
       scenarioOutcome: null,
       scenarioOutcomeScenarioId: null,
       pendingCelebration: null,
+      activeMatch: null,
+      lastMatchResult: null,
       activeSession: resumableSession,
       lastReflectionResult: resumedReflection,
       sessionReturnScreen: resumableSession
@@ -343,12 +347,18 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
       weeklyTransactionError: null,
     });
 
+    const watch = scenarioSafeState.activeFixtureWatch;
+    if (!resumableSession && watch) {
+      get().startMatch(watch.fixtureId);
+      if (!get().activeMatch) set({ gameState: { ...scenarioSafeState, activeFixtureWatch: undefined } });
+    }
+
     if (hadPendingAutosave || allocatedPortraitsOnLoad) {
       // Newly visible legacy/pack bindings must persist with the same live ledger.
       // An already-started old write cannot be cancelled. Commit the loaded
       // career behind it so that old I/O can never become the final autosave.
       queueGameplayAutosave(
-        snapshotPersistedGameState(scenarioSafeState, resumableSession),
+        snapshotPersistedGameState(get().gameState ?? scenarioSafeState, resumableSession),
         set,
       );
     }
