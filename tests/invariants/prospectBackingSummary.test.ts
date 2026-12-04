@@ -47,7 +47,8 @@ it("retains post-refusal minutes for a closed case over rollover, counting a rep
   before.prospectBacking = { [item.id]: item };
   function sheet(id: string, week: number, minutes: number): SimulatedFixture {
     return { id, season: 1, week, played: true, leagueId: "division", homeClubId: "new", awayClubId: "old",
-      playerRatings: { p: { fixtureId: id, playerId: "p", fixtureSide: "home", minutesPlayed:minutes, started:true, source:"simulated", stats:{}, rating:7,eventCount:0 } } } as SimulatedFixture;
+      homeGoals: 0, awayGoals: 0, weather: "clear", attendance: 8000,
+      playerRatings: { p: { fixtureId: id, playerId: "p", fixtureSide: "home", minutesPlayed:minutes, started:true, source:"simulated", stats:{}, rating:7,eventCount:0 } } };
   }
   const final = sheet("final",38,25);
   for (const f of [sheet("pre-refusal",1,90),sheet("after-refusal",26,65),final]) {
