@@ -2,6 +2,7 @@
 
 import { formatStanding, signedStanding } from "@/engine/career/standingDisplay";
 import { JudgmentTimeline } from "./career/JudgmentTimeline";
+import { IndustryAwardList } from "./agency/IndustryAwardList";
 
 import { useGameStore } from "@/stores/gameStore";
 import { Button } from "@/components/ui/button";
@@ -255,6 +256,7 @@ export function SeasonAwardsScreen() {
 
   const { seasonAwardsData } = gameState;
   const { season, clubName, stats: savedStats, scoutAwards, leagueAwards } = seasonAwardsData;
+  const industryAwards = gameState.finances?.awards.filter((award) => award.season === season) ?? [];
   const stats = savedStats.reputationBasis === "recorded" ? savedStats : {
     ...savedStats, ...seasonStandingRecord(gameState.scout, season, savedStats.reputationEnd),
   };
@@ -294,6 +296,12 @@ export function SeasonAwardsScreen() {
             <ArrowRight aria-hidden="true" size={18} />
           </Button>
         </header>
+        {industryAwards.length > 0 && (
+          <section aria-label="Industry awards" className="border-t border-[var(--border)] py-6">
+            <h2 className="font-editorial text-2xl">Industry awards</h2>
+            <IndustryAwardList awards={industryAwards} />
+          </section>
+        )}
         <JudgmentTimeline state={gameState} season={season} />
         <ScoutAwards awards={scoutAwards} />
         <LeagueAwards awards={leagueAwards} />

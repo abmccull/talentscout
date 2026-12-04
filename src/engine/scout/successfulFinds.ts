@@ -203,6 +203,9 @@ export function settleSuccessfulFinds(
 ): GameState {
   const date = { season: before.currentSeason, week: before.currentWeek },
     now = gameDateOrdinal(date);
+  const previousWinners = new Set((state.finances?.awards ?? [])
+    .filter((award) => award.type === "discoveryOfYear" && award.season < date.season)
+    .map((award) => award.playerId));
   const placements = registrations(state).filter((r) => {
     const player = before.players?.[r.playerId];
     return (
@@ -210,7 +213,7 @@ export function settleSuccessfulFinds(
       player?.clubId === r.clubId &&
       !player.onLoan &&
       (!player.contractClubId || player.contractClubId === r.clubId) &&
-      !state.scout.verifiedFinds?.[r.playerId]?.awardEvidence
+      !previousWinners.has(r.playerId)
     );
   });
   if (!placements.length) return state;
@@ -236,7 +239,7 @@ export function settleSuccessfulFinds(
           ? m.type === "youthSigning"
           : m.id === registration.movementId && ["permanentTransfer", "freeAgentSigning", "loanBuyOption"].includes(m.type)),
     );
-    if (!move || (find && (find.registrationId !== move.id || find.awardEvidence)) || !atOriginalClub(moves, move, now))
+    if (!move || (find && find.registrationId !== move.id) || !atOriginalClub(moves, move, now))
       continue;
     for (const sheet of sheets.get(clubId) ?? []) {
       const row = hostRating(sheet, registration);
@@ -316,7 +319,7 @@ export function settleSuccessfulFinds(
           actionRequired: false,
         });
       }
-      if (find.awardEvidence || date.season < find.seasonForm.season) break;
+      if (date.season < find.seasonForm.season) break;
       const form = find.seasonForm.season === date.season ? find.seasonForm : freshForm(date.season);
       if (date.week < form.lastWeek || (date.week === form.lastWeek && form.lastFixtureIds.includes(sheet.fixture.id)))
         continue;
@@ -332,6 +335,9 @@ export function settleSuccessfulFinds(
       find = {
         ...find,
         seasonForm,
+        // Each season needs a fresh run. Keep the latest qualifying spell even
+        // if a subsequent appearance takes the running average below the mark.
+        awardEvidence: find.awardEvidence?.season === date.season ? find.awardEvidence : undefined,
         ...(seasonForm.appearances >= 5 &&
           seasonForm.minutes >= SUSTAINED_SENIOR_MINUTES &&
           averageRating >= 7.2 && {

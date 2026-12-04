@@ -12,6 +12,7 @@ import { applyBalanceTransaction } from "../finance/expenses";
 import { backingRoleQuestion } from "../finance/backingWatch";
 import { backingDestinations, backingReports, canWorkBackingCase, hasBackingApproach } from "./prospectBackingAccess";
 import { currentBackingCase } from "./prospectBackingRecords";
+import { backingMarketBrief, soundOutBackingOffice } from "./prospectBackingMarket";
 import { seniorIntroductionRecipients, seniorIntroductionQuotes, sendSeniorIntroduction } from "./seniorIntroductions";
 export { prospectBackingCases } from "./prospectBackingRecords";
 export { settleProspectBacking } from "./prospectBackingSettlement";
@@ -30,16 +31,19 @@ export function prospectBackingOptions(s: GameState, id: string): BackingOption[
     const previous = hasBackingApproach(s, c, clubId);
     const selected = c.destination?.clubId === clubId ? c.destination : undefined;
     const price = previous ? 0 : fee;
-    const restriction =
-      !previous && earlierCall
+    const question = selected ?? backingRoleQuestion(s, clubId, position);
+    const report = backingReports(s, c, clubId)[0];
+    const market = backingMarketBrief(s.clubs[clubId], c, report);
+    const restriction = market.reply?.status === "decline"
+      ? "The recruitment office has declined this enquiry."
+      : !previous && earlierCall
         ? "This week’s call was used with " + earlierCall + "."
         : price > (s.finances?.balance ?? 0) && price > 0
           ? "The agency cannot cover this introduction."
           : undefined;
-    const question = selected ?? backingRoleQuestion(s, clubId, position);
-    const report = backingReports(s, c, clubId)[0];
     const recipient =
       selected &&
+      market.reply?.status !== "decline" &&
       report &&
       seniorIntroductionRecipients(s, c.playerId, report.id, c.id).find((row) => row.club.id === clubId);
     const evidenceRequest = requiresRoleEvidence
@@ -51,6 +55,7 @@ export function prospectBackingOptions(s: GameState, id: string): BackingOption[
       position,
       need,
       contact,
+      market,
       fee: price,
       restriction,
       requiresRoleEvidence,
@@ -143,6 +148,7 @@ export function applyProspectBackingDecision(s: GameState, id: string, decision:
         finances: { ...f, transactions: [...f.transactions.slice(0, -1), { ...debit, category: "operatingCost" }] },
       };
     }
+    const reply = !prior ? soundOutBackingOffice(updated, c, s.clubs[option.clubId]) : undefined;
     const event = prior
       ? {
           kind: "review" as const,
@@ -155,8 +161,9 @@ export function applyProspectBackingDecision(s: GameState, id: string, decision:
           date: today,
           clubId: option.clubId,
           cost: option.fee,
+          reply,
           sourceId: option.fee ? referenceId : undefined,
-          text: "You approached " + option.contact + " about the " + option.position + " role.",
+          text: "You approached " + option.contact + " about the " + option.position + " role. " + reply!.detail,
         };
     return save(updated, {
       ...c,

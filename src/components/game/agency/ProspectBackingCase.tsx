@@ -9,7 +9,9 @@ import type { BackingOption, BackingStatus, ProspectBackingCase as Case, Prospec
 import { backingWatchEvidence } from "@/engine/finance/backingWatch";
 import { prospectBackingOptions } from "@/engine/reports/prospectBacking";
 import { currentBackingCase, prospectBackingCases } from "@/engine/reports/prospectBackingRecords";
-import { canWorkBackingCase } from "@/engine/reports/prospectBackingAccess";
+import { canWorkBackingCase, hasBackingApproach } from "@/engine/reports/prospectBackingAccess";
+import { backingRegistrationTiming } from "@/engine/reports/backingRegistrationTiming";
+import { backingOfficeReply } from "@/engine/reports/prospectBackingMarket";
 import { prospectBackingSummary } from "@/engine/reports/prospectBackingSummary";
 import { useGameStore } from "@/stores/gameStore";
 import { BackingWatch } from "../calendar/BackingWatch";
@@ -31,45 +33,95 @@ function currentStatus(state: GameState, item: Case) {
 }
 type Decide = (input: ProspectBackingDecision) => Promise<void>;
 
+const feeSignal = { withinRange: "Within fee range", aboveRange: "Above fee range", unknown: "Fee range unknown" };
+const signalOrder = { withinRange: 0, unknown: 1, aboveRange: 2 };
+
+function ReceiverReply({ reply }: { reply: NonNullable<BackingOption["market"]["reply"]> }) {
+  return <div role="status" className="border-l-2 border-[var(--border)] pl-3">
+    <p className="font-semibold">Recruitment office · {when(reply.date)}</p>
+    <p>{reply.detail}</p>
+  </div>;
+}
+
+function RegistrationWindow({ timing }: { timing: NonNullable<ReturnType<typeof backingRegistrationTiming>> }) {
+  return <p className="text-sm leading-6">{timing.status === "outOfTime"
+    ? `The referral deadline is ${when(timing.deadline)}. The earliest the club can register this player is ${when(timing.firstPossible)}, after this report expires.`
+    : `Registration ${timing.status === "waiting" ? "opens" : "is open from"} ${when(timing.opens)} through ${when(timing.closes)}. The referral runs through ${when(timing.deadline)}. The agency earns its registration fee when the player signs.`}</p>;
+}
+
+function OtherClientWork({ state, playerId }: { state: GameState; playerId: string }) {
+  const currentScreen = useGameStore(s => s.currentScreen);
+  const call = state.finances?.seniorScoutingCall;
+  if (!call || call.closed || call.nominationId || state.scout.primarySpecialization === "youth" ||
+    gameDateOrdinal({ season: state.currentSeason, week: state.currentWeek }) > gameDateOrdinal(call.expires)) return null;
+  const club = state.clubs[call.clubId];
+  const subject = state.players[call.playerId];
+  if (!club || !subject || subject.id === playerId) return null;
+  const name = subject.firstName + " " + subject.lastName;
+  return <aside aria-label="Other client work" className="border-l-2 border-[var(--border)] pl-3">
+    <p><strong>{club.name}</strong> {call.kind === "openVacancy"
+      ? `has a ${call.position} trial place. The director mentioned ${name}.`
+      : `is waiting for your opinion on ${name}.`} Reply by {when(call.expires)}.</p>
+    {currentScreen !== "calendar" && <Button size="sm" variant="link" className="min-h-11 px-0" onClick={() => useGameStore.getState().setScreen("calendar")}>Open scouting calendar</Button>}
+  </aside>;
+}
+
 function ClubChoice({ state, item, options, disabled, decide }: {
   state: GameState; item: Case; options: BackingOption[]; disabled: boolean; decide: Decide;
 }) {
   const [selectedId, select] = useState("");
-  const available = options.filter(option => item.status !== "investigating" || option.clubId !== item.destination?.clubId);
+  const available = options.filter(option => item.status !== "investigating" || option.clubId !== item.destination?.clubId)
+    .sort((a,b) => {
+      const aClosed = a.restriction || a.market.reply?.status === "decline";
+      const bClosed = b.restriction || b.market.reply?.status === "decline";
+      return Number(Boolean(aClosed)) - Number(Boolean(bClosed)) || signalOrder[a.market.signal] - signalOrder[b.market.signal];
+    });
   const selected = available.find(option => option.clubId === (selectedId || item.destination?.clubId)) ?? available[0];
-  const resuming = selected && selected.clubId === item.destination?.clubId;
+  const resuming = selected && hasBackingApproach(state, item, selected.clubId);
   const canPay = !selected?.fee || (state.finances?.balance ?? 0) >= selected.fee;
+  const timing = selected?.reportId && selected.market.reply?.status !== "decline"
+    ? backingRegistrationTiming(state,item,selected.reportId,selected.clubId) : undefined;
   return <details className="mt-2">
     <summary className="min-h-11 w-fit cursor-pointer py-3 font-medium">{item.destination ? item.status === "investigating" ? "Consider another club" : "Reopen a club enquiry" : "Find another club"}</summary>
     {!selected ? <p className={muted}>Your agency has no other club with a known opening or relevant contact for this player. You can revisit the case before it expires.</p> : <div className="space-y-2 pb-3">
       <label className="grid gap-1">Known destination
         <select className={control} value={selected.clubId} onChange={e => select(e.target.value)}>
-          {available.map(option => <option key={option.clubId} value={option.clubId}>{option.clubName} · {option.position}</option>)}
+          {available.map(option => <option key={option.clubId} value={option.clubId}>{option.clubName} · {option.position} · {option.market.reply?.status === "decline" ? "Enquiry declined" : feeSignal[option.market.signal]}</option>)}
         </select>
       </label>
-      <p>{selected.need}</p><p className={muted}>{selected.contact} · {selected.context}</p>
-      <p className="font-medium">{selected.label}</p>
-      {selected.evidenceRequest && <p>{selected.evidenceRequest}</p>}
-      <Button size="sm" variant="outline" disabled={disabled || !canPay || !!selected.restriction} onClick={() => decide({ kind: "chooseClub", clubId: selected.clubId, reportId: selected.reportId })}>
+      <p>{selected.need}</p>
+      <p>{selected.market.detail}</p>
+      <p className={muted}>{selected.contact} · {selected.context}</p>
+      {timing && <RegistrationWindow timing={timing} />}
+      {selected.market.reply && <ReceiverReply reply={selected.market.reply} />}
+      {selected.market.reply?.status !== "decline" && <>
+        <p className="font-medium">{selected.label}</p>
+        {selected.evidenceRequest && <p>{selected.evidenceRequest}</p>}
+      </>}
+      {!selected.restriction && selected.market.reply?.status !== "decline" && <p>{resuming
+        ? "You can resume this enquiry without using another call."
+        : `This uses your one outgoing trial call this week. ${selected.fee ? money.format(selected.fee) + " leaves the agency account when you call." : "There is no introduction fee."}`}</p>}
+      {selected.market.reply?.status !== "decline" && <Button size="sm" variant="outline" disabled={disabled || !canPay || !!selected.restriction} onClick={() => decide({ kind: "chooseClub", clubId: selected.clubId, reportId: selected.reportId })}>
         {resuming ? "Resume with" : "Approach"} {selected.clubName} · {money.format(selected.fee)}
-      </Button>
-      {selected.restriction ? <p className={muted}>{selected.restriction}</p> : !canPay && <p className={muted}>Available agency cash is {money.format(state.finances?.balance ?? 0)}.</p>}
+      </Button>}
+      {selected.restriction && selected.market.reply?.status !== "decline" && <p className={muted}>{selected.restriction}</p>}
+      {!selected.restriction && !canPay && <p className={muted}>Available agency cash is {money.format(state.finances?.balance ?? 0)}.</p>}
     </div>}
   </details>;
 }
 
 function Refer({ state, item, option, disabled, decide }: {
-  state: GameState; item: Case; option?: BackingOption; disabled: boolean; decide: Decide;
+  state: GameState; item: Case; option: BackingOption; disabled: boolean; decide: Decide;
 }) {
   const [terms, choose] = useState<"guaranteed" | "upside">("guaranteed");
   const [acceptedReport, accept] = useState("");
   const club = item.destination!;
   const evidence = backingWatchEvidence(state,item.playerId,club.clubId,club.question,item.opened);
-  const quote = option?.quotes.find(row => row.choice === terms);
-  const risk = !!option?.reportId && acceptedReport === option.reportId;
+  const quote = option.quotes.find(row => row.choice === terms);
+  const risk = !!option.reportId && acceptedReport === option.reportId;
   return <details className="mt-2">
     <summary className="min-h-11 w-fit cursor-pointer py-3 font-medium">Recommend to {club.clubName}</summary>
-    {!option?.reportId ? <div className="space-y-2 pb-2">
+    {!option.reportId ? <div className="space-y-2 pb-2">
       <p>The receiving club needs a report your agency can share with them.</p>
       <Button size="sm" variant="outline" disabled={disabled} onClick={() => useGameStore.getState().startReport(item.playerId)}>Prepare a report</Button>
     </div> : !quote ? <p className={muted}>This club has no funded registration terms available.</p> : <div className="space-y-2 pb-3">
@@ -82,6 +134,21 @@ function Refer({ state, item, option, disabled, decide }: {
         quoteId: quote.id, choice: terms, ...(!evidence && { acceptUncertainty: true }) })}>Send recommendation</Button>
     </div>}
   </details>;
+}
+
+function Investigation({ state, item, option, disabled, decide }: {
+  state: GameState; item: Case; option: BackingOption; disabled: boolean; decide: Decide;
+}) {
+  const [review, setReview] = useState(false);
+  const visit = <BackingWatch state={state} caseId={item.id} playerId={item.playerId} clubId={option.clubId} question={option.question} opened={item.opened} />;
+  return <>
+    {option.evidenceRequest && <p>{option.evidenceRequest}</p>}
+    <Refer state={state} item={item} disabled={disabled} decide={decide} option={option} />
+    {option.requiresRoleEvidence || !option.reportId ? visit : <details onToggle={event => setReview(event.currentTarget.open)}>
+      <summary className="min-h-11 w-fit cursor-pointer py-3 font-medium">Review the role evidence or book a return visit</summary>
+      {review && visit}
+    </details>}
+  </>;
 }
 
 function Record({ state, item, showReport }: { state: GameState; item: Case; showReport: boolean }) {
@@ -121,6 +188,9 @@ function CaseBody({ state, item }: { state: GameState; item: Case }) {
   const next = dates.find(d => d.weeks === weeks) ?? dates[0];
   const latest = item.history.at(-1);
   const destinationOption = options.find(option => option.clubId === item.destination?.clubId);
+  const reply = item.destination && backingOfficeReply(item,item.destination.clubId);
+  const timing = item.status === "referred" || (item.status === "investigating" && destinationOption?.reportId && reply?.status !== "decline")
+    ? backingRegistrationTiming(state,item,destinationOption?.reportId) : undefined;
   async function decide(input: ProspectBackingDecision) {
     if (disabled || !canAct) return;
     setSaving(true);
@@ -136,16 +206,19 @@ function CaseBody({ state, item }: { state: GameState; item: Case }) {
     <h3 className="font-semibold">Backing {item.playerName}</h3>
     <p className={muted}>{item.position} · {item.clubName} · {when(item.opened)} · {currentStatus(state,item)}</p>
     <p className="leading-6">{item.originalReason}</p>
-    {latest && latest.text !== item.originalReason && <p role="status"><strong>{when(latest.date)}</strong> · {latest.text}</p>}
+    {latest && !latest.reply && latest.text !== item.originalReason && <p role="status"><strong>{when(latest.date)}</strong> · {latest.text}</p>}
     {canAct && <p className={muted}>Decision window through {when(item.expires)}.</p>}
     {item.status === "revisit" && item.due && <p role="status">Revisit booked for {when(item.due)}.</p>}
     {item.destination && <p><strong>{item.destination.clubName}</strong> · {item.destination.need}</p>}
-    {canAct && item.destination && item.status === "investigating" && <>
-      {destinationOption?.evidenceRequest && <p>{destinationOption.evidenceRequest}</p>}
-      <BackingWatch state={state} caseId={item.id} playerId={item.playerId} clubId={item.destination.clubId} question={item.destination.question} opened={item.opened} />
-      {destinationOption ? <Refer key={item.destination.clubId} state={state} item={item} disabled={disabled} decide={decide} option={destinationOption} />
-        : <p className={muted}>The club no longer has an available route for this referral.</p>}
-    </>}
+    {reply && <ReceiverReply reply={reply} />}
+    {timing && <RegistrationWindow timing={timing} />}
+    {canAct && timing?.status === "outOfTime" && <Button size="sm" variant="outline" disabled={disabled}
+      onClick={() => useGameStore.getState().startReport(item.playerId)}>Prepare a fresh report</Button>}
+    {canAct && reply?.status === "decline" && <p>That enquiry is closed. You can try a different club or set the case aside.</p>}
+    {canAct && <OtherClientWork state={state} playerId={item.playerId} />}
+    {canAct && item.status === "investigating" && reply?.status !== "decline" && timing?.status !== "outOfTime" &&
+      (destinationOption ? <Investigation key={destinationOption.clubId} state={state} item={item} option={destinationOption} disabled={disabled} decide={decide} />
+        : <p className={muted}>The club no longer has an available route for this referral.</p>)}
     {canAct && <fieldset disabled={disabled} className="min-w-0">
       <ClubChoice state={state} item={item} options={options} disabled={disabled} decide={decide} />
       <div className="flex flex-wrap items-center gap-x-4">{next && <details>

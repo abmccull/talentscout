@@ -124,7 +124,7 @@ export interface ScoutReport {
   reputationDelta?: number;
   /** Reputation change applied when the report was retrospectively validated. */
   accuracyReputationDelta?: number;
-  /** Dated first review of the original accountable report. */
+  /** Date this revision first received a measured filing-time accuracy grade. */
   accuracyReviewDate?: import("./player").GameDate;
 
   /** Club's subsequent decision on the scouted player. */

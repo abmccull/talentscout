@@ -238,7 +238,7 @@ export interface ClientFieldwork {
   status: "active" | "delivered" | "expired" | "withdrawn";
   employeeId?: string;
   delegated?: GameDate;
-  staffNote?: { employeeName: string; employeeId?: string; sourceId?: string; date: GameDate; readings: string[]; attributes?: PlayerAttribute[] };
+  staffNote?: { employeeName: string; employeeId?: string; sourceId?: string; subjectName?: string; date: GameDate; readings: string[]; attributes?: PlayerAttribute[] };
   verifyingFrom?: GameDate;
   verifiedObservationId?: string;
   reportId?: string;
@@ -643,6 +643,8 @@ export interface FinancialRecord {
       label?: string;
     };
     employeeShares?: Array<{ employeeId: string; amount: number; sources: string[]; units: number; totalUnits: number }>;
+    /** Paid delivery evidence when sales credit for the cash belongs to another employee. */
+    contributingWorkIds?: string[];
   }[];
   /**
    * Monotonic ordinal for player-triggered financial actions. It is persisted

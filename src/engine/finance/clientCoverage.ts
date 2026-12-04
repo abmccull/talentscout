@@ -224,6 +224,7 @@ export function settleCommissionCoverage(state: GameState, before: GameState): G
     return r.attribute.replace(/([A-Z])/g, " $1").toLowerCase() + " " + range + "/20";
   });
   return finish(true, { employeeName: employee.name, employeeId: employee.id, sourceId: visit.sourceId,
+    subjectName: player.player.firstName + " " + player.player.lastName,
     date: { season: visit.season, week: visit.week }, readings, attributes: visible.map(r => r.attribute) });
 }
 

@@ -48,7 +48,7 @@ import {
 } from "@/engine/firstTeam";
 import { generateBoardProfile } from "@/engine/firstTeam/boardAI";
 import { hasDeliveredTransferReport } from "@/engine/firstTeam/transferTracker";
-import { registrationCredits } from "@/engine/reports/registrationCreditRecords";
+import { industryAwardEvidence } from "@/engine/finance/awards";
 import {
   calculateDepartmentBonusPool,
   calculateGoldenParachute,
@@ -270,6 +270,7 @@ export function validateMatureReportCasesAtSeasonEnd(
   if (reportCases.length === 0) return { state, messages: [] };
 
   const signings = indexReportSignings(state);
+  const reviewDate = { season: completedSeason, week: getSeasonLength(state.fixtures ?? {}, completedSeason) };
   const updatedReports = { ...state.reports };
   let changed = false;
   let validationScout = state.scout;
@@ -291,7 +292,12 @@ export function validateMatureReportCasesAtSeasonEnd(
         ? getMatureCareerOutcome(state, report, entity.player, signings.get(report.id), completedSeason)
         : undefined);
       if (accuracy === report.attributeAccuracyRating && outcome === report.postTransferRating) continue;
-      updatedReports[report.id] = { ...report, attributeAccuracyRating: accuracy, postTransferRating: outcome };
+      updatedReports[report.id] = {
+        ...report,
+        attributeAccuracyRating: accuracy,
+        postTransferRating: outcome,
+        ...(report.attributeAccuracyRating === undefined && legacyAccuracy === undefined && { accuracyReviewDate: reviewDate }),
+      };
       changed = true;
     }
     const reviewed = updatedReports[accountableReport.id];
@@ -305,15 +311,14 @@ export function validateMatureReportCasesAtSeasonEnd(
     if (!reportCase.wasPreviouslyValidated) {
       const projected = updateReputation(validationScout, { type: "reportValidated", accuracy: accountableAccuracy });
       validationScout = recordReputationChange(validationScout, {
-        id: "accuracy:" + accountableReport.id, season: completedSeason, week: getSeasonLength(state.fixtures ?? {},completedSeason),
+        id: "accuracy:" + accountableReport.id, ...reviewDate,
         playerId: accountableReport.playerId, label: "Filed assessment reviewed · " + displayName,
       }, projected.reputation - before);
       const comparison = originalAbilityComparison(accountableReport);
       if (comparison) accuracyHistory.push({ week: state.currentWeek, season: state.currentSeason, ...comparison });
     }
     const accuracyReputationDelta = +(validationScout.reputation - before).toFixed(1);
-    updatedReports[reviewed.id] = { ...reviewed, accuracyReputationDelta,
-      ...(!reportCase.wasPreviouslyValidated && {accuracyReviewDate:{season:completedSeason,week:getSeasonLength(state.fixtures ?? {},completedSeason)}}) };
+    updatedReports[reviewed.id] = { ...reviewed, accuracyReputationDelta };
     const reviewContext = reviewed.postTransferRating === undefined
       ? "The filing-time assessment is complete. The career outcome is still pending competitive evidence."
       : `Career outcome: ${reviewed.postTransferRating}/100.`;
@@ -1001,7 +1006,7 @@ export function processWeeklySeasonRollover(
           newState.scout,
           completedSeason,
           getSeasonLength(newState.fixtures, completedSeason),
-          { registrations:registrationCredits(newState), reports:newState.reports },
+          industryAwardEvidence(newState),
         );
         if (industryAwards.wonAwards.length > 0) {
           let awardedScout = newState.scout;

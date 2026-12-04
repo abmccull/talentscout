@@ -50,6 +50,24 @@ beforeAll(async () => {
     history:[{kind:"approach",clubId,date,cost:0}]});
 });
 
+it("reuses a dated shareable field note without booking a second visit, preserving private, simulated and unresolved evidence", () => {
+  const fixture = { ...state.fixtures[fixtureId], played: true, season: 1, week: 1 };
+  const watch: Observation = { id: "filed", playerId, scoutId: state.scout.id, week: 1, season: 1, context: "liveMatch",
+    matchId: fixtureId, flaggedMoments: [], notes: [], attributeReadings: [] };
+  const rating = { fixtureId, playerId, source: "attended" as const, rating: 6.8, eventCount: 2, stats: { tackles: 2 }, minutesPlayed: 90 };
+  const s = { ...state, currentWeek: 4, fixtures: { [fixture.id]: fixture }, observations: { filed: watch },
+    matchRatings: { [fixtureId]: { [playerId]: rating } } };
+  const answer = (s: GameState) => backingWatchEvidence(s, playerId, clubId, "defensiveIntervention", { season: 1, week: 3 });
+  expect(answer(s)).toMatchObject({ kind: "ownerWatch", evidenceId: "filed", sourceId: fixtureId, week: 1, detail: "Match record · tackles 2." });
+  expect(answer({ ...s, matchRatings: { [fixtureId]: { [playerId]: { ...rating, source: "simulated" } } } })).toBeUndefined();
+  expect(answer({ ...s, observations: { filed: { ...watch, week: 5 } } })).toBeUndefined();
+  expect(answer({ ...s, followUpQuestions: { [playerId]: { question: "defensiveIntervention", opened: { season: 1, week: 3 },
+    latest: { season: 1, week: 4, sourceId: "return", observer: "You", place: "return", detail: "No evidence." } } } })).toBeUndefined();
+  const privateReport = { id: "private", playerId, scoutId: state.scout.id, evidenceObservationIds: [watch.id], intendedClubId: "private-client" } as ScoutReport;
+  expect(answer({ ...s, reports: { private: privateReport } })).toBeUndefined();
+  expect(backingWatchEvidence(s, playerId, clubId, "receivingPressure")).toBeUndefined();
+});
+
 it("ties different questions for the same winger to actual receiving tactics",() => {
   const club = state.clubs[clubId];
   const forStyle = (tacticalIdentity:"highPress"|"wingPlay"|"counterAttacking",position:"RW"|"LB"|"RB"="RW") => backingRoleQuestion({...state,clubs:{

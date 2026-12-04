@@ -25,6 +25,7 @@ import { TerritoryTrialPanel } from "./agency/TerritoryTrialPanel";
 import { deriveRegionalPresence } from "@/engine/world/regionalPresence";
 import { getScoutHomeCountry } from "@/engine/world/travel";
 import { LegacyTab } from "./agency/LegacyTab";
+import { eligibleForIndustryAwards } from "@/engine/finance/awards";
 import { AgencyStrategyPanel } from "./agency/AgencyStrategyPanel";
 import { canChangeAgencyOperatingPolicy } from "@/engine/finance/agencyStrategy";
 
@@ -63,7 +64,6 @@ export function AgencyScreen({ initialTab = "infrastructure" }: { initialTab?: T
   const pendingEvents = gameState?.finances?.pendingEmployeeEvents ?? [];
   const clientRelationships = gameState?.finances?.clientRelationships ?? [];
   const satelliteOffices = gameState?.finances?.satelliteOffices ?? [];
-  const awards = gameState?.finances?.awards ?? [];
   const countries = gameState?.countries ?? [];
 
   if (!gameState?.finances) return null;
@@ -103,6 +103,7 @@ export function AgencyScreen({ initialTab = "infrastructure" }: { initialTab?: T
 
   // Filter tabs by tier and career path
   const visibleTabs = tabs.filter((t) => {
+    if (t.id === "legacy" && isIndependent) return eligibleForIndustryAwards(scout) || finances.awards.length > 0;
     if (t.id === "events" && isIndependent && pendingEvents.length > 0) return true;
     // Independent-only tabs use independentTier and require independent path
     if (t.independentOnly) {
@@ -323,9 +324,8 @@ export function AgencyScreen({ initialTab = "infrastructure" }: { initialTab?: T
 
           {resolvedTab === "legacy" && (
             <LegacyTab
-              awards={awards}
+              state={gameState}
               finances={finances}
-              currentSeason={gameState.currentSeason}
             />
           )}
         </div>

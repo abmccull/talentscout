@@ -508,9 +508,12 @@ describe("report case accountability", () => {
     } as unknown as GameState;
     const first = validateMatureReportCasesAtSeasonEnd(state, 3);
     expect(first.state.reports.placed.postTransferRating).toBeUndefined();
+    expect(first.state.reports.placed.accuracyReviewDate).toEqual({ season: 3, week: 38 });
+    expect(first.state.reports.later.accuracyReviewDate).toEqual(first.state.reports.placed.accuracyReviewDate);
     expect(first.state.reports.later.attributeAccuracyRating).toBe(100);
     expect(first.state.scout.accuracyHistory).toEqual([{ week: 1, season: 4, predictedCA: 67, actualCA: 67 }]);
     const second = validateMatureReportCasesAtSeasonEnd(first.state, 4);
+    expect(second.state.reports.placed.accuracyReviewDate).toEqual(first.state.reports.placed.accuracyReviewDate);
     expect(second.state.reports.placed.attributeAccuracyRating).toBe(100);
     // The same player cleared the much lower filing standard for the unplaced revision.
     expect(second.state.reports.placed.postTransferRating).toBeLessThan(second.state.reports.later.postTransferRating!);

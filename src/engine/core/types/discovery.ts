@@ -25,6 +25,7 @@ export interface VerifiedScoutFind {
     lastWeek: number;
     lastFixtureIds: string[];
   };
+  /** Latest qualifying spell this season; the award itself is recorded in finances. */
   awardEvidence?: GameDate & { fixtureId: string; appearances: number; minutes: number; averageRating: number };
 }
 
@@ -67,21 +68,20 @@ export function validVerifiedScoutFinds(value: unknown, scoutId?: string): value
       new Set(form.lastFixtureIds).size !== form.lastFixtureIds.length
     )
       return false;
-    return (
-      award === undefined ||
-      (object(award) &&
-        date(award) &&
-        award.season === form.season &&
-        award.week === form.lastWeek &&
-        form.lastFixtureIds.includes(award.fixtureId) &&
-        award.minutes === form.minutes &&
-        award.appearances === form.appearances &&
-        Number(award.appearances) >= 5 &&
-        Number(award.minutes) >= 450 &&
-        typeof award.averageRating === "number" &&
-        award.averageRating >= 7.2 &&
-        Math.abs(award.averageRating - form.ratingTotal / Number(form.appearances)) < 0.0001)
-    );
+    if (award === undefined) return true;
+    if (!object(award) || !date(award) || !text(award.fixtureId) || award.season !== form.season ||
+      award.week > Number(form.lastWeek) || (award.season === first.season && award.week < first.week) ||
+      (award.week === form.lastWeek && !form.lastFixtureIds.includes(award.fixtureId)) ||
+      !positive(award.appearances) || !positive(award.minutes) || Number(award.appearances) < 5 ||
+      Number(award.minutes) < 450 || Number(award.minutes) > 90 * Number(award.appearances) ||
+      typeof award.averageRating !== "number" || !Number.isFinite(award.averageRating) ||
+      award.averageRating < 7.2 || award.averageRating > 10) return false;
+    const laterGames = Number(form.appearances) - Number(award.appearances);
+    const laterMinutes = Number(form.minutes) - Number(award.minutes);
+    const laterRatings = form.ratingTotal - award.averageRating * Number(award.appearances);
+    return laterGames >= 0 && (award.week === form.lastWeek || laterGames > 0) &&
+      laterMinutes >= laterGames && laterMinutes <= 90 * laterGames &&
+      laterRatings >= laterGames - 0.0001 && laterRatings <= 10 * laterGames + 0.0001;
   });
 }
 

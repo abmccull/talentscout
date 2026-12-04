@@ -9,6 +9,8 @@ import { backingReportEvidenceAllowed } from "../finance/backingEvidenceRights";
 import { isCareerPlayEnded } from "../career/legacy";
 import { isBankruptcyRecoveryActive } from "../finance/distress";
 import { laterBackingMovement } from "./prospectBackingSettlement";
+import { transferFormationPositions, transferPositionCoverage } from "../transfers/squadContext";
+import { declinedBackingClubs } from "./prospectBackingMarket";
 
 export function canWorkBackingCase(s: GameState, c: ProspectBackingCase) {
   const orig = s.seniorIntroductions?.[c.id],
@@ -57,15 +59,15 @@ export function hasBackingApproach(s: GameState, c: ProspectBackingCase, clubId:
   );
 }
 
-type ContactRoute = { contact: string; fee: number; order: number };
+type ContactRoute = { contact: string; fee: number; order: number; advertisedPosition?: Position };
 
 /** Resolve real points of access. A witnessed fixture or published departure opens the public recruitment office. */
 function reach(s: GameState, c: ProspectBackingCase) {
   const contacts = new Map<string, ContactRoute>(),
     now = gameDateOrdinal({ season: s.currentSeason, week: s.currentWeek });
-  function add(id: string, contact: string, fee: number, order: number) {
+  function add(id: string, contact: string, fee: number, order: number, advertisedPosition?: Position) {
     if (s.clubs[id] && !isClubBlacklisted(s.finances, id) && (contacts.get(id)?.order ?? Infinity) > order)
-      contacts.set(id, { contact, fee, order });
+      contacts.set(id, { contact, fee, order, advertisedPosition });
   }
   function match(id: string | undefined, source: string, staff?: string) {
     const f = id && s.fixtures?.[id];
@@ -118,6 +120,29 @@ function reach(s: GameState, c: ProspectBackingCase) {
     if (p?.position !== c.position) continue;
     add(move.fromClubId, "Recruitment office · published departure of " + p.firstName + " " + p.lastName, 15, 5);
   }
+  // A local recruitment circular reaches clubs outside the owner's contacts. Offices accept cold enquiries
+  // only for a shortage in their own system and within the divisions that trade in this local market.
+  const league = s.leagues?.[homeLeague];
+  if (league) {
+    const player = s.players[c.playerId];
+    const positions = [...new Set([c.position, player.position, ...(player.secondaryPositions ?? [])])];
+    for (const other of Object.values(s.leagues)) {
+      if (other.coverageTier === "contactOnly" || other.country !== league.country || Math.abs(other.tier - league.tier) > 1) continue;
+      for (const id of other.clubIds) {
+        const club = s.clubs[id];
+        if (!club || club.playerIds.length >= 30 || !(club.budget > 0)) continue;
+        const formation = transferFormationPositions(s.managerProfiles?.[id]);
+        const known = contacts.get(id);
+        const selected = c.destination?.clubId === id ? c.destination.position : undefined;
+        const position = (known && selected ? [selected] : positions).find(p => formation.has(p) &&
+          transferPositionCoverage({ id: player.id, position: p }, club, s.players) <= 1.35);
+        if (!position) continue;
+        const notice = other.name + " recruitment circular · " + club.name + " invites " + position + " recommendations.";
+        if (known) contacts.set(id, { ...known, contact: known.contact + " · " + notice, advertisedPosition: position });
+        else add(id, notice, 15, 6, position);
+      }
+    }
+  }
   return contacts;
 }
 
@@ -125,16 +150,18 @@ export function backingDestinations(s: GameState, c: ProspectBackingCase) {
   if (!canWorkBackingCase(s, c)) return [];
   const p = s.players[c.playerId],
     call = s.finances?.seniorScoutingCall;
+  const declined = declinedBackingClubs(s, c.playerId, c.id);
   return [...reach(s, c)]
     .flatMap(([clubId, access]) => {
       if (clubId === c.clubId || clubId === c.ownerClubId || getCommissionDisclosureRisk(s, c.playerId, clubId)) return [];
       const club = s.clubs[clubId];
       if (
         club.playerIds.includes(p.id) ||
+        declined.has(clubId) ||
         Object.values(s.seniorIntroductions ?? {}).some((i) => i.playerId === p.id && i.clubId === clubId)
       )
         return [];
-      const positions = [...new Set<Position>([c.position, p.position, ...(p.secondaryPositions ?? [])])];
+      const positions = access.advertisedPosition ? [access.advertisedPosition] : [...new Set<Position>([c.position, p.position, ...(p.secondaryPositions ?? [])])];
       const live =
         call?.clubId === clubId &&
         call.kind === "openVacancy" &&
@@ -144,7 +171,7 @@ export function backingDestinations(s: GameState, c: ProspectBackingCase) {
       for (const position of positions) {
         const count = club.playerIds.filter((id) => s.players[id]?.position === position).length;
         if (count > 1 && !(live && call.position === position)) continue;
-        const requiresRoleEvidence = access.fee > 0 && count > 0 && !(live && call.position === position);
+        const requiresRoleEvidence = access.fee > 0 && count > 0 && !access.advertisedPosition && !(live && call.position === position);
         return [
           {
             clubId,

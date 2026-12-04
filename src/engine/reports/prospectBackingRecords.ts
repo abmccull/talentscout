@@ -196,7 +196,8 @@ export function validProspectBacking(value: unknown): value is ProspectBackingBo
         !opt(h.clubId) ||
         (h.kind !== undefined && !["approach", "watch", "refer", "review", "outcome", "closedByOwner"].includes(String(h.kind))) ||
         (h.cost !== undefined && (!Number.isSafeInteger(h.cost) || Number(h.cost) < 0)) ||
-        (h.kind === "approach" && (!h.clubId || h.cost === undefined || (Number(h.cost) > 0 && !h.sourceId)))
+        (h.kind === "approach" && (!h.clubId || h.cost === undefined || (Number(h.cost) > 0 && !h.sourceId))) ||
+        (h.reply !== undefined && (h.kind !== "approach" || !record(h.reply) || !["invite","decline"].includes(String(h.reply.status)) || !str(h.reply.detail)))
       )
         return false;
       last = gameDateOrdinal(h.date);

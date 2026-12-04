@@ -20,6 +20,7 @@ import {
   validProspectBacking,
 } from "@/engine/reports/prospectBacking";
 import { buildAbstractCompetitionHarness, minimalGameState } from "./abstractCompetitionHarness";
+import { bookBackingVisit } from "@/engine/finance/backingWatchFixtures";
 
 const owner = "abstract-a",
   first = "abstract-b",
@@ -85,6 +86,7 @@ function career() {
   };
   const s = minimalGameState({
     ...w,
+    managerProfiles: { ...w.managerProfiles, [alternative]: { ...w.managerProfiles[alternative], preferredFormation: "4-4-2" } },
     scout,
     finances,
     seed: "backing",
@@ -323,4 +325,72 @@ it("persists one timed reminder and an independent later move even after walking
   expect(moved.finances!.agencyPlacementAgreements ?? []).toEqual([]);
   expect(settleProspectBacking(moved)).toBe(moved);
   expect(prospectBackingCases({ ...moved, scout: { ...moved.scout, careerPath: "club" } }).map((c) => c.id)).toContain(id);
+});
+
+it("opens a domestic advertised shortage from an existing report, with a real dated reply before the owner gives up a fixture", () => {
+  const { state, id, report } = career();
+  const clubId = "abstract-d";
+  const stateWithFunds = { ...state, clubs: { ...state.clubs, [clubId]: {
+    ...state.clubs[clubId], budget: 2_500_000, weeklyWageBudget: 1_000_000,
+  } } };
+  const publicOffer = options(stateWithFunds,id).find(o => o.clubId === clubId)!;
+  expect(publicOffer.contact).toContain("recruitment circular");
+  expect(publicOffer).toMatchObject({ requiresRoleEvidence: false, market: { signal: "withinRange", feeCeiling: 2_000_000 } });
+  expect(publicOffer.market.reply).toBeUndefined();
+  expect(seniorIntroductionRecipients(stateWithFunds, pId, report.id).some(o => o.club.id === clubId)).toBe(false);
+  const known = { ...stateWithFunds, finances: { ...stateWithFunds.finances!, clientRelationships: [{
+    clubId, satisfaction: 70, totalReportsDelivered: 1, totalRevenue: 0, tenureWeeks: 4, preferences: [],
+    status: "active" as const, lastInteractionWeek: 1, lastInteractionSeason: 3,
+  }] } };
+  const warm = options(known,id).find(o => o.clubId === clubId)!;
+  expect(warm.contact).toContain("Agency client");
+  expect(warm.contact).toContain("recruitment circular");
+  expect(warm).toMatchObject({fee: 0, requiresRoleEvidence: false});
+  const differentAbility = { ...stateWithFunds, players: { ...stateWithFunds.players, [pId]: {
+    ...stateWithFunds.players[pId], currentAbility: 190, potentialAbility: 200, marketValue: 60_000_000,
+  } } };
+  expect(options(differentAbility,id).find(o => o.clubId === clubId)?.market).toEqual(publicOffer.market);
+  const approached = decide(stateWithFunds,id,{ kind: "chooseClub", clubId, reportId: report.id });
+  const after = options(approached,id).find(o => o.clubId === clubId)!;
+  expect(after.market.reply).toMatchObject({ status: "invite", date: { week: 3, season: 3 } });
+  expect(approached.schedule).toBe(stateWithFunds.schedule);
+  const quote = after.quotes[0];
+  const referred = decide(approached,id,{ kind: "refer", clubId, reportId: report.id,
+    choice: quote.choice, quoteId: quote.id, acceptUncertainty: true });
+  expect(referred.prospectBacking![id].status).toBe("referred");
+  expect(referred.finances!.balance).toBe(stateWithFunds.finances!.balance - publicOffer.fee);
+  expect(referred.finances!.agencyPlacementAgreements ?? []).toEqual([]);
+  expect(validProspectBacking(JSON.parse(JSON.stringify(referred.prospectBacking)))).toBe(true);
+  const badFormation = { ...stateWithFunds, managerProfiles: { ...stateWithFunds.managerProfiles,
+    [clubId]: { ...stateWithFunds.managerProfiles[clubId], preferredFormation: "4-4-2" } } };
+  expect(options(badFormation,id).find(o => o.clubId === clubId)).toBeUndefined();
+});
+
+it("preserves an office's dated wage refusal through reload, case closure and a later improvement in club cash", () => {
+  const { state, id, report } = career();
+  const constrained = { ...state, clubs: { ...state.clubs, [alternative]: {
+    ...state.clubs[alternative], budget: 1_000_000, weeklyWageBudget: 1,
+  } } };
+  const called = decide(constrained,id,{ kind: "chooseClub", clubId: alternative });
+  const restored: GameState = JSON.parse(JSON.stringify(called));
+  const option = options(restored,id).find(o => o.clubId === alternative)!;
+  expect(option.market.reply).toMatchObject({ status: "decline", date: { season: 3, week: 3 } });
+  expect(option.market.reply?.detail).toContain("weekly wages");
+  expect(option.quotes).toEqual([]);
+  expect(decide(restored,id,{ kind: "chooseClub", clubId: alternative })).toBe(restored);
+  expect(bookBackingVisit(restored,id,"unknown","owner", {
+    teamSheet: () => { throw new Error("refused"); }, dateGrounds: () => { throw new Error("refused"); },
+  })).toBe(restored);
+  const other = options(restored,id).find(o => o.clubId === "abstract-d");
+  expect(other?.restriction).toContain("week’s call");
+  const closed = decide(restored,id,{ kind: "close" });
+  const client = { clubId: alternative, satisfaction: 70, totalReportsDelivered: 1, totalRevenue: 0, tenureWeeks: 4,
+    preferences: [], status: "active" as const, lastInteractionWeek: 1, lastInteractionSeason: 3 };
+  const funded = { ...closed, clubs: state.clubs, finances: { ...closed.finances!, clientRelationships: [client] } };
+  expect(seniorIntroductionRecipients(funded, pId, report.id).some(o => o.club.id === alternative)).toBe(false);
+  expect(funded.finances.balance).toBe(state.finances!.balance - 15);
+  const later = { ...funded, currentWeek: restored.prospectBacking![id].expires.week + 1 };
+  expect(seniorIntroductionRecipients(later, pId, report.id).some(o => o.club.id === alternative)).toBe(true);
+  const c = restored.prospectBacking![id];
+  expect(validProspectBacking({ [id]: { ...c, history: [{ ...c.history[0], reply: { status: "offered", detail: "test" } }] } })).toBe(false);
 });

@@ -1,7 +1,8 @@
 import type { EyeTestMark, GameDate, GameState, Position, TacticalIdentity } from "../core/types";
 import { gameDateOrdinal } from "../core/gameDate";
 import type { EyeTestClip } from "../observation/eyeTestPossessions";
-import { markedDetail } from "../observation/followUpQuestions";
+import { markedDetail, matchQuestionDetail } from "../observation/followUpQuestions";
+import { documentedRoleAction } from "../observation/trialRoleEvidence";
 import { trialRoleQuestion } from "../observation/trialRoleQuestions";
 import { FOLLOW_UP_QUESTIONS, type FollowUpQuestionId } from "../observation/watchQuestionDefinitions";
 import { getCommissionDisclosureRisk } from "../youth/caseWork";
@@ -71,14 +72,37 @@ export function backingWatchMark(state: GameState, playerId: string, clubId: str
   return options.sort((a,b) => gameDateOrdinal(b.evidence) - gameDateOrdinal(a.evidence))[0];
 }
 
-/** An older mark may answer a different club's brief. A new field report must cite the named observer's actual visit. */
+/** Reuse a witnessed action only where the scout can trace it to their own match and share it. */
+function filedMatchEvidence(state: GameState, playerId: string, clubId: string, question: FollowUpQuestionId): BackingWatchEvidence | undefined {
+  const today = gameDateOrdinal({ season: state.currentSeason, week: state.currentWeek });
+  const restricted = backingRestrictedSources(state, playerId, clubId);
+  let latest: BackingWatchEvidence | undefined;
+  for (const watch of Object.values(state.observations ?? {})) {
+    if (watch.playerId !== playerId || watch.scoutId !== state.scout.id || watch.context !== "liveMatch" || !watch.matchId
+      || watch.sourceSessionId || watch.eyeTestMarkIds?.length || gameDateOrdinal(watch) > today) continue;
+    const sourceId = watch.watchSourceId ?? watch.matchId;
+    if ([watch.id, sourceId, watch.matchId, watch.activityInstanceId].some(id => id && restricted.has(id))) continue;
+    const fixture = state.fixtures?.[watch.matchId];
+    if (!fixture?.played || fixture.week !== watch.week || (fixture.season ?? state.currentSeason) !== watch.season) continue;
+    const rating = state.matchRatings?.[fixture.id]?.[playerId];
+    const detail = documentedRoleAction(watch, question)
+      || (rating?.source === "attended" && rating.fixtureId === fixture.id && rating.playerId === playerId
+        && (rating.minutesPlayed ?? 0) > 0 && matchQuestionDetail(question, rating.stats));
+    if (detail && (!latest || gameDateOrdinal(watch) > gameDateOrdinal(latest))) {
+      latest = { kind: "ownerWatch", evidenceId: watch.id, sourceId, detail, observer: ownerName(state), week: watch.week, season: watch.season };
+    }
+  }
+  return latest;
+}
+
 export function backingWatchEvidence(state: GameState, playerId: string, clubId: string, question: FollowUpQuestionId, opened?: GameDate): BackingWatchEvidence | undefined {
   if (!state.clubs[clubId] || getCommissionDisclosureRisk(state,playerId,clubId)) return;
   const mark = backingWatchMark(state,playerId,clubId,question);
   if (mark) return mark.evidence;
   const pending = state.followUpQuestions?.[playerId];
   const reading = pending?.question === question && pending.latest;
-  if (!reading || !reading.evidenceId || gameDateOrdinal(reading) > gameDateOrdinal({season:state.currentSeason,week:state.currentWeek})
+  if (!reading) return filedMatchEvidence(state,playerId,clubId,question);
+  if (!reading.evidenceId || gameDateOrdinal(reading) > gameDateOrdinal({season:state.currentSeason,week:state.currentWeek})
     || (opened && gameDateOrdinal(reading) < gameDateOrdinal(opened))) return;
   const restricted = backingRestrictedSources(state,playerId,clubId);
   if (restricted.has(reading.evidenceId) || restricted.has(reading.sourceId)) return;

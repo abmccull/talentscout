@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { FinancialRecord, NewGameConfig, RetainerContract } from "@/engine/core/types";
 import { initializeFinances } from "@/engine/finance/expenses";
 import { getEmployeeTrackRecord } from "@/engine/finance/employeeTrackRecord";
+import { industryAwardProgress } from "@/engine/finance/awards";
 import {
   acceptRetainer,
   closeRetainerPeriod,
@@ -105,6 +106,26 @@ describe("retainer period-close invariant", () => {
     expect(getEmployeeTrackRecord(repeated, "other").revenue).toBe(0);
     const missed = closeRetainerPeriod(financesWithRetainer({ ...client, reportsDeliveredThisMonth: 0 }), 4, 1).finances;
     expect(getEmployeeTrackRecord(missed, origin).revenue).toBe(0);
+  });
+
+  it("retains the two signed reports behind a manager-sourced fee without counting its cash twice", () => {
+    const client = activeRetainer({ sourcedByEmployeeId: "account-manager", reportsDeliveredThisMonth: 0 });
+    const scout = createScout(CONFIG, new RNG("paid-reports"));
+    let f: FinancialRecord = financesWithRetainer(client);
+    f.staffWorkProducts = ["Mara", "Rio"].map((name) => ({
+      id: "report-" + name, employeeId: "scout-" + name, employeeName: name, clientClubId: client.clubId,
+      reviewerId: scout.id, signedOffQualityScore: 80, status: "delivered", playerId: "player-" + name, subjectName: "Player " + name,
+    })) as FinancialRecord["staffWorkProducts"];
+    for (const product of f.staffWorkProducts) {
+      f = recordRetainerDelivery(f, client.clubId, { id: product.id, qualityScore: 80 }, { position: "CM", age: 17 });
+    }
+    expect(industryAwardProgress(f, scout, 1, 4).staffPair).toEqual([]);
+    const paid = closeRetainerPeriod(f, 4, 1).finances;
+    expect(paid.transactions.at(-1)?.contributingWorkIds).toEqual(["report-Mara", "report-Rio"]);
+    expect(industryAwardProgress(paid, scout, 1, 4).staffPair.map(p => p.name)).toEqual(["Mara", "Rio"]);
+    expect(paid.balance - f.balance).toBe(1000);
+    expect(getEmployeeTrackRecord(paid, "account-manager").revenue).toBe(1000);
+    expect(getEmployeeTrackRecord(paid, "scout-Mara").revenue).toBe(0);
   });
   it("honours an existing high-fee retainer when automatic expansion would reduce its rate", () => {
     const deal = activeRetainer({ tier: 4, monthlyFee: 20_000, requiredReportsPerMonth: 7 });

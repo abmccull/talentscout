@@ -357,10 +357,11 @@ export function closeRetainerPeriod(
             season,
             amount: currentContract.monthlyFee,
             description: "Retainer payment received",
-            ...(currentContract.sourcedByEmployeeId ? { employeeCredit: {
-              employeeId: currentContract.sourcedByEmployeeId, kind: "clientFee" as const,
-              label: "Receipt from a client this employee brought in",
-            } } : paidStaffShares(currentContract.monthlyFee, currentContract.requiredReportsPerMonth, currentContract.staffFeeUnits)),
+            ...(currentContract.sourcedByEmployeeId ? {
+              employeeCredit: { employeeId: currentContract.sourcedByEmployeeId, kind: "clientFee" as const,
+                label: "Receipt from a client this employee brought in" },
+              ...(currentContract.staffFeeUnits?.length && { contributingWorkIds: currentContract.staffFeeUnits.map((unit) => unit.sourceId) }),
+            } : paidStaffShares(currentContract.monthlyFee, currentContract.requiredReportsPerMonth, currentContract.staffFeeUnits)),
             referenceId,
             category: "clientRevenue",
             counterpartyId: currentContract.clubId,
@@ -471,7 +472,7 @@ export function recordRetainerDelivery(
       ) return c;
       const deliveredBefore = c.reportsDeliveredThisMonth;
       const deliveredAfter = deliveredBefore + 1;
-      const product = !c.sourcedByEmployeeId && deliveredBefore < c.requiredReportsPerMonth
+      const product = deliveredBefore < c.requiredReportsPerMonth
         ? finances.staffWorkProducts?.find(work => work.id === report.id && work.clientClubId === clubId) : undefined;
       const averageDeliveredQuality = report
         ? Math.round(

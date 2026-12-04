@@ -4,6 +4,10 @@ import type { AgencyPlacementQuote } from "./agencyPlacement";
 
 export type CommercialBlock = "budget" | "role" | "registration" | "ownerDepth" | "freeTerms";
 export type BackingStatus = "open" | "revisit" | "investigating" | "referred" | "closed" | "expired" | "registered";
+export interface BackingOfficeReply {
+  status: "invite" | "decline";
+  detail: string;
+}
 export interface BackingDestination {
   clubId: string;
   clubName: string;
@@ -47,10 +51,18 @@ export interface ProspectBackingCase {
     clubId?: string;
     sourceId?: string;
     cost?: number;
+    /** What this recruitment office actually said on the dated call. Older calls have no retained reply. */
+    reply?: BackingOfficeReply;
   }[];
 }
 export type ProspectBackingBook = Record<string, ProspectBackingCase>;
 export interface BackingOption extends BackingDestination {
+  market: {
+    signal: "withinRange" | "aboveRange" | "unknown";
+    detail: string;
+    feeCeiling: number;
+    reply?: BackingOfficeReply & { date: GameDate };
+  };
   requiresRoleEvidence: boolean;
   evidenceRequest?: string;
   restriction?: string;

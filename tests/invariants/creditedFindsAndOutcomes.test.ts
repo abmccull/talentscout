@@ -5,7 +5,7 @@ import type { SimulatedFixture } from "@/engine/core/weekly/types";
 import { buildAbstractCompetitionHarness, minimalGameState } from "./abstractCompetitionHarness";
 import { settleSuccessfulFinds } from "@/engine/scout/successfulFinds";
 import { validVerifiedScoutFinds } from "@/engine/core/types/discovery";
-import { processAnnualAwards } from "@/engine/finance/awards";
+import { industryAwardProgress, processAnnualAwards } from "@/engine/finance/awards";
 import { initializeFinances } from "@/engine/finance";
 import { createRNG } from "@/engine/rng";
 import {
@@ -122,10 +122,10 @@ function world(youth = false) {
 
 function match(s: GameState, week: number, minutes = 90, side: "home" | "away" = "home", rating = 7.5, after = s) {
   const date = { ...s, currentWeek: week };
-  const id = "fixture-s3-w" + week;
+  const id = "fixture-s" + s.currentSeason + "-w" + week;
   const fixture: SimulatedFixture = {
     id,
-    season: 3,
+    season: s.currentSeason,
     week,
     leagueId: "league-abstract",
     homeClubId: home,
@@ -327,6 +327,60 @@ it("names a player for sustained senior results and pays the award once", () => 
     seasonForm: { ...state.scout.verifiedFinds![playerId].seasonForm, minutes: 9999 },
   };
   expect(validVerifiedScoutFinds({ [playerId]: bad })).toBe(false);
+});
+
+it("requires a fresh qualifying spell after promotion and retires a winner from future ballots", () => {
+  let state = world();
+  state.scout = { ...state.scout, independentTier: 4 };
+  for (let week = 2; week <= 6; week++) state = match(state, week, 90, "home", 7.2);
+  const settle = (s: GameState) => processAnnualAwards(createRNG("annual"), s.finances!, s.scout, s.currentSeason, 38);
+  expect(settle(state).wonAwards).toHaveLength(0);
+  state = match(state, 7, 90, "home", 5);
+  expect(validVerifiedScoutFinds(state.scout.verifiedFinds)).toBe(true);
+  expect(state.scout.verifiedFinds![playerId].awardEvidence?.week).toBe(6);
+  state = { ...JSON.parse(JSON.stringify(state)), currentSeason: 4, scout: { ...state.scout, independentTier: 5 } };
+  expect(settle(state).wonAwards).toHaveLength(0);
+  for (let week = 1; week <= 4; week++) state = match(state, week);
+  expect(state.scout.verifiedFinds![playerId].awardEvidence).toBeUndefined();
+  expect(settle(state).wonAwards).toHaveLength(0);
+  state = match(state, 5);
+  expect(match(state, 5)).toEqual(state);
+  const earned = settle(state);
+  expect(earned.wonAwards).toMatchObject([{ season: 4, type: "discoveryOfYear", playerId, fixtureId: "fixture-s4-w5" }]);
+  const replay = { ...state, finances: earned.finances };
+  expect(settle(replay).finances).toBe(earned.finances);
+  state = { ...replay, currentSeason: 5 };
+  for (let week = 1; week <= 8; week++) state = match(state, week);
+  expect(settle(state).wonAwards).toEqual([]);
+  expect(state.scout.successfulFinds).toBe(1);
+});
+
+it("recognizes paid client advice using two named employees' visits and excludes travel reimbursements", () => {
+  const s = world(), finances = s.finances!;
+  const date = { week: 9, season: 3 };
+  const jobs = ["Mara", "Ciro"].map((name, index) => {
+    const playerId = "player-" + index, sourceId = "visit-" + index, employeeId = "employee-" + index;
+    const citation = { id: "staff:" + sourceId + ":" + employeeId, sourceId, playerId, label: name };
+    return {
+      id: "job-" + index, kind: "brief" as const, fee: 150, clubId: home, playerId, opened: date, due: date, closed: date,
+      status: "delivered" as const, staffNote: { employeeId, employeeName: name, subjectName: "Subject " + name, sourceId, date, readings: ["Passing"] },
+      advice: { date, playerId, decision: "pass" as const, feePaid: 150, qualityScore: 80, nextStep: "seekAlternative" as const,
+        observationIds: [citation.id], sourceIds: [sourceId], citations: [citation] },
+    };
+  });
+  const tx = jobs.map(job => ({
+    ...date, amount: 150, referenceId: "fieldwork:" + job.id, category: "clientRevenue" as const, counterpartyId: job.clubId,
+    description: "Paid advice", employeeCredit: { employeeId: job.staffNote.employeeId, kind: "clientFee" as const },
+  }));
+  const reimbursement = { ...tx[0], referenceId: "goalkeeper-mandate/visit/expenses-received" };
+  const ledger = { ...finances, clientFieldwork: jobs, transactions: [...tx, reimbursement] };
+  const progress = industryAwardProgress(ledger, s.scout, date.season, date.week);
+  expect(progress.paidClients).toHaveLength(2);
+  expect(progress.staffPair.map(p => p.name)).toEqual(["Mara", "Ciro"]);
+  expect(processAnnualAwards(createRNG("agency"), ledger, s.scout, 3, 38).wonAwards.map(award => award.type)).toEqual(["bestAgency"]);
+  const unrelated = jobs.map(job => ({ ...job, advice: { ...job.advice, citations: [] } }));
+  expect(industryAwardProgress({ ...ledger, clientFieldwork: unrelated }, s.scout, 3, 38).staffPair).toEqual([]);
+  expect(industryAwardProgress(ledger, s.scout, date.season, date.week - 1).paidClients).toEqual([]);
 });
 
 it("requires dated scouting judgments and paid staff work before awarding annual prestige", () => {

@@ -6,7 +6,8 @@ import type { ProspectBackingCase } from "../core/types/prospectBacking";
 import { addGameWeeks, gameDateOrdinal } from "@/engine/core/gameDate";
 import { quoteAgencyPlacement } from "@/engine/finance/agencyPlacementAgreements";
 import { considersIntroducedFreeAgent } from "@/engine/freeAgents/pool";
-import { DEFAULT_RECRUITMENT_OPPORTUNITY_WEEKS, deriveRecruitmentOpportunities } from "@/engine/recruitment/recruitmentOpportunities";
+import { deriveRecruitmentOpportunities } from "@/engine/recruitment/recruitmentOpportunities";
+import { backingRegistrationTiming, seniorReferralDeadline } from "./backingRegistrationTiming";
 import { ensureScoutingCaseForReport } from "@/engine/reports/scoutingCases";
 import { createRNG } from "@/engine/rng";
 import { getCommissionDisclosureRisk } from "@/engine/youth/caseWork";
@@ -16,6 +17,7 @@ import { rememberSeniorRecommendation } from "../finance/placementRecommendation
 import { backingDestinations, backingReports, canWorkBackingCase, hasBackingApproach } from "./prospectBackingAccess";
 import { backingReportEvidenceAllowed } from "../finance/backingEvidenceRights";
 import { backingWatchEvidence } from "../finance/backingWatch";
+import { backingOfficeReply, declinedBackingClubs } from "./prospectBackingMarket";
 
 export interface SeniorRecipient {
   club: Club;
@@ -87,24 +89,26 @@ export function seniorIntroductionRecipients(state: GameState, playerId: string,
   if (backingCaseId) {
     const backing = state.prospectBacking?.[backingCaseId], dest = backing?.destination;
     if (!backing || backing.status !== "investigating" || backing.playerId !== playerId || !dest || state.schedule?.completed ||
-        !hasBackingApproach(state,backing,dest.clubId) ||
+        !hasBackingApproach(state,backing,dest.clubId) || backingOfficeReply(backing,dest.clubId)?.status === "decline" ||
         !backingDestinations(state,backing).some(row => row.clubId === dest.clubId && row.position === dest.position) ||
         !backingReports(state,backing,dest.clubId).some(row => row.id === report?.id)) return [];
     recipients.clear();
     recipients.set(dest.clubId, dest.need);
   }
   if (loan) recipients.set(loan.loanClubId, "Borrowing club with an outstanding purchase option");
-  const deadline = addGameWeeks(state.fixtures ?? {}, now, DEFAULT_RECRUITMENT_OPPORTUNITY_WEEKS);
-  const reportDeadline = report?.decisionDeadlineWeek && report?.decisionDeadlineSeason
-    ? { season: report.decisionDeadlineSeason, week: report.decisionDeadlineWeek } : undefined;
-  const expires = reportDeadline && gameDateOrdinal(reportDeadline) < gameDateOrdinal(deadline) ? reportDeadline : deadline;
+  const backing = backingCaseId && state.prospectBacking?.[backingCaseId];
+  const timing = backing && pathway === "transfer" ? backingRegistrationTiming(state, backing, report?.id) : undefined;
+  if (timing?.status === "outOfTime") return [];
+  const expires = timing?.deadline ?? seniorReferralDeadline(state, report);
   const priorMovementIds = (state.playerMovementHistory ?? []).filter(move => move.playerId === playerId
     && move.season === now.season && move.week === now.week).map(move => move.id);
   const alreadyDelivered = new Set(deriveRecruitmentOpportunities(state).filter(item => item.playerId === playerId
     && item.scoutId === scout.id && (item.reportId === report?.id || ["delivered", "followUpRequested", "trial", "accepted"].includes(item.outcome)))
     .map(item => item.targetClubId));
+  const declined = declinedBackingClubs(state, playerId);
   return [...recipients].flatMap(([clubId, reason]): SeniorRecipient[] => {
     const club = state.clubs[clubId];
+    if (declined.has(clubId)) return [];
     if (!backingCaseId && Object.values(state.prospectBacking ?? {}).some(c => c.playerId === playerId &&
         c.destination?.clubId === clubId && canWorkBackingCase(state,c))) return [];
     if (state.loanRecommendations?.some(r => r.agencyTrial && r.status === "pending" && r.playerId === playerId && r.targetClubId === clubId)) return [];

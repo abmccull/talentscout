@@ -10,6 +10,7 @@ import { normalizeCountryKey } from "@/lib/country";
 import { backingWatchEvidence } from "./backingWatch";
 import { backingDestinations } from "../reports/prospectBackingAccess";
 import { laterBackingMovement } from "../reports/prospectBackingSettlement";
+import { backingOfficeReply } from "../reports/prospectBackingMarket";
 import { bookOrdinaryFixture, ordinaryCoverageEvents, ordinaryFixtureObservers, ordinaryFixtureVisit, reserveOrdinaryClashes } from "./ordinaryFixtureCoverage";
 
 interface BookingHooks {
@@ -56,6 +57,7 @@ export function bookBackingVisit(state: GameState, caseId: string, fixtureId: st
   if (!problem || !destination || problem.status !== "investigating" || state.activeObservationSession || isWeekPlanningLocked(state) ||
     state.finances?.agencySolvency?.status === "bankrupt" || laterBackingMovement(state,problem) ||
     gameDateOrdinal({season:state.currentSeason,week:state.currentWeek}) > gameDateOrdinal(problem.expires) ||
+    backingOfficeReply(problem,destination.clubId)?.status === "decline" ||
     !backingDestinations(state,problem).some(c => c.clubId === destination.clubId && c.position === destination.position) ||
     backingWatchEvidence(state,problem.playerId,destination.clubId,destination.question,problem.opened)) return state;
   const pending = state.followUpQuestions?.[problem.playerId];
