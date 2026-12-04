@@ -11,6 +11,7 @@ import { deriveRecruitmentOpportunities } from "@/engine/recruitment/recruitment
 import { seniorIntroductionRecipients } from "@/engine/reports/seniorIntroductions";
 import { createRNG } from "@/engine/rng";
 import { buildAbstractCompetitionHarness, minimalGameState } from "./abstractCompetitionHarness";
+import { activeTrialLoanPositions } from "@/engine/finance/seniorScoutingCalls";
 
 const owner = "abstract-a", target = "abstract-b", playerId = owner + "-8", callId = "left-wing-opening";
 const reportId = "match-report";
@@ -75,6 +76,11 @@ it("uses one trial, defers registration to the normal loan system and credits no
   const applied = withLifecycleWorld({ ...passed, loanRecommendations: result.updatedRecommendations }, resolution.state);
   expect(applied.playerMovementHistory).toContainEqual(expect.objectContaining({ type: "loanStart", playerId, loanDealId: deal.id, toClubId: target }));
   expect(applied.players[playerId]).toMatchObject({ onLoan: true, clubId: target, contractClubId: owner });
+  const versatile = { ...applied, players: { ...applied.players, [playerId]: {
+    ...applied.players[playerId], position: "RW" as const, secondaryPositions: ["LW" as const],
+  } } };
+  expect(activeTrialLoanPositions(versatile).get(target)?.has("LW")).toBe(true);
+  expect(activeTrialLoanPositions({ ...versatile, activeLoans: [] }).has(target)).toBe(false);
   expect(applied.finances!.balance).toBe(s.finances!.balance);
   expect(applied.finances!.agencyPlacementAgreements ?? []).toEqual([]);
 });

@@ -10,6 +10,24 @@ import { getScoutHomeCountry, isScoutAbroad } from "../world/travel";
 import { normalizeCountryKey } from "@/lib/country";
 import { seniorVacancyFilled } from "./seniorVacancy";
 
+/** Count a loanee at the position the club recruited them to cover until their loan actually ends. */
+export function activeTrialLoanPositions(state: GameState): Map<string, Set<Position>> {
+  const result = new Map<string, Set<Position>>();
+  const active = new Map((state.activeLoans ?? []).filter(deal => deal.status === "active").map(deal => [deal.id, deal]));
+  for (const rec of state.loanRecommendations ?? []) {
+    if (!rec.agencyTrial || !rec.loanDealId || rec.status !== "accepted") continue;
+    const deal = active.get(rec.loanDealId);
+    const player = state.players[rec.playerId];
+    if (!deal || deal.playerId !== rec.playerId || deal.loanClubId !== rec.targetClubId
+      || deal.parentClubId !== rec.agencyTrial.ownerClubId || !player?.onLoan
+      || player.clubId !== rec.targetClubId || !state.clubs[rec.targetClubId]?.playerIds.includes(player.id)) continue;
+    const positions = result.get(rec.targetClubId) ?? new Set<Position>();
+    positions.add(rec.agencyTrial.position);
+    result.set(rec.targetClubId, positions);
+  }
+  return result;
+}
+
 export function seniorCallEvidence(state: GameState, call: SeniorScoutingCall, reportEvidence?: readonly string[]) {
   return Object.values(state.observations ?? {}).find(o => o.scoutId === state.scout.id && o.playerId === call.playerId
     && o.context === "liveMatch" && !!o.matchId && call.fixtureIds.includes(o.matchId) && (!reportEvidence || reportEvidence.includes(o.id)));
@@ -76,6 +94,7 @@ export function refreshSeniorScoutingCall(state: GameState): GameState {
     }
   }
   const liveDepartures = f.pendingMandateVacancies ?? [];
+  const loanCover = activeTrialLoanPositions(state);
   const lineups = new Map<string, Set<string>>();
   const loanPriority = createLoanSelectionPriorityIndex(state.activeLoans ?? []);
   const inProjectedLineup = ({ player }: { player: Player }) => {
@@ -98,6 +117,7 @@ export function refreshSeniorScoutingCall(state: GameState): GameState {
       (opening && (opening.position ?? "GK") === position) || roster.filter(p => p.position === position).length === 1)
       .sort((a, b) => Number(opening && (opening.position ?? "GK") === b || false) - Number(opening && (opening.position ?? "GK") === a || false));
     for (const position of positions) {
+      if (loanCover.get(id)?.has(position) && (!opening || (opening.position ?? "GK") !== position)) continue;
       if (state.loanRecommendations?.some(r => r.targetClubId === id && r.agencyTrial?.position === position && r.status === "pending")) continue;
       if (Object.values(state.seniorIntroductions ?? {}).some(i => i.clubId === id && i.vacancyTrial?.position === position
         && (i.status === "open" || (i.status === "registered" && (!opening || (opening.position ?? "GK") !== position) && club.playerIds.includes(i.playerId)
