@@ -21,10 +21,13 @@ function observationDetail(watch: Observation, position: Position) {
   const action = watch.flaggedMoments?.find(m => m.attribute === skill);
   if (action) return { detail: action.description, roleReading: false };
   const reading = watch.attributeReadings?.find(r => r.attribute === skill && r.confidence > 0);
-  const other = watch.flaggedMoments?.[0]?.description ?? watch.notes?.find(note => note.trim() && !/attributes? assessed\.?$/i.test(note));
+  const other = watch.flaggedMoments?.[0]?.description;
   if (!reading && other) return { detail: other, roleReading: false };
   const estimate = reading ?? watch.attributeReadings?.find(r => r.confidence > 0);
-  if (!estimate) return;
+  if (!estimate) {
+    const note = watch.notes?.find(line => line.trim() && !/attributes? assessed\.?$/i.test(line));
+    return note ? { detail: note, roleReading: false } : undefined;
+  }
   const label = estimate.attribute.replace(/([A-Z])/g, " $1").toLowerCase();
   const range = estimate.rangeLow !== undefined && estimate.rangeHigh !== undefined
     ? estimate.rangeLow + "–" + estimate.rangeHigh : String(estimate.perceivedValue);
