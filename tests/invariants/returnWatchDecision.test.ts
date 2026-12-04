@@ -7,6 +7,7 @@ import { compareReturnReadings, ownerReturnFixtureDay, returnDayAlternative, ret
 import { questionReadings, recordFollowUpReading, setFollowUpQuestion } from "@/engine/observation/followUpQuestions";
 import { ordinaryCoverageEvents, ordinaryFixtureVisit } from "@/engine/finance/ordinaryFixtureCoverage";
 import { migrateSaveState } from "@/lib/localSaveCodec";
+import { AUTOSAVE_SLOT, loadGame } from "@/lib/db";
 import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
 
 const game = useGameStore.getState;
@@ -93,8 +94,8 @@ it.skipIf(IS_YOUTH_EARLY_ACCESS).each(["regional","data","firstTeam"] as const)(
   const other = returnDayAlternative(prepared,game().getAvailableCalendarActivities(),id,day,event.id)!;
   expect(other).toBeDefined();
   expect(game().scheduleMatch(event.id,undefined,id)).toBe(true);
-  const booked = game().gameState!;
-  const saved = migrateSaveState(structuredClone(booked));
+  await game().flushGameplaySave();
+  const saved = (await loadGame(AUTOSAVE_SLOT))!;
   expect(saved.schedule.activities[day]).toMatchObject({watchQuestionPlayerId:id,returnAlternative:{description:other.description}});
   expect(saved.schedule.activities.filter(Boolean).length).toBeGreaterThan(prepared.schedule.activities.filter(Boolean).length);
   useGameStore.setState({gameState:saved});
@@ -106,10 +107,13 @@ it.skipIf(IS_YOUTH_EARLY_ACCESS).each(["regional","data","firstTeam"] as const)(
   const done=game().gameState!;
   expect(done.fixtures[event.id].played).toBe(true);
   expect(questionReadings(done,id,brief.question)).toEqual([expect.objectContaining({observer:"You",sourceId:event.id,otherWork:other.description})]);
+  await game().flushGameplaySave();
+  expect((await loadGame(AUTOSAVE_SLOT))?.followUpWatchHistory).toEqual(done.followUpWatchHistory);
   useGameStore.setState({gameState:prepared,activeMatch:null});
   expect(game().scheduleMatch(event.id)).toBe(true);
   const occupied = game().gameState!.schedule.activities.filter(Boolean).length;
   expect(game().scheduleMatch(event.id,undefined,id)).toBe(true);
   expect(game().gameState!.schedule.activities.filter(Boolean)).toHaveLength(occupied);
   expect(game().gameState!.schedule.activities.find(a=>a?.targetId===event.id)?.returnAlternative).toBeUndefined();
+  await game().flushGameplaySave();
 },30000);
