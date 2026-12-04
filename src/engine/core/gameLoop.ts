@@ -14,7 +14,7 @@
  */
 
 import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
-import { playGoals, playDiscipline, planAppearances } from "../match/simulatedEvents";
+import { recordedSubstitutions, playGoals, playDiscipline, planAppearances } from "../match/simulatedEvents";
 import { ALL_POSITIONS } from "./types";
 import { fixtureWeather } from "../world/fixtures";
 import { createRNG, samplePoisson, type RNG } from "../rng/index";
@@ -514,7 +514,7 @@ function generateAttendance(
 export function resolveOfficialFixture(
   state: GameState,
   fixture: Fixture,
-  disciplinaryRecords = decrementSuspensions(state.disciplinaryRecords ?? {}),
+  disciplinaryRecords = state.disciplinaryRecords ?? {},
   loanSelectionPriorities = createLoanSelectionPriorityIndex(state.activeLoans ?? []),
 ): OfficialFixture {
   const { clubs, managerProfiles, players, continentalCompetitions: editions } = state;
@@ -584,9 +584,7 @@ export function resolveOfficialFixture(
     playerRatings,
     officialEvents: {
       cards,
-      substitutions: [...homePlayed, ...awayPlayed].flatMap(appearance => appearance.replaces ? [{
-        playerOutId: appearance.replaces, playerInId: appearance.player.id, minute: appearance.entered,
-      }] : []),
+      substitutions: recordedSubstitutions(homePlayed, awayPlayed),
     },
   };
 }
@@ -706,17 +704,16 @@ export function simulateHistoricalWorldMatchWeeks(
       `${state.runManifest.rootSeed}:historical-world-match:s${state.currentSeason}:w${week}`,
     );
 
-    const availableDisciplinaryRecords = decrementSuspensions(disciplinaryRecords);
     const cardEvents: CardEvent[] = [];
     const detailedFixtures = simulateWeekFixtures(
       weekState,
       cardEvents,
-      availableDisciplinaryRecords,
+      disciplinaryRecords,
     );
     const abstractWeek = simulateAbstractCompetitionWeek({
       resolvedFixtureIds: new Set(detailedFixtures.map(f => f.id)),
       worldSeed: state.seed,
-      disciplinaryRecords: availableDisciplinaryRecords,
+      disciplinaryRecords,
       season: state.currentSeason,
       week,
       seasonLength,
@@ -734,7 +731,7 @@ export function simulateHistoricalWorldMatchWeeks(
     cardEvents.push(...abstractWeek.cardEvents);
     disciplinaryRecords = processCardAccumulation(
       cardEvents,
-      availableDisciplinaryRecords,
+      decrementSuspensions(disciplinaryRecords),
       state.currentSeason,
     ).updatedRecords;
 
@@ -1964,10 +1961,10 @@ function evaluateBoardDirectivesForTick(
  * @returns      A TickResult describing all events that occurred this week.
  */
 export function processWeeklyTick(state: GameState, rng: RNG, openingFatigue = state.scout.fatigue): TickResult {
-  // 0. Decrement suspensions at the start of the week
-  const currentDisciplinary = decrementSuspensions(state.disciplinaryRecords ?? {});
+  // A one-week ban excludes the player from the week they have yet to serve.
+  const currentDisciplinary = state.disciplinaryRecords ?? {};
 
-  // 1. Simulate fixtures (pass decremented disciplinary records so suspended players are excluded)
+  // 1. Simulate fixtures with this week’s eligibility.
   const allCardEvents: CardEvent[] = [];
   const detailedFixturesPlayed = simulateWeekFixtures(state, allCardEvents, currentDisciplinary);
   const abstractWeek = simulateAbstractCompetitionWeek({
@@ -1995,7 +1992,7 @@ export function processWeeklyTick(state: GameState, rng: RNG, openingFatigue = s
 
   // 2c. Process card accumulation and suspensions
   const { updatedRecords: postCardRecords, suspensions } = processCardAccumulation(
-    allCardEvents, currentDisciplinary, state.currentSeason,
+    allCardEvents, decrementSuspensions(currentDisciplinary), state.currentSeason,
   );
 
   // 3. Player development (normal growth + rare breakthroughs)
