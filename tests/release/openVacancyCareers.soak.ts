@@ -12,11 +12,14 @@ import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
 import { knownScoutingIds } from "@/lib/playerResolution";
 import { bookDelegateTeamSheet } from "@/stores/actions/bookObservationSchedule";
 import { useGameStore } from "@/stores/gameStore";
+import { trialEnquiryReceipts } from "@/engine/finance/trialEnquiries";
+import { canSubmitVacancyLoan } from "@/engine/finance/vacancyLoanTrial";
+import { compareForVacancy, enquireAtVacancy, shortlistAfterEnquiry, type EnquiryPolicy } from "./ordinaryTrialEnquiries";
 
 const store = useGameStore.getState;
 const game = () => store().gameState!;
 const policies = ["director-solo", "own-solo", "own-associate"] as const;
-type Policy = (typeof policies)[number];
+type Policy = (typeof policies)[number] | EnquiryPolicy;
 
 function fixturesIn(country: string) {
   const state = game();
@@ -91,16 +94,35 @@ function scoutReading(o: Observation, commentary?: string): string | undefined {
   return [commentary, estimate].filter(Boolean).join(" ") || undefined;
 }
 
+function reportForWatch(seen: Watch) {
+  const find = () => Object.values(game().reports).find(r => r.playerId === seen.playerId && r.evidenceObservationIds?.includes(seen.sourceId));
+  const existing = find();
+  if (existing || !seen.football) return existing;
+  store().startReport(seen.playerId);
+  store().submitReport("recommend", seen.football, [], []);
+  return find();
+}
+
+async function suggestLoan(call: SeniorScoutingCall, pool: Watch[]) {
+  for (const seen of pool) {
+    if (!trialEnquiryReceipts(game(), call.id, seen.playerId)
+      .some(r => r.topic === "representative" && r.loanInterest === "competeToStart")) continue;
+    const report = reportForWatch(seen);
+    if (!report || !canSubmitVacancyLoan(game(), call.id, seen.playerId, report.id)) continue;
+    const before = game().finances!.balance;
+    await store().submitVacancyLoan(call.id, seen.playerId, report.id);
+    const recommendation = game().loanRecommendations?.find(r => r.agencyTrial?.callId === call.id && r.playerId === seen.playerId);
+    if (!recommendation) continue;
+    expect(game().finances!.balance).toBe(before);
+    return { callId: call.id, nominee: seen.playerId, report: report.id, citedWatch: seen.sourceId, recommendationId: recommendation.id };
+  }
+}
+
 function nominate(call: SeniorScoutingCall, pool: Watch[], named: boolean) {
   for (const seen of pool.filter(w => w.positive)) {
     const state = game(), player = state.players[seen.playerId];
     if (!seen.football || !player || !fits(player, call) || named !== (player.id === call.playerId)) continue;
-    let report = Object.values(state.reports).find(r => r.playerId === player.id && r.evidenceObservationIds?.includes(seen.sourceId));
-    if (!report) {
-      store().startReport(player.id);
-      store().submitReport("recommend", seen.football, [], []);
-      report = Object.values(game().reports).find(r => r.playerId === player.id && r.evidenceObservationIds?.includes(seen.sourceId));
-    }
+    const report = reportForWatch(seen);
     if (!report) continue;
     const recipient = seniorIntroductionRecipients(game(), player.id, report.id).find(row => row.club.id === call.clubId);
     if (!recipient) continue;
@@ -133,11 +155,19 @@ async function runCareer(opening: GameState, country: string, policy: Policy, ac
   const delegated: { target: string; week: number; ownerFixture: string; staffFixture: string; ownerNewNames: string[];
     staffMember: string; source?: string; question?: string; answer?: string; evidenceId?: string; cost: number }[] = [];
   let outstanding: string | undefined;
+  const enquiries: NonNullable<Awaited<ReturnType<typeof enquireAtVacancy>>>[] = [];
+  const comparisons: NonNullable<Awaited<ReturnType<typeof compareForVacancy>>>[] = [];
+  const loans: NonNullable<Awaited<ReturnType<typeof suggestLoan>>>[] = [];
+  const vacancyIds = new Set<string>();
+  const interventions: { week: number; callId: string; original: string; replacement?: string; reason: string; waitedForReply: boolean }[] = [];
+  const revisits: { week: number; callId: string; subject?: string; originalFixture?: string; chosenFixture: string; personallySeen: string[] }[] = [];
+  const enquiryPolicy = policy === "director-first" || policy === "player-first" ? policy : undefined;
   for (let offset = 0; offset < activeWeeks; offset++) {
     const before = game(), week = before.currentWeek, call = before.finances!.seniorScoutingCall;
     const live = call && !call.closed && !call.nominationId && (call.expires.season > before.currentSeason || call.expires.week >= week)
       ? call : undefined;
     const appointments = fixturesIn(country);
+    if (live?.kind === "openVacancy") vacancyIds.add(live.id);
     if (live) {
       // A small club can reasonably scout its own division or the division below it.
       const level = before.leagues[before.clubs[live.clubId].leagueId].tier;
@@ -158,16 +188,69 @@ async function runCareer(opening: GameState, country: string, policy: Policy, ac
       if (day >= 0) covered = seekSecondWatch(subject, followUp,day);
       if (covered) owner = newVisit;
     }
-    const wanted = live && named ? live.playerId : (owner === followUp && subject ? subject.id : undefined);
+    let wanted = live && named ? live.playerId : (owner === followUp && subject ? subject.id : undefined);
+    const originalFixture = owner?.id;
+    const openDesk = !named && live && enquiryPolicy ? live : undefined;
+    let redirected = false;
+    if (openDesk && enquiryPolicy) {
+      const reply = await enquireAtVacancy(openDesk, watches, enquiryPolicy);
+      if (reply) enquiries.push(reply);
+      const { original, concerns, remaining } = shortlistAfterEnquiry(openDesk, watches);
+      if (original && concerns.some(w => w.playerId === original.playerId)) {
+        // Spend this week's field trip on the best sourced alternative, or look elsewhere if our book has none.
+        const replacement = remaining[0];
+        const originalClub = before.players[original.playerId].clubId;
+        const fixture = replacement ? appointments.find(f => playsFor(f, before.players[replacement.playerId].clubId))
+          : appointments.find(f => !playsFor(f, originalClub) && !playsFor(f, openDesk.clubId) &&
+              !watches.some(w => before.players[w.playerId]?.clubId && playsFor(f, before.players[w.playerId].clubId)));
+        if (fixture && (fixture.id !== owner?.id || (replacement && replacement.playerId !== wanted))) {
+          owner = fixture;
+          wanted = replacement?.playerId;
+          redirected = true;
+        }
+      }
+    }
     const seen = owner ? watchFixture(owner, live, wanted, !named || !live) : [];
+    if (redirected && openDesk && owner && seen.length) revisits.push({ week, callId: openDesk.id, subject: wanted,
+      originalFixture, chosenFixture: owner.id, personallySeen: seen.map(w => w.playerId) });
     watches.push(...seen);
     if (live) {
       const earlier = watches.filter(w => w.week < week);
       // The twelve-week independent policies consult their notebook first. The extra two-window cohort
       // reproduces the fresh-watch strategy, where the player seen this week gets first consideration.
       const freshFirst = named || activeWeeks === 24;
-      const sent = nominate(live, freshFirst ? [...seen, ...earlier] : [...earlier, ...seen], named);
-      if (sent) nominated.push(sent);
+      let pool = freshFirst ? [...seen, ...earlier] : [...earlier, ...seen];
+      let loanSent = false;
+      if (openDesk && enquiryPolicy) {
+        if (!enquiries.some(r => r.season === before.currentSeason && r.week === week)) {
+          const reply = await enquireAtVacancy(openDesk, pool, enquiryPolicy);
+          if (reply) enquiries.push(reply);
+        }
+        if (enquiryPolicy === "player-first") {
+          const loan = await suggestLoan(openDesk, pool);
+          if (loan) { loans.push(loan); loanSent = true; }
+        }
+        if (!loanSent) {
+          const { original, concerns, remaining } = shortlistAfterEnquiry(openDesk, pool);
+          let waitForReply = false;
+          if (original && concerns.some(w => w.playerId === original.playerId)) {
+            const response = trialEnquiryReceipts(game(), live.id, original.playerId).find(r => r.signal === "concern")!;
+            // An open trial and another week allow the owner to sound out the alternative too.
+            const replacement = remaining[0];
+            const weeksLeft = live.expires.season > before.currentSeason || live.expires.week > week;
+            waitForReply = !!replacement && weeksLeft && !trialEnquiryReceipts(game(), live.id, replacement.playerId).length;
+            interventions.push({ week, callId: live.id, original: original.playerId, replacement: replacement?.playerId,
+              reason: response.reason, waitedForReply: waitForReply });
+            const comparison = await compareForVacancy(live, pool);
+            if (comparison) comparisons.push(comparison);
+          }
+          if (concerns.length) pool = waitForReply ? [] : remaining;
+        }
+      }
+      if (!loanSent) {
+        const sent = nominate(live, pool, named);
+        if (sent) nominated.push(sent);
+      }
     }
     if (subject && followUp && (covered || seen.some(w => w.playerId === subject.id))) outstanding = undefined;
     if (!outstanding) {
@@ -211,14 +294,22 @@ async function runCareer(opening: GameState, country: string, policy: Policy, ac
   const balance = game().finances!.balance;
   const nominations = snapshot(game());
   // No new introductions in the follow-through. Let the original prospects reach the next real transfer window.
-  while (game().currentWeek <= 23 && nominated.some(n => game().seniorIntroductions?.[n.receipt].status === "open")) {
+  while (game().currentWeek <= 23 && (nominated.some(n => game().seniorIntroductions?.[n.receipt].status === "open") ||
+      loans.some(l => game().loanRecommendations?.find(r => r.id === l.recommendationId)?.status === "pending"))) {
     const week = game().currentWeek;
     store().startWeekSimulation();
     await store().fastForwardWeek();
     store().dismissWeekSummary();
     expect(game().currentWeek, "next-window settlement").toBe(week + 1);
   }
-  return { policy, activeWeeks, balance, watches, delegated, nominations, followThroughWeek: game().currentWeek - 1,
+  const loanOutcomes = loans.map(loan => {
+    const state = game(), receipt = state.loanRecommendations!.find(r => r.id === loan.recommendationId)!;
+    const start = state.playerMovementHistory.find(m => m.type === "loanStart" && m.loanDealId === receipt.loanDealId &&
+      m.playerId === loan.nominee && m.toClubId === receipt.targetClubId);
+    return { ...loan, status: receipt.status, loanDealId: receipt.loanDealId, movementId: start?.id };
+  });
+  const enquiryEvidence = process.env.VACANCY_COMPARE_ENQUIRIES ? { vacancyIds: [...vacancyIds], enquiries, comparisons, interventions, revisits, loans: loanOutcomes } : {};
+  return { policy, activeWeeks, balance, watches, delegated, nominations, ...enquiryEvidence, followThroughWeek: game().currentWeek - 1,
     afterNextWindow: snapshot(game()) };
 }
 
@@ -230,6 +321,7 @@ it.skipIf(IS_YOUTH_EARLY_ACCESS || !process.env.VACANCY_WORLD_SEED)("compares th
     difficulty: "normal", selectedCountries: [country], startingCountry: country, worldSeed: seed, openingMode: "desk",
     skillAllocations: { technicalEye: 2, psychologicalRead: 2, playerJudgment: 2, potentialAssessment: 2 } });
   const opening = game(), results = [];
-  for (const policy of policies) results.push({ country, seed, ...await runCareer(opening, country, policy, weeks) });
+  const cohort: readonly Policy[] = process.env.VACANCY_COMPARE_ENQUIRIES ? ["own-solo", "director-first", "player-first"] : policies;
+  for (const policy of cohort) results.push({ country, seed, ...await runCareer(opening, country, policy, weeks) });
   writeFileSync(process.env.VACANCY_RESULTS!, JSON.stringify(results, null, 2));
 });
