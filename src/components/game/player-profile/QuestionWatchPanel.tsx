@@ -19,7 +19,8 @@ import { canAttendReturnWatch } from "@/engine/world/observationBooking";
 import { bookDelegateTeamSheet } from "@/stores/actions/bookObservationSchedule";
 import { useGameStore } from "@/stores/gameStore";
 
-const control = "min-h-10 max-w-full rounded border border-[var(--border)] bg-[var(--background)] px-2";
+const pickerLabel = "grid min-w-0 max-w-full gap-1";
+const control = "min-h-10 w-full min-w-0 max-w-full rounded border border-[var(--border)] bg-[var(--background)] px-2";
 
 function BookingChoices({ state, playerId }: { state: GameState; playerId: string }) {
   const [eventId, setEvent] = useState("");
@@ -96,17 +97,17 @@ function BookingChoices({ state, playerId }: { state: GameState; playerId: strin
     </div>}
     {nextFixture && <p>Next published fixture · W{nextFixture.week} · {state.clubs[nextFixture.homeClubId]?.name} v {state.clubs[nextFixture.awayClubId]?.name}. Check that week’s calendar for access and selection.</p>}
     {!reserved && option && <div className="space-y-2">
-      <label className="grid gap-1">Fixture for a colleague
+      <label className={pickerLabel}>Fixture for a colleague
         <select className={control} value={option.event.id} onChange={e => { setEvent(e.target.value); setFeedback(""); }}>
           {options.map(o => <option key={o.event.id} value={o.event.id}>{o.event.label}</option>)}
         </select>
       </label>
       <div className="flex flex-wrap items-end gap-2">
-        <label className="grid gap-1">Visit day<select className={control} disabled={option.event.fixedDay !== undefined}
+        <label className={pickerLabel}>Visit day<select className={control} disabled={option.event.fixedDay !== undefined}
           value={option.when} onChange={e => setDay(Number(e.target.value))}>
           {days.map((label, i) => i >= earliest && <option key={label} value={i}>{label}</option>)}
         </select></label>
-        {observer ? <><label className="grid gap-1">Observer<select className={control} value={observer.id} onChange={e => setObserver(e.target.value)}>
+        {observer ? <><label className={pickerLabel}>Observer<select className={control} value={observer.id} onChange={e => setObserver(e.target.value)}>
           {observers.map(o => <option key={o.id} value={o.id}>{o.name} · £{o.fee + option.details.expenses}</option>)}
         </select></label>
           <Button variant="outline" size="sm" onClick={() => {
@@ -157,9 +158,9 @@ export function QuestionWatchPanel({ state, playerId, defaultOpen = false, sugge
         {saved.latest ? <p>{saved.latest.observer} · {saved.latest.place} · S{saved.latest.season} W{saved.latest.week}. {saved.latest.detail} {compareReturnReadings(earlier,saved.latest)}</p>
           : <p>Waiting for a new field visit.</p>}
       </div>}
-      <fieldset disabled={locked} className="space-y-2">
+      <fieldset disabled={locked} className="min-w-0 max-w-full space-y-2">
         <div className="flex flex-wrap items-end gap-2">
-          <label className="grid gap-1">Scouting question<select className={control} value={current} onChange={e => choose(e.target.value as FollowUpQuestionId)}>
+          <label className={pickerLabel}>Scouting question<select className={control} value={current} onChange={e => choose(e.target.value as FollowUpQuestionId)}>
             {(Object.entries(FOLLOW_UP_QUESTIONS) as [FollowUpQuestionId, string][]).filter(([id]) =>
               ((!questionRole(id) && !rangeAttribute(id)) || id === suggestedQuestion || id === saved?.question || id === brief?.question)
                 && (id !== "keeperHandling" || person.player.position === "GK"))
