@@ -167,6 +167,7 @@ export interface ScoutingCaseAccountability {
 export interface ScoutingCaseDepth {
   caseId: string;
   playerId: string;
+  latestReportId?: string;
   centralQuestion: ScoutingCaseQuestion;
   questionHistory: ScoutingCaseQuestion[];
   unknowns: ScoutingCaseUnknownSummary[];
@@ -544,6 +545,7 @@ export function buildScoutingCaseDepth(
   return {
     caseId: scoutingCase.id,
     playerId: scoutingCase.playerId,
+    latestReportId: reports.at(-1)?.id,
     centralQuestion: questions.centralQuestion,
     questionHistory: questions.history,
     unknowns: deriveUnknowns(reports),

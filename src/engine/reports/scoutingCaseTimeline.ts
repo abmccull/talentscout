@@ -2,6 +2,7 @@ import type {
   AlumniCareerUpdateType,
   GameState,
   PlayerMovementEvent,
+  ScoutReport,
   ScoutingCaseStatus,
 } from "@/engine/core/types";
 import { deriveProfessionalCaseAccountability } from "@/engine/reports/caseAccountability";
@@ -56,6 +57,7 @@ export interface ScoutingCaseTimeline {
   openedWeek: number;
   openedSeason: number;
   centralQuestion: ScoutingCaseQuestion;
+  filedSource?: { label: string; description: string };
   questionHistory: ScoutingCaseQuestion[];
   unknowns: ScoutingCaseUnknownSummary[];
   comparisons: FollowUpObservationComparison[];
@@ -277,8 +279,10 @@ export function buildScoutingCaseTimeline(
     });
   }
 
+  const latestReport = depth.latestReportId ? state.reports[depth.latestReportId] : undefined;
   for (const report of Object.values(state.reports ?? {})) {
     if (report.caseId !== caseId && !caseReportIds.has(report.id)) continue;
+    if (report.playerId !== scoutingCase.playerId) continue;
     entries.push({
       id: `report:${report.id}`,
       kind: "report",
@@ -453,6 +457,7 @@ export function buildScoutingCaseTimeline(
     openedWeek: scoutingCase.openedWeek,
     openedSeason: scoutingCase.openedSeason,
     centralQuestion: depth.centralQuestion,
+    filedSource: latestReport?.playerId === scoutingCase.playerId ? caseReportSource(state, latestReport) : undefined,
     questionHistory: depth.questionHistory,
     unknowns: depth.unknowns,
     comparisons: depth.comparisons,
@@ -461,4 +466,19 @@ export function buildScoutingCaseTimeline(
     accountability: depth.accountability,
     entries,
   };
+}
+
+/** Cite what the owner filed. An observation's source distinguishes a data read from a witnessed frame. */
+function caseReportSource(state: GameState, report: ScoutReport): ScoutingCaseTimeline["filedSource"] {
+  const mark = report.evidenceAssessment?.witnessedMarks?.find(m => m.playerId === report.playerId && m.description.trim());
+  if (mark) return {
+    label: `Cited frame · ${mark.atSeconds ?? mark.frameIndex * 2}s · filed S${report.submittedSeason} W${report.submittedWeek}`,
+    description: mark.description,
+  };
+  for (const id of report.evidenceObservationIds ?? []) {
+    const obs = state.observations?.[id];
+    if (!obs || obs.playerId !== report.playerId) continue;
+    const detail = obs.flaggedMoments?.find(m => m.description.trim())?.description || obs.notes?.find(n => n.trim());
+    if (detail) return { label: `${humanize(obs.context)} · S${obs.season} W${obs.week}`, description: detail };
+  }
 }
