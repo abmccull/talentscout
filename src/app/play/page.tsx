@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useRef, type ComponentType } from "re
 import { setRendererDiagnosticContext } from "@/lib/rendererDiagnostics";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
-import { useGameStore, type GameScreen } from "@/stores/gameStore";
+import { useMenuGameStore as useGameStore, type GameScreen } from "@/stores/gameStoreCore";
 import { resolveGameScreenForBuild } from "@/stores/gameScreenScope";
 import { SettingsApplier } from "@/components/game/SettingsApplier";
 import { useKeyboardNav, setFeedbackOpenHandler, setQuickSaveHandler } from "@/lib/useKeyboardNav";
@@ -13,6 +13,12 @@ import { primeWeeklySimulationWorker, warmWeeklySimulationWorker } from "@/lib/w
 import { useSettingsStore } from "@/stores/settingsStore";
 import { selectNextCareerMoment } from "@/engine/career/careerMoments";
 
+
+// Test tooling can hydrate the full store before the first career exists.
+if (typeof window !== "undefined" &&
+    (process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_ENABLE_E2E_BRIDGE === "true")) {
+  void import("@/stores/gameStore");
+}
 
 const QuickSaveManager = dynamic(
   () => import("@/components/game/SaveLoadModal").then((mod) => mod.SaveLoadModal),

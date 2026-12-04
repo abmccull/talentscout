@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useGameStore } from "@/stores/gameStore";
+import { useMenuGameStore as useGameStore } from "@/stores/gameStoreCore";
 import { useScreenMusic } from "@/lib/audio/useScreenMusic";
 import { useAudio } from "@/lib/audio/useAudio";
 import { classifyNarrativeAudioMoment } from "@/lib/audio/audioDirector";

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { useGameStore, type SaveSlotSummary } from "@/stores/gameStore";
+import { useMenuGameStore as useGameStore, type SaveSlotSummary } from "@/stores/gameStoreCore";
 import { useAuthStore } from "@/stores/authStore";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
