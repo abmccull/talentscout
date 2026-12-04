@@ -1,6 +1,6 @@
 /** Player movement, loans, transfers and their recorded outcomes. */
 
-import type { PlayerRole } from "./player";
+import type { GameDate, PlayerRole, Position } from "./player";
 import type { ConvictionLevel } from "./reports";
 import type { ClubFinancialObligationType } from "./world";
 
@@ -62,6 +62,19 @@ export type LoanOutcome =
   | "terminated";
 
 export interface LoanRecommendation {
+  /** Independent referral for temporary registration only. An ordinary club recommendation has no trial. */
+  agencyTrial?: {
+    callId: string;
+    ownerClubId: string;
+    reportId: string;
+    enquiryId: string;
+    position: Position;
+    incumbentIds: string[];
+    date: GameDate;
+    expires: GameDate;
+    status: "booked" | "passed" | "declined";
+    reason?: string;
+  };
   id: string;
   playerId: string;
   /** Recommended loan destination. */

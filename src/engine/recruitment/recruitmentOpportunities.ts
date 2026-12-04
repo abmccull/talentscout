@@ -323,8 +323,8 @@ export function deriveRecruitmentOpportunities(
   const opportunities: RecruitmentOpportunity[] = [];
 
   for (const delivery of Object.values(state.reportDeliveries)) {
-    // The academy invitation carries no transfer mandate. A later placement pitch has its own delivery and terms.
-    if (!delivery.reportId || delivery.channel === "academyTrialNomination") continue;
+    // Trial invitations and temporary loan referrals carry no permanent transfer mandate.
+    if (!delivery.reportId || delivery.channel === "academyTrialNomination" || delivery.channel === "seniorLoanTrial") continue;
     const report = state.reports[delivery.reportId];
     if (!report || report.playerId.length === 0 || delivery.clubId.length === 0) continue;
     const introduction = delivery.channel === "seniorIntroduction" ? state.seniorIntroductions?.[delivery.id] : undefined;

@@ -2,6 +2,7 @@ import type { GameState, InboxMessage, TransferRecord } from "@/engine/core/type
 import type { TickResult } from "@/engine/core/gameLoop";
 import { gameWeeksBetween } from "@/engine/core/gameDate";
 import { settleSeniorIntroductions } from "@/engine/reports/seniorRegistration";
+import { settleVacancyLoanTrials } from "@/engine/reports/settleVacancyLoanTrials";
 import { createRNG } from "@/engine/rng";
 import {
   linkReportsToTransfers,
@@ -38,6 +39,7 @@ export function processWeeklyTransferAccountability(
     newMovements = state.playerMovementHistory.filter(move => !seen.has(move.id));
   }
   state = settleSeniorIntroductions(input.beforeTick, state);
+  state = settleVacancyLoanTrials(state);
   const appliedTransferKeys = new Set(
     newMovements
       .filter((movement) => movement.type === "permanentTransfer")

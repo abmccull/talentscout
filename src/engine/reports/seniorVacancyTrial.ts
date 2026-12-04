@@ -6,6 +6,7 @@ import { considersIntroducedFreeAgent } from "../freeAgents/pool";
 import { seniorVacancyFilled, vacancyBrief } from "../finance/seniorVacancy";
 import { wouldBreachCompetitiveOutflowGuard } from "../match/eligibleRoster";
 import { proposeTransferAgreement } from "../transfers/transferAgreement";
+import { seniorTrialFootballReason } from "./seniorTrialFootball";
 
 /** A single dated club session before the normal transfer, wage and registration decisions. */
 export function settleSeniorVacancyTrial(state: GameState, intro: SeniorIntroduction): GameState {
@@ -19,15 +20,7 @@ export function settleSeniorVacancyTrial(state: GameState, intro: SeniorIntroduc
       ? "The player's registration changed." : undefined;
   if (!reasonClosed && (trial.status !== "booked" || gameDateOrdinal(today) < gameDateOrdinal(trial.date))) return state;
   const brief = vacancyBrief[trial.position];
-  let reason = reasonClosed;
-  if (!reason && player.injured) reason = "The player was unavailable for the reserved session.";
-  // The club judges the requested action against its own incumbent at this position.
-  if (!reason) {
-    const incumbents = trial.incumbentIds.map(id => state.players[id]?.attributes[brief.skill]).filter(Number.isFinite);
-    const benchmark = incumbents.length ? incumbents.reduce((sum, skill) => sum + skill, 0) / incumbents.length : 10;
-    const performance = player.attributes[brief.skill] + createRNG([state.seed, trial.callId, player.id, "club-session"].join("/")).nextInt(-3, 3);
-    if (!Number.isFinite(performance) || performance < benchmark - 2) reason = "The coaching staff wanted more when they asked the player to " + brief.request + ".";
-  }
+  let reason = reasonClosed ?? seniorTrialFootballReason(state, trial, player);
   const footballPassed = !reason;
   if (!reason && intro.pathway === "transfer") {
     const seller = state.clubs[intro.ownerClubId ?? ""];

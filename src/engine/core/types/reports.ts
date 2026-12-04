@@ -247,7 +247,7 @@ export interface ScoutingCase {
   legacyUnlinked?: boolean;
 }
 
-export type ReportDeliveryChannel = "marketplaceSale" | "directPlacement" | "seniorIntroduction" | "academyTrialNomination";
+export type ReportDeliveryChannel = "marketplaceSale" | "directPlacement" | "seniorIntroduction" | "academyTrialNomination" | "seniorLoanTrial";
 
 export type ReportDeliveryStatus = "delivered" | "awaitingDecision" | "resolved";
 

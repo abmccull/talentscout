@@ -98,6 +98,7 @@ export function refreshSeniorScoutingCall(state: GameState): GameState {
       (opening && (opening.position ?? "GK") === position) || roster.filter(p => p.position === position).length === 1)
       .sort((a, b) => Number(opening && (opening.position ?? "GK") === b || false) - Number(opening && (opening.position ?? "GK") === a || false));
     for (const position of positions) {
+      if (state.loanRecommendations?.some(r => r.targetClubId === id && r.agencyTrial?.position === position && r.status === "pending")) continue;
       if (Object.values(state.seniorIntroductions ?? {}).some(i => i.clubId === id && i.vacancyTrial?.position === position
         && (i.status === "open" || (i.status === "registered" && (!opening || (opening.position ?? "GK") !== position) && club.playerIds.includes(i.playerId)
           && state.players[i.playerId]?.position !== position && state.players[i.playerId]?.secondaryPositions?.includes(position))))) continue;
