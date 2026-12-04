@@ -16,13 +16,15 @@ export function backingRoleQuestion(state: GameState, clubId: string, position: 
   const club = state.clubs[clubId];
   const style = club?.tacticalStyle?.tacticalIdentity;
   const forward = ["LW","RW","CAM","ST"].includes(position);
+  const counterFullback = style === "counterAttacking" && (position === "LB" || position === "RB");
   let question: FollowUpQuestionId = trialRoleQuestion(position);
-  if (style === "highPress" && position !== "GK") question = "defensiveIntervention";
+  if ((style === "highPress" && position !== "GK") || counterFullback) question = "defensiveIntervention";
   else if ((style === "wingPlay" || style === "counterAttacking") && forward && position !== "ST") question = "chanceCreation";
   else if (style === "possessionBased" && position !== "GK") question = "receivingPressure";
   else if (style === "directPlay" && forward) question = "firstTouch";
   else if (position === "GK" && style === "counterAttacking") question = "keeperHandling";
-  const context = style ? (club.name + " " + identities[style] + ". The role under consideration is " + position + ".")
+  const context = counterFullback ? club.name + " attack on the break. Watch for their " + position + " to win the ball back so a counter can start."
+    : style ? (club.name + " " + identities[style] + ". The role under consideration is " + position + ".")
     : (club?.name ?? "The receiving club") + " are considering the player at " + position + ".";
   return { question, context, label: FOLLOW_UP_QUESTIONS[question] };
 }

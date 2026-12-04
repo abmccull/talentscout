@@ -50,10 +50,14 @@ beforeAll(async () => {
 
 it("ties different questions for the same winger to actual receiving tactics",() => {
   const club = state.clubs[clubId];
-  const forStyle = (tacticalIdentity:"highPress"|"wingPlay") => backingRoleQuestion({...state,clubs:{
-    ...state.clubs, [clubId]:{...club,tacticalStyle:{defensiveLine:10,pressingIntensity:10,tempo:10,width:10,directness:10,tacticalIdentity}}}},clubId,"RW");
+  const forStyle = (tacticalIdentity:"highPress"|"wingPlay"|"counterAttacking",position:"RW"|"LB"|"RB"="RW") => backingRoleQuestion({...state,clubs:{
+    ...state.clubs, [clubId]:{...club,tacticalStyle:{defensiveLine:10,pressingIntensity:10,tempo:10,width:10,directness:10,tacticalIdentity}}}},clubId,position);
   expect(forStyle("highPress")).toMatchObject({question:"defensiveIntervention",context:expect.stringContaining(club.name)});
   expect(forStyle("wingPlay")).toMatchObject({question:"chanceCreation",context:expect.stringContaining("wings")});
+  for (const foot of ["LB","RB"] as const) {
+    expect(forStyle("wingPlay",foot).question).toBe("trial-" + foot);
+    expect(forStyle("counterAttacking",foot)).toMatchObject({question:"defensiveIntervention",context:expect.stringContaining("win the ball back")});
+  }
 });
 
 it("retains only a matching, already visible, attributable, shareable marked passage",() => {
