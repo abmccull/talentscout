@@ -69,7 +69,7 @@ export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: 
           {book.map(p => <option key={p.id} value={p.id}>{p.firstName} {p.lastName} · {p.id === call.playerId ? "Director’s suggestion" : "Agency scouting book"}</option>)}
         </select></label>}
       {openVacancy && player && <TrialRoleCase state={state} playerId={player.id} position={call.position} name={name} />}
-      {openVacancy && <TrialComparison vacancyId={call.id} deadline={call.expires} onReview={id => {
+      {openVacancy && <TrialComparison vacancyId={call.id} deadline={call.expires} nomineeId={picked || undefined} onReview={id => {
         pick(id); setBookingFeedback(""); candidatePicker.current?.focus();
       }} />}
       {openVacancy && player && <TrialEnquiries vacancyId={call.id} playerId={player.id} />}
