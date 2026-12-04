@@ -26,6 +26,8 @@ export function practiceConditions(match: "smallSided" | "fullPitch") {
     : "Eleven-a-side practice. The player may have to wait for a chance to show this action.";
 }
 
+export type ReturnDirection = "supports" | "concerns" | "mixed";
+
 export interface FollowUpReading extends GameDate {
   sourceId: string;
   /** Physical source independent of a booking, file or observer receipt. */
@@ -36,6 +38,8 @@ export interface FollowUpReading extends GameDate {
   observer: string;
   place: string;
   evidenceId?: string;
+  /** Meaning of the cited action for this question. Silence or a count alone carries no verdict. */
+  direction?: ReturnDirection;
   detail: string;
 }
 export type FollowUpWatchHistory = Record<string, Partial<Record<FollowUpQuestionId, FollowUpReading[]>>>;
@@ -57,6 +61,7 @@ const date = (v: Record<string, unknown>) => Number.isSafeInteger(v.season) && N
 const validReading = (v: unknown) => object(v) && date(v)
   && ["sourceId", "place", "observer", "detail"].every(key => typeof v[key] === "string")
   && ["evidenceId","footballSourceId","otherWork","commissionedFrom"].every(key => v[key] === undefined || typeof v[key] === "string")
+  && (v.direction === undefined || (typeof v.evidenceId === "string" && ["supports", "concerns", "mixed"].includes(String(v.direction))))
   && (v.estimate === undefined || (object(v.estimate) && typeof v.estimate.attribute === "string"
     && Number.isFinite(v.estimate.low) && Number.isFinite(v.estimate.high) && Number(v.estimate.low) <= Number(v.estimate.high)));
 

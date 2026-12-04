@@ -9,20 +9,8 @@ import { rangeAttribute } from "../finance/fixtureObservationFocus";
 import { documentedRoleAction, recordedRoleAction } from "./trialRoleEvidence";
 export { FOLLOW_UP_QUESTIONS, watchQuestionLens, type FollowUpQuestion, type FollowUpQuestionId } from "./watchQuestionDefinitions";
 
-// Older match, film and delegated receipts use different prefixes for the same football.
-const footballKey = (source: string) => source.replace(/^ordinary-visit\/\d+\/\d+\//,"").replace(/^(?:fixture|match):/,"");
-export function returnSourceKey(read: FollowUpReading) {
-  return footballKey(read.footballSourceId ?? read.sourceId);
-}
-
-export function questionReadings(state: GameState, playerId: string, question: FollowUpQuestionId): FollowUpReading[] {
-  const history = state.followUpWatchHistory?.[playerId]?.[question] ?? [];
-  const active = state.followUpQuestions?.[playerId];
-  const old = active?.question === question ? [active.previous,active.latest] : [];
-  const unique = new Map<string,FollowUpReading>();
-  for (const read of [...history,...old]) if (read) unique.set(returnSourceKey(read),read);
-  return [...unique.values()].sort((a,b) => a.season-b.season || a.week-b.week);
-}
+import { footballKey, questionReadings, returnSourceKey } from "./returnReadingHistory";
+export { questionReadings, returnSourceKey } from "./returnReadingHistory";
 
 function remember(state: GameState, id: string, q: FollowUpQuestionId, rows: FollowUpReading[]): GameState {
   if (!rows.length) return state;
