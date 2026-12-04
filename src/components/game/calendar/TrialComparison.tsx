@@ -2,8 +2,8 @@
 
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
-import type { GameState, Position } from "@/engine/core/types";
-import type { FollowUpQuestionId } from "@/engine/observation/watchQuestionDefinitions";
+import type { GameState } from "@/engine/core/types";
+import { trialRoleQuestion } from "@/engine/observation/trialRoleQuestions";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { activeTrialVacancies, type TrialVacancy } from "@/engine/finance/trialComparisons";
 import { trialComparisonEvidence, type TrialComparisonEvidence } from "@/engine/finance/trialComparisonEvidence";
@@ -19,11 +19,6 @@ const control = "block min-h-11 w-full rounded border border-[var(--border)] bg-
 const action = "min-h-11 rounded border border-[var(--border)] px-3 py-2 text-sm disabled:opacity-50";
 const date = (source: { season: number; week: number }) => "S" + source.season + " W" + source.week;
 const types = { mark: "Marked passage", watch: "Field observation", matchFilm: "Match film", colleague: "Colleague’s report" };
-const nextWatch: Record<Position, FollowUpQuestionId> = {
-  GK: "keeperHandling", CB: "defensiveIntervention", LB: "defensiveIntervention", RB: "defensiveIntervention",
-  CDM: "defensiveIntervention", CM: "firstTouch", CAM: "chanceCreation", RW: "receivingPressure",
-  LW: "receivingPressure", ST: "chanceCreation",
-};
 
 function Candidate({ index, state, vacancy, id, other, selectCandidate, source, sources, selectSource }: {
   index: number; state: GameState; vacancy: TrialVacancy; id: string; other: string;
@@ -57,7 +52,7 @@ function Candidate({ index, state, vacancy, id, other, selectCandidate, source, 
     </button>
     {planning && <div>
       <p>On this visit, look for {who.name} to {vacancyBrief[vacancy.position].request}.</p>
-      <WatchPanel state={state} playerId={id} defaultOpen suggestedQuestion={nextWatch[vacancy.position]} />
+      <WatchPanel state={state} playerId={id} defaultOpen suggestedQuestion={trialRoleQuestion(vacancy.position)} />
       {vacancy.kind === "academy" && state.finances?.goalkeeperMandate?.keeper.playerId === id &&
         <p className="text-zinc-300">The club’s scheduled visits and cover options are on this calendar.</p>}
       {vacancy.kind === "senior" && state.finances?.seniorScoutingCall?.playerId === id &&

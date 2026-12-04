@@ -7,6 +7,7 @@ import { getWeekFixtureIds, WEEKDAY_NAMES as days } from "@/engine/core/gameDate
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { ordinaryCoverageEvents, ordinaryFixtureObservers, ordinaryFixtureVisit } from "@/engine/finance/ordinaryFixtureCoverage";
 import { FOLLOW_UP_QUESTIONS, watchQuestionLens, type FollowUpQuestionId } from "@/engine/observation/watchQuestionDefinitions";
+import { questionRole } from "@/engine/observation/trialRoleQuestions";
 import { canScheduleFieldworkPlan, fieldworkDays } from "@/engine/observation/fieldworkPlanning";
 import { getReturnMatchOpponents } from "@/engine/observation/eyeTestFollowUp";
 import { getAttendableFixture } from "@/engine/world/fixtures";
@@ -126,7 +127,8 @@ export function QuestionWatchPanel({ state, playerId, defaultOpen = false, sugge
       <fieldset disabled={locked} className="space-y-2">
         <div className="flex flex-wrap items-end gap-2">
           <label className="grid gap-1">Scouting question<select className={control} value={current} onChange={e => choose(e.target.value as FollowUpQuestionId)}>
-            {(Object.entries(FOLLOW_UP_QUESTIONS) as [FollowUpQuestionId, string][]).filter(([id]) => id !== "keeperHandling" || person.player.position === "GK")
+            {(Object.entries(FOLLOW_UP_QUESTIONS) as [FollowUpQuestionId, string][]).filter(([id]) =>
+              (!questionRole(id) || id === suggestedQuestion || id === saved?.question) && (id !== "keeperHandling" || person.player.position === "GK"))
               .map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select></label>
           <Button variant="outline" size="sm" disabled={saved?.question === current && !saved.latest?.evidenceId} onClick={() => change(playerId, current)}>

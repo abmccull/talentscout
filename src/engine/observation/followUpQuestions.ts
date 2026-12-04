@@ -3,6 +3,8 @@ import { isWeekPlanningLocked } from "../core/quickScout";
 import { knownScoutingIds, resolvePlayerEntity } from "@/lib/playerResolution";
 
 import { FOLLOW_UP_QUESTIONS, type FollowUpQuestionId, type FollowUpReading } from "./watchQuestionDefinitions";
+import { questionRole } from "./trialRoleQuestions";
+import { documentedRoleAction, recordedRoleAction } from "./trialRoleEvidence";
 export { FOLLOW_UP_QUESTIONS, watchQuestionLens, type FollowUpQuestion, type FollowUpQuestionId } from "./watchQuestionDefinitions";
 
 export function setFollowUpQuestion(state: GameState, id: string, question: FollowUpQuestionId | null): GameState {
@@ -18,10 +20,12 @@ export function setFollowUpQuestion(state: GameState, id: string, question: Foll
     return { ...state, followUpQuestions: remaining };
   }
   const known = knownScoutingIds(state);
+  const briefPosition = questionRole(question);
   const onPublishedSheet = state.schedule.activities.some(slot =>
     slot?.identifiableYouthIds?.includes(playerId) || slot?.hostIntroductions?.includes(playerId));
   if (!Object.hasOwn(FOLLOW_UP_QUESTIONS, question) || person.isRetired || state.retiredPlayerIds?.includes(playerId)
-    || (!onPublishedSheet && !known.has(playerId) && !known.has(person.unsignedYouth?.id ?? "")) || (question === "keeperHandling" && person.player.position !== "GK")) return state;
+    || (!onPublishedSheet && !known.has(playerId) && !known.has(person.unsignedYouth?.id ?? "")) || (question === "keeperHandling" && person.player.position !== "GK")
+    || (briefPosition && person.player.position !== briefPosition && !person.player.secondaryPositions?.includes(briefPosition))) return state;
   return { ...state, followUpQuestions: { ...state.followUpQuestions,
     [playerId]: { question, opened: { season: state.currentSeason, week: state.currentWeek },
       ...(question === previous?.question && previous.latest && { previous: previous.latest }) } } };
@@ -71,7 +75,7 @@ function markedDetail(entry: ReflectionJournalEntry | undefined, playerId: strin
     const shotPass = shot && clip.ballTravel.findLast(b => b.toId === shot.actorId && b.end <= shot.at);
     const createdChance = shot && shot.actorId !== playerId && shotPass?.fromId === playerId
       && clip.actors.some(a => a.id === shot.actorId && a.side === shirt?.side);
-    if ((question === "firstTouch" && receiving) || (question === "receivingPressure" && underPressure)
+    if (recordedRoleAction([clip], playerId, question, t) || (question === "firstTouch" && receiving) || (question === "receivingPressure" && underPressure)
       || (question === "chanceCreation" && createdChance) || (question === "defensiveIntervention" && intervening) || (question === "keeperHandling" && keeper)) {
       if (mark.interpretation === "noConclusion" || mark.reaction === "needs_more_data" || !mark.supported.includes(mark.interpretation)) {
         withheld = { detail: mark.description + " Your note left this question open." };
@@ -103,7 +107,8 @@ export function recordOwnerFollowUps(before: GameState, after: GameState): GameS
     const touch = question.question === "firstTouch" && observation.attributeReadings.find(r => r.attribute === "firstTouch" && r.confidence > 0
       && Number.isInteger(r.rangeLow) && Number.isInteger(r.rangeHigh));
     const marked = markedDetail(journal, id, question.question);
-    const detail = marked?.detail || matchDetail || (touch && "Your field estimate for first touch was " + touch.rangeLow + "–" + touch.rangeHigh + "/20.");
+    const observed = !journal && documentedRoleAction(observation, question.question);
+    const detail = marked?.detail || observed || matchDetail || (touch && "Your field estimate for first touch was " + touch.rangeLow + "–" + touch.rangeHigh + "/20.");
     state = recordFollowUpReading(state, id, question.question, {
       season: observation.season, week: observation.week, sourceId: observation.watchSourceId ?? observation.matchId ?? observation.activityInstanceId ?? observation.id,
       observer: "You", place: match ? after.clubs[match.homeClubId].shortName + " v " + after.clubs[match.awayClubId].shortName : observation.context.replace(/([A-Z])/g," $1").toLowerCase(),

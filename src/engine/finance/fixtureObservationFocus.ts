@@ -1,8 +1,10 @@
 import type { GameState, MatchPlayerStats, PlayerAttribute, Position } from "../core/types";
 import { createRNG } from "../rng";
+import { vacancyBrief } from "../observation/trialRoleQuestions";
 
 // A question for the next scout. The estimate never establishes a particular action or its cause.
 const questions = {
+  defensiveAwareness: ["Defensive awareness", "Watch who goes with the runner when the defensive line steps forward."],
   positioning: ["Positioning", "Watch the starting position when a second cross comes in."],
   firstTouch: ["First touch", "Watch which foot takes the ball when the defender closes from the other side."],
   agility: ["Agility", "Watch how quickly the keeper resets if the ball changes direction."],
@@ -34,6 +36,7 @@ const recordedActions: ReadonlyArray<readonly [keyof MatchPlayerStats, Focus]> =
 ];
 
 export interface OrdinaryObservationContext {
+  requestedRole?: Position;
   requestedFirstTouch?: boolean;
   fixturePosition?: Position;
   stats?: MatchPlayerStats;
@@ -58,6 +61,7 @@ export function coverageObservationFocus(state: GameState, visitId: string, play
     attribute = prior || createRNG([state.seed, visitId, playerId, "observation-focus"].join("/")).pick(available.length ? available : options);
   }
   if (context?.requestedFirstTouch) attribute = "firstTouch";
+  if (context?.requestedRole) attribute = vacancyBrief[context.requestedRole].skill;
   const [label, followUp] = questions[attribute];
   return { attribute, label, followUp };
 }

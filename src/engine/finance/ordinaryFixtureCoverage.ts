@@ -1,4 +1,6 @@
 import type { Activity, FinancialRecord, GameState, PlayerMatchRating, TournamentEvent } from "../core/types";
+import { questionRole } from "../observation/trialRoleQuestions";
+import { recordedRoleAction } from "../observation/trialRoleEvidence";
 import { getWeekFixtureIds } from "../core/gameDate";
 import { getFixtureCoverageOptions, getStandingFixtureCover, settleFixtureCoverage, type CoverageFixture } from "./fixtureCoverage";
 import { resolveScoutPerkModifiers } from "../specializations/perks";
@@ -238,7 +240,8 @@ export function settleOrdinaryFixtureWeek(before: GameState, after: GameState,
       && ordinaryFixtureObservers(live, visit).some(o => o.id === b.observerId);
     const rating = prospect ? recorded?.[prospect] : undefined;
     const settled = canAttend && prospect ? settleFixtureCoverage(live, visit, b.observerId,
-      { recheck: b.specificPlayer, requestedFirstTouch: b.question === "firstTouch", fixturePosition: rating?.fixturePosition, stats: rating?.stats }) : undefined;
+      { recheck: b.specificPlayer, requestedFirstTouch: b.question === "firstTouch", requestedRole: b.question && questionRole(b.question),
+        fixturePosition: rating?.fixturePosition, stats: rating?.stats }) : undefined;
     const paid = !!settled || (canAttend && !prospect && b.specificPlayer);
     let money = settled?.finances ?? f;
     if (paid) {
@@ -262,10 +265,15 @@ export function settleOrdinaryFixtureWeek(before: GameState, after: GameState,
       const coachMatches = (b.question === "receivingPressure" && drill?.action === "receive")
         || (b.question === "defensiveIntervention" && drill?.action === "intercept");
       const touch = work?.fixtureVisit;
+      const tape = next.fixtures?.[b.eventId]?.attendedFilm?.filter(c => c.officialFixture?.id === b.eventId);
+      const scene = work && recordedRoleAction(tape, b.playerId, b.question);
       const detail = work && (matchQuestionDetail(b.question, rating?.stats)
+        || (scene && scene.detail)
         || (coachMatches && coach?.statement)
         || (b.question === "firstTouch" && touch?.attribute === "firstTouch" && "Field estimate for first touch: " + touch.low + "–" + touch.high + "/20."));
-      const result = detail || (settled ? "This visit produced no recorded action that answers the question."
+      const roleEstimate = touch && questionRole(b.question) && "Field estimate for " + touch.attribute.replace(/([A-Z])/g," $1").toLowerCase()
+        + " was " + touch.low + "–" + touch.high + "/20. This visit produced no recorded action that answers the question.";
+      const result = detail || roleEstimate || (settled ? "This visit produced no recorded action that answers the question."
         : paid ? "The player did not play." : "The observer could not complete the visit.");
       feedback += " " + FOLLOW_UP_QUESTIONS[b.question] + " " + result;
       next = recordFollowUpReading(next, b.playerId, b.question, { sourceId: b.id, season: b.season, week: b.week,

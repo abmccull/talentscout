@@ -6,7 +6,10 @@ import { activeTrialVacancies, getTrialPreference, saveTrialComparison, validTri
 import { trialComparisonEvidence } from "@/engine/finance/trialComparisonEvidence";
 import { askTrialEnquiry } from "@/engine/finance/trialEnquiries";
 import { academyTrialAlternatives } from "@/engine/finance/academyTrialNominations";
-import { createTrainingFilm, recordEyeTestFilm } from "@/engine/observation/eyeTestPossessions";
+import { createTrainingFilm, recordEyeTestFilm, TOUCHLINE_FAMILIES } from "@/engine/observation/eyeTestPossessions";
+import { matchQuestionDetail, recordOwnerFollowUps, setFollowUpQuestion } from "@/engine/observation/followUpQuestions";
+import { recordedRoleAction } from "@/engine/observation/trialRoleEvidence";
+import { coverageObservationFocus } from "@/engine/finance/fixtureObservationFocus";
 import { createSession } from "@/engine/observation/session";
 import { createRNG } from "@/engine/rng";
 import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
@@ -113,4 +116,35 @@ it.skipIf(IS_YOUTH_EARLY_ACCESS)("requires a dated watch of an alternative for a
   expect(saveTrialComparison(future, pick)).toBe(future);
   const directed = { ...senior, finances: { ...senior.finances!, seniorScoutingCall: { ...call, kind: "namedOpinion" as const } } };
   expect(saveTrialComparison(directed, pick)).toBe(directed);
+});
+
+it("carries the exact cross question into the next visit; routine saves and an anticipation estimate leave it open", () => {
+  const before = setFollowUpQuestion(state, alternative, "trial-GK");
+  expect(migrateSaveState(JSON.parse(JSON.stringify(before))).followUpQuestions?.[alternative].question).toBe("trial-GK");
+  const stats = { saves: 6 } as NonNullable<Parameters<typeof matchQuestionDetail>[1]>;
+  expect(matchQuestionDetail("trial-GK", stats)).toBeUndefined();
+  expect(matchQuestionDetail("keeperHandling", stats)).toBe("Match record · saves 6.");
+  expect(coverageObservationFocus(before, "return", alternative, "GK", "local-scout",
+    { requestedRole: "GK", recheck: true, stats }).attribute).toBe("anticipation");
+  const own = state.observations["crowded-cross"];
+  const field = { ...own, id: "new-visit", activityInstanceId: "new-fixture", watchSourceId: "new-fixture" };
+  const unavailable = { ...field, flaggedMoments: [], attributeReadings: [
+    { attribute: "anticipation" as const, perceivedValue: 16, confidence: 0.9, observationCount: 1 },
+  ] };
+  const settle = (observation: Observation) => recordOwnerFollowUps(before, { ...before,
+    observations: { ...before.observations, [observation.id]: observation } }).followUpQuestions?.[alternative].latest;
+  expect(settle(unavailable)?.evidenceId).toBeUndefined();
+  expect(settle(field)).toMatchObject({ evidenceId: field.id, sourceId: "new-fixture", detail: "Came early to claim a cross through traffic." });
+});
+
+it("accepts a recorded goalkeeper action on the cross only after it happens", () => {
+  const recorded = createTrainingFilm("keeper-enquiry", TOUCHLINE_FAMILIES.indexOf("keeperLowCross"),3);
+  const handling = recorded.events.find(e => e.capture === "save" || e.capture === "saveAttempt" || e.kind === "catch")!;
+  const keeper = recorded.actors.find(a => a.id === handling.actorId)!;
+  const known = { ...recorded, actors: recorded.actors.map(a => a.id === keeper.id ? { ...a, contextual: undefined } : a) };
+  const at = known.events.find(e => e.actorId === keeper.id && (e.capture === "save" || e.capture === "saveAttempt" || e.kind === "catch"))!.at;
+  expect(recordedRoleAction([known], keeper.id, "trial-GK", .1)).toBeUndefined();
+  expect(recordedRoleAction([known], keeper.id, "trial-GK", at)?.clipId).toBe(known.id);
+  expect(recordedRoleAction([known], keeper.id, "trial-ST", at)).toBeUndefined();
+  expect(recordedRoleAction([recorded], keeper.id, "trial-GK", at)).toBeUndefined();
 });

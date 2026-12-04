@@ -8,6 +8,7 @@ import { recordFollowUpReading, recordOwnerFollowUps, setFollowUpQuestion } from
 import { migrateSaveState } from "@/lib/localSaveCodec";
 import { createTrainingFilm, eyeTestFrameAt, playEyeTestClip } from "@/engine/observation/eyeTestPossessions";
 import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
+import { trialRoleQuestion, vacancyBrief } from "@/engine/observation/trialRoleQuestions";
 
 const game = useGameStore.getState;
 let opening: GameState;
@@ -60,15 +61,22 @@ it("binds the delegate's answer to the selected question and actual player's mat
   const id = visit.roster![0];
   const observer = ordinaryFixtureObservers(opening,visit)[0];
   const base = { ...opening, watchlist: [id] };
-  for (const question of ["receivingPressure", "chanceCreation"] as const) {
+  const position = opening.players[id].position;
+  const brief = trialRoleQuestion(position);
+  for (const question of ["receivingPressure", "chanceCreation", brief] as const) {
     restore(base);
     game().setFollowUpQuestion(id, question);
     game().bookOrdinaryFixture(event.id, 5, observer.id, id);
     const booked = game().gameState!;
+    expect(booked.finances!.ordinaryFixtureBookings?.[0].question).toBe(question);
     const outcome = settleOrdinaryFixtureWeek(booked, booked, [{ id: event.id, playerRatings: { [id]: {stats:{ keyPasses: 2 }} } }]);
     const latest = outcome.followUpQuestions![id].latest!;
     expect(Boolean(latest.evidenceId)).toBe(question === "chanceCreation");
     expect(latest.detail).toContain(question === "chanceCreation" ? "key passes 2" : "no recorded action");
+    if (question === brief) {
+      expect(latest.detail).toContain("Field estimate");
+      expect(outcome.finances!.staffWorkProducts.at(-1)?.fixtureVisit?.attribute).toBe(vacancyBrief[position].skill);
+    }
     const absent = settleOrdinaryFixtureWeek(booked, booked, [{ id:event.id, playerRatings: { [visit.roster![1]]: {stats:{ keyPasses: 2 }} } }]);
     expect(absent.followUpQuestions![id].latest).toMatchObject({ detail:"The player did not play." });
     expect(absent.followUpQuestions![id].latest?.evidenceId).toBeUndefined();

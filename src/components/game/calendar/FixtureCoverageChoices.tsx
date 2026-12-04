@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { questionRole } from "@/engine/observation/trialRoleQuestions";
 import type { GameState } from "@/engine/core/types";
 import { canHireOrdinaryAssociate, ordinaryCoverageEvents, ordinaryFixtureVisit, ordinaryFixtureObservers } from "@/engine/finance/ordinaryFixtureCoverage";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
@@ -61,7 +62,8 @@ export default function FixtureCoverageChoices({ state }: { state: GameState }) 
         <select className={field} disabled={locked} value={state.followUpQuestions?.[chosenFocus]?.question ?? ""}
           onChange={e => useGameStore.getState().setFollowUpQuestion(chosenFocus, e.target.value as FollowUpQuestionId || null)}>
           <option value="">General assessment</option>{(Object.entries(FOLLOW_UP_QUESTIONS) as [FollowUpQuestionId,string][])
-            .filter(([q]) => q !== "keeperHandling" || resolvePlayerEntity(state,chosenFocus)?.player.position === "GK")
+            .filter(([q]) => (!questionRole(q) || q === state.followUpQuestions?.[chosenFocus]?.question)
+              && (q !== "keeperHandling" || resolvePlayerEntity(state,chosenFocus)?.player.position === "GK"))
             .map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>
       </label>}

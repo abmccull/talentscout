@@ -1,4 +1,4 @@
-import type { GameState, Player, PlayerAttribute, Position, ScoutReport, StaffScoutingWorkProduct } from "../core/types";
+import type { GameState, Player, Position, ScoutReport, StaffScoutingWorkProduct } from "../core/types";
 import type { SeniorScoutingCall } from "../core/types/seniorIntroduction";
 import { gameDateOrdinal } from "../core/gameDate";
 import { canPitchPlacementReport } from "../youth/placementOffers";
@@ -6,17 +6,7 @@ import { getCommissionDisclosureRisk } from "../youth/caseWork";
 import { ensureClientRelationship, recordClientDelivery } from "./clientRelationships";
 import { hasDatedStaffPerformance } from "./staffWorkReview";
 
-const backPost = { request: "defend the back post when the ball comes from the opposite wing", skill: "marking" } as const;
-const wing = { request: "receive under pressure and get past the first defender", skill: "dribbling" } as const;
-export const vacancyBrief: Record<Position, { request: string; skill: PlayerAttribute }> = {
-  GK: { request: "read a cross before committing to the catch", skill: "anticipation" },
-  CB: { request: "track the runner when the line steps out", skill: "defensiveAwareness" },
-  RB: backPost, LB: backPost, RW: wing, LW: wing,
-  CDM: { request: "protect the centre when a teammate loses possession", skill: "positioning" },
-  CM: { request: "receive on the turn and find an outlet under pressure", skill: "firstTouch" },
-  CAM: { request: "spot the spare runner between the lines", skill: "vision" },
-  ST: { request: "separate from a marker before the delivery", skill: "offTheBall" },
-};
+export { vacancyBrief } from "../observation/trialRoleQuestions";
 
 export function fitsSeniorVacancy(player: Player, position: Position) {
   return player.position === position || player.secondaryPositions?.includes(position);

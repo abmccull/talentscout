@@ -1,6 +1,8 @@
 import type { GameDate, ScoutingQuestionId } from "../core/types";
+import { trialRoleLabels, trialRoleLenses } from "./trialRoleQuestions";
 
 export const FOLLOW_UP_QUESTIONS = {
+  ...trialRoleLabels,
   receivingPressure: "How does the player receive under pressure?",
   chanceCreation: "Does the player create a shooting chance?",
   defensiveIntervention: "Can the player break up an attack?",
@@ -9,6 +11,7 @@ export const FOLLOW_UP_QUESTIONS = {
 } as const;
 export type FollowUpQuestionId = keyof typeof FOLLOW_UP_QUESTIONS;
 export const watchQuestionLens: Record<FollowUpQuestionId, ScoutingQuestionId> = {
+  ...trialRoleLenses,
   receivingPressure: "pressure", chanceCreation: "decisions", defensiveIntervention: "movement", keeperHandling: "execution", firstTouch: "execution",
 };
 
