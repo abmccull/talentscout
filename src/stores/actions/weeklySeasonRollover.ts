@@ -261,6 +261,7 @@ export interface MatureReportValidationResult {
 export function validateMatureReportCasesAtSeasonEnd(
   state: GameState,
   completedSeason: number,
+  closingWeek?: number,
 ): MatureReportValidationResult {
   const reportCases = selectMatureReportCasesForValidation(
     Object.values(state.reports),
@@ -270,7 +271,7 @@ export function validateMatureReportCasesAtSeasonEnd(
   if (reportCases.length === 0) return { state, messages: [] };
 
   const signings = indexReportSignings(state);
-  const reviewDate = { season: completedSeason, week: getSeasonLength(state.fixtures ?? {}, completedSeason) };
+  const reviewDate = { season: completedSeason, week: closingWeek ?? getSeasonLength(state.fixtures ?? {}, completedSeason) };
   const updatedReports = { ...state.reports };
   let changed = false;
   let validationScout = state.scout;
@@ -402,6 +403,8 @@ export function processWeeklySeasonRollover(
   const weekEquipBonuses = { predictionAccuracy: input.predictionAccuracyBonus };
     if (tickResult.endOfSeasonTriggered) {
       const completedSeason = stateWithPhase2.currentSeason;
+      // Rollover may already have pruned the outgoing season's final fixtures.
+      const closingWeek = stateWithPhase2.currentWeek;
       newState = evaluateMatureGutFeelings(newState, completedSeason);
       const careerRollover = processCareerSeasonRollover({
         scout: newState.scout,
@@ -450,7 +453,7 @@ export function processWeeklySeasonRollover(
         {
           fixtures: newState.fixtures,
           completedSeason,
-          seasonLength: getSeasonLength(newState.fixtures, completedSeason),
+          seasonLength: closingWeek,
           retiredPlayerIds: new Set(newState.retiredPlayerIds),
         },
       );
@@ -481,6 +484,7 @@ export function processWeeklySeasonRollover(
       const validation = validateMatureReportCasesAtSeasonEnd(
         newState,
         completedSeason,
+        closingWeek,
       );
       newState = validation.state;
       seasonEndMessages.push(...validation.messages);
@@ -504,7 +508,7 @@ export function processWeeklySeasonRollover(
       };
       const developmentPressure = projectDevelopmentPressureForState(
         completedWeekPressureState,
-        getSeasonLength(newState.fixtures, completedSeason),
+        closingWeek,
         seasonReviewMetrics,
       );
 
@@ -1005,7 +1009,7 @@ export function processWeeklySeasonRollover(
           newState.finances,
           newState.scout,
           completedSeason,
-          getSeasonLength(newState.fixtures, completedSeason),
+          closingWeek,
           industryAwardEvidence(newState),
         );
         if (industryAwards.wonAwards.length > 0) {
@@ -1014,7 +1018,7 @@ export function processWeeklySeasonRollover(
           for (const award of industryAwards.wonAwards) {
             const beforeAward=awardedScout.reputation;
             awardedScout = recordReputationChange(awardedScout, {id:`industry-award:${award.type}:s${completedSeason}`,
-              season:completedSeason,week:stateWithPhase2.currentWeek,playerId:award.playerId,clubId:award.clubId,label:award.title}, award.reputationBonus);
+              season:completedSeason,week:closingWeek,playerId:award.playerId,clubId:award.clubId,label:award.title}, award.reputationBonus);
             awardChanges.set(award.type, +(awardedScout.reputation - beforeAward).toFixed(3));
           }
           newState = {

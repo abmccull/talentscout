@@ -74,6 +74,55 @@ describe("season-end case review, staffing, and deterministic career events", ()
     expect(settle({ ...dismissed, currentWeek: dismissed.currentWeek + 1 }).finances).toEqual(paid.finances);
   });
 
+  it("recognizes a final-week discovery after the fixture archive advances and posts its prize and standing once", async () => {
+    await useGameStore.getState().startNewGame(config);
+    const state = useGameStore.getState().gameState!;
+    const season = 4;
+    const fixture = Object.values(state.fixtures)[0];
+    const club = state.clubs[fixture.homeClubId];
+    const player = Object.values(state.players).find((candidate) => candidate.clubId === club.id)!;
+    const retained = { ...fixture, season, week: 45, id: "retained-fixture-s4w45" };
+    const last = { ...fixture, season, week: 46, id: "qualifying-fixture-s4w46" };
+    const before: GameState = {
+      ...state, currentSeason: season, currentWeek: 46, fixtures: { [retained.id]: retained, [last.id]: last },
+      reports: { original: {
+        id: "original", playerId: player.id, scoutId: state.scout.id, submittedWeek: 2, submittedSeason: 1,
+        attributeAssessments: [{ attribute: "passing", estimatedValue: 10, domain: "technical", confidenceRange: [9, 11] }],
+        validationSnapshot: { passing: 10 }, conviction: "recommend", summary: "Accurate passing from deep.",
+        strengths: ["Passing"], weaknesses: [], estimatedValue: 150000, qualityScore: 75,
+      } },
+      scout: { ...state.scout, careerPath: "independent", independentTier: 5, verifiedFinds: {
+        [player.id]: {
+          scoutId: state.scout.id, playerId: player.id, playerName: player.firstName + " " + player.lastName,
+          clubId: club.id, clubName: club.name, registrationId: "placed-find", sourceId: "original-introduction",
+          firstAppearance: { season, week: 42, fixtureId: "first-fixture-s4w42" },
+          seasonForm: { season, appearances: 5, minutes: 450, ratingTotal: 37, lastWeek: 46, lastFixtureIds: [last.id] },
+          awardEvidence: { season, week: 46, fixtureId: last.id, appearances: 5, minutes: 450, averageRating: 7.4 },
+        },
+      } },
+    };
+    const advanced = { ...before, currentSeason: season + 1, currentWeek: 1, fixtures: { [retained.id]: retained } };
+    expect(getSeasonLength(before.fixtures, season)).toBe(46);
+    expect(getSeasonLength(advanced.fixtures, season)).toBe(45);
+    const ceremony = (destination: GameState) => processWeeklySeasonRollover({
+      sourceState: before, beforeTick: before, state: destination, predictionAccuracyBonus: 0, endOfSeasonTriggered: true,
+    }).state;
+    const first = ceremony(advanced);
+    const reference = "industry-award:discoveryOfYear:s4";
+    for (const closed of [first, ceremony(first)]) {
+      expect(closed.reports.original).toMatchObject({ attributeAccuracyRating: 100, accuracyReviewDate: { season, week: 46 } });
+      expect(closed.finances!.awards.filter((a) => a.type === "discoveryOfYear" && a.season === season)).toEqual([
+        expect.objectContaining({ playerId: player.id, fixtureId: last.id, cashBonus: 5000, standingChange: 3 }),
+      ]);
+      expect(closed.finances!.transactions.filter((tx) => tx.referenceId === reference)).toEqual([
+        expect.objectContaining({ season, week: 46, amount: 5000 }),
+      ]);
+      expect(closed.scout.reputationJournal!.entries.filter((entry) => entry.id === reference)).toEqual([
+        expect.objectContaining({ season, week: 46, delta: 3, playerId: player.id }),
+      ]);
+    }
+  });
+
   it("reports the open case question from the just-completed season", async () => {
     await useGameStore.getState().startNewGame({ ...config, specialization: "youth" });
     const state = useGameStore.getState().gameState!;
