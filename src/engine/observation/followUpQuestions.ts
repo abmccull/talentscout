@@ -7,7 +7,7 @@ import { questionRole } from "./trialRoleQuestions";
 import { returnEstimateBasis, returnWatchBrief } from "./returnWatchDecision";
 import { rangeAttribute } from "../finance/fixtureObservationFocus";
 import { describeRolePassage, rolePassageAnswers } from "../match/rolePassages";
-import { documentedRoleAction, recordedRoleAction } from "./trialRoleEvidence";
+import { documentedRoleFlags, recordedRoleAction } from "./trialRoleEvidence";
 export { FOLLOW_UP_QUESTIONS, watchQuestionLens, type FollowUpQuestion, type FollowUpQuestionId } from "./watchQuestionDefinitions";
 
 import { footballKey, questionReadings, returnSourceKey } from "./returnReadingHistory";
@@ -140,6 +140,27 @@ export function markedDetail(entry: Pick<ReflectionJournalEntry, "eyeTestMarks" 
   return support ?? concern ?? readings.at(-1) ?? withheld;
 }
 
+/** Legacy field notebooks keep the action in the player's observation and the owner's reaction in the journal. */
+function fieldFlagReading(observation: Observation, question: FollowUpQuestionId, journal?: ReflectionJournalEntry) {
+  if (journal?.eyeTestMarks || (observation.sourceSessionId && !journal?.observationIds?.includes(observation.id))) return;
+  const contacts = new Map<string, { detail: string; direction: "supports" | "concerns" }>();
+  for (const flag of documentedRoleFlags(observation, question)) {
+    const key = flag.phase + "/" + flag.description;
+    const judgment = journal?.flaggedMoments?.findLast(item => item.playerId === observation.playerId
+      && item.phaseIndex === flag.phase && item.description === flag.description)?.reaction;
+    // The old card's boolean also covered "interesting" and "needs more data". Only the actual journal reaction disambiguates those.
+    const direction = journal ? (judgment === "promising" ? "supports" : judgment === "concerning" ? "concerns" : undefined)
+      : typeof flag.positive === "boolean" ? (flag.positive ? "supports" : "concerns") : undefined;
+    if (direction) contacts.set(key, { detail: flag.description, direction });
+    else contacts.delete(key);
+  }
+  const rows = [...contacts.values()];
+  const support = rows.find(row => row.direction === "supports");
+  const concern = rows.find(row => row.direction === "concerns");
+  if (support && concern) return { detail: support.detail + " " + concern.detail, direction: "mixed" as const };
+  return support ?? concern;
+}
+
 /** Consume only newly filed firsthand material. Old reports, calendars and public scorelines alone cannot settle a question. */
 export function recordOwnerFollowUps(before: GameState, after: GameState): GameState {
   if (!before.followUpQuestions || !Object.keys(before.followUpQuestions).length) return after;
@@ -161,21 +182,22 @@ export function recordOwnerFollowUps(before: GameState, after: GameState): GameS
     const touch = attribute && observation.attributeReadings.find(r => r.attribute === attribute && r.confidence > 0
       && Number.isInteger(r.rangeLow) && Number.isInteger(r.rangeHigh));
     const marked = markedDetail(journal, id, question.question);
-    const observed = !journal && documentedRoleAction(observation, question.question);
+    const observed = fieldFlagReading(observation, question.question, journal);
     // An archived full-match highlight is available for later review, not a firsthand event from a phase the scout missed.
     const passage = !journal && rating?.source === "attended" && observation.rolePassage;
     const seenRole = passage && rolePassageAnswers(passage, question.question) ? passage : undefined;
     const player = after.players[id];
     const roleDetail = seenRole && player && seenRole.minute + "′ · " + player.firstName + " " + player.lastName + " " + describeRolePassage(seenRole) + ".";
-    const detail = marked?.detail || roleDetail || observed || matchDetail || (touch && "Your field estimate for "
+    const detail = marked?.detail || roleDetail || observed?.detail || matchDetail || (touch && "Your field estimate for "
       + touch.attribute.replace(/([A-Z])/g," $1").toLowerCase() + " was " + touch.rangeLow + "–" + touch.rangeHigh + "/20.");
     state = recordFollowUpReading(state, id, question.question, {
-      season: observation.season, week: observation.week, sourceId: observation.watchSourceId ?? observation.matchId ?? observation.activityInstanceId ?? observation.id,
+      season: observation.season, week: observation.week, sourceId: observation.watchSourceId ?? observation.matchId ?? observation.sourceSessionId ?? observation.activityInstanceId ?? observation.id,
       ...(observation.matchId && {footballSourceId:observation.matchId}),
       observer: "You", place: match ? after.clubs[match.homeClubId].shortName + " v " + after.clubs[match.awayClubId].shortName : observation.context.replace(/([A-Z])/g," $1").toLowerCase(),
       ...(marked?.evidenceId ? { evidenceId: marked.evidenceId } : !marked && detail ? { evidenceId: observation.id } : {}),
       ...(journal?.watchedDayIndex !== undefined && before.schedule.activities[journal.watchedDayIndex]?.returnAlternative &&
         {otherWork:before.schedule.activities[journal.watchedDayIndex]!.returnAlternative!.description}),
+      ...(!marked && observed && { direction: observed.direction }),
       ...(marked?.direction && { direction: marked.direction }),
       ...(seenRole && roleDetail && { rolePassage: seenRole, direction: seenRole.completed ? "supports" : "concerns" }),
       ...(!marked && !observed && !roleDetail && !matchDetail && touch && {estimate:{attribute:touch.attribute,low:touch.rangeLow!,high:touch.rangeHigh!}}),
