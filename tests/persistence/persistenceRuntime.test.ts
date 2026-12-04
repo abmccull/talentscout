@@ -5,7 +5,7 @@ const runtime = vi.hoisted(() => ({
   getState: vi.fn(),
 }));
 vi.mock("react", () => ({ useEffect: (effect: () => () => void) => { runtime.cleanup = effect(); } }));
-vi.mock("@/stores/gameStore", () => ({ useGameStore: { getState: runtime.getState } }));
+vi.mock("@/stores/gameStoreCore", () => ({ useMenuGameStore: { getState: runtime.getState } }));
 import { PersistenceRuntime } from "@/components/game/PersistenceRuntime";
 
 function setup() {
