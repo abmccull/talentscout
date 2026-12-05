@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { packRatingState, packSaveFileText, unpackRatingState } from "../../electron/save-rating-codec";
+import { createRequire } from "node:module";
+import { packRatingState, packSaveFileText, packSaveRecord, ratingStateSchemaVersion, serializeRatingState, unpackRatingState } from "../../electron/save-rating-codec";
 import { areEquivalentSaveStates } from "@/lib/saveStateComparison";
+
+const { packCareerTables } = createRequire(import.meta.url)("../../electron/save-career-tables.js") as {
+  packCareerTables: (state: Record<string, unknown>) => Record<string, unknown>;
+};
 
 function appearances(id: string, player: string, rating: number) {
   return { [player]: { fixtureId: id, playerId: player, rating, stats: { goals: 1, cleanSheet: false, keyPasses: 0 }, source: "simulated" } };
@@ -65,5 +70,55 @@ describe("lossless v5 match-rating persistence", () => {
     const mod = '{  "name": "Country data", "players": [] }';
     expect(packSaveFileText(mod)).toBe(mod);
     expect(packSaveFileText("scouting notes")).toBe("scouting notes");
+  });
+});
+
+describe("large-career table dictionaries", () => {
+  it("restores every ordered key, literal token, original match appearance and divergent fixture after a portable save", () => {
+    const literal = { first: "@0", second: "@@quoted", third: ["*0", "**", ["**", "@"]], fourth: -9 };
+    const names = ["__proto__", ...Array.from({ length: 90 }, (_, i) => "Academy prospect number " + i)];
+    const players = Object.fromEntries(names.map((name, i) => [name, {
+      firstName: "Repeated first name", lastName: name, scoutingReport: literal, season: i,
+      observations: Object.fromEntries([["__proto__", "a shown note"], ["constructor", false]]),
+    }]));
+    const matchRatings = Object.fromEntries(names.map((name, i) =>
+      [name, appearances(name, names[(i+1)%names.length], i / 4)]));
+    const fixtures = Object.fromEntries(names.map((name, i) => [name, {
+      playerRatings: i ? matchRatings[name] : { independent: { alternate: "@1" } },
+    }]));
+    const original = { players, matchRatings, fixtures, finances: { transactions: [{ referenceId: "immutable" }] } };
+    const legacy = packRatingState(original) as Record<string, unknown>;
+    expect(ratingStateSchemaVersion(legacy)).toBe(6);
+    expect(serializeRatingState(original)).toEqual({ text: JSON.stringify(legacy), schemaVersion: 6 });
+    const packed = packCareerTables(legacy);
+    expect(ratingStateSchemaVersion(packed)).toBe(7);
+    expect(packRatingState(packed)).toBe(packed);
+    expect(serializeRatingState(packed).schemaVersion).toBe(7);
+    const file = JSON.parse(packSaveFileText(JSON.stringify({ schemaVersion: 6, state: packed })));
+    expect(file.schemaVersion).toBe(7);
+    expect(JSON.stringify(unpackRatingState(file.state))).toBe(JSON.stringify(original));
+    expect(packSaveRecord(file)).toBe(file);
+  });
+
+  it("rejects malformed and ambiguous schema and string references before producing a state", () => {
+    const table = (schemas: unknown, strings: unknown, data: unknown) =>
+      ({ players: ["TSCT1", schemas, strings, data], matchRatings: {}, fixtures: {} });
+    for (const malformed of [
+      table([["a", "a"]], [], ["*0", 1, 2]), table([["a"]], [], ["*01", 3]),
+      table([["a"]], [], ["*0"]), table([["a"]], [], ["*0", "@0"]),
+      table([], ["word", "word"], {}), table([], [], ["**", 23]), table([], [], ["*not-a-token"]),
+      table([], [], []), table([], [], { data: "@00" }),
+    ]) expect(() => unpackRatingState(malformed)).toThrow(/compressed career table/);
+  });
+
+  it("charges dictionary expansion across both career tables and the nested fixture mirror", () => {
+    const text = "x".repeat(1024 * 1024);
+    const rows = (length: number) => Object.fromEntries(Array.from({ length }, (_, i) => [String(i), ["*0", "@0"]]));
+    const players = ["TSCT1", [["record"]], [text], rows(50)];
+    const ratings = ["TSCT1", [["record"]], [text], rows(40)];
+    expect(() => unpackRatingState({ players, matchRatings: ratings, fixtures: {} })).toThrow();
+    const rating = ["TSMR1", ["first"], [[text]], { one: [[0, 0, 2]] }];
+    const nearLimit = ["TSCT1", [["record"]], [text], rows(126)];
+    expect(() => unpackRatingState({ players: nearLimit, matchRatings: rating, fixtures: { one: { playerRatings: "TSMR1" } } })).toThrow();
   });
 });
