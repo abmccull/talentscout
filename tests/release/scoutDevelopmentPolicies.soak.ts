@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
 import { createWeekSchedule } from "@/engine/core/calendar";
 import type { GameState, Observation, Scout } from "@/engine/core/types";
-import { getEyeTestPossession } from "@/engine/observation/eyeTestPossessions";
+import { attendFieldworkSubject } from "./attendFieldworkSubject";
 import { DEVELOPMENT_FOCUSES, getScoutObservationTools } from "@/engine/scout/development";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { useGameStore } from "@/stores/gameStore";
@@ -68,27 +68,7 @@ async function play(base: GameState, size: number, approach: Approach) {
       store().startObservationSession("schoolMatch", players.map(p => ({
         playerId: p.id, name: p.firstName + " " + p.lastName, position: p.position,
       })), player.id, { activityInstanceId: key, returnScreen: "weekSimulation" });
-      store().beginSession();
-      const setup = store().activeSession!;
-      expect(setup.eyeTestVersion).toBe(1);
-      for (let phase = 0; phase < setup.phases.length; phase++) {
-        const session = store().activeSession!;
-        if (session.phases[phase].isHalfTime) store().setSessionHalftimeApproach("challenge");
-        const film = getEyeTestPossession(session, phase)!;
-        const choices = film.frames.flatMap((frame, frameIndex) => {
-          const fact = frame.facts[player.id];
-          return fact ? [{ frameIndex, fact }] : [];
-        });
-        const preferred = choices.find(({ fact }) => fact.classifications.includes("offBallMovement")) ?? choices[0];
-        const { frameIndex, fact } = preferred;
-        const opinion = approach === "cautious" ? "noConclusion" :
-          fact.classifications.find(c => c === "offBallMovement") ?? fact.classifications.find(c => c !== "noConclusion") ?? "noConclusion";
-        expect(store().markEyeTestObservation({ phaseIndex: phase, frameIndex, playerId: player.id,
-          factId: fact.id, interpretation: opinion, reaction: "interesting", confidence: approach === "cautious" ? "tentative" : "supported",
-          nextTest: "Watch the space the player takes up under pressure in another match." })).toBe(true);
-        store().advanceSessionPhase();
-      }
-      store().endObservationSession(player.id);
+      attendFieldworkSubject(player.id, approach);
       expect(store().gameState!.completedInteractiveSessions).toContain(key);
       completedWatches++;
       watchIds.add(player.id);

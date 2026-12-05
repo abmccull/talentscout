@@ -2,7 +2,7 @@ import type { GameState, Observation, Position } from "../core/types";
 import { describeRolePassage, isMatchRolePassage, rolePassageAnswers } from "../match/rolePassages";
 import { gameDateOrdinal } from "../core/gameDate";
 import { footballKey, questionReadings, returnSourceKey } from "../observation/returnReadingHistory";
-import { documentedRoleAction } from "../observation/trialRoleEvidence";
+import { documentedRoleAction, witnessedTrialPassage } from "../observation/trialRoleEvidence";
 import { questionRole, trialRoleQuestion, vacancyBrief } from "../observation/trialRoleQuestions";
 import type { FollowUpQuestionId, FollowUpReading } from "../observation/watchQuestionDefinitions";
 import { isFirsthandVisit } from "../scout/firsthandVisit";
@@ -68,7 +68,11 @@ export function trialCaseReturns(state: GameState, playerId: string, position: P
       }
       const observed = source ? source.rolePassage : undefined;
       const passage = isMatchRolePassage(reading.rolePassage) ? reading.rolePassage : observed;
-      const exact = isMatchRolePassage(passage) && vacancyBrief[passage.position].request === vacancyBrief[position].request && rolePassageAnswers(passage, question);
+      const exact = isMatchRolePassage(passage) && (!passage.fieldwork || passage.fieldwork.actorId === playerId)
+        && rolePassageAnswers(passage, trialRoleQuestion(position)) && rolePassageAnswers(passage, question);
+      // A retained, structured action can disprove an old receipt's claim to answer this precise remit.
+      if (isMatchRolePassage(reading.rolePassage) && !exact && questionRole(question)
+        && relevance(question, position) === "role") continue;
       const specificity = exact ? "role" : relevance(question, position);
       if (!specificity) continue;
       const item = { question, reading, specificity };
@@ -93,8 +97,8 @@ function filedActions(watches: readonly Observation[], position: Position): File
   const actions: FiledAction[] = [];
   for (const watch of watches) {
     const key = observationKey(watch);
-    const passage = watch.rolePassage;
-    if (isMatchRolePassage(passage) && vacancyBrief[position].request === vacancyBrief[passage.position].request) {
+    const passage = witnessedTrialPassage(watch, position);
+    if (passage) {
       actions.push({ key, specific: true, polarity: passage.completed ? "supports" : "concerns",
         detail: passage.minute + "′ · The player " + describeRolePassage(passage) + "." });
       continue;

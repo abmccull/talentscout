@@ -78,7 +78,7 @@ describe("field visit witness", () => {
       partnerId:String(partner.alias), opponentId:String(otherSide.alias), resolution:0}];
     const watch = revealFieldVisit({fieldAccount:visit, state:"active", currentPhaseIndex:0, eyeTestMarks:[],
       eyeTestFollowUp:{playerId:"six", originalSource:"old-ground", condition:"open", hypothesis:{question:"looseTouch",
-        prediction:"They give the receiver a second chance to reach the ball."}}} as ObservationSession);
+        prediction:"They give the receiver a second chance to reach the ball."}}} as unknown as ObservationSession);
     const fact = watch.fieldAccount!.witnessed[0].facts[0];
     const marked = fileFieldFact(watch, fact.factId);
     expect(reviewEyeTestFollowUp(marked)?.outcome).toBe("untested");

@@ -1,3 +1,4 @@
+import { markedEvidenceCard } from "./markedEvidence";
 import { evidenceTime } from "./touchlineMotion";
 import type { EyeTestMark, EyeTestMarkInput, GameState, ReflectionJournalEntry, ScoutingEvidenceCard, ScoutSkill } from "../core/types";
 import type { ObservationSession, PlayerMoment, SessionFlaggedMoment } from "./types";
@@ -103,25 +104,11 @@ export function markDomain(mark: EyeTestMark): PlayerMoment["momentType"] {
 }
 
 export function eyeTestCard(session: ObservationSession, mark: EyeTestMark): ScoutingEvidenceCard {
-  const grounded = mark.supported.includes(mark.interpretation);
-  const classification = grounded ? mark.interpretation : "noConclusion";
-  const direction = mark.reaction === "promising" ? "positive" : mark.reaction === "concerning" ? "negative" : "mixed";
-  return {
-    id: mark.id, watchSourceId: session.watchSourceId, eyeTestMark: mark, sessionId: session.id, momentId: mark.id,
-    playerId: mark.playerId, phaseIndex: mark.phaseIndex, minute: mark.witnessedMinute ?? session.phases[mark.phaseIndex].minute,
-    questionId: session.scoutingQuestionId ?? "projection", lens: "general",
-    clarity: classification === "noConclusion" ? "glimpse" : "usable", score: classification === "noConclusion" ? 0.38 : 0.55,
-    // Reporting compares the scout's stated confidence with independently bounded evidentiary weight.
-    // Raising the original opinion to "robust" cannot strengthen the underlying fact.
-    confidence: classification === "noConclusion" ? 0.30 : 0.55, confidenceBand: mark.confidence,
-    direction, summary: mark.description, detail: mark.description,
-    suggestedClassifications: [...new Set([...mark.supported, "noConclusion" as const])],
-    attributesHinted: [], pressureContext: mark.supported.includes("pressureResponse"),
-    contextKey: session.situation?.repetitionKey ?? session.activityType, countryId: session.countryId,
-    factors: {domainSkill: 0, judgment: 0, focus: 0, questionAlignment: 0, eventSignal: 0,
-      regionalContext: 0, fatigue: 0, conditions: 0, boundedUncertainty: 0},
-    version: 1, sourceType: "liveObservation", classification, independenceKey: (session.watchSourceId ?? "session:" + session.id) + ":" + mark.playerId,
-  };
+  return markedEvidenceCard({
+    sessionId: session.id, watchSourceId: session.watchSourceId,
+    question: session.scoutingQuestionId, contextKey: session.situation?.repetitionKey ?? session.activityType,
+    countryId: session.countryId, minute: mark.witnessedMinute ?? session.phases[mark.phaseIndex].minute,
+  }, mark);
 }
 
 /** Apply an explicit mark only to a real frame of the possession the scout is viewing. */

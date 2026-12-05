@@ -12,6 +12,7 @@ import { collectCausallyReferencedPlayerIds } from "@/engine/world/saveRetention
 import { positionGroup } from "@/engine/match/simulatedEvents";
 import { knownScoutingIds, resolvePlayerEntity } from "@/lib/playerResolution";
 import { isHalfTimePhase } from "@/engine/observation/session";
+import { validateFieldworkSave } from "@/lib/fieldworkSaveValidation";
 import { createRNG } from "@/engine/rng";
 import { ACTIVITY_FATIGUE_COSTS, ACTIVITY_SLOT_COSTS, addActivity } from "@/engine/core/calendar";
 import { buildInteractivePlayerPool, completedFieldDay } from "@/components/game/WeekSimulationScreen";
@@ -307,4 +308,31 @@ describe("the place on the itinerary is the observed ground", () => {
     expect(first.activities[1]?.instanceId).toBe(first.activities[2]?.instanceId);
     expect(first.activities[2]?.observationGround?.day).toBe(2);
   });
+
+  it("switches group pitches through the calendar and restores only the phase seen on each pitch", () => {
+    const editions = generateSeasonTournaments(createRNG("group-visit"), start.currentSeason, ["england"], start.scout);
+    const edition = Object.values(editions).find(e => e.countryKey === "england" && !e.sourceLeagueId && !e.ageGroup)!;
+    const game = {...start, currentWeek:edition.startWeek, youthTournaments:{...editions,[edition.id]:{...edition,discovered:true}}};
+    useGameStore.setState({gameState:game, activeSession:null});
+    store().scheduleActivity({type:"youthTournament",description:edition.name,slots:ACTIVITY_SLOT_COSTS.youthTournament,targetId:edition.id},1);
+    const booked = store().gameState!.schedule.activities[1]!;
+    expect(booked.tournamentPitches?.pitches).toHaveLength(2);
+    store().startWeekSimulation();
+    const pool = buildInteractivePlayerPool(store().weekSimulation!.dayResults[1], store().gameState!);
+    store().startObservationSession(booked.type, pool, undefined, {activityInstanceId:getInteractiveActivityCompletionKey(booked,1)});
+    if (store().activeSession!.state === "setup") store().beginSession();
+    const before = store().activeSession!;
+    const other = before.fieldPitches![0];
+    expect(before.fieldAccount!.witnessed.map(w => w.phaseIndex)).toEqual([0]);
+    store().chooseFieldPitch(other.id);
+    const pendingState = structuredClone(store().gameState!);
+    expect(() => validateFieldworkSave(pendingState)).not.toThrow();
+    store().loadGame(pendingState);
+    store().advanceSessionPhase();
+    const after = store().activeSession!;
+    expect(after.observationGround?.pitchId).toBe(other.id);
+    expect(after.fieldAccount!.witnessed.map(w => w.phaseIndex)).toEqual([1]);
+    expect(after.fieldPitches![0].account.witnessed).toEqual(before.fieldAccount!.witnessed);
+    expect(() => validateFieldworkSave(store().gameState!)).not.toThrow();
+  }, 30_000);
 });

@@ -1,5 +1,6 @@
 import type { MatchPhase, Player } from "../core/types";
 import { describeFieldworkIncident } from "../fieldwork/incidents";
+import { chooseFieldworkCandidate } from "../fieldwork/history";
 import { openingFieldArea, type FieldArea } from "../fieldwork/areas";
 import { describeRolePassage } from "./rolePassages";
 import type { FixtureSpell, FixtureVantage, FixtureWitness } from "./officialFieldworkTypes";
@@ -19,7 +20,8 @@ export function officialLineup(home: readonly string[], away: readonly string[],
 /** Only actual timed incidents and official score-sheet events can substantiate a dated account.
  * Ordinary shot/cross counts are placed into illustrative phases in older code. They carry no eyewitness precision. */
 export function witnessOfficialSpell(fixtureId: string, index: number, phase: MatchPhase, subjectId: string | null,
-  players: Record<string, Player>, recentProblems: ReadonlySet<string> = new Set(), area?: FieldArea): FixtureSpell {
+  players: Record<string, Player>, recentProblems: ReadonlySet<string> = new Set(), area?: FieldArea,
+  witnessedHere: readonly string[] = []): FixtureSpell {
   const accounts: FixtureWitness[] = [];
   const name = (id: string) => {
     const player = players[id];
@@ -59,8 +61,20 @@ export function witnessOfficialSpell(fixtureId: string, index: number, phase: Ma
   // On a wide watch show one or two distinct football problems in an otherwise busy spell.
   // Goals, substitutions and cards remain in the account and no attendance choice resimulates them.
   const roles = accounts.filter(a => !!phase.events[a.eventIndex].rolePassage);
-  const ranked = [...roles].sort((a,b) => Number(recentProblems.has(a.problemId ?? "")) - Number(recentProblems.has(b.problemId ?? "")));
-  const shown = new Set((subjectId ? roles : ranked.slice(0, 2)).map(a => a.id));
+  let selected = roles;
+  if (!subjectId && roles.length > 2) {
+    const choices = [...roles];
+    const current = [...witnessedHere];
+    const previous = [...recentProblems];
+    selected = [];
+    while (selected.length < 2) {
+      const index = chooseFieldworkCandidate(choices.map(a => a.problemId ?? ""), previous, current);
+      const [account] = choices.splice(index, 1);
+      selected.push(account);
+      if (account.problemId) current.push(account.problemId);
+    }
+  }
+  const shown = new Set(selected.map(a => a.id));
   return {index, start:phase.minute, end:phase.endMinute ?? phase.minute, subjectId, ...(area && {area}),
     accounts:accounts.filter(a => !phase.events[a.eventIndex].rolePassage || shown.has(a.id)) };
 }

@@ -25,6 +25,17 @@ describe("a scout's fieldwork history", () => {
     expect(chooseFieldworkCandidate([], recent)).toBe(-1);
   });
 
+  it("remembers the preceding three sources through a resumed visit and breaks optional ties using its witnessed spells", () => {
+    let state = start;
+    for (const id of ["one", "two", "three", "live"]) state = recordFieldworkExposure(state, {sourceId:id, problemId:id});
+    const restored = JSON.parse(JSON.stringify(state)) as GameState;
+    const recent = recentFieldworkProblems(restored, undefined, "live");
+    expect(recent).toEqual(["one", "two", "three"]);
+    expect(chooseFieldworkCandidate(["one", "live"], recent, ["live"])).toBe(1);
+    expect(chooseFieldworkCandidate(["live", "unseen"], recent, ["live"])).toBe(1);
+    expect(chooseFieldworkCandidate(["one", "two"], recent, ["one"])).toBe(1);
+  });
+
   it("counts quiet visits, remembers a named subject across assignments, and bounds long-career storage", () => {
     let state = recordFieldworkExposure(start, { sourceId: "first", problemId: "screen", subjectIds: ["six"] });
     for (let i = 0; i < 3; i++) state = recordFieldworkExposure(state, { sourceId: "quiet" + i });

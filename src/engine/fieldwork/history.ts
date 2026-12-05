@@ -17,21 +17,26 @@ export function fieldworkProblemSignature(id: string): string {
 }
 
 /** Only use this ordering after the world, vantage and relevance have already been resolved. */
-export function chooseFieldworkCandidate(candidateProblemIds: readonly string[], recent: readonly string[]): number {
+export function chooseFieldworkCandidate(candidateProblemIds: readonly string[], recent: readonly string[], current: readonly string[] = []): number {
   if (!candidateProblemIds.length) return -1;
   const candidates = candidateProblemIds.map(fieldworkProblemSignature);
   const history = recent.map(fieldworkProblemSignature);
+  const seenHere = new Set(current.map(fieldworkProblemSignature));
+  const unseenEverywhere = candidates.findIndex(id => !history.includes(id) && !seenHere.has(id));
+  if (unseenEverywhere >= 0) return unseenEverywhere;
   const unseen = candidates.findIndex(id => !history.includes(id));
   if (unseen >= 0) return unseen;
   let oldest = 0;
   for (let i = 1; i < candidates.length; i++) {
-    if (history.lastIndexOf(candidates[i]) < history.lastIndexOf(candidates[oldest])) oldest = i;
+    const here = Number(seenHere.has(candidates[i])) - Number(seenHere.has(candidates[oldest]));
+    if (here < 0 || (here === 0 && history.lastIndexOf(candidates[i]) < history.lastIndexOf(candidates[oldest]))) oldest = i;
   }
   return oldest;
 }
 
-export function recentFieldworkProblems(state: HistoryState, subjectId?: string): string[] {
-  const visits = state.fieldworkExposureHistory?.visits ?? [];
+export function recentFieldworkProblems(state: HistoryState, subjectId?: string, currentSourceId?: string): string[] {
+  const saved = state.fieldworkExposureHistory?.visits ?? [];
+  const visits = currentSourceId ? saved.filter(visit => visit.sourceId !== currentSourceId) : saved;
   const general = visits.slice(-RECENT_VISITS);
   if (!subjectId) return general.flatMap(v => v.problems.map(p => p.problemId));
   const personal = visits.filter(v => v.problems.some(p => p.subjectIds.includes(subjectId))).slice(-RECENT_VISITS);

@@ -25,6 +25,29 @@ function withReturn(s: GameState, id: string, value: FollowUpReading, q: FollowU
 const assess = (s: GameState) => assessTrialCandidateCases(s,"RB",pair);
 
 describe("using a second match in a trial decision", () => {
+  it("separates the keeper’s outlet pass from the director’s question about handling crosses", () => {
+    function keeping(problemId: string, actorId: string, fixture: string): Observation {
+      return {...watch("ash", [9,11], fixture), rolePassage: {minute:28, position:"GK", route:0, completed:true,
+        fieldwork:{version:1, problemId, actorId, partnerId:"outlet", opponentId:"forward", resolution:0}}};
+    }
+    const outlet = keeping("gk-distributor-short-exits-closed","ash","outlet-match");
+    const wrongShirt = keeping("gk-area-inswing-crowd","another-keeper","wrong-shirt");
+    const cross = keeping("gk-area-inswing-crowd","ash","cross-match");
+    const base = state(outlet, wrongShirt);
+    expect(assessTrialCandidateCases(base,"GK",pair).preferredId).toBeUndefined();
+    expect(trialComparisonEvidence(base,"ash","GK").filter(row=>row.roleReading)).toEqual([]);
+    const after = state(outlet, wrongShirt, cross);
+    expect(assessTrialCandidateCases(after,"GK",pair).preferredId).toBe("ash");
+    expect(trialComparisonEvidence(after,"ash","GK").filter(row=>row.roleReading).map(row=>row.sourceId)).toEqual([cross.id]);
+    const mistaken = {...reading("supports","mistaken"),rolePassage:outlet.rolePassage};
+    expect(assessTrialCandidateCases(withReturn(base,"ash",mistaken,"trial-GK"),"GK",pair).preferredId).toBeUndefined();
+  });
+  it("keeps an adjacent defensive return separate from the specific far-post job", () => {
+    const sample = {...reading("supports"),rolePassage:{minute:34,position:"RB" as const,route:0 as const,completed:true,
+      fieldwork:{version:1 as const,problemId:"rb-dueller-delay-carrier",actorId:"ash",partnerId:"cover",opponentId:"wing",resolution:0 as const}}};
+    const cases = assess(withReturn(state(), "ash",sample,"defensiveIntervention"));
+    expect(cases.candidates.find(c=>c.id==="ash")?.returns[0].specificity).toBe("related");
+  });
   it("shows what each possible performance would change without reading the fixture or filing a watch", () => {
     const s = state(watch("ash",[12,16]), watch("blair",[9,13]));
     const prior = structuredClone(s);

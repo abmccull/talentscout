@@ -1,7 +1,15 @@
 import type { Observation, Position } from "../core/types";
 import type { EyeTestClip } from "./eyeTestPossessions";
 import type { FilmEvent, PhysicalEyeTestClip } from "./touchlineFilmTypes";
-import { questionRole } from "./trialRoleQuestions";
+import { questionRole, trialRoleQuestion } from "./trialRoleQuestions";
+import { isMatchRolePassage, rolePassageAnswers } from "../match/rolePassages";
+
+/** One played position has several jobs. Only an action answering this remit can settle it. */
+export function witnessedTrialPassage(watch: Observation, position: Position) {
+  const passage = watch.rolePassage;
+  if (!isMatchRolePassage(passage) || (passage.fieldwork && passage.fieldwork.actorId !== watch.playerId)) return;
+  return rolePassageAnswers(passage, trialRoleQuestion(position)) ? passage : undefined;
+}
 
 /** An attribute estimate alone cannot establish that the requested situation happened. */
 const documentedCues: Record<Position, readonly RegExp[]> = {

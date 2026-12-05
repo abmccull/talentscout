@@ -1,3 +1,4 @@
+import { restoreConfirmedFieldNotes } from "@/engine/fieldwork/confirmedNotes";
 import { validateFieldworkSave } from "./fieldworkSaveValidation";
 import { readObservationSnapshot, type ObservationSaveSnapshot } from "./observationSaveSnapshot";
 import { WATCHLIST_TAGS } from "@/engine/core/types";
@@ -373,7 +374,7 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
       });
     }
   }
-  return captureLegacyPlacementMandates(loaded);
+  return captureLegacyPlacementMandates(restoreConfirmedFieldNotes(loaded));
 }
 
 

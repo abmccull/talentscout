@@ -143,7 +143,7 @@ test.describe("veteran career prologue", () => {
     await page.getByRole("button", { name: /Replay guided assignment/ }).click();
 
     await gamePage.waitForScreen("observation", 60_000);
-    await expect(page.getByRole("heading", { name: "The match started early." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your first look" })).toBeVisible();
     const replayState = await page.evaluate(() => {
       const game = (window as any).__GAME_STORE__.getState();
       const tutorial = (window as any).__TUTORIAL_STORE__.getState();

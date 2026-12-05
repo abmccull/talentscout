@@ -61,8 +61,9 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
   }
   function reveal(game: GameState, match: Active, prior: OfficialFieldworkProgress, subjectId: string | null, open = false) {
     const i = match.currentPhase;
-    const recent = subjectId ? [] : recentFieldworkProblems(game);
-    const spell = witnessOfficialSpell(match.fixtureId, i, match.phases[i], subjectId, game.players, new Set(recent), prior.nextArea);
+    const recent = subjectId ? [] : recentFieldworkProblems(game, undefined, match.fixtureId);
+    const seenHere = prior.spells.flatMap(spell => spell.accounts.flatMap(fact => fact.problemId ? [fact.problemId] : []));
+    const spell = witnessOfficialSpell(match.fixtureId, i, match.phases[i], subjectId, game.players, new Set(recent), prior.nextArea, seenHere);
     const fieldwork = {...prior, nextSubjectId: subjectId, spells:[...prior.spells, spell]};
     let next = recordFieldworkExposure(game,{sourceId:match.fixtureId});
     for (const account of spell.accounts) {

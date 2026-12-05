@@ -227,6 +227,8 @@ export function revealFieldVisit(session: ObservationSession, recent: readonly s
       chooseFieldworkCandidate(
         eligible.map((row) => row.problemId),
         recent,
+        focus === null && !session.fieldVisitReturn && !session.eyeTestFollowUp
+          ? visit.witnessed.flatMap(window => window.facts.flatMap(fact => fact.problemId ? [fact.problemId] : [])) : [],
       )
     ];
   const sourceId = visit.sourceId;

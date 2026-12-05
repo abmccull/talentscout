@@ -1,3 +1,4 @@
+import { getInteractiveObservationContext } from "@/engine/observation/activityContext";
 import { fieldworkWritesEnabled } from "@/lib/fieldworkRollout";
 /**
  * Observation session & insight actions extracted from gameStore.
@@ -40,7 +41,6 @@ import type {
   GameState,
   GutFeeling,
   Observation,
-  ObservationContext,
   Player,
   PlayerAttribute,
   ReflectionFlaggedMomentRecord,
@@ -254,38 +254,6 @@ function retainedMomentDescription(session: ObservationSession, flagged: Session
   return session.mode === "fullObservation"
     ? retainedMomentCue(session, flagged)?.detail ?? flagged.moment.vagueDescription
     : describeFlaggedMoment(session, flagged);
-}
-
-function getInteractiveObservationContext(
-  activityType: ActivityType,
-): ObservationContext | null {
-  const directContext = new Set<ObservationContext>([
-    "schoolMatch",
-    "grassrootsTournament",
-    "streetFootball",
-    "academyTrialDay",
-    "youthFestival",
-    "academyVisit",
-    "youthTournament",
-    "followUpSession",
-    "parentCoachMeeting",
-    "databaseQuery",
-    "statsBriefing",
-    "deepVideoAnalysis",
-    "oppositionAnalysis",
-    "agentShowcase",
-    "reserveMatch",
-    "trialMatch",
-  ]);
-  if (directContext.has(activityType as ObservationContext)) {
-    return activityType as ObservationContext;
-  }
-  if (activityType === "attendMatch" || activityType === "scoutingMission") {
-    return "liveMatch";
-  }
-  if (activityType === "trainingVisit") return "trainingGround";
-  if (activityType === "watchVideo") return "videoAnalysis";
-  return null;
 }
 
 function getDominantFocusLens(
@@ -849,7 +817,7 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
         fieldPitches:[...session.fieldPitches!.filter(p=>p.id!==pitch.id), {id:session.observationGround.pitchId,ground:session.observationGround,account:session.fieldAccount}]};
     }
     const subject = current.fieldAccount?.participants.find(p=>p.alias===current.fieldAccount?.nextFocus);
-    const recent=source && !current.fieldVisitReturn && !current.eyeTestFollowUp ? recentFieldworkProblems(source,subject?.playerId) : [];
+    const recent=source && !current.fieldVisitReturn && !current.eyeTestFollowUp ? recentFieldworkProblems(source,subject?.playerId,current.fieldAccount?.sourceId) : [];
     const read=revealFieldVisit(current,recent);
     let next=source;
     const facts=read.fieldAccount?.witnessed.find(w=>w.phaseIndex===read.currentPhaseIndex)?.facts ?? [];
@@ -1277,9 +1245,10 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
     },
     chooseFieldPitch: (pitchId:string) => {
       const {activeSession,gameState}=get();
-      if(!activeSession?.fieldAccount || activeSession.state!=="active") return;
+      if(!activeSession?.fieldAccount || !activeSession.fieldPitches?.length || activeSession.state!=="active") return;
       if(pitchId!==activeSession.observationGround?.pitchId && !activeSession.fieldPitches?.some(p=>p.id===pitchId)) return;
-      commitSessionUpdate({...activeSession,nextFieldPitchId:pitchId},gameState);
+      const nextFieldPitchId=pitchId===activeSession.observationGround?.pitchId ? undefined : pitchId;
+      if(nextFieldPitchId!==activeSession.nextFieldPitchId) commitSessionUpdate({...activeSession,nextFieldPitchId},gameState);
     },
     selectFieldworkSubject: (playerId: string) => {
       const { activeSession, gameState } = get();

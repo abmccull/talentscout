@@ -81,7 +81,7 @@ export function validateFieldworkSave(state: GameState): void {
     if (!validHistory(history)) invalid("recent visits");
   }
   const session = state.activeObservationSession;
-  if (session?.fieldAccount !== undefined || session?.fieldPitches !== undefined) {
+  if (session?.fieldAccount !== undefined || session?.fieldPitches !== undefined || session?.nextFieldPitchId !== undefined) {
     checkVersion(session.fieldAccount);
     if (!isFieldVisitAccount(session.fieldAccount) || !Number.isInteger(session.currentPhaseIndex)) invalid("active field visit");
     if (session.fieldPitches !== undefined && !Array.isArray(session.fieldPitches)) invalid("tournament pitches");
@@ -90,8 +90,43 @@ export function validateFieldworkSave(state: GameState): void {
       checkVersion(pitch.account);
       if (!isFieldVisitAccount(pitch.account)) invalid("tournament witness");
     }
-    const accounts = [session.fieldAccount, ...(session.fieldPitches ?? []).map(pitch => pitch.account)];
-    if (accounts.some(account => account.witnessed.some(w => w.phaseIndex > session.currentPhaseIndex))) invalid("unrevealed phase");
+    const parallel = session.fieldPitches ?? [];
+    const accounts = [session.fieldAccount, ...parallel.map(pitch => pitch.account)];
+    const visitedPhases = new Set<number>();
+    for (const account of accounts) for (const window of account.witnessed) {
+      if (window.phaseIndex > session.currentPhaseIndex) invalid("unrevealed phase");
+      if (visitedPhases.has(window.phaseIndex)) invalid("overlapping tournament attendance");
+      visitedPhases.add(window.phaseIndex);
+    }
+    if (parallel.length || session.nextFieldPitchId !== undefined) {
+      const home = session.observationGround;
+      if (!home || home.setting !== "tournament" || !id(home.pitchId) || !id(home.groundId)) invalid("tournament venue");
+      const pitches = [{id:home.pitchId, ground:home, account:session.fieldAccount}, ...parallel];
+      const pitchIds = new Set<string>();
+      const sources = new Set<string>();
+      const people = new Set<string>();
+      let edition: string | undefined;
+      for (const pitch of pitches) {
+        const ground = pitch.ground;
+        if (ground.pitchId !== pitch.id || pitchIds.has(pitch.id) || ground.setting !== "tournament" ||
+          ground.groundId !== home.groundId || ground.season !== home.season || ground.week !== home.week ||
+          ground.day !== home.day) invalid("booked tournament pitch");
+        pitchIds.add(pitch.id);
+        const source = pitch.account.sourceId;
+        const prefix = ["ground", state.seed, pitch.id, session.startedAtSeason, session.startedAtWeek, session.watchedDayIndex ?? 0, ""].join(":");
+        const suffix = source.slice(prefix.length);
+        if (sources.has(source) || !source.startsWith(prefix) || !suffix || (edition !== undefined && suffix !== edition)) invalid("tournament match source");
+        sources.add(source);
+        edition = suffix;
+        for (const shirt of pitch.account.participants) {
+          const person = shirt.playerId ?? pitch.account.fieldIdentityIndex?.[shirt.alias];
+          if (person && people.has(person)) invalid("simultaneous tournament lineups");
+          if (person) people.add(person);
+        }
+      }
+      if (!sources.has(session.watchSourceId ?? "")) invalid("tournament booking source");
+      if (session.nextFieldPitchId !== undefined && !pitchIds.has(session.nextFieldPitchId)) invalid("next tournament pitch");
+    }
   }
   const watch = state.activeFixtureWatch;
   if (watch?.fieldwork !== undefined) {

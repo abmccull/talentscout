@@ -27,6 +27,16 @@ describe("watching an area", () => {
     expect(openingFieldArea("futsal-centre-exchange-st")).toBe("central");
     expect(openingFieldArea("unknown")).toBeUndefined();
   });
+  it("keeps named and area evidence eligible while selecting distinct wide problems in a busy spell", () => {
+    const actors = Object.fromEntries([1, 2, 3].map(id => [String(id), {id:String(id),firstName:"Player",lastName:String(id)}])) as Record<string, Player>;
+    const box = {...wide, problemId:"gk-stopper-screened-shot"};
+    const event = (incident: FieldworkIncident, minute:number) => ({playerId:"1", minute, type:"pass", rolePassage:{fieldwork:incident},description:"A pass."});
+    const phase = {minute:1,endMinute:20,events:[event(wide,3),event(wide,4),event(centre,5),event(box,6)]} as unknown as MatchPhase;
+    const publicView = witnessOfficialSpell("fixture",0,phase,null,actors,new Set(),undefined,[wide.problemId]);
+    expect(publicView.accounts.map(a => a.problemId)).toEqual([centre.problemId,box.problemId]);
+    expect(witnessOfficialSpell("fixture",0,phase,"1",actors,new Set(),undefined,[wide.problemId]).accounts).toHaveLength(4);
+    expect(witnessOfficialSpell("fixture",0,phase,null,actors,new Set(),"wide",[wide.problemId]).accounts).toHaveLength(2);
+  });
   it("keeps public fixture events but omits out-of-area tactical detail", () => {
     const players = Object.fromEntries([1,2,3].map(id => [String(id), {id:String(id), firstName:"Player",lastName:String(id)}])) as Record<string,Player>;
     const phase = {minute:1,endMinute:20,events:[wide,centre].map((incident,index)=>({playerId:"1", minute:3+index, type:"pass", rolePassage:{fieldwork:incident}, description:"a pass"}))} as unknown as MatchPhase;

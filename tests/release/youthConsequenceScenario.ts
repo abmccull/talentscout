@@ -13,7 +13,7 @@ import {
 } from "@/engine/scout/evidenceModel";
 import { indexLatestPlayerReports } from "@/engine/reports/reportAccountability";
 import { getEligibleClubsForPlacement } from "@/engine/youth/placement";
-import { resolveEyeTestFact } from "@/engine/observation/eyeTestPossessions";
+import { attendFieldworkSubject } from "./attendFieldworkSubject";
 import { useGameStore } from "@/stores/gameStore";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import {
@@ -113,25 +113,7 @@ function finishOpeningAndPass() {
   const opening = stateNow().openingCase!;
   const setup = store.activeSession;
   expect(setup?.state).toBe("setup");
-  store.beginSession();
-  for (let step = 0; step < setup!.phases.length; step += 1) {
-    const session = useGameStore.getState().activeSession!;
-    const phase = session.phases[session.currentPhaseIndex];
-    if (phase.isHalfTime) store.setSessionHalftimeApproach("challenge");
-    const frameIndex = 2;
-    const fact = resolveEyeTestFact(session, phase.index, frameIndex, opening.playerId);
-    expect(fact).toBeDefined();
-    expect(store.markEyeTestObservation({
-      phaseIndex: phase.index, frameIndex, playerId: opening.playerId, factId: fact!.id,
-      interpretation: fact!.classifications[0], confidence: "tentative", reaction: "needs_more_data",
-      nextTest: "Watch this behaviour again against a different opponent.",
-    })).toBe(true);
-    store.advanceSessionPhase();
-  }
-  const reflection = useGameStore.getState().activeSession!;
-  expect(reflection.state).toBe("reflection");
-  store.endObservationSession();
-  expect(useGameStore.getState().activeSession).toBeNull();
+  expect(attendFieldworkSubject(opening.playerId, "cautious"), "The private pass must cite an actual sighting").toBeGreaterThan(0);
   const cards = Object.values(stateNow().reflectionJournal).flatMap((entry) => entry.evidenceCards ?? [])
     .filter((card) => card.playerId === opening.playerId);
   const card = cards[0];

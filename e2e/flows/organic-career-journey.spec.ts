@@ -1,7 +1,50 @@
-import { resolveEyeTestFact } from "../../src/engine/observation/eyeTestPossessions";
-import type { ObservationSession } from "../../src/engine/observation/types";
+import type { useGameStore } from "../../src/stores/gameStore";
 import type { Page } from "@playwright/test";
 import { dismissCareerMomentOverlays, expect, test } from "../fixtures";
+
+type FieldworkTestWindow = Window & typeof globalThis & {
+  __GAME_STORE__: typeof useGameStore;
+  __WATCH_BOOKED_SUBJECT__: (playerId: string) => boolean;
+};
+
+async function installFieldworkReader(page: Page) {
+  // The long-career proof uses the same reader commands as a person staying on their booked shirt.
+  // Read the admitted account only. A genuinely quiet outing can finish without a claim.
+  await page.evaluate(() => {
+    const browser = window as unknown as FieldworkTestWindow;
+    browser.__WATCH_BOOKED_SUBJECT__ = playerId => {
+      const api = browser.__GAME_STORE__.getState;
+      const start = api().activeSession;
+      if (!start?.fieldAccount) throw new Error("Expected a booked field visit");
+      if (start.state === "setup") api().beginSession();
+      let marked = false;
+      for (let step = 0; step < start.phases.length; step++) {
+        const session = api().activeSession;
+        if (!session?.fieldAccount || session.state !== "active") throw new Error("Visit closed before its account was filed");
+        const current = session.fieldAccount.witnessed.find(w => w.phaseIndex === session.currentPhaseIndex);
+        for (const fact of current?.facts ?? []) {
+          if (fact.subject?.playerId !== playerId) continue;
+          if (!api().fileFieldFact(fact.factId)) throw new Error("The notebook rejected a witnessed action");
+          const saved = api().activeSession?.eyeTestMarks?.find(m => m.factId === fact.factId);
+          if (!saved) throw new Error("Missing fieldwork receipt");
+          api().addFieldReading(fact.factId, {
+            reaction: "interesting", interpretation: saved.supported[0] ?? "noConclusion",
+            note: fact.text, nextTest: "Look for repetition against different opposition.",
+          });
+          marked = true;
+        }
+        if (session.currentPhaseIndex + 1 === start.phases.length) break;
+        api().advanceSessionPhase();
+        if (api().activeSession?.currentPhaseIndex === session.currentPhaseIndex) {
+          api().chooseTouchlineAction("stay");
+          if (api().activeSession?.currentPhaseIndex === session.currentPhaseIndex) api().advanceSessionPhase();
+        }
+      }
+      if (!api().finishFieldwork(marked ? playerId : null)) throw new Error("The field visit could not be filed");
+      return marked;
+    };
+  });
+}
 
 async function authorReportsToThreshold(page: Page, count: number, reputation: number) {
   return page.evaluate(async (target) => {
@@ -38,40 +81,7 @@ async function authorReportsToThreshold(page: Page, count: number, reputation: n
           returnScreen: "dashboard",
         },
       );
-      store.getState().beginSession();
-
-      for (let phase = 0; phase < 40; phase++) {
-        const session = store.getState().activeSession;
-        if (!session || session.state !== "active") break;
-        if (session.mode === "fullObservation") {
-          const input = await (window as any).__READ_CAREER_FRAME__(session, player.id);
-          if (!store.getState().markEyeTestObservation(input)) throw new Error("Career watch failed to record its frame");
-        }
-        const beforeAdvance = store.getState().activeSession;
-        const atHalftime = Boolean(
-          beforeAdvance?.phases[beforeAdvance.currentPhaseIndex]?.isHalfTime,
-        ) || Boolean(
-          beforeAdvance
-          && beforeAdvance.phases.length >= 3
-          && beforeAdvance.currentPhaseIndex === Math.floor(beforeAdvance.phases.length / 2),
-        );
-        if (atHalftime && !beforeAdvance?.halftimeApproach) {
-          store.getState().setSessionHalftimeApproach("broaden");
-        }
-        store.getState().advanceSessionPhase();
-      }
-
-      if (store.getState().activeSession?.state !== "reflection") {
-        throw new Error(`Observation did not reach reflection for ${player.id}`);
-      }
-      for (const cue of store.getState().activeSession?.cueReadings ?? []) {
-        if (cue.clarity === "missed") continue;
-        const classification = cue.suggestedClassifications.find(
-          (candidate: string) => candidate !== "noConclusion",
-        ) ?? "noConclusion";
-        store.getState().classifySessionEvidence(cue.id, classification);
-      }
-      store.getState().endObservationSession();
+      if (!(window as unknown as FieldworkTestWindow).__WATCH_BOOKED_SUBJECT__(player.id)) continue;
       store.getState().startReport(player.id);
       store.getState().submitReport(
         "recommend",
@@ -359,38 +369,7 @@ async function earnAcceptedYouthPlacement(page: Page) {
             returnScreen: "dashboard",
           },
         );
-        store.getState().beginSession();
-        for (let phase = 0; phase < 40; phase++) {
-          const session = store.getState().activeSession;
-          if (!session || session.state !== "active") break;
-          if (session.mode === "fullObservation") {
-            const input = await (window as any).__READ_CAREER_FRAME__(session, player.id);
-            if (!store.getState().markEyeTestObservation(input)) throw new Error("Career watch failed to record its frame");
-          }
-          const beforeAdvance = store.getState().activeSession;
-          const atHalftime = Boolean(
-            beforeAdvance?.phases[beforeAdvance.currentPhaseIndex]?.isHalfTime,
-          ) || Boolean(
-            beforeAdvance
-            && beforeAdvance.phases.length >= 3
-            && beforeAdvance.currentPhaseIndex === Math.floor(beforeAdvance.phases.length / 2),
-          );
-          if (atHalftime && !beforeAdvance?.halftimeApproach) {
-            store.getState().setSessionHalftimeApproach("broaden");
-          }
-          store.getState().advanceSessionPhase();
-        }
-        if (store.getState().activeSession?.state !== "reflection") {
-          throw new Error(`Placement observation did not reach reflection for ${player.id}`);
-        }
-        for (const cue of store.getState().activeSession?.cueReadings ?? []) {
-          if (cue.clarity === "missed") continue;
-          const classification = cue.suggestedClassifications.find(
-            (candidate: string) => candidate !== "noConclusion",
-          ) ?? "noConclusion";
-          store.getState().classifySessionEvidence(cue.id, classification);
-        }
-        store.getState().endObservationSession();
+        (window as unknown as FieldworkTestWindow).__WATCH_BOOKED_SUBJECT__(player.id);
       }
 
       const reportsBefore = state.scout.reportsSubmitted;
@@ -515,16 +494,7 @@ test.describe("Organic career journey", () => {
     expect(await gamePage.getGameStateValue("scout.careerPath")).toBe("independent");
     expect(await gamePage.getGameStateValue("scout.careerPathChosen")).toBe(false);
 
-    // Resolve the real clip frame in Node, then send the same mark as the public film form.
-    // This long-horizon career test runs the store directly to keep dozens of watches bounded.
-    await gamePage.page.exposeFunction("__READ_CAREER_FRAME__", (session: ObservationSession, playerId: string) => {
-      const phaseIndex = session.currentPhaseIndex;
-      const frameIndex = 2;
-      const fact = resolveEyeTestFact(session, phaseIndex, frameIndex, playerId);
-      if (!fact) throw new Error("Scout could not see their subject in the recorded passage");
-      return { phaseIndex, frameIndex, playerId, factId: fact.id, interpretation: fact.classifications[0],
-        confidence: "working", reaction: "promising", nextTest: "Look for repetition against other opposition." };
-    });
+    await installFieldworkReader(gamePage.page);
     const firstWork = await authorReportsToThreshold(gamePage.page, 20, 20);
     expect(firstWork.reportCount).toBeGreaterThanOrEqual(5);
     expect(firstWork.reputation).toBeGreaterThanOrEqual(20);

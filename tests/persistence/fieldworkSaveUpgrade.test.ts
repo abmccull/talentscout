@@ -8,6 +8,9 @@ import {
   setPersistenceFaultInjectorForTests,
 } from "@/lib/db";
 import { type StoredSaveRecord } from "@/lib/localSaveCodec";
+import { buildFieldVisit, revealFieldVisit } from "@/engine/fieldwork/account";
+import { createTournamentGroundAssignment, resolveGroundBooking } from "@/engine/world/observationGrounds";
+import type { ObservationSession } from "@/engine/observation/types";
 
 const slot = 2;
 async function installV5() {
@@ -34,6 +37,39 @@ async function installV5() {
 afterEach(() => setPersistenceFaultInjectorForTests(null));
 
 describe("fieldwork envelope upgrades", () => {
+  it("resumes a switched tournament visit and rejects overlapping or mismatched physical sources", async () => {
+    const state = migrateSaveRecord(golden).state;
+    const date = {seed:state.seed, season:state.currentSeason, week:state.currentWeek, day:2, country:"england", setting:"tournament" as const};
+    const host = createTournamentGroundAssignment(date);
+    const grounds = host.groupPitchIds.map(pitchId => resolveGroundBooking({...date, groundId:host.groundId, pitchId, stage:"group"}));
+    const pitches = grounds.map((ground, index) => {
+      const sourceId = ["ground", state.seed, ground.pitchId, date.season, date.week, date.day, "regional cup"].join(":");
+      const account = buildFieldVisit({sourceId, ground, periods:[13, 32],
+        roster:[{id:"guest-" + index, name:"Guest " + index, position:"CM"}]});
+      const revealed = revealFieldVisit({fieldAccount:account,state:"active",currentPhaseIndex:index} as ObservationSession);
+      return {id:ground.pitchId, ground, account:revealed.fieldAccount!};
+    });
+    const [first, second] = pitches;
+    const session = { id:"group-visit", mode:"fullObservation", activityType:"youthTournament", state:"active",
+      currentPhaseIndex:1, observationGround:second.ground, fieldAccount:second.account, fieldPitches:[first],
+      nextFieldPitchId:first.id, startedAtSeason:date.season, startedAtWeek:date.week, watchedDayIndex:date.day,
+      watchSourceId:first.account.sourceId } as ObservationSession;
+    const persist = (changes:Partial<ObservationSession>) => saveGameWithResult(slot, golden.name, {
+      ...state, activeObservationSession:{...session,...changes},
+    });
+    await deleteSave(slot);
+    await persist({});
+    const restored = (await loadGameWithRecovery(slot))?.state.activeObservationSession;
+    expect(restored).toMatchObject({observationGround:second.ground, fieldAccount:second.account, fieldPitches:[first], nextFieldPitchId:first.id});
+    const overlap = revealFieldVisit({ ...session, fieldAccount:first.account });
+    await expect(persist({fieldPitches:[{...first,account:overlap.fieldAccount!}]})).rejects.toThrow(/overlapping tournament attendance/);
+    await expect(persist({fieldPitches:[{...first,id:second.id}]})).rejects.toThrow(/booked tournament pitch/);
+    await expect(persist({fieldPitches:[{...first,id:second.id,ground:second.ground}]})).rejects.toThrow(/booked tournament pitch/);
+    await expect(persist({fieldPitches:[{...first,account:{...first.account,sourceId:second.account.sourceId,witnessed:[]}}]})).rejects.toThrow(/tournament match source/);
+    await expect(persist({fieldPitches:[{...first,account:{...first.account,sourceId:first.account.sourceId + "-different",witnessed:[]}}]})).rejects.toThrow(/tournament match source/);
+    await expect(persist({nextFieldPitchId:"unbooked pitch"})).rejects.toThrow(/next tournament pitch/);
+    expect((await loadGameWithRecovery(slot))?.state.activeObservationSession).toEqual(restored);
+  });
   it("opens v5 read-only, verifies before promotion, retains the bytes across future autosaves and preserves old marks on export", async () => {
     const { state, row } = await installV5();
     const read = await loadGameWithRecovery(slot);

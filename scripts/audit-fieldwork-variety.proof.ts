@@ -1,5 +1,7 @@
 import "fake-indexeddb/auto";
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { useGameStore } from "@/stores/gameStore";
@@ -28,6 +30,16 @@ if (!output || !Number.isInteger(shard) || !Number.isInteger(shards) || shard < 
   throw new Error("Supply a local FIELDWORK_AUDIT_OUTPUT and a valid zero-based shard.");
 }
 mkdirSync(output, {recursive:true});
+const sourceFiles = execFileSync("git", ["ls-files", "-z", "--", "src/engine", "src/stores", "src/lib",
+  "src/data", "scripts/audit-fieldwork-variety.proof.ts", "scripts/audit-fieldwork-variety.config.mts"], {encoding:"utf8"})
+  .split("\0").filter(Boolean).sort();
+const inputHash = createHash("sha256");
+for (const file of sourceFiles) {
+  const content = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+  inputHash.update(file).update("\0").update(content).update("\0");
+}
+const source = {commit:execFileSync("git", ["rev-parse", "HEAD"], {encoding:"utf8"}).trim(),
+  inputsSha256:inputHash.digest("hex"), files:sourceFiles.length};
 
 function observe(state: GameState, fixture: OfficialFixture, histories: Map<string, string[][]>) {
   const ratings = Object.values(fixture.playerRatings);
@@ -50,8 +62,9 @@ function observe(state: GameState, fixture: OfficialFixture, histories: Map<stri
     const seen: string[] = [];
     let eligibleSelections = 0, freshSelections = 0;
     let offersTwo = false;
+    let sameVisitEligible = 0, sameVisitFresh = 0, repeatedHere = 0;
     for (const [index, phase] of phases.entries()) {
-      const view = witnessOfficialSpell(fixture.id,index,phase,subject,state.players,recent);
+      const view = witnessOfficialSpell(fixture.id,index,phase,subject,state.players,recent,undefined,seen);
       const actorProblems = phase.events.map(event => event.rolePassage?.fieldwork)
         .filter(incident => incident && (!subject || incident.actorId === subject));
       const available = new Set(actorProblems.map(incident => incident!.problemId));
@@ -65,6 +78,22 @@ function observe(state: GameState, fixture: OfficialFixture, histories: Map<stri
         }
         available.delete(id);
       }
+      if (!subject) {
+        // Compare only discretionary slots offering both familiar and new problems with the same earlier-visit priority.
+        const already = new Set(seen);
+        for (const prior of [true, false]) {
+          const eligible = actorProblems.flatMap(p => p && recent.has(p.problemId) === prior ? [p.problemId] : []);
+          const chosen = picked.filter(id => recent.has(id) === prior);
+          if (chosen.length >= eligible.length || !eligible.some(id => already.has(id))) continue;
+          const fresh = new Set(eligible.filter(id => !already.has(id)));
+          sameVisitEligible += Math.min(chosen.length, fresh.size);
+          sameVisitFresh += new Set(chosen.filter(id => !already.has(id))).size;
+        }
+        for (const id of picked) {
+          if (already.has(id)) repeatedHere++;
+          already.add(id);
+        }
+      }
       seen.push(...picked);
       // Two people whose distinct jobs have appeared can legitimately be followed into the next spell.
       if (index < phases.length - 1 && view.accounts.some(a => a.problemId && a.people.length >= 2)) offersTwo = true;
@@ -74,7 +103,7 @@ function observe(state: GameState, fixture: OfficialFixture, histories: Map<stri
     policies.push({position, subject, roleClub: subject ? state.players[subject]?.clubId : null,
       ...(subject && {minutes:fixture.playerRatings[subject].minutesPlayed ?? 90,involvement:fieldworkInvolvement(fixture.playerRatings[subject].stats)}),
       seen, briefs:[...new Set(seen.map(id => getFieldworkProblem(id)?.briefId))],
-      eligibleSelections, freshSelections, offersTwo});
+      eligibleSelections, freshSelections, offersTwo, sameVisitEligible, sameVisitFresh, repeatedHere});
   }
   return {fixtureId:fixture.id, home:fixture.homeClubId, away:fixture.awayClubId, season:state.currentSeason, week:state.currentWeek, policies};
 }
@@ -114,7 +143,7 @@ for (const [i, {country,seed}] of seeds.entries()) if (i % shards === shard) {
     }
     expect(visits.length).toBeGreaterThanOrEqual(12);
     const file=join(output!,"world-"+String(i+1).padStart(2,"0")+".json");
-    writeFileSync(file+".tmp",JSON.stringify({seed,country,clubId,firstSeason,weeks,developed,intakes,transfers,firstTwelveOnly,visits}));
+    writeFileSync(file+".tmp",JSON.stringify({seed,country,clubId,firstSeason,weeks,developed,intakes,transfers,firstTwelveOnly,source,visits}));
     renameSync(file+".tmp",file);
   });
 }

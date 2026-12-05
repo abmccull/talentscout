@@ -1,16 +1,40 @@
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const directory = process.argv[2];
 const cohort = process.argv[3] ?? "original";
 if (!["original","reserve"].includes(cohort)) throw Error("Use original or reserve.");
 if (!directory) throw Error("Provide the directory containing the 30 world results.");
-const worlds = readdirSync(directory).filter(name=>/^world-\d\d\.json$/.test(name)).sort().map(name=>JSON.parse(readFileSync(join(directory,name),"utf8")));
 const positions=["GK","CB","LB","RB","CDM","CM","CAM","LW","RW","ST"];
 const markets=["england","germany","brazil"];
 const family=cohort==="reserve"?"fieldwork-specialist-reserve-v1":"fieldwork-specialist-qualification-v1";
 const expected=markets.flatMap(country=>Array.from({length:10},(_,i)=>family+"/"+country+"/"+String(i+1).padStart(2,"0")));
+const unreadable = [];
+const rawFiles = {};
+const worlds = [];
+for (const [index, seed] of expected.entries()) {
+  const name = "world-" + String(index + 1).padStart(2, "0") + ".json";
+  let raw;
+  try {
+    raw = readFileSync(join(directory, name));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    continue;
+  }
+  try {
+    const world = JSON.parse(raw);
+    if (world.seed !== seed || world.country !== seed.split("/")[1]) throw Error("Wrong registered seed or country");
+    if (world.firstTwelveOnly || !Array.isArray(world.visits) || world.visits.length < 12 ||
+        !Number.isInteger(world.firstSeason) || !Number.isInteger(world.weeks) || world.weeks <= 0 ||
+        !world.visits.some(v => v.season === world.firstSeason + 4)) throw Error("Five-season follow-up missing");
+    if (new Set(world.visits.map(v => v.fixtureId)).size !== world.visits.length) throw Error("Repeated physical fixture");
+    rawFiles[name] = createHash("sha256").update(raw).digest("hex");
+    worlds.push(world);
+  } catch (error) {
+    unreadable.push({name, error:String(error)});
+  }
+}
 const seeds=new Set(worlds.map(w=>w.seed));
 const missing=expected.filter(s=>!seeds.has(s));
 if(worlds.some(w=>!expected.includes(w.seed)) || worlds.length!==seeds.size) throw Error("Unregistered or duplicate world.");
@@ -18,6 +42,7 @@ if(worlds.some(w=>!expected.includes(w.seed)) || worlds.length!==seeds.size) thr
 function summarize(rows) {
   const problems=new Set(), briefs=new Set();
   let eligible=0,fresh=0,two=0,quiet=0;
+  let sameVisitEligible=0, sameVisitFresh=0, repeatedHere=0, measured=0;
   for(const row of rows) {
     for(const id of row.seen) problems.add(id);
     for(const id of row.briefs) briefs.add(id);
@@ -25,8 +50,16 @@ function summarize(rows) {
     fresh+=row.freshSelections;
     two+=Number(row.offersTwo);
     quiet+=Number(row.seen.length===0);
+    if (Number.isInteger(row.sameVisitEligible)) {
+      measured++;
+      sameVisitEligible += row.sameVisitEligible;
+      sameVisitFresh += row.sameVisitFresh;
+      repeatedHere += row.repeatedHere;
+    }
   }
-  return {visits:rows.length,quiet,problems:[...problems].sort(),briefs:[...briefs].sort(),two,
+  return {visits:rows.length,quiet,
+    ...(measured > 0 && {withinVisit:{measured, eligible:sameVisitEligible, fresh:sameVisitFresh, repeated:repeatedHere}}),
+    problems:[...problems].sort(),briefs:[...briefs].sort(),two,
     supply:rows.length ? two/rows.length : null,eligible,fresh,freshRate:eligible ? fresh/eligible : null};
 }
 function rows(world,position,season){
@@ -107,6 +140,7 @@ const tests={
   generalSupply:byPosition.general.supply===null?"underSampled":byPosition.general.supply>=.7?"passed":"failed",
   generalConditionalFreshness:byPosition.general.freshRate===null?"underSampled":byPosition.general.freshRate>=.9?"passed":"failed",
   byPositionReach:marketCells.filter(c=>c.position!=="general"&&c.coverageStatus!=="passed").map(c=>({market:c.market,position:c.position,status:c.coverageStatus,visits:c.visits,problems:c.problems.length,briefs:c.briefs.length})),
+  limitedChoiceCells:marketCells.filter(c => c.visits < 60 || c.supply < 0.5).map(c => ({market:c.market,position:c.position,visits:c.visits,two:c.two})),
   firstTwelveFailures:positions.filter(p=>byPosition[p].firstTwelveRate===null||byPosition[p].firstTwelveRate<.75),
 };
 const sum=(key)=>worlds.reduce((n,w)=>n+w[key],0);
@@ -114,7 +148,9 @@ const files=["src/engine/fieldwork/incidents.ts","src/engine/fieldwork/fixtureIn
   "src/engine/fieldwork/keepersAndDefenders.ts","src/engine/fieldwork/midfielders.ts","src/engine/fieldwork/forwards.ts",
   "src/engine/match/officialFieldwork.ts","src/engine/match/officialPassages.ts","scripts/audit-fieldwork-variety.proof.ts"];
 const sourceAtSummary=Object.fromEntries(files.map(f=>[f,createHash("sha256").update(readFileSync(f)).digest("hex")]));
-const output={suite:"Fieldwork specialist exposure v1",cohort,sourceAtSummary,completed:worlds.length,missing,totals:{weeks:sum("weeks"),
+const capturedSources = [...new Set(worlds.map(w => w.source?.inputsSha256 ?? "unrecorded"))];
+const commitsAtExecution = [...new Set(worlds.map(w => w.source?.commit ?? "unrecorded"))];
+const output={suite:"Fieldwork specialist exposure v1",cohort,sourceAtSummary,capturedSources,commitsAtExecution,rawFiles,completed:worlds.length,missing,unreadable,totals:{weeks:sum("weeks"),
   developmentUpdates:sum("developed"),intakes:sum("intakes"),transfers:sum("transfers")},tests,byPosition,marketCells,strata,careerCells,quietControls};
 writeFileSync(join(directory,"Summary.json"),JSON.stringify(output,null,2)+"\n");
 const pct=value=>value===null?"unmeasured":(value*100).toFixed(1)+"%";
@@ -130,6 +166,8 @@ const report=[
   "# Five-season fieldwork qualification"+(cohort==="reserve"?" — independent reserve":""), "",
   "Completed "+worlds.length+" of 30 registered career worlds across "+sum("weeks")+" evolving career weeks. The generalist and each eligible specialist followed the same weekly fixture through the shipping phase generator and witness projection. The sample includes "+sum("transfers")+" transfers and "+sum("intakes")+" new academy players at season rollover.", "",
   "The generalist saw at least two prospectively followable perspectives in "+byPosition.general.two+" of "+byPosition.general.visits+" ordinary visits ("+pct(byPosition.general.supply)+"). Among optional slots with an equally relevant unfamiliar problem still available, "+byPosition.general.fresh+" of "+byPosition.general.eligible+" selections were fresh ("+pct(byPosition.general.freshRate)+"). A quiet personal appearance counts in the first-12 denominator. The role-specific coverage cells below count only the chosen actor's witnessed problem.", "",
+  ...(byPosition.general.withinVisit ? ["Across "+byPosition.general.withinVisit.measured+" generalist visits, "+
+    byPosition.general.withinVisit.fresh+" of "+byPosition.general.withinVisit.eligible+" discretionary slots used a problem new to that visit when a previously seen option and a fresh option had the same three-visit priority. All repeated problems, including mandatory repeats, totalled "+byPosition.general.withinVisit.repeated+".",""] : []),
   "| Specialist | Eligible visits | Without a personal role problem | Careers reaching four problems and two briefs in first 12 | England | Germany | Brazil |",
   "|---|---:|---:|---:|---:|---:|---:|", ...table, "",
   "The first-12 target is 75% for each specialist. In each sufficiently sampled position and market, the target is all four briefs and at least six of eight authored problems. Generalist opportunity supply and conditional freshness target 70% and 90%.", "",
@@ -141,3 +179,7 @@ writeFileSync(join(directory,"Results.md"),report.join("\n"));
 console.log(JSON.stringify({completed:worlds.length,tests,visits:byPosition.general.visits,
   generalSupply:byPosition.general.supply,generalFreshness:byPosition.general.freshRate,
   firstTwelve:Object.fromEntries(positions.map(p=>[p,[byPosition[p].firstTwelvePass,byPosition[p].qualifyingCareers]]))}));
+if (process.argv.includes("--require-complete") && (tests.completeWorlds !== "passed" ||
+    tests.generalSupply !== "passed" || tests.generalConditionalFreshness !== "passed" ||
+    tests.byPositionReach.length || tests.firstTwelveFailures.length || capturedSources.includes("unrecorded") ||
+    capturedSources.length !== 1)) process.exitCode = 1;

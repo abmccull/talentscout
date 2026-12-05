@@ -5,7 +5,8 @@ import type { EyeTestClip } from "../observation/eyeTestPossessions";
 import { isPlayableEyeTestClip } from "../observation/checkTouchlineRecording";
 import { isFirsthandVisit } from "../scout/firsthandVisit";
 import { trialRoleQuestion, vacancyBrief } from "../observation/trialRoleQuestions";
-import { documentedRoleAction, recordedRoleAction } from "../observation/trialRoleEvidence";
+import { documentedRoleAction, recordedRoleAction, witnessedTrialPassage } from "../observation/trialRoleEvidence";
+import { describeRolePassage } from "../match/rolePassages";
 import type { TrialComparisonSource } from "./trialComparisonRecords";
 
 export interface TrialComparisonEvidence extends TrialComparisonSource {
@@ -17,6 +18,8 @@ export interface TrialComparisonEvidence extends TrialComparisonSource {
 
 function observationDetail(watch: Observation, position: Position) {
   const skill = vacancyBrief[position].skill;
+  const passage = witnessedTrialPassage(watch, position);
+  if (passage) return { detail: passage.minute + "′ · The player " + describeRolePassage(passage) + ".", roleReading: true };
   const witnessed = documentedRoleAction(watch, trialRoleQuestion(position));
   if (witnessed) return { detail: witnessed, roleReading: true };
   const action = watch.flaggedMoments?.find(m => m.attribute === skill);

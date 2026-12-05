@@ -185,9 +185,10 @@ test.describe("Youth Early Access", () => {
       viewedDashboard: false,
     });
     await expect(
-      gamePage.page.getByRole("heading", { name: "The match started early." }),
+      gamePage.page.getByRole("heading", { name: "Your first look" }),
     ).toBeVisible();
-    await expect(gamePage.page.getByRole("group", { name: "What are you here to learn?" })).toBeVisible();
+    await expect(gamePage.page.getByTestId("fieldwork-reader")).toBeVisible();
+    await expect(gamePage.page.getByRole("group", { name: "What are you here to learn?" })).toHaveCount(0);
     await expect(gamePage.page.getByRole("button", { name: "Watch the match", exact: true })).toBeEnabled();
     await expect(gamePage.page.getByRole("dialog", { name: "Mentor: Take the first look" })).toHaveCount(0);
     await expect(gamePage.page.locator('[data-tutorial-id="nav-calendar"]')).toHaveCount(0);
