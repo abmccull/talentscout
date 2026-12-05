@@ -343,7 +343,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
       ? createSessionReflectionResult(scenarioSafeState, resumableSession)
       : null;
     // Failed validation must leave the active career's queued save intact.
-    const hadPendingAutosave = resetGameplayAutosaveWatermark();
+    const hadPendingAutosave = resetGameplayAutosaveWatermark(scenarioSafeState);
     const openingStage = scenarioSafeState.openingCase?.stage;
     const restoreScreen = resumableSession
       ? "observation"
@@ -396,10 +396,8 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
       // Newly visible legacy/pack bindings must persist with the same live ledger.
       // An already-started old write cannot be cancelled. Commit the loaded
       // career behind it so that old I/O can never become the final autosave.
-      queueGameplayAutosave(
-        snapshotPersistedGameState(get().gameState ?? scenarioSafeState, resumableSession),
-        set,
-      );
+      const latest = get().gameState ?? scenarioSafeState;
+      queueGameplayAutosave(latest, set, latest);
     }
 
     useTutorialStore.getState().resumeGuidedSession(scenarioSafeState);

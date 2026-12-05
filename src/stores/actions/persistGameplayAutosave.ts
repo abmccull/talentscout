@@ -1,4 +1,4 @@
-import { captureObservationWorld, readObservationSnapshot, type ObservationSaveSnapshot } from "@/lib/observationSaveSnapshot";
+import { captureObservationWorld, captureWatchTransition, readObservationSnapshot, type ObservationSaveSnapshot } from "@/lib/observationSaveSnapshot";
 import type { GameState } from "@/engine/core/types";
 import { getActiveSaveProvider } from "@/lib/activeSaveProvider";
 import type { SaveOptions } from "@/lib/saveProvider";
@@ -17,7 +17,7 @@ let persistTail = Promise.resolve();
 let committedSavedAt = 0;
 let lastSnapshotSavedAt = 0;
 let generation = 0;
-let observationWorld: { source: GameState; bytes: Blob } | undefined;
+let observationWorld: { source: GameState; capture: Pick<ObservationSaveSnapshot, "world" | "edits"> } | undefined;
 let latestRequest: AutosaveRequest | null = null;
 
 // A pagehide flush can be cut off while the browser is compressing or writing the career.
@@ -34,7 +34,7 @@ function guardBrowserSave(pending: boolean) {
 }
 
 /** Return whether the previous career still has queued or in-flight work. */
-export function resetGameplayAutosaveWatermark(): boolean {
+export function resetGameplayAutosaveWatermark(restored?: GameState): boolean {
   const hadPendingAutosave = latestRequest !== null;
   generation += 1;
   committedSavedAt = 0;
@@ -42,6 +42,11 @@ export function resetGameplayAutosaveWatermark(): boolean {
   latestRequest = null;
   guardBrowserSave(false);
   observationWorld = undefined;
+  if (restored && (restored.activeObservationSession?.fieldAccount || restored.activeFixtureWatch?.fieldwork)) {
+    // A resumed watch is already on screen after load. Freeze its baseline here so the first mark stays responsive.
+    try { observationWorld = { source: restored, capture: { world: captureObservationWorld(restored) } }; }
+    catch { /* A real save retries capture and reports its error through the normal queue. */ }
+  }
   return hadPendingAutosave;
 }
 
@@ -126,31 +131,23 @@ export function snapshotPersistedGameState(
   };
 }
 
-function replacedOnlySession(next: GameState, before: GameState): boolean {
-  // Compare only root fields, including deletions. The reducer owns this transition;
-  // an additional world edit must capture a fresh base even if a parent was supplied.
-  const keys = Object.keys(next) as (keyof GameState)[];
-  return keys.length === Object.keys(before).length && keys.every(key =>
-    Object.hasOwn(before, key) && (key === "activeObservationSession" || key === "lastSaved" || next[key] === before[key]));
-}
-
 function captureRequest(
   state: GameState, source: GameState, set: SetState,
-  options?: SaveOptions, sessionOnlyParent?: GameState,
+  options?: SaveOptions, visitParent?: GameState,
 ): AutosaveRequest {
   const request: AutosaveRequest = { state, set, options, generation };
-  if (!state.activeObservationSession) {
+  const watching = Boolean(state.activeObservationSession || state.activeFixtureWatch?.fieldwork);
+  const exiting = !watching && Boolean(visitParent?.activeObservationSession?.fieldAccount || visitParent?.activeFixtureWatch?.fieldwork);
+  if (!watching && !exiting) {
     observationWorld = undefined;
     return request;
   }
   try {
-    // The observation reducer can replace only activeObservationSession on an exact
-    // known parent. General gameplay writes and explicit flushes always recapture.
-    const world = observationWorld && sessionOnlyParent && observationWorld.source === sessionOnlyParent
-      && replacedOnlySession(source, sessionOnlyParent)
-      ? observationWorld.bytes : captureObservationWorld(state);
-    request.watchCapture = { world, session: JSON.stringify(state.activeObservationSession), lastSaved: state.lastSaved };
-    observationWorld = { source, bytes: world };
+    const capture = observationWorld && visitParent && observationWorld.source === visitParent
+      ? captureWatchTransition(visitParent, source, observationWorld.capture, exiting)
+      : { world: captureObservationWorld(state) };
+    request.watchCapture = { ...capture, session: JSON.stringify(state.activeObservationSession ?? null), lastSaved: state.lastSaved };
+    observationWorld = watching ? { source, capture } : undefined;
   } catch (error) {
     observationWorld = undefined;
     request.watchCapture = { error };
@@ -158,9 +155,9 @@ function captureRequest(
   return request;
 }
 
-export function queueGameplayAutosave(state: GameState, set: SetState, sessionOnlyParent?: GameState): void {
+export function queueGameplayAutosave(state: GameState, set: SetState, visitParent?: GameState): void {
   // Weekly commits can carry the previous timestamp; preserve monotonic ordering.
-  autosaveQueue.request(captureRequest(snapshotPersistedGameState(state), state, set, undefined, sessionOnlyParent));
+  autosaveQueue.request(captureRequest(snapshotPersistedGameState(state), state, set, undefined, visitParent));
 }
 
 export async function flushGameplayAutosave(

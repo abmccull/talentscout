@@ -796,7 +796,7 @@ export interface ObservationRuntime {
 }
 
 export function createObservationActionFactory(get: GetState, set: SetState, runtime: () => ObservationRuntime) {
-  function commitSessionUpdate(session: ObservationSession, source: GameState | null) {
+  function commitSessionUpdate(session: ObservationSession, source: GameState | null, visitParent?: GameState | null) {
     const current = get();
     if (session === current.activeSession && source === current.gameState) return;
     const nextState = source ? { ...source, activeObservationSession: session } : source;
@@ -804,8 +804,8 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
     // Browser unload cannot reliably finish IndexedDB I/O. Save each decision
     // through the existing coalesced queue while the page is still active.
     if (nextState) {
-      const sessionOnlyParent = source && source === current.gameState ? source : undefined;
-      queueGameplayAutosave(nextState, set, sessionOnlyParent);
+      const parent = visitParent === current.gameState ? visitParent : source === current.gameState ? source : undefined;
+      queueGameplayAutosave(nextState, set, parent ?? undefined);
     }
   }
 
@@ -827,7 +827,7 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
       next=recordFieldworkExposure(next,{sourceId:fact.sourceId,problemId:fact.problemId,subjectIds:ids});
     }
     if(next) next=revealGamePortraits(next,facts.flatMap(f=>f.subject?.playerId ? [f.subject.playerId] : []),"observed");
-    commitSessionUpdate(read,next);
+    commitSessionUpdate(read,next,source);
   }
   return {
     startObservationSession: (
@@ -1619,7 +1619,7 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
           : weekSimulation,
         gameState: nextGameState,
       });
-      queueGameplayAutosave(snapshotPersistedGameState(nextGameState, null), set);
+      queueGameplayAutosave(nextGameState, set, activeSession.fieldAccount ? gameState : undefined);
 
       if (
         didCompleteLifecycle &&

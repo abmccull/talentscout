@@ -53,11 +53,12 @@ function onTeamSheet(player: Player, positions?: Record<string, Player["position
 export function createMatchActions(get: GetState, set: SetState, persistenceEnabled = true) {
   type Active = NonNullable<GameStoreState["activeMatch"]>;
   function commit(game: GameState, match: Active, open = false) {
+    const current = get();
     const { fixtureId, currentPhase, focusSelections, fieldwork } = match;
-    const next = { ...game, activeFixtureWatch: { fixtureId, currentPhase, focusSelections, ...(fieldwork && {fieldwork}),
+    const next = { ...game, activeObservationSession: current.activeSession, activeFixtureWatch: { fixtureId, currentPhase, focusSelections, ...(fieldwork && {fieldwork}),
       ...(match.commentaryOnly && {commentaryOnly:true as const, commentaryTargetId:match.commentaryTargetId ?? null}) } };
     set({ activeMatch: match, gameState: next, ...(open && {currentScreen: "match" as const}) });
-    if (persistenceEnabled) queueGameplayAutosave(snapshotPersistedGameState(next, get().activeSession), set);
+    if (persistenceEnabled) queueGameplayAutosave(next, set, fieldwork ? current.gameState ?? undefined : undefined);
   }
   function reveal(game: GameState, match: Active, prior: OfficialFieldworkProgress, subjectId: string | null, open = false) {
     const i = match.currentPhase;
@@ -702,7 +703,7 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
     });
     const committed = get();
     if (persistenceEnabled && committed.gameState === updatedGameState)
-      queueGameplayAutosave(snapshotPersistedGameState(updatedGameState, committed.activeSession), set);
+      queueGameplayAutosave(snapshotPersistedGameState(updatedGameState, committed.activeSession), set, activeMatch.fieldwork ? gameState : undefined);
 
     useTutorialStore.getState().completeMilestone("completedMatch");
 
