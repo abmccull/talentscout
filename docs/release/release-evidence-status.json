@@ -181,6 +181,7 @@
       "generatedEvidence": {
         "kind": "windows-packaged-runtime",
         "path": "artifacts/release/generated/certifications/windows-runtime.json",
+        "operatorAttestationPath": "artifacts/release/generated/certifications/windows-runtime-operator.json",
         "requiredControls": [
           "packageArchiveIntegrity",
           "windowsAuthenticodeSignature",

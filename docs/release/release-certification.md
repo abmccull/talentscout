@@ -66,12 +66,25 @@ The directory must contain the filenames declared in
 storage, but the bundle must contain a local result document whose hash is
 listed by the attestation. Never include personal participant information.
 
-For Windows, copy the harness output to `windows-runtime.json`. It is accepted
-only when the installed-package journey passed, the source and package manifest
-match exactly, Authenticode is valid, the installer hash and length match, and
-no control is failed.
+For Windows, keep the harness output byte-for-byte in `windows-runtime.json`.
+Its installed-package journey, Authenticode signature, manifest binding and
+automated controls must pass. The eight physical checks deliberately retain
+their original `Unverified` status in that file.
 
-Other gate files use this shape:
+Supply `windows-runtime-operator.json` with the attestation format below,
+gate ID `packagedWindows`, and package kind `windows-installer`. Include the
+SHA-256 of the original harness file in `runtimeEvidenceSha256`, the exact Git
+tree in `candidateTreeSha`, the manifest's `workflowRunId` in
+`packageWorkflowRunId`, and a description of the host, Windows version and
+account used in `environment`. For each of the eight physical controls in the
+Windows runtime matrix, record `status`, `observedAt`, a concrete
+`observation`, and `evidencePaths` naming retained session records in the same
+certification bundle. List each record and its SHA-256 in `evidence`. A single
+dated record may document several checks. The checker combines these results
+in its report without changing the harness file. Supporting package checks
+and ordinary career checks continue to run independently.
+
+The shared attestation format is:
 
 ```json
 {
