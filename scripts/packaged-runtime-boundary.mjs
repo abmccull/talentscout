@@ -2,10 +2,17 @@ import path from "node:path";
 
 const electronModules = new Set([
   "main.js", "preload.js", "crash-log.js", "file-io.js", "quit-save-controller.js",
-  "save-rating-codec.js", "save-transfer.js", "security.js", "static-response.js", "steam-cloud.js", "steam-build.json",
+  "save-career-tables.js", "save-rating-codec.js", "save-transfer.js", "security.js", "static-response.js", "steam-cloud.js", "steam-build.json",
   "renderer-csp.cjs", "production-csp.json",
 ]);
 const imageDirectories = new Set(["avatars", "backgrounds", "branding", "portraits"]);
+// Source artwork stays in public/ for the historical audit tools. The shipping
+// export strips these files and ASAR inventory rejects them on every platform.
+export const retiredObservationAssets = [
+  "models/touchline/footballer-v1.glb", "models/touchline/sideline-v1.glb",
+  "models/touchline/skies/daylight.webp", "models/touchline/skies/overcast.webp", "models/touchline/skies/dusk.webp",
+  "images/backgrounds/touchline-grass.webp", "images/backgrounds/touchline-broadleaf.webp",
+];
 const nativeFiles = {
   win32: ["win64", "steam_api64.dll", "steamworksjs.win32-x64-msvc.node"],
   darwin: ["osx", "libsteam_api.dylib", "steamworksjs.darwin-arm64.node", "steamworksjs.darwin-x64.node"],
@@ -20,7 +27,7 @@ function isRuntimePath(entry, native) {
   if (root === "out") {
     if (entry.endsWith(".map")) return false;
     if (!child || child === "_next" || child === "audio") return true;
-    if (child === "images") return !nested || imageDirectories.has(nested);
+    if (child === "images") return (!nested || imageDirectories.has(nested)) && !retiredObservationAssets.includes(entry.slice(4));
     return !nested && (child === "renderer-script-hashes.json" || /^(?:404|index|play)\.(?:html|txt)$|^favicon\.(?:ico|png)$/.test(child));
   }
   if (root !== "node_modules") return false;

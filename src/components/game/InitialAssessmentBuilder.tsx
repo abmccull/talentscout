@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { reportEvidenceLabel } from "@/engine/reports/bookedFieldEvidence";
+import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
 import { AlertTriangle, CheckCircle2, ChevronDown } from "lucide-react";
 import type {
   EvidenceConfidenceBand,
@@ -13,8 +15,12 @@ import {
   getEvidenceClaimOptions,
   getEvidenceNextTestOptions,
   getEvidenceUnknownOptions,
+  suggestedInitialAction,
+  suggestedInitialConfidence,
+  unknownMatchesCard,
   type InitialAssessmentBuildResult,
 } from "@/engine/scout/evidenceModel";
+import { isWitnessedFrame, markTime, watchedSource } from "@/engine/observation/frameComparison";
 import { ChoiceCard } from "@/components/ui/ChoiceCard";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +34,7 @@ export interface InitialAssessmentBuilderResult {
 }
 
 interface InitialAssessmentBuilderProps {
+  adoptedConfidence?: EvidenceConfidenceBand;
   cards: ScoutingEvidenceCard[];
   playerName: string;
   value: InitialAssessmentInput | null;
@@ -121,6 +128,7 @@ function sameInput(left: InitialAssessmentInput | null, right: InitialAssessment
   if (left === right) return true;
   if (!left || !right) return false;
   return left.evidenceCardId === right.evidenceCardId
+    && left.secondEvidenceCardId === right.secondEvidenceCardId
     && left.claimOptionId === right.claimOptionId
     && left.unknownOptionId === right.unknownOptionId
     && left.nextTestId === right.nextTestId
@@ -139,12 +147,8 @@ function isCompleteDraft(draft: AssessmentDraft): draft is InitialAssessmentInpu
   );
 }
 
-function recommendedRecommendation(card: ScoutingEvidenceCard): ReportRecommendedAction {
-  return card.confidence >= 0.68 ? "inviteForTrial" : "monitor";
-}
-
-function getRecommendedValue(cards: ScoutingEvidenceCard[]): InitialAssessmentInput | null {
-  const card = [...cards].sort((left, right) => {
+function getRecommendedValue(cards: ScoutingEvidenceCard[], draft: AssessmentDraft): InitialAssessmentInput | null {
+  const card = cards.find(candidate => candidate.id === draft.evidenceCardId) ?? [...cards].sort((left, right) => {
     if (right.confidence !== left.confidence) return right.confidence - left.confidence;
     if (CLARITY_RANK[right.clarity] !== CLARITY_RANK[left.clarity]) {
       return CLARITY_RANK[right.clarity] - CLARITY_RANK[left.clarity];
@@ -154,17 +158,19 @@ function getRecommendedValue(cards: ScoutingEvidenceCard[]): InitialAssessmentIn
   if (!card) return null;
 
   const claim = getEvidenceClaimOptions(card)[0];
-  const unknown = getEvidenceUnknownOptions(card)[0];
+  const unknowns = getEvidenceUnknownOptions(card);
+  const unknown = unknowns.find(option => unknownMatchesCard(option, card)) ?? unknowns[0];
   const nextTest = unknown ? getEvidenceNextTestOptions(unknown)[0] : undefined;
   if (!claim || !unknown || !nextTest) return null;
+  const second = cards.find(candidate => candidate.id === draft.secondEvidenceCardId);
 
   return {
     evidenceCardId: card.id,
     claimOptionId: claim.id,
     unknownOptionId: unknown.id,
     nextTestId: nextTest.id,
-    recommendation: recommendedRecommendation(card),
-    confidence: card.confidenceBand,
+    recommendation: suggestedInitialAction(card, second),
+    confidence: suggestedInitialConfidence(card, second),
   };
 }
 
@@ -174,7 +180,7 @@ function evaluateDraft(
   playerName: string,
 ): InitialAssessmentBuilderResult {
   const errors: string[] = [];
-  const recommendedValue = getRecommendedValue(cards);
+  const recommendedValue = getRecommendedValue(cards, draft);
   const card = draft.evidenceCardId
     ? cards.find((candidate) => candidate.id === draft.evidenceCardId)
     : undefined;
@@ -281,6 +287,7 @@ function FieldChoice({
 }
 
 export function InitialAssessmentBuilder({
+  adoptedConfidence,
   cards,
   playerName,
   value,
@@ -291,7 +298,11 @@ export function InitialAssessmentBuilder({
 }: InitialAssessmentBuilderProps) {
   const baseId = useId();
   const [draft, setDraft] = useState<AssessmentDraft>(value ?? {});
+  useEffect(() => {
+    if (adoptedConfidence) setDraft(current => ({ ...current, confidence: adoptedConfidence }));
+  }, [adoptedConfidence]);
   const [editorStep, setEditorStep] = useState(value ? 4 : 0);
+  const [showSuggestions, setShowSuggestions] = useState(false);
 
   useEffect(() => {
     if (value) setDraft(value);
@@ -388,6 +399,8 @@ export function InitialAssessmentBuilder({
   );
 
   const preview = evaluation.result.assessment;
+  const otherFrames = selectedCard && isWitnessedFrame(selectedCard)
+    ? cards.filter(isWitnessedFrame).filter(card => card.playerId === selectedCard.playerId && card.id !== selectedCard.id) : [];
   const renderEvidenceChoices = () => (
     <fieldset className="space-y-2">
       <legend className="text-sm font-semibold text-[color:var(--foreground)]">
@@ -405,19 +418,20 @@ export function InitialAssessmentBuilder({
               checked={checked}
               disabled={disabled}
               accent="cyan"
-              recommended={recommended}
-              title={`${card.minute}' ${card.summary}`}
+              recommended={showSuggestions && recommended}
+              title={reportEvidenceLabel(card)}
               description={card.detail}
               meta={(
                 <span className="flex flex-wrap gap-x-3 gap-y-1">
                   <span>{formatToken(card.classification)}</span>
                   <span>Question: {formatToken(card.questionId)}</span>
                   <span>{formatToken(card.clarity)}</span>
-                  <span>{Math.round(card.confidence * 100)}% cue confidence</span>
+                  {card.eyeTestMark && <span>{markTime(card.eyeTestMark).toFixed(2)}s</span>}
                 </span>
               )}
               onSelect={() => applyDraft((current) => {
                 const next: AssessmentDraft = { ...current, evidenceCardId: card.id };
+                delete next.secondEvidenceCardId;
                 delete next.claimOptionId;
                 delete next.unknownOptionId;
                 delete next.nextTestId;
@@ -437,6 +451,20 @@ export function InitialAssessmentBuilder({
       </legend>
       {selectedCard ? (
         <div className="space-y-2">
+          {otherFrames.length > 0 && <label className="block py-2 text-sm">
+            Cite another marked moment
+            <select className="mt-1 block min-h-11 w-full rounded border border-[color:var(--border)] bg-[color:var(--background)] px-2"
+              value={draft.secondEvidenceCardId ?? ""} disabled={disabled}
+              onChange={event => {
+                const secondEvidenceCardId = event.currentTarget.value || undefined;
+                setDraft(current => ({ ...current, secondEvidenceCardId }));
+              }}>
+              <option value="">Use only the first mark</option>
+              {otherFrames.map(card => <option key={card.id} value={card.id}>
+                {watchedSource(card) === watchedSource(selectedCard) ? "Same visit" : "Separate visit"} · {card.minute}′ · {markTime(card.eyeTestMark).toFixed(2)}s · {card.summary}
+              </option>)}
+            </select>
+          </label>}
           {claimOptions.map((option, index) => (
             <FieldChoice
               key={option.id}
@@ -445,7 +473,7 @@ export function InitialAssessmentBuilder({
               checked={draft.claimOptionId === option.id}
               disabled={disabled}
               accent="emerald"
-              recommended={index === 0}
+              recommended={showSuggestions && index === 0}
               title={option.label}
               description={option.statement}
               meta={`${formatToken(option.category)} · ${formatToken(option.support)}`}
@@ -471,7 +499,7 @@ export function InitialAssessmentBuilder({
       </legend>
       {selectedCard ? (
         <div className="space-y-2">
-          {unknownOptions.map((option, index) => (
+          {unknownOptions.map(option => (
             <FieldChoice
               key={option.id}
               name={`${baseId}-unknown`}
@@ -479,7 +507,7 @@ export function InitialAssessmentBuilder({
               checked={draft.unknownOptionId === option.id}
               disabled={disabled}
               accent="amber"
-              recommended={index === 0}
+              recommended={showSuggestions && evaluation.recommendedValue?.unknownOptionId === option.id}
               title={option.label}
               description={option.statement}
               meta={`${formatToken(option.recommendedQuestionId)} · ${option.contextRequirement}`}
@@ -518,7 +546,7 @@ export function InitialAssessmentBuilder({
                 checked={draft.nextTestId === option.id}
                 disabled={disabled}
                 accent="cyan"
-                recommended={index === 0}
+                recommended={showSuggestions && index === 0}
                 title={option.label}
                 description={option.description}
                 meta={`${formatToken(option.activityType)} · ${option.contextRequirement}`}
@@ -549,7 +577,7 @@ export function InitialAssessmentBuilder({
               checked={draft.recommendation === option.value}
               disabled={disabled}
               accent={option.value === "offerAcademyPlace" ? "amber" : option.value === "monitor" ? "cyan" : "emerald"}
-              recommended={evaluation.recommendedValue?.recommendation === option.value}
+              recommended={showSuggestions && evaluation.recommendedValue?.recommendation === option.value}
               title={option.label}
               description={option.description}
               onSelect={() => applyDraft((current) => ({
@@ -582,7 +610,7 @@ export function InitialAssessmentBuilder({
             checked={draft.confidence === option.value}
             disabled={disabled}
             accent={option.value === "robust" ? "amber" : option.value === "tentative" ? "cyan" : "emerald"}
-            recommended={evaluation.recommendedValue?.confidence === option.value}
+            recommended={showSuggestions && evaluation.recommendedValue?.confidence === option.value}
             title={option.label}
             description={option.description}
             onSelect={() => applyDraft((current) => ({
@@ -596,7 +624,7 @@ export function InitialAssessmentBuilder({
   );
 
   const stepSummaries = [
-    selectedCard ? `${selectedCard.minute}' ${selectedCard.summary}` : "Choose a passage worth keeping",
+    selectedCard ? reportEvidenceLabel(selectedCard) : "Choose a passage or field assessment",
     selectedClaim?.label ?? "Make a claim the cue can support",
     selectedUnknown?.label ?? "Name what you still need to learn",
     [selectedNextTest?.label, selectedRecommendation?.label].filter(Boolean).join(" · ") || "Set the next test and recommendation",
@@ -608,11 +636,12 @@ export function InitialAssessmentBuilder({
     <div className="border-t-2 border-[color:var(--primary)] bg-[color:var(--surface)] px-5 py-5 sm:px-6">
       <p className="dossier-eyebrow">Scouting dossier · First assessment</p>
       <h3 className="font-editorial mt-2 text-2xl leading-tight text-[color:var(--foreground)]">{playerName}</h3>
+      {selectedCard?.eyeTestMark && <div className="mt-4"><EyeTestEvidenceNote mark={selectedCard.eyeTestMark} /></div>}
       {preview ? (
         <p className="mt-5 text-base leading-7 text-[color:var(--foreground)]">{preview.generatedSummary}</p>
       ) : selectedCard ? (
         <div className="mt-5 space-y-4 text-sm leading-6 text-[color:var(--foreground)]">
-          <p><span className="font-semibold text-[color:var(--primary)]">{selectedCard.minute}&prime; </span>{selectedCard.detail}</p>
+          <p>{selectedCard.sourceType !== "bookedFieldwork" && <span className="font-semibold text-[color:var(--primary)]">{selectedCard.minute}&prime; </span>}{selectedCard.detail}</p>
           {selectedClaim && <p>{selectedClaim.statement}</p>}
           {selectedUnknown && <p><span className="font-semibold">Still untested. </span>{selectedUnknown.statement}</p>}
           {selectedNextTest && <p><span className="font-semibold">Next look. </span>{selectedNextTest.description}</p>}
@@ -660,6 +689,8 @@ export function InitialAssessmentBuilder({
           <h2 className="font-editorial text-2xl text-[color:var(--foreground)]">Your judgment</h2>
           <p className="shrink-0 text-xs text-[color:var(--muted-foreground)]">{completedSteps} / {ASSESSMENT_STEPS.length} decisions</p>
         </div>
+        <button type="button" aria-pressed={showSuggestions} onClick={() => setShowSuggestions(value => !value)}
+          className="mb-2 min-h-11 text-sm underline underline-offset-4">{showSuggestions ? "Hide suggestions" : "Show suggestions"}</button>
         <p className="sr-only" aria-live="polite">{progressText}</p>
         <div className="border-t border-[color:var(--border)]">
           {ASSESSMENT_STEPS.map((step, index) => {

@@ -27,6 +27,7 @@ export interface CommentaryClub {
 
 export interface CommentaryProps {
   events: MatchEvent[];
+  recorded?: boolean;
   players: Record<string, CommentaryPlayer>;
   clubs: Record<string, CommentaryClub>;
   focusedPlayerIds?: Set<string>;
@@ -82,6 +83,7 @@ const EVENT_TYPE_ICONS: Record<string, string> = {
 
 export function Commentary({
   events,
+  recorded = false,
   players,
   clubs,
   focusedPlayerIds = new Set(),
@@ -131,45 +133,49 @@ export function Commentary({
         const club = player?.clubId ? clubs[player.clubId] : undefined;
         const clubName = club?.name ?? "";
 
-        // Base commentary from quality-aware templates
-        let commentary = getCommentary(
-          event.type,
-          event.quality,
-          playerName,
-          clubName,
-          event.minute,
-        );
+        // Read the same recorded play that the scout can file in their notebook.
+        let commentary = event.description;
+        if (!recorded) {
+          // Base commentary from quality-aware templates
+          commentary = getCommentary(
+            event.type,
+            event.quality,
+            playerName,
+            clubName,
+            event.minute,
+          );
 
-        // Enrich: score-state prefix (only on first event shown)
-        if (i === displayEvents.length - 1 && homePlayerIds) {
-          const scoreCtx: ScoreContext = {
-            homeGoals,
-            awayGoals,
-            minute: event.minute,
-            isHome: homePlayerIds.has(event.playerId),
-          };
-          const prefix = getScoreStatePrefix(scoreCtx, event.minute);
-          if (prefix) commentary = prefix + commentary;
-        }
+          // Enrich: score-state prefix (only on first event shown)
+          if (i === displayEvents.length - 1 && homePlayerIds) {
+            const scoreCtx: ScoreContext = {
+              homeGoals,
+              awayGoals,
+              minute: event.minute,
+              isHome: homePlayerIds.has(event.playerId),
+            };
+            const prefix = getScoreStatePrefix(scoreCtx, event.minute);
+            if (prefix) commentary = prefix + commentary;
+          }
 
-        // Enrich: momentum commentary (only on first event)
-        if (i === displayEvents.length - 1) {
-          const momComment = getMomentumCommentary(momentum, prevMomentum, event.minute);
-          if (momComment) commentary = momComment + commentary;
-        }
+          // Enrich: momentum commentary (only on first event)
+          if (i === displayEvents.length - 1) {
+            const momComment = getMomentumCommentary(momentum, prevMomentum, event.minute);
+            if (momComment) commentary = momComment + commentary;
+          }
 
-        // Enrich: weather interjection
-        if (weather) {
-          const weatherText = getWeatherInterjection(weather, event.minute);
-          if (weatherText) commentary = commentary + weatherText;
-        }
+          // Enrich: weather interjection
+          if (weather) {
+            const weatherText = getWeatherInterjection(weather, event.minute);
+            if (weatherText) commentary = commentary + weatherText;
+          }
 
-        // Enrich: chain commentary (same player in consecutive events)
-        const eventOriginalIndex = events.length - 1 - i;
-        if (eventOriginalIndex > 0) {
-          const preceding = recentPlayerIds.slice(0, eventOriginalIndex);
-          const chain = getChainCommentary(event.playerId, preceding, playerName, event.minute);
-          if (chain) commentary = commentary + chain;
+          // Enrich: chain commentary (same player in consecutive events)
+          const eventOriginalIndex = events.length - 1 - i;
+          if (eventOriginalIndex > 0) {
+            const preceding = recentPlayerIds.slice(0, eventOriginalIndex);
+            const chain = getChainCommentary(event.playerId, preceding, playerName, event.minute);
+            if (chain) commentary = commentary + chain;
+          }
         }
 
         const isFocused = focusedPlayerIds.has(event.playerId);
@@ -186,12 +192,14 @@ export function Commentary({
           >
             <div className="flex items-start gap-2.5">
               {/* Minute */}
-              <span
-                className="shrink-0 tabular-nums text-xs text-zinc-500 pt-0.5 min-w-[28px]"
-                aria-label={`Minute ${event.minute}`}
-              >
-                {event.minute}&apos;
-              </span>
+              {!recorded && (
+                <span
+                  className="shrink-0 tabular-nums text-xs text-zinc-500 pt-0.5 min-w-[28px]"
+                  aria-label={`Minute ${event.minute}`}
+                >
+                  {event.minute}&apos;
+                </span>
+              )}
 
               {/* Event icon */}
               <span
@@ -232,17 +240,19 @@ export function Commentary({
               </div>
 
               {/* Quality indicator */}
-              <div className="shrink-0 flex items-center gap-1.5 pt-0.5">
-                <div
-                  className={`h-2 w-2 rounded-full ${qualityDotClass(event.quality)}`}
-                  title={`${qualityLabel(event.quality)}: ${event.quality}/10`}
-                  role="img"
-                  aria-label={`${qualityLabel(event.quality)}: ${event.quality} out of 10`}
-                />
-                <span className="text-[10px] tabular-nums text-zinc-500">
-                  {event.quality}
-                </span>
-              </div>
+              {!recorded && (
+                <div className="shrink-0 flex items-center gap-1.5 pt-0.5">
+                  <div
+                    className={`h-2 w-2 rounded-full ${qualityDotClass(event.quality)}`}
+                    title={`${qualityLabel(event.quality)}: ${event.quality}/10`}
+                    role="img"
+                    aria-label={`${qualityLabel(event.quality)}: ${event.quality} out of 10`}
+                  />
+                  <span className="text-[10px] tabular-nums text-zinc-500">
+                    {event.quality}
+                  </span>
+                </div>
+              )}
             </div>
           </article>
         );

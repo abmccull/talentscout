@@ -47,6 +47,7 @@ export const ACTIVITY_CATEGORY_CONFIG: Record<ActivityCategory, ActivityCategory
 /** Maps every ActivityType to its display category. */
 export const ACTIVITY_CATEGORIES: Record<ActivityType, ActivityCategory> = {
   // Scouting — matches, specialist activities, and general scouting
+  placementCheck: "networking",
   attendMatch: "scouting",
   schoolMatch: "scouting",
   reserveMatch: "scouting",

@@ -1,4 +1,8 @@
+import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
+import { settleAgencyOperatingPolicy } from "@/engine/finance/agencyStrategy";
 import type { GameState } from "@/engine/core/types";
+import { getReportMarketAudience } from "@/engine/reports/reportAudience";
+import { getPlayerScoutingCountry } from "@/engine/world/regionalPresence";
 import { createRNG } from "@/engine/rng";
 import { getSeasonLength } from "@/engine/core/gameLoop";
 import { isFinancialPeriodClose } from "@/engine/core/annualization";
@@ -22,13 +26,13 @@ import {
   expireEmployeeEvents,
   processRetainerRenewals,
   getLifestyleReputationPenalty,
-  applyBalanceTransaction,
   getAgencyPolicyWeeklyModifiers,
   normalizeAgencyStrategyState,
-  processAgencyOperatingPolicyWeek,
 } from "@/engine/finance";
 import { expireRetainerOffers } from "@/engine/finance/retainers";
 import { advanceClientFieldwork } from "@/engine/finance/clientFieldwork";
+import { settleCommissionCoverage } from "@/engine/finance/clientCoverage";
+import { completeStaffPlacementChecks } from "@/engine/finance/placementCheckAssignment";
 import { expireConsultingOffers } from "@/engine/finance/consulting";
 import { creditForRetainerCompleted } from "@/engine/finance/creditScore";
 import {
@@ -145,6 +149,7 @@ export function processWeeklyEconomy(
           marketplaceConditions.opportunityMultiplier
           * agencyPolicyModifiers.marketplaceDemandMultiplier,
       },
+      (report, target, exclusive) => getReportMarketAudience(nextState, report, target, exclusive),
     );
     econFinances = bidResult.finances;
     if (bidResult.inboxMessages.length > 0) {
@@ -186,10 +191,9 @@ export function processWeeklyEconomy(
       for (const effect of completedCourse.effects) {
         switch (effect.type) {
           case "reputationBonus":
-            updatedScout = {
-              ...updatedScout,
-              reputation: Math.min(100, updatedScout.reputation + effect.value),
-            };
+            updatedScout = recordReputationChange(updatedScout, {
+              ...careerDate(nextState), id: `qualification:${newCourseId}`, label: `Qualified · ${completedCourse.name}`,
+            }, effect.value);
             break;
           case "skillBonus":
             if (effect.target && effect.target in updatedScout.skills) {
@@ -265,6 +269,7 @@ export function processWeeklyEconomy(
       nextState.scout.reputation,
       nextState.currentWeek,
       nextState.currentSeason,
+      id => getPlayerScoutingCountry(nextState, id),
     );
   }
 
@@ -279,6 +284,7 @@ export function processWeeklyEconomy(
       nextState.currentWeek,
       nextState.currentSeason,
       nextState.leagues,
+      nextState.unsignedYouth,
     );
     econFinances = workResult.finances;
 
@@ -298,15 +304,24 @@ export function processWeeklyEconomy(
     }
 
     if (workResult.inboxMessages.length > 0) {
-      const messages = workResult.inboxMessages.map((message, index) => ({
-        id: `emp_work_${nextState.currentWeek}_${index}`,
+      const staffLeads = workResult.generatedWorkProducts;
+      const updates = workResult.inboxMessages.filter(message => message.title !== "Staff scouting ready for review");
+      if (staffLeads.length > 0) {
+        updates.push({
+          title: "New staff scouting leads",
+          body: [...new Set(staffLeads.map(product => product.employeeName))].join(", ")
+            + ` submitted ${staffLeads.length} ${staffLeads.length === 1 ? "lead" : "leads"}. Review the staff scouting desk to keep, pass or sign off for a client.`,
+        });
+      }
+      const messages = updates.map((message, index) => ({
+        id: `emp_work_s${nextState.currentSeason}_w${nextState.currentWeek}_${index}`,
         week: nextState.currentWeek,
         season: nextState.currentSeason,
         type: "event" as const,
         title: message.title,
         body: message.body,
         read: false,
-        actionRequired: message.title === "Staff scouting ready for review",
+        actionRequired: false,
       }));
       nextState = { ...nextState, inbox: [...messages, ...nextState.inbox] };
     }
@@ -331,10 +346,10 @@ export function processWeeklyEconomy(
     const reputationPenalty = Math.min(6, newlyFailedConsulting.length * 2);
     nextState = {
       ...nextState,
-      scout: {
-        ...nextState.scout,
-        reputation: Math.max(0, nextState.scout.reputation - reputationPenalty),
-      },
+      scout: recordReputationChange(nextState.scout, {
+        ...careerDate(nextState), id: "missed-engagement:" + newlyFailedConsulting.map(item => item.id).join("/"),
+        label: "Missed consulting deadline · " + newlyFailedConsulting.map(item => nextState.clubs[item.clubId]?.name ?? "Client").join(", "),
+      }, -reputationPenalty),
       inbox: [
         ...newlyFailedConsulting.map((contract) => ({
           id: `consulting:${contract.id}:failed`,
@@ -379,13 +394,10 @@ export function processWeeklyEconomy(
     nextState = {
       ...nextState,
       scout: retainerClose.reputationPenalty > 0
-        ? {
-            ...nextState.scout,
-            reputation: Math.max(
-              0,
-              nextState.scout.reputation - retainerClose.reputationPenalty,
-            ),
-          }
+        ? recordReputationChange(nextState.scout, {
+            ...careerDate(nextState), id: "retainer-closure:" + retainerProblems.map(event => event.referenceId).join("/"),
+            label: retainerProblems.map(event => event.title).join(" · "),
+          }, -retainerClose.reputationPenalty)
         : nextState.scout,
       inbox: [...retainerMessages, ...nextState.inbox],
     };
@@ -532,6 +544,7 @@ export function processWeeklyEconomy(
       nextState.scout,
       econFinances,
       "independentMilestone",
+      nextState,
     );
     if (advancement.decision.eligible) {
       const chronology = nextState.careerChronology ?? createCareerChronologyState({
@@ -549,25 +562,7 @@ export function processWeeklyEconomy(
     }
   }
 
-  const agencyPolicyWeek = processAgencyOperatingPolicyWeek(
-    econFinances,
-    { week: nextState.currentWeek, season: nextState.currentSeason },
-  );
-  econFinances = agencyPolicyWeek.finances;
-  if (agencyPolicyWeek.changed && agencyPolicyWeek.operatingCost > 0 && agencyPolicyWeek.policy) {
-    const referenceId = `agency-policy:${agencyPolicyWeek.policy}:s${nextState.currentSeason}w${nextState.currentWeek}`;
-    if (!transactionReferenceIds.has(referenceId)) {
-      econFinances = applyBalanceTransaction(
-        econFinances,
-        -agencyPolicyWeek.operatingCost,
-        nextState.currentWeek,
-        nextState.currentSeason,
-        `Agency operating policy: ${agencyPolicyWeek.policy}`,
-        referenceId,
-      );
-      transactionReferenceIds.add(referenceId);
-    }
-  }
+  econFinances = settleAgencyOperatingPolicy(econFinances, { week: nextState.currentWeek, season: nextState.currentSeason });
 
   const lifestyleRepPenalty = isFinancialPeriodClose(
     nextState.currentWeek,
@@ -583,13 +578,11 @@ export function processWeeklyEconomy(
     lifestyleRepPenalty !== 0
     && !transactionReferenceIds.has(lifestyleReferenceId)
   ) {
-    const newReputation = Math.max(
-      0,
-      Math.min(100, nextState.scout.reputation + lifestyleRepPenalty),
-    );
     nextState = {
       ...nextState,
-      scout: { ...nextState.scout, reputation: newReputation },
+      scout: recordReputationChange(nextState.scout, { ...careerDate(nextState), id: lifestyleReferenceId,
+        label: "Professional lifestyle expectations",
+      }, lifestyleRepPenalty),
     };
     econFinances = {
       ...econFinances,
@@ -608,5 +601,8 @@ export function processWeeklyEconomy(
     transactionReferenceIds.add(lifestyleReferenceId);
   }
 
-  return advanceClientFieldwork({ ...nextState, finances: econFinances });
+  const covered = settleCommissionCoverage({ ...nextState, finances: econFinances }, state);
+  return completeStaffPlacementChecks(advanceClientFieldwork(covered), {
+    week: rngContext.currentWeek, season: rngContext.currentSeason,
+  });
 }

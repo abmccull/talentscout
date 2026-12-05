@@ -21,8 +21,9 @@ import type {
 } from "@/engine/core/types";
 import { ALL_POSITIONS } from "@/engine/core/types";
 import { generatePlayer } from "@/engine/players/generation";
-import type { CountryData } from "@/data/types";
+import type { YouthCountryProfile } from "@/data/types";
 import { normalizeCountryKey } from "@/lib/country";
+import { generateLocalCoachNote } from "./localCoachNote";
 
 /**
  * Selected senior and academy identities simulated in full for one club.
@@ -355,7 +356,7 @@ export function generateSubRegions(country: string): SubRegion[] {
     ],
     Germany: [
       "Bavaria", "North Rhine-Westphalia", "Saxony",
-      "Hamburg", "Berlin", "Baden-Württemberg",
+      "Hamburg", "Berlin", "Baden-Württemberg", "Lower Saxony",
     ],
     France: [
       "Île-de-France", "Provence", "Rhône-Alpes",
@@ -406,7 +407,7 @@ export function generateSubRegions(country: string): SubRegion[] {
  */
 export function generateRegionalYouth(
   rng: RNG,
-  country: CountryData,
+  country: YouthCountryProfile,
   season: number,
   week: number,
   subRegions: SubRegion[],
@@ -421,6 +422,21 @@ export function generateRegionalYouth(
   }
 
   const batchCount = league ? 8 : rng.nextInt(BATCH_SIZE_RANGE[0], BATCH_SIZE_RANGE[1]);
+  return generateRegionalCohort(rng, country, season, week, subRegions, batchCount, wonderkidMultiplier, generationNamespace, league);
+}
+
+export function generateRegionalCohort(
+  rng: RNG,
+  country: YouthCountryProfile,
+  season: number,
+  week: number,
+  subRegions: SubRegion[],
+  batchCount: number,
+  wonderkidMultiplier: number,
+  generationNamespace: string,
+  league?: HiddenLeague,
+  positions?: readonly Position[],
+): UnsignedYouth[] {
   const bias = COUNTRY_BIASES[country.name] ?? DEFAULT_BIAS;
   const result: UnsignedYouth[] = [];
 
@@ -431,7 +447,7 @@ export function generateRegionalYouth(
       ? (rng.chance(league.talentDensity) ? rng.nextInt(155, 195) : rng.nextInt(localAbility, Math.max(localAbility, 135)))
       : sampleYouthPA(rng, wonderkidMultiplier);
     const ca = localAbility ?? sampleYouthCA(rng, 10, 60, pa);
-    const position = pickPosition(rng, bias);
+    const position = positions?.[i] ?? pickPosition(rng, bias);
 
     // Resolve a name from the country's native pool
     const nativePool = country.nativeNamePool;
@@ -470,6 +486,7 @@ export function generateRegionalYouth(
       country: country.key,
       venueAppearances: [],
       generatedSeason: season,
+      ...(!league && { localCoachNote: generateLocalCoachNote(player, season, week) }),
       ...(league && { sourceLeagueId: league.id }),
       placed: false,
       retired: false,
@@ -496,7 +513,7 @@ export function generateRegionalYouth(
 export function generateAcademyIntake(
   rng: RNG,
   club: Pick<Club, "id" | "reputation" | "youthAcademyRating">,
-  country: CountryData,
+  country: YouthCountryProfile,
   season: number,
 ): Player[] {
   const count = Math.floor(club.youthAcademyRating / 5) + rng.nextInt(0, 1);

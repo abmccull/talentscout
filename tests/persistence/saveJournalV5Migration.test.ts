@@ -27,10 +27,10 @@ describe("local journal format break", () => {
   afterAll(async () => { await db.delete(); });
 
   it("indexes incompatible slots without rewriting them or replaying their remote mutations", async () => {
-    expect(db.verno).toBe(7);
+    expect(db.verno).toBe(11);
     expect(await listSaves()).toMatchObject([{ slot: 1, name: previous.name, unavailable: { reason: "incompatible-schema" } }]);
     await expect(loadGameWithRecovery(1)).rejects.toThrow(/schema 4/i);
-    expect(await db.saves.get(1)).toEqual(previous);
+    expect(await db.saves.get(1)).toEqual({ ...previous, fieldworkSlot: 1 });
     expect(await db.mods.get("local")).toBeDefined();
     expect(await listSaveSyncQueue()).toEqual([]);
     const remote = vi.fn();

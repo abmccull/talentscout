@@ -3,6 +3,7 @@
  */
 
 import type { RNG } from "../rng/index";
+import { endEmployeeContract } from "./employeeDeparture";
 import type {
   AgencyEmployee,
   FinancialRecord,
@@ -216,6 +217,7 @@ export function resolveEmployeeEvent(
     ...finances,
     pendingEmployeeEvents: finances.pendingEmployeeEvents.filter((e) => e.id !== eventId),
   };
+  if (!updated.employees.some(employee => employee.id === event.employeeId)) return updated;
 
   // Apply financial cost
   if (option.cost) {
@@ -228,6 +230,7 @@ export function resolveEmployeeEvent(
           week,
           season,
           amount: -option.cost,
+          employeeCredit: { employeeId: event.employeeId, kind: option.effect === "fundTraining" ? "training" : "otherCost" },
           description: `Employee event: ${event.type}`,
           referenceId: `employee-event-cost:${event.id}:${optionIndex}`,
         },
@@ -318,10 +321,7 @@ export function resolveEmployeeEvent(
 
   // Remove poached employee
   if (option.effect === "acceptPoach") {
-    updated = {
-      ...updated,
-      employees: updated.employees.filter((e) => e.id !== event.employeeId),
-    };
+    updated = endEmployeeContract(updated, event.employeeId, "poached", { week, season });
   }
 
   return updated;

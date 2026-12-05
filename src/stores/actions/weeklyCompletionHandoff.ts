@@ -1,3 +1,5 @@
+import { careerDate, reconcileReputation } from "@/engine/career/reputationJournal";
+import { recordReturningProspectCall } from "@/engine/reports/prospectReturns";
 import { revealKnownGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import { isFinancialPeriodClose } from "@/engine/core/annualization";
 import {
@@ -60,6 +62,9 @@ export function completeWeeklyHandoff(
   // compete with selections made in the live store while it was calculating.
   if (input.persistenceEnabled) state = revealKnownGamePortraits(state);
   const beforeWeek = input.beforeWeek;
+  const scout = reconcileReputation(state.scout, careerDate(beforeWeek), "Weekly scouting decisions", beforeWeek.scout.reputation);
+  if (scout !== state.scout) state = { ...state, scout };
+  state = recordReturningProspectCall(state, { season: beforeWeek.currentSeason, week: beforeWeek.currentWeek });
   const newInboxCount = state.inbox.length - beforeWeek.inbox.length;
   const isPayWeek = isFinancialPeriodClose(
     beforeWeek.currentWeek,
@@ -68,7 +73,11 @@ export function completeWeeklyHandoff(
   const youthActivityCount = getScheduledActivityInstances(beforeWeek.schedule).filter(
     ({ activity }) => YOUTH_SUMMARY_ACTIVITY_TYPES.has(activity.type),
   ).length;
+  const lessons = (state.scout.development?.lessons ?? []).filter((lesson) =>
+    (lesson.source === "watch" && lesson.season === beforeWeek.currentSeason && lesson.week === beforeWeek.currentWeek)
+    || !beforeWeek.scout.development?.lessons.some((previous) => previous.id === lesson.id));
   const weekSummary: WeekSummary = {
+    ...(lessons.length > 0 && { developmentLessons: lessons }),
     continueScreen:
       input.tickResult.endOfSeasonTriggered && state.seasonAwardsData
         ? "seasonAwards"

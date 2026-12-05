@@ -232,8 +232,7 @@ export function getCareerSeasonOrdinal(currentSeason: number): number {
 
 /**
  * Conservative terminal-state check for legacy completion.
- * Today the only durable end-of-career marker in GameState is completing
- * the retirement scenario.
+ * Retirement markers qualify a career for the legacy profile and New Game+.
  */
 export function hasRepresentedCareerCompletionState(state: GameState): boolean {
   const completionMarkers = state.completedScenarioIds ?? [];
@@ -243,13 +242,18 @@ export function hasRepresentedCareerCompletionState(state: GameState): boolean {
   );
 }
 
+/** Both retirement and an involuntary agency closure freeze scouting and the calendar. */
+export function isCareerPlayEnded(state: GameState): boolean {
+  return state.finances?.agencySolvency?.status === "bankrupt" || hasRepresentedCareerCompletionState(state);
+}
+
 /**
  * Voluntary retirement becomes available after at least one completed season.
  * This prevents zero-week New Game+ farming while giving every clean career a
  * legal, non-scenario route to a durable ending.
  */
 export function canVoluntarilyRetire(state: GameState): boolean {
-  if (hasRepresentedCareerCompletionState(state)) return false;
+  if (isCareerPlayEnded(state)) return false;
   return (
     state.legacyScore.totalSeasons >= 1 ||
     getCareerSeasonOrdinal(state.currentSeason) >= 2

@@ -31,6 +31,7 @@ import type {
   AlumniRecord,
   AlumniSeasonStats,
   AlumniStatus,
+  GameState,
 } from "@/engine/core/types";
 import { calculatePlacementSuccessRate } from "@/engine/youth/alumni";
 import {
@@ -39,7 +40,10 @@ import {
 } from "@/engine/reports/scoutingCaseTimeline";
 import { ScoutingCaseTimelineView } from "./ScoutingCaseTimeline";
 import { projectCareerInterventionPortfolio } from "@/engine/career/careerInterventionPortfolio";
+import { AlumniAftercareHistory } from "./youth/PlacementAftercare";
 import { alumniRecordHeadline } from "./alumniRecordHeadline";
+import { OriginalReportFilm } from "./observation/ArchivedFilmReplay";
+import { PlayerPortfolio } from "./portfolio/PlayerPortfolio";
 
 // ─── Milestone config ─────────────────────────────────────────────────────────
 
@@ -154,6 +158,7 @@ function SeasonStatsTable({ stats }: { stats: AlumniSeasonStats[] }) {
 
 interface AlumniCardProps {
   record: AlumniRecord;
+  originalReport?: import("@/engine/core/types").ScoutReport;
   playerName: string;
   placedClubName: string;
   currentClubName: string;
@@ -164,6 +169,7 @@ interface AlumniCardProps {
 
 function AlumniCard({
   record,
+  originalReport,
   playerName,
   placedClubName,
   currentClubName,
@@ -241,6 +247,8 @@ function AlumniCard({
       {/* Expanded content — tabs */}
       {expanded && (
         <div className="border-t border-[var(--border)] pb-6 pt-5">
+          <AlumniAftercareHistory record={record} />
+          <OriginalReportFilm report={originalReport} playerId={record.playerId} />
           <PlayerAgeTimeline playerId={record.playerId} compact className="mb-5 max-w-md border-b border-[var(--border)] pb-5" />
           {/* Tab navigation */}
           <div className="mb-3 flex flex-wrap gap-1">
@@ -388,10 +396,26 @@ function AlumniCard({
 // ─── Main screen ─────────────────────────────────────────────────────────────
 
 export function AlumniDashboard() {
-  const { gameState, setScreen } = useGameStore();
-
+  const gameState = useGameStore((store) => store.gameState);
+  const [history, setHistory] = useState(false);
   if (!gameState) return null;
 
+  return (
+    <GameLayout>
+      <div className="mx-auto min-h-full w-full min-w-0 max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
+        <h1 className="font-editorial text-3xl text-[var(--foreground)] sm:text-4xl">Player portfolio</h1>
+        <div role="group" aria-label="Portfolio view" className="my-5 flex flex-wrap gap-2 border-b border-[var(--border)] pb-4">
+          <Button size="sm" variant={history ? "outline" : "secondary"} aria-pressed={!history} onClick={() => setHistory(false)}>Placement overview</Button>
+          <Button size="sm" variant={history ? "secondary" : "outline"} aria-pressed={history} onClick={() => setHistory(true)}>Alumni history</Button>
+        </div>
+        {history ? <AlumniHistory gameState={gameState} /> : <PlayerPortfolio state={gameState} />}
+      </div>
+    </GameLayout>
+  );
+}
+
+function AlumniHistory({ gameState }: { gameState: GameState }) {
+  const setScreen = useGameStore((store) => store.setScreen);
   const { alumniRecords, legacyScore, clubs } = gameState;
 
   const getPlayerName = (playerId: string): string => {
@@ -419,17 +443,7 @@ export function AlumniDashboard() {
   const interventionPortfolio = projectCareerInterventionPortfolio(gameState);
 
   return (
-    <GameLayout>
-      <div className="mx-auto min-h-full max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
-        {/* Header */}
-        <div className="mb-6">
-          <p className="mb-2 text-xs uppercase tracking-[0.16em] text-[var(--primary)]">The names that stayed with you</p>
-          <h1 className="font-editorial text-3xl text-[var(--foreground)] sm:text-4xl">Alumni</h1>
-          <p className="text-sm text-zinc-400">
-            The careers that began with a chance you helped create.
-          </p>
-        </div>
-
+      <section aria-label="Alumni history">
         {alumniRecords.length > 0 && (
           <details className="mb-6 border-y border-[var(--border)]">
             <summary className="min-h-11 cursor-pointer py-4 text-sm text-[var(--muted-foreground)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]">
@@ -529,6 +543,7 @@ export function AlumniDashboard() {
                 <AlumniCard
                   key={record.id}
                   record={record}
+                  originalReport={record.originatingReportId ? gameState.reports[record.originatingReportId] : undefined}
                   playerName={getPlayerName(record.playerId)}
                   placedClubName={getClubName(record.placedClubId)}
                   currentClubName={getClubName(record.currentClubId)}
@@ -540,7 +555,6 @@ export function AlumniDashboard() {
             </div>
           )}
         </div>
-      </div>
-    </GameLayout>
+      </section>
   );
 }

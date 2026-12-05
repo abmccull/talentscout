@@ -7,7 +7,6 @@
 
 import type { CountryData } from "@/data/types";
 import { ENGLAND_DATA } from "@/data/england";
-import { getModdedCountryData } from "@/lib/modLoader";
 import {
   getCountryDataSync as getCachedCountryData,
   registerCountryData,
@@ -91,6 +90,7 @@ const SECONDARY_METADATA: Record<string, { name: string; region: string; clubCou
  */
 export async function getCountryData(key: string): Promise<CountryData> {
   // Check for user-imported mod data first
+  const { getModdedCountryData } = await import("@/lib/modLoader");
   const modded = await getModdedCountryData(key);
   if (modded) {
     registerCountryData(key, modded);

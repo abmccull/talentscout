@@ -240,6 +240,7 @@ const MIME_TYPES = {
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon",
   ".webp": "image/webp",
+  ".glb": "model/gltf-binary",
   ".woff": "font/woff",
   ".woff2": "font/woff2",
   ".ttf": "font/ttf",
@@ -544,6 +545,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      webgl: !app.commandLine.hasSwitch("disable-webgl"),
       devTools: isDev,
     },
   });

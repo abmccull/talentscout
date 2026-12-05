@@ -35,7 +35,7 @@ afterSign: scripts/notarize.js
 afterPack: scripts/package-steam-runtime.cjs
 
 files:
-  - electron/{main,preload,crash-log,file-io,quit-save-controller,save-rating-codec,save-transfer,security,static-response,steam-cloud}.js
+  - electron/{main,preload,crash-log,file-io,quit-save-controller,save-career-tables,save-rating-codec,save-transfer,security,static-response,steam-cloud}.js
   - electron/steam-build.json
   - electron/renderer-csp.cjs
   - electron/production-csp.json
@@ -46,6 +46,7 @@ files:
   - out/_next/**/*
   - out/audio/**/*
   - out/images/{avatars,backgrounds,branding,portraits}/**/*
+  - "!out/images/backgrounds/touchline-{grass,broadleaf}.webp"
   - "!out/**/*.map"
   # Electron Builder otherwise pulls the entire production dependency graph
   # into app.asar. TalentScout's static desktop shell only needs the Steam

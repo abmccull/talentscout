@@ -12,6 +12,8 @@
 import type { RNG } from "@/engine/rng";
 import type { AttributeDomain, Player, WonderkidTier } from "@/engine/core/types";
 import { ATTRIBUTE_DOMAINS } from "@/engine/core/types";
+import { reviewEyeTestFollowUp, FOLLOW_UP_REVIEW_LABELS } from "./eyeTestRetest";
+import { hasEyeTestObservation } from "./eyeTestNotebook";
 import { readUpsideHunch } from "@/engine/scout/upsideHunch";
 import type {
   ObservationSession,
@@ -549,7 +551,18 @@ export function checkGutFeelingTrigger(
   players?: Record<string, Player>,
   potentialAssessment = 10,
 ): GutFeelingCandidate | null {
-  const flaggedCount = session.flaggedMoments.length;
+  let eligibleFlags = session.flaggedMoments;
+  if (session.eyeTestVersion === 1) {
+    const groundedIds = new Set(session.eyeTestMarks?.filter(mark => !mark.contextual && mark.interpretation !== "noConclusion"
+      && mark.supported.includes(mark.interpretation)).map(mark => mark.id));
+    const passages = new Map<string, SessionFlaggedMoment>();
+    for (const flag of eligibleFlags) {
+      if (groundedIds.has(flag.id)) passages.set(`${flag.phaseIndex}:${flag.moment.playerId}`, flag);
+    }
+    eligibleFlags = [...passages.values()];
+  }
+  if (session.eyeTestVersion === 1 && !eligibleFlags.length) return null;
+  const flaggedCount = eligibleFlags.length;
 
   const baseProbability = 0.1;
   const intuitionBonus = scoutIntuition / 200;
@@ -565,7 +578,7 @@ export function checkGutFeelingTrigger(
 
   // Pick the player with the most flagged moments as the feeling's subject.
   const byPlayer = new Map<string, SessionFlaggedMoment[]>();
-  for (const fm of session.flaggedMoments) {
+  for (const fm of eligibleFlags) {
     const existing = byPlayer.get(fm.moment.playerId) ?? [];
     existing.push(fm);
     byPlayer.set(fm.moment.playerId, existing);
@@ -688,6 +701,15 @@ export function generateReflectionPrompts(
   session: ObservationSession,
   rng: RNG,
 ): string[] {
+  if (session.eyeTestVersion === 1) {
+    const marks = session.eyeTestMarks ?? [];
+    if (!marks.length) return ["If you choose to visit again, what would you watch for first?"];
+    const followUp = [...marks].reverse().find((mark) => mark.nextTest)?.nextTest;
+    return [
+      "Which detail in the passage could support another interpretation?",
+      followUp ? "Your next test: " + followUp : "What would you look for against a different opponent?",
+    ];
+  }
   const prompts: string[] = [];
   const focused = session.players.filter((player) => player.focusedPhases.length > 0);
   const primaryPlayer = mostFocusedPlayer(session.players)
@@ -724,6 +746,15 @@ export function generateReflectionPrompts(
 export function generateSessionSummary(session: ObservationSession): string {
   const totalPhases = session.phases.length;
   const completedPhases = session.currentPhaseIndex + 1;
+  if (session.eyeTestVersion === 1) {
+    const marks = session.eyeTestMarks ?? [];
+    const shirts = new Set(marks.map((mark) => mark.playerId)).size;
+    const action = marks.length ? `You kept ${marks.length} ${marks.length === 1 ? "mark" : "marks"} across ${shirts} ${shirts === 1 ? "player" : "players"}.`
+      : "You watched the passage and left the notebook open for another visit.";
+    const followUp = reviewEyeTestFollowUp(session);
+    return [describeSessionOpening(session, completedPhases, totalPhases), action, followUp && FOLLOW_UP_REVIEW_LABELS[followUp.outcome]]
+      .filter(Boolean).join(" ");
+  }
   return [
     describeSessionOpening(session, completedPhases, totalPhases),
     describeAtmosphere(session),
@@ -769,7 +800,7 @@ export function generateReflection(
   // --- Bonus insight points ---
   // Reflection rewards completion and a rare gut insight. Structured evidence
   // has its own bounded progression path and cannot be farmed as hypotheses.
-  const insightPointsFromReflection =
+  const insightPointsFromReflection = session.eyeTestVersion === 1 && !session.eyeTestMarks?.some(hasEyeTestObservation) ? 0 :
     5 +
     (gutFeelingCandidate !== null ? 3 : 0);
 

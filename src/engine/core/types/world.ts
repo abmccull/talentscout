@@ -104,12 +104,25 @@ export interface Fixture {
   homeClubId: string;
   awayClubId: string;
   leagueId: string;
+  /** A midweek continental tie uses its own competition ID and the home club's country. */
+  continentalHostCountry?: string;
   season?: number;
   week: number;
   played: boolean;
+  /** Facts actually witnessed on the touchline, including marks for later reports. */
+  fieldworkAccount?: import("../../match/officialFieldworkTypes").OfficialFieldworkAccount;
+  /** Historical pre-fieldwork match recordings. */
+  attendedFilm?: import("../../observation/touchlineFilmTypes").PhysicalEyeTestClip[];
   homeGoals?: number;
   awayGoals?: number;
   attendance?: number;
+  /** Recorded football events survive transfers and do not depend on who watched. */
+  officialEvents?: {
+    cards: import("./player").CardEvent[];
+    substitutions: Array<{ playerOutId: string; playerInId: string; minute: number }>;
+  };
+  /** A personally watched match awaits the normal weekly football accounting. */
+  pendingWeeklyAccounting?: true;
   scorers?: Array<{ playerId: string; minute: number; assistId?: string }>;
   weather?: Weather;
   simulationDetail?: "full" | "abstract";
@@ -133,6 +146,10 @@ export type TournamentCategory = "named" | "grassroots" | "international" | "age
 export type TournamentPrestige = "local" | "regional" | "national" | "international";
 
 export interface TournamentEvent {
+  /** Invitation-only edition arranged by a local contact for a specific territory trial. */
+  territoryTrialId?: string;
+  /** Venue for this edition, including the allocated group and finals pitches. */
+  groundAssignment?: import("../../world/observationGrounds").TournamentGroundAssignment;
   id: string;
   sourceLeagueId?: string;
   name: string;

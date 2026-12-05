@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { access, mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { dirname, extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { verifyAcceptedSourceSoak } from "./stage-accepted-source-soak.mjs";
@@ -45,8 +45,8 @@ async function gitRaw(args) {
   return stdout;
 }
 
-function isPathInsideRoot(path) {
-  const fromRoot = relative(root, path);
+function isPathInsideRoot(path, directory = root) {
+  const fromRoot = relative(directory, path);
   return (
     fromRoot !== "" &&
     fromRoot !== ".." &&
@@ -284,7 +284,19 @@ if (packageManifest) {
   }
 }
 
-async function validateGeneratedGateEvidence(gateId, policy) {
+// Only these controls are left explicitly unverified by the packaged Windows harness.
+const windowsPhysicalControls = [
+  "cleanStandardUserInstalledRuntime",
+  "networkLossDuringSave",
+  "interruptedWriteAtConfirmedTransactionBoundary",
+  "saveSchemaV5Compatibility",
+  "liveSteamCloudConflictAndReconnect",
+  "offlineReconnectNoDuplicateEffects",
+  "permissionDeniedAndDiskFull",
+  "suspendRebootDuringRollover",
+];
+
+async function validateGeneratedGateEvidence(gateId, policy, windowsRuntime) {
   const configuredPath = typeof policy?.path === "string" ? policy.path : "";
   const result = {
     kind: typeof policy?.kind === "string" ? policy.kind : "",
@@ -314,8 +326,13 @@ async function validateGeneratedGateEvidence(gateId, policy) {
   }
 
   let evidence;
+  let runtimeDigest;
   try {
-    evidence = JSON.parse(await readFile(evidencePath, "utf8"));
+    const evidenceBytes = await readFile(evidencePath);
+    if (result.kind === "windows-packaged-runtime" && policy.operatorAttestationPath) {
+      runtimeDigest = createHash("sha256").update(evidenceBytes).digest("hex");
+    }
+    evidence = JSON.parse(evidenceBytes.toString("utf8"));
   } catch (error) {
     result.failures.push(
       `generated evidence cannot be read: ${error instanceof Error ? error.message : String(error)}`,
@@ -340,9 +357,9 @@ async function validateGeneratedGateEvidence(gateId, policy) {
     return [...new Set(controls)];
   }
 
-  function validateRequiredControls() {
-    const controls = requiredControls();
-    for (const controlId of controls) {
+  function validateRequiredControls(passedByOperator = []) {
+    for (const controlId of requiredControls()) {
+      if (passedByOperator.includes(controlId)) continue;
       const control = evidence.controls?.[controlId];
       if (!control) {
         result.failures.push(`required control ${controlId} is missing`);
@@ -487,7 +504,26 @@ async function validateGeneratedGateEvidence(gateId, policy) {
     if (failedControls.length > 0) {
       result.failures.push(`Windows runtime evidence contains failed controls: ${failedControls.join(", ")}`);
     }
-    validateRequiredControls();
+    let passedByOperator = [];
+    if (policy.operatorAttestationPath) {
+      const controls = windowsPhysicalControls.filter((id) => policy.requiredControls?.includes(id));
+      const rewritten = controls.filter((id) => evidence.controls?.[id]?.status !== "Unverified");
+      if (rewritten.length > 0) {
+        result.failures.push(`Physical Windows controls must retain their original Unverified harness results: ${rewritten.join(", ")}`);
+      }
+      result.operatorAttestation = await validateGeneratedGateEvidence(gateId, {
+        kind: "release-gate-attestation",
+        path: policy.operatorAttestationPath,
+        requiredPackageKinds: ["windows-installer"],
+        requiredControls: controls,
+      }, { path: evidencePath, sha256: runtimeDigest });
+      if (result.operatorAttestation.status === "Passed" && rewritten.length === 0) {
+        passedByOperator = controls;
+      } else {
+        result.failures.push(...result.operatorAttestation.failures);
+      }
+    }
+    validateRequiredControls(passedByOperator);
     const manifestWindows = packageManifest?.packages?.find(
       (entry) => entry?.kind === "windows-installer",
     );
@@ -559,6 +595,36 @@ async function validateGeneratedGateEvidence(gateId, policy) {
     if (evidenceFiles.length === 0) {
       result.failures.push("release gate attestation contains no evidence files");
     }
+    if (windowsRuntime) {
+      if (
+        evidence.runtimeEvidenceSha256 !== windowsRuntime.sha256
+        || evidence.candidateTreeSha !== currentTreeSha
+        || evidence.packageWorkflowRunId !== packageManifest?.workflowRunId
+      ) {
+        result.failures.push("Windows operator receipt does not match the runtime report, source tree or package run");
+      }
+      if (typeof evidence.environment !== "string" || !evidence.environment.trim()) {
+        result.failures.push("Windows operator receipt must identify the test environment");
+      }
+      const completedAt = Date.parse(evidence.completedAt ?? "");
+      if (completedAt > Date.now()) result.failures.push("Windows operator receipt completion is in the future");
+      const proofPaths = new Set(evidenceFiles.map((entry) => entry?.path));
+      if (controls.some(([id]) => !policy.requiredControls.includes(id))) {
+        result.failures.push("Windows operator receipt claims a control outside the physical matrix");
+      }
+      for (const [id, control] of controls) {
+        const observedAt = Date.parse(control?.observedAt ?? "");
+        if (
+          !Number.isFinite(observedAt)
+          || observedAt > completedAt
+          || typeof control?.observation !== "string" || !control.observation.trim()
+          || !Array.isArray(control?.evidencePaths) || !control.evidencePaths.length
+          || control.evidencePaths.some((path) => !proofPaths.has(path))
+        ) {
+          result.failures.push(`Windows operator control ${id} requires a dated observation and named evidence files`);
+        }
+      }
+    }
     for (const entry of evidenceFiles) {
       const entryPath = typeof entry?.path === "string" ? entry.path : "";
       const expectedHash = typeof entry?.sha256 === "string" ? entry.sha256.toLowerCase() : "";
@@ -572,6 +638,14 @@ async function validateGeneratedGateEvidence(gateId, policy) {
         continue;
       }
       try {
+        if (windowsRuntime) {
+          const proof = await realpath(absoluteEntryPath);
+          const receipt = await realpath(evidencePath);
+          if (!isPathInsideRoot(proof, dirname(receipt)) || proof === receipt || proof === await realpath(windowsRuntime.path)) {
+            result.failures.push(`Windows operator proof must be a separate file in the certification bundle: ${entryPath}`);
+            continue;
+          }
+        }
         if (await sha256(absoluteEntryPath) !== expectedHash) {
           result.failures.push(`release gate evidence hash does not match: ${entryPath}`);
         }

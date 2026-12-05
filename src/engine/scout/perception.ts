@@ -23,6 +23,7 @@ import {
   ATTRIBUTE_DOMAINS,
   HIDDEN_ATTRIBUTES,
 } from "@/engine/core/types";
+import { hasOfficialFocusEvidence } from "@/engine/match/officialPassages";
 import { generateAbilityReading } from "@/engine/scout/starRating";
 import { buildObservedAttributeReadings, type ObservedCueEvidence } from "@/engine/scout/observedKnowledge";
 import { checkPersonalityReveal } from "@/engine/players/personalityReveal";
@@ -214,7 +215,13 @@ export function getVisibleAttributes(
   phase: MatchPhase,
   context: ObservationContext,
   scoutSkills: Record<ScoutSkill, number>,
+  focusedPlayerId?: string,
 ): PlayerAttribute[] {
+  if (phase.endMinute !== undefined && focusedPlayerId) {
+    // Only the subject's identifiable actions support a technical reading in a recorded passage.
+    const personal = phase.events.filter(e => e.playerId === focusedPlayerId);
+    return [...new Set(personal.flatMap(e => e.attributesRevealed))].filter(attr => !HIDDEN_SET.has(attr));
+  }
   const visible = new Set<PlayerAttribute>(PHASE_VISIBLE_ATTRIBUTES[phase.type]);
 
   // Add attributes revealed by individual events
@@ -436,6 +443,8 @@ const CONTEXT_VISIBLE_ATTRIBUTES: Record<ObservationContext, PlayerAttribute[]> 
 // ---------------------------------------------------------------------------
 
 export interface LightObservationEvidenceOptions {
+  /** Several chargeable working days or camera angles may describe one fixture. */
+  watchSourceId?: string;
   /** Actual noticed cues; interactive sessions never supplement them with truth reads. */
   observedCues?: readonly ObservedCueEvidence[];
   /** Attributes made visible by concrete moments in an interactive session. */
@@ -559,6 +568,7 @@ export function observePlayerLight(
       playerId: player.id,
       scoutId: scout.id,
       sourceSessionId: evidenceOptions.sourceSessionId,
+      ...(evidenceOptions.watchSourceId && { watchSourceId: evidenceOptions.watchSourceId }),
       activityInstanceId: evidenceOptions.activityInstanceId,
       week: 0,
       season: 0,
@@ -817,6 +827,7 @@ export function observePlayerLight(
     playerId: player.id,
     scoutId: scout.id,
     sourceSessionId: evidenceOptions?.sourceSessionId,
+    ...(evidenceOptions?.watchSourceId && { watchSourceId: evidenceOptions.watchSourceId }),
     activityInstanceId: evidenceOptions?.activityInstanceId,
     matchId: undefined,
     week: 0, // Set by caller
@@ -878,8 +889,10 @@ export function observePlayer(
 
     const playerInvolved = phase.involvedPlayerIds.includes(player.id);
 
-    if (!playerInvolved) {
-      // Passive observation: only off-ball attributes
+    if (!hasOfficialFocusEvidence(phase, player.id)) continue;
+    const visibleAttrs = getVisibleAttributes(phase, context, scout.skills, player.id);
+    if (!playerInvolved || (phase.endMinute !== undefined && !visibleAttrs.length)) {
+      // A nearby player can be watched off the ball even during another player’s action.
       for (const attr of ["positioning", "workRate", "offTheBall"] as PlayerAttribute[]) {
         if (HIDDEN_SET.has(attr)) continue;
         addReading(rng, sessionReadings, attr, player.attributes[attr], scout, priorCounts.get(attr) ?? 0, contextDiversity, player.form, context, 1.5, breakthroughBonus, regionalAccuracy);
@@ -887,7 +900,6 @@ export function observePlayer(
       continue;
     }
 
-    const visibleAttrs = getVisibleAttributes(phase, context, scout.skills);
     for (const attr of visibleAttrs) {
       addReading(rng, sessionReadings, attr, player.attributes[attr], scout, priorCounts.get(attr) ?? 0, contextDiversity, player.form, context, 1.0, breakthroughBonus, regionalAccuracy);
     }

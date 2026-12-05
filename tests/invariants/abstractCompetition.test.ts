@@ -211,6 +211,23 @@ describe("abstract competition simulation", () => {
     expect(first.skippedFixtureIds).toEqual([]);
   });
 
+  it("keeps a recorded legacy score even when individual grades are unavailable", () => {
+    const world = buildWorld();
+    const input = { worldSeed: "incomplete-abstract-archive", week: 2, season: 3, ...world };
+    const round = simulateAbstractCompetitionWeek(input);
+    const played = round.fixturesPlayed.find(f => f.officialEvents?.cards.length)!;
+    expect(played).toBeDefined();
+    expect(played.scorers).toHaveLength(played.homeGoals + played.awayGoals);
+    expect(played.officialEvents!.cards.every(card => card.fixtureId === played.id)).toBe(true);
+    const legacy: Fixture = { id: played.id, homeClubId: played.homeClubId, awayClubId: played.awayClubId,
+      leagueId: played.leagueId, season: 3, week: 2, played: true, homeGoals: 8, awayGoals: 4 };
+    const next = simulateAbstractCompetitionWeek({ ...input, fixtures: { [legacy.id]: legacy }, matchRatings: {} });
+    expect(next.skippedFixtureIds).toContain(legacy.id);
+    expect(next.fixturesPlayed.some(f => f.id === legacy.id)).toBe(false);
+    expect(next.cardEvents.some(card => card.fixtureId === legacy.id)).toBe(false);
+    expect(next.matchRatingsByFixture[legacy.id]).toBeUndefined();
+  });
+
   it("is idempotent once the same abstract fixtures and ratings already exist", () => {
     const world = buildWorld();
     const first = simulateAbstractCompetitionWeek({
@@ -254,6 +271,23 @@ describe("abstract competition simulation", () => {
 
     expect(result.fixturesPlayed).toEqual([]);
     expect(result.skippedFixtureIds).toEqual([]);
+  });
+
+  it("starts ten available outfielders even when a spare keeper outranks the academy cover", () => {
+    const world = buildWorld();
+    const club = world.clubs["abstract-a"];
+    club.playerIds = club.playerIds.slice(0, 11);
+    for (const [index, id] of club.playerIds.entries()) {
+      world.players[id] = makePlayer(id, club.id, index < 2 ? "GK" : "CM", index < 2 ? 150 : 80, index);
+    }
+    const cover = makePlayer("academy-cover", club.id, "CM", 45, 12);
+    world.players[cover.id] = cover;
+    club.academyPlayerIds = [cover.id];
+    const result = simulateAbstractCompetitionWeek({ ...world, worldSeed: "reserve-keeper", season: 3, week: 1 });
+    const ratings = Object.values(result.matchRatingsByFixture).flatMap(Object.values);
+    const starters = ratings.filter(r => r.started && world.players[r.playerId].clubId === club.id);
+    expect(starters.filter(r => world.players[r.playerId].position !== "GK")).toHaveLength(10);
+    expect(starters.some(r => r.playerId === cover.id)).toBe(true);
   });
 
   it("keeps depleted abstract squads deterministic without selecting from an empty roster", () => {

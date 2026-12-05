@@ -7,6 +7,7 @@ import {
   defaultPackagedAppDirectory,
   inspectRuntimeInventory,
   resourceDirectoryCandidates,
+  retiredObservationAssets,
   uniqueTopLevelPackages,
 } from "../../scripts/packaged-runtime-boundary.mjs";
 
@@ -26,13 +27,15 @@ describe("packaged runtime dependency boundary", () => {
     type Filter = (name: string, stat: typeof file) => boolean;
     const filters: Filter[] = matchers.map((matcher: { createFilter(): Filter }) => matcher.createFilter());
     const includes = (relative: string) => filters.some(filter => filter(path.resolve(root, relative), file));
-    for (const name of ["package.json", "electron/main.js", "electron/steam-build.json", "electron/save-rating-codec.js", "electron/renderer-csp.cjs",
+    for (const name of ["package.json", "electron/main.js", "electron/steam-build.json", "electron/save-rating-codec.js", "electron/save-career-tables.js", "electron/renderer-csp.cjs",
       "electron/production-csp.json", "out/renderer-script-hashes.json", "out/404.html", "out/play.html", "out/_next/static/chunks/game.js"]) {
       expect(includes(name), name).toBe(true);
     }
-    for (const name of [".env.local", "test-results/.last-run.json", "src/app/play/page.tsx", "out-e2e/play.html",
+    for (const name of [...retiredObservationAssets.map(file => "out/" + file), ".env.local", "test-results/.last-run.json", "src/app/play/page.tsx", "out-e2e/play.html",
       "steam_build_output/log.txt", "out/images/steam/steam-main-capsule.png", "out/release-notes.txt",
-      "out/.e2e-bridge.json", "out/_next/static/chunks/game.js.map"]) {
+      "out/.e2e-bridge.json", "out/_next/static/chunks/game.js.map", "out/models/touchline/footballer-source.blend",
+      "out/models/touchline/sideline-source.fbx", "out/models/touchline/temp-export.glb", "out/models/touchline/skies/camera-source.exr",
+      "out/models/touchline/skies/test.webp"]) {
       expect(includes(name), name).toBe(false);
     }
   });
@@ -40,8 +43,9 @@ describe("packaged runtime dependency boundary", () => {
   it("rejects unintended files at the ASAR boundary, including store art and foreign native bindings", () => {
     const accepted = ["\\electron\\main.js", "/out/play.html", "/out/_next/static/chunks/game.js",
       "/out/images/portraits/profile.webp", "/node_modules/steamworks.js/dist/win64/steam_api64.dll"];
-    const unexpected = ["src/user.ts", "test-results/.last-run.json", "out/images/steam/capsule.png",
-      "out/_next/static/game.js.map", "out/audio/.env", "electron/release-notes.txt",
+    const unexpected = [...retiredObservationAssets.map(file => "out/" + file), "src/user.ts", "test-results/.last-run.json", "out/images/steam/capsule.png",
+      "out/_next/static/game.js.map", "out/audio/.env", "electron/release-notes.txt", "out/models/touchline/footballer-source.blend",
+      "out/models/touchline/sideline-source.fbx", "out/models/touchline/temp-export.glb", "out/models/touchline/skies/test.webp",
       "node_modules/steamworks.js/dist/win64/steam_api64.lib", "node_modules/steamworks.js/dist/linux64/libsteam_api.so"];
     const inventory = inspectRuntimeInventory([...accepted, ...unexpected], "win32");
     expect(inventory.unexpected).toEqual([...unexpected].sort());
@@ -49,6 +53,7 @@ describe("packaged runtime dependency boundary", () => {
     expect(inventory.missing).toEqual(expect.arrayContaining([
       "electron/renderer-csp.cjs", "electron/production-csp.json", "out/renderer-script-hashes.json",
     ]));
+    expect(inventory.missing.some(name => name.startsWith("out/models/"))).toBe(false);
   });
 
   it.each([

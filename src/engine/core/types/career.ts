@@ -77,6 +77,55 @@ export interface HomeBaseRelocationRecord {
   convertedOfficeId: string;
 }
 
+export interface ScoutDevelopmentLesson {
+  /** Frozen account for an anonymous field exercise, retained at settlement. */
+  practiceAccount?: { prompt: string; question: string; answer: string; feedback: string };
+  /** Held-out teaching film. Anonymous practice actors never enter a real prospect's dossier. */
+  practiceFilm?: {
+    clip: import("../../observation/eyeTestPossessions").EyeTestClip;
+    actorId: string;
+    seconds: number;
+  };
+  id: string;
+  season: number;
+  week: number;
+  playerId: string;
+  reportId?: string;
+  source: "study" | "watch" | "outcome";
+  description: string;
+  skillXp: Partial<Record<ScoutSkill, number>>;
+}
+
+export interface ScoutDevelopment {
+  /** IDs from the finite training library, independent of the rolling display history. */
+  completedExercises?: string[];
+  focus?: ScoutSkill;
+  /** Recent entries for display. Settlement is guarded separately from this list. */
+  lessons: ScoutDevelopmentLesson[];
+  /** Only current week watches are eligible, even after a saved week is reopened. */
+  watchWeek?: { season: number; week: number; playerIds: string[]; sessionIds: string[] };
+}
+
+export interface ReputationEntry {
+  id: string;
+  season: number;
+  week: number;
+  label: string;
+  playerId?: string;
+  clubId?: string;
+  before: number;
+  delta: number;
+  after: number;
+}
+
+export interface ReputationJournal {
+  entries: ReputationEntry[];
+  seasons: { season: number; opening?: number; closing?: number }[];
+  /** The last observed balance survives trimming old display entries. */
+  balance: number;
+  sequence: number;
+}
+
 export interface Scout {
   id: string;
   firstName: string;
@@ -126,6 +175,7 @@ export interface Scout {
   independentTier?: IndependentTier;
   /** Global scouting reputation, 0–100. Determines job offer quality. */
   reputation: number;
+  reputationJournal?: ReputationJournal;
   /** Current-week responses to sources outside the contact book, including access costs. */
   unconnectedInquiries?: Contact["inquiryDecisions"];
   /** Trust level with current employer club, 0–100. Affects report weight. */
@@ -145,6 +195,7 @@ export interface Scout {
   // Lifetime career statistics
   reportsSubmitted: number;
   successfulFinds: number;
+  verifiedFinds?: Record<string, import("./discovery").VerifiedScoutFind>;
   /** IDs of players the scout discovered before any other scout. */
   discoveryCredits: string[];
 
@@ -157,6 +208,7 @@ export interface Scout {
 
   /** Accumulated XP toward next skill level-up. Threshold = currentLevel * 10. */
   skillXp: Partial<Record<ScoutSkill, number>>;
+  development?: ScoutDevelopment;
   /** Accumulated XP toward next attribute level-up. Threshold = currentLevel * 10. */
   attributeXp: Partial<Record<ScoutAttribute, number>>;
   /** Insight Points state for eureka-moment actions. */

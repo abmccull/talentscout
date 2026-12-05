@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useGameStore, type GameScreen } from "@/stores/gameStore";
+import { useMenuGameStore as useGameStore, type GameScreen } from "@/stores/gameStoreCore";
 import { useTutorialStore } from "@/stores/tutorialStore";
 
 const KEY_TO_SCREEN: Record<string, GameScreen[]> = {

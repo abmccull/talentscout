@@ -73,14 +73,15 @@ export function buildOpeningCaseDirectorChain(
   input: OpeningCaseDirectorInput,
 ): OpeningCaseDirectorChain {
   const rival = selectRival(input.rivals, input.openingCase.playerId);
+  const clubId = input.openingCase.calledClubId ?? input.openingCase.clubId;
   const cast: OpeningCaseDirectorCast = {
     scout: { kind: "scout", id: input.scoutId },
     player: { kind: "player", id: input.openingCase.playerId },
     contact: input.openingCase.sourceContactId
       ? { kind: "contact", id: input.openingCase.sourceContactId }
       : undefined,
-    club: input.openingCase.clubId
-      ? { kind: "club", id: input.openingCase.clubId }
+    club: clubId
+      ? { kind: "club", id: clubId }
       : undefined,
     rival: rival ? { kind: "rival", id: rival.id } : undefined,
   };

@@ -33,6 +33,7 @@ import {
   LEGACY_SEASON_LENGTH_WEEKS,
 } from "@/engine/core/gameDate";
 import { wouldBreachCompetitiveOutflowGuard } from "@/engine/match/eligibleRoster";
+import { supportsVacancyLoanRole } from "../transfers/vacancyLoanRole";
 
 // =============================================================================
 // CONSTANTS
@@ -385,6 +386,7 @@ export function processAILoanDeals(
   season: number,
   rng: RNG,
   seasonLength = LEGACY_SEASON_LENGTH_WEEKS,
+  activePlayers: readonly Player[] = Object.values(state.players),
 ): {
   deals: LoanDeal[];
   messages: InboxMessage[];
@@ -434,7 +436,24 @@ export function processAILoanDeals(
     if (!player || !parentClub || !targetClub) {
       return rejectRecommendation("The player or one of the clubs is no longer available.");
     }
-    if (state.scout.currentClubId !== parentClub.id) {
+    const trial = recommendation.agencyTrial;
+    if (trial) {
+      const delivery = state.reportDeliveries?.[recommendation.id];
+      const source = state.trialEnquiries?.[trial.enquiryId];
+      if (trial.ownerClubId !== parentClub.id || recommendation.scoutId !== state.scout.id ||
+          source?.loanInterest !== "competeToStart" || source.topic !== "representative" || source.loanOwnerClubId !== parentClub.id ||
+          source.vacancyId !== trial.callId || source.playerId !== player.id || source.clubId !== targetClub.id ||
+          !isGameDateAtOrAfter(recommendation, source) ||
+          delivery?.channel !== "seniorLoanTrial" || delivery.reportId !== trial.reportId || delivery.clubId !== targetClub.id) {
+        return rejectRecommendation("The dated loan referral is no longer valid for these clubs.");
+      }
+      if (trial.status !== "passed") return recommendation;
+      if (!isGameDateAtOrAfter({ season, week }, trial.date) || !isGameDateAtOrAfter(trial.expires, { season, week }) ||
+          targetClub.playerIds.some(id => state.players[id]?.position === trial.position && !trial.incumbentIds.includes(id)) ||
+          !supportsVacancyLoanRole(state, player, parentClub, targetClub, trial.position)) {
+        return rejectRecommendation("The vacancy, registration conditions or promised first-team role changed.");
+      }
+    } else if (state.scout.currentClubId !== parentClub.id) {
       return rejectRecommendation("Your current club does not own the player's contract.");
     }
     if (
@@ -446,7 +465,7 @@ export function processAILoanDeals(
     }
 
     const targetPositionCount = targetClub.playerIds.reduce((count, playerId) => (
-      state.players[playerId]?.position === player.position ? count + 1 : count
+      state.players[playerId]?.position === (trial?.position ?? player.position) ? count + 1 : count
     ), 0);
     const reputationGap = parentClub.reputation - targetClub.reputation;
     if (reputationGap < -10 || reputationGap > 45) {
@@ -572,7 +591,7 @@ export function processAILoanDeals(
   const scoutedPlayerIds = new Set(
     Object.values(state.reports).map((report) => report.playerId),
   );
-  for (const player of Object.values(state.players)) {
+  for (const player of activePlayers) {
     if (reservedPlayerIds.has(player.id)) continue;
     const ownerClubId = player.contractClubId ?? player.loanParentClubId ?? player.clubId;
     const club = state.clubs[ownerClubId];

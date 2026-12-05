@@ -365,6 +365,21 @@ describe("release evidence checker", () => {
     expect(reusable.reusableSeedIndices).toEqual([1]);
     expect(reusable.pendingSeedIndices).toEqual([]);
 
+    // An older valid checkpoint still reaches the normal publishing path with no worker launch.
+    const output = join(workerDirectory, "reused-summary.json");
+    const published = spawnSync(process.execPath, [soakOrchestrator], {
+      cwd,
+      env: releaseNeutralEnvironment({
+        SOAK_SEEDS: "1", SOAK_SEASONS: "1", SOAK_CONCURRENCY: "1",
+        SOAK_WORKER_DIRECTORY: workerDirectory, SOAK_OUTPUT: output, SOAK_SKIP_DETERMINISM_REPLAY: "true",
+      }),
+      encoding: "utf8",
+    });
+    expect(published.status, published.stderr).toBe(0);
+    expect(JSON.parse(readFileSync(output, "utf8")).checkpoint).toMatchObject({
+      reusedSeedCount: 1, executedSeedCount: 0, determinismReplayExecuted: false,
+    });
+
     const changedBudget = planReleaseSoak(cwd, workerDirectory, {
       SOAK_MAX_SERIALIZED_BYTES: String(64 * 1024 * 1024),
     });
@@ -793,7 +808,13 @@ describe("release evidence checker", () => {
     );
   }, RELEASE_CHECK_TIMEOUT_MS);
 
-  it("promotes Windows only for the exact signed installed-package journey", () => {
+  const physicalControlIds = [
+    "cleanStandardUserInstalledRuntime", "networkLossDuringSave", "interruptedWriteAtConfirmedTransactionBoundary",
+    "saveSchemaV5Compatibility", "liveSteamCloudConflictAndReconnect", "offlineReconnectNoDuplicateEffects",
+    "permissionDeniedAndDiskFull", "suspendRebootDuringRollover",
+  ];
+
+  function windowsRuntimeFixture(requireOperator = false) {
     const { cwd } = fixture();
     const statusPath = join(cwd, "docs", "release", "release-evidence-status.json");
     const status = JSON.parse(readFileSync(statusPath, "utf8"));
@@ -802,12 +823,13 @@ describe("release evidence checker", () => {
       status: "Unverified",
       evidence: [],
       generatedEvidence: {
+        ...(requireOperator ? { operatorAttestationPath: "artifacts/release/generated/certifications/windows-runtime-operator.json" } : {}),
         kind: "windows-packaged-runtime",
         path: "artifacts/release/generated/certifications/windows-runtime.json",
         requiredControls: [
           "packageManifestCandidateBinding",
           "installerInstalledAppOfflineSaveRestartUninstall",
-          "interruptedWriteAtConfirmedTransactionBoundary",
+          ...(requireOperator ? physicalControlIds : ["interruptedWriteAtConfirmedTransactionBoundary"]),
         ],
       },
     };
@@ -861,10 +883,17 @@ describe("release evidence checker", () => {
       controls: {
         packageManifestCandidateBinding: { status: "Passed" },
         installerInstalledAppOfflineSaveRestartUninstall: { status: "Passed" },
-        interruptedWriteAtConfirmedTransactionBoundary: { status: "Passed" },
+        ...(requireOperator
+          ? Object.fromEntries(physicalControlIds.map((id) => [id, { status: "Unverified" }]))
+          : { interruptedWriteAtConfirmedTransactionBoundary: { status: "Passed" } }),
         optionalDiagnostic: { status: "Unverified" },
       },
     });
+    return { cwd, candidateSha, evidencePath, packageHash };
+  }
+
+  it("promotes Windows only for the exact signed installed-package journey", () => {
+    const { cwd, evidencePath } = windowsRuntimeFixture();
 
     expect(check(cwd).gateResults.find(
       (gate: { gateId: string }) => gate.gateId === "packagedWindows",
@@ -915,6 +944,70 @@ describe("release evidence checker", () => {
       expect.stringContaining("exact Windows install-save-restart-load-uninstall journey did not pass"),
       expect.stringContaining("contains failed controls"),
     ]));
+  }, RELEASE_CHECK_TIMEOUT_MS);
+
+  it("supplements only untouched physical Windows controls with a hash-bound operator session", () => {
+    const { cwd, candidateSha, evidencePath, packageHash } = windowsRuntimeFixture(true);
+    const runtimeBytes = readFileSync(evidencePath);
+    const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+    const directory = "artifacts/release/generated/certifications";
+    const proofPath = directory + "/physical-session.txt";
+    const receiptPath = join(cwd, directory, "windows-runtime-operator.json");
+    writeFileSync(join(cwd, proofPath), "observed termination during IndexedDB commit and previous revision recovered\n");
+    const physical = {
+      status: "Passed",
+      observedAt: "2026-07-15T11:01:00Z",
+      observation: "Previous save generation recovered after the interrupted transaction.",
+      evidencePaths: [proofPath],
+    };
+    const receipt = {
+      schemaVersion: 1, evidenceKind: "release-gate-attestation", gateId: "packagedWindows",
+      candidateCommitSha: candidateSha, candidateTreeSha: run(cwd, "git", ["rev-parse", "HEAD^{tree}"]),
+      candidateTag: null, packageWorkflowRunId: null, runtimeEvidenceSha256: hash(runtimeBytes),
+      packageManifestSha256: hash(readFileSync(join(cwd, "artifacts/release/candidate-package-manifest.json"))),
+      packageHashes: { "windows-installer": packageHash }, status: "Passed",
+      operator: "Windows tester", completedAt: "2026-07-15T12:00:00Z", environment: "Standard user on Windows 11",
+      controls: Object.fromEntries(physicalControlIds.map((id) => [id, physical])),
+      evidence: [{ path: proofPath, sha256: hash(readFileSync(join(cwd, proofPath))) }],
+    };
+    function windowsGate() {
+      return check(cwd).gateResults.find((gate: { gateId: string }) => gate.gateId === "packagedWindows");
+    }
+    expect(windowsGate().status).toBe("Unverified");
+    writeJson(receiptPath, receipt);
+    expect(windowsGate().status).toBe("Passed");
+    expect(readFileSync(evidencePath)).toEqual(runtimeBytes);
+
+    for (const invalid of [
+      { runtimeEvidenceSha256: "0".repeat(64) },
+      { candidateTreeSha: "0".repeat(40) },
+      { packageWorkflowRunId: "another run" },
+      ...physicalControlIds.map((missing) => ({
+        controls: Object.fromEntries(Object.entries(receipt.controls).filter(([id]) => id !== missing)),
+      })),
+      { completedAt: "9999-01-01T12:00:00Z", controls: Object.fromEntries(
+        physicalControlIds.map((id) => [id, { ...physical, observedAt: "9999-01-01T11:00:00Z" }]),
+      ) },
+      { controls: { ...receipt.controls, packageManifestCandidateBinding: physical } },
+      { controls: { ...receipt.controls, interruptedWriteAtConfirmedTransactionBoundary: { ...physical, evidencePaths: [] } } },
+      { controls: { ...receipt.controls, interruptedWriteAtConfirmedTransactionBoundary: { ...physical, observedAt: "2026-07-16T00:00:00Z" } } },
+      { evidence: [{ path: proofPath, sha256: "0".repeat(64) }] },
+    ]) {
+      writeJson(receiptPath, { ...receipt, ...invalid });
+      expect(windowsGate().status).not.toBe("Passed");
+    }
+    const runtime = JSON.parse(runtimeBytes.toString("utf8"));
+    for (const status of ["Passed", "Failed"]) {
+      runtime.controls.interruptedWriteAtConfirmedTransactionBoundary = { status };
+      writeJson(evidencePath, runtime);
+      writeJson(receiptPath, { ...receipt, runtimeEvidenceSha256: hash(readFileSync(evidencePath)) });
+      expect(windowsGate().status).not.toBe("Passed");
+    }
+    runtime.controls.interruptedWriteAtConfirmedTransactionBoundary = { status: "Unverified" };
+    runtime.authenticode.Status = "NotSigned";
+    writeJson(evidencePath, runtime);
+    writeJson(receiptPath, { ...receipt, runtimeEvidenceSha256: hash(readFileSync(evidencePath)) });
+    expect(windowsGate().status).not.toBe("Passed");
   }, RELEASE_CHECK_TIMEOUT_MS);
 
   it("accepts a separately supplied human attestation only when hashes bind exact packages and evidence", () => {

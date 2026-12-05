@@ -1,4 +1,22 @@
 {
+  "privateRating": {
+    "open": "Private rating for {name}", "short": "Rate", "edit": "Revise rating",
+    "source": "Rating source", "decision": "Rating decision", "current": "Current level", "potential": "Potential",
+    "role": "Projected role", "confidence": "Confidence", "reason": "Reason for my read", "save": "Save private rating",
+    "rate": "Rate this player", "hold": "Too early to rate", "choose": "Choose", "low": "Low", "medium": "Medium", "high": "High",
+    "history": "Rating history", "latest": "Your rating", "saved": "Private rating saved.", "failed": "Choose a valid source and complete the rating.",
+    "basis": "The team sheet identifies this player. A football observation or an attributed assessment is needed to grade them.",
+    "noBasis": "There is no recorded source for a rating yet. You can track this player or plan a visit.",
+    "track": "Track prospect", "pass": "Pass for now", "tracked": "Tracking", "passed": "Passed for now",
+    "coverage": "Plan coverage", "report": "Prepare report", "staff": "Assign regional scout", "noScout": "Choose a scout", "assign": "Assign player",
+    "assigned": "Coverage assigned to {name}.", "needed": "A report needs your own reportable evidence.",
+    "date": "S{season} · W{week}", "revision": "Revision {revision}", "stars": "{value} stars", "close": "Close rating",
+    "draft": "Use private rating in draft", "draftUsed": "Rating added to draft", "draftTitle": "Your private rating",
+    "draftHelp": "Bring the star estimates, role and confidence into the draft. Your original note stays in the private book.",
+    "initialHelp": "Start this assessment with your recorded confidence. Choose the evidence and recommendation yourself.",
+    "draftLine": "My rating: {current}★ current, {potential}★ potential as {role}. Confidence: {confidence}.",
+    "openGrade": "Open assessment", "actions": "Prospect actions", "priority": "Priority", "lastRead": "Latest rating"
+  },
   "common": {
     "back": "Back",
     "cancel": "Cancel",
@@ -30,6 +48,8 @@
     "possession": "Poss",
     "shots": "Shots",
     "fouls": "Fouls",
+    "cards": "Cards",
+    "recordedPassage": "Match passage",
     "phaseTypes": {
       "buildUp": "Build-Up",
       "transition": "Transition",

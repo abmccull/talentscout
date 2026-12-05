@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AlumniRecord, Club, Fixture, GameState, Player, PlayerMatchRating } from "@/engine/core/types";
 import { createRNG } from "@/engine/rng";
-import { calculateLegacyScore, processAlumniWeek } from "@/engine/youth/alumni";
+import { calculateLegacyScore, generateAlumniSeasonSummary, processAlumniWeek } from "@/engine/youth/alumni";
 import { processWeeklyPostTickSystems } from "@/stores/actions/weeklyPostTickSystems";
-import { processWeeklyTick } from "@/engine/core/gameLoop";
+import { advanceWeek, processWeeklyTick } from "@/engine/core/gameLoop";
 import { getSteam } from "@/lib/steam/steamInterface";
 import { useAchievementStore } from "@/stores/achievementStore";
 import { selectSeniorSquads } from "@/engine/youth/nationalSelections";
@@ -83,6 +83,22 @@ describe("factual alumni milestones", () => {
     duplicate.fixtures.alias = duplicate.fixtures["match-0"];
     duplicate.matchRatings.alias = duplicate.matchRatings["match-0"];
     expect(tick(alumnus(), duplicate).newMilestones.some((m) => m.type === "wonderkidStatus")).toBe(false);
+  });
+
+  it("preserves the season total while attributing only dated minutes after the placement", () => {
+    const record = { ...alumnus(), placedWeek: 4 };
+    const evidence = ledger(4);
+    evidence.matchRatings["match-3"].player.minutesPlayed = 22;
+    const summary = generateAlumniSeasonSummary(record, player(), 1, evidence.fixtures, evidence.matchRatings);
+    expect(summary.seasonStats[0]).toMatchObject({ appearances: 4, minutesPlayed: 292, postPlacementMinutes: 112 });
+    const replay = generateAlumniSeasonSummary(summary, player(), 1, evidence.fixtures, evidence.matchRatings);
+    expect(replay.seasonStats).toEqual(summary.seasonStats);
+    const legacy = ledger(1);
+    delete legacy.fixtures["match-0"].season;
+    const [legacyStats] = generateAlumniSeasonSummary(record, player(), 1, legacy.fixtures, legacy.matchRatings).seasonStats;
+    expect(legacyStats.appearances).toBe(1);
+    expect(legacyStats.postPlacementMinutes).toBeUndefined();
+    expect(legacyStats.minutesPlayed).toBeUndefined();
   });
 
   it("keeps absent minutes unknown even if a legacy record says started", () => {
@@ -220,9 +236,26 @@ describe("factual alumni milestones", () => {
     const club = generated.clubs[fixture.homeClubId];
     const records = [...club.playerIds, ...(club.academyPlayerIds ?? [])].map((playerId) => ({
       ...alumnus(), id: `alumni-${playerId}`, playerId, placedClubId: club.id,
-      currentClubId: club.id, placedWeek: 1,
+      currentClubId: club.id, placedWeek: 1, caseId: `case-${playerId}`,
+      placementReportId: `pitch-${playerId}`, originatingReportId: `report-${playerId}`,
     }));
-    const result = processWeeklyTick({ ...generated, currentWeek: 2, alumniRecords: records }, createRNG("actual-alumni-fixture"));
+    const before: GameState = { ...generated, currentWeek: 2, alumniRecords: records,
+      reports: { ...generated.reports }, placementReports: { ...generated.placementReports } };
+    for (const record of records) {
+      const id = record.originatingReportId;
+      before.reports[id] = {
+        id, caseId: record.caseId, scoutId: before.scout.id, playerId: record.playerId, submittedSeason: 1, submittedWeek: 1,
+        conviction: "recommend", summary: "Competition for senior minutes.", attributeAssessments: [],
+        strengths: [], weaknesses: [], estimatedValue: 1000, qualityScore: 60,
+      };
+      before.placementReports[record.placementReportId] = {
+        id: record.placementReportId, reportId: id, caseId: record.caseId, scoutId: before.scout.id,
+        unsignedYouthId: `unsigned-${record.playerId}`, targetClubId: club.id, clubResponse: "accepted",
+        conviction: "recommend", week: 1, season: 1, qualityScore: 60,
+      };
+    }
+    const result = processWeeklyTick(before, createRNG("actual-alumni-fixture"));
+    const after = advanceWeek(before, result);
     const played = result.fixturesPlayed.find((f) => f.id === fixture.id)!;
     expect(played?.playerRatings).toBeDefined();
     const appeared = records.filter((r) => (played.playerRatings![r.playerId]?.minutesPlayed ?? 0) > 0);
@@ -230,6 +263,7 @@ describe("factual alumni milestones", () => {
     for (const record of result.alumniRecords ?? []) {
       const actual = appeared.some((r) => r.playerId === record.playerId);
       expect(record.milestones.some((m) => m.type === "firstTeamDebut")).toBe(actual);
+      expect(after.alumniRecords.find((alumnus) => alumnus.id === record.id)?.learningCredits?.debut === true).toBe(actual);
     }
     for (const milestone of result.alumniMilestones ?? []) {
       expect(result.newMessages.filter((m) => m.body === milestone.description)).toHaveLength(1);

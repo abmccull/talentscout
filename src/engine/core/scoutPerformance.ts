@@ -400,7 +400,7 @@ export function computeScoutPerformance(state: GameState): ScoutPerformanceData 
   return {
     careerTier: scout.careerTier,
     tierLabel: TIER_LABELS[scout.careerTier] ?? `Tier ${scout.careerTier}`,
-    reputation: Math.round(scout.reputation),
+    reputation: scout.reputation,
     seasonsPlayed,
     totalReports: reports.length,
     totalDiscoveries: discoveryRecords.length,

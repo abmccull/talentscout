@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { GameLayout } from "./GameLayout";
+import { ScoutDevelopmentPanel } from "./career/ScoutDevelopmentPanel";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -98,6 +99,7 @@ export function TrainingScreen() {
         <section className="p-6">
           <h1 className="font-editorial text-3xl text-white">Training &amp; Courses</h1>
           <p className="mt-3 text-sm text-zinc-300">Course funding is unavailable for this career.</p>
+          {gameState && <div className="mt-4"><ScoutDevelopmentPanel gameState={gameState} /></div>}
           <Button className="mt-6" variant="outline" onClick={() => setScreen("career")}>Back to Career</Button>
         </section>
       </GameLayout>
@@ -184,6 +186,8 @@ export function TrainingScreen() {
             Enroll in courses to earn qualifications and unlock career progression
           </p>
         </div>
+
+        <ScoutDevelopmentPanel gameState={gameState} />
 
         {/* Active Course */}
         {activeCourse && activeEnrollment && activeCourseStatus && (

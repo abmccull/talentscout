@@ -163,6 +163,13 @@ export function getClubWeeklyObligationCommitment(club: Club): number {
   }, 0);
 }
 
+/** Guaranteed instalments still owed to the clubs lending these players. */
+export function getOutstandingLoanWages(club: Club): number {
+  return (club.financialObligations ?? []).reduce((sum, obligation) =>
+    obligation.status === "active" && obligation.type === "loanWageContribution"
+      ? sum + activeObligationAmount(obligation) : sum, 0);
+}
+
 export function getClubWeeklyCommitmentTotal(
   club: Club,
   players: Record<string, Player>,

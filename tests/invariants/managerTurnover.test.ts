@@ -84,6 +84,21 @@ describe("manager turnover world authority", () => {
     },
   );
 
+  it("can hire a real displaced manager into a later domestic vacancy without cloning the person", () => {
+    const first = state();
+    first.leagues = { league: { country: "England" } as GameState["leagues"][string] };
+    first.clubs.b = { ...club("b"), managerId: "other" };
+    first.managerProfiles.b = { ...first.managerProfiles["club-a"], clubId: "b", managerId: "other", managerName: "Previous manager" };
+    const dismissed = applyNarrativeManagerTurnovers(first, [managerEvent("managerFired")]).state;
+    expect(dismissed.availableManagers?.map(row => row.profile.managerId)).toEqual(["manager-old"]);
+    const vacancy = { ...managerEvent("managerSacked"), relatedIds: ["b"], week: 16 };
+    const tries = Array.from({ length: 12 }, (_, n) => applyNarrativeManagerTurnovers(dismissed, [{ ...vacancy, id: `vacancy-${n}` }]).state);
+    const returned = tries.find(next => next.clubs.b.managerId === "manager-old");
+    expect(returned?.managerProfiles.b).toMatchObject({ managerId: "manager-old", managerName: "Alex Morgan", clubId: "b", appointed: { week: 16, season: 3 } });
+    expect(returned?.availableManagers?.map(row => row.profile.managerId)).toEqual(["other"]);
+    expect(returned?.clubs["club-a"].managerId).not.toBe("manager-old");
+  });
+
   it("ignores unrelated stories without cloning state", () => {
     const original = state();
     const unrelated = { ...managerEvent("managerFired"), type: "debutHatTrick" as const };

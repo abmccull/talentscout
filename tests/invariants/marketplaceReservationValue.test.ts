@@ -52,6 +52,19 @@ function offered(ask: number, options: { exclusive?: boolean; ordinary?: boolean
 }
 
 describe("club report reservation values", () => {
+  it("bounds new deadline-week quotes by tier and rights, including a regional specialist's preview", () => {
+    const { report, scout, club } = market();
+    const excellent = { ...report, conviction: "tablePound" as const, qualityScore: 100 };
+    for (const [tier, cap] of [[1,800], [5,1_800]] as const) {
+      const specialist = { ...scout, independentTier: tier, reputation: 100, primarySpecialization: "regional" as const };
+      expect(calculateReportPrice(excellent, specialist, { ...club, reputation: 100 }, false, "deadline")).toBe(cap);
+      expect(calculateReportPrice(excellent, specialist, { ...club, reputation: 100 }, true, "deadline")).toBe(cap * 2);
+      const preview = estimateReportPriceRange("tablePound",100,100,"deadline","regional",tier);
+      expect(preview.exclusive).toBe(cap * 2);
+      expect(preview.high).toBe(cap * 2);
+    }
+  });
+
   it("quotes regional report expertise in both the writing preview and buyers' assessed value", () => {
     const { report, scout } = market();
     const youthPrice = calculateReportPrice(report, scout, undefined, false, "normal");

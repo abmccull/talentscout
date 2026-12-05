@@ -1,3 +1,4 @@
+import { saveFilmMark } from "../helpers/eyeTestWatch";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { dismissCareerMomentOverlays, expect, test, type GamePage } from "../fixtures";
@@ -98,7 +99,7 @@ test.describe("Steam store screenshot capture", () => {
     });
     const page = gamePage.page;
     await page.getByRole("button", { name: "Begin Observation" }).click();
-    await page.getByRole("button", { name: /^Use technical lens for / }).click();
+    await saveFilmMark(page);
     await expect(page.getByTestId("observation-pitch")).toBeVisible();
     await expect(page.getByRole("heading", { name: "What you noticed" })).toBeVisible();
     await capture(gamePage, "02-observation.png");

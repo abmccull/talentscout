@@ -1,5 +1,7 @@
 "use client";
 
+import { formatStanding } from "@/engine/career/standingDisplay";
+
 import type { ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,6 +18,7 @@ interface CareerCommandBridgeProps {
   viewModel: CareerWorkspaceViewModel;
   fingerprint?: CareerFingerprintProjection;
   onPlanWeek: () => void;
+  onOpenPortfolio: () => void;
   opportunityActionLabel?: string;
   onOpportunityAction?: () => void;
   currentThread?: ReactNode;
@@ -29,7 +32,7 @@ function signalColor(tone: string): string {
 
 export function CareerCommandBridge({
   avatarId, scoutName, specializationLevel, reputation, careerTier, viewModel,
-  fingerprint, onPlanWeek, opportunityActionLabel, onOpportunityAction, currentThread,
+  fingerprint, onPlanWeek, onOpenPortfolio, opportunityActionLabel, onOpportunityAction, currentThread,
 }: CareerCommandBridgeProps) {
   const [pressureHighlight, opportunityHighlight, callbackHighlight] = viewModel.highlights;
 
@@ -42,7 +45,7 @@ export function CareerCommandBridge({
           <h1 id="career-command-bridge-title" className="mt-1 font-editorial text-3xl text-white sm:text-4xl">{scoutName}</h1>
           <p className="mt-2 text-sm font-medium text-zinc-200" data-testid="career-role-title">{viewModel.roleTitle}</p>
           <p className="mt-1 text-sm text-zinc-400">{viewModel.roleBase}</p>
-          <p className="mt-2 text-xs leading-5 text-zinc-400">Tier {careerTier} · {Math.round(reputation)} reputation · Youth mastery {specializationLevel}/20</p>
+          <p className="mt-2 text-xs leading-5 text-zinc-400">Tier {careerTier} · {formatStanding(reputation)} reputation · Youth mastery {specializationLevel}/20</p>
         </div>
       </header>
 
@@ -59,9 +62,10 @@ export function CareerCommandBridge({
         <h2 id="career-current-pressure" className="font-editorial text-2xl text-white">{pressureHighlight.title}</h2>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-zinc-300">{pressureHighlight.body}</p>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-zinc-400">{pressureHighlight.meta}</p>
-        <Button className="mt-4 min-h-11 w-full sm:w-auto" onClick={onPlanWeek}>
-          Plan next week <ArrowRight size={16} aria-hidden="true" />
-        </Button>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button onClick={onPlanWeek}>Plan next week <ArrowRight size={16} aria-hidden="true" /></Button>
+          <Button variant="outline" onClick={onOpenPortfolio}>Player portfolio</Button>
+        </div>
       </section>
 
       <div className="border-t border-[var(--border)] pt-4">

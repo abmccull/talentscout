@@ -1,3 +1,5 @@
+import { canRunEmployerTrial } from "@/engine/youth/employerVacancy";
+import { isCurrentOwnerCommissionSlot } from "@/engine/finance/clientCoverage";
 import type { GetState, SetState } from "./types";
 import type { GameScreen } from "../gameStoreTypes";
 import type {
@@ -18,7 +20,7 @@ import type { ActivityChoiceId } from "@/engine/core/activityInteractions";
 import { createRNG } from "@/engine/rng";
 import { expireJobOffersAtWeekEnd } from "@/engine/career/progression";
 import { applyCareerPathTransition } from "@/engine/career/transitions";
-import { hasRepresentedCareerCompletionState } from "@/engine/career/legacy";
+import { isCareerPlayEnded } from "@/engine/career/legacy";
 import { isBankruptcyRecoveryActive } from "@/engine/finance/distress";
 import {
   ACTIVITY_FATIGUE_COSTS as ACTIVITY_FATIGUE_COSTS_MAP,
@@ -42,8 +44,11 @@ import {
 } from "@/engine/youth/venues";
 import { recordDiscovery } from "@/engine/career/index";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
+import { knownScoutingIds } from "@/lib/playerResolution";
 import { isDemoLimitReached } from "@/lib/demo";
 import { produceWeeklyVenueObservation } from "./weeklyObservationProducer";
+import { createWeekDecisionActions, saveDecisionProgress } from "./weekDecisionActions";
+import { restoreDecisionDays } from "@/engine/core/weekDecisions";
 
 type SimulationChoiceId = ActivityChoiceId;
 
@@ -94,13 +99,14 @@ export function createWeekSimulationActions(
   } = dependencies;
 
   return {
+    ...createWeekDecisionActions(get, set),
     // ── Day-by-day simulation actions ────────────────────────────────────────
 
   startWeekSimulation: () => {
     const loadedGameState = get().gameState;
     if (!loadedGameState) return;
     let gameState = loadedGameState;
-    if (hasRepresentedCareerCompletionState(gameState)) return;
+    if (isCareerPlayEnded(gameState)) return;
 
     const recoveryActive = isBankruptcyRecoveryActive(gameState.finances);
     const fatigueSchedule = recoveryActive
@@ -364,6 +370,8 @@ export function createWeekSimulationActions(
 
       for (const instance of getScheduledActivityInstances(gameState.schedule)) {
         if (!(YOUTH_VENUE_TYPES as readonly string[]).includes(instance.activity.type)) continue;
+        if (!canRunEmployerTrial(gameState, instance.activity)) continue;
+        if (!isCurrentOwnerCommissionSlot(gameState, instance.activity, instance.dayIndex)) continue;
         const venueType = instance.activity.type as YouthVenueType;
         hasVenue = true;
         const tournament = instance.activity.targetId ? gameState.youthTournaments?.[instance.activity.targetId] : undefined;
@@ -377,7 +385,7 @@ export function createWeekSimulationActions(
             updatedUnsignedYouth,
             currentScout,
             undefined,
-            undefined,
+            instance.activity.employerTrialBriefId ? instance.activity.targetId : undefined,
             youthBonus,
             gameState.currentWeek,
             tournament,
@@ -386,6 +394,8 @@ export function createWeekSimulationActions(
               tournament?.country ?? effectiveScoutCountry,
             ),
             extraCandidates,
+            gameState.schedule.activities[daySlot]?.groundRoster,
+            gameState.schedule.activities[daySlot]?.identifiableYouthIds,
           );
           const quality = qualityByDay.get(daySlot);
           const discoveryMod = quality?.discoveryModifier ?? 0;
@@ -417,6 +427,7 @@ export function createWeekSimulationActions(
               venueType,
               existingObservations: existingObs,
               activityInstanceId,
+              watchSourceId: gameState.schedule.activities[daySlot]?.fieldFixtureSourceId,
               occurrenceKey: `day-${daySlot}-observation-${existingObs.length}`,
             });
             const { observation, buzzIncrease, visibilityIncrease } = result;
@@ -548,7 +559,9 @@ export function createWeekSimulationActions(
             effectiveScoutCountry,
           ),
           extraCandidates,
-        );
+          dayResult.activity.groundRoster,
+          dayResult.activity.identifiableYouthIds,
+        ).filter(youth => cfg.context !== "videoAnalysis" || youth.player.id !== dayResult.activity?.excludeFromFootage);
         const count = Math.min(pool.length, previewRng.nextInt(cfg.min, cfg.max) + extraCandidates);
         if (count === 0) continue;
 
@@ -610,14 +623,14 @@ export function createWeekSimulationActions(
       )?.player.id;
 
     set({
-      weekSimulation: {
+      weekSimulation: restoreDecisionDays(gameState, {
         dayResults,
         currentDay: 0,
         pendingWorldTick: false,
         focusedYouthPlayerId: workingCaseId,
         focusedYouthPlayerIds: workingCaseId ? [workingCaseId] : undefined,
         youthVenueResults,
-      },
+      }),
       currentScreen: "weekSimulation",
     });
   },
@@ -638,7 +651,15 @@ export function createWeekSimulationActions(
     let focusedPlayerId = current.interaction.focusedPlayerId ?? weekSimulation.focusedYouthPlayerId;
     let selectedFocusIds = [...(current.interaction.focusedPlayerIds ?? weekSimulation.focusedYouthPlayerIds ?? [])];
 
-    if (choice === "focus") {
+    if (choice === "focus" && current.activity?.identifiableYouthIds) {
+      const previouslyKnown = knownScoutingIds(gameState);
+      const present = current.activity.groundRoster ?? [];
+      const eligible = new Set([...current.activity.identifiableYouthIds, ...present.filter(id => previouslyKnown.has(id))]);
+      const chosen = focusedPlayerIds?.length ? focusedPlayerIds : selectedFocusIds;
+      selectedFocusIds = Array.from(new Set(chosen.filter(id => eligible.has(id)))).slice(0, current.interaction.maxFocusPlayers ?? 3);
+      if (!selectedFocusIds.length && eligible.size) selectedFocusIds = [eligible.values().next().value!];
+      focusedPlayerId = selectedFocusIds[0];
+    } else if (choice === "focus") {
       const validProvidedIds = Array.from(new Set((focusedPlayerIds ?? []).filter(Boolean))).slice(0, 3);
       if (validProvidedIds.length > 0) {
         selectedFocusIds = validProvidedIds;
@@ -730,9 +751,11 @@ export function createWeekSimulationActions(
           : weekSimulation.focusedYouthPlayerIds,
       },
     });
+    if (gameState.schedule.decisionProgress) saveDecisionProgress(gameState, get().weekSimulation, currentDay, set);
   },
 
   advanceDay: async () => {
+    if (get().gameState?.finances?.agencySolvency?.status === "bankrupt") return;
     const sim = get().weekSimulation;
     if (!sim || sim.currentDay >= 7) return;
     let current = sim.dayResults[sim.currentDay];
@@ -791,10 +814,13 @@ export function createWeekSimulationActions(
           currentDay: nextDay,
         },
       });
+      const state = get().gameState;
+      if (state?.schedule.decisionProgress) saveDecisionProgress(state, get().weekSimulation, nextDay, set);
     }
   },
 
   fastForwardWeek: async () => {
+    if (get().gameState?.finances?.agencySolvency?.status === "bankrupt") return;
     if (get().isAdvancingWeek) return get().advanceWeekAsync();
     const sim = get().weekSimulation;
     if (!sim) return;

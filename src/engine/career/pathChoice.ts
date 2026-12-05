@@ -12,6 +12,7 @@ import type {
   CareerPath,
   IndependentTier,
   CareerTier,
+  GameState,
 } from "@/engine/core/types";
 import {
   transitionToClubCareer,
@@ -53,6 +54,40 @@ const INDEPENDENT_TIER_REQUIREMENTS: Record<IndependentTier, IndependentTierRequ
 // Path eligibility
 // ---------------------------------------------------------------------------
 
+type ReferencePortfolio = Pick<GameState, "scout" | "reports" | "placementReports" | "alumniRecords" | "playerMovementHistory" | "currentSeason" | "currentWeek">;
+
+/** Prove a reference from the original author's accepted proposal and actual registration.
+ * Looking up older v5 records here also preserves references after a later transfer. */
+export function getProfessionalPlacementReferences(state: ReferencePortfolio) {
+  const players = new Set<string>();
+  const clubs = new Set<string>();
+  if (state.alumniRecords?.length) {
+    const registrations = new Set((state.playerMovementHistory ?? [])
+      .filter(movement => movement.type === "youthSigning" && movement.toClubId)
+      .map(movement => JSON.stringify([movement.playerId, movement.toClubId, movement.season, movement.week])));
+    for (const record of state.alumniRecords) {
+      const report = record.originatingReportId && state.reports[record.originatingReportId];
+      const pitch = record.placementReportId && state.placementReports[record.placementReportId];
+      if (!report || !pitch || pitch.reportId !== report.id || report.scoutId !== state.scout.id || pitch.scoutId !== state.scout.id
+        || !record.caseId || pitch.caseId !== record.caseId || report.caseId !== record.caseId
+        || report.playerId !== record.playerId || pitch.targetClubId !== record.placedClubId || pitch.clubResponse !== "accepted"
+        || players.has(record.playerId)) continue;
+      const placementDate = record.placedSeason * 1000 + record.placedWeek;
+      if (placementDate > state.currentSeason * 1000 + state.currentWeek ||
+        report.submittedSeason * 1000 + report.submittedWeek > placementDate ||
+        pitch.season * 1000 + pitch.week > placementDate ||
+        !registrations.has(JSON.stringify([record.playerId, record.placedClubId, record.placedSeason, record.placedWeek]))) continue;
+      players.add(record.playerId);
+      clubs.add(record.placedClubId);
+    }
+  }
+  return { players: players.size, clubs: clubs.size, eligible: players.size >= 3 && clubs.size >= 2 };
+}
+
+function hasIntroductoryReferences(scout: Scout, portfolio?: ReferencePortfolio) {
+  return scout.careerPathChosen !== true && portfolio?.scout.id === scout.id && getProfessionalPlacementReferences(portfolio).eligible;
+}
+
 /**
  * Check if the scout meets the requirements to choose the independent path.
  * Called at the tier 1→2 transition point.
@@ -60,8 +95,9 @@ const INDEPENDENT_TIER_REQUIREMENTS: Record<IndependentTier, IndependentTierRequ
 export function canChooseIndependentPath(
   scout: Scout,
   finances: FinancialRecord,
+  portfolio?: ReferencePortfolio,
 ): boolean {
-  return canChooseCareerPath(scout, finances);
+  return canChooseCareerPath(scout, finances, portfolio);
 }
 
 /**
@@ -72,11 +108,12 @@ export function canChooseIndependentPath(
 export function canChooseCareerPath(
   scout: Scout,
   finances: FinancialRecord,
+  portfolio?: ReferencePortfolio,
 ): boolean {
   return (
     scout.careerPathChosen !== true &&
     scout.careerTier >= 2 &&
-    scout.reputation >= 20 &&
+    (scout.reputation >= 20 || hasIntroductoryReferences(scout, portfolio)) &&
     scout.reportsSubmitted >= 5 &&
     finances.balance >= 500
   );
@@ -182,6 +219,7 @@ export function attemptCareerTierAdvancement(
   scout: Scout,
   finances: FinancialRecord | undefined,
   source: CareerTierAdvancementSource,
+  portfolio?: ReferencePortfolio,
 ): CareerTierAdvancementResult {
   const currentTier = getAdvancementCurrentTier(scout, finances, source);
   const currentRole = deriveCareerRoleProfile({ scout, finances, tier: currentTier });
@@ -241,7 +279,9 @@ export function attemptCareerTierAdvancement(
         blockers.push("pathCommitment");
       }
       const requirement = INDEPENDENT_TIER_REQUIREMENTS[targetTier as IndependentTier];
-      if (scout.reputation < requirement.minReputation) blockers.push("reputation");
+      if (scout.reputation < requirement.minReputation && !(targetTier === 2 && hasIntroductoryReferences(scout, portfolio))) {
+        blockers.push("reputation");
+      }
       if (finances.balance < requirement.minBalance) blockers.push("balance");
       if (scout.reportsSubmitted < requirement.minReportsSubmitted) blockers.push("reports");
       if (
@@ -322,11 +362,13 @@ export function getIndependentTierRequirements(
 export function checkIndependentTierAdvancement(
   scout: Scout,
   finances: FinancialRecord,
+  portfolio?: ReferencePortfolio,
 ): IndependentTier | null {
   const result = attemptCareerTierAdvancement(
     scout,
     finances,
     "independentMilestone",
+    portfolio,
   );
   return result.decision.eligible
     ? result.decision.targetTier as IndependentTier
@@ -340,11 +382,13 @@ export function advanceIndependentTier(
   scout: Scout,
   finances: FinancialRecord,
   newTier: IndependentTier,
+  portfolio?: ReferencePortfolio,
 ): { scout: Scout; finances: FinancialRecord } {
   const result = attemptCareerTierAdvancement(
     scout,
     finances,
     "independentMilestone",
+    portfolio,
   );
   if (!result.decision.eligible || result.decision.targetTier !== newTier) {
     return { scout, finances };

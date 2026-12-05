@@ -13,7 +13,8 @@
  *   advanceWeek(state, tickResult) → GameState
  */
 
-import { playGoals, playDiscipline, planAppearances } from "../match/simulatedEvents";
+import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
+import { recordedSubstitutions, playGoals, playDiscipline, planAppearances } from "../match/simulatedEvents";
 import { ALL_POSITIONS } from "./types";
 import { fixtureWeather } from "../world/fixtures";
 import { createRNG, samplePoisson, type RNG } from "../rng/index";
@@ -60,6 +61,7 @@ import type {
   InjuryResult,
   InjurySetbackResult,
   NPCScoutWeekResult,
+  OfficialFixture,
   PlayerDevelopmentResult,
   SimulatedFixture,
   TickResult,
@@ -77,6 +79,7 @@ import {
   UNSIGNED_YOUTH_MAX_COMPLETED_SEASONS,
 } from "../youth/generation";
 import { processAlumniWeek, generateAlumniSeasonSummary } from "../youth/alumni";
+import { getRegionalYouthCountries, regionalIntakeForNextWeek } from "../youth/regionalIntake";
 import { generateSeasonEvents, getActiveSeasonEvents } from "./seasonEvents";
 import { applySeasonEventEffects } from "./seasonEventEffects";
 import {
@@ -126,6 +129,7 @@ import { tickFreeAgentPool } from "../freeAgents/pool";
 import { discoverFreeAgents } from "../freeAgents/discovery";
 import { processFreeAgentNegotiationDeadlines } from "../freeAgents/negotiation";
 import type { FreeAgentPool } from "./types";
+import { weeklyScoutingWork } from "./weeklyScoutingWork";
 import { isTransferWindowOpen } from "./transferWindow";
 import {
   processLoanReturns,
@@ -163,6 +167,7 @@ import {
 } from "../recruitment";
 import { processLoanOutcomeReputation } from "../firstTeam/loanIntegration";
 import { applyScoutSkillXp } from "../scout/progression";
+import { settleAlumniDebuts } from "../scout/placementLearning";
 import { applyFixtureResults, getSeasonLength, getWeekFixtureIds, isGameDateAtOrAfter } from "./gameDate";
 import { selectLatestReportsByCaseOpenedInRange } from "../reports/reportAccountability";
 import { recordCompletedSeason, recordPlayerSeasonRatings } from "../world/worldHistory";
@@ -195,6 +200,7 @@ import {
 import { ADJACENT_POSITIONS, getFormationSlots, scoreTacticalFit } from "../firstTeam/systemFit";
 import { getBestRole } from "../players/roles";
 import { simulateAbstractCompetitionWeek } from "../world/abstractCompetition";
+import { clubForOfficialFixture, openContinentalCompetitions } from "../world/continentalCompetition";
 import {
   getEligibleMatchRoster,
   wouldBreachCompetitiveOutflowGuard,
@@ -368,6 +374,7 @@ export function selectStartingXI(
   manager?: ManagerProfile,
   roleFitCache?: LineupRoleCache,
   eligible = getEligibleMatchRoster(club, players, disciplinaryRecords),
+  matchPositions?: Record<string, Position>,
 ): Player[] {
   const selectionScore = (player: Player): number => {
     const loanPriority = loanSelectionPriorities?.get(player.id);
@@ -382,6 +389,13 @@ export function selectStartingXI(
   };
 
   if (eligible.length <= 11) return eligible.sort(compareSelection);
+
+  const fillRemainingPlaces = (selected: Player[], remaining: Player[]) => {
+    const usedKeeper = selected.some(player => player.position === "GK");
+    remaining.sort((a, b) => (usedKeeper ? Number(a.position === "GK") - Number(b.position === "GK") : 0)
+      || compareSelection(a, b));
+    selected.push(...remaining.slice(0, 11 - selected.length));
+  };
 
   const managerProfile = manager ?? (club as Club & { manager?: ManagerProfile }).manager;
   if (!managerProfile) {
@@ -404,14 +418,7 @@ export function selectStartingXI(
     take(new Set<Position>(["CDM", "CM", "CAM"]), 4);
     take(new Set<Position>(["LW", "RW", "ST"]), 2);
 
-    for (const player of eligible) {
-      if (selected.length >= 11) break;
-      if (!selectedIds.has(player.id)) {
-        selected.push(player);
-        selectedIds.add(player.id);
-      }
-    }
-
+    if (selected.length < 11) fillRemainingPlaces(selected, eligible.filter(player => !selectedIds.has(player.id)));
     return selected;
   }
 
@@ -453,11 +460,12 @@ export function selectStartingXI(
     if (best && Number.isFinite(bestScore)) {
       best.chosen = true;
       selected.push(best.player);
+      if (matchPositions && best.player.position !== position) matchPositions[best.player.id] = position;
     }
   }
   if (selected.length < 11) {
     const remaining = candidates.filter(candidate => !candidate.chosen).map(candidate => candidate.player);
-    selected.push(...remaining.sort(compareSelection).slice(0, 11 - selected.length));
+    fillRemainingPlaces(selected, remaining);
   }
 
   return selected;
@@ -503,27 +511,28 @@ function generateAttendance(
  *
  * Match tempo and the share of chances depend on lineups, conditions and home advantage.
  */
-function simulateFixture(
+export function resolveOfficialFixture(
+  state: GameState,
   fixture: Fixture,
-  season: number,
-  country: string,
-  clubs: Record<string, Club>,
-  managerProfiles: Record<string, ManagerProfile>,
-  players: Record<string, Player>,
-  rng: RNG,
-  cards: CardEvent[],
-  disciplinaryRecords: Record<string, DisciplinaryRecord> = {},
-  loanSelectionPriorities?: ReadonlyMap<string, LoanSelectionPriority>,
-): SimulatedFixture {
+  disciplinaryRecords = state.disciplinaryRecords ?? {},
+  loanSelectionPriorities = createLoanSelectionPriorityIndex(state.activeLoans ?? []),
+): OfficialFixture {
+  const { clubs, managerProfiles, players, continentalCompetitions: editions } = state;
+  const season = fixture.season ?? state.currentSeason;
+  const country = fixture.continentalHostCountry ?? state.leagues[fixture.leagueId]?.country ?? "";
+  const rng = createRNG(`${state.runManifest?.rootSeed ?? state.seed}:official:s${season}:w${fixture.week}:${fixture.id}`);
+  const cards: CardEvent[] = [];
   const homeClub = clubs[fixture.homeClubId];
   const awayClub = clubs[fixture.awayClubId];
 
   const weather = fixture.weather ?? fixtureWeather(rng, fixture.week, fixture.season ?? season, country);
   const weatherMod = weatherAbilityModifier(weather);
+  const matchPositions: Record<string, Position> = {};
   const lineUp = (club: Club | undefined) => {
     if (!club) return { starters: [], bench: [] };
+    club = clubForOfficialFixture(club, fixture, editions);
     const eligible = getEligibleMatchRoster(club, players, disciplinaryRecords);
-    const starters = selectStartingXI(club, players, disciplinaryRecords, loanSelectionPriorities, managerProfiles[club.id], matchRoleFitCache, eligible);
+    const starters = selectStartingXI(club, players, disciplinaryRecords, loanSelectionPriorities, managerProfiles[club.id], matchRoleFitCache, eligible, matchPositions);
     const starterIds = new Set(starters.map((player) => player.id));
     const bench = eligible.filter((player) => !starterIds.has(player.id))
       .sort((a, b) => b.currentAbility - a.currentAbility || a.id.localeCompare(b.id));
@@ -562,7 +571,11 @@ function simulateFixture(
   const homeGoals = homeScorers.length;
   const awayGoals = awayScorers.length;
   const scorers = [...homeScorers, ...awayScorers].sort((a, b) => a.minute - b.minute);
-  const playerRatings = rateSimulatedAppearances(rng, homePlayed, awayPlayed, homeGoals, awayGoals, scorers, fixture.id);
+  const playerRatings = rateSimulatedAppearances(rng, homePlayed, awayPlayed, homeGoals, awayGoals, scorers, fixture.id, matchPositions, {
+    home: { formation: managerProfiles[fixture.homeClubId]?.preferredFormation, style: homeClub?.tacticalStyle?.tacticalIdentity },
+    away: { formation: managerProfiles[fixture.awayClubId]?.preferredFormation, style: awayClub?.tacticalStyle?.tacticalIdentity },
+    occupiedMinutes: [...scorers, ...cards, ...recordedSubstitutions(homePlayed, awayPlayed)].map(event => event.minute),
+  });
 
   return {
     ...fixture,
@@ -573,6 +586,10 @@ function simulateFixture(
     weather,
     scorers,
     playerRatings,
+    officialEvents: {
+      cards,
+      substitutions: recordedSubstitutions(homePlayed, awayPlayed),
+    },
   };
 }
 
@@ -581,7 +598,6 @@ function simulateFixture(
  */
 function simulateWeekFixtures(
   state: GameState,
-  rng: RNG,
   cards: CardEvent[],
   disciplinaryRecords?: Record<string, DisciplinaryRecord>,
 ): SimulatedFixture[] {
@@ -591,23 +607,20 @@ function simulateWeekFixtures(
     state.activeLoans ?? [],
   );
 
-  for (const id of getWeekFixtureIds(state.fixtures, state.currentSeason, state.currentWeek)) {
+  for (const id of [...getWeekFixtureIds(state.fixtures, state.currentSeason, state.currentWeek)].sort()) {
     const fixture = state.fixtures[id];
     if (!fixture.played) {
-      results.push(
-        simulateFixture(
-          fixture,
-          state.currentSeason,
-          state.leagues[fixture.leagueId]?.country ?? "",
-          state.clubs,
-          state.managerProfiles,
-          state.players,
-          rng,
-          cards,
-          records,
-          loanSelectionPriorities,
-        ),
-      );
+      const official = resolveOfficialFixture(state, fixture, records, loanSelectionPriorities);
+      results.push(official);
+      cards.push(...official.officialEvents.cards);
+    } else if (fixture.pendingWeeklyAccounting && fixture.officialEvents && fixture.homeGoals !== undefined
+      && fixture.awayGoals !== undefined && fixture.attendance !== undefined && fixture.weather) {
+      // The match summary posted the score. Apply form, appearances, cards and injuries
+      // here with the rest of the competition, including after a save and reload.
+      const { pendingWeeklyAccounting: _pending, ...played } = fixture;
+      results.push({ ...played, played: true, homeGoals: fixture.homeGoals, awayGoals: fixture.awayGoals,
+        attendance: fixture.attendance, weather: fixture.weather, playerRatings: state.matchRatings[id] });
+      cards.push(...fixture.officialEvents.cards);
     }
   }
 
@@ -695,17 +708,16 @@ export function simulateHistoricalWorldMatchWeeks(
       `${state.runManifest.rootSeed}:historical-world-match:s${state.currentSeason}:w${week}`,
     );
 
-    const availableDisciplinaryRecords = decrementSuspensions(disciplinaryRecords);
     const cardEvents: CardEvent[] = [];
     const detailedFixtures = simulateWeekFixtures(
       weekState,
-      rng,
       cardEvents,
-      availableDisciplinaryRecords,
+      disciplinaryRecords,
     );
     const abstractWeek = simulateAbstractCompetitionWeek({
+      resolvedFixtureIds: new Set(detailedFixtures.map(f => f.id)),
       worldSeed: state.seed,
-      disciplinaryRecords: availableDisciplinaryRecords,
+      disciplinaryRecords,
       season: state.currentSeason,
       week,
       seasonLength,
@@ -723,7 +735,7 @@ export function simulateHistoricalWorldMatchWeeks(
     cardEvents.push(...abstractWeek.cardEvents);
     disciplinaryRecords = processCardAccumulation(
       cardEvents,
-      availableDisciplinaryRecords,
+      decrementSuspensions(disciplinaryRecords),
       state.currentSeason,
     ).updatedRecords;
 
@@ -1060,6 +1072,18 @@ export interface OpportunityDrivenTransferSelectionOptions {
   maxTransfers?: number;
 }
 
+function isPendingBackingReferral(state: GameState, opportunity: RecruitmentOpportunity): boolean {
+  const deliveryId = opportunity.deliveryId;
+  if (state.reportDeliveries[deliveryId]?.channel !== "seniorIntroduction") return false;
+  const introduction = state.seniorIntroductions?.[deliveryId];
+  if (!introduction?.backingCaseId || introduction.status !== "open" || introduction.pathway !== "transfer") return false;
+  const file = state.prospectBacking?.[introduction.backingCaseId];
+  return file?.status === "referred"
+    && file.referralId === deliveryId
+    && file.playerId === opportunity.playerId
+    && file.destination?.clubId === opportunity.targetClubId;
+}
+
 /**
  * Delivered recommendations can influence real club action, but only within a
  * bounded lane and never by bypassing the authoritative lifecycle.
@@ -1074,8 +1098,15 @@ export function selectOpportunityDrivenTransfers(
   const candidateKeys = new Set<string>();
   const candidates: Array<{ transfer: Transfer; score: number; weeklyCommitment: number }> = [];
 
-  for (const opportunity of deriveRecruitmentOpportunities(state)) {
+  const opportunities = deriveRecruitmentOpportunities(state);
+  const backed = new Set(opportunities.filter(opportunity => isPendingBackingReferral(state, opportunity))
+    .map(opportunity => opportunity.deliveryId));
+  // Preserve ordinary draws even when a club holds more than one report on the same player.
+  if (backed.size) opportunities.sort((a, b) => Number(backed.has(a.deliveryId)) - Number(backed.has(b.deliveryId)));
+  for (const opportunity of opportunities) {
     if (!ACTIONABLE_RECRUITMENT_OUTCOMES.has(opportunity.outcome)) continue;
+    const trial = state.seniorIntroductions?.[opportunity.deliveryId]?.vacancyTrial;
+    if (trial && trial.status !== "passed") continue;
     const report = state.reports[opportunity.reportId];
     if (!report || report.conviction === "note") continue;
     const player = state.players[opportunity.playerId];
@@ -1115,19 +1146,21 @@ export function selectOpportunityDrivenTransfers(
       fee,
     );
     if (score < 0.9) continue;
-    // A credible recommendation changes the odds; it never guarantees a deal.
-    // This keeps transfer stories seed-distinct while the shared weekly RNG
-    // preserves save/reload and manual/batch determinism.
     const actionProbability = clamp(
       0.12 + (score - 0.9) * 0.32,
       0.08,
       0.48,
     );
-    if (!rng.chance(actionProbability)) continue;
+    // Sounding out a second buyer must not reroll business elsewhere in the league.
+    const buyerRng = backed.has(opportunity.deliveryId)
+      ? rng.fork(JSON.stringify(["backed-transfer", state.currentSeason, state.currentWeek, player.id, destination.id]))
+      : rng;
+    if (!buyerRng.chance(actionProbability)) continue;
 
     candidateKeys.add(candidateKey);
     candidates.push({
       transfer: {
+        ...(backed.has(opportunity.deliveryId) && { backingReferralId: opportunity.deliveryId }),
         playerId: player.id,
         fromClubId: fromClub.id,
         toClubId: destination.id,
@@ -1190,7 +1223,7 @@ export function selectOpportunityDrivenTransfers(
  * Clubs buy/sell players probabilistically based on their philosophy,
  * budget, and squad needs.
  */
-function processAITransfers(state: GameState, rng: RNG): Transfer[] {
+function processAITransfers(state: GameState, rng: RNG, players: readonly Player[]): Transfer[] {
   const transfers: Transfer[] = [];
   // Track cumulative spending per club to prevent budget overspending
   const spentBudget = new Map<string, number>();
@@ -1204,7 +1237,7 @@ function processAITransfers(state: GameState, rng: RNG): Transfer[] {
     recruitmentDrivenTransfers.map((transfer) => transfer.playerId),
   );
 
-  for (const player of Object.values(state.players)) {
+  for (const player of players) {
     if (reservedPlayerIds.has(player.id)) continue;
     const motivation = assessTransferMotivation(player, state);
     if (!motivation.willingToMove) continue;
@@ -1349,8 +1382,9 @@ function generateNewsMessages(
   for (const transfer of transfers) {
     const player = state.players[transfer.playerId];
     if (!player) continue;
+    const newsRng = transfer.backingReferralId ? rng.fork("backed-transfer-news/" + transfer.backingReferralId) : rng;
     const tracked = trackedTransferPlayerIds.has(player.id);
-    if (!tracked && (player.currentAbility < 130 || !rng.chance(0.5))) continue;
+    if (!tracked && (player.currentAbility < 130 || !newsRng.chance(0.5))) continue;
 
     const fromClub = state.clubs[transfer.fromClubId];
     const toClub = state.clubs[transfer.toClubId];
@@ -1364,7 +1398,7 @@ function generateNewsMessages(
       : "";
 
     messages.push({
-      id: makeMessageId("news", rng),
+      id: makeMessageId("news", newsRng),
       week: state.currentWeek,
       season: state.currentSeason,
       type: "news",
@@ -1653,6 +1687,8 @@ function generateEndOfSeasonMessage(
 // REPUTATION CHANGE
 // =============================================================================
 
+const IDLE_WEEK_PENALTY = -1;
+
 /**
  * Compute reputation change for the scout this week, returning both a
  * net numeric delta and an itemised list of reasons for transparency.
@@ -1663,44 +1699,9 @@ function generateEndOfSeasonMessage(
  * This is a lightweight heuristic — full reputation calculation happens
  * at the end of season performance review. Weekly changes are small.
  */
-export function hasSuccessfulSigningResponseThisWeek(
-  state: Pick<
-    GameState,
-    | "clubResponses"
-    | "reports"
-    | "playerMovementHistory"
-    | "currentWeek"
-    | "currentSeason"
-  >,
-): boolean {
-  const signingMovementTypes = new Set([
-    "permanentTransfer",
-    "freeAgentSigning",
-    "youthSigning",
-    "loanBuyOption",
-  ]);
-  return state.clubResponses.some((response) => {
-    if (
-      response.response !== "signed"
-      || response.week !== state.currentWeek
-      || response.season !== state.currentSeason
-    ) {
-      return false;
-    }
-    const report = state.reports[response.reportId];
-    if (!report) return false;
-    return state.playerMovementHistory.some((movement) =>
-      movement.playerId === report.playerId
-      && movement.week === response.week
-      && movement.season === response.season
-      && signingMovementTypes.has(movement.type),
-    );
-  });
-}
-
 function computeReputationChangeDetailed(
-  state: GameState,
-): { total: number; deltas: BoardSatisfactionDelta[] } {
+  state: GameState, openingFatigue: number,
+): { total: number; deltas: BoardSatisfactionDelta[]; backingOnly: boolean } {
   const deltas: BoardSatisfactionDelta[] = [];
   const week = state.currentWeek;
   const season = state.currentSeason;
@@ -1740,35 +1741,11 @@ function computeReputationChangeDetailed(
     }
   }
 
-  // ── Idle week: no scheduled activities at all ────────────────────────────
-  const scheduledCount = state.schedule.activities.filter(
-    (a) => a !== null,
-  ).length;
-  const professionalDevelopment = state.schedule.activities.some(
-    (activity) => activity?.type === "study",
-  )
-    || state.inbox.some((message) =>
-      message.title === "Course Completed"
-      && message.week === state.currentWeek
-      && message.season === state.currentSeason
-    );
-  if (scheduledCount === 0 && !professionalDevelopment) {
+  const work = weeklyScoutingWork(state, openingFatigue);
+  if (work === "idle") {
     deltas.push({
       reason: "Idle week (no scouting activity)",
-      delta: -1,
-      week,
-      season,
-    });
-  }
-
-  // ── Successful signing: a report led to a "signed" club response ────────
-  // A response flag alone is never enough to award reputation. The same player
-  // must have a canonical signing movement in the dated week, preventing a
-  // report submission, legacy flag, or trial roll from fabricating success.
-  if (hasSuccessfulSigningResponseThisWeek(state)) {
-    deltas.push({
-      reason: `Successful signing recommendation`,
-      delta: 2,
+      delta: IDLE_WEEK_PENALTY,
       week,
       season,
     });
@@ -1790,7 +1767,7 @@ function computeReputationChangeDetailed(
   }
 
   const total = deltas.reduce((sum, d) => sum + d.delta, 0);
-  return { total, deltas };
+  return { total, deltas, backingOnly: work === "backing" };
 }
 
 // =============================================================================
@@ -1987,14 +1964,15 @@ function evaluateBoardDirectivesForTick(
  * @param rng    The seeded PRNG (IS mutated — advances its internal state).
  * @returns      A TickResult describing all events that occurred this week.
  */
-export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
-  // 0. Decrement suspensions at the start of the week
-  const currentDisciplinary = decrementSuspensions(state.disciplinaryRecords ?? {});
+export function processWeeklyTick(state: GameState, rng: RNG, openingFatigue = state.scout.fatigue): TickResult {
+  // A one-week ban excludes the player from the week they have yet to serve.
+  const currentDisciplinary = state.disciplinaryRecords ?? {};
 
-  // 1. Simulate fixtures (pass decremented disciplinary records so suspended players are excluded)
+  // 1. Simulate fixtures with this week’s eligibility.
   const allCardEvents: CardEvent[] = [];
-  const detailedFixturesPlayed = simulateWeekFixtures(state, rng, allCardEvents, currentDisciplinary);
+  const detailedFixturesPlayed = simulateWeekFixtures(state, allCardEvents, currentDisciplinary);
   const abstractWeek = simulateAbstractCompetitionWeek({
+    resolvedFixtureIds: new Set(detailedFixturesPlayed.map(f => f.id)),
     worldSeed: state.seed,
     disciplinaryRecords: currentDisciplinary,
     season: state.currentSeason,
@@ -2018,7 +1996,7 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
 
   // 2c. Process card accumulation and suspensions
   const { updatedRecords: postCardRecords, suspensions } = processCardAccumulation(
-    allCardEvents, currentDisciplinary, state.currentSeason,
+    allCardEvents, decrementSuspensions(currentDisciplinary), state.currentSeason,
   );
 
   // 3. Player development (normal growth + rare breakthroughs)
@@ -2035,21 +2013,23 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
   const transferWindowOpen = state.transferWindow
     ? isTransferWindowOpen([state.transferWindow], state.currentWeek)
     : false;
-  const transfers = transferWindowOpen ? processAITransfers(state, rng) : [];
+  const transfers = transferWindowOpen ? processAITransfers(state, rng, playerInputs.players) : [];
 
   const loanPhase = runWeeklyLoanPhase(
     state,
     rng,
     fixturesPlayed,
     transferWindowOpen,
+    playerInputs.players,
   );
 
   // 5. Injuries
-  const injuries = processInjuries(state, rng, fixturesPlayed, playerInputs);
+  const injuryRng = createRNG(`${state.runManifest?.rootSeed ?? state.seed}:injuries:s${state.currentSeason}:w${state.currentWeek}`);
+  const injuries = processInjuries(state, injuryRng, fixturesPlayed, playerInputs);
 
   const injurySetbacks = buildWeeklyInjurySetbacks(
     state,
-    rng,
+    injuryRng,
     injuries,
     SERIOUS_INJURY_THRESHOLD,
     developmentEnvironmentIndex,
@@ -2079,8 +2059,8 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
   }
 
   // 7. Reputation change (with itemised deltas for transparency UI — A4)
-  const { total: baseReputationChange, deltas: satisfactionDeltas } =
-    computeReputationChangeDetailed(state);
+  const { total: baseReputationChange, deltas: satisfactionDeltas, backingOnly } =
+    computeReputationChangeDetailed(state, openingFatigue);
   if (loanPhase.loanDealResult.reputationDelta !== 0) {
     satisfactionDeltas.push({
       reason: "Loan recommendation accepted",
@@ -2114,18 +2094,20 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
 
   // 10a. Board satisfaction summary inbox message (A4, only when net change is non-zero).
   const netSatisfactionDelta = satisfactionDeltas.reduce((sum, d) => sum + d.delta, 0);
+  // The historical world stream reserved an inbox ID when ordinary work produced feedback.
+  // Credit a week spent backing a prospect without moving the next free-agent or release draw.
+  const ordinaryDelta = backingOnly ? netSatisfactionDelta + IDLE_WEEK_PENALTY : netSatisfactionDelta;
+  const satisfactionId = ordinaryDelta !== 0 ? makeMessageId("satisfaction", rng)
+    : `msg_satisfaction_s${state.currentSeason}_w${state.currentWeek}`;
   if (netSatisfactionDelta !== 0) {
-    const breakdown = satisfactionDeltas
-      .map((d) => `${d.delta > 0 ? "+" : ""}${d.delta} ${d.reason}`)
-      .join(", ");
-    const direction = netSatisfactionDelta > 0 ? "improved" : "declined";
+    const breakdown = satisfactionDeltas.map(item => item.reason).join(" · ");
     newMessages.push({
-      id: makeMessageId("satisfaction", rng),
+      id: satisfactionId,
       week: state.currentWeek,
       season: state.currentSeason,
       type: "feedback",
-      title: `Board Satisfaction ${direction} (${netSatisfactionDelta > 0 ? "+" : ""}${netSatisfactionDelta})`,
-      body: `Your reputation this week: ${netSatisfactionDelta > 0 ? "+" : ""}${netSatisfactionDelta} (net). ${breakdown}.`,
+      title: "Weekly scouting work",
+      body: breakdown + ". Your reputation history records the applied change.",
       read: false,
       actionRequired: false,
       relatedId: undefined,
@@ -2172,7 +2154,7 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
 
   // 12. Player retirement (season-end only)
   const playerRetirements = endOfSeasonTriggered
-    ? Object.values(state.players).reduce<NonNullable<TickResult["playerRetirements"]>>(
+    ? playerInputs.players.reduce<NonNullable<TickResult["playerRetirements"]>>(
         (result, player) => {
           const ownerClubId = player.contractClubId ?? player.loanParentClubId ?? player.clubId;
           if (!ownerClubId || player.age < 31) return result;
@@ -2422,6 +2404,7 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
       rng,
       {
         allowMidSeasonReleases: !endOfSeasonTriggered,
+        activePlayers: playerInputs.players,
         pendingOutflowPlayerIds,
         additionalClaimAgents: contractExpiryResult?.releasedPlayers,
       },
@@ -2468,9 +2451,7 @@ export function processWeeklyTick(state: GameState, rng: RNG): TickResult {
         }
       : undefined,
     playerRetirements,
-    // newUnsignedYouth and newAcademyIntake are generated asynchronously
-    // in the store layer (they need CountryData which requires async loading)
-    newUnsignedYouth: undefined,
+    newUnsignedYouth: regionalIntakeForNextWeek(state, getSeasonLength(state.fixtures, state.currentSeason)),
     newAcademyIntake: undefined,
     alumniMilestones: alumniResult.newMilestones,
     alumniRecords: alumniWithSeasonStats,
@@ -2671,7 +2652,9 @@ export function advanceWeek(
   let youthPool = { ...state.unsignedYouth };
   if (tickResult.newUnsignedYouth) {
     for (const youth of tickResult.newUnsignedYouth) {
-      youthPool[youth.id] = youth;
+      if (!youthPool[youth.id] && !updatedPlayers[youth.player.id] && !state.retiredPlayers?.[youth.player.id]) {
+        youthPool[youth.id] = youth;
+      }
     }
   }
 
@@ -3117,15 +3100,14 @@ export function advanceWeek(
   const rawRepChange = tickResult.reputationChange + boardReputationChange + loanClosureSettlement.reputationDelta;
   const scaledRepChange = scaleReputationChange(rawRepChange, state.difficulty);
   const seasonScout = tickResult.seasonEventState?.scout ?? state.scout;
-  const reputationUpdatedScout = {
-    ...seasonScout,
-    reputation: clamp(
-      seasonScout.reputation + scaledRepChange,
-      0,
-      100,
-    ),
-  };
-  const updatedScout = applyScoutSkillXp(
+  const activityReasons = tickResult.satisfactionDeltas.map(item => item.reason);
+  if (boardReputationChange) activityReasons.push("Board directive review");
+  if (loanClosureSettlement.reputationDelta) activityReasons.push("Completed loan assessment");
+  const reputationUpdatedScout = recordReputationChange(seasonScout, {
+    ...careerDate(state), id: `weekly-standing:${state.currentSeason}:${state.currentWeek}`,
+    label: activityReasons.join(" · ") || "Weekly scouting work",
+  }, scaledRepChange);
+  let updatedScout = applyScoutSkillXp(
     reputationUpdatedScout,
     {
       [seasonScout.primarySpecialization === "youth"
@@ -3133,6 +3115,12 @@ export function advanceWeek(
         : "playerJudgment"]: (tickResult.loanOutcomeXp ?? 0) + loanClosureSettlement.xpAward,
     },
   );
+
+  if (tickResult.alumniMilestones?.some((event) => event.type === "firstTeamDebut")) {
+    const settled = settleAlumniDebuts(updatedScout, state, updatedAlumniRecords);
+    updatedScout = settled.scout;
+    updatedAlumniRecords = settled.records;
+  }
 
   // ---- A4: Satisfaction history: accumulate deltas with a rolling cap ----
   let allDeltas: BoardSatisfactionDelta[] = [...tickResult.satisfactionDeltas];
@@ -3224,6 +3212,7 @@ export function advanceWeek(
         players: updatedPlayers,
         fixtures: updatedFixtures,
         managerProfiles: state.managerProfiles,
+        continentalCompetitions: state.continentalCompetitions,
         matchRatings: updatedMatchRatings,
         retiredPlayerIds: updatedRetiredPlayerIds,
         retiredPlayers: updatedRetiredPlayers,
@@ -3233,8 +3222,8 @@ export function advanceWeek(
       state.currentSeason,
       tickResult.relegationResult,
     );
-    updatedPlayers = recordPlayerSeasonRatings(updatedPlayers, performances, state.currentSeason);
-    updatedRetiredPlayers = recordPlayerSeasonRatings(updatedRetiredPlayers, performances, state.currentSeason);
+    updatedPlayers = recordPlayerSeasonRatings(updatedPlayers, performances, state.currentSeason, historicallyRelevantPlayerIds);
+    updatedRetiredPlayers = recordPlayerSeasonRatings(updatedRetiredPlayers, performances, state.currentSeason, historicallyRelevantPlayerIds);
 
     // Age unsigned youth +1 year at season end
     // (youthAgingResult pool updates and retirements were already applied above)
@@ -3359,6 +3348,7 @@ export function advanceWeek(
         completed: false,
       },
       unsignedYouth: youthPool,
+      regionalYouthCountries: getRegionalYouthCountries(state),
       seasonEvents: generateSeasonEvents(
         nextSeason,
         getSeasonLength(state.fixtures, state.currentSeason),
@@ -3399,7 +3389,7 @@ export function advanceWeek(
   }
   const reconciledClubs = reconcileClubRosters(updatedClubs, updatedPlayers, state);
 
-  return {
+  return openContinentalCompetitions({
     ...state,
     fixtures: updatedFixtures,
     players: updatedPlayers,
@@ -3421,6 +3411,7 @@ export function advanceWeek(
       completed: false,
     },
     unsignedYouth: youthPool,
+    regionalYouthCountries: getRegionalYouthCountries(state),
     gutFeelings: updatedGutFeelings,
     retiredPlayerIds: updatedRetiredPlayerIds,
     retiredPlayers: updatedRetiredPlayers,
@@ -3440,5 +3431,5 @@ export function advanceWeek(
     boardReactions: updatedBoardReactions,
     satisfactionHistory: updatedSatisfactionHistory,
     freeAgentPool: lifecycleFreeAgentPool,
-  };
+  });
 }

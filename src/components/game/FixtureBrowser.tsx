@@ -1,5 +1,8 @@
 "use client";
 
+import { FixtureAccount } from "./match/FixtureAccount";
+import { OfficialMatchFilm } from "./observation/OfficialMatchFilm";
+
 import { useState, useMemo, useEffect } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { GameLayout } from "./GameLayout";
@@ -10,10 +13,13 @@ import { Search, CalendarPlus, ArrowLeft } from "lucide-react";
 import { ClubCrest } from "@/components/game/ClubCrest";
 import { getSeasonLength } from "@/engine/core/gameDate";
 import { isFixtureInSeason } from "@/engine/world/fixtures";
+import { ContinentalResults } from "./calendar/ContinentalResults";
+import { continentalVisitRestriction } from "@/engine/world/continentalCompetition";
 
 export function FixtureBrowser() {
   const { gameState, scheduleMatch, getClub, getLeague, setScreen, pendingFixtureClubFilter, setPendingFixtureClubFilter } = useGameStore();
 
+  const [filmId, setFilmId] = useState<string | null>(null);
   const [leagueFilter, setLeagueFilter] = useState("");
   const [weekMin, setWeekMin] = useState("");
   const [weekMax, setWeekMax] = useState("");
@@ -69,6 +75,7 @@ export function FixtureBrowser() {
   }, [gameState, leagueFilter, weekMin, weekMax, clubSearch, showPlayed]);
 
   if (!gameState) return null;
+  const cups = gameState.continentalCompetitions?.filter(c => c.season === gameState.currentSeason) ?? [];
   const seasonLength = getSeasonLength(
     gameState.fixtures,
     gameState.currentSeason,
@@ -92,6 +99,7 @@ export function FixtureBrowser() {
           </p>
         </div>
 
+        <ContinentalResults state={gameState} />
         {/* Filters */}
         <div className="mb-4 rounded-lg border border-[#27272a] bg-[#141414] p-4" data-tutorial-id="fixture-filter">
           <div className="flex flex-wrap gap-3">
@@ -101,7 +109,8 @@ export function FixtureBrowser() {
               className="rounded-md border border-[#27272a] bg-[#0a0a0a] px-3 py-2 text-sm text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
               aria-label="Filter by league"
             >
-              <option value="">All Leagues</option>
+              <option value="">All competitions</option>
+              {cups.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
               {leagues.map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.name}
@@ -159,6 +168,11 @@ export function FixtureBrowser() {
           </div>
         </div>
 
+        {filmId && gameState.fixtures[filmId]?.fieldworkAccount && <FixtureAccount account={gameState.fixtures[filmId].fieldworkAccount!} open />}
+        {filmId && gameState.fixtures[filmId]?.attendedFilm?.length ? (
+          <OfficialMatchFilm initialOpen key={filmId} fixture={gameState.fixtures[filmId]} />
+        ) : null}
+
         {/* Table */}
         <div className="rounded-lg border border-[#27272a] overflow-hidden" data-tutorial-id="fixture-calendar">
           {fixtures.length === 0 ? (
@@ -174,7 +188,7 @@ export function FixtureBrowser() {
                     <th className="px-4 py-3 font-medium">Home</th>
                     <th className="px-4 py-3 font-medium text-center">Score</th>
                     <th className="px-4 py-3 font-medium">Away</th>
-                    <th className="px-4 py-3 font-medium">League</th>
+                    <th className="px-4 py-3 font-medium">Competition</th>
                     <th className="px-4 py-3 font-medium">Weather</th>
                     <th className="px-4 py-3 font-medium">
                       <span className="sr-only">Actions</span>
@@ -227,7 +241,7 @@ export function FixtureBrowser() {
                         </td>
                         <td className="px-4 py-3">
                           <Badge variant="outline" className="text-[10px]">
-                            {league?.shortName ?? "?"}
+                            {league?.shortName ?? cups.find(c => c.id === f.leagueId)?.name ?? "?"}
                           </Badge>
                         </td>
                         <td className="px-4 py-3 text-zinc-500 capitalize text-xs">
@@ -236,6 +250,10 @@ export function FixtureBrowser() {
                             : "—"}
                         </td>
                         <td className="px-4 py-3">
+                          {f.fieldworkAccount || f.attendedFilm?.length ? <Button size="sm" variant="secondary"
+                            aria-pressed={filmId === f.id} onClick={() => setFilmId(filmId === f.id ? null : f.id)}>
+                            Match account
+                          </Button> : null}
                           {!f.played && f.week === gameState.currentWeek && gameState.scout.primarySpecialization !== "youth" && (() => {
                             const scheduled = gameState.schedule.activities.some(
                               (a) => a !== null && a.type === "attendMatch" && a.targetId === f.id,
@@ -247,6 +265,8 @@ export function FixtureBrowser() {
                                 </Badge>
                               );
                             }
+                            const restriction = continentalVisitRestriction(gameState, f, 2);
+                            if (restriction) return <span className="text-xs text-zinc-400">{restriction}</span>;
                             return (
                               <Button
                                 size="sm"

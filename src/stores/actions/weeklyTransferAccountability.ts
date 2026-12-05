@@ -1,6 +1,9 @@
-import type { GameState, InboxMessage, TransferRecord } from "@/engine/core/types";
+import type { GameState, InboxMessage, PlayerMovementEvent, TransferRecord } from "@/engine/core/types";
 import type { TickResult } from "@/engine/core/gameLoop";
 import { gameWeeksBetween } from "@/engine/core/gameDate";
+import { settleSeniorIntroductions } from "@/engine/reports/seniorRegistration";
+import { settleVacancyLoanTrials } from "@/engine/reports/settleVacancyLoanTrials";
+import { awardSeniorSigningCredit, makeSigningCredit } from "@/engine/reports/registrationCredit";
 import { createRNG } from "@/engine/rng";
 import {
   linkReportsToTransfers,
@@ -29,9 +32,22 @@ export function processWeeklyTransferAccountability(
   input: WeeklyTransferAccountabilityInput,
 ): GameState {
   let state = input.state;
-  const newMovements = state.playerMovementHistory.slice(
-    input.beforeTick.playerMovementHistory.length,
-  );
+  const previousLedger = input.beforeTick.playerMovementHistory;
+  let newMovements = state.playerMovementHistory.slice(previousLedger.length);
+  // A rollover can compact the ledger prefix before this phase runs.
+  if (previousLedger.length && state.playerMovementHistory[previousLedger.length - 1]?.id !== previousLedger.at(-1)?.id) {
+    const seen = new Set(previousLedger.map(move => move.id));
+    newMovements = state.playerMovementHistory.filter(move => !seen.has(move.id));
+  }
+  state = settleSeniorIntroductions(input.beforeTick, state);
+  state = settleVacancyLoanTrials(state);
+  return accountForAppliedTransfers({ ...input,state },newMovements);
+}
+
+/** Used on both a weekly settlement and a directly negotiated registration. */
+export function accountForAppliedTransfers(input: WeeklyTransferAccountabilityInput,newMovements: readonly PlayerMovementEvent[],
+  eligibleDeliveryIds?: ReadonlySet<string>): GameState {
+  let state = input.state;
   const appliedTransferKeys = new Set(
     newMovements
       .filter((movement) => movement.type === "permanentTransfer")
@@ -45,7 +61,13 @@ export function processWeeklyTransferAccountability(
     ),
   );
   if (appliedTransfers.length === 0) return state;
-  const recruitmentOpportunities = deriveRecruitmentOpportunities(state);
+  const recruitmentOpportunities = deriveRecruitmentOpportunities(state).filter(opportunity => {
+    const before = input.beforeTick.reportDeliveries[opportunity.deliveryId];
+    return before?.reportId === opportunity.reportId && before.clubId === opportunity.targetClubId
+      && (!eligibleDeliveryIds || eligibleDeliveryIds.has(before.id))
+      && (before.channel !== "employerRecommendation" || (state.scout.careerPath === "club" && state.scout.currentClubId === before.clubId))
+      && before.deliveredWeek === opportunity.deliveredWeek && before.deliveredSeason === opportunity.deliveredSeason;
+  });
 
   const rng = createRNG(
     `${input.beforeTick.seed}-trlink-${input.beforeTick.currentWeek}-${input.beforeTick.currentSeason}`,
@@ -84,7 +106,13 @@ export function processWeeklyTransferAccountability(
     const causallySignedReportIds = new Set([...eligibilityBySigning.values()].map(({ report }) => report.id));
     for (const record of newTransferRecords) {
       const eligibility = eligibilityBySigning.get(signingKey(record.playerId, record.toClubId, record.transferSeason, record.transferWeek));
-      if (eligibility) record.recruitmentOpportunityId = eligibility.opportunity.id;
+      if (eligibility) {
+        record.recruitmentOpportunityId = eligibility.opportunity.id;
+        record.deliveredReportId = eligibility.report.id;
+        record.reportId = eligibility.report.id;
+        record.scoutConviction = eligibility.report.conviction;
+        record.registrationMovementId = eligibility.opportunity.transferMovementId;
+      }
     }
     state = {
       ...state,
@@ -113,6 +141,11 @@ export function processWeeklyTransferAccountability(
       );
       if (!eligibility) continue;
       const { report, opportunity } = eligibility;
+      if (state.reportDeliveries[opportunity.deliveryId]?.signingCredit?.movementId === opportunity.transferMovementId
+        && opportunity.transferMovementId) continue;
+      // Prospective first-team terms settle through the agreement ledger, including a club that still owes payment.
+      if (state.reportDeliveries?.[opportunity.deliveryId]?.channel === "seniorIntroduction"
+        || state.finances?.agencyPlacementAgreements?.some(item => item.movementId === opportunity.transferMovementId)) continue;
       const causalReference = getRecruitmentOpportunityTransferReference(
         opportunity,
         datedTransfer,
@@ -160,8 +193,12 @@ export function processWeeklyTransferAccountability(
           });
         }
       } else if (state.scout.careerPath === "independent") {
+        // A purchased dossier or delivered pitch carries no implied success fee.
+        // Historical unmarked deliveries keep the terms in force when they were sent.
+        if (state.reportDeliveries[opportunity.deliveryId]?.agencyFeeTerms === "separateAgreement") continue;
         const referenceId = `${causalReference}:placementFee`;
-        if (finances.transactions.some((transaction) => transaction.referenceId === referenceId)) {
+        if (finances.transactions.some((transaction) => transaction.referenceId === referenceId)
+          || finances.placementFeeRecords.some(record => record.id === "pf_"+referenceId)) {
           continue;
         }
         const weeksAgo = gameWeeksBetween(
@@ -212,6 +249,20 @@ export function processWeeklyTransferAccountability(
       finances,
       inbox: [...state.inbox, ...messages],
     };
+  }
+
+  for (const { report, opportunity } of eligibilityBySigning.values()) {
+    const delivery = state.reportDeliveries[opportunity.deliveryId];
+    const move = newMovements.find(m => m.id === opportunity.transferMovementId);
+    if (!move || !move.toClubId || move.type !== "permanentTransfer" || move.toClubId !== delivery?.clubId
+      || move.playerId !== report.playerId || report.scoutId !== state.scout.id || delivery.reportId !== report.id
+      || delivery.channel === "seniorIntroduction" || state.finances?.agencyPlacementAgreements?.some(a => a.movementId === move.id)) continue;
+    const transfer = appliedTransfers.find(t => t.playerId === move.playerId && t.toClubId === move.toClubId
+      && t.fromClubId === move.fromClubId && t.season === move.season && t.week === move.week);
+    if (!transfer) continue;
+    const paymentId = getRecruitmentOpportunityTransferReference(opportunity,transfer) + ":placementFee";
+    state = awardSeniorSigningCredit(state,makeSigningCredit(state,move,delivery.clubId,delivery.id,
+      { season:delivery.deliveredSeason,week:delivery.deliveredWeek },report),"delivery",paymentId);
   }
 
   if (state.finances && state.finances.placementFeeRecords.length > 0) {

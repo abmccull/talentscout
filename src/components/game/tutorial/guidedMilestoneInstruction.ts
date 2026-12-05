@@ -18,17 +18,17 @@ export function getGuidedMilestoneInstruction(
 ): string {
   switch (input.milestoneId) {
     case "flaggedBreakthrough":
-      return "Flag a moment from your lead, then choose the reaction the evidence deserves.";
+      return "Mark the action you saw, or leave the question open.";
     case "completedMatch":
       if (input.currentScreen === "observation" && input.observationState === "reflection") {
         return "Select Complete Reflection to lock the read and the remaining doubt.";
       }
       if (input.currentScreen === "observation" && input.observationIsHalfTime) {
         return input.observationHalftimeApproach
-          ? "Focus resets at halftime. Reapply a lens to the player you want to watch, then select Next phase."
-          : "Choose how to watch the second half: confirm, challenge, or broaden. Focus resets at halftime, so reapply a lens before the next phase.";
+          ? "Continue to the next passage and look for something that could change your first impression."
+          : "Choose whether to confirm, challenge, or broaden your watch for the second half.";
       }
-      return "Select Next phase until Reflection is available.";
+      return "Read the next passage or finish the visit to take your notes back.";
     case "resolvedOpeningDiscovery":
       return "Choose who hears the name: keep it private, call a club, or ask your source to verify.";
     case "wroteReport":
@@ -48,11 +48,11 @@ export function getGuidedMilestoneInstruction(
     case "advancedWeek":
       return "Advance the week to let the plan play out.";
     case "attendedMatch":
-      return "Start the live session and begin watching.";
+      return "Start the visit and read the first account.";
     case "focusedPlayer":
       return input.isYouthDiscoveryHook
-        ? "Choose your prospect in Players in view, then choose a lens under Your attention."
-        : "Choose a player and apply a focus lens.";
+        ? "Choose which shirt to follow for the next passage, or keep the wider view."
+        : "Choose a player to follow for the next passage.";
     case "viewedDashboard":
       return "Take a quick read of the dashboard, then move on.";
     default:

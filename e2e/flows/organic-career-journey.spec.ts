@@ -1,100 +1,98 @@
+import type { useGameStore } from "../../src/stores/gameStore";
 import type { Page } from "@playwright/test";
-import { dismissCareerMomentOverlays, expect, test } from "../fixtures";
+import { dismissCareerMomentOverlays, expect, GamePage, test } from "../fixtures";
 
-async function authorReportsToCount(page: Page, targetCount: number) {
-  return page.evaluate((target) => {
-    const store = (window as any).__GAME_STORE__;
-    if (!store?.getState()?.gameState) throw new Error("Game state not ready");
+type FieldworkTestWindow = Window & typeof globalThis & {
+  __GAME_STORE__: typeof useGameStore;
+  __WATCH_BOOKED_SUBJECT__: (playerId: string) => boolean;
+};
 
-    const candidates = Object.values(store.getState().gameState.players) as Array<{
-      id: string;
-      firstName: string;
-      lastName: string;
-      position: string;
-    }>;
-
-    for (const [index, player] of candidates.entries()) {
-      const state = store.getState().gameState;
-      if (state.scout.reportsSubmitted >= target) break;
-      if (Object.values(state.reports).some((report: any) => report.playerId === player.id)) {
-        continue;
-      }
-
-      store.getState().startObservationSession(
-        "schoolMatch",
-        [{
-          playerId: player.id,
-          name: `${player.firstName} ${player.lastName}`,
-          position: player.position,
-        }],
-        player.id,
-        {
-          activityInstanceId: `organic-career-observation-${index}`,
-          returnScreen: "dashboard",
-        },
-      );
-      store.getState().beginSession();
-
-      for (let phase = 0; phase < 40; phase++) {
-        const session = store.getState().activeSession;
-        if (!session || session.state !== "active") break;
-        const sessionPlayer = session.players.find(
-          (candidate: any) => candidate.playerId === player.id,
-        );
-        if (
-          session.focusTokens.available > 0
-          && !sessionPlayer?.focusedPhases.includes(session.currentPhaseIndex)
-        ) {
-          store.getState().allocateSessionFocus(player.id, "technical");
+async function installFieldworkReader(page: Page) {
+  // The long-career proof uses the same reader commands as a person staying on their booked shirt.
+  // Read the admitted account only. A genuinely quiet outing can finish without a claim.
+  await page.evaluate(() => {
+    const browser = window as unknown as FieldworkTestWindow;
+    browser.__WATCH_BOOKED_SUBJECT__ = playerId => {
+      const api = browser.__GAME_STORE__.getState;
+      const start = api().activeSession;
+      if (!start?.fieldAccount) throw new Error("Expected a booked field visit");
+      if (start.state === "setup") api().beginSession();
+      const shirt = start.fieldAccount.participants.find(shirt => shirt.playerId === playerId);
+      if (shirt) api().chooseFieldFocus(shirt.alias);
+      let marked = false;
+      for (let step = 0; step < start.phases.length; step++) {
+        const session = api().activeSession;
+        if (!session?.fieldAccount || session.state !== "active") throw new Error("Visit closed before its account was filed");
+        const current = session.fieldAccount.witnessed.find(w => w.phaseIndex === session.currentPhaseIndex);
+        for (const fact of current?.facts ?? []) {
+          if (fact.subject?.playerId !== playerId) continue;
+          if (!api().fileFieldFact(fact.factId)) throw new Error("The notebook rejected a witnessed action");
+          const saved = api().activeSession?.eyeTestMarks?.find(m => m.factId === fact.factId);
+          if (!saved) throw new Error("Missing fieldwork receipt");
+          api().addFieldReading(fact.factId, {
+            reaction: "interesting", interpretation: saved.supported[0] ?? "noConclusion",
+            note: fact.text, nextTest: "Look for repetition against different opposition.",
+          });
+          marked = true;
         }
-        const current = store.getState().activeSession;
-        const moment = current?.phases[current.currentPhaseIndex]?.moments?.find(
-          (candidate: any) => candidate.playerId === player.id,
-        );
-        if (moment) {
-          store.getState().flagSessionMoment(moment.id, "promising");
+        if (marked || session.currentPhaseIndex + 1 === start.phases.length) break;
+        api().advanceSessionPhase();
+        if (api().activeSession?.currentPhaseIndex === session.currentPhaseIndex) {
+          api().chooseTouchlineAction("stay");
+          if (api().activeSession?.currentPhaseIndex === session.currentPhaseIndex) api().advanceSessionPhase();
         }
-        const beforeAdvance = store.getState().activeSession;
-        const atHalftime = Boolean(
-          beforeAdvance?.phases[beforeAdvance.currentPhaseIndex]?.isHalfTime,
-        ) || Boolean(
-          beforeAdvance
-          && beforeAdvance.phases.length >= 3
-          && beforeAdvance.currentPhaseIndex === Math.floor(beforeAdvance.phases.length / 2),
-        );
-        if (atHalftime && !beforeAdvance?.halftimeApproach) {
-          store.getState().setSessionHalftimeApproach("broaden");
-        }
-        store.getState().advanceSessionPhase();
       }
-
-      if (store.getState().activeSession?.state !== "reflection") {
-        throw new Error(`Observation did not reach reflection for ${player.id}`);
-      }
-      for (const cue of store.getState().activeSession?.cueReadings ?? []) {
-        if (cue.clarity === "missed") continue;
-        const classification = cue.suggestedClassifications.find(
-          (candidate: string) => candidate !== "noConclusion",
-        ) ?? "noConclusion";
-        store.getState().classifySessionEvidence(cue.id, classification);
-      }
-      store.getState().endObservationSession();
-      store.getState().startReport(player.id);
-      store.getState().submitReport(
-        "recommend",
-        `Evidence-led authored report ${index + 1}`,
-        ["Technical evidence"],
-        ["Requires continued monitoring"],
-      );
-    }
-
-    const finalState = store.getState().gameState;
-    return {
-      reportCount: finalState.scout.reportsSubmitted,
-      reputation: finalState.scout.reputation,
-      observationCount: Object.keys(finalState.observations).length,
+      if (!api().finishFieldwork(marked ? playerId : null)) throw new Error("The field visit could not be filed");
+      return marked;
     };
-  }, targetCount);
+  });
+}
+
+async function authorReportsToThreshold(page: Page, count: number, reputation: number) {
+  for (let week = 0; week < 30; week++) {
+    const work = await page.evaluate(({ count, reputation }) => {
+      const browser = window as unknown as FieldworkTestWindow;
+      const api = browser.__GAME_STORE__.getState;
+      const opening = api().gameState!;
+      const reported = new Set(Object.values(opening.reports).map(report => report.playerId));
+      const home = (opening.scout.homeCountry ?? "england").toLowerCase();
+      const candidates = Object.values(opening.players).filter(player => {
+        const club = opening.clubs[player.clubId];
+        return player.age <= 21 && club && opening.leagues[club.leagueId]?.country.toLowerCase() === home
+          && !reported.has(player.id);
+      });
+      for (let day = 0; day < 7; day++) {
+        const state = api().gameState!;
+        if (state.scout.reportsSubmitted >= count && state.scout.reputation >= reputation) break;
+        if (state.schedule.activities[day]) continue;
+        const player = candidates.shift();
+        if (!player) throw new Error("The domestic academy circuit has no further unreported players");
+        const club = state.clubs[player.clubId];
+        api().scheduleActivity({ type: "academyVisit", slots: 1, targetId: player.id,
+          description: "Visit " + club.name + " to watch " + player.lastName }, day);
+        const appointment = api().gameState!.schedule.activities[day];
+        if (appointment?.type !== "academyVisit" || appointment.targetId !== player.id) continue;
+        const activityInstanceId = appointment.instanceId ? appointment.instanceId + ":d" + day : "academyVisit-d" + day;
+        api().startObservationSession("academyVisit", [{
+          playerId: player.id, name: player.firstName + " " + player.lastName, position: player.position,
+        }], player.id, { activityInstanceId, returnScreen: "dashboard" });
+        if (!browser.__WATCH_BOOKED_SUBJECT__(player.id)) continue;
+        api().startReport(player.id);
+        api().submitReport("recommend", "Academy watch at " + club.name,
+          ["First-hand account in the notebook"], ["Requires continued monitoring"]);
+        if (!Object.values(api().gameState!.reports).some(report => report.playerId === player.id)) {
+          throw new Error("A witnessed report was refused: " + api().gameState!.inbox.at(-1)?.body);
+        }
+      }
+      const state = api().gameState!;
+      return { reportCount: state.scout.reportsSubmitted, reputation: state.scout.reputation,
+        observationCount: Object.keys(state.observations).length };
+    }, { count, reputation });
+    console.info(`Academy circuit: ${work.reportCount} reports and ${work.reputation} standing (aim ${count}/${reputation})`);
+    if (work.reportCount >= count && work.reputation >= reputation) return work;
+    await advanceCanonicalEmptyWeek(page);
+  }
+  throw new Error("The academy circuit did not produce the required reports within 30 weeks");
 }
 
 async function sellReportsToWorkingCapital(page: Page, targetBalance: number) {
@@ -329,146 +327,86 @@ async function earnAcceptedYouthPlacement(page: Page) {
   const attemptedOutcomes: string[] = [];
 
   for (let attempt = 0; attempt < 3; attempt++) {
-    const prepared = await page.evaluate((attemptIndex) => {
+    const prepared = await page.evaluate(() => {
       const store = (window as any).__GAME_STORE__;
       const state = store.getState().gameState;
       const reportedPlayerIds = new Set(
         Object.values(state.reports).map((report: any) => report.playerId),
       );
-      const youth = (Object.values(state.unsignedYouth) as any[]).find(
-        (candidate) =>
-          !candidate.placed
-          && !candidate.retired
-          && !reportedPlayerIds.has(candidate.player.id),
-      );
-      if (!youth) throw new Error("No fresh unsigned youth remained for an organic placement case");
-
+      const openNeeds = (Object.values(state.youthRecruitmentBriefs) as any[])
+        .filter(brief => {
+          const club = state.clubs[brief.clubId];
+          return brief.status === "open" && club?.youthAcademyRating >= 5
+            && club.playerIds.length + (club.academyPlayerIds?.length ?? 0) < 40
+            && (brief.expiresSeason - state.currentSeason) * 52 + brief.expiresWeek - state.currentWeek >= 3;
+        })
+        .sort((left, right) => right.weeklyWageBudget - left.weeklyWageBudget || left.id.localeCompare(right.id));
+      const pool = (Object.values(state.unsignedYouth) as any[])
+        .filter(youth => !youth.placed && !youth.retired && !reportedPlayerIds.has(youth.player.id))
+        .sort((left, right) => Number(right.discoveredBy.includes(state.scout.id)) - Number(left.discoveredBy.includes(state.scout.id))
+          || left.player.lastName.localeCompare(right.player.lastName));
+      const cases = openNeeds.flatMap(brief => {
+        const domestic = state.leagues[state.clubs[brief.clubId].leagueId]?.country.toLowerCase();
+        return pool.filter(youth => youth.country.toLowerCase() === domestic
+          && brief.requiredPositions.includes(youth.player.position) && youth.player.age <= brief.maxAge)
+          .map(youth => ({ brief, youth }));
+      });
+      const first = cases[0];
+      if (!first) throw new Error("No domestic player of the requested age and position matched an open academy place");
+      const { brief, youth } = first;
       const player = youth.player;
-      const contexts = [
-        "schoolMatch",
-        "academyVisit",
-        "grassrootsTournament",
-        "academyTrialDay",
-        "youthFestival",
-        "schoolMatch",
-      ];
-      for (const [contextIndex, context] of contexts.entries()) {
-        store.getState().startObservationSession(
-          context,
-          [{
-            playerId: player.id,
-            name: `${player.firstName} ${player.lastName}`,
-            position: player.position,
-          }],
-          player.id,
-          {
-            activityInstanceId: `organic-placement-${attemptIndex}-${contextIndex}`,
-            returnScreen: "dashboard",
-          },
-        );
-        store.getState().beginSession();
-        for (let phase = 0; phase < 40; phase++) {
-          const session = store.getState().activeSession;
-          if (!session || session.state !== "active") break;
-          const sessionPlayer = session.players.find(
-            (candidate: any) => candidate.playerId === player.id,
-          );
-          if (
-            session.focusTokens.available > 0
-            && !sessionPlayer?.focusedPhases.includes(session.currentPhaseIndex)
-          ) {
-            store.getState().allocateSessionFocus(player.id, "technical");
-          }
-          const current = store.getState().activeSession;
-          const moment = current?.phases[current.currentPhaseIndex]?.moments?.find(
-            (candidate: any) => candidate.playerId === player.id,
-          );
-          if (moment) store.getState().flagSessionMoment(moment.id, "promising");
-          const beforeAdvance = store.getState().activeSession;
-          const atHalftime = Boolean(
-            beforeAdvance?.phases[beforeAdvance.currentPhaseIndex]?.isHalfTime,
-          ) || Boolean(
-            beforeAdvance
-            && beforeAdvance.phases.length >= 3
-            && beforeAdvance.currentPhaseIndex === Math.floor(beforeAdvance.phases.length / 2),
-          );
-          if (atHalftime && !beforeAdvance?.halftimeApproach) {
-            store.getState().setSessionHalftimeApproach("broaden");
-          }
-          store.getState().advanceSessionPhase();
-        }
-        if (store.getState().activeSession?.state !== "reflection") {
-          throw new Error(`Placement observation did not reach reflection for ${player.id}`);
-        }
-        for (const cue of store.getState().activeSession?.cueReadings ?? []) {
-          if (cue.clarity === "missed") continue;
-          const classification = cue.suggestedClassifications.find(
-            (candidate: string) => candidate !== "noConclusion",
-          ) ?? "noConclusion";
-          store.getState().classifySessionEvidence(cue.id, classification);
-        }
-        store.getState().endObservationSession();
+      const api = store.getState;
+      for (const context of ["academyVisit", "trainingVisit", "schoolMatch", "academyTrialDay"]) {
+        const day = api().gameState.schedule.activities.findIndex((a: unknown) => !a);
+        if (day < 0) break;
+        api().scheduleActivity({ type: context, slots: 1, targetId: player.id,
+          description: "Observe " + player.lastName + " for the academy place at " + state.clubs[brief.clubId].name }, day);
+        const booking = api().gameState.schedule.activities[day];
+        if (booking?.type !== context || booking.targetId !== player.id) continue;
+        api().startObservationSession(context, [{
+          playerId: player.id, name: player.firstName + " " + player.lastName, position: player.position,
+        }], player.id, { activityInstanceId: booking.instanceId ? booking.instanceId + ":d" + day : context + "-d" + day, returnScreen: "dashboard" });
+        (window as unknown as FieldworkTestWindow).__WATCH_BOOKED_SUBJECT__(player.id);
       }
-
-      const reportsBefore = state.scout.reportsSubmitted;
-      store.getState().startReport(player.id);
-      store.getState().submitReport(
-        "strongRecommend",
-        `Multi-context academy placement case for ${player.firstName} ${player.lastName}`,
-        ["Repeated technical evidence", "Adaptation discussed with stakeholders"],
-        ["Pathway still requires monitoring"],
-      );
-      const reportState = store.getState().gameState;
-      const sourceReport = (Object.values(reportState.reports) as any[])
-        .filter((report) => report.playerId === player.id)
-        .sort((left, right) => right.submittedWeek - left.submittedWeek)[0];
-      if (!sourceReport || reportState.scout.reportsSubmitted !== reportsBefore + 1) {
-        throw new Error(`Organic placement report was not filed for ${player.id}`);
-      }
-
-      const normalizeCountry = (value: unknown) => String(value ?? "")
-        .toLocaleLowerCase()
-        .replace(/[^a-z]/g, "");
-      const youthCountry = normalizeCountry(youth.country);
-      const targetClub = (Object.values(reportState.clubs) as any[])
-        .filter((club) =>
-          club.youthAcademyRating >= 5
-          && club.playerIds.length + (club.academyPlayerIds?.length ?? 0) < 40
-        )
-        .sort((left, right) => {
-          const leftDomestic = normalizeCountry(reportState.leagues[left.leagueId]?.country)
-            === youthCountry;
-          const rightDomestic = normalizeCountry(reportState.leagues[right.leagueId]?.country)
-            === youthCountry;
-          return Number(rightDomestic) - Number(leftDomestic)
-            || right.youthAcademyRating - left.youthAcademyRating
-            || left.id.localeCompare(right.id);
-        })[0];
-      if (!targetClub) {
-        throw new Error(`No credible academy destination remained for ${player.id}`);
-      }
-
+      api().startReport(player.id);
+      return { youthId: youth.id, playerId: player.id, briefId: brief.id, targetClubId: brief.clubId };
+    });
+    await dismissCareerMomentOverlays(page);
+    await page.getByRole("tab", { name: /^Brief\b/ }).click();
+    await page.getByLabel("Recruitment brief").selectOption(prepared.briefId);
+    await new GamePage(page).submitCurrentReportViaUI("strongRecommend");
+    await page.evaluate(({ playerId, targetClubId, briefId }) => {
+      const store = (window as any).__GAME_STORE__;
+      const state = store.getState().gameState;
+      const report = (Object.values(state.reports) as any[]).find(report => report.playerId === playerId && report.briefId === briefId);
+      if (!report?.evidenceAssessment?.evidenceIds.length) throw new Error("Director proposal was missing its firsthand football evidence");
+      const day = state.schedule.activities.findIndex((a: unknown) => !a);
+      if (day < 0) throw new Error("No planner space remained to present the academy case");
       store.getState().scheduleActivity({
-        type: "writePlacementReport",
-        slots: 1,
-        targetId: player.id,
-        destinationClubId: targetClub.id,
-        placementPitchPosture: "evidenceLed",
-        placementSupportCondition: "playingPathway",
-        description: `Pitch the organic case for ${player.firstName} ${player.lastName}`,
-      }, 0);
+        type: "writePlacementReport", slots: 1, targetId: playerId, destinationClubId: targetClubId,
+        placementPitchPosture: "pathwayLed", placementSupportCondition: "playingPathway",
+        description: "Present the evidenced case for the open academy position",
+      }, day);
       store.getState().setScreen("calendar");
-      return {
-        youthId: youth.id,
-        playerId: player.id,
-        targetClubId: targetClub.id,
-        reputationBeforeDecision: reportState.scout.reputation,
-      };
-    }, attempt);
+    }, prepared);
 
     await advanceCanonicalEmptyWeek(page);
     await advanceCanonicalEmptyWeek(page);
-    const outcome = await page.evaluate(({ youthId, before }) => {
+    const openClub = await page.evaluate(({ youthId }) => {
+      const api = (window as any).__GAME_STORE__.getState();
+      const state = api.gameState;
+      const offers = Object.values(state.placementReports) as Array<{ unsignedYouthId: string; targetClubId: string; offer?: { status: string } }>;
+      const offer = offers.find(candidate => candidate.unsignedYouthId === youthId && candidate.offer?.status === "open");
+      if (!offer) return undefined;
+      api.setScreen("youthScouting");
+      return state.clubs[offer.targetClubId].name as string;
+    }, { youthId: prepared.youthId });
+    if (openClub) {
+      await dismissCareerMomentOverlays(page);
+      await page.getByRole("button", { name: `Recommend ${openClub}`, exact: true }).click();
+      await advanceCanonicalEmptyWeek(page);
+    }
+    const outcome = await page.evaluate(({ youthId, playerId }) => {
       const state = (window as any).__GAME_STORE__.getState().gameState;
       const placement = (Object.values(state.placementReports) as any[]).find(
         (candidate) => candidate.unsignedYouthId === youthId,
@@ -478,18 +416,24 @@ async function earnAcceptedYouthPlacement(page: Page) {
       );
       return {
         response: placement?.clubResponse ?? "missing",
+        quality: placement?.qualityScore,
+        reasons: placement?.offer?.clubReasons ?? (Object.values(state.clubDecisions ?? {}) as any[]).find(decision => decision.placementReportId === placement?.id)?.reasons,
         reputation: state.scout.reputation,
-        reputationGain: state.scout.reputation - before,
+        signingCount: state.playerMovementHistory.filter((m: { playerId: string; type: string }) => m.playerId === playerId && m.type === "youthSigning").length,
+        alumniCount: state.alumniRecords.filter((record: { playerId: string }) => record.playerId === playerId).length,
         acceptedMessage: message?.body ?? "",
       };
-    }, { youthId: prepared.youthId, before: prepared.reputationBeforeDecision });
+    }, { youthId: prepared.youthId, playerId: prepared.playerId });
 
-    attemptedOutcomes.push(outcome.response);
+    const receipt = { ...prepared, ...outcome };
+    await test.info().attach("academy-proposal-" + (attempt + 1) + ".json", {
+      body: JSON.stringify(receipt, null, 2), contentType: "application/json",
+    });
+    attemptedOutcomes.push(JSON.stringify({ response: outcome.response, quality: outcome.quality, reasons: outcome.reasons }));
     if (outcome.response === "accepted") {
-      // The accepted transaction awards +5 exactly (asserted by its message
-      // and the engine invariant). This net spans the otherwise idle response
-      // week as well, so one point of weekly opportunity cost is legitimate.
-      expect(outcome.reputationGain).toBeGreaterThanOrEqual(4);
+      // Transfers and other client work can change standing while the family considers the offer.
+      expect(outcome.signingCount).toBe(1);
+      expect(outcome.alumniCount).toBe(1);
       expect(outcome.acceptedMessage).toContain("increased by 5.0 reputation");
       return outcome;
     }
@@ -499,6 +443,14 @@ async function earnAcceptedYouthPlacement(page: Page) {
 }
 
 test.describe("Organic career journey", () => {
+  test("an open academy position can become a signing through a firsthand case", async ({ gamePage }) => {
+    test.setTimeout(150_000);
+    await gamePage.goto();
+    await gamePage.startNewGame({ firstName: "Local", lastName: "Scout", specialization: "youth", worldSeed: "academy-local-vacancy" });
+    await installFieldworkReader(gamePage.page);
+    await earnAcceptedYouthPlacement(gamePage.page);
+  });
+
   test("fresh Youth work earns a path choice, leadership, retirement, and inherited legacy", async ({ gamePage }) => {
     // This story advances a full season with canonical world processing and
     // closes every player-facing summary/milestone through the rendered UI.
@@ -518,7 +470,8 @@ test.describe("Organic career journey", () => {
     expect(await gamePage.getGameStateValue("scout.careerPath")).toBe("independent");
     expect(await gamePage.getGameStateValue("scout.careerPathChosen")).toBe(false);
 
-    const firstWork = await authorReportsToCount(gamePage.page, 20);
+    await installFieldworkReader(gamePage.page);
+    const firstWork = await authorReportsToThreshold(gamePage.page, 20, 20);
     expect(firstWork.reportCount).toBeGreaterThanOrEqual(5);
     expect(firstWork.reputation).toBeGreaterThanOrEqual(20);
     expect(firstWork.observationCount).toBeGreaterThanOrEqual(firstWork.reportCount);
@@ -552,8 +505,8 @@ test.describe("Organic career journey", () => {
     await expect.poll(() => gamePage.getGameStateValue("scout.careerPathChosen")).toBe(true);
     expect(await gamePage.getGameStateValue("scout.careerPath")).toBe("independent");
 
-    const leadershipWork = await authorReportsToCount(gamePage.page, 51);
-    expect(leadershipWork.reportCount).toBe(51);
+    const leadershipWork = await authorReportsToThreshold(gamePage.page, 51, 30);
+    expect(leadershipWork.reportCount).toBeGreaterThanOrEqual(51);
     expect(leadershipWork.reputation).toBeGreaterThanOrEqual(30);
     expect(leadershipWork.reputation).toBeLessThan(40);
 
@@ -572,6 +525,10 @@ test.describe("Organic career journey", () => {
     expect(foundationCapital.reportRevenue).toBe(foundationCapital.sales * 1_400);
     await earnCourseQualification(gamePage.page, "fa_level_1");
     await earnCourseQualification(gamePage.page, "fa_level_2");
+    if ((await gamePage.getGameStateValue("scout.reputation") as number) < 40) {
+      await earnAcceptedYouthPlacement(gamePage.page);
+    }
+    const qualifiedWork = await authorReportsToThreshold(gamePage.page, leadershipWork.reportCount, 40);
     await gamePage.page.evaluate(() => {
       const store = (window as any).__GAME_STORE__;
       const clubId = Object.keys(store.getState().gameState.clubs)[0];
@@ -606,7 +563,7 @@ test.describe("Organic career journey", () => {
       pathChosen: true,
       independentTier: 2,
       reputation: expect.any(Number),
-      reports: 51,
+      reports: qualifiedWork.reportCount,
       balance: expect.any(Number),
       retainers: 1,
     });
@@ -636,13 +593,16 @@ test.describe("Organic career journey", () => {
     expect(qualificationCapital.balance).toBeGreaterThanOrEqual(12_000);
     await earnCourseQualification(gamePage.page, "fa_level_3");
 
-    // Study and a lapsed early client can reduce current standing. Rebuild it
-    // through fresh, evidence-backed work before claiming a leadership tier.
-    const tierFourWork = await authorReportsToCount(gamePage.page, 66);
-    expect(tierFourWork.reportCount).toBe(66);
-    expect(tierFourWork.reputation).toBeGreaterThanOrEqual(55);
-    const placementOutcome = await earnAcceptedYouthPlacement(gamePage.page);
-    expect(placementOutcome.reputation).toBeGreaterThanOrEqual(60);
+    // The first free week after qualifying is a chance to place a prospect.
+    // Family review and paid work then count alongside reports toward leadership.
+    await earnAcceptedYouthPlacement(gamePage.page);
+    for (let caseIndex = 0; caseIndex < 2; caseIndex++) {
+      if ((await gamePage.getGameStateValue("scout.reputation") as number) >= 56) break;
+      await earnAcceptedYouthPlacement(gamePage.page);
+    }
+    const finalStanding = await authorReportsToThreshold(gamePage.page, 66, 60);
+    expect(finalStanding.reportCount).toBeGreaterThanOrEqual(66);
+    expect(finalStanding.reputation).toBeGreaterThanOrEqual(60);
 
     await gamePage.page.evaluate(() => {
       const store = (window as any).__GAME_STORE__;

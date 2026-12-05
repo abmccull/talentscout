@@ -10,6 +10,7 @@
 
 import type { GuidedMilestoneId } from "@/stores/tutorialStore";
 import { useGameStore } from "@/stores/gameStore";
+import type { GameScreen } from "@/stores/gameStoreTypes";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -104,7 +105,7 @@ const DEFAULT_GUIDED_MILESTONES: GuidedMilestoneDefinition[] = [
     title: "Attend a match",
     mentorText:
       "Here we are. The match is broken into [[match-phase]]s. " +
-      "Watch the play, read the commentary — you're here to assess players, not enjoy the football.",
+      "Read the account and decide whose work to follow.",
     mentorTextFreelance:
       "This is it — your first scouting assignment. " +
       "Each phase shows you what's happening on the pitch. Pay attention.",
@@ -118,11 +119,11 @@ const DEFAULT_GUIDED_MILESTONES: GuidedMilestoneDefinition[] = [
     title: "Focus on a player",
     mentorText:
       "Now focus on a player. " +
-      "Click someone on the pitch or use the focus panel. " +
-      "Focused players reveal more — choose your [[focus-lens]] wisely.",
+      "Choose a shirt before the next passage. " +
+      "The view determines which movements you can file.",
     mentorTextFreelance:
-      "Pick a player to focus on. You can track up to three. " +
-      "Focused players give you better reads on their attributes.",
+      "Follow a player or keep a wider view. " +
+      "The next account describes the action you could see.",
     position: "left",
     interactive: true,
     screen: "match",
@@ -133,7 +134,7 @@ const DEFAULT_GUIDED_MILESTONES: GuidedMilestoneDefinition[] = [
     title: "Complete the match",
     mentorText:
       "Keep advancing through phases. " +
-      "When the match ends, all your [[observation]]s are saved automatically.",
+      "Mark what you saw. Your notebook carries those observations back to the office.",
     mentorTextFreelance:
       "Work through each phase. When the final whistle goes, your [[observation]]s are locked in.",
     position: "top",
@@ -187,7 +188,7 @@ const DEFAULT_GUIDED_MILESTONES: GuidedMilestoneDefinition[] = [
 const YOUTH_GUIDED_MILESTONES: GuidedMilestoneDefinition[] = [
   {
     id: "attendedMatch",
-    target: "observation-begin-session",
+    target: "fieldwork-begin",
     title: "Take the first look",
     mentorText:
       "A school match started early and no academy scout is here yet. One player produced a moment worth a second look. " +
@@ -201,46 +202,36 @@ const YOUTH_GUIDED_MILESTONES: GuidedMilestoneDefinition[] = [
   },
   {
     id: "focusedPlayer",
-    target: ["observation-focus-lens", "observation-focus-panel"],
+    target: "fieldwork-focus",
     title: "Focus on a youth prospect",
     mentorText:
-      "Choose your prospect in Players in view, then choose a lens under Your attention. Stay with a player long enough to test your first impression.",
+      "Pick a shirt before the next passage. You may discover someone outside the original brief.",
     mentorTextFreelance:
-      "Choose a prospect, then a lens under Your attention. Focus trades a broad look for a cleaner read.",
+      "Keep the wider view or follow a shirt. The next account depends on where you look.",
     position: "left",
     interactive: true,
     screen: "observation",
   },
   {
     id: "flaggedBreakthrough",
-    target: [
-      "observation-reactions",
-      "observation-flag-moment",
-      "observation-advance-to-standout",
-    ],
+    target: "fieldwork-mark",
     title: "Record a useful moment",
     mentorText:
-      "Flag an action from your lead and choose an honest reaction: promising, concerning, or interesting. " +
-      "One moment can give you a question to test. It does not settle the player's future.",
+      "Mark an action to keep the wording and its source in your notebook.",
     mentorTextFreelance:
-      "Keep a moment from your lead while it is fresh. Choose the reaction the evidence deserves. " +
-      "A concern can be as useful as a promising action when deciding whether to watch again.",
+      "Mark an action in one step or carry the open question into the next passage.",
     position: "left",
     interactive: true,
     screen: "observation",
   },
   {
     id: "completedMatch",
-    target: [
-      "observation-session-controls",
-      "observation-complete-reflection",
-      "observation-halftime-approach",
-    ],
+    target: ["fieldwork-next", "fieldwork-finish"],
     title: "Complete the observation session",
     mentorText:
-      "Now test the first impression against the rest of the match. Choose a half-time approach, then select Complete Reflection so the doubt stays visible with the highlight.",
+      "Continue for another account or finish the visit when you have seen enough.",
     mentorTextFreelance:
-      "Choose how you will watch the second half. Then select Complete Reflection and keep the uncertainty on the record.",
+      "Finish the visit to take your notes back to the office. You can leave the question open.",
     position: "top",
     interactive: true,
     screen: "observation",
@@ -339,6 +330,11 @@ export function getGuidedMilestone(
   id: GuidedMilestoneId,
 ): GuidedMilestoneDefinition | undefined {
   return getActiveGuidedMilestones().find((m) => m.id === id);
+}
+
+/** The scout can revisit their decision before committing the week, with the guide still available in the diary. */
+export function allowsFiledCaseReview(task: GuidedMilestoneId | null, hasFiledReport: boolean, screen: GameScreen) {
+  return task === "advancedWeek" && hasFiledReport && (screen === "dashboard" || screen === "playerProfile" || screen === "reportHistory");
 }
 
 /** Navigation is restricted only when this career can present an actual task. */

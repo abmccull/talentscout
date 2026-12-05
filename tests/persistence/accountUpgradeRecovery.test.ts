@@ -1,0 +1,28 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { SupabaseCloudSaveProvider } from "@/lib/supabaseCloudSave";
+import golden from "../fixtures/saves/v5-save-record.json";
+
+const fake = vi.hoisted(() => ({
+  select: vi.fn(), eq: vi.fn(), maybeSingle: vi.fn(),
+  getUser: vi.fn(async () => ({ data: { user: { id: "owner" } }, error: null })),
+}));
+vi.mock("@/lib/supabase", () => ({ supabase: {
+  auth: { getUser: fake.getUser }, from: () => fake,
+} }));
+const backup = (schemaVersion: number, name: string) => ({ user_id: "owner", slot: golden.slot, name, saved_at: golden.savedAt,
+  scout_name: golden.scoutName, season: golden.season, week: golden.week, specialization: golden.specialization,
+  reputation: golden.reputation, state: { ...golden, schemaVersion } });
+beforeEach(() => { fake.select.mockReturnValue(fake); fake.eq.mockReturnValue(fake); });
+
+it("recovers the newest valid, owner-matched upgrade source without bypassing a future version", async () => {
+  const cloud = new SupabaseCloudSaveProvider("owner"), early = backup(5, "Before fieldwork"), later = backup(6, "Before large save");
+  const read = (large: unknown, first: unknown) => {
+    fake.maybeSingle.mockResolvedValueOnce({ data: { large_save_previous: large, fieldwork_previous: first }, error: null });
+    return cloud.readFieldworkBackup(golden.slot);
+  };
+  expect((await read(later, early))?.name).toBe(later.name);
+  expect((await read({ ...later, saved_at: 0 }, early))?.name).toBe(early.name);
+  expect((await read({ ...later, user_id: "other" }, early))?.name).toBe(early.name);
+  await expect(read({ ...later, state: { ...later.state, schemaVersion: 8 } }, early)).rejects.toMatchObject({ code: "FUTURE_VERSION" });
+  await expect(read({ ...later, saved_at: 0 }, { ...early, user_id: "other" })).rejects.toMatchObject({ code: "CORRUPT_SAVE" });
+});

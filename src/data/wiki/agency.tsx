@@ -22,7 +22,7 @@ const officeNames: Record<OfficeTier, string> = {
   professional: "Professional Office", hq: "Headquarters",
 };
 const officeRows = Object.values(OFFICE_TIERS).map(office => [
-  officeNames[office.tier], pounds.format(office.monthlyCost), String(office.maxEmployees),
+  officeNames[office.tier], pounds.format(office.monthlyCost), office.tier === "home" ? "1 trainee" : String(office.maxEmployees),
   `+${Math.round(office.qualityBonus * 100)} points`,
 ]);
 const capacityRows = Object.entries(MAX_RETAINERS_BY_TIER).map(([tier, capacity]) => [`Tier ${tier}`, String(capacity)]);
@@ -87,7 +87,8 @@ export const agencyArticles: WikiArticle[] = [
         <Para>
           Your agency can employ five types of staff, each serving a distinct
           function. The number of employees you can hire is capped by your
-          office tier capacity. Pay depends on the employee&apos;s skills and your agency&apos;s reputation.
+          office tier capacity. Compare applicants by their skills, experience,
+          regional knowledge and monthly salary in Office &amp; Staff. The home office has one trainee place.
         </Para>
         <Table
           headers={["Role", "Function"]}
@@ -126,9 +127,9 @@ export const agencyArticles: WikiArticle[] = [
           ]}
         />
         <InfoCard title="Mentees" color="emerald">
-          Mentees start with low quality but can develop into any of the other
-          four roles given enough time and experience. They are the most
-          cost-effective long-term investment.
+          Assign a trainee to fieldwork or fund training to improve their skills.
+          Once they qualify, you can offer a full scout&apos;s salary from a staffed office at agency tier 3.
+          Their track record follows them through promotion and departure.
         </InfoCard>
       </SectionBlock>
     ),

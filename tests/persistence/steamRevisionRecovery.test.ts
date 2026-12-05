@@ -22,9 +22,9 @@ const native = createRequire(import.meta.url)(resolve("electron/steam-cloud.js")
   commitSlot(store: Account, slot: number, bytes: Buffer, encoding: string): void;
   ACCOUNT_BYTES: number; ACCOUNT_FILES: number;
 };
-function record(week: number, slot = 0) {
+function record(week: number, slot = 0, schemaVersion = 5) {
   return Buffer.from(JSON.stringify({ slot, savedAt: week * 100, season: 1, week, scoutName: "J. Moss",
-    specialization: "youth", reputation: 10, name: "Shared career", schemaVersion: 5, state: { currentWeek: week } }));
+    specialization: "youth", reputation: 10, name: "Shared career", schemaVersion, state: { currentWeek: week } }));
 }
 function upload(store: Account, week: number, base: string, slot = 0) {
   return native.commitRevision(store, slot, gzipSync(record(week, slot)), "gzip", base);
@@ -84,6 +84,34 @@ describe("Steam careers changed on two devices", () => {
     cloud.readFile.mockClear();
     expect(native.listRevisions(cloud)).toHaveLength(6);
     expect(cloud.readFile.mock.calls).toEqual([["talentscout_revisions.json"]]);
+  });
+
+  it("writes and reads a v6 fieldwork revision over an original v5 Steam slot", () => {
+    const cloud = account();
+    native.commitSlot(cloud, 0, record(3), "utf8");
+    const previous = native.listRevisions(cloud)[0];
+    const upgraded = native.commitRevision(cloud, 0, gzipSync(record(4, 0, 6)), "gzip", previous.digest);
+    const restored = native.readRevision(cloud, 0, undefined, upgraded);
+    expect(JSON.parse(gunzipSync(restored!).toString())).toMatchObject({ schemaVersion: 6, week: 4 });
+    expect(cloud.files.has("talentscout_0.json")).toBe(true);
+    expect(() => native.commitRevision(cloud, 0, gzipSync(record(5, 0, 8)), "gzip", upgraded)).toThrow();
+    expect(week(cloud)).toBe(4);
+  });
+
+  it("keeps both downgrade checkpoints and a v7 tombstone after mature Steam generations", () => {
+    const cloud = account();
+    const base = upload(cloud, 1, "empty");
+    const write = (week: number, version: number, guard: string) => native.commitRevision(cloud, 0, record(week, 0, version), "utf8", guard);
+    const six = write(2, 6, base), seven = write(3, 7, six);
+    expect(() => write(4, 6, seven)).toThrow(/newer save format/);
+    const next = write(4, 7, seven);
+    const last = write(5, 7, next);
+    const removed = native.commitRevision(cloud, 0, null, "utf8", last, 5600);
+    expect(native.readRevision(cloud, 0, undefined, removed)).toBeNull();
+    expect([...cloud.files.keys()].some(name => name.startsWith("tsv7_0_d_"))).toBe(true);
+    for (const [version, revision] of [[5, base], [6, six]] as const) {
+      expect([...cloud.files.keys()].some(name => name.startsWith(`tsv${version}_0_s_${revision}_`))).toBe(true);
+    }
   });
 
   it("imports a fixed-name v5 career by digest and preserves it while new revisions are compacted", () => {

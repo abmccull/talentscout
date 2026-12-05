@@ -29,6 +29,7 @@ import type {
   TransferSeasonParticipation,
   TransferEvidenceLevel,
   TransferMovementStatus,
+  GameState,
 } from "@/engine/core/types";
 import { LEGACY_SEASON_LENGTH_WEEKS } from "@/engine/core/gameDate";
 import { isFixtureInSeason } from "@/engine/world/fixtures";
@@ -228,9 +229,16 @@ export function buildTransferSeasonParticipation(
   );
 
   const ratings: PlayerMatchRating[] = [];
+  let coveredTeamMatches = 0;
   for (const fixture of relevantFixtures) {
-    const rating = matchRatings[fixture.id]?.[record.playerId];
-    if (rating && hasRecordedParticipation(rating)) ratings.push(rating);
+    const side = fixture.homeClubId === record.toClubId ? "home" : "away";
+    const rows = matchRatings[fixture.id];
+    const rating = rows?.[record.playerId];
+    if (rows && Object.entries(rows).filter(([id, row]) => row.playerId === id && row.fixtureId === fixture.id &&
+      row.fixtureSide === side && hasRecordedParticipation(row)).length >= 11) coveredTeamMatches++;
+    if (rating?.fixtureId === fixture.id && rating.playerId === record.playerId &&
+      (rating.fixtureSide === side || (rating.fixtureSide === undefined && player.clubId === record.toClubId)) &&
+      Number.isFinite(rating.rating) && rating.rating >= 1 && rating.rating <= 10 && hasRecordedParticipation(rating)) ratings.push(rating);
   }
 
   const minutesRatings = ratings.filter((rating) => rating.minutesPlayed !== undefined);
@@ -256,6 +264,7 @@ export function buildTransferSeasonParticipation(
     season: context.completedSeason,
     seasonLength: context.seasonLength,
     teamMatches: relevantFixtures.length,
+    coveredTeamMatches,
     appearances: ratings.length,
     starts: ratings.filter((rating) => rating.started === true).length,
     ...(minutesPlayed !== undefined ? { minutesPlayed } : {}),
@@ -266,7 +275,7 @@ export function buildTransferSeasonParticipation(
     movementStatus,
     evidenceLevel: evidenceLevelFor(
       ratings.length,
-      relevantFixtures.length,
+      coveredTeamMatches,
       context.seasonLength,
       movementStatus,
       recordedInjuryWeeks,
@@ -388,7 +397,7 @@ export function updateTransferRecords(
     // unresolved record keeps being reviewed in later seasons.
     if (
       seasonsSinceTransfer >= MIN_SEASONS_FOR_CLASSIFICATION &&
-      updated.outcome === undefined
+      (updated.outcome === undefined || !updated.accountabilityApplied)
     ) {
       const classified = classifyOutcome(updated, player);
       updated = { ...updated, ...classified };
@@ -430,8 +439,10 @@ export function classifyOutcome(
   void player;
   const appearances = record.appearances ?? 0;
   const avgRating = record.avgMatchRating;
-  const latestMovement = seasons.at(-1)?.movementStatus;
+  const latest = seasons.at(-1);
+  const latestMovement = latest?.movementStatus;
   const teamMatches = seasons.reduce((total, season) => total + season.teamMatches, 0);
+  const confirmedLineups = seasons.reduce((total, season) => total + (season.coveredTeamMatches ?? 0), 0);
   const injuryWeeks = seasons.reduce(
     (total, season) => total + season.recordedInjuryWeeks,
     0,
@@ -449,37 +460,39 @@ export function classifyOutcome(
     .filter((season) => season.avgMatchRating !== undefined)
     .map((season) => season.avgMatchRating as number);
 
+  const recoveredRun = latest && latest.recordedInjuryWeeks === 0 && latest.appearances >= MIN_RATING_SAMPLES &&
+    latest.appearances >= Math.max(1, latest.teamMatches) * 0.4;
+  const injuryLimitsEvidence = injuryWeeks >= injuryBurdenThreshold && appearanceRate < 0.5 && !recoveredRun;
   let outcome: TransferOutcome | undefined;
-  if (teamMatches >= requiredOpportunities && appearanceRate < 0.2) {
-    outcome = "flop";
-  } else if (avgRating !== undefined && appearances >= MIN_RATING_SAMPLES) {
+  if (avgRating !== undefined && appearances >= MIN_RATING_SAMPLES && teamMatches >= requiredOpportunities && !injuryLimitsEvidence) {
     if (avgRating >= 7.2 && appearanceRate >= 0.4) outcome = "hit";
-    else if (avgRating < 6 || appearanceRate < 0.2) outcome = "flop";
-    else outcome = "decent";
+    else if (appearanceRate >= 0.2) outcome = avgRating < 6 ? "flop" : "decent";
   }
 
   // Determine an evidence label. These branches do not pretend to know why a
   // coach selected a player or how they behaved away from recorded matches.
   let outcomeReason: TransferOutcomeReason = "insufficientEvidence";
 
-  if (latestMovement === "retired") {
+  if (outcome === "flop") {
+    outcomeReason = "underperformed";
+  } else if (latestMovement === "retired") {
     outcomeReason = "retired";
   } else if (latestMovement === "movedOn" || latestMovement === "unattached") {
     outcomeReason = "movedOn";
-  } else if (injuryWeeks >= injuryBurdenThreshold && appearanceRate < 0.5) {
+  } else if (injuryLimitsEvidence) {
     outcomeReason = "injury";
   } else if (avgRating !== undefined && avgRating >= 7.2 && outcome === "hit") {
     outcomeReason = "strongPerformance";
   } else if (
-    ratingTrend.length >= 2
+    outcome && ratingTrend.length >= 2
     && ratingTrend.at(-1)! - ratingTrend[0] >= 0.4
   ) {
     outcomeReason = "slowAdaptation";
-  } else if (appearanceRate < 0.35) {
+  } else if (appearanceRate < 0.35 && confirmedLineups >= requiredOpportunities) {
     outcomeReason = "limitedOpportunity";
-  } else if (avgRating !== undefined && avgRating >= 7.3) {
+  } else if (avgRating !== undefined && avgRating >= 7.3 && outcome) {
     outcomeReason = "strongPerformance";
-  } else if (avgRating !== undefined && avgRating < 6) {
+  } else if (avgRating !== undefined && avgRating < 6 && outcome) {
     outcomeReason = "underperformed";
   } else if (avgRating !== undefined && appearances >= MIN_RATING_SAMPLES) {
     outcomeReason = "steadyContribution";
@@ -505,31 +518,42 @@ export function classifyOutcome(
  *
  * Generates an inbox message describing the outcome and its effect on reputation.
  */
+export function hasDeliveredTransferReport(state: GameState, record: TransferRecord): boolean {
+  if (record.scoutId !== state.scout.id || !record.recruitmentOpportunityId) return false;
+  if (record.registrationMovementId && record.deliveredReportId === record.reportId) return true;
+  const id = record.recruitmentOpportunityId.replace(/^recruitment-opportunity:/, "");
+  const delivery = state.reportDeliveries?.[id], report = state.reports?.[record.reportId];
+  // Older transfer records retained an opportunity id but could attach a newer, unrelated report.
+  return !!delivery && delivery.clubId === record.toClubId && delivery.reportId === record.reportId &&
+    report?.playerId === record.playerId && report.scoutId === record.scoutId &&
+    (delivery.deliveredSeason < record.transferSeason ||
+      (delivery.deliveredSeason === record.transferSeason && delivery.deliveredWeek <= record.transferWeek));
+}
+
 export function applyScoutAccountability(
   records: TransferRecord[],
   players: Record<string, Player>,
   clubs: Record<string, { name: string; shortName: string }>,
   currentWeek: number,
   currentSeason: number,
+  deliveredToDestination: (record: TransferRecord) => boolean = record =>
+    !!record.registrationMovementId && !!record.recruitmentOpportunityId && record.deliveredReportId === record.reportId,
 ): {
   updatedRecords: TransferRecord[];
   reputationDelta: number;
   messages: InboxMessage[];
+  adjustments: { record: TransferRecord; delta: number; label: string }[];
 } {
   let reputationDelta = 0;
   const messages: InboxMessage[] = [];
+  const adjustments: { record: TransferRecord; delta: number; label: string }[] = [];
 
   const updatedRecords = records.map((record) => {
     // Only process records that have an outcome but accountability not yet applied
     if (!record.outcome || record.accountabilityApplied) return record;
 
-    const delta =
-      ACCOUNTABILITY_DELTAS[record.scoutConviction]?.[record.outcome] ?? 0;
-
-    if (delta === 0) {
-      // No accountability impact — just mark as applied
-      return { ...record, accountabilityApplied: true };
-    }
+    const delivered = deliveredToDestination(record);
+    const delta = delivered ? ACCOUNTABILITY_DELTAS[record.scoutConviction]?.[record.outcome] ?? 0 : 0;
 
     reputationDelta += delta;
 
@@ -542,7 +566,9 @@ export function applyScoutAccountability(
     const clubName = toClub?.name ?? "Unknown Club";
 
     const reasonLabel = OUTCOME_REASON_LABELS[record.outcomeReason ?? "insufficientEvidence"];
-    const isPositive = delta > 0;
+    const label = delivered ? `Your recommendation of ${playerName} to ${clubName}`
+      : `Your earlier assessment of ${playerName}, who later joined ${clubName} independently`;
+    if (delta) adjustments.push({ record, delta, label });
 
     messages.push({
       id: `accountability_${record.id}_s${currentSeason}w${currentWeek}`,
@@ -551,18 +577,17 @@ export function applyScoutAccountability(
       type: "feedback",
       title: `Transfer Outcome: ${playerName}`,
       body:
-        `Your recommendation of ${playerName} to ${clubName} has been classified as a ${record.outcome}. ` +
-        `${reasonLabel}. ` +
-        `Your reputation has ${isPositive ? "increased" : "decreased"} by ${Math.abs(delta)}.`,
+        `${label} has been classified as a ${record.outcome}. ${reasonLabel}.`,
       read: false,
       actionRequired: false,
       relatedId: record.playerId,
+      relatedEntityType: "player",
     });
 
     return { ...record, accountabilityApplied: true };
   });
 
-  return { updatedRecords, reputationDelta, messages };
+  return { updatedRecords, reputationDelta, messages, adjustments };
 }
 
 // =============================================================================
@@ -590,6 +615,7 @@ export function linkReportsToTransfers(
     playerId: string;
     scoutId: string;
     conviction: ConvictionLevel;
+    recommendedAction?: string;
     clubResponse?: string;
     id: string;
     submittedWeek: number;
@@ -611,6 +637,8 @@ export function linkReportsToTransfers(
     if (
       report.scoutId !== scoutId
       || report.conviction === "note"
+      || report.recommendedAction === "pass"
+      || report.recommendedAction === "monitor"
       || (
         report.submittedSeason > currentSeason
         || (report.submittedSeason === currentSeason && report.submittedWeek > currentWeek)

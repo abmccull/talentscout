@@ -430,7 +430,7 @@ export function getScoutHomeCountry(scout: Scout): string {
   const pinnedHomeCountry = scout.homeCountry ? normalise(scout.homeCountry) : undefined;
   if (pinnedHomeCountry) return pinnedHomeCountry;
 
-  const entries = Object.entries(scout.countryReputations);
+  const entries = Object.entries(scout.countryReputations ?? {});
   if (entries.length === 0) return "england"; // safe fallback
 
   let bestKey = entries[0][0];
@@ -758,7 +758,9 @@ export function getAccessibleFixtures(
     if (fixture.week !== currentWeek) continue;
     if (currentSeason !== undefined && !isFixtureInSeason(fixture, currentSeason)) continue;
     if (fixture.played) continue;
-    if (accessibleLeagueIds.has(fixture.leagueId)) {
+    if (fixture.continentalHostCountry
+      ? normalise(fixture.continentalHostCountry) === locationCountry
+      : accessibleLeagueIds.has(fixture.leagueId)) {
       result.push(id);
     }
   }

@@ -4,6 +4,8 @@
 
 import { test as base, expect, type Page } from "@playwright/test";
 import { mobileNavItem, navItem, SELECTORS } from "./helpers/selectors";
+import { saveFilmMark } from "./helpers/eyeTestWatch";
+import { markNamedFieldAccount } from "./helpers/fieldwork";
 import {
   navigateToGame,
   injectGameState,
@@ -104,7 +106,7 @@ export class GamePage {
     return true;
   }
 
-  private async dismissBlockingDialogs(): Promise<void> {
+  async dismissBlockingDialogs(): Promise<void> {
     // Seeded test careers can legitimately unlock a dense stack of milestone
     // acknowledgements after their first simulated week. Drain the full stack
     // so a late Week Summary cannot strand the canonical advancement helper.
@@ -343,8 +345,8 @@ export class GamePage {
     await this.page.waitForTimeout(300);
   }
 
-  async advanceCanonicalWeek(options: { launchLiveSession?: boolean } = {}): Promise<void> {
-    const { launchLiveSession = false } = options;
+  async advanceCanonicalWeek(options: { launchLiveSession?: boolean; watchSession?: (page: Page) => Promise<void> } = {}): Promise<void> {
+    const { launchLiveSession = false, watchSession } = options;
     await this.page.getByRole("button", { name: /^Advance Week$/ }).click();
 
     const emptyDayAdvance = this.page.getByRole("button", { name: /^Advance$/ });
@@ -384,7 +386,8 @@ export class GamePage {
         if (launchResult === "clicked") {
           const liveSessionStartedAt = Date.now();
           await this.waitForScreen("observation", 10_000);
-          await this.completeObservationViaUI();
+          if (watchSession) await watchSession(this.page);
+          else await this.completeObservationViaUI();
           await this.waitForScreen("weekSimulation", 10_000);
           // Watching and reflecting are player activity, not stalled weekly
           // settlement. Keep their time outside this bounded settlement wait.
@@ -655,21 +658,36 @@ export class GamePage {
 
   async completeObservationViaUI(): Promise<void> {
     await dismissTutorials(this.page);
-    const beginObservation = this.page.locator(
-      '[data-tutorial-id="observation-begin-session"]',
-    );
-    await beginObservation.waitFor({ state: "visible", timeout: 10_000 });
+    const field = this.page.getByTestId("fieldwork-reader");
+    const beginObservation = this.page.locator('[data-tutorial-id="observation-begin-session"]');
+    await field.or(beginObservation).first().waitFor({ state: "visible", timeout: 10_000 });
+    if (await field.isVisible()) {
+      const begin = field.getByTestId("fieldwork-begin");
+      if (await begin.isVisible()) await begin.click();
+      const mark = field.getByTestId("fieldwork-mark");
+      if (await mark.isVisible() && await mark.isEnabled()) await mark.click();
+      else if (await field.getByTestId("fieldwork-focus").isVisible()) {
+        const publiclyNamed = await field.getByTestId("fieldwork-focus").locator("option").allTextContents();
+        if (publiclyNamed.some(name => name.includes(" · "))) await markNamedFieldAccount(this.page);
+      }
+      await field.getByTestId("fieldwork-finish").click();
+      return;
+    }
     await beginObservation.click();
 
+    await this.page.getByTestId("active-observation-layout").waitFor({ state: "visible" });
+    const filmWatch = await this.page.getByRole("group", { name: "Passage playback" }).isVisible();
+    if (filmWatch) await saveFilmMark(this.page);
     const technicalLens = this.page.getByRole("button", { name: /^Use technical lens for / }).first();
     if (await technicalLens.isVisible({ timeout: 1_000 }).catch(() => false)) {
       await technicalLens.click();
     }
 
-    const focusedPlayerName = await this.page.getByRole("button", { name: /^Remove focus from / }).first()
+    const removeFocus = this.page.getByRole("button", { name: /^Remove focus from / }).first();
+    const focusedPlayerName = await removeFocus.isVisible() ? await removeFocus
       .getAttribute("aria-label")
       .then((label) => label?.replace(/^Remove focus from /, "") ?? null)
-      .catch(() => null);
+      .catch(() => null) : null;
 
     let reachedReflection = false;
     for (let step = 0; step < 30; step++) {
@@ -684,10 +702,12 @@ export class GamePage {
             has: this.page.getByRole("heading", { level: 3, name: focusedPlayerName, exact: true }),
           }).getByRole("button", { name: /^Flag (standout|this) moment$/ }).first()
         : this.page.getByRole("button", { name: /^Flag (standout|this) moment$/ }).first();
-      if (await flagMoment.isVisible({ timeout: 300 }).catch(() => false)) {
+      if (!filmWatch && await flagMoment.isVisible({ timeout: 300 }).catch(() => false)) {
         await flagMoment.click();
         await this.page.locator('[data-tutorial-id="observation-promising-reaction"]:visible').first().click();
       }
+      const stay = this.page.getByRole("region", { name: "Touchline decision" }).getByRole("button", { name: "Stay and watch" });
+      if (await stay.isVisible()) await stay.click();
       const halftimeApproach = this.page.getByRole("button", { name: /^Confirm the first read\b/ });
       if (
         await halftimeApproach.isVisible({ timeout: 300 }).catch(() => false)

@@ -1,3 +1,4 @@
+import { saveFilmMark, finishFilmWatch, fileFilmReflection } from "../helpers/eyeTestWatch";
 import type { Page } from "@playwright/test";
 import type { GamePage } from "../fixtures";
 import { test, expect } from "../fixtures";
@@ -64,19 +65,9 @@ async function createListedFirstReport(gamePage: GamePage, scoutLastName: string
   // after its observation, access decision, and initial assessment.
   await expect(page.locator('[data-tutorial-id="nav-calendar"]')).toHaveCount(0);
   await page.getByRole("button", { name: "Watch the match", exact: true }).click();
-  await page.getByRole("button", { name: /^Use technical lens for / }).click();
-  await expect(page.getByRole("button", { name: /^Remove focus from / }).first()).toBeVisible();
-
-  const watchControls = page.getByTestId("mobile-observation-controls");
-  await watchControls.getByRole("button", { name: "Next phase", exact: true }).click();
-  await page.locator('[data-tutorial-id="observation-flag-moment"]:visible').click();
-  await page.locator('[data-tutorial-id="observation-promising-reaction"]:visible').click();
-  await page.getByRole("button", { name: /^Confirm the first read\b/ }).click();
-  await watchControls.getByRole("button", { name: "Next phase", exact: true }).click();
-  await watchControls.getByRole("button", { name: "Reflect on the watch", exact: true }).click();
-  await page.getByRole("group", { name: "What did this passage show?" })
-    .getByRole("radio").first().check();
-  await page.getByRole("button", { name: "Complete Reflection", exact: true }).click();
+  await saveFilmMark(page, { interpretation: "noConclusion" });
+  await finishFilmWatch(page, "confirm");
+  await fileFilmReflection(page);
   await gamePage.waitForScreen("openingDiscovery");
 
   const sessionOutcome = await gamePage.page.evaluate(() => {
@@ -98,8 +89,10 @@ async function createListedFirstReport(gamePage: GamePage, scoutLastName: string
       observationCount: observations.length,
       discoveryCount: (state?.discoveryRecords ?? []).length,
       interactiveObservationCount: interactiveObservations.length,
-      focusedObservationCount: interactiveObservations.filter(
-        (observation) => observation.focusLens === "technical",
+      markedPlayerObservations: interactiveObservations.filter((observation) =>
+        journalEntries.some((entry) => entry.eyeTestMarks?.some((mark: any) =>
+          mark.playerId === observation.playerId && observation.eyeTestMarkIds?.includes(mark.id),
+        )),
       ).length,
       replacedFallbackObservationCount: replacedFallbackObservations.length,
       durableFlagCount: journalEntries.reduce(
@@ -114,7 +107,7 @@ async function createListedFirstReport(gamePage: GamePage, scoutLastName: string
         evidencePlayerIds.has(youth.player.id)
         && youth.discoveredBy.includes(state.scout.id),
       ).length,
-      insightPoints: state?.scout.insightState?.points ?? 0,
+      practicedPlayers: state?.scout.development?.watchWeek?.playerIds ?? [],
       unlockedPerks: state?.scout.unlockedPerks ?? [],
     };
   });
@@ -123,16 +116,15 @@ async function createListedFirstReport(gamePage: GamePage, scoutLastName: string
     sessionOutcome.observationCount > 0 || sessionOutcome.discoveryCount > 0,
   ).toBe(true);
   expect(sessionOutcome.interactiveObservationCount).toBeGreaterThan(0);
-  expect(sessionOutcome.focusedObservationCount).toBeGreaterThan(0);
+  expect(sessionOutcome.markedPlayerObservations).toBeGreaterThan(0);
   expect(sessionOutcome.replacedFallbackObservationCount).toBe(0);
   expect(sessionOutcome.durableFlagCount).toBeGreaterThan(0);
   expect(sessionOutcome.linkedObservationCount).toBe(
     sessionOutcome.interactiveObservationCount,
   );
   expect(sessionOutcome.reportablePipelineCount).toBeGreaterThan(0);
-  // The live opening banks insight immediately; specialization practice is
-  // awarded when the scheduled week settles, asserted in the next-week journey.
-  expect(sessionOutcome.insightPoints).toBeGreaterThan(0);
+  // An honestly inconclusive reading with a next test earns judgment practice.
+  expect(sessionOutcome.practicedPlayers).toHaveLength(1);
   expect(sessionOutcome.unlockedPerks).toContain("youth_grassroots_access");
   expect(sessionOutcome.unlockedPerks).not.toContain("youth_academy_access");
 
@@ -192,9 +184,10 @@ test.describe("Youth Early Access", () => {
       viewedDashboard: false,
     });
     await expect(
-      gamePage.page.getByRole("heading", { name: "The match started early." }),
+      gamePage.page.getByRole("heading", { name: "Your first look" }),
     ).toBeVisible();
-    await expect(gamePage.page.getByRole("group", { name: "What are you here to learn?" })).toBeVisible();
+    await expect(gamePage.page.getByTestId("fieldwork-reader")).toBeVisible();
+    await expect(gamePage.page.getByRole("group", { name: "What are you here to learn?" })).toHaveCount(0);
     await expect(gamePage.page.getByRole("button", { name: "Watch the match", exact: true })).toBeEnabled();
     await expect(gamePage.page.getByRole("dialog", { name: "Mentor: Take the first look" })).toHaveCount(0);
     await expect(gamePage.page.locator('[data-tutorial-id="nav-calendar"]')).toHaveCount(0);

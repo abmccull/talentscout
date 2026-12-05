@@ -31,8 +31,8 @@ import type {
   ScoutingQuestionId,
 } from "@/engine/core/types";
 import { ACTIVITY_MODE_MAP, VENUE_PHASE_RANGES } from "@/engine/observation/types";
-import { getStrategicChoiceResolutions } from "@/engine/observation/quickInteraction";
-import { createObservationSituation } from "@/engine/observation/situations";
+import { getStrategicChoiceResolutions } from "./strategicChoiceResults";
+import { createObservationSituation, createReturnGameSituation } from "@/engine/observation/situations";
 import { getSupportedCueClassifications } from "@/engine/scout/cueSemantics";
 import {
   buildContextualScoutingQuestions,
@@ -221,11 +221,25 @@ export function createSession(
   rng: RNG,
 ): ObservationSession {
   const mode: ObservationMode =
-    ACTIVITY_MODE_MAP[config.activityType] ?? "fullObservation";
+    config.eyeTestFollowUp || config.fieldVisitReturn || config.commissionVisitId || config.staffReferralWatch || config.mandateVisit
+      ? "fullObservation" : (ACTIVITY_MODE_MAP[config.activityType] ?? "fullObservation");
 
-  const phaseCount = resolvePhaseCount(config.activityType, rng);
-  const emptyPhases = buildEmptyPhases(phaseCount, mode, config.seed);
-  const phases = markHalftimePhase(emptyPhases, mode);
+  // A return visit tests one question in two independent possessions within one calendar slot.
+  const returnMatch = config.eyeTestFollowUp?.match ?? config.fieldVisitReturn?.match;
+  const phaseCount = returnMatch ? 2 : resolvePhaseCount(config.activityType, rng);
+  const emptyPhases = buildEmptyPhases(phaseCount, mode, config.seed).map((phase) => returnMatch
+    ? { ...phase, minute: (returnMatch === "smallSided" ? [8,24] : [18,66])[phase.index] }
+    : phase);
+  const phases = markHalftimePhase(emptyPhases, mode).map((phase,index) => {
+    const ground=config.observationGround;
+    if (!ground || mode!=="fullObservation") return phase;
+    const duration=ground.setting==="futsal"?40:ground.setting==="street"?28:ground.playersPerSide<=7?50:90;
+    if(returnMatch || phaseCount<3) return {...phase,minute:Math.max(1,Math.round(phase.minute*duration/90))};
+    const halfIndex=Math.floor(phaseCount/2);
+    const elapsed=index<=halfIndex?index/halfIndex:1+(index-halfIndex)/(phaseCount-1-halfIndex);
+    // The board and all captured film share this clock, including exactly 20:00 at futsal half-time.
+    return {...phase,minute:Math.max(1,Math.round(elapsed*duration/2))};
+  });
 
   const tokensPerHalf = TOKENS_PER_HALF[mode];
   const identitySuffix =
@@ -233,7 +247,7 @@ export function createSession(
       ? `instance-${config.activityInstanceId}`
       : `session-${config.week}-${config.season}`;
   const sessionId = makeId(config.seed, identitySuffix);
-  const situation = createObservationSituation({
+  const situationInput = {
     activityType: config.activityType,
     seed: config.seed,
     venueType: config.venueType,
@@ -241,7 +255,10 @@ export function createSession(
     culturalInsights: config.culturalInsights,
     calendarEffects: config.culturalCalendarEffects,
     travelPosture: config.travelPosture,
-  });
+  };
+  const situation = returnMatch
+    ? createReturnGameSituation(situationInput, returnMatch)
+    : createObservationSituation(situationInput);
   const players = buildSessionPlayers(config);
   const targetPlayer = players.find((player) => player.playerId === config.targetPlayerId)
     ?? players[0];
@@ -258,6 +275,12 @@ export function createSession(
   return {
     id: sessionId,
     activityInstanceId: config.activityInstanceId,
+    ...(config.observationGround ? { observationGround: config.observationGround } : {}),
+    ...(config.eyeTestFollowUp ? { eyeTestFollowUp: config.eyeTestFollowUp } : {}),
+    ...(config.fieldVisitReturn ? { fieldVisitReturn: config.fieldVisitReturn } : {}),
+    ...(config.commissionVisitId ? { commissionVisitId: config.commissionVisitId } : {}),
+    ...(config.staffReferralWatch && { staffReferralWatch: true }),
+    ...(config.mandateVisit && { mandateVisit: config.mandateVisit }),
     targetPlayerId: config.targetPlayerId,
     mode,
     activityType: config.activityType,
@@ -376,6 +399,7 @@ export function advanceSessionPhase(
   }
   if (
     session.mode === "fullObservation"
+    && !session.fieldwork
     && isHalfTimePhase(session, session.currentPhaseIndex)
     && !session.halftimeApproach
   ) {
@@ -492,7 +516,7 @@ export function classifySessionEvidence(
   cueId: string,
   classification: EvidenceClassificationId,
 ): ObservationSession {
-  if (session.state !== "reflection") return session;
+  if (session.state !== "reflection" || session.eyeTestVersion === 1) return session;
   const cue = session.cueReadings?.find((candidate) => candidate.id === cueId);
   if (!cue || !getSupportedCueClassifications(cue).includes(classification)
     || (classification !== "noConclusion" && !cue.suggestedClassifications.includes(classification))) return session;
@@ -881,15 +905,16 @@ export function addReflectionNote(
  * autosave or preview purposes.
  */
 export function getSessionResult(session: ObservationSession): SessionResult {
-  const focusedPlayerIds = Array.from(
-    new Set(
+  const focusedPlayerIds = session.eyeTestVersion === 1
+    ? [...new Set((session.eyeTestMarks ?? []).filter((mark) => !mark.contextual).map((mark) => mark.playerId))]
+    : Array.from(new Set(
       session.players
         .filter((player) => player.focusedPhases.length > 0)
         .map((player) => player.playerId),
     ),
   );
 
-  const phasesCompleted =
+  const phasesCompleted = session.fieldwork?.finishedAtTouchline ? session.fieldwork.completedPassages?.length ?? 0 :
     session.state === "complete" || session.state === "reflection"
       ? session.phases.length
       : session.currentPhaseIndex + 1;
@@ -1001,8 +1026,9 @@ export function isHalfTimePhase(
     return true;
   }
 
-  // Fallback: structural midpoint calculation.
-  if (session.mode !== "fullObservation") {
+  // A short practice visit has two passages and no halftime decision.
+  // Older full-match saves can still infer their missing halftime flag.
+  if (session.mode !== "fullObservation" || session.phases.length < 3) {
     return false;
   }
 

@@ -371,6 +371,8 @@ export interface AtmosphereEvent {
  * are easier or harder to observe accurately.
  */
 export interface VenueAtmosphere {
+  /** Whether the play takes place inside a weatherproof hall. */
+  indoor?: boolean;
   /** Type identifier for the venue (maps to YouthVenueType or ActivityType). */
   venueType: string;
   /**
@@ -550,6 +552,8 @@ export interface SessionPhase {
  * The full PlayerProfile lives in GameState; this is a lightweight session view.
  */
 export interface SessionPlayer {
+  clubId?: string;
+  age?: number;
   /** Reference to the PlayerProfile id in GameState. */
   playerId: string;
   /** Display name for the session UI. */
@@ -558,6 +562,18 @@ export interface SessionPlayer {
   position: string;
   /** Optional tactical role snapshot used only to tailor observation questions. */
   naturalRole?: PlayerRole;
+  /** Private, blended first-touch and decision skill for generating visible play. */
+  receivingCraft?: number;
+  /** Private performance inputs for new internal recordings. Never copied onto a shirt, mark or film. */
+  footballSkills?: {
+    firstTouch: number; anticipation: number; decisionMaking: number; passing: number;
+    finishing: number; marking: number; tackling: number; agility: number;
+  };
+  /** Inputs at kick-off. The recording keeps visible touches and runs only. */
+  playingFoot?: "left" | "right" | "both";
+  matchForm?: number;
+  runningPace?: number;
+  clubStyle?: { pressingIntensity: number; width: number };
   /** Whether the scout currently has a focus token allocated to this player. */
   isFocused: boolean;
   /** Phase indices (0-based) during which the scout focused on this player. */
@@ -578,6 +594,34 @@ export interface SessionPlayer {
  * into a SessionResult when state reaches 'complete'.
  */
 export interface ObservationSession {
+  /** Staff can review only evidence gathered with a kit present when the visit began. */
+  fieldKitAtArrival?: boolean;
+  fieldAccount?: import("../fieldwork/account").FieldVisitAccount;
+  fieldReadingDraft?: {factId:string; reading:import("../fieldwork/account").FieldReading};
+  /** Other simultaneously booked tournament pitches; a switch takes effect at the next window. */
+  fieldPitches?: {id:string; ground:import("../world/observationGroundTypes").GroundSnapshot; account:import("../fieldwork/account").FieldVisitAccount}[];
+  nextFieldPitchId?: string;
+  /** Recorded once for a new watch. An earlier save can still finish its original film. */
+  recordedFilm?: import("./touchlineFilmTypes").PhysicalEyeTestClip[];
+  observationGround?: import("../world/observationGrounds").GroundSnapshot;
+  /** Absent on a legacy watch in progress: finish using its original evidence rules. */
+  eyeTestVersion?: 1;
+  /** Fieldwork interactions are frozen with a visit so earlier saves keep their original flow. */
+  fieldwork?: { subjectId?: string; completedPassages?: number[]; finishedAtTouchline?: true };
+  commissionVisitId?: string;
+  fieldVisitReturn?: import("../core/types/activities").Activity["fieldVisitReturn"];
+  staffReferralWatch?: true;
+  mandateVisit?: import("../core/types/activities").Activity["mandateVisit"];
+  fieldVisitOpponent?: import("../core/types/activities").Activity["returnOpponent"];
+  /** Missing on older in-progress watches, whose original footage must stay reproducible. */
+  contextualFilm?: true;
+  /** The itinerary day for this particular watch, if it was actually booked. */
+  watchedDayIndex?: number;
+  eyeTestFollowUp?: import("../core/types/scouting").PlannedEyeTest;
+  watchSourceId?: string;
+  eyeTestMarks?: import("../core/types/scouting").EyeTestMark[];
+  /** Phases which have contributed observation insight, including previously awarded legacy marks. */
+  eyeTestInsightPhases?: number[];
   touchlineDecision?: import("../core/types/youth").TouchlineDecision;
   /** Prospect explicitly associated with the activity. General briefings have no subject. */
   targetPlayerId?: string;
@@ -663,6 +707,13 @@ export interface ObservationSession {
  * Passed to the session factory function.
  */
 export interface SessionConfig {
+  /** A booked client second watch is played on its actual pitch. */
+  commissionVisitId?: string;
+  staffReferralWatch?: true;
+  mandateVisit?: import("../core/types/activities").Activity["mandateVisit"];
+  fieldVisitReturn?: import("../core/types/activities").Activity["fieldVisitReturn"];
+  observationGround?: import("../world/observationGrounds").GroundSnapshot;
+  eyeTestFollowUp?: import("../core/types/scouting").PlannedEyeTest;
   /** The scheduled activity type determining mode and phase count. */
   activityType: ActivityType;
   /** Scheduled activity instance key (calendar instanceId or deterministic fallback). */

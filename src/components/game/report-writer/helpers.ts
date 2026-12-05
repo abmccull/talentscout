@@ -184,6 +184,7 @@ interface BuildStructuredReportInputArgs {
   presentationApproach: YouthPresentationApproach;
   recruitmentNeed: string;
   recommendedAction: StructuredReportInput["recommendedAction"];
+  seniorMinutesForecast?: StructuredReportInput["seniorMinutesForecast"];
   selectedRiskAssessments: ReportRiskAssessment[];
   estimatedWeeklyWage: number;
   verificationDeadline?: {
@@ -204,6 +205,7 @@ export function buildStructuredReportInput({
   presentationApproach,
   recruitmentNeed,
   recommendedAction,
+  seniorMinutesForecast,
   selectedRiskAssessments,
   estimatedWeeklyWage,
   verificationDeadline,
@@ -282,6 +284,7 @@ export function buildStructuredReportInput({
     recruitmentNeed,
     projectedRole,
     recommendedAction,
+    ...(seniorMinutesForecast ? { seniorMinutesForecast } : {}),
     riskFactors: selectedRiskAssessments
       .filter((risk) => risk.id !== "noMaterialSignal")
       .map((risk) =>

@@ -1,0 +1,7 @@
+{
+  "name": "@talentscout/squirrel-temp-cleanup",
+  "version": "0.0.0-talentscout.squirrel.1",
+  "private": true,
+  "description": "Literal-path cleanup for electron-winstaller's temp@0.9.4 callback API",
+  "main": "index.cjs"
+}

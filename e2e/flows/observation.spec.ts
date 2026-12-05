@@ -1,6 +1,57 @@
 import { test, expect } from "../fixtures";
+import type { useGameStore } from "../../src/stores/gameStore";
 
 const IS_YOUTH_EARLY_ACCESS = process.env.NEXT_PUBLIC_YOUTH_EARLY_ACCESS !== "false";
+
+test("a first-team scout can follow the right back and mark the second runner's arrival", async ({ gamePage, page }, testInfo) => {
+  test.skip(IS_YOUTH_EARLY_ACCESS, "Official fixture attendance belongs to the full edition");
+  // First eligible sighting in the preregistered English study. The career resolves the fixture itself.
+  type StudyWindow = Window & { __GAME_STORE__: typeof useGameStore };
+  const fixtureId = "fixture-league-premier-s1-w02-0016";
+  const rightBackId = "03d74b8f-8341-48a6-ba58-16eeb2a87a89";
+  await gamePage.goto();
+  await page.evaluate(async () => {
+    await (window as unknown as StudyWindow).__GAME_STORE__.getState().startNewGame({
+      scoutFirstName: "Sam", scoutLastName: "Field", scoutAge: 32,
+      specialization: "firstTeam", difficulty: "normal", worldSeed: "fieldwork-far-post-v1/england/01",
+      selectedCountries: ["england"], startingCountry: "england", openingMode: "desk",
+      skillAllocations: { technicalEye: 2, psychologicalRead: 2, playerJudgment: 2, potentialAssessment: 2 },
+    });
+  });
+  await page.evaluate(async () => {
+    const store = (window as unknown as StudyWindow).__GAME_STORE__;
+    store.getState().startWeekSimulation();
+    await store.getState().fastForwardWeek();
+  });
+  await page.getByRole("dialog", { name: "Week Summary" }).getByRole("button",
+    { name: /Close week summary|Continue to milestone|Continue to promotion/ }).click();
+  await gamePage.dismissBlockingDialogs();
+  await page.evaluate(id => {
+    const api = (window as unknown as StudyWindow).__GAME_STORE__.getState();
+    if (api.gameState?.currentWeek !== 2 || !api.scheduleMatch(id)) throw new Error("The reference fixture could not be booked in week two");
+    api.startMatch(id);
+  }, fixtureId);
+  const reader = page.getByRole("region", { name: "Match visit", exact: true });
+  const focus = reader.getByLabel("Watch next spell");
+  await expect(focus.locator('option[value="' + rightBackId + '"]')).toHaveText(/ · RB$/);
+  await focus.selectOption(rightBackId);
+  const action = reader.getByRole("listitem").filter({ hasText: "The second runner controls the delivery at the far post" });
+  for (let spell = 0; spell < 15 && !await action.isVisible(); spell++) {
+    await reader.getByRole("button", { name: "Next Phase", exact: true }).click();
+  }
+  await expect(action).toContainText("51′");
+  await expect(action).toContainText("The right back follows the first runner inside");
+  await action.getByRole("button", { name: /^Mark .+ at 51 minutes$/ }).click();
+  await expect(reader.getByRole("status")).toHaveText("1 observation marked");
+  await page.screenshot({ path: testInfo.outputPath("right-back-at-the-far-post.png") });
+  await reader.getByRole("button", { name: /Finish visit now|End Match/ }).click();
+  const archive = await page.evaluate(id => (window as unknown as StudyWindow).__GAME_STORE__.getState()
+    .gameState!.fixtures[id].fieldworkAccount, fixtureId);
+  expect(archive?.marks).toHaveLength(1);
+  expect(archive?.spells.flatMap(spell => spell.accounts).find(fact => archive.marks.includes(fact.id)))
+    .toMatchObject({ playerId: rightBackId, problemId: "rb-back-post-second-runner", minute: 51 });
+  gamePage.expectNoConsoleErrors();
+});
 
 test.describe("Planned full-game fixture and match observation flow", () => {
   test.skip(
@@ -46,6 +97,38 @@ test.describe("Planned full-game fixture and match observation flow", () => {
     await expect(summary).toBeVisible();
     await summary.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(page.locator('[data-game-screen="calendar"]')).toBeVisible();
+    gamePage.expectNoConsoleErrors();
+  });
+
+  test("marks a witnessed official account and reads it back after finishing early", async ({ gamePage }) => {
+    const page=gamePage.page;
+    const fixtureId=await page.evaluate(() => {
+      const api=(window as any).__GAME_STORE__.getState();
+      const state=api.gameState;
+      const f=(Object.values(state.fixtures) as any[]).find(f=>!f.played && f.week===state.currentWeek
+        && state.clubs[f.homeClubId] && state.clubs[f.awayClubId] && f.simulationDetail!=="abstract");
+      if(!f || !api.scheduleMatch(f.id)) throw Error("No bookable full-career fixture");
+      api.startMatch(f.id);
+      return f.id;
+    });
+    const screen=page.getByRole("region",{name:"Match visit",exact:true});
+    await expect(screen.getByLabel("Watch next spell")).toBeVisible();
+    const mark=screen.getByRole("button",{name:/^Mark .+ at [0-9]+ minutes$/}).first();
+    for(let i=0;i<18 && !await mark.isVisible();i++) await screen.getByRole("button",{name:"Next Phase",exact:true}).click();
+    await mark.click();
+    await expect(screen.getByRole("status")).toHaveText("1 observation marked");
+    await screen.getByText("Add your reading",{exact:true}).click();
+    await screen.getByLabel("What did you make of it?").fill("I need another look at the support runner.");
+    await screen.getByRole("button",{name:"Save reading",exact:true}).click();
+    await screen.getByRole("button",{name:/Finish visit now|End Match/}).click();
+    const summary=page.locator('[data-game-screen="matchSummary"]');
+    await expect(summary.getByText(/Your reading · I need another look/)).toBeVisible();
+    const result=await page.evaluate((fixtureId:string)=>{
+      const game=(window as any).__GAME_STORE__.getState().gameState;
+      return {played:game.fixtures[fixtureId].played,marks:game.fixtures[fixtureId].fieldworkAccount.marks.length,
+        observations:Object.values(game.observations).filter((o:any)=>o.matchId===fixtureId && o.fieldworkMarkIds?.length).length};
+    },fixtureId);
+    expect(result).toEqual({played:true,marks:1,observations:1});
     gamePage.expectNoConsoleErrors();
   });
 

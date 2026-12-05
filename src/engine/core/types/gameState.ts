@@ -82,12 +82,16 @@ import type {
   UnsignedYouth,
 } from "./youth";
 
-export const WATCHLIST_TAGS = ["track", "readyToPitch", "tooRisky", "longTerm"] as const;
+export const WATCHLIST_TAGS = ["track", "readyToPitch", "tooRisky", "longTerm", "passedForNow"] as const;
 export type WatchlistTag = (typeof WATCHLIST_TAGS)[number];
 export type ShadowSquadRole = "firstChoice" | "cover";
 export type ShadowSquad = Partial<Record<Position, Partial<Record<ShadowSquadRole, string>>>>;
 
 export interface GameState {
+  /** Recently witnessed problems, grouped by visit. Used only to choose between equally relevant accounts. */
+  fieldworkExposureHistory?: import("../../fieldwork/history").FieldworkExposureHistory;
+  /** Internal career setting for future film. Existing saves can opt in from Gameplay settings. */
+  observationRecordingVersion?: 3;
   /** First-assignment guide choice. Missing in legacy saves; false keeps navigation open. */
   guidedSessionRequested?: boolean;
   /** Durable observed-person photo reservations; retained after player history compaction. */
@@ -111,6 +115,8 @@ export interface GameState {
   clubs: Record<string, Club>;
   players: Record<string, Player>;
   fixtures: Record<string, Fixture>;
+  /** Current continental editions, registered from the previous season's completed domestic tables. */
+  continentalCompetitions?: import("../../world/continentalCompetition").ContinentalCompetition[];
 
   // Scout's personal working data keyed by entity ID
   observations: Record<string, Observation>;
@@ -195,11 +201,14 @@ export interface GameState {
   unlockedTools: ToolId[];
   /** Manager profiles per club (manager scouting preferences). */
   managerProfiles: Record<string, ManagerProfile>;
+  /** Displaced managers who may fill a later domestic vacancy. Bounded to sixteen recent people. */
+  availableManagers?: { profile: ManagerProfile; season: number; week: number }[];
 
   // --- Phase 3 extensions (stubbed) ---
 
   /** Current transfer window state. */
   transferWindow?: TransferWindowState;
+  urgentAssessment?: import("./urgentAssessment").CareerUrgentAssessment;
   /** Pre-defined season calendar events. */
   seasonEvents: SeasonEvent[];
   /** Daily schedule (used during transfer windows). */
@@ -216,6 +225,8 @@ export interface GameState {
 
   /** Records of player discoveries and their career trajectories. */
   discoveryRecords: DiscoveryRecord[];
+  /** Named event sheets retained on attendance, independent of firsthand evidence and discovery awards. */
+  fieldVisitRosters?: Record<string, import("./activities").FieldVisitRoster>;
   /** Historical performance snapshots for analytics. */
   performanceHistory: ScoutPerformanceSnapshot[];
   /** Exact-once age, tenure, peak-tier, and final-chapter chronology. */
@@ -236,11 +247,30 @@ export interface GameState {
    * locked decisions or make their rewards available again.
    */
   activeObservationSession?: import("../../observation/types").ObservationSession | null;
+  /** The watched passages regenerate from the official fixture and the career seed on load. */
+  activeFixtureWatch?: { commentaryOnly?: true; commentaryTargetId?: string | null; fixtureId: string; currentPhase: number; focusSelections: import("./scouting").FocusSelection[]; fieldwork?: import("../../match/officialFieldworkTypes").OfficialFieldworkProgress };
+  /** Private working intentions from a completed visit, pending a real planner slot. */
+  fieldworkPlans?: { sessionId: string; activity: import("./activities").Activity }[];
 
   /** Player IDs bookmarked by the scout for quick access. */
   watchlist: string[];
   watchlistTags?: Record<string, WatchlistTag>;
+  /** The scout's dated private pass and the last change they chose to leave alone. */
+  prospectPassBook?: Record<string, {
+    passed?: import("./player").GameDate & { note?: string; journalId?: string; position?: Position; priorReportId?: string };
+    handled?: import("./player").GameDate & { passId: string; changeKey: string; choice: "track" | "stand" };
+    callbackPassId?: string;
+  }>;
   watchlistNotes?: Record<string, string>;
+  /** Open working questions and receipts from subsequent visits, keyed by canonical player ID. */
+  followUpQuestions?: Record<string, import("../../observation/watchQuestionDefinitions").FollowUpQuestion>;
+  /** Completed, dated watches survive closing or changing a question. */
+  followUpWatchHistory?: import("../../observation/watchQuestionDefinitions").FollowUpWatchHistory;
+  trialEnquiries?: import("../../finance/trialEnquiries").TrialEnquiryBook;
+  trialComparisons?: import("../../finance/trialComparisonRecords").TrialComparisonBook;
+  prospectBacking?: import("./prospectBacking").ProspectBackingBook;
+  placementFollowThrough?: import("../../finance/placementFollowThrough").PlacementFollowThroughBook;
+  privateProspectRatings?: Record<string, import("@/types/privateProspectRating").PrivateProspectRating[]>;
   shadowSquad?: ShadowSquad;
 
   /** Hidden intel gathered from contacts, keyed by playerId. */
@@ -250,6 +280,8 @@ export interface GameState {
 
   /** Unsigned youth players in the world, keyed by ID. */
   unsignedYouth: Record<string, UnsignedYouth>;
+  /** Name pools frozen with this world's data packs, shared with the weekly worker. */
+  regionalYouthCountries?: Record<string, import("@/data/types").YouthCountryProfile>;
   /** Placement reports for unsigned youth, keyed by ID. */
   placementReports: Record<string, PlacementReport>;
   /** Gut feelings accumulated by the scout. */
@@ -276,6 +308,8 @@ export interface GameState {
   retiredPlayers: Record<string, Player>;
   /** Append-only canonical history of all player lifecycle movements. */
   playerMovementHistory: PlayerMovementEvent[];
+  /** Prospective first-team introductions; old careers have none until the owner sends one. */
+  seniorIntroductions?: Record<string, import("./seniorIntroduction").SeniorIntroduction>;
   /** Bounded, authoritative cross-entity archive written at season rollover. */
   worldHistory?: import("../../world/worldHistory").WorldHistoryState;
   /** Authoritative club recruitment-philosophy changes resolved at season start. */

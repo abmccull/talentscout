@@ -38,7 +38,28 @@ export interface AttributeAssessment {
   domain: AttributeDomain;
 }
 
+export type SeniorMinutesForecast = "debut" | "sustainedMinutes";
+
+/** A senior scout may leave their wage estimate unknown on this revision. */
+export interface SeniorReportFiling {
+  action?: "pass";
+  estimatedWeeklyWage: number | null;
+}
+
 export interface ScoutReport {
+  /** Marked official-sheet context, excluded from all calculations of firsthand confidence. */
+  publicMatchSheet?: { factId: string; fixtureId: string; minute: number; detail: string }[];
+  /** Receipt for an explicitly shared urgent assessment. No placement or cash is implied. */
+  urgentAssessmentDelivery?: { requestId: string; clubId: string; season: number; week: number };
+  /** An owner's explicit endorsement of a signed-off colleague's match report for one vacancy. */
+  staffVacancySource?: { workProductId: string; callId: string };
+  seniorPassDeliveries?: { clubId: string; callId: string; season: number; week: number }[];
+  /** Public position on the team sheet or player dossier when the scout recommended passing. */
+  positionAtPass?: Position;
+  /** A dated forecast of senior opportunity during the first two academy seasons. */
+  seniorMinutesForecast?: SeniorMinutesForecast;
+  /** Independent firsthand fixtures, activities or sessions actually cited when this report was filed. */
+  forecastWatchSourceIds?: string[];
   id: string;
   /** Stable causal case that owns every revision, delivery, and later outcome. */
   caseId?: string;
@@ -54,8 +75,12 @@ export interface ScoutReport {
   submittedSeason: number;
   /** Observation records consumed by this immutable report revision. */
   evidenceObservationIds?: string[];
+  /** Known fixture/appointment identities already consumed across this case's revisions. */
+  evidenceWatchSourceIds?: string[];
   /** The recipient already credited for filing this revision. */
   creditedClientClubId?: string;
+  /** Explicit delivery of a filed revision under this named retainer; cash closes separately. */
+  retainerDelivery?: { contractId: string; clubId: string; season: number; week: number };
   /** Scheduled desk preparation consumed by this authored revision. */
   preparationWorkItemId?: string;
 
@@ -107,6 +132,8 @@ export interface ScoutReport {
   reputationDelta?: number;
   /** Reputation change applied when the report was retrospectively validated. */
   accuracyReputationDelta?: number;
+  /** Date this revision first received a measured filing-time accuracy grade. */
+  accuracyReviewDate?: import("./player").GameDate;
 
   /** Club's subsequent decision on the scouted player. */
   clubResponse?: "ignored" | "shortlisted" | "signed";
@@ -232,18 +259,21 @@ export interface ScoutingCase {
   legacyUnlinked?: boolean;
 }
 
-export type ReportDeliveryChannel = "marketplaceSale" | "directPlacement";
+export type ReportDeliveryChannel = "marketplaceSale" | "directPlacement" | "seniorIntroduction" | "academyTrialNomination" | "seniorLoanTrial" | "employerRecommendation";
 
 export type ReportDeliveryStatus = "delivered" | "awaitingDecision" | "resolved";
 
 /** An immutable record of report intelligence reaching a particular audience. */
 export interface ReportDelivery {
+  signingCredit?: import("./signingCredit").SigningCredit;
   id: string;
   caseId: string;
   /** Optional only for legacy placements that predate authored reports. */
   reportId?: string;
   clubId: string;
   channel: ReportDeliveryChannel;
+  /** New disclosures require separately agreed fees. Unmarked historical deliveries retain their original terms. */
+  agencyFeeTerms?: "separateAgreement";
   status: ReportDeliveryStatus;
   deliveredWeek: number;
   deliveredSeason: number;
@@ -347,6 +377,8 @@ export interface ReportRiskAssessment {
 
 /** Player-authored professional context attached to a generated report draft. */
 export interface StructuredReportInput {
+  frameComparison?: import("./scouting").FrameComparisonInput;
+  seniorMinutesForecast?: SeniorMinutesForecast;
   briefId: string;
   intendedClubId: string;
   intendedAudience: NonNullable<ScoutReport["intendedAudience"]>;
@@ -374,6 +406,8 @@ export type YouthBriefPriority =
   | "resale";
 
 export interface YouthRecruitmentBrief {
+  roleDemand?: import("../../finance/clubRoleDemand").ClubRoleDemand;
+  roleReplies?: import("../../finance/clubRoleDemand").VacancyRoleReply[];
   id: string;
   clubId: string;
   type: "academyPlacement";
@@ -394,8 +428,21 @@ export interface YouthRecruitmentBrief {
   status: "open" | "fulfilled" | "expired";
   assignedCaseId?: string;
   fulfilledByPlayerId?: string;
+  /** The employed scout's advice for this particular vacancy. */
+  employerChoice?: {
+    roleCondition?: import("../../finance/clubRoleDemand").VacancyRoleReply;
+    kind: "recommend" | "trial" | "observe" | "leaveOpen";
+    playerId?: string;
+    /** Public alternative the director raised, and the firsthand watch the scout volunteered. */
+    directorAlternativeId?: string;
+    returnEvidence?: import("../../finance/trialReturnReceiptTypes").TrialReturnReceipt;
+    citedObservationId?: string;
+    week: number;
+    season: number;
+  };
   /** Last strict settlement checks that prevented this accepted case from closing the brief. */
   fulfillmentFailures?: string[];
+  employerTrials?: Record<string, { passed: boolean; detail: string; ground: string; observationId: string; season: number; week: number }>;
 }
 
 export type RecommendationReviewCheckpoint = "oneSeason" | "twoSeasons";
@@ -407,7 +454,8 @@ export type RecommendationReviewDimensionKey =
   | "supportAdaptationFit"
   | "pathwayQuality"
   | "revisionQuality"
-  | "interventionFollowThrough";
+  | "interventionFollowThrough"
+  | "offeredPathway";
 
 export type RecommendationReviewDimensionStatus =
   | "positive"

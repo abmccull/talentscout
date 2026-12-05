@@ -1,0 +1,77 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Observation watch · footage comparison</title>
+<style>
+:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#111916;color:#f2f4eb}
+*{box-sizing:border-box}body{max-width:1560px;margin:0 auto;padding:clamp(16px,3vw,48px)}h1{font:500 clamp(34px,5vw,66px)/1.1 Georgia,serif;margin:0 0 .4em}p{margin:.35em 0}a{color:#c4e3aa}label,small,figcaption,.muted{color:#c0c9bf;font-size:.9rem}
+header{border-bottom:1px solid #405147;padding-bottom:1rem;margin-bottom:1.2rem}
+select,button,input{font:inherit}select,button{min-height:44px;background:#202c25;color:inherit;border:1px solid #708074;border-radius:4px;padding:.45em .85em}
+:focus-visible{outline:3px solid #d9ef90;outline-offset:2px}button:hover{background:#344639}
+.tools{display:flex;align-items:end;gap:.75rem;flex-wrap:wrap}.tools label{display:grid;gap:.3em}
+video,.stills{display:block;width:100%;max-height:59vh;object-fit:contain;background:#050806}[hidden]{display:none!important}figure{margin:0;min-width:0}figcaption{padding-block:.4em;overflow-wrap:anywhere}.films{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1rem 0}.films.single{grid-template-columns:minmax(0,1fr)}
+h2{font:500 1.6rem/1.3 Georgia,serif;margin:.8em 0 .4em}summary{cursor:pointer;padding:.7em 0}
+details{margin-top:1rem;border-top:1px solid #405147}fieldset{padding:0;border:0;margin:0}input[type=range]{accent-color:#bbdda1;min-width:14rem}table{border-collapse:collapse;width:100%;margin-bottom:1rem}th,td{text-align:left;border-bottom:1px solid #36453d;padding:.6em;vertical-align:top}th{color:#cad9c9}
+.missing{aspect-ratio:2.25;display:grid;place-items:center;background:#202720;color:#c0c9bf}
+@media(max-width:750px){.films{grid-template-columns:1fr}button,select{max-width:100%}.tools{gap:.5rem}.cols{display:block}.checks{overflow-x:auto}}
+</style></head><body>
+<header><h1>Touchline watch</h1><p>Watch the passage at match speed. Switch to a side-by-side comparison to see what changed.</p></header>
+<div class="tools"><label>Passage <select id="take"></select></label><label>Camera <select id="angle"><option value="default">Whole play</option><option value="tracked">Tracked shirt</option><option value="close">Diagnostic close-up</option></select></label><label>View <select id="layout"><option value="candidate">Candidate at playing size</option><option value="both">Side by side</option><option value="baseline">Audited build at playing size</option></select></label><button id="play">Play at 1×</button><button id="pause">Pause</button></div>
+<main><div class="films" id="films"></div><p id="status" role="status"></p>
+<details id="inspection"><summary>Inspect individual frames</summary><p class="muted">Choose a recording to step its original frames. The other view follows the same playback time.</p><div class="tools"><label>Frame source<select id="source"><option value="candidate">Candidate</option><option value="baseline">Baseline</option></select></label><button id="back" aria-label="Previous recorded frame">Previous</button><button id="next" aria-label="Next recorded frame">Next</button><label>Recorded frame <input type="range" id="index" min="0" value="0" step="1"></label><output id="frame"></output></div></details>
+<details class="checks"><summary>Qualification criteria by metric</summary><p>Each score requires its technical threshold, normal-speed viewer results and repeatability on unseen passages. Open the run evidence for measured values.</p>
+<table><thead><tr><th>Metric</th><th>Baseline / 10</th><th>Qualification test</th></tr></thead><tbody id="metrics"></tbody></table>
+<p><a href="Observation-watch-results.md">Candidate results by metric</a> &middot; <a href="../Observation-visual-audit-99b8c84a/Observation-visual-audit.md">Baseline scorecard</a> · <a href="../Observation-visual-audit-99b8c84a/Frame-review.html">Original 947-frame review</a></p></details></main>
+<script>
+const data=/*__WATCH_DATA__*/null;
+const metrics=[
+["Knee anatomy",8,"Zero reverse bends and limb stretches across both feet and three body frames."],["Planted foot",8,"95% of loaded soles stay within 2 cm throughout the plant."],
+["Straight-line running",7,"Recognize acceleration, cruising and braking with the ball hidden."],["Upper body",6,"Recognize the same athlete across passages."],
+["Braking, turning and blending",5,"Identify the support side before unseen 45° and 90° turns."],["Weight transfer",5,"See the change of balance before the Irwell release."],
+["Kick preparation and follow-through",4,"Read foot and broad direction. Ball departs within one 60 Hz frame of contact."],["Boot contact and first touch",5,"95% of signed surface errors within 2 cm, with a maximum of 4 cm. Read the effect of a first touch."],
+["Keeper catches",4.5,"Glove contact and possession agree within one frame. Distinguish catch, parry and miss."],["Ball flight and impacts",4,"Follow each abrupt velocity change to an identifiable event, including the missed futsal shot."],
+["Surface response and spin",6,"Spin, bounce, roll and boundary outcomes agree with the booked venue."],["Football tempo",6.5,"Distinguish three pass weights at natural speed. Compare reaction time and cadence with a labeled reference."],
+["Playback clock",9.5,"Eight seconds of focused foreground play within 1% of wall time."],["Player models",5,"Identify the tracked shirt and receiving side on the physical handheld."],["Kits",7,"Identify contrasting shirts under all lights and on each surface."],
+["Face and gaze",4,"Identify the direction of the visible shoulder check at playing size."],["Lighting",5,"Locate the boots against the actual playing surface across all lighting conditions."],
+["Surfaces and venue identity",7,"Identify the setting in at least 85% of blinded views."],["Regional specificity",5,"Distinguish previously seen paired grounds in at least 80% of blinded views."],
+["Camera stability",8,"Preserve playback, draft mark and passage time on camera changes."],["Tactical readability",7,"Ball in frame for at least 98% of live samples. Keep the duel inside 5% screen margins in at least 90% of decisive-window samples."],
+["Keeper-selected passing view",3,"Return to play in one action while retaining the marked subject."],["Off-ball anticipation",5,"Describe the differing cue, adjustment and consequence. Accept insufficient evidence."],
+["Frame delivery",8.5,"Three ten-minute runs per physical device. Sustain 60/40 FPS, p95 ≤18.5/27.5 ms and maximum steady-play gap ≤50 ms."]];
+const $=id=>document.getElementById(id);
+const make=(tag,content)=>{const x=document.createElement(tag);x.textContent=content;return x;};
+const revs=["baseline","candidate"], names={baseline:"Audited build",candidate:"Candidate"};
+for(const [id,entry] of Object.entries(data)) if(revs.some(r=>entry[r])) $("take").add(new Option(entry.title,id));
+for(const row of metrics){const tr=document.createElement("tr");for(const text of row)tr.append(make("td",text));$("metrics").append(tr);}
+const options=new URLSearchParams(location.hash.slice(1));if(data[options.get("take")])$("take").value=options.get("take");
+let vids={},selected={},canvases={},current=0,turn=0,seekToken=0;
+const sheets=new Map();
+function movingPictures(){seekToken++;for(const r of Object.keys(vids)){vids[r].hidden=false;canvases[r].hidden=true;}}
+async function picture(r,i,token){const view=selected[r],canvas=canvases[r],{directory,width,height}=view.stills;
+ const url=directory+"/"+String(Math.floor(i/16)).padStart(3,"0")+".jpg";
+ let image=sheets.get(url);if(!image){image=new Image();image.src=url;sheets.set(url,image);if(sheets.size>12)sheets.delete(sheets.keys().next().value);}
+ try {await image.decode();}catch{if(token===seekToken)$("status").textContent="The decoded frame could not be loaded.";return;}
+ if(token!==seekToken)return;canvas.width=width;canvas.height=height;
+ canvas.getContext("2d").drawImage(image,(i%4)*width,Math.floor(i%16/4)*height,width,height,0,0,width,height);
+ canvas.dataset.recordedFrame=String(i);canvas.setAttribute("aria-label",names[r]+" recorded frame "+(i+1));canvas.hidden=false;vids[r].hidden=true;
+}
+function render(){turn++;seekToken++;canvases={};for(const v of Object.values(vids))v.pause();vids={};selected={};$("films").replaceChildren();const d=data[$("take").value];
+ for(const r of revs){const fig=document.createElement("figure"),cap=make("figcaption","");fig.dataset.revision=r;fig.append(make("h2",names[r]));const info=d[r],view=info?.views[$("angle").value];if(view){
+  const video=document.createElement("video");video.muted=true;video.playsInline=true;video.preload="auto";video.src=view.file;video.setAttribute("aria-label",names[r]+" footage");fig.append(video);const canvas=document.createElement("canvas");canvas.hidden=true;canvas.className="stills";canvas.setAttribute("role","img");fig.append(canvas);canvases[r]=canvas;vids[r]=video;selected[r]=view;
+  cap.textContent=(r==="baseline" && $("take").value==="irwell-parry" ? "Original catch · " : "")+"v"+info.version+" · "+info.commit.slice(0,8)+" · "+info.ground+" · "+view.frames.length+" encoded frames"+(view.wallMs?" · "+(view.wallMs/1000).toFixed(3)+" s wall time":" · exact 60 Hz pose samples");fig.append(cap);
+ }else { const placeholder=make("div","Capture pending");placeholder.className="missing";fig.append(placeholder); }$("films").append(fig);
+ }if(!selected[$("source").value])$("source").value=Object.keys(selected)[0];setLimits();$("status").textContent=$("take").value==="irwell-parry"?"The candidate parry uses the same approach as the original catch. Its recorded outcome was staged in an internal career.":"";
+ history.replaceState(null,"","#take="+encodeURIComponent($("take").value));current=0;applyLayout();read();}
+function applyLayout(){let layout=$("layout").value;
+ if(layout!=="both"&&!vids[layout]){layout=Object.keys(vids)[0];$("layout").value=layout;}
+ $("films").classList.toggle("single",layout!=="both");
+ for(const fig of $("films").children)fig.hidden=layout!=="both"&&fig.dataset.revision!==layout;
+ if(layout!=="both"){$("source").value=layout;setLimits();read();}
+}
+$("layout").onchange=applyLayout;
+function setLimits(){const view=selected[$("source").value];$("index").max=Math.max(0,(view?.frames.length??1)-1);}
+function findAt(pts,t){let lo=0,hi=pts.length;while(lo+1<hi){const mid=(lo+hi)>>1;if(pts[mid]<=t)lo=mid;else hi=mid;}return lo;}
+function read(){const k=$("source").value;if(!vids[k])return;const t=vids[k].currentTime,pts=selected[k].frames;current=findAt(pts,t);$("index").value=current;$("frame").textContent=(current+1)+" / "+pts.length+" · "+pts[current].toFixed(3)+" s";}
+function pause(){turn++;Object.values(vids).forEach(v=>v.pause());read();}
+function seek(i){pause();const pts=selected[$("source").value].frames;current=Math.max(0,Math.min(pts.length-1,Number(i)));const t=pts[current],target=t+((pts[current+1]??t+.002)-t)/2;const ticket=++seekToken;for(const [r,v] of Object.entries(vids)){v.currentTime=Math.min(target,isFinite(v.duration)?v.duration:target);picture(r,r===$("source").value?current:findAt(selected[r].frames,t),ticket)};$("index").value=current;$("frame").textContent=(current+1)+" / "+pts.length+" · "+t.toFixed(3)+" s";}
+$("take").onchange=$("angle").onchange=render;$("source").onchange=()=>{setLimits();read();};$("index").oninput=e=>seek(e.target.value);$("back").onclick=()=>seek(current-1);$("next").onclick=()=>seek(current+1);$("pause").onclick=pause;
+$("inspection").ontoggle=()=>{if($("inspection").open){pause();seek(current);}else movingPictures();};
+$("play").onclick=async()=>{const ticket=++turn;movingPictures();try{await Promise.all(Object.values(vids).map(async v=>{v.currentTime=0;v.playbackRate=1;await v.play();}));const monitor=()=>{if(ticket!==turn)return;read();if(Object.values(vids).some(v=>!v.paused&&!v.ended))requestAnimationFrame(monitor);};monitor();}catch(e){$("status").textContent="Playback could not start: "+e.message;}};
+render();
+</script></body></html>

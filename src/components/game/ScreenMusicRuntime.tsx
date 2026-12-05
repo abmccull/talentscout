@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useGameStore } from "@/stores/gameStore";
+import { useMenuGameStore as useGameStore } from "@/stores/gameStoreCore";
 import { useScreenMusic } from "@/lib/audio/useScreenMusic";
 import { useAudio } from "@/lib/audio/useAudio";
 import { classifyNarrativeAudioMoment } from "@/lib/audio/audioDirector";
@@ -37,9 +37,11 @@ export function ScreenMusicRuntime() {
     })?.cue;
   });
 
+  const observationGround = useGameStore(state => state.activeSession?.observationGround);
   useScreenMusic({
     screen: currentScreen,
     weather: matchWeather,
+    ground: observationGround,
     narrativeMoment,
     careerMomentCue,
     isTraveling,

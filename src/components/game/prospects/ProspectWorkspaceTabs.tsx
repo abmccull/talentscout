@@ -11,6 +11,7 @@ export function ProspectWorkspaceTabs({ active }: { active: GameScreen }) {
     { screen: "watchlist", label: "Watchlist" },
     { screen: "scoutedArchive", label: "Scouted archive" },
     { screen: "playerComparison", label: count ? `Compare (${count})` : "Compare" },
+    { screen: "alumniDashboard", label: "Player portfolio" },
   ];
   return (
     <nav aria-label="Prospect workspaces" className="flex flex-wrap gap-x-5 border-b border-[var(--border)]">

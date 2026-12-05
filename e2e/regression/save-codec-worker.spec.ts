@@ -112,7 +112,7 @@ test("a compiled save worker and the direct fallback persist identical v5 career
       }));
     } finally { database.close(); }
   });
-  expect(rows[0]).toMatchObject({ schemaVersion: 5, ratingFormat: "TSMR1",
+  expect(rows[0]).toMatchObject({ schemaVersion: 6, ratingFormat: "TSMR1",
     gzipDigest: observed.workerBytes, logicalBytes: rows[0].actualLogicalBytes });
   expect(rows[0].wireBytes).toBeLessThan(rows[0].logicalBytes);
   expect(rows[1]).toEqual(rows[0]);

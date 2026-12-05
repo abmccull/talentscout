@@ -14,6 +14,7 @@ import type {
   ScoutReport,
 } from "../core/types";
 import { processRetainerFailure } from "./clientRelationships";
+import { paidStaffShares } from "./employeeTrackRecord";
 import { canAcceptRetainerWork, getAgencyCapacity, MAX_RETAINERS_BY_TIER } from "./agencyCapacity";
 import {
   buildYouthRetainerBrief,
@@ -38,10 +39,10 @@ interface RetainerTierConfig {
 
 export const RETAINER_TIERS: Record<1 | 2 | 3 | 4 | 5, RetainerTierConfig> = {
   1: { name: "Basic", monthlyFeeRange: [500, 1000], requiredReports: 2 },
-  2: { name: "Standard", monthlyFeeRange: [1500, 3000], requiredReports: 3 },
-  3: { name: "Premium", monthlyFeeRange: [4000, 8000], requiredReports: 5 },
-  4: { name: "Elite", monthlyFeeRange: [10000, 20000], requiredReports: 7 },
-  5: { name: "Platinum", monthlyFeeRange: [25000, 50000], requiredReports: 10 },
+  2: { name: "Standard", monthlyFeeRange: [800, 1_300], requiredReports: 3 },
+  3: { name: "Premium", monthlyFeeRange: [1_500, 2_500], requiredReports: 5 },
+  4: { name: "Elite", monthlyFeeRange: [2_250, 3_500], requiredReports: 7 },
+  5: { name: "Platinum", monthlyFeeRange: [3_500, 5_000], requiredReports: 10 },
 };
 
 // ---------------------------------------------------------------------------
@@ -175,6 +176,11 @@ export function acceptRetainer(
 
   return {
     ...finances,
+    ...(contract.sourcedByEmployeeId && { employeeRetainersWon: {
+      ...finances.employeeRetainersWon,
+      [contract.sourcedByEmployeeId]: 1 + (finances.employeeRetainersWon?.[contract.sourcedByEmployeeId]
+        ?? finances.retainerContracts.filter(previous => previous.sourcedByEmployeeId === contract.sourcedByEmployeeId).length),
+    } }),
     retainerContracts: [
       ...finances.retainerContracts,
       {
@@ -324,6 +330,7 @@ export function closeRetainerPeriod(
                 ...candidate,
                 status: "active" as const,
                 reportsDeliveredThisMonth: 0,
+                staffFeeUnits: undefined,
                 consecutivePeriodsMet: (candidate.consecutivePeriodsMet ?? 0) + 1,
                 consecutivePeriodsMissed: 0,
                 nextSettlementWeek: nextSettlement.week,
@@ -350,6 +357,11 @@ export function closeRetainerPeriod(
             season,
             amount: currentContract.monthlyFee,
             description: "Retainer payment received",
+            ...(currentContract.sourcedByEmployeeId ? {
+              employeeCredit: { employeeId: currentContract.sourcedByEmployeeId, kind: "clientFee" as const,
+                label: "Receipt from a client this employee brought in" },
+              ...(currentContract.staffFeeUnits?.length && { contributingWorkIds: currentContract.staffFeeUnits.map((unit) => unit.sourceId) }),
+            } : paidStaffShares(currentContract.monthlyFee, currentContract.requiredReportsPerMonth, currentContract.staffFeeUnits)),
             referenceId,
             category: "clientRevenue",
             counterpartyId: currentContract.clubId,
@@ -386,6 +398,7 @@ export function closeRetainerPeriod(
                 ...candidate,
                 status: "suspended" as const,
                 reportsDeliveredThisMonth: 0,
+                staffFeeUnits: undefined,
                 consecutivePeriodsMet: 0,
                 consecutivePeriodsMissed: (candidate.consecutivePeriodsMissed ?? 0) + 1,
                 nextSettlementWeek: nextSettlement.week,
@@ -442,8 +455,10 @@ export function recordRetainerDelivery(
   clubId: string,
   report?: Pick<ScoutReport, "id" | "qualityScore">,
   player?: Pick<Player, "position" | "age">,
+  contractId?: string,
 ): FinancialRecord {
   const updatedContracts = finances.retainerContracts.map((c) => {
+    if (contractId && c.id !== contractId) return c;
     if (c.clubId === clubId && (c.status === "active" || c.status === "suspended")) {
       if (!isValidYouthRetainerBrief(c.brief) || !report || !player) return c;
       if ((c.deliveredReportIds ?? []).includes(report.id)) return c;
@@ -457,6 +472,8 @@ export function recordRetainerDelivery(
       ) return c;
       const deliveredBefore = c.reportsDeliveredThisMonth;
       const deliveredAfter = deliveredBefore + 1;
+      const product = deliveredBefore < c.requiredReportsPerMonth
+        ? finances.staffWorkProducts?.find(work => work.id === report.id && work.clientClubId === clubId) : undefined;
       const averageDeliveredQuality = report
         ? Math.round(
           (((c.averageDeliveredQuality ?? 0) * deliveredBefore) + report.qualityScore)
@@ -466,6 +483,8 @@ export function recordRetainerDelivery(
       return {
         ...c,
         reportsDeliveredThisMonth: deliveredAfter,
+        ...(product && { staffFeeUnits: [...(c.staffFeeUnits ?? []),
+          { employeeId: product.employeeId, sourceId: report.id, unit: deliveredBefore }] }),
         deliveredReportIds: report
           ? [...(c.deliveredReportIds ?? []), report.id]
           : c.deliveredReportIds,
@@ -552,10 +571,13 @@ export function processRetainerRenewals(
       );
       const canExpand = !scout
         || getAgencyCapacity(finances, scout).availableReportCapacity >= expansionWork;
-      if (rng.chance(0.2) && contract.tier < 5 && canExpand) {
+      // An automatic renewal may add work only if it preserves the existing price per report.
+      const expansionFloor = Math.max(proposedConfig.monthlyFeeRange[0],
+        Math.ceil(contract.monthlyFee * proposedConfig.requiredReports / Math.max(1, contract.requiredReportsPerMonth)));
+      if (rng.chance(0.2) && contract.tier < 5 && canExpand && expansionFloor <= proposedConfig.monthlyFeeRange[1]) {
         const newTier = (contract.tier + 1) as 1 | 2 | 3 | 4 | 5;
         const config = proposedConfig;
-        const newFee = rng.nextInt(config.monthlyFeeRange[0], config.monthlyFeeRange[1]);
+        const newFee = rng.nextInt(expansionFloor, config.monthlyFeeRange[1]);
         updatedContracts.push({
           ...contract,
           tier: newTier,

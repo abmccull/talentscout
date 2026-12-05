@@ -4,6 +4,7 @@ import type {
   Scout,
 } from "@/engine/core/types";
 import { calculateAgencyHealth } from "@/engine/finance/dashboard";
+import { applyBalanceTransaction } from "./expenses";
 import { deriveAgencyStrategicHealth } from "./agency";
 import {
   addGameWeeksWithSeasonLength,
@@ -148,6 +149,15 @@ export function selectAgencyOperatingPolicy(input: {
     finances: { ...input.finances, agencyStrategyState: strategy },
     changed: true,
   };
+}
+
+export function settleAgencyOperatingPolicy(finances: FinancialRecord, date: GameDate): FinancialRecord {
+  const effect = processAgencyOperatingPolicyWeek(finances, date);
+  if (!effect.changed || effect.operatingCost <= 0 || !effect.policy) return effect.finances;
+  const ref = `agency-policy:${effect.policy}:s${date.season}w${date.week}`;
+  if (finances.transactions.some(tx => tx.referenceId === ref)) return effect.finances;
+  return applyBalanceTransaction(effect.finances, -effect.operatingCost, date.week, date.season,
+    `Agency operating policy: ${effect.policy}`, ref);
 }
 
 /** Apply the chosen operating policy once per simulated week. */

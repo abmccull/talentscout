@@ -14,7 +14,6 @@
  */
 
 import type { GameState, LeaderboardEntry, Scout } from "@/engine/core/types";
-import { db } from "@/lib/db";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -80,6 +79,7 @@ export function createLeaderboardEntry(
 export async function submitLeaderboardEntry(
   entry: LeaderboardEntry,
 ): Promise<void> {
+  const { db } = await import("./db");
   await db.leaderboard.put(entry);
 }
 
@@ -91,6 +91,7 @@ export async function getLeaderboard(
   limit: number = 20,
 ): Promise<LeaderboardEntry[]> {
   // Dexie's .orderBy() sorts ascending; we reverse for descending score.
+  const { db } = await import("./db");
   return db.leaderboard.orderBy("score").reverse().limit(limit).toArray();
 }
 
@@ -102,6 +103,7 @@ export async function getPersonalBest(
   scoutName: string,
 ): Promise<LeaderboardEntry | null> {
   // Filter by scoutName then pick the max-score record.
+  const { db } = await import("./db");
   const entries = await db.leaderboard
     .where("scoutName")
     .equals(scoutName)
@@ -118,5 +120,6 @@ export async function getPersonalBest(
  * Delete all leaderboard entries. Intended for testing and debugging only.
  */
 export async function clearLeaderboard(): Promise<void> {
+  const { db } = await import("./db");
   await db.leaderboard.clear();
 }

@@ -1,14 +1,97 @@
 import type {
   ConsultingContract,
   FinancialRecord,
+  GameState,
   GameDate,
   RetainerContract,
+  Scout,
   StaffScoutingWorkProduct,
 } from "../core/types";
 import {
   addGameWeeksWithSeasonLength,
   gameWeeksBetweenWithSeasonLength,
 } from "../core/gameDate";
+import { getAgencyCapacity } from "./agencyCapacity";
+import { conflictsWithGoalkeeperFirstCall } from "./goalkeeperFirstCall";
+import { getCommissionDisclosureRisk } from "../youth/caseWork";
+import { resolvePlayerEntity } from "@/lib/playerResolution";
+
+export function hasDatedStaffPerformance(product: StaffScoutingWorkProduct): boolean {
+  return (product.signals ?? []).some(signal => {
+    if (signal.category !== "performance" || signal.id.endsWith(":unverified")) return false;
+    // Before fieldwork typing, a recorded season was preserved in competition signal IDs.
+    const prefix = `performance:${product.playerId}:s`;
+    const legacySeason = !product.fieldworkType && signal.source === "competitionRecord" && signal.id.startsWith(prefix)
+      ? Number(signal.id.slice(prefix.length)) : undefined;
+    const date: { season: number; week?: number } | undefined = signal.evidenceDate ?? (legacySeason ? { season: legacySeason } : undefined);
+    if (!date || !Number.isSafeInteger(date.season) || date.season < 1 || date.season > product.createdSeason) return false;
+    return date.week === undefined || (Number.isSafeInteger(date.week) && date.week > 0
+      && (date.season < product.createdSeason || date.week <= product.createdWeek));
+  });
+}
+
+export function staffDeliveryRestriction(state: GameState, product: StaffScoutingWorkProduct,
+  person = resolvePlayerEntity(state, product.playerId)): string | undefined {
+  if (!person || person.isRetired) return "Player is unavailable";
+  if (product.unsignedYouthId) {
+    const youth = state.unsignedYouth?.[product.unsignedYouthId];
+    if (!youth || youth.player.id !== product.playerId || youth.retired || youth.placed || !person.isUnsignedYouth) {
+      return "The prospect’s unsigned status has changed";
+    }
+  }
+  if (person.unsignedYouth?.placed) return "The prospect has already registered";
+  const client = product.clientClubId;
+  if (!client) return;
+  if (conflictsWithGoalkeeperFirstCall(state,product.playerId,client)) return "The active mandate gives another club first call";
+  if (product.fieldworkType && !hasDatedStaffPerformance(product)) {
+    return "Keep this lead privately and obtain a dated football observation before sending work to a client";
+  }
+  if (person.player.clubId === client || person.player.contractClubId === client) return "This player is already with the client";
+  if ((state.scout.careerPath === "club" && state.scout.currentClubId !== client)
+    || getCommissionDisclosureRisk(state, product.playerId, client)) return "Disclosure restricted";
+  const activeRetainer = state.finances?.retainerContracts.some(contract =>
+    contract.clubId === client && (contract.status === "active" || contract.status === "suspended"));
+  const activeConsulting = state.finances?.consultingContracts.some(contract =>
+    contract.clubId === client && contract.status === "active");
+  if (!activeRetainer && !activeConsulting) return "The client brief has closed";
+  if (!staffClientCommitment(state.finances!, product, { season: state.currentSeason, week: state.currentWeek })) {
+    return "The linked client commitment has no outstanding report due";
+  }
+  const prior = state.finances?.staffWorkProducts.filter(item =>
+    item.status === "delivered" && item.clientClubId === client && item.playerId === product.playerId,
+  ) ?? [];
+  if (prior.length && product.signals.every(signal => prior.some(item => item.signals.some(previous =>
+    previous.category === signal.category && previous.source === signal.source && previous.statement === signal.statement,
+  )))) return "This client already received this evidence";
+}
+
+type ClientBooks = Pick<FinancialRecord, "retainerContracts" | "consultingContracts">;
+
+/** Match the one agreed brief. Older recordings only named the client, so choose
+ * its earliest open consulting deadline before a retainer, as in the older queue. */
+export function staffClientCommitment(finances: ClientBooks, work: StaffScoutingWorkProduct, date: GameDate) {
+  const client = work.clientClubId, named = work.clientCommitment;
+  if (!client) return;
+  const consulting = named?.kind === "retainer" ? undefined : finances.consultingContracts.filter(contract =>
+    contract.clubId === client && contract.status === "active" && (!named || named.id === contract.id)
+    && (contract.deadlineSeason > date.season || (contract.deadlineSeason === date.season && contract.deadline >= date.week))
+    && (contract.deliverables ?? []).some(unit => unit.type !== "presentation" && unit.delivered < unit.required)
+  ).sort((a, b) => a.deadlineSeason - b.deadlineSeason || a.deadline - b.deadline || a.id.localeCompare(b.id))[0];
+  if (consulting) return { kind: "consulting" as const, contract: consulting };
+  const retainer = named?.kind === "consulting" ? undefined : finances.retainerContracts.find(contract =>
+    contract.clubId === client && (!named || named.id === contract.id) && (contract.status === "active" || contract.status === "suspended")
+    && contract.reportsDeliveredThisMonth < contract.requiredReportsPerMonth);
+  if (retainer) return { kind: "retainer" as const, contract: retainer };
+}
+
+export function getWeeklyStaffSignoffs(finances: FinancialRecord, scout: Scout, date: GameDate) {
+  const capacity = Math.max(1, Math.floor(getAgencyCapacity(finances, scout).monthlyReportCapacity / 4));
+  const used = (finances.staffWorkProducts ?? []).filter((product) =>
+    (product.status === "approved" || product.status === "delivered") && product.reviewerId === scout.id
+    && product.reviewedWeek === date.week && product.reviewedSeason === date.season,
+  ).length;
+  return { capacity, remaining: Math.max(0, capacity - used) };
+}
 
 export type StaffWorkReviewPriority = "critical" | "high" | "standard" | "internal";
 export type StaffWorkDeliveryRisk = "internal" | "safe" | "atRisk" | "blocked";
@@ -71,13 +154,8 @@ function assessConsultingPriority(
   seasonLength: number,
 ): PriorityAssessment | null {
   if (contract.status !== "active") return null;
-  const reportsDeliverable = (contract.deliverables ?? []).find((deliverable) =>
-    deliverable.type === "reports"
-  );
-  const reportsRemaining = Math.max(
-    0,
-    (reportsDeliverable?.required ?? 0) - (reportsDeliverable?.delivered ?? 0),
-  );
+  const reportsRemaining = Math.max(0, ...(contract.deliverables ?? [])
+    .filter(unit => unit.type !== "presentation").map(unit => unit.required - unit.delivered));
   if (reportsRemaining <= 0) return null;
 
   const deadline = {
@@ -174,19 +252,10 @@ function getPriorityAssessment(
     };
   }
 
-  const consulting = finances.consultingContracts
-    .filter((contract) => contract.clubId === product.clientClubId)
-    .map((contract) => assessConsultingPriority(contract, currentDate, seasonLength))
-    .filter((assessment): assessment is PriorityAssessment => assessment != null)
-    .sort((left, right) => right.priorityScore - left.priorityScore)[0];
-  if (consulting) return consulting;
-
-  const retainer = finances.retainerContracts
-    .filter((contract) => contract.clubId === product.clientClubId)
-    .map((contract) => assessRetainerPriority(contract, currentDate, seasonLength))
-    .filter((assessment): assessment is PriorityAssessment => assessment != null)
-    .sort((left, right) => right.priorityScore - left.priorityScore)[0];
-  if (retainer) return retainer;
+  const commitment = staffClientCommitment(finances, product, currentDate);
+  const assessment = commitment?.kind === "retainer" ? assessRetainerPriority(commitment.contract, currentDate, seasonLength)
+    : commitment && assessConsultingPriority(commitment.contract, currentDate, seasonLength);
+  if (assessment) return assessment;
 
   return {
     priority: "standard",

@@ -22,6 +22,7 @@ import {
   type RivalScoutWeekResult,
 } from "@/engine/rivals";
 import { createRNG } from "@/engine/rng";
+import { reconcileYouthSigningPlacements } from "@/engine/youth/generation";
 import { getRunSimulationModifiers } from "@/engine/run";
 import {
   getLifecycleWorld,
@@ -79,7 +80,7 @@ function applyYouthRivalClaims(
 ): GameState {
   let lifecycle = getLifecycleWorld(state);
   const rivalScouts = { ...state.rivalScouts };
-  const unsignedYouth = { ...state.unsignedYouth };
+  let unsignedYouth = { ...state.unsignedYouth };
   let rivalActivities = [...(state.rivalActivities ?? [])];
   let inbox = [...state.inbox];
   const placementReports = { ...state.placementReports };
@@ -166,6 +167,8 @@ function applyYouthRivalClaims(
       },
     );
     if (!claim.success || !claim.signedPlayer) continue;
+    // Older generators could reuse an active or retired ID. An unsigned dossier cannot replace that person.
+    if (lifecycle.players[youth.player.id] || lifecycle.retiredPlayers[youth.player.id]) continue;
 
     const detachedPlayer = {
       ...youth.player,
@@ -196,11 +199,11 @@ function applyYouthRivalClaims(
     );
     if (movement.applied.length === 0) continue;
     lifecycle = movement.state;
-    const movedPlayer = lifecycle.players[detachedPlayer.id];
-    unsignedYouth[youth.id] = {
-      ...claim.updatedYouth,
-      ...(movedPlayer ? { player: movedPlayer } : {}),
-    };
+    unsignedYouth = reconcileYouthSigningPlacements(
+      unsignedYouth,
+      [{ youthId: youth.id, clubId: rival.clubId }],
+      movement.applied,
+    );
     rivalScouts[rival.id] = claim.updatedRival;
     rivalActivities = claim.activities;
     inbox = claim.messages;

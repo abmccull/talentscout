@@ -7,13 +7,14 @@ import { AudioEngine } from "./audioEngine";
 import { directAudioScene, type AudioDirectorInput } from "./audioDirector";
 
 export function useScreenMusic(input: AudioDirectorInput): void {
-  const { screen, weather, narrativeMoment, careerMomentCue, isTraveling } = input;
+  const { screen, weather, ground, narrativeMoment, careerMomentCue, isTraveling } = input;
 
   useEffect(() => {
     const audio = AudioEngine.getInstance();
     const directed = directAudioScene({
       screen,
       weather,
+      ground,
       narrativeMoment,
       careerMomentCue,
       isTraveling,
@@ -31,5 +32,5 @@ export function useScreenMusic(input: AudioDirectorInput): void {
 
     if (directed.ambience === null) audio.stopAmbience();
     else if (directed.ambience !== undefined) audio.playAmbience(directed.ambience);
-  }, [screen, weather, narrativeMoment, careerMomentCue, isTraveling]);
+  }, [screen, weather, ground, narrativeMoment, careerMomentCue, isTraveling]);
 }

@@ -1,3 +1,4 @@
+import { findWitnessedSubject, saveFilmMark } from "../helpers/eyeTestWatch";
 import { readNativeSave } from "../helpers/native-save";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
@@ -34,56 +35,24 @@ test("opening watch resumes saved decisions through real browser reloads", async
 
   await checkpointAndReload(page);
   await expect(page.getByRole("button", { name: "Watch the match", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: /^Use technical lens for / }).click();
-  await expect(page.getByRole("button", { name: /^Remove focus from / }).first()).toBeVisible();
-  // A generated first passage may already offer a useful moment. Preserve the
-  // actual guide instruction instead of assuming the scout must wait for one.
-  const mentorBeforeReload = page.getByRole("complementary", { name: /^Mentor: / });
-  await expect(mentorBeforeReload).toBeVisible();
-  const mentorLabel = await mentorBeforeReload.getAttribute("aria-label");
-  expect(mentorLabel).toMatch(/^Mentor: /);
+  const reader=await findWitnessedSubject(page);
+  const name=(await reader.locator("article h2").innerText()).split(" · ")[0];
+  const account=await reader.locator("article > p").nth(1).innerText();
+  await saveFilmMark(page,{playerName:name,note:"Watch the recovery run", nextTest:"Check movement against fresh legs."});
   await checkpointAndReload(page);
-  const resumedMentor = page.getByLabel(mentorLabel!, { exact: true });
-  await expect(resumedMentor).toBeVisible();
-  // Resizing can capture a frame before the mentor has remeasured its target.
-  // Require the actual settled panel to fit before saving visual evidence.
-  const expectMentorWithinViewport = async () => {
-    await expect.poll(() => resumedMentor.evaluate((panel) => {
-      const rect = panel.getBoundingClientRect();
-      return rect.left >= 0 && rect.top >= 0
-        && rect.right <= window.innerWidth && rect.bottom <= window.innerHeight;
-    })).toBe(true);
-  };
-  await expectMentorWithinViewport();
-  await page.screenshot({ path: testInfo.outputPath("resumed-focus-desktop.png") });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expectMentorWithinViewport();
-  await page.screenshot({ path: testInfo.outputPath("resumed-focus-mobile.png"), fullPage: true });
-  await page.setViewportSize({ width: 1280, height: 720 });
-
-  const controls = page.getByTestId("mobile-observation-controls");
-  await controls.getByRole("button", { name: "Next phase", exact: true }).click();
-  // Any observed passage can be saved; the generated opening need not contain
-  // an exceptional performance to test durable scouting decisions.
-  await page.locator('[data-tutorial-id="observation-flag-moment"]:visible').first().click();
-  await page.locator('[data-tutorial-id="observation-promising-reaction"]:visible').click();
-  await page.getByRole("button", { name: /^Confirm the first read\b/ }).click();
-  await checkpointAndReload(page);
-  await expect(page.locator('[data-tutorial-id="observation-evidence-feed"]').getByLabel("Flagged", { exact: true })).toBeVisible();
-  await expect.poll(() => page.evaluate(() => {
-    const session = (window as any).__GAME_STORE__.getState().activeSession;
-    return { phase: session.currentPhaseIndex, approach: session.halftimeApproach, reaction: session.flaggedMoments[0]?.reaction };
-  })).toEqual({ phase: 1, approach: "confirm", reaction: "promising" });
-
-  await controls.getByRole("button", { name: "Next phase", exact: true }).click();
-  await controls.getByRole("button", { name: "Reflect on the watch", exact: true }).click();
-  await checkpointAndReload(page);
-  const interpretation = page.getByRole("group", { name: "What did this passage show?" });
-  await expect(interpretation).toBeVisible();
-  await interpretation.getByRole("radio").first().check();
-  await checkpointAndReload(page);
-  await expect(interpretation.getByRole("radio").first()).toBeChecked();
-  await page.getByRole("button", { name: "Complete Reflection", exact: true }).click();
+  await expect(reader.getByRole("complementary")).toContainText("Watch the recovery run");
+  await expect(reader.locator("article")).toContainText(account);
+  await expect(reader.getByTestId("fieldwork-mark")).toBeDisabled();
+  await page.setViewportSize({width:390,height:844});
+  expect(await reader.evaluate(el=>el.scrollWidth)).toBeLessThanOrEqual(390);
+  await testInfo.attach("resumed-mobile-account",{body:await reader.screenshot(),contentType:"image/png"});
+  const next=reader.getByTestId("fieldwork-next");
+  if(await next.isVisible()){
+    await next.click();
+    await checkpointAndReload(page);
+    await expect(reader.locator("article")).not.toContainText(account);
+  }
+  await reader.getByTestId("fieldwork-finish").click();
   await gamePage.waitForScreen("openingDiscovery");
   await page.getByRole("button", { name: /Keep the name private/ }).click();
   await gamePage.waitForScreen("reportWriter");
@@ -96,5 +65,26 @@ test("opening watch resumes saved decisions through real browser reloads", async
     const state = (window as any).__GAME_STORE__.getState().gameState;
     return state.consequenceState.decisions[state.openingCase.decisionId]?.selectedOptionId;
   })).toBe("protect");
+  gamePage.expectNoConsoleErrors();
+});
+
+
+test("an ordinary scout restores next-spell attention and the current firsthand account independently", async ({page,gamePage})=>{
+  await gamePage.goto();
+  await gamePage.injectMidGameState("youth");
+  await gamePage.startObservationSession("schoolMatch");
+  await page.getByTestId("fieldwork-begin").click();
+  const reader=page.getByTestId("fieldwork-reader");
+  const before=await reader.locator("article > p").nth(1).innerText();
+  const focus=reader.getByTestId("fieldwork-focus");
+  const target=await focus.locator("option").last().getAttribute("value");
+  await focus.selectOption(target!);
+  await checkpointAndReload(page);
+  await expect(focus).toHaveValue(target!);
+  await expect(reader.locator("article")).toContainText(before);
+  await reader.getByTestId("fieldwork-next").click();
+  const after=await reader.locator("article > p").nth(1).innerText();
+  await checkpointAndReload(page);
+  await expect(reader.locator("article")).toContainText(after);
   gamePage.expectNoConsoleErrors();
 });

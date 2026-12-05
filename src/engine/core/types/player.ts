@@ -407,13 +407,30 @@ export interface Player {
 // MATCH RATING SYSTEM
 // =============================================================================
 
+/** A positional contest played during an official appearance. Earlier sheets can omit it. */
+export interface MatchRolePassage {
+  fieldwork?: import("../../fieldwork/footballTypes").FieldworkIncident;
+  minute: number;
+  position: Position;
+  route: 0 | 1;
+  completed: boolean;
+}
+
 export interface PlayerMatchRating {
+  fieldworkPassage?: MatchRolePassage;
+  rolePassage?: MatchRolePassage;
+  /** The recorded side survives transfers. Substitution entry is measured from kick-off. */
+  fixtureSide?: "home" | "away";
+  fixturePosition?: Position;
+  enteredMinute?: number;
   playerId: string;
   fixtureId: string;
   started?: boolean;
   minutesPlayed?: number;
   rating: number;
   eventCount: number;
+  /** Actions shown in the scout’s passages. Older attended rows kept these in stats. */
+  witnessedStats?: MatchPlayerStats;
   stats: MatchPlayerStats;
   source: "attended" | "simulated";
 }
@@ -443,6 +460,8 @@ export interface MatchFormEntry {
 }
 
 export interface SeasonRatingRecord {
+  /** Recorded for referenced careers when the senior competition ledger includes actual minutes. */
+  minutesPlayed?: number;
   season: number;
   avgRating: number;
   appearances: number;

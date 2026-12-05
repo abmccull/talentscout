@@ -5,54 +5,36 @@
  * Supports up to 5 save slots plus 1 autosave slot.
  */
 
+import type { ObservationSaveSnapshot } from "./observationSaveSnapshot";
+import { prepareGameplaySaveInBackground } from "./gameplaySaveWorkerClient";
+import { AUTOSAVE_SLOT, SAVE_DATABASE_NAME } from "./saveDatabase";
+export { AUTOSAVE_SLOT } from "./saveDatabase";
 import Dexie, { type EntityTable } from "dexie";
-import { unpackRatingState } from "../../electron/save-rating-codec";
-import { gunzipBytes, MAX_SAVE_LOGICAL_BYTES } from "./saveCompression";
+import {
+  createSaveRecord, decodeSave, migrateSaveRecord, migrateSaveState, recordsHaveEquivalentPersistentContent, verifyEncodedMigration,
+  MAX_MANUAL_SLOTS, type PreparedSave, type SaveHeadMetadata, type SaveRecord, type StoredSaveRecord,
+} from "./localSaveCodec";
+export { migrateSaveRecord, migrateSaveState, MAX_MANUAL_SLOTS, type SaveRecord } from "./localSaveCodec";
+import { MAX_SAVE_LOGICAL_BYTES } from "./saveCompression";
 import { encodeSaveState } from "./saveEncodingWorkerClient";
 import type { GameState, LeaderboardEntry } from "@/engine/core/types";
-import { WATCHLIST_TAGS } from "@/engine/core/types";
-import { ALL_POSITIONS } from "@/engine/core/types/player";
-import { getSeasonLength } from "@/engine/core/gameDate";
-import { reconcileScenarioAuthority } from "@/engine/scenarios/scenarioAuthority";
-import { closeOrphanedWorldConditionArcDecisions, reconcileWorldConditionArcDecisions } from "@/engine/world/worldConditionArcs";
-import { RUN_MANIFEST_VERSION, validateRunManifest } from "@/engine/run";
 import type { CountryData } from "@/data/types";
 import {
-  createSaveEnvelope,
-  assertSaveSchemaVersion,
-  CURRENT_SAVE_SCHEMA_VERSION,
-  migrateSaveEnvelope,
+  CURRENT_SAVE_SCHEMA_VERSION, assertSaveSchemaVersion, supportsSaveSchema,
   SaveMigrationError,
-  type SaveEnvelope,
 } from "@/lib/saveEnvelope";
-import { mergePersistedPlayerExperience } from "@/lib/playerExperience";
+import { readPlayerExperience, mergePersistedPlayerExperience } from "@/lib/playerExperience";
 import {
   recordSavePersistenceTelemetry,
 } from "@/lib/saveTelemetry";
-import {
-  areEquivalentSaveMetadata,
-  areEquivalentSaveStates,
-} from "@/lib/saveStateComparison";
 
 // ---------------------------------------------------------------------------
 // Schema
 // ---------------------------------------------------------------------------
 
-export interface SaveRecord extends SaveEnvelope<GameState> {
-  slot: number; // 0 = autosave, 1-5 = manual saves
-  name: string;
-  season: number;
-  week: number;
-  scoutName: string;
-  specialization: string;
-  reputation: number;
-  /** Monotonic local journal revision. Legacy and cloud records may omit it. */
-  storageRevision?: number;
-}
-
 /** Outcome of one local save request before optional cloud mirroring begins. */
-export interface SaveGameCommit {
-  record: SaveRecord;
+export interface SaveGameCommit<R extends SaveHeadMetadata = SaveRecord> {
+  record: R;
   /** False when this request matched the authoritative revision exactly. */
   wrote: boolean;
   /** JSON bytes measured only for a real write, never for a dedupe check. */
@@ -192,11 +174,11 @@ export interface ModRecord {
   importedAt: number;
 }
 
-type StoredSaveRecord = Omit<SaveRecord, "state"> & { compressedState: Uint8Array; logicalBytes: number; headToken?: string };
+
 type StoredSaveArchive = Omit<SaveArchiveRecord, "record"> & { record: StoredSaveRecord };
 type ArchiveMetadata = SaveArchiveSummary & { recordRevision: number };
 
-const db = new Dexie("TalentScoutDB") as Dexie & {
+const db = new Dexie(SAVE_DATABASE_NAME) as Dexie & {
   saves: EntityTable<StoredSaveRecord, "slot">;
   saveMetadata: EntityTable<SaveListEntry, "slot">;
   saveArchives: EntityTable<StoredSaveArchive, "id">;
@@ -265,8 +247,27 @@ db.version(6).stores({
   await transaction.table("saveMetadata").bulkPut(entries);
 });
 
-// Remote acknowledgement metadata only. All portable careers remain schema v5.
+// Remote acknowledgement metadata only. Database versions and portable envelopes are independent.
 db.version(7).stores({ steamSyncBases: "slot" });
+
+// IndexedDB enforces the inbound primary key even for an older binary. A v5
+// writer constructs rows with only "slot"; its put aborts instead of replacing
+// the v6 head. All versions below run in one native versionchange transaction.
+// Retain every slot, including invalid legacy payloads, across the table swap.
+db.version(8).stores({ fieldworkUpgrade: "slot" }).upgrade(async tx => {
+  for (const slot of await tx.table("saves").toCollection().primaryKeys()) {
+    const row = await tx.table("saves").get(slot);
+    await tx.table("fieldworkUpgrade").put({ ...row, fieldworkSlot: row.slot });
+  }
+});
+db.version(9).stores({ saves: null });
+db.version(10).stores({ saves: "fieldworkSlot, &headToken, slot" }).upgrade(async tx => {
+  for (const slot of await tx.table("fieldworkUpgrade").toCollection().primaryKeys()) {
+    await tx.table("saves").put(await tx.table("fieldworkUpgrade").get(slot));
+  }
+});
+db.version(11).stores({ fieldworkUpgrade: null });
+
 
 export async function rememberSteamBase(slot: number, account: string, digest: string): Promise<void> {
   await db.steamSyncBases.put({ slot, account, digest });
@@ -277,8 +278,8 @@ export async function rememberSteamBase(slot: number, account: string, digest: s
 // Public API
 // ---------------------------------------------------------------------------
 
-export const AUTOSAVE_SLOT = 0;
-export const MAX_MANUAL_SLOTS = 5;
+const LARGE_CAREER_UPGRADE_BACKUP = "Original career before the large-save upgrade";
+const FIELDWORK_UPGRADE_BACKUP = "Original career before the fieldwork upgrade";
 export const MAX_PREVIOUS_GENERATIONS_PER_SLOT = 3;
 export const MAX_CONFLICT_ARCHIVES_PER_SLOT = 10;
 export const MAX_ARCHIVE_LOGICAL_BYTES_PER_SLOT = 128 * 1024 * 1024;
@@ -319,29 +320,6 @@ export function setArchiveLogicalByteBudgetForTests(
   archiveLogicalByteBudgetOverride = bytes;
 }
 
-function createSaveRecord(
-  slot: number,
-  name: string,
-  persistedState: GameState,
-  savedAt = Date.now(),
-): SaveRecord {
-  // This clone is owned by the persistence boundary. Keeping the timestamp
-  // here makes `lastSaved` truthful for direct DB callers as well as the UI.
-  persistedState.lastSaved = savedAt;
-  const envelope = createSaveEnvelope(persistedState, savedAt);
-  return {
-    ...envelope,
-    slot,
-    name,
-    season: persistedState.currentSeason,
-    week: persistedState.currentWeek,
-    scoutName: `${persistedState.scout.firstName} ${persistedState.scout.lastName}`,
-    specialization: persistedState.scout.primarySpecialization,
-    reputation: persistedState.scout.reputation,
-    state: persistedState,
-  };
-}
-
 function archiveIdForPrevious(record: Pick<SaveRecord, "slot" | "storageRevision" | "savedAt">): string {
   return `previous:${record.slot}:${record.storageRevision ?? 0}:${record.savedAt}`;
 }
@@ -354,20 +332,11 @@ function waitForCodec<T>(work: Promise<T>): PromiseLike<T> {
 async function packSave(record: SaveRecord): Promise<StoredSaveRecord> {
   const { state, ...metadata } = record;
   const encoded = await waitForCodec(encodeSaveState(state));
-  return { ...metadata, ...encoded };
+  return { ...metadata, ...encoded, schemaVersion: Math.max(metadata.schemaVersion, encoded.schemaVersion) };
 }
 
-async function unpackSave(raw: StoredSaveRecord): Promise<SaveRecord> {
-  assertSaveSchemaVersion(raw.schemaVersion);
-  if (!(raw.compressedState instanceof Uint8Array) || !Number.isSafeInteger(raw.logicalBytes) || raw.logicalBytes < 1) {
-    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid compressed save payload.");
-  }
-  const { compressedState, logicalBytes, headToken: _headToken, ...metadata } = raw;
-  const bytes = await waitForCodec(gunzipBytes(compressedState, logicalBytes));
-  if (bytes.length !== logicalBytes) throw new SaveMigrationError("CORRUPT_SAVE", "The save length does not match its metadata.");
-  // JSON.parse owns the entire tree. Preserve validation and normalization without
-  // copying a mature career a second time just to read or journal it.
-  return normalizeSaveRecord({ ...metadata, state: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) }, true);
+async function unpackSave(row: StoredSaveRecord): Promise<SaveRecord> {
+  return await waitForCodec(decodeSave(row));
 }
 
 // Six fingerprints suffice, even for a 30-season career. On a new week we
@@ -411,23 +380,11 @@ async function isVerifiedPriorWeek(row: StoredSaveRecord, candidate: SaveRecord)
 }
 
 async function putSave(row: StoredSaveRecord): Promise<void> {
-  const { compressedState: _compressedState, headToken: _headToken, ...metadata } = row;
-  const head = { ...row, headToken: globalThis.crypto.randomUUID() };
+  const { compressedState: _compressedState, headToken: _headToken, fieldworkSlot: _key, ...metadata } = row;
+  const head = { ...row, fieldworkSlot: row.slot, headToken: globalThis.crypto.randomUUID() };
   await db.saves.put(head);
   rememberVerifiedHead(head);
   await db.saveMetadata.put(metadata);
-}
-
-function recordsHaveEquivalentPersistentContent(
-  current: SaveRecord,
-  candidate: SaveRecord,
-): boolean {
-  return current.name === candidate.name
-    && current.schemaVersion === candidate.schemaVersion
-    && current.rulesVersion === candidate.rulesVersion
-    && current.buildVersion === candidate.buildVersion
-    && areEquivalentSaveMetadata(current.playerExperience, candidate.playerExperience)
-    && areEquivalentSaveStates(current.state, candidate.state);
 }
 
 function persistenceClock(): number {
@@ -498,6 +455,11 @@ async function archivePendingSupabaseHead(slot: number, pins: Set<string>): Prom
 async function pruneArchives(slot: number): Promise<void> {
   const archives = await db.archiveMetadata.where("slot").equals(slot).toArray();
   const protectedIds = await queuedSupabaseArchives(slot);
+  // Retain the last verified pre-fieldwork source even after several new autosaves.
+  for (const reason of [FIELDWORK_UPGRADE_BACKUP, LARGE_CAREER_UPGRADE_BACKUP]) {
+    const preUpgrade = archives.filter(row => row.reason === reason).sort(newestArchiveFirst)[0];
+    if (preUpgrade) protectedIds.add(preUpgrade.id);
+  }
   const deleteIds = new Set<string>();
   for (const kind of ["previous-generation", "conflict-loser"] as const) {
     const matching = archives.filter(archive => archive.kind === kind).sort(newestArchiveFirst);
@@ -549,36 +511,68 @@ export async function saveGameWithResult(
   name: string,
   state: unknown,
 ): Promise<SaveGameCommit> {
+  validateSaveSlot(slot, name);
   const startedAt = persistenceClock();
-  if (!Number.isInteger(slot) || slot < 0 || slot > MAX_MANUAL_SLOTS || !name.trim()) {
-    throw new SaveMigrationError("CORRUPT_SAVE", "Choose a slot between 0 and 5 and a nonempty save name.");
-  }
-  // Capture the call-time state, even when another write to this slot is pending.
   const persistedState = migrateSaveState(state);
   const candidate = createSaveRecord(slot, name, persistedState);
   return orderedSlotWrite(slot, () => commitCandidate(candidate, startedAt));
 }
 
+function validateSaveSlot(slot: number, name: string): void {
+  if (!Number.isInteger(slot) || slot < 0 || slot > MAX_MANUAL_SLOTS || !name.trim()) {
+    throw new SaveMigrationError("CORRUPT_SAVE", "Choose a slot between 0 and 5 and a nonempty save name.");
+  }
+}
+
+/** The immutable gameplay payload precedes the coalescing timer; only the renderer writes the checked head. */
+export function saveCapturedGameplay(slot: number, name: string, snapshot: ObservationSaveSnapshot): Promise<SaveGameCommit<SaveHeadMetadata>> {
+  validateSaveSlot(slot, name);
+  const startedAt = persistenceClock();
+  const savedAt = Date.now();
+  const playerExperience = readPlayerExperience();
+  return orderedSlotWrite(slot, () => commitPrepared(slot, startedAt, previous =>
+    prepareGameplaySaveInBackground({ slot, name, snapshot, savedAt, playerExperience, previous })));
+}
+
 async function commitCandidate(candidate: SaveRecord, startedAt: number): Promise<SaveGameCommit> {
-  const slot = candidate.slot;
-  let packed: StoredSaveRecord | undefined;
-  let commit: SaveGameCommit | null = null;
-  while (!commit) {
-    // Codec and structural comparison work runs outside a write transaction. A head token
-    // is rechecked under the write lock so competing tabs cannot displace an unseen save.
-    const previous = await db.saves.get(slot);
+  let encoded: StoredSaveRecord | undefined;
+  return commitPrepared(candidate.slot, startedAt, async previous => {
+    const record = { ...candidate, schemaVersion: Math.max(candidate.schemaVersion, previous?.schemaVersion ?? 0) };
+    const verified = previous && await isVerifiedPriorWeek(previous, candidate);
     let current: SaveRecord | undefined;
-    const verifiedPriorWeek = previous && await isVerifiedPriorWeek(previous, candidate);
-    if (previous && !verifiedPriorWeek) {
-      try {
-        current = await unpackSave(previous);
-      } catch {
-        // An explicit overwrite may replace damaged or pre-release data.
+    if (previous && !verified) {
+      try { current = await unpackSave(previous); } catch (error) {
+        if (error instanceof SaveMigrationError && error.code === "FUTURE_VERSION") throw error;
+        if (previous.schemaVersion === 5) throw new SaveMigrationError("CORRUPT_SAVE",
+          "The original career could not be verified for upgrade. Use another slot or restore a verified backup.");
+        // Damaged current-schema heads cannot enter the recovery archive.
       }
     }
-    const unchanged = current && recordsHaveEquivalentPersistentContent(current, candidate);
-    if (!unchanged) packed ??= await packSave(candidate);
-    commit = await db.transaction("rw", [db.saves, db.saveMetadata, db.saveArchives, db.archiveMetadata, db.saveSyncIntents], async (): Promise<SaveGameCommit | null> => {
+    if (previous?.schemaVersion === record.schemaVersion && current && recordsHaveEquivalentPersistentContent(current, record)) {
+      return { record: current, previousValid: true };
+    }
+    encoded ??= await packSave(candidate);
+    record.schemaVersion = Math.max(record.schemaVersion, encoded.schemaVersion);
+    const packed = { ...encoded, schemaVersion: record.schemaVersion };
+    if (previous && previous.schemaVersion < record.schemaVersion) {
+      if (!current && !verified) throw new SaveMigrationError("CORRUPT_SAVE", "The existing career could not be verified for upgrade.");
+      await verifyEncodedMigration(record, packed);
+    }
+    return { record, previousValid: Boolean(current || verified), packed };
+  });
+}
+
+async function commitPrepared<R extends SaveHeadMetadata>(
+  slot: number, startedAt: number,
+  prepare: (previous: StoredSaveRecord | undefined) => Promise<PreparedSave<R>>,
+): Promise<SaveGameCommit<R>> {
+  let commit: SaveGameCommit<R> | null = null;
+  while (!commit) {
+    // Preparation may yield. Recheck the same head under the write lock before deduping or replacing it.
+    const previous = await db.saves.get(slot);
+    if (previous && previous.schemaVersion > CURRENT_SAVE_SCHEMA_VERSION) assertSaveSchemaVersion(previous.schemaVersion);
+    const { record, previousValid, packed } = await prepare(previous);
+    commit = await db.transaction("rw", [db.saves, db.saveMetadata, db.saveArchives, db.archiveMetadata, db.saveSyncIntents], async (): Promise<SaveGameCommit<R> | null> => {
       if (previous?.headToken) {
         if (!await db.saves.where("headToken").equals(previous.headToken).count()) {
           if (!await db.saves.where(":id").equals(slot).count()) throw new Error("This slot was deleted while saving.");
@@ -591,21 +585,22 @@ async function commitCandidate(candidate: SaveRecord, startedAt: number): Promis
       } else if (await db.saves.where(":id").equals(slot).count()) {
         return null;
       }
-      if (unchanged && current) return { record: current, wrote: false, payloadBytes: null, archivedBytes: 0 };
+      if (!packed) return { record, wrote: false, payloadBytes: null, archivedBytes: 0 };
       let archivedBytes = 0;
-      if (previous && (current || verifiedPriorWeek)) {
+      if (previous && previousValid) {
         const archive = await putArchive({
-          id: archiveIdForPrevious(current ?? previous), slot, kind: "previous-generation", source: "local",
-          createdAt: candidate.savedAt, reason: "Replaced by a newer local save",
+          id: archiveIdForPrevious(previous), slot, kind: "previous-generation", source: "local",
+          createdAt: record.savedAt, reason: previous.schemaVersion === 5 ? FIELDWORK_UPGRADE_BACKUP
+            : previous.schemaVersion < packed.schemaVersion ? LARGE_CAREER_UPGRADE_BACKUP : "Replaced by a newer local save",
         }, previous);
         archivedBytes = archive.logicalBytes ?? 0;
         persistenceFaultInjector?.("after-archive-before-head");
       }
-      const storageRevision = await nextStorageRevision(slot, current ?? previous);
-      await putSave({ ...packed!, storageRevision });
+      const storageRevision = await nextStorageRevision(slot, previous);
+      await putSave({ ...packed, storageRevision });
       persistenceFaultInjector?.("after-head-before-commit");
       await pruneArchives(slot);
-      return { record: { ...candidate, storageRevision }, wrote: true, payloadBytes: packed!.logicalBytes, archivedBytes };
+      return { record: { ...record, storageRevision }, wrote: true, payloadBytes: packed.logicalBytes, archivedBytes };
     });
   }
 
@@ -651,7 +646,7 @@ export async function loadGameWithRecovery(
     mergePersistedPlayerExperience(record.playerExperience);
     return { state: record.state, record };
   } catch (headError) {
-    if (rawRecord.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION) throw headError;
+    if (!supportsSaveSchema(rawRecord.schemaVersion) || (headError instanceof SaveMigrationError && headError.code === "FUTURE_VERSION")) throw headError;
     const archives = await db.archiveMetadata
       .where("[slot+kind]")
       .equals([slot, "previous-generation"])
@@ -872,10 +867,13 @@ export async function commitConflictResolution(
     }, await packSave(losing));
     const promoted: SaveRecord = {
       ...selected,
+      schemaVersion: Math.max(selected.schemaVersion, currentRaw.schemaVersion),
       storageRevision: await nextStorageRevision(input.slot, current),
     };
     await archivePendingSupabaseHead(input.slot, await queuedSupabaseArchives(input.slot));
-    await putSave(await packSave(promoted));
+    const packed = await packSave(promoted);
+    promoted.schemaVersion = packed.schemaVersion;
+    await putSave(packed);
     const sync = input.steam ? await enqueueSaveSync(promoted, "steam", input.steam.guard, input.steam.account) : undefined;
     await pruneArchives(input.slot);
 
@@ -899,6 +897,7 @@ export async function restoreSaveArchive(id: string): Promise<SaveRecord> {
     const currentRaw = await db.saves.get(archive.slot);
     let current: SaveRecord | undefined;
     if (currentRaw) {
+      if (currentRaw.schemaVersion > CURRENT_SAVE_SCHEMA_VERSION) assertSaveSchemaVersion(currentRaw.schemaVersion);
       try {
         current = await unpackSave(currentRaw);
       } catch {
@@ -920,7 +919,10 @@ export async function restoreSaveArchive(id: string): Promise<SaveRecord> {
       playerExperience: recovered.playerExperience,
       storageRevision: await nextStorageRevision(archive.slot, current),
     };
-    await putSave(await packSave(restored));
+    restored.schemaVersion = Math.max(recovered.schemaVersion, currentRaw?.schemaVersion ?? 0);
+    const packed = await packSave(restored);
+    restored.schemaVersion = packed.schemaVersion;
+    await putSave(packed);
     await pruneArchives(archive.slot);
     return restored;
   }));
@@ -944,7 +946,7 @@ function createSyncMutationId(
 }
 
 export async function enqueueSaveSync(
-  record: SaveRecord,
+  record: SaveHeadMetadata,
   target: SaveSyncTarget,
   expectedSteamDigest?: string,
   targetAccount?: string,
@@ -1121,7 +1123,7 @@ async function hydrateSaveSyncTask(
       return { status: "upload" as const, task, head: archived.record };
     }
     if (!head) throw new Error("The queued cloud upload has no authoritative local save.");
-    if (head.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION || !Number.isSafeInteger(head.storageRevision)
+    if (!supportsSaveSchema(head.schemaVersion) || !Number.isSafeInteger(head.storageRevision)
       || !Number.isSafeInteger(task.sourceStorageRevision) || task.sourceStorageRevision < 1
       || head.storageRevision! < task.sourceStorageRevision) {
       throw new Error("The local save journal is older than the queued cloud revision or its revision is invalid.");
@@ -1150,11 +1152,14 @@ async function hydrateSaveSyncTask(
 export async function processSaveSyncTask(
   taskId: string,
   execute: (task: ExecutableSaveSyncTask) => Promise<SteamSyncBase | void>,
+  beforeHydrate?: (task: SaveSyncQueueRecord) => Promise<void>,
 ): Promise<"synced" | "failed" | "superseded" | "missing"> {
   const stored = await db.saveSyncIntents.get(taskId);
   if (!stored) return "missing";
   const mutationId = stored.mutationId;
   try {
+    // An unavailable destination can be recorded against the intent without decoding a career.
+    await beforeHydrate?.(stored);
     const hydration = await hydrateSaveSyncTask(taskId, mutationId);
     if (hydration.status !== "ready") return hydration.status;
     const task = hydration.task;
@@ -1241,211 +1246,6 @@ export async function processSaveSyncTask(
   }
 }
 
-/** Validate a complete v5 record and derive its display metadata from the career. */
-export function migrateSaveRecord(raw: unknown): SaveRecord {
-  return normalizeSaveRecord(raw, false);
-}
-
-function normalizeSaveRecord(raw: unknown, ownsData: boolean): SaveRecord {
-  const envelope = migrateSaveEnvelope(raw);
-  const requiredMetadata = [
-    "slot",
-    "name",
-    "season",
-    "week",
-    "scoutName",
-    "specialization",
-    "reputation",
-  ] as const;
-
-  for (const key of requiredMetadata) {
-    if (!(key in envelope)) {
-      throw new SaveMigrationError("CORRUPT_SAVE", `Invalid save data: missing record metadata ${key}`);
-    }
-  }
-
-  const record = envelope as unknown as SaveRecord;
-  if (!Number.isInteger(record.slot) || record.slot < 0 || record.slot > MAX_MANUAL_SLOTS) {
-    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: slot must be between 0 and 5");
-  }
-  if (typeof record.name !== "string" || record.name.length === 0) {
-    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: missing save name");
-  }
-  if (!Number.isInteger(record.season) || record.season < 1) {
-    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: season must be a positive integer");
-  }
-  if (!Number.isInteger(record.week) || record.week < 1) {
-    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: week must be a positive integer");
-  }
-  if (typeof record.scoutName !== "string" || record.scoutName.length === 0) {
-    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: missing scout name");
-  }
-  if (
-    typeof record.specialization !== "string" ||
-    !["youth", "firstTeam", "regional", "data"].includes(record.specialization)
-  ) {
-    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: unsupported specialization");
-  }
-  if (typeof record.reputation !== "number" || !Number.isFinite(record.reputation)) {
-    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: reputation must be finite");
-  }
-  if (
-    record.storageRevision !== undefined
-    && (!Number.isInteger(record.storageRevision) || record.storageRevision < 0)
-  ) {
-    throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: storageRevision must be a non-negative integer");
-  }
-
-  const state = normalizeSaveState(record.state, ownsData);
-  return {
-    ...record,
-    season: state.currentSeason,
-    week: state.currentWeek,
-    scoutName: `${state.scout.firstName} ${state.scout.lastName}`,
-    specialization: state.scout.primarySpecialization,
-    reputation: state.scout.reputation,
-    state,
-  };
-}
-
-const recordFields = [
-  "scout", "runManifest", "schedule", "leagues", "clubs", "players", "fixtures",
-  "observations", "reports", "reportWorkItems", "scoutingCases", "reportDeliveries",
-  "clubDecisions", "youthRecruitmentBriefs", "recommendationReviews", "contacts",
-  "npcScouts", "npcReports", "npcDelegations", "territories", "eventDirector",
-  "consequenceState", "rivalScouts", "rivalOrganizationState", "managerProfiles",
-  "contactIntel", "unsignedYouth", "placementReports", "reflectionJournal", "legacyScore",
-  "subRegions", "youthTournaments", "retiredPlayers", "systemFitCache", "statisticalProfiles",
-  "analystReports", "regionalKnowledge", "matchRatings", "disciplinaryRecords", "freeAgentPool",
-] as const satisfies readonly (keyof GameState)[];
-const listFields = [
-  "countries", "jobOffers", "performanceReviews", "inbox", "narrativeEvents", "activeStorylines",
-  "unlockedTools", "seasonEvents", "completedScenarioIds", "discoveryRecords", "performanceHistory",
-  "playedFixtures", "completedInteractiveSessions", "watchlist", "gutFeelings", "alumniRecords",
-  "internationalAssignments", "retiredPlayerIds", "playerMovementHistory", "managerDirectives",
-  "clubResponses", "transferRecords", "predictions", "dataAnalysts", "anomalyFlags", "eventChains",
-  "activeNegotiations", "rivalActivities", "boardReactions", "satisfactionHistory", "freeAgentNegotiations",
-] as const satisfies readonly (keyof GameState)[];
-
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function invalidState(reason: string): never {
-  throw new SaveMigrationError("CORRUPT_SAVE", `Invalid save data: ${reason}`);
-}
-
-/** Validate an already-decoded v5 state and give the caller a private copy. */
-export function migrateSaveState(raw: unknown): GameState {
-  return normalizeSaveState(raw, false);
-}
-
-function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
-  try {
-    raw = unpackRatingState(raw);
-  } catch {
-    return invalidState("invalid compressed match ratings");
-  }
-  if (!isObjectRecord(raw)) return invalidState("expected an object game state");
-  if (!Number.isInteger(raw.currentSeason) || (raw.currentSeason as number) < 1
-    || !Number.isInteger(raw.currentWeek) || (raw.currentWeek as number) < 1) {
-    return invalidState("currentSeason and currentWeek must be positive integers");
-  }
-  if (!isObjectRecord(raw.scout)) return invalidState("scout must be an object");
-  if (typeof raw.seed !== "string" || !raw.seed.trim()) return invalidState("missing simulation seed");
-  for (const key of recordFields) {
-    if (!isObjectRecord(raw[key])) return invalidState(`expected object ${key}`);
-  }
-  for (const key of listFields) {
-    if (!Array.isArray(raw[key])) return invalidState(`expected array ${key}`);
-  }
-  const state = raw as unknown as GameState;
-  if (!state.countries.length || !state.countries.every((country) => typeof country === "string" && country.length > 0)) {
-    return invalidState("invalid country list");
-  }
-  if (!["casual", "normal", "hard", "ironman"].includes(state.difficulty)) return invalidState("invalid difficulty");
-  const scout = state.scout;
-  if (typeof scout.id !== "string" || !scout.id || typeof scout.firstName !== "string" || !scout.firstName.trim()
-    || typeof scout.lastName !== "string" || !scout.lastName.trim()
-    || !["youth", "firstTeam", "data", "regional"].includes(scout.primarySpecialization)
-    || !Number.isFinite(scout.reputation) || !isObjectRecord(scout.skills)) {
-    return invalidState("invalid scout identity or skills");
-  }
-  if ("assistantScouts" in raw) return invalidState("obsolete staff roster in schema 5");
-  if (raw.watchlistNotes !== undefined && (!isObjectRecord(raw.watchlistNotes)
-    || Object.values(raw.watchlistNotes).some((note) => typeof note !== "string" || note.length > 2000))) {
-    return invalidState("invalid watchlist note");
-  }
-  if (raw.watchlistTags !== undefined && (!isObjectRecord(raw.watchlistTags)
-    || Object.values(raw.watchlistTags).some((tag) => !WATCHLIST_TAGS.some((allowed) => allowed === tag)))) {
-    return invalidState("invalid watchlist tag");
-  }
-  if (raw.shadowSquad !== undefined && (!isObjectRecord(raw.shadowSquad)
-    || Object.entries(raw.shadowSquad).some(([position, choices]) => !ALL_POSITIONS.some((p) => p === position)
-      || !isObjectRecord(choices) || Object.entries(choices).some(([slot, id]) =>
-        (slot !== "firstChoice" && slot !== "cover") || typeof id !== "string" || !id)))) {
-    return invalidState("invalid shadow squad");
-  }
-  if (state.careerEraDirectorState !== undefined && (!isObjectRecord(state.careerEraDirectorState) || state.careerEraDirectorState.version !== 1)) {
-    return invalidState("unsupported career era state");
-  }
-  if (state.finances !== undefined && (!isObjectRecord(state.finances) || !Array.isArray(state.finances.employees)
-    || !Array.isArray(state.finances.transactions) || !Number.isFinite(state.finances.balance))) {
-    return invalidState("invalid agency roster or financial ledger");
-  }
-  const manifest = state.runManifest;
-  if (manifest.manifestVersion !== RUN_MANIFEST_VERSION
-    || !["standard", "ironman"].includes(manifest.integrity)) {
-    return invalidState("unsupported run identity");
-  }
-  let errors: string[];
-  try {
-    errors = validateRunManifest(manifest, state.seed);
-  } catch {
-    return invalidState("malformed run identity");
-  }
-  if (errors.length) return invalidState(errors.join(", "));
-  let loaded: GameState;
-  try {
-    loaded = ownsData ? state : structuredClone(state);
-  } catch {
-    return invalidState("game state is not cloneable");
-  }
-  const session = loaded.activeObservationSession;
-  if (session && (session.state === "complete"
-    || loaded.completedInteractiveSessions.includes(session.activityInstanceId ?? session.id))) {
-    loaded.activeObservationSession = null;
-  }
-  if (loaded.activeScenarioId || loaded.completedScenarioIds.length) {
-    loaded = reconcileScenarioAuthority(loaded);
-  }
-  if (loaded.worldConditionArcState) {
-    if (!isObjectRecord(loaded.consequenceState.decisions)
-      || !isObjectRecord(loaded.worldConditionArcState.active)
-      || !Array.isArray(loaded.worldConditionArcState.completed)) {
-      return invalidState("invalid world arc decisions");
-    }
-    const now = { week: loaded.currentWeek, season: loaded.currentSeason };
-    const repair = closeOrphanedWorldConditionArcDecisions({
-      state: loaded.worldConditionArcState, decisions: loaded.consequenceState.decisions, now,
-    });
-    if (repair.closedDecisionIds.length > 0) {
-      loaded.consequenceState.decisions = repair.decisions;
-      const closed = new Set(repair.closedDecisionIds);
-      loaded.inbox = loaded.inbox.map((message) =>
-        message.relatedId && closed.has(message.relatedId) ? { ...message, actionRequired: false } : message,
-      );
-    }
-    if (Object.keys(loaded.worldConditionArcState.active).length > 0) {
-      loaded.worldConditionArcState = reconcileWorldConditionArcDecisions({
-        state: loaded.worldConditionArcState, decisions: repair.decisions, now,
-        seasonLength: getSeasonLength(loaded.fixtures, loaded.currentSeason),
-      });
-    }
-  }
-  return loaded;
-}
-
 export { db };
 
 /** The archive, reviewed choice and its mirror intent commit together, even when
@@ -1462,6 +1262,7 @@ export async function commitSteamBranchChoice(input: {
       const head = await db.saveMetadata.get(slot);
       const id = syncTaskId("steam", slot);
       const pending = await db.saveSyncIntents.get(id);
+      if (head) assertSaveSchemaVersion(head.schemaVersion);
       if (head?.storageRevision !== input.expectedLocalRevision ||
           (pending?.operation === "delete" ? pending.mutationId : undefined) !== input.expectedDeleteIntent) {
         throw new Error("The local slot changed while the decision was open.");
@@ -1480,7 +1281,7 @@ export async function commitSteamBranchChoice(input: {
       await archivePendingSupabaseHead(slot, await queuedSupabaseArchives(slot));
       if (input.selected) {
         const revision = await nextStorageRevision(slot, head);
-        await putSave(await packSave({ ...input.selected, storageRevision: revision }));
+        await putSave(await packSave({ ...input.selected, schemaVersion: Math.max(input.selected.schemaVersion, head?.schemaVersion ?? 0), storageRevision: revision }));
         task = { ...base, operation: "upload", sourceStorageRevision: revision, sourceSavedAt: input.selected.savedAt };
       } else {
         await db.saves.delete(slot);

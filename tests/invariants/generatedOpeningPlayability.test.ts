@@ -3,7 +3,6 @@ import type { InitialAssessmentInput } from "@/engine/core/types";
 import {
   SCOUTING_QUESTIONS,
   buildInitialAssessment,
-  buildSessionEvidenceCards,
   getEvidenceClaimOptions,
   getEvidenceNextTestOptions,
   getEvidenceUnknownOptions,
@@ -33,7 +32,7 @@ afterEach(() => {
 });
 
 describe("generated opening playability", () => {
-  it("can resume an ordinary-sightline opening and file a private pass from a focused glimpse", async () => {
+  it("can resume a whole-play opening and file a private pass from a limited account", async () => {
     await useGameStore.getState().startNewGame({
       scoutFirstName: "Opening", scoutLastName: "Scout", scoutAge: 24,
       specialization: "youth", difficulty: "normal", worldSeed: "opening-identity-0",
@@ -42,48 +41,35 @@ describe("generated opening playability", () => {
       originId: "academy-apprentice", flawId: "fragile-network", doctrineIds: ["evidence-first"],
       openingMode: "tutorial", guideFirstHour: true,
     });
-    const opening = useGameStore.getState().gameState!.openingCase!;
     const setup = useGameStore.getState().activeSession!;
-    // A watch already in progress keeps its original passages when resumed.
-    useGameStore.setState({ activeSession: {
-      ...setup,
-      phases: setup.phases.map((phase) => ({
-        ...phase,
-        moments: phase.moments.map((moment) => ({ ...moment, clearSightline: false })),
-      })),
-    } });
-    const question = SCOUTING_QUESTIONS.find((entry) => entry.id === setup.scoutingQuestionId)!;
     useGameStore.getState().beginSession();
-    for (let step = 0; step < setup.phases.length; step += 1) {
-      let session = useGameStore.getState().activeSession!;
-      const phase = session.phases[session.currentPhaseIndex];
-      if (step === 0) useGameStore.getState().allocateSessionFocus(opening.playerId, question.lens);
-      if (phase.isHalfTime) useGameStore.getState().setSessionHalftimeApproach("challenge");
-      session = useGameStore.getState().activeSession!;
-      const moment = phase.moments.find((entry) => entry.playerId === opening.playerId)!;
-      const cue = session.cueReadings!.find((entry) => entry.momentId === moment.id)!;
-      if (step === 0) expect(cue.clarity).toBe("glimpse");
-      expect(["glimpse", "missed"]).toContain(cue.clarity);
-      expect(session.players.find((entry) => entry.playerId === opening.playerId)?.isFocused).toBe(step === 0);
-      useGameStore.getState().flagSessionMoment(moment.id, "needs_more_data");
-      useGameStore.getState().advanceSessionPhase();
+    const saved=structuredClone(useGameStore.getState().gameState!);
+    const original=structuredClone(useGameStore.getState().activeSession!.fieldAccount!.witnessed);
+    useGameStore.getState().loadGame(saved);
+    expect(useGameStore.getState().activeSession!.fieldAccount!.witnessed).toEqual(original);
+    const desk=useGameStore.getState;
+    let fact=desk().activeSession!.fieldAccount!.witnessed.at(-1)!.facts.find(f=>f.subject?.playerId);
+    for(let step=1; !fact && step<setup.phases.length; step++){
+      desk().chooseFieldFocus(null);
+      desk().advanceSessionPhase();
+      fact=desk().activeSession!.fieldAccount!.witnessed.at(-1)!.facts.find(f=>f.subject?.playerId);
     }
-    const reflection = useGameStore.getState().activeSession!;
-    expect(reflection.state).toBe("reflection");
-    for (const card of buildSessionEvidenceCards(reflection)) {
-      useGameStore.getState().classifySessionEvidence(card.id, card.classification);
-    }
-    useGameStore.getState().endObservationSession();
+    expect(fact?.vantage).toBe("wide");
+    const subject=fact!.subject!.playerId!;
+    expect(desk().fileFieldFact(fact!.factId)).toBe(true);
+    expect(desk().addFieldReading(fact!.factId,{reaction:"needs_more_data",interpretation:"noConclusion",
+      note:"I could see the outcome from here, but not the player's decision.",nextTest:"See the same job up close."})).toBe(true);
+    expect(desk().finishFieldwork(subject)).toBe(true);
     expect(useGameStore.getState().activeSession === null).toBe(true);
     const completed = useGameStore.getState().gameState!;
-    const observations = Object.values(completed.observations).filter((entry) => entry.playerId === opening.playerId);
+    const observations = Object.values(completed.observations).filter((entry) => entry.playerId === subject);
     expect(observations).toHaveLength(1);
     expect(observations[0].attributeReadings).toEqual([]);
     expect(observations[0].abilityReading).toBeUndefined();
     expect(observations[0].revealedPersonalityTrait).toBeUndefined();
     expect(observations[0].updatedPersonalityProfile).toBeUndefined();
     const cards = Object.values(completed.reflectionJournal).flatMap((entry) => entry.evidenceCards ?? [])
-      .filter((card) => card.playerId === opening.playerId);
+      .filter((card) => card.playerId === subject);
     expect(cards.every((card) => card.attributesHinted.length === 0)).toBe(true);
     const card = cards[0];
     const unknown = getEvidenceUnknownOptions(card)[0];
@@ -103,7 +89,7 @@ describe("generated opening playability", () => {
     const beforeFiling = useGameStore.getState().gameState!;
     useGameStore.getState().submitReport("note", "", [], [], undefined, assessment);
     const afterFiling = useGameStore.getState().gameState!;
-    const reports = Object.values(afterFiling.reports).filter((report) => report.playerId === opening.playerId);
+    const reports = Object.values(afterFiling.reports).filter((report) => report.playerId === subject);
     expect(reports).toHaveLength(1);
     expect(reports[0].recommendedAction).toBe("pass");
     expect(reports[0].attributeAssessments).toEqual([]);
@@ -118,7 +104,7 @@ describe("generated opening playability", () => {
     useGameStore.getState().setScreen("calendar");
     expect(useGameStore.getState().currentScreen).toBe("calendar");
     useGameStore.getState().submitReport("note", "", [], [], undefined, assessment);
-    expect(Object.values(useGameStore.getState().gameState!.reports).filter((report) => report.playerId === opening.playerId)).toHaveLength(1);
+    expect(Object.values(useGameStore.getState().gameState!.reports).filter((report) => report.playerId === subject)).toHaveLength(1);
   }, 30_000);
 
   it.each(Array.from({ length: 20 }, (_, index) => `opening-identity-${index}`))(
@@ -141,61 +127,47 @@ describe("generated opening playability", () => {
       const question = SCOUTING_QUESTIONS.find((entry) => entry.id === setup.scoutingQuestionId)!;
       expect(question).toBeDefined();
 
-      // Choose from the offered scouting question, never the player's hidden ability
-      // or the quality of a future generated passage.
-      useGameStore.getState().beginSession();
-      const trace: unknown[] = [];
-      let halftimeRefocused = false;
-      for (let step = 0; step < setup.phases.length; step += 1) {
-        let session = useGameStore.getState().activeSession!;
-        expect(session.state).toBe("active");
-        const phase = session.phases[session.currentPhaseIndex];
-        if (phase.isHalfTime) {
-          expect(session.players.find((entry) => entry.playerId === opening.playerId)?.isFocused).toBe(false);
-          useGameStore.getState().setSessionHalftimeApproach("challenge");
-          halftimeRefocused = true;
+      const desk=useGameStore.getState;
+      desk().beginSession();
+      const trace:string[]=[];
+      expect(setup.fieldAccount?.version).toBe(1);
+      const other=desk().activeSession!.fieldAccount!.participants.find(p=>p.playerId && p.playerId!==opening.playerId)!;
+      expect(other).toBeDefined();
+      let selected:string|undefined;
+      for(let step=0;step<setup.phases.length;step++){
+        const session=desk().activeSession!;
+        expect(session.currentPhaseIndex).toBe(step);
+        const window=session.fieldAccount!.witnessed.at(-1)!;
+        // Selection uses the admitted account and the supplied roster only. A target may stay quiet.
+        const action=window.facts.find(f=>f.subject?.playerId && f.subject.playerId!==opening.playerId);
+        if(action){
+          selected=action.subject!.playerId!;
+          expect(desk().fileFieldFact(action.factId)).toBe(true);
+          trace.push(action.factId);
+          expect(desk().addFieldReading(action.factId,{reaction:"interesting",interpretation:"noConclusion",
+            note:"Keep this as a working lead.",nextTest:"Watch the response against a different press."})).toBe(true);
+          break;
         }
-        if (!session.players.find((entry) => entry.playerId === opening.playerId)?.isFocused) {
-          const peripheral = session.cueReadings?.find((entry) =>
-            entry.playerId === opening.playerId && entry.phaseIndex === phase.index);
-          expect(["glimpse", "missed"]).toContain(peripheral?.clarity);
-          useGameStore.getState().allocateSessionFocus(opening.playerId, question.lens);
+        if(step+1<setup.phases.length){
+          desk().chooseFieldFocus(other.alias);
+          expect(desk().activeSession!.fieldAccount!.witnessed.at(-1)).toEqual(window);
+          desk().advanceSessionPhase();
         }
-        session = useGameStore.getState().activeSession!;
-        const moment = phase.moments.find((entry) => entry.playerId === opening.playerId)!;
-        expect(moment).toBeDefined();
-        const cue = session.cueReadings?.find((entry) => entry.momentId === moment.id)!;
-        expect(cue).toBeDefined();
-        if (step < 2) {
-          expect(["usable", "strong", "exceptional"]).toContain(cue.clarity);
-          expect(cue.attributesHinted.length).toBeGreaterThan(0);
-        }
-        trace.push({ phase: phase.index, type: moment.momentType, quality: moment.quality, clarity: cue.clarity, direction: cue.direction });
-        useGameStore.getState().flagSessionMoment(moment.id,
-          cue.direction === "negative" ? "concerning" : cue.direction === "positive" ? "promising" : "needs_more_data");
-        expect(useGameStore.getState().activeSession!.flaggedMoments.some((flag) => flag.moment.id === moment.id)).toBe(true);
-        useGameStore.getState().advanceSessionPhase();
-        const after = useGameStore.getState().activeSession!;
-        expect(after.state === "reflection" || after.currentPhaseIndex > session.currentPhaseIndex,
-          `${worldSeed}: phase did not advance; ${JSON.stringify(trace)}`).toBe(true);
       }
-      expect(halftimeRefocused).toBe(true);
-      const reflection = useGameStore.getState().activeSession!;
-      expect(reflection.state).toBe("reflection");
-      for (const card of buildSessionEvidenceCards(reflection)) {
-        useGameStore.getState().classifySessionEvidence(card.id, card.classification);
-      }
-      useGameStore.getState().endObservationSession();
-      expect(useGameStore.getState().activeSession === null, JSON.stringify(trace)).toBe(true);
+      expect(selected,worldSeed+" should present a legal opportunity to name a different candidate").toBeDefined();
+      const playerId=selected!;
+      expect(desk().finishFieldwork(playerId)).toBe(true);
+      expect(useGameStore.getState().activeSession).toBeNull();
       const completed = useGameStore.getState().gameState!;
-      const observations = Object.values(completed.observations).filter((entry) => entry.playerId === opening.playerId);
+      const observations = Object.values(completed.observations).filter((entry) => entry.playerId === playerId);
       const cards = Object.values(completed.reflectionJournal).flatMap((entry) => entry.evidenceCards ?? [])
-        .filter((card) => card.playerId === opening.playerId);
+        .filter((card) => card.playerId === playerId);
       const diagnostics = `${worldSeed}: observations=${observations.length}, cards=${cards.length}, stage=${completed.openingCase?.stage}; ${JSON.stringify(trace)}`;
       // These are the real profile/report gates. A weak opening must either satisfy
       // them honestly or gain an explicit recovery path instead of forced signal.
       expect(observations.length, diagnostics).toBeGreaterThan(0);
       expect(cards.length, diagnostics).toBeGreaterThan(0);
+      expect(completed.openingCase?.playerId).toBe(playerId);
       expect(completed.openingCase?.stage).toBe("decision");
       useGameStore.getState().resolveOpeningDiscoveryChoice("verify");
       expect(useGameStore.getState().currentScreen).toBe("reportWriter");
@@ -212,7 +184,7 @@ describe("generated opening playability", () => {
       expect(buildInitialAssessment(assessment, cards).valid, diagnostics).toBe(true);
       useGameStore.getState().submitReport("note", "", [], [], undefined, assessment);
       const reports = Object.values(useGameStore.getState().gameState!.reports)
-        .filter((report) => report.playerId === opening.playerId);
+        .filter((report) => report.playerId === playerId);
       expect(reports, diagnostics).toHaveLength(1);
     },
     30_000,

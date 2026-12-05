@@ -2,8 +2,6 @@
 
 import { Component, type ReactNode, type ErrorInfo } from "react";
 import { reportRendererError as captureException } from "@/lib/reportRendererError";
-import { Button } from "@/components/ui/button";
-import { AlertTriangle } from "lucide-react";
 
 interface Props {
   children: ReactNode;
@@ -35,7 +33,6 @@ export class ScreenErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       return (
         <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#0a0a0a] px-6 text-center">
-          <AlertTriangle size={40} className="text-amber-400" aria-hidden="true" />
           <h2 className="text-xl font-bold text-white">
             Something went wrong on this screen
           </h2>
@@ -43,7 +40,10 @@ export class ScreenErrorBoundary extends Component<Props, State> {
             An unexpected error occurred. Your game data is safe — autosave
             runs every week advance.
           </p>
-          <Button onClick={this.handleRecover}>Return to Dashboard</Button>
+          <button type="button" onClick={this.handleRecover}
+            className="min-h-11 rounded bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)] hover:bg-[var(--primary)]/90">
+            Return to Dashboard
+          </button>
         </div>
       );
     }

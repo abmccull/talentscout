@@ -9,13 +9,12 @@
 import type {
   GameState,
   SeasonAward,
-  LeagueAward,
   SeasonAwardsData,
   SeasonStats,
-  Player,
   ScoutReport,
 } from "./types";
 import { deriveSeasonReviewMetrics } from "../career/seasonReviewContext";
+import { generateRecordedLeagueAwards } from "./recordedLeagueAwards";
 import { annualizeWeeklyAmount } from "./annualization";
 import { selectLatestReportsByCaseOpenedInRange } from "../reports/reportAccountability";
 
@@ -51,6 +50,16 @@ function getCountriesScouted(state: GameState, season: number): Set<string> {
   return new Set(
     deriveSeasonReviewMetrics(state, season).countriesScoutedThisSeason,
   );
+}
+
+/** Closing and opening are independent measurements. A legacy season may have only its closing. */
+export function seasonStandingRecord(scout: GameState["scout"], season: number, observedClosing?: number) {
+  const boundary = scout.reputationJournal?.seasons.find(row => row.season === season);
+  const reputationStart = boundary?.opening;
+  const reputationEnd = boundary?.closing ?? observedClosing;
+  const reputationChange = reputationStart !== undefined && reputationEnd !== undefined
+    ? Number((reputationEnd - reputationStart).toFixed(6)) : undefined;
+  return { reputationBasis: "recorded" as const, reputationStart, reputationEnd, reputationChange };
 }
 
 /**
@@ -117,14 +126,6 @@ function computeSeasonStats(
         )
       : 0;
 
-  // Reputation change — use performance reviews if available
-  const currentReview = state.performanceReviews.find(
-    (r) => r.season === season,
-  );
-  const reputationEnd = Math.round(state.scout.reputation);
-  const reputationChange = currentReview?.reputationChange ?? 0;
-  const reputationStart = reputationEnd - reputationChange;
-
   // Financial data
   const finances = state.finances;
   const income = finances
@@ -154,9 +155,7 @@ function computeSeasonStats(
     recommendationsAccepted,
     recommendationsSigned,
     hitRate,
-    reputationStart,
-    reputationEnd,
-    reputationChange,
+    ...seasonStandingRecord(state.scout, season, state.currentSeason === season ? state.scout.reputation : undefined),
     income,
     expenses,
     profitLoss,
@@ -212,7 +211,7 @@ function generateScoutAwards(
   }
 
   // "Rising Star" — reputation increased by 10+ this season
-  if (stats.reputationChange >= 10) {
+  if (stats.reputationChange !== undefined && stats.reputationChange >= 10) {
     awards.push({
       id: "rising-star",
       name: "Rising Star",
@@ -285,115 +284,6 @@ function generateScoutAwards(
 }
 
 // =============================================================================
-// LEAGUE AWARDS GENERATION
-// =============================================================================
-
-function generateLeagueAwards(
-  state: GameState,
-  season: number,
-): LeagueAward[] {
-  const awards: LeagueAward[] = [];
-  const allPlayers = Object.values(state.players);
-
-  // "Season Scoring Leader" — highest goals scored (simulated from fixtures)
-  // Pick a random high-CA striker from the world as the top scorer
-  const strikers = allPlayers
-    .filter((p) => p.position === "ST" && !p.injured)
-    .sort((a, b) => {
-      // Higher CA + higher shooting + form = more goals
-      const aScore =
-        a.currentAbility + a.attributes.shooting * 5 + a.form * 10;
-      const bScore =
-        b.currentAbility + b.attributes.shooting * 5 + b.form * 10;
-      return bScore - aScore;
-    });
-  if (strikers.length > 0) {
-    const topScorer = strikers[0];
-    // Estimate goals based on ability (crude but deterministic)
-    const estimatedGoals = Math.round(
-      10 + (topScorer.attributes.shooting / 20) * 20 + topScorer.form * 2,
-    );
-    awards.push({
-      id: "golden-boot",
-      name: "Season Scoring Leader",
-      description: `Top scorer of the season with ${estimatedGoals} goals`,
-      relatedPlayerId: topScorer.id,
-      stat: `${topScorer.firstName} ${topScorer.lastName} — ${estimatedGoals} goals`,
-    });
-  }
-
-  // "Best Young Player" — highest-rated U21 player
-  const youngPlayers = allPlayers
-    .filter((p) => p.age <= YOUTH_MAX_AGE)
-    .sort((a, b) => b.currentAbility - a.currentAbility);
-  if (youngPlayers.length > 0) {
-    const bestYoung = youngPlayers[0];
-    awards.push({
-      id: "best-young-player",
-      name: "Best Young Player",
-      description: "Highest-rated player aged 21 or under",
-      relatedPlayerId: bestYoung.id,
-      stat: `${bestYoung.firstName} ${bestYoung.lastName} (${bestYoung.age}) — CA ${bestYoung.currentAbility}`,
-    });
-  }
-
-  // "Biggest Transfer" — largest transfer fee from fixture/transfer data
-  // Look at the game loop transfers via inbox or clubs' budget changes
-  // Use a heuristic: find the highest market value player who changed clubs
-  const seasonFixtures = Object.values(state.fixtures).filter(
-    (f) => f.played,
-  );
-  void seasonFixtures; // used for context
-
-  // Find players whose club changed (rough heuristic for transfers)
-  const highValuePlayers = allPlayers
-    .sort((a, b) => b.marketValue - a.marketValue)
-    .slice(0, 1);
-  if (highValuePlayers.length > 0) {
-    const bigTransfer = highValuePlayers[0];
-    const club = state.clubs[bigTransfer.clubId];
-    const formattedFee =
-      bigTransfer.marketValue >= 1_000_000
-        ? `${(bigTransfer.marketValue / 1_000_000).toFixed(1)}M`
-        : `${(bigTransfer.marketValue / 1_000).toFixed(0)}K`;
-    awards.push({
-      id: "biggest-transfer",
-      name: "Biggest Transfer",
-      description: `Most valuable player in the league`,
-      relatedPlayerId: bigTransfer.id,
-      stat: `${bigTransfer.firstName} ${bigTransfer.lastName} — ${club?.name ?? "Unknown"} (${formattedFee})`,
-    });
-  }
-
-  // "Breakthrough Discovery" — your best discovery this season (highest PA)
-  const seasonDiscoveries = state.discoveryRecords
-    .filter((d) => d.discoveredSeason === season)
-    .map((d) => ({
-      record: d,
-      player: state.players[d.playerId],
-    }))
-    .filter(
-      (d): d is { record: typeof d.record; player: Player } =>
-        d.player !== undefined,
-    )
-    .sort((a, b) => b.player.potentialAbility - a.player.potentialAbility);
-
-  if (seasonDiscoveries.length > 0) {
-    const best = seasonDiscoveries[0];
-    const paStars = Math.min(5, Math.round(best.player.potentialAbility / 40));
-    awards.push({
-      id: "breakthrough-discovery",
-      name: "Breakthrough Discovery",
-      description: "Your highest-potential discovery this season",
-      relatedPlayerId: best.player.id,
-      stat: `${best.player.firstName} ${best.player.lastName} — ${paStars} star potential`,
-    });
-  }
-
-  return awards;
-}
-
-// =============================================================================
 // PUBLIC API
 // =============================================================================
 
@@ -412,7 +302,7 @@ export function generateSeasonAwardsData(
 ): SeasonAwardsData {
   const stats = computeSeasonStats(state, season);
   const scoutAwards = generateScoutAwards(state, season, stats);
-  const leagueAwards = generateLeagueAwards(state, season);
+  const leagueAwards = generateRecordedLeagueAwards(state, season, YOUTH_MAX_AGE);
 
   // Determine club name
   const clubId = state.scout.currentClubId;

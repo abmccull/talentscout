@@ -52,7 +52,7 @@ const NPC_OFFER_CA_MULTIPLIER = 0.003;
 /** After this many weeks, NPC signing probability accelerates. */
 const NPC_URGENCY_WEEK = 3;
 /** Chance NPC offer is accepted per week while pending. */
-const NPC_ACCEPTANCE_CHANCE = 0.40;
+export const NPC_ACCEPTANCE_CHANCE = 0.40;
 
 /** Wage decay per week in pool (% reduction). */
 const WAGE_DECAY_RATE = 0.03;
@@ -194,6 +194,8 @@ export function tickFreeAgentPool(
   rng: RNG,
   options: {
     allowMidSeasonReleases?: boolean;
+    /** Ordered pre-movement roster shared by the weekly simulation phases. */
+    activePlayers?: readonly Player[];
     /**
      * Players leaving this tick (retirements, contract releases, etc.). Excluded
      * from competitive registered/GK counts so emergency restock sees the
@@ -365,7 +367,7 @@ export function tickFreeAgentPool(
 
   // 6. Mid-season trickle — random releases from clubs
   if (options.allowMidSeasonReleases !== false) {
-    for (const player of Object.values(state.players)) {
+    for (const player of options.activePlayers ?? Object.values(state.players)) {
       const ownerClubId = player.contractClubId ?? player.loanParentClubId ?? player.clubId;
       if (!ownerClubId || player.onLoan || player.clubId !== ownerClubId) continue;
       if (player.currentAbility > MID_SEASON_RELEASE_CA_CEILING) continue;
@@ -657,6 +659,14 @@ function findInterestedNPCClub(
 
 type InterestWorld = Pick<GameState, "players" | "managerProfiles" | "seed" | "currentSeason" | "leagues">
   & { runManifest?: Pick<GameState["runManifest"], "manifestVersion" | "contentDefinitionIds"> };
+
+/** The club evaluates an introduced free agent under the same sporting and financial rules as any NPC offer. */
+export function considersIntroducedFreeAgent(state: GameState, player: Player, agent: FreeAgent, club: Club, rng: RNG): boolean {
+  const context = buildClubAffordabilityContext({ [club.id]: club }, state.players,
+    { currentWeek: state.currentWeek, currentSeason: state.currentSeason });
+  return Boolean(findInterestedNPCClub(player, agent, state, context,
+    candidate => clubInterestFacts(candidate, state, listRegisteredAtClub(candidate, state.players)), rng));
+}
 
 interface ClubInterestFacts {
   registered: number;

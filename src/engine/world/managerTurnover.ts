@@ -72,7 +72,26 @@ export function applyNarrativeManagerTurnovers(
     if (!clubId || !updated.clubs[clubId]) continue;
 
     const outgoing = updated.managerProfiles[clubId];
-    const incoming = generateDistinctReplacement(updated, event, clubId, outgoing);
+    const vacancy = updated.clubs[clubId];
+    const occupied = new Set(Object.values(updated.clubs).map(c => c.managerId));
+    const available = (updated.availableManagers ?? []).filter(candidate => {
+      const person = candidate.profile.managerId;
+      return person && !occupied.has(person) && event.season - candidate.season <= 2;
+    });
+    const country = updated.leagues?.[vacancy.leagueId]?.country;
+    const eligible = available.filter(candidate => {
+      const previous = updated.clubs[candidate.profile.clubId];
+      return previous && previous.id !== clubId && country && updated.leagues[previous.leagueId]?.country === country
+        && Math.abs(previous.reputation - vacancy.reputation) <= 18
+        && (candidate.season < event.season || candidate.week < event.week)
+        && candidate.profile.managerName !== outgoing?.managerName;
+    });
+    const hire = createRNG(`${updated.seed}:returning-manager:${event.id}`);
+    const returning = eligible.length && hire.chance(0.4) ? hire.pick(eligible) : undefined;
+    const replacement = returning?.profile ?? generateDistinctReplacement(updated, event, clubId, outgoing);
+    const incoming = { ...replacement, clubId, appointed: { season: event.season, week: event.week } };
+    const availableManagers = available.filter(entry => entry.profile.managerId !== incoming.managerId);
+    if (outgoing?.managerId) availableManagers.push({ profile: outgoing, season: event.season, week: event.week });
     const club = { ...updated.clubs[clubId], managerId: incoming.managerId ?? incoming.clubId };
     const managerProfiles = { ...updated.managerProfiles, [clubId]: incoming };
 
@@ -92,6 +111,7 @@ export function applyNarrativeManagerTurnovers(
       ...updated,
       clubs: { ...updated.clubs, [clubId]: club },
       managerProfiles,
+      availableManagers: availableManagers.slice(-16),
       managerDirectives,
     };
     turnovers.push({ eventId: event.id, clubId, outgoing, incoming });

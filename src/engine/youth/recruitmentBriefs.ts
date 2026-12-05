@@ -4,6 +4,7 @@
  * persistence and all variation comes from the supplied seeded RNG.
  */
 
+import { makeClubRoleDemand } from "../finance/clubRoleDemand";
 import type { RNG } from "@/engine/rng";
 import type {
   Club,
@@ -182,6 +183,11 @@ function positionCoverage(players: Player[], position: Position): number {
   }, 0);
 }
 
+/** Share the board's current roster test with live employer recommendations. */
+export function hasAcademyPositionVacancy(club: Club, players: Record<string, Player>, position: Position) {
+  return positionCoverage(academyPlayers(club, players), position) === 0;
+}
+
 function priorityForGap(coverage: number, target: number): AcademyRecruitmentBriefPriority {
   if (coverage === 0) return "critical";
   if ((target - coverage) / target >= 0.5) return "high";
@@ -322,6 +328,7 @@ export function generateAcademyRecruitmentBriefs(
       id: `academy_brief_${club.id}_s${season}w${week}_${gap.position}_${deterministicNonce(rng)}`,
       clubId: club.id,
       type: "academyPlacement",
+      roleDemand: makeClubRoleDemand(club,gap.position,{season,week},expiry),
       createdWeek: week,
       createdSeason: season,
       requiredPositions: [gap.position],

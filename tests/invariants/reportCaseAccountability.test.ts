@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { GameState, Scout, ScoutReport } from "@/engine/core/types";
+import type { GameState, Observation, Scout, ScoutReport } from "@/engine/core/types";
 import {
   calculatePerformanceReview,
   updateReputation,
@@ -9,13 +9,14 @@ import {
   applyPulseConsequences,
   generatePerformancePulse,
 } from "@/engine/career/performancePulse";
-import { hasSuccessfulSigningResponseThisWeek } from "@/engine/core/gameLoop";
 import { generateSeasonAwardsData } from "@/engine/core/seasonAwards";
 import { EVENT_TEMPLATES } from "@/engine/events/eventTemplates";
 import { checkPlacementFeeEligibility } from "@/engine/finance/placementFees";
 import { getRemainingTablePounds } from "@/engine/reports/conviction";
 import {
+  attachReportEvidence,
   calculateReportAccountabilityMetrics,
+  getFreshReportObservationIds,
   groupReportRevisionsByCase,
   selectMatureReportCasesForValidation,
   selectLatestReportsByCase,
@@ -50,6 +51,31 @@ function report(
 }
 
 describe("report case accountability", () => {
+  it("requires an independent watch to earn credit for filing a new revision of a case", () => {
+    const original = report("report", "case", "player", 1, 1);
+    function row(id: string, week: number, source: Partial<Observation>): Observation {
+      return { id, playerId: original.playerId, scoutId: original.scoutId, week, season: 1, context: "liveMatch",
+        notes: [], attributeReadings: [], flaggedMoments: [], ...source };
+    }
+    const first = row("booking-1", 1, { matchId: "match-1", sourceSessionId: "session-1" });
+    const replay = row("booking-2", 2, { watchSourceId: "fixture:match-1", sourceSessionId: "session-2" });
+    const next = row("booking-3", 3, { watchSourceId: "fixture:match-2" });
+    const unrelated = row("other-player", 3, { watchSourceId: "fixture:match-3", playerId: "other" });
+    const legacy = row("legacy", 3, {});
+    const filed = attachReportEvidence(original, [first]);
+    expect(filed.evidenceObservationIds).toEqual([first.id]);
+    expect(filed.evidenceWatchSourceIds).toEqual(["fixture:match-1"]);
+    expect(getFreshReportObservationIds([replay, next, unrelated, legacy], filed)).toEqual([next.id, legacy.id]);
+    const older = { ...filed, evidenceWatchSourceIds: undefined };
+    expect(getFreshReportObservationIds([first, replay], older)).toEqual([]);
+    expect(getFreshReportObservationIds([first, replay], { ...older, evidenceObservationIds: undefined })).toEqual([]);
+    expect(getFreshReportObservationIds([first, replay])).toEqual([first.id]);
+    expect(getFreshReportObservationIds([first, { ...first, id: "other-subject", playerId: "other" }])).toEqual([first.id, "other-subject"]);
+    const revised = attachReportEvidence({ ...original, id: "revised" }, [next, legacy], filed);
+    expect(revised.evidenceWatchSourceIds).toEqual(["fixture:match-1", "fixture:match-2", `observation:${legacy.id}`]);
+    expect(getFreshReportObservationIds([replay, next, legacy], revised)).toEqual([]);
+  });
+
   it("keeps revisions in history while counting only newly opened cases", () => {
     const original = report("case-a-r1", "case-a", "player-a", 1, 1, 50);
     const revision = {
@@ -287,52 +313,6 @@ describe("report case accountability", () => {
     expect(awards.stats.avgReportQuality).toBe(72);
   });
 
-  it("requires a same-week authoritative movement before signing reputation can pay", () => {
-    const signedReport = report("signed-report", "signed-case", "player-1", 5, 1);
-    const response = {
-      reportId: "signed-report",
-      response: "signed" as const,
-      feedback: "Approved",
-      reputationDelta: 2,
-      week: 6,
-      season: 1,
-    };
-    const base = {
-      clubResponses: [response],
-      reports: { [signedReport.id]: signedReport },
-      playerMovementHistory: [],
-    };
-    expect(hasSuccessfulSigningResponseThisWeek({
-      ...base,
-      currentWeek: 6,
-      currentSeason: 1,
-    })).toBe(false);
-
-    const withRegisteredMovement = {
-      ...base,
-      playerMovementHistory: [{
-        id: "movement-1",
-        playerId: "player-1",
-        type: "permanentTransfer" as const,
-        fromClubId: "club-a",
-        toClubId: "club-b",
-        fee: 1_000_000,
-        week: 6,
-        season: 1,
-      }],
-    };
-    expect(hasSuccessfulSigningResponseThisWeek({
-      ...withRegisteredMovement,
-      currentWeek: 6,
-      currentSeason: 1,
-    })).toBe(true);
-    expect(hasSuccessfulSigningResponseThisWeek({
-      ...withRegisteredMovement,
-      currentWeek: 7,
-      currentSeason: 1,
-    })).toBe(false);
-  });
-
   it("makes mature no-deal cases eligible for exact-once validation", () => {
     const noDeal = {
       ...report("no-deal", "no-deal-case", "player-no-deal", 4, 1, 80),
@@ -528,9 +508,12 @@ describe("report case accountability", () => {
     } as unknown as GameState;
     const first = validateMatureReportCasesAtSeasonEnd(state, 3);
     expect(first.state.reports.placed.postTransferRating).toBeUndefined();
+    expect(first.state.reports.placed.accuracyReviewDate).toEqual({ season: 3, week: 38 });
+    expect(first.state.reports.later.accuracyReviewDate).toEqual(first.state.reports.placed.accuracyReviewDate);
     expect(first.state.reports.later.attributeAccuracyRating).toBe(100);
     expect(first.state.scout.accuracyHistory).toEqual([{ week: 1, season: 4, predictedCA: 67, actualCA: 67 }]);
     const second = validateMatureReportCasesAtSeasonEnd(first.state, 4);
+    expect(second.state.reports.placed.accuracyReviewDate).toEqual(first.state.reports.placed.accuracyReviewDate);
     expect(second.state.reports.placed.attributeAccuracyRating).toBe(100);
     // The same player cleared the much lower filing standard for the unplaced revision.
     expect(second.state.reports.placed.postTransferRating).toBeLessThan(second.state.reports.later.postTransferRating!);

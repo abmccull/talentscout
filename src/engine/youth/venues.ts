@@ -308,18 +308,30 @@ export function getYouthVenuePool(
   /** Scout quality data for quality-weighted pool selection. */
   scoutQualityData?: ScoutQualityData,
   extraCandidates = 0,
+  groundRoster?: readonly string[],
+  identifiableYouthIds?: readonly string[],
 ): UnsignedYouth[] {
+  const roster = groundRoster && new Set(groundRoster);
+  if (identifiableYouthIds) {
+    // The day is already booked. A different scout decision, RNG state or later visibility gain
+    // can change the attention paid to an entrant, but cannot put someone else on this field sheet.
+    const people = new Map(Object.values(unsignedYouth).map(youth => [youth.player.id, youth]));
+    return identifiableYouthIds.flatMap(id => {
+      const youth = people.get(id);
+      return youth && !youth.placed && !youth.retired && (!roster || roster.has(id)) ? [youth] : [];
+    });
+  }
   // Step 1: base pool — active (not placed, not retired) youth
   const activeYouth = Object.values(unsignedYouth).filter(
-    (y) => !y.placed && !y.retired && y.sourceLeagueId === tournament?.sourceLeagueId
+    (y) => !y.placed && !y.retired && (!roster || roster.has(y.player.id)) && y.sourceLeagueId === tournament?.sourceLeagueId
       && (!tournament?.sourceLeagueId || y.generatedSeason === tournament.season),
   );
 
   // Step 2: targeted venues — return immediately with specific youth if found
-  if (venueType === "followUpSession" || venueType === "parentCoachMeeting") {
+  if (venueType === "followUpSession" || venueType === "parentCoachMeeting" || (venueType === "academyTrialDay" && targetYouthId)) {
     if (!targetYouthId) return [];
-    const target = unsignedYouth[targetYouthId];
-    if (!target || target.placed || target.retired) return [];
+    const target = unsignedYouth[targetYouthId] ?? Object.values(unsignedYouth).find(youth => youth.player.id === targetYouthId);
+    if (!target || target.placed || target.retired || (roster && !roster.has(target.player.id))) return [];
     return [target];
   }
 
@@ -521,10 +533,10 @@ export function applyYouthVenueVisit(
  * revealed — only narrative hints, matching how scouts actually gather
  * this kind of intelligence.
  */
-export function processParentCoachMeeting(
+export function processParentCoachMeeting<T extends Pick<UnsignedYouth, "player" | "buzzLevel">>(
   rng: RNG,
   scout: Scout,
-  youth: UnsignedYouth,
+  youth: T,
   date?: GameDate,
   source?: { id?: string; name: string },
   recentLines: readonly string[] = [],

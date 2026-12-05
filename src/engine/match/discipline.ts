@@ -93,7 +93,7 @@ const CARD_COMMENTARY = {
 };
 
 /** Human-readable reason descriptions. */
-const REASON_DESCRIPTIONS: Record<CardReason, string> = {
+export const REASON_DESCRIPTIONS: Record<CardReason, string> = {
   recklessTackle: "a reckless tackle",
   professionalFoul: "a professional foul",
   dissent: "dissent towards the referee",
@@ -338,8 +338,7 @@ export function processCardAccumulation(
 // =============================================================================
 
 /**
- * Decrement suspension counters for all players at the start of each week.
- * Called during processWeeklyTick before fixture simulation.
+ * Credit the week just served after selecting all lineups, before imposing new bans.
  */
 export function decrementSuspensions(
   records: Record<string, DisciplinaryRecord>,

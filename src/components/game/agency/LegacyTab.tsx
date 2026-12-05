@@ -2,37 +2,35 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Trophy, Star } from "lucide-react";
-import type { AwardRecord, FinancialRecord } from "@/engine/core/types";
-
-// ─── Constants ────────────────────────────────────────────────────────────────
-
-const AWARD_ICONS: Record<AwardRecord["type"], string> = {
-  scoutOfYear: "🏆",
-  bestAgency: "🥇",
-  discoveryOfYear: "🔭",
-};
-
-const AWARD_COLORS: Record<AwardRecord["type"], string> = {
-  scoutOfYear: "border-amber-500/30 bg-amber-500/5",
-  bestAgency: "border-purple-500/30 bg-purple-500/5",
-  discoveryOfYear: "border-blue-500/30 bg-blue-500/5",
-};
-
-// ─── Component ────────────────────────────────────────────────────────────────
+import type { FinancialRecord, GameState } from "@/engine/core/types";
+import { eligibleForIndustryAwards, industryAwardEvidence, industryAwardProgress } from "@/engine/finance/awards";
+import { IndustryAwardList } from "./IndustryAwardList";
+import { useGameStore } from "@/stores/gameStore";
+import { resolvePlayerEntity } from "@/lib/playerResolution";
 
 interface LegacyTabProps {
-  awards: AwardRecord[];
+  state: GameState;
   finances: FinancialRecord;
-  currentSeason: number;
 }
 
-export function LegacyTab({ awards, finances, currentSeason }: LegacyTabProps) {
+export function LegacyTab({ state, finances }: LegacyTabProps) {
+  const selectPlayer = useGameStore((store) => store.selectPlayer);
+  const setScreen = useGameStore((store) => store.setScreen);
+  const { currentSeason } = state;
+  const awards = finances.awards;
+  const progress = eligibleForIndustryAwards(state.scout)
+    ? industryAwardProgress(finances, state.scout, currentSeason, state.currentWeek, industryAwardEvidence(state))
+    : undefined;
+  const leading = progress?.nominees[0] ?? progress?.finds.reduce<typeof progress.finds[number] | undefined>(
+    (best, find) => !best || find.seasonForm.minutes > best.seasonForm.minutes ? find : best, undefined,
+  );
   const yearsInBusiness = currentSeason;
   const totalRevenue =
     finances.reportSalesRevenue +
     finances.retainerRevenue +
     finances.consultingRevenue +
     finances.bonusRevenue +
+    (finances.sellOnRevenue ?? 0) +
     finances.placementFeeRevenue;
 
   const totalReports =
@@ -54,42 +52,42 @@ export function LegacyTab({ awards, finances, currentSeason }: LegacyTabProps) {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {awards.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-8 text-center">
-              <Star size={32} className="text-zinc-700 mb-3" aria-hidden="true" />
-              <p className="text-sm text-zinc-400">No awards yet</p>
-              <p className="text-xs text-zinc-600 mt-1 max-w-xs">
-                End-of-season industry ceremonies recognise the best agencies. Keep growing your reputation and client satisfaction to be nominated.
-              </p>
-              <div className="mt-4 space-y-1 text-xs text-zinc-600">
-                <p>Scout of the Year — reach reputation 70+</p>
-                <p>Best Agency — avg. client satisfaction 70+, 3+ employees</p>
-                <p>Discovery of the Year — any elite-tier agency</p>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {awards.map((award, i) => (
-                <div
-                  key={i}
-                  className={`rounded-lg border p-3 ${AWARD_COLORS[award.type]}`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="text-xl" aria-hidden="true">{AWARD_ICONS[award.type]}</span>
-                    <div className="flex-1">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-semibold text-white">{award.title}</span>
-                        <span className="text-xs text-zinc-500">Season {award.season}</span>
-                      </div>
-                      <div className="flex gap-3 mt-0.5 text-xs text-zinc-400">
-                        <span>+{award.reputationBonus} reputation</span>
-                        <span>£{award.cashBonus.toLocaleString()} bonus</span>
-                      </div>
-                    </div>
-                  </div>
+          {progress && (
+            <section aria-label="Industry awards in contention" className="mb-5 text-sm">
+              <h3 className="font-semibold">In contention · Season {currentSeason}</h3>
+              <dl className="mt-2 divide-y divide-zinc-800">
+                <div className="py-2">
+                  <dt className="font-medium">Scout of the Year</dt>
+                  <dd className="mt-1 text-zinc-300">{progress.placed.length >= 2 ? `${progress.placed.length} distinct players placed.` : `${progress.placed.length} of 2 distinct players placed.`}
+                    {" "}{progress.matured[0] ? `${progress.matured[0].credit.playerName}’s original report scored ${progress.matured[0].report.attributeAccuracyRating}/100 at review.`
+                      : "An original placement report must earn 85/100 at review. Reports are first assessed two seasons after filing."}</dd>
                 </div>
-              ))}
-            </div>
+                <div className="py-2">
+                  <dt className="font-medium">Best Scouting Agency</dt>
+                  <dd className="mt-1 text-zinc-300">{progress.paidClients.length ? "Paid client work on record." : "A club must pay for completed scouting work."}
+                    {" "}{progress.staffPair.length} of 2 staff credited on different players.
+                    {" "}{progress.staffPair.map((row) => row.name + " on " + row.subject).join(" · ")}</dd>
+                  {progress.staffPair.length < 2 && <dd className="text-zinc-400">A registration or client-paid assessment scoring at least 75/100 can credit its contributor.</dd>}
+                </div>
+                <div className="py-2">
+                  <dt className="font-medium">Discovery of the Year</dt>
+                  <dd className="mt-1 text-zinc-300">{progress.nominees.length ? `${progress.nominees.length} qualifying ${progress.nominees.length === 1 ? "find" : "finds"}.` : "A confirmed find needs 450 minutes and a 7.2 average across at least five competitive appearances this season."}
+                    {" "}{leading && (leading.awardEvidence?.season === currentSeason
+                      ? `${leading.playerName} qualified for ${leading.clubName} with ${leading.awardEvidence.minutes} minutes and a ${leading.awardEvidence.averageRating.toFixed(2)} average.`
+                      : `${leading.playerName} has played ${leading.seasonForm.minutes} minutes for ${leading.clubName} across ${leading.seasonForm.appearances} appearances, averaging ${(leading.seasonForm.ratingTotal / leading.seasonForm.appearances).toFixed(2)}.`)}</dd>
+                  {leading && resolvePlayerEntity(state, leading.playerId) && <dd><button type="button"
+                    className="mt-1 py-2 text-left font-medium text-[var(--accent)] underline underline-offset-4"
+                    onClick={() => { selectPlayer(leading.playerId); setScreen("playerProfile"); }}>
+                    Open {leading.playerName}’s player file
+                  </button></dd>}
+                </div>
+              </dl>
+            </section>
+          )}
+          {awards.length === 0 ? (
+            <p className="text-sm text-zinc-400">No industry awards earned yet.</p>
+          ) : (
+            <IndustryAwardList awards={[...awards].reverse()} />
           )}
         </CardContent>
       </Card>

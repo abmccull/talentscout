@@ -9,6 +9,7 @@ import type {
   TransferRecord,
 } from "@/engine/core/types";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
+import { reportCirculation, type ReportCirculation } from "@/engine/reports/reportCirculation";
 
 export type ReportWorkspaceAction =
   | { kind: "openReport"; label: string; reportId: string }
@@ -47,6 +48,7 @@ export interface FeaturedReportArtifact {
   risk: string;
   confidence: string;
   followUp: string;
+  circulation: ReportCirculation;
   targetClub: string;
   conviction: string;
   recommendedAction: string;
@@ -74,6 +76,7 @@ interface BuildReportWorkspaceViewModelInput {
   listingByReportId: Record<string, ReportListing>;
   comparisonReportIds: string[];
   pendingListingReportId: string | null;
+  justFiledReportId?: string | null;
   staffWorkQueueCount: number;
   journalEntryCount: number;
   activeListingsCount: number;
@@ -226,7 +229,8 @@ function buildFeaturedArtifact(
   const pendingReport = input.pendingListingReportId
     ? input.gameState.reports[input.pendingListingReportId] ?? null
     : null;
-  const priorityReport = pendingReport
+  const justFiled = input.justFiledReportId ? input.reports.find(report => report.id === input.justFiledReportId) : null;
+  const priorityReport = justFiled ?? pendingReport
     ?? (input.casesNeedingDelivery[0] ? getCaseReport(input.gameState, input.casesNeedingDelivery[0]) : null)
     ?? (input.awaitingDecisionDeliveries[0] ? getDeliveryReport(input.gameState, input.awaitingDecisionDeliveries[0]) : null)
     ?? (input.placedCases[0] ? getCaseReport(input.gameState, input.placedCases[0]) : null)
@@ -254,6 +258,7 @@ function buildFeaturedArtifact(
     risk: primaryRiskLabel(priorityReport),
     confidence: confidenceSummary(priorityReport),
     followUp: getFollowUpLabel(input, priorityReport),
+    circulation: reportCirculation(input.gameState, priorityReport),
     targetClub: getTargetClubName(input.gameState, priorityReport),
     conviction: formatLabel(priorityReport.conviction),
     recommendedAction: priorityReport.recommendedAction === "pass" ? "Pass for now" : priorityReport.recommendedAction

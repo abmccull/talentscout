@@ -1,3 +1,5 @@
+import { playRolePassage } from "./rolePassages";
+import { recordFixtureFieldwork, type FixtureFieldworkContext } from "../fieldwork/fixtureIncidents";
 import { chooseAssister, recordedShots, starter, type MatchAppearance, type ScoringEvent } from "./simulatedEvents";
 /**
  * Player Match Rating Engine
@@ -280,6 +282,7 @@ export function calculateAttendedMatchRatings(
   homeGoals: number,
   awayGoals: number,
   fixtureId: string,
+  matchPositions?: Readonly<Record<string, Player["position"]>>,
 ): Record<string, PlayerMatchRating> {
   // Flatten all events across all phases
   const allEvents = phases.flatMap((p) => p.events);
@@ -293,6 +296,7 @@ export function calculateAttendedMatchRatings(
   }
   const participation = (id: string) => ({
     started: !entered.has(id),
+    ...(entered.has(id) ? { enteredMinute: entered.get(id) } : {}),
     minutesPlayed: Math.max(0, (left.get(id) ?? 90) - (entered.get(id) ?? 0)),
   });
   const ratings: Record<string, PlayerMatchRating> = {};
@@ -302,6 +306,7 @@ export function calculateAttendedMatchRatings(
       ...calculatePlayerMatchRating(
         player, allEvents, homeGoals, awayGoals, awayGoals, fixtureId,
       ),
+      fixtureSide: "home", fixturePosition: matchPositions?.[player.id] ?? player.position,
       ...participation(player.id),
     };
   }
@@ -311,6 +316,7 @@ export function calculateAttendedMatchRatings(
       ...calculatePlayerMatchRating(
         player, allEvents, awayGoals, homeGoals, homeGoals, fixtureId,
       ),
+      fixtureSide: "away", fixturePosition: matchPositions?.[player.id] ?? player.position,
       ...participation(player.id),
     };
   }
@@ -409,8 +415,11 @@ export function generateSimulatedMatchRatings(
 export function rateSimulatedAppearances(
   rng: RNG, home: MatchAppearance[], away: MatchAppearance[], homeGoals: number,
   awayGoals: number, scorers: ScoringEvent[], fixtureId: string,
+  matchPositions?: Readonly<Record<string, Player["position"]>>,
+  fieldwork?: FixtureFieldworkContext,
 ): Record<string, PlayerMatchRating> {
   const ratings: Record<string, PlayerMatchRating> = {};
+  const passageRng = rng.fork(fixtureId + "/positional-contests");
   const goalsPerPlayer = new Map<string, number>();
   const assistsPerPlayer = new Map<string, number>();
   for (const { playerId, assistId } of scorers) {
@@ -419,6 +428,7 @@ export function rateSimulatedAppearances(
   }
 
   const generateForTeam = (
+    fixtureSide: "home" | "away",
     players: MatchAppearance[],
     teamGoals: number,
     opponentGoals: number,
@@ -448,10 +458,14 @@ export function rateSimulatedAppearances(
 
       rating = round1(clamp(rating, 1.0, 10.0));
 
+      const fixturePosition = matchPositions?.[player.id] ?? player.position;
+      const rolePassage = playRolePassage(passageRng, appearance, fixturePosition, fixtureSide === "home" ? away : home, matchPositions);
       ratings[player.id] = {
+        ...(rolePassage && { rolePassage }),
         playerId: player.id,
         fixtureId,
-        started,
+        started, fixtureSide, fixturePosition,
+        ...(!started ? { enteredMinute: entered } : {}),
         minutesPlayed: left - entered,
         rating,
         eventCount: 0,
@@ -461,8 +475,9 @@ export function rateSimulatedAppearances(
     }
   };
 
-  generateForTeam(home, homeGoals, awayGoals, awayGoals);
-  generateForTeam(away, awayGoals, homeGoals, homeGoals);
+  generateForTeam("home", home, homeGoals, awayGoals, awayGoals);
+  generateForTeam("away", away, awayGoals, homeGoals, homeGoals);
+  if (fieldwork) recordFixtureFieldwork(rng.fork(fixtureId + "/fieldwork-v1"), fixtureId, home, away, matchPositions ?? {}, ratings, fieldwork);
 
   return ratings;
 }

@@ -137,6 +137,19 @@ const visiblePlayer = {
 };
 
 describe("academy placement decisions", () => {
+  it("weighs an attended reserved trial and explains it in the director's decision", () => {
+    const context = { report: report(), brief: brief(), player: visiblePlayer, observations: observations(),
+      scout: decisionScout, club: club(), relationshipScore: 40 };
+    const routine = scoreAcademyClubDecision({ ...context, rng: new RNG("reserved-trial") });
+    const trial = scoreAcademyClubDecision({ ...context, rng: new RNG("reserved-trial"), reservedTrialGround: "Pump House Academy" });
+    expect(trial.breakdown.total - routine.breakdown.total).toBe(5);
+    expect(trial.reasons.some(reason => reason.includes("Pump House Academy"))).toBe(true);
+    const verdict = { passed: false, detail: "In the coaching exercise, Lee needed another touch and let the outlet close." };
+    const poorTrial = scoreAcademyClubDecision({ ...context, rng: new RNG("reserved-trial"),
+      reservedTrialGround: "Pump House Academy", reservedTrialVerdict: verdict });
+    expect(poorTrial.breakdown.total - routine.breakdown.total).toBe(-7);
+    expect(poorTrial.reasons.some(reason => reason.includes(verdict.detail))).toBe(true);
+  });
   it("never treats a private pass as an acquisition request even when its evidence scores highly", () => {
     const result = scoreAcademyClubDecision({
       rng: new RNG("fixed-academy-decision"),

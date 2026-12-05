@@ -266,4 +266,21 @@ describe("scouting case timeline", () => {
   it("returns null for an unknown case without inventing a replacement history", () => {
     expect(buildScoutingCaseTimeline(caseState(), "missing-case")).toBeNull();
   });
+
+  it("attributes the latest filing to its cited source and keeps the case scoped to its subject", () => {
+    const state = caseState();
+    const report = state.reports["report-1"];
+    const source = { id: "query", playerId: report.playerId, scoutId: report.scoutId, week: 2, season: 1,
+      context: "statsBriefing" as const, attributeReadings: [], flaggedMoments: [], notes: ["Two tackles in the sample."] };
+    state.observations = { query: source, other: { ...source, id: "other", playerId: "other", notes: ["Different player."] } };
+    report.evidenceObservationIds = ["other", "query"];
+    expect(buildScoutingCaseTimeline(state, "case-1")?.filedSource).toEqual({
+      label: "Stats Briefing · S1 W2", description: "Two tackles in the sample.",
+    });
+    state.observations.query.notes = [];
+    state.observations.query.attributeReadings = [{ attribute: "marking", perceivedValue: 12, confidence: 0.4, observationCount: 1 }];
+    expect(buildScoutingCaseTimeline(state, "case-1")?.filedSource?.description).toContain("estimated marking");
+    state.reports.revision = { ...report, id: "revision", caseId: "case-1", revision: 2, evidenceObservationIds: ["other"] };
+    expect(buildScoutingCaseTimeline(state, "case-1")?.filedSource).toBeUndefined();
+  });
 });

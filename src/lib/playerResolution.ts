@@ -67,22 +67,56 @@ export function resolvePlayerEntity(
 }
 
 /** Entity IDs the scout can already identify from their own career. World rosters alone reveal nobody. */
-export function knownScoutingIds(state: GameState): Set<string> {
+export function knownScoutingIds(state: GameState, includeStaffProducts = true): Set<string> {
   const ids = new Set(state.watchlist ?? []);
-  if (state.openingCase?.playerId) ids.add(state.openingCase.playerId);
-  for (const youth of Object.values(state.unsignedYouth)) {
-    if (youth.discoveredBy?.includes(state.scout.id)) ids.add(youth.id);
+  for (const id of Object.keys(state.followUpWatchHistory ?? {})) ids.add(id);
+  if (state.scout?.primarySpecialization === "data") {
+    for (const id of Object.keys(state.statisticalProfiles ?? {})) ids.add(id);
+    for (const flag of state.anomalyFlags ?? []) ids.add(flag.playerId);
   }
-  for (const obs of Object.values(state.observations)) ids.add(obs.playerId);
-  for (const report of Object.values(state.reports)) ids.add(report.playerId);
+  for (const id of Object.keys(state.followUpQuestions ?? {})) ids.add(id);
+  for (const agent of state.freeAgentPool?.agents ?? []) {
+    if (agent.discoveredByScout) ids.add(agent.playerId);
+  }
+  for (const introduction of Object.values(state.seniorIntroductions ?? {})) {
+    if (introduction.scoutId === state.scout.id) ids.add(introduction.playerId);
+  }
+  for (const [id, tag] of Object.entries(state.watchlistTags ?? {})) {
+    if (tag === "passedForNow") ids.add(id);
+  }
+  for (const id of Object.keys(state.privateProspectRatings ?? {})) ids.add(id);
+  for (const visit of Object.values(state.fieldVisitRosters ?? {})) {
+    for (const id of visit.playerIds) ids.add(id);
+  }
+  if (state.openingCase?.playerId && (
+    state.openingCase.stage !== "observation" || (!state.activeObservationSession?.fieldAccount && state.activeObservationSession?.eyeTestVersion !== 1)
+  )) ids.add(state.openingCase.playerId);
+  for (const youth of Object.values(state.unsignedYouth ?? {})) {
+    if (youth.discoveredBy?.includes(state.scout.id)) {
+      ids.add(youth.id);
+      ids.add(youth.player.id);
+    }
+  }
+  for (const obs of Object.values(state.observations ?? {})) ids.add(obs.playerId);
+  for (const report of Object.values(state.reports ?? {})) ids.add(report.playerId);
   for (const record of state.discoveryRecords ?? []) ids.add(record.playerId);
   for (const [id, intel] of Object.entries(state.contactIntel ?? {})) {
     if (intel.length) ids.add(id);
   }
   for (const entry of Object.values(state.scoutingCases ?? {})) ids.add(entry.playerId);
   for (const entry of state.alumniRecords ?? []) ids.add(entry.playerId);
+  for (const placement of state.finances?.placementFeeRecords ?? []) ids.add(placement.playerId);
+  for (const agreement of state.finances?.agencyPlacementAgreements ?? []) ids.add(agreement.playerId);
   for (const entry of Object.values(state.reflectionJournal ?? {})) {
-    for (const id of entry.playerIds ?? []) ids.add(id);
+    // New field accounts also carry private alias reconciliation. Only the witnessed
+    // named roster and subsequent source-bound identifications are public.
+    if (entry.fieldAccounts) {
+      for (const fact of entry.fieldAccounts) if (fact.subject?.playerId) ids.add(fact.subject.playerId);
+      for (const name of entry.fieldIdentifications ?? []) if (name.confirmed) ids.add(name.confirmed.playerId);
+    } else for (const id of entry.playerIds ?? []) ids.add(id);
+  }
+  if (includeStaffProducts) {
+    for (const product of state.finances?.staffWorkProducts ?? []) ids.add(product.playerId);
   }
   return ids;
 }
@@ -103,6 +137,35 @@ export function getResolvedPlayerIds(
   ]);
   ids.delete("");
   return [...ids];
+}
+
+/** A personal source must already identify a player before their dossier can be surfaced by a career event. */
+export function isPlayerVisibleToScout(state: GameState, playerId: string): boolean {
+  const resolvedIds = new Set(getResolvedPlayerIds(state, playerId));
+  if (Object.values(state.reflectionJournal ?? {}).some(entry =>
+    entry.fieldIdentifications?.some(reply => reply.confirmed && resolvedIds.has(reply.confirmed.playerId)))) return true;
+  const discoveryCredits = new Set(state.scout.discoveryCredits ?? []);
+  for (const id of resolvedIds) {
+    if (discoveryCredits.has(id)) return true;
+    if ((state.contactIntel?.[id]?.length ?? 0) > 0) return true;
+  }
+
+  const resolvedEntity = resolvePlayerEntity(state, playerId);
+  if (resolvedEntity?.unsignedYouth?.discoveredBy.includes(state.scout.id)) return true;
+
+  if (Object.values(state.observations ?? {}).some((observation) =>
+    observation.scoutId === state.scout.id && resolvedIds.has(observation.playerId),
+  )) {
+    return true;
+  }
+
+  if (Object.values(state.reports ?? {}).some((report) =>
+    report.scoutId === state.scout.id && resolvedIds.has(report.playerId),
+  )) {
+    return true;
+  }
+
+  return false;
 }
 
 export function getResolvedContactIntel(

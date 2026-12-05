@@ -57,14 +57,15 @@ export const financesArticles: WikiArticle[] = [
           headers={["Conviction", "Base Price Range (£)"]}
           rows={[
             ["Note", "100 - 200"],
-            ["Recommend", "400 - 800"],
-            ["Strong Recommend", "1,200 - 2,000"],
-            ["Table Pound", "3,000 - 5,000"],
+            ["Recommend", "200 - 350"],
+            ["Strong Recommend", "300 - 500"],
+            ["Table Pound", "400 - 650"],
           ]}
         />
         <Para>
           Final price is shaped by report quality, target club tier, transfer
-          timing, exclusivity, and your reputation.
+          timing, exclusivity, and your reputation. At Tier 1 a club can offer up to £800 for a copy or £1,600 for exclusive access.
+          At Tier 5 those limits reach £1,800 and £3,600.
         </Para>
 
         <Subheading>Retainer Contracts</Subheading>
@@ -73,17 +74,26 @@ export const financesArticles: WikiArticle[] = [
           rows={retainerRows}
         />
 
+        <Subheading>Placement agreements</Subheading>
+        <Para>
+          On an independent academy offer or an eligible first-team introduction, compare the club’s
+          guaranteed registration fee with its lower fee and bonuses. A family may decline an academy
+          offer. A senior introduction earns the registration fee only if the named club completes the move.
+        </Para>
+        <Para>
+          Each bonus has a deadline. Check Player Portfolio for the appearances, starts, minutes or
+          goals that counted, or the club result and your player’s contribution. A first-resale clause
+          pays the agreed share of the selling club’s documented proceeds up to the signed limit.
+          The portfolio shows earned fees still owed. The bank balance changes when the club pays.
+        </Para>
         <Subheading>Other Income</Subheading>
         <BulletList
           items={[
             <>
-              <strong>Placement fees:</strong> stronger recommendations and
-              bigger moves generally pay more.
-            </>,
-            <>
               <strong>Consulting:</strong> clubs may hire you for short,
               focused projects such as transfer advice, youth audits, data
-              packages, or workshops.
+              packages, or workshops. The required work and agency tier shape the quote.
+              A data specialist can earn up to £2,700 at Tier 4 or £3,000 at Tier 5 on a new consulting project.
             </>,
             <>
               <strong>Specialization bonuses:</strong> monthly income adjustments
@@ -288,9 +298,8 @@ export const financesArticles: WikiArticle[] = [
     content: (
       <SectionBlock>
         <Para>
-          The Report Marketplace is the primary income source for independent
-          scouts. List completed reports, set your price, and wait for clubs
-          to bid.
+            Independent scouts can sell access to a completed report. Set your
+            price and compare the bids. Clubs agree placement fees separately when you introduce a player.
         </Para>
 
         <Subheading>Listing a Report</Subheading>
@@ -366,7 +375,7 @@ export const financesArticles: WikiArticle[] = [
     summary:
       "Sustained negative balance triggers escalating distress: warnings, cutbacks, staff loss, and eventually bankruptcy.",
     searchText:
-      "Financial distress is an escalating cascade triggered by sustained negative balance. It moves from warning signs to cutbacks, then to staff and reputation damage, and finally to bankruptcy if the situation keeps worsening. Recovery can begin once balance reaches £0. Common recovery moves include lowering lifestyle costs, selling equipment, taking consulting work or using short-term borrowing.",
+      "An independent agency ends its career after four consecutive weekly closing balances below −£10,000. A close at −£10,000 or higher clears the count. Collected placement fees and loan proceeds count toward that week’s closing cash. Pending fees do not. Sustained smaller deficits can trigger cutbacks, staff departures and a forced rebuild. The financial dashboard shows available emergency funding and equipment liquidation.",
     content: (
       <SectionBlock>
         <Para>
@@ -396,9 +405,14 @@ export const financesArticles: WikiArticle[] = [
               "Staff quit, lose retainer, -3 rep/week",
             ],
             [
-              "Bankruptcy",
+              "Restructuring",
               "At or below -£5,000 for 12+ weeks",
               "Reset to Tier 1, reputation halved, three-week restructuring",
+            ],
+            [
+              "Independent agency closure",
+              "Four consecutive weekly closes below −£10,000",
+              "The career ends. You can review the final portfolio and accounts.",
             ],
           ]}
         />
@@ -409,7 +423,12 @@ export const financesArticles: WikiArticle[] = [
           by one level per qualifying week. Recovery is twice as fast as escalation.
         </Para>
 
-        <Subheading>Bankruptcy Effects</Subheading>
+        <Para>
+          For an independent agency, the closing balance includes this week’s receipts and expenses.
+          Bringing it back to −£10,000 or higher breaks the four-week streak. An unpaid fee still belongs
+          in your forecast until the club sends the money.
+        </Para>
+        <Subheading>Restructuring effects</Subheading>
         <BulletList
           items={[
             "Career tier forced to 1",
