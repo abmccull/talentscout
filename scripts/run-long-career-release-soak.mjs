@@ -3,6 +3,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, cpus, totalmem } from "node:os";
 import { dirname, resolve } from "node:path";
+import { acquireSoakWriters } from "./soak-evidence-writers.mjs";
 
 const CHECKPOINT_PROTOCOL_VERSION = 1;
 const seedCount = Number.parseInt(process.env.SOAK_SEEDS ?? "20", 10);
@@ -273,355 +274,375 @@ async function writeJsonAtomic(path, value) {
   await writeFile(temporaryPath, `${JSON.stringify(value, null, 2)}\n`, "utf8");
   try {
     await rename(temporaryPath, path);
-  } catch (error) {
-    if (!error || !["EEXIST", "EPERM"].includes(error.code)) throw error;
-    await rm(path, { force: true });
-    await rename(temporaryPath, path);
+  } finally {
+    await rm(temporaryPath, { force: true });
   }
 }
 
-const inspections = await Promise.all(
-  requestedSeedIndices.map((seedIndex) => readReusableWorker(seedIndex)),
-);
-const reusableSeedIndices = inspections
-  .map((inspection, index) => inspection.reusable ? requestedSeedIndices[index] : null)
-  .filter((seedIndex) => seedIndex !== null);
-const pendingSeedIndices = inspections
-  .map((inspection, index) => inspection.reusable ? null : requestedSeedIndices[index])
-  .filter((seedIndex) => seedIndex !== null);
-const rejectedCheckpoints = inspections
-  .map((inspection, index) => inspection.reusable || inspection.reason === "no checkpoint"
-    ? null
-    : { seedIndex: requestedSeedIndices[index], reason: inspection.reason })
-  .filter((entry) => entry !== null);
-const plan = {
-  schemaVersion: 1,
-  evidenceKind: "long-career-release-soak-plan",
-  executionIdentity,
-  executionIdentityHash,
-  sourceTreeClean,
-  resumeRequested,
-  resumeEnabled,
-  concurrency,
-  reusableSeedIndices,
-  pendingSeedIndices,
-  rejectedCheckpoints,
-  determinismReplayRequired: !skipDeterminismReplay,
-};
-
-if (planOnly) {
-  console.info(`SOAK_RELEASE_PLAN ${JSON.stringify(plan)}`);
-  process.exit(0);
-}
-
-await mkdir(workerDirectory, { recursive: true });
-console.info(`SOAK_RELEASE_PLAN ${JSON.stringify(plan)}`);
-
-const runs = new Array(seedCount);
-let profile;
-const seedStates = new Map(
-  requestedSeedIndices.map((seedIndex, index) => [
-    seedIndex,
-    inspections[index].reusable ? "Reused" : "Pending",
-  ]),
-);
-for (const seedIndex of reusableSeedIndices) {
-  const position = seedPosition.get(seedIndex);
-  if (position === undefined) throw new Error(`Unknown reusable seed ${seedIndex}`);
-  const result = inspections[position].result;
-  profile ??= result.profile;
-  runs[position] = result.runs[0];
-}
-
-let checkpointWrite = Promise.resolve();
-function writeProgress(status, failure = null) {
-  const snapshot = {
+async function runSoak() {
+  const inspections = await Promise.all(
+    requestedSeedIndices.map((seedIndex) => readReusableWorker(seedIndex)),
+  );
+  const reusableSeedIndices = inspections
+    .map((inspection, index) => inspection.reusable ? requestedSeedIndices[index] : null)
+    .filter((seedIndex) => seedIndex !== null);
+  const pendingSeedIndices = inspections
+    .map((inspection, index) => inspection.reusable ? null : requestedSeedIndices[index])
+    .filter((seedIndex) => seedIndex !== null);
+  const rejectedCheckpoints = inspections
+    .map((inspection, index) => inspection.reusable || inspection.reason === "no checkpoint"
+      ? null
+      : { seedIndex: requestedSeedIndices[index], reason: inspection.reason })
+    .filter((entry) => entry !== null);
+  const plan = {
     schemaVersion: 1,
-    evidenceKind: "long-career-release-soak-checkpoint",
-    generatedAt: new Date().toISOString(),
-    status,
-    candidateCommitSha: currentHeadSha,
-    candidateTreeSha: currentTreeSha,
+    evidenceKind: "long-career-release-soak-plan",
     executionIdentity,
     executionIdentityHash,
-    sourceTreeCleanAtStart: sourceTreeClean,
-    resumable: resumeEnabled,
-    completedSeedIndices: [...seedStates]
-      .filter(([, state]) => state === "Completed" || state === "Reused")
-      .map(([seedIndex]) => seedIndex),
-    activeSeedIndices: [...seedStates]
-      .filter(([, state]) => state === "Active")
-      .map(([seedIndex]) => seedIndex),
-    pendingSeedIndices: [...seedStates]
-      .filter(([, state]) => state === "Pending")
-      .map(([seedIndex]) => seedIndex),
-    failedSeedIndices: [...seedStates]
-      .filter(([, state]) => state === "Failed")
-      .map(([seedIndex]) => seedIndex),
-    failure,
+    sourceTreeClean,
+    resumeRequested,
+    resumeEnabled,
+    concurrency,
+    reusableSeedIndices,
+    pendingSeedIndices,
+    rejectedCheckpoints,
+    determinismReplayRequired: !skipDeterminismReplay,
   };
-  checkpointWrite = checkpointWrite.then(() => writeJsonAtomic(checkpointPath, snapshot));
-  return checkpointWrite;
-}
 
-function assertCandidateUnchanged() {
-  const head = git("rev-parse", "HEAD").toLowerCase();
-  const tree = git("rev-parse", "HEAD^{tree}").toLowerCase();
-  const status = git("status", "--porcelain", "--untracked-files=all");
-  if (head !== currentHeadSha || tree !== currentTreeSha || (sourceTreeClean && status.length > 0)) {
-    throw new Error("Long-career soak candidate changed while workers were running");
+  if (planOnly) {
+    console.info(`SOAK_RELEASE_PLAN ${JSON.stringify(plan)}`);
+    return;
   }
-}
 
-async function runWorker(seedIndex, suffix = "run") {
-  assertCandidateUnchanged();
-  const workerOutput = workerOutputPath(seedIndex, suffix);
-  const temporaryWorkerOutput = `${workerOutput}.partial-${process.pid}-${randomUUID()}.json`;
-  const startedAt = Date.now();
-  console.info(
-    `SOAK_WORKER_START seed=${seedIndex}/${seedCount} suffix=${suffix} active=${[
-      ...seedStates.values(),
-    ].filter((state) => state === "Active").length}`,
+  await mkdir(workerDirectory, { recursive: true });
+  console.info(`SOAK_RELEASE_PLAN ${JSON.stringify(plan)}`);
+
+  const runs = new Array(seedCount);
+  let profile;
+  const seedStates = new Map(
+    requestedSeedIndices.map((seedIndex, index) => [
+      seedIndex,
+      inspections[index].reusable ? "Reused" : "Pending",
+    ]),
   );
-  try {
-    let workerStdout = "";
-    let workerStderr = "";
-    const retainDiagnosticTail = (current, chunk) =>
-      `${current}${chunk}`.slice(-32_768);
-    await new Promise((resolveWorker, rejectWorker) => {
-      const child = spawn(
-        process.execPath,
-        [
-          ...workerNodeArguments,
-          vitestEntry,
-          "run",
-          "--config",
-          "vitest.release-soak.config.ts",
-        ],
-        {
-          cwd: process.cwd(),
-          env: {
-            ...process.env,
-            SOAK_SEEDS: "1",
-            SOAK_SEED_START: String(seedIndex),
-            SOAK_SEASONS: String(seasonCount),
-            SOAK_OUTPUT: temporaryWorkerOutput,
-            SOAK_WORKER_MODE: "true",
-            SOAK_DIAGNOSTIC_ONLY: "false",
-            SOAK_BALANCE_DIAGNOSTICS_ONLY: "false",
-            SOAK_CANDIDATE_SHA: currentHeadSha,
-            SOAK_CANDIDATE_TREE_SHA: currentTreeSha,
-            SOAK_SOURCE_TREE_CLEAN: String(sourceTreeClean),
-            // One declared reference seed supplies authentic S1/S10/S30 saves.
-            // Every seed still records portrait demand and continuity diagnostics.
-            // Replay has its own path and cannot overwrite the accepted inputs.
-            SOAK_STORAGE_CHECKPOINT_DIRECTORY: seedIndex === seedStart
-              ? resolve(workerDirectory, "storage-inputs", currentHeadSha, `seed-${seedIndex}-${suffix}`)
-              : "",
-          },
-          stdio: ["ignore", "pipe", "pipe"],
-        },
-      );
-      child.stdout?.on("data", (chunk) => {
-        const text = chunk.toString();
-        workerStdout = retainDiagnosticTail(workerStdout, text);
-        process.stdout.write(text);
-      });
-      child.stderr?.on("data", (chunk) => {
-        const text = chunk.toString();
-        workerStderr = retainDiagnosticTail(workerStderr, text);
-        process.stderr.write(text);
-      });
-      child.once("error", rejectWorker);
-      child.once("exit", (code, signal) => {
-        if (code === 0) resolveWorker();
-        else {
-          const diagnostic = (workerStderr || workerStdout).trim();
-          rejectWorker(new Error(
-            `Soak worker ${seedIndex} failed (${signal ?? code})${diagnostic ? `\n${diagnostic}` : ""}`,
-          ));
-        }
-      });
-    });
-    const result = JSON.parse(await readFile(temporaryWorkerOutput, "utf8"));
-    const failures = validateWorkerResult(result, seedIndex, false);
-    if (failures.length > 0) {
-      throw new Error(`Soak worker ${seedIndex} emitted invalid evidence: ${failures.join("; ")}`);
-    }
-    const completedResult = {
-      ...result,
-      checkpoint: {
-        protocolVersion: CHECKPOINT_PROTOCOL_VERSION,
-        executionIdentityHash,
-        candidateCommitSha: currentHeadSha,
-        candidateTreeSha: currentTreeSha,
-        seedIndex,
-        seed: expectedSeed(seedIndex),
-        seasonCount,
-        completedAt: new Date().toISOString(),
-        elapsedMs: Date.now() - startedAt,
-      },
-    };
-    await writeJsonAtomic(workerOutput, completedResult);
-    await rm(workerOutput.replace(/\.json$/, "-failure.json"), { force: true });
-    console.info(
-      `SOAK_WORKER_COMPLETE seed=${seedIndex}/${seedCount} suffix=${suffix} elapsedMinutes=${(
-        (Date.now() - startedAt) / 60_000
-      ).toFixed(2)}`,
-    );
-    return completedResult;
-  } catch (error) {
-    await writeJsonAtomic(
-      workerOutput.replace(/\.json$/, "-failure.json"),
-      {
-        schemaVersion: 2,
-        evidenceKind: "long-career-worker-failure",
-        generatedAt: new Date().toISOString(),
-        candidateCommitSha: currentHeadSha,
-        candidateTreeSha: currentTreeSha,
-        executionIdentityHash,
-        seedIndex,
-        seed: expectedSeed(seedIndex),
-        seasonCount,
-        message: error instanceof Error ? error.message : String(error),
-      },
-    );
-    throw error;
-  } finally {
-    await rm(temporaryWorkerOutput, { force: true });
-  }
-}
-
-await writeProgress("InProgress");
-try {
-  let nextPendingIndex = 0;
-  const workerSettlements = await Promise.allSettled(
-    Array.from({ length: Math.min(concurrency, pendingSeedIndices.length) }, async () => {
-      while (true) {
-        const pendingIndex = nextPendingIndex;
-        nextPendingIndex += 1;
-        const seedIndex = pendingSeedIndices[pendingIndex];
-        if (seedIndex === undefined) return;
-        seedStates.set(seedIndex, "Active");
-        await writeProgress("InProgress");
-        try {
-          const result = await runWorker(seedIndex);
-          profile ??= result.profile;
-          const position = seedPosition.get(seedIndex);
-          if (position === undefined) throw new Error(`Unknown completed seed ${seedIndex}`);
-          runs[position] = result.runs[0];
-          seedStates.set(seedIndex, "Completed");
-          await writeProgress("InProgress");
-        } catch (error) {
-          seedStates.set(seedIndex, "Failed");
-          await writeProgress(
-            "Failed",
-            error instanceof Error ? error.message : String(error),
-          );
-          throw error;
-        }
-      }
-    }),
-  );
-  const failedWorker = workerSettlements.find((settlement) => settlement.status === "rejected");
-  if (failedWorker?.status === "rejected") throw failedWorker.reason;
-
-  if (runs.some((run) => !run) || !profile) {
-    throw new Error("Long-career soak completed without a result for every requested seed");
-  }
-  // The replay is intentionally fresh even after a resumed run. Reusing it
-  // would turn checkpoint presence into a substitute for determinism proof.
-  const replayResult = skipDeterminismReplay
-    ? null
-    : await runWorker(requestedSeedIndices[0], "determinism-replay");
-  const persistenceReplay = replayResult?.runs[0] ?? runs[0];
-  if (!skipDeterminismReplay && persistenceReplay.digest !== runs[0].digest) {
-    throw new Error(
-      `Determinism failure for ${runs[0].seed}: ${runs[0].digest} != ${persistenceReplay.digest}`,
-    );
-  }
-  assertCandidateUnchanged();
-  const finalWorktreeStatus = git("status", "--porcelain", "--untracked-files=all");
-  const finalHeadSha = git("rev-parse", "HEAD").toLowerCase();
-  const finalTreeSha = git("rev-parse", "HEAD^{tree}").toLowerCase();
-  const candidateTreeClean = sourceTreeClean
-    && finalWorktreeStatus.length === 0
-    && finalHeadSha === currentHeadSha
-    && finalTreeSha === currentTreeSha;
-  if (requireCleanCandidate && !candidateTreeClean) {
-    throw new Error("Long-career soak mutated the exact candidate working tree");
+  for (const seedIndex of reusableSeedIndices) {
+    const position = seedPosition.get(seedIndex);
+    if (position === undefined) throw new Error(`Unknown reusable seed ${seedIndex}`);
+    const result = inspections[position].result;
+    profile ??= result.profile;
+    runs[position] = result.runs[0];
   }
 
-  const percentile = (values, fraction) => {
-    const sorted = [...values].sort((a, b) => a - b);
-    return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))] ?? 0;
-  };
-  const round = (value) => Math.round(value * 100) / 100;
-  const retentionCollectionKeys = Object.keys(profile.collectionByteBudgets ?? {});
-  const summary = {
-    schemaVersion: 3,
-    evidenceKind: "long-career-release-soak",
-    generatedAt: new Date().toISOString(),
-    candidateCommitSha: currentHeadSha,
-    candidateTreeSha: currentTreeSha,
-    candidateBound: candidateTreeClean,
-    sourceTreeClean: candidateTreeClean,
-    status: candidateTreeClean ? "Passed" : "Supporting",
-    checkpoint: {
-      protocolVersion: CHECKPOINT_PROTOCOL_VERSION,
+  let checkpointWrite = Promise.resolve();
+  function writeProgress(status, failure = null) {
+    const snapshot = {
+      schemaVersion: 1,
+      evidenceKind: "long-career-release-soak-checkpoint",
+      generatedAt: new Date().toISOString(),
+      status,
+      candidateCommitSha: currentHeadSha,
+      candidateTreeSha: currentTreeSha,
       executionIdentity,
       executionIdentityHash,
-      resumeEnabled,
-      reusedSeedCount: reusableSeedIndices.length,
-      executedSeedCount: pendingSeedIndices.length,
-      determinismReplayExecuted: !skipDeterminismReplay,
-    },
-    profile: {
-      ...profile,
-      seedCount,
-      seasonCount,
-      concurrency,
-      processIsolation: executionIdentity.processIsolation,
-      explicitGcAtSeasonBoundaries: true,
-      deterministicReplaySeed: runs[0].seed,
-    },
-    aggregate: {
-      totalCanonicalTicks: runs.reduce((sum, run) => sum + run.canonicalTicks, 0),
-      totalCalendarWeeksSpanned: runs.reduce((sum, run) => sum + run.calendarWeeksSpanned, 0),
-      largestSaveBytes: Math.max(...runs.map((run) => run.peakBytes)),
-      largestFinalToInitialRatio: Math.max(...runs.map((run) => run.finalToInitialRatio)),
-      peakRuntimeHeapUsedBytes: Math.max(
-        ...runs.map((run) => run.memory.peakRuntimeHeapUsedBytes),
-      ),
-      peakHeapUsedBytes: Math.max(...runs.map((run) => run.memory.peakHeapUsedBytes)),
-      peakRssBytes: Math.max(...runs.map((run) => run.memory.peakRssBytes)),
-      largestSingleSeasonGrowthBytes: Math.max(
-        ...runs.flatMap((run) => run.seasonGrowth.map((sample) => sample.growthBytes)),
-      ),
-      totalCompactionRemovedBytes: runs.reduce(
-        (sum, run) => sum + run.compaction.totalRemovedBytes,
-        0,
-      ),
-      compactionCollectionDeltas: Object.fromEntries(
-        retentionCollectionKeys.map((key) => [
-          key,
-          runs.reduce((sum, run) => sum + run.compaction.collectionDeltas[key], 0),
-        ]),
-      ),
-      weeklyLatencyMs: {
-        p50: round(percentile(runs.map((run) => run.weeklyLatencyMs.p50), 0.5)),
-        p95: round(percentile(runs.map((run) => run.weeklyLatencyMs.p95), 0.95)),
-        max: round(Math.max(...runs.map((run) => run.weeklyLatencyMs.max))),
-      },
-    },
-    runs,
-    persistenceReplay,
-  };
+      sourceTreeCleanAtStart: sourceTreeClean,
+      resumable: resumeEnabled,
+      completedSeedIndices: [...seedStates]
+        .filter(([, state]) => state === "Completed" || state === "Reused")
+        .map(([seedIndex]) => seedIndex),
+      activeSeedIndices: [...seedStates]
+        .filter(([, state]) => state === "Active")
+        .map(([seedIndex]) => seedIndex),
+      pendingSeedIndices: [...seedStates]
+        .filter(([, state]) => state === "Pending")
+        .map(([seedIndex]) => seedIndex),
+      failedSeedIndices: [...seedStates]
+        .filter(([, state]) => state === "Failed")
+        .map(([seedIndex]) => seedIndex),
+      failure,
+    };
+    checkpointWrite = checkpointWrite.then(() => writeJsonAtomic(checkpointPath, snapshot));
+    return checkpointWrite;
+  }
 
-  await writeJsonAtomic(outputPath, summary);
-  await writeProgress("Passed");
-  console.info(`LONG_CAREER_RELEASE_GATE ${JSON.stringify(summary.aggregate)}`);
-} catch (error) {
-  await writeProgress("Failed", error instanceof Error ? error.message : String(error));
-  throw error;
+  function assertCandidateUnchanged() {
+    const head = git("rev-parse", "HEAD").toLowerCase();
+    const tree = git("rev-parse", "HEAD^{tree}").toLowerCase();
+    const status = git("status", "--porcelain", "--untracked-files=all");
+    if (head !== currentHeadSha || tree !== currentTreeSha || (sourceTreeClean && status.length > 0)) {
+      throw new Error("Long-career soak candidate changed while workers were running");
+    }
+  }
+
+  async function runWorker(seedIndex, suffix = "run") {
+    assertCandidateUnchanged();
+    const workerOutput = workerOutputPath(seedIndex, suffix);
+    const temporaryWorkerOutput = `${workerOutput}.partial-${process.pid}-${randomUUID()}.json`;
+    const startedAt = Date.now();
+    console.info(
+      `SOAK_WORKER_START seed=${seedIndex}/${seedCount} suffix=${suffix} active=${[
+        ...seedStates.values(),
+      ].filter((state) => state === "Active").length}`,
+    );
+    try {
+      let workerStdout = "";
+      let workerStderr = "";
+      const retainDiagnosticTail = (current, chunk) =>
+        `${current}${chunk}`.slice(-32_768);
+      await new Promise((resolveWorker, rejectWorker) => {
+        const child = spawn(
+          process.execPath,
+          [
+            ...workerNodeArguments,
+            vitestEntry,
+            "run",
+            "--config",
+            "vitest.release-soak.config.ts",
+          ],
+          {
+            cwd: process.cwd(),
+            env: {
+              ...process.env,
+              SOAK_SEEDS: "1",
+              SOAK_SEED_START: String(seedIndex),
+              // A single requested diagnostic path belongs to the reference seed.
+              SOAK_DIAGNOSTIC_CHECKPOINT_PATH: seedIndex === seedStart
+                ? process.env.SOAK_DIAGNOSTIC_CHECKPOINT_PATH ?? "" : "",
+              SOAK_SEASONS: String(seasonCount),
+              SOAK_OUTPUT: temporaryWorkerOutput,
+              SOAK_WORKER_MODE: "true",
+              SOAK_DIAGNOSTIC_ONLY: "false",
+              SOAK_BALANCE_DIAGNOSTICS_ONLY: "false",
+              SOAK_CANDIDATE_SHA: currentHeadSha,
+              SOAK_CANDIDATE_TREE_SHA: currentTreeSha,
+              SOAK_SOURCE_TREE_CLEAN: String(sourceTreeClean),
+              // One declared reference seed supplies authentic S1/S10/S30 saves.
+              // Every seed still records portrait demand and continuity diagnostics.
+              // Replay has its own path and cannot overwrite the accepted inputs.
+              SOAK_STORAGE_CHECKPOINT_DIRECTORY: seedIndex === seedStart
+                ? resolve(workerDirectory, "storage-inputs", currentHeadSha, `seed-${seedIndex}-${suffix}`)
+                : "",
+            },
+            stdio: ["ignore", "pipe", "pipe"],
+          },
+        );
+        child.stdout?.on("data", (chunk) => {
+          const text = chunk.toString();
+          workerStdout = retainDiagnosticTail(workerStdout, text);
+          process.stdout.write(text);
+        });
+        child.stderr?.on("data", (chunk) => {
+          const text = chunk.toString();
+          workerStderr = retainDiagnosticTail(workerStderr, text);
+          process.stderr.write(text);
+        });
+        child.once("error", rejectWorker);
+        child.once("exit", (code, signal) => {
+          if (code === 0) resolveWorker();
+          else {
+            const diagnostic = (workerStderr || workerStdout).trim();
+            rejectWorker(new Error(
+              `Soak worker ${seedIndex} failed (${signal ?? code})${diagnostic ? `\n${diagnostic}` : ""}`,
+            ));
+          }
+        });
+      });
+      const result = JSON.parse(await readFile(temporaryWorkerOutput, "utf8"));
+      const failures = validateWorkerResult(result, seedIndex, false);
+      if (failures.length > 0) {
+        throw new Error(`Soak worker ${seedIndex} emitted invalid evidence: ${failures.join("; ")}`);
+      }
+      const completedResult = {
+        ...result,
+        checkpoint: {
+          protocolVersion: CHECKPOINT_PROTOCOL_VERSION,
+          executionIdentityHash,
+          candidateCommitSha: currentHeadSha,
+          candidateTreeSha: currentTreeSha,
+          seedIndex,
+          seed: expectedSeed(seedIndex),
+          seasonCount,
+          completedAt: new Date().toISOString(),
+          elapsedMs: Date.now() - startedAt,
+        },
+      };
+      await writeJsonAtomic(workerOutput, completedResult);
+      await rm(workerOutput.replace(/\.json$/, "-failure.json"), { force: true });
+      console.info(
+        `SOAK_WORKER_COMPLETE seed=${seedIndex}/${seedCount} suffix=${suffix} elapsedMinutes=${(
+          (Date.now() - startedAt) / 60_000
+        ).toFixed(2)}`,
+      );
+      return completedResult;
+    } catch (error) {
+      await writeJsonAtomic(
+        workerOutput.replace(/\.json$/, "-failure.json"),
+        {
+          schemaVersion: 2,
+          evidenceKind: "long-career-worker-failure",
+          generatedAt: new Date().toISOString(),
+          candidateCommitSha: currentHeadSha,
+          candidateTreeSha: currentTreeSha,
+          executionIdentityHash,
+          seedIndex,
+          seed: expectedSeed(seedIndex),
+          seasonCount,
+          message: error instanceof Error ? error.message : String(error),
+        },
+      );
+      throw error;
+    } finally {
+      await rm(temporaryWorkerOutput, { force: true });
+    }
+  }
+
+  await writeProgress("InProgress");
+  try {
+    let nextPendingIndex = 0;
+    const workerSettlements = await Promise.allSettled(
+      Array.from({ length: Math.min(concurrency, pendingSeedIndices.length) }, async () => {
+        while (true) {
+          const pendingIndex = nextPendingIndex;
+          nextPendingIndex += 1;
+          const seedIndex = pendingSeedIndices[pendingIndex];
+          if (seedIndex === undefined) return;
+          seedStates.set(seedIndex, "Active");
+          await writeProgress("InProgress");
+          try {
+            const result = await runWorker(seedIndex);
+            profile ??= result.profile;
+            const position = seedPosition.get(seedIndex);
+            if (position === undefined) throw new Error(`Unknown completed seed ${seedIndex}`);
+            runs[position] = result.runs[0];
+            seedStates.set(seedIndex, "Completed");
+            await writeProgress("InProgress");
+          } catch (error) {
+            seedStates.set(seedIndex, "Failed");
+            await writeProgress(
+              "Failed",
+              error instanceof Error ? error.message : String(error),
+            );
+            throw error;
+          }
+        }
+      }),
+    );
+    const failedWorker = workerSettlements.find((settlement) => settlement.status === "rejected");
+    if (failedWorker?.status === "rejected") throw failedWorker.reason;
+
+    if (runs.some((run) => !run) || !profile) {
+      throw new Error("Long-career soak completed without a result for every requested seed");
+    }
+    // The replay is intentionally fresh even after a resumed run. Reusing it
+    // would turn checkpoint presence into a substitute for determinism proof.
+    const replayResult = skipDeterminismReplay
+      ? null
+      : await runWorker(requestedSeedIndices[0], "determinism-replay");
+    const persistenceReplay = replayResult?.runs[0] ?? runs[0];
+    if (!skipDeterminismReplay && persistenceReplay.digest !== runs[0].digest) {
+      throw new Error(
+        `Determinism failure for ${runs[0].seed}: ${runs[0].digest} != ${persistenceReplay.digest}`,
+      );
+    }
+    assertCandidateUnchanged();
+    const finalWorktreeStatus = git("status", "--porcelain", "--untracked-files=all");
+    const finalHeadSha = git("rev-parse", "HEAD").toLowerCase();
+    const finalTreeSha = git("rev-parse", "HEAD^{tree}").toLowerCase();
+    const candidateTreeClean = sourceTreeClean
+      && finalWorktreeStatus.length === 0
+      && finalHeadSha === currentHeadSha
+      && finalTreeSha === currentTreeSha;
+    if (requireCleanCandidate && !candidateTreeClean) {
+      throw new Error("Long-career soak mutated the exact candidate working tree");
+    }
+
+    const percentile = (values, fraction) => {
+      const sorted = [...values].sort((a, b) => a - b);
+      return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))] ?? 0;
+    };
+    const round = (value) => Math.round(value * 100) / 100;
+    const retentionCollectionKeys = Object.keys(profile.collectionByteBudgets ?? {});
+    const summary = {
+      schemaVersion: 3,
+      evidenceKind: "long-career-release-soak",
+      generatedAt: new Date().toISOString(),
+      candidateCommitSha: currentHeadSha,
+      candidateTreeSha: currentTreeSha,
+      candidateBound: candidateTreeClean,
+      sourceTreeClean: candidateTreeClean,
+      status: candidateTreeClean ? "Passed" : "Supporting",
+      checkpoint: {
+        protocolVersion: CHECKPOINT_PROTOCOL_VERSION,
+        executionIdentity,
+        executionIdentityHash,
+        resumeEnabled,
+        reusedSeedCount: reusableSeedIndices.length,
+        executedSeedCount: pendingSeedIndices.length,
+        determinismReplayExecuted: !skipDeterminismReplay,
+      },
+      profile: {
+        ...profile,
+        seedCount,
+        seasonCount,
+        concurrency,
+        processIsolation: executionIdentity.processIsolation,
+        explicitGcAtSeasonBoundaries: true,
+        deterministicReplaySeed: runs[0].seed,
+      },
+      aggregate: {
+        totalCanonicalTicks: runs.reduce((sum, run) => sum + run.canonicalTicks, 0),
+        totalCalendarWeeksSpanned: runs.reduce((sum, run) => sum + run.calendarWeeksSpanned, 0),
+        largestSaveBytes: Math.max(...runs.map((run) => run.peakBytes)),
+        largestFinalToInitialRatio: Math.max(...runs.map((run) => run.finalToInitialRatio)),
+        peakRuntimeHeapUsedBytes: Math.max(
+          ...runs.map((run) => run.memory.peakRuntimeHeapUsedBytes),
+        ),
+        peakHeapUsedBytes: Math.max(...runs.map((run) => run.memory.peakHeapUsedBytes)),
+        peakRssBytes: Math.max(...runs.map((run) => run.memory.peakRssBytes)),
+        largestSingleSeasonGrowthBytes: Math.max(
+          ...runs.flatMap((run) => run.seasonGrowth.map((sample) => sample.growthBytes)),
+        ),
+        totalCompactionRemovedBytes: runs.reduce(
+          (sum, run) => sum + run.compaction.totalRemovedBytes,
+          0,
+        ),
+        compactionCollectionDeltas: Object.fromEntries(
+          retentionCollectionKeys.map((key) => [
+            key,
+            runs.reduce((sum, run) => sum + run.compaction.collectionDeltas[key], 0),
+          ]),
+        ),
+        weeklyLatencyMs: {
+          p50: round(percentile(runs.map((run) => run.weeklyLatencyMs.p50), 0.5)),
+          p95: round(percentile(runs.map((run) => run.weeklyLatencyMs.p95), 0.95)),
+          max: round(Math.max(...runs.map((run) => run.weeklyLatencyMs.max))),
+        },
+      },
+      runs,
+      persistenceReplay,
+    };
+
+    await writeJsonAtomic(outputPath, summary);
+    await writeProgress("Passed");
+    console.info(`LONG_CAREER_RELEASE_GATE ${JSON.stringify(summary.aggregate)}`);
+  } catch (error) {
+    await writeProgress("Failed", error instanceof Error ? error.message : String(error));
+    throw error;
+  }
+}
+
+const resources = [outputPath, checkpointPath];
+if (process.env.SOAK_DIAGNOSTIC_CHECKPOINT_PATH) resources.push(process.env.SOAK_DIAGNOSTIC_CHECKPOINT_PATH);
+if (process.env.SOAK_GAME_SYSTEMS_DIAGNOSTICS_DIRECTORY) {
+  for (const seedIndex of requestedSeedIndices) {
+    resources.push(resolve(process.env.SOAK_GAME_SYSTEMS_DIAGNOSTICS_DIRECTORY, `${expectedSeed(seedIndex)}-commercial.json`));
+  }
+}
+if (process.env.SOAK_MATURE_FIXTURE_DIRECTORY && requestedSeedIndices.includes(16) && seasonCount >= 30) {
+  resources.push(resolve(process.env.SOAK_MATURE_FIXTURE_DIRECTORY, "ordinary.json.gz"));
+}
+const release = planOnly ? undefined : acquireSoakWriters(resources);
+try {
+  await runSoak();
+} finally {
+  release?.();
 }

@@ -57,6 +57,8 @@ npx.cmd playwright test e2e/regression/retained-storage-checkpoints.spec.ts --wo
 
 Require 30 full season boundaries and positive canonical tick counts before the browser run. The three retained inputs must represent completed seasons 1, 10 and 30. The storage suite verifies served compiled bytes and matching clean commit/tree, commits to native IndexedDB, reads the row, closes the browser, and loads the same disk profile in a fresh process. Require exactly three passes and zero skips. This is ordinary browser recovery evidence; the simulation itself still mocks persistence. It does not test abrupt power loss, disk-full, packaged saves or cloud conflicts.
 
+Each live release soak reserves its summary, worker checkpoint and requested diagnostic destinations. The 20 CI seed jobs use separate paths. A conflicting invocation exits before changing evidence. Plan-only inspection remains available while another writer runs. An interrupted writer leaves a lock. Use the recovery command and exact token printed in the conflict message after the original process and its Vitest workers have exited on that host. Previously completed checkpoints keep their existing candidate and execution-profile checks.
+
 Report one seed without replay as a diagnostic even if the runner summary says passed. Full certification still requires 20 unique seeds and a fresh deterministic replay under the unchanged release policy.
 
 ## Portrait demand
