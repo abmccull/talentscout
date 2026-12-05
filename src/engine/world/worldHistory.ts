@@ -191,10 +191,10 @@ function sortStandings(entries: StandingEntry[]): StandingEntry[] {
 
 type SeasonTotals = Required<Omit<PlayerSeasonPerformance, "averageRating">> & { ratingTotal: number };
 
-function collectPlayerPerformance(
-  snapshot: WorldHistorySnapshot,
+export function collectSeasonPerformances(
+  snapshot: Pick<WorldHistorySnapshot, "fixtures" | "matchRatings">,
   completedSeason: number,
-): Map<string, SeasonTotals> {
+): Map<string, PlayerSeasonPerformance> {
   const totalsByPlayer = new Map<string, SeasonTotals>();
 
   // Keep each player's rating additions in canonical fixture order. Players
@@ -216,7 +216,8 @@ function collectPlayerPerformance(
       if (rating.playerId !== playerId || rating.fixtureId !== fixtureId) continue;
       // Participation is explicit by contract. A rating without either fact is
       // not enough evidence to invent an appearance.
-      if (rating.started !== true && !(rating.minutesPlayed && rating.minutesPlayed > 0)) {
+      if (rating.minutesPlayed === undefined ? rating.started !== true
+        : !Number.isFinite(rating.minutesPlayed) || rating.minutesPlayed <= 0) {
         continue;
       }
       let totals = totalsByPlayer.get(playerId);
@@ -239,13 +240,12 @@ function collectPlayerPerformance(
     }
   }
 
-  return totalsByPlayer;
+  return new Map(Array.from(totalsByPlayer, ([id, totals]) => [id, summarizePerformance(totals)]));
 }
 
 function summarizePerformance(
-  totals: SeasonTotals | undefined,
-): PlayerSeasonPerformance | undefined {
-  if (!totals) return undefined;
+  totals: SeasonTotals,
+): PlayerSeasonPerformance {
   const { appearances, starts, minutesPlayed, appearancesWithoutMinutes, ratingTotal, goals, assists, cleanSheets } = totals;
 
   return {
@@ -521,14 +521,10 @@ export function recordCompletedSeason(
   relegationResult?: RelegationResult,
 ): { worldHistory: WorldHistoryState; performances: ReadonlyMap<string, PlayerSeasonPerformance> } {
   const history = current ?? createEmptyWorldHistory();
-  const performances = new Map<string, PlayerSeasonPerformance>();
   if (!Number.isInteger(completedSeason) || completedSeason <= 0 || completedSeason <= history.latestRecordedSeason) {
-    return { worldHistory: history, performances };
+    return { worldHistory: history, performances: new Map() };
   }
-  for (const [playerId, totals] of collectPlayerPerformance(snapshot, completedSeason)) {
-    const performance = summarizePerformance(totals);
-    if (performance) performances.set(playerId, performance);
-  }
+  const performances = collectSeasonPerformances(snapshot, completedSeason);
   const nextSeason = buildSeasonRecord(snapshot, completedSeason, performances, relegationResult);
   return {
     worldHistory: {

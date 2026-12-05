@@ -67,6 +67,8 @@ export interface SeasonAward {
 }
 
 export interface LeagueAward {
+  /** Untagged older ceremonies used estimates. */
+  evidenceSource?: "recordedSeasonFacts";
   id: string;
   name: string;
   description: string;
