@@ -1,4 +1,5 @@
 import { restoreConfirmedFieldNotes } from "@/engine/fieldwork/confirmedNotes";
+import { reconcileSavedYouthOpportunities } from "./migrations/youthOpportunities";
 import { validateFieldworkSave } from "./fieldworkSaveValidation";
 import { validSettledBidArchive } from "@/engine/finance/settledBids";
 import { readObservationSnapshot, type ObservationSaveSnapshot } from "./observationSaveSnapshot";
@@ -385,7 +386,8 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
       });
     }
   }
-  return captureLegacyPlacementMandates(restoreConfirmedFieldNotes(loaded));
+  loaded = captureLegacyPlacementMandates(restoreConfirmedFieldNotes(loaded));
+  return reconcileSavedYouthOpportunities(loaded);
 }
 
 
