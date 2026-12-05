@@ -365,6 +365,21 @@ describe("release evidence checker", () => {
     expect(reusable.reusableSeedIndices).toEqual([1]);
     expect(reusable.pendingSeedIndices).toEqual([]);
 
+    // An older valid checkpoint still reaches the normal publishing path with no worker launch.
+    const output = join(workerDirectory, "reused-summary.json");
+    const published = spawnSync(process.execPath, [soakOrchestrator], {
+      cwd,
+      env: releaseNeutralEnvironment({
+        SOAK_SEEDS: "1", SOAK_SEASONS: "1", SOAK_CONCURRENCY: "1",
+        SOAK_WORKER_DIRECTORY: workerDirectory, SOAK_OUTPUT: output, SOAK_SKIP_DETERMINISM_REPLAY: "true",
+      }),
+      encoding: "utf8",
+    });
+    expect(published.status, published.stderr).toBe(0);
+    expect(JSON.parse(readFileSync(output, "utf8")).checkpoint).toMatchObject({
+      reusedSeedCount: 1, executedSeedCount: 0, determinismReplayExecuted: false,
+    });
+
     const changedBudget = planReleaseSoak(cwd, workerDirectory, {
       SOAK_MAX_SERIALIZED_BYTES: String(64 * 1024 * 1024),
     });
