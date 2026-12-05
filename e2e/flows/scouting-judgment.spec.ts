@@ -1,7 +1,7 @@
 import { saveFilmMark } from "../helpers/eyeTestWatch";
 import { test, expect, type GamePage } from "../fixtures";
 import { readNativeSave } from "../helpers/native-save";
-import type { ScoutEvidenceClaim } from "../../src/engine/core/types";
+import type { ReflectionJournalEntry, ScoutEvidenceClaim } from "../../src/engine/core/types";
 import type { GameStoreState } from "../../src/stores/gameStoreTypes";
 import type { StoreApi } from "zustand";
 
@@ -45,7 +45,7 @@ test.describe("scouting judgment in the rendered career", () => {
         store.getState().startObservationSession("schoolMatch", [{ playerId: player.id, name, position: player.position }], player.id);
         store.getState().beginSession();
         const session = store.getState().activeSession!;
-        return { name, rival: rival.name, phase: session.currentPhaseIndex, count: session.phases.length };
+        return { name, playerId: player.id, sessionId: session.id, rival: rival.name, phase: session.currentPhaseIndex, count: session.phases.length };
       });
       await expect(page.getByRole("region", { name: "Touchline decision" })).toHaveCount(0);
       if (choice === "Stay and watch") {
@@ -64,9 +64,20 @@ test.describe("scouting judgment in the rendered career", () => {
       }
       else { await action.tap(); }
       await expect(prompt).toHaveCount(0);
-      const saved = await gamePage.getActiveSession();
-      expect(saved?.state).toBe(choice === "Stay and watch" ? "active" : "reflection");
-      expect(saved?.totalPhases).toBe(choice === "Stay and watch" ? target.count : target.phase + 1);
+      if (choice === "Stay and watch") {
+        const saved = await gamePage.getActiveSession();
+        expect(saved?.state).toBe("active");
+        expect(saved?.totalPhases).toBe(target.count);
+      } else {
+        await expect.poll(() => gamePage.getActiveSession()).toBeNull();
+        await expect.poll(async () => {
+          const save = await readNativeSave(page, 0, ["reflectionJournal", "accessAgreements"]);
+          const entries = Object.values(save?.state.reflectionJournal ?? {}) as ReflectionJournalEntry[];
+          const visit = entries.find(entry => entry.sessionId === target.sessionId);
+          const access = save?.state.accessAgreements?.["touchline:" + target.sessionId + ":" + target.playerId];
+          return { phases: [...new Set(visit?.fieldAccounts?.map(account => account.phaseIndex))], access: access?.scope };
+        }, { timeout: 60_000 }).toEqual({ phases: [target.phase], access: "playerEarlyAccess" });
+      }
     });
   }
 

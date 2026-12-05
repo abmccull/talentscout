@@ -659,6 +659,8 @@ export class GamePage {
   async completeObservationViaUI(): Promise<void> {
     await dismissTutorials(this.page);
     const field = this.page.getByTestId("fieldwork-reader");
+    const beginObservation = this.page.locator('[data-tutorial-id="observation-begin-session"]');
+    await field.or(beginObservation).first().waitFor({ state: "visible", timeout: 10_000 });
     if (await field.isVisible()) {
       const begin = field.getByTestId("fieldwork-begin");
       if (await begin.isVisible()) await begin.click();
@@ -671,10 +673,6 @@ export class GamePage {
       await field.getByTestId("fieldwork-finish").click();
       return;
     }
-    const beginObservation = this.page.locator(
-      '[data-tutorial-id="observation-begin-session"]',
-    );
-    await beginObservation.waitFor({ state: "visible", timeout: 10_000 });
     await beginObservation.click();
 
     await this.page.getByTestId("active-observation-layout").waitFor({ state: "visible" });

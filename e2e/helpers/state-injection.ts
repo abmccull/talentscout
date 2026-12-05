@@ -72,11 +72,10 @@ export function getDefaultSkillAllocations(
 }
 
 export async function dismissTutorials(page: Page): Promise<void> {
+  await page.waitForFunction(() => Boolean((window as any).__TUTORIAL_STORE__));
   await page.evaluate(() => {
     const tutorialStore = (window as any).__TUTORIAL_STORE__;
-    if (tutorialStore) {
-      tutorialStore.getState().dismissForever();
-    }
+    tutorialStore.getState().dismissForever();
 
     try {
       const key = "talentscout_tutorial";
@@ -91,7 +90,7 @@ export async function dismissTutorials(page: Page): Promise<void> {
   // still-mounted pointer-intercepting dialog.
   await page
     .locator('[role="dialog"][aria-label^="Mentor:"]')
-    .waitFor({ state: "hidden", timeout: 2_000 });
+    .waitFor({ state: "hidden" });
 }
 
 export async function injectGameState(

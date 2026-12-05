@@ -65,7 +65,7 @@ async function createListedFirstReport(gamePage: GamePage, scoutLastName: string
   // after its observation, access decision, and initial assessment.
   await expect(page.locator('[data-tutorial-id="nav-calendar"]')).toHaveCount(0);
   await page.getByRole("button", { name: "Watch the match", exact: true }).click();
-  await saveFilmMark(page);
+  await saveFilmMark(page, { interpretation: "noConclusion" });
   await finishFilmWatch(page, "confirm");
   await fileFilmReflection(page);
   await gamePage.waitForScreen("openingDiscovery");
@@ -107,7 +107,7 @@ async function createListedFirstReport(gamePage: GamePage, scoutLastName: string
         evidencePlayerIds.has(youth.player.id)
         && youth.discoveredBy.includes(state.scout.id),
       ).length,
-      insightPoints: state?.scout.insightState?.points ?? 0,
+      practicedPlayers: state?.scout.development?.watchWeek?.playerIds ?? [],
       unlockedPerks: state?.scout.unlockedPerks ?? [],
     };
   });
@@ -123,9 +123,8 @@ async function createListedFirstReport(gamePage: GamePage, scoutLastName: string
     sessionOutcome.interactiveObservationCount,
   );
   expect(sessionOutcome.reportablePipelineCount).toBeGreaterThan(0);
-  // The live opening banks insight immediately; specialization practice is
-  // awarded when the scheduled week settles, asserted in the next-week journey.
-  expect(sessionOutcome.insightPoints).toBeGreaterThan(0);
+  // An honestly inconclusive reading with a next test earns judgment practice.
+  expect(sessionOutcome.practicedPlayers).toHaveLength(1);
   expect(sessionOutcome.unlockedPerks).toContain("youth_grassroots_access");
   expect(sessionOutcome.unlockedPerks).not.toContain("youth_academy_access");
 
