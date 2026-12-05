@@ -1,4 +1,5 @@
 import type { GameState, ScoutReport } from "../core/types";
+import { readListingBids } from "../finance/settledBids";
 import { caseBookingDay, caseDayNames } from "./caseBooking";
 
 export interface ReportCirculation {
@@ -21,7 +22,7 @@ export function reportCirculation(state: GameState, report: ScoutReport): Report
   const listings = (state.finances?.reportListings ?? []).filter(item => item.reportId === report.id);
   for (const listing of listings) {
     if (listing.status === "sold" && listing.buyerClubId) recipients.add(listing.buyerClubId);
-    for (const bid of listing.bids ?? []) if (bid.status === "accepted") recipients.add(bid.clubId);
+    for (const bid of readListingBids(listing, "accepted")) recipients.add(bid.clubId);
   }
   const disclosures: string[] = [];
   if (opening?.selectedChoiceId === "callClub") {

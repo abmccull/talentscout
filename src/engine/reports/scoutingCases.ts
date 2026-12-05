@@ -1,3 +1,4 @@
+import { readListingBids } from "../finance/settledBids";
 import type {
   ClubDecision,
   ClubDecisionOutcome,
@@ -1007,7 +1008,7 @@ export function migrateScoutingCases(state: GameState): void {
           listing.listedWeek,
           listing.listedSeason,
         );
-        for (const bid of listing.bids.filter((candidate) => candidate.status === "accepted")) {
+        for (const bid of readListingBids(listing, "accepted")) {
           const recorded = recordMarketplaceDelivery({
             restoringHistory: true,
             scoutingCases,

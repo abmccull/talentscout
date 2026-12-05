@@ -1,5 +1,6 @@
 import { restoreConfirmedFieldNotes } from "@/engine/fieldwork/confirmedNotes";
 import { validateFieldworkSave } from "./fieldworkSaveValidation";
+import { validSettledBidArchive } from "@/engine/finance/settledBids";
 import { readObservationSnapshot, type ObservationSaveSnapshot } from "./observationSaveSnapshot";
 import { WATCHLIST_TAGS } from "@/engine/core/types";
 import { validPrivateRatingBook } from "@/types/privateProspectRating";
@@ -227,6 +228,16 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
     if (!Array.isArray(raw[key])) return invalidState(`expected array ${key}`);
   }
   const state = raw as unknown as GameState;
+  const reportListings = state.finances?.reportListings;
+  if (reportListings !== undefined && !Array.isArray(reportListings)) return invalidState("expected array reportListings");
+  for (const listing of reportListings ?? []) {
+    if (listing?.settledBidArchive && listing.settledBidArchive.version > 1) {
+      throw new SaveMigrationError("FUTURE_VERSION", "This report bid archive was created by a newer game version.");
+    }
+    if (listing?.settledBidArchive !== undefined && !validSettledBidArchive(listing)) {
+      return invalidState("invalid archived report bids");
+    }
+  }
   validateFieldworkSave(state);
   const watch = state.activeFixtureWatch;
   if (watch !== undefined && (!isObjectRecord(watch) || typeof watch.fixtureId !== "string"

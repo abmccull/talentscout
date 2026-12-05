@@ -44,11 +44,23 @@ export interface ReportListing {
   listedWeek: number;
   listedSeason: number;
   bids: MarketplaceBid[];
+  /** Only terminal auctions with no pending offers may store their receipts here. */
+  settledBidArchive?: {
+    version: 1;
+    rows: SettledBidRow[];
+  };
   biddingEndsWeek: number;
   biddingEndsSeason: number;
   /** One non-exclusive listing may deliver the same report to several clubs. */
   deliveryIds?: string[];
 }
+
+export type SettledBidRow = [
+  clubId: string, amount: number, placedSeason: number, placedWeek: number,
+  expirySeason: number, expiryWeek: number, status: Exclude<BidStatus, "pending">,
+  needMatchScore: number, firstCopyAmount: number | null,
+  isExclusiveUpgrade: boolean | null, bidReason: string | null,
+];
 
 export interface PlacementFeeRecord {
   id: string;

@@ -1,4 +1,5 @@
 import { ALL_ATTRIBUTES, ALL_POSITIONS } from "@/engine/core/types";
+import { readListingBids } from "@/engine/finance/settledBids";
 import type { FinancialRecord, GameState, Player } from "@/engine/core/types";
 import { getSeasonBirthYear } from "@/engine/core/seasonDate";
 
@@ -338,9 +339,9 @@ export function collectGameSystemsHealth(state: GameState, completedSeasons: num
         provenance: "Positive marketplace payment receipts; linked report counts require a retained listing. Accepted bid records are distinct from receipts and driver attempts",
         retained: marketplaceReceipts(transactions, listings),
         completedSeason: marketplaceReceipts(seasonTransactions, listings),
-        retainedAcceptedBidRecords: listings.reduce((sum, listing) => sum + listing.bids.filter((bid) => bid.status === "accepted").length, 0),
+        retainedAcceptedBidRecords: listings.reduce((sum, listing) => sum + readListingBids(listing, "accepted").length, 0),
         retainedAcceptedExclusiveUpgradeBidRecords: listings.reduce((sum, listing) => sum
-          + listing.bids.filter((bid) => bid.status === "accepted" && bid.isExclusiveUpgrade).length, 0),
+          + readListingBids(listing, "accepted").filter((bid) => bid.isExclusiveUpgrade).length, 0),
       },
       placementFees: {
         provenance: "Retained PlacementFeeRecord amounts; these are separate from transfer fees and are not automatically attributed to youth placements",

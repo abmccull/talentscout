@@ -9,6 +9,7 @@ import type {
 import type { ObservationSituationSnapshot } from "@/engine/observation/situations";
 import { compactPlayerDevelopmentHistory } from "@/engine/world/developmentEnvironment";
 import { compactArchivedClubProfiles } from "./worldHistoryClubProfiles";
+import { archiveSettledBids } from "../finance/settledBids";
 import { packArchivedMovement, readArchivedMovement, readArchivedMovements } from "./archivedMovements";
 import {
   sortPlayerMovementArchiveSummaries,
@@ -466,10 +467,12 @@ function compactFinancialRecord(
   if (!finances) return finances;
   const transactions = finances.transactions.map((transaction) =>
     compactHistoricalFinancialTransaction(transaction, currentSeason));
-  if (transactions.every((transaction, index) => transaction === finances.transactions[index])) {
+  const reportListings = finances.reportListings?.map(archiveSettledBids);
+  if (transactions.every((transaction, index) => transaction === finances.transactions[index])
+    && !reportListings?.some((listing, index) => listing !== finances.reportListings[index])) {
     return finances;
   }
-  return { ...finances, transactions };
+  return { ...finances, transactions, ...(reportListings ? { reportListings } : {}) };
 }
 
 export function collectCausallyReferencedPlayerIds(state: GameState): Set<string> {

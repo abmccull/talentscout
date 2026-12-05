@@ -1,6 +1,8 @@
 "use client";
 
 import { SeniorIntroductionPanel } from "./agency/SeniorIntroductionPanel";
+import { listingBidCount, readListingBids } from "@/engine/finance/settledBids";
+import { reportSaleReceipt } from "@/engine/finance/reportMarketplace";
 
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -878,6 +880,13 @@ export function ReportHistory() {
   if (!gameState) return null;
   const hasFinances = gameState.finances != null;
   const reportListings: ReportListing[] = gameState.finances?.reportListings ?? [];
+  const closedAuctions = new Map<string, ReportListing[]>();
+  for (const listing of reportListings) {
+    if (listing.status === "active" || !listingBidCount(listing)) continue;
+    const previous = closedAuctions.get(listing.reportId) ?? [];
+    previous.push(listing);
+    closedAuctions.set(listing.reportId, previous);
+  }
 
   // Build a lookup: reportId -> active listing (most recent non-withdrawn/expired)
   const listingByReportId = reportListings.reduce<Record<string, ReportListing>>((acc, listing) => {
@@ -1161,12 +1170,15 @@ export function ReportHistory() {
   const renderListingBids = (listing: ReportListing) => (
     <div className="space-y-2">
       <p className="text-xs font-medium text-zinc-400">
-        Bids on this listing ({listing.bids.filter((b) => b.status === "pending").length} pending)
+        {listing.status === "active" ? `Bids on this listing (${listing.bids.filter((bid) => bid.status === "pending").length} pending)`
+          : `Season ${listing.listedSeason}, week ${listing.listedWeek} · ${listing.status}`}
       </p>
-      {listing.bids.map((bid: MarketplaceBid) => {
+      {readListingBids(listing).map((bid: MarketplaceBid) => {
         const club = gameState.clubs[bid.clubId];
         const clubName = club?.name ?? "Unknown Club";
         const isUpgrade = bid.isExclusiveUpgrade === true;
+        const receipt = bid.status === "accepted" && gameState.finances
+          ? reportSaleReceipt(gameState.finances, listing.id, bid.clubId) : undefined;
         return (
           <div
             key={bid.id}
@@ -1191,7 +1203,7 @@ export function ReportHistory() {
                   £{bid.amount.toLocaleString()}
                 </span>
               </Tooltip>
-              {isUpgrade && bid.status === "pending" && (
+              {isUpgrade && (
                 <Badge className="border-amber-500/40 bg-amber-500/20 text-xs text-amber-400">
                   EXCLUSIVE UPGRADE
                 </Badge>
@@ -1211,7 +1223,13 @@ export function ReportHistory() {
                 <span className="text-zinc-500">expires wk {bid.expiryWeek}</span>
               )}
             </div>
-            {bid.status === "pending" && (
+            {listing.status !== "active" && (
+              <p className="text-zinc-300">Bid made S{bid.placedSeason} W{bid.placedWeek}{bid.bidReason ? ` · ${bid.bidReason}` : ""}</p>
+            )}
+            {receipt && (
+              <p className="text-emerald-300">Paid £{receipt.amount.toLocaleString()} · S{receipt.season} W{receipt.week}</p>
+            )}
+            {listing.status === "active" && bid.status === "pending" && (
               <div className="flex flex-wrap items-center gap-1 sm:ml-auto">
                 {isUpgrade && (
                   <span className="mr-1 flex items-center gap-0.5 text-xs text-amber-400/70">
@@ -1250,12 +1268,30 @@ export function ReportHistory() {
     </div>
   );
 
+  const renderBidHistoryButton = (reportId: string) => {
+    if (!closedAuctions.has(reportId)) return null;
+    const key = `history:${reportId}`;
+    return (
+      <Button size="sm" variant="ghost" aria-expanded={expandedBidsListingId === key}
+        onClick={() => setExpandedBidsListingId(expandedBidsListingId === key ? null : key)}>
+        Bid history
+      </Button>
+    );
+  };
+
+  const renderClosedAuctions = (reportId: string) => (
+    <div className="space-y-3" role="region" aria-label="Bid history">
+      {closedAuctions.get(reportId)?.map(listing => <div key={listing.id}>{renderListingBids(listing)}</div>)}
+    </div>
+  );
+
   const renderReportActions = (
     report: ScoutReport,
     playerName: string,
     listing: ReportListing | undefined,
   ) => (
     <div className="flex flex-wrap items-center gap-1.5">
+      {renderBidHistoryButton(report.id)}
       <Button
         size="sm"
         variant="ghost"
@@ -1528,6 +1564,7 @@ export function ReportHistory() {
                         <div className="mt-4">
                           {renderReportActions(report, playerName, listing)}
                         </div>
+                        {expandedBidsListingId === `history:${report.id}` && renderClosedAuctions(report.id)}
 
                         {listing && expandedBidsListingId === listing.id && listing.bids.length > 0 && (
                           <div className="mt-4 border-t border-[#27272a] pt-4">
@@ -1704,6 +1741,7 @@ export function ReportHistory() {
                                       Listed
                                     </Badge>
                                   )}
+                                  {renderBidHistoryButton(report.id)}
                                   {listing?.status === "active" && listing.bids.filter((b) => b.status === "pending").length > 0 && (
                                     <Button
                                       size="sm"
@@ -1814,6 +1852,9 @@ export function ReportHistory() {
                               </div>
                             </td>
                           </tr>
+                        )}
+                        {expandedBidsListingId === `history:${report.id}` && (
+                          <tr><td colSpan={9} className="px-4 py-3">{renderClosedAuctions(report.id)}</td></tr>
                         )}
                       </React.Fragment>
                       );

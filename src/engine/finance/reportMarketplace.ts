@@ -1,4 +1,5 @@
 import { isClubBlacklisted } from "../network/clubAccess";
+import { listingBidCount, marketplaceBidId, readListingBids } from "./settledBids";
 /**
  * Report Marketplace — independent scouts list reports for sale. AI clubs
  * place bids over a three-week window, and the scout decides which to accept.
@@ -78,6 +79,15 @@ export function getClubScoutingBudget(club: Club): number {
   );
 }
 
+function saleReferencePrefix(listingId: string): string {
+  return `marketplace:${listingId}:buyer:`;
+}
+
+export function reportSaleReceipt(finances: FinancialRecord, listingId: string, clubId: string) {
+  const referenceId = saleReferencePrefix(listingId) + clubId;
+  return finances.transactions.find(transaction => transaction.referenceId === referenceId);
+}
+
 /** A club purchases a report version, regardless of how often it is listed. */
 function getPreviousReportBuyerIds(finances: FinancialRecord, reportId: string): Set<string> {
   const buyers = new Set<string>();
@@ -86,12 +96,10 @@ function getPreviousReportBuyerIds(finances: FinancialRecord, reportId: string):
   }
   for (const listing of finances.reportListings) {
     if (listing.reportId !== reportId) continue;
-    for (const bid of listing.bids) {
-      if (bid.status === "accepted") buyers.add(bid.clubId);
-    }
+    for (const bid of readListingBids(listing, "accepted")) buyers.add(bid.clubId);
     if (listing.status === "sold" && listing.buyerClubId) buyers.add(listing.buyerClubId);
     // Older records may retain the cash receipt without the accepted bid.
-    const prefix = `marketplace:${listing.id}:buyer:`;
+    const prefix = saleReferencePrefix(listing.id);
     for (const transaction of finances.transactions) {
       if (transaction.referenceId?.startsWith(prefix)) {
         buyers.add(transaction.referenceId.slice(prefix.length));
@@ -610,7 +618,7 @@ function generateBidsForListing(
     const bidReason = reasons.join(" · ");
 
     const bid: MarketplaceBid = {
-      id: `bid_${listing.id}_${club.id}_s${season}w${week}`,
+      id: marketplaceBidId(listing.id, club.id, season, week),
       listingId: listing.id,
       clubId: club.id,
       amount,
@@ -682,7 +690,7 @@ function generateBidsForListing(
         );
 
         const upgradeBid: MarketplaceBid = {
-          id: `bid_upgrade_${listing.id}_${club.id}_${week}`,
+          id: marketplaceBidId(listing.id, club.id, season, week, true),
           listingId: listing.id,
           clubId: club.id,
           amount: upgradeAmount,
@@ -753,7 +761,7 @@ export function processMarketplaceBids(
   // with the strongest squad need instead of silently expiring.
   let firstBidGuaranteeAvailable =
     updatedFinances.reportSalesRevenue === 0 &&
-    updatedFinances.reportListings.every((listing) => listing.bids.length === 0);
+    updatedFinances.reportListings.every((listing) => listingBidCount(listing) === 0);
 
   if (activeListings.length === 0) return { finances: updatedFinances, inboxMessages: [] };
 
@@ -954,8 +962,8 @@ function completeSale(
 ): FinancialRecord {
   const listing = finances.reportListings.find((l) => l.id === listingId);
   if (!listing) return finances;
-  const referenceId = `marketplace:${listingId}:buyer:${buyerClubId}`;
-  if (finances.transactions.some((transaction) => transaction.referenceId === referenceId)) {
+  const referenceId = saleReferencePrefix(listingId) + buyerClubId;
+  if (reportSaleReceipt(finances, listingId, buyerClubId)) {
     return finances;
   }
 

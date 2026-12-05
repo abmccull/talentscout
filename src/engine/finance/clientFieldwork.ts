@@ -1,6 +1,7 @@
 import { ATTRIBUTE_DOMAINS, type ClientAdviceInput, type ClientFieldwork, type ClientQuestion, type GameDate, type GameState, type Position, type ScoutReport } from "../core/types";
 import { addGameWeeksWithSeasonLength, gameDateOrdinal, getSeasonLength } from "../core/gameDate";
 import { placementReferralOffers } from "../youth/placementAftercare";
+import { readListingBids } from "./settledBids";
 import { ensureClientRelationship } from "./clientRelationships";
 import { recordRetainerDelivery } from "./retainers";
 import { recordConsultingReportDelivery } from "./consulting";
@@ -475,7 +476,7 @@ export function fieldworkReports(state: GameState, job: ClientFieldwork): ScoutR
       !(state.finances?.reportListings ?? []).some(
         (l) =>
           l.reportId === r.id &&
-          (l.status === "active" || l.status === "sold" || l.bids.some((bid) => bid.status === "accepted")),
+          (l.status === "active" || l.status === "sold" || readListingBids(l, "accepted").length > 0),
       ) &&
       (!job.verifyingFrom || Boolean(independentCheck(state, job, r))) &&
       !later(job.opened, { season: r.submittedSeason, week: r.submittedWeek }) &&
