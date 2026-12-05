@@ -16,9 +16,11 @@ const server = await createServer({
   server: { host: "127.0.0.1", hmr: false, port: 0, watch: null },
   plugins: [{ name: "local-test-page",
     transform(source, id) {
-      // The production webpack build imports this shared CommonJS codec through named exports.
-      if (id.replaceAll("\\", "/").endsWith("/electron/save-rating-codec.js")) {
-        return source.replace("module.exports = {", "export {");
+      // Serve the same Electron modules as ES modules in the two browser test profiles.
+      if (/\/electron\/save-(?:rating-codec|career-tables)\.js$/.test(id.replaceAll("\\", "/"))) {
+        return source
+          .replace(/const (\{[^}]+\}) = require\("\.\/save-career-tables"\);/, 'import $1 from "./save-career-tables.js";')
+          .replace("module.exports = {", "export {");
       }
     },
     configureServer(instance) {
