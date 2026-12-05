@@ -545,6 +545,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      webgl: !app.commandLine.hasSwitch("disable-webgl"),
       devTools: isDev,
     },
   });
