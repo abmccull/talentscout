@@ -182,6 +182,26 @@ function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function validPlacementSupport(pitch: unknown): boolean {
+  if (!isObjectRecord(pitch) || pitch.supportCommitment === undefined) return true;
+  const promise = pitch.supportCommitment;
+  const date = (v: unknown): v is { week: number; season: number } => isObjectRecord(v)
+    && Number.isSafeInteger(v.week) && Number(v.week) > 0 && Number(v.week) < 1000
+    && Number.isSafeInteger(v.season) && Number(v.season) > 0;
+  if (!isObjectRecord(promise) || pitch.clubResponse !== "accepted"
+    || !["educationPlan", "playingPathway", "familySupport"].includes(String(promise.condition))
+    || typeof promise.playerId !== "string" || !promise.playerId || !date(promise.acceptedAt) || !date(promise.dueAt)
+    || promise.dueAt.season < promise.acceptedAt.season || promise.dueAt.season > promise.acceptedAt.season + 1
+    || (promise.dueAt.season === promise.acceptedAt.season && promise.dueAt.week < promise.acceptedAt.week)
+    || (promise.preAcceptanceObservationIds !== undefined && (!Array.isArray(promise.preAcceptanceObservationIds)
+      || promise.preAcceptanceObservationIds.some(id => typeof id !== "string")))
+    || (promise.reminderSent !== undefined && typeof promise.reminderSent !== "boolean")) return false;
+  if (promise.status === "open") return promise.resolvedAt === undefined && promise.evidenceId === undefined;
+  return date(promise.resolvedAt) && (promise.status === "fulfilled"
+    ? typeof promise.evidenceId === "string" && !!promise.evidenceId
+    : promise.status === "missed" && promise.evidenceId === undefined);
+}
+
 function validPassBook(value: unknown): boolean {
   const date = (v: unknown): v is Record<string, unknown> => isObjectRecord(v)
     && Number.isSafeInteger(v.season) && Number(v.season) > 0 && Number.isSafeInteger(v.week) && Number(v.week) > 0;
@@ -229,6 +249,7 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
     if (!Array.isArray(raw[key])) return invalidState(`expected array ${key}`);
   }
   const state = raw as unknown as GameState;
+  if (!Object.values(state.placementReports).every(validPlacementSupport)) return invalidState("invalid placement support commitment");
   const reportListings = state.finances?.reportListings;
   if (reportListings !== undefined && !Array.isArray(reportListings)) return invalidState("expected array reportListings");
   for (const listing of reportListings ?? []) {

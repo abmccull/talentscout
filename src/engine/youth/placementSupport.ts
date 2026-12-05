@@ -66,6 +66,21 @@ export function describePlacementSupport(commitment: PlacementSupportCommitment)
   return `Complete a ${action} with this player for the promised ${PLACEMENT_SUPPORT_LABELS[commitment.condition]} by the end of season ${commitment.dueAt.season}, week ${commitment.dueAt.week}. Allow one calendar slot. Keeping the promise earns 1 reputation and 3 relationship with club contacts. Missing it costs 2 reputation and 8 relationship.`;
 }
 
+/** Older contacts store an organization label instead of a club ID. A shared label proves no affiliation. */
+function contactOrganizations(clubs: GameState["clubs"], clubId: string): Set<string> {
+  const labels = new Set<string>();
+  const club = clubs[clubId];
+  if (!club) return labels;
+  labels.add(club.id);
+  const others = Object.values(clubs).filter(other => other.id !== club.id);
+  for (const label of [club.name, club.shortName]) {
+    if (label && !Object.hasOwn(clubs, label) && !others.some(other => other.name === label || other.shortName === label)) {
+      labels.add(label);
+    }
+  }
+  return labels;
+}
+
 /** Executed, attributed evidence settles each promise once; merely scheduling never counts. */
 export function applyPlacementSupportCommitments(state: GameState): GameState {
   const now = { season: state.currentSeason, week: state.currentWeek };
@@ -113,6 +128,7 @@ export function applyPlacementSupportCommitments(state: GameState): GameState {
     };
     const reputationDelta = status === "fulfilled" ? 1 : status === "missed" ? -2 : 0;
     const relationshipDelta = status === "fulfilled" ? 3 : status === "missed" ? -8 : 0;
+    const organizations = relationshipDelta === 0 ? undefined : contactOrganizations(state.clubs, placement.targetClubId);
     const message: InboxMessage = {
       id: `placement-support:${placement.id}:${remind ? "reminder" : status}`,
       week: now.week, season: now.season, type: status === "missed" ? "warning" : "feedback",
@@ -128,8 +144,8 @@ export function applyPlacementSupportCommitments(state: GameState): GameState {
       placementReports: { ...next.placementReports, [placement.id]: { ...placement, supportCommitment: updated } },
       scout: recordReputationChange(next.scout, { id: message.id, label: message.title,
         playerId: commitment.playerId, clubId: placement.targetClubId, ...now }, reputationDelta),
-      contacts: relationshipDelta === 0 ? next.contacts : Object.fromEntries(Object.entries(next.contacts).map(([id, contact]) =>
-        [id, club && [club.id, club.name, club.shortName].includes(contact.organization)
+      contacts: !organizations ? next.contacts : Object.fromEntries(Object.entries(next.contacts).map(([id, contact]) =>
+        [id, organizations.has(contact.organization)
           ? { ...contact, relationship: Math.max(0, Math.min(100, contact.relationship + relationshipDelta)) } : contact]
       )),
       inbox: [...next.inbox, message],

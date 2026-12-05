@@ -58,6 +58,21 @@ function resolveWeek(state: GameState) {
 }
 
 describe("weekly placement family decisions", () => {
+  it("loads old placement records without inventing promises and rejects malformed support dates before play", () => {
+    const { state, report, youth } = academyOfferFixture();
+    const date = { season: state.currentSeason, week: state.currentWeek };
+    const signed = { ...report, clubResponse: "accepted" as const, supportCondition: "familySupport" as const };
+    const restore = (pitch: unknown) => migrateSaveState({ ...state, placementReports: { [report.id]: pitch } });
+    expect(restore(signed).placementReports[report.id].supportCommitment).toBeUndefined();
+    const commitment = { condition: "familySupport", playerId: youth.player.id, acceptedAt: date,
+      dueAt: { season: date.season + 1, week: 2 }, status: "open" };
+    expect(restore({ ...signed, supportCommitment: commitment }).placementReports[report.id].supportCommitment).toEqual(commitment);
+    for (const malformed of [{ ...commitment, acceptedAt: null }, { ...commitment, dueAt: {} },
+      { ...commitment, status: "fulfilled" }, { ...commitment, preAcceptanceObservationIds: {} }]) {
+      expect(() => restore({ ...signed, supportCommitment: malformed })).toThrow(/invalid placement support commitment/);
+    }
+  });
+
   it("saves a club's original agency quote and lets the scout change payment terms without changing the family decision", () => {
     const { state, report, youth, club } = academyOfferFixture();
     report.supportCondition = "educationPlan";

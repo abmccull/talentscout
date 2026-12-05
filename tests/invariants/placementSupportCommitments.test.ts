@@ -45,6 +45,27 @@ describe("placement support accountability", () => {
     expect(next.placementReports.placement.supportCommitment?.status).toBe("open");
     expect(next.scout.reputation).toBe(50);
   });
+  it("resolves canonical club affiliations and declines shared names and abbreviations on support settlement", () => {
+    const initial = state();
+    const club = initial.clubs.club;
+    initial.clubs = { club: { ...club, shortName: "RIB" },
+      brazil: { ...club, id: "brazil", name: "Brazilian Athletic", shortName: "RIB" },
+      argentina: { ...club, id: "argentina", name: "Argentine River", shortName: "RIB" } };
+    const organizations = ["club", "Academy", "RIB", "brazil", "Brazilian Athletic", "argentina"];
+    initial.contacts = Object.fromEntries(organizations.map(organization =>
+      [organization, { ...initial.contacts.coach, id: organization, organization }]));
+    initial.observations.visit = observation("visit", "player", 38);
+    const settled = applyPlacementSupportCommitments(initial);
+    expect(organizations.map(org => settled.contacts[org].relationship)).toEqual([53, 53, 50, 50, 50, 50]);
+    initial.clubs.brazil.name = "Academy";
+    initial.clubs.club.shortName = "brazil";
+    const collided = applyPlacementSupportCommitments(initial);
+    expect(organizations.map(org => collided.contacts[org].relationship)).toEqual([53, 50, 50, 50, 50, 50]);
+    initial.clubs.club.shortName = "PAC";
+    initial.contacts.PAC = { ...initial.contacts.club, id: "PAC", organization: "PAC" };
+    expect(applyPlacementSupportCommitments(initial).contacts.PAC.relationship).toBe(53);
+  });
+
   it("fulfills on executed evidence through the deadline and applies its reward exactly once", () => {
     const initial = state();
     initial.currentWeek = 6; initial.currentSeason = 2;
