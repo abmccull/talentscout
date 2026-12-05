@@ -1,0 +1,10 @@
+{
+  "name": "@talentscout/node-gyp-tar",
+  "version": "0.0.0-talentscout.headers.1",
+  "private": true,
+  "description": "Preserve the node-gyp 12 header extraction stream using the patched node-tar API",
+  "main": "index.cjs",
+  "dependencies": {
+    "node-tar": "npm:tar@8.1.3"
+  }
+}
