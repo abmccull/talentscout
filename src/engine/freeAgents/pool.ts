@@ -52,7 +52,7 @@ const NPC_OFFER_CA_MULTIPLIER = 0.003;
 /** After this many weeks, NPC signing probability accelerates. */
 const NPC_URGENCY_WEEK = 3;
 /** Chance NPC offer is accepted per week while pending. */
-const NPC_ACCEPTANCE_CHANCE = 0.40;
+export const NPC_ACCEPTANCE_CHANCE = 0.40;
 
 /** Wage decay per week in pool (% reduction). */
 const WAGE_DECAY_RATE = 0.03;

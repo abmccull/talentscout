@@ -1,3 +1,5 @@
+import { recruitOpeningLoans } from "@/engine/freeAgents/openingLoans";
+import { repairCompetitiveRosterGaps } from "@/engine/freeAgents/emergencyRestock";
 import type {
   DiscoveryRecord,
   GameState,
@@ -1164,6 +1166,11 @@ export function processWeeklySeasonRollover(
         }
         newState = { ...newState, players: updatedPlayers, clubs: updatedClubs };
       }
+
+      // Complete the opening XI after academy registration and funding are known.
+      const recruitmentRng = createRNG(`${newState.runManifest?.rootSeed ?? newState.seed}:opening-market:s${newState.currentSeason}`);
+      newState = recruitOpeningLoans(newState, recruitmentRng);
+      newState = repairCompetitiveRosterGaps(newState, recruitmentRng, true);
 
       // ── First-team season-end: regenerate directives and update transfer records ──
       if (newState.scout.primarySpecialization === "firstTeam") {
