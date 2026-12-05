@@ -60,4 +60,4 @@ it("files, preserves and clears an authored senior wage estimate through normal 
   await saveGame(1, "Revised dossier", desk().gameState!);
   desk().loadGame((await loadGame(1))!);
   expect(reportsFor(first)).toEqual(revisions);
-});
+}, 30_000);

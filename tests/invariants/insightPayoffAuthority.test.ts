@@ -185,6 +185,7 @@ function fixture(): Fixture {
       },
       clubs: { [club.id]: club },
       leagues: { [league.id]: league },
+      playedFixtures: [],
       managerProfiles: { [club.id]: manager },
       observations: {},
       reports: {},

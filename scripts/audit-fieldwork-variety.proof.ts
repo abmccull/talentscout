@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { afterAll, expect, it } from "vitest";
 import { useGameStore } from "@/stores/gameStore";
 import { advanceWeek, processWeeklyTick } from "@/engine/core/gameLoop";
 import { compactCompletedSeasonHistory } from "@/engine/core/weeklySimulationPipeline";
@@ -11,17 +11,24 @@ import { refreshCulturalCalendarState } from "@/engine/world/culturalCalendarSta
 import { processWeeklySeasonRollover } from "@/stores/actions/weeklySeasonRollover";
 import { generateMatchPhases } from "@/engine/match/phases";
 import { witnessOfficialSpell } from "@/engine/match/officialFieldwork";
-import { getFieldworkProblem } from "@/engine/fieldwork/incidents";
+import { rolePassageAnswers } from "@/engine/match/rolePassages";
+import { FIELDWORK_CATALOGUE_VERSION } from "@/engine/fieldwork/footballTypes";
+import { FIELDWORK_PROBLEMS, getFieldworkProblem } from "@/engine/fieldwork/incidents";
 import { fieldworkInvolvement } from "@/engine/fieldwork/fixtureIncidents";
 import { createRNG } from "@/engine/rng";
 import type { GameState, Position } from "@/engine/core/types";
 import type { OfficialFixture } from "@/engine/core/weekly/types";
 
 const positions: Position[] = ["GK","CB","LB","RB","CDM","CM","CAM","LW","RW","ST"];
+const catalogue = {version: FIELDWORK_CATALOGUE_VERSION, positions: Object.fromEntries(positions.map(position => {
+  const problems = FIELDWORK_PROBLEMS.filter(p => p.position === position);
+  return [position, {problems: problems.length, briefs: new Set(problems.map(p => p.briefId)).size}];
+}))};
 const countries = ["england","germany","brazil"] as const;
-const family = process.env.FIELDWORK_SAMPLE === "reserve" ? "fieldwork-specialist-reserve-v1" : "fieldwork-specialist-qualification-v1";
+const fullbackStudy = process.env.FIELDWORK_SAMPLE === "fullbacks";
+const family = fullbackStudy ? "fieldwork-far-post-v1" : process.env.FIELDWORK_SAMPLE === "reserve" ? "fieldwork-specialist-reserve-v1" : "fieldwork-specialist-qualification-v1";
 const firstTwelveOnly = process.env.FIELDWORK_SAMPLE === "pairedFirst12";
-const seeds = countries.flatMap(country => Array.from({length: 10}, (_, i) => ({ country,
+const seeds = countries.flatMap(country => Array.from({length: fullbackStudy ? 6 : 10}, (_, i) => ({ country,
   seed: family + "/" + country + "/" + String(i + 1).padStart(2, "0") })));
 const shard = Number(process.env.FIELDWORK_SHARD ?? 0);
 const shards = Number(process.env.FIELDWORK_SHARDS ?? 1);
@@ -41,6 +48,10 @@ for (const file of sourceFiles) {
 const source = {commit:execFileSync("git", ["rev-parse", "HEAD"], {encoding:"utf8"}).trim(),
   inputsSha256:inputHash.digest("hex"), files:sourceFiles.length};
 
+afterAll(async () => {
+  await useGameStore.getState().flushGameplaySave();
+});
+
 function observe(state: GameState, fixture: OfficialFixture, histories: Map<string, string[][]>) {
   const ratings = Object.values(fixture.playerRatings);
   const participants = (side: "home" | "away", started: boolean) => ratings.filter(r => r.fixtureSide === side
@@ -51,7 +62,8 @@ function observe(state: GameState, fixture: OfficialFixture, histories: Map<stri
     official: { ...fixture.officialEvents, scorers: fixture.scorers ?? [], ratings: fixture.playerRatings },
   });
   const policies = [];
-  for (const position of ["general", ...positions] as const) {
+  const watches: readonly ("general" | Position)[] = fullbackStudy ? ["LB", "RB"] : ["general", ...positions];
+  for (const position of watches) {
     // Choose only by the published starting slot and stable person ID, before reading a single incident.
     const candidates = position === "general" ? [] : ratings.filter(r => r.started && r.fixturePosition === position)
       .sort((a,b) => a.playerId.localeCompare(b.playerId));
@@ -60,6 +72,8 @@ function observe(state: GameState, fixture: OfficialFixture, histories: Map<stri
     const history = histories.get(position) ?? [];
     const recent = new Set(history.slice(-3).flat());
     const seen: string[] = [];
+    const farPostReads = [];
+    let unrelatedAccepted = 0;
     let eligibleSelections = 0, freshSelections = 0;
     let offersTwo = false;
     let sameVisitEligible = 0, sameVisitFresh = 0, repeatedHere = 0;
@@ -70,6 +84,21 @@ function observe(state: GameState, fixture: OfficialFixture, histories: Map<stri
       const available = new Set(actorProblems.map(incident => incident!.problemId));
       const showed = view.accounts.filter(a => a.problemId && (!subject || a.vantage === "actor"));
       const picked = showed.map(a => a.problemId!);
+      if (fullbackStudy) {
+        for (const account of showed) {
+          const passage = phase.events[account.eventIndex].rolePassage!;
+          const incident = passage.fieldwork!;
+          const accepted = rolePassageAnswers(passage, "trial-" + position);
+          const brief = getFieldworkProblem(incident.problemId)?.briefId;
+          if (brief !== "lb-back-post" && brief !== "rb-back-post") {
+            if (accepted) unrelatedAccepted++;
+            continue;
+          }
+          farPostReads.push({ problemId: incident.problemId, resolution: incident.resolution, accepted,
+            minute: account.minute, detail: account.detail, actorId: incident.actorId,
+            partnerId: incident.partnerId, opponentId: incident.opponentId });
+        }
+      }
       // A two-slot wide window is evaluated one slot at a time. Exhausting the fresh options makes later repetition legitimate.
       for (const id of picked) {
         if ([...available].some(p => !recent.has(p))) {
@@ -102,6 +131,7 @@ function observe(state: GameState, fixture: OfficialFixture, histories: Map<stri
     histories.set(position, history.slice(-3));
     policies.push({position, subject, roleClub: subject ? state.players[subject]?.clubId : null,
       ...(subject && {minutes:fixture.playerRatings[subject].minutesPlayed ?? 90,involvement:fieldworkInvolvement(fixture.playerRatings[subject].stats)}),
+      ...(fullbackStudy && {farPostReads, unrelatedAccepted}),
       seen, briefs:[...new Set(seen.map(id => getFieldworkProblem(id)?.briefId))],
       eligibleSelections, freshSelections, offersTwo, sameVisitEligible, sameVisitFresh, repeatedHere});
   }
@@ -109,7 +139,7 @@ function observe(state: GameState, fixture: OfficialFixture, histories: Map<stri
 }
 
 for (const [i, {country,seed}] of seeds.entries()) if (i % shards === shard) {
-  it("plays five seasons of " + seed, async () => {
+  it((fullbackStudy ? "reads the first 34 fixtures of " : "plays five seasons of ") + seed, async () => {
     await useGameStore.getState().startNewGame({scoutFirstName:"Sam", scoutLastName:"Field", scoutAge:32,
       specialization:"firstTeam", difficulty:"normal", worldSeed:seed, selectedCountries:[country], startingCountry:country,
       openingMode:"desk", skillAllocations:{technicalEye:2, psychologicalRead:2, playerJudgment:2, potentialAssessment:2}});
@@ -139,11 +169,13 @@ for (const [i, {country,seed}] of seeds.entries()) if (i % shards === shard) {
         console.info(seed,"season",currentSeason,"visits",visits.length);
       }
       if (++weeks>310) throw Error("Calendar did not roll over");
+      if (fullbackStudy && visits.length === 34) break;
       if (firstTwelveOnly && visits.filter(v=>v.policies.some(p=>p.position==="ST")).length>=12) break;
     }
-    expect(visits.length).toBeGreaterThanOrEqual(12);
+    if (fullbackStudy) expect(visits).toHaveLength(34);
+    else expect(visits.length).toBeGreaterThanOrEqual(12);
     const file=join(output!,"world-"+String(i+1).padStart(2,"0")+".json");
-    writeFileSync(file+".tmp",JSON.stringify({seed,country,clubId,firstSeason,weeks,developed,intakes,transfers,firstTwelveOnly,source,visits}));
+    writeFileSync(file+".tmp",JSON.stringify({seed,country,clubId,firstSeason,weeks,developed,intakes,transfers,firstTwelveOnly,source,catalogue,visits}));
     renameSync(file+".tmp",file);
   });
 }

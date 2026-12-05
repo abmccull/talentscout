@@ -3,12 +3,13 @@ import type { MatchAppearance } from "../match/simulatedEvents";
 import type { RNG } from "../rng";
 import { resolveFieldworkIncident } from "./incidents";
 import { fieldworkWritesEnabled } from "@/lib/fieldworkRollout";
-import type { FieldworkParticipant, FieldworkTeam } from "./footballTypes";
+import type { FieldworkCatalogueVersion, FieldworkParticipant, FieldworkTeam } from "./footballTypes";
 
 export interface FixtureFieldworkContext {
   home: FieldworkTeam;
   away: FieldworkTeam;
   occupiedMinutes: readonly number[];
+  catalogueVersion?: FieldworkCatalogueVersion;
 }
 
 interface PitchParticipant extends FieldworkParticipant {
@@ -64,7 +65,7 @@ export function recordFixtureFieldwork(
       if (unavailable.has(minute)) continue;
       const playing = (p: PitchParticipant) => p.entered < minute && minute <= p.last;
       const fieldwork = resolveFieldworkIncident({ sourceId: fixtureId, spell: minute, actor,
-        partners: ours.filter(playing), opponents: theirs.filter(playing), own, opposition });
+        partners: ours.filter(playing), opponents: theirs.filter(playing), own, opposition, catalogueVersion:context.catalogueVersion });
       if (!fieldwork) continue;
       const passage: MatchRolePassage = { minute, position: actor.position, route: 0, completed: fieldwork.resolution === 0, fieldwork };
       ratings[actor.id].fieldworkPassage = passage;

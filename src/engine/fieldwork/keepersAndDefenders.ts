@@ -529,4 +529,35 @@ export const keepersAndDefenders: Record<string, { brief: BriefEntry; problems: 
       },
     ],
   },
+  "rb-back-post": {
+    brief: {
+      briefId: "rb-back-post", brief: "Right-sided back-post defender", position: "RB", introducedIn: 2,
+      roles: ["fullBack","wingBack"], trait: "marksPlayerTightly", skill: "marking",
+      nextTest: "Watch the right back before the cross leaves the other wing. Check who takes the second runner if the delivery is delayed.",
+    },
+    problems: [
+      {
+        id: "rb-back-post-flight-over-line", phase: "box",
+        partners: ["CB"], opponents: ["LW","ST"], formats: ["eleven"], questions: ["trial-RB","trial-LB","defensiveIntervention"],
+        opening: "The ball is on the defence’s left wing. A high cross clears the centre-back and drops behind the right back.",
+        partner: "The centre-back leaves the far post to attack the ball at its highest point.",
+        opponent: "A runner curves behind the right back towards the dropping cross.",
+        resolutions: [
+          { decision: "The right back checks the runner over the outside shoulder, turns side-on and heads the dropping ball behind.", consequence: "The far-post runner reaches the byline without a touch." },
+          { decision: "The right back watches the centre-back jump and turns after the runner has crossed the outside shoulder.", consequence: "The far-post runner meets the cross first and heads it back across goal." },
+        ],
+      },
+      {
+        id: "rb-back-post-second-runner", phase: "box",
+        partners: ["GK"], opponents: ["LW","ST"], formats: ["eleven"], questions: ["trial-RB","trial-LB","defensiveIntervention"],
+        opening: "At the byline on the defence’s left, the crosser checks back. The first runner cuts across the keeper and a second waits beyond the right back.",
+        partner: "The keeper sets at the near post as the first runner cuts across goal.",
+        opponent: "The second runner holds wide of the right back until the crosser lifts the ball.",
+        resolutions: [
+          { decision: "The right back leaves the first run with the keeper, checks outside and steps in front of the second runner as the cross comes over.", consequence: "The right back volleys clear before the far-post runner can set a foot." },
+          { decision: "The right back follows the first runner inside and only looks outside once the cross is in the air.", consequence: "The second runner controls the delivery at the far post before the right back can recover." },
+        ],
+      },
+    ],
+  },
 };

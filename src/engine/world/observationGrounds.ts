@@ -1,5 +1,6 @@
 import { getSeasonWeekDate } from "@/engine/core/seasonDate";
 import { createRNG } from "@/engine/rng";
+import { FIELDWORK_CATALOGUE_VERSION } from "../fieldwork/footballTypes";
 import { getCountryDisplayName, normalizeCountryKey } from "@/lib/country";
 import { getClubGroundHome, getGroundPartner } from "./observationClubGrounds";
 import { getGroundDistricts } from "./observationGroundDistricts";
@@ -191,7 +192,8 @@ function snapshot(site: Site, pitch: PitchLayout, input: GroundBookingInput): Gr
     : weather === "rain" ? ((pitch.surface === "grass" || pitch.surface === "clay") && conditions.chance(0.55) ? "soft" : "damp")
     : !pitch.indoor && weather === "overcast" && conditions.chance(0.2) ? "damp" : "dry";
   return {
-    version: 1, groundId, pitchId: pitchId(site, pitch), groundName: site.name, pitchName: pitch.pitchName,
+    version: 1, ...(!input.seniorFixture && {fieldworkCatalogueVersion:FIELDWORK_CATALOGUE_VERSION}),
+    groundId, pitchId: pitchId(site, pitch), groundName: site.name, pitchName: pitch.pitchName,
     country, subRegionName, subRegionId: `subregion_${slug(getCountryDisplayName(country))}_${slug(subRegionName)}`,
     locality, setting: input.setting, layout: pitch.id, landmark, landmarkKind, palette, enclosure: pitch.enclosure,
     lengthM: pitch.lengthM, widthM: pitch.widthM, playersPerSide: pitch.playersPerSide,

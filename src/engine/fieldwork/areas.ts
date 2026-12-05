@@ -12,6 +12,7 @@ export function isFieldArea(value: unknown): value is FieldArea {
 }
 
 const openingAreas: Readonly<Partial<Record<string, FieldArea>>> = {
+  "rb-back-post-flight-over-line": "wide", "rb-back-post-second-runner": "byline",
   "gk-area-outswing-handoff": "box", "st-finisher-near-post-separation": "box",
   "cdm-screen-ten-drops": "wide", "rb-underlap-inside-run": "wide", "lb-back-post-runner-at-cross": "wide",
   "lw-dribbler-second-defender": "wide", "lw-tracker-tracking-overlap": "wide", "st-finisher-cutback-stop": "wide",

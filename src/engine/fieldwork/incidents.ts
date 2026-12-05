@@ -5,6 +5,7 @@ import { keepersAndDefenders } from "./keepersAndDefenders";
 import { midfielders } from "./midfielders";
 import { localFieldworkProblems, localSystems } from "./localFootball";
 import { matchupJobWeights } from "./tacticalMatchups";
+import { FIELDWORK_CATALOGUE_VERSION, isFieldworkCatalogueVersion } from "./footballTypes";
 import type { FieldworkIncident, FieldworkInput, FieldworkParticipant, FieldworkPhase, FieldworkProblem, FieldworkVantage } from "./footballTypes";
 
 export type { FieldworkFormat, FieldworkIncident, FieldworkInput, FieldworkParticipant, FieldworkProblem, FieldworkTeam, FieldworkVantage } from "./footballTypes";
@@ -62,6 +63,8 @@ const futsalShapes = ["3-1", "4-0", "2-2"];
 export function resolveFieldworkIncident(input: FieldworkInput): FieldworkIncident | undefined {
   const { sourceId, spell, actor, own, opposition } = input;
   if (!sourceId || !actor.id || !Number.isFinite(spell)) return;
+  const catalogueVersion=input.catalogueVersion ?? FIELDWORK_CATALOGUE_VERSION;
+  if (!isFieldworkCatalogueVersion(catalogueVersion)) return;
   const format = input.format ?? "eleven";
   const partners = input.partners.filter(player => player.id && player.id !== actor.id);
   const opponents = input.opponents.filter(player => player.id && player.id !== actor.id);
@@ -75,6 +78,7 @@ export function resolveFieldworkIncident(input: FieldworkInput): FieldworkIncide
   const preferredJobs = matchupJobWeights(own, opposition);
   const options: { item: FieldworkProblem; weight: number }[] = [];
   for (const p of byPosition.get(actor.position) ?? []) {
+    if ((p.introducedIn ?? 1) > catalogueVersion) continue;
     if (!p.formats.includes(format) || !suitableSystem(p, input)) continue;
     if (!partners.some(player => p.partners.includes(player.position))
       || !opponents.some(player => p.opponents.includes(player.position))) continue;

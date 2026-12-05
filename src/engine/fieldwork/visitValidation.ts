@@ -8,6 +8,7 @@ export function isFieldVisitAccount(value: unknown): value is FieldVisitAccount 
   const v = value as Partial<FieldVisitAccount>;
   if (
     v.version !== 1 ||
+    (v.catalogueVersion !== undefined && (!Number.isSafeInteger(v.catalogueVersion) || v.catalogueVersion < 1)) ||
     typeof v.sourceId !== "string" ||
     !v.sourceId ||
     !Array.isArray(v.participants) ||

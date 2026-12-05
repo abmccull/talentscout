@@ -315,8 +315,10 @@ describe("observation session context integration", () => {
     const youth = Object.values(state.unsignedYouth)[0];
     const playerId = youth.player.id;
     useGameStore.setState({
+      activeSession: null,
       gameState: {
         ...state,
+        activeObservationSession: null,
         scoutingCases: {
           ...state.scoutingCases,
           "case-focus": {
@@ -372,6 +374,7 @@ describe("observation session context integration", () => {
     );
 
     const session = useGameStore.getState().activeSession;
+    expect(session?.activityType).toBe("followUpSession");
     expect(session?.scoutingQuestionId).toBe(scheduled?.scoutingQuestionId);
     expect(session?.observerContext?.openQuestionIds).toEqual(scheduled?.scoutingQuestionIds);
   }, 30_000);

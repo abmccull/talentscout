@@ -7,6 +7,10 @@ import {
   type FieldVisitPlayer,
 } from "@/engine/fieldwork/account";
 import { isFieldVisitAccount } from "@/engine/fieldwork/visitValidation";
+import { resolveGroundBooking } from "@/engine/world/observationGrounds";
+import { localStaffFixture } from "@/engine/finance/fixtureWitness";
+import { bookDelegateTeamSheet } from "@/stores/actions/bookObservationSchedule";
+import type { Activity, GameState, Position } from "@/engine/core/types";
 import { reviewEyeTestFollowUp } from "@/engine/observation/eyeTestRetest";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { ACTIVITY_MODE_MAP } from "@/engine/observation/types";
@@ -33,6 +37,43 @@ afterEach(() => {
   resetGameplayAutosaveWatermark();
 });
 describe("field visit witness", () => {
+  it("keeps the booked catalogue shared by owner and associate across upgrades and resolved visits", () => {
+    const newGround=resolveGroundBooking({country:"england",setting:"academy",format:"elevenAside",seed:"shared-booking",season:1,week:2,day:0});
+    expect(newGround.fieldworkCatalogueVersion).toBe(2);
+    const oldGround={...newGround};
+    delete oldGround.fieldworkCatalogueVersion;
+    const slots:Position[]=["GK","RB","CB","CB","LB","CDM","CM","CM","RW","LW","ST"];
+    const teams=["home","away"].flatMap(clubId=>slots.map((position,i)=>({id:clubId+i,name:clubId+i,clubId,position})));
+    const players=Object.fromEntries(teams.map(p=>[p.id,p]));
+    const activity:Activity={type:"academyVisit",slots:1,description:"A booked match",groundRoster:teams.map(p=>p.id),observationGround:oldGround};
+    const state={players,clubs:{},unsignedYouth:{},schedule:{activities:[activity]}} as unknown as GameState;
+    expect(bookDelegateTeamSheet(state,activity,0)).toBe(activity);
+    let sawNewProblem=false;
+    for(let i=0;i<120;i++){
+      const sourceId="saved-far-post-"+i;
+      for(const ground of [newGround,oldGround]) {
+        const owner=buildFieldVisit({sourceId,roster:teams,periods:[1],ground});
+        const associate=localStaffFixture(state,{...activity,observationGround:ground},sourceId)!;
+        expect(owner.catalogueVersion).toBe(ground.fieldworkCatalogueVersion ?? 1);
+        expect(associate.spells).toEqual(owner.spells);
+        const newProblem=owner.spells[0].incidents.some(incident=>incident.problemId.startsWith("rb-back-post-"));
+        if(ground===oldGround) expect(newProblem).toBe(false);
+        else if(newProblem) sawNewProblem=true;
+      }
+      if(sawNewProblem) break;
+    }
+    expect(sawNewProblem).toBe(true);
+    const sourceId="materialized-before-upgrade";
+    const recorded=buildFieldVisit({sourceId,roster:teams,periods:[14],ground:oldGround});
+    const current={...state,activeObservationSession:{fieldAccount:recorded} as ObservationSession};
+    expect(localStaffFixture(current,{...activity,observationGround:newGround},sourceId)?.spells).toBe(recorded.spells);
+    const futureGround=JSON.parse(JSON.stringify({...newGround,fieldworkCatalogueVersion:99}));
+    const unavailable=buildFieldVisit({sourceId,roster:teams,periods:[14],ground:futureGround});
+    expect(unavailable.spells[0].incidents).toEqual([]);
+    expect(revealFieldVisit({fieldAccount:unavailable,state:"active",currentPhaseIndex:0} as ObservationSession).fieldAccount?.witnessed[0].facts[0].text).toMatch(/newer version/);
+    expect(isFieldVisitAccount({...recorded,catalogueVersion:99})).toBe(true);
+    expect(isFieldVisitAccount({...recorded,catalogueVersion:0})).toBe(false);
+  });
   it("freezes the source apart from attention, locks the viewpoint and rejects future facts", () => {
     const visit = buildFieldVisit({ sourceId: "source", roster, periods: [10, 32, 58] });
     expect(buildFieldVisit({ sourceId: "source", roster: [...roster].reverse(), periods: [10, 32, 58] })).toEqual(

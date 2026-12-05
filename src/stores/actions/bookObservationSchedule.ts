@@ -155,6 +155,8 @@ function bookDatedSheet(state: GameState, dated: Activity): Activity {
 }
 
 export function bookDelegateTeamSheet(state: GameState, activity: Activity, day: number): Activity {
+  // Handing an existing appointment to a colleague keeps the already booked football and entrants.
+  if (activity === state.schedule.activities[day] && activity.observationGround && activity.groundRoster) return activity;
   const dated = withActivityGround(state, activity, day);
   return bookDatedSheet(state, dated);
 }

@@ -2,6 +2,7 @@ import type { EvidenceClassificationId, EyeTestMark, Player, PlayerMatchRating, 
 import type { GroundSnapshot } from "../world/observationGroundTypes";
 import type { ObservationSession } from "../observation/types";
 import { createRNG } from "../rng";
+import { FIELDWORK_CATALOGUE_VERSION, isFieldworkCatalogueVersion, type FieldworkCatalogueVersion } from "./footballTypes";
 import {
   describeFieldworkIncident,
   getFieldworkProblem,
@@ -48,6 +49,7 @@ export interface FieldReading {
 }
 export interface FieldVisitAccount {
   version: 1;
+  catalogueVersion?: FieldworkCatalogueVersion;
   sourceId: string;
   fieldIdentityIndex?: Record<string, string>;
   source?: { country: string; publishedSheet?: string };
@@ -61,6 +63,7 @@ const slots: Position[] = ["GK", "RB", "CB", "CB", "LB", "CDM", "CM", "CM", "RW"
 
 export function buildFieldVisit(input: {
   sourceId: string;
+  catalogueVersion?: FieldworkCatalogueVersion;
   roster: FieldVisitPlayer[];
   periods: number[];
   ground?: GroundSnapshot;
@@ -70,6 +73,9 @@ export function buildFieldVisit(input: {
   publishedSheet?: string;
 }): FieldVisitAccount {
   const { sourceId, ground, fixture } = input;
+  const catalogueVersion = ground
+    ? ground.fieldworkCatalogueVersion ?? 1
+    : input.catalogueVersion ?? FIELDWORK_CATALOGUE_VERSION;
   const rng = createRNG(sourceId + "/field-account/1");
   const size = ground?.playersPerSide ?? 11;
   const roster = [...new Map(input.roster.map((p) => [p.id, p])).values()].sort((a, b) =>
@@ -185,6 +191,7 @@ export function buildFieldVisit(input: {
           own: teamContext[side],
           opposition: teamContext[1-side],
           format,
+          catalogueVersion,
         });
         const saved = i && forSave(i);
         if (saved) incidents.push(saved);
@@ -194,6 +201,7 @@ export function buildFieldVisit(input: {
   });
   return {
     version: 1,
+    ...(!fixture && { catalogueVersion }),
     sourceId,
     participants,
     spells,
@@ -218,9 +226,10 @@ export function revealFieldVisit(session: ObservationSession, recent: readonly s
   const spell = visit.spells[index];
   if (!spell) return session;
   const focus = visit.nextFocus;
+  const laterCatalogue=visit.catalogueVersion!==undefined && !isFieldworkCatalogueVersion(visit.catalogueVersion);
   const eligible = spell.incidents.filter(
-    (i) => visit.nextArea ? openingFieldArea(i.problemId) === visit.nextArea
-      : focus === null || [i.actorId, i.partnerId, i.opponentId].includes(String(focus)),
+    (i) => (!laterCatalogue || getFieldworkProblem(i.problemId)) && (visit.nextArea ? openingFieldArea(i.problemId) === visit.nextArea
+      : focus === null || [i.actorId, i.partnerId, i.opponentId].includes(String(focus))),
   );
   const i =
     eligible[
@@ -239,7 +248,8 @@ export function revealFieldVisit(session: ObservationSession, recent: readonly s
     minute: spell.minute,
     factId: key + ":quiet",
     text:
-      visit.nextArea ? "You watched the " + fieldAreaLabels[visit.nextArea].toLowerCase() + ". No clear individual action was visible there."
+      laterCatalogue ? "This passage was booked in a newer version. Its original play is unavailable here."
+      : visit.nextArea ? "You watched the " + fieldAreaLabels[visit.nextArea].toLowerCase() + ". No clear individual action was visible there."
       : focus === null
         ? "No clear individual action was visible in this spell."
         : "From this position there was no clear passage involving the shirt you followed.",

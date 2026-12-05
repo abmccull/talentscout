@@ -1,6 +1,12 @@
 import type { PlayerAttribute, PlayerRole, PlayerTrait, Position, TacticalIdentity } from "../core/types";
 
 export type FieldworkFormat = "eleven" | "smallSided" | "futsal" | "informal";
+export type FieldworkCatalogueVersion = 1 | 2;
+/** Increment when new bookings may draw from an expanded set of tactical problems. */
+export const FIELDWORK_CATALOGUE_VERSION = 2;
+export function isFieldworkCatalogueVersion(value: unknown): value is FieldworkCatalogueVersion {
+  return value === 1 || value === FIELDWORK_CATALOGUE_VERSION;
+}
 export type FieldworkVantage = "actor" | "partner" | "opponent" | "wide";
 export type FieldworkPhase = "buildup" | "progression" | "box" | "recovery" | "press" | "transition" | "restart";
 export interface FieldworkParticipant {
@@ -22,6 +28,8 @@ export interface FieldworkInput {
   opposition?: FieldworkTeam;
   format?: FieldworkFormat;
   completed?: boolean;
+  /** Archived accounts store the resolved ID. Use the booking's edition when reconstructing an older draw. */
+  catalogueVersion?: FieldworkCatalogueVersion;
 }
 export interface FieldworkIncident {
   version: 1;
@@ -37,6 +45,7 @@ export interface FieldworkProblem {
   briefId: string;
   brief: string;
   position: Position;
+  introducedIn?: FieldworkCatalogueVersion;
   nextTest: string;
   phase: FieldworkPhase;
   skill: PlayerAttribute;
@@ -53,4 +62,4 @@ export interface FieldworkProblem {
   resolutions: readonly [FieldworkResolution, FieldworkResolution];
 }
 export type ProblemEntry = Pick<FieldworkProblem, "id" | "phase" | "partners" | "opponents" | "system" | "formats" | "opening" | "partner" | "opponent" | "resolutions" | "questions">;
-export type BriefEntry = Pick<FieldworkProblem, "briefId" | "brief" | "position" | "skill" | "roles" | "trait" | "nextTest">;
+export type BriefEntry = Pick<FieldworkProblem, "briefId" | "brief" | "position" | "skill" | "roles" | "trait" | "nextTest" | "introducedIn">;

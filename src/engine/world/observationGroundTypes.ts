@@ -1,4 +1,5 @@
 import type { Weather } from "@/engine/core/types/world";
+import type { FieldworkCatalogueVersion } from "../fieldwork/footballTypes";
 
 /** What the scout is attending. A single civic ground may host several kinds of event. */
 export type GroundSetting = "training" | "academy" | "tournament" | "street" | "park" | "grassroots" | "futsal";
@@ -33,6 +34,8 @@ export interface GroundBookingInput {
 /** Portable, versioned visual and physical recipe. Bookings and archives store this value. */
 export interface GroundSnapshot {
   version: 1;
+  /** Absent on local fixtures booked with the original football catalogue. */
+  fieldworkCatalogueVersion?: FieldworkCatalogueVersion;
   groundId: string;
   pitchId: string;
   groundName: string;

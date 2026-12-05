@@ -4,6 +4,7 @@ import type { FieldworkInput } from "@/engine/fieldwork/incidents";
 import { FIELDWORK_MATCHUPS } from "@/engine/fieldwork/tacticalMatchups";
 import { fieldworkInvolvement } from "@/engine/fieldwork/fixtureIncidents";
 import { rolePassageAnswers } from "@/engine/match/rolePassages";
+import { trialRoleQuestion } from "@/engine/observation/trialRoleQuestions";
 import { rateSimulatedAppearances } from "@/engine/match/ratings";
 import { starter } from "@/engine/match/simulatedEvents";
 import { generatePlayer } from "@/engine/players/generation";
@@ -23,23 +24,55 @@ describe("football incidents", () => {
     expect(fieldworkInvolvement({cleanSheet:true})).toBe(0);
     expect(fieldworkInvolvement({goals:1,shots:3,assists:1,keyPasses:2,aerialDuelsWon:1})).toBe(6);
   });
-  it("reaches all 80 legal positional problems and both distinct recorded outcomes", () => {
-    expect(FIELDWORK_BRIEFS).toHaveLength(40);
-    expect(FIELDWORK_PROBLEMS).toHaveLength(80);
+  it("reaches every positional problem and both distinct recorded outcomes", () => {
+    expect(FIELDWORK_BRIEFS).toHaveLength(41);
+    expect(FIELDWORK_PROBLEMS).toHaveLength(82);
     expect(FIELDWORK_MATCHUPS).toHaveLength(8);
     const reached = new Set<string>();
     const signatures = new Set<string>();
     for (const p of FIELDWORK_PROBLEMS) signatures.add([p.opening,p.partner,p.opponent].join("|"));
-    expect(signatures.size).toBe(80);
+    expect(signatures.size).toBe(FIELDWORK_PROBLEMS.length);
     for (const position of new Set(slots)) {
-      expect(FIELDWORK_PROBLEMS.filter(p=>p.position===position)).toHaveLength(8);
+      const problems=FIELDWORK_PROBLEMS.filter(p=>p.position===position);
+      expect(problems).toHaveLength(position==="RB" ? 10 : 8);
+      expect(problems.some(p=>p.questions.includes(trialRoleQuestion(position)))).toBe(true);
       for(let spell=0;spell<800;spell++) {
         const incident=resolveFieldworkIncident(visit(position,spell))!;
         expect(isFieldworkIncident(incident)).toBe(true);
         reached.add(incident.problemId+"-"+incident.resolution);
       }
     }
-    expect(reached.size).toBe(160);
+    expect(reached.size).toBe(FIELDWORK_PROBLEMS.length * 2);
+  });
+
+  it("gives a right back real far-post tests and preserves the earlier draw", () => {
+    expect(resolveFieldworkIncident({...visit("RB",0),catalogueVersion:1})).toEqual({
+      version:1,problemId:"rb-wingback-far-switch",actorId:"subject",partnerId:"home1",opponentId:"away3",resolution:1,
+    });
+    const newIds=["rb-back-post-flight-over-line","rb-back-post-second-runner"];
+    const recorded=new Set<string>();
+    for(let spell=0;spell<300;spell++) {
+      const input=visit("RB",spell);
+      const old=resolveFieldworkIncident({...input,catalogueVersion:1})!;
+      expect(newIds).not.toContain(old.problemId);
+      const incident=resolveFieldworkIncident(input)!;
+      if(!newIds.includes(incident.problemId)) continue;
+      expect(incident.actorId).toBe(input.actor.id);
+      const partner=input.partners.find(p=>p.id===incident.partnerId);
+      const runner=input.opponents.find(p=>p.id===incident.opponentId);
+      expect(partner?.position).toBe(incident.problemId===newIds[0] ? "CB" : "GK");
+      expect(["LW","ST"]).toContain(runner?.position);
+      const passage={minute:65,position:"RB" as const,route:0 as const,completed:incident.resolution===0,fieldwork:incident};
+      expect(rolePassageAnswers(passage,trialRoleQuestion("RB"))).toBe(true);
+      expect(rolePassageAnswers(passage,trialRoleQuestion("GK"))).toBe(false);
+      expect(describeFieldworkIncident(incident,"actor")).toMatch(/right back/i);
+      recorded.add(incident.problemId+"/"+incident.resolution);
+    }
+    expect(recorded.size).toBe(4);
+    for(const [position,id] of [["GK","gk-area-inswing-crowd"],["GK","gk-stopper-cutback-set"],["RB","rb-dueller-early-delivery"]] as const) {
+      const fieldwork={version:1 as const,actorId:"actor",partnerId:"partner",opponentId:"runner",problemId:id,resolution:0 as const};
+      expect(rolePassageAnswers({minute:76,position,route:0,completed:true,fieldwork},trialRoleQuestion("RB"))).toBe(false);
+    }
   });
 
   it("keeps optional alternatives, hidden attributes and private identities out of accounts", () => {
