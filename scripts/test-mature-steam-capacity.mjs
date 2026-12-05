@@ -19,21 +19,23 @@ const store = {
   deleteFile: name => files.delete(name),
 };
 const heads = Array(6).fill("empty");
+const versions = Array(6).fill(5);
 const observations = [];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
 function checkpoint(file) {
   const bytes = readFileSync(file);
   const raw = JSON.parse((file.endsWith(".gz") ? gunzipSync(bytes) : bytes).toString("utf8"));
-  const state = JSON.stringify(codec.packRatingState(raw));
+  const encoded = codec.serializeRatingState(raw);
   const header = {
-    schemaVersion: 6, season: raw.currentSeason, week: raw.currentWeek, scoutName: "Release Soak",
+    schemaVersion: encoded.schemaVersion, season: raw.currentSeason, week: raw.currentWeek, scoutName: "Release Soak",
     name: "Mature capacity replay", specialization: "youth", reputation: raw.scout.reputation,
     savedAt: Date.UTC(2026, 0, 1) + (raw.currentSeason * 52 + raw.currentWeek) * 1000,
   };
   return { header, bytes(slot) {
-    const prefix = JSON.stringify({ ...header, slot }).slice(0, -1);
-    return Buffer.from(prefix + ',"state":' + state + '}');
+    const schemaVersion = Math.max(versions[slot], header.schemaVersion);
+    const prefix = JSON.stringify({ ...header, schemaVersion, slot }).slice(0, -1);
+    return Buffer.from(prefix + ',"state":' + encoded.text + '}');
   }};
 }
 
@@ -46,6 +48,7 @@ function replay(file, slots) {
     const restored = gunzipSync(driver.readRevision(store, slot, undefined, id));
     assert.equal(sha(restored), sha(bytes));
     heads[slot] = id;
+    versions[slot] = Math.max(versions[slot], career.header.schemaVersion);
     largest = Math.max(largest, files.get([...files.keys()].find(name => name.includes(id)))?.length ?? 0);
     globalThis.gc?.();
   }

@@ -550,8 +550,8 @@ async function inspectPersistence(page, knownDamagedHead = null) {
         .toUpperCase();
     };
     const decodeRecord = async (row) => {
-      if (!row || row.schemaVersion !== 6 || !(row.compressedState instanceof Uint8Array)) {
-        throw new Error("Expected a v5 save journal row");
+      if (!row || ![5, 6, 7].includes(row.schemaVersion) || !(row.compressedState instanceof Uint8Array)) {
+        throw new Error("Expected a supported compressed save journal row");
       }
       const { compressedState, headToken: _headToken, ...metadata } = row;
       const stream = new Blob([compressedState]).stream().pipeThrough(new DecompressionStream("gzip"));
@@ -560,7 +560,7 @@ async function inspectPersistence(page, knownDamagedHead = null) {
       return { ...metadata, state: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) };
     };
     const manual = saves.find((record) => record.slot === 1);
-    const retainedDamagedHead = Boolean(expectedDamage && manual?.schemaVersion === 6
+    const retainedDamagedHead = Boolean(expectedDamage && manual && [5, 6, 7].includes(manual.schemaVersion)
       && manual.savedAt === expectedDamage.savedAt && manual.storageRevision === expectedDamage.storageRevision
       && manual.scoutName === expectedDamage.scoutName && manual.compressedState instanceof Uint8Array
       && manual.compressedState.length === 1 && manual.compressedState[0] === 0);
