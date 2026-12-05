@@ -33,6 +33,19 @@ describe("identifying only the shirt a scout filed", () => {
       date:{season:1,week:2},confirmed:{playerId:"alex",name:"Alex Reed"}})]);
     expect(identifyFieldShirt(after,"visit","marked","sheet")).toBe(after);
   });
+  it("restores by the saved journal key when an older entry lacks its own id", () => {
+    const state = career();
+    const { id: _legacyId, ...entry } = state.reflectionJournal.visit;
+    const legacy = { ...state, reflectionJournal: { "journal-slot": entry as ReflectionJournalEntry } };
+    const identified = identifyFieldShirt(legacy, "journal-slot", "marked", "sheet");
+    expect(Object.keys(identified.reflectionJournal)).toEqual(["journal-slot"]);
+    const saved = identified.reflectionJournal["journal-slot"];
+    const receipt = { ...saved.fieldIdentifications![0], notesLinked: undefined };
+    const unlinked = { ...identified, observations: {}, reflectionJournal: { "journal-slot": {
+      ...saved, evidenceCards: [], observationIds: [], fieldIdentifications: [receipt],
+    } } };
+    expect(restoreConfirmedFieldNotes(unlinked)).toEqual(identified);
+  });
   it("offers the same sources for an unknown bib and an actual player and closes an unsupported enquiry", () => {
     const known=career(), anonymous=career();
     anonymous.reflectionJournal.visit.fieldIdentityIndex={};

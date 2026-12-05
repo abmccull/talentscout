@@ -1,12 +1,12 @@
 import type { EyeTestMark, GameState, Observation, ReflectionJournalEntry } from "../core/types";
 import { getInteractiveObservationContext } from "../observation/activityContext";
 import { markedEvidenceCard } from "../observation/markedEvidence";
-import type { FieldIdentification } from "./identification";
+import type { FieldIdentification } from "./identificationTypes";
 
 /** Identification supplies a name. The original visit supplies the date, source and strength of each note. */
-export function fileConfirmedFieldNotes(state: GameState, entry: ReflectionJournalEntry, receipt: FieldIdentification): GameState {
+export function fileConfirmedFieldNotes(state: GameState, entryKey: string, entry: ReflectionJournalEntry, receipt: FieldIdentification): GameState {
   const name = receipt.confirmed;
-  if (!name || receipt.notesLinked) return state;
+  if (!name || receipt.notesLinked || !entry.sessionId) return state;
   const context = getInteractiveObservationContext(entry.activityType);
   if (!context) return state;
   const facts = new Map(entry.fieldAccounts?.filter(fact => fact.sourceId === receipt.sourceId
@@ -40,15 +40,15 @@ export function fileConfirmedFieldNotes(state: GameState, entry: ReflectionJourn
     evidenceCards:[...(entry.evidenceCards ?? []).filter(card => !ids.includes(card.id)), ...cards],
     fieldIdentifications:entry.fieldIdentifications?.map(r => r === receipt ? {...r, notesLinked:true} : r),
   };
-  return {...state, observations:{...state.observations,[id]:observation}, reflectionJournal:{...state.reflectionJournal,[entry.id]:updated}};
+  return {...state, observations:{...state.observations,[id]:observation}, reflectionJournal:{...state.reflectionJournal,[entryKey]:updated}};
 }
 
 /** Upgrade confirmations from early fieldwork saves once; later retention may legitimately trim a filed source. */
 export function restoreConfirmedFieldNotes(state: GameState): GameState {
   let linked = state;
-  for (const entry of Object.values(state.reflectionJournal ?? {})) {
+  for (const [key, entry] of Object.entries(state.reflectionJournal ?? {})) {
     for (const receipt of entry.fieldIdentifications ?? []) {
-      if (receipt.confirmed && !receipt.notesLinked) linked = fileConfirmedFieldNotes(linked, linked.reflectionJournal[entry.id], receipt);
+      if (receipt.confirmed && !receipt.notesLinked) linked = fileConfirmedFieldNotes(linked, key, linked.reflectionJournal[key], receipt);
     }
   }
   return linked;

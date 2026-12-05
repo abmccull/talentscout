@@ -896,7 +896,6 @@ export function CalendarScreen() {
           </div>
         )}
 
-        <div className="planner-schedule-and-opportunities">
         <ReserveDeadlineEntry state={gameState} />
         <GoalkeeperMandatePanel state={gameState} />
         <TerritoryCalendarNotice onSelect={setSelectedActivity} />
@@ -911,6 +910,7 @@ export function CalendarScreen() {
         <FieldworkPlanQueue />
         <CalendarWatchQuestions state={gameState} />
         <WeekDecisionPrompt chooseAudience={chooseScheduledAudience} />
+        <div className="planner-schedule-and-opportunities">
         <PlannerWeekStrip
           dayKeys={DAY_KEYS}
           activities={activities}

@@ -185,7 +185,7 @@ export interface ReflectionJournalEntry {
   /** Public source information pinned when the scout visited each pitch. */
   fieldSources?: Record<string, { country: string; publishedSheet?: string }>;
   /** Subsequent identification enquiries. The original anonymous note stays as witnessed. */
-  fieldIdentifications?: import("../../fieldwork/identification").FieldIdentification[];
+  fieldIdentifications?: import("../../fieldwork/identificationTypes").FieldIdentification[];
   /** Immutable accounts of the spells actually witnessed. */
   fieldAccounts?: import("../../fieldwork/account").WitnessedFieldAccount[];
   /** Private reconciliation for an anonymous shirt actually seen at a real rostered visit. */

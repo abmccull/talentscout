@@ -1,19 +1,10 @@
+import type { FieldIdentification } from "./identificationTypes";
+export type { FieldIdentification } from "./identificationTypes";
 import { fileConfirmedFieldNotes } from "./confirmedNotes";
-import type { GameDate, GameState, ReflectionJournalEntry } from "../core/types";
+import type { GameState, ReflectionJournalEntry } from "../core/types";
 import { normalizeCountryKey } from "@/lib/country";
 import { getResolvedPlayerIds, resolvePlayerEntity } from "@/lib/playerResolution";
 import { isContactAccessSuspended } from "../network/contacts";
-
-export interface FieldIdentification {
-  sourceId: string;
-  alias: number;
-  markId: string;
-  source: string;
-  sourceName: string;
-  date: GameDate;
-  notesLinked?: true;
-  confirmed?: { playerId: string; name: string };
-}
 
 function markedShirt(entry: ReflectionJournalEntry, markId: string) {
   const mark = entry.eyeTestMarks?.find(m => m.id === markId && m.contextual && m.factId);
@@ -67,5 +58,5 @@ export function identifyFieldShirt(state: GameState, entryId: string, markId: st
     updated.playerIds = [...new Set([...(entry.playerIds ?? []), confirmed.playerId])];
   }
   const next = { ...state, reflectionJournal: { ...state.reflectionJournal, [entryId]: updated } };
-  return confirmed ? fileConfirmedFieldNotes(next, updated, reply) : next;
+  return confirmed ? fileConfirmedFieldNotes(next, entryId, updated, reply) : next;
 }
