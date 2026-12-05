@@ -188,13 +188,26 @@ export class SupabaseCloudSaveProvider implements CloudSaveProvider {
       ({ data, error } = await selectBackups("fieldwork_previous"));
     }
     if (error) throw new Error(`Cloud recovery failed: ${error.message}`);
-    const row = data?.large_save_previous ?? data?.fieldwork_previous;
-    if (!row) return null;
-    if (row.user_id !== userId || row.slot !== slot || !row.state || typeof row.state !== "object") {
-      throw new SaveMigrationError("CORRUPT_SAVE", "The cloud backup belongs to a different career slot.");
+    let damaged: SaveMigrationError | undefined;
+    for (const row of [data?.large_save_previous, data?.fieldwork_previous]) {
+      if (!row) continue;
+      try {
+        if (row.user_id !== userId || row.slot !== slot || !row.state || typeof row.state !== "object") {
+          throw new SaveMigrationError("CORRUPT_SAVE", "The cloud backup does not match this career slot.");
+        }
+        const record = migrateSaveRecord({ ...row.state, slot, name: row.name, season: row.season, week: row.week,
+          specialization: row.specialization, scoutName: row.scout_name, reputation: Number(row.reputation) });
+        if (record.savedAt !== Number(row.saved_at)) {
+          throw new SaveMigrationError("CORRUPT_SAVE", "The cloud backup timestamp does not match its revision.");
+        }
+        return record;
+      } catch (error) {
+        if (!(error instanceof SaveMigrationError) || error.code === "FUTURE_VERSION") throw error;
+        damaged ??= error;
+      }
     }
-    return migrateSaveRecord({ ...row.state, slot, name: row.name, season: row.season, week: row.week,
-      specialization: row.specialization, scoutName: row.scout_name, reputation: Number(row.reputation) });
+    if (damaged) throw damaged;
+    return null;
   }
 
   /**

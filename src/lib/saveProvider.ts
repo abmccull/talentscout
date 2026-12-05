@@ -901,7 +901,7 @@ class SaveProviderImpl implements SaveProvider {
         return { source: "supabase", record: backup, recovery: {
           archiveId: `supabase-upgrade:${slot}:${backup.savedAt}`, slot,
           reason: "newest-corrupt", recoveredSavedAt: backup.savedAt,
-          message: `The cloud save was damaged. Recovered the pre-fieldwork career from season ${backup.season}, week ${backup.week}.`,
+          message: `The cloud save was damaged. Recovered the pre-upgrade career from season ${backup.season}, week ${backup.week}.`,
         } };
       }
     } catch (err) {
