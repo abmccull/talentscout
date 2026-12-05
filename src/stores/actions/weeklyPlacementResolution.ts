@@ -1,3 +1,4 @@
+import { applyPlacementSupportCommitments, createPlacementSupportCommitment, describePlacementSupport } from "@/engine/youth/placementSupport";
 import type {
   Club,
   ClubDecision,
@@ -518,6 +519,9 @@ export function processWeeklyPlacementResolution(
           const acceptedPlacement = {
             ...report,
             clubResponse: "accepted" as const,
+            supportCommitment: createPlacementSupportCommitment(report.supportCondition ?? "none", signedPlayerId,
+              { season: liveState.currentSeason, week: liveState.currentWeek }, seasonLength,
+              observationsByPlayerId.get(signedPlayerId) ?? []),
             ...(report.offer ? { offer: { ...report.offer, status: "signed" as const, reason: familyDecision?.reason } } : {}),
             placementType: outcome.placementType ?? undefined,
             decisionId: resolved.decision?.id,
@@ -685,7 +689,7 @@ export function processWeeklyPlacementResolution(
             season: stateWithScheduleApplied.currentSeason,
             type: "event" as const,
             title: `Placement Accepted: ${youth.player.firstName} ${youth.player.lastName}`,
-            body: `${youth.player.firstName} ${youth.player.lastName} signed with ${club.name}. ${familyDecision?.reason ?? ""} The ${outcome.placementType === "academyIntake" ? "academy intake" : "youth contract"} has been finalized. Your standing increased by ${(updatedScout.reputation-standingBeforePlacement).toFixed(1)} reputation. ${commercialOutcome} You can track their career progress in your alumni records.`,
+            body: `${youth.player.firstName} ${youth.player.lastName} signed with ${club.name}. ${familyDecision?.reason ?? ""} The ${outcome.placementType === "academyIntake" ? "academy intake" : "youth contract"} has been finalized. Your standing increased by ${(updatedScout.reputation-standingBeforePlacement).toFixed(1)} reputation. ${commercialOutcome} You can track their career progress in your alumni records.${acceptedPlacement.supportCommitment ? `\n\n${describePlacementSupport(acceptedPlacement.supportCommitment)}` : ""}`,
             read: false,
             actionRequired: false,
             relatedId: signedPlayerId,
@@ -815,5 +819,5 @@ export function processWeeklyPlacementResolution(
       };
     }
   }
-  return advancePlacementAftercare(stateWithScheduleApplied, gameState.schedule);
+  return applyPlacementSupportCommitments(advancePlacementAftercare(stateWithScheduleApplied, gameState.schedule));
 }

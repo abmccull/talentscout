@@ -533,10 +533,10 @@ export function applyYouthVenueVisit(
  * revealed — only narrative hints, matching how scouts actually gather
  * this kind of intelligence.
  */
-export function processParentCoachMeeting(
+export function processParentCoachMeeting<T extends Pick<UnsignedYouth, "player" | "buzzLevel">>(
   rng: RNG,
   scout: Scout,
-  youth: UnsignedYouth,
+  youth: T,
   date?: GameDate,
   source?: { id?: string; name: string },
   recentLines: readonly string[] = [],

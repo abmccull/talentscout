@@ -1422,6 +1422,11 @@ export function CalendarScreen() {
                     <option value="familySupport">Require family and settlement support</option>
                   </select>
                 </label>
+                {placementSupportCondition !== "none" && <p className="text-sm text-quiet">
+                  If the player signs, book a {placementSupportCondition === "playingPathway" ? "follow-up session" : "parent/coach meeting"} within six weeks.
+                  The review takes one calendar slot. Keeping your word earns 1 reputation and 3 relationship with club contacts.
+                  Missing it costs 2 reputation and 8 relationship.
+                </p>}
               </div>
 
               <div className="mt-5 grid gap-3 lg:grid-cols-2">

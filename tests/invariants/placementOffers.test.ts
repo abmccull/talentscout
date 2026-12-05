@@ -60,6 +60,7 @@ function resolveWeek(state: GameState) {
 describe("weekly placement family decisions", () => {
   it("saves a club's original agency quote and lets the scout change payment terms without changing the family decision", () => {
     const { state, report, youth, club } = academyOfferFixture();
+    report.supportCondition = "educationPlan";
     club.scoutingBudget = 60_000;
     const base = createPlacementOffer(state, report, youth, club, 38, 250).agencyTerms!.quotes[0];
     state.reports = { valuation: { id: "valuation", playerId: youth.id, scoutId: state.scout.id, submittedSeason: state.currentSeason,
@@ -96,6 +97,11 @@ describe("weekly placement family decisions", () => {
     const credit = signed.placementReports[report.id].signingCredit;
     expect(credit).toMatchObject({ movementId:signedAgreement!.movementId,sourceId:report.id,clubId:club.id,
       playerId:youth.player.id,scoutId:loaded.scout.id,delta:signed.scout.reputation-loaded.scout.reputation });
+    expect(signed.placementReports[report.id].supportCommitment).toMatchObject({
+      condition: "educationPlan", playerId: youth.player.id, status: "open",
+      acceptedAt: { season: signed.currentSeason, week: signed.currentWeek },
+    });
+    expect(replay.placementReports[report.id].supportCommitment).toEqual(signed.placementReports[report.id].supportCommitment);
     expect(credit!.delta).toBeGreaterThan(0);
     expect(signed.scout.reputationJournal!.entries.filter(e => e.id === "registration:"+signedAgreement!.movementId)).toHaveLength(1);
     expect(replay.scout.reputation).toBe(signed.scout.reputation);

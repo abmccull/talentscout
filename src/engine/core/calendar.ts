@@ -860,6 +860,7 @@ export function getAvailableActivities(
     currentSeason: number;
     consequenceState?: GameState["consequenceState"];
     hasPlacementRecipient?: (playerId: string) => boolean;
+    alumniRecords?: GameState["alumniRecords"];
   },
 ): Activity[] {
   const activities: Activity[] = [];
@@ -1100,7 +1101,13 @@ export function getAvailableActivities(
   // This is the searchable picker's complete source, not a top-five preview.
   const targetedYouth = scout.primarySpecialization === "youth" ? unsignedForWriting : observedUnsignedYouth(observedCounts, unsignedYouth);
 
-  if (targetedYouth.length > 0 || activeProfessionalCaseOpportunities.length > 0) {
+  const signedVisits = (opportunityContext?.alumniRecords ?? []).flatMap(alum => {
+    const player = players?.[alum.playerId];
+    if (!player || alum.currentStatus === "retired") return [];
+    return [{ id: player.id, name: `${player.firstName} ${player.lastName}`, age: player.age,
+      position: player.position, observations: observedCounts.get(player.id) ?? 0 }];
+  });
+  if (targetedYouth.length > 0 || activeProfessionalCaseOpportunities.length > 0 || signedVisits.length > 0) {
     const youthPoolByPlayerId = new Map<string, TargetOption>();
     for (const entry of targetedYouth) {
       const p = entry.youth.player;
@@ -1134,13 +1141,14 @@ export function getAvailableActivities(
       });
     }
     const youthPool = [...youthPoolByPlayerId.values()];
+    const visitPool = [...new Map([...youthPool, ...signedVisits].map(target => [target.id, target])).values()];
 
     activities.push({
       type: "followUpSession",
       slots: ACTIVITY_SLOT_COSTS.followUpSession,
       description: "Follow up on a previously observed youth player",
       targetPool: prioritizeProfessionalCaseTargets(
-        youthPool,
+        visitPool,
         activeProfessionalCaseOpportunities,
         "followUpSession",
       ),
@@ -1150,7 +1158,7 @@ export function getAvailableActivities(
       slots: ACTIVITY_SLOT_COSTS.parentCoachMeeting,
       description: "Meet the parent or coach of a youth prospect",
       targetPool: prioritizeProfessionalCaseTargets(
-        youthPool,
+        visitPool,
         activeProfessionalCaseOpportunities,
         "parentCoachMeeting",
       ),

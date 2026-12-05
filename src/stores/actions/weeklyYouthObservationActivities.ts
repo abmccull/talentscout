@@ -388,6 +388,34 @@ export function processWeeklyYouthObservationActivities(
       });
     }
     const youth = resolveTargetYouth(activity.targetId);
+    if (activity.type === "parentCoachMeeting" && weekResult.parentCoachMeetingsExecuted > 0) {
+      const signed = stateWithScheduleApplied.players[activity.targetId];
+      const alumnus = signed && stateWithScheduleApplied.alumniRecords?.some(a => a.playerId === signed.id && a.currentStatus !== "retired");
+      const unsigned = youth && !youth.placed && !youth.retired && !signed ? youth : undefined;
+      const subject = unsigned ?? (alumnus ? { player: signed, buzzLevel: 0 } : undefined);
+      if (!subject) continue;
+      const recentLines = [...stateWithScheduleApplied.inbox.slice(-80), ...actObsMessages]
+        .filter(message => message.id.startsWith("obs-parentcoach-"))
+        .slice(-12).flatMap(message => message.body.split("\n"));
+      const meeting = processParentCoachMeeting(actObsRng, currentScout, subject, { week, season }, undefined, recentLines);
+      const playerId = subject.player.id;
+      if (unsigned) updatedUnsignedYouthObs[unsigned.id] = { ...unsigned, player: meeting.updatedYouth.player };
+      stateWithScheduleApplied = {
+        ...stateWithScheduleApplied,
+        ...(alumnus ? { players: { ...stateWithScheduleApplied.players, [playerId]: meeting.updatedYouth.player } } : {}),
+        contactIntel: { ...stateWithScheduleApplied.contactIntel,
+          [playerId]: [...(stateWithScheduleApplied.contactIntel[playerId] ?? []), ...meeting.contactIntel] },
+      };
+      const notes = [...meeting.hiddenIntel, ...meeting.characterNotes];
+      recordObservation({ id: `family-meeting:${currentScout.id}:${season}:${week}:${key}:${playerId}`,
+        playerId, scoutId: currentScout.id, week, season, activityInstanceId: key, context: "parentCoachMeeting",
+        attributeReadings: [], flaggedMoments: [], notes: notes.map(note => `Reported testimony (unverified): ${note}`) });
+      weekObservationsGenerated++;
+      actObsMessages.push({ id: `obs-parentcoach-${key}-${week}`, week, season, type: "feedback",
+        title: `Parent/Coach Meeting: ${subject.player.firstName} ${subject.player.lastName}`,
+        body: notes.join("\n"), read: false, actionRequired: false, relatedId: playerId, relatedEntityType: "player" });
+      continue;
+    }
     if (!youth || youth.placed || youth.retired) {
       const player = stateWithScheduleApplied.players[activity.targetId];
       if (player && activity.type === "followUpSession" && weekResult.followUpSessionsExecuted > 0) {
@@ -417,22 +445,7 @@ export function processWeeklyYouthObservationActivities(
         read: false, actionRequired: false, relatedId: youth.player.id, relatedEntityType: "player",
       });
     }
-    if (activity.type === "parentCoachMeeting" && weekResult.parentCoachMeetingsExecuted > 0) {
-      const recentLines = [...stateWithScheduleApplied.inbox.slice(-80), ...actObsMessages]
-        .filter(message => message.id.startsWith("obs-parentcoach-"))
-        .slice(-12).flatMap(message => message.body.split("\n"));
-      const meeting = processParentCoachMeeting(actObsRng, currentScout, youth, { week, season }, undefined, recentLines);
-      updatedUnsignedYouthObs[youth.id] = meeting.updatedYouth;
-      stateWithScheduleApplied = { ...stateWithScheduleApplied, contactIntel: {
-        ...stateWithScheduleApplied.contactIntel,
-        [youth.player.id]: [...(stateWithScheduleApplied.contactIntel[youth.player.id] ?? []), ...meeting.contactIntel],
-      } };
-      actObsMessages.push({
-        id: `obs-parentcoach-${key}-${week}`, week, season, type: "feedback", title: `Parent/Coach Meeting: ${name}`,
-        body: [...meeting.hiddenIntel, ...meeting.characterNotes].join("\n"),
-        read: false, actionRequired: false, relatedId: youth.player.id, relatedEntityType: "player",
-      });
-    }
+
   }
 
   // Apply updated unsigned youth back to state

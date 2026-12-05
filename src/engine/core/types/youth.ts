@@ -107,6 +107,7 @@ export interface PlacementReport {
   targetClubId: string;
   pitchPosture?: PlacementPitchPosture;
   supportCondition?: PlacementSupportCondition;
+  supportCommitment?: import("../../youth/placementSupport").PlacementSupportCommitment;
   scoutId: string;
   conviction: ConvictionLevel;
   clubResponse?: "pending" | "accepted" | "rejected" | "closed" | "trial" | "followUpRequested";

@@ -855,6 +855,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
         currentSeason: gameState.currentSeason,
         consequenceState: gameState.consequenceState,
         hasPlacementRecipient: playerId => Boolean(getPlacementPitchOptions(gameState, playerId)?.clubs.length),
+        alumniRecords: gameState.alumniRecords,
       },
     );
     if (!basicActivities.some(activity => activity.type !== "rest")) return basicActivities;

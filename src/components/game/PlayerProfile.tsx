@@ -1,5 +1,6 @@
 "use client";
 
+import { describePlacementSupport, PLACEMENT_SUPPORT_LABELS } from "@/engine/youth/placementSupport";
 import { SeniorIntroductionPanel } from "./agency/SeniorIntroductionPanel";
 import { ProspectBackingEntry } from "./agency/ProspectBackingEntry";
 import { NamedPlayerCase } from "./reports/NamedPlayerCase";
@@ -224,6 +225,9 @@ export function PlayerProfile() {
   const studyDay = availableDays.find(activity => activity.type === "study" && activity.slots === 1);
   const returnRequiresTravel = activeTab === "evidence" && !isRetired && !canAttendReturnWatch(gameState, canonicalPlayerId);
   const unsignedYouthRecord = resolvedPlayer.unsignedYouth;
+  const isPlacedAlumnus = gameState.alumniRecords.some(alum => alum.playerId === canonicalPlayerId);
+  const supportReviews = isPlacedAlumnus ? Object.values(gameState.placementReports).flatMap(pitch =>
+    pitch.scoutId === gameState.scout.id && pitch.supportCommitment?.playerId === canonicalPlayerId ? [pitch.supportCommitment] : []) : [];
   const dossierValue = dossierMarketValue(player.age, Boolean(unsignedYouthRecord && !unsignedYouthRecord.placed), player.marketValue);
   const relatedPlayerIds = new Set(
     getResolvedPlayerIds(gameState, selectedPlayerId),
@@ -739,6 +743,10 @@ export function PlayerProfile() {
           </section>
           <NamedPlayerCase state={gameState} playerId={canonicalPlayerId} name={player.firstName + " " + player.lastName} report={latestReport} />
           <div id="player-backing-case"><ProspectBackingEntry key={"backing:" + canonicalPlayerId} state={gameState} playerId={canonicalPlayerId} /></div>
+          {supportReviews.map(review => <p key={`${review.acceptedAt.season}-${review.acceptedAt.week}-${review.condition}`} className="mt-2 text-sm text-quiet">
+            {review.status === "open" ? describePlacementSupport(review) :
+              `Placement ${PLACEMENT_SUPPORT_LABELS[review.condition]} · ${review.status === "fulfilled" ? "completed" : "missed"} in season ${review.resolvedAt?.season}, week ${review.resolvedAt?.week}.`}
+          </p>)}
           {!isRetired && <SeniorIntroductionPanel key={canonicalPlayerId} playerId={canonicalPlayerId} />}
           {!isRetired && <QuestionWatchPanel key={"question:" + canonicalPlayerId} state={gameState} playerId={canonicalPlayerId} />}
           <TrialEnquiries key={"enquiries:" + canonicalPlayerId} playerId={canonicalPlayerId} />
@@ -834,7 +842,7 @@ export function PlayerProfile() {
               </Button>
             )}
             {/* Youth-specific quick actions */}
-            {unsignedYouthRecord && observations.length > 0 && (
+            {(unsignedYouthRecord || isPlacedAlumnus) && observations.length > 0 && (
               <>
                 {canBrowseFixtures && <Button
                   variant="outline"

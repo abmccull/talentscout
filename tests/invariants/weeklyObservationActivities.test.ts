@@ -1,3 +1,4 @@
+import { createPlacementSupportCommitment } from "@/engine/youth/placementSupport";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Activity, GameState, Observation, TournamentEvent } from "@/engine/core/types";
 import type { WeeklySimulationDiagnosticValue } from "@/engine/core/weeklySimulationTelemetry";
@@ -233,6 +234,34 @@ function resolveProfessionalVideoWeek(
 }
 
 describe("weekly observation transaction", () => {
+  it("keeps a signed player's family review on their dossier and settles the promised visit once", async () => {
+    const state = await createObservationState("signed-family-review");
+    const player = Object.values(state.players).find(p => state.clubs[p.clubId])!;
+    state.alumniRecords = [{ id: "alumnus", playerId: player.id, placedClubId: player.clubId,
+      currentClubId: player.clubId, placedSeason: state.currentSeason, placedWeek: state.currentWeek,
+      milestones: [], careerSnapshots: [], careerUpdates: [], currentStatus: "academy", seasonStats: [], becameContact: false }];
+    const acceptedAt = { season: state.currentSeason, week: state.currentWeek };
+    state.placementReports = { pitch: { id: "pitch", scoutId: state.scout.id, targetClubId: player.clubId, unsignedYouthId: "former-youth",
+      conviction: "recommend", qualityScore: 60, ...acceptedAt, clubResponse: "accepted", supportCondition: "familySupport",
+      supportCommitment: createPlacementSupportCommitment("familySupport", player.id, acceptedAt, 38, []) } };
+    const scheduled = { ...state, schedule: addActivity(createWeekSchedule(state.currentWeek, state.currentSeason),
+      { type: "parentCoachMeeting", targetId: player.id, slots: 1, description: "Visit the family" }, 0) };
+    const weekResult = processCompletedWeek(scheduled.schedule, state.scout, createRNG("support"));
+    expect(processWeeklyPlacementResolution({ sourceState: scheduled, state: scheduled, weekResult })
+      .placementReports.pitch.supportCommitment?.status).toBe("open");
+    const result = resolveObservationWeek(scheduled);
+    const reviewed = processWeeklyPlacementResolution({ sourceState: scheduled, state: result.state, weekResult });
+    const promise = reviewed.placementReports.pitch.supportCommitment!;
+    expect(promise.status).toBe("fulfilled");
+    const evidence = reviewed.observations[promise.evidenceId!];
+    expect(evidence).toMatchObject({ playerId: player.id, context: "parentCoachMeeting", attributeReadings: [] });
+    expect(evidence.notes[0]).toContain("Reported testimony");
+    expect(reviewed.scout.reputationJournal?.entries.filter(entry => entry.id === "placement-support:pitch:fulfilled")).toHaveLength(1);
+    expect(reviewed.unsignedYouth).toEqual(state.unsignedYouth);
+    const replay = processWeeklyPlacementResolution({ sourceState: scheduled, state: JSON.parse(JSON.stringify(reviewed)), weekResult });
+    expect(replay.scout.reputation).toBe(reviewed.scout.reputation);
+    expect(replay.contacts).toEqual(reviewed.contacts);
+  }, 30_000);
   it("files a background follow-up for the signed player selected in Planner, once", async () => {
     const state = await createObservationState("signed-planner-follow-up");
     const player = Object.values(state.players).find(candidate => state.clubs[candidate.clubId])!;
