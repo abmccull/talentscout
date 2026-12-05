@@ -273,6 +273,23 @@ describe("abstract competition simulation", () => {
     expect(result.skippedFixtureIds).toEqual([]);
   });
 
+  it("starts ten available outfielders even when a spare keeper outranks the academy cover", () => {
+    const world = buildWorld();
+    const club = world.clubs["abstract-a"];
+    club.playerIds = club.playerIds.slice(0, 11);
+    for (const [index, id] of club.playerIds.entries()) {
+      world.players[id] = makePlayer(id, club.id, index < 2 ? "GK" : "CM", index < 2 ? 150 : 80, index);
+    }
+    const cover = makePlayer("academy-cover", club.id, "CM", 45, 12);
+    world.players[cover.id] = cover;
+    club.academyPlayerIds = [cover.id];
+    const result = simulateAbstractCompetitionWeek({ ...world, worldSeed: "reserve-keeper", season: 3, week: 1 });
+    const ratings = Object.values(result.matchRatingsByFixture).flatMap(Object.values);
+    const starters = ratings.filter(r => r.started && world.players[r.playerId].clubId === club.id);
+    expect(starters.filter(r => world.players[r.playerId].position !== "GK")).toHaveLength(10);
+    expect(starters.some(r => r.playerId === cover.id)).toBe(true);
+  });
+
   it("keeps depleted abstract squads deterministic without selecting from an empty roster", () => {
     const world = buildWorld();
     const abstractClubIds = world.leagues["league-abstract"].clubIds;
