@@ -21,6 +21,17 @@ begin
   if prior_version >= 6 and coalesce(incoming_version, 0) < prior_version then
     raise exception 'This slot requires a newer version of Talent Scout.' using errcode = '22000';
   end if;
+  -- Only a newer timestamp or an identical retry may update an established v7
+  -- slot. Compare the career and its displayed metadata, excluding trigger-owned backups.
+  if prior_version >= 7 and (
+    new.saved_at < old.saved_at or (
+      new.saved_at = old.saved_at and
+      row(new.state, new.name, new.scout_name, new.season, new.week, new.specialization, new.reputation)
+        is distinct from row(old.state, old.name, old.scout_name, old.season, old.week, old.specialization, old.reputation)
+    )
+  ) then
+    raise exception 'A different cloud career revision is already saved in this slot.' using errcode = '40001';
+  end if;
   new.fieldwork_previous := old.fieldwork_previous;
   new.large_save_previous := old.large_save_previous;
   if prior_version in (5, 6) and incoming_version > prior_version then
