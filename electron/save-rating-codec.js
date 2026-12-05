@@ -80,6 +80,9 @@ function prepareWireState(state) {
   if (isObject(packed) && ratingStateSchemaVersion(packed) === 6 && text.length > MAX_LEGACY_BODY_BYTES / 3 &&
     (text.length > MAX_LEGACY_BODY_BYTES || new TextEncoder().encode(text).byteLength > MAX_LEGACY_BODY_BYTES)) {
     packed = packCareerTables(packed);
+    // The encoder must never replace a working slot with a career its own expansion guards reject.
+    // This extra verification is confined to the oversized generation that actually uses dictionaries.
+    if (ratingStateSchemaVersion(packed) === 7) unpackRatingState(packed);
     text = JSON.stringify(packed);
   }
   return { packed, text, schemaVersion: ratingStateSchemaVersion(packed) };
@@ -196,5 +199,5 @@ function unpackRatingState(state) {
   return { ...state, fixtures, matchRatings: ratings };
 }
 
-module.exports = { CURRENT_SAVE_SCHEMA_VERSION, supportsSaveSchema, packRatingState, serializeRatingState, ratingStateSchemaVersion,
+module.exports = { CURRENT_SAVE_SCHEMA_VERSION, supportsSaveSchema, packRatingState, packLegacyRatings, serializeRatingState, ratingStateSchemaVersion,
   unpackRatingState, packSaveRecord, packSaveFileText };
