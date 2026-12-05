@@ -79,16 +79,20 @@ function prepareWireState(state) {
   let text = JSON.stringify(packed);
   if (isObject(packed) && ratingStateSchemaVersion(packed) === 6 && text.length > MAX_LEGACY_BODY_BYTES / 3 &&
     (text.length > MAX_LEGACY_BODY_BYTES || new TextEncoder().encode(text).byteLength > MAX_LEGACY_BODY_BYTES)) {
-    packed = packCareerTables(packed);
+    const extended = packCareerTables(packed);
     // The encoder must never replace a working slot with a career its own expansion guards reject.
     // This extra verification is confined to the oversized generation that actually uses dictionaries.
-    if (ratingStateSchemaVersion(packed) === 7) unpackRatingState(packed);
-    text = JSON.stringify(packed);
+    if (extended !== packed) {
+      unpackRatingState(extended);
+      packed = extended;
+      text = JSON.stringify(packed);
+    }
   }
   return { packed, text, schemaVersion: ratingStateSchemaVersion(packed) };
 }
 
 function packRatingState(state) {
+  if (ratingStateSchemaVersion(state) === 7) return state;
   return prepareWireState(state).packed;
 }
 
