@@ -50,7 +50,9 @@ it("preserves exact evidence across competing runner and aggregator processes an
   writeFileSync(join(workers, "checkpoint.json"), '{"previous":"checkpoint"}\n');
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(GITHUB_|RELEASE_|SOAK_)/.test(key)));
   Object.assign(env, { SOAK_SEEDS: "1", SOAK_SEASONS: "1", SOAK_CONCURRENCY: "1", SOAK_OUTPUT: output, SOAK_WORKER_DIRECTORY: workers });
-  const run = (script: string, extra = {}) => spawnSync(process.execPath, [join(scripts, script)], { cwd, env: { ...env, ...extra }, encoding: "utf8" });
+  const run = (script: string, extra: Record<string, string> = {}) => spawnSync(process.execPath, [join(scripts, script)], {
+    cwd, env: { ...env, ...extra, NODE_ENV: "test" }, encoding: "utf8",
+  });
   const release = acquireSoakWriters([output]);
   try {
     for (const script of ["run-long-career-release-soak.mjs", "aggregate-release-soak-shards.mjs"]) {
