@@ -420,7 +420,7 @@ export interface PreparedSave<RecordType extends SaveHeadMetadata = SaveHeadMeta
   packed?: StoredSaveRecord;
 }
 
-/** Decode candidate bytes before promoting a v5 head. A failed conversion leaves its original bytes in place. */
+/** Verify cross-schema promotions against the full career before replacing the original bytes. */
 export async function verifyEncodedMigration(candidate: SaveRecord, packed: StoredSaveRecord): Promise<void> {
   const verified = await decodeSave(packed);
   if (candidate.savedAt !== verified.savedAt || !recordsHaveEquivalentPersistentContent(candidate, verified)) {
@@ -446,6 +446,7 @@ function metadataOf(record: SaveRecord): SaveHeadMetadata {
 export async function prepareGameplaySave(input: GameplaySavePreparation): Promise<PreparedSave> {
   const state = normalizeSaveState(await readObservationSnapshot(input.snapshot), true);
   const candidate = createSaveRecord(input.slot, input.name, state, input.savedAt, input.playerExperience);
+  candidate.schemaVersion = Math.max(candidate.schemaVersion, input.previous?.schemaVersion ?? 0);
   let previous: SaveRecord | undefined;
   if (input.previous) {
     try {
@@ -460,9 +461,13 @@ export async function prepareGameplaySave(input: GameplaySavePreparation): Promi
   if (input.previous?.schemaVersion === candidate.schemaVersion && previous && recordsHaveEquivalentPersistentContent(previous, candidate)) {
     return { record: metadataOf(previous), previousValid: true };
   }
-  const record = metadataOf(candidate);
   const payload = await encodeSaveStateDirect(state);
-  const packed = { ...record, ...payload };
-  if (input.previous?.schemaVersion === 5) await verifyEncodedMigration(candidate, packed);
+  candidate.schemaVersion = Math.max(candidate.schemaVersion, payload.schemaVersion);
+  const record = metadataOf(candidate);
+  const packed = { ...payload, ...record };
+  if (input.previous && input.previous.schemaVersion < record.schemaVersion) {
+    if (!previous) throw new SaveMigrationError("CORRUPT_SAVE", "The existing career could not be verified for upgrade.");
+    await verifyEncodedMigration(candidate, packed);
+  }
   return { record, previousValid: previous !== undefined, packed };
 }

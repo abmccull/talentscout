@@ -7,7 +7,7 @@
  */
 
 import { RUN_RULES_VERSION } from "@/engine/run";
-import { CURRENT_SAVE_SCHEMA_VERSION, supportsSaveSchema, packSaveRecord } from "../../electron/save-rating-codec";
+import { CURRENT_SAVE_SCHEMA_VERSION, supportsSaveSchema, packSaveRecord, ratingStateSchemaVersion } from "../../electron/save-rating-codec";
 import {
   migratePlayerExperience,
   readPlayerExperience,
@@ -125,7 +125,10 @@ export function migrateSaveEnvelope(raw: unknown): SaveEnvelope<unknown> & Recor
   assertEnvelopeShape(raw);
   // Do not change the source envelope or regenerate evidence on load. v6 adds optional
   // visit records. Old citations, paid bookings, clip versions and progress carry through.
-  return { ...raw, schemaVersion: CURRENT_SAVE_SCHEMA_VERSION, playerExperience: migratePlayerExperience(raw.playerExperience) };
+  if (raw.schemaVersion < 7 && ratingStateSchemaVersion(raw.state) === 7) {
+    throw new SaveMigrationError("CORRUPT_SAVE", "Extended career data requires a version 7 envelope.");
+  }
+  return { ...raw, schemaVersion: Math.max(6, raw.schemaVersion), playerExperience: migratePlayerExperience(raw.playerExperience) };
 }
 
 export function createSaveEnvelope<TState>(
@@ -134,7 +137,7 @@ export function createSaveEnvelope<TState>(
   playerExperience = readPlayerExperience(),
 ): SaveEnvelope<TState> {
   return {
-    schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+    schemaVersion: ratingStateSchemaVersion(state),
     rulesVersion: CURRENT_RULES_VERSION,
     buildVersion: CURRENT_BUILD_VERSION,
     savedAt,

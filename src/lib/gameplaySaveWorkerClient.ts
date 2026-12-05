@@ -3,12 +3,14 @@ import { prepareGameplaySave, type GameplaySavePreparation, type PreparedSave } 
 
 function usableResult(result: PreparedSave | undefined, input: GameplaySavePreparation): result is PreparedSave {
   if (!result?.record || result.record.slot !== input.slot || typeof result.previousValid !== "boolean") return false;
+  if ((result.record.schemaVersion !== 6 && result.record.schemaVersion !== 7)
+    || result.record.schemaVersion < (input.previous?.schemaVersion ?? 0)) return false;
   if (!result.packed) {
     return Boolean(result.previousValid && input.previous && result.record.savedAt === input.previous.savedAt
-      && result.record.storageRevision === input.previous.storageRevision);
+      && result.record.storageRevision === input.previous.storageRevision && result.record.schemaVersion === input.previous.schemaVersion);
   }
   const row = result.packed;
-  return row.slot === input.slot && row.savedAt === input.savedAt && result.record.savedAt === input.savedAt
+  return row.schemaVersion === result.record.schemaVersion && row.slot === input.slot && row.savedAt === input.savedAt && result.record.savedAt === input.savedAt
     && row.compressedState instanceof Uint8Array && row.compressedState.length > 0
     && Number.isSafeInteger(row.logicalBytes) && row.logicalBytes > 0 && row.logicalBytes <= MAX_SAVE_LOGICAL_BYTES;
 }

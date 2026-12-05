@@ -1,18 +1,20 @@
 import type { GameState } from "@/engine/core/types";
-import { packRatingState } from "../../electron/save-rating-codec";
+import { serializeRatingState } from "../../electron/save-rating-codec";
 import { gzipBytes } from "./saveCompression";
 
 export interface EncodedSaveState {
   compressedState: Uint8Array<ArrayBuffer>;
   logicalBytes: number;
+  schemaVersion: 6 | 7;
 }
 
 export type SaveEncodingReply =
   | { ok: true; payload: EncodedSaveState }
   | { ok: false; message: string };
 
-/** Both renderer and worker write exactly the same v5 wire representation. */
+/** Both renderer and worker return the schema actually used for these bytes. */
 export async function encodeSaveStateDirect(state: GameState): Promise<EncodedSaveState> {
-  const bytes = new TextEncoder().encode(JSON.stringify(packRatingState(state)));
-  return { compressedState: await gzipBytes(bytes), logicalBytes: bytes.byteLength };
+  const { text, schemaVersion } = serializeRatingState(state);
+  const bytes = new TextEncoder().encode(text);
+  return { compressedState: await gzipBytes(bytes), logicalBytes: bytes.byteLength, schemaVersion };
 }

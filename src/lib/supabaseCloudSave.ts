@@ -24,11 +24,13 @@
  */
 
 import { supabase } from "./supabase";
-import { packRatingState } from "../../electron/save-rating-codec";
+import { packRatingState, ratingStateSchemaVersion } from "../../electron/save-rating-codec";
 import type { GameState } from "@/engine/core/types";
 import { migrateSaveRecord, type SaveRecord } from "./localSaveCodec";
 import {
   createSaveEnvelope,
+  assertSaveSchemaVersion,
+  CURRENT_SAVE_SCHEMA_VERSION,
   SaveMigrationError,
 } from "./saveEnvelope";
 import { mergePersistedPlayerExperience } from "./playerExperience";
@@ -114,9 +116,14 @@ export class SupabaseCloudSaveProvider implements CloudSaveProvider {
     name?: string,
     savedAt = Date.now(),
     playerExperience?: SaveRecord["playerExperience"],
+    sourceSchemaVersion = 6,
   ): Promise<void> {
     if (!supabase) throw new Error("Cloud features are not configured");
     const userId = await this.requireAuthenticatedUserId();
+    assertSaveSchemaVersion(sourceSchemaVersion);
+    const packed = packRatingState(state);
+    const envelope = createSaveEnvelope(packed, savedAt, playerExperience);
+    envelope.schemaVersion = Math.max(sourceSchemaVersion, ratingStateSchemaVersion(packed));
     const { data, error } = await supabase.from("save_slots").upsert(
       {
         user_id: userId,
@@ -131,7 +138,8 @@ export class SupabaseCloudSaveProvider implements CloudSaveProvider {
         // The trigger owns this column. Requesting it also keeps a pre-migration backend
         // from replacing a v5 slot before recoverable upgrades are available there.
         fieldwork_previous: null,
-        state: createSaveEnvelope(packRatingState(state), savedAt, playerExperience) as unknown as Record<string, unknown>,
+        ...(envelope.schemaVersion >= 7 ? { large_save_previous: null } : {}),
+        state: envelope as unknown as Record<string, unknown>,
       },
       { onConflict: "user_id,slot" },
     ).select("saved_at").single<SaveSlotTimestampRow>();
@@ -172,10 +180,15 @@ export class SupabaseCloudSaveProvider implements CloudSaveProvider {
   async readFieldworkBackup(slot: number): Promise<SaveRecord | null> {
     if (!supabase) return null;
     const userId = await this.requireAuthenticatedUserId();
-    const { data, error } = await supabase.from("save_slots").select("fieldwork_previous")
-      .eq("user_id", userId).eq("slot", slot).maybeSingle<{ fieldwork_previous: Record<string, unknown> | null }>();
+    type Backup = { fieldwork_previous: Record<string, unknown> | null; large_save_previous?: Record<string, unknown> | null };
+    const selectBackups = (fields: string) => supabase!.from("save_slots").select(fields)
+      .eq("user_id", userId).eq("slot", slot).maybeSingle<Backup>();
+    let { data, error } = await selectBackups("large_save_previous,fieldwork_previous");
+    if (error?.code === "42703" || error?.code === "PGRST204") {
+      ({ data, error } = await selectBackups("fieldwork_previous"));
+    }
     if (error) throw new Error(`Cloud recovery failed: ${error.message}`);
-    const row = data?.fieldwork_previous;
+    const row = data?.large_save_previous ?? data?.fieldwork_previous;
     if (!row) return null;
     if (row.user_id !== userId || row.slot !== slot || !row.state || typeof row.state !== "object") {
       throw new SaveMigrationError("CORRUPT_SAVE", "The cloud backup belongs to a different career slot.");
@@ -216,14 +229,12 @@ export class SupabaseCloudSaveProvider implements CloudSaveProvider {
    * No-ops silently when the slot does not exist (RLS will filter the delete
    * to only affect rows owned by this user).
    */
-  async deleteCloudSave(slot: number): Promise<void> {
+  async deleteCloudSave(slot: number, deletedAt = Date.now()): Promise<void> {
     if (!supabase) return;
     const userId = await this.requireAuthenticatedUserId();
-    const { error } = await supabase
-      .from("save_slots")
-      .delete()
-      .eq("user_id", userId)
-      .eq("slot", slot);
+    const { error } = await supabase.rpc("delete_checked_career", {
+      expected_owner: userId, requested_slot: slot, deleted_at: deletedAt, supported_schema: CURRENT_SAVE_SCHEMA_VERSION,
+    });
 
     if (error) throw new Error(`Delete save failed: ${error.message}`);
   }

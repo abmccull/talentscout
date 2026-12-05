@@ -278,6 +278,7 @@ export async function rememberSteamBase(slot: number, account: string, digest: s
 // Public API
 // ---------------------------------------------------------------------------
 
+const LARGE_CAREER_UPGRADE_BACKUP = "Original career before the large-save upgrade";
 const FIELDWORK_UPGRADE_BACKUP = "Original career before the fieldwork upgrade";
 export const MAX_PREVIOUS_GENERATIONS_PER_SLOT = 3;
 export const MAX_CONFLICT_ARCHIVES_PER_SLOT = 10;
@@ -331,7 +332,7 @@ function waitForCodec<T>(work: Promise<T>): PromiseLike<T> {
 async function packSave(record: SaveRecord): Promise<StoredSaveRecord> {
   const { state, ...metadata } = record;
   const encoded = await waitForCodec(encodeSaveState(state));
-  return { ...metadata, ...encoded };
+  return { ...metadata, ...encoded, schemaVersion: Math.max(metadata.schemaVersion, encoded.schemaVersion) };
 }
 
 async function unpackSave(row: StoredSaveRecord): Promise<SaveRecord> {
@@ -455,8 +456,10 @@ async function pruneArchives(slot: number): Promise<void> {
   const archives = await db.archiveMetadata.where("slot").equals(slot).toArray();
   const protectedIds = await queuedSupabaseArchives(slot);
   // Retain the last verified pre-fieldwork source even after several new autosaves.
-  const preUpgrade = archives.filter(row => row.reason === FIELDWORK_UPGRADE_BACKUP).sort(newestArchiveFirst)[0];
-  if (preUpgrade) protectedIds.add(preUpgrade.id);
+  for (const reason of [FIELDWORK_UPGRADE_BACKUP, LARGE_CAREER_UPGRADE_BACKUP]) {
+    const preUpgrade = archives.filter(row => row.reason === reason).sort(newestArchiveFirst)[0];
+    if (preUpgrade) protectedIds.add(preUpgrade.id);
+  }
   const deleteIds = new Set<string>();
   for (const kind of ["previous-generation", "conflict-loser"] as const) {
     const matching = archives.filter(archive => archive.kind === kind).sort(newestArchiveFirst);
@@ -532,8 +535,9 @@ export function saveCapturedGameplay(slot: number, name: string, snapshot: Obser
 }
 
 async function commitCandidate(candidate: SaveRecord, startedAt: number): Promise<SaveGameCommit> {
-  let packed: StoredSaveRecord | undefined;
+  let encoded: StoredSaveRecord | undefined;
   return commitPrepared(candidate.slot, startedAt, async previous => {
+    const record = { ...candidate, schemaVersion: Math.max(candidate.schemaVersion, previous?.schemaVersion ?? 0) };
     const verified = previous && await isVerifiedPriorWeek(previous, candidate);
     let current: SaveRecord | undefined;
     if (previous && !verified) {
@@ -544,12 +548,17 @@ async function commitCandidate(candidate: SaveRecord, startedAt: number): Promis
         // Damaged current-schema heads cannot enter the recovery archive.
       }
     }
-    if (previous?.schemaVersion === candidate.schemaVersion && current && recordsHaveEquivalentPersistentContent(current, candidate)) {
+    if (previous?.schemaVersion === record.schemaVersion && current && recordsHaveEquivalentPersistentContent(current, record)) {
       return { record: current, previousValid: true };
     }
-    packed ??= await packSave(candidate);
-    if (previous?.schemaVersion === 5) await verifyEncodedMigration(candidate, packed);
-    return { record: candidate, previousValid: Boolean(current || verified), packed };
+    encoded ??= await packSave(candidate);
+    record.schemaVersion = Math.max(record.schemaVersion, encoded.schemaVersion);
+    const packed = { ...encoded, schemaVersion: record.schemaVersion };
+    if (previous && previous.schemaVersion < record.schemaVersion) {
+      if (!current && !verified) throw new SaveMigrationError("CORRUPT_SAVE", "The existing career could not be verified for upgrade.");
+      await verifyEncodedMigration(record, packed);
+    }
+    return { record, previousValid: Boolean(current || verified), packed };
   });
 }
 
@@ -581,8 +590,8 @@ async function commitPrepared<R extends SaveHeadMetadata>(
       if (previous && previousValid) {
         const archive = await putArchive({
           id: archiveIdForPrevious(previous), slot, kind: "previous-generation", source: "local",
-          createdAt: record.savedAt, reason: previous.schemaVersion === 5 && packed.schemaVersion === 6
-            ? FIELDWORK_UPGRADE_BACKUP : "Replaced by a newer local save",
+          createdAt: record.savedAt, reason: previous.schemaVersion === 5 ? FIELDWORK_UPGRADE_BACKUP
+            : previous.schemaVersion < packed.schemaVersion ? LARGE_CAREER_UPGRADE_BACKUP : "Replaced by a newer local save",
         }, previous);
         archivedBytes = archive.logicalBytes ?? 0;
         persistenceFaultInjector?.("after-archive-before-head");
@@ -858,10 +867,13 @@ export async function commitConflictResolution(
     }, await packSave(losing));
     const promoted: SaveRecord = {
       ...selected,
+      schemaVersion: Math.max(selected.schemaVersion, currentRaw.schemaVersion),
       storageRevision: await nextStorageRevision(input.slot, current),
     };
     await archivePendingSupabaseHead(input.slot, await queuedSupabaseArchives(input.slot));
-    await putSave(await packSave(promoted));
+    const packed = await packSave(promoted);
+    promoted.schemaVersion = packed.schemaVersion;
+    await putSave(packed);
     const sync = input.steam ? await enqueueSaveSync(promoted, "steam", input.steam.guard, input.steam.account) : undefined;
     await pruneArchives(input.slot);
 
@@ -907,7 +919,10 @@ export async function restoreSaveArchive(id: string): Promise<SaveRecord> {
       playerExperience: recovered.playerExperience,
       storageRevision: await nextStorageRevision(archive.slot, current),
     };
-    await putSave(await packSave(restored));
+    restored.schemaVersion = Math.max(recovered.schemaVersion, currentRaw?.schemaVersion ?? 0);
+    const packed = await packSave(restored);
+    restored.schemaVersion = packed.schemaVersion;
+    await putSave(packed);
     await pruneArchives(archive.slot);
     return restored;
   }));
@@ -1247,6 +1262,7 @@ export async function commitSteamBranchChoice(input: {
       const head = await db.saveMetadata.get(slot);
       const id = syncTaskId("steam", slot);
       const pending = await db.saveSyncIntents.get(id);
+      if (head) assertSaveSchemaVersion(head.schemaVersion);
       if (head?.storageRevision !== input.expectedLocalRevision ||
           (pending?.operation === "delete" ? pending.mutationId : undefined) !== input.expectedDeleteIntent) {
         throw new Error("The local slot changed while the decision was open.");
@@ -1265,7 +1281,7 @@ export async function commitSteamBranchChoice(input: {
       await archivePendingSupabaseHead(slot, await queuedSupabaseArchives(slot));
       if (input.selected) {
         const revision = await nextStorageRevision(slot, head);
-        await putSave(await packSave({ ...input.selected, storageRevision: revision }));
+        await putSave(await packSave({ ...input.selected, schemaVersion: Math.max(input.selected.schemaVersion, head?.schemaVersion ?? 0), storageRevision: revision }));
         task = { ...base, operation: "upload", sourceStorageRevision: revision, sourceSavedAt: input.selected.savedAt };
       } else {
         await db.saves.delete(slot);

@@ -33,7 +33,7 @@ import {
   isSteamRuntimeConfigured,
 } from "@/lib/steam/steamInterface";
 import { SUPABASE_CONFIGURED } from "@/lib/supabaseConfiguration";
-import { packRatingState } from "../../electron/save-rating-codec";
+import { packRatingState, packLegacyRatings, ratingStateSchemaVersion } from "../../electron/save-rating-codec";
 import {
   saveGameWithResult,
   saveCapturedGameplay,
@@ -405,6 +405,7 @@ async function saveContentDigest(record: SaveRecord, state: unknown): Promise<st
 async function matchesCloudContent(record: SaveRecord, expected: string): Promise<boolean> {
   const packed = packRatingState(record.state);
   if (await saveContentDigest(record, packed) === expected) return true;
+  if (ratingStateSchemaVersion(packed) === 7 && await saveContentDigest(record, packLegacyRatings(record.state)) === expected) return true;
   // Earlier v5 sidecars fingerprinted the expanded ledger.
   return packed !== record.state && await saveContentDigest(record, record.state) === expected;
 }
@@ -586,16 +587,17 @@ class SaveProviderImpl implements SaveProvider {
       record.name,
       record.savedAt,
       record.playerExperience,
+      record.schemaVersion,
     );
   }
 
-  private async deleteQueuedRemote(slot: number): Promise<void> {
+  private async deleteQueuedRemote(slot: number, deletedAt: number): Promise<void> {
     if (!SUPABASE_CONFIGURED || !this.userId) {
       throw new Error("Cloud sync is unavailable. The deletion remains queued.");
     }
     const { SupabaseCloudSaveProvider } = await import("@/lib/supabaseCloudSave");
     const cloud = new SupabaseCloudSaveProvider(this.userId);
-    await cloud.deleteCloudSave(slot);
+    await cloud.deleteCloudSave(slot, deletedAt);
   }
 
   private forCurrentAccount(task: SaveSyncQueueRecord): boolean {
@@ -609,7 +611,7 @@ class SaveProviderImpl implements SaveProvider {
         if (!current.supabaseUserId || current.supabaseUserId !== this.userId) {
           throw new Error("This queued change has no matching cloud account. Save or delete the slot again while signed in.");
         }
-        return current.operation === "upload" ? this.uploadQueuedRecord(current.record) : this.deleteQueuedRemote(current.slot);
+        return current.operation === "upload" ? this.uploadQueuedRecord(current.record) : this.deleteQueuedRemote(current.slot, current.deletedAt);
       }, async (queued) => {
         if (queued.target !== "steam") return;
         const steam = getSteam();

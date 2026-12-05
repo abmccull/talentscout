@@ -269,8 +269,8 @@ const ACCOUNT_BYTES = 256 * 1024 * 1024;
 const ACCOUNT_FILES = 64;
 const REVISION_INDEX = "talentscout_revisions.json";
 const HEX = "[a-f0-9]{64}";
-const REVISION_NAME = new RegExp(`^tsv([56])_([0-5])_([sd])_(${HEX})_(root|${HEX}(?:-${HEX})?)\\.json$`);
-const LEGACY_BASE = new RegExp(`^tsv[56]_base_([0-5])_(${HEX})\\.json$`);
+const REVISION_NAME = new RegExp(`^tsv([1-9][0-9]*)_([0-5])_([sd])_(${HEX})_(root|${HEX}(?:-${HEX})?)\\.json$`);
+const LEGACY_BASE = new RegExp(`^tsv[567]_base_([0-5])_(${HEX})\\.json$`);
 
 function readCache(cloud, files) {
   try {
@@ -289,6 +289,7 @@ function revisionInventory(cloud) {
   const files = inventory(cloud);
   const revisions = [];
   const hidden = new Set();
+  const newerSlots = new Set();
   const cache = readCache(cloud, files);
   for (const [name, bytes] of files) {
     const base = LEGACY_BASE.exec(name);
@@ -296,6 +297,7 @@ function revisionInventory(cloud) {
     const match = REVISION_NAME.exec(name);
     if (!match) continue;
     const [, version, slot, kind, id, parentIds] = match;
+    if (!supportsSaveSchema(Number(version))) { newerSlots.add(Number(slot)); continue; }
     const parents = parentIds === "root" ? [] : parentIds.split("-");
     for (const parent of parents) hidden.add(slot + ":" + parent);
     revisions.push({ slot: Number(slot), name, bytes, kind, id, parents, version: Number(version) });
@@ -310,7 +312,7 @@ function revisionInventory(cloud) {
       revisions.push({ slot, name, bytes: files.get(name), kind: "legacy", id: meta.digest, parents: [], meta });
     }
   }
-  return { files, revisions, heads: revisions.filter(node => !hidden.has(node.slot + ":" + node.id)), cache };
+  return { files, revisions, newerSlots, heads: revisions.filter(node => !hidden.has(node.slot + ":" + node.id)), cache };
 }
 
 function verifiedWire(cloud, state, node, reserve = () => {}) {
@@ -367,6 +369,7 @@ function readRevision(cloud, slot, reserve = () => {}, expectedDigest) {
   slotFile(slot);
   assertExpectedDigest(expectedDigest);
   const state = revisionInventory(cloud);
+  if (state.newerSlots.has(slot)) throw revisionConflict("This Steam career requires a newer version of Talent Scout.");
   const options = state.heads.filter(node => node.slot === slot);
   if (expectedDigest === undefined && options.length > 1) throw revisionConflict("Choose which Steam career to open.");
   const node = expectedDigest === undefined ? options[0] : options.find(entry => entry.id === expectedDigest);
@@ -389,6 +392,7 @@ function revisionBudget(files, additions, slot, reserveDeletion = false) {
 function commitRevision(cloud, slot, binary, encoding, guard, deletedAt) {
   slotFile(slot);
   const state = revisionInventory(cloud);
+  if (state.newerSlots.has(slot)) throw revisionConflict("This Steam career requires a newer version of Talent Scout.");
   const heads = state.heads.filter(node => node.slot === slot);
   const reviewed = typeof guard === "string" && guard.startsWith("review:");
   const token = reviewed ? guard.slice(7) : guard;
@@ -401,7 +405,7 @@ function commitRevision(cloud, slot, binary, encoding, guard, deletedAt) {
   let row;
   // v5 clients do not enumerate v6 files. An old installation can advance its
   // own branch while a new client retains both descendants for review.
-  let version = heads.some(head => head.version === 6) ? 6 : 5;
+  let version = Math.max(5, ...heads.map(head => head.version ?? 5));
   if (binary === null) {
     if (!Number.isSafeInteger(deletedAt) || deletedAt < 0) throw new Error("Invalid Steam deletion date.");
     wire = JSON.stringify({ savedAt: deletedAt });
@@ -410,12 +414,13 @@ function commitRevision(cloud, slot, binary, encoding, guard, deletedAt) {
     const source = decodeUtf8SavePayload(encoding === "gzip" ? unpack(binary) : binary);
     const record = JSON.parse(source);
     const meta = slotMetadata(record, slot);
-    version = record.schemaVersion;
-    if (version === 5 && heads.some(head => head.version === 6)) {
-      throw revisionConflict("This career requires a newer save format. Its current revision was preserved.");
-    }
+    const minimumVersion = version;
     if (!record.state || typeof record.state !== "object" || Array.isArray(record.state)) throw new Error("Missing Steam Cloud save state.");
     const packed = packSaveRecord(record);
+    version = packed.schemaVersion;
+    if (version < minimumVersion) {
+      throw revisionConflict("This career requires a newer save format. Its current revision was preserved.");
+    }
     wire = PREFIX + gzipSync(packed === record ? source : JSON.stringify(packed), { level: 6 }).toString("base64");
     row = { ...meta, contentDigest: contentDigest(packed) };
   }
@@ -434,7 +439,7 @@ function commitRevision(cloud, slot, binary, encoding, guard, deletedAt) {
   // A v5 fixed-name slot can be edited by an older installation; verify its bytes
   // and retain its acknowledged digest so a compacted descendant does not resurrect it.
   for (const base of bases.filter(node => node.kind === "legacy")) verifiedWire(cloud, state, base);
-  const legacyMarkers = bases.filter(node => node.kind === "legacy" || (version === 6 && node.version === 5))
+  const legacyMarkers = bases.filter(node => node.kind === "legacy" || (node.version && node.version < version))
     .map(node => `tsv${version}_base_${slot}_${node.id}.json`);
   revisionBudget(state.files, [[name, Buffer.byteLength(wire)], [REVISION_INDEX, INDEX_LIMIT - 1],
     ...legacyMarkers.map(marker => [marker, 1])], slot, binary !== null);
@@ -454,8 +459,8 @@ function commitRevision(cloud, slot, binary, encoding, guard, deletedAt) {
     // descendant until the marker exists so replay cannot resurrect that root.
     const needsLegacyMarker = node.parents.some(parent => published.revisions.some(base =>
       base.slot === slot && base.kind === "legacy" && base.id === parent) &&
-      ![5, 6].some(v => published.files.has(`tsv${v}_base_${slot}_${parent}.json`)));
-    const upgradeSource = node.version === 5 && published.files.has(`tsv6_base_${slot}_${node.id}.json`);
+      ![5, 6, 7].some(v => published.files.has(`tsv${v}_base_${slot}_${parent}.json`)));
+    const upgradeSource = [6, 7].some(v => v > (node.version ?? 0) && published.files.has(`tsv${v}_base_${slot}_${node.id}.json`));
     if (!needsLegacyMarker && !upgradeSource && node.slot === slot && node.kind !== "legacy" && obsolete.has(node.id) &&
         !published.heads.some(head => head === node || head.parents.includes(node.id))) cloud.deleteFile(node.name);
   }

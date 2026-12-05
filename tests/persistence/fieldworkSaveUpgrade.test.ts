@@ -113,7 +113,7 @@ describe("fieldwork envelope upgrades", () => {
 
   it("preserves newer saves during read and autosave, including unknown fieldwork content inside a supported envelope", async () => {
     const { row } = await installV5();
-    await db.saves.update(slot, { schemaVersion: 7 });
+    await db.saves.update(slot, { schemaVersion: 8 });
     const own = migrateSaveRecord(golden);
     await expect(loadGameWithRecovery(slot)).rejects.toMatchObject({ code: "FUTURE_VERSION" });
     await expect(saveGameWithResult(slot, golden.name, own.state)).rejects.toMatchObject({ code: "FUTURE_VERSION" });

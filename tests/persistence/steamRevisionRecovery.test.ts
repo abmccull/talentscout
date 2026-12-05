@@ -94,7 +94,7 @@ describe("Steam careers changed on two devices", () => {
     const restored = native.readRevision(cloud, 0, undefined, upgraded);
     expect(JSON.parse(gunzipSync(restored!).toString())).toMatchObject({ schemaVersion: 6, week: 4 });
     expect(cloud.files.has("talentscout_0.json")).toBe(true);
-    expect(() => native.commitRevision(cloud, 0, gzipSync(record(5, 0, 7)), "gzip", upgraded)).toThrow();
+    expect(() => native.commitRevision(cloud, 0, gzipSync(record(5, 0, 8)), "gzip", upgraded)).toThrow();
     expect(week(cloud)).toBe(4);
   });
 

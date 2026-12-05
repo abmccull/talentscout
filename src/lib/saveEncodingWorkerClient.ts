@@ -40,7 +40,7 @@ async function encodeWithWorker(state: GameState): Promise<EncodedSaveState | nu
           return;
         }
         const encoded = data?.ok ? data.payload : undefined;
-        resolve(encoded?.compressedState instanceof Uint8Array && encoded.compressedState.byteLength > 0 &&
+        resolve((encoded?.schemaVersion === 6 || encoded?.schemaVersion === 7) && encoded.compressedState instanceof Uint8Array && encoded.compressedState.byteLength > 0 &&
           Number.isSafeInteger(encoded.logicalBytes) && encoded.logicalBytes > 0 &&
           encoded.logicalBytes <= MAX_SAVE_LOGICAL_BYTES ? encoded : null);
       };

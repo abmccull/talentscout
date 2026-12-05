@@ -8,7 +8,7 @@ import { migrateSaveRecord, migrateSaveState } from "@/lib/db";
 describe("v5 and v6 career envelopes", () => {
   it("preserves a native golden career and isolates both the live state and a second load", () => {
     const record = migrateSaveRecord(golden);
-    expect(record.schemaVersion).toBe(CURRENT_SAVE_SCHEMA_VERSION);
+    expect(record.schemaVersion).toBe(6);
     expect(record.state.runManifest.rootSeed).toBe(record.state.seed);
     expect(record.state.runManifest.integrity).toBe("standard");
     expect(record.state).toEqual(golden.state);
