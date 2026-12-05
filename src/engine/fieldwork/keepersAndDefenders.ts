@@ -155,7 +155,7 @@ export const keepersAndDefenders: Record<string, { brief: BriefEntry; problems: 
       {
         id: "cb-stopper-two-striker-exchange", phase: "recovery",
         partners: ["CB"], opponents: ["ST"],
-        formats: ["eleven"], system: "opposingPair", questions: ["trial-CB","defensiveIntervention"],
+        formats: ["eleven"], system: "opposingPair", questions: ["defensiveIntervention"],
         opening: "One of two forwards drops away from the back line.",
         partner: "The covering centre-back stays central rather than following short.",
         opponent: "The second forward begins a run into the space behind the dropping striker.",

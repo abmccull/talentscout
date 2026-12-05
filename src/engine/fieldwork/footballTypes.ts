@@ -1,11 +1,11 @@
 import type { PlayerAttribute, PlayerRole, PlayerTrait, Position, TacticalIdentity } from "../core/types";
 
 export type FieldworkFormat = "eleven" | "smallSided" | "futsal" | "informal";
-export type FieldworkCatalogueVersion = 1 | 2;
+export type FieldworkCatalogueVersion = 1 | 2 | 3;
 /** Increment when new bookings may draw from an expanded set of tactical problems. */
-export const FIELDWORK_CATALOGUE_VERSION = 2;
+export const FIELDWORK_CATALOGUE_VERSION = 3;
 export function isFieldworkCatalogueVersion(value: unknown): value is FieldworkCatalogueVersion {
-  return value === 1 || value === FIELDWORK_CATALOGUE_VERSION;
+  return value === 1 || value === 2 || value === FIELDWORK_CATALOGUE_VERSION;
 }
 export type FieldworkVantage = "actor" | "partner" | "opponent" | "wide";
 export type FieldworkPhase = "buildup" | "progression" | "box" | "recovery" | "press" | "transition" | "restart";

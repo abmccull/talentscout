@@ -26,7 +26,7 @@ describe("football incidents", () => {
   });
   it("reaches every positional problem and both distinct recorded outcomes", () => {
     expect(FIELDWORK_BRIEFS).toHaveLength(41);
-    expect(FIELDWORK_PROBLEMS).toHaveLength(82);
+    expect(FIELDWORK_PROBLEMS).toHaveLength(86);
     expect(FIELDWORK_MATCHUPS).toHaveLength(8);
     const reached = new Set<string>();
     const signatures = new Set<string>();
@@ -34,7 +34,7 @@ describe("football incidents", () => {
     expect(signatures.size).toBe(FIELDWORK_PROBLEMS.length);
     for (const position of new Set(slots)) {
       const problems=FIELDWORK_PROBLEMS.filter(p=>p.position===position);
-      expect(problems).toHaveLength(position==="RB" ? 10 : 8);
+      expect(problems).toHaveLength(["RB", "RW", "CAM"].includes(position) ? 10 : 8);
       expect(problems.some(p=>p.questions.includes(trialRoleQuestion(position)))).toBe(true);
       for(let spell=0;spell<800;spell++) {
         const incident=resolveFieldworkIncident(visit(position,spell))!;
@@ -43,6 +43,31 @@ describe("football incidents", () => {
       }
     }
     expect(reached.size).toBe(FIELDWORK_PROBLEMS.length * 2);
+  });
+
+  it("keeps adjacent jobs out of the director's exact return question", () => {
+    const adjacent = [
+      "cb-stopper-two-striker-exchange", "cdm-screen-wide-decoy", "cdm-winner-first-time-set",
+      "cm-carrier-crowded-carry", "cam-between-lines-pocket-reception", "cam-channel-outside-centre-back",
+      "cam-channel-cross-pitch-carry", "rw-outlet-long-to-feet", "st-channel-drags-cover",
+    ];
+    for (const id of adjacent) {
+      const problem = getFieldworkProblem(id)!;
+      expect(problem.questions.length, id).toBeGreaterThan(0);
+      for (const resolution of [0, 1] as const) {
+        const passage = { position: problem.position, minute: 56, route: 0 as const, completed: resolution === 0,
+          fieldwork: { version: 1 as const, problemId: id, actorId: "player", partnerId: "support", opponentId: "marker", resolution } };
+        expect(rolePassageAnswers(passage, trialRoleQuestion(problem.position)), id).toBe(false);
+        expect(rolePassageAnswers(passage, problem.briefId), id).toBe(true);
+      }
+    }
+    for (const position of ["CAM", "RW"] as const) {
+      const added = FIELDWORK_PROBLEMS.filter(p => p.position === position && p.introducedIn === 3);
+      expect(added).toHaveLength(2);
+      expect(added.every(p => p.questions.includes(trialRoleQuestion(position)))).toBe(true);
+      const priorDraws = Array.from({ length: 250 }, (_, spell) => resolveFieldworkIncident({ ...visit(position, spell), catalogueVersion: 2 }));
+      expect(priorDraws.every(i => i && !added.some(p => p.id === i.problemId))).toBe(true);
+    }
   });
 
   it("gives a right back real far-post tests and preserves the earlier draw", () => {

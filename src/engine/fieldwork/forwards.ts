@@ -176,7 +176,7 @@ export const forwards: Record<string, { brief: BriefEntry; problems: readonly Pr
       {
         id: "rw-outlet-long-to-feet", phase: "transition",
         partners: ["CM","ST"], opponents: ["LB"],
-        formats: ["eleven","smallSided"], questions: ["trial-RW","trial-LW","receivingPressure"],
+        formats: ["eleven","smallSided"], questions: ["receivingPressure"],
         opening: "A direct outlet drops towards the winger under pressure.",
         partner: "A teammate approaches from inside to collect a layoff.",
         opponent: "The fullback gets tight behind the receiver as the ball drops.",
@@ -320,7 +320,7 @@ export const forwards: Record<string, { brief: BriefEntry; problems: readonly Pr
       {
         id: "st-channel-drags-cover", phase: "progression",
         partners: ["LW","RW","CAM"], opponents: ["CB"],
-        formats: ["eleven","smallSided"], questions: ["trial-ST","chanceCreation"],
+        formats: ["eleven","smallSided"], questions: ["chanceCreation"],
         opening: "A fullback drops to cover the striker's run towards the channel.",
         partner: "A teammate runs inside as the striker moves away from goal.",
         opponent: "The centre-back turns to follow the striker outwards.",

@@ -39,7 +39,7 @@ afterEach(() => {
 describe("field visit witness", () => {
   it("keeps the booked catalogue shared by owner and associate across upgrades and resolved visits", () => {
     const newGround=resolveGroundBooking({country:"england",setting:"academy",format:"elevenAside",seed:"shared-booking",season:1,week:2,day:0});
-    expect(newGround.fieldworkCatalogueVersion).toBe(2);
+    expect(newGround.fieldworkCatalogueVersion).toBe(3);
     const oldGround={...newGround};
     delete oldGround.fieldworkCatalogueVersion;
     const slots:Position[]=["GK","RB","CB","CB","LB","CDM","CM","CM","RW","LW","ST"];

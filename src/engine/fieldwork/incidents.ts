@@ -1,6 +1,7 @@
 import type { Position, TacticalIdentity } from "../core/types";
 import { createRNG } from "../rng";
 import { forwards } from "./forwards";
+import { directorProblems } from "./directorProblems";
 import { keepersAndDefenders } from "./keepersAndDefenders";
 import { midfielders } from "./midfielders";
 import { localFieldworkProblems, localSystems } from "./localFootball";
@@ -13,8 +14,13 @@ export type { FieldworkFormat, FieldworkIncident, FieldworkInput, FieldworkParti
 // Published v1 IDs and sentences are archive content. A changed incident goes in a new version.
 const authored = Object.values({ ...keepersAndDefenders, ...midfielders, ...forwards });
 export const FIELDWORK_BRIEFS = authored.map(entry => entry.brief);
-export const FIELDWORK_PROBLEMS: readonly FieldworkProblem[] = authored.flatMap(({ brief, problems }) =>
-  problems.map(problem => ({ ...brief, ...problem })));
+export const FIELDWORK_PROBLEMS: readonly FieldworkProblem[] = authored.flatMap(({ brief, problems }) => {
+  const additions = directorProblems[brief.briefId] ?? [];
+  return [
+    ...problems.map(problem => ({ ...brief, ...problem })),
+    ...additions.map(problem => ({ ...brief, ...problem, introducedIn: 3 as const })),
+  ];
+});
 const byId = new Map([...FIELDWORK_PROBLEMS, ...localFieldworkProblems].map(problem => [problem.id, problem]));
 const byPosition = new Map<Position, FieldworkProblem[]>();
 for (const problem of byId.values()) {

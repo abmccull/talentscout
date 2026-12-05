@@ -23,7 +23,7 @@ export const midfielders: Record<string, { brief: BriefEntry; problems: readonly
       {
         id: "cdm-screen-wide-decoy", phase: "transition",
         partners: ["CM","CB"], opponents: ["CAM","ST"],
-        formats: ["eleven","smallSided"], questions: ["defensiveIntervention","trial-CDM"],
+        formats: ["eleven","smallSided"], questions: ["defensiveIntervention"],
         opening: "A decoy moves wide as the ball changes sides.",
         partner: "The near teammate is still ahead of the ball when the decoy moves.",
         opponent: "The decoy looks back and takes another step away from the centre.",
@@ -89,7 +89,7 @@ export const midfielders: Record<string, { brief: BriefEntry; problems: readonly
       {
         id: "cdm-winner-first-time-set", phase: "transition",
         partners: ["CB","CM"], opponents: ["CAM","ST"],
-        formats: ["eleven","smallSided"], questions: ["defensiveIntervention","trial-CDM"],
+        formats: ["eleven","smallSided"], questions: ["defensiveIntervention"],
         opening: "The ball comes into a receiver who can set it first time.",
         partner: "The covering teammate has turned towards their own goal.",
         opponent: "The opponent opens up for a first-time layoff.",
@@ -254,7 +254,7 @@ export const midfielders: Record<string, { brief: BriefEntry; problems: readonly
       {
         id: "cm-carrier-crowded-carry", phase: "progression",
         partners: ["CM","CAM"], opponents: ["CM","CDM"],
-        formats: ["eleven","smallSided"], questions: ["receivingPressure","trial-CM"],
+        formats: ["eleven","smallSided"], questions: ["receivingPressure"],
         opening: "A short pass finds the eight between two narrow lines.",
         partner: "The teammate beyond the first marker shows briefly for a return.",
         opponent: "The nearest marker turns to follow the eight's first touch.",
@@ -275,7 +275,7 @@ export const midfielders: Record<string, { brief: BriefEntry; problems: readonly
       {
         id: "cam-between-lines-pocket-reception", phase: "progression",
         partners: ["LW","RW"], opponents: ["CM","CDM"],
-        formats: ["eleven","smallSided"], questions: ["trial-CAM","chanceCreation"],
+        formats: ["eleven","smallSided"], questions: ["chanceCreation"],
         opening: "The ten finds a pocket behind the nearest opposing midfielder.",
         partner: "The wide runner stays outside the far defender until the pass is played.",
         opponent: "The midfielder turns towards the passer and leaves a shoulder free.",
@@ -374,7 +374,7 @@ export const midfielders: Record<string, { brief: BriefEntry; problems: readonly
       {
         id: "cam-channel-outside-centre-back", phase: "progression",
         partners: ["LB","RB"], opponents: ["CB"],
-        formats: ["eleven"], system: "opposingThree", questions: ["trial-CAM","chanceCreation"],
+        formats: ["eleven"], system: "opposingThree", questions: ["chanceCreation"],
         opening: "The ten drifts wide towards the outside centre-back.",
         partner: "The fullback starts a run beyond the ball on the touchline.",
         opponent: "The outside centre-back follows the ten away from the box.",
@@ -386,7 +386,7 @@ export const midfielders: Record<string, { brief: BriefEntry; problems: readonly
       {
         id: "cam-channel-cross-pitch-carry", phase: "progression",
         partners: ["LW","RW"], opponents: ["CM","CDM"],
-        formats: ["eleven","smallSided"], questions: ["trial-CAM"],
+        formats: ["eleven","smallSided"], questions: ["chanceCreation"],
         opening: "A narrow midfield follows the ten across the pitch.",
         partner: "The far winger holds the width while other support comes short.",
         opponent: "The nearest marker tracks the carry across rather than stepping in.",
