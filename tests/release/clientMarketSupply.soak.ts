@@ -147,4 +147,3 @@ describe.runIf(Boolean(output) && process.env.AGENCY_WEEK_CASE==="demand")("orga
     },null,2)+"\n");
   },900_000);
 });
-

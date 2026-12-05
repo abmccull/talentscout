@@ -102,4 +102,3 @@ it("settles a presser into a standing guard as his momentum dies", () => {
     previous = position;
   }
 });
-

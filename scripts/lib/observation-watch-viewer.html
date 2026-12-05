@@ -75,5 +75,3 @@ $("inspection").ontoggle=()=>{if($("inspection").open){pause();seek(current);}el
 $("play").onclick=async()=>{const ticket=++turn;movingPictures();try{await Promise.all(Object.values(vids).map(async v=>{v.currentTime=0;v.playbackRate=1;await v.play();}));const monitor=()=>{if(ticket!==turn)return;read();if(Object.values(vids).some(v=>!v.paused&&!v.ended))requestAnimationFrame(monitor);};monitor();}catch(e){$("status").textContent="Playback could not start: "+e.message;}};
 render();
 </script></body></html>
-
-
