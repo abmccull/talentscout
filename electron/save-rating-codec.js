@@ -2,9 +2,12 @@
 
 // Pure JSON codec shared by the renderer and Electron. Per-match property order is
 // retained so restoring a save reproduces its original JSON, including custom stats.
-const CURRENT_SAVE_SCHEMA_VERSION = 6;
+const { packCareerTables, unpackCareerTables, ratingStateSchemaVersion } = require("./save-career-tables");
+const CURRENT_SAVE_SCHEMA_VERSION = 7;
+// Desktop transport and local gzip both cap logical bytes at 96 MiB. Leave room for the enclosing slot header.
+const MAX_LEGACY_BODY_BYTES = 96 * 1024 * 1024 - 64 * 1024;
 // The envelope is additive. Older clip formats retain their own independent recording version.
-const supportsSaveSchema = version => version === 5 || version === CURRENT_SAVE_SCHEMA_VERSION;
+const supportsSaveSchema = version => version === 5 || version === 6 || version === CURRENT_SAVE_SCHEMA_VERSION;
 const FORMAT = "TSMR1";
 const PLAYER = -1;
 const FIXTURE = -2;
@@ -21,7 +24,7 @@ function equalTable(left, right) {
   return keys.length === other.length && keys.every((key, i) => key === other[i] && equalTable(left[key], right[key]));
 }
 
-function packRatingState(state) {
+function packLegacyRatings(state) {
   if (!isObject(state) || !isObject(state.matchRatings) || !isObject(state.fixtures)) return state;
   const tables = Object.entries(state.matchRatings);
   if (!tables.length || !tables.every(([, table]) => isObject(table))) return state;
@@ -71,6 +74,26 @@ function packRatingState(state) {
   return { ...state, fixtures, matchRatings: [FORMAT, [...players.keys()], schemas, packedTables] };
 }
 
+function prepareWireState(state) {
+  let packed = packLegacyRatings(state);
+  let text = JSON.stringify(packed);
+  if (isObject(packed) && ratingStateSchemaVersion(packed) === 6 && text.length > MAX_LEGACY_BODY_BYTES / 3 &&
+    (text.length > MAX_LEGACY_BODY_BYTES || new TextEncoder().encode(text).byteLength > MAX_LEGACY_BODY_BYTES)) {
+    packed = packCareerTables(packed);
+    text = JSON.stringify(packed);
+  }
+  return { packed, text, schemaVersion: ratingStateSchemaVersion(packed) };
+}
+
+function packRatingState(state) {
+  return prepareWireState(state).packed;
+}
+
+function serializeRatingState(state) {
+  const { text, schemaVersion } = prepareWireState(state);
+  return { text, schemaVersion };
+}
+
 function invalid() {
   throw new Error("Invalid compressed match ratings.");
 }
@@ -78,7 +101,8 @@ function invalid() {
 function packSaveRecord(record) {
   if (!isObject(record) || !supportsSaveSchema(record.schemaVersion)) return record;
   const state = packRatingState(record.state);
-  return state === record.state ? record : { ...record, state };
+  const schemaVersion = ratingStateSchemaVersion(state) === 7 ? 7 : record.schemaVersion;
+  return state === record.state && schemaVersion === record.schemaVersion ? record : { ...record, state, schemaVersion };
 }
 
 // The native file dialog also accepts arbitrary user JSON. Preserve those files verbatim.
@@ -94,10 +118,6 @@ function packSaveFileText(text) {
 }
 
 function unpackRatingState(state) {
-  if (!isObject(state) || !Array.isArray(state.matchRatings) || state.matchRatings[0] !== FORMAT) return state;
-  const [, players, schemas, tables] = state.matchRatings;
-  if (!Array.isArray(players) || !players.every(id => typeof id === "string")
-    || !Array.isArray(schemas) || !isObject(tables) || !isObject(state.fixtures)) invalid();
   // The encoded byte ceiling also applies to raw values. Dictionary strings can
   // recur many times in a tiny file, so charge each reconstructed use separately.
   let fieldsRemaining = MAX_RECONSTRUCTED_FIELDS;
@@ -107,6 +127,11 @@ function unpackRatingState(state) {
     charactersRemaining -= characters;
     if (fieldsRemaining < 0 || charactersRemaining < 0) invalid();
   };
+  state = unpackCareerTables(state, charge);
+  if (!isObject(state) || !Array.isArray(state.matchRatings) || state.matchRatings[0] !== FORMAT) return state;
+  const [, players, schemas, tables] = state.matchRatings;
+  if (!Array.isArray(players) || !players.every(id => typeof id === "string")
+    || !Array.isArray(schemas) || !isObject(tables) || !isObject(state.fixtures)) invalid();
   const schemaCosts = schemas.map(keys => {
     if (!Array.isArray(keys)) invalid();
     charge(keys.length, 0);
@@ -171,4 +196,5 @@ function unpackRatingState(state) {
   return { ...state, fixtures, matchRatings: ratings };
 }
 
-module.exports = { CURRENT_SAVE_SCHEMA_VERSION, supportsSaveSchema, packRatingState, unpackRatingState, packSaveRecord, packSaveFileText };
+module.exports = { CURRENT_SAVE_SCHEMA_VERSION, supportsSaveSchema, packRatingState, serializeRatingState, ratingStateSchemaVersion,
+  unpackRatingState, packSaveRecord, packSaveFileText };
