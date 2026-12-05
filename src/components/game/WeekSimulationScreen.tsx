@@ -969,8 +969,8 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
             </section>
           </div>
 
-          <footer className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 mt-4 flex shrink-0 flex-col gap-3 border-t border-[var(--border)] bg-[var(--surface)] px-3 py-3 sm:flex-row sm:items-center sm:justify-between md:bottom-0 lg:static lg:px-0">
-            <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:items-center">
+          <footer className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 mt-4 flex shrink-0 flex-col gap-3 border-t border-[var(--border)] bg-[var(--surface)] px-3 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between md:bottom-0 lg:static lg:px-0">
+            <div className="grid w-full min-w-0 grid-cols-1 gap-2 sm:flex sm:w-auto sm:max-w-full sm:flex-wrap sm:items-center">
               {!isComplete && <ContinueDecisionButton />}
               {isComplete ? (
                 <Button
