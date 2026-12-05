@@ -28,7 +28,28 @@ for (const [index, seed] of expected.entries()) {
     if (world.firstTwelveOnly || !Array.isArray(world.visits) || world.visits.length < 12 ||
         !Number.isInteger(world.firstSeason) || !Number.isInteger(world.weeks) || world.weeks <= 0 ||
         !world.visits.some(v => v.season === world.firstSeason + 4)) throw Error("Five-season follow-up missing");
-    if (new Set(world.visits.map(v => v.fixtureId)).size !== world.visits.length) throw Error("Repeated physical fixture");
+    const seasons = new Set(world.visits.map(v => v.season));
+    if (seasons.size !== 5 || !Array.from({length: 5}, (_, i) => world.firstSeason + i).every(s => seasons.has(s))) {
+      throw Error("Incomplete season coverage");
+    }
+    const fixtures = new Set();
+    let previous;
+    for (const visit of world.visits) {
+      if (typeof visit.fixtureId !== "string" || !visit.fixtureId || fixtures.has(visit.fixtureId)) throw Error("Invalid or repeated physical fixture");
+      fixtures.add(visit.fixtureId);
+      if (!Number.isInteger(visit.week) || visit.week < 1 || (previous && (visit.season < previous.season ||
+          (visit.season === previous.season && visit.week <= previous.week)))) throw Error("Invalid fixture chronology");
+      previous = visit;
+      if (!Array.isArray(visit.policies)) throw Error("Missing observation policies");
+      const policyNames = new Set(visit.policies.map(p => p.position));
+      if (!policyNames.has("general") || policyNames.size !== visit.policies.length) throw Error("Missing or duplicate observation policy");
+      for (const policy of visit.policies) {
+        if (policy.position !== "general" && !positions.includes(policy.position)) throw Error("Unknown specialist");
+        if (![policy.seen, policy.briefs].every(ids => Array.isArray(ids) && ids.every(id => typeof id === "string")) ||
+            ![policy.eligibleSelections, policy.freshSelections].every(n => Number.isInteger(n) && n >= 0) ||
+            policy.freshSelections > policy.eligibleSelections || typeof policy.offersTwo !== "boolean") throw Error("Invalid observation counts");
+      }
+    }
     rawFiles[name] = createHash("sha256").update(raw).digest("hex");
     worlds.push(world);
   } catch (error) {

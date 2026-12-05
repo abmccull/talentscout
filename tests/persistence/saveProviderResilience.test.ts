@@ -314,15 +314,15 @@ describe.sequential("save provider resilience", () => {
 
     const restored = await provider.restoreRecoveryCopy(keptCloud.archived.id);
     expect(JSON.parse(restored.data)).toMatchObject({ currentWeek: 7 });
-    await vi.waitFor(() => {
+    await vi.waitFor(async () => {
       const remote = migrateSaveRecord(
         JSON.parse(steamState.blobs.get(2)!) as unknown,
       );
       expect(remote.state.currentWeek).toBe(7);
-    });
-    await expect(provider.getSyncStatus()).resolves.toMatchObject({
-      pendingCount: 0,
-      failedCount: 0,
+      expect(await provider.getSyncStatus()).toMatchObject({
+        pendingCount: 0,
+        failedCount: 0,
+      });
     });
   });
 

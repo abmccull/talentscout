@@ -318,8 +318,10 @@ async function attachPackagedApp(child, port, launchArgs) {
     }
   });
 
-  await page.waitForLoadState("domcontentloaded", { timeout: 30_000 });
-  await page.waitForURL(/^app:\/\/host\/play/, { timeout: 30_000 });
+  // CDP may attach after the initial document fired its lifecycle events.
+  // Wait for the live, trusted renderer and its document readiness instead.
+  await page.waitForFunction(() => location.protocol === "app:" && location.host === "host"
+    && location.pathname.startsWith("/play") && document.readyState !== "loading", undefined, { timeout: 60_000 });
 
   const cdp = await context.newCDPSession(page);
   await cdp.send("Network.enable");
@@ -330,6 +332,9 @@ async function attachPackagedApp(child, port, launchArgs) {
     uploadThroughput: 0,
     connectionType: "none",
   });
+  await cdp.send("Network.overrideNetworkState", {
+    offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0, connectionType: "none",
+  });
   // Browser networking controls do not disable the native Steam SDK. A fresh
   // isolated profile may proceed only when Steam cannot write externally.
   const steam = await steamUnavailableProbe(page);
@@ -338,20 +343,23 @@ async function attachPackagedApp(child, port, launchArgs) {
   }
 
   async function closeGracefully() {
-    try {
-      if (!page.isClosed()) await page.close({ runBeforeUnload: true });
-    } catch {
-      // The window may have already closed while Electron was quitting.
-    }
+    // Ask Electron's window to close, so its save-on-quit listener can finish.
+    // Closing the CDP target directly can destroy the renderer before it acknowledges the save.
+    const closeRequest = spawnSync("powershell.exe", [
+      "-NoProfile", "-NonInteractive", "-File",
+      fileURLToPath(new URL("./request-packaged-window-close.ps1", import.meta.url)),
+      "-ProcessIdentifier", String(child.pid),
+    ], { windowsHide: true, timeout: 15_000 });
+    const exited = await waitForProcessExit(child, 30_000);
     try {
       await browser.close();
     } catch {
       // The remote browser disappears when the Electron main process exits.
     }
-    const exited = await waitForProcessExit(child);
     if (!exited) await terminateProcessTree(child.pid);
     return {
       exitedWithoutForce: exited,
+      windowCloseRequested: closeRequest.status === 0,
       exitCode: child.exitCode,
       signalCode: child.signalCode,
       stdout,
@@ -989,7 +997,7 @@ async function main() {
     "7za.exe",
   );
   const sevenZip = existsSync(bundledSevenZip) ? bundledSevenZip : "7z";
-  const archiveTest = spawnSync(sevenZip, ["t", INSTALLER], {
+  const archiveTest = spawnSync(sevenZip, ["t", "-mmt=1", INSTALLER], {
     cwd: ROOT,
     encoding: "utf8",
     windowsHide: true,
@@ -997,6 +1005,8 @@ async function main() {
   });
   evidence.installerInspection = {
     archiveIntegrityExitCode: archiveTest.status,
+    diagnostic: archiveTest.status === 0 ? null : (archiveTest.error?.message
+      ?? [archiveTest.stdout, archiveTest.stderr].filter(Boolean).join("\n").slice(-1500)),
     archiveIntegrityPassed: archiveTest.status === 0 && /Everything is Ok/.test(archiveTest.stdout),
     warning: /data after the end of archive/i.test(archiveTest.stdout)
       ? "Expected NSIS executable tail reported by 7-Zip"

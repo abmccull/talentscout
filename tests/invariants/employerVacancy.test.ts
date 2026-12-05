@@ -10,7 +10,7 @@ import { settleEmployerTrialFootball } from "@/engine/youth/employerTrialFootbal
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { useGameStore } from "@/stores/gameStore";
 
-vi.mock("@/lib/saveProvider", () => ({
+vi.mock("@/lib/activeSaveProvider", () => ({
   getActiveSaveProvider: async () => ({ save: async () => undefined }),
   isSupabaseCloudSaveActive: async () => false,
 }));
