@@ -328,6 +328,7 @@ function selectParticipants(
   takeBestPlayers(roster, selected, 4, (player) => positionGroup(player.position) === "def");
   takeBestPlayers(roster, selected, 3, (player) => positionGroup(player.position) === "mid");
   takeBestPlayers(roster, selected, 3, (player) => positionGroup(player.position) === "att");
+  takeBestPlayers(roster, selected, 11, (player) => player.position !== "GK");
   takeBestPlayers(roster, selected, 11, () => true);
 
   const starters = [...selected.values()].sort(comparePlayers).slice(0, 11);

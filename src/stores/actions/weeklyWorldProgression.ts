@@ -48,7 +48,7 @@ export function processWeeklyWorldProgression(
   let state = advanceWeek(synchronized, tick);
   // Close residual XI/GK gaps that only become visible after lifecycle apply
   // (loan returns, rejected claims, season-end settlement interactions).
-  state = repairCompetitiveRosterGaps(state, football);
+  if (!tick.endOfSeasonTriggered) state = repairCompetitiveRosterGaps(state, football);
   state = processNPCDelegations(state, input.rng).state;
   state = processInternationalTravelLifecycle(state, input.bookedTravelExecuted);
   state = {

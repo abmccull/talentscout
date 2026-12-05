@@ -81,11 +81,11 @@ export function getEligibleMatchRoster(
       && player.clubId === club.id && !player.injured
       && (discipline[player.id]?.suspensionWeeksRemaining ?? 0) <= 0);
   const seniors = eligible([...club.playerIds, ...(club.loanedInPlayerIds ?? [])]);
-  const needsCover = seniors.length < COMPETITIVE_REGISTERED_FLOOR;
+  const needsOutfield = seniors.filter(player => player.position !== "GK").length < COMPETITIVE_REGISTERED_FLOOR - 1;
   const needsKeeper = !seniors.some((player) => player.position === "GK");
-  if (!needsCover && !needsKeeper) return seniors;
+  if (!needsOutfield && !needsKeeper) return seniors;
   const selected = new Set(seniors.map((player) => player.id));
   const academy = eligible(club.academyPlayerIds ?? []).filter((player) =>
-    !selected.has(player.id) && (needsCover || player.position === "GK"));
+    !selected.has(player.id) && (player.position === "GK" ? needsKeeper || seniors.length < COMPETITIVE_REGISTERED_FLOOR : needsOutfield));
   return [...seniors, ...academy];
 }

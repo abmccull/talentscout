@@ -390,6 +390,13 @@ export function selectStartingXI(
 
   if (eligible.length <= 11) return eligible.sort(compareSelection);
 
+  const fillRemainingPlaces = (selected: Player[], remaining: Player[]) => {
+    const usedKeeper = selected.some(player => player.position === "GK");
+    remaining.sort((a, b) => (usedKeeper ? Number(a.position === "GK") - Number(b.position === "GK") : 0)
+      || compareSelection(a, b));
+    selected.push(...remaining.slice(0, 11 - selected.length));
+  };
+
   const managerProfile = manager ?? (club as Club & { manager?: ManagerProfile }).manager;
   if (!managerProfile) {
     eligible.sort(compareSelection);
@@ -411,14 +418,7 @@ export function selectStartingXI(
     take(new Set<Position>(["CDM", "CM", "CAM"]), 4);
     take(new Set<Position>(["LW", "RW", "ST"]), 2);
 
-    for (const player of eligible) {
-      if (selected.length >= 11) break;
-      if (!selectedIds.has(player.id)) {
-        selected.push(player);
-        selectedIds.add(player.id);
-      }
-    }
-
+    if (selected.length < 11) fillRemainingPlaces(selected, eligible.filter(player => !selectedIds.has(player.id)));
     return selected;
   }
 
@@ -465,7 +465,7 @@ export function selectStartingXI(
   }
   if (selected.length < 11) {
     const remaining = candidates.filter(candidate => !candidate.chosen).map(candidate => candidate.player);
-    selected.push(...remaining.sort(compareSelection).slice(0, 11 - selected.length));
+    fillRemainingPlaces(selected, remaining);
   }
 
   return selected;

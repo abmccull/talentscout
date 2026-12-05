@@ -12,6 +12,7 @@ import type { FreeAgent, GameState, Player, Position } from "@/engine/core/types
 import {
   assessClubAffordabilityFromContext,
   buildClubAffordabilityContext,
+  getOutstandingLoanWages,
 } from "@/engine/finance/clubEconomics";
 import { calculatePlayerWeeklyWage } from "@/engine/finance/wages";
 import { generatePlayer } from "@/engine/players/generation";
@@ -21,6 +22,7 @@ import {
   listRegisteredAtClub,
 } from "@/engine/match/eligibleRoster";
 import { getSeasonLength } from "@/engine/core/gameDate";
+import { NPC_ACCEPTANCE_CHANCE } from "./pool";
 import {
   getLifecycleWorld,
   resolvePlayerMovements,
@@ -36,7 +38,7 @@ const EMERGENCY_OUTFIELD_ORDER: readonly Position[] = [
  * After advanceWeek, ensure every funded club still has a competitive
  * registered XI and at least one registered keeper.
  */
-export function repairCompetitiveRosterGaps(state: GameState, rng: RNG): GameState {
+export function repairCompetitiveRosterGaps(state: GameState, rng: RNG, openingWindow = false): GameState {
   if (!state.freeAgentPool) return state;
 
   const affordabilityContext = buildClubAffordabilityContext(
@@ -55,6 +57,7 @@ export function repairCompetitiveRosterGaps(state: GameState, rng: RNG): GameSta
     wage: number;
     signingBonus: number;
     contractLength: number;
+    emergency: boolean;
   }> = [];
 
   const thinTargets = Object.values(state.clubs)
@@ -67,7 +70,8 @@ export function repairCompetitiveRosterGaps(state: GameState, rng: RNG): GameSta
       };
     })
     .filter((entry) =>
-      entry.registered < COMPETITIVE_REGISTERED_FLOOR || entry.keepers === 0)
+      entry.registered < COMPETITIVE_REGISTERED_FLOOR || entry.keepers === 0 ||
+      (openingWindow && entry.registered < 30 && entry.registered - entry.keepers < COMPETITIVE_REGISTERED_FLOOR - 1))
     .sort((left, right) => left.registered - right.registered
       || left.keepers - right.keepers
       || left.club.id.localeCompare(right.club.id));
@@ -78,7 +82,7 @@ export function repairCompetitiveRosterGaps(state: GameState, rng: RNG): GameSta
     let registered = target.registered;
     let keepers = target.keepers;
 
-    const claimNext = (requireKeeper: boolean): boolean => {
+    const claimNext = (requireKeeper: boolean, emergency = true): boolean => {
       let chosenIndex = -1;
       let chosenWage = Number.POSITIVE_INFINITY;
       for (let index = 0; index < claimableAgents.length; index += 1) {
@@ -87,17 +91,21 @@ export function repairCompetitiveRosterGaps(state: GameState, rng: RNG): GameSta
         if (agent.releasedFrom === target.club.id) continue;
         const player = state.players[agent.playerId];
         if (!player) continue;
-        if (requireKeeper && player.position !== "GK") continue;
+        if (!emergency && (player.clubId || player.contractClubId || player.onLoan || player.injured ||
+          (state.disciplinaryRecords?.[player.id]?.suspensionWeeksRemaining ?? 0) > 0 || player.age < 18)) continue;
+        if ((player.position === "GK") !== requireKeeper) continue;
         const entry = affordabilityContext[target.club.id];
         if (!entry) continue;
         const affordability = assessClubAffordabilityFromContext(entry, {
           upfrontCost: agent.signingBonusExpectation,
-          weeklyWageCommitment: 0,
+          weeklyWageCommitment: emergency ? 0 : agent.wageExpectation,
+          contingentReserve: emergency ? 0 : getOutstandingLoanWages(entry.club),
         });
         if (affordability.remainingBudgetAfterReserve < 0) continue;
+        if (!emergency && (entry.club.budget <= 0 || !affordability.affordable)) continue;
         if (!requireKeeper) {
           const playerReputation = player.currentAbility / 2;
-          if (Math.abs(target.club.reputation - playerReputation) > 55) continue;
+          if (Math.abs(target.club.reputation - playerReputation) > (emergency ? 55 : 25)) continue;
         }
         if (
           agent.wageExpectation < chosenWage
@@ -109,6 +117,7 @@ export function repairCompetitiveRosterGaps(state: GameState, rng: RNG): GameSta
         }
       }
       if (chosenIndex < 0) return false;
+      if (!emergency && !rng.chance(NPC_ACCEPTANCE_CHANCE)) return false;
       const agent = claimableAgents[chosenIndex]!;
       const player = state.players[agent.playerId]!;
       claimedAgentIds.add(agent.playerId);
@@ -118,9 +127,13 @@ export function repairCompetitiveRosterGaps(state: GameState, rng: RNG): GameSta
         wage: agent.wageExpectation,
         signingBonus: agent.signingBonusExpectation,
         contractLength: player.age >= 32 ? 1 : player.age >= 29 ? 2 : 3,
+        emergency,
       });
       const entry = affordabilityContext[target.club.id];
-      if (entry) entry.currentWeeklyCommitment += Math.max(0, agent.wageExpectation);
+      if (entry) {
+        entry.currentWeeklyCommitment += Math.max(0, agent.wageExpectation);
+        entry.club = { ...entry.club, budget: entry.club.budget - agent.signingBonusExpectation };
+      }
       registered += 1;
       if (player.position === "GK") keepers += 1;
       return true;
@@ -167,6 +180,7 @@ export function repairCompetitiveRosterGaps(state: GameState, rng: RNG): GameSta
         wage,
         signingBonus: 0,
         contractLength: spawned.age >= 29 ? 2 : 3,
+        emergency: true,
       });
       entry.currentWeeklyCommitment += wage;
       registered += 1;
@@ -181,6 +195,11 @@ export function repairCompetitiveRosterGaps(state: GameState, rng: RNG): GameSta
     while (registered < COMPETITIVE_REGISTERED_FLOOR) {
       if (claimNext(false)) continue;
       if (!spawnEmergency(false)) break;
+    }
+    // An extra keeper can mask an outfield vacancy in an otherwise registered XI.
+    // Beyond the emergency floor only an affordable, accepted market offer fills it.
+    while (openingWindow && registered < 30 && registered - keepers < COMPETITIVE_REGISTERED_FLOOR - 1) {
+      if (!claimNext(false, false)) break;
     }
   }
 
@@ -197,8 +216,8 @@ export function repairCompetitiveRosterGaps(state: GameState, rng: RNG): GameSta
     wage: signing.wage,
     signingBonus: signing.signingBonus,
     contractLength: signing.contractLength,
-    relaxWeeklyWageCap: true,
-    reason: "Post-advance competitive roster repair",
+    relaxWeeklyWageCap: signing.emergency,
+    reason: signing.emergency ? "Post-advance competitive roster repair" : "Season-opening outfield vacancy agreement",
   }));
   const resolution = resolvePlayerMovements(
     {
