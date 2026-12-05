@@ -1,17 +1,65 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-29T21:29:49.607Z",
+  "generatedAt": "2026-12-01T19:49:24.288Z",
   "manifestPath": "docs/asset-provenance.json",
   "manifestStatus": "legacy-owner-attestation-plus-documented-original-generation",
   "status": "pass",
   "summary": {
-    "assetCount": 583,
-    "trackedCount": 583,
+    "assetCount": 600,
+    "trackedCount": 600,
     "untrackedCount": 0,
     "blockerCount": 0,
-    "totalBytes": 100325645
+    "totalBytes": 101931731
   },
   "groups": [
+    {
+      "id": "authored-glancing-header",
+      "rightsStatus": "approved",
+      "evidenceCount": 1,
+      "assetCount": 0
+    },
+    {
+      "id": "authored-receiving-shoulder-check",
+      "rightsStatus": "approved",
+      "evidenceCount": 1,
+      "assetCount": 0
+    },
+    {
+      "id": "original-touchline-impact-sounds",
+      "rightsStatus": "approved",
+      "evidenceCount": 1,
+      "assetCount": 10
+    },
+    {
+      "id": "touchline-broadleaf",
+      "rightsStatus": "approved",
+      "evidenceCount": 1,
+      "assetCount": 1
+    },
+    {
+      "id": "touchline-natural-turf",
+      "rightsStatus": "approved",
+      "evidenceCount": 1,
+      "assetCount": 1
+    },
+    {
+      "id": "touchline-photographic-skies",
+      "rightsStatus": "approved",
+      "evidenceCount": 2,
+      "assetCount": 3
+    },
+    {
+      "id": "touchline-original-3d",
+      "rightsStatus": "approved",
+      "evidenceCount": 1,
+      "assetCount": 1
+    },
+    {
+      "id": "touchline-sideline-3d",
+      "rightsStatus": "approved",
+      "evidenceCount": 1,
+      "assetCount": 1
+    },
     {
       "id": "openai-scouting-interiors",
       "rightsStatus": "approved",
@@ -190,6 +238,86 @@
       "bytes": 401284,
       "sha256": "b53fb3ad270c29a83d88008f2a1cefdce5ac573205c925141f08c528583af2b7",
       "groupId": "elevenlabs-generated-audio",
+      "rightsStatus": "approved",
+      "evidenceCount": 1
+    },
+    {
+      "path": "public/audio/contacts/board.wav",
+      "bytes": 21212,
+      "sha256": "e471f1d74670bfd872b3b1d2308c6d1ae96fd55e3496e8bea282f3ae7e24103d",
+      "groupId": "original-touchline-impact-sounds",
+      "rightsStatus": "approved",
+      "evidenceCount": 1
+    },
+    {
+      "path": "public/audio/contacts/boot.wav",
+      "bytes": 11510,
+      "sha256": "8a6801aa40b6cfd32b6942b6be2dadc51a7fbd3ff6520dc26091012b8dac1d1a",
+      "groupId": "original-touchline-impact-sounds",
+      "rightsStatus": "approved",
+      "evidenceCount": 1
+    },
+    {
+      "path": "public/audio/contacts/floor.wav",
+      "bytes": 20330,
+      "sha256": "060f837e6d990c4354101d0f138219a5a32040f99e989da830b6a8a53cad116b",
+      "groupId": "original-touchline-impact-sounds",
+      "rightsStatus": "approved",
+      "evidenceCount": 1
+    },
+    {
+      "path": "public/audio/contacts/frame.wav",
+      "bytes": 29150,
+      "sha256": "31a5db7ad073f2574f040002af6ecbf06a97da5485cbdc1d609e926bf5e9d8b6",
+      "groupId": "original-touchline-impact-sounds",
+      "rightsStatus": "approved",
+      "evidenceCount": 1
+    },
+    {
+      "path": "public/audio/contacts/glove.wav",
+      "bytes": 12392,
+      "sha256": "312d1b5dfd9f5c5ba0cd7502c265b690f979aa29ca6d34ad34fbee1378dcfdc7",
+      "groupId": "original-touchline-impact-sounds",
+      "rightsStatus": "approved",
+      "evidenceCount": 1
+    },
+    {
+      "path": "public/audio/contacts/grass.wav",
+      "bytes": 10628,
+      "sha256": "32868e9c97d5f74d3a507efcf108fc839172828e10d9682aa4f4e4a609654b12",
+      "groupId": "original-touchline-impact-sounds",
+      "rightsStatus": "approved",
+      "evidenceCount": 1
+    },
+    {
+      "path": "public/audio/contacts/hardcourt.wav",
+      "bytes": 13274,
+      "sha256": "1c71a626cfb88d0f8ec3ea97da9558b9cbf62ca6c4e264033879611d75b5e9b9",
+      "groupId": "original-touchline-impact-sounds",
+      "rightsStatus": "approved",
+      "evidenceCount": 1
+    },
+    {
+      "path": "public/audio/contacts/header.wav",
+      "bytes": 8864,
+      "sha256": "e7b0afaefda26e6e8fbf735e5d7b59ff2205d4ec568fcc690dfbc56ca0105f16",
+      "groupId": "original-touchline-impact-sounds",
+      "rightsStatus": "approved",
+      "evidenceCount": 1
+    },
+    {
+      "path": "public/audio/contacts/net.wav",
+      "bytes": 15038,
+      "sha256": "0a2c55120b0ff93d45b7d9618af16f0232fa8dd9d630534b4842ee69301003fa",
+      "groupId": "original-touchline-impact-sounds",
+      "rightsStatus": "approved",
+      "evidenceCount": 1
+    },
+    {
+      "path": "public/audio/contacts/wall.wav",
+      "bytes": 15038,
+      "sha256": "52a419110a991c92af38436abf4b97d02cee4413574672186cd1a5cc5288fa31",
+      "groupId": "original-touchline-impact-sounds",
       "rightsStatus": "approved",
       "evidenceCount": 1
     },
@@ -1214,6 +1342,22 @@
       "bytes": 801626,
       "sha256": "ad72413f85200616e8f511916e6693c4cd24a785e66780955deeb98a402b4cd8",
       "groupId": "meshy-generated-images",
+      "rightsStatus": "approved",
+      "evidenceCount": 1
+    },
+    {
+      "path": "public/images/backgrounds/touchline-broadleaf.webp",
+      "bytes": 458754,
+      "sha256": "a731d6352313c5a36f369aa9b1c731842e6c2dcf995bfdec2f5a52e6a6325608",
+      "groupId": "touchline-broadleaf",
+      "rightsStatus": "approved",
+      "evidenceCount": 1
+    },
+    {
+      "path": "public/images/backgrounds/touchline-grass.webp",
+      "bytes": 121520,
+      "sha256": "86c28cc258c6b10382bfe20160386e6cc4522483d0bddf6415060cabb09b6296",
+      "groupId": "touchline-natural-turf",
       "rightsStatus": "approved",
       "evidenceCount": 1
     },
@@ -4720,6 +4864,46 @@
       "groupId": "openai-steam-store-art",
       "rightsStatus": "approved",
       "evidenceCount": 1
+    },
+    {
+      "path": "public/models/touchline/footballer-v1.glb",
+      "bytes": 586036,
+      "sha256": "0f4481c79b47357c91217934d9b738187b47cea5f60d5a4b970d2c91c3ff40f5",
+      "groupId": "touchline-original-3d",
+      "rightsStatus": "approved",
+      "evidenceCount": 1
+    },
+    {
+      "path": "public/models/touchline/sideline-v1.glb",
+      "bytes": 217292,
+      "sha256": "bb8982c0eee47aeb488954737291b7f92af35dbe6fc7b63313c0858c3de2cfb5",
+      "groupId": "touchline-sideline-3d",
+      "rightsStatus": "approved",
+      "evidenceCount": 1
+    },
+    {
+      "path": "public/models/touchline/skies/daylight.webp",
+      "bytes": 38240,
+      "sha256": "4b8dab5bf2173c48b956b63597a31cba36f25dd23a388d91a08165405070f3ff",
+      "groupId": "touchline-photographic-skies",
+      "rightsStatus": "approved",
+      "evidenceCount": 2
+    },
+    {
+      "path": "public/models/touchline/skies/dusk.webp",
+      "bytes": 13714,
+      "sha256": "014daf3c1a82c2d20099574c4a080e454bc24bceee07895b03f00c405946b229",
+      "groupId": "touchline-photographic-skies",
+      "rightsStatus": "approved",
+      "evidenceCount": 2
+    },
+    {
+      "path": "public/models/touchline/skies/overcast.webp",
+      "bytes": 13094,
+      "sha256": "0927a9736f232cdf7c3e2b40421f4d9922b6672a837b291e1bdbb8189c0af7df",
+      "groupId": "touchline-photographic-skies",
+      "rightsStatus": "approved",
+      "evidenceCount": 2
     }
   ]
 }

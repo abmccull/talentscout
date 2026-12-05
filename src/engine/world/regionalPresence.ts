@@ -545,14 +545,17 @@ export function deriveRegionalPresence(
   const office = offices.find((candidate) => canonicalCountry(candidate.region) === countryId);
   const employees = state.finances?.employees ?? [];
   const assignedEmployeeIds = office
-    ? [...new Set(office.employeeIds)].filter((id) => employees.some((employee) => employee.id === id))
+    ? [...new Set(office.employeeIds)].filter(id => employees.some(employee => employee.id === id
+      && !employee.onLeave && !employee.activeTraining)
+      && offices.find(o => o.employeeIds.includes(id))?.id === office.id)
     : [];
   const assignedEmployees = assignedEmployeeIds
     .map((id) => employees.find((employee) => employee.id === id))
     .filter((employee): employee is NonNullable<typeof employee> => !!employee);
 
   const delegatedEmployees = employees.filter((employee) =>
-    !assignedEmployeeIds.includes(employee.id)
+    !employee.onLeave && !employee.activeTraining
+    && !offices.some(o => o.employeeIds.includes(employee.id))
     && assignmentCountryMatches(employee.currentAssignment?.targetRegion, countryId),
   );
   const delegatedNpcScouts = Object.values(state.npcScouts ?? {}).filter((npc) => {

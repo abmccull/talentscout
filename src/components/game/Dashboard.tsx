@@ -7,6 +7,8 @@ import {
   useGuardedWeekAdvance,
   WeekAdvanceConfirmDialog,
 } from "./settings/useGuardedWeekAdvance";
+import { PersonalStandingHistory } from "./career/PersonalStandingHistory";
+import { formatStanding } from "@/engine/career/standingDisplay";
 import { GameLayout } from "./GameLayout";
 import { isYouthFirstHour } from "@/lib/youthFirstHour";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,14 +19,12 @@ import {
   CalendarPlus,
   Eye,
   FileText,
-  TrendingUp,
   Mail,
   DollarSign,
   AlertTriangle,
   Star,
   Shield,
   ChevronDown,
-  ChevronUp,
   ChevronRight,
   Bookmark,
   Compass,
@@ -74,8 +74,12 @@ import {
   threatBadgeVariant,
   threatLabel,
 } from "./dashboard/helpers";
+import { MandateDeskNotice } from "./calendar/GoalkeeperMandatePanel";
+import { ReserveDeadlineEntry } from "./agency/ProspectBackingEntry";
 import { YouthDeskDashboard } from "./dashboard/YouthDeskDashboard";
+import { PlacementAftercare } from "./youth/PlacementAftercare";
 import { DashboardCommandCenter } from "./dashboard/DashboardCommandCenter";
+import { LastFiledCaseLink } from "./dashboard/LastFiledCaseLink";
 
 // ─── component ────────────────────────────────────────────────────────────────
 
@@ -118,7 +122,6 @@ export function Dashboard() {
     syncDashboardInsights: state.syncDashboardInsights,
   })));
   const [expandedExpenses, setExpandedExpenses] = useState(false);
-  const [showSatisfactionHistory, setShowSatisfactionHistory] = useState(false);
   const t = useTranslations("dashboard");
   const tCal = useTranslations("calendar");
 
@@ -195,8 +198,6 @@ export function Dashboard() {
   const unreadMessages = gameState.inbox.filter((m) => !m.read);
   const currentCareerEra = gameState.careerEraDirectorState?.current;
 
-  // Board satisfaction history -- most recent 5 entries
-  const satisfactionHistory = (gameState.satisfactionHistory ?? []).slice(-5);
   const hasMultipleCountries = gameState.countries.length > 1;
   const { travelBooking } = scout;
 
@@ -477,6 +478,9 @@ export function Dashboard() {
       <div className="relative p-4 md:p-6" data-tutorial-id="dashboard-overview">
         <ScreenBackground src="/images/backgrounds/dashboard-office.png" opacity={0.82} />
         <div className="relative z-10">
+        <MandateDeskNotice state={gameState} open={() => setScreen("calendar")} />
+        <ReserveDeadlineEntry state={gameState} />
+        <LastFiledCaseLink state={gameState} onOpen={id => { selectPlayer(id); setScreen("playerProfile"); }} />
         {/* Header */}
         <div className="mb-4 md:mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -575,71 +579,11 @@ export function Dashboard() {
 
         {/* Quick Stats */}
         <div className="mb-4 md:mb-6 grid grid-cols-2 md:grid-cols-4 gap-4">
-          <Card
-            data-tutorial-id="dashboard-reputation"
-            className="cursor-pointer hover:border-zinc-600 transition"
-            onClick={() => setScreen("handbook")}
-          >
+          <Card data-tutorial-id="dashboard-reputation" className="has-[details[open]]:col-span-2">
             <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <Tooltip content="Your standing in the scouting world. Higher reputation unlocks better job offers and contact access." side="bottom">
-                    <p className="text-xs text-zinc-400">{t("reputation")}</p>
-                  </Tooltip>
-                  <p className="text-2xl font-bold text-emerald-400">
-                    {Math.round(scout.reputation)}
-                  </p>
-                </div>
-                <TrendingUp className="text-emerald-500" size={20} aria-hidden="true" />
-              </div>
-              {/* Expandable satisfaction history */}
-              {satisfactionHistory.length > 0 && (
-                <>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setShowSatisfactionHistory(!showSatisfactionHistory);
-                    }}
-                    className="mt-2 flex w-full items-center gap-1 text-[10px] text-zinc-400 hover:text-zinc-300 transition"
-                    aria-expanded={showSatisfactionHistory}
-                    aria-label="Toggle reputation change history"
-                  >
-                    {showSatisfactionHistory ? (
-                      <ChevronUp size={10} aria-hidden="true" />
-                    ) : (
-                      <ChevronDown size={10} aria-hidden="true" />
-                    )}
-                    Recent changes
-                  </button>
-                  {showSatisfactionHistory && (
-                    <div className="mt-1.5 space-y-1">
-                      {satisfactionHistory
-                        .slice()
-                        .reverse()
-                        .map((entry, i) => (
-                          <div
-                            key={`${entry.week}-${entry.season}-${i}`}
-                            className="flex items-center justify-between text-[10px]"
-                          >
-                            <span className="text-zinc-400 truncate mr-2">
-                              {entry.reason}
-                            </span>
-                            <span
-                              className={`shrink-0 font-semibold ${
-                                entry.delta > 0
-                                  ? "text-emerald-400"
-                                  : "text-red-400"
-                              }`}
-                            >
-                              {entry.delta > 0 ? "+" : ""}
-                              {entry.delta}
-                            </span>
-                          </div>
-                        ))}
-                    </div>
-                  )}
-                </>
-              )}
+              <button type="button" className="text-xs text-zinc-400 hover:underline" aria-label="Read about personal reputation in the handbook" onClick={() => setScreen("handbook")}>Personal reputation</button>
+              <p className="text-2xl font-bold tabular-nums text-emerald-400">{formatStanding(scout.reputation)}</p>
+              <PersonalStandingHistory scout={scout} />
             </CardContent>
           </Card>
           <Card
@@ -950,7 +894,7 @@ export function Dashboard() {
                   {[
                     { label: "Balance", value: `£${gameState.finances.balance.toLocaleString()}`, color: gameState.finances.balance >= 0 ? "text-emerald-400" : "text-red-400" },
                     { label: "Retainers", value: `${gameState.finances.retainerContracts.filter((r: { status: string }) => r.status === "active").length} active`, color: "text-blue-400" },
-                    { label: "Employees", value: `${gameState.finances.employees.length}/${gameState.finances.office.maxEmployees}`, color: "text-purple-400" },
+                    { label: gameState.finances.office.tier === "home" ? "Trainee place" : "Employees", value: `${gameState.finances.employees.length}/${gameState.finances.office.tier === "home" ? 1 : gameState.finances.office.maxEmployees}`, color: "text-purple-400" },
                     { label: "Office", value: gameState.finances.office.tier === "home" ? "Home" : gameState.finances.office.tier.charAt(0).toUpperCase() + gameState.finances.office.tier.slice(1), color: "text-amber-400" },
                     { label: "Tier", value: `${gameState.scout.independentTier ?? 1}/5`, color: "text-emerald-400" },
                     { label: "Pending Offers", value: `${(gameState.finances.pendingRetainerOffers?.length ?? 0) + (gameState.finances.pendingConsultingOffers?.length ?? 0)}`, color: "text-teal-400" },
@@ -1443,6 +1387,7 @@ export function Dashboard() {
           </div>
         </div>
 
+        {specialization === "youth" && <PlacementAftercare state={gameState} />}
         <DashboardSupplementalSections
           gameState={gameState}
           scout={scout}

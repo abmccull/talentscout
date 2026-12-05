@@ -3,6 +3,7 @@
 import { ArrowRight, ChevronDown, GitCompareArrows } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PlayerAvatar } from "../PlayerAvatar";
+import { ReportCirculationSummary } from "./ReportCirculationSummary";
 import type { ReportWorkspaceAction, ReportWorkspaceLane, ReportWorkspaceViewModel } from "./reportWorkspaceModel";
 
 interface ReportWorkspaceBridgeProps {
@@ -64,8 +65,8 @@ export function ReportWorkspaceBridge({
           <p className="mt-4 line-clamp-2 text-sm leading-6 text-zinc-200">{featured.summary}</p>
           <div className="mt-4 grid gap-3 border-t border-zinc-700/60 pt-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-[var(--primary)]">Next: {featured.recommendedAction}</p>
-              <p className="mt-1 text-sm leading-5 text-zinc-400">{featured.followUp}</p>
+              <p className="mb-3 text-sm font-semibold text-[var(--primary)]">Filed recommendation · {featured.recommendedAction}</p>
+              <ReportCirculationSummary receipt={featured.primaryAction.kind === "listReport" ? { ...featured.circulation, next: featured.followUp } : featured.circulation} />
             </div>
             <Button type="button" className="min-h-11 sm:shrink-0"
               onClick={() => onAction(featured.primaryAction)}>

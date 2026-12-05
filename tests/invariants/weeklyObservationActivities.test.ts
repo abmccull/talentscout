@@ -22,6 +22,9 @@ vi.mock("@/lib/activeSaveProvider", () => ({
   getActiveSaveProvider: async () => ({ save: async () => undefined }),
   isSupabaseCloudSaveActive: async () => false,
 }));
+vi.mock("@/lib/saveProvider", () => ({
+  persistGameState: async () => undefined,
+}));
 
 vi.mock("@/lib/db", () => ({
   AUTOSAVE_SLOT: 0,
@@ -352,12 +355,14 @@ describe("weekly observation transaction", () => {
     const activity: Activity = { type: "watchVideo", slots: 1, targetId: player.id, description: "Review match film" };
     const schedule = addActivity(createWeekSchedule(initial.currentWeek, initial.currentSeason), activity, 0);
     const { useGameStore } = await import("@/stores/gameStore");
-    useGameStore.setState({ gameState: { ...initial, schedule } });
+    // This fixture supplies a new calendar in place of the already-open first visit.
+    useGameStore.setState({ gameState: { ...initial, schedule, activeObservationSession: null }, activeSession: null });
     useGameStore.getState().startWeekSimulation();
     const key = getInteractiveActivityCompletionKey(schedule.activities[0]!, 0);
     useGameStore.getState().startObservationSession("watchVideo", [{
       playerId: player.id, name: [player.firstName, player.lastName].join(" "), position: player.position,
     }], player.id, { activityInstanceId: key, returnScreen: "weekSimulation" });
+    expect(useGameStore.getState().activeSession?.activityInstanceId).toBe(key);
     useGameStore.getState().beginSession();
     const phases = useGameStore.getState().activeSession!.phases;
     for (const phase of phases) {
@@ -467,6 +472,21 @@ describe("weekly observation transaction", () => {
     expect(typeof diagnostics.get("professionalObservation.watchVideoYouth.poolSelectionMs")).toBe("number");
     expect(typeof diagnostics.get("professionalObservation.watchVideoYouth.venueObservationMs")).toBe("number");
     expect(typeof diagnostics.get("professionalObservation.watchVideoYouth.updateMessageMs")).toBe("number");
+  }, 30_000);
+
+  it("uses a competing footage appointment to scout somebody else for that day", async () => {
+    const state = scheduleVideoAnalysis(await createObservationState("observation-video-diagnostics"));
+    const booking = state.schedule.activities[0]!;
+    const source = getInteractiveActivityCompletionKey(booking, 0);
+    const schoolMarks = (result: ReturnType<typeof resolveProfessionalVideoWeek>) =>
+      Object.values(result.observations).filter(observation => observation.activityInstanceId === source);
+    const previous = schoolMarks(resolveProfessionalVideoWeek(state));
+    expect(previous.length).toBeGreaterThan(0);
+    const originalSubject = previous[0].playerId;
+    state.schedule.activities[0] = { ...booking, excludeFromFootage: originalSubject };
+    const alternative = schoolMarks(resolveProfessionalVideoWeek(state));
+    expect(alternative.length).toBeGreaterThan(0);
+    expect(alternative.every(observation => observation.playerId !== originalSubject)).toBe(true);
   }, 30_000);
 
   it("consumes a matching professional-case lock once through weekly completion and does not replay it", async () => {

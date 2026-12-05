@@ -1,3 +1,5 @@
+import { isClubBlacklisted } from "../network/clubAccess";
+import { listingBidCount, marketplaceBidId, readListingBids } from "./settledBids";
 /**
  * Report Marketplace — independent scouts list reports for sale. AI clubs
  * place bids over a three-week window, and the scout decides which to accept.
@@ -44,10 +46,16 @@ import { getPhilosophyPreferredAgeRange } from "../world/recruitmentIdentity";
 /** Base price ranges by conviction level */
 const BASE_PRICES: Record<ConvictionLevel, [number, number]> = {
   note: [100, 200],
-  recommend: [400, 800],
-  strongRecommend: [1200, 2000],
-  tablePound: [3000, 5000],
+  recommend: [200, 350],
+  strongRecommend: [300, 500],
+  tablePound: [400, 650],
 };
+
+/** Procurement ceilings for a newly offered dossier at each established agency tier. */
+function reportFeeLimit(tier: number | undefined, exclusive: boolean): number {
+  const base = [800, 1_000, 1_250, 1_500, 1_800][Math.max(0, Math.min(4, (tier ?? 1) - 1))] ?? 800;
+  return base * (exclusive ? 2 : 1);
+}
 
 /** Maximum fallback age for legacy listings without an explicit deadline. */
 const MAX_LISTING_AGE_WEEKS = 4;
@@ -71,6 +79,15 @@ export function getClubScoutingBudget(club: Club): number {
   );
 }
 
+function saleReferencePrefix(listingId: string): string {
+  return `marketplace:${listingId}:buyer:`;
+}
+
+export function reportSaleReceipt(finances: FinancialRecord, listingId: string, clubId: string) {
+  const referenceId = saleReferencePrefix(listingId) + clubId;
+  return finances.transactions.find(transaction => transaction.referenceId === referenceId);
+}
+
 /** A club purchases a report version, regardless of how often it is listed. */
 function getPreviousReportBuyerIds(finances: FinancialRecord, reportId: string): Set<string> {
   const buyers = new Set<string>();
@@ -79,12 +96,10 @@ function getPreviousReportBuyerIds(finances: FinancialRecord, reportId: string):
   }
   for (const listing of finances.reportListings) {
     if (listing.reportId !== reportId) continue;
-    for (const bid of listing.bids) {
-      if (bid.status === "accepted") buyers.add(bid.clubId);
-    }
+    for (const bid of readListingBids(listing, "accepted")) buyers.add(bid.clubId);
     if (listing.status === "sold" && listing.buyerClubId) buyers.add(listing.buyerClubId);
     // Older records may retain the cash receipt without the accepted bid.
-    const prefix = `marketplace:${listing.id}:buyer:`;
+    const prefix = saleReferencePrefix(listing.id);
     for (const transaction of finances.transactions) {
       if (transaction.referenceId?.startsWith(prefix)) {
         buyers.add(transaction.referenceId.slice(prefix.length));
@@ -180,7 +195,8 @@ export function calculateReportPrice(
   const repMult = 0.8 + (scout.reputation / 100) * 0.6;
 
   const price = Math.round(base * qualityMult * clubTierMult * exclusivityMult * marketMult * repMult);
-  return Math.max(50, applySpecBonus(scout.primarySpecialization, "reportSales", price));
+  return Math.min(reportFeeLimit(scout.independentTier, isExclusive),
+    Math.max(50, applySpecBonus(scout.primarySpecialization, "reportSales", price)));
 }
 
 /**
@@ -194,6 +210,7 @@ export function estimateReportPriceRange(
   scoutReputation: number,
   marketTemperature: MarketTemperature,
   specialization?: Specialization,
+  independentTier?: number,
 ): {
   nonExclusive: number;
   exclusive: number;
@@ -220,12 +237,13 @@ export function estimateReportPriceRange(
   const repMult = 0.8 + (scoutReputation / 100) * 0.6;
 
   const rawPrice = Math.round(base * qualityMult * marketMult * repMult);
-  const nonExclusive = Math.max(50, specialization ? applySpecBonus(specialization, "reportSales", rawPrice) : rawPrice);
+  const nonExclusive = Math.min(reportFeeLimit(independentTier, false),
+    Math.max(50, specialization ? applySpecBonus(specialization, "reportSales", rawPrice) : rawPrice));
   const exclusive = Math.max(50, Math.round(nonExclusive * 2.0));
 
   // Range: ±20% to show variance from actual bids
   const low = Math.max(50, Math.round(nonExclusive * 0.8));
-  const high = Math.round(exclusive * 1.2);
+  const high = Math.min(reportFeeLimit(independentTier, true), Math.round(exclusive * 1.2));
 
   return { nonExclusive, exclusive, low, high, marketTemperature };
 }
@@ -336,7 +354,7 @@ export function listReport(
   caseId?: string,
   seasonLength = LEGACY_SEASON_LENGTH_WEEKS,
 ): FinancialRecord {
-  if (!Number.isFinite(price) || price < 50) return finances;
+  if (!Number.isFinite(price) || price < 50 || (targetClubId && isClubBlacklisted(finances, targetClubId))) return finances;
   const hasOpenListing = finances.reportListings.some((listing) =>
     listing.reportId === reportId && listing.status === "active"
   );
@@ -466,6 +484,7 @@ function generateBidsForListing(
     demandMultiplier: number;
   } = { valueMultiplier: 1, demandMultiplier: 1 },
   marketTemperature: MarketTemperature = "normal",
+  exclusiveAudience?: { targetClubId?: string; restriction?: string },
 ): { bids: MarketplaceBid[]; inboxMessages: InboxMessage[] } {
   const newBids: MarketplaceBid[] = [];
   const messages: InboxMessage[] = [];
@@ -562,7 +581,7 @@ function generateBidsForListing(
     );
     // Preserve the existing bargaining range, anchored to report quality,
     // reputation, club level and market demand rather than an arbitrary ask.
-    const reservationValue = Math.min(availableScoutingBudget,
+    const reservationValue = Math.min(availableScoutingBudget, reportFeeLimit(scout.independentTier, listing.isExclusive),
       Math.round(assessedValue * 2.5 * marketContext.valueMultiplier));
     amount = Math.max(
       Math.round(negotiationBase * 0.6 * marketContext.valueMultiplier),
@@ -599,7 +618,7 @@ function generateBidsForListing(
     const bidReason = reasons.join(" · ");
 
     const bid: MarketplaceBid = {
-      id: `bid_${listing.id}_${club.id}_s${season}w${week}`,
+      id: marketplaceBidId(listing.id, club.id, season, week),
       listingId: listing.id,
       clubId: club.id,
       amount,
@@ -639,8 +658,9 @@ function generateBidsForListing(
     const pendingBids = listing.bids.filter((b) => b.status === "pending").length + newBids.length;
     const hasCompetition = acceptedBids === 0 && previousBuyerIds.size === 0 && pendingBids >= 2;
 
-    if (hasCompetition) {
+    if (hasCompetition && !exclusiveAudience?.restriction) {
       for (const club of candidateClubs) {
+        if (exclusiveAudience?.targetClubId && exclusiveAudience.targetClubId !== club.id) continue;
         if (previousBuyerIds.has(club.id)) continue;
         // Skip if club already has a pending bid (including upgrade bids)
         const hasPending = [...listing.bids, ...newBids].some(
@@ -658,7 +678,7 @@ function generateBidsForListing(
         // nonexclusive value; raising the listing ask cannot raise this ceiling.
         const upgradeMult = 2.0 + rng.next(); // 2.0 - 3.0
         const assessedValue = calculateReportPrice(report, scout, club, false, marketTemperature);
-        const upgradeAmount = Math.min(getClubScoutingBudget(club), Math.round(
+        const upgradeAmount = Math.min(getClubScoutingBudget(club), reportFeeLimit(scout.independentTier, true), Math.round(
           Math.min(listing.price, assessedValue) * upgradeMult * marketContext.valueMultiplier,
         ));
         if (upgradeAmount < 50) continue;
@@ -670,7 +690,7 @@ function generateBidsForListing(
         );
 
         const upgradeBid: MarketplaceBid = {
-          id: `bid_upgrade_${listing.id}_${club.id}_${week}`,
+          id: marketplaceBidId(listing.id, club.id, season, week, true),
           listingId: listing.id,
           clubId: club.id,
           amount: upgradeAmount,
@@ -722,6 +742,7 @@ export function processMarketplaceBids(
     valueMultiplier: number;
     demandMultiplier: number;
   } = { valueMultiplier: 1, demandMultiplier: 1 },
+  audienceFor?: (report: ScoutReport, targetId: string | undefined, exclusive: boolean) => { targetClubId?: string; restriction?: string },
 ): { finances: FinancialRecord; inboxMessages: InboxMessage[] } {
   let updatedFinances = finances;
   const allInboxMessages: InboxMessage[] = [];
@@ -740,10 +761,12 @@ export function processMarketplaceBids(
   // with the strongest squad need instead of silently expiring.
   let firstBidGuaranteeAvailable =
     updatedFinances.reportSalesRevenue === 0 &&
-    updatedFinances.reportListings.every((listing) => listing.bids.length === 0);
+    updatedFinances.reportListings.every((listing) => listingBidCount(listing) === 0);
 
   if (activeListings.length === 0) return { finances: updatedFinances, inboxMessages: [] };
 
+  const eligibleBuyers = updatedFinances.blacklistedClubs?.length
+    ? Object.fromEntries(Object.entries(clubs).filter(([id]) => !isClubBlacklisted(updatedFinances, id))) : clubs;
   for (const listing of activeListings) {
     const report = reports[listing.reportId];
     if (!report || report.recommendedAction === "pass") continue;
@@ -752,15 +775,18 @@ export function processMarketplaceBids(
       { week: listing.biddingEndsWeek, season: listing.biddingEndsSeason },
     )) continue;
 
-    // Generate new bids
-    const { bids: newBids, inboxMessages } = generateBidsForListing(
-      rng, listing, report, clubs, marketplacePlayers, scout, week, season,
+    const audience = audienceFor?.(report, listing.targetClubId, listing.isExclusive);
+    const exclusiveAudience = listing.isExclusive ? audience : audienceFor?.(report, listing.targetClubId, true);
+    const offerListing = audience?.targetClubId ? { ...listing, targetClubId: audience.targetClubId } : listing;
+    const { bids: newBids, inboxMessages } = audience?.restriction ? { bids: [], inboxMessages: [] } : generateBidsForListing(
+      rng, offerListing, report, eligibleBuyers, marketplacePlayers, scout, week, season,
       updatedFinances.clientRelationships,
       getPreviousReportBuyerIds(updatedFinances, listing.reportId),
       firstBidGuaranteeAvailable,
       seasonLength,
       { ...marketContext, valueMultiplier: marketContext.valueMultiplier * economicEventPriceFactor(updatedFinances) },
       updatedFinances.marketTemperature,
+      exclusiveAudience,
     );
 
     if (newBids.length > 0) {
@@ -783,6 +809,11 @@ export function processMarketplaceBids(
         if (l.id !== listing.id) return l;
         let changed = false;
         const updatedBids = l.bids.map((b) => {
+          const rights = b.isExclusiveUpgrade ? exclusiveAudience : audience;
+          if (b.status === "pending" && (isClubBlacklisted(updatedFinances, b.clubId) || rights?.restriction || (rights?.targetClubId && rights.targetClubId !== b.clubId))) {
+            changed = true;
+            return { ...b, status: "declined" as const };
+          }
           if (
             b.status === "pending"
             && isGameDateAtOrAfter(
@@ -833,7 +864,7 @@ export function acceptBid(
   if (!listing || listing.status !== "active") return finances;
 
   const bid = listing.bids.find((b) => b.id === bidId);
-  if (!bid || bid.status !== "pending") return finances;
+  if (!bid || bid.status !== "pending" || isClubBlacklisted(finances, bid.clubId)) return finances;
   const today = { week, season };
   if (isGameDateAtOrAfter(today, { week: bid.expiryWeek, season: bid.expirySeason })
     || isGameDateAtOrAfter(today, { week: listing.biddingEndsWeek, season: listing.biddingEndsSeason })) return finances;
@@ -931,8 +962,8 @@ function completeSale(
 ): FinancialRecord {
   const listing = finances.reportListings.find((l) => l.id === listingId);
   if (!listing) return finances;
-  const referenceId = `marketplace:${listingId}:buyer:${buyerClubId}`;
-  if (finances.transactions.some((transaction) => transaction.referenceId === referenceId)) {
+  const referenceId = saleReferencePrefix(listingId) + buyerClubId;
+  if (reportSaleReceipt(finances, listingId, buyerClubId)) {
     return finances;
   }
 

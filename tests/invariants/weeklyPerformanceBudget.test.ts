@@ -54,10 +54,10 @@ function measuredWeek(before: GameState) {
   const rawRolloverBytes = result.endOfSeasonTriggered
     ? Buffer.byteLength(JSON.stringify(advanced))
     : undefined;
-  const intake = result.endOfSeasonTriggered ? {
-    academy: Object.keys(state.players).filter(id => !advanced.players[id]).length,
-    regional: Object.keys(state.unsignedYouth).filter(id => !advanced.unsignedYouth[id]).length,
-  } : undefined;
+  const intake = {
+    academy: result.endOfSeasonTriggered ? Object.keys(state.players).filter(id => !advanced.players[id]).length : 0,
+    regional: (result.newUnsignedYouth ?? []).filter(youth => state.unsignedYouth[youth.id] && !before.unsignedYouth[youth.id]).length,
+  };
   return {
     state, coreMs, maintenanceMs, rawRolloverBytes, intake, cpuMs: (cpu.user + cpu.system) / 1_000,
     endOfSeason: result.endOfSeasonTriggered,
@@ -120,6 +120,7 @@ describe("weekly simulation performance budget", () => {
     let fixturesPlayed = 0;
     let playerWeeks = 0;
     let matchesThisSeason = 0;
+    let regionalIntakeThisSeason = 0;
     let scheduledMatches = Object.keys(state.fixtures).length;
 
     function summary() {
@@ -141,6 +142,7 @@ describe("weekly simulation performance budget", () => {
       state = measured.state;
       fixturesPlayed += measured.matchesPlayed;
       matchesThisSeason += measured.matchesPlayed;
+      regionalIntakeThisSeason += measured.intake.regional;
       if (measured.endOfSeason) {
         rolloversMs.push(measured.coreMs + measured.maintenanceMs);
         const stored = await measureStoredSave(state);
@@ -152,14 +154,16 @@ describe("weekly simulation performance budget", () => {
           heapUsed: process.memoryUsage().heapUsed,
           rawRolloverBytes: measured.rawRolloverBytes!,
           coreMs: measured.coreMs, maintenanceMs: measured.maintenanceMs, cpuMs: measured.cpuMs,
-          academyIntake: measured.intake!.academy, regionalIntake: measured.intake!.regional,
+          academyIntake: measured.intake.academy, regionalIntake: regionalIntakeThisSeason,
         });
         reportProgress();
         expect(matchesThisSeason).toBeGreaterThanOrEqual(scheduledMatches);
         expect(state.currentSeason).toBe(season + 1);
         expect(state.currentWeek).toBe(1);
-        expect(measured.intake!.academy).toBeGreaterThan(0);
-        expect(measured.intake!.regional).toBeGreaterThan(0);
+        expect(measured.intake.academy).toBeGreaterThan(0);
+        expect(regionalIntakeThisSeason).toBeGreaterThan(0);
+        expect(measured.intake.regional).toBe(0);
+        regionalIntakeThisSeason = 0;
         expect(Object.keys(state.matchRatings)).toHaveLength(0);
         expect(Object.values(state.players).every(player => (player.recentMatchRatings?.length ?? 0) <= 6)).toBe(true);
         scheduledMatches = Object.values(state.fixtures).filter(fixture => fixture.season === state.currentSeason).length;

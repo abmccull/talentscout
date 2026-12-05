@@ -4,6 +4,8 @@ import type {
   ScoutReport,
 } from "@/engine/core/types";
 
+import { getScoutingSourceKey } from "@/engine/scout/abilityProjection";
+
 export const REPORT_VALIDATION_HORIZON_SEASONS = 2;
 
 export const CONVICTION_EXPECTATION: Record<ConvictionLevel, number> = {
@@ -90,46 +92,46 @@ export function getLatestReportInScope(
     .filter((report) =>
       report.scoutId === scoutId
       && report.playerId === playerId
+      && !report.staffVacancySource
       && report.briefId === briefId
     )
     .sort((left, right) => compareReportDate(right, left))[0];
 }
 
 /**
- * Evidence not already consumed by the active revision. New reports persist
- * exact IDs. Legacy reports fall back to their submission date, conservatively
- * treating all evidence available at that point as consumed.
+ * Each fixture, visit or session can support one filing per case. Older
+ * reports retain exact row IDs or, for the oldest reports, a filing date.
  */
 export function getFreshReportObservationIds(
   observations: Iterable<Observation>,
   previousReport?: ScoutReport,
 ): string[] {
   const ordered = [...observations]
-    .filter((observation) =>
-      observation.scoutId === (previousReport?.scoutId ?? observation.scoutId)
-      && observation.playerId === (previousReport?.playerId ?? observation.playerId)
-    )
+    .filter((row) => !previousReport || (row.scoutId === previousReport.scoutId && row.playerId === previousReport.playerId))
     .sort((left, right) =>
       left.season - right.season
       || left.week - right.week
       || left.id.localeCompare(right.id)
     );
-  if (!previousReport) return [...new Set(ordered.map((observation) => observation.id))];
-
-  if (previousReport.evidenceObservationIds !== undefined) {
-    const consumed = new Set(previousReport.evidenceObservationIds);
-    return [...new Set(
-      ordered
-        .filter((observation) => !consumed.has(observation.id))
-        .map((observation) => observation.id),
-    )];
+  const priorIds = new Set(previousReport?.evidenceObservationIds ?? []);
+  const consumed = new Set(previousReport?.evidenceWatchSourceIds ?? []);
+  // Older v5 reports recorded row IDs or only the filing date. Recover fixture
+  // identity from retained rows when possible, including rows with a legacy matchId.
+  if (previousReport) {
+    for (const row of ordered) {
+      const predatesFiling = previousReport.evidenceObservationIds === undefined && !observationIsAfterReport(row, previousReport);
+      if (predatesFiling || priorIds.has(row.id)) consumed.add(getScoutingSourceKey(row) ?? `observation:${row.id}`);
+    }
   }
-
-  return [...new Set(
-    ordered
-      .filter((observation) => observationIsAfterReport(observation, previousReport))
-      .map((observation) => observation.id),
-  )];
+  const fresh: string[] = [];
+  for (const row of ordered) {
+    const source = getScoutingSourceKey(row) ?? `observation:${row.id}`;
+    const key = previousReport ? source : JSON.stringify([row.scoutId, row.playerId, source]);
+    if (consumed.has(key)) continue;
+    fresh.push(row.id);
+    consumed.add(key);
+  }
+  return fresh;
 }
 
 /** Attach auditable evidence provenance and immutable revision metadata. */
@@ -138,8 +140,12 @@ export function attachReportEvidence(
   observations: Iterable<Observation>,
   previousReport?: ScoutReport,
 ): ScoutReport {
-  const evidenceObservationIds = [...new Set([...observations].map((observation) => observation.id))]
-    .sort();
+  const rows = [...observations];
+  const evidenceObservationIds = [...new Set(rows.map((observation) => observation.id))].sort();
+  const watchSources = new Set(previousReport?.evidenceWatchSourceIds ?? []);
+  for (const row of rows) {
+    watchSources.add(getScoutingSourceKey(row) ?? `observation:${row.id}`);
+  }
   const revision = report.revision
     ?? (previousReport ? (previousReport.revision ?? 1) + 1 : 1);
   const needsRevisionId = Boolean(previousReport && report.revision === undefined);
@@ -151,6 +157,7 @@ export function attachReportEvidence(
     supersedesReportId: report.supersedesReportId ?? previousReport?.id,
     revision,
     evidenceObservationIds,
+    ...(watchSources.size ? { evidenceWatchSourceIds: [...watchSources].sort() } : {}),
   };
 }
 

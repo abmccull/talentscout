@@ -1,7 +1,7 @@
 /** Scouting observations, evidence, sources, analysts and department staff. */
 
 import type { ActivityType, ScoutingQuestionId } from "./activities";
-import type { Specialization } from "./careerProfile";
+import type { ScoutSkill, Specialization } from "./careerProfile";
 import type { ContactInteraction, GossipItem } from "./networkDepth";
 import type {
   GameDate,
@@ -65,9 +65,21 @@ export interface AttributeReading {
 }
 
 export interface Observation {
+  /** Only filed when the scout was watching this player's timed decision. */
+  rolePassage?: import("./player").MatchRolePassage;
+  /** Underlying match or appointment for a firsthand watch. */
+  watchSourceId?: string;
   id: string;
   playerId: string;
   scoutId: string;
+  /** A completed case study used this observation as its source. */
+  studiedForDevelopment?: boolean;
+  /** Domains supported by the scout's personally marked actions; never an attribute rating. */
+  firsthandSkills?: ScoutSkill[];
+  /** Dated fieldwork accounts personally marked on this visit. */
+  fieldworkMarkIds?: string[];
+  /** Factual notebook marks underlying a firsthand watch. */
+  eyeTestMarkIds?: string[];
   /** Interactive session that produced this evidence, when applicable. */
   sourceSessionId?: string;
   /** Scheduled activity instance that produced this evidence. */
@@ -327,6 +339,73 @@ export type EvidenceConfidenceBand =
 
 export type ObservationHalftimeApproach = "confirm" | "challenge" | "broaden";
 
+/** A scout's own annotation. Frame and fact are validated against the saved possession. */
+export type ObservationCameraAngle = "touchline" | "goalEnd" | "wide" | "tactical";
+
+export interface WatchHypothesis {
+  question: "receivingSpace" | "defensiveLane" | "looseTouch" | "supportOutlet" | "pressExit"
+    | "keeperRelease" | "keeperPosition" | "recoveryCover" | "aerialContact" | "cutbackTiming";
+  /** The scout's private prediction, recorded before the return opponent is seen. */
+  prediction: string;
+}
+
+export interface EyeTestMarkInput {
+  hypothesis?: WatchHypothesis;
+  comparedPrediction?: "held" | "changed" | "uncertain";
+  /** The scout’s view at marking time, independent of the physical passage. */
+  cameraAngle?: ObservationCameraAngle;
+  /** Null records whole play. Older marks without this field used the marked shirt. */
+  cameraTargetId?: string | null;
+  phaseIndex: number;
+  frameIndex: number;
+  /** Exact time on a v2 passage. Legacy marks identify a two-second stop. */
+  atSeconds?: number;
+  playerId: string;
+  factId: string;
+  interpretation: EvidenceClassificationId;
+  confidence: EvidenceConfidenceBand;
+  reaction: "promising" | "concerning" | "interesting" | "needs_more_data";
+  nextTest: string;
+  note?: string;
+}
+
+export interface PlannedEyeTest {
+  hypothesis?: WatchHypothesis;
+  /** The scout has already attended a separate practice return for this player. */
+  repeatVisit?: true;
+  markId: string;
+  playerId: string;
+  condition: NonNullable<import("./activities").Activity["eyeTestFollowUp"]>["condition"];
+  match?: "smallSided" | "fullPitch";
+  viewpoint?: "touchline" | "goalEnd";
+  opponent?: { clubId: string; name: string; pressingIntensity: number };
+  question: string;
+  originalSource: string;
+  originalInterpretation: EvidenceClassificationId;
+  originalReaction: EyeTestMarkInput["reaction"];
+  originalConfidence?: EvidenceConfidenceBand;
+  /** Private notebook text, shown only to the scout on the return visit. */
+  originalNote?: string;
+  tradeoff?: string;
+}
+
+export interface EyeTestFollowUpReview extends PlannedEyeTest {
+  outcome: "untested" | "retained" | "revised" | "withheld";
+  markIds: string[];
+}
+
+export interface EyeTestMark extends EyeTestMarkInput {
+  /** Match minute of a field account. Historical footage instead retains its exact local timestamp. */
+  witnessedMinute?: number;
+  /** An unidentified shirt can be annotated only as part of the passage. */
+  contextual?: true;
+  id: string;
+  clipId: string;
+  description: string;
+  /** Interpretations this particular action can support. A scout may record a different opinion. */
+  supported: EvidenceClassificationId[];
+}
+
 /** Player-visible factor trail for one deterministic cue resolution. */
 export interface ScoutCueFactorBreakdown {
   domainSkill: number;
@@ -342,6 +421,8 @@ export interface ScoutCueFactorBreakdown {
 
 /** A possible cue during a live session. It never exposes hidden player truth. */
 export interface ScoutCueReading {
+  watchSourceId?: string;
+  eyeTestMark?: EyeTestMark;
   id: string;
   /** Catalog action that supports this cue; absent in older saved evidence. */
   actionId?: string;
@@ -376,8 +457,10 @@ export interface ScoutingEvidenceDecision {
 
 /** Durable, first-hand evidence that may support a report claim. */
 export interface ScoutingEvidenceCard extends ScoutCueReading {
+  /** Taken from the source journal, for ordering witnessed frames at filing. */
+  observedAt?: { season: number; week: number; dayIndex?: number };
   version: 1;
-  sourceType: "liveObservation";
+  sourceType: "liveObservation" | "bookedFieldwork";
   classification: EvidenceClassificationId;
   independenceKey: string;
 }
@@ -425,6 +508,11 @@ export interface StructuredAssessmentScore {
 
 /** Authoritative judgment state for both an initial read and a formal report. */
 export interface StructuredScoutingAssessment {
+  frameComparison?: FiledFrameComparison;
+  /** One immutable passage per cited clip, shared across marks and comparison frames. */
+  filedFilm?: import("../../observation/eyeTestPossessions").EyeTestClip[];
+  /** Cited firsthand frames as they stood at filing. Private notebook notes are never sent. */
+  witnessedMarks?: Omit<EyeTestMark, "note">[];
   version: 1;
   kind: "initial" | "formal";
   questionId: ScoutingQuestionId;
@@ -441,12 +529,46 @@ export interface StructuredScoutingAssessment {
 
 /** Compact player input used to construct a deterministic initial assessment. */
 export interface InitialAssessmentInput {
+  frameComparison?: FrameComparisonInput;
   evidenceCardId: string;
+  /** A second saved frame explicitly cited alongside the first. */
+  secondEvidenceCardId?: string;
   claimOptionId: string;
   unknownOptionId: string;
   nextTestId: string;
   recommendation: ReportRecommendedAction;
   confidence: EvidenceConfidenceBand;
+}
+
+/** References to the scout's own marks. A comparison is optional at filing. */
+export interface FrameComparisonInput {
+  originalId: string;
+  supportId?: string;
+  challengeId?: string;
+  verdict: "kept" | "revised" | "open";
+  revisedRead?: Exclude<EvidenceClassificationId, "noConclusion">;
+  publicReason?: string;
+}
+
+/** Public, immutable citations keep just the witnessed action and its original read. */
+export type FiledFrameCitation = Pick<EyeTestMark,
+  "id" | "clipId" | "phaseIndex" | "frameIndex" | "atSeconds" | "cameraAngle" | "cameraTargetId" | "playerId" | "description" | "interpretation" | "confidence" | "witnessedMinute"> & {
+    observedAt?: ScoutingEvidenceCard["observedAt"];
+    still?: {
+      viewpoint: "touchline" | "goalEnd";
+      attackingSide?: "dark" | "light";
+      ball: readonly [number, number];
+      shirts: { number: number; side: "dark" | "light"; point: readonly [number, number]; selected: boolean }[];
+    };
+  };
+
+export interface FiledFrameComparison {
+  original: FiledFrameCitation;
+  support?: FiledFrameCitation;
+  challenge?: FiledFrameCitation;
+  verdict: FrameComparisonInput["verdict"];
+  revisedRead?: FrameComparisonInput["revisedRead"];
+  publicReason?: string;
 }
 
 /**
@@ -647,6 +769,7 @@ export type ToolId =
   | "networkAnalyzer";
 
 export interface ManagerProfile {
+  appointed?: GameDate;
   clubId: string;
   /** Stable person identity. Legacy profiles may be backfilled during migration. */
   managerId?: string;
@@ -707,6 +830,8 @@ export type ClubResponseType =
 // Authoritative loan-start movement completed
 
 export interface ClubResponse {
+  /** Employer who actually heard this advice. Older responses may have no recorded audience. */
+  clubId?: string;
   reportId: string;
   directiveId?: string;
   response: ClubResponseType;

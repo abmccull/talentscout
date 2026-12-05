@@ -38,6 +38,51 @@ afterEach(() => {
 });
 
 describe("opening-loop autosave snapshot", () => {
+  it("captures mutable marks and complete world data before the coalescing timer", async () => {
+    vi.useFakeTimers();
+    const session = { id: "watch", reflectionNotes: ["original note"] } as unknown as NonNullable<GameState["activeObservationSession"]>;
+    const state = { currentWeek: 2, lastSaved: 1, watchlist: ["original"], activeObservationSession: session } as GameState;
+    const set = vi.fn();
+    queueGameplayAutosave(state, set);
+    state.watchlist.push("after the click");
+    session.reflectionNotes.push("after the click");
+    await vi.runAllTimersAsync();
+    await vi.waitFor(() => expect(persistGameState).toHaveBeenCalledOnce());
+    expect(persistGameState.mock.calls[0][2]).toMatchObject({
+      watchlist: ["original"], activeObservationSession: { reflectionNotes: ["original note"] },
+    });
+
+    // General edits update the captured base even when the caller reused nested objects.
+    const edited = { ...state, currentWeek: 3 };
+    queueGameplayAutosave(edited, set);
+    const updated = { ...edited, activeObservationSession: { ...session, reflectionNotes: ["decision"] } };
+    queueGameplayAutosave(updated, set, edited);
+    updated.activeObservationSession.reflectionNotes.push("later");
+    await vi.runAllTimersAsync();
+    await vi.waitFor(() => expect(persistGameState).toHaveBeenCalledTimes(2));
+    expect(persistGameState.mock.calls[1][2]).toMatchObject({
+      currentWeek: 3, watchlist: ["original", "after the click"], activeObservationSession: { reflectionNotes: ["decision"] },
+    });
+  });
+
+  it("recaptures an additional world-field replacement or deletion even if an observation parent is supplied", async () => {
+    vi.useFakeTimers();
+    const session = { id: "watch" } as NonNullable<GameState["activeObservationSession"]>;
+    const state = { currentWeek: 2, lastSaved: 1, watchlist: ["old"], activeObservationSession: session } as GameState;
+    const set = vi.fn();
+    queueGameplayAutosave(state, set);
+    const edited = { ...state, watchlist: ["new"], watchlistNotes: { new: "annotation" } };
+    queueGameplayAutosave(edited, set, state);
+    await vi.runAllTimersAsync();
+    await vi.waitFor(() => expect(persistGameState).toHaveBeenCalledOnce());
+    expect(persistGameState.mock.calls[0][2]).toMatchObject({ watchlist: ["new"], watchlistNotes: { new: "annotation" } });
+    const { watchlistNotes: _removed, ...withoutNotes } = edited;
+    queueGameplayAutosave(withoutNotes, set, edited);
+    await vi.runAllTimersAsync();
+    await vi.waitFor(() => expect(persistGameState).toHaveBeenCalledTimes(2));
+    expect(persistGameState.mock.calls[1][2]).not.toHaveProperty("watchlistNotes");
+  });
+
   it("persists newer gameplay after the system clock moves backwards", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(2_000);

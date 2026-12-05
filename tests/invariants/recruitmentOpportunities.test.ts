@@ -20,6 +20,7 @@ import {
   type RecruitmentOpportunityState,
 } from "@/engine/recruitment";
 import { processWeeklyTransferAccountability } from "@/stores/actions/weeklyTransferAccountability";
+import { recordMarketplaceDelivery } from "@/engine/reports/scoutingCases";
 
 const REPORT: ScoutReport = {
   id: "report-r2",
@@ -313,7 +314,21 @@ describe("recruitment opportunity causality", () => {
     expect(result.finances?.placementFeeRevenue).toBe(0);
   });
 
-  it("pays one auditable fee for a destination-matching delivery and no immediate sell-on", () => {
+  it("records a new marketplace buyer's signing without paying an unagreed second fee", () => {
+    const state = weeklyState({ includeDestinationDelivery: false });
+    const { delivery } = recordMarketplaceDelivery({ scoutingCases: state.scoutingCases,
+      reportDeliveries: {}, listing: LISTING, bid: LISTING.bids[0], report: REPORT, week: 4, season: 1 });
+    expect(delivery.agencyFeeTerms).toBe("separateAgreement");
+    state.reportDeliveries = { [delivery.id]: delivery };
+    const result = processWeeklyTransferAccountability({ beforeTick: { ...state, playerMovementHistory: [] }, state,
+      transfers: [{ playerId: REPORT.playerId, fromClubId: "club-source", toClubId: "club-destination",
+        fee: 2_000_000, season: 1, week: 6 }] });
+    expect(result.reports[REPORT.id].clubResponse).toBe("signed");
+    expect(result.finances?.placementFeeRecords).toEqual([]);
+    expect(result.finances?.balance).toBe(state.finances?.balance);
+  });
+
+  it("pays the original auditable fee for an unmarked historical delivery and no immediate sell-on", () => {
     const state = weeklyState({ includeDestinationDelivery: true });
     const beforeTick = {
       ...state,

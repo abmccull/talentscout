@@ -81,6 +81,8 @@ describe("checking a source against recorded footage", () => {
   });
 
   it("leaves conflicting, unrelated, pre-claim and same-session readings unresolved", () => {
+    const angled = evidenceState({ ...cue, watchSourceId: "fixture:shared" }, { ...cue, watchSourceId: "fixture:shared" });
+    expect(reviewableFootage(angled, claim)).toBeUndefined();
     for (const second of [
       { ...cue, direction: "negative" as const }, { ...cue, playerId: "another" },
       { ...cue, pressureContext: false }, { ...cue, clarity: "glimpse" as const },

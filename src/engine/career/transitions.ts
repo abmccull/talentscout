@@ -15,6 +15,7 @@ import type {
   Scout,
 } from "../core/types";
 import { calculateMonthlyExpenses } from "../finance/expenses";
+import { endEmployeeContract } from "../finance/employeeDeparture";
 import { acceptJobOffer, endClubEmployment } from "./progression";
 import { monthlyEquivalentOfWeeklyAmount } from "../core/annualization";
 
@@ -30,6 +31,9 @@ export function closeIndependentOperations(
   finances: FinancialRecord,
   date?: GameDate,
 ): FinancialRecord {
+  for (const employee of finances.employees) {
+    finances = endEmployeeContract(finances, employee.id, "practiceClosed", date);
+  }
   return {
     ...finances,
     ...(finances.clientFieldwork && {

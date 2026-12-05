@@ -20,7 +20,7 @@ import type {
   StandingEntry,
   TacticalStyle,
 } from "@/engine/core/types";
-import { buildStandingsByLeague } from "@/engine/core/standings";
+import { buildStandingsByLeague, continentalChampions } from "@/engine/core/standings";
 import { isFixtureInSeason } from "@/engine/world/fixtures";
 import type { RelegationResult } from "@/engine/world/relegation";
 import type { StoredMovementSummary } from "./archivedMovements";
@@ -124,6 +124,7 @@ export type ArchivedDoctrineValues = Array<ArchivedDoctrine[keyof ArchivedDoctri
 
 export interface WorldSeasonHistory {
   season: number;
+  continentalHonours?: { competition: string; champions: string[] }[];
   /** Deterministic simulation clock, not wall-clock time. */
   recordedAfterTotalWeeks: number;
   leagues: LeagueSeasonHistory[];
@@ -152,6 +153,7 @@ export interface WorldHistoryState {
 
 /** Minimal authoritative snapshot needed to write a season record. */
 export interface WorldHistorySnapshot {
+  continentalCompetitions?: import("./continentalCompetition").ContinentalCompetition[];
   /** Optional on legacy/test snapshots; full GameState callers always provide it. */
   seed?: string;
   runManifest?: Pick<RunManifest, "manifestVersion" | "contentDefinitionIds">;
@@ -225,8 +227,11 @@ function collectPlayerPerformance(
       }
       totals.appearances++;
       if (rating.started === true) totals.starts++;
-      if (typeof rating.minutesPlayed === "number") totals.minutesPlayed += rating.minutesPlayed;
-      else totals.appearancesWithoutMinutes++;
+      if (typeof rating.minutesPlayed === "number" && Number.isFinite(rating.minutesPlayed) && rating.minutesPlayed >= 0) {
+        totals.minutesPlayed += rating.minutesPlayed;
+      } else {
+        totals.appearancesWithoutMinutes++;
+      }
       totals.ratingTotal += rating.rating;
       totals.goals += rating.stats.goals ?? 0;
       totals.assists += rating.stats.assists ?? 0;
@@ -481,8 +486,14 @@ function buildSeasonRecord(
       playedFixtures: playedByLeague.get(league.id) ?? 0,
     }));
 
+  const continentalHonours = (snapshot.continentalCompetitions ?? []).flatMap(cup => {
+    if (cup.season !== completedSeason) return [];
+    const champions = continentalChampions(cup, snapshot.fixtures);
+    return champions.length ? [{ competition: cup.name, champions }] : [];
+  });
   return {
     season: completedSeason,
+    ...(continentalHonours.length ? { continentalHonours } : {}),
     recordedAfterTotalWeeks: snapshot.totalWeeksPlayed + 1,
     leagues,
     clubs,
@@ -544,6 +555,7 @@ export function recordPlayerSeasonRatings(
   players: Record<string, Player>,
   performances: ReadonlyMap<string, PlayerSeasonPerformance>,
   season: number,
+  trackedMinuteIds?: ReadonlySet<string>,
 ): Record<string, Player> {
   let updated = players;
   for (const [playerId, performance] of performances) {
@@ -555,6 +567,8 @@ export function recordPlayerSeasonRatings(
       ...player,
       seasonRatings: [...prior, {
         season, avgRating: performance.averageRating, appearances: performance.appearances,
+        ...(trackedMinuteIds?.has(playerId) && performance.minutesPlayed !== undefined
+          ? { minutesPlayed: performance.minutesPlayed } : {}),
         goals: performance.goals, assists: performance.assists, cleanSheets: performance.cleanSheets,
       }],
     };

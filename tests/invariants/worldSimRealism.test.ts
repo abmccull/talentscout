@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { generateJobOffers } from "@/engine/career/progression";
-import { processWeeklyTick, simulateHistoricalWorldMatchWeeks } from "@/engine/core/gameLoop";
+import { processWeeklyTick, resolveOfficialFixture, simulateHistoricalWorldMatchWeeks } from "@/engine/core/gameLoop";
 import { getSeasonWeekDate } from "@/engine/core/seasonDate";
 import type { Club, Fixture, GameState, Player, Weather } from "@/engine/core/types";
 import { addToInjuryHistory, processFormMomentum, processInjuries, processPlayerDevelopment } from "@/engine/core/weekly/playerSimulation";
@@ -135,6 +135,34 @@ describe("core football and career realism", () => {
     expect(earlyReds).toBeGreaterThan(0);
   }, 30_000);
 
+  it("serves a one-week ban across domestic and continental fixtures before restoring eligibility", () => {
+    const leagueFixture = generateSeasonFixtures(new RNG("ban-week-schedule"), league, 1)[0];
+    const home = initial.clubs[leagueFixture.homeClubId], away = initial.clubs[leagueFixture.awayClubId];
+    const cup = { ...leagueFixture, id: "midweek-shield", leagueId: "shield", continentalHostCountry: "england" };
+    const division = { ...leagueFixture, id: "weekend-division" };
+    const schedule = { ...initial, currentWeek: 1, fixtures: byId([cup, division]),
+      continentalCompetitions: [{ id: "shield", name: "Shield", season: 1, registrationWeek: 1,
+        squads: { [home.id]: home.playerIds, [away.id]: away.playerIds }, fixtureIds: [cup.id] }] };
+    const starter = Object.values(resolveOfficialFixture(schedule, division).playerRatings)
+      .find(row => row.fixtureSide === "home" && row.started)!.playerId;
+    const suspended = { ...schedule, disciplinaryRecords: {
+      [starter]: { playerId: starter, season: 1, yellowCards: 5, redCards: 0, suspensionWeeksRemaining: 1, cardHistory: [] },
+    } };
+    expect(resolveOfficialFixture(suspended, cup).playerRatings[starter]).toBeUndefined();
+    const played = processWeeklyTick(suspended, new RNG("week-accounting"));
+    for (const fixture of [cup, division]) {
+      expect(played.fixturesPlayed.find(f => f.id === fixture.id)?.playerRatings).toBeDefined();
+      expect(played.fixturesPlayed.find(f => f.id === fixture.id)?.playerRatings?.[starter]).toBeUndefined();
+    }
+    expect(played.updatedDisciplinaryRecords![starter].suspensionWeeksRemaining).toBe(0);
+    const history = simulateHistoricalWorldMatchWeeks(suspended, 2);
+    expect(history.matchRatings[cup.id][starter]).toBeUndefined();
+    expect(history.matchRatings[division.id][starter]).toBeUndefined();
+    expect(history.disciplinaryRecords[starter].suspensionWeeksRemaining).toBe(0);
+    const following = { ...suspended, currentWeek: 2, disciplinaryRecords: played.updatedDisciplinaryRecords! };
+    expect(resolveOfficialFixture(following, { ...division, week: 2 }).playerRatings[starter]).toBeDefined();
+  });
+
   it("launches an eligible attended match from the planner and skips stale completed entries", () => {
     const fixtures = generateSeasonFixtures(new RNG("attended-planner"), league, 1);
     const [current, completed] = fixtures.filter(f => f.week === 1);
@@ -146,6 +174,10 @@ describe("core football and career realism", () => {
       activeMatch: null, weekSimulation: null,
     });
     const game = useGameStore.getState;
+    const future = fixtures.find(f => f.week === 2)!;
+    game().startMatch(future.id);
+    expect(game().activeMatch).toBeNull();
+    expect(game().gameState!.fixtures[future.id].played).toBe(false);
     expect(game().scheduleMatch(completed.id)).toBe(false);
     expect(game().scheduleMatch(current.id)).toBe(true);
     const scheduled = game().gameState!;

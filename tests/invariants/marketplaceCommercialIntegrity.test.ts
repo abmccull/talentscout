@@ -60,6 +60,31 @@ describe("marketplace and placement commercial integrity", () => {
     expect(getClubScoutingBudget({ budget: 1_000_000, scoutingBudget: budget } as Club)).toBe(budget);
   });
 
+  it("restricts exclusive listings and upgrade settlement after a direct academy disclosure", () => {
+    const scout = createScout(CONFIG, new RNG("direct-disclosure"));
+    const report = { id: "under-review", playerId: "young-player", scoutId: scout.id, submittedWeek: 1, submittedSeason: 1 } as ScoutReport;
+    const buyer = { id: "other", reputation: 56, scoutingBudget: 2_000, budget: 900_000, playerIds: [] } as unknown as Club;
+    const disclosed = { id: "delivered", reportId: report.id, clubId: "recipient", channel: "directPlacement", status: "resolved" };
+    let store = { gameState: { scout, currentWeek: 2, currentSeason: 1, finances: initializeFinances(scout, "independent", "normal"),
+      clubs: { other: buyer, recipient: { ...buyer, id: "recipient" } }, fixtures: {}, reports: { [report.id]: report }, scoutingCases: {},
+      reportDeliveries: { delivered: disclosed }, inbox: [] } } as unknown as GameStoreState;
+    const get: GetState = () => store;
+    const set: SetState = partial => { store = { ...store, ...(typeof partial === "function" ? partial(store) : partial) }; };
+    const actions = createFinanceActions(get, set);
+    actions.listReportForSale(report.id, 500, true, buyer.id);
+    expect(store.gameState!.finances!.reportListings).toHaveLength(0);
+    actions.listReportForSale(report.id, 500, true);
+    expect(store.gameState!.finances!.reportListings[0].targetClubId).toBe("recipient");
+    const current = store.gameState!;
+    const listing = current.finances!.reportListings[0];
+    const invalidBid = { ...bid(listing.id, "upgrade-to-other", buyer.id, 1200), isExclusiveUpgrade: true };
+    const finances = { ...current.finances!, reportListings: [{ ...listing, targetClubId: undefined, isExclusive: false, bids: [invalidBid] }] };
+    store = { ...store, gameState: { ...current, finances } };
+    actions.acceptExclusiveUpgradeBid(invalidBid.id);
+    expect(store.gameState!.finances).toBe(finances);
+    expect(store.gameState!.clubs[buyer.id].scoutingBudget).toBe(2000);
+  });
+
   it("blocks a second purchase after exhausting the club budget, including after normalization", () => {
     const scout = createScout(CONFIG, new RNG("budget-scout"));
     const opened = initializeFinances(scout, "independent", "normal");

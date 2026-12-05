@@ -31,13 +31,16 @@ import {
 import {
   getSatelliteOfficeCostReferenceId,
   getSatelliteOfficeMonthlyCostTotal,
+  satelliteRentAllocations,
 } from "./internationalExpansion";
 import { normalizeCanonicalLoanState } from "./saveMigration";
+import { accrueEmployeeWages, getEarnedEmployeePay } from "./employeePayroll";
 import {
   isFinancialPeriodClose,
   monthlyEquivalentOfWeeklyAmount,
 } from "../core/annualization";
 import { LEGACY_SEASON_LENGTH_WEEKS } from "../core/gameDate";
+import { getDifficultyModifiers } from "../core/difficulty";
 
 // =============================================================================
 // CONSTANTS
@@ -68,6 +71,7 @@ export function applyBalanceTransaction(
   season: number,
   description: string,
   referenceId?: string,
+  employeeCredit?: FinancialRecord["transactions"][number]["employeeCredit"],
 ): FinancialRecord {
   if (!Number.isFinite(amount) || amount === 0) return finances;
 
@@ -82,6 +86,7 @@ export function applyBalanceTransaction(
         amount,
         description,
         ...(referenceId ? { referenceId } : {}),
+        ...(employeeCredit && { employeeCredit }),
       },
     ],
   };
@@ -445,7 +450,8 @@ export function calculateMonthlyExpenses(
  *  - Total monthly expenses are deducted.
  *  - Both are recorded as transactions.
  *
- * On non-pay weeks the finances are returned unchanged (no transactions added).
+ * Staff earn part of their monthly wage each completed week. Older contracts
+ * switch to accrual immediately after their first regular monthly payment.
  */
 export function processWeeklyFinances(
   finances: FinancialRecord,
@@ -456,9 +462,9 @@ export function processWeeklyFinances(
   work?: Pick<GameState, "reports" | "observations">,
 ): FinancialRecord {
   const canonicalFinances = normalizeCanonicalLoanState(finances);
-
+  const payDate = { week: currentWeek, season: currentSeason };
   if (!isFinancialPeriodClose(currentWeek, seasonLength)) {
-    return canonicalFinances;
+    return accrueEmployeeWages(canonicalFinances, payDate, seasonLength, scout.reputation);
   }
 
   const payrollReference = `monthly-finance:s${currentSeason}w${currentWeek}`;
@@ -476,15 +482,21 @@ export function processWeeklyFinances(
     return canonicalFinances;
   }
 
-  const normalizedFinances = normalizeEmployeeContractsInRecord(
+  const normalized = normalizeEmployeeContractsInRecord(
     canonicalFinances,
     scout.reputation,
     currentWeek,
     currentSeason,
   );
+  const normalizedFinances = accrueEmployeeWages(normalized, payDate, seasonLength, scout.reputation);
 
   // Recalculate expenses to capture any changes (new NPC scouts, travel, etc.).
+  const salaryDue = (employee: FinancialRecord["employees"][number]) =>
+    employee.recruitment || employee.accruedPay ? getEarnedEmployeePay(employee) : employee.salary;
   const currentExpenses = calculateMonthlyExpenses(scout, normalizedFinances);
+  // The period close and difficulty adjustment use actual payroll. Forecasts
+  // continue to calculate the full monthly commitments independently.
+  currentExpenses.employeeSalaries = normalizedFinances.employees.reduce((total, employee) => total + salaryDue(employee), 0);
   // Debt service is displayed in the monthly expense breakdown, but it is
   // charged only by processLoanPayment(), which also reduces the outstanding
   // principal. Keeping it out of this operating-cost pass prevents one loan
@@ -532,21 +544,29 @@ export function processWeeklyFinances(
     season: currentSeason,
     amount: -operatingExpenses,
     description: "Monthly operating expenses",
+    ...(!alreadyChargedSatelliteCost && currentExpenses.officeCost > 0 && normalizedFinances.satelliteOffices?.length > 0
+      && { territoryCosts: satelliteRentAllocations(normalizedFinances) }),
     referenceId: `${payrollReference}:operating-expenses`,
   });
 
   for (const employee of normalizedFinances.employees) {
+    const posting = normalizedFinances.satelliteOffices?.find(office => office.employeeIds.includes(employee.id));
     transactions.push({
       week: currentWeek,
       season: currentSeason,
-      amount: -employee.salary,
+      amount: -salaryDue(employee),
       description: `Employee salary: ${employee.name} (${employee.role})`,
+      employeeCredit: { employeeId: employee.id, kind: "salary" },
+      ...(posting && { territoryCosts: [{ country: posting.region, amount: salaryDue(employee) }] }),
       referenceId: `${payrollReference}:employee:${employee.id}`,
     });
   }
 
   return {
     ...normalizedFinances,
+    employees: normalizedFinances.employees.map(employee => ({
+      ...employee, accruedPay: { amount: 0, remainder: 0, periodWeeks: 0, through: payDate },
+    })),
     balance: normalizedFinances.balance
       + monthlyIncome
       + advisoryIncome
@@ -559,9 +579,22 @@ export function processWeeklyFinances(
   };
 }
 
-/**
- * Return true if the scout can afford the given amount from their current balance.
- */
+/** The payday, starter stipend and difficulty adjustments used in live play and in dated forecasts. */
+export function settleWeeklyOperatingCash(
+  finances: FinancialRecord, scout: Scout, week: number, season: number, seasonLength: number,
+  difficulty: DifficultyLevel, work?: Pick<GameState, "reports" | "observations">,
+): FinancialRecord {
+  const operating = processWeeklyFinances(finances, scout, week, season, seasonLength, work);
+  const withStipend = processStarterStipend(operating, difficulty, week, season);
+  if (!isFinancialPeriodClose(week, seasonLength)) return withStipend;
+  const modifiers = getDifficultyModifiers(difficulty);
+  return applyDifficultyFinancialAdjustments(withStipend,
+    Math.round(withStipend.monthlyIncome * (modifiers.incomeMultiplier - 1)),
+    Math.round(sumOperatingExpenses(withStipend.expenses) * (modifiers.expenseMultiplier - 1)),
+    week, season,
+  );
+}
+
 export function canAfford(finances: FinancialRecord, amount: number): boolean {
   return finances.balance >= amount;
 }

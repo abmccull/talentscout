@@ -4,6 +4,8 @@ import { getFixtureSeason, isFixtureInSeason, normalizeFixtureSeasons } from "..
 export type { GameDate } from "./types";
 export type SeasonWeek = GameDate;
 
+export const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
+
 /** Sort key for an in-game event. Unlike elapsed weeks, it does not depend on retained fixtures. */
 export function gameDateOrdinal({ season, week }: GameDate): number {
   return season * 1000 + week;

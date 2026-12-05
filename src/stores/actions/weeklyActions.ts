@@ -1,3 +1,12 @@
+import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
+import { canBookGroundTarget } from "@/engine/world/observationBooking";
+import { canScheduleFieldworkPlan, fieldworkDays, isVisitChoice } from "@/engine/observation/fieldworkPlanning";
+import { dateScheduleGrounds, bookDelegateTeamSheet } from "./bookObservationSchedule";
+import { reserveOrdinaryClashes, settleOrdinaryFixtureWeek } from "@/engine/finance/ordinaryFixtureCoverage";
+import { recordOwnerFollowUps } from "@/engine/observation/followUpQuestions";
+import { settlePlacementMinutesReplies } from "@/engine/finance/placementFollowThrough";
+import { settleProspectBacking } from "@/engine/reports/prospectBackingSettlement";
+import { archiveBackingMinutes } from "@/engine/reports/prospectBackingMinutes";
 import { processScoutingDecisionReviews } from "@/engine/youth/decisionReviews";
 /**
  * Weekly cycle, calendar scheduling, match, day simulation, and season
@@ -10,7 +19,6 @@ import { processScoutingDecisionReviews } from "@/engine/youth/decisionReviews";
 import type { GetState, SetState } from "./types";
 import type { GameScreen } from "../gameStoreTypes";
 import { createWeekSimulationActions } from "./weekSimulationActions";
-import { createMatchActions } from "./matchActions";
 import { processWeeklyEconomy } from "./weeklyEconomy";
 import {
   flushGameplayAutosave,
@@ -45,11 +53,11 @@ import type {
   ConvictionLevel,
 } from "@/engine/core/types";
 import { createRNG } from "@/engine/rng";
-import { getDifficultyModifiers } from "@/engine/core/difficulty";
+import { updateUrgentAssessment } from "@/engine/reports/urgentAssessment";
 import { getActiveSeasonEvents } from "@/engine/core/seasonEvents";
 import { resolveSeasonEventChoice } from "@/engine/core/seasonEventEffects";
 import {
-  generateUrgentAssessment,
+
   isDeadlineDayPressure,
 } from "@/engine/core/transferWindow";
 import {
@@ -92,6 +100,11 @@ import {
 } from "@/engine/career/legacy";
 import { getPlacementPitchOptions } from "@/engine/youth/placement";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
+import { canAttendTerritoryEdition, hasTerritoryAccess, deliverTerritoryStatements } from "@/engine/finance/territoryTrials";
+import { canRunEmployerTrial } from "@/engine/youth/employerVacancy";
+import { findEyeTestSourceMark, validReturnWatch } from "@/engine/observation/eyeTestFollowUp";
+import { returnDayAlternative, returnWatchBrief } from "@/engine/observation/returnWatchDecision";
+import { setFollowUpQuestion } from "@/engine/observation/followUpQuestions";
 import { matchesBookedTravel } from "@/engine/world/travel";
 import { cancelPendingTravel } from "./cancelPendingTravel";
 import {
@@ -112,20 +125,16 @@ import { initializeRegionalKnowledge } from "@/engine/specializations/regionalKn
 import { ALL_PERKS } from "@/engine/specializations/perks";
 import {
   initializeFinances,
-  processWeeklyFinances,
-  sumOperatingExpenses,
-  applyDifficultyFinancialAdjustments,
   getActiveEquipmentBonuses,
   getContextualEquipmentBonuses,
   migrateEquipmentLevel,
   negotiateRetainerTerms,
   calculateSigningBonus,
   processWeeklyInfrastructureCosts,
-  processStarterStipend,
 } from "@/engine/finance";
 import { getCreditScore } from "@/engine/finance/creditScore";
 import { getLifestyleEffects } from "@/engine/finance/expenses";
-import { isFinancialPeriodClose } from "@/engine/core/annualization";
+import { settleWeeklyOperatingCash } from "@/engine/finance/expenses";
 import {
   generateRivalScouts,
 } from "@/engine/rivals";
@@ -141,7 +150,7 @@ import {
   completeAcademyRecommendationReview,
 } from "@/engine/youth/recommendationReviews";
 import { calibrateSourceEvidenceFromReviews } from "@/engine/scout/sourceCalibration";
-import { applyScoutSkillXp } from "@/engine/scout/progression";
+import { settlePlacementReviewLearning } from "@/engine/scout/placementLearning";
 import { getCountryDataSync, getAvailableCountries } from "@/data/index";
 import {
   useTutorialStore,
@@ -215,7 +224,9 @@ function withScoutingCaseFocus(
 }
 import { HIDDEN_LEAGUE_DEFINITIONS } from "@/engine/world/hiddenLeagues";
 import { prepareHiddenLeagueVisit } from "@/engine/world/hiddenLeagueVisits";
-import { processWeeklyWorldProgression } from "./weeklyWorldProgression";
+import { processNewWeekConsequences, processWeeklyWorldProgression } from "./weeklyWorldProgression";
+import { settleAgencyPlacementWeek } from "@/engine/finance/agencyPlacementMilestones";
+import { continentalVisitRestriction } from "@/engine/world/continentalCompetition";
 import { processWeeklyTransferAccountability } from "./weeklyTransferAccountability";
 import { processWeeklySpecializationSystems } from "./weeklySpecializationSystems";
 import { processWeeklyPostTickSystems } from "./weeklyPostTickSystems";
@@ -224,6 +235,7 @@ import { processWeeklyRelationshipActivities } from "./weeklyRelationshipActivit
 import { processWeeklyReportActivities } from "./weeklyReportActivities";
 import { processWeeklyActivityFeedback } from "./weeklyActivityFeedback";
 import { processWeeklyObservationActivities } from "./weeklyObservationActivities";
+import { openPlacementAftercare } from "@/engine/youth/placementAftercare";
 import { processWeeklyPlacementResolution } from "./weeklyPlacementResolution";
 import {
   applyWeeklyStrategyAndInteractiveModifiers,
@@ -231,6 +243,11 @@ import {
 } from "./weeklyActivityModifiers";
 import { runWeeklyNarrativeArbitration } from "./weeklyNarrativeArbitration";
 import { finalizeWeeklyState } from "./weeklyFinalizeState";
+import { settleGoalkeeperMandateWeek } from "@/engine/finance/goalkeeperMandateWeek";
+import { settleEmployerTrialFootball } from "@/engine/youth/employerTrialFootball";
+import { closeAgencySolvency } from "@/engine/finance/agencySolvency";
+import { closeTerritoryPeriod } from "@/engine/finance/territoryStatements";
+import { planCasePractice, resolveCasePractice } from "@/engine/scout/developmentPractice";
 import { prepareWeeklyActivityResolution } from "./weeklyActivityPreparation";
 import { runWeeklyRivalLifecycle } from "./weeklyRivalLifecycle";
 import { completeWeeklyHandoff } from "./weeklyCompletionHandoff";
@@ -272,6 +289,52 @@ export function createWeeklyActions(
   scheduleActivity: (activity: Activity, dayIndex: number) => {
     const { gameState } = get();
     if (!gameState || isWeekPlanningLocked(gameState)) return;
+    const fixture = activity.type === "attendMatch" && activity.targetId ? gameState.fixtures[activity.targetId] : undefined;
+    if (fixture && continentalVisitRestriction(gameState, fixture, dayIndex)) return;
+    // The client invitation has exactly one dated place; its store action books only that slot.
+    if (activity.mandateVisit) return;
+    if (activity.targetId && gameState.finances?.ordinaryFixtureBookings?.some(b => b.eventId === activity.targetId && b.mode !== "coAttend")) return;
+    if (activity.commissionVisitId) {
+      const job = gameState.finances?.clientFieldwork?.find(j => j.id === activity.commissionVisitId && j.status === "active");
+      if (job?.visit?.day === dayIndex && !get().weekSimulation) get().bookPersonalClientVisit();
+      return;
+    }
+    if (!canRunEmployerTrial(gameState, activity)) return;
+    const tournament = activity.targetId ? gameState.youthTournaments?.[activity.targetId] : undefined;
+    if (tournament?.category === "named" && tournament.prestige === "national" && activity.type === "youthFestival"
+      && (!tournament.discovered || gameState.scout.careerTier < 2) && !hasTerritoryAccess(gameState, tournament.id)) return;
+    if (tournament && hasTerritoryAccess(gameState, tournament.id)) {
+      const type = tournament.territoryTrialId ? "grassrootsTournament" : "youthFestival";
+      if (activity.type !== type || activity.slots !== ACTIVITY_SLOT_COSTS[type] || !canAttendTerritoryEdition(gameState, tournament)) return;
+    }
+    const sourceVisitId = activity.fieldworkPlanId ?? activity.fieldVisitReturn?.sourceSessionId;
+    if (sourceVisitId) {
+      const visit = gameState.reflectionJournal?.[sourceVisitId];
+      if (get().weekSimulation || !visit || !fieldworkDays(gameState, activity, visit).includes(dayIndex)) return;
+    }
+    if (activity.fieldworkPlanId) {
+      const intention = gameState.fieldworkPlans?.find(plan => plan.sessionId === activity.fieldworkPlanId);
+      if (!intention || intention.activity.type !== activity.type || intention.activity.targetId !== activity.targetId
+        || !isVisitChoice(gameState, intention.sessionId, activity)
+        || !canScheduleFieldworkPlan(gameState, activity, get().getAvailableCalendarActivities())
+        || gameState.schedule.activities.some(booked => booked?.fieldworkPlanId === activity.fieldworkPlanId)) return;
+    }
+    if (activity.fieldVisitReturn) {
+      const { sourceSessionId, match } = activity.fieldVisitReturn;
+      if (activity.type !== "followUpSession" || activity.slots !== 1 || !activity.targetId || activity.eyeTestFollowUp ||
+        (match !== "smallSided" && match !== "fullPitch") ||
+        !gameState.reflectionJournal?.[sourceSessionId]?.fieldworkRoster?.includes(activity.targetId) ||
+        !canScheduleFieldworkPlan(gameState, activity, get().getAvailableCalendarActivities())) return;
+    }
+    if (activity.type === "placementCheck") {
+      const visit = openPlacementAftercare(gameState);
+      if (!visit || activity.targetId !== visit.playerId || activity.slots !== 1 || activity.instanceId !== `aftercare:${visit.id}`
+        || gameState.schedule.activities.some(a => a?.instanceId === activity.instanceId)
+        || gameState.finances?.employees?.some(e => e.currentAssignment?.placementCheckId === visit.id)) return;
+    }
+    if (activity.eyeTestFollowUp && (activity.type !== "followUpSession" || activity.slots !== 1 || !activity.targetId
+      || !validReturnWatch(activity.eyeTestFollowUp)
+      || !findEyeTestSourceMark(gameState, activity.targetId, activity.eyeTestFollowUp.markId))) return;
     // An auto-planned pitch can receive its audience in its existing slot.
     // Validate the proposed edit before writing so a rejected choice preserves the booking.
     const booked = gameState.schedule.activities[dayIndex];
@@ -279,7 +342,13 @@ export function createWeeklyActions(
     if (activity.type === "writePlacementReport" && activity.destinationClubId && activity.instanceId && !choosingAudience) return;
     if (activity.type === "writePlacementReport" && activity.destinationClubId) {
       const options = activity.targetId && getPlacementPitchOptions(gameState, activity.targetId);
-      if (!options || !options.clubs.some((club) => club.id === activity.destinationClubId)) return;
+      const source = options && options.reportByClubId[activity.destinationClubId];
+      if (!source || (activity.placementSourceReportId && activity.placementSourceReportId !== source.id)) return;
+      const duplicate = gameState.schedule.activities.some((other, index) => index !== dayIndex
+        && other?.type === "writePlacementReport" && other.destinationClubId === activity.destinationClubId
+        && (other.targetId === options.youth.id || other.targetId === options.youth.player.id));
+      if (duplicate) return;
+      activity = { ...activity, placementSourceReportId: source.id };
     }
     const baseSchedule = choosingAudience ? removeActivity(gameState.schedule, dayIndex) : gameState.schedule;
     // Equipment travelSlotReduction: reduce slot cost for travel activities
@@ -287,10 +356,11 @@ export function createWeeklyActions(
       ? {
           ...booked,
           destinationClubId: activity.destinationClubId,
+          placementSourceReportId: activity.placementSourceReportId,
           ...(activity.placementPitchPosture ? { placementPitchPosture: activity.placementPitchPosture } : {}),
           ...(activity.placementSupportCondition ? { placementSupportCondition: activity.placementSupportCondition } : {}),
         }
-      : withScoutingCaseFocus(gameState, activity);
+      : withScoutingCaseFocus(gameState, planCasePractice(gameState, activity));
     if (effectiveActivity.type === "travel" || effectiveActivity.type === "internationalTravel") {
       const travelEquipBonuses = gameState.finances?.equipment
         ? getActiveEquipmentBonuses(gameState.finances.equipment.loadout)
@@ -303,6 +373,7 @@ export function createWeeklyActions(
         };
       }
     }
+    if (!canBookGroundTarget(gameState, effectiveActivity)) return;
     if (!canScheduleActivity(
       baseSchedule,
       effectiveActivity,
@@ -322,8 +393,24 @@ export function createWeeklyActions(
       if (!prepared) return;
       preparedState = prepared;
     }
-    const schedule = addActivity(baseSchedule, effectiveActivity, dayIndex);
-    const nextState = { ...preparedState, schedule };
+    const returnSubject = effectiveActivity.watchQuestionPlayerId
+      ?? ((effectiveActivity.eyeTestFollowUp || effectiveActivity.fieldVisitReturn) && effectiveActivity.targetId);
+    if (returnSubject) {
+      if (effectiveActivity.eyeTestFollowUp || effectiveActivity.fieldVisitReturn) {
+        const question = gameState.followUpQuestions?.[returnSubject]?.question ?? returnWatchBrief(gameState,returnSubject)?.question;
+        if (question) preparedState = setFollowUpQuestion(preparedState,returnSubject,question);
+      }
+      const alternative = returnDayAlternative(gameState, get().getAvailableCalendarActivities(), returnSubject, dayIndex,
+        effectiveActivity.type === "attendMatch" ? effectiveActivity.targetId : undefined);
+      effectiveActivity = { ...effectiveActivity, returnAlternative: alternative && {
+        type: alternative.type, slots:alternative.slots, targetId:alternative.targetId, description:alternative.description,
+        ...(alternative.excludeFromFootage && {excludeFromFootage:alternative.excludeFromFootage}),
+      } };
+    }
+    const schedule = dateScheduleGrounds(preparedState, addActivity(baseSchedule, effectiveActivity, dayIndex));
+    const nextState = reserveOrdinaryClashes({ ...preparedState, schedule, ...(activity.fieldworkPlanId && {
+      fieldworkPlans: preparedState.fieldworkPlans?.filter(plan => plan.sessionId !== activity.fieldworkPlanId),
+    }) }, bookDelegateTeamSheet);
     set({
       gameState: nextState,
       weekSimulation: null,
@@ -377,11 +464,17 @@ export function createWeeklyActions(
   unscheduleActivity: (dayIndex: number) => {
     const { gameState } = get();
     if (!gameState || isWeekPlanningLocked(gameState) || !gameState.schedule.activities[dayIndex]) return;
+    const visit = gameState.schedule.activities[dayIndex]?.mandateVisit;
+    if (visit) {
+      get().applyGoalkeeperMandateChoice({ kind: "cancel", visitId: visit.visitId });
+      return;
+    }
     const schedule = removeActivity(gameState.schedule, dayIndex);
+    if (schedule === gameState.schedule) return;
     const reduced = matchesBookedTravel(gameState.scout.travelBooking, gameState.schedule.activities[dayIndex])
       ? cancelPendingTravel(gameState)
       : gameState;
-    const nextState = { ...reduced, schedule };
+    const nextState = reserveOrdinaryClashes({ ...reduced, schedule }, bookDelegateTeamSheet);
     set({
       gameState: nextState,
       weekSimulation: null,
@@ -430,7 +523,8 @@ export function createWeeklyActions(
   // ══════════════════════════════════════════════════════════════════════════
 
   requestWeekAdvance: () => {
-    const { weekSimulation } = get();
+    const { weekSimulation, gameState } = get();
+    if (gameState?.finances?.agencySolvency?.status === "bankrupt") return;
     if (weekSimulation) {
       set({ currentScreen: "weekSimulation" });
       return;
@@ -451,7 +545,7 @@ export function createWeeklyActions(
 
   advanceWeek: () => {
     const { gameState } = get();
-    if (!gameState) return;
+    if (!gameState || gameState.finances?.agencySolvency?.status === "bankrupt") return;
 
     // Checkpoint autosave before processing — if the game crashes during week
     // simulation the player has a save from immediately before.
@@ -808,10 +902,10 @@ export function createWeeklyActions(
       const monitoringRep = weekResult.loanMonitoringExecuted * 1;
       stateWithScheduleApplied = {
         ...stateWithScheduleApplied,
-        scout: {
-          ...stateWithScheduleApplied.scout,
-          reputation: Math.min(100, stateWithScheduleApplied.scout.reputation + monitoringRep),
-        },
+        scout: recordReputationChange(stateWithScheduleApplied.scout, {
+          ...careerDate(gameState), id: `loan-monitoring:${gameState.currentSeason}:${gameState.currentWeek}`,
+          label: "Completed scheduled loan monitoring",
+        }, monitoringRep),
       };
     }
 
@@ -861,7 +955,7 @@ export function createWeeklyActions(
         },
       }),
     );
-    stateWithScheduleApplied = observationActivities.state;
+    stateWithScheduleApplied = resolveCasePractice(observationActivities.state);
 
     stateWithScheduleApplied = runActivityDiagnosticStep(
       "placementResolution",
@@ -910,6 +1004,7 @@ export function createWeeklyActions(
         academyBriefSeasonLength,
         stateWithScheduleApplied.seed,
         stateWithScheduleApplied.runManifest,
+        stateWithScheduleApplied.scout.careerPath === "club" ? stateWithScheduleApplied.scout.currentClubId : undefined,
       );
       noteActivityDiagnostic("academyBriefCapacity", academyBriefCapacity);
       noteActivityDiagnostic("academyBriefExpired", briefCycle.expiredIds.length);
@@ -957,7 +1052,8 @@ export function createWeeklyActions(
     // appearance/rating, and injury history. Hidden ability is never read.
     stateWithScheduleApplied = processScoutingDecisionReviews(stateWithScheduleApplied);
     let recommendationReviews = { ...stateWithScheduleApplied.recommendationReviews };
-    let recommendationCalibrationXp = 0;
+    let reviewedScout = stateWithScheduleApplied.scout;
+    let reviewedAlumni = stateWithScheduleApplied.alumniRecords;
     const reviewMessages: InboxMessage[] = [];
     const completedReviewNotifications: Array<{
       review: GameState["recommendationReviews"][string];
@@ -1037,16 +1133,20 @@ export function createWeeklyActions(
         if (!scoutingCase || !sourceReport || !placementReport || !clubDecision || !reviewedPlayer) {
           continue;
         }
+        const caseReports = scoutingCase.reportIds.map((id) => stateWithScheduleApplied.reports[id])
+          .filter((candidate): candidate is ScoutReport => Boolean(candidate));
+        const alumnusIndex = reviewedAlumni.findIndex((record) =>
+          record.playerId === review.playerId && record.placementReportId === placementReport.id);
+        const alumnus = reviewedAlumni[alumnusIndex];
         const result = completeAcademyRecommendationReview({
           review,
           scoutingCase,
           report: sourceReport,
-          caseReports: scoutingCase.reportIds
-            .map((id) => stateWithScheduleApplied.reports[id])
-            .filter((candidate): candidate is ScoutReport => Boolean(candidate)),
+          caseReports,
           placementReport,
           clubDecision,
           player: reviewedPlayer,
+          alumniStats: alumnus?.seasonStats,
           movementHistory: movementHistoryByPlayerId.get(review.playerId) ?? [],
           careerInterventions: careerInterventionsByPlayerId.get(review.playerId) ?? [],
           currentWeek: stateWithScheduleApplied.currentWeek,
@@ -1055,11 +1155,15 @@ export function createWeeklyActions(
         });
         if (result.status !== "completed") continue;
         recommendationReviews[result.review.id] = result.review;
-        recommendationCalibrationXp += result.review.confidenceCalibration === undefined
-          ? 1
-          : result.review.confidenceCalibration >= 75
-            ? 5
-            : 3;
+        if (alumnus) {
+          const credit = settlePlacementReviewLearning(reviewedScout, alumnus, sourceReport, placementReport, result.review, caseReports,
+            movementHistoryByPlayerId.get(review.playerId) ?? []);
+          if (credit.record !== alumnus) {
+            if (reviewedAlumni === stateWithScheduleApplied.alumniRecords) reviewedAlumni = [...reviewedAlumni];
+            reviewedAlumni[alumnusIndex] = credit.record;
+            reviewedScout = credit.scout;
+          }
+        }
         completedReviewNotifications.push({
           review: result.review,
           player: reviewedPlayer,
@@ -1067,7 +1171,6 @@ export function createWeeklyActions(
       }
     });
     noteActivityDiagnostic("completedRecommendationReviews", completedReviewNotifications.length);
-    noteActivityDiagnostic("recommendationCalibrationXp", recommendationCalibrationXp);
     const sourceCalibration = runActivityDiagnosticStep(
       "sourceCalibration",
       () => (completedReviewNotifications.length > 0
@@ -1104,12 +1207,8 @@ export function createWeeklyActions(
       recommendationReviews,
       npcReports: sourceCalibration.npcReports,
       contactIntel: sourceCalibration.contactIntel,
-      scout: recommendationCalibrationXp > 0
-        ? applyScoutSkillXp(stateWithScheduleApplied.scout, {
-            playerJudgment: recommendationCalibrationXp,
-            potentialAssessment: Math.max(1, Math.floor(recommendationCalibrationXp / 2)),
-          })
-        : stateWithScheduleApplied.scout,
+      scout: reviewedScout,
+      alumniRecords: reviewedAlumni,
       inbox: reviewMessages.length > 0
         ? [...stateWithScheduleApplied.inbox, ...reviewMessages]
         : stateWithScheduleApplied.inbox,
@@ -1205,51 +1304,11 @@ export function createWeeklyActions(
     // 1. Process finances at the competition's twelve financial period closes.
     //    Difficulty modifiers adjust income and expenses.
     if (stateWithPhase2.finances) {
-      const financeRng = createRNG(
-        `${gameState.seed}-finance-${gameState.currentWeek}-${gameState.currentSeason}`,
+      const finances = settleWeeklyOperatingCash(
+        stateWithPhase2.finances, stateWithPhase2.scout, stateWithPhase2.currentWeek, stateWithPhase2.currentSeason,
+        getSeasonLength(stateWithPhase2.fixtures, stateWithPhase2.currentSeason), stateWithPhase2.difficulty, stateWithPhase2,
       );
-      void financeRng; // seed is consumed for determinism; finance is pure math
-      const rawFinances = processWeeklyFinances(
-        stateWithPhase2.finances,
-        stateWithPhase2.scout,
-        stateWithPhase2.currentWeek,
-        stateWithPhase2.currentSeason,
-        getSeasonLength(stateWithPhase2.fixtures, stateWithPhase2.currentSeason),
-        stateWithPhase2,
-      );
-
-      // Apply starter stipend (guaranteed income for first 4 weeks)
-      const updatedFinances = processStarterStipend(
-        rawFinances,
-        stateWithPhase2.difficulty,
-        stateWithPhase2.currentWeek,
-        stateWithPhase2.currentSeason,
-      );
-
-      // Apply difficulty multipliers to income/expenses on pay weeks
-      const diffMods = getDifficultyModifiers(stateWithPhase2.difficulty);
-      if (isFinancialPeriodClose(
-        stateWithPhase2.currentWeek,
-        getSeasonLength(stateWithPhase2.fixtures, stateWithPhase2.currentSeason),
-      )) {
-        const baseIncome = updatedFinances.monthlyIncome;
-        // Contractual debt service is not an operating expense and must not be
-        // charged again through the difficulty expense multiplier.
-        const baseExpenseTotal = sumOperatingExpenses(updatedFinances.expenses);
-        // Compute the difference caused by difficulty multipliers
-        const incomeAdjustment = Math.round(baseIncome * (diffMods.incomeMultiplier - 1));
-        const expenseAdjustment = Math.round(baseExpenseTotal * (diffMods.expenseMultiplier - 1));
-        const adjustedFinances = applyDifficultyFinancialAdjustments(
-          updatedFinances,
-          incomeAdjustment,
-          expenseAdjustment,
-          stateWithPhase2.currentWeek,
-          stateWithPhase2.currentSeason,
-        );
-        stateWithPhase2 = { ...stateWithPhase2, finances: adjustedFinances };
-      } else {
-        stateWithPhase2 = { ...stateWithPhase2, finances: updatedFinances };
-      }
+      stateWithPhase2 = { ...stateWithPhase2, finances };
     }
 
     // 1a. Economics, marketplace, agency, and career-business processing
@@ -1262,29 +1321,6 @@ export function createWeeklyActions(
     // urgent assessment requests for signed players.
     const activeTransferWindow = stateWithPhase2.transferWindow;
     if (activeTransferWindow?.isOpen && stateWithPhase2.scout.primarySpecialization !== "youth") {
-      const twRng = createRNG(
-        `${gameState.seed}-tw-${gameState.currentWeek}-${gameState.currentSeason}`,
-      );
-      const urgent = generateUrgentAssessment(twRng, stateWithPhase2);
-      if (urgent) {
-        const urgentPlayer = stateWithPhase2.players[urgent.playerId];
-        const urgentMsg: InboxMessage = {
-          id: `urgent-${urgent.id}`,
-          week: stateWithPhase2.currentWeek,
-          season: stateWithPhase2.currentSeason,
-          type: "assignment" as const,
-          title: "Urgent Assessment Request",
-          body: `${urgent.requestedBy} needs a report on ${urgentPlayer ? `${urgentPlayer.firstName} ${urgentPlayer.lastName}` : "a player"} by day ${urgent.deadline}. Reward: +${urgent.reputationReward} reputation.`,
-          read: false,
-          actionRequired: true,
-          relatedId: urgent.playerId,
-          relatedEntityType: "player" as const,
-        };
-        stateWithPhase2 = {
-          ...stateWithPhase2,
-          inbox: [...stateWithPhase2.inbox, urgentMsg],
-        };
-      }
       if (isDeadlineDayPressure(activeTransferWindow, stateWithPhase2.currentWeek)) {
         const deadlineMsg: InboxMessage = {
           id: `deadline-w${stateWithPhase2.currentWeek}-s${stateWithPhase2.currentSeason}`,
@@ -1367,6 +1403,7 @@ export function createWeeklyActions(
 
     weeklyPipeline.enter("core-world-tick");
     const worldProgression = processWeeklyWorldProgression({
+      openingFatigue: gameState.scout.fatigue,
       state: stateWithPhase2,
       bookedTravelExecuted: weekResult.bookedTravelExecuted,
       sourceWeek: gameState.currentWeek,
@@ -1388,9 +1425,11 @@ export function createWeeklyActions(
       state: newState,
       transfers: tickResult.transfers,
     });
+    newState = settleAgencyPlacementWeek(stateWithPhase2, newState, tickResult);
     newState = processWeeklyPostTickSystems({
       beforeWeek: gameState,
       state: newState,
+      fixturesPlayed: tickResult.fixturesPlayed,
       alumniMilestones: tickResult.alumniMilestones,
     });
     // ── Season transition: regenerate events, fixtures, and transfer windows ─
@@ -1406,7 +1445,10 @@ export function createWeeklyActions(
       set({ gameState: null, isLoaded: false, currentScreen: "mainMenu" });
       return;
     }
-    newState = seasonRollover.state;
+    const openingWeek = tickResult.endOfSeasonTriggered
+      ? processNewWeekConsequences(seasonRollover.state)
+      : seasonRollover.state;
+    newState = updateUrgentAssessment(openingWeek);
     if (tickResult.endOfSeasonTriggered) {
       newState = {
         ...newState,
@@ -1460,6 +1502,17 @@ export function createWeeklyActions(
     // Resolved or orphaned narrative prompts must not remain permanently pinned
     // as action-required messages in long-running saves.
     newState = finalizeWeeklyState(gameState, newState);
+    newState = settleEmployerTrialFootball(gameState, newState);
+    newState = settleGoalkeeperMandateWeek(gameState, newState);
+    newState = settleOrdinaryFixtureWeek(gameState, newState, tickResult.fixturesPlayed);
+    newState = recordOwnerFollowUps(gameState, newState);
+    newState = settlePlacementMinutesReplies(newState, stateWithPhase2, tickResult.fixturesPlayed);
+    newState = settleProspectBacking(newState);
+    newState = archiveBackingMinutes(newState, stateWithPhase2, tickResult.fixturesPlayed);
+    newState = deliverTerritoryStatements(newState, { week: gameState.currentWeek, season: gameState.currentSeason });
+    newState = closeAgencySolvency(gameState, newState);
+    newState = closeTerritoryPeriod(newState, { week: gameState.currentWeek, season: gameState.currentSeason },
+      getSeasonLength(gameState.fixtures, gameState.currentSeason));
 
     // ── Build week summary for UI feedback ──────────────────────────────────
     completeWeeklyHandoff({
@@ -1493,6 +1546,5 @@ export function createWeeklyActions(
     isDayInteractionPending,
   }),
 
-  ...createMatchActions(get, set),
   };
 }

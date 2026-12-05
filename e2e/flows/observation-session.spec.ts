@@ -1,4 +1,19 @@
-import { test, expect } from "../fixtures";
+import { saveFilmMark } from "../helpers/eyeTestWatch";
+import { test, expect, type GamePage } from "../fixtures";
+
+/** Represent a watch already underway when a v5 career updates to the film controls. */
+async function restoreLegacyWatch(gamePage: GamePage) {
+  await gamePage.startObservationSession("schoolMatch");
+  await gamePage.page.evaluate(() => {
+    const store = (window as any).__GAME_STORE__;
+    const legacy = { ...store.getState().activeSession };
+    delete legacy.fieldAccount;
+    delete legacy.eyeTestVersion;
+    delete legacy.eyeTestMarks;
+    store.setState({ activeSession: legacy, gameState: { ...store.getState().gameState, activeObservationSession: legacy } });
+  });
+}
+
 
 test.describe("Observation Session — Full Lifecycle", () => {
   test.beforeEach(async ({ gamePage }) => {
@@ -8,64 +23,24 @@ test.describe("Observation Session — Full Lifecycle", () => {
 
   // ── Full Observation Mode ───────────────────────────────────────────────
 
-  test("session lifecycle: setup → active → reflection → complete", async ({ gamePage }) => {
-    test.setTimeout(60_000);
-
+  test("a visit files its witnessed account and closes without a compulsory reflection", async ({ gamePage }) => {
     await gamePage.startObservationSession("schoolMatch");
-
-    // Session should be in setup or active state
-    let session = await gamePage.getActiveSession();
-    expect(session).not.toBeNull();
-    expect(session!.mode).toBe("fullObservation");
-    expect(["setup", "active"]).toContain(session!.state);
-
-    // Begin the session if still in setup
-    if (session!.state === "setup") {
-      await gamePage.page.evaluate(() => {
-        (window as any).__GAME_STORE__.getState().beginSession();
-      });
-      await gamePage.page.waitForTimeout(200);
-    }
-
-    session = await gamePage.getActiveSession();
-    expect(session!.state).toBe("active");
-
-    // Advance through all phases until reflection
-    const maxPhases = session!.totalPhases;
-    for (let i = session!.currentPhaseIndex; i < maxPhases; i++) {
-      await gamePage.page.evaluate(() => {
-        const store = (window as any).__GAME_STORE__;
-        const activeSession = store.getState().activeSession;
-        const atHalftime = Boolean(
-          activeSession?.phases[activeSession.currentPhaseIndex]?.isHalfTime,
-        ) || Boolean(
-          activeSession
-          && activeSession.phases.length >= 3
-          && activeSession.currentPhaseIndex === Math.floor(activeSession.phases.length / 2),
-        );
-        if (atHalftime && !activeSession?.halftimeApproach) {
-          store.getState().setSessionHalftimeApproach("confirm");
-        }
-        store.getState().advanceSessionPhase();
-      });
-      await gamePage.page.waitForTimeout(50);
-    }
-
-    session = await gamePage.getActiveSession();
-    expect(session!.state).toBe("reflection");
-
-    // End the session
-    await gamePage.page.evaluate(() => {
-      (window as any).__GAME_STORE__.getState().endObservationSession();
-    });
-    await gamePage.page.waitForTimeout(200);
-
-    const afterEnd = await gamePage.getActiveSession();
-    expect(afterEnd).toBeNull();
+    expect((await gamePage.getActiveSession())?.state).toBe("setup");
+    const page=gamePage.page;
+    await page.getByTestId("fieldwork-begin").click();
+    expect((await gamePage.getActiveSession())?.state).toBe("active");
+    await saveFilmMark(page);
+    const id=await page.evaluate(()=>(window as any).__GAME_STORE__.getState().activeSession.id);
+    await page.getByTestId("fieldwork-finish").click();
+    await expect.poll(()=>gamePage.getActiveSession()).toBeNull();
+    const filing=await page.evaluate(id=>(window as any).__GAME_STORE__.getState().gameState.reflectionJournal[id],id);
+    expect(filing.eyeTestMarks).toHaveLength(1);
+    expect(filing.fieldAccounts).toContainEqual(expect.objectContaining({factId:filing.eyeTestMarks[0].factId}));
+    expect(filing.eyeTestClips).toBeUndefined();
   });
 
-  test("focus token allocation and removal", async ({ gamePage }) => {
-    await gamePage.startObservationSession("schoolMatch");
+  test("legacy v5 watch retains focus token allocation and removal", async ({ gamePage }) => {
+    await restoreLegacyWatch(gamePage);
 
     // Begin session
     await gamePage.page.evaluate(() => {
@@ -111,8 +86,8 @@ test.describe("Observation Session — Full Lifecycle", () => {
     }
   });
 
-  test("lens switching between attribute domains", async ({ gamePage }) => {
-    await gamePage.startObservationSession("schoolMatch");
+  test("legacy v5 watch retains lens switching between attribute domains", async ({ gamePage }) => {
+    await restoreLegacyWatch(gamePage);
 
     await gamePage.page.evaluate(() => {
       const store = (window as any).__GAME_STORE__;
@@ -183,26 +158,17 @@ test.describe("Observation Session — Full Lifecycle", () => {
     });
     await gamePage.page.waitForTimeout(200);
 
-    // Flag a moment from the current phase
-    const flagged = await gamePage.page.evaluate(() => {
-      const store = (window as any).__GAME_STORE__;
-      const s = store.getState().activeSession;
-      const phase = s?.phases?.[s.currentPhaseIndex];
-      if (!phase?.moments?.length) return false;
-      store.getState().flagSessionMoment(phase.moments[0].id, "promising");
-      return true;
-    });
+    await saveFilmMark(gamePage.page);
+    const session = await gamePage.getActiveSession();
+    expect(session?.flaggedMoments).toBe(1);
+    expect(await gamePage.page.evaluate(() => (window as any).__GAME_STORE__.getState().activeSession.eyeTestMarks[0].reaction)).toBe("promising");
 
-    if (flagged) {
-      const session = await gamePage.getActiveSession();
-      expect(session!.flaggedMoments).toBeGreaterThan(0);
-    }
   });
 
-  test("phase advancement and half-time token refresh", async ({ gamePage }) => {
+  test("legacy v5 watch retains phase advancement and half-time token refresh", async ({ gamePage }) => {
     test.setTimeout(60_000);
 
-    await gamePage.startObservationSession("schoolMatch");
+    await restoreLegacyWatch(gamePage);
 
     await gamePage.page.evaluate(() => {
       const store = (window as any).__GAME_STORE__;
@@ -427,46 +393,6 @@ test.describe("Observation Session — Full Lifecycle", () => {
     expect(authority).not.toBeNull();
     expect(authority?.hasLegacyFreeTextAction).toBe(false);
     expect(authority?.after).toBe(authority?.before);
-  });
-
-  test("reflection notes added during reflection phase", async ({ gamePage }) => {
-    test.setTimeout(60_000);
-
-    await gamePage.startObservationSession("schoolMatch");
-
-    await gamePage.page.evaluate(() => {
-      const store = (window as any).__GAME_STORE__;
-      if (store.getState().activeSession?.state === "setup") {
-        store.getState().beginSession();
-      }
-    });
-    await gamePage.page.waitForTimeout(200);
-
-    // Advance through all active phases to reach reflection
-    let session = await gamePage.getActiveSession();
-    const maxPhases = session!.totalPhases;
-    for (let i = session!.currentPhaseIndex; i < maxPhases; i++) {
-      const current = await gamePage.getActiveSession();
-      if (!current || current.state !== "active") break;
-      await gamePage.page.evaluate(() => {
-        (window as any).__GAME_STORE__.getState().advanceSessionPhase();
-      });
-      await gamePage.page.waitForTimeout(30);
-    }
-
-    session = await gamePage.getActiveSession();
-    if (session?.state === "reflection") {
-      // Add a reflection note
-      await gamePage.page.evaluate(() => {
-        (window as any).__GAME_STORE__
-          .getState()
-          .addSessionNote("Player showed great composure under pressure");
-      });
-      await gamePage.page.waitForTimeout(100);
-
-      session = await gamePage.getActiveSession();
-      expect(session!.reflectionNotes).toBeGreaterThan(0);
-    }
   });
 
   test("session generates insight points on completion", async ({ gamePage }) => {

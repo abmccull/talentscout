@@ -1,4 +1,4 @@
-import { playDiscipline, planAppearances, playGoals, recordedShots, positionGroup, type MatchAppearance, type ScoringEvent } from "../match/simulatedEvents";
+import { recordedSubstitutions, playDiscipline, planAppearances, playGoals, recordedShots, positionGroup, type MatchAppearance, type ScoringEvent } from "../match/simulatedEvents";
 import type {
   CardEvent,
   Club,
@@ -36,6 +36,8 @@ export interface AbstractPlayedFixture extends AbstractCompetitionFixture {
 }
 
 export interface AbstractCompetitionWeekInput {
+  /** Explicit fixtures already resolved by the detailed match engine in this batch. */
+  resolvedFixtureIds?: ReadonlySet<string>;
   worldSeed: string;
   season: number;
   week: number;
@@ -265,6 +267,8 @@ function isResolvedFixture(
   matchRatings: Record<string, Record<string, PlayerMatchRating>> | undefined,
 ): boolean {
   if (!fixture || fixture.played !== true) return false;
+  // Legacy final scores can outlive their individual performance records.
+  if (Number.isInteger(fixture.homeGoals) && Number.isInteger(fixture.awayGoals)) return true;
   const ratings = matchRatings?.[fixture.id];
   return Boolean(ratings && Object.keys(ratings).length > 0);
 }
@@ -357,6 +361,7 @@ function calculateAttendance(
 
 function buildRatings(
   fixtureId: string,
+  fixtureSide: "home" | "away",
   teamParticipants: readonly MatchAppearance[],
   opponentParticipants: readonly MatchAppearance[],
   goalsFor: number,
@@ -443,7 +448,8 @@ function buildRatings(
     ratings[participant.player.id] = {
       playerId: participant.player.id,
       fixtureId,
-      started: participant.started,
+      started: participant.started, fixtureSide, fixturePosition: participant.player.position,
+      ...(!participant.started ? { enteredMinute: participant.entered } : {}),
       minutesPlayed: (participant.left - participant.entered),
       rating,
       eventCount: numericStatTotal + (stats.cleanSheet === true ? 1 : 0),
@@ -488,6 +494,7 @@ function simulateFixture(
   // the current fixture remains deterministic and recoverable in the meantime.
   const homeChances = homeLineup.length ? samplePoisson(homeExpectedGoals, rng) : 0;
   const awayChances = awayLineup.length ? samplePoisson(awayExpectedGoals, rng) : 0;
+  const firstCard = cards.length;
   const homeParticipants = playDiscipline(rng, fixtureId, homeLineup, cards);
   const awayParticipants = playDiscipline(rng, fixtureId, awayLineup, cards);
   const homeScorers = playGoals(rng, homeParticipants, homeChances);
@@ -497,7 +504,7 @@ function simulateFixture(
   const weather = existingFixture?.weather ?? fixtureWeather(rng, week, season, league.country);
   const playerRatings = {
     ...buildRatings(
-      fixtureId,
+      fixtureId, "home",
       homeParticipants,
       awayParticipants,
       homeGoals,
@@ -506,7 +513,7 @@ function simulateFixture(
       new RNG(`${fixtureId}:home-ratings`),
     ),
     ...buildRatings(
-      fixtureId,
+      fixtureId, "away",
       awayParticipants,
       homeParticipants,
       awayGoals,
@@ -529,6 +536,8 @@ function simulateFixture(
     awayGoals,
     attendance: calculateAttendance(homeClub, awayClub, league, homeGoals, awayGoals),
     weather,
+    scorers: [...homeScorers, ...awayScorers].sort((a, b) => a.minute - b.minute),
+    officialEvents: { cards: cards.slice(firstCard), substitutions: recordedSubstitutions(homeParticipants, awayParticipants) },
     simulationDetail: ABSTRACT_COMPETITION_SIMULATION_DETAIL,
     playerRatings,
   };
@@ -578,7 +587,7 @@ export function simulateAbstractCompetitionWeek(
         scheduled.homeClubId,
         scheduled.awayClubId,
       );
-      if (isResolvedFixture(existingFixture, input.matchRatings)) {
+      if (existingFixture && (input.resolvedFixtureIds?.has(existingFixture.id) || isResolvedFixture(existingFixture, input.matchRatings))) {
         skippedFixtureIds.push(existingFixture!.id);
         continue;
       }

@@ -9,6 +9,7 @@ import type {
 import type { ObservationSituationSnapshot } from "@/engine/observation/situations";
 import { compactPlayerDevelopmentHistory } from "@/engine/world/developmentEnvironment";
 import { compactArchivedClubProfiles } from "./worldHistoryClubProfiles";
+import { archiveSettledBids } from "../finance/settledBids";
 import { packArchivedMovement, readArchivedMovement, readArchivedMovements } from "./archivedMovements";
 import {
   sortPlayerMovementArchiveSummaries,
@@ -466,15 +467,18 @@ function compactFinancialRecord(
   if (!finances) return finances;
   const transactions = finances.transactions.map((transaction) =>
     compactHistoricalFinancialTransaction(transaction, currentSeason));
-  if (transactions.every((transaction, index) => transaction === finances.transactions[index])) {
+  const reportListings = finances.reportListings?.map(archiveSettledBids);
+  if (transactions.every((transaction, index) => transaction === finances.transactions[index])
+    && !reportListings?.some((listing, index) => listing !== finances.reportListings[index])) {
     return finances;
   }
-  return { ...finances, transactions };
+  return { ...finances, transactions, ...(reportListings ? { reportListings } : {}) };
 }
 
 export function collectCausallyReferencedPlayerIds(state: GameState): Set<string> {
   const ids = new Set<string>([
     ...(state.watchlist ?? []),
+    ...Object.keys(state.followUpQuestions ?? {}),
     ...Object.keys(state.contactIntel ?? {}),
   ]);
   const add = (id: string | undefined): void => {
@@ -500,6 +504,13 @@ export function collectCausallyReferencedPlayerIds(state: GameState): Set<string
   };
 
   Object.values(state.reports ?? {}).forEach((record) => add(record.playerId));
+  for (const enquiry of Object.values(state.trialEnquiries ?? {})) add(enquiry.playerId);
+  for (const decision of Object.values(state.trialComparisons ?? {})) decision.candidateIds.forEach(add);
+  for (const backing of Object.values(state.prospectBacking ?? {})) add(backing.playerId);
+  for (const referral of Object.values(state.placementFollowThrough?.recommendations ?? {})) add(referral.playerId);
+  for (const visit of Object.values(state.fieldVisitRosters ?? {})) visit.playerIds.forEach(add);
+  Object.keys(state.privateProspectRatings ?? {}).forEach(add);
+  Object.entries(state.watchlistTags ?? {}).forEach(([id, tag]) => { if (tag === "passedForNow") add(id); });
   Object.values(state.observations ?? {}).forEach((record) => add(record.playerId));
   Object.values(state.scoutingCases ?? {}).forEach((record) => add(record.playerId));
   Object.values(state.recommendationReviews ?? {}).forEach((record) => add(record.playerId));
@@ -507,9 +518,15 @@ export function collectCausallyReferencedPlayerIds(state: GameState): Set<string
   (state.discoveryRecords ?? []).forEach((record) => add(record.playerId));
   (state.transferRecords ?? []).forEach((record) => add(record.playerId));
   (state.alumniRecords ?? []).forEach((record) => add(record.playerId));
+  (state.finances?.placementFeeRecords ?? []).forEach((record) => add(record.playerId));
+  (state.finances?.agencyPlacementAgreements ?? []).forEach((agreement) => add(agreement.playerId));
   (state.gutFeelings ?? []).forEach((record) => add(record.playerId));
   Object.values(state.reflectionJournal ?? {}).forEach((entry) => {
     entry.playerIds.forEach(add);
+    // Keep the person behind a retained anonymous sighting resolvable for a future
+    // enquiry. This private retention dependency grants no dossier permission.
+    for (const id of Object.values(entry.fieldIdentityIndex ?? {})) add(id);
+    for (const fact of entry.fieldAccounts ?? []) add(fact.subject?.playerId);
     entry.hypotheses.forEach((record) => add(record.playerId));
     entry.flaggedMoments?.forEach((record) => add(record.playerId));
   });

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Users, Send } from "lucide-react";
 import type { ClientRelationship, Club } from "@/engine/core/types";
+import { canIntroduceAtClub, isClubBlacklisted } from "@/engine/network/clubAccess";
 import { CLIENT_PITCH_COST, CLIENT_PITCH_FATIGUE } from "@/engine/finance/clientRelationships";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -50,17 +51,22 @@ interface ClientsTabProps {
 
 export function ClientsTab({ clientRelationships, clubs }: ClientsTabProps) {
   const pitchToClient = useGameStore((s) => s.pitchToClient);
-  const pendingRetainerOffers = useGameStore(
-    (s) => s.gameState?.finances?.pendingRetainerOffers ?? [],
-  );
+  const state = useGameStore(s => s.gameState);
+  const pendingRetainerOffers = state?.finances?.pendingRetainerOffers ?? [];
 
   const [pitchClubId, setPitchClubId] = useState<string>("");
   const [pitchType, setPitchType] = useState<PitchType>("coldCall");
   const [lastPitchResult, setLastPitchResult] = useState<string | null>(null);
 
-  // Clubs that are not already in a client relationship
-  const existingClubIds = new Set(clientRelationships.map((cr) => cr.clubId));
-  const availableClubs = Object.values(clubs).filter((c) => !existingClubIds.has(c.id));
+  const finances = state?.finances;
+  const retained = new Set([
+    ...(finances?.retainerContracts ?? []).filter(contract => contract.status === "active").map(contract => contract.clubId),
+    ...pendingRetainerOffers.map(offer => offer.clubId),
+  ]);
+  const availableClubs = Object.values(clubs).filter(club => !retained.has(club.id) && !isClubBlacklisted(finances, club.id));
+  const selectedClub = availableClubs.find(club => club.id === pitchClubId);
+  const referrer = selectedClub && state && Object.values(state.contacts).find(contact =>
+    canIntroduceAtClub(contact, selectedClub, { season: state.currentSeason, week: state.currentWeek }));
 
   function handlePitch() {
     if (!pitchClubId) return;
@@ -171,7 +177,7 @@ export function ClientsTab({ clientRelationships, clubs }: ClientsTabProps) {
 
           {availableClubs.length === 0 ? (
             <p className="text-sm text-zinc-500 text-center py-4">
-              All clubs are already in your client list.
+              No clubs are available for a new retainer pitch.
             </p>
           ) : (
             <>
@@ -210,6 +216,7 @@ export function ClientsTab({ clientRelationships, clubs }: ClientsTabProps) {
                         type="radio"
                         name="pitchType"
                         value={opt.value}
+                        disabled={opt.value === "referral" && !referrer}
                         checked={pitchType === opt.value}
                         onChange={() => setPitchType(opt.value)}
                         className="mt-0.5 accent-emerald-500"
@@ -219,7 +226,9 @@ export function ClientsTab({ clientRelationships, clubs }: ClientsTabProps) {
                           <span className="text-xs font-medium text-zinc-200">{opt.label}</span>
                           <span className="text-[10px] text-zinc-500">{opt.rate}</span>
                         </div>
-                        <p className="text-[10px] text-zinc-500 mt-0.5">{opt.desc}</p>
+                        <p className="text-[10px] text-zinc-500 mt-0.5">{opt.value === "referral" && selectedClub
+                          ? referrer ? referrer.name + " can make the introduction." : "You need an active club-side contact here."
+                          : opt.desc}</p>
                       </div>
                     </label>
                   ))}
@@ -229,7 +238,7 @@ export function ClientsTab({ clientRelationships, clubs }: ClientsTabProps) {
               <Button
                 size="sm"
                 onClick={handlePitch}
-                disabled={!pitchClubId}
+                disabled={!selectedClub || (pitchType === "referral" && !referrer)}
                 className="w-full"
               >
                 Pitch · £{CLIENT_PITCH_COST} · +{CLIENT_PITCH_FATIGUE} fatigue

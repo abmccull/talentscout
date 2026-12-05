@@ -4,8 +4,8 @@ import type {
   InboxMessage,
   Player,
   ScoutReport,
-  UnsignedYouth,
 } from "@/engine/core/types";
+import { careerDate, closeReputationSeason, reconcileReputation, recordReputationChange } from "@/engine/career/reputationJournal";
 import { getSeasonLength } from "@/engine/core/gameLoop";
 import { getDifficultyModifiers } from "@/engine/core/difficulty";
 import { generateSeasonAwardsData } from "@/engine/core/seasonAwards";
@@ -16,7 +16,6 @@ import {
   isTransferWindowOpen,
 } from "@/engine/core/transferWindow";
 import { createRNG } from "@/engine/rng";
-import { getRunSimulationModifiers } from "@/engine/run";
 import {
   calculatePerformanceReview,
   generateContractRenewalOffer,
@@ -48,6 +47,8 @@ import {
   updateTransferRecords,
 } from "@/engine/firstTeam";
 import { generateBoardProfile } from "@/engine/firstTeam/boardAI";
+import { hasDeliveredTransferReport } from "@/engine/firstTeam/transferTracker";
+import { industryAwardEvidence } from "@/engine/finance/awards";
 import {
   calculateDepartmentBonusPool,
   calculateGoldenParachute,
@@ -66,15 +67,14 @@ import {
 } from "@/engine/reports/reportAccountability";
 import { trackAttributeAccuracy, trackPostTransfer, type ReportSeasonPerformance } from "@/engine/reports/reporting";
 import { ensureSeasonFixtures } from "@/engine/world/fixtures";
-import { getWorldConditionModifiers } from "@/engine/world";
 import {
   generateAcademyIntake,
-  generateRegionalYouth,
   limitAcademyIntakeToClubCapacity,
 } from "@/engine/youth/generation";
 import { generateSeasonTournaments } from "@/engine/youth";
+import { getRegionalYouthCountries } from "@/engine/youth/regionalIntake";
 import { evaluateMatureGutFeelings } from "@/engine/youth/gutFeeling";
-import { getCountryDataSync, getSecondaryCountries } from "@/data";
+import { getSecondaryCountries } from "@/data";
 import { normalizeCountryKey } from "@/lib/country";
 import { resolvePlayerDisplayName, resolvePlayerEntity } from "@/lib/playerResolution";
 import { starsToAbility } from "@/engine/scout/starRating";
@@ -261,6 +261,7 @@ export interface MatureReportValidationResult {
 export function validateMatureReportCasesAtSeasonEnd(
   state: GameState,
   completedSeason: number,
+  closingWeek?: number,
 ): MatureReportValidationResult {
   const reportCases = selectMatureReportCasesForValidation(
     Object.values(state.reports),
@@ -270,6 +271,7 @@ export function validateMatureReportCasesAtSeasonEnd(
   if (reportCases.length === 0) return { state, messages: [] };
 
   const signings = indexReportSignings(state);
+  const reviewDate = { season: completedSeason, week: closingWeek ?? getSeasonLength(state.fixtures ?? {}, completedSeason) };
   const updatedReports = { ...state.reports };
   let changed = false;
   let validationScout = state.scout;
@@ -291,7 +293,12 @@ export function validateMatureReportCasesAtSeasonEnd(
         ? getMatureCareerOutcome(state, report, entity.player, signings.get(report.id), completedSeason)
         : undefined);
       if (accuracy === report.attributeAccuracyRating && outcome === report.postTransferRating) continue;
-      updatedReports[report.id] = { ...report, attributeAccuracyRating: accuracy, postTransferRating: outcome };
+      updatedReports[report.id] = {
+        ...report,
+        attributeAccuracyRating: accuracy,
+        postTransferRating: outcome,
+        ...(report.attributeAccuracyRating === undefined && legacyAccuracy === undefined && { accuracyReviewDate: reviewDate }),
+      };
       changed = true;
     }
     const reviewed = updatedReports[accountableReport.id];
@@ -303,7 +310,11 @@ export function validateMatureReportCasesAtSeasonEnd(
     const seasonsSinceReport = completedSeason - accountableReport.submittedSeason;
     const before = validationScout.reputation;
     if (!reportCase.wasPreviouslyValidated) {
-      validationScout = updateReputation(validationScout, { type: "reportValidated", accuracy: accountableAccuracy });
+      const projected = updateReputation(validationScout, { type: "reportValidated", accuracy: accountableAccuracy });
+      validationScout = recordReputationChange(validationScout, {
+        id: "accuracy:" + accountableReport.id, ...reviewDate,
+        playerId: accountableReport.playerId, label: "Filed assessment reviewed · " + displayName,
+      }, projected.reputation - before);
       const comparison = originalAbilityComparison(accountableReport);
       if (comparison) accuracyHistory.push({ week: state.currentWeek, season: state.currentSeason, ...comparison });
     }
@@ -392,6 +403,8 @@ export function processWeeklySeasonRollover(
   const weekEquipBonuses = { predictionAccuracy: input.predictionAccuracyBonus };
     if (tickResult.endOfSeasonTriggered) {
       const completedSeason = stateWithPhase2.currentSeason;
+      // Rollover may already have pruned the outgoing season's final fixtures.
+      const closingWeek = stateWithPhase2.currentWeek;
       newState = evaluateMatureGutFeelings(newState, completedSeason);
       const careerRollover = processCareerSeasonRollover({
         scout: newState.scout,
@@ -440,7 +453,7 @@ export function processWeeklySeasonRollover(
         {
           fixtures: newState.fixtures,
           completedSeason,
-          seasonLength: getSeasonLength(newState.fixtures, completedSeason),
+          seasonLength: closingWeek,
           retiredPlayerIds: new Set(newState.retiredPlayerIds),
         },
       );
@@ -451,18 +464,18 @@ export function processWeeklySeasonRollover(
         newState.transferRecords,
         { ...newState.retiredPlayers, ...newState.players },
         newState.clubs,
-        newState.currentWeek,
-        newState.currentSeason,
+        stateWithPhase2.currentWeek,
+        completedSeason,
+        record => hasDeliveredTransferReport(newState,record),
       );
       if (accountabilityResult.reputationDelta !== 0 || accountabilityResult.messages.length > 0) {
-        const newReputation = Math.max(
-          0,
-          Math.min(100, newState.scout.reputation + accountabilityResult.reputationDelta),
-        );
+        const settledScout = accountabilityResult.adjustments.reduce((scout, {record,delta,label}) =>
+          recordReputationChange(scout, {id:"transfer-outcome:" + record.id, playerId:record.playerId,clubId:record.toClubId,
+            season:completedSeason,week:stateWithPhase2.currentWeek,label:label+" · "+record.outcome},delta), newState.scout);
         newState = {
           ...newState,
           transferRecords: accountabilityResult.updatedRecords,
-          scout: { ...newState.scout, reputation: newReputation },
+          scout: settledScout,
           inbox: [...newState.inbox, ...accountabilityResult.messages],
         };
       }
@@ -471,6 +484,7 @@ export function processWeeklySeasonRollover(
       const validation = validateMatureReportCasesAtSeasonEnd(
         newState,
         completedSeason,
+        closingWeek,
       );
       newState = validation.state;
       seasonEndMessages.push(...validation.messages);
@@ -494,7 +508,7 @@ export function processWeeklySeasonRollover(
       };
       const developmentPressure = projectDevelopmentPressureForState(
         completedWeekPressureState,
-        getSeasonLength(newState.fixtures, completedSeason),
+        closingWeek,
         seasonReviewMetrics,
       );
 
@@ -630,10 +644,10 @@ export function processWeeklySeasonRollover(
       }
 
       // Apply reputation change from review
-      const reviewedScout = updateReputation(newState.scout, {
-        type: "seasonEnd",
-        reviewOutcome: effectiveReview.outcome,
-      });
+      const reviewedScout = recordReputationChange(newState.scout, {
+        id: `season-review:${completedSeason}`, season: completedSeason, week: stateWithPhase2.currentWeek,
+        label: `Season review · ${effectiveReview.outcome}`,
+      }, getPerformanceReviewReputationChange(effectiveReview.outcome));
       newState = { ...newState, scout: reviewedScout };
 
       // If promoted, advance career tier
@@ -995,20 +1009,24 @@ export function processWeeklySeasonRollover(
           newState.finances,
           newState.scout,
           completedSeason,
-          getSeasonLength(newState.fixtures, completedSeason),
+          closingWeek,
+          industryAwardEvidence(newState),
         );
         if (industryAwards.wonAwards.length > 0) {
-          const reputationBonus = industryAwards.wonAwards.reduce(
-            (total, award) => total + award.reputationBonus,
-            0,
-          );
+          let awardedScout = newState.scout;
+          const awardChanges = new Map<string,number>();
+          for (const award of industryAwards.wonAwards) {
+            const beforeAward=awardedScout.reputation;
+            awardedScout = recordReputationChange(awardedScout, {id:`industry-award:${award.type}:s${completedSeason}`,
+              season:completedSeason,week:closingWeek,playerId:award.playerId,clubId:award.clubId,label:award.title}, award.reputationBonus);
+            awardChanges.set(award.type, +(awardedScout.reputation - beforeAward).toFixed(3));
+          }
           newState = {
             ...newState,
-            finances: industryAwards.finances,
-            scout: {
-              ...newState.scout,
-              reputation: Math.min(100, newState.scout.reputation + reputationBonus),
-            },
+            finances: { ...industryAwards.finances, awards:industryAwards.finances.awards.map(award =>
+              award.season === completedSeason && awardChanges.has(award.type)
+                ? {...award,standingChange:awardChanges.get(award.type)} : award) },
+            scout: awardedScout,
           };
           seasonEndMessages.push(...industryAwards.wonAwards.map((award) => ({
             id: `industry-award-${award.type}-s${completedSeason}`,
@@ -1016,7 +1034,8 @@ export function processWeeklySeasonRollover(
             season: newState.currentSeason,
             type: "event" as const,
             title: award.title,
-            body: `Your agency won ${award.title}, earning £${award.cashBonus.toLocaleString()} and +${award.reputationBonus} reputation.`,
+            body: `${award.citation ?? award.title} The prize is £${award.cashBonus.toLocaleString()}. Personal reputation changed by +${awardChanges.get(award.type)}.`,
+            ...(award.playerId && {relatedEntityType:"player" as const,relatedId:award.playerId}),
             read: false,
             actionRequired: false,
           })));
@@ -1024,6 +1043,9 @@ export function processWeeklySeasonRollover(
       }
 
       // A8: Generate season awards data before transitioning
+      const finalStanding = reconcileReputation(newState.scout, careerDate(stateWithPhase2),
+        "Season-end scouting results", stateWithPhase2.scout.reputation);
+      newState = { ...newState, scout: closeReputationSeason(finalStanding, completedSeason, newState.currentSeason) };
       const seasonAwardsData = generateSeasonAwardsData(newState, completedSeason);
       newState = { ...newState, seasonAwardsData };
 
@@ -1096,34 +1118,14 @@ export function processWeeklySeasonRollover(
         completedInteractiveSessions: [],
       };
 
-      // ── Generate unsigned youth and academy intakes for the new season ──────
-      // Country data was loaded into the sync registry during startNewGame, so
-      // getCountryDataSync is safe to call here without awaiting.
+      // Regional registrations occur throughout the year. Clubs take their academy intake at rollover.
+      const profiles = getRegionalYouthCountries(newState);
       const youthRng = createRNG(`${gameState.seed}-youth-s${newState.currentSeason}`);
-      const newYouth: UnsignedYouth[] = [];
       const newAcademyPlayers: Player[] = [];
 
       for (const countryKey of newState.countries) {
-        const countryData = getCountryDataSync(countryKey);
+        const countryData = profiles[countryKey];
         if (!countryData) continue;
-
-        // Regional youth generation
-        const countrySubRegions = Object.values(newState.subRegions).filter(
-          (sr) => sr.country.toLowerCase() === countryData.name.toLowerCase(),
-        );
-        // Use week=1 for the season-start batch (season boundary context)
-        const batch = generateRegionalYouth(
-          youthRng,
-          countryData,
-          newState.currentSeason,
-          1,
-          countrySubRegions,
-          getDifficultyModifiers(newState.difficulty).wonderkidRateMultiplier
-            * getRunSimulationModifiers(newState.runManifest).youthTalentMultiplier,
-          "season-start",
-          getWorldConditionModifiers(newState, countryKey).discoveryMultiplier,
-        );
-        newYouth.push(...batch);
 
         // Academy intake for all clubs in this country
         const countryClubs = Object.values(newState.clubs).filter((c) => {
@@ -1142,15 +1144,6 @@ export function processWeeklySeasonRollover(
           );
           newAcademyPlayers.push(...intake);
         }
-      }
-
-      // Merge unsigned youth pool
-      if (newYouth.length > 0) {
-        const updatedUnsignedYouth = { ...newState.unsignedYouth };
-        for (const y of newYouth) {
-          updatedUnsignedYouth[y.id] = y;
-        }
-        newState = { ...newState, unsignedYouth: updatedUnsignedYouth };
       }
 
       // Merge academy intake players into players + club rosters

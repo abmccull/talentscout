@@ -134,6 +134,25 @@ describe("weekly transfer accountability report state", () => {
 
     expect(beforeTick.reports[REPORT.id].clubResponse).toBeUndefined();
     expect(result.reports[REPORT.id].clubResponse).toBe("signed");
+    const credit = result.reportDeliveries[DELIVERY.id].signingCredit;
+    expect(credit).toMatchObject({ movementId:"movement-1", scoutId:"scout-1", playerId:REPORT.playerId, clubId:DELIVERY.clubId,
+      sourceId:DELIVERY.id, reportId:REPORT.id, delta:2, season:1, week:6 });
+    expect(result.scout.reputation).toBe(52);
+    const client = result.finances!.clientRelationships.find(c => c.clubId === DELIVERY.clubId);
+    const placement = result.finances!.transactions.find(t => t.category === "placement");
+    expect(client).toMatchObject({ satisfaction:56,status:"active",totalRevenue:placement?.amount });
+    const reload = JSON.parse(JSON.stringify(result)) as GameState;
+    const retried = processWeeklyTransferAccountability({ beforeTick,state:reload,transfers:[afterTick.playerMovementHistory[0]] });
+    expect(retried.scout.reputation).toBe(52);
+    expect(retried.finances!.clientRelationships).toEqual(result.finances!.clientRelationships);
+    expect(retried.finances!.balance).toBe(result.finances!.balance);
+    // The staff and club receipts outlive both the display ledger and the recent bank transactions.
+    reload.scout.reputationJournal!.entries = [];
+    reload.finances!.transactions = [];
+    const compacted = processWeeklyTransferAccountability({ beforeTick,state:reload,transfers:[afterTick.playerMovementHistory[0]] });
+    expect(compacted.scout.reputation).toBe(52);
+    expect(compacted.finances!.balance).toBe(result.finances!.balance);
+    expect(compacted.finances!.clientRelationships).toEqual(result.finances!.clientRelationships);
 
     // The signing took place in season 1. It first earns a department award when
     // observable career results mature, alongside this year's academy placement.
@@ -189,8 +208,21 @@ describe("weekly transfer accountability report state", () => {
 
     expect(result.transferRecords).toHaveLength(1);
     expect(result.reports[REPORT.id].clubResponse).toBeUndefined();
+    expect(result.reportDeliveries[DELIVERY.id].signingCredit).toBeUndefined();
+    expect(result.scout.reputation).toBe(50);
     expect(result.finances?.transactions).toHaveLength(
       beforeTick.finances?.transactions.length ?? 0,
     );
+  });
+  it("does not credit a director who signs against explicit advice to pass", () => {
+    const before = createState();
+    before.reports[REPORT.id] = { ...REPORT,recommendedAction:"pass" };
+    const move = { id:"contrary",type:"permanentTransfer" as const,playerId:REPORT.playerId,fromClubId:"club-source",
+      toClubId:DELIVERY.clubId,fee:1_500_000,season:1,week:6 };
+    const result = processWeeklyTransferAccountability({ beforeTick:before,state:{...before,playerMovementHistory:[move]},transfers:[move] });
+    expect(result.reports[REPORT.id].clubResponse).toBeUndefined();
+    expect(result.reportDeliveries[DELIVERY.id].signingCredit).toBeUndefined();
+    expect(result.scout.reputation).toBe(50);
+    expect(result.finances!.balance).toBe(before.finances!.balance);
   });
 });

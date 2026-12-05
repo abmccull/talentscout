@@ -38,6 +38,10 @@ export function validateStructuredReportInput(
   if (input.presentationApproach && !PRESENTATION_APPROACHES.has(input.presentationApproach)) {
     errors.push("Choose a valid presentation approach.");
   }
+  if (input.seniorMinutesForecast !== undefined
+    && input.seniorMinutesForecast !== "debut" && input.seniorMinutesForecast !== "sustainedMinutes") {
+    errors.push("Choose a recorded appearance, a sustained season or leave the forecast open.");
+  }
   if (!input.recruitmentNeed.trim()) errors.push("The recruitment brief needs a clear club need.");
   if (!input.projectedRole) errors.push("Choose a projected tactical role.");
   if (!input.recommendedAction) errors.push("Choose a recommended next action.");
@@ -139,6 +143,7 @@ export function applyStructuredReportInput(
     recruitmentNeed: input.recruitmentNeed.trim(),
     projectedRole: input.projectedRole,
     recommendedAction: input.recommendedAction,
+    ...(input.seniorMinutesForecast ? { seniorMinutesForecast: input.seniorMinutesForecast } : {}),
     riskFactors: input.riskFactors.map((risk) => risk.trim()).filter(Boolean),
     riskAssessments: input.riskAssessments?.map((risk) => ({
       ...risk,

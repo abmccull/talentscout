@@ -12,10 +12,47 @@ const clamp = (value: number, low: number, high: number) => Math.max(low, Math.m
 const stars = (ability: number) => Math.round((0.5 + ((clamp(ability, 1, 200) - 1) / 199) * 4.5) * 2) / 2;
 
 export type ProjectionPlayer = Pick<Player, "id" | "age" | "position" | "currentAbility" | "potentialAbility" | "developmentProfile">;
-export type ObservationSource = Pick<Observation, "activityInstanceId" | "matchId" | "sourceSessionId" | "situation">;
+export type ObservationSource = Pick<Observation, "watchSourceId" | "activityInstanceId" | "matchId" | "sourceSessionId" | "situation">;
 
-function sourceKey(source?: ObservationSource): string | undefined {
-  return source?.matchId ?? source?.activityInstanceId ?? source?.sourceSessionId;
+export function getScoutingSourceKey(source?: ObservationSource): string | undefined {
+  if (source?.watchSourceId) return source.watchSourceId;
+  if (source?.matchId) return `fixture:${source.matchId}`;
+  if (source?.activityInstanceId) return `activity:${source.activityInstanceId}`;
+  if (source?.sourceSessionId) return `session:${source.sourceSessionId}`;
+}
+
+/** A qualitative pattern needs two witnessed sources in different settings.
+ * Marks can corroborate a capacity estimate, but cannot supply its numeric base. */
+function corroboratedMarkedContexts(observations: readonly Observation[], quantitativeKeys: Set<string>): Set<string> {
+  const contextsBySkill = new Map<string, Set<string>>();
+  const seen = new Set(quantitativeKeys);
+  for (const observation of observations) {
+    if (!observation.firsthandSkills?.length) continue;
+    const key = getScoutingSourceKey(observation) ?? observation.id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    for (const skill of observation.firsthandSkills) {
+      const contexts = contextsBySkill.get(skill) ?? new Set<string>();
+      contexts.add(observation.situation?.repetitionKey ?? observation.context);
+      contextsBySkill.set(skill, contexts);
+    }
+  }
+  const corroborated = new Set<string>();
+  for (const contexts of contextsBySkill.values()) {
+    if (contexts.size >= 2) for (const context of contexts) corroborated.add(context);
+  }
+  return corroborated;
+}
+
+export function projectAfterHandwrittenWatch(
+  player: ProjectionPlayer, scout: Pick<Scout, "id" | "skills">, history: readonly Observation[], watch: Observation,
+): AbilityReading | undefined {
+  if (!watch.firsthandSkills?.length) return;
+  const previous = history.filter((o) => o.playerId === player.id && o.scoutId === scout.id);
+  const quantitativeKeys = new Set(previous.filter((o) => o.attributeReadings?.length).map((o) => getScoutingSourceKey(o) ?? o.id));
+  if (!quantitativeKeys.size || !corroboratedMarkedContexts([...previous, watch], quantitativeKeys).size) return;
+  const estimate = projectAbilityFromEvidence(player, scout, [...previous, watch], watch.context, []);
+  return estimate.paConfidence > 0 ? estimate : undefined;
 }
 
 export function projectAbilityFromEvidence(
@@ -27,12 +64,11 @@ export function projectAbilityFromEvidence(
   currentSource?: ObservationSource,
 ): AbilityReading {
   const currentWatch = currentReadings.some((reading) => !hidden.has(reading.attribute) && Number.isFinite(reading.perceivedValue));
-  const currentKey = currentWatch ? sourceKey(currentSource) : undefined;
-  const history = [...new Map(observations.filter((observation) => observation.playerId === player.id
-    && observation.scoutId === scout.id
-    && observation.attributeReadings.some((reading) => !hidden.has(reading.attribute) && Number.isFinite(reading.perceivedValue))
-    && (currentKey === undefined || (sourceKey(observation) ?? observation.id) !== currentKey)).map((observation) => [
-    sourceKey(observation) ?? observation.id, observation,
+  const currentKey = currentWatch ? getScoutingSourceKey(currentSource) : undefined;
+  const own = observations.filter((o) => o.playerId === player.id && o.scoutId === scout.id);
+  const history = [...new Map(own.filter((observation) => observation.attributeReadings.some((reading) => !hidden.has(reading.attribute) && Number.isFinite(reading.perceivedValue))
+    && (currentKey === undefined || (getScoutingSourceKey(observation) ?? observation.id) !== currentKey)).map((observation) => [
+    getScoutingSourceKey(observation) ?? observation.id, observation,
   ])).values()].sort((left, right) => left.season - right.season || left.week - right.week);
   const byAttribute = new Map<PlayerAttribute, AttributeReading[]>();
   for (const readings of [...history.slice(-6).map((observation) => observation.attributeReadings), currentReadings]) {
@@ -86,7 +122,13 @@ export function projectAbilityFromEvidence(
   const remainingOpportunity = player.age <= 16 ? 38 : player.age <= 18 ? 30 : player.age <= 21 ? 20 : player.age <= 24 ? 9 : 0;
   const longitudinal = Math.min(1, elapsedSeasons / 2);
   const projectionSkill = clamp(scout.skills.potentialAssessment ?? 1, 1, 20) / 20;
-  const sightingCount = history.length + Number(currentWatch);
+  const measuredKeys = new Set(history.map((o) => getScoutingSourceKey(o) ?? o.id));
+  if (currentKey) measuredKeys.add(currentKey);
+  const markedContexts = corroboratedMarkedContexts(own, measuredKeys);
+  // Qualitative clips change the forecast alone. They never give a numerical
+  // attribute reading or increase confidence in current ability.
+  for (const contextKey of markedContexts) contexts.add(contextKey);
+  const sightingCount = history.length + Number(currentWatch) + Math.min(2, markedContexts.size);
   const corroboration = clamp((sightingCount - 1) / 2.5, 0, 1);
   const diversity = clamp((contexts.size - 1) / 2, 0, 1);
   const evidenceStrength = 0.65 + coverage * 0.15 + evidenceConfidence * 0.20;

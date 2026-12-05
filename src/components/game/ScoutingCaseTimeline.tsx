@@ -60,7 +60,7 @@ export function ScoutingCaseTimelineView({
             Living casebook
           </p>
           <h3 id={`casebook-${timeline.caseId}`} className="mt-1 text-sm font-bold text-white">
-            From first evidence to career consequence
+            Scouting case
           </h3>
         </div>
         <span className="rounded-full border border-white/10 bg-black/20 px-2 py-1 text-[10px] font-medium capitalize text-zinc-300">
@@ -76,6 +76,15 @@ export function ScoutingCaseTimelineView({
           <p className="mt-1 text-sm font-semibold leading-5 text-white">
             {timeline.centralQuestion.text}
           </p>
+          {timeline.filedSource && (
+            <div className="mt-3">
+              <p className="text-xs font-semibold text-cyan-200">{timeline.filedSource.label}</p>
+              <p className="mt-1 text-sm text-zinc-200">{timeline.filedSource.description}</p>
+            </div>
+          )}
+          {openUnknowns[0] && (
+            <p className="mt-2 text-sm text-amber-100"><strong>Still open.</strong> {openUnknowns[0].statement}</p>
+          )}
         </div>
         <div className="rounded-xl border border-amber-300/15 bg-black/20 p-3">
           <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-200">

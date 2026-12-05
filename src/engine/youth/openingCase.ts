@@ -28,6 +28,7 @@ import type {
 import { generateMoments, sampleSessionPerformance } from "@/engine/observation/moments";
 import { createRNG } from "@/engine/rng";
 import { composeOpeningCaseDirectorOptions } from "./openingCaseDirector";
+import { openingCallRecipient } from "./openingCallRecipient";
 import type {
   OpeningCaseChoiceId,
   OpeningCaseChoiceProjection,
@@ -67,12 +68,16 @@ export const OPENING_CASE_CHOICES: ReadonlyArray<OpeningCaseChoiceProjection> = 
 ] as const;
 
 export function getOpeningCaseChoices(
-  state: Pick<GameState, "openingCase" | "veteranPrologue">,
+  state: GameState,
 ): ReadonlyArray<OpeningCaseChoiceProjection> {
   const prologue = state.veteranPrologue;
-  return prologue && prologue.openingCase.id === state.openingCase?.id
+  const choices = prologue && prologue.openingCase.id === state.openingCase?.id
     ? prologue.choices
     : OPENING_CASE_CHOICES;
+  const office = state.openingCase?.stage === "decision" ? openingCallRecipient(state) : undefined;
+  return office ? choices.map(choice => choice.id === "callClub"
+    ? { ...choice, description: "You will call " + office.name + ". " + choice.description }
+    : choice) : choices;
 }
 
 function activeYouth(unsignedYouth: Record<string, UnsignedYouth>): UnsignedYouth[] {
@@ -262,6 +267,38 @@ function openingYouthVenue(activityType?: ActivityType): YouthVenueType {
   }
 }
 
+/** The opening contact supplied a cast. Only the scout can name a lead from a firsthand watch. */
+export function claimMarkedOpeningDiscovery(
+  state: GameState, session: ObservationSession, selectedPlayerId?: string | null,
+): GameState {
+  const opening = state.openingCase;
+  if (!opening || opening.stage !== "observation") return state;
+  const marked = new Set((session.eyeTestMarks ?? []).map((mark) => mark.playerId));
+  const eligible = Object.values(state.unsignedYouth).filter((candidate) =>
+    marked.has(candidate.player.id) && opening.playerPoolIds.includes(candidate.player.id)
+    && !candidate.placed && !candidate.retired);
+  const playerId = selectedPlayerId === undefined && eligible.length === 1 ? eligible[0].player.id : selectedPlayerId;
+  const youth = eligible.find((candidate) => candidate.player.id === playerId);
+  if (!youth) {
+    const id = `opening-follow-up:${opening.id}`;
+    return {
+      ...state, openingCase: undefined, veteranPrologue: undefined, guidedSessionRequested: false,
+      inbox: [...state.inbox, {
+          id, week: state.currentWeek, season: state.currentSeason, type: "event", read: false,
+          title: "Another look is still open",
+          body: "You finished the watch without selecting a prospect to follow. Book another youth venue in the Planner when your other work allows.",
+          actionRequired: false,
+      }],
+    };
+  }
+  // Alternative leads are independent of a veteran brief about the contact's original prospect.
+  const selected = opening.playerId === playerId ? state : {
+    ...state, veteranPrologue: undefined,
+    openingCase: { ...opening, youthId: youth.id, playerId: youth.player.id, briefId: undefined, clubId: undefined },
+  };
+  return claimOpeningDiscovery(selected);
+}
+
 /** Claim the lead exactly once after a completed observation session. */
 export function claimOpeningDiscovery(state: GameState): GameState {
   const openingCase = state.openingCase;
@@ -359,8 +396,9 @@ function createOpeningDecisionOptions(
   const sourceRef: EntityRef = openingCase.sourceContactId
     ? { kind: "contact", id: openingCase.sourceContactId }
     : { kind: "mentor", id: "tommy-reyes" };
-  const clubRef: EntityRef = openingCase.clubId
-    ? { kind: "club", id: openingCase.clubId }
+  const clubId = openingCase.calledClubId ?? openingCase.clubId;
+  const clubRef: EntityRef = clubId
+    ? { kind: "club", id: clubId }
     : { kind: "recruitmentMarket", id: "local-market" };
   const effect = (
     choiceId: OpeningCaseChoiceId,
@@ -424,8 +462,9 @@ export function resolveOpeningCaseChoice(
   state: GameState,
   choiceId: OpeningCaseChoiceId,
 ): GameState {
-  const openingCase = state.openingCase;
-  if (!openingCase || openingCase.stage !== "decision") return state;
+  if (state.openingCase?.stage !== "decision") return state;
+  const recipient = choiceId === "callClub" ? openingCallRecipient(state) : undefined;
+  const openingCase = recipient ? { ...state.openingCase, calledClubId: recipient.id } : state.openingCase;
   const choices = getOpeningCaseChoices(state);
   if (!choices.some((choice) => choice.id === choiceId)) return state;
   const youth = state.unsignedYouth[openingCase.youthId];

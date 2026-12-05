@@ -7,6 +7,7 @@ import type {
   CardEvent,
   CareerPath,
   Club,
+  ClientAdviceInput,
   ConsultingContract,
   ConvictionLevel,
   DataSubscriptionTier,
@@ -39,6 +40,8 @@ import type {
   QuickScoutPriorities,
   RetainerContract,
   RivalScout,
+  ScoutSkill,
+  ScoutDevelopmentLesson,
   ScoutPerformanceSnapshot,
   ScoutReport,
   EvidenceClassificationId,
@@ -46,6 +49,7 @@ import type {
   ScoutingQuestionId,
   SeasonEvent,
   Specialization,
+  SeniorReportFiling,
   StructuredReportInput,
   Territory,
   TravelBudgetTier,
@@ -85,9 +89,9 @@ import type {
  * Action factories depend on this type-only module instead of importing the
  * store implementation that composes them, preventing an implementation cycle.
  */
-export interface PendingCalendarActivity extends Pick<Activity, "scoutingQuestionId" | "scoutingQuestionIds"> {
+export interface PendingCalendarActivity extends Pick<Activity, "scoutingQuestionId" | "scoutingQuestionIds" | "eyeTestFollowUp" | "excludeFromFootage" | "staffReferralWatch"> {
   type: string;
-  targetId: string;
+  targetId?: string;
   label: string;
 }
 
@@ -153,6 +157,7 @@ export interface SaveConflictState {
 }
 
 export interface WeekSummary {
+  developmentLessons?: ScoutDevelopmentLesson[];
   /**
    * Screen that should open after the player acknowledges this summary.
    * End-of-season processing uses this to preserve the causal order:
@@ -193,6 +198,11 @@ export interface ClubStanding {
 }
 
 export interface GameStoreState {
+  respondToPlacementCheck: (eventId: string, choice: "visit" | "file") => void;
+  adviseYouthPlacement: (youthId: string, advice: { kind: "recommend"; offerId: string } | { kind: "wait" | "decline" }) => void;
+  chooseYouthAgencyTerms: (reportId: string, choice: import("@/engine/core/types/agencyPlacement").AgencyPlacementQuote["choice"]) => void;
+  chooseAcademyCandidate: (briefId: string, choice: import("@/engine/youth/employerVacancy").VacancyChoice, playerId?: string, citedObservationId?: string, conditionId?: string) => void;
+  delegatePlacementCheck: (eventId: string, employeeId: string) => void;
   currentScreen: GameScreen;
   setScreen: (screen: GameScreen) => void;
   openDashboardTarget: (target: DashboardActionTarget) => void;
@@ -209,6 +219,11 @@ export interface GameStoreState {
 
   activeMatch: {
     fixtureId: string;
+    officialResult?: import("@/engine/core/weekly/types").OfficialFixture;
+    commentaryOnly?: true;
+    commentaryTargetId?: string | null;
+    fieldwork?: import("@/engine/match/officialFieldworkTypes").OfficialFieldworkProgress;
+    matchPositions?: Record<string, import("@/engine/core/types").Position>;
     homeStarterIds?: string[];
     awayStarterIds?: string[];
     phases: MatchPhase[];
@@ -231,7 +246,8 @@ export interface GameStoreState {
   } | null;
 
   selectedPlayerId: string | null;
-  playerProfileOrigin: "watchlist" | "scoutedArchive" | "playerComparison" | null;
+  playerProfileOrigin: "watchlist" | "scoutedArchive" | "playerComparison" | "alumniDashboard" | null;
+  portfolioReturnView: { search: string; filter: string; expanded: string; limit: number } | null;
   selectedFixtureId: string | null;
   saveSlots: SaveSlotSummary[];
   saveRecoveryCopies: SaveArchiveSummary[];
@@ -264,7 +280,7 @@ export interface GameStoreState {
   dismissSeasonAwards: () => void;
 
   startNewGame: (config: NewGameConfig) => Promise<void>;
-  loadGame: (state: unknown, recoveryNotice?: string) => void;
+  loadGame: (state: unknown, recoveryNotice?: string) => void | Promise<void>;
   saveGame: () => GameState | null;
   flushGameplaySave: () => Promise<void>;
 
@@ -279,6 +295,8 @@ export interface GameStoreState {
   resolveSaveConflict: (slot: number, preferredSource: SaveSource) => Promise<void>;
 
   scheduleActivity: (activity: Activity, dayIndex: number) => void;
+  setScoutDevelopmentFocus: (skill: ScoutSkill) => void;
+  scheduleScoutPractice: (playerId: string, dayIndex: number, exercise?: import("@/engine/scout/practiceExercises").PracticeCommitment, skill?: ScoutSkill) => boolean;
   unscheduleActivity: (dayIndex: number) => void;
   setWeeklyIntent: (intentId: WeeklyIntentId) => void;
   setDelegationPolicy: (policyId: DelegationPolicyId) => void;
@@ -307,6 +325,9 @@ export interface GameStoreState {
 
   weekSimulation: WeekSimulationState | null;
   startWeekSimulation: () => void;
+  continueToNextDecision: () => Promise<void>;
+  deferWeekDecision: (id: string) => void;
+  setPersonalVisit: (dayIndex: number, attend: boolean) => void;
   chooseSimulationInteraction: (
     optionId: string,
     focusedPlayerIds?: string[],
@@ -314,9 +335,13 @@ export interface GameStoreState {
   advanceDay: () => Promise<void>;
   fastForwardWeek: () => Promise<void>;
 
-  scheduleMatch: (fixtureId: string) => boolean;
-  startMatch: (fixtureId: string) => void;
+  scheduleMatch: (fixtureId: string, seniorCallId?: string, watchQuestionPlayerId?: string) => boolean;
+  startMatch: (fixtureId: string, seniorCallId?: string) => void;
   advancePhase: () => void;
+  chooseMatchVantage: (playerId: string | null, lens?: FocusSelection["lens"], area?: import("@/engine/fieldwork/areas").FieldArea) => void;
+  interpretMatchMark: (sourceId:string,reading:import("@/engine/match/officialFieldworkTypes").OfficialScoutReading) => void;
+  markMatchAccount: (sourceId: string) => void;
+  undoMatchMark: (sourceId: string) => void;
   setFocus: (playerId: string, lens: FocusSelection["lens"]) => void;
   endMatch: () => void;
 
@@ -338,8 +363,21 @@ export interface GameStoreState {
   chooseTouchlineAction: (choice: "introduction" | "stay") => void;
   checkContactClaim: (playerId: string, claimId: string) => void;
   advanceSessionPhase: () => void;
+  fileRoutineVisit: () => boolean;
+  draftFieldReading: (factId:string,reading:import("@/engine/fieldwork/account").FieldReading) => void;
+  addFieldReading: (factId:string, reading:import("@/engine/fieldwork/account").FieldReading) => boolean;
+  undoFieldMark: (factId:string) => boolean;
+  fileFieldFact: (factId:string) => boolean;
+  chooseFieldFocus: (alias:number | null, area?: import("@/engine/fieldwork/areas").FieldArea) => void;
+  chooseFieldPitch: (pitchId:string) => void;
+  selectFieldworkSubject: (playerId: string) => void;
+  completeFieldworkPassage: (sessionId: string, phaseIndex: number) => void;
+  finishFieldwork: (subject?: string | null) => boolean;
+  keepFieldworkPlan: (sessionId: string, activity: Activity) => void;
+  dismissFieldworkPlan: (sessionId: string) => void;
   allocateSessionFocus: (playerId: string, lens: LensType) => void;
   removeSessionFocus: (playerId: string) => void;
+  markEyeTestObservation: (input: import("@/engine/core/types").EyeTestMarkInput) => boolean;
   flagSessionMoment: (
     momentId: string,
     reaction: SessionFlaggedMoment["reaction"],
@@ -353,7 +391,7 @@ export interface GameStoreState {
   selectDataPoint: (pointId: string) => void;
   selectStrategicChoice: (choiceId: string) => void;
   addSessionNote: (note: string) => void;
-  endObservationSession: () => void;
+  endObservationSession: (openingLeadPlayerId?: string | null) => void;
   resolveOpeningDiscoveryChoice: (choiceId: OpeningCaseChoiceId) => void;
 
   useInsight: (actionId: InsightActionId) => boolean;
@@ -361,6 +399,15 @@ export interface GameStoreState {
   dismissInsightResult: () => void;
 
   startReport: (playerId: string) => void;
+  sendSeniorIntroduction: (playerId: string, clubId: string, choice: "guaranteed" | "upside", quoteId: string, reportId?: string, conditionId?: string) => void;
+  closeSeniorScoutingCall: (id: string, passReportId?: string) => void;
+  endorseVacancyFieldReport: (callId: string, workId: string) => void;
+  askTrialEnquiry: (vacancyId: string, playerId: string, topic: import("@/engine/finance/trialEnquiries").TrialEnquiryTopic) => Promise<void>;
+  saveTrialComparison: (input: import("@/engine/finance/trialComparisonRecords").TrialComparisonInput) => Promise<void>;
+  applyProspectBackingDecision: (caseId: string, decision: import("@/engine/core/types/prospectBacking").ProspectBackingDecision) => Promise<void>;
+  bookBackingVisit: (caseId: string, fixtureId: string, observerId: string) => Promise<void>;
+  submitVacancyLoan: (callId: string, playerId: string, reportId: string, conditionId?: string) => Promise<void>;
+  enquirePlacementMinutes: (playerId: string, clubId: string) => Promise<void>;
   submitReport: (
     conviction: ConvictionLevel,
     summary: string,
@@ -368,6 +415,8 @@ export interface GameStoreState {
     weaknesses: string[],
     structured?: StructuredReportInput,
     initialAssessment?: InitialAssessmentInput,
+    seniorAction?: "pass" | SeniorReportFiling,
+    urgentRequestId?: string,
   ) => void;
 
   chooseCareerRecovery: (planId: CareerRecoveryPlanId) => void;
@@ -413,13 +462,17 @@ export interface GameStoreState {
     focusRegionId?: string,
   ) => void;
   changeLifestyle: (level: LifestyleLevel) => void;
-  acceptClientFieldwork: (offerId: string, playerId: string) => void;
+  acceptClientFieldwork: (offerId: string, playerId: string, comparisonPlayerId?: string) => void;
+  deliverClientAdvice: (jobId: string, input: ClientAdviceInput) => void;
+  bookPersonalClientVisit: () => void;
   delegateClientFieldwork: (employeeId: string) => void;
   declineClientOffer: (offerId: string) => void;
   withdrawClientFieldwork: () => void;
   verifyClientFieldwork: () => void;
   deliverClientFieldwork: (reportId: string) => void;
   approveStaffWorkProduct: (workProductId: string) => void;
+  deliverRetainerReport: (contractId: string, reportId: string) => void;
+  triageStaffWorkProduct: (workProductId: string, decision: "keptPrivate" | "passedPrivate" | "awaitingReview") => void;
   rejectStaffWorkProduct: (workProductId: string) => void;
   listReportForSale: (
     reportId: string,
@@ -437,7 +490,9 @@ export interface GameStoreState {
   upgradeAgencyOffice: (tier: OfficeTier) => void;
   hireDataAnalystAction: (candidateId: string, leagueId: string) => void;
   dismissDataAnalystAction: (analystId: string) => void;
-  hireAgencyEmployee: (role: AgencyEmployeeRole) => void;
+  hireAgencyEmployee: (role: AgencyEmployeeRole, candidateId?: string) => void;
+  applyGoalkeeperMandateChoice: (choice: import("@/engine/core/types/goalkeeperMandate").GoalkeeperMandateChoice) => void;
+  promoteAgencyEmployee: (employeeId: string, quotedMonthlySalary: number) => void;
   fireAgencyEmployee: (employeeId: string) => void;
   assignAgencyEmployee: (
     employeeId: string,
@@ -514,8 +569,14 @@ export interface GameStoreState {
   pendingInternationalCountry: string | null;
   setPendingInternationalCountry: (country: string | null) => void;
   requestedReportId: string | null;
+  requestedClientWork: { offerId?: string; playerId?: string } | null;
+  requestedProspectView: "all" | "unassessed" | "lastVisit";
+  openProspectBook: (view: "all" | "unassessed" | "lastVisit") => void;
+  openCareerClientWork: (offerId?: string, playerId?: string) => void;
   openFiledReport: (reportId: string) => void;
   pendingListingReportId: string | null;
+  /** Receipt for the report just filed on this screen transition. */
+  justFiledReportId?: string | null;
   dismissPendingListing: () => void;
 
   tapNetworkForPlayer: (
@@ -524,8 +585,12 @@ export interface GameStoreState {
   comparisonPlayerIds: string[];
   toggleComparisonPlayer: (id: string) => void;
   clearPlayerComparison: () => void;
+  resolveProspectReturn: (playerId: string, signalId: string, choice: "track" | "stand") => void;
   setWatchlistTag: (id: string, tag: WatchlistTag | null) => void;
   setWatchlistNote: (id: string, note: string) => void;
+  setFollowUpQuestion: (playerId: string, question: import("@/engine/observation/watchQuestionDefinitions").FollowUpQuestionId | null) => void;
+  savePrivateProspectRating: (id: string, input: import("@/types/privateProspectRating").PrivateRatingInput) => boolean;
+  setProspectDisposition: (id: string, disposition: "track" | "pass") => void;
   setShadowSquadPlayer: (position: Position, role: ShadowSquadRole, id: string | null) => void;
   toggleWatchlist: (playerId: string) => void;
 
@@ -562,4 +627,12 @@ export interface GameStoreState {
   getDiscoveryRecords: () => DiscoveryRecord[];
   getPerformanceHistory: () => ScoutPerformanceSnapshot[];
   getAvailableCalendarActivities: () => Activity[];
+  startTerritoryTrial: (contactId: string) => void;
+  withdrawTerritoryTrial: (trialId: string) => void;
+  buyTournamentAccreditation: (editionId: string) => void;
+  buyTouchlineCamera: () => void;
+  askForFilmOpinion: (markId: string, employeeId: string) => void;
+  identifyFieldShirt: (entryId: string, markId: string, source: string) => Promise<void>;
+  bookOrdinaryFixture: (eventId: string, day: number, observerId: string, playerId?: string, mode?: "delegate" | "coAttend") => void;
+  cancelOrdinaryFixture: (bookingId: string) => void;
 }

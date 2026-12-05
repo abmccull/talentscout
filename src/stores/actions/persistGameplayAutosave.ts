@@ -1,6 +1,7 @@
+import { captureObservationWorld, captureWatchTransition, readObservationSnapshot, type ObservationSaveSnapshot } from "@/lib/observationSaveSnapshot";
 import type { GameState } from "@/engine/core/types";
 import { getActiveSaveProvider } from "@/lib/activeSaveProvider";
-import { persistGameState, type SaveOptions } from "@/lib/saveProvider";
+import type { SaveOptions } from "@/lib/saveProvider";
 import { createAutosaveQueue, scheduleCoalescedGameplayPersist } from "./autosaveQueue";
 import type { SetState } from "./types";
 
@@ -9,21 +10,43 @@ interface AutosaveRequest {
   set: SetState;
   generation: number;
   options?: SaveOptions;
+  watchCapture?: ObservationSaveSnapshot | { error: unknown };
 }
 
 let persistTail = Promise.resolve();
 let committedSavedAt = 0;
 let lastSnapshotSavedAt = 0;
 let generation = 0;
+let observationWorld: { source: GameState; capture: Pick<ObservationSaveSnapshot, "world" | "edits"> } | undefined;
 let latestRequest: AutosaveRequest | null = null;
 
+// A pagehide flush can be cut off while the browser is compressing or writing the career.
+// The desktop shell already holds its window open until the save is acknowledged.
+function holdUnsavedPage(event: BeforeUnloadEvent) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+
+function guardBrowserSave(pending: boolean) {
+  if (typeof window === "undefined" || window.electronAPI?.game?.onFlushSaveRequest) return;
+  if (pending) window.addEventListener?.("beforeunload", holdUnsavedPage);
+  else window.removeEventListener?.("beforeunload", holdUnsavedPage);
+}
+
 /** Return whether the previous career still has queued or in-flight work. */
-export function resetGameplayAutosaveWatermark(): boolean {
+export function resetGameplayAutosaveWatermark(restored?: GameState): boolean {
   const hadPendingAutosave = latestRequest !== null;
   generation += 1;
   committedSavedAt = 0;
   lastSnapshotSavedAt = 0;
   latestRequest = null;
+  guardBrowserSave(false);
+  observationWorld = undefined;
+  if (restored && (restored.activeObservationSession?.fieldAccount || restored.activeFixtureWatch?.fieldwork)) {
+    // A resumed watch is already on screen after load. Freeze its baseline here so the first mark stays responsive.
+    try { observationWorld = { source: restored, capture: { world: captureObservationWorld(restored) } }; }
+    catch { /* A real save retries capture and reports its error through the normal queue. */ }
+  }
   return hadPendingAutosave;
 }
 
@@ -32,10 +55,18 @@ async function persistAutosaveSnapshot(request: AutosaveRequest): Promise<void> 
   const run = persistTail.then(async () => {
     if (requestedGeneration !== generation) return;
     if (state.lastSaved > 0 && state.lastSaved < committedSavedAt) return;
-    const provider = await getActiveSaveProvider();
+    const [provider, { persistGameState }] = await Promise.all([
+      getActiveSaveProvider(), import("@/lib/saveProvider"),
+    ]);
     if (requestedGeneration !== generation) return;
     try {
-      await persistGameState(provider, "autosave", state, "Autosave", options);
+      const capture = request.watchCapture;
+      if (capture && "error" in capture) throw capture.error;
+      if (capture && provider.saveCapturedGameplay) {
+        await provider.saveCapturedGameplay(capture, options);
+      } else {
+        await persistGameState(provider, "autosave", capture ? await readObservationSnapshot(capture) : state, "Autosave", options);
+      }
     } catch (error) {
       // An old career's failed write must not reject the new career's flush.
       if (requestedGeneration === generation) throw error;
@@ -55,12 +86,16 @@ const autosaveQueue = createAutosaveQueue<AutosaveRequest>({
   schedule: scheduleCoalescedGameplayPersist,
   onRequest: (request) => {
     latestRequest = request;
+    guardBrowserSave(true);
     request.set({ autosaveError: null });
   },
   persist: persistAutosaveSnapshot,
   onSuccess: (request) => {
     if (request.generation !== generation) return;
-    if (latestRequest === request) latestRequest = null;
+    if (latestRequest === request) {
+      latestRequest = null;
+      guardBrowserSave(false);
+    }
     request.set({ autosaveError: null });
   },
   onError: (error, request) => {
@@ -96,10 +131,33 @@ export function snapshotPersistedGameState(
   };
 }
 
-export function queueGameplayAutosave(state: GameState, set: SetState): void {
-  // Weekly commits can carry the previous save's timestamp. Capture every
-  // newly queued gameplay result here without replacing the live store object.
-  autosaveQueue.request({ state: snapshotPersistedGameState(state), set, generation });
+function captureRequest(
+  state: GameState, source: GameState, set: SetState,
+  options?: SaveOptions, visitParent?: GameState,
+): AutosaveRequest {
+  const request: AutosaveRequest = { state, set, options, generation };
+  const watching = Boolean(state.activeObservationSession || state.activeFixtureWatch?.fieldwork);
+  const exiting = !watching && Boolean(visitParent?.activeObservationSession?.fieldAccount || visitParent?.activeFixtureWatch?.fieldwork);
+  if (!watching && !exiting) {
+    observationWorld = undefined;
+    return request;
+  }
+  try {
+    const capture = observationWorld && visitParent && observationWorld.source === visitParent
+      ? captureWatchTransition(visitParent, source, observationWorld.capture, exiting)
+      : { world: captureObservationWorld(state) };
+    request.watchCapture = { ...capture, session: JSON.stringify(state.activeObservationSession ?? null), lastSaved: state.lastSaved };
+    observationWorld = watching ? { source, capture } : undefined;
+  } catch (error) {
+    observationWorld = undefined;
+    request.watchCapture = { error };
+  }
+  return request;
+}
+
+export function queueGameplayAutosave(state: GameState, set: SetState, visitParent?: GameState): void {
+  // Weekly commits can carry the previous timestamp; preserve monotonic ordering.
+  autosaveQueue.request(captureRequest(snapshotPersistedGameState(state), state, set, undefined, visitParent));
 }
 
 export async function flushGameplayAutosave(
@@ -107,7 +165,7 @@ export async function flushGameplayAutosave(
   set: SetState,
   options?: SaveOptions,
 ): Promise<void> {
-  autosaveQueue.request({ state, set, generation, options });
+  autosaveQueue.request(captureRequest(state, state, set, options));
   await autosaveQueue.flushNow();
 }
 

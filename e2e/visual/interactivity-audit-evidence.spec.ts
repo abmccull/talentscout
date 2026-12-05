@@ -1,3 +1,4 @@
+import { saveFilmMark, finishFilmWatch } from "../helpers/eyeTestWatch";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
@@ -804,14 +805,7 @@ test.describe("Interactivity audit rendered evidence", () => {
     await captureBoth(gamePage, "14-observation-setup", { axe: true });
     await gamePage.page.setViewportSize({ width: 1440, height: 900 });
     await gamePage.page.getByRole("button", { name: /^Begin Observation$/ }).click();
-    const focusButton = gamePage.page.getByRole("button", { name: /^Use technical lens for /i }).first();
-    await expect(focusButton).toBeVisible();
-    await focusButton.click();
-    const flagMoment = gamePage.page.getByRole("button", { name: /^Flag this moment$/ }).first();
-    if (await flagMoment.isVisible({ timeout: 1_000 }).catch(() => false)) {
-      await flagMoment.click();
-      await gamePage.page.getByRole("button", { name: /^Promising$/ }).click();
-    }
+    await saveFilmMark(gamePage.page);
     await captureBoth(gamePage, "15-observation-live", {
       axe: true,
       assertResponsiveWidth: true,
@@ -819,40 +813,7 @@ test.describe("Interactivity audit rendered evidence", () => {
     await captureSurfaceBoth(gamePage, "15b-observation-pitch", "observation-pitch");
 
     await gamePage.page.setViewportSize({ width: 1440, height: 900 });
-    let reachedReflection = false;
-    for (let phase = 0; phase < 30; phase++) {
-      const halftimeApproach = gamePage.page.getByRole("button", {
-        name: /^Confirm the first read\b/,
-      });
-      if (
-        await halftimeApproach.isVisible({ timeout: 300 }).catch(() => false)
-        && await halftimeApproach.isEnabled()
-      ) {
-        await halftimeApproach.click();
-      }
-      const strategicChoice = gamePage.page
-        .getByRole("group", { name: /^(Strategic choices|Response options|Data points)$/ })
-        .locator("button:not(:disabled)")
-        .first();
-      if (
-        await strategicChoice.isVisible({ timeout: 300 }).catch(() => false)
-        && await strategicChoice.isEnabled()
-      ) {
-        await strategicChoice.click();
-      }
-      const reflection = gamePage.page.getByRole("button", { name: /^(Go to reflection|Reflect on the watch|Reflect)$/i });
-      if (await reflection.isVisible({ timeout: 250 }).catch(() => false)) {
-        await reflection.click();
-        reachedReflection = true;
-        break;
-      }
-      const next = gamePage.page.getByRole("button", { name: /^Next phase$/i });
-      await expect(next, `Passage ${phase + 1} must expose its next decision`).toBeVisible();
-      await expect(next).toBeEnabled();
-      await next.click();
-      await gamePage.page.waitForTimeout(100);
-    }
-    expect(reachedReflection, "Visual evidence journey never reached reflection").toBe(true);
+    await finishFilmWatch(gamePage.page);
     await captureBoth(gamePage, "16-observation-reflection", { fullPage: true });
     await gamePage.page.setViewportSize({ width: 1440, height: 900 });
     const evidenceClassification = gamePage.page

@@ -39,6 +39,9 @@ type CanonicalFixtures = Record<string, import("@/engine/core/types").Fixture>;
 type CanonicalRatings = Record<string, Record<string, import("@/engine/core/types").PlayerMatchRating>>;
 
 interface CanonicalSeasonTotals {
+  earliestDatedWeek: number;
+  datedMinutes: number;
+  hasUndatedAppearance: boolean;
   appearances: number;
   goals: number;
   assists: number;
@@ -117,21 +120,26 @@ function getSeasonPlayerTotals(
   const totalsByPlayerId = new Map<string, CanonicalSeasonTotals>();
   for (const [fixtureId, fixtureRatings] of Object.entries(matchRatings)) {
     const fixture = fixtures[fixtureId];
-    if (!fixture || fixture.played !== true || (fixture.season ?? season) !== season) continue;
-
-    for (const rating of Object.values(fixtureRatings)) {
-      if ((rating.minutesPlayed ?? 0) <= 0) continue;
-      const current = totalsByPlayerId.get(rating.playerId) ?? {
-        appearances: 0,
-        goals: 0,
-        assists: 0,
-        ratingTotal: 0,
+    if (!fixture?.played || fixture.id !== fixtureId || (fixture.season ?? season) !== season) continue;
+    const dated = fixture.season === season && Number.isInteger(fixture.week) && fixture.week > 0;
+    for (const [id, rating] of Object.entries(fixtureRatings)) {
+      if (rating.playerId !== id || rating.fixtureId !== fixtureId
+        || !Number.isFinite(rating.minutesPlayed) || !(rating.minutesPlayed! > 0)) continue;
+      const totals = totalsByPlayerId.get(id) ?? {
+        earliestDatedWeek: Infinity, datedMinutes: 0, hasUndatedAppearance: false,
+        appearances: 0, goals: 0, assists: 0, ratingTotal: 0,
       };
-      current.appearances += 1;
-      current.goals += rating.stats.goals ?? 0;
-      current.assists += rating.stats.assists ?? 0;
-      current.ratingTotal += rating.rating;
-      totalsByPlayerId.set(rating.playerId, current);
+      if (dated) {
+        totals.earliestDatedWeek = Math.min(totals.earliestDatedWeek, fixture.week);
+        totals.datedMinutes += rating.minutesPlayed!;
+      } else {
+        totals.hasUndatedAppearance = true;
+      }
+      totals.appearances++;
+      totals.goals += rating.stats.goals ?? 0;
+      totals.assists += rating.stats.assists ?? 0;
+      totals.ratingTotal += rating.rating;
+      totalsByPlayerId.set(id, totals);
     }
   }
 
@@ -551,14 +559,32 @@ export function generateAlumniSeasonSummary(
   fixtures: CanonicalFixtures,
   matchRatings: CanonicalRatings,
 ): AlumniRecord {
+  if (season < record.placedSeason) return record;
   const seasonTotals = getSeasonPlayerTotals(season, fixtures, matchRatings).get(player.id);
   if (!seasonTotals || seasonTotals.appearances === 0) return record;
+  let postPlacementMinutes = seasonTotals.datedMinutes;
+  if (season === record.placedSeason && seasonTotals.earliestDatedWeek <= record.placedWeek) {
+    // Most unsigned youths have never played a senior minute. Only recheck the
+    // individual who already had appearances when we took responsibility for them.
+    postPlacementMinutes = 0;
+    for (const [fixtureId, rows] of Object.entries(matchRatings)) {
+      const fixture = fixtures[fixtureId];
+      const rating = rows[player.id];
+      if (fixture?.played && fixture.id === fixtureId && fixture.season === season
+        && fixture.week > record.placedWeek && rating?.fixtureId === fixtureId && rating.playerId === player.id
+        && Number.isFinite(rating.minutesPlayed) && rating.minutesPlayed! > 0) {
+        postPlacementMinutes += rating.minutesPlayed!;
+      }
+    }
+  }
 
   const avgRating = seasonTotals.ratingTotal / seasonTotals.appearances;
 
   const stats: AlumniSeasonStats = {
     season,
     appearances: seasonTotals.appearances,
+    ...(!seasonTotals.hasUndatedAppearance ? { minutesPlayed: seasonTotals.datedMinutes } : {}),
+    ...(Number.isFinite(seasonTotals.earliestDatedWeek) ? { postPlacementMinutes } : {}),
     goals: seasonTotals.goals,
     assists: seasonTotals.assists,
     avgRating: Math.round(Math.max(1, Math.min(10, avgRating)) * 10) / 10,

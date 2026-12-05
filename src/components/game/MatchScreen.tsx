@@ -1,720 +1,139 @@
 "use client";
 
-import { useEffect, useState, useRef, useMemo } from "react";
+import { useState } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { GameLayout } from "./GameLayout";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Eye, Plus, X, ChevronRight, Trophy, ChevronDown, BarChart3, Binoculars } from "lucide-react";
-import { checkRivalPresence } from "@/engine/rivals";
-import { Tooltip } from "@/components/ui/tooltip";
-import { PitchCanvas } from "./match/PitchCanvas";
-import { Commentary } from "./match/Commentary";
-import { PlayerAvatar } from "@/components/game/PlayerAvatar";
-import { useAudio } from "@/lib/audio/useAudio";
-import { ScreenBackground } from "@/components/ui/screen-background";
-import { useTranslations } from "next-intl";
-import { LENS_KEYS, LENS_VISUAL } from "@/components/game/observation/lensVisual";
-
-// ---------------------------------------------------------------------------
-// Local types
-// ---------------------------------------------------------------------------
-
-type FocusLens = "technical" | "physical" | "mental" | "tactical" | "general";
-
-const LENS_COLORS: Record<FocusLens, string> = {
-  technical: LENS_VISUAL.technical.className,
-  physical: LENS_VISUAL.physical.className,
-  mental: LENS_VISUAL.mental.className,
-  tactical: LENS_VISUAL.tactical.className,
-  general: LENS_VISUAL.general.className,
-};
-
-// ---------------------------------------------------------------------------
-// MatchScreen
-// ---------------------------------------------------------------------------
+import { fieldAreaLabels, isFieldArea } from "@/engine/fieldwork/areas";
+import { officialLineup } from "@/engine/match/officialFieldwork";
+import { BackingMatchBrief } from "./calendar/BackingWatchMatchBrief";
+import { FieldTerms } from "./observation/FieldTerms";
+import { FieldDiagram, useFieldDiagram } from "./observation/FieldDiagram";
+import { useFieldworkController } from "./observation/useFieldworkController";
+import { MatchCommentary } from "./match/MatchCommentary";
+import { FixtureReading } from "./match/FixtureReading";
+import { canFileRoutineMatch } from "@/stores/actions/routineFieldwork";
+import { FixtureAccount } from "./match/FixtureAccount";
+import { FOLLOW_UP_QUESTIONS } from "@/engine/observation/watchQuestionDefinitions";
 
 export function MatchScreen() {
-  const {
-    gameState,
-    activeMatch,
-    advancePhase,
-    setFocus,
-    endMatch,
-    getPlayer,
-    getClub,
-  } = useGameStore();
-
-  const { playSFX } = useAudio();
-  const t = useTranslations("match");
-  const [showPlayerPicker, setShowPlayerPicker] = useState(false);
-  // Track which player was clicked on the canvas (used to open focus picker)
-  const [canvasClickedPlayerId, setCanvasClickedPlayerId] = useState<string | null>(null);
-  // Collapsed state for the phase description on small screens
-  const [descExpanded, setDescExpanded] = useState(true);
-  // Track previous goal count to detect new goals
-  const prevGoalCountRef = useRef(0);
-  // Track previous shot count to detect shots (for crowd-miss SFX)
-  const prevShotCountRef = useRef(0);
-  // Play whistle on match start (once)
-  const whistlePlayed = useRef(false);
-  // Match stats bar collapsed state
-  const [showStats, setShowStats] = useState(true);
-
-  // Compute isComplete before any early return (Rules of Hooks — optional chaining
-  // makes this safe when activeMatch is null).
-  const isComplete =
-    activeMatch != null &&
-    activeMatch.currentPhase >= activeMatch.phases.length;
-
-  // Expand description whenever phase changes
-  useEffect(() => {
-    setDescExpanded(true);
-  }, [activeMatch?.currentPhase]);
-
-  // Play kick-off whistle once when the match screen mounts
-  useEffect(() => {
-    if (activeMatch && !whistlePlayed.current) {
-      whistlePlayed.current = true;
-      playSFX("whistle");
-    }
-  }, [activeMatch, playSFX]);
-
-  // Navigate to MatchSummaryScreen when all phases are done.
-  useEffect(() => {
-    if (isComplete) {
-      playSFX("season-end-whistle");
-      endMatch();
-    }
-  }, [isComplete, endMatch, playSFX]);
-
-  // Compute running match totals before the guard clause so the useEffect
-  // hooks that depend on them can be called unconditionally (Rules of Hooks).
-  const visibleEvents = useMemo(() =>
-    activeMatch?.phases.slice(0, activeMatch.currentPhase + 1).flatMap((phase) => phase.events) ?? [],
-  [activeMatch]);
-  const totalGoals = visibleEvents.filter((event) => event.type === "goal").length;
-  // Goals already trigger their own crowd reaction.
-  const totalShots = visibleEvents.filter((event) => event.type === "shot").length;
-
-  // Play crowd reaction SFX when goals/shots change.
-  useEffect(() => {
-    if (totalGoals > prevGoalCountRef.current) {
-      playSFX("crowd-goal");
-    }
-    prevGoalCountRef.current = totalGoals;
-  }, [totalGoals, playSFX]);
-
-  useEffect(() => {
-    if (totalShots > prevShotCountRef.current) {
-      playSFX("crowd-miss");
-    }
-    prevShotCountRef.current = totalShots;
-  }, [totalShots, playSFX]);
-
-  // ── Guard clauses (all hooks called above) ──────────────────────────────
-
-  if (!gameState || !activeMatch) return null;
-
-  const fixture = gameState.fixtures[activeMatch.fixtureId];
-  if (!fixture) return null;
-
-  if (isComplete) return null;
-
-  // ── Derived data ────────────────────────────────────────────────────────
-
-  const homeClub = getClub(fixture.homeClubId);
-  const awayClub = getClub(fixture.awayClubId);
-  const currentPhase = activeMatch.phases[activeMatch.currentPhase];
-  const isLastPhase = activeMatch.currentPhase >= activeMatch.phases.length - 1;
-
-  // Running score from all phases up to and including current
-  const homeGoals = visibleEvents.filter((event) => event.type === "goal" && getPlayer(event.playerId)?.clubId === fixture.homeClubId).length;
-  const awayGoals = totalGoals - homeGoals;
-
-  const allInvolvedPlayerIds = currentPhase
-    ? [...new Set(currentPhase.involvedPlayerIds)]
-    : [];
-  const focusedIds = new Set(activeMatch.focusSelections.map((f) => f.playerId));
-
-  const availableToFocus = allInvolvedPlayerIds.filter(
-    (id) => !focusedIds.has(id) && activeMatch.focusSelections.length < 3,
-  );
-
-  const handleAddFocus = (playerId: string) => {
-    setFocus(playerId, "general");
-    playSFX("camera-shutter");
-    setShowPlayerPicker(false);
-    setCanvasClickedPlayerId(null);
+  const {gameState:game,activeMatch:match,advancePhase,endMatch,chooseMatchVantage,markMatchAccount,interpretMatchMark,undoMatchMark} = useGameStore();
+  const [diagram, setDiagram] = useFieldDiagram();
+  const surface = useFieldworkController();
+  const [review, setReview] = useState<number | null>(null);
+  if (match?.commentaryOnly) return <MatchCommentary />;
+  if (!game || !match?.fieldwork) return null;
+  const visit = match.fieldwork;
+  const now = visit.spells.at(-1);
+  if (!now) return null;
+  const spell = visit.spells.find(s => s.index === review) ?? now;
+  const past = spell.index !== now.index;
+  const fixture = game.fixtures[match.fixtureId];
+  const home = game.clubs[fixture.homeClubId];
+  const away = game.clubs[fixture.awayClubId];
+  const onPitch = officialLineup(match.homeStarterIds ?? [],match.awayStarterIds ?? [],match.phases,match.currentPhase);
+  const name = (id:string | null | undefined) => {
+    const p = id && game.players[id];
+    return p ? p.firstName + " " + p.lastName : "Whole play";
   };
-
-  // When a player dot is clicked on the canvas, treat it like opening the
-  // focus picker pre-selected to that player — if they are available to focus.
-  const handleCanvasPlayerClick = (playerId: string) => {
-    if (activeMatch.focusSelections.length >= 3) return;
-    if (focusedIds.has(playerId)) return; // already focused
-    if (!currentPhase?.involvedPlayerIds.includes(playerId)) return;
-    setCanvasClickedPlayerId(playerId);
-    setShowPlayerPicker(true);
-  };
-
-  // Show the lineup at the start of this passage; substitutions and cards
-  // witnessed during the passage take effect on the next pitch view.
-  const homeStart = activeMatch.homeStarterIds ?? homeClub?.playerIds ?? [];
-  const awayStart = activeMatch.awayStarterIds ?? awayClub?.playerIds ?? [];
-  const onPitch = new Set([...homeStart, ...awayStart]);
-  for (const phase of activeMatch.phases.slice(0, activeMatch.currentPhase)) {
-    for (const event of phase.events) {
-      if (event.type === "substitution" || event.card?.type === "red") onPitch.delete(event.playerId);
-      if (event.substituteId) onPitch.add(event.substituteId);
+  const booked = game.schedule.activities.find(a => a?.type === "attendMatch" && a.targetId === fixture.id);
+  const question = booked?.watchQuestionPlayerId && game.followUpQuestions?.[booked.watchQuestionPlayerId]?.question;
+  const final = match.currentPhase === match.phases.length - 1;
+  const groups = [
+    {label:home.shortName, ids:[...onPitch.home]}, {label:away.shortName, ids:[...onPitch.away]},
+  ];
+  const startingUnits = (ids: readonly string[]) => {
+    const lines = [0, 0, 0];
+    for (const id of ids) {
+      const position=match.matchPositions?.[id];
+      if (!position || position === "GK") continue;
+      const line = ["CB","LB","RB"].includes(position) ? 0 : ["CDM","CM","CAM"].includes(position) ? 1 : 2;
+      lines[line]++;
     }
-  }
-  const pitchPlayers = [...onPitch].flatMap((id) => {
-    const p = getPlayer(id);
-    return p ? [{ id, name: p.firstName + " " + p.lastName, position: p.position, clubId: p.clubId }] : [];
-  });
-  const homePlayers = pitchPlayers.filter((p) => p.clubId === fixture.homeClubId);
-  const awayPlayers = pitchPlayers.filter((p) => p.clubId === fixture.awayClubId);
-  const playerMap: Record<string, { firstName: string; lastName: string; clubId: string }> = {};
-  const clubMap: Record<string, { name: string }> = {};
-  const seen = new Set([...onPitch, ...visibleEvents.map((e) => e.playerId)]);
-  const homePlayerIdSet = new Set<string>();
-  for (const id of seen) {
-    const p = getPlayer(id);
-    if (!p) continue;
-    playerMap[id] = { firstName: p.firstName, lastName: p.lastName, clubId: p.clubId };
-    if (p.clubId === fixture.homeClubId) homePlayerIdSet.add(id);
+    return lines.join("–");
+  };
+  const visibleScore = {home:0,away:0};
+  for (const entry of match.phases.slice(0,spell.index + 1)) {
+    for (const e of entry.events) if (e.type === "goal" && e.fixtureSide) visibleScore[e.fixtureSide]++;
   }
 
-  if (homeClub) clubMap[homeClub.id] = { name: homeClub.name };
-  if (awayClub) clubMap[awayClub.id] = { name: awayClub.name };
+  return <GameLayout><section ref={surface} aria-label="Match visit" data-testid="match-screen" className="mx-auto w-full max-w-3xl space-y-5 overflow-y-auto px-4 py-5 md:px-8">
+    <header data-tutorial-id="match-scoreboard" className="border-b border-[var(--border)] pb-3">
+      <p className="text-sm text-[var(--muted-foreground)]">{booked?.observationGround?.groundName ?? game.leagues[fixture.leagueId]?.name} · Match visit</p>
+      <h1 className="mt-1 text-xl font-semibold">{home.shortName} {visibleScore.home}–{visibleScore.away} {away.shortName}</h1>
+      {booked?.watchQuestionPlayerId && <p className="mt-2 text-sm">Your brief · {name(booked.watchQuestionPlayerId)}{question && question in FOLLOW_UP_QUESTIONS ? " · " + FOLLOW_UP_QUESTIONS[question] : ""}</p>}
+      {match.matchPositions && <details className="mt-2 text-sm">
+        <summary className="cursor-pointer py-2">Starting team sheets</summary>
+        <p>By listed position, defenders–midfielders–forwards</p>
+        <p>{home.shortName} · {startingUnits(match.homeStarterIds ?? [])} / {away.shortName} · {startingUnits(match.awayStarterIds ?? [])}</p>
+      </details>}
+    </header>
 
-  // The first focused player id — shown as the pulsing emerald ring on canvas
-  const primaryFocusedId = activeMatch.focusSelections[0]?.playerId;
-
-  // Weather string from fixture (may be undefined)
-  const weather = fixture.weather;
-
-  // ── Match stats (derived from accumulated events) ─────────────────────
-  const matchStats = (() => {
-    let homePoss = 0, awayPoss = 0;
-    let homeShots = 0, awayShots = 0;
-    let homeFouls = 0, awayFouls = 0;
-    for (let pi = 0; pi <= activeMatch.currentPhase && pi < activeMatch.phases.length; pi++) {
-      for (const ev of activeMatch.phases[pi].events) {
-        const isHomePlayer = homePlayerIdSet.has(ev.playerId);
-        if (ev.type === "pass" || ev.type === "positioning") {
-          if (isHomePlayer) homePoss++; else awayPoss++;
-        }
-        if (ev.type === "shot" || ev.type === "goal") {
-          if (isHomePlayer) homeShots++; else awayShots++;
-        }
-        if (ev.type === "foul") {
-          if (isHomePlayer) homeFouls++; else awayFouls++;
-        }
-      }
-    }
-    const totalPoss = homePoss + awayPoss || 1;
-    return {
-      homePossession: Math.round((homePoss / totalPoss) * 100),
-      awayPossession: Math.round((awayPoss / totalPoss) * 100),
-      homeShots,
-      awayShots,
-      homeFouls,
-      awayFouls,
-    };
-  })();
-
-  // ── Rival presence (F8) ──────────────────────────────────────────────────
-  const rivalsPresent = checkRivalPresence(gameState, activeMatch.fixtureId);
-
-  // ── Render ───────────────────────────────────────────────────────────────
-
-  return (
-    <GameLayout>
-      <div className="relative flex h-full flex-col">
-        <ScreenBackground src="/images/backgrounds/match-atmosphere.png" opacity={0.85} />
-
-        {/* relative z-10 ensures content renders above the ScreenBackground overlay */}
-        <div className="relative z-10 flex flex-1 flex-col min-h-0">
-
-        {/* ── Rival presence banner (F8) ───────────────────────────────── */}
-        {rivalsPresent.length > 0 && (
-          <div className="border-b border-amber-500/30 bg-amber-500/5 px-4 py-2 shrink-0">
-            <div className="flex items-center gap-2">
-              <Binoculars size={14} className="text-amber-400" />
-              <span className="text-xs text-amber-400 font-medium">
-                Rival scout{rivalsPresent.length > 1 ? "s" : ""} in attendance:
-              </span>
-              <span className="text-xs text-zinc-300">
-                {rivalsPresent.map((r) => r.name).join(", ")}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* ── Top scoreboard bar ──────────────────────────────────────────── */}
-        <div className="border-b border-[#27272a] bg-[#0c0c0c] px-4 py-2.5 shrink-0" data-tutorial-id="match-scoreboard">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <span className="text-base font-bold">{homeClub?.shortName ?? "HOME"}</span>
-              <span className="text-xl font-bold tabular-nums">
-                {homeGoals} – {awayGoals}
-              </span>
-              <span className="text-base font-bold">{awayClub?.shortName ?? "AWAY"}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Badge variant="outline" className="tabular-nums text-xs">
-                {currentPhase ? `${currentPhase.minute}'` : "FT"}
-              </Badge>
-              <Badge variant="secondary" className="text-xs">
-                {activeMatch.currentPhase + 1} / {activeMatch.phases.length}
-              </Badge>
-            </div>
-          </div>
-          <div className="mt-0.5 text-[11px] text-zinc-500">
-            {homeClub?.name} vs {awayClub?.name}
-            {weather && weather !== "clear" && weather !== "cloudy" && (
-              <span className="ml-2 text-zinc-600 capitalize">· {weather}</span>
-            )}
-          </div>
-
-          {/* Momentum indicator */}
-          {currentPhase?.momentum && (
-            <MomentumBar
-              home={currentPhase.momentum.home}
-              away={currentPhase.momentum.away}
-              homeLabel={homeClub?.shortName ?? "HOME"}
-              awayLabel={awayClub?.shortName ?? "AWAY"}
-            />
-          )}
-        </div>
-
-        {/* ── Match stats bar (collapsible) ─────────────────────────────── */}
-        <div className="shrink-0 border-b border-[#27272a] bg-[#0a0a0a]">
-          <button
-            onClick={() => setShowStats((v) => !v)}
-            className="flex w-full items-center justify-center gap-1.5 px-4 py-1 text-[10px] text-zinc-600 hover:text-zinc-400 transition"
-            aria-expanded={showStats}
-            aria-label="Toggle match stats"
-          >
-            <BarChart3 size={10} aria-hidden="true" />
-            {t("stats")}
-            <ChevronDown
-              size={10}
-              className={`transition-transform ${showStats ? "rotate-180" : ""}`}
-              aria-hidden="true"
-            />
-          </button>
-          {showStats && (
-            <div className="px-4 pb-2 flex items-center justify-center gap-6 text-[11px]">
-              <div className="flex items-center gap-2">
-                <span className="text-zinc-400 tabular-nums">{matchStats.homePossession}%</span>
-                <div className="w-20 h-1.5 bg-[#27272a] rounded-full overflow-hidden flex">
-                  <div className="bg-white/60 h-full rounded-full" style={{ width: `${matchStats.homePossession}%` }} />
-                </div>
-                <span className="text-zinc-600 tabular-nums">{matchStats.awayPossession}%</span>
-                <span className="text-zinc-700 text-[9px]">{t("possession")}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-zinc-400 tabular-nums">{matchStats.homeShots}</span>
-                <span className="text-zinc-700">-</span>
-                <span className="text-zinc-600 tabular-nums">{matchStats.awayShots}</span>
-                <span className="text-zinc-700 text-[9px]">{t("shots")}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-zinc-400 tabular-nums">{matchStats.homeFouls}</span>
-                <span className="text-zinc-700">-</span>
-                <span className="text-zinc-600 tabular-nums">{matchStats.awayFouls}</span>
-                <span className="text-zinc-700 text-[9px]">{t("fouls")}</span>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* ── Main body ───────────────────────────────────────────────────── */}
-        <div
-          className="flex flex-1 overflow-hidden"
-          data-tutorial-id="match-phases"
-        >
-          {/* ── Left: Pitch + Commentary (60%) ──────────────────────────── */}
-          <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-
-            {/* Phase description banner (collapsible) */}
-            {currentPhase && (
-              <div className="shrink-0 border-b border-[#27272a] bg-[#0f0f0f] px-4 py-2" data-tutorial-id="match-phase-desc">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Badge variant="secondary" className="shrink-0 text-[10px]">
-                      {t(`phaseTypes.${currentPhase.type}`)}
-                    </Badge>
-                    {descExpanded && (
-                      <p className="text-xs text-zinc-400 leading-snug truncate">
-                        {currentPhase.description}
-                      </p>
-                    )}
-                  </div>
-                  <button
-                    onClick={() => setDescExpanded((v) => !v)}
-                    className="shrink-0 text-zinc-600 hover:text-zinc-400 transition"
-                    aria-label={descExpanded ? "Collapse phase description" : "Expand phase description"}
-                  >
-                    <ChevronDown
-                      size={14}
-                      className={`transition-transform ${descExpanded ? "rotate-180" : "rotate-0"}`}
-                      aria-hidden="true"
-                    />
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Split: pitch canvas (top) + commentary panel (bottom) */}
-            <div className="flex-1 overflow-hidden flex flex-col">
-
-              {/* Pitch canvas — takes ~55% of the remaining height */}
-              <div
-                className="shrink-0 bg-[#0a0a0a]"
-                style={{ height: "55%" }}
-                aria-label="Pitch view"
-                data-tutorial-id="match-pitch"
-              >
-                {currentPhase ? (
-                  <PitchCanvas
-                    phase={currentPhase}
-                    homeTeamName={homeClub?.name ?? "Home"}
-                    awayTeamName={awayClub?.name ?? "Away"}
-                    homePlayers={homePlayers}
-                    awayPlayers={awayPlayers}
-                    focusedPlayerId={primaryFocusedId}
-                    weather={weather}
-                    onPlayerClick={handleCanvasPlayerClick}
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center text-zinc-700 text-sm">
-                    {t("awaitingPhase")}
-                  </div>
-                )}
-              </div>
-
-              {/* Commentary panel — scrollable, takes remaining height */}
-              <div
-                className="flex-1 min-h-0 overflow-hidden border-t border-[#27272a] bg-[#0c0c0c] flex flex-col"
-                data-tutorial-id="match-commentary"
-              >
-                <div className="shrink-0 px-4 pt-2.5 pb-1.5">
-                  <h3 className="text-[10px] font-semibold uppercase tracking-wider text-zinc-600">
-                    {t("commentary")}
-                  </h3>
-                </div>
-                <div className="flex-1 min-h-0 px-4 pb-3 overflow-hidden">
-                  {currentPhase ? (
-                    <Commentary
-                      events={currentPhase.events}
-                      players={playerMap}
-                      clubs={clubMap}
-                      focusedPlayerIds={focusedIds}
-                      weather={weather}
-                      homeGoals={homeGoals}
-                      awayGoals={awayGoals}
-                      homePlayerIds={homePlayerIdSet}
-                      momentum={
-                        currentPhase.momentum
-                          ? Math.round((currentPhase.momentum.home + currentPhase.momentum.away) / 2)
-                          : 50
-                      }
-                      prevMomentum={(() => {
-                        const prev = activeMatch.currentPhase > 0
-                          ? activeMatch.phases[activeMatch.currentPhase - 1]?.momentum
-                          : undefined;
-                        return prev
-                          ? Math.round((prev.home + prev.away) / 2)
-                          : 50;
-                      })()}
-                    />
-                  ) : (
-                    <p className="text-xs text-zinc-600 py-4 text-center">{t("noEvents")}</p>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* ── Right sidebar: Focus panel (40%) ─────────────────────────── */}
-          <div className="w-72 shrink-0 border-l border-[#27272a] bg-[#0c0c0c] flex flex-col overflow-hidden" data-tutorial-id="match-focus-panel">
-
-            {/* Focus players section */}
-            <div className="flex-1 overflow-y-auto p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <Tooltip
-                  content={t("lensTooltips.general")}
-                  side="left"
-                >
-                  <h3 className="text-sm font-semibold">
-                    <Eye size={14} className="mr-2 inline-block text-emerald-500" aria-hidden="true" />
-                    {t("focusPlayers")}
-                  </h3>
-                </Tooltip>
-                <span className="text-xs text-zinc-500">
-                  {activeMatch.focusSelections.length}/3
-                </span>
-              </div>
-
-              {/* Active focus selections */}
-              <div className="space-y-2">
-                {activeMatch.focusSelections.map((fs) => {
-                  const player = getPlayer(fs.playerId);
-                  return (
-                    <div
-                      key={fs.playerId}
-                      className="rounded-md border border-emerald-500/20 bg-emerald-500/5 p-3"
-                    >
-                      <div className="mb-2 flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <PlayerAvatar
-                            playerId={fs.playerId}
-                            nationality={player?.nationality}
-                            size={48}
-                          />
-                          <div>
-                            <p className="text-sm font-medium">
-                              {player
-                                ? `${player.firstName} ${player.lastName}`
-                                : "Unknown"}
-                            </p>
-                            <p className="text-xs text-zinc-500">{player?.position}</p>
-                          </div>
-                        </div>
-                        <span className="text-xs text-zinc-500">{fs.phases.length} ph</span>
-                      </div>
-                      <Tooltip
-                        content={t(`lensTooltips.${fs.lens}`)}
-                        side="left"
-                      >
-                        <select
-                          value={fs.lens}
-                          onChange={(e) =>
-                            setFocus(fs.playerId, e.target.value as FocusLens)
-                          }
-                          className={`w-full rounded bg-[#0a0a0a] border border-[#27272a] px-2 py-1 text-xs ${
-                            LENS_COLORS[fs.lens as FocusLens]
-                          } focus:outline-none focus:ring-1 focus:ring-emerald-500`}
-                          aria-label={`Focus lens for ${player?.firstName ?? "player"}`}
-                          data-tutorial-id="match-focus-lens"
-                        >
-                          {LENS_KEYS.map((lens) => (
-                            <option key={lens} value={lens}>
-                              {t(`lenses.${lens}`)}
-                            </option>
-                          ))}
-                        </select>
-                      </Tooltip>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Add focus player UI */}
-              {activeMatch.focusSelections.length < 3 && currentPhase && (
-                <div className="mt-3">
-                  {showPlayerPicker ? (
-                    <div className="rounded-md border border-[#27272a] bg-[#141414] p-2">
-                      <div className="mb-2 flex items-center justify-between">
-                        <span className="text-xs font-medium text-zinc-400">
-                          {canvasClickedPlayerId
-                            ? t("addThisPlayer")
-                            : t("selectPlayer")}
-                        </span>
-                        <button
-                          onClick={() => {
-                            setShowPlayerPicker(false);
-                            setCanvasClickedPlayerId(null);
-                          }}
-                          className="text-zinc-500 hover:text-white transition"
-                          aria-label="Close player picker"
-                        >
-                          <X size={12} aria-hidden="true" />
-                        </button>
-                      </div>
-                      {availableToFocus.length === 0 ? (
-                        <p className="text-xs text-zinc-500">
-                          {t("allFocused")}
-                        </p>
-                      ) : (
-                        <div className="space-y-1">
-                          {/* If canvas click pre-selected a player, show them first */}
-                          {(canvasClickedPlayerId
-                            ? [
-                                canvasClickedPlayerId,
-                                ...availableToFocus.filter(
-                                  (id) => id !== canvasClickedPlayerId,
-                                ),
-                              ]
-                            : availableToFocus
-                          )
-                            .filter((id) => availableToFocus.includes(id))
-                            .map((id) => {
-                              const p = getPlayer(id);
-                              const isPreSelected = id === canvasClickedPlayerId;
-                              return (
-                                <button
-                                  key={id}
-                                  onClick={() => handleAddFocus(id)}
-                                  className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs transition ${
-                                    isPreSelected
-                                      ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
-                                      : "hover:bg-[#27272a] text-zinc-300"
-                                  }`}
-                                >
-                                  <span>
-                                    {p
-                                      ? `${p.firstName} ${p.lastName}`
-                                      : id}
-                                  </span>
-                                  <span className="text-zinc-500">{p?.position}</span>
-                                </button>
-                              );
-                            })}
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="w-full"
-                      onClick={() => {
-                        setCanvasClickedPlayerId(null);
-                        setShowPlayerPicker(true);
-                      }}
-                    >
-                      <Plus size={14} className="mr-1" aria-hidden="true" />
-                      {t("addFocusPlayer")}
-                    </Button>
-                  )}
-                </div>
-              )}
-
-              {/* Involved players legend */}
-              {currentPhase && allInvolvedPlayerIds.length > 0 && (
-                <div className="mt-4 border-t border-[#27272a] pt-3" data-tutorial-id="match-involved-players">
-                  <h4 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-600">
-                    {t("involvedThisPhase")}
-                  </h4>
-                  <div className="space-y-1">
-                    {allInvolvedPlayerIds.map((id) => {
-                      const p = getPlayer(id);
-                      const isFocusedPlayer = focusedIds.has(id);
-                      const isHome = homeClub?.playerIds?.includes(id) ?? false;
-                      return (
-                        <div
-                          key={id}
-                          className={`flex items-center justify-between text-xs px-1.5 py-0.5 rounded ${
-                            isFocusedPlayer ? "text-emerald-400" : "text-zinc-400"
-                          }`}
-                        >
-                          <span className="flex items-center gap-1.5">
-                            {/* Team colour dot */}
-                            <span
-                              className={`inline-block w-1.5 h-1.5 rounded-full ${
-                                isHome ? "bg-white" : "bg-[#8b2252]"
-                              }`}
-                              aria-hidden="true"
-                            />
-                            {p ? `${p.firstName} ${p.lastName}` : id}
-                          </span>
-                          <span className="text-zinc-600">{p?.position}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Advance / end match buttons — pinned to bottom */}
-            <div className="shrink-0 border-t border-[#27272a] p-4 space-y-2" data-tutorial-id="match-advance-btn">
-              {isLastPhase ? (
-                <Button className="w-full" onClick={endMatch}>
-                  <Trophy size={14} className="mr-2" aria-hidden="true" />
-                  {t("endMatch")}
-                </Button>
-              ) : (
-                <Button className="w-full" onClick={() => {
-                  advancePhase();
-                  // Play crowd chant occasionally during attacking phases
-                  const next = activeMatch.phases[activeMatch.currentPhase + 1];
-                  if (next && (next.type === "counterAttack" || next.type === "setpiece")) {
-                    playSFX("crowd-chant");
-                  }
-                }}>
-                  <ChevronRight size={14} className="mr-2" aria-hidden="true" />
-                  {t("nextPhase")}
-                </Button>
-              )}
-            </div>
-          </div>
-        </div>
-
-        </div>{/* close relative z-10 wrapper */}
+    <section aria-label="Touchline account" data-tutorial-id="match-commentary" className="space-y-4">
+      <div data-tutorial-id="match-phase-desc">
+        <h2 className="text-lg font-semibold">{spell.start}–{spell.end}′ · {spell.area ? fieldAreaLabels[spell.area] : name(spell.subjectId)}</h2>
+        {past && <p className="text-sm text-[var(--muted-foreground)]">Earlier account</p>}
       </div>
-    </GameLayout>
-  );
-}
+      {!spell.accounts.length && <p>{visit.recovered && spell === visit.spells[0] ? "Your earlier notebook was kept. This part of your previous watch has no saved account." :
+        spell.subjectId ? "You kept watching " + name(spell.subjectId) + ". This spell gave you no clear action to file." : "There was no clear action to record in this spell."}</p>}
+      <ul className="space-y-4">{spell.accounts.map(fact => {
+        const marked = visit.marks.includes(fact.id);
+        return <li key={fact.id} className="border-l-2 border-[var(--border)] pl-3">
+          <p className="text-sm font-semibold">{fact.minute}′ · {fact.playerName}{fact.publicSheet && " · Public match sheet"}</p>
+          <p className="mt-1 leading-relaxed">{fact.detail}</p>
+          {fact.people.length > 1 && <p className="mt-1 text-sm text-[var(--muted-foreground)]">
+            {fact.people.map(person => person.job + " · " + person.name).join(" / ")}
+          </p>}
+          {diagram && !fact.publicSheet && fact.people.length > 1 && <FieldDiagram problemId={fact.problemId} subject={fact.playerName}
+            others={fact.people.filter(p => p.id !== fact.playerId).map(p => p.job + " · " + p.name)} />}
+          <Button size="sm" variant="outline" className="mt-2 min-h-11" disabled={marked} onClick={() => markMatchAccount(fact.id)}
+            aria-label={(marked ? "Marked" : fact.publicSheet ? "Save sheet entry for" : "Mark") + " " + fact.playerName + " at " + fact.minute + " minutes"}>{marked ? "Marked in notebook" : fact.publicSheet ? "Save sheet entry" : "Mark observation"}</Button>
+          {marked && !Object.values(game.reports).some(r => fact.publicSheet ? r.publicMatchSheet?.some(row=>row.factId===fact.id) : r.evidenceObservationIds?.includes("fieldmark/"+fixture.id+"/"+fact.playerId))
+            && <Button variant="ghost" size="sm" className="ml-2 min-h-11" onClick={()=>undoMatchMark(fact.id)}>Undo mark</Button>}
+          <FieldTerms text={fact.detail} />
+          {marked && <FixtureReading saved={visit.readings?.[fact.id]} save={reading => interpretMatchMark(fact.id,reading)} />}
+        </li>;
+      })}</ul>
+    </section>
 
-// ---------------------------------------------------------------------------
-// Momentum Bar — visual indicator of match flow
-// ---------------------------------------------------------------------------
-
-function momentumColor(value: number): string {
-  if (value >= 70) return "bg-emerald-500";
-  if (value >= 55) return "bg-emerald-700";
-  if (value <= 30) return "bg-red-500";
-  if (value <= 45) return "bg-red-700";
-  return "bg-zinc-500";
-}
-
-function MomentumBar({
-  home,
-  away,
-  homeLabel,
-  awayLabel,
-}: {
-  home: number;
-  away: number;
-  homeLabel: string;
-  awayLabel: string;
-}) {
-  const total = home + away || 1;
-  const homePercent = Math.round((home / total) * 100);
-
-  return (
-    <div className="mt-2">
-      <div className="mb-1 flex items-center justify-between text-[10px] text-zinc-500 uppercase tracking-wider">
-        <span>
-          {homeLabel}{" "}
-          <span className={home > 70 ? "text-emerald-400" : home < 30 ? "text-red-400" : ""}>
-            {home}
-          </span>
-        </span>
-        <span className="text-zinc-600">Momentum</span>
-        <span>
-          <span className={away > 70 ? "text-emerald-400" : away < 30 ? "text-red-400" : ""}>
-            {away}
-          </span>{" "}
-          {awayLabel}
-        </span>
-      </div>
-      <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[#1a1a1a]">
-        <div
-          className={`transition-all duration-500 ${momentumColor(home)}`}
-          style={{ width: `${homePercent}%` }}
-        />
-        <div
-          className={`transition-all duration-500 ${momentumColor(away)}`}
-          style={{ width: `${100 - homePercent}%` }}
-        />
-      </div>
-    </div>
-  );
+    <section data-tutorial-id="match-focus-panel" className="space-y-3 border-y border-[var(--border)] py-4">
+      {past ? <Button onClick={() => setReview(null)}>Return to current spell</Button> : <>
+        {!final && <div className="space-y-1">
+          <label className="block text-sm font-semibold" htmlFor="fixture-vantage">Watch next spell</label>
+          <select id="fixture-vantage" className="min-h-11 w-full max-w-md rounded border border-[var(--border)] bg-[var(--background)] px-3"
+            value={visit.nextArea ? "area:" + visit.nextArea : visit.nextSubjectId ?? ""} onChange={e => {
+              const value=e.target.value;
+              const area=value.startsWith("area:") ? value.slice(5) : undefined;
+              if (isFieldArea(area)) chooseMatchVantage(null, "general", area);
+              else chooseMatchVantage(value || null);
+            }}>
+            <option value="">Whole play</option>
+            <optgroup label="Area of play">{Object.entries(fieldAreaLabels).map(([key,label]) => <option key={key} value={"area:" + key}>{label}</option>)}</optgroup>
+            {groups.map(group => <optgroup key={group.label} label={group.label}>{group.ids.map(id =>
+              <option key={id} value={id}>{name(id)} · {match.matchPositions?.[id] ?? game.players[id]?.position}</option>)}</optgroup>)}
+          </select>
+        </div>}
+        <BackingMatchBrief state={game} fixtureId={fixture.id} onPitch={new Set([...onPitch.home,...onPitch.away])}
+          focused={new Set(visit.nextSubjectId ? [visit.nextSubjectId] : [])} declaredLineups={true} focus={chooseMatchVantage} />
+        <div data-tutorial-id="match-advance-btn" className="flex flex-wrap gap-2">
+          {!final && <Button className="min-h-11" onClick={advancePhase}>Next Phase</Button>}
+          <Button variant={final ? "default" : "outline"} className="min-h-11" onClick={endMatch}>{final ? "End Match" : "Finish visit now"}</Button>
+        </div>
+        {canFileRoutineMatch(match) && <div className="mt-2">
+          <Button variant="outline" className="min-h-11" aria-describedby="routine-remit" onClick={() => useGameStore.getState().fileRoutineVisit()}>File routine visit</Button>
+          <p id="routine-remit" className="mt-1 text-sm text-[var(--muted-foreground)]">Stay {visit.waitingFor || visit.nextSubjectId ? "with " + name(visit.waitingFor ?? visit.nextSubjectId) : "on whole play"} through full time.</p>
+        </div>}
+      </>}
+    </section>
+    {spell.accounts.some(a => a.people.length > 1) && <label className="inline-flex min-h-11 items-center gap-2 text-sm">
+      <input type="checkbox" checked={diagram} onChange={e => setDiagram(e.target.checked)} /> Show player relationships
+    </label>}
+    <p className="text-sm" role="status" aria-live="polite">{visit.marks.length} {visit.marks.length === 1 ? "observation" : "observations"} marked</p>
+    {visit.spells.length > 1 && <label className="block text-sm">Review a witnessed spell
+      <select className="ml-2 min-h-11 rounded border border-[var(--border)] bg-[var(--background)] px-2"
+        value={spell.index} onChange={e => setReview(Number(e.target.value))}>{visit.spells.map(s =>
+        <option key={s.index} value={s.index}>{s.start}–{s.end}′ · {s.area ? fieldAreaLabels[s.area] : name(s.subjectId)}</option>)}</select>
+    </label>}
+    <FixtureAccount account={visit} />
+  </section></GameLayout>;
 }

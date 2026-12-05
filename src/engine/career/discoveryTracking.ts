@@ -48,6 +48,7 @@ export function recordDiscovery(
 
   return {
     playerId: player.id,
+    scoutId: scout.id,
     discoveredWeek: currentWeek,
     discoveredSeason: currentSeason,
     initialCA: player.currentAbility,

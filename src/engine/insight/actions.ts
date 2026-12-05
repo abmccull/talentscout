@@ -6,6 +6,9 @@
  * of a read, but they never guarantee hidden truth.
  */
 
+import { readUpsideHunch } from "../scout/upsideHunch";
+import { notebookInsightBlockReason, notebookInsightScope } from "./notebookInsight";
+import type { Observation } from "../core/types";
 import type { RNG } from "@/engine/rng";
 import type { CareerPath, Player, Scout, Contact, Specialization } from "@/engine/core/types";
 import {
@@ -39,6 +42,8 @@ export interface InsightActionContext {
   session: ObservationSession;
   /** Primary player the action targets (where applicable). */
   targetPlayerId?: string;
+  /** Independent observations available to corroborate a handwritten mark. */
+  observationHistory?: readonly Observation[];
   /** Full player records used internally to produce bounded scout estimates. */
   players: Record<string, Player>;
   /** All contacts available in the current region. */
@@ -1298,19 +1303,23 @@ function generationalWhisperBounded(
     };
   }
 
-  const tier = perceivedTierFromSignal(chosenSignal);
   const reliabilityFloor = fizzled ? 0.55 : 0.68;
   const reliabilityCeiling = fizzled ? 0.68 : 0.84;
   const reliability = Math.min(
     reliabilityCeiling,
     Math.max(reliabilityFloor, reliabilityFloor + chosenSignal.leadScore / 100),
   );
+  const player = players[chosenSignal.playerId];
+  const tier = session.eyeTestVersion === 1
+    ? readUpsideHunch(rng, player, reliability, chosenSignal.avgQuality * 10)
+    : perceivedTierFromSignal(chosenSignal);
+  const label = [player.firstName, player.lastName].filter(Boolean).join(" ") || "this prospect";
   const primaryAttribute = getTopSignalAttributes(chosenSignal, 1)[0] ?? "decisionMaking";
 
   return {
     actionId: "generationalWhisper",
     success: !fizzled,
-    narrative: `${narrative} Reliability ${reliability.toFixed(2)} points to ${tierToSignalPhrase(tier)} around player ${chosenSignal.playerId}. Next test: ${describeNextTest(primaryAttribute)}`,
+    narrative: `${narrative} Reliability ${reliability.toFixed(2)} points to ${tierToSignalPhrase(tier)} for ${label}. Next test: ${describeNextTest(primaryAttribute)}`,
     discoveredPlayerId: chosenSignal.playerId,
     wonderkidSignal: {
       playerId: chosenSignal.playerId,
@@ -1596,5 +1605,11 @@ export function executeInsightAction(
   fizzled: boolean,
 ): InsightActionResult {
   const handler = ACTION_HANDLERS[actionId];
+  if (context.session.eyeTestVersion === 1) {
+    const scope = notebookInsightScope(context.session, context.scout.id, context.observationHistory ?? []);
+    const reason = notebookInsightBlockReason(actionId, scope);
+    if (reason) return { actionId, success: false, narrative: reason };
+    return handler({ ...context, session: scope.session, targetPlayerId: scope.targetPlayerId }, rng, fizzled);
+  }
   return handler(context, rng, fizzled);
 }

@@ -34,7 +34,8 @@ export function getSupportedMomentClassifications(source: SemanticEvidenceSource
 }
 
 export function getSupportedCueClassifications(cue: Pick<ScoutCueReading,
-  "actionId" | "attributesHinted" | "pressureContext" | "clarity">): EvidenceClassificationId[] {
+  "actionId" | "attributesHinted" | "pressureContext" | "clarity" | "eyeTestMark">): EvidenceClassificationId[] {
+  if (cue.eyeTestMark) return [...new Set<EvidenceClassificationId>([...cue.eyeTestMark.supported, "noConclusion"])];
   return cue.clarity === "glimpse" || cue.clarity === "missed"
     ? ["noConclusion"] : getSupportedMomentClassifications(cue);
 }

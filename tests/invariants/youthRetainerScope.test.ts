@@ -2,13 +2,18 @@ import { describe, expect, it } from "vitest";
 import type {
   Club,
   Contact,
+  GameState,
   NewGameConfig,
+  Observation,
   Player,
+  ReportListing,
   RetainerContract,
+  ScoutReport,
 } from "@/engine/core/types";
 import { initializeFinances } from "@/engine/finance/expenses";
 import {
   acceptRetainer,
+  closeRetainerPeriod,
   generateRetainerOffers,
   recordRetainerDelivery,
 } from "@/engine/finance/retainers";
@@ -23,6 +28,9 @@ import { createFinanceActions } from "@/stores/actions/financeActions";
 import type { GameStoreState, SetState } from "@/stores/actions/types";
 import { RNG } from "@/engine/rng";
 import { createScout } from "@/engine/scout/creation";
+import { deliverRetainerReport, eligibleRetainerReports } from "@/engine/finance/authoredRetainerDelivery";
+import { getReportMarketAudience } from "@/engine/reports/reportAudience";
+import { fieldworkReports } from "@/engine/finance/clientFieldwork";
 
 const CONFIG: NewGameConfig = {
   scoutFirstName: "Youth",
@@ -86,6 +94,96 @@ function contract(overrides: Partial<RetainerContract> = {}): RetainerContract {
   };
 }
 
+function authoredState(): GameState {
+  const scout = independentScout();
+  const person = { ...player, clubId: "origin", contractClubId: "origin" };
+  const brief = { ...buildYouthRetainerBrief(club("academy", "academyFirst"), {}, 1), targetPositions: [person.position] };
+  const current = contract({ requiredReportsPerMonth: 1, nextSettlementSeason: 1, nextSettlementWeek: 4, brief });
+  const note = { id: "watch", playerId: person.id, scoutId: scout.id, week: 1, season: 1, watchSourceId: "fixture:one" } as Observation;
+  const report = { id: "report", playerId: person.id, scoutId: scout.id, submittedWeek: 2, submittedSeason: 1,
+    recommendedAction: "monitor", evidenceObservationIds: [note.id], qualityScore: 70 } as ScoutReport;
+  return {
+    scout, finances: { ...initializeFinances(scout, "independent", "normal"), retainerContracts: [
+      current, { ...current, id: "other-retainer", nextSettlementWeek: 8 },
+    ] }, currentWeek: 2, currentSeason: 1, clubs: { academy: club("academy", "academyFirst") },
+    players: { [person.id]: person }, unsignedYouth: {}, reports: { report }, observations: { watch: note },
+  } as unknown as GameState;
+}
+
+describe("authored report delivery under a named retainer", () => {
+  it("credits only the chosen contract and pays the monthly fee once at settlement", () => {
+    const initial = authoredState();
+    let store = { gameState: initial } as GameStoreState;
+    const set: SetState = patch => { store = { ...store, ...(typeof patch === "function" ? patch(store) : patch) }; };
+    const actions = createFinanceActions(() => store, set);
+    expect(eligibleRetainerReports(initial, "retainer-youth").map(r => r.id)).toEqual(["report"]);
+    actions.deliverRetainerReport("retainer-youth", "report");
+    const sent = store.gameState!;
+    expect(sent.reports.report.retainerDelivery).toEqual({ clubId: "academy", contractId: "retainer-youth", season: 1, week: 2 });
+    expect(sent.finances!.retainerContracts.map(c => c.reportsDeliveredThisMonth)).toEqual([1, 0]);
+    expect(sent.finances!.retainerContracts[1]).toBe(initial.finances!.retainerContracts[1]);
+    expect(sent.finances!.balance).toBe(initial.finances!.balance);
+    expect(sent.finances!.transactions).toEqual(initial.finances!.transactions);
+    expect(sent.finances!.clientRelationships[0]).toMatchObject({ totalReportsDelivered: 1, totalRevenue: 0 });
+    expect(getReportMarketAudience(sent, sent.reports.report, "other", true).restriction).toBeTruthy();
+    actions.deliverRetainerReport("other-retainer", "report");
+    expect(store.gameState).toBe(sent);
+    const due = closeRetainerPeriod(sent.finances!, 4, 1);
+    expect(due.events).toMatchObject([{ contractId: "retainer-youth", amount: 2000, outcome: "paid" }]);
+    expect(due.finances.balance).toBe(initial.finances!.balance + 2000);
+    expect(due.finances.clientRelationships[0]).toMatchObject({ totalReportsDelivered: 1, totalRevenue: 2000 });
+    expect(closeRetainerPeriod(due.finances, 4, 1).finances).toBe(due.finances);
+  });
+
+  it("requires fresh retained evidence on revisions and preserves that decision across reload and contract turnover", () => {
+    const delivered = deliverRetainerReport(authoredState(), "retainer-youth", "report");
+    const loaded = JSON.parse(JSON.stringify(delivered)) as GameState;
+    const revision = { ...loaded.reports.report, id: "revised", creditedClientClubId: undefined, retainerDelivery: undefined,
+      supersedesReportId: "report", evidenceObservationIds: ["second-note"] };
+    const next = { ...loaded, reports: { ...loaded.reports, revised: revision },
+      finances: { ...loaded.finances!, retainerContracts: [loaded.finances!.retainerContracts[1]] },
+      observations: { ...loaded.observations, "second-note": { ...loaded.observations.watch, id: "second-note" } } };
+    expect(deliverRetainerReport(next, "other-retainer", "revised")).toBe(next);
+    next.observations["second-note"] = { ...next.observations["second-note"], watchSourceId: "fixture:two" };
+    expect(eligibleRetainerReports(next, "other-retainer").map(r => r.id)).toEqual(["revised"]);
+  });
+
+  it("validates retained note, dossier, player ownership, rights, scout and contract before any write", () => {
+    const base = authoredState();
+    const amend = (patch: Partial<ScoutReport>) => ({ ...base, reports: { report: { ...base.reports.report, ...patch } } });
+    const note = (patch: Partial<Observation>) => ({ ...base, observations: { watch: { ...base.observations.watch, ...patch } } });
+    const person = (patch: Partial<Player>) => ({ ...base, players: { [player.id]: { ...base.players[player.id], ...patch } } });
+    const listing = { reportId: "report", isExclusive: true, status: "sold", buyerClubId: "another" } as const;
+    const current = base.finances!.retainerContracts[0];
+    const excluded = [
+      amend({ intendedClubId: "another" }), amend({ briefId: "unknown" }), amend({ scoutId: "another" }),
+      amend({ recommendedAction: "pass" }), amend({ qualityScore: 15 }), amend({ submittedWeek: 4 }),
+      amend({ evidenceObservationIds: ["absent"] }), note({ playerId: "another" }), note({ scoutId: "another" }),
+      note({ week: 3 }), person({ age: 24 }), person({ position: "GK" }), person({ clubId: "academy" }),
+      person({ contractClubId: "academy" }), { ...base, scout: { ...base.scout, careerPath: "club" as const } },
+      { ...base, reports: { ...base.reports, revision: { ...base.reports.report, id: "revision", supersedesReportId: "report" } } },
+      { ...base, finances: { ...base.finances!, retainerContracts: [contract({ status: "suspended" })] } },
+      { ...base, finances: { ...base.finances!, retainerContracts: [{ ...current, startWeek: 4, startSeason: 1 }] } },
+      { ...base, finances: { ...base.finances!, retainerContracts: [{ ...current, brief: { ...current.brief!, country: "spain" } }] } },
+      { ...base, finances: { ...base.finances!, reportListings: [listing as ReportListing] } },
+    ];
+    for (const state of excluded) {
+      expect(deliverRetainerReport(state, "retainer-youth", "report")).toBe(state);
+    }
+  });
+
+  it("reserves work for its commission and prevents a second fee on a retainer delivery", () => {
+    const base = authoredState();
+    const commission = { id: "job", kind: "grassroots", clubId: "academy", playerId: player.id,
+      fee: 150, opened: { season: 1, week: 1 }, due: { season: 1, week: 4 }, status: "active" } as const;
+    const reserved = { ...base, finances: { ...base.finances!, clientFieldwork: [commission] } };
+    expect(deliverRetainerReport(reserved, "retainer-youth", "report")).toBe(reserved);
+    const sent = deliverRetainerReport(base, "retainer-youth", "report");
+    const commissioned = { ...sent, finances: { ...sent.finances!, clientFieldwork: [commission] } };
+    expect(fieldworkReports(commissioned, commission)).toEqual([]);
+  });
+});
+
 describe("Youth Early Access retainer scope", () => {
   it("rejects ineligible pitches without charging, and limits the tier and expiry of a genuine referral", () => {
     const scout = { ...independentScout(), independentTier: 2 as const };
@@ -98,7 +196,7 @@ describe("Youth Early Access retainer scope", () => {
     expect(pitchToClub(rng, { ...scout, careerPath: "club" }, finances, target, "coldCall", context).finances).toBe(finances);
     const blacklisted = { ...finances, blacklistedClubs: [target.id] };
     expect(pitchToClub(rng, scout, blacklisted, target, "coldCall", context).finances).toBe(blacklisted);
-    const referral = { ...context, contacts: { source: { organization: target.name } as Contact } };
+    const referral = { ...context, contacts: { source: { organization: target.name, type: "sportingDirector", relationship: 50 } as Contact } };
     const offer = pitchToClub(rng, scout, finances, target, "referral", referral);
     expect(offer.offeredContract).toMatchObject({ tier: 2, offerExpiresWeek: 2, offerExpiresSeason: 2 });
     expect(offer.finances.balance).toBe(finances.balance - CLIENT_PITCH_COST);

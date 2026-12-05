@@ -70,6 +70,30 @@ export const VENUE_DESCRIPTIONS: Record<
   string,
   Record<"early" | "mid" | "late", string[]>
 > = {
+  futsal: {
+    early: ["The teams line up five a side on the marked court. Shoes squeak as the first passing angles open up.",
+      "The keeper has a short outlet on each side. Beyond the painted touchline, the substitutes watch from the bench."],
+    mid: ["A ball over the touchline brings a kick-in. Watch which passing lanes are open before the restart.",
+      "From the side of the court you can watch all four outfield players move as possession changes hands."],
+    late: ["Both keepers can reach the halfway line with a quick release. Watch how early the defenders turn.",
+      "The bench calls the next change. The open side of the court keeps shifting as the players trade positions."],
+  },
+  park: {
+    early: ["A spare ball is tucked beside the goal. The two groups sort their shirts and get the game going.",
+      "The players count sides at the centre before the ball rolls. A few onlookers follow from the path."],
+    mid: ["The teams find their shape without much instruction. There's room to follow the runner away from the ball.",
+      "A loose pass takes the game toward the far side, then the players gather again for the restart."],
+    late: ["The last few attacks stretch the space between the two groups. Keep an eye on the players coming back.",
+      "There's time for another move. The quieter players away from the ball have a moment to offer an outlet."],
+  },
+  grassroots: {
+    early: ["The teams greet each other at halfway while families settle along the line.",
+      "The volunteer official counts both sides. A coach points out where the substitutes should wait."],
+    mid: ["From the touchline you can hear teammates calling for the next pass.",
+      "The coaches leave the next few decisions to the players. Pick one shirt to follow."],
+    late: ["The gaps grow wider as the game goes on. The whistle draws both teams back for the restart.",
+      "The last few possessions bring the parents closer to the line. Watch who still offers a passing option."],
+  },
   schoolMatch: {
     early: [
       "The school match kicks off on a well-kept grass pitch. The PE teacher blows the whistle and both sides fan out instinctively — no preamble, just football.",
@@ -462,8 +486,16 @@ export function populateFullObservationPhases(
   const venueType = session.venueAtmosphere?.venueType ?? session.activityType;
 
   // Create venue atmosphere if one does not already exist on the session.
-  const atmosphere =
-    session.venueAtmosphere ?? createVenueAtmosphere(venueType, rng);
+  const ground = session.observationGround;
+  const baseAtmosphere = session.venueAtmosphere ?? createVenueAtmosphere(venueType, rng, ground
+    ? ground.weather === "rain" ? "light_rain" : ground.weather === "snow" ? "cold" : ground.weather
+    : undefined);
+  const atmosphere = ground ? {
+    ...baseAtmosphere, indoor: ground.indoor, weather: ground.indoor ? undefined : ground.weather,
+    crowdIntensity: Math.min(1, ground.crowd / 600),
+    description: [ground.groundName + " in " + ground.locality, ground.pitchName + ", " + ground.lengthM + " × " + ground.widthM + " m",
+      ground.landmark].join(" · "),
+  } : baseAtmosphere;
 
   const totalPhases = session.phases.length;
   const contextualPlayers = session.players.map((player) => ({
@@ -492,7 +524,7 @@ export function populateFullObservationPhases(
 
     // 2. Generate a narrative description for this phase.
     const description = generatePhaseDescription(
-      venueType,
+      ground?.setting === "futsal" || ground?.setting === "park" || ground?.setting === "grassroots" ? ground.setting : venueType,
       phase.index,
       totalPhases,
       phase.minute,

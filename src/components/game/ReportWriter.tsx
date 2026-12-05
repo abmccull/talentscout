@@ -1,7 +1,11 @@
 "use client";
+import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
+import { ReportFrameComparison } from "./observation/ReportFrameComparison";
+import { availableReportEvidence, reportEvidenceLabel } from "@/engine/reports/bookedFieldEvidence";
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { setEscapeGuardHandler } from "@/lib/useKeyboardNav";
 import { useDialogFocusTrap } from "@/lib/a11y/useDialogFocusTrap";
+import { openUrgentAssessment } from "@/engine/reports/urgentAssessment";
 import { useGameStore, type GameScreen } from "@/stores/gameStore";
 import { GameLayout } from "./GameLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,10 +15,12 @@ import { getCommissionDisclosureRisk } from "@/engine/youth/caseWork";
 import { Badge } from "@/components/ui/badge";
 import { AlertTriangle, FileText, ArrowLeft, TrendingUp, Lightbulb, Target, DollarSign, X } from "lucide-react";
 import { Tooltip } from "@/components/ui/tooltip";
+import { forecastWatchSources, SUSTAINED_SENIOR_MINUTES } from "@/engine/scout/placementLearning";
 import type {
   ConvictionLevel,
   AttributeReading,
   EvidenceConfidenceBand,
+  FrameComparisonInput,
   InitialAssessmentInput,
   JudgmentCategory,
   PlayerAttribute,
@@ -128,17 +134,25 @@ export function ReportWriter() {
 
   const { playSFX } = useAudio();
   const t = useTranslations("report");
+  const gradeCopy = useTranslations("privateRating");
+  const [usedPrivateGrade, setUsedPrivateGrade] = useState("");
+  const [adoptedInitialConfidence, setAdoptedInitialConfidence] = useState<EvidenceConfidenceBand>();
   const tc = useTranslations("common");
+  const [urgentConsent, setUrgentConsent] = useState<string>();
   const [isDirty, setIsDirty] = useState(false);
+  const [seniorMinutesForecast, setSeniorMinutesForecast] = useState<StructuredReportInput["seniorMinutesForecast"]>();
   const [reviewSectionId, setReviewSectionId] = useState<string | null>(null);
   const [conviction, setConviction] = useState<ConvictionLevel>("note");
   const [summary, setSummary] = useState("");
   const [selectedStrengths, setSelectedStrengths] = useState<string[]>([]);
   const [selectedWeaknesses, setSelectedWeaknesses] = useState<string[]>([]);
-  const [initialAssessmentInput, setInitialAssessmentInput] = useState<InitialAssessmentInput | null>(null);
+  const [initialDraft, setInitialAssessmentInput] = useState<InitialAssessmentInput | null>(null);
+  const [frameComparison, setFrameComparison] = useState<FrameComparisonInput>();
+  const initialAssessmentInput = useMemo(() => initialDraft && { ...initialDraft, frameComparison }, [initialDraft, frameComparison]);
   const [initialAssessmentCompletedSteps, setInitialAssessmentCompletedSteps] = useState(0);
   const [initialAssessmentDraftResult, setInitialAssessmentDraftResult] = useState<InitialAssessmentBuilderResult | null>(null);
   const [briefId, setBriefId] = useState("");
+  const [privateRevisionPlayerId, setPrivateRevisionPlayerId] = useState<string | null>(null);
   const [intendedAudience, setIntendedAudience] = useState<StructuredReportInput["intendedAudience"]>("academyDirector");
   const [presentationApproach, setPresentationApproach] = useState<YouthPresentationApproach>("evidenceLed");
   const [recruitmentNeed, setRecruitmentNeed] = useState("");
@@ -146,6 +160,7 @@ export function ReportWriter() {
   const [recommendedAction, setRecommendedAction] = useState<StructuredReportInput["recommendedAction"]>("inviteForTrial");
   const [riskDrafts, setRiskDrafts] = useState<Partial<Record<string, RiskDraft>>>({});
   const [estimatedWeeklyWage, setEstimatedWeeklyWage] = useState(250);
+  const [seniorWageDraft, setSeniorWageDraft] = useState<{ scope: string; value: string }>();
   const [alternativePlayerId, setAlternativePlayerId] = useState("");
   const [categoryDrafts, setCategoryDrafts] = useState<Record<JudgmentCategory, CategoryDraft>>({
     potential: {
@@ -178,6 +193,7 @@ export function ReportWriter() {
     : null;
   const player = resolvedPlayer?.player;
   const canonicalPlayerId = resolvedPlayer?.playerId ?? selectedPlayerId ?? undefined;
+  const privateGrade = canonicalPlayerId ? gameState?.privateProspectRatings?.[canonicalPlayerId]?.at(-1) : undefined;
   const club = player ? getClub(player.clubId) : undefined;
   const observations = useMemo(
     () => (canonicalPlayerId ? getPlayerObservations(canonicalPlayerId)
@@ -265,9 +281,12 @@ export function ReportWriter() {
     return Object.values(gameState.youthRecruitmentBriefs)
       .filter((brief) =>
         brief.status === "open"
+        && (gameState.scout.careerPath !== "club" || brief.clubId === gameState.scout.currentClubId)
       )
       .sort((left, right) =>
-        Number(
+        Number(right.employerChoice?.kind === "recommend" && right.employerChoice.playerId === player.id)
+        - Number(left.employerChoice?.kind === "recommend" && left.employerChoice.playerId === player.id)
+        || Number(
           right.requiredPositions.includes(player.position)
           || player.secondaryPositions.some((position) => right.requiredPositions.includes(position)),
         ) - Number(
@@ -279,7 +298,17 @@ export function ReportWriter() {
         || left.expiresWeek - right.expiresWeek
       );
   }, [gameState, isYouthCase, player]);
-  const activeBrief = matchingBriefs.find((brief) => brief.id === briefId);
+  const privateAssessment = useMemo(() => gameState && canonicalPlayerId && isYouthCase
+    ? getLatestReportInScope(Object.values(gameState.reports), gameState.scout.id, canonicalPlayerId)
+    : undefined, [canonicalPlayerId, gameState, isYouthCase]);
+  const privateRevision = Boolean(privateAssessment && privateRevisionPlayerId === canonicalPlayerId);
+  const initialAssessmentMode = privateRevision || shouldUseInitialAssessment({
+    isYouthCase,
+    hasOpenBrief: matchingBriefs.length > 0,
+    playerId: canonicalPlayerId,
+    openingCase: gameState?.openingCase,
+  });
+  const activeBrief = initialAssessmentMode ? undefined : matchingBriefs.find((brief) => brief.id === briefId);
   const activeBriefClub = activeBrief && gameState
     ? gameState.clubs[activeBrief.clubId]
     : undefined;
@@ -320,6 +349,17 @@ export function ReportWriter() {
       : undefined,
     [activeBrief?.id, canonicalPlayerId, gameState, isYouthCase],
   );
+  const seniorWageScope = JSON.stringify([gameState?.scout.id, canonicalPlayerId, previousReport?.id]);
+  const priorWage = previousReport?.estimatedWeeklyWage;
+  const seniorWageText = seniorWageDraft?.scope === seniorWageScope ? seniorWageDraft.value
+    : priorWage !== undefined && Number.isSafeInteger(priorWage) && priorWage > 0 ? String(priorWage) : "";
+  useEffect(() => { setSeniorWageDraft(undefined); }, [seniorWageScope]);
+  const seniorReport = Boolean(player && player.age >= 18 && !resolvedPlayer?.isUnsignedYouth && !isYouthCase);
+  const wageText = seniorWageText.trim();
+  const seniorWage = wageText ? Number(wageText) : null;
+  const wageInvalid = seniorReport && seniorWage !== null &&
+    (!/^\d+$/.test(wageText) || !Number.isSafeInteger(seniorWage) || seniorWage <= 0);
+  const seniorWageError = wageInvalid ? "Enter a positive whole amount in pounds, or leave it blank." : undefined;
   const freshObservationIds = useMemo(
     () => getFreshReportObservationIds(observations, previousReport),
     [observations, previousReport],
@@ -340,12 +380,6 @@ export function ReportWriter() {
       : undefined,
     [canonicalPlayerId, freshObservationIds, gameState],
   );
-  const initialAssessmentMode = shouldUseInitialAssessment({
-    isYouthCase,
-    hasOpenBrief: matchingBriefs.length > 0,
-    playerId: canonicalPlayerId,
-    openingCase: gameState?.openingCase,
-  });
   const analystReview = useMemo(
     () => gameState?.finances && canonicalPlayerId
       ? getApplicableAnalystReview(
@@ -365,10 +399,7 @@ export function ReportWriter() {
   );
   const initialAssessmentCards = useMemo<ScoutingEvidenceCard[]>(() => {
     if (!gameState || !canonicalPlayerId) return [];
-    const cards = Object.values(gameState.reflectionJournal ?? {})
-      .flatMap((entry) => entry.evidenceCards ?? [])
-      .filter((card) => card.playerId === canonicalPlayerId);
-    return [...new Map(cards.map((card) => [card.id, card])).values()]
+    return availableReportEvidence(gameState, canonicalPlayerId)
       .sort((left, right) => left.minute - right.minute || left.id.localeCompare(right.id));
   }, [canonicalPlayerId, gameState]);
   const alternativeCandidates = useMemo(() => {
@@ -409,6 +440,11 @@ export function ReportWriter() {
     setEstimatedWeeklyWage(Math.min(activeBrief.weeklyWageBudget, Math.max(150, Math.round(activeBrief.weeklyWageBudget * 0.75))));
   }, [activeBrief, compatibleRoles, gameState, player]);
 
+  useEffect(() => {
+    setSeniorMinutesForecast(undefined);
+    setFrameComparison(undefined);
+  }, [player?.id, activeBrief?.id]);
+
   const selectedRiskAssessments = useMemo<ReportRiskAssessment[]>(() =>
     YOUTH_REPORT_RISK_OPTIONS.flatMap((option) => {
       const draft = riskDrafts[option.id];
@@ -422,7 +458,7 @@ export function ReportWriter() {
     }), [riskDrafts]);
 
   const structuredInput = useMemo<StructuredReportInput | undefined>(() => {
-    return buildStructuredReportInput({
+    const base = buildStructuredReportInput({
       initialAssessmentMode,
       isYouthCase,
       activeBrief,
@@ -433,11 +469,13 @@ export function ReportWriter() {
       presentationApproach,
       recruitmentNeed,
       recommendedAction,
+      seniorMinutesForecast,
       selectedRiskAssessments,
       estimatedWeeklyWage,
       verificationDeadline,
       alternativePlayerId,
     });
+    return base && { ...base, frameComparison };
   }, [
     activeBrief,
     alternativePlayerId,
@@ -450,6 +488,8 @@ export function ReportWriter() {
     presentationApproach,
     projectedRole,
     recommendedAction,
+    seniorMinutesForecast,
+    frameComparison,
     recruitmentNeed,
     selectedRiskAssessments,
     verificationDeadline,
@@ -499,6 +539,9 @@ export function ReportWriter() {
     ? initialAssessmentConviction(initialAssessmentInput?.confidence)
     : conviction;
   const assessment = initialAssessmentMode ? initialAssessmentResult?.assessment : formalAssessmentResult?.assessment;
+  const forecastWatches = player && seniorMinutesForecast
+    ? forecastWatchSources({ playerId: player.id, seniorMinutesForecast, evidenceAssessment: assessment }, initialAssessmentCards)
+    : [];
   const totalReportQualityBonus = gameState ? reportPreparationBonus({
     scout: gameState.scout,
     equipmentBonus: equipmentReportQualityBonus,
@@ -610,8 +653,9 @@ export function ReportWriter() {
       gameState.scout.reputation,
       gameState.finances.marketTemperature,
       gameState.scout.primarySpecialization,
+      gameState.scout.independentTier,
     );
-  }, [isIndependent, effectiveConviction, craftRead.representativeScore, gameState?.scout.reputation, gameState?.scout.primarySpecialization, gameState?.finances]);
+  }, [isIndependent, effectiveConviction, craftRead.representativeScore, gameState?.scout.reputation, gameState?.scout.primarySpecialization, gameState?.scout.independentTier, gameState?.finances]);
 
   // Pre-populate form state from draft (one-shot) and auto-generate summary
   useEffect(() => {
@@ -797,6 +841,7 @@ export function ReportWriter() {
     else setScreen("playerProfile");
   };
 
+  const urgent = openUrgentAssessment(gameState, player.id);
   const sendsToBriefClub = isIndependent && activeBrief && activeBriefClub && structuredInput && !initialAssessmentMode
     && (assessment?.recommendation ?? recommendedAction) !== "pass"
     && !Object.values(gameState.reports).some(r => r.scoutId === gameState.scout.id && r.playerId === player.id
@@ -808,7 +853,7 @@ export function ReportWriter() {
     : undefined;
 
   const handleSubmit = () => {
-    if (!effectiveSummary.trim() || (isYouthCase && !structuredInput && !initialAssessmentMode)) return;
+    if (wageInvalid || !effectiveSummary.trim() || (isYouthCase && !structuredInput && !initialAssessmentMode)) return;
     setIsDirty(false);
     playSFX("report-submit");
     submitReport(
@@ -818,6 +863,9 @@ export function ReportWriter() {
       selectedWeaknesses,
       isYouthCase && !initialAssessmentMode ? structuredInput : undefined,
       initialAssessmentMode ? initialAssessmentInput ?? undefined : undefined,
+      seniorReport ? { action: recommendedAction === "pass" ? "pass" : undefined, estimatedWeeklyWage: seniorWage }
+        : !isYouthCase && player.age >= 18 && recommendedAction === "pass" ? "pass" : undefined,
+      urgent && urgentConsent === urgent.id ? urgent.id : undefined,
     );
   };
 
@@ -830,6 +878,7 @@ export function ReportWriter() {
     initialAssessmentReady: Boolean(initialAssessmentInput && initialAssessmentResult?.valid),
     openingDecisionCount: 5 - initialAssessmentCompletedSteps,
     youthValidationErrors: structuredValidation.errors,
+    seniorWageError,
   });
   const canSubmit = reportStatus.canSubmit;
   const observationsBlocker = reportStatus.blockers.find((blocker) => blocker.id === "observation-required");
@@ -889,6 +938,15 @@ export function ReportWriter() {
           {t("backToProfile")}
         </button>
 
+        {urgent && (
+          <label className="mb-4 flex min-h-11 items-start gap-3 text-sm text-zinc-200">
+            <input type="checkbox" className="mt-1" checked={urgentConsent === urgent.id}
+              onChange={event => { setUrgentConsent(event.target.checked ? urgent.id : undefined); setIsDirty(true); }} />
+            <span>Send this assessment to {gameState.clubs[urgent.clubId].name} when I file.
+              <span className="block text-zinc-400">Due by the end of week {urgent.dueWeek}. A shareable report with firsthand evidence and quality 60 or higher earns up to +3 reputation.</span>
+            </span>
+          </label>
+        )}
         <header className="mb-5 flex items-center gap-5 border-b border-[color:var(--border)] pb-6 sm:gap-7">
           <YouthPortraitWithFallback
             playerId={player.id}
@@ -910,16 +968,50 @@ export function ReportWriter() {
           </div>
         </header>
 
+        {privateGrade?.decision === "rate" && privateGrade.role && <details className="mb-4 border-y border-[var(--border)] py-2">
+          <summary className="min-h-11 cursor-pointer py-3 font-semibold">{gradeCopy("draftTitle")}</summary>
+          <p className="text-sm">{privateGrade.current}★ / {privateGrade.potential}★ · {attrLabel(privateGrade.role)} · {gradeCopy(privateGrade.confidence)}</p>
+          <p className="my-2 text-sm text-[var(--muted-foreground)]">{privateGrade.source.label} · {gradeCopy(initialAssessmentMode ? "initialHelp" : "draftHelp")}</p>
+          <Button type="button" variant="outline" disabled={usedPrivateGrade === `${canonicalPlayerId}:${initialAssessmentMode}:${privateGrade.revision}`} onClick={() => {
+            const line = gradeCopy("draftLine", { current: privateGrade.current!, potential: privateGrade.potential!,
+              role: attrLabel(privateGrade.role!), confidence: gradeCopy(privateGrade.confidence) });
+            if (initialAssessmentMode) {
+              setAdoptedInitialConfidence(({ low: "tentative", medium: "working", high: "supported" } as const)[privateGrade.confidence]);
+            } else {
+              setSummary(previous => previous.includes(line) ? previous : [previous.trim(), line].filter(Boolean).join("\n"));
+              if (privateGrade.role && compatibleRoles.includes(privateGrade.role)) setProjectedRole(privateGrade.role);
+              setCategoryDrafts(previous => ({ ...previous, potential: { ...previous.potential, confidence: privateGrade.confidence },
+                roleFit: { ...previous.roleFit, confidence: privateGrade.confidence } }));
+            }
+            setIsDirty(true); setUsedPrivateGrade(`${canonicalPlayerId}:${initialAssessmentMode}:${privateGrade.revision}`);
+          }}>{gradeCopy(usedPrivateGrade === `${canonicalPlayerId}:${initialAssessmentMode}:${privateGrade.revision}` ? "draftUsed" : "draft")}</Button>
+        </details>}
+        {privateAssessment && matchingBriefs.length > 0 && (
+          <fieldset className="mb-5">
+            <legend className="mb-2 text-sm font-semibold">Who is this report for?</legend>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant={privateRevision ? "default" : "outline"}
+                data-testid="revise-private-assessment" aria-pressed={privateRevision}
+                onClick={() => setPrivateRevisionPlayerId(privateAssessment.playerId)}>
+                Revise private assessment
+              </Button>
+              <Button type="button" variant={privateRevision ? "outline" : "default"} aria-pressed={!privateRevision}
+                onClick={() => setPrivateRevisionPlayerId(null)}>
+                Write for a club brief
+              </Button>
+            </div>
+          </fieldset>
+        )}
         {initialAssessmentMode ? (
           <div
             className="sticky top-0 z-20 mb-6 grid gap-3 border-y border-[color:var(--border)] bg-[color:var(--background)] py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
             data-tutorial-id="report-submit"
           >
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-[color:var(--foreground)]">Initial assessment</p>
+              <p className="text-sm font-semibold text-[color:var(--foreground)]">{previousReport ? "Private assessment revision" : "Initial assessment"}</p>
               <p id="initial-assessment-filing-status" className="mt-1 text-sm leading-5 text-[color:var(--muted-foreground)]" aria-live="polite">
                 {canSubmit
-                  ? "Ready to file and open the case."
+                  ? previousReport ? "Ready to file a revision in your private case." : "Ready to file and open the case."
                   : observationsBlocker?.message
                     ?? freshEvidenceBlocker?.message
                     ?? initialAssessmentDraftResult?.result.errors[0]
@@ -929,7 +1021,7 @@ export function ReportWriter() {
             </div>
             <Button className="min-h-11" onClick={handleSubmit} disabled={!canSubmit} aria-describedby="initial-assessment-filing-status">
               <FileText size={16} className="mr-2" aria-hidden="true" />
-              File initial assessment
+              {previousReport ? "File private revision" : "File initial assessment"}
             </Button>
           </div>
         ) : (
@@ -946,6 +1038,9 @@ export function ReportWriter() {
           />
         )}
 
+        {isYouthCase && <ReportFrameComparison key={`${player.id}:${activeBrief?.id ?? ""}`}
+          cards={initialAssessmentCards} journal={gameState.reflectionJournal} attachment={frameComparison}
+          onAttach={value => { setFrameComparison(value); setIsDirty(true); }} />}
         {preparedWorkItem && (
           <PreparedReportWorkCallout
             preparedWorkItem={preparedWorkItem}
@@ -1161,6 +1256,29 @@ export function ReportWriter() {
                   </div>
                 </fieldset>
 
+                <label className="block space-y-1 text-sm text-white">
+                  <span className="block font-semibold">Senior opportunity forecast</span>
+                  <span className="block text-xs text-[var(--muted-foreground)]">Predict a senior debut within two years or regular minutes in either of the next two season summaries. Cite your own marks from two separate watches.</span>
+                  <select
+                    className="w-full rounded border border-white/15 bg-[var(--surface)] p-2"
+                    value={seniorMinutesForecast ?? ""}
+                    onChange={(event) => {
+                      setIsDirty(true);
+                      const value = event.currentTarget.value;
+                      setSeniorMinutesForecast(value === "debut" || value === "sustainedMinutes" ? value : undefined);
+                    }}
+                  >
+                    <option value="">Leave open</option>
+                    <option value="debut">A first recorded senior appearance</option>
+                    <option value="sustainedMinutes">{SUSTAINED_SENIOR_MINUTES} senior minutes in one season</option>
+                  </select>
+                  {seniorMinutesForecast && (
+                    <span className="block text-xs text-[var(--muted-foreground)]" role="status">
+                      {forecastWatches.length} of 2 supporting watches cited in this report.
+                    </span>
+                  )}
+                </label>
+
                 <WorkspaceDisclosure
                   id="report-section-framing"
                   data-testid="report-presentation-room"
@@ -1364,10 +1482,11 @@ export function ReportWriter() {
                               >
                                 <option value="">Choose saved evidence</option>
                                 {categoryCards.map((card) => (
-                                  <option key={card.id} value={card.id}>{card.minute}&apos; {card.summary}</option>
+                                  <option key={card.id} value={card.id}>{reportEvidenceLabel(card)}</option>
                                 ))}
                               </select>
                             </label>
+                            {selectedCard?.eyeTestMark && <EyeTestEvidenceNote mark={selectedCard.eyeTestMark} />}
                             {selectedCard && (
                               <fieldset className="space-y-2">
                                 <legend className="text-meta font-medium text-zinc-400">Interpretation</legend>
@@ -1503,7 +1622,7 @@ export function ReportWriter() {
                               >
                                 <option value="">Choose saved evidence</option>
                                 {initialAssessmentCards.map((card) => (
-                                  <option key={card.id} value={card.id}>{card.minute}&apos; {card.summary}</option>
+                                  <option key={card.id} value={card.id}>{reportEvidenceLabel(card)}</option>
                                 ))}
                               </select>
                             </label>
@@ -1586,11 +1705,28 @@ export function ReportWriter() {
           onHandleBack={handleBack}
         />
         {analystReview && <AnalystReviewBanner analystReview={analystReview} />}
+        {seniorReport && (
+          <div className="space-y-1">
+            <label htmlFor="senior-weekly-wage" className="block text-sm font-semibold text-white">
+              Weekly wage estimate (£, optional)
+            </label>
+            <input id="senior-weekly-wage" type="text" inputMode="numeric" autoComplete="off"
+              value={seniorWageText} placeholder="Unknown" aria-invalid={wageInvalid}
+              aria-describedby="senior-wage-guidance"
+              className="min-h-11 w-full max-w-xs rounded-md border border-white/20 bg-black/20 px-3 text-sm text-white focus-visible:ring-2 focus-visible:ring-emerald-400"
+              onChange={(event) => { setSeniorWageDraft({ scope: seniorWageScope, value: event.target.value }); setIsDirty(true); }}
+            />
+            <p id="senior-wage-guidance" className={wageInvalid ? "text-sm text-amber-300" : "text-sm text-zinc-400"}>
+              {seniorWageError ?? "Leave blank if you do not have a wage estimate."}
+            </p>
+          </div>
+        )}
 
         <div id="report-section-evidence" className="scroll-mt-28 space-y-6">
           {initialAssessmentMode ? (
             <div data-tutorial-id="report-conviction" className="min-w-0">
               <InitialAssessmentBuilder
+                adoptedConfidence={adoptedInitialConfidence}
                 key={canonicalPlayerId}
                 cards={initialAssessmentCards}
                 playerName={`${player.firstName} ${player.lastName}`}
@@ -1630,8 +1766,13 @@ export function ReportWriter() {
               canSubmit={canSubmit}
               reportStatusTotalRemaining={reportStatus.totalRemaining}
               conviction={conviction}
+              seniorPass={!isYouthCase && player.age >= 18 ? {
+                selected: recommendedAction === "pass",
+                choose: () => { setIsDirty(true); setRecommendedAction("pass"); setConviction("note"); },
+              } : undefined}
               remainingTablePounds={remainingTablePounds}
               onConvictionChange={(key) => {
+                if (!isYouthCase) setRecommendedAction("inviteForTrial");
                 setIsDirty(true);
                 setConviction(key);
                 useTutorialStore.getState().completeMilestone("wroteReport");

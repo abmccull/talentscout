@@ -85,6 +85,7 @@
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "0.187.0",
     "@vitest/coverage-v8": "^4.1.12",
     "concurrently": "^9.2.4",
     "electron": "^42.11.18",
@@ -93,6 +94,7 @@
     "eslint-config-next": "^15.5.29",
     "fake-indexeddb": "^6.2.5",
     "tailwindcss": "^4",
+    "three": "0.187.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",
     "wait-on": "^9.0.4"

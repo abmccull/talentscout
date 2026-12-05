@@ -144,11 +144,21 @@ export const youthScoutingArticles: WikiArticle[] = [
     category: "youth-scouting",
     order: 3,
     summary:
-      "Table of six youth-specific activities with their access requirements and observation noise levels.",
+      "Find a local game, choose a ground and learn what each youth activity can reveal.",
     searchText:
       "Youth-Specific Activities. School Match accessible to all scouts, very young prospects, high noise x1.2. Grassroots Tournament requires Youth perk, multi-player events in community venues, noise x1.3. Street Football requires Youth perk, hidden gems off the official circuit, noise x1.4. Academy Trial Day requires Youth perk level 15, formal club-sponsored trial, good accuracy x0.9. Youth Festival accessible to all scouts, multi-team youth competition, noise x1.2. Parent or Coach Meeting accessible to Youth scouts, supplementary intel, very noisy x2.0, useful for character reads only.",
     content: (
       <SectionBlock>
+        <Para>
+          In Planner, choose a day for School Match to take the suggested local fixture. Open
+          Other venues to find a park game or an indoor futsal court. The itinerary shows the
+          booked ground and pitch. A tournament may use another pitch at the same site for its final.
+        </Para>
+        <Para>
+          Pick one shirt and follow their feet, their nearest opponent and the ball. Mark a moment
+          that interests you. You can leave the interpretation open, try another camera angle or
+          read the frame transcript. A second visit lets you test the same idea in different space.
+        </Para>
         <Table
           headers={["Activity", "Access", "Notes"]}
           rows={[

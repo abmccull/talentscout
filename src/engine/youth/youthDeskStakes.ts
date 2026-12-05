@@ -1,3 +1,4 @@
+import { formatStanding } from "../career/standingDisplay";
 import type {
   AlumniRecord,
   AlumniStatus,
@@ -136,7 +137,7 @@ export function deriveYouthReputationLine(
   if (placed > 0) {
     return `${placed} placement${placed === 1 ? "" : "s"} carry your name. The debut is still ahead.`;
   }
-  return `Reputation ${Math.round(state.scout.reputation)}/100 — still built from the files you stand behind.`;
+  return `Reputation ${formatStanding(state.scout.reputation)}/100 — still built from the files you stand behind.`;
 }
 
 export function buildYouthDeskStakes(

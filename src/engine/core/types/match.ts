@@ -1,6 +1,7 @@
 import type {
   CardEvent,
   MatchEventType,
+  MatchRolePassage,
   PlayerAttribute,
   TacticalIdentity,
 } from "./player";
@@ -14,6 +15,8 @@ export type MatchPhaseType =
   | "possession";
 
 export interface MatchEvent {
+  rolePassage?: MatchRolePassage;
+  fixtureSide?: "home" | "away";
   card?: CardEvent;
   assistId?: string;
   substituteId?: string;
@@ -29,6 +32,8 @@ export type SetPieceVariant = "corner" | "freeKick" | "penalty" | "throwIn";
 
 export interface MatchPhase {
   minute: number;
+  /** Inclusive last minute for a passage of recorded match events. Legacy phases use their start clock. */
+  endMinute?: number;
   type: MatchPhaseType;
   description: string;
   involvedPlayerIds: string[];
@@ -88,9 +93,11 @@ export interface SeasonStats {
   recommendationsAccepted: number;
   recommendationsSigned: number;
   hitRate: number;
-  reputationStart: number;
-  reputationEnd: number;
-  reputationChange: number;
+  /** Older ceremonies estimated the opening from the annual employment review. */
+  reputationBasis?: "recorded";
+  reputationStart?: number;
+  reputationEnd?: number;
+  reputationChange?: number;
   income: number;
   expenses: number;
   profitLoss: number;

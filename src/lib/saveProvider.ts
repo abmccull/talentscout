@@ -36,6 +36,7 @@ import { SUPABASE_CONFIGURED } from "@/lib/supabaseConfiguration";
 import { packRatingState } from "../../electron/save-rating-codec";
 import {
   saveGameWithResult,
+  saveCapturedGameplay,
   loadGameWithRecovery,
   listSaves,
   deleteSaveAndEnqueueRemoteDeletes,
@@ -60,11 +61,14 @@ import {
   type SaveSyncTarget,
   type SaveUnavailableNotice,
 } from "@/lib/db";
+import type { SaveReadPayload } from "./saveReadResult";
+import type { ObservationSaveSnapshot } from "./observationSaveSnapshot";
+import type { SaveHeadMetadata } from "./localSaveCodec";
 import type { GameState } from "@/engine/core/types";
 import { reportRendererError as captureException } from "@/lib/reportRendererError";
 import { mergePersistedPlayerExperience } from "@/lib/playerExperience";
 import { SaveMigrationError } from "@/lib/saveEnvelope";
-import { createSaveEnvelope, serializeSaveEnvelope } from "@/lib/saveEnvelope";
+import { serializeSaveEnvelope } from "@/lib/saveEnvelope";
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -106,9 +110,7 @@ export interface SaveEntry {
  * `data` remains a lazy legacy compatibility view: it is serialized only when
  * an older integration explicitly reads it.
  */
-export interface LoadResult {
-  readonly state: GameState;
-  readonly data: string;
+export interface LoadResult extends Required<SaveReadPayload> {
   source: SaveSource;
   name: string;
   timestamp: number; // Unix ms
@@ -186,6 +188,9 @@ export interface SaveProvider {
     displayName?: string,
     options?: SaveOptions,
   ): Promise<SaveWriteResult>;
+
+  /** A snapshot captured when the scout acted, including edits made before a queued save runs. */
+  saveCapturedGameplay?(snapshot: ObservationSaveSnapshot, options?: SaveOptions): Promise<void>;
 
   /**
    * Load game data for the given slot.
@@ -273,12 +278,7 @@ export async function persistGameState(
   return null;
 }
 
-/** Read a modern structured result, with a legacy JSON fallback for adapters. */
-export function loadResultGameState(
-  result: Pick<LoadResult, "data"> & Partial<Pick<LoadResult, "state">>,
-): unknown {
-  return result.state ?? JSON.parse(result.data);
-}
+export { loadResultGameState } from "./saveReadResult";
 
 // ---------------------------------------------------------------------------
 // Factory options
@@ -390,7 +390,8 @@ function parseSteamSaveRecord(raw: string | null): SaveRecord | null {
   if (!raw) return null;
   try {
     return migrateSaveRecord(JSON.parse(raw) as unknown);
-  } catch {
+  } catch (error) {
+    if (error instanceof SaveMigrationError && error.code === "FUTURE_VERSION") throw error;
     return null;
   }
 }
@@ -464,11 +465,11 @@ const syncTaskLocks = new Map<string, Promise<void>>();
 // offline/retry behavior.
 const mirroredRevisionByTarget = new Map<string, number>();
 
-function mirrorRevisionKey(target: SaveSyncTarget, record: SaveRecord, account: string | undefined): string {
+function mirrorRevisionKey(target: SaveSyncTarget, record: SaveHeadMetadata, account: string | undefined): string {
   return `${target}:${account ?? "offline"}:${record.slot}`;
 }
 
-function mirrorRevision(record: SaveRecord): number {
+function mirrorRevision(record: SaveHeadMetadata): number {
   return record.storageRevision ?? record.savedAt;
 }
 
@@ -584,6 +585,7 @@ class SaveProviderImpl implements SaveProvider {
       record.state,
       record.name,
       record.savedAt,
+      record.playerExperience,
     );
   }
 
@@ -608,6 +610,11 @@ class SaveProviderImpl implements SaveProvider {
           throw new Error("This queued change has no matching cloud account. Save or delete the slot again while signed in.");
         }
         return current.operation === "upload" ? this.uploadQueuedRecord(current.record) : this.deleteQueuedRemote(current.slot);
+      }, async (queued) => {
+        if (queued.target !== "steam") return;
+        const steam = getSteam();
+        await steam.waitUntilReady?.();
+        if (!steam.isAvailable()) throw new Error("Steam Cloud is unavailable. This change remains queued.");
       });
       if (outcome === "failed") {
         const queue = await listSaveSyncQueue();
@@ -630,7 +637,7 @@ class SaveProviderImpl implements SaveProvider {
   }
 
   private async mirrorRecord(
-    record: SaveRecord,
+    record: SaveHeadMetadata,
     waitForCloud: boolean,
     requestedTargets?: readonly SaveSyncTarget[],
     awaitCloudBestEffort = false,
@@ -681,7 +688,7 @@ class SaveProviderImpl implements SaveProvider {
    * failed/offline mirror is different: its durable queue row is still work
    * that should get another attempt on the next explicit save.
    */
-  private async requiresMirror(record: SaveRecord): Promise<boolean> {
+  private async requiresMirror(record: SaveHeadMetadata): Promise<boolean> {
     const targets = this.configuredSyncTargets();
     if (targets.length === 0) return false;
     const steamAccount = targets.includes("steam") ? await this.steamAccount() : undefined;
@@ -738,6 +745,16 @@ class SaveProviderImpl implements SaveProvider {
       throw err;
     }
 
+    await this.syncCommittedSave(commit, options);
+    return commit;
+  }
+
+  async saveCapturedGameplay(snapshot: ObservationSaveSnapshot, options?: SaveOptions): Promise<void> {
+    const commit = await saveCapturedGameplay(0, "Autosave", snapshot);
+    await this.syncCommittedSave(commit, options);
+  }
+
+  private async syncCommittedSave(commit: SaveGameCommit<SaveHeadMetadata>, options?: SaveOptions): Promise<void> {
     // The queue row commits before upload begins, so going offline or closing
     // the app cannot turn a successful local save into an untracked cloud gap.
     // When no new revision exists, retry queued work or mirror once to a newly
@@ -750,7 +767,6 @@ class SaveProviderImpl implements SaveProvider {
         options?.awaitCloudBestEffort ?? false,
       );
     }
-    return commit;
   }
 
   // -------------------------------------------------------------------------
@@ -827,6 +843,7 @@ class SaveProviderImpl implements SaveProvider {
         recovery: loaded.recovery,
       };
     } catch (err) {
+      if (err instanceof SaveMigrationError && err.code === "FUTURE_VERSION") throw err;
       console.warn("SaveProvider: IndexedDB load error:", err);
       captureException(err);
       return null;
@@ -857,6 +874,7 @@ class SaveProviderImpl implements SaveProvider {
         record,
       };
     } catch (err) {
+      if (err instanceof SaveMigrationError && err.code === "FUTURE_VERSION") throw err;
       console.warn("SaveProvider: Steam Cloud load error:", err);
       captureException(err);
       if (expectedDigest !== undefined || String(err).includes("STEAM_CLOUD_CONFLICT:")) throw err;
@@ -871,28 +889,21 @@ class SaveProviderImpl implements SaveProvider {
     try {
       const { SupabaseCloudSaveProvider } = await import("@/lib/supabaseCloudSave");
       const supabaseProvider = new SupabaseCloudSaveProvider(this.userId);
-      // We need the timestamp alongside the state.  Fetch metadata first,
-      // then download the full state only when a record exists.
-      const metas = await supabaseProvider.listCloudSaves();
-      const meta = metas.find((m) => m.slot === slot);
-      if (!meta) return null;
-
-      const state = await supabaseProvider.downloadSave(slot);
-      if (!state) return null;
-
-      const envelope = createSaveEnvelope(state, meta.savedAt);
-      const record = migrateSaveRecord({
-        ...envelope,
-        slot: meta.slot,
-        name: meta.name,
-        season: meta.season,
-        week: meta.week,
-        scoutName: meta.scoutName,
-        specialization: meta.specialization,
-        reputation: meta.reputation,
-      });
-      return { source: "supabase", record };
+      try {
+        const record = await supabaseProvider.readCareer(slot);
+        return record ? { source: "supabase", record } : null;
+      } catch (error) {
+        if (!(error instanceof SaveMigrationError) || error.code !== "CORRUPT_SAVE") throw error;
+        const backup = await supabaseProvider.readFieldworkBackup(slot);
+        if (!backup) throw error;
+        return { source: "supabase", record: backup, recovery: {
+          archiveId: `supabase-upgrade:${slot}:${backup.savedAt}`, slot,
+          reason: "newest-corrupt", recoveredSavedAt: backup.savedAt,
+          message: `The cloud save was damaged. Recovered the pre-fieldwork career from season ${backup.season}, week ${backup.week}.`,
+        } };
+      }
     } catch (err) {
+      if (err instanceof SaveMigrationError && err.code === "FUTURE_VERSION") throw err;
       console.warn("SaveProvider: Supabase load error:", err);
       captureException(err);
       return null;

@@ -79,7 +79,10 @@ async function expectWeekActionsContained(page: Page, phone: boolean) {
     expect(rect.left).toBeGreaterThanOrEqual(-1);
     expect(rect.right).toBeLessThanOrEqual(geometry.width + 1);
   }
-  expect(geometry.actions).toHaveLength(2);
+  for (const name of ["Continue to next decision", "Advance to next day", "Skip remaining days and complete the week"]) {
+    await expect(page.getByTestId("week-journey-screen").locator("footer").getByRole("button", { name, exact: true })).toBeVisible();
+  }
+  expect(geometry.actions).toHaveLength(3);
   for (const action of geometry.actions) expect(action.height).toBeGreaterThanOrEqual(44);
 }
 

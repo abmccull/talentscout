@@ -5,6 +5,7 @@ import { createRNG } from "../rng";
 import { generateRegionalYouth } from "../youth/generation";
 import { HIDDEN_LEAGUE_DEFINITIONS } from "./hiddenLeagues";
 import { getScoutHomeCountry, isScoutAbroad } from "./travel";
+import { bookTournamentEdition } from "../youth/tournamentGround";
 import { normalizeCountryKey } from "@/lib/country";
 
 export const LOCAL_LEAGUE_ADMISSION = 40;
@@ -33,6 +34,7 @@ export function prepareHiddenLeagueVisit(state: GameState, activity: Activity, c
   if (state.youthTournaments?.[id]?.attended) return null;
   const tournament: TournamentEvent = {
     id, sourceLeagueId: league.id, name: league.name, country: league.countryId,
+    groundAssignment: bookTournamentEdition({ id, country: league.countryId, season: state.currentSeason, startWeek: state.currentWeek }),
     participantCountries: [league.countryId], category: "named", prestige: "regional",
     startWeek: state.currentWeek, endWeek: state.currentWeek, season: state.currentSeason,
     discovered: true, discoverySource: "familiarity", attended: false,

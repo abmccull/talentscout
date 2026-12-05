@@ -16,6 +16,7 @@ import type {
   Specialization,
   InboxMessage,
 } from "./types";
+import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
 import type { RNG } from "../rng/index";
 
 // =============================================================================
@@ -232,13 +233,11 @@ export function applySeasonEventEffects(
 
   // Reputation bonus (clamped to [0, 100])
   if (mods.reputationBonus !== 0) {
-    updatedScout = {
-      ...updatedScout,
-      reputation: Math.min(
-        100,
-        Math.max(0, updatedScout.reputation + mods.reputationBonus),
-      ),
-    };
+    const events = activeEvents.filter(event => getEffectiveEffects(event).some(effect => effect.type === "reputationBonus"));
+    updatedScout = recordReputationChange(updatedScout, {
+      ...careerDate(state), id: `season-events:${state.currentSeason}:${state.currentWeek}`,
+      label: events.map(event => event.name).join(" · ") || "Season event",
+    }, mods.reputationBonus);
   }
 
   // Fatigue modifier (clamped to [0, 100])

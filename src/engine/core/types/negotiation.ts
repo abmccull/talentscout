@@ -45,6 +45,9 @@ export interface RivalBid {
 }
 
 export interface TransferNegotiation {
+  /** Club disclosures already held when talks opened. An empty list denotes an unbacked negotiation. */
+  startingDeliveryIds?: string[];
+  registrationMovementId?: string;
   id: string;
   playerId: string;
   fromClubId: string;

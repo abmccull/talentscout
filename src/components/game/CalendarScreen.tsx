@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useGameStore } from "@/stores/gameStore";
 import {
@@ -8,7 +8,9 @@ import {
   WeekAdvanceConfirmDialog,
 } from "./settings/useGuardedWeekAdvance";
 import { GameLayout } from "./GameLayout";
+import { DevelopmentLessons } from "./career/ScoutDevelopmentPanel";
 import { isYouthOpeningShell } from "@/lib/youthFirstHour";
+import { FiledCaseReceipt } from "./calendar/FiledCaseReceipt";
 import { openingFollowUpDayIndex } from "@/engine/youth/openingFollowUp";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -43,15 +45,25 @@ import {
   getCurrentTransferWindow,
   isDeadlineDayPressure,
 } from "@/engine/core/transferWindow";
-import { canScheduleActivity, countOpenScheduleDays, isForcedRestRequired, isPlacementAudienceEdit, removeActivity } from "@/engine/core/calendar";
+import { canScheduleActivity, countOpenScheduleDays, isElapsedScheduleSlot, isForcedRestRequired, isPlacementAudienceEdit, removeActivity } from "@/engine/core/calendar";
+import { canBookGroundTarget, otherActivityGrounds } from "@/engine/world/observationBooking";
 import { ACTIVITY_DISPLAY } from "./calendar/ActivityCard";
 import { ActivityPanel } from "./calendar/ActivityPanel";
 import { PlannerCompareTray } from "./calendar/PlannerCompareTray";
 import { PlannerOpportunitySheet } from "./calendar/PlannerOpportunitySheet";
 import { resolvePendingFeaturedActivity } from "./calendar/pendingFocus";
+import { FieldworkPlanQueue } from "./calendar/FieldworkPlanQueue";
+import { CalendarWatchQuestions } from "./calendar/CalendarWatchQuestions";
+import { CommissionCoverage } from "./career/CommissionCoverage";
 import { PlannerWeekStrip } from "./calendar/PlannerWeekStrip";
+import { GoalkeeperMandatePanel } from "./calendar/GoalkeeperMandatePanel";
+import { ReserveDeadlineEntry } from "./agency/ProspectBackingEntry";
+import { TerritoryCalendarNotice } from "./agency/TerritoryTrialPanel";
+import { ContinentalResults } from "./calendar/ContinentalResults";
+import { ContinueDecisionButton, WeekDecisionPrompt } from "./calendar/WeekDecisionControls";
 import { PlannerWeeklyStanceCard } from "./calendar/PlannerWeeklyStanceCard";
 import { buildPlannerCareerPressure } from "./calendar/plannerCareerPressure";
+import { nextPlannerWork, suggestYouthWeek } from "./calendar/suggestYouthWeek";
 import { TargetPicker } from "./calendar/TargetPicker";
 import { WeeklyStrategyPanel } from "./calendar/WeeklyStrategyPanel";
 import { useTranslations } from "next-intl";
@@ -77,7 +89,10 @@ import {
   deriveCareerFingerprintProjection,
 } from "@/engine/career/fingerprint";
 
+const ReturningProspectNotice = lazy(() => import("./calendar/ReturningProspectNotice").then(m => ({ default: m.ReturningProspectNotice })));
+
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+const FixtureCoverageChoices = lazy(() => import("./calendar/FixtureCoverageChoices"));
 
 const SEASON_PHASE_CLASSES: Record<
   "preseason" | "earlyseason" | "midseason" | "lateseason" | "endseason",
@@ -142,6 +157,7 @@ export function CalendarScreen() {
 
   // League filter for fixture activities — must be called before early return
   const [selectedLeagueId, setSelectedLeagueId] = useState<string>("all");
+  const [coverageOpen, setCoverageOpen] = useState(false);
 
   // When navigating from PlayerProfile quick actions, clear pending on unmount
   // so it doesn't persist if the user navigates away without scheduling.
@@ -156,7 +172,7 @@ export function CalendarScreen() {
 
   // Click-to-place: selected activity + pending day for targetPool activities
   const [selectedActivity, setSelectedActivity] = useState<Activity | null>(() =>
-    pendingCalendarActivity?.type === "followUpSession"
+    pendingCalendarActivity && ["followUpSession", "writePlacementReport", "academyTrialDay", "watchVideo", "study"].includes(pendingCalendarActivity.type)
       ? resolvePendingFeaturedActivity(getAvailableCalendarActivities(), pendingCalendarActivity, gameState?.players)
       : null,
   );
@@ -317,6 +333,8 @@ export function CalendarScreen() {
     [gameState],
   );
 
+  const workShortcut = useMemo(() => gameState && nextPlannerWork(gameState), [gameState]);
+
   if (!gameState || !careerPressure) return null;
 
   const { schedule, currentWeek, currentSeason, scout } = gameState;
@@ -418,7 +436,7 @@ export function CalendarScreen() {
 
   const planningLocked = isWeekPlanningLocked(gameState);
   const canScheduleAt = (activity: Activity, dayIndex: number): boolean => {
-    if (planningLocked) return false;
+    if (planningLocked || !canBookGroundTarget(gameState, activity)) return false;
     const baseSchedule = isPlacementAudienceEdit(schedule.activities[dayIndex], activity)
       ? removeActivity(schedule, dayIndex)
       : schedule;
@@ -445,8 +463,10 @@ export function CalendarScreen() {
     playSFX("calendar-slide");
     const day = translateDayLabel(DAY_KEYS[dayIndex]);
     const club = activity.destinationClubId && gameState.clubs[activity.destinationClubId];
+    const ground = useGameStore.getState().gameState?.schedule.activities[dayIndex]?.observationGround;
+    const confirmation = `${ACTIVITY_DISPLAY[activity.type]?.label ?? "Activity"} scheduled for ${day}.`;
     announcePlannerReceipt(club ? `Pitch to ${club.name} confirmed for ${day}.`
-      : `${ACTIVITY_DISPLAY[activity.type]?.label ?? "Activity"} scheduled for ${day}.`);
+      : ground ? `${confirmation} ${ground.groundName} · ${ground.pitchName}.` : confirmation);
     return true;
   };
 
@@ -507,6 +527,20 @@ export function CalendarScreen() {
   };
 
   const openDayCount = countOpenScheduleDays(gameState.schedule);
+  const activeCommission = gameState.finances?.clientFieldwork?.find(job => job.status === "active");
+  const suggestedDays = scout.primarySpecialization === "youth" && openDayCount > 0 && !selectedActivity
+    ? suggestYouthWeek(gameState, availableActivities)
+    : [];
+  const suggestedWork = [...new Set(suggestedDays.filter(({ activity }) => activity.type !== "rest")
+    .map(({ activity }) => ACTIVITY_DISPLAY[activity.type]?.label ?? activity.description))];
+  const applyYouthWeek = () => {
+    const addedDays = suggestedDays.reduce((count, { activity, day }) =>
+      count + (commitToSchedule(activity, day) ? activity.slots : 0), 0);
+    if (addedDays > 0) {
+      playSFX("calendar-slide");
+      announcePlannerReceipt(`${addedDays} open ${addedDays === 1 ? "day" : "days"} planned. You can change any day before advancing.`);
+    }
+  };
   const weeklyIntent = WEEKLY_INTENTS.find((entry) => entry.id === weeklyStrategy.intentId);
   const handleOpenOpportunityBoard = () => {
     if (typeof window !== "undefined" && window.innerWidth < 1024) {
@@ -520,6 +554,11 @@ export function CalendarScreen() {
   const handleDaySlotClick = (dayIndex: number) => {
     if (!selectedActivity) return;
     if (!canScheduleAt(selectedActivity, dayIndex)) return;
+    if (selectedActivity.type === "writePlacementReport" && selectedActivity.targetId && !selectedActivity.destinationClubId) {
+      setSelectedPendingDay(dayIndex);
+      setPlacementYouthId(selectedActivity.targetId);
+      return;
+    }
 
     if (selectedActivity.targetPool && selectedActivity.targetPool.length > 0) {
       // Defer to TargetPicker modal
@@ -698,6 +737,12 @@ export function CalendarScreen() {
                   </div>
                 )}
                 {/* Finance summary */}
+                {lastWeekSummary.developmentLessons && lastWeekSummary.developmentLessons.length > 0 && (
+                  <section aria-label="This week’s scout development">
+                    <h3 className="text-sm font-semibold">This week’s lessons</h3>
+                    <DevelopmentLessons lessons={lastWeekSummary.developmentLessons} gameState={gameState} />
+                  </section>
+                )}
                 {lastWeekSummary.financeSummary && (
                   <div className="rounded-md border border-[#27272a] px-3 py-2 text-xs">
                     <p className="text-zinc-500 mb-1">Monthly Pay</p>
@@ -747,10 +792,33 @@ export function CalendarScreen() {
                 ? "Choose work for your open days, or begin the week with your current plan."
                 : "Spend seven finite days on the evidence, access, and recovery that matter most."}
             </p>
+            {activeCommission && (
+              <p className="mt-1 text-sm text-[var(--foreground)]">
+                {gameState.clubs[activeCommission.clubId]?.name ?? "Your client"} expects a report by week {activeCommission.due.week},
+                {" "}season {activeCommission.due.season}.
+              </p>
+            )}
+            {workShortcut && <Button variant="ghost" size="sm" className="mt-1 min-h-11 px-0 text-[var(--primary)]"
+              onClick={() => {
+                const store = useGameStore.getState();
+                if (workShortcut.kind === "report") store.startReport(workShortcut.playerId);
+                else store.openCareerClientWork(workShortcut.offerId, workShortcut.playerId);
+              }}>{workShortcut.label}</Button>}
 
           </div>
           <div className="w-full sm:w-auto">
             <div className="flex flex-wrap gap-2 sm:justify-end">
+              {suggestedDays.length > 0 && (
+                <div className="max-w-xs sm:text-right">
+                  <Button type="button" variant="outline" className="min-h-11" onClick={applyYouthWeek}
+                    aria-describedby="suggested-youth-week">
+                    Plan my open days
+                  </Button>
+                  <p id="suggested-youth-week" className="mt-1 text-xs text-[var(--muted-foreground)]">
+                    {[...suggestedWork, ...(suggestedDays.some(({ activity }) => activity.type === "rest") ? ["Rest"] : [])].join(" · ")}
+                  </p>
+                </div>
+              )}
               {!IS_YOUTH_EARLY_ACCESS && (
                 <Tooltip content="Auto-fill empty days with optimal activities based on your watchlist and priorities." side="bottom">
                   <Button
@@ -765,6 +833,8 @@ export function CalendarScreen() {
                 </Tooltip>
               )}
             </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+            <ContinueDecisionButton />
             <Tooltip content="Process all scheduled activities and advance to the next week." side="bottom">
               <Button
                 ref={advanceWeekButtonRef}
@@ -783,6 +853,7 @@ export function CalendarScreen() {
                 Advance Week
               </Button>
             </Tooltip>
+            </div>
           </div>
         </div>
 
@@ -820,11 +891,25 @@ export function CalendarScreen() {
             <p className="text-xs opacity-80">
               {isDeadlineDay
                 ? "Assessment requests are more frequent. Don't miss any."
-                : "Clubs are making signings. Check your Inbox for urgent assessment requests (+3 reputation)."}
+                : "Clubs are making signings. Check your inbox for dated assessment requests."}
             </p>
           </div>
         )}
 
+        <ReserveDeadlineEntry state={gameState} />
+        <GoalkeeperMandatePanel state={gameState} />
+        <TerritoryCalendarNotice onSelect={setSelectedActivity} />
+        {gameState.scout.careerPath === "independent" && <details className="border-y border-zinc-800 text-sm" onToggle={e => setCoverageOpen(e.currentTarget.open)}>
+          <summary className="cursor-pointer py-3 font-medium text-zinc-100">Arrange fixture coverage{gameState.finances?.ordinaryFixtureBookings?.length ? " · " + gameState.finances.ordinaryFixtureBookings.length + " booked" : ""}</summary>
+          {coverageOpen && <Suspense fallback={<p>Loading this week’s fixtures…</p>}><FixtureCoverageChoices state={gameState} /></Suspense>}
+        </details>}
+        <ContinentalResults state={gameState} />
+        <FiledCaseReceipt />
+        <Suspense fallback={null}><ReturningProspectNotice state={gameState} onSelect={handleSelectActivity} /></Suspense>
+        {activeCommission?.visit && <CommissionCoverage state={gameState} job={activeCommission} />}
+        <FieldworkPlanQueue />
+        <CalendarWatchQuestions state={gameState} />
+        <WeekDecisionPrompt chooseAudience={chooseScheduledAudience} />
         <div className="planner-schedule-and-opportunities">
         <PlannerWeekStrip
           dayKeys={DAY_KEYS}
@@ -849,6 +934,7 @@ export function CalendarScreen() {
                 onClose={() => setShowMobileOpportunitySheet(false)}
               >
                 <ActivityPanel
+                  getGroundOptions={activity => otherActivityGrounds(gameState, activity)}
                   activities={engineActivities}
                   specialization={scout.primarySpecialization}
                   canScheduleAt={canScheduleAt}
@@ -871,6 +957,7 @@ export function CalendarScreen() {
           onDaySlotClick={handleDaySlotClick}
           onUnscheduleActivity={handleUnscheduleActivity}
           planningLocked={planningLocked}
+          isElapsed={dayIndex => isElapsedScheduleSlot(schedule, dayIndex)}
           onChoosePlacementAudience={isForcedRestRequired(scout.fatigue) ? undefined : chooseScheduledAudience}
           onDaySlotDrop={handleDaySlotDrop}
           onDragEnterDay={setDragOverDay}
@@ -905,6 +992,7 @@ export function CalendarScreen() {
                 </div>
               </div>
               <ActivityPanel
+                  getGroundOptions={activity => otherActivityGrounds(gameState, activity)}
                 activities={engineActivities}
                 specialization={scout.primarySpecialization}
                 canScheduleAt={canScheduleAt}
@@ -1380,6 +1468,7 @@ export function CalendarScreen() {
                             ...selectedActivity,
                             targetId: placementYouthId,
                             destinationClubId: option.club.id,
+                            placementSourceReportId: pitchOptions?.reportByClubId[option.club.id]?.id,
                             placementPitchPosture,
                             placementSupportCondition,
                             targetPool: undefined,

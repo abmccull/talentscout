@@ -11,7 +11,6 @@ import {
   snapshotPersistedGameState,
 } from "./persistGameplayAutosave";
 import { applyWeeklyTutorialCommands } from "./weeklyTutorialBridge";
-import { materializeWeeklyWorkerCommit } from "./weeklyHeadlessTransaction";
 import { isBatchAdvanceInProgress } from "./weeklyQuickScoutActions";
 import type { WeeklyWorkerInput } from "./weeklyWorkerTypes";
 
@@ -33,7 +32,7 @@ export function createWeeklyAsyncActions(
       if (get().isAdvancingWeek) return activeCompletion;
       const sourceState = get().gameState;
       const sourceSimulation = get().weekSimulation;
-      if (!sourceState || !sourceSimulation) return;
+      if (!sourceState || !sourceSimulation || sourceState.finances?.agencySolvency?.status === "bankrupt") return;
       const transactionId = ++weeklyTransactionSequence;
       const ownsOperation = () => get().activeWeeklyTransactionId === transactionId;
       const sourceIsCurrent = () => {
@@ -90,14 +89,14 @@ export function createWeeklyAsyncActions(
         }
         const execution = await runWeeklyWorkerTransaction(input);
         if (!ownsOperation()) return;
+        const commit = execution.materializedCommit
+          ?? (await import("./weeklyHeadlessTransaction")).materializeWeeklyWorkerCommit(sourceState, execution.commit);
+        if (!ownsOperation()) return;
         const current = get();
         if (!sourceIsCurrent()) {
           rejectStaleResult();
           return;
         }
-
-        const commit = execution.materializedCommit
-          ?? materializeWeeklyWorkerCommit(sourceState, execution.commit);
 
         const committedState = commit.patch.gameState && current.gameState
           ? preparePortraitWeekCommit({

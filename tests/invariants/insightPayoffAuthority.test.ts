@@ -30,6 +30,7 @@ import { generateReportContent, prepareReportSubmission } from "@/engine/reports
 import { RNG } from "@/engine/rng";
 import { createScout } from "@/engine/scout/creation";
 import { observePlayerLight } from "@/engine/scout/perception";
+import { resolveGroundBooking } from "@/engine/world/observationGrounds";
 import { createObservationActions } from "@/stores/actions/observationActions";
 import { createReportActions } from "@/stores/actions/reportActions";
 import type { GetState, SetState } from "@/stores/actions/types";
@@ -184,6 +185,7 @@ function fixture(): Fixture {
       },
       clubs: { [club.id]: club },
       leagues: { [league.id]: league },
+      playedFixtures: [],
       managerProfiles: { [club.id]: manager },
       observations: {},
       reports: {},
@@ -902,6 +904,38 @@ describe("Insight payoff authority", () => {
     expect(getPendingInsightQueryAccuracyEffect(afterQuery)).toBeUndefined();
     expect(consumeInsightReportQualityEffect(afterQuery, reportEffect.id)).toEqual(afterQuery);
     expect(consumeInsightQueryAccuracyEffect(afterQuery, queryEffect.id)).toEqual(afterQuery);
+  });
+
+  it.each([true, false])("credits Territory Mastery to the visited region, with legacy fallback (booked ground = %s)", booked => {
+    const data = fixture();
+    const ground = resolveGroundBooking({
+      setting: "tournament", country: "england", subRegionName: "London",
+      seed: "host-region", season: 2, week: 6,
+    });
+    const home = data.state.subRegions[data.youth.regionId];
+    const host = { ...home, id: ground.subRegionId, name: ground.subRegionName, familiarity: 0 };
+    const activeSession = createSession({
+      activityType: "assignTerritory", specialization: "regional", countryId: "england",
+      playerPool: [{ playerId: data.prospect.id, name: "Visiting prospect", position: "CM" }],
+      targetPlayerId: data.prospect.id, seed: "territory-visit", week: 6, season: 2,
+      ...(booked && { observationGround: ground }),
+    }, new RNG("territory-visit"));
+    let store = {
+      activeSession,
+      gameState: {
+        ...data.state,
+        scout: { ...data.scout, primarySpecialization: "regional", fatigue: 0 },
+        subRegions: { [home.id]: home, [host.id]: host },
+      },
+    } as unknown as GameStoreState;
+    const get: GetState = () => store;
+    const set: SetState = partial => {
+      store = { ...store, ...(typeof partial === "function" ? partial(store) : partial) };
+    };
+
+    expect(createObservationActions(get, set).useInsight("territoryMastery")).toBe(true);
+    expect(store.gameState!.subRegions[home.id].familiarity).toBe(home.familiarity + (booked ? 0 : 10));
+    expect(store.gameState!.subRegions[host.id].familiarity).toBe(host.familiarity + (booked ? 10 : 0));
   });
 
   it("passes league context through the store and records a real market discovery", () => {

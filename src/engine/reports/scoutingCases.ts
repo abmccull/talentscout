@@ -1,3 +1,4 @@
+import { readListingBids } from "../finance/settledBids";
 import type {
   ClubDecision,
   ClubDecisionOutcome,
@@ -167,6 +168,7 @@ export interface ScoutingCaseAccountability {
 export interface ScoutingCaseDepth {
   caseId: string;
   playerId: string;
+  latestReportId?: string;
   centralQuestion: ScoutingCaseQuestion;
   questionHistory: ScoutingCaseQuestion[];
   unknowns: ScoutingCaseUnknownSummary[];
@@ -544,6 +546,7 @@ export function buildScoutingCaseDepth(
   return {
     caseId: scoutingCase.id,
     playerId: scoutingCase.playerId,
+    latestReportId: reports.at(-1)?.id,
     centralQuestion: questions.centralQuestion,
     questionHistory: questions.history,
     unknowns: deriveUnknowns(reports),
@@ -677,6 +680,7 @@ export function attachListingToCase(
 }
 
 interface MarketplaceDeliveryInput {
+  restoringHistory?: boolean;
   scoutingCases: Record<string, ScoutingCase>;
   reportDeliveries: Record<string, ReportDelivery>;
   report: ScoutReport;
@@ -702,6 +706,7 @@ export function recordMarketplaceDelivery(input: MarketplaceDeliveryInput): {
     reportId: linked.report.id,
     clubId: input.bid.clubId,
     channel: "marketplaceSale",
+    ...(!input.restoringHistory ? { agencyFeeTerms: "separateAgreement" as const } : {}),
     status: "delivered",
     deliveredWeek: input.week,
     deliveredSeason: input.season,
@@ -732,6 +737,7 @@ export function recordMarketplaceDelivery(input: MarketplaceDeliveryInput): {
 }
 
 interface DirectPlacementDeliveryInput {
+  restoringHistory?: boolean;
   scoutingCases: Record<string, ScoutingCase>;
   reportDeliveries: Record<string, ReportDelivery>;
   report: ScoutReport;
@@ -773,6 +779,7 @@ export function recordDirectPlacementDelivery(input: DirectPlacementDeliveryInpu
     reportId: linked.report.id,
     clubId: placementReport.targetClubId,
     channel: "directPlacement",
+    ...(!input.restoringHistory ? { agencyFeeTerms: "separateAgreement" as const } : {}),
     status: "awaitingDecision",
     deliveredWeek: placementReport.week,
     deliveredSeason: placementReport.season,
@@ -1001,8 +1008,9 @@ export function migrateScoutingCases(state: GameState): void {
           listing.listedWeek,
           listing.listedSeason,
         );
-        for (const bid of listing.bids.filter((candidate) => candidate.status === "accepted")) {
+        for (const bid of readListingBids(listing, "accepted")) {
           const recorded = recordMarketplaceDelivery({
+            restoringHistory: true,
             scoutingCases,
             reportDeliveries,
             report,
@@ -1035,6 +1043,7 @@ export function migrateScoutingCases(state: GameState): void {
 
     if (source) {
       const recorded = recordDirectPlacementDelivery({
+        restoringHistory: true,
         scoutingCases,
         reportDeliveries,
         report: source,
@@ -1079,7 +1088,7 @@ export function migrateScoutingCases(state: GameState): void {
     }
 
     const placement = placementReports[original.id];
-    if (placement?.deliveryId && placement.clubResponse && placement.clubResponse !== "pending") {
+    if (placement?.deliveryId && placement.clubResponse && placement.clubResponse !== "pending" && placement.clubResponse !== "closed") {
       const outcome: ClubDecisionOutcome = placement.clubResponse === "accepted"
         ? "accepted"
         : placement.clubResponse === "trial"

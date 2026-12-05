@@ -7,6 +7,7 @@ import type {
   NewGameConfig,
   Player,
   ScoutReport,
+  UnsignedYouth,
 } from "@/engine/core/types";
 import {
   MAX_ANALYST_CRAFT_BONUS,
@@ -249,6 +250,43 @@ describe("analyst review integrity", () => {
     expect(empty.generatedWorkProducts).toEqual([]);
   });
 
+  it("covers eligible unsigned people in the assigned territory and keeps separate staff sources across weeks", () => {
+    const scout = createScout(CONFIG, new RNG("staff-unsigned"));
+    const player = generatePlayer(new RNG("regional-youth-person"), {
+      position: "CM", ageRange: [16, 16], abilityRange: [85, 85], nationality: "English", clubId: "unsigned",
+    });
+    const youth: UnsignedYouth = {
+      id: "regional-registration", player, placed: false, retired: false, generatedSeason: 1,
+      country: "Spain", visibility: 10, buzzLevel: 20, discoveredBy: [], regionId: "local",
+      venueAppearances: ["schoolMatch"],
+    };
+    const unavailable = (id: string, overrides: Partial<UnsignedYouth>) => ({
+      ...youth, id, player: { ...player, id: "person-" + id }, ...overrides,
+    });
+    const registry = {
+      retired: unavailable("retired", { retired: true }), placed: unavailable("placed", { placed: true }),
+      invitation: unavailable("invitation", { sourceLeagueId: "tournament" }),
+      abroad: unavailable("abroad", { country: "England" }), [youth.id]: youth,
+    };
+    const employee = { ...staffScout(), currentAssignment: {
+      type: "scoutRegion" as const, targetRegion: "spain", assignedWeek: 1, assignedSeason: 1,
+    } };
+    const finances = { ...initializeFinances(scout, "independent", "normal"), employees: [employee] };
+    const rng = { chance: () => true, pick: <T,>(items: T[]) => items[0] } as unknown as RNG;
+    const first = processEmployeeWork(rng, finances, {}, {}, scout, {}, 1, 1, {}, registry);
+    const lead = first.generatedWorkProducts[0];
+    expect(first.generatedWorkProducts).toHaveLength(1);
+    expect(lead).toMatchObject({ playerId: player.id, unsignedYouthId: youth.id, coverageCountry: "spain", employeeId: employee.id });
+    expect(lead.signals.find(signal => signal.category === "availability")?.statement).toContain("Unsigned");
+    expect(youth.discoveredBy).toEqual([]);
+    const after = { ...first.finances, staffWorkProducts: [lead] };
+    const nextYouth = unavailable("fresh-youth", {});
+    const next = processEmployeeWork(rng, after, {}, {}, scout, {}, 2, 1, {}, { ...registry, [nextYouth.id]: nextYouth });
+    expect(next.generatedWorkProducts[0]).toMatchObject({ playerId: nextYouth.player.id, unsignedYouthId: nextYouth.id });
+    const retry = processEmployeeWork(rng, after, {}, {}, scout, {}, 1, 1, {}, registry);
+    expect(retry.generatedWorkProducts).toEqual([]);
+  });
+
   it("persists bounded, idempotent weekly analyst work based only on visible report evidence", () => {
     const scout = createScout(CONFIG, new RNG("analyst-review-scout"));
     const source = filedReport(scout.id);
@@ -387,6 +425,7 @@ describe("analyst review integrity", () => {
         "academyVisit",
         [],
       ),
+      matchId: "original-fixture",
       week: 1,
       season: 1,
     };
@@ -493,5 +532,20 @@ describe("analyst review integrity", () => {
       (review) => review.id === secondReview.id,
     )?.status).toBe("available");
     expect(Object.values(store.gameState!.reports)).toHaveLength(1);
+
+    const replay = { ...observation, id: "replayed-watch", sourceSessionId: "new-session", week: 2 };
+    const originalXp = store.gameState!.scout.skillXp;
+    store = { ...store, selectedPlayerId: player.id, currentScreen: "reportWriter",
+      gameState: { ...store.gameState!, currentWeek: 2, observations: { [replay.id]: replay } } };
+    actions.submitReport("recommend", summary, strengths, weaknesses);
+    expect(Object.values(store.gameState!.reports)).toHaveLength(1);
+    expect(store.gameState!.scout.skillXp).toEqual(originalXp);
+    expect(store.gameState!.finances!.analystReviews.find(review => review.id === secondReview.id)?.status).toBe("available");
+
+    const newWatch = { ...replay, id: "independent-watch", matchId: "next-fixture" };
+    store = { ...store, gameState: { ...store.gameState!, observations: { [replay.id]: replay, [newWatch.id]: newWatch } } };
+    actions.submitReport("recommend", summary, strengths, weaknesses);
+    expect(Object.values(store.gameState!.reports)).toHaveLength(2);
+    expect(store.gameState!.finances!.analystReviews.find(review => review.id === secondReview.id)?.status).toBe("consumed");
   });
 });

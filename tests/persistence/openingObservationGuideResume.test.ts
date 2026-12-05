@@ -85,6 +85,33 @@ describe("opening observation guide resume", () => {
     expect(useTutorialStore.getState().currentGuidedTask).toBe("focusedPlayer");
   });
 
+  it("resumes after a film mark on the scout's own choice of shirt", () => {
+    const player = focusedPlayer({ playerId: "alternate", isFocused: false, focusedPhases: [], focusHistory: [] });
+    const mark = { playerId: "alternate", phaseIndex: 0 } as NonNullable<ObservationSession["eyeTestMarks"]>[number];
+    useTutorialStore.getState().reconcileOpeningObservationProgress(checkpoint({
+      state: "active", eyeTestVersion: 1, players: [player], eyeTestMarks: [mark],
+    }));
+    expect(useTutorialStore.getState().currentGuidedTask).toBe("completedMatch");
+    expect(useTutorialStore.getState().guidedMilestones.flaggedBreakthrough).toBe(true);
+  });
+
+  it("keeps a mark-free film in reflection without inventing a focus or a mark", () => {
+    useTutorialStore.getState().reconcileOpeningObservationProgress(checkpoint({
+      state: "reflection", eyeTestVersion: 1, eyeTestMarks: [],
+    }));
+    expect(useTutorialStore.getState().currentGuidedTask).toBe("completedMatch");
+    expect(useTutorialStore.getState().guidedMilestones.focusedPlayer).toBe(false);
+    expect(useTutorialStore.getState().guidedMilestones.flaggedBreakthrough).toBe(false);
+  });
+
+  it("restores the act of marking an unidentified shirt without needing a prospect", () => {
+    const mark = { playerId: "clip/bib:runner", contextual: true, phaseIndex: 0 } as NonNullable<ObservationSession["eyeTestMarks"]>[number];
+    useTutorialStore.getState().reconcileOpeningObservationProgress(checkpoint({
+      state: "active", eyeTestVersion: 1, players: [], eyeTestMarks: [mark],
+    }));
+    expect(useTutorialStore.getState().currentGuidedTask).toBe("completedMatch");
+  });
+
   it.each([
     focusedPlayer(),
     focusedPlayer({ isFocused: false }),

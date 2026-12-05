@@ -9,13 +9,18 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ScreenBackground } from "@/components/ui/screen-background";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { motion, AnimatePresence, MotionConfig, useReducedMotion } from "framer-motion";
 import type { DayResult, GameState, ScoutSkill } from "@/engine/core/types";
 import { ACTIVITY_MODE_MAP, INTERACTIVE_ACTIVITIES } from "@/engine/observation/types";
+import { groundActivityLabel } from "@/engine/world/observationBooking";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { useAudio } from "@/lib/audio/useAudio";
 import { DELEGATION_POLICIES } from "@/engine/core/weeklyStrategy";
+import { ContinueDecisionButton, WeekDecisionPrompt } from "./calendar/WeekDecisionControls";
+import { buildInteractivePlayerPool, resolveSessionTargetId, type SessionPlayerPoolEntry } from "@/engine/observation/interactivePlayerPool";
+export { buildInteractivePlayerPool, resolveSessionTargetId } from "@/engine/observation/interactivePlayerPool";
+import { nextWeekDecision } from "@/engine/core/weekDecisions";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -30,6 +35,7 @@ const ACTIVITY_LABELS: Record<string, string> = {
   writeReport:            "Report Writing",
   networkMeeting:         "Network Meeting",
   trainingVisit:          "Training Visit",
+  placementCheck:         "Family check-in",
   study:                  "Study Session",
   rest:                   "Rest Day",
   academyVisit:           "Academy Visit",
@@ -161,102 +167,20 @@ function formatFatigueChange(change: number): { text: string; className: string 
   return { text: `+${change} fatigue`, className: "text-red-400" };
 }
 
-type SessionPlayerPoolEntry = {
-  playerId: string;
-  name: string;
-  position: string;
-};
-
-export function buildInteractivePlayerPool(
-  dayResult: DayResult | undefined,
-  gameState: GameState | null,
-): SessionPlayerPoolEntry[] {
-  if (!dayResult?.activity || !gameState) return [];
-
-  const poolById = new Map<string, SessionPlayerPoolEntry>();
-  const addPlayer = (
-    playerId: string | undefined,
-    name: string | undefined,
-    position: string | undefined,
-  ) => {
-    if (!playerId || !name || !position) return;
-    if (!poolById.has(playerId)) {
-      poolById.set(playerId, { playerId, name, position });
-    }
-  };
-
-  for (const obs of dayResult.observations) {
-    addPlayer(obs.playerId, obs.playerName, obs.position ?? "UNK");
-  }
-
-  const targetId = dayResult.activity.targetId;
-  if (targetId && dayResult.activity.type !== "attendMatch") {
-    const resolved = resolvePlayerEntity(gameState, targetId);
-    if (resolved) {
-      addPlayer(
-        resolved.player.id,
-        `${resolved.player.firstName} ${resolved.player.lastName}`,
-        resolved.player.position,
-      );
-    }
-  }
-
-  const focusedIds = dayResult.interaction?.focusedPlayerIds
-    ?? (dayResult.interaction?.focusedPlayerId ? [dayResult.interaction.focusedPlayerId] : []);
-  for (const focusedId of focusedIds) {
-    const resolved = resolvePlayerEntity(gameState, focusedId);
-    if (resolved) {
-      addPlayer(
-        resolved.player.id,
-        `${resolved.player.firstName} ${resolved.player.lastName}`,
-        resolved.player.position,
-      );
-    }
-  }
-
-  if (poolById.size === 0) {
-    const knownIds = new Set([
-      ...gameState.watchlist,
-      ...gameState.discoveryRecords.map((entry) => entry.playerId),
-      ...Object.values(gameState.observations).map((entry) => entry.playerId),
-      ...Object.values(gameState.reports).map((entry) => entry.playerId),
-      ...Object.values(gameState.unsignedYouth)
-        .filter((youth) => youth.discoveredBy.includes(gameState.scout.id))
-        .map((youth) => youth.player.id),
-    ]);
-    for (const playerId of knownIds) {
-      const known = resolvePlayerEntity(gameState, playerId)?.player;
-      if (known) addPlayer(known.id, `${known.firstName} ${known.lastName}`, known.position);
-      if (poolById.size >= 12) break;
-    }
-  }
-
-  return [...poolById.values()].slice(0, 16);
-}
-
-export function resolveSessionTargetId(
-  dayResult: DayResult | undefined,
-  playerPool: SessionPlayerPoolEntry[],
-  gameState: GameState | null,
-): string | undefined {
-  if (!dayResult?.activity || playerPool.length === 0) return undefined;
-  const allowed = new Set(playerPool.map((p) => p.playerId));
-  const selectedFocusIds = dayResult.interaction?.focusedPlayerIds ?? [];
-  for (const focusId of selectedFocusIds) {
-    if (allowed.has(focusId)) return focusId;
-  }
-  if (dayResult.interaction?.focusedPlayerId && allowed.has(dayResult.interaction.focusedPlayerId)) {
-    return dayResult.interaction.focusedPlayerId;
-  }
-  if (dayResult.activity.targetId && allowed.has(dayResult.activity.targetId)) {
-    return dayResult.activity.targetId;
-  }
-  if (dayResult.observations[0]?.playerId && allowed.has(dayResult.observations[0].playerId)) {
-    return dayResult.observations[0].playerId;
-  }
-  const canonicalTarget = gameState && dayResult.activity.targetId
-    ? resolvePlayerEntity(gameState, dayResult.activity.targetId)?.player.id : undefined;
-  return canonicalTarget && allowed.has(canonicalTarget) ? canonicalTarget : undefined;
+/** A completed personal watch supplants the delegated preview in the daily recap as well as at settlement. */
+export function completedFieldDay(day: DayResult, state: GameState): DayResult {
+  if (!day.activity?.identifiableYouthIds) return day;
+  const key = getInteractiveActivityCompletionKey(day.activity, day.dayIndex);
+  if (!state.completedInteractiveSessions?.includes(key)) return day;
+  const observations = Object.values(state.observations).filter(o => o.activityInstanceId === key && o.sourceSessionId
+    && o.week === state.currentWeek && o.season === state.currentSeason).flatMap(observation => {
+    const player = resolvePlayerEntity(state, observation.playerId)?.player;
+    return player ? [{ playerId: player.id, playerName: player.firstName + " " + player.lastName,
+      position: player.position, age: player.age, topAttributes: observation.notes.at(-1) ?? "Saved in your notebook." }] : [];
+  });
+  return { ...day, observations, playersDiscovered: 0, narrative: observations.length
+    ? "Your field sheet and personal observations are in the prospect ledger."
+    : "Your field sheet is in the prospect ledger. You left the visit without a personal observation." };
 }
 
 // ---------------------------------------------------------------------------
@@ -350,6 +274,7 @@ function TimelineDay({ dayName, activityLabel, status, dayIndex }: TimelineDayPr
 
 interface DayCardProps {
   dayResult: DayResult;
+  fieldSheet?: SessionPlayerPoolEntry[];
   /** All day results for the week — used to gather observations from earlier days of the same event. */
   allDayResults: DayResult[];
   currentDay: number;
@@ -387,6 +312,7 @@ export function FocusCandidateButton({ candidate, active, onSelect }: {
 
 export function DayCard({
   dayResult,
+  fieldSheet,
   allDayResults,
   currentDay,
   onChooseInteraction,
@@ -395,7 +321,7 @@ export function DayCard({
   onLaunchInteractiveSession,
 }: DayCardProps) {
   const activityLabel = dayResult.activity
-    ? getActivityLabel(dayResult.activity.type)
+    ? dayResult.activity.observationGround ? groundActivityLabel(dayResult.activity.type, dayResult.activity.observationGround.setting) : getActivityLabel(dayResult.activity.type)
     : "Free Day";
 
   const xpEntries = Object.entries(dayResult.xpGained) as [ScoutSkill, number][];
@@ -408,6 +334,11 @@ export function DayCard({
     // A 3-day tournament lets you focus on anyone seen at that tournament so far.
     const byId = new Map<string, DayResult["observations"][number]>();
     const instanceId = dayResult.activity?.instanceId;
+    const present = dayResult.activity?.groundRoster;
+    for (const player of fieldSheet ?? []) {
+      byId.set(player.playerId, { playerId: player.playerId, playerName: player.name,
+        position: player.position, topAttributes: "" });
+    }
 
     for (let i = 0; i <= currentDay; i++) {
       const day = allDayResults[i];
@@ -418,11 +349,11 @@ export function DayCard({
         : day.activity?.type === dayResult.activity?.type && day.activity?.type != null;
       if (!sameEvent) continue;
       for (const obs of day.observations) {
-        if (!byId.has(obs.playerId)) byId.set(obs.playerId, obs);
+        if ((!present || present.includes(obs.playerId)) && !byId.has(obs.playerId)) byId.set(obs.playerId, obs);
       }
     }
     return [...byId.values()];
-  }, [dayResult, allDayResults, currentDay]);
+  }, [dayResult, allDayResults, currentDay, fieldSheet]);
 
   const maxFocusPlayers = dayResult.interaction?.maxFocusPlayers ?? 3;
   const selectedInteraction = dayResult.interaction?.options.find(
@@ -464,6 +395,9 @@ export function DayCard({
           <div className="min-w-0">
             <p className="text-xs text-zinc-400">{dayResult.dayName}</p>
             <CardTitle className="mt-1 font-editorial text-2xl text-white">{activityLabel}</CardTitle>
+            {dayResult.activity?.observationGround && (
+              <p className="mt-1 text-sm text-zinc-300">{dayResult.activity.observationGround.groundName} · {dayResult.activity.observationGround.pitchName}</p>
+            )}
             {!dayResult.activity && <p className="mt-1 text-xs text-zinc-400">Protected recovery time</p>}
           </div>
           {dayResult.activity && (
@@ -612,8 +546,14 @@ export function DayCard({
                 <section className="border-l-2 border-[var(--accent)]/50 bg-white/[0.03] p-4" aria-label="Live observation session">
                   <h4 className="text-sm font-semibold text-zinc-200">Live observation</h4>
                   <p className="mt-1 text-xs leading-relaxed text-zinc-300">
-                    Step into the session for deeper reads, extra insight points, and stronger activity outcomes.
+                    {fieldSheet ? "Watch someone yourself or continue your scheduled coverage. Identified players stay in your prospect ledger."
+                      : "Step into the session to record your own observations."}
                   </p>
+                  {fieldSheet && fieldSheet.length > 0 && <details className="mt-2 text-sm text-zinc-200">
+                    <summary className="min-h-11 cursor-pointer py-3">Field sheet · {fieldSheet.length} identified</summary>
+                    <ul className="grid gap-1 pb-2 sm:grid-cols-2">{fieldSheet.map(player =>
+                      <li key={player.playerId}>{player.name} · {player.position}</li>)}</ul>
+                  </details>}
                   {interactiveSessionCompleted ? (
                     <Badge variant="outline" className="mt-2 border-emerald-500/30 text-emerald-300">
                       Session completed
@@ -765,6 +705,13 @@ function FreeDayCard({ dayName }: { dayName: string }) {
 // ---------------------------------------------------------------------------
 
 export function WeekSimulationScreen() {
+  const reducedMotionSetting = useSettingsStore((s) => s.reducedMotion);
+  return <MotionConfig reducedMotion={reducedMotionSetting ? "always" : "user"}>
+    <WeekSimulation reducedMotionSetting={reducedMotionSetting} />
+  </MotionConfig>;
+}
+
+function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolean }) {
   const weekSimulation = useGameStore((s) => s.weekSimulation);
   const gameState = useGameStore((s) => s.gameState);
   const advanceDay = useGameStore((s) => s.advanceDay);
@@ -777,16 +724,19 @@ export function WeekSimulationScreen() {
   const { playSFX } = useAudio();
   const systemReducedMotion = useReducedMotion();
   const autoPlayWeekSimulation = useSettingsStore((s) => s.autoPlayWeekSimulation);
-  const reducedMotionSetting = useSettingsStore((s) => s.reducedMotion);
   const shouldReduceMotion = Boolean(systemReducedMotion) || reducedMotionSetting;
 
   // All hooks must be called before any early return
   const currentDay = weekSimulation?.currentDay ?? 0;
   const dayResults = weekSimulation?.dayResults ?? EMPTY_DAY_RESULTS;
 
-  const currentDayResult: DayResult | undefined = dayResults[currentDay];
+  const currentDayResult = useMemo(() => {
+    const day = dayResults[currentDay];
+    return day && gameState ? completedFieldDay(day, gameState) : day;
+  }, [dayResults, currentDay, gameState]);
   const isLastDay = currentDay >= dayResults.length - 1;
   const isComplete = currentDay >= 7;
+  const pausedDecision = gameState?.schedule.decisionProgress?.pauseId && gameState.schedule.decisionProgress.pauseId === nextWeekDecision(gameState, currentDay, currentDayResult)?.id;
   const interactivePlayerPool = useMemo(
     () => buildInteractivePlayerPool(currentDayResult, gameState),
     [currentDayResult, gameState],
@@ -803,7 +753,9 @@ export function WeekSimulationScreen() {
   );
   const interactiveSessionCompleted = !!currentActivityInstanceKey
     && completedInteractiveSet.has(currentActivityInstanceKey);
-  const activityMode = currentDayResult?.activity && ACTIVITY_MODE_MAP[currentDayResult.activity.type];
+  const activityMode = currentDayResult?.activity?.eyeTestFollowUp || currentDayResult?.activity?.fieldVisitReturn || currentDayResult?.activity?.commissionVisitId
+    || currentDayResult?.activity?.mandateVisit || currentDayResult?.activity?.staffReferralWatch ? "fullObservation"
+    : currentDayResult?.activity && ACTIVITY_MODE_MAP[currentDayResult.activity.type];
   const canLaunchInteractiveSession = interactiveActivitySupported
     && (interactivePlayerPool.length > 0 || Boolean(activityMode && activityMode !== "fullObservation"))
     && !interactiveSessionCompleted;
@@ -855,7 +807,7 @@ export function WeekSimulationScreen() {
 
   useEffect(() => {
     if (!autoPlayWeekSimulation || shouldReduceMotion) return;
-    if (interactionPending || isComplete || isAdvancingWeek || canLaunchInteractiveSession) {
+    if (pausedDecision || interactionPending || isComplete || isAdvancingWeek || canLaunchInteractiveSession) {
       return;
     }
     const timeoutId = window.setTimeout(advanceDayWithFeedback, 1400);
@@ -865,6 +817,7 @@ export function WeekSimulationScreen() {
     autoPlayWeekSimulation,
     shouldReduceMotion,
     interactionPending,
+    pausedDecision,
     isComplete,
     isAdvancingWeek,
     canLaunchInteractiveSession,
@@ -920,7 +873,7 @@ export function WeekSimulationScreen() {
                 {DAY_NAMES.map((dayName, i) => {
                   const dayResult = dayResults[i];
                   const activityLabel = dayResult
-                    ? getActivityLabel(dayResult.activity?.type)
+                    ? dayResult.activity?.observationGround ? groundActivityLabel(dayResult.activity.type, dayResult.activity.observationGround.setting) : getActivityLabel(dayResult.activity?.type)
                     : "Free Day";
 
                   let status: "past" | "current" | "future";
@@ -951,6 +904,8 @@ export function WeekSimulationScreen() {
               data-testid="current-day-journey"
             >
               <h2 id="current-day-journey-heading" className="sr-only">Current day details</h2>
+              <WeekDecisionPrompt watch={canLaunchInteractiveSession ? launchInteractiveSession : undefined} />
+              {!pausedDecision &&
               <AnimatePresence mode="wait" initial={false}>
                 {weeklyTransactionError ? (
                   <Card className="flex min-h-64 flex-col items-center justify-center border-red-400/30 bg-zinc-900/90 p-8 text-center shadow-2xl">
@@ -997,6 +952,7 @@ export function WeekSimulationScreen() {
                     {currentDayResult ? (
                       <DayCard
                         dayResult={currentDayResult}
+                        fieldSheet={currentDayResult.activity?.identifiableYouthIds ? interactivePlayerPool : undefined}
                         allDayResults={dayResults}
                         currentDay={currentDay}
                         onChooseInteraction={chooseInteractionWithFeedback}
@@ -1009,12 +965,13 @@ export function WeekSimulationScreen() {
                     )}
                   </motion.div>
                 )}
-              </AnimatePresence>
+              </AnimatePresence>}
             </section>
           </div>
 
           <footer className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 mt-4 flex shrink-0 flex-col gap-3 border-t border-[var(--border)] bg-[var(--surface)] px-3 py-3 sm:flex-row sm:items-center sm:justify-between md:bottom-0 lg:static lg:px-0">
             <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:items-center">
+              {!isComplete && <ContinueDecisionButton />}
               {isComplete ? (
                 <Button
                   size="lg"

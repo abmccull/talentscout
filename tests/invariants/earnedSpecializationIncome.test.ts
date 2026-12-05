@@ -116,6 +116,34 @@ describe("earned specialization income", () => {
     expect(paid.balance - accepted.balance).toBe(contract.fee);
     expect(paid.transactions.at(-1)?.amount).toBe(contract.fee);
     expect(completeConsulting(paid, contract.id, 2, 1)).toBe(paid);
+    const oldFee = 14_000;
+    const historic = { ...accepted, consultingContracts: accepted.consultingContracts.map(c => ({ ...c, fee: oldFee })) };
+    expect(completeConsulting(historic, contract.id, 2, 1).balance - historic.balance).toBe(oldFee);
+  });
+
+  it("quotes new projects by agency tier, actual work and available procurement funds", () => {
+    const club = { id: "client", budget: 1_000_000, scoutingBudget: 100_000 } as Club;
+    const high = specialist("data");
+    const ranges = new Map<string, number[]>();
+    for (let seed = 0; seed < 60; seed++) {
+      const quote = (tier: 4 | 5, payer = club) => {
+        const scout = { ...high, reputation: 90, independentTier: tier };
+        const rng = new RNG("service-" + seed);
+        vi.spyOn(rng, "chance").mockReturnValue(true);
+        return generateConsultingOffers(rng, scout, initializeFinances(scout), { client: payer }, 1, 1)[0];
+      };
+      const normal = quote(4), expert = quote(5);
+      expect(normal.fee).toBeLessThanOrEqual(2_700);
+      expect(expert.fee).toBeGreaterThan(normal.fee);
+      expect(expert.fee).toBeLessThanOrEqual(3_000);
+      expect(quote(4, { ...club, scoutingBudget: 225 }).fee).toBe(225);
+      expect(quote(4, { ...club, budget: 12 })).toBeUndefined();
+      const prices = ranges.get(expert.type) ?? [];
+      prices.push(expert.fee);
+      ranges.set(expert.type, prices);
+    }
+    expect(ranges.size).toBe(4);
+    expect(Math.min(...ranges.get("youthAudit")!)).toBeGreaterThan(Math.max(...ranges.get("talentWorkshop")!));
   });
 
   it("applies placement premiums before the published fee ceiling", () => {

@@ -22,9 +22,9 @@ const native = createRequire(import.meta.url)(resolve("electron/steam-cloud.js")
   commitSlot(store: Account, slot: number, bytes: Buffer, encoding: string): void;
   ACCOUNT_BYTES: number; ACCOUNT_FILES: number;
 };
-function record(week: number, slot = 0) {
+function record(week: number, slot = 0, schemaVersion = 5) {
   return Buffer.from(JSON.stringify({ slot, savedAt: week * 100, season: 1, week, scoutName: "J. Moss",
-    specialization: "youth", reputation: 10, name: "Shared career", schemaVersion: 5, state: { currentWeek: week } }));
+    specialization: "youth", reputation: 10, name: "Shared career", schemaVersion, state: { currentWeek: week } }));
 }
 function upload(store: Account, week: number, base: string, slot = 0) {
   return native.commitRevision(store, slot, gzipSync(record(week, slot)), "gzip", base);
@@ -84,6 +84,18 @@ describe("Steam careers changed on two devices", () => {
     cloud.readFile.mockClear();
     expect(native.listRevisions(cloud)).toHaveLength(6);
     expect(cloud.readFile.mock.calls).toEqual([["talentscout_revisions.json"]]);
+  });
+
+  it("writes and reads a v6 fieldwork revision over an original v5 Steam slot", () => {
+    const cloud = account();
+    native.commitSlot(cloud, 0, record(3), "utf8");
+    const previous = native.listRevisions(cloud)[0];
+    const upgraded = native.commitRevision(cloud, 0, gzipSync(record(4, 0, 6)), "gzip", previous.digest);
+    const restored = native.readRevision(cloud, 0, undefined, upgraded);
+    expect(JSON.parse(gunzipSync(restored!).toString())).toMatchObject({ schemaVersion: 6, week: 4 });
+    expect(cloud.files.has("talentscout_0.json")).toBe(true);
+    expect(() => native.commitRevision(cloud, 0, gzipSync(record(5, 0, 7)), "gzip", upgraded)).toThrow();
+    expect(week(cloud)).toBe(4);
   });
 
   it("imports a fixed-name v5 career by digest and preserves it while new revisions are compacted", () => {

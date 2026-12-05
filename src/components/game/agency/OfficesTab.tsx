@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Globe, Building2, X, Plus } from "lucide-react";
 import type { SatelliteOffice, Office, AgencyEmployee, Scout } from "@/engine/core/types";
 import type { RegionalPresenceSnapshot } from "@/engine/world/regionalPresence";
+import { getPlayerScoutingCountry } from "@/engine/world/regionalPresence";
+import { postingAllowsAssignment } from "@/engine/finance/staffPosting";
 import { getSatelliteSetupCost, SATELLITE_MONTHLY_COST } from "@/engine/finance/internationalExpansion";
 import { getCountryDisplayName } from "@/lib/country";
 import {
@@ -44,6 +46,7 @@ export function OfficesTab({
   const openAgencySatelliteOffice = useGameStore((s) => s.openAgencySatelliteOffice);
   const closeAgencySatelliteOffice = useGameStore((s) => s.closeAgencySatelliteOffice);
   const assignEmployeeToAgencySatellite = useGameStore((s) => s.assignEmployeeToAgencySatellite);
+  const world = useGameStore(s => s.gameState);
   const unassignEmployee = useGameStore((s) => s.unassignEmployeeFromAgencySatellite);
   const relocateAgencyHomeBase = useGameStore((s) => s.relocateAgencyHomeBase);
 
@@ -78,7 +81,8 @@ export function OfficesTab({
 
   // Employees not already in a satellite office
   const assignedEmployeeIds = new Set(satelliteOffices.flatMap((o) => o.employeeIds));
-  const unassignedEmployees = employees.filter((e) => !assignedEmployeeIds.has(e.id));
+  const unassignedEmployees = employees.filter((e) => !assignedEmployeeIds.has(e.id)
+    && !e.currentAssignment?.fieldworkId && !e.currentAssignment?.placementCheckId);
 
   return (
     <div className="space-y-4">
@@ -319,7 +323,7 @@ export function OfficesTab({
                         </div>
                         {office.employeeIds.length === 0 && (
                           <p className="mt-1 text-[9px] leading-relaxed text-amber-300/80">
-                            Assign staff to unlock route planning, stronger passive knowledge, and the office&apos;s full local effect.
+                            Post a field scout here to cover local appointments while you scout elsewhere.
                           </p>
                         )}
                       </div>
@@ -343,11 +347,15 @@ export function OfficesTab({
                           className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-xs text-white focus:border-emerald-500 focus:outline-none"
                         >
                           <option value="">— Select employee —</option>
-                          {unassignedEmployees.map((emp) => (
-                            <option key={emp.id} value={emp.id}>
-                              {emp.name} ({emp.role})
-                            </option>
-                          ))}
+                          {unassignedEmployees.map(emp => {
+                            const job = emp.currentAssignment;
+                            const country = job?.targetPlayerId && world ? getPlayerScoutingCountry(world, job.targetPlayerId) : undefined;
+                            const reason = emp.onLeave || emp.activeTraining ? "on leave"
+                              : postingAllowsAssignment(office.region, job, country) ? "" : "end current field assignment first";
+                            return <option key={emp.id} value={emp.id} disabled={Boolean(reason)}>
+                              {emp.name} ({emp.role}){reason && ` · ${reason}`}
+                            </option>;
+                          })}
                         </select>
                       </div>
                     )}
@@ -407,6 +415,12 @@ export function OfficesTab({
               {setupCost !== undefined && !canAffordSetup && (
                 <p className="text-xs text-red-400">
                   You need at least £{setupCost.toLocaleString()} to open a new office.
+                </p>
+              )}
+              {setupCost !== undefined && canAffordSetup && (
+                <p className="text-xs leading-relaxed text-[var(--muted-foreground)]">
+                  Opening leaves £{(balance - setupCost).toLocaleString()} in cash. A scout stationed in {getCountryDisplayName(newRegion)} can
+                  cover a local client visit or check on a placed player while your calendar stays free.
                 </p>
               )}
 

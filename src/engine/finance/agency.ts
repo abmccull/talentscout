@@ -4,6 +4,7 @@
  */
 
 import type { RNG } from "../rng/index";
+import { postingAllowsAssignment } from "./staffPosting";
 import type {
   FinancialRecord,
   AgencyEmployee,
@@ -11,8 +12,10 @@ import type {
   Office,
   OfficeTier,
   Scout,
+  GameState,
 } from "../core/types";
-import { generateEmployeeSkills, deriveQuality, computeSalaryFromSkills, processSkillXp, processTrainingWeek } from "./employeeSkills";
+import { generateEmployeeSkills, deriveQuality, processSkillXp, processTrainingWeek } from "./employeeSkills";
+import { generateEmployeeName, getAgencyRecruitmentCandidates, getEmployeePromotionOffer, recruitmentStartWeek } from "./employeeRecruitment";
 import {
   getEmployeePayEffects,
   getEmployeeSalaryBand,
@@ -21,6 +24,7 @@ import {
   processEmployeePaySatisfaction,
 } from "./employeeEconomics";
 import { applyBalanceTransaction } from "./expenses";
+import { endEmployeeContract } from "./employeeDeparture";
 import { calculateAgencyHealth } from "./dashboard";
 import {
   getAgencyClientConcentration,
@@ -353,7 +357,9 @@ export const OFFICE_TIERS = OFFICE_CONFIGS;
 export function getOfficeChangeBlockReason(finances: FinancialRecord, tier: OfficeTier): string | undefined {
   const office = OFFICE_CONFIGS[tier];
   if (finances.careerPath !== "independent") return "Office leases require an independent agency.";
-  if (finances.employees.length > office.maxEmployees) {
+  const homeTrainee = tier === "home" && finances.employees.length === 1 && finances.employees[0].role === "mentee";
+  if (!homeTrainee && finances.employees.length > office.maxEmployees) {
+    if (tier === "home") return "The home office can accommodate only one supervised intern.";
     return `This office holds ${office.maxEmployees} staff. Your agency employs ${finances.employees.length}.`;
   }
   if (office.monthlyCost <= finances.office.monthlyCost) return;
@@ -395,17 +401,42 @@ export const SALARY_BY_ROLE: Record<AgencyEmployeeRole, [number, number]> = {
   mentee: [200, 600],
 };
 
-/** First names pool for generated employees */
-const FIRST_NAMES = [
-  "James", "Maria", "David", "Sophie", "Marco", "Elena",
-  "Carlos", "Anna", "Pierre", "Yuki", "Ahmed", "Ingrid",
-  "Luis", "Sarah", "Dmitri", "Fatima", "Henrik", "Chiara",
-];
-const LAST_NAMES = [
-  "Smith", "Garcia", "Mueller", "Rossi", "Martin", "Silva",
-  "Chen", "Patel", "Kim", "Johansson", "Ali", "Dubois",
-  "Santos", "Williams", "Petrov", "Tanaka", "Berg", "Costa",
-];
+export function getEmployeeHireBlockReason(finances: FinancialRecord, namedRole?: AgencyEmployeeRole): string | null {
+  if (finances.careerPath !== "independent") return "Only an independent agency can hire staff.";
+  const firstHomeTrainee = namedRole === "mentee" && finances.office.tier === "home" && finances.employees.length === 0;
+  if (namedRole && (finances.independentTier ?? 1) < 3) {
+    if (namedRole !== "mentee") return "Permanent staff positions open at agency founder tier.";
+    if (finances.employees.length) return "You can supervise one trainee until you reach agency founder tier.";
+  }
+  if (!firstHomeTrainee && finances.employees.length >= finances.office.maxEmployees) {
+    return "A larger office is needed for another employee.";
+  }
+  const policy = normalizeAgencyStrategyState(finances.agencyStrategyState)?.policy;
+  if (policy && getAgencyOperatingPolicyDefinition(policy).blocksFixedCostGrowth) {
+    return "Your cash defence policy prevents adding to payroll.";
+  }
+  return null;
+}
+
+type HireProfile = Pick<AgencyEmployee, "role" | "name" | "salary" | "experience" | "quality" | "skills" | "regionSpecialization" | "recruitment">;
+
+function recordEmployeeHire(finances: FinancialRecord, profile: HireProfile, week: number, season: number, actionSequence: number): FinancialRecord {
+  const employee: AgencyEmployee = {
+    ...profile, id: `emp_s${season}w${week}_a${actionSequence}`,
+    paySatisfaction: 68, morale: 70, fatigue: 0, hiredWeek: week, hiredSeason: season,
+    workProductsGenerated: [], weeklyLog: [], regionFocusWeeks: 0,
+  };
+  return {
+    ...finances,
+    actionSequence: Math.max(finances.actionSequence ?? 0, actionSequence),
+    employees: [...finances.employees, employee],
+    transactions: [...finances.transactions, {
+      week, season, amount: 0,
+      description: `Employee hired: ${employee.name}, ${employee.role}, £${employee.salary}/mo`,
+      referenceId: `employee-hired:${employee.id}`,
+    }],
+  };
+}
 
 /**
  * Hire a new employee. Returns null if at office capacity.
@@ -424,54 +455,51 @@ export function hireEmployee(
   const employeeId = `emp_s${season ?? 1}w${week ?? 1}_a${actionSequence}`;
   const hireReference = `employee-hired:${employeeId}`;
   if (finances.transactions.some((transaction) => transaction.referenceId === hireReference)) return finances;
-  if (finances.employees.length >= finances.office.maxEmployees) return null;
-  const currentPolicy = normalizeAgencyStrategyState(finances.agencyStrategyState)?.policy;
-  if (currentPolicy && getAgencyOperatingPolicyDefinition(currentPolicy).blocksFixedCostGrowth) return null;
+  if (getEmployeeHireBlockReason(finances)) return null;
 
   const skills = generateEmployeeSkills(rng, role);
   const quality = deriveQuality(skills);
-  const legacySalary = computeSalaryFromSkills(skills, role);
-
-  const firstName = rng.pick(FIRST_NAMES);
-  const lastName = rng.pick(LAST_NAMES);
-
-  const employeeDraft: AgencyEmployee = {
-    id: employeeId,
-    name: `${firstName} ${lastName}`,
-    role,
-    quality,
-    salary: legacySalary,
-    paySatisfaction: 68,
-    morale: 70,
-    fatigue: 0,
-    hiredWeek: week ?? 1,
-    hiredSeason: season ?? 1,
+  return recordEmployeeHire(finances, {
+    role, quality, skills, experience: 0, name: generateEmployeeName(rng),
+    salary: getEmployeeSalaryBand({ role, quality, experience: 0 }, employerReputation).marketRate,
     regionSpecialization: role === "scout" && regions && regions.length > 0 ? rng.pick(regions) : undefined,
-    positionSpecialization: undefined,
-    workProductsGenerated: [],
-    currentAssignment: undefined,
-    experience: 0,
-    weeklyLog: [],
-    regionFocusWeeks: 0,
-    skills,
-  };
-  const band = getEmployeeSalaryBand(employeeDraft, employerReputation);
-  const employee = { ...employeeDraft, salary: band.marketRate };
+  }, week ?? 1, season ?? 1, actionSequence);
+}
 
+export function hireRecruitmentCandidate(state: GameState, role: AgencyEmployeeRole, candidateId: string): FinancialRecord | null {
+  const finances = state.finances;
+  if (!finances || getEmployeeHireBlockReason(finances, role)) return null;
+  const candidate = getAgencyRecruitmentCandidates(state, role).find(person => person.id === candidateId);
+  if (!candidate) return null;
+  const { id, yearsExperience, level, hiringSource, ...profile } = candidate;
+  const hired = recordEmployeeHire(finances, {
+    ...profile, recruitment: { candidateId: id, yearsExperience, level, startingSkills: { ...profile.skills },
+      ...(hiringSource && { hiringSource }) },
+  }, state.currentWeek, state.currentSeason, (finances.actionSequence ?? 0) + 1);
+  const startWeek = recruitmentStartWeek(state.currentWeek);
+  const previous = finances.recruitmentWindow;
+  const accepted = previous?.startWeek === startWeek && previous.season === state.currentSeason ? previous.acceptedCandidateIds : [];
+  return {
+    ...hired, recruitmentWindow: { season: state.currentSeason, startWeek, acceptedCandidateIds: [...accepted, id] },
+  };
+}
+
+export function promoteAgencyTrainee(state: GameState, employeeId: string, quotedSalary: number): FinancialRecord | null {
+  const finances = state.finances;
+  if (!finances || finances.careerPath !== "independent") return null;
+  const employee = finances.employees.find(person => person.id === employeeId);
+  if (!employee) return null;
+  const offer = getEmployeePromotionOffer(employee, state.scout.reputation, finances);
+  if (!offer || offer.monthlySalary !== quotedSalary) return null;
   return {
     ...finances,
-    actionSequence: Math.max(finances.actionSequence ?? 0, actionSequence),
-    employees: [...finances.employees, employee],
-    transactions: [
-      ...finances.transactions,
-      {
-        week: week ?? 1,
-        season: season ?? 1,
-        amount: 0,
-        description: `Employee hired: ${employee.name}, ${employee.role}, £${employee.salary}/mo`,
-        referenceId: hireReference,
-      },
-    ],
+    employees: finances.employees.map(person => person.id === employeeId
+      ? { ...person, role: "scout", salary: offer.monthlySalary, paySatisfaction: 68 } : person),
+    transactions: [...finances.transactions, {
+      week: state.currentWeek, season: state.currentSeason, amount: 0,
+      description: `Promoted ${employee.name} to scout at £${offer.monthlySalary}/mo`,
+      referenceId: `employee-promoted:${employeeId}`,
+    }],
   };
 }
 
@@ -486,15 +514,11 @@ export function fireEmployee(
 ): FinancialRecord {
   const employee = finances.employees.find((candidate) => candidate.id === employeeId);
   if (!employee) return finances;
+  const ended = endEmployeeContract(finances, employeeId, "dismissed", { week, season });
   return {
-    ...finances,
-    employees: finances.employees.filter((e) => e.id !== employeeId),
-    satelliteOffices: finances.satelliteOffices.map((office) => ({
-      ...office,
-      employeeIds: office.employeeIds.filter((id) => id !== employeeId),
-    })),
+    ...ended,
     transactions: [
-      ...finances.transactions,
+      ...ended.transactions,
       {
         week,
         season,
@@ -527,6 +551,7 @@ export function processEmployeeWeek(
   employerReputation = 50,
   week = 0,
   season = 1,
+  targetPlayerCountry?: (playerId: string) => string | undefined,
 ): FinancialRecord {
   if (finances.employees.length === 0) return finances;
   if (
@@ -546,13 +571,22 @@ export function processEmployeeWeek(
   const resignations: string[] = [];
 
   const updatedEmployees = baseFinances.employees.map((rawEmployee) => {
-    const emp = processEmployeePaySatisfaction(rawEmployee, employerReputation);
+    let emp = processEmployeePaySatisfaction(rawEmployee, employerReputation);
     // Handle on-leave employees
     if (emp.onLeave) {
       if (emp.leaveReturnWeek !== undefined && emp.leaveReturnWeek <= 0) {
         return { ...emp, onLeave: false, leaveReturnWeek: undefined };
       }
       return { ...emp, leaveReturnWeek: (emp.leaveReturnWeek ?? 1) - 1 };
+    }
+
+    const posting = baseFinances.satelliteOffices?.find(office => office.employeeIds.includes(emp.id));
+    if (posting && !postingAllowsAssignment(posting.region, emp.currentAssignment,
+      emp.currentAssignment?.targetPlayerId && targetPlayerCountry?.(emp.currentAssignment.targetPlayerId))) {
+      // A dated booking must settle as missed through its own workflow.
+      if (emp.currentAssignment?.fieldworkId || emp.currentAssignment?.placementCheckId) return emp;
+      emp = { ...emp, currentAssignment: undefined, regionFocusWeeks: 0,
+        weeklyLog: [...emp.weeklyLog, { week, season, action: `Field assignment ended. Choose coverage in ${posting.region}, or change the office posting.` }].slice(-8) };
     }
 
     // Fatigue recovery (base -5, offset by noise)
@@ -649,19 +683,9 @@ export function processEmployeeWeek(
     return result;
   });
 
-  // Remove resigned employees
-  const remaining = updatedEmployees.filter((e) => !resignations.includes(e.id));
-
-  // Process training countdown for all employees
   let financesWithRemaining: FinancialRecord = {
     ...baseFinances,
-    employees: remaining,
-    satelliteOffices: baseFinances.satelliteOffices.map((office) => ({
-      ...office,
-      employeeIds: office.employeeIds.filter(
-        (employeeId) => !resignations.includes(employeeId),
-      ),
-    })),
+    employees: updatedEmployees,
     lastEmployeeEconomicsWeek: week > 0 ? { week, season } : baseFinances.lastEmployeeEconomicsWeek,
     transactions: resignations.length > 0
       ? [
@@ -679,6 +703,9 @@ export function processEmployeeWeek(
         ]
       : baseFinances.transactions,
   };
+  for (const id of resignations) {
+    financesWithRemaining = endEmployeeContract(financesWithRemaining, id, "resigned", { week, season });
+  }
   financesWithRemaining = processTrainingWeek(financesWithRemaining);
   return financesWithRemaining;
 }

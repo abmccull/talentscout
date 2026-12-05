@@ -10,6 +10,7 @@ import type { GameState } from "@/engine/core/types";
 import { generatePlayer } from "@/engine/players/generation";
 import { RNG } from "@/engine/rng";
 import { deleteSave, migrateSaveRecord, migrateSaveState } from "@/lib/db";
+import * as saveCodec from "@/lib/localSaveCodec";
 import { createSaveEnvelope } from "@/lib/saveEnvelope";
 
 const steamState = vi.hoisted(() => ({
@@ -214,6 +215,7 @@ describe.sequential("save provider resilience", () => {
   it("queues Steam writes while the packaged client is unavailable", async () => {
     const provider = createSaveProvider({ includeSteam: true });
     steamState.available = false;
+    const decode = vi.spyOn(saveCodec, "decodeSave");
 
     await expect(
       provider.save(
@@ -227,6 +229,7 @@ describe.sequential("save provider resilience", () => {
       pendingCount: 1,
       failedCount: 1,
     });
+    expect(decode.mock.calls.some(([head]) => head.name === "Steam client offline")).toBe(false);
 
     steamState.available = true;
     await expect(provider.retryPendingSync()).resolves.toMatchObject({
@@ -237,6 +240,8 @@ describe.sequential("save provider resilience", () => {
       migrateSaveRecord(JSON.parse(steamState.blobs.get(1)!) as unknown)
         .state.currentWeek,
     ).toBe(11);
+    expect(decode.mock.calls.some(([head]) => head.name === "Steam client offline")).toBe(true);
+    decode.mockRestore();
   });
 
   it("serializes same-slot mirrors so an older slow upload cannot win", async () => {
@@ -309,15 +314,15 @@ describe.sequential("save provider resilience", () => {
 
     const restored = await provider.restoreRecoveryCopy(keptCloud.archived.id);
     expect(JSON.parse(restored.data)).toMatchObject({ currentWeek: 7 });
-    await vi.waitFor(() => {
+    await vi.waitFor(async () => {
       const remote = migrateSaveRecord(
         JSON.parse(steamState.blobs.get(2)!) as unknown,
       );
       expect(remote.state.currentWeek).toBe(7);
-    });
-    await expect(provider.getSyncStatus()).resolves.toMatchObject({
-      pendingCount: 0,
-      failedCount: 0,
+      expect(await provider.getSyncStatus()).toMatchObject({
+        pendingCount: 0,
+        failedCount: 0,
+      });
     });
   });
 

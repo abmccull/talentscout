@@ -1,5 +1,14 @@
 "use client";
 
+import { SeniorIntroductionPanel } from "./agency/SeniorIntroductionPanel";
+import { ProspectBackingEntry } from "./agency/ProspectBackingEntry";
+import { NamedPlayerCase } from "./reports/NamedPlayerCase";
+import { availableReportEvidence } from "@/engine/reports/bookedFieldEvidence";
+import { QuestionWatchPanel } from "./player-profile/QuestionWatchPanel";
+import { TrialEnquiries } from "./calendar/TrialEnquiries";
+
+import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
+import { playerFilmNotebook } from "@/engine/observation/frameComparison";
 import { useGameStore } from "@/stores/gameStore";
 import { getFreshReportObservationIds } from "@/engine/reports/reportAccountability";
 import { GameLayout } from "./GameLayout";
@@ -8,6 +17,8 @@ import { Button } from "@/components/ui/button";
 import { reviewableFootage } from "@/engine/scout/footageReview";
 import { Badge } from "@/components/ui/badge";
 import { useState, useMemo } from "react";
+import { getReturnMatchOpponents, getReturnWatchAlternative } from "@/engine/observation/eyeTestFollowUp";
+import { canAttendReturnWatch } from "@/engine/world/observationBooking";
 import { FileText, ArrowLeft, Eye, Star, ArrowUp, ArrowDown, Minus, MessageCircle, GraduationCap, Target, TrendingUp, TrendingDown, AlertTriangle, CalendarPlus, ClipboardList, Phone, Users, HeartPulse, Handshake, Flame, Snowflake, Send, RotateCcw, X, Globe, ChevronRight } from "lucide-react";
 import type {
   AttributeReading,
@@ -208,6 +219,10 @@ export function PlayerProfile() {
     : projectPlayerDevelopmentEnvironment(gameState, player);
   const recurringInjuryConcern = hasObservableRecurringInjuryConcern(player.injuryHistory);
   const canonicalPlayerId = resolvedPlayer.playerId;
+  const availableDays = activeTab === "evidence" && !isRetired ? useGameStore.getState().getAvailableCalendarActivities() : [];
+  const alternative = getReturnWatchAlternative(availableDays, canonicalPlayerId);
+  const studyDay = availableDays.find(activity => activity.type === "study" && activity.slots === 1);
+  const returnRequiresTravel = activeTab === "evidence" && !isRetired && !canAttendReturnWatch(gameState, canonicalPlayerId);
   const unsignedYouthRecord = resolvedPlayer.unsignedYouth;
   const dossierValue = dossierMarketValue(player.age, Boolean(unsignedYouthRecord && !unsignedYouthRecord.placed), player.marketValue);
   const relatedPlayerIds = new Set(
@@ -404,9 +419,15 @@ export function PlayerProfile() {
 
   // Specialization-specific data
   const specialization = gameState.scout.primarySpecialization;
-  const reportableEvidenceCount = Object.values(gameState.reflectionJournal ?? {})
-    .flatMap((entry) => entry.evidenceCards ?? [])
-    .filter((card) => relatedPlayerIds.has(card.playerId)).length;
+  const reportableCards = availableReportEvidence(gameState, canonicalPlayerId);
+  const reportableEvidenceCount = reportableCards.length;
+  const notebook = activeTab === "evidence" ? playerFilmNotebook(gameState.reflectionJournal ?? {}, reports, relatedPlayerIds, gameState.scout.id) : [];
+  const identifiedNotes = activeTab === "evidence" ? Object.values(gameState.reflectionJournal ?? {}).flatMap(entry =>
+    (entry.fieldIdentifications ?? []).flatMap(reply => {
+      if (!reply.confirmed || !relatedPlayerIds.has(reply.confirmed.playerId)) return [];
+      const mark = entry.eyeTestMarks?.find(item => item.id === reply.markId);
+      return mark ? [{ mark, reply, week: entry.week, season: entry.season }] : [];
+    })) : [];
   const needsReportableYouthEvidence = specialization === "youth"
     && reportableEvidenceCount === 0;
   const canStartReport = !isRetired
@@ -574,9 +595,9 @@ export function PlayerProfile() {
       : observations.length === 0
       ? "You still need first-hand evidence."
       : reports.length === 0 && needsReportableYouthEvidence
-      ? "The existing view did not leave a classified cue you can defend. Plan a focused observation and save the moment that answers your question."
+      ? "Book fieldwork for an assessment, or save a moment that answers your question."
       : reports.length === 0
-      ? `${observations.length} observation${observations.length === 1 ? "" : "s"} and ${reportableEvidenceCount} saved cue${reportableEvidenceCount === 1 ? "" : "s"} are ready to become a report.`
+      ? `${observations.length} observation${observations.length === 1 ? "" : "s"} and ${reportableEvidenceCount} available source${reportableEvidenceCount === 1 ? "" : "s"} are ready for your report.`
       : unsignedYouthRecord && !unsignedYouthRecord.placed
       ? "Another focused look can strengthen the case before you put your name behind a placement."
       : unansweredAttributes.length > 0
@@ -592,6 +613,7 @@ export function PlayerProfile() {
     watchlist: "Back to Watchlist",
     scoutedArchive: "Back to Scouted Archive",
     playerComparison: "Back to Player Comparison",
+    alumniDashboard: "Back to player portfolio",
     youthScouting: "Back to Prospects",
     playerDatabase: "Back to player database",
   }[backDest];
@@ -707,21 +729,26 @@ export function PlayerProfile() {
               <p className="mt-2 max-w-2xl text-sm leading-6 text-quiet">{isRetired
                 ? "This player has retired. Your observations and filed reports are available for review."
                 : nextDecisionReason}</p>
-              <p className="mt-3 text-meta text-quiet">{observations.length} live {observations.length === 1 ? "view" : "views"} · {reportableEvidenceCount} saved {reportableEvidenceCount === 1 ? "cue" : "cues"} · {reports.length} filed {reports.length === 1 ? "report" : "reports"}{aggregatedAbility ? ` · ${confidenceLabel(aggregatedAbility.caConfidence)} confidence` : " · Still unknown"}</p>
+              <p className="mt-3 text-meta text-quiet">{observations.length} {observations.length === 1 ? "observation" : "observations"} · {reportableEvidenceCount} {reportableEvidenceCount === 1 ? "source" : "sources"} · {reports.length} filed {reports.length === 1 ? "report" : "reports"}{aggregatedAbility ? ` · ${confidenceLabel(aggregatedAbility.caConfidence)} confidence` : " · Still unknown"}</p>
             </div>
             {!isRetired && <Button onClick={() => canStartReport && reports.length === 0 ? startReport(canonicalPlayerId)
-              : !canBrowseFixtures && (club || observations.length > 0) ? planPlayerFollowUp() : setScreen("calendar")}>
+              : club || observations.length > 0 || unsignedYouthRecord ? planPlayerFollowUp() : setScreen("calendar")}>
               {canStartReport && reports.length === 0 ? "Write the report" : observations.length === 0 ? "Plan first observation" : "Plan next observation"}
               <ChevronRight size={16} aria-hidden="true" />
             </Button>}
           </section>
+          <NamedPlayerCase state={gameState} playerId={canonicalPlayerId} name={player.firstName + " " + player.lastName} report={latestReport} />
+          <div id="player-backing-case"><ProspectBackingEntry key={"backing:" + canonicalPlayerId} state={gameState} playerId={canonicalPlayerId} /></div>
+          {!isRetired && <SeniorIntroductionPanel key={canonicalPlayerId} playerId={canonicalPlayerId} />}
+          {!isRetired && <QuestionWatchPanel key={"question:" + canonicalPlayerId} state={gameState} playerId={canonicalPlayerId} />}
+          <TrialEnquiries key={"enquiries:" + canonicalPlayerId} playerId={canonicalPlayerId} />
           {!isRetired && <details className="mt-3 text-sm text-quiet">
             <summary className="min-h-11 cursor-pointer py-3">Player actions & contacts</summary>
             <div className="flex flex-wrap gap-2 pb-2">
             <Button
               onClick={() => startReport(canonicalPlayerId)}
               disabled={!canStartReport}
-              title={needsReportableYouthEvidence ? "Complete a focused observation and save at least one classified cue first." : undefined}
+              title={needsReportableYouthEvidence ? "Complete a booked field assessment or save a focused observation." : undefined}
               variant="outline"
             >
               <FileText size={14} className="mr-2" />
@@ -1136,7 +1163,7 @@ export function PlayerProfile() {
                       className="min-h-11"
                       onClick={() => startReport(canonicalPlayerId)}
                       disabled={!canStartReport}
-                      title={needsReportableYouthEvidence ? "Complete a focused observation and save at least one classified cue first." : undefined}
+                      title={needsReportableYouthEvidence ? "Complete a booked field assessment or save a focused observation." : undefined}
                     >
                       <FileText size={14} className="mr-2" />
                       Write Report
@@ -1488,6 +1515,36 @@ export function PlayerProfile() {
         >
           {/* Attribute table */}
           <div className={activeTab === "evidence" ? "space-y-4 lg:col-span-2" : "hidden"}>
+            {identifiedNotes.length > 0 && <section aria-label="Notes identified after the visit" className="space-y-2">
+              <h3 className="font-semibold">Notes identified after the visit</h3>
+              {identifiedNotes.map(({ mark, reply, week, season }) => <div className="border-l-2 border-[var(--border)] pl-3 text-sm" key={mark.id}>
+                <p>{mark.description}</p>
+                <p className="text-[var(--muted-foreground)]">Observed W{week}, S{season} · Shirt confirmed by {reply.sourceName}, W{reply.date.week}, S{reply.date.season}</p>
+              </div>)}
+            </section>}
+            {notebook.length > 0 && <section className="space-y-3" aria-label="Witnessed actions">
+              <h3 className="font-semibold">Witnessed actions</h3>
+              {notebook.map(({ mark, clip, inNotebook }) => <EyeTestEvidenceNote key={mark.id} mark={mark} clip={clip} privateNotebook={inNotebook} returnOpponents={activeTab === "evidence" && inNotebook ? getReturnMatchOpponents(gameState, canonicalPlayerId, mark.id) : undefined}
+                returnRequiresTravel={returnRequiresTravel}
+                alternative={inNotebook && alternative?.targetId ? {
+                  label: alternative.description,
+                  open: () => {
+                    setPendingCalendarActivity({ type: alternative.type, targetId: alternative.targetId, label: alternative.description,
+                      excludeFromFootage: alternative.excludeFromFootage });
+                    setScreen("calendar");
+                  },
+                } : undefined}
+                otherActivity={inNotebook && studyDay ? { label: "Spend the day studying", open: () => {
+                  setPendingCalendarActivity({ type: studyDay.type, label: studyDay.description });
+                  setScreen("calendar");
+                } } : undefined}
+                finishHere={inNotebook ? () => setScreen("dashboard") : undefined}
+                planTest={isRetired || !inNotebook || !availableDays.some(activity => activity.type !== "rest") ? undefined : followUp => {
+                  setPendingCalendarActivity({ type: "followUpSession", targetId: canonicalPlayerId, eyeTestFollowUp: followUp,
+                    label: (followUp.match === "smallSided" ? "Small-sided return watch" : "Full-pitch return watch") + " · " + player.firstName + " " + player.lastName });
+                  setScreen("calendar");
+                }} />)}
+            </section>}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wider text-zinc-500">
                 Scouting Data

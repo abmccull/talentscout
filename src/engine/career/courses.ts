@@ -40,7 +40,7 @@ export const COURSE_CATALOG: Course[] = [
     prerequisites: [],
     minTier: 1,
     effects: [
-      { type: "reputationBonus", value: 5 },
+      { type: "reputationBonus", value: 1 },
       { type: "skillBonus", target: "playerJudgment", value: 1 },
     ],
     category: "scouting",
@@ -54,7 +54,7 @@ export const COURSE_CATALOG: Course[] = [
     prerequisites: ["fa_level_1"],
     minTier: 2,
     effects: [
-      { type: "reputationBonus", value: 8 },
+      { type: "reputationBonus", value: 2 },
       { type: "skillBonus", target: "technicalEye", value: 1 },
       { type: "skillBonus", target: "physicalAssessment", value: 1 },
     ],
@@ -69,7 +69,7 @@ export const COURSE_CATALOG: Course[] = [
     prerequisites: ["fa_level_2"],
     minTier: 3,
     effects: [
-      { type: "reputationBonus", value: 12 },
+      { type: "reputationBonus", value: 2 },
       { type: "tierGate", target: "4", value: 1 },
       { type: "skillBonus", target: "potentialAssessment", value: 2 },
     ],
@@ -84,7 +84,7 @@ export const COURSE_CATALOG: Course[] = [
     prerequisites: ["fa_level_3"],
     minTier: 4,
     effects: [
-      { type: "reputationBonus", value: 15 },
+      { type: "reputationBonus", value: 3 },
       { type: "tierGate", target: "5", value: 1 },
       { type: "skillBonus", target: "playerJudgment", value: 2 },
       { type: "skillBonus", target: "tacticalUnderstanding", value: 1 },
@@ -100,7 +100,7 @@ export const COURSE_CATALOG: Course[] = [
     prerequisites: ["uefa_a"],
     minTier: 5,
     effects: [
-      { type: "reputationBonus", value: 20 },
+      { type: "reputationBonus", value: 4 },
       { type: "skillBonus", target: "playerJudgment", value: 3 },
     ],
     category: "scouting",
@@ -320,7 +320,7 @@ export function getCourseStudyWeeksPlanned(
 export function countScheduledStudySessions(
   schedule?: WeekSchedule | null,
 ): number {
-  return (schedule?.activities ?? []).filter((activity) => activity?.type === "study").length;
+  return (schedule?.activities ?? []).filter((activity) => activity?.type === "study" && !activity.scoutPractice).length;
 }
 
 export function getCourseStudyProgress(

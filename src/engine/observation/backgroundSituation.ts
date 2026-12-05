@@ -110,7 +110,9 @@ export function createBackgroundObservationSituation(
   input: BackgroundObservationSituationInput,
 ): BackgroundObservationEvidenceContext {
   const scheduled = resolveObservationActivity(input.state, input.activityType, input.player.id, input.activityInstanceId);
-  const countryId = canonicalCountry(input.countryId)
+  const bookedDay = scheduled?.slotIndexes.find(day => getInteractiveActivityCompletionKey(scheduled.activity, day) === input.activityInstanceId);
+  const ground = bookedDay == null ? scheduled?.activity.observationGround : input.state.schedule.activities[bookedDay]?.observationGround;
+  const countryId = ground?.country ?? canonicalCountry(input.countryId)
     ?? getObservationVenueCountry(input.state, scheduled?.activity.targetId)
     ?? getPlayerScoutingCountry(input.state, input.player)
     ?? canonicalCountry(
@@ -156,7 +158,9 @@ export function createBackgroundObservationSituation(
     situation: createObservationSituation({
       activityType: input.activityType,
       seed,
-      venueType: input.venueType ?? input.observationContext,
+      venueType: ground?.setting ?? input.venueType ?? input.observationContext,
+      ...(ground ? { atmosphere: { chaosLevel: 0.28, amplifiedAttributes: [], dampenedAttributes: [],
+        crowdIntensity: Math.min(1, ground.crowd / 600), weather: ground.indoor ? undefined : ground.weather } } : {}),
       countryId,
       travelPosture,
       culturalInsights: regionalKnowledge?.culturalInsights,

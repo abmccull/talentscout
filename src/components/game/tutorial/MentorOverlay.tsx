@@ -6,7 +6,7 @@ import { useGameStore, type GameScreen } from "@/stores/gameStore";
 import { ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
 import { getSequenceById } from "./tutorialSteps";
 import type { TutorialStep } from "./tutorialSteps";
-import { getGuidedMilestone } from "./guidedSession";
+import { allowsFiledCaseReview, getGuidedMilestone } from "./guidedSession";
 import type { GuidedMilestoneDefinition } from "./guidedSession";
 import { getGuidedMilestoneInstruction } from "./guidedMilestoneInstruction";
 import type { GuidedMilestoneId } from "@/stores/tutorialStore";
@@ -85,6 +85,8 @@ export function MentorOverlay() {
   const currentGameScreen = useGameStore((s) => s.currentScreen);
   const setScreen = useGameStore((s) => s.setScreen);
   const observationState = useGameStore((s) => s.activeSession?.state ?? null);
+  const readingVisit = useGameStore((s) => s.currentScreen === "observation"
+    && s.activeSession?.mode === "fullObservation" && s.activeSession.state === "active");
   const observationPhaseIndex = useGameStore(
     (s) => s.activeSession?.currentPhaseIndex ?? null,
   );
@@ -232,13 +234,14 @@ export function MentorOverlay() {
     );
     // Off-screen guidance is the route back to the task, so keep its return
     // action visible. In-task guidance must never obstruct the required input.
-    setNeedsCompact(canCollapse && !isOffGuidedScreen && (viewport.width < 768 || !safePosition));
+    // Any shirt can be the scout's next subject, including during half-time.
+    setNeedsCompact(canCollapse && !isOffGuidedScreen && (readingVisit || viewport.width < 768 || !safePosition));
     setCompactPos(placeCompactMentor(rect, viewport));
     setPopupPos(safePosition || {
       top: Math.max(8, (viewport.height - cardHeight) / 2),
       left: Math.max(8, (viewport.width - cardWidth) / 2),
     });
-  }, [targetSelectorKey, preferredSide, canCollapse, isOffGuidedScreen]);
+  }, [targetSelectorKey, preferredSide, canCollapse, isOffGuidedScreen, readingVisit]);
 
   useEffect(() => {
     if (activeMode.kind === "none") return;
@@ -345,6 +348,7 @@ export function MentorOverlay() {
 
   if (activeMode.kind === "none" || leftTutorialScreen) return null;
   if (!gameState || NON_GAME_SCREENS.has(currentGameScreen)) return null;
+  if (activeMode.kind === "guided" && allowsFiledCaseReview(activeMode.milestone.id, Object.values(gameState.reports ?? {}).some(report => report.scoutId === gameState.scout.id), currentGameScreen)) return null;
   if (activeMode.kind === "guided") {
     const targets = Array.isArray(activeMode.milestone.target)
       ? activeMode.milestone.target

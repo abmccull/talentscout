@@ -33,6 +33,7 @@ import { listYouthCases, type YouthCaseListItem } from "@/engine/youth/youthCase
 import { getScoutHomeCountry } from "@/engine/world/travel";
 import { getCountryDisplayName } from "@/lib/country";
 import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
+import { PlacementDecisions } from "./youth/PlacementDecisions";
 
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -999,6 +1000,7 @@ export function YouthScoutingScreen() {
           </dl>
         </header>
 
+        <PlacementDecisions state={gameState} />
         {IS_YOUTH_EARLY_ACCESS ? (
           <section aria-label="My prospect pipeline">{pipelineContent}</section>
         ) : (

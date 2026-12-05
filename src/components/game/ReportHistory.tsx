@@ -1,10 +1,22 @@
 "use client";
 
+import { SeniorIntroductionPanel } from "./agency/SeniorIntroductionPanel";
+import { listingBidCount, readListingBids } from "@/engine/finance/settledBids";
+import { reportSaleReceipt } from "@/engine/finance/reportMarketplace";
+
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
+import { signedStanding } from "@/engine/career/standingDisplay";
 import { useGameStore } from "@/stores/gameStore";
+import { ReportCirculationSummary } from "./reports/ReportCirculationSummary";
+import { FieldJournalNotes } from "./reports/FieldJournalNotes";
+import { reportCirculation } from "@/engine/reports/reportCirculation";
+import { getReportMarketAudience } from "@/engine/reports/reportAudience";
 import { GameLayout } from "./GameLayout";
+import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
+import { FiledFrameReview } from "./observation/ReportFrameComparison";
+import { archiveCitedFilm, findSavedFilm } from "@/engine/observation/frameComparison";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,8 +42,7 @@ import {
   formatAnalystEvidenceCategory,
   formatAnalystReviewBias,
 } from "@/engine/finance";
-import { getSeasonLength } from "@/engine/core/gameDate";
-import { rankStaffWorkProducts } from "@/engine/finance/staffWorkReview";
+import { StaffWorkQueue } from "./agency/StaffWorkQueue";
 import { StarRating, StarRatingRange } from "@/components/ui/StarRating";
 import { Tooltip } from "@/components/ui/tooltip";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
@@ -106,6 +117,7 @@ function formatValue(n: number): string {
 
 interface ReportDetailModalProps {
   report: ScoutReport;
+  journal: Record<string, ReflectionJournalEntry>;
   playerName: string;
   transferRecord?: TransferRecord;
   brief?: YouthRecruitmentBrief;
@@ -117,8 +129,9 @@ interface ReportDetailModalProps {
   onClose: () => void;
 }
 
-function ReportDetailModal({
+export function ReportDetailModal({
   report,
+  journal,
   playerName,
   transferRecord,
   brief,
@@ -130,6 +143,9 @@ function ReportDetailModal({
   onClose,
 }: ReportDetailModalProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const receiptState = useGameStore(s => s.gameState);
+  const film = report.evidenceAssessment?.filedFilm ?? (report.evidenceAssessment ? archiveCitedFilm(report.evidenceAssessment, journal) : []);
+  const canRevisit = useGameStore(s => Boolean(s.gameState?.players[report.playerId]) && s.gameState?.finances?.agencySolvency?.status !== "bankrupt");
 
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
@@ -174,6 +190,7 @@ function ReportDetailModal({
         </div>
 
         <div className="space-y-5 p-4 pb-[max(2rem,env(safe-area-inset-bottom))] sm:p-5">
+          {receiptState && <ReportCirculationSummary receipt={reportCirculation(receiptState, report)} />}
           {/* Conviction & quality */}
           <div className="flex items-center gap-3 flex-wrap">
             <Badge variant={CONVICTION_VARIANT[report.conviction]}>
@@ -231,7 +248,7 @@ function ReportDetailModal({
             )}
             {report.reputationDelta !== undefined && (
               <span className={`text-sm font-semibold ${report.reputationDelta >= 0 ? "text-emerald-400" : "text-red-400"}`}>
-                Rep: {report.reputationDelta >= 0 ? "+" : ""}{report.reputationDelta}
+                Rep: {signedStanding(report.reputationDelta)}
               </span>
             )}
             {report.clubResponse && (
@@ -241,6 +258,10 @@ function ReportDetailModal({
             )}
           </div>
 
+          {!report.briefId && !report.evidenceAssessment && report.estimatedWeeklyWage !== undefined &&
+            Number.isSafeInteger(report.estimatedWeeklyWage) && report.estimatedWeeklyWage > 0 && (
+              <p className="text-sm text-zinc-300">Scout’s weekly wage estimate · £{report.estimatedWeeklyWage.toLocaleString("en-GB")} per week</p>
+            )}
           {report.analystReview && (
             <section className="rounded-xl border border-violet-400/20 bg-violet-400/[0.05] p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -285,6 +306,12 @@ function ReportDetailModal({
                 </div>
               </div>
 
+              {report.evidenceAssessment.frameComparison && <div className="mt-4"><FiledFrameReview comparison={report.evidenceAssessment.frameComparison} film={film} /></div>}
+              {report.evidenceAssessment.witnessedMarks?.length ? <div className="mt-4 space-y-2">
+                <h4 className="font-semibold">Actions cited at filing</h4>
+                {report.evidenceAssessment.witnessedMarks.map(mark => <EyeTestEvidenceNote key={mark.id} mark={mark}
+                  clip={findSavedFilm(film, mark.clipId)} />)}
+              </div> : null}
               <div className="mt-4 grid gap-3 lg:grid-cols-2">
                 <div className="rounded-lg border border-white/10 bg-black/20 p-3">
                   <p className="text-xs font-semibold uppercase tracking-wider text-emerald-200">Supported claims</p>
@@ -407,6 +434,7 @@ function ReportDetailModal({
           {opportunityHistory && (
             <ReportOpportunityHistoryPanel summary={opportunityHistory} />
           )}
+          <SeniorIntroductionPanel key={report.id} playerId={report.playerId} reportId={report.id} />
 
           {caseTimeline && <ScoutingCaseTimelineView timeline={caseTimeline} />}
 
@@ -428,6 +456,16 @@ function ReportDetailModal({
                           <p className="mt-3 text-2xl font-bold text-violet-200">{review.overallScore ?? "—"}<span className="text-sm text-zinc-500">/100</span></p>
                         )}
                         <ul className="mt-2 space-y-1 text-xs leading-4 text-zinc-300">{(review.findings ?? []).slice(0, 4).map((finding) => <li key={finding}>{finding}</li>)}</ul>
+                        {review.playerFacingDimensions?.filter(dimension => dimension.key === "offeredPathway").map(dimension =>
+                          <div key={dimension.key} className="mt-3 space-y-2 text-sm">
+                            <p className="font-semibold">{dimension.label}</p><p>{dimension.summary}</p>
+                            {canRevisit && dimension.status !== "positive" && <Button variant="outline" onClick={() => {
+                              const store = useGameStore.getState();
+                              onClose();
+                              store.setPendingCalendarActivity({ type: "followUpSession", targetId: report.playerId, label: playerName + " · pathway follow-up" });
+                              store.setScreen("calendar");
+                            }}>Plan a pathway follow-up</Button>}
+                          </div>)}
                       </>
                     ) : (
                       <p className="mt-3 text-xs text-zinc-400">Due Season {review.dueSeason}, Week {review.dueWeek}. The original judgment stays open until real career evidence exists.</p>
@@ -482,6 +520,10 @@ function ReportDetailModal({
           )}
 
           {/* Summary */}
+          {Boolean(report.publicMatchSheet?.length) && <section className="mt-3 text-sm">
+            <h3 className="font-semibold">Public match sheet</h3>
+            <ul>{report.publicMatchSheet?.map(fact => <li key={fact.factId}>{fact.minute}′ · {fact.detail}</li>)}</ul>
+          </section>}
           {report.summary && (
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 mb-2">
@@ -559,6 +601,15 @@ function ReportDetailModal({
   );
 }
 
+function useListingAudience(reportId: string, exclusive: boolean) {
+  const state = useGameStore(store => store.gameState);
+  const report = state?.reports[reportId];
+  if (!state || !report) return { restriction: "The report is unavailable.", label: undefined };
+  const audience = getReportMarketAudience(state, report, undefined, exclusive);
+  const club = audience.targetClubId && state.clubs[audience.targetClubId];
+  return { restriction: audience.restriction, label: club ? "Only " + club.name + " may buy this report." : undefined };
+}
+
 interface ListForSaleModalProps {
   reportId: string;
   playerName: string;
@@ -566,10 +617,11 @@ interface ListForSaleModalProps {
   onClose: () => void;
 }
 
-function ListForSaleModal({ reportId: _reportId, playerName, onConfirm, onClose }: ListForSaleModalProps) {
+function ListForSaleModal({ reportId, playerName, onConfirm, onClose }: ListForSaleModalProps) {
   const [priceInput, setPriceInput] = useState("");
   const [isExclusive, setIsExclusive] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const audience = useListingAudience(reportId, isExclusive);
 
   function handleConfirm() {
     const parsed = parseInt(priceInput, 10);
@@ -643,7 +695,8 @@ function ListForSaleModal({ reportId: _reportId, playerName, onConfirm, onClose 
               Exclusive listing (sold to one club only)
             </label>
           </div>
-          {!isExclusive && (
+          {(audience.restriction || audience.label) && <p role="status" className="text-sm">{audience.restriction ?? audience.label}</p>}
+          {!isExclusive && !audience.label && (
             <p className="text-xs text-zinc-400">
               Up to three clubs can buy this report. The second pays 65% of its original offer and the third pays 40%.
               Once a copy sells, closing the listing ends sales for this version.
@@ -662,6 +715,7 @@ function ListForSaleModal({ reportId: _reportId, playerName, onConfirm, onClose 
             <Button
               size="sm"
               onClick={handleConfirm}
+              disabled={Boolean(audience.restriction)}
               className="flex-1"
             >
               List for Sale
@@ -699,6 +753,7 @@ function PostSubmitListingPrompt({
   const exclusivePrice = Math.round(suggestedPrice * 2.0);
 
   const displayPrice = isExclusive ? exclusivePrice : suggestedPrice;
+  const audience = useListingAudience(report.id, isExclusive);
 
   return (
     <Card className="border-emerald-500/30 bg-emerald-950/10 mb-6">
@@ -757,9 +812,9 @@ function PostSubmitListingPrompt({
               </p>
             </div>
             <p className="text-xs text-zinc-600 -mt-1 mb-2">
-              {isExclusive
+              {audience.restriction ?? audience.label ?? (isExclusive
                 ? "One buyer only — higher price per sale, no competing bids."
-                : "Multiple clubs can bid — lower per-sale price but total revenue often higher."}
+                : "Multiple clubs can bid — lower per-sale price but total revenue often higher.")}
             </p>
             <div className="flex gap-2">
               <Button
@@ -768,6 +823,7 @@ function PostSubmitListingPrompt({
                   const parsed = parseInt(price, 10);
                   if (!isNaN(parsed) && parsed > 0) onList(parsed, isExclusive);
                 }}
+                disabled={Boolean(audience.restriction)}
               >
                 List Now
               </Button>
@@ -793,8 +849,7 @@ export function ReportHistory() {
     listReportForSale, withdrawReportListing,
     acceptMarketplaceBid, declineMarketplaceBid, acceptExclusiveUpgradeBid,
     comparisonReportIds, addToComparison, removeFromComparison, clearComparison,
-    pendingListingReportId, dismissPendingListing,
-    approveStaffWorkProduct, rejectStaffWorkProduct,
+    pendingListingReportId, dismissPendingListing, justFiledReportId,
   } = useGameStore(useShallow((state) => ({
     gameState: state.gameState,
     selectPlayer: state.selectPlayer,
@@ -809,9 +864,8 @@ export function ReportHistory() {
     removeFromComparison: state.removeFromComparison,
     clearComparison: state.clearComparison,
     pendingListingReportId: state.pendingListingReportId,
+    justFiledReportId: state.justFiledReportId,
     dismissPendingListing: state.dismissPendingListing,
-    approveStaffWorkProduct: state.approveStaffWorkProduct,
-    rejectStaffWorkProduct: state.rejectStaffWorkProduct,
   })));
   const [selectedReport, setSelectedReport] = useState<ScoutReport | null>(() => {
     const requested = useGameStore.getState().requestedReportId;
@@ -826,6 +880,13 @@ export function ReportHistory() {
   if (!gameState) return null;
   const hasFinances = gameState.finances != null;
   const reportListings: ReportListing[] = gameState.finances?.reportListings ?? [];
+  const closedAuctions = new Map<string, ReportListing[]>();
+  for (const listing of reportListings) {
+    if (listing.status === "active" || !listingBidCount(listing)) continue;
+    const previous = closedAuctions.get(listing.reportId) ?? [];
+    previous.push(listing);
+    closedAuctions.set(listing.reportId, previous);
+  }
 
   // Build a lookup: reportId -> active listing (most recent non-withdrawn/expired)
   const listingByReportId = reportListings.reduce<Record<string, ReportListing>>((acc, listing) => {
@@ -840,26 +901,8 @@ export function ReportHistory() {
     .sort(
     (a, b) => b.submittedSeason - a.submittedSeason || b.submittedWeek - a.submittedWeek
   );
-  const seasonLength = getSeasonLength(gameState.fixtures, gameState.currentSeason);
-  const staffWorkQueue = gameState.finances
-    ? rankStaffWorkProducts(
-        (gameState.finances.staffWorkProducts ?? []).filter(
-          (product) => product.status === "awaitingReview",
-        ),
-        gameState.finances,
-        {
-          week: gameState.currentWeek,
-          season: gameState.currentSeason,
-        },
-        seasonLength,
-      )
-    : [];
-  const staffReviewUsedThisWeek = (gameState.finances?.staffWorkProducts ?? []).some(
-    (product) =>
-      product.reviewerId === gameState.scout.id
-      && product.reviewedSeason === gameState.currentSeason
-      && product.reviewedWeek === gameState.currentWeek,
-  );
+  const staffWorkQueueCount = (gameState.finances?.staffWorkProducts ?? [])
+    .filter(product => product.status === "awaitingReview").length;
 
   // Build lookup of transfer records by report ID for outcome display
   const transferByReportId = new Map<string, TransferRecord>();
@@ -953,6 +996,7 @@ export function ReportHistory() {
     : undefined;
   const reportWorkspaceViewModel = buildReportWorkspaceViewModel({
     gameState,
+    justFiledReportId,
     reports,
     casesNeedingDelivery,
     awaitingDecisionDeliveries,
@@ -960,7 +1004,7 @@ export function ReportHistory() {
     listingByReportId,
     comparisonReportIds,
     pendingListingReportId,
-    staffWorkQueueCount: staffWorkQueue.length,
+    staffWorkQueueCount,
     journalEntryCount: journalEntries.length,
     activeListingsCount,
     pendingBidsCount: totalPendingBids,
@@ -1126,12 +1170,15 @@ export function ReportHistory() {
   const renderListingBids = (listing: ReportListing) => (
     <div className="space-y-2">
       <p className="text-xs font-medium text-zinc-400">
-        Bids on this listing ({listing.bids.filter((b) => b.status === "pending").length} pending)
+        {listing.status === "active" ? `Bids on this listing (${listing.bids.filter((bid) => bid.status === "pending").length} pending)`
+          : `Season ${listing.listedSeason}, week ${listing.listedWeek} · ${listing.status}`}
       </p>
-      {listing.bids.map((bid: MarketplaceBid) => {
+      {readListingBids(listing).map((bid: MarketplaceBid) => {
         const club = gameState.clubs[bid.clubId];
         const clubName = club?.name ?? "Unknown Club";
         const isUpgrade = bid.isExclusiveUpgrade === true;
+        const receipt = bid.status === "accepted" && gameState.finances
+          ? reportSaleReceipt(gameState.finances, listing.id, bid.clubId) : undefined;
         return (
           <div
             key={bid.id}
@@ -1156,7 +1203,7 @@ export function ReportHistory() {
                   £{bid.amount.toLocaleString()}
                 </span>
               </Tooltip>
-              {isUpgrade && bid.status === "pending" && (
+              {isUpgrade && (
                 <Badge className="border-amber-500/40 bg-amber-500/20 text-xs text-amber-400">
                   EXCLUSIVE UPGRADE
                 </Badge>
@@ -1176,7 +1223,13 @@ export function ReportHistory() {
                 <span className="text-zinc-500">expires wk {bid.expiryWeek}</span>
               )}
             </div>
-            {bid.status === "pending" && (
+            {listing.status !== "active" && (
+              <p className="text-zinc-300">Bid made S{bid.placedSeason} W{bid.placedWeek}{bid.bidReason ? ` · ${bid.bidReason}` : ""}</p>
+            )}
+            {receipt && (
+              <p className="text-emerald-300">Paid £{receipt.amount.toLocaleString()} · S{receipt.season} W{receipt.week}</p>
+            )}
+            {listing.status === "active" && bid.status === "pending" && (
               <div className="flex flex-wrap items-center gap-1 sm:ml-auto">
                 {isUpgrade && (
                   <span className="mr-1 flex items-center gap-0.5 text-xs text-amber-400/70">
@@ -1215,12 +1268,30 @@ export function ReportHistory() {
     </div>
   );
 
+  const renderBidHistoryButton = (reportId: string) => {
+    if (!closedAuctions.has(reportId)) return null;
+    const key = `history:${reportId}`;
+    return (
+      <Button size="sm" variant="ghost" aria-expanded={expandedBidsListingId === key}
+        onClick={() => setExpandedBidsListingId(expandedBidsListingId === key ? null : key)}>
+        Bid history
+      </Button>
+    );
+  };
+
+  const renderClosedAuctions = (reportId: string) => (
+    <div className="space-y-3" role="region" aria-label="Bid history">
+      {closedAuctions.get(reportId)?.map(listing => <div key={listing.id}>{renderListingBids(listing)}</div>)}
+    </div>
+  );
+
   const renderReportActions = (
     report: ScoutReport,
     playerName: string,
     listing: ReportListing | undefined,
   ) => (
     <div className="flex flex-wrap items-center gap-1.5">
+      {renderBidHistoryButton(report.id)}
       <Button
         size="sm"
         variant="ghost"
@@ -1465,7 +1536,7 @@ export function ReportHistory() {
                               </span>
                               {report.reputationDelta !== undefined ? (
                                 <span className={`text-xs font-semibold ${report.reputationDelta >= 0 ? "text-emerald-400" : "text-red-400"}`}>
-                                  Rep {report.reputationDelta >= 0 ? "+" : ""}{report.reputationDelta}
+                                  Rep {signedStanding(report.reputationDelta)}
                                 </span>
                               ) : null}
                             </div>
@@ -1493,6 +1564,7 @@ export function ReportHistory() {
                         <div className="mt-4">
                           {renderReportActions(report, playerName, listing)}
                         </div>
+                        {expandedBidsListingId === `history:${report.id}` && renderClosedAuctions(report.id)}
 
                         {listing && expandedBidsListingId === listing.id && listing.bids.length > 0 && (
                           <div className="mt-4 border-t border-[#27272a] pt-4">
@@ -1582,7 +1654,7 @@ export function ReportHistory() {
                           <td className="px-4 py-3">
                             {report.reputationDelta !== undefined ? (
                               <span className={`text-xs font-semibold ${report.reputationDelta >= 0 ? "text-emerald-400" : "text-red-400"}`}>
-                                {report.reputationDelta >= 0 ? "+" : ""}{report.reputationDelta}
+                                {signedStanding(report.reputationDelta)}
                               </span>
                             ) : (
                               <span className="text-zinc-600 text-xs">—</span>
@@ -1669,6 +1741,7 @@ export function ReportHistory() {
                                       Listed
                                     </Badge>
                                   )}
+                                  {renderBidHistoryButton(report.id)}
                                   {listing?.status === "active" && listing.bids.filter((b) => b.status === "pending").length > 0 && (
                                     <Button
                                       size="sm"
@@ -1780,6 +1853,9 @@ export function ReportHistory() {
                             </td>
                           </tr>
                         )}
+                        {expandedBidsListingId === `history:${report.id}` && (
+                          <tr><td colSpan={9} className="px-4 py-3">{renderClosedAuctions(report.id)}</td></tr>
+                        )}
                       </React.Fragment>
                       );
                     })}
@@ -1817,116 +1893,7 @@ export function ReportHistory() {
           </CardContent>
         </Card>}
 
-        {staffWorkQueue.length > 0 && (
-          <Card
-            id="report-staff-queue"
-            className="mt-6 border-sky-800/60 bg-sky-950/20"
-            data-testid="staff-work-review-queue"
-          >
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Staff leads awaiting your review</CardTitle>
-              <p className="text-sm text-zinc-300">
-                Agency scale now creates sign-off pressure: you can review one work product per week, and delayed client work loses sign-off quality before it reaches a club.
-              </p>
-            </CardHeader>
-            <CardContent className="space-y-3 pt-0">
-              {staffWorkQueue.slice(0, 4).map(({ product, preview }) => {
-                const player = resolvePlayerEntity(gameState, product.playerId)?.player;
-                return (
-                  <article key={product.id} className="rounded-lg border border-zinc-700 bg-zinc-950/75 p-4">
-                    <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-semibold text-white">
-                            {player ? `${player.firstName} ${player.lastName}` : "Unknown player"}
-                          </p>
-                          <Badge variant="outline">{product.employeeName}</Badge>
-                          <Badge variant="secondary">Work quality {product.qualityScore}</Badge>
-                          <Badge
-                            variant={
-                              preview.priority === "critical"
-                                ? "destructive"
-                                : preview.priority === "high"
-                                  ? "warning"
-                                  : preview.priority === "standard"
-                                    ? "secondary"
-                                    : "outline"
-                            }
-                          >
-                            {preview.priorityLabel}
-                          </Badge>
-                          <Badge
-                            variant={
-                              preview.deliveryRisk === "blocked"
-                                ? "destructive"
-                                : preview.deliveryRisk === "atRisk"
-                                  ? "warning"
-                                  : preview.deliveryRisk === "safe"
-                                    ? "success"
-                                    : "outline"
-                            }
-                          >
-                            {preview.deliveryRiskLabel}
-                          </Badge>
-                        </div>
-                        <p className="mt-2 text-xs text-zinc-400">{preview.priorityReason}</p>
-                        <div className="mt-3 flex flex-wrap gap-2 text-xs text-zinc-300">
-                          <span className="rounded-full border border-zinc-700 px-2 py-1">
-                            Sign-off now {preview.signedOffQualityScore}/100
-                          </span>
-                          <span className="rounded-full border border-zinc-700 px-2 py-1">
-                            Next week {preview.nextWeekSignedOffQualityScore}/100
-                          </span>
-                          {preview.reviewDebtPenalty > 0 && (
-                            <span className="rounded-full border border-amber-500/40 bg-amber-950/20 px-2 py-1 text-amber-200">
-                              Review debt -{preview.reviewDebtPenalty}
-                            </span>
-                          )}
-                          {preview.deadline && (
-                            <span className="rounded-full border border-zinc-700 px-2 py-1">
-                              Client checkpoint S{preview.deadline.season} W{preview.deadline.week}
-                            </span>
-                          )}
-                        </div>
-                        <ul className="mt-3 space-y-1 text-sm text-zinc-300">
-                          {product.signals.map((signal) => (
-                            <li key={signal.id}>
-                              <span className="font-medium capitalize text-zinc-200">{signal.category}:</span>{" "}
-                              {signal.statement} <span className="text-zinc-500">({signal.confidence})</span>
-                            </li>
-                          ))}
-                        </ul>
-                        <p className="mt-3 text-xs text-amber-200/80">{product.limitation}</p>
-                      </div>
-                      <div className="flex shrink-0 flex-wrap gap-2">
-                        <Button
-                          size="sm"
-                          className="min-h-11"
-                          disabled={staffReviewUsedThisWeek}
-                          onClick={() => approveStaffWorkProduct(product.id)}
-                        >
-                          Approve lead
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="min-h-11"
-                          disabled={staffReviewUsedThisWeek}
-                          onClick={() => rejectStaffWorkProduct(product.id)}
-                        >
-                          Reject
-                        </Button>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-              {staffReviewUsedThisWeek && (
-                <p className="text-xs text-zinc-400">You have used this week&apos;s sign-off slot. Remaining leads stay in queue, but client-linked items will keep losing sign-off quality while they wait.</p>
-              )}
-            </CardContent>
-          </Card>
-        )}
+        <StaffWorkQueue state={gameState} />
 
         <WorkspaceDisclosure
           className="mt-6"
@@ -2081,6 +2048,7 @@ export function ReportHistory() {
 
                     {isExpanded && (
                       <div className="mt-4 space-y-4 border-t border-[#27272a] pt-4">
+                        <FieldJournalNotes entry={entry} />
                         {entry.notes.length > 0 && (
                           <div>
                             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">
@@ -2169,6 +2137,7 @@ export function ReportHistory() {
       {selectedReport && (
         <ReportDetailModal
           report={selectedReport}
+          journal={gameState.reflectionJournal ?? {}}
           playerName={selectedPlayerName}
           transferRecord={transferByReportId.get(selectedReport.id)}
           brief={selectedBrief}

@@ -116,3 +116,27 @@ export function buildStandings(
 
   return standings;
 }
+
+/** Registered teams can share a cup table without changing their domestic league. */
+export function continentalTable(edition: import("../world/continentalCompetition").ContinentalCompetition,
+  fixtures: Record<string, Fixture>): StandingEntry[] {
+  const standings = Object.fromEntries(Object.keys(edition.squads).map(id => [id, createStanding(id)]));
+  for (const id of edition.fixtureIds) {
+    const fixture = fixtures[id];
+    if (fixture?.played && fixture.leagueId === edition.id && fixture.season === edition.season) tallyFixture(standings, fixture);
+  }
+  return Object.values(standings).sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference
+    || b.goalsFor - a.goalsFor || a.clubId.localeCompare(b.clubId));
+}
+
+export function continentalChampions(edition: import("../world/continentalCompetition").ContinentalCompetition,
+  fixtures: Record<string, Fixture>, table = continentalTable(edition, fixtures)): string[] {
+  if (!edition.fixtureIds.length || !edition.fixtureIds.every(id => {
+    const f = fixtures[id];
+    return f?.played && f.leagueId === edition.id && f.season === edition.season
+      && Number.isSafeInteger(f.homeGoals) && f.homeGoals! >= 0 && Number.isSafeInteger(f.awayGoals) && f.awayGoals! >= 0;
+  })) return [];
+  const winner = table[0];
+  return winner?.played ? table.filter(row => row.points === winner.points && row.goalDifference === winner.goalDifference
+    && row.goalsFor === winner.goalsFor).map(c => c.clubId) : [];
+}

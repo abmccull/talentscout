@@ -14,12 +14,14 @@ import type {
   PlacementReport,
   Club,
   Scout,
+  ScoutReport,
   Observation,
   Player,
   ConvictionLevel,
   League,
 } from "@/engine/core/types";
 import { indexLatestPlayerReports } from "@/engine/reports/reportAccountability";
+import { canPitchPlacementReport, countPlacementPositionCompetition, getPlacementReportAudience } from "./placementOffers";
 import { normalizeCountryKey } from "@/lib/country";
 import { getTransferFlowProbability } from "@/engine/world/transfers";
 import { calculatePlayerWeeklyWage } from "@/engine/finance/wages";
@@ -95,7 +97,7 @@ export function generatePlacementReport(
   const qualityScore = Math.round(countFactor + confidenceFactor + reputationFactor + buzzFactor);
 
   // Generate a stable deterministic id from the constituent ids
-  const id = `pr_${youth.id.slice(0, 8)}_${targetClub.id.slice(0, 8)}_${scout.id.slice(0, 8)}_s${season}w${week}`;
+  const id = `pr_${youth.id}_${targetClub.id}_${scout.id}_s${season}w${week}`;
 
   return {
     id,
@@ -188,7 +190,7 @@ export function getEligibleClubsForPlacement(
   clubs: Club[],
   scout: Scout,
   leagues: Record<string, League> = {},
-  options: { preferredClubId?: string } = {},
+  options: { preferredClubId?: string; limit?: number } = {},
 ): Club[] {
   const youthCountry = normalizeCountryKey(youth.country);
   const clubCountry = (club: Club) => normalizeCountryKey(leagues[club.leagueId]?.country);
@@ -232,18 +234,74 @@ export function getEligibleClubsForPlacement(
         b.youthAcademyRating - a.youthAcademyRating
       );
     })
-    .slice(0, 10);
+    .slice(0, options.limit ?? 10);
 }
 
-/** A filed audience is binding. Planning and delivery may only use an eligible club. */
+/** Preserve the current judgment for each recipient. A newer pass supersedes earlier recommendations in that scope. */
+export function getPlacementSourceReport(state: GameState, youth: UnsignedYouth, clubId?: string): ScoutReport | undefined {
+  const authored = Object.values(state.reports).filter(report => report.playerId === youth.player.id
+    && (!clubId || canPitchPlacementReport(state, report, clubId)));
+  return indexLatestPlayerReports(authored, state.scout.id).get(youth.player.id);
+}
+
 export function getPlacementPitchOptions(state: GameState, targetId: string) {
   const youth = state.unsignedYouth[targetId]
-    ?? Object.values(state.unsignedYouth).find((entry) => entry.player.id === targetId);
+    ?? Object.values(state.unsignedYouth).find(entry => entry.player.id === targetId);
   if (!youth || youth.placed || youth.retired) return undefined;
-  const report = indexLatestPlayerReports(Object.values(state.reports), state.scout.id).get(youth.player.id);
-  if (!report || report.recommendedAction === "pass") return undefined;
-  const clubs = getEligibleClubsForPlacement(
-    youth, Object.values(state.clubs), state.scout, state.leagues, { preferredClubId: report.intendedClubId },
-  );
-  return { youth, clubs: report.intendedClubId ? clubs.filter((club) => club.id === report.intendedClubId) : clubs };
+  const reports = Object.values(state.reports).filter(report => report.playerId === youth.player.id && report.scoutId === state.scout.id);
+  const report = indexLatestPlayerReports(reports, state.scout.id).get(youth.player.id);
+  if (!report) return undefined;
+  const general: ScoutReport[] = [];
+  const named = new Map<string, ScoutReport[]>();
+  for (const authored of reports) {
+    const audience = getPlacementReportAudience(state, authored);
+    if (audience.restriction) continue;
+    if (!audience.targetClubId) general.push(authored);
+    else {
+      const list = named.get(audience.targetClubId) ?? [];
+      list.push(authored);
+      named.set(audience.targetClubId, list);
+    }
+  }
+  const latest = (versions: ScoutReport[]) => indexLatestPlayerReports(versions, state.scout.id).get(youth.player.id);
+  const generalSource = latest(general);
+  const busy = new Set<string>();
+  const previouslyPitched = new Map<string, Set<string>>();
+  for (const proposal of Object.values(state.placementReports ?? {})) {
+    if (proposal.unsignedYouthId !== youth.id) continue;
+    if (proposal.clubResponse === "pending") busy.add(proposal.targetClubId);
+    if (!proposal.reportId) continue;
+    const previous = previouslyPitched.get(proposal.targetClubId) ?? new Set<string>();
+    previous.add(proposal.reportId);
+    previouslyPitched.set(proposal.targetClubId, previous);
+  }
+  const sources: Record<string, ScoutReport> = {};
+  for (const club of Object.values(state.clubs)) {
+    if (busy.has(club.id)) continue;
+    const scoped = named.get(club.id);
+    const source = scoped ? latest([...general, ...scoped]) : generalSource;
+    if (!source || source.recommendedAction === "pass" || previouslyPitched.get(club.id)?.has(source.id)) continue;
+    sources[club.id] = source;
+  }
+  const ranked = getEligibleClubsForPlacement(youth, Object.keys(sources).map(id => state.clubs[id]), state.scout, state.leagues,
+    { limit: Number.POSITIVE_INFINITY });
+  const clubs = ranked.slice(0, 10);
+  if (ranked.length > clubs.length) {
+    // Give the strongest less-crowded route a place beside the highest-rated academies.
+    let fewest = countPlacementPositionCompetition(state, ranked[0], youth.player.position);
+    let pathwayClub = ranked[0];
+    for (const club of ranked.slice(1)) {
+      const count = countPlacementPositionCompetition(state, club, youth.player.position);
+      if (count < fewest) { fewest = count; pathwayClub = club; }
+    }
+    if (!clubs.includes(pathwayClub)) clubs[clubs.length - 1] = pathwayClub;
+    // Keep every expressly named eligible audience visible, including a busy league's smaller employer.
+    const mandate = state.finances?.goalkeeperMandate;
+    const trialClub = mandate?.advice?.alternative?.prospect.playerId === youth.player.id && mandate.vacancy !== "filled"
+      && mandate.season === state.currentSeason && state.currentWeek <= mandate.closingWeek ? mandate.clubId : undefined;
+    for (const club of ranked) if ((named.has(club.id) || club.id === trialClub) && !clubs.includes(club)) clubs.push(club);
+  }
+  if (!clubs.length && report.recommendedAction === "pass") return undefined;
+  const reportByClubId = Object.fromEntries(clubs.map(club => [club.id, sources[club.id]]));
+  return { youth, clubs, report, reportByClubId };
 }

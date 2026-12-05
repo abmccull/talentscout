@@ -1,6 +1,6 @@
 /** Player movement, loans, transfers and their recorded outcomes. */
 
-import type { PlayerRole } from "./player";
+import type { GameDate, PlayerRole, Position } from "./player";
 import type { ConvictionLevel } from "./reports";
 import type { ClubFinancialObligationType } from "./world";
 
@@ -62,6 +62,21 @@ export type LoanOutcome =
   | "terminated";
 
 export interface LoanRecommendation {
+  /** Independent referral for temporary registration only. An ordinary club recommendation has no trial. */
+  agencyTrial?: {
+    roleCondition?: import("../../finance/clubRoleDemand").VacancyRoleReply;
+    callId: string;
+    ownerClubId: string;
+    reportId: string;
+    enquiryId: string;
+    position: Position;
+    incumbentIds: string[];
+    date: GameDate;
+    expires: GameDate;
+    status: "booked" | "passed" | "declined";
+    reason?: string;
+    footballDetail?: string;
+  };
   id: string;
   playerId: string;
   /** Recommended loan destination. */
@@ -176,6 +191,8 @@ export interface TransferSeasonParticipation {
   seasonLength: number;
   /** Played destination-club fixtures after the transfer date. */
   teamMatches: number;
+  /** Destination fixtures with eleven identifiable participating players on a completed team sheet. */
+  coveredTeamMatches?: number;
   appearances: number;
   /** Starts explicitly marked by the match engine. */
   starts: number;
@@ -221,6 +238,9 @@ export interface TransferRecord {
   reportId: string;
   /** Delivered opportunity responsible for the signing, retained after movement history is compacted. */
   recruitmentOpportunityId?: string;
+  /** The specific report delivered to this destination, frozen against its completed registration. */
+  deliveredReportId?: string;
+  registrationMovementId?: string;
   /** Player's CA at the time of transfer. */
   caAtTransfer: number;
   /** Player's current CA (updated each season). */

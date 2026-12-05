@@ -7,12 +7,11 @@ import { createRNG } from "@/engine/rng";
 import { observePlayerLight } from "@/engine/scout/perception";
 import { createScoutingDecisionReceipt } from "@/engine/youth/decisionReviews";
 import {
-  buildSessionEvidenceCards,
   getEvidenceClaimOptions,
   getEvidenceUnknownOptions,
   getEvidenceNextTestOptions,
-  SCOUTING_QUESTIONS,
 } from "@/engine/scout/evidenceModel";
+import { interpretationsForFieldFact } from "@/engine/fieldwork/account";
 import { findTouchlineEncounter } from "@/engine/rivals/touchlineEncounter";
 import { getCommissionDisclosureRisk } from "@/engine/youth/caseWork";
 import { clientFieldworkOffers } from "@/engine/finance/clientFieldwork";
@@ -217,18 +216,17 @@ it("forks a real contested watch into an early introduction with delegated verif
   store().setSessionScoutingQuestion("execution");
   store().beginSession();
   function flagPassage() {
-    let s = store().activeSession!;
+    const s = store().activeSession!;
     const phase = s.phases[s.currentPhaseIndex];
     if (phase.isHalfTime) store().setSessionHalftimeApproach("challenge");
-    const lens = SCOUTING_QUESTIONS.find((q) => q.id === s.scoutingQuestionId)!.lens;
-    if (!s.players.find((p) => p.playerId === player.id)?.isFocused)
-      store().allocateSessionFocus(player.id, lens);
-    s = store().activeSession!;
-    const candidates = (s.cueReadings ?? []).filter(
-      (c) => c.phaseIndex === s.currentPhaseIndex && c.playerId === player.id,
-    );
-    const cue = candidates.find((c) => c.clarity !== "glimpse" && c.clarity !== "missed") ?? candidates[0];
-    if (cue) store().flagSessionMoment(cue.momentId, "needs_more_data");
+    const spell = s.fieldAccount!.witnessed.find(row => row.phaseIndex === phase.index);
+    const fact = spell?.facts.find(row => row.subject?.playerId === player.id);
+    if (!fact) return;
+    expect(store().fileFieldFact(fact.factId)).toBe(true);
+    const interpretation = interpretationsForFieldFact(fact)[0];
+    if (interpretation) expect(store().addFieldReading(fact.factId, {
+      interpretation, reaction: "interesting", note: fact.text, nextTest: "Look again under pressure.",
+    })).toBe(true);
   }
   for (let i = 0; i < 3 && store().activeSession?.state === "active"; i++) {
     flagPassage();
@@ -258,13 +256,13 @@ it("forks a real contested watch into an early introduction with delegated verif
       guard++
     ) {
       flagPassage();
+      if (store().activeSession!.currentPhaseIndex === contested.phases.length - 1) {
+        expect(store().finishFieldwork(player.id)).toBe(true);
+        break;
+      }
       store().advanceSessionPhase();
     }
-    const reflection = store().activeSession!;
-    expect(reflection.state).toBe("reflection");
-    for (const card of buildSessionEvidenceCards(reflection))
-      store().classifySessionEvidence(card.id, card.classification);
-    store().endObservationSession();
+    expect(store().activeSession).toBeNull();
     const observed = store().gameState!;
     const cards = Object.values(observed.reflectionJournal)
       .flatMap((j) => j.evidenceCards ?? [])

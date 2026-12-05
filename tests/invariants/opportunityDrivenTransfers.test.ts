@@ -241,6 +241,56 @@ function createState(overrides: {
 }
 
 describe("opportunity-driven transfers", () => {
+  it("a second buyer's unsuccessful enquiry leaves other offers and subsequent weekly randomness intact", () => {
+    const market = createState();
+    const sent = { season: 1, week: 5 }, expires = { season: 1, week: 12 };
+    market.seniorIntroductions = {};
+    market.prospectBacking = {};
+    for (const id of ["second-A", "second-B"]) {
+      const player = { ...market.players[REPORT.playerId], id: id + "-player" };
+      const buyer = { ...market.clubs["club-other"], id: id + "-club" };
+      const report = { ...REPORT, id: id + "-report", playerId: player.id, caseId: id + "-file" };
+      const delivery: ReportDelivery = { id, clubId: buyer.id, caseId: report.caseId, reportId: report.id,
+        channel: "seniorIntroduction", status: "delivered", deliveredSeason: sent.season, deliveredWeek: sent.week };
+      const original = "first-refusal-" + id;
+      market.players[player.id] = player;
+      market.clubs[player.clubId].playerIds.push(player.id);
+      market.clubs[buyer.id] = buyer;
+      market.leagues[buyer.leagueId].clubIds.push(buyer.id);
+      market.reports[report.id] = report;
+      market.reportDeliveries[id] = delivery;
+      market.seniorIntroductions[id] = { id, backingCaseId: original, sent, expires, status: "open",
+        source: { kind: "report", id: report.id }, pathway: "transfer", priorMovementIds: [], ownerClubId: player.clubId,
+        playerId: player.id, clubId: buyer.id, scoutId: REPORT.scoutId,
+        quoted: { id: id + "-quote", sourceId: id, playerId: player.id, clubId: buyer.id, pathway: "firstTeam",
+          choice: "guaranteed", label: "Registration fee", quoted: sent, clauses: [] } };
+      market.prospectBacking[original] = { id: original, playerId: player.id, playerName: player.lastName,
+        clubId: "original-office", clubName: "Original office", ownerClubId: player.clubId, reportId: report.id,
+        position: player.position, opened: sent, expires, blocker: "budget", originalReason: "Could not fund the move.",
+        status: "referred", referralId: id, destination: { clubId: buyer.id, clubName: buyer.name, position: player.position,
+          contact: "Recruitment director", need: "Cover", fee: 15, question: "firstTouch", context: "In traffic", label: "First touch" },
+        history: [{ kind: "refer", clubId: buyer.id, sourceId: id, text: "Report sent", date: sent }] };
+    }
+    function play(seed: string, active: string[]) {
+      const reportDeliveries = Object.fromEntries([DELIVERY.id, ...active].map(id => [id, market.reportDeliveries[id]]));
+      const rng = createRNG(seed);
+      const deals = selectOpportunityDrivenTransfers({ ...market, reportDeliveries }, rng, { maxTransfers: 3 });
+      return { buyers: deals.map(t => t.toClubId).sort(), next: rng.next() };
+    }
+    const combinations = new Set<string>();
+    for (let n = 0; n < 64; n++) {
+      const seed = "second-office-stream-" + n;
+      const routine = play(seed, []), a = play(seed, ["second-A"]), b = play(seed, ["second-B"]);
+      const together = play(seed, ["second-A", "second-B"]);
+      expect(together.buyers).toEqual([...new Set([...a.buyers, ...b.buyers])].sort());
+      expect(together.buyers.includes("club-target")).toBe(routine.buyers.includes("club-target"));
+      expect([a.next, b.next, together.next]).toEqual([routine.next, routine.next, routine.next]);
+      expect(play(seed, ["second-B", "second-A"])).toEqual(together);
+      combinations.add([a.buyers.includes("second-A-club"), b.buyers.includes("second-B-club")].join("/"));
+    }
+    expect(combinations.size).toBe(4);
+  });
+
   it("prefers a valid delivered opportunity for the receiving club", () => {
     const actingSeed = Array.from({ length: 100 }, (_, index) => `opportunity-valid-${index}`)
       .find((seed) => selectOpportunityDrivenTransfers(
@@ -258,6 +308,7 @@ describe("opportunity-driven transfers", () => {
     );
 
     expect(transfers).toHaveLength(1);
+    expect(transfers[0].backingReferralId).toBeUndefined();
     expect(transfers[0]).toMatchObject({
       playerId: "player-1",
       fromClubId: "club-source",

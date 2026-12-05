@@ -1,10 +1,13 @@
 "use client";
 
+import { formatStanding } from "@/engine/career/standingDisplay";
+
 import { useState, useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { useGameStore, type GameScreen } from "@/stores/gameStore";
 import { useTutorialStore, type TutorialSequenceId } from "@/stores/tutorialStore";
-import { shouldLockGuidedNavigation } from "@/components/game/tutorial/guidedSession";
+import { allowsFiledCaseReview, shouldLockGuidedNavigation } from "@/components/game/tutorial/guidedSession";
 import { ScreenHelpButton } from "@/components/game/tutorial/ScreenHelpButton";
 import { GuidedChecklist } from "@/components/game/tutorial/GuidedChecklist";
 import { ScoutAvatar } from "@/components/game/ScoutAvatar";
@@ -20,6 +23,7 @@ import {
 } from "@/engine/youth/youthCaseFocus";
 import { useDialogFocusTrap } from "@/lib/a11y/useDialogFocusTrap";
 import { getCareerElapsedWeeks } from "@/engine/core/gameDate";
+import { AGENCY_CASH_FLOOR, AGENCY_INSOLVENT_CLOSES, agencyCash } from "@/engine/finance/agencySolvency";
 import { selectLatestReportsByCase } from "@/engine/reports/reportAccountability";
 import {
   getYouthEarlyAccessNavigationEntries,
@@ -117,6 +121,7 @@ function getNavSections(specialization: string, youthEarlyAccess: boolean): NavS
         { screen: "training", label: "Training", icon: BookOpen },
         { screen: "finances", label: "Finances", icon: Wallet },
         { screen: "agency", label: "Agency", icon: Building2 },
+        { screen: "alumniDashboard", label: "Player portfolio", icon: Award },
       ],
     },
     {
@@ -130,7 +135,6 @@ function getNavSections(specialization: string, youthEarlyAccess: boolean): NavS
         { screen: "rivals", label: "Rivals", icon: Swords },
         { screen: "npcManagement", label: "Scouts", icon: UserCheck },
         { screen: "internationalView", label: "International", icon: Globe },
-        { screen: "alumniDashboard", label: "Alumni", icon: Award },
         { screen: "analytics", label: "Analytics", icon: BarChart3 },
         { screen: "leaderboard", label: "Leaderboard", icon: Award },
       ],
@@ -243,15 +247,14 @@ function getNavVisibility(
     case "youthScouting":
       return specialization === "youth" || tier >= 3;
 
-    // Discoveries, Analytics, Alumni: Tier 3+
+    // Discoveries and Analytics: Tier 3+
     case "discoveries":
     case "analytics":
-    case "alumniDashboard":
       return tier >= 3;
 
-    // Agency: Tier 3+
+    // Independent scouts can supervise a trainee from their home office.
     case "agency":
-      return tier >= 3 || effectiveWeek >= 12;
+      return ctx.careerPath === "independent" || tier >= 3 || effectiveWeek >= 12;
 
     // NPC Management: Tier 4+
     case "npcManagement":
@@ -275,6 +278,8 @@ function getNavLockState(
   return null;
 }
 
+const AchievementToast = dynamic(() => import("./AchievementToast").then(module => module.AchievementToast));
+
 export function GameLayout({
   children,
   chrome = "workspace",
@@ -286,6 +291,7 @@ export function GameLayout({
     currentScreen,
     setScreen,
     autosaveError,
+    solvency,
     saveRecoveryNotice,
     hasGame,
     currentWeek,
@@ -313,6 +319,7 @@ export function GameLayout({
       currentScreen: state.currentScreen,
       setScreen: state.setScreen,
       autosaveError: state.autosaveError,
+      solvency: gameState?.finances?.agencySolvency,
       saveRecoveryNotice: state.saveRecoveryNotice,
       hasGame: gameState !== null,
       currentWeek: gameState?.currentWeek ?? 0,
@@ -360,6 +367,7 @@ export function GameLayout({
   const { playSFX } = useAudio();
   const guidedSessionInProgress = useTutorialStore((state) => state.guidedSessionActive);
   const currentGuidedTask = useTutorialStore((state) => state.currentGuidedTask);
+  const hasFiledReport = useGameStore(({ gameState }) => currentGuidedTask === "advancedWeek" && Boolean(gameState && Object.values(gameState.reports ?? {}).some(report => report.scoutId === gameState.scout.id)));
   // A stale task absent from this career's mentor catalog cannot lock navigation.
   const guidedSessionActive = shouldLockGuidedNavigation(guidedSessionInProgress, currentGuidedTask);
 
@@ -483,6 +491,7 @@ export function GameLayout({
 
   function isGuidedNavigationLocked(screen: GameScreen): boolean {
     if (!guidedSessionActive) return false;
+    if (allowsFiledCaseReview(currentGuidedTask, hasFiledReport, screen)) return false;
     if (screen === currentScreen) return false;
     return screen !== guidedNavigationDestination;
   }
@@ -560,7 +569,7 @@ export function GameLayout({
           <button
             ref={menuButtonRef}
             onClick={() => setSidebarOpen(true)}
-            disabled={guidedSessionActive}
+            disabled={guidedSessionActive && !allowsFiledCaseReview(currentGuidedTask, hasFiledReport, "dashboard")}
             title={guidedSessionActive ? "Finish the highlighted tutorial step first" : undefined}
             className={`flex h-11 w-11 items-center justify-center rounded-lg text-zinc-300 transition hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 ${firstHourFocus} disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent`}
             aria-label="Open navigation menu"
@@ -773,10 +782,10 @@ export function GameLayout({
           </div>
           <div className="mt-2 flex items-center justify-between text-xs">
             <span className="text-zinc-400">Reputation</span>
-            <span className="text-[color:var(--success)]">{Math.round(scoutReputation)}</span>
+            <span className="text-[color:var(--success)]">{formatStanding(scoutReputation)}</span>
           </div>
           <div role="progressbar" aria-label="Reputation" aria-valuemin={0} aria-valuemax={100}
-            aria-valuenow={Math.round(scoutReputation)} className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+            aria-valuenow={scoutReputation} className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
             <div
               className="h-full rounded-full bg-[color:var(--success)] transition-all"
               style={{ width: `${scoutReputation}%` }}
@@ -865,7 +874,15 @@ export function GameLayout({
             </button>
           </div>
         )}
+        {!watchChrome && solvency?.status === "atRisk" && (
+          <aside aria-label="Agency insolvency warning" className="border-y border-amber-400/45 bg-amber-950 px-4 py-2.5 text-sm text-amber-100">
+            <strong>Agency insolvency warning · {solvency.closes.length}/{AGENCY_INSOLVENT_CLOSES} weeks</strong>
+            <p>Close at {agencyCash(AGENCY_CASH_FLOOR)} or higher to reset the count. {AGENCY_INSOLVENT_CLOSES - solvency.closes.length === 1 ? "One more week below the limit ends this career." : `${AGENCY_INSOLVENT_CLOSES - solvency.closes.length} more consecutive weeks below the limit end this career.`}</p>
+            {currentScreen !== "finances" && <button type="button" className="min-h-9 font-medium underline underline-offset-4" onClick={() => setScreen("finances")}>Review agency finances</button>}
+          </aside>
+        )}
         {!watchChrome && guidedSessionActive && <div className="relative z-20 flex justify-end px-3"><GuidedChecklist /></div>}
+        {!watchChrome && <AchievementToast />}
         {children}
       </main>
     </div>

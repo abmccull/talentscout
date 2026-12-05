@@ -187,7 +187,9 @@ export function createWeeklyPlayerSimulationInputs(
   const ratingsByPlayerId = new Map<string, number>();
   const participants = new Set<string>();
   indexWeeklyFixturePlayers(fixtures, ratingsByPlayerId, participants);
-  return { players: Object.values(roster), ratingsByPlayerId, participants };
+  // Save encoders may change record key order. Keep player draws attached to the same players.
+  const players = Object.values(roster).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return { players, ratingsByPlayerId, participants };
 }
 
 export function processFormMomentum(

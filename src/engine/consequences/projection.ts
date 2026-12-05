@@ -1,3 +1,4 @@
+import { careerDate, reconcileReputation } from "../career/reputationJournal";
 import type { Contact, GameState, Scout } from "@/engine/core/types";
 import type {
   ConsequenceCondition,
@@ -186,6 +187,8 @@ export function synchronizeConsequenceMetrics(
 export function projectConsequenceMetrics(
   gameState: GameState,
   consequenceState: ConsequenceEngineState,
+  appliedIds: readonly string[] = [],
+  sourceRecords = consequenceState,
 ): GameState {
   let scout = gameState.scout;
   let contacts = gameState.contacts;
@@ -212,7 +215,20 @@ export function projectConsequenceMetrics(
     if (isProjectedScoutMetricKey(metricKey)) {
       const field = SCOUT_METRICS[metricKey];
       if (scout[field] !== value) {
-        scout = { ...scout, [field]: value };
+        if (field === "reputation") {
+          const reasons = new Set<string>();
+          for (const id of appliedIds) {
+            const effect = sourceRecords.consequences[id];
+            if (!effect?.effects.some(item => item.type === "adjustMetric" && item.metricKey === metricKey)) continue;
+            const decision = sourceRecords.decisions[effect.decisionId];
+            const option = decision?.options.find(item => item.id === decision.selectedOptionId);
+            if (option) reasons.add(option.label);
+          }
+          scout = reconcileReputation({ ...scout, reputation: value }, careerDate(gameState),
+            [...reasons].join(" · ") || "Outcome of a scouting decision", scout.reputation);
+        } else {
+          scout = { ...scout, [field]: value };
+        }
       }
       continue;
     }

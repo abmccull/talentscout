@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { useGameStore, type SaveSlotSummary } from "@/stores/gameStore";
+import { useMenuGameStore as useGameStore, type SaveSlotSummary } from "@/stores/gameStoreCore";
 import { useAuthStore } from "@/stores/authStore";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +23,8 @@ import { ScreenBackground } from "@/components/ui/screen-background";
 import { saveConflictCopy } from "./saveConflictCopy";
 import { APP_VERSION_LABEL } from "@/config/version";
 import { AuthModal } from "./AuthModal";
+import { hasNoLocalSaveDatabase } from "@/lib/saveDatabase";
+import { isSteamRuntimeConfigured } from "@/lib/steam/steamInterface";
 import { SUPABASE_CONFIGURED } from "@/lib/supabaseConfiguration";
 import { getScenarioById } from "@/engine/scenarios/scenarioSetup";
 import {
@@ -95,7 +97,18 @@ export function MainMenu() {
   const splashTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
-    void refreshSaveSlots();
+    let current = true;
+    const discoverSaves = async () => {
+      const { gameState, saveSlots, saveRecoveryCopies, saveSyncStatus } = useGameStore.getState();
+      const hasKnownData = gameState || saveSlots.length || saveRecoveryCopies.length
+        || saveSyncStatus.pendingCount || saveSyncStatus.failedCount || saveSyncStatus.lastError;
+      const hasRemoteSource = isSteamRuntimeConfigured()
+        || (BETA_CLOUD_SAVES_ENABLED && isAuthenticated && cloudSaveEnabled);
+      if (!hasKnownData && !hasRemoteSource && await hasNoLocalSaveDatabase()) return;
+      if (current) await refreshSaveSlots();
+    };
+    void discoverSaves();
+    return () => { current = false; };
   }, [refreshSaveSlots, isAuthenticated, cloudSaveEnabled]);
 
   useEffect(() => {

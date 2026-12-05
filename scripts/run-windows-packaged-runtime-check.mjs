@@ -247,6 +247,7 @@ async function connectToPackagedApp({ executable, profileDirectory, entryPath = 
     "--proxy-bypass-list=<-loopback>",
     "--host-resolver-rules=MAP * 127.0.0.1, EXCLUDE 127.0.0.1",
     "--disable-background-networking",
+    "--disable-webgl",
     "--no-first-run",
   ];
   const child = spawn(executable, launchArgs, {
@@ -317,8 +318,10 @@ async function attachPackagedApp(child, port, launchArgs) {
     }
   });
 
-  await page.waitForLoadState("domcontentloaded", { timeout: 30_000 });
-  await page.waitForURL(/^app:\/\/host\/play/, { timeout: 30_000 });
+  // CDP may attach after the initial document fired its lifecycle events.
+  // Wait for the live, trusted renderer and its document readiness instead.
+  await page.waitForFunction(() => location.protocol === "app:" && location.host === "host"
+    && location.pathname.startsWith("/play") && document.readyState !== "loading", undefined, { timeout: 60_000 });
 
   const cdp = await context.newCDPSession(page);
   await cdp.send("Network.enable");
@@ -329,6 +332,9 @@ async function attachPackagedApp(child, port, launchArgs) {
     uploadThroughput: 0,
     connectionType: "none",
   });
+  await cdp.send("Network.overrideNetworkState", {
+    offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0, connectionType: "none",
+  });
   // Browser networking controls do not disable the native Steam SDK. A fresh
   // isolated profile may proceed only when Steam cannot write externally.
   const steam = await steamUnavailableProbe(page);
@@ -337,20 +343,23 @@ async function attachPackagedApp(child, port, launchArgs) {
   }
 
   async function closeGracefully() {
-    try {
-      if (!page.isClosed()) await page.close({ runBeforeUnload: true });
-    } catch {
-      // The window may have already closed while Electron was quitting.
-    }
+    // Ask Electron's window to close, so its save-on-quit listener can finish.
+    // Closing the CDP target directly can destroy the renderer before it acknowledges the save.
+    const closeRequest = spawnSync("powershell.exe", [
+      "-NoProfile", "-NonInteractive", "-File",
+      fileURLToPath(new URL("./request-packaged-window-close.ps1", import.meta.url)),
+      "-ProcessIdentifier", String(child.pid),
+    ], { windowsHide: true, timeout: 15_000 });
+    const exited = await waitForProcessExit(child, 30_000);
     try {
       await browser.close();
     } catch {
       // The remote browser disappears when the Electron main process exits.
     }
-    const exited = await waitForProcessExit(child);
     if (!exited) await terminateProcessTree(child.pid);
     return {
       exitedWithoutForce: exited,
+      windowCloseRequested: closeRequest.status === 0,
       exitCode: child.exitCode,
       signalCode: child.signalCode,
       stdout,
@@ -393,25 +402,53 @@ async function requireCheckedRadio(radio, label) {
   throw new Error(`${label} was not selected within five seconds`);
 }
 
-async function createOfflineCareer(page) {
+async function createOfflineCareer(page, openingScreenshot) {
   await skipSplash(page);
   await page.getByRole("button", { name: "Start Youth Scout Career" }).click();
   await page.locator("#scout-first-name").fill("Offline");
   await page.locator("#scout-last-name").fill("Verifier");
   await page.getByText("Field Investigator", { exact: true }).click();
-  await page.getByRole("button", { name: "Take the call", exact: true }).click();
+  if (openingScreenshot) {
+    // Pin the public opening for comparable offline account and save evidence.
+    await page.getByRole("button", { name: "Customize scout first", exact: true }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByLabel("World Seed", { exact: true }).fill("fieldwork-offline-check");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("button", { name: "Begin Career", exact: true }).click();
+  } else {
+    await page.getByRole("button", { name: "Take the call", exact: true }).click();
+  }
   await page.getByRole("button", { name: "Watch the match", exact: true }).click({ timeout: 60_000 });
-  await page.getByRole("button", { name: /^Use technical lens for / }).click();
-  await page.getByRole("button", { name: /^Remove focus from / }).first().waitFor({ state: "visible" });
-  await page.locator('[data-tutorial-id="observation-advance-to-standout"]:visible').click();
-  await page.locator('[data-tutorial-id="observation-flag-moment"]:visible').click();
-  await page.locator('[data-tutorial-id="observation-promising-reaction"]:visible').click();
-  await page.getByRole("button", { name: /^Confirm the first read\b/ }).click();
-  const controls = page.getByTestId("mobile-observation-controls");
-  await controls.getByRole("button", { name: "Next phase", exact: true }).click();
-  await controls.getByRole("button", { name: "Reflect on the watch", exact: true }).click();
-  await page.getByRole("group", { name: "What did this passage show?" }).getByRole("radio").first().check();
-  await page.getByRole("button", { name: "Complete Reflection", exact: true }).click();
+  const visit = page.getByTestId("fieldwork-reader");
+  await visit.waitFor({ timeout: 30_000 });
+  const mark = visit.getByTestId("fieldwork-mark");
+  let markedSubject;
+  for (;;) {
+    const subject = (await visit.locator("article h2").innerText()).trim();
+    if (await mark.isVisible() && !/^(Home|Away) \d+$/.test(subject)) {
+      await mark.click();
+      await visit.getByRole("status").filter({ hasText: "saved" }).waitFor();
+      markedSubject = subject;
+      break;
+    }
+    const focus = visit.getByTestId("fieldwork-focus");
+    if (await focus.isVisible()) {
+      const known = await focus.locator("option").evaluateAll(options =>
+        options.find(option => option.value && !/^(Home|Away) \d+$/.test(option.textContent.trim()))?.value);
+      if (known) await focus.selectOption(known);
+    }
+    const stay = visit.getByRole("button", { name: "Stay and watch", exact: true });
+    if (await stay.isVisible()) await stay.click();
+    const next = visit.getByTestId("fieldwork-next");
+    if (!await next.isVisible()) throw new Error("No named observation became available during the opening visit.");
+    await next.click();
+  }
+  if (openingScreenshot) await visit.screenshot({ path: openingScreenshot });
+  const account = await visit.innerText();
+  const retiredRequests = await page.evaluate(() => performance.getEntriesByType("resource")
+    .map(entry => entry.name).filter(url => /models\/touchline\/|touchline-(?:grass|broadleaf)\.webp/.test(url)));
+  const hasWebGL = await page.evaluate(() => Boolean(document.createElement("canvas").getContext("webgl2")));
+  await page.getByTestId("fieldwork-finish").click();
   await page.getByRole("button", { name: /Keep the name private/ }).click();
   await page.getByRole("heading", { name: "Write Scouting Report", exact: true }).waitFor();
   const fileTheName = page.getByRole("button", { name: "File the name", exact: true });
@@ -436,6 +473,7 @@ async function createOfflineCareer(page) {
     timeout: 60_000,
   });
   await page.getByText("Offline Verifier", { exact: true }).waitFor({ timeout: 30_000 });
+  return { account, markedSubject, retiredRequests, hasWebGL };
 }
 
 async function packagedWeeklyWorkerProbe(page) {
@@ -512,7 +550,7 @@ async function inspectPersistence(page, knownDamagedHead = null) {
         .toUpperCase();
     };
     const decodeRecord = async (row) => {
-      if (!row || row.schemaVersion !== 5 || !(row.compressedState instanceof Uint8Array)) {
+      if (!row || row.schemaVersion !== 6 || !(row.compressedState instanceof Uint8Array)) {
         throw new Error("Expected a v5 save journal row");
       }
       const { compressedState, headToken: _headToken, ...metadata } = row;
@@ -522,7 +560,7 @@ async function inspectPersistence(page, knownDamagedHead = null) {
       return { ...metadata, state: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) };
     };
     const manual = saves.find((record) => record.slot === 1);
-    const retainedDamagedHead = Boolean(expectedDamage && manual?.schemaVersion === 5
+    const retainedDamagedHead = Boolean(expectedDamage && manual?.schemaVersion === 6
       && manual.savedAt === expectedDamage.savedAt && manual.storageRevision === expectedDamage.storageRevision
       && manual.scoutName === expectedDamage.scoutName && manual.compressedState instanceof Uint8Array
       && manual.compressedState.length === 1 && manual.compressedState[0] === 0);
@@ -959,7 +997,7 @@ async function main() {
     "7za.exe",
   );
   const sevenZip = existsSync(bundledSevenZip) ? bundledSevenZip : "7z";
-  const archiveTest = spawnSync(sevenZip, ["t", INSTALLER], {
+  const archiveTest = spawnSync(sevenZip, ["t", "-mmt=1", INSTALLER], {
     cwd: ROOT,
     encoding: "utf8",
     windowsHide: true,
@@ -967,6 +1005,8 @@ async function main() {
   });
   evidence.installerInspection = {
     archiveIntegrityExitCode: archiveTest.status,
+    diagnostic: archiveTest.status === 0 ? null : (archiveTest.error?.message
+      ?? [archiveTest.stdout, archiveTest.stderr].filter(Boolean).join("\n").slice(-1500)),
     archiveIntegrityPassed: archiveTest.status === 0 && /Everything is Ok/.test(archiveTest.stdout),
     warning: /data after the end of archive/i.test(archiveTest.stdout)
       ? "Expected NSIS executable tail reported by 7-Zip"
@@ -998,7 +1038,11 @@ async function main() {
     const initialOffline = await offlineProbe(firstRun.page);
     const audio = await audioRangeProbe(firstRun.page);
     const steam = await steamUnavailableProbe(firstRun.page);
-    await createOfflineCareer(firstRun.page);
+    const fieldwork = await createOfflineCareer(firstRun.page, path.join(evidenceDir, "offline-opening-account.png"));
+    evidence.controls.packagedOfflineFieldwork = control(
+      fieldwork.account.length > 0 && !fieldwork.hasWebGL && fieldwork.retiredRequests.length === 0 ? "Passed" : "Failed",
+      fieldwork,
+    );
     const weeklyWorker = await packagedWeeklyWorkerProbe(firstRun.page);
     await openSettings(firstRun.page);
     await quickSaveToFirstSlot(firstRun.page);
@@ -1311,7 +1355,7 @@ async function main() {
   );
   evidence.controls.saveSchemaV5Compatibility = control(
     "Unverified",
-    "The packaged check requires a v5 golden career to round-trip and a pre-v5 import to be rejected while preserving the active v5 slot.",
+    "The packaged check requires a v5 golden career to round-trip and a pre-v5 import to be rejected while preserving the active slot on schema v6.",
   );
   evidence.controls.offlineReconnectNoDuplicateEffects = control(
     "Unverified",

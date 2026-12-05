@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import dynamic from "next/dynamic";
 import { canResolveSeasonEvent, getSeasonEventChoiceOptions } from "@/engine/core/seasonEventEffects";
 import { useGameStore } from "@/stores/gameStore";
+import { resolvePlayerDisplayName } from "@/lib/playerResolution";
 import type { GameScreen } from "@/stores/gameStore";
 import { useAudio } from "@/lib/audio/useAudio";
 import { GameLayout } from "./GameLayout";
@@ -47,7 +49,19 @@ import { useShallow } from "zustand/react/shallow";
 import { getActionableGossipItems } from "@/engine/network/gossip";
 import { ConsequenceDecisionCard } from "@/components/game/inbox/ConsequenceDecisionCard";
 import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
+import { ReserveDeadlineEntry } from "./agency/ProspectBackingEntry";
 import { collectYouthCasePlayerIds, shouldShowYouthInboxMessage } from "@/engine/youth/youthCaseFocus";
+
+const ProspectBackingCase = dynamic(() => import("./agency/ProspectBackingCase").then(module => module.ProspectBackingCase));
+
+// Earlier recordings of the trial decision identified their source introduction in the message ID.
+function backingCaseForMessage(message: InboxMessage): string | undefined {
+  if (message.relatedEntityType === "prospectBacking") return message.relatedId;
+  const suffix = "/trial/passed";
+  if (message.type === "feedback" && message.id.startsWith("senior-introduction:") && message.id.endsWith(suffix)) {
+    return message.id.slice(0, -suffix.length);
+  }
+}
 
 // ─── Message type config ──────────────────────────────────────────────────────
 
@@ -561,6 +575,7 @@ function MessageItem({
     ? `${seasonEvent.description}. Check your planner for scheduled activities.` : message.body;
   const relatedPlayerId = gossipItem?.playerId
     ?? (message.relatedEntityType === "player" ? message.relatedId : undefined);
+  const backingCaseId = isExpanded ? backingCaseForMessage(message) : undefined;
   const MessageContainer = isExpanded ? "div" : "button";
   const collapsedMessageProps = isExpanded
     ? {}
@@ -635,6 +650,7 @@ function MessageItem({
               <p className="text-sm text-zinc-300 leading-relaxed whitespace-pre-line">
                 {displayBody}
               </p>
+              {backingCaseId && <ProspectBackingCase caseId={backingCaseId} />}
               {relatedPlayerId && (
                 <div className="mt-3 flex gap-2">
                   <Button
@@ -654,6 +670,28 @@ function MessageItem({
                     Write Report
                   </Button>
                 </div>
+              )}
+              {(message.relatedEntityType === "agencyAgreement" || message.relatedEntityType === "placementAftercare") && message.relatedId && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" onClick={event => {
+                    event.stopPropagation();
+                    const playerId = message.relatedId!;
+                    const state = useGameStore.getState().gameState;
+                    useGameStore.setState({ portfolioReturnView: { search: state ? resolvePlayerDisplayName(state, playerId) : "",
+                      expanded: playerId, filter: "all", limit: 25 } });
+                    onOpenScreen?.("alumniDashboard");
+                  }}>{message.relatedEntityType === "placementAftercare" ? "Review family check-in" : "Review player and agreement"}</Button>
+                  {message.relatedEntityType === "agencyAgreement" && <Button size="sm" variant="outline" onClick={event => {
+                    event.stopPropagation();
+                    onOpenScreen?.("finances");
+                  }}>Open agency finances</Button>}
+                </div>
+              )}
+              {message.relatedEntityType === "placementOffer" && message.actionRequired && (
+                <Button size="sm" variant="outline" className="mt-3"
+                  onClick={(event) => { event.stopPropagation(); onOpenScreen?.("youthScouting"); }}>
+                  Compare placement offers
+                </Button>
               )}
               {message.relatedEntityType === "jobOffer" && (
                 <div className="mt-3">
@@ -1009,6 +1047,7 @@ export function InboxScreen() {
           )}
         </div>
 
+        <ReserveDeadlineEntry state={gameState} />
         {activeCareerDecisions.length > 0 && (
           <section aria-label="Career decisions" className="mb-6">
             <div className="mb-3 flex items-center gap-2">

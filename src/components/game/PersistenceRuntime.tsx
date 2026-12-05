@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useGameStore } from "@/stores/gameStore";
+import { useMenuGameStore as useGameStore } from "@/stores/gameStoreCore";
 
 /**
  * Flushes the in-memory career to the autosave slot when the window hides

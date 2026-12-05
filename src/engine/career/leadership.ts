@@ -1,3 +1,4 @@
+import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
 import type { GameState, NPCScout, Territory } from "../core/types";
 import type { RNG } from "../rng";
 import { addGameWeeks } from "../core/gameDate";
@@ -493,8 +494,9 @@ function applyLeadershipOutcome(
       trackRecord,
     },
     scout: {
-      ...state.scout,
-      reputation: Math.max(0, Math.min(100, state.scout.reputation + (succeeded ? 1 : -1))),
+      ...recordReputationChange(state.scout, { ...careerDate(state), id: memoryId,
+        label: succeeded ? "Delivered a scouting responsibility" : "Missed a scouting responsibility",
+      }, succeeded ? 1 : -1),
       clubTrust: state.scout.careerPath === "club"
         ? Math.max(0, Math.min(100, (state.scout.clubTrust ?? 0) + relationshipDelta))
         : state.scout.clubTrust,

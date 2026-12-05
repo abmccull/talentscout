@@ -16,6 +16,7 @@ export type NarrativeAudioMoment =
 export interface AudioDirectorInput {
   screen: GameScreen;
   weather?: string;
+  ground?: Pick<import("@/engine/world/observationGroundTypes").GroundSnapshot, "indoor" | "weather" | "crowd">;
   narrativeMoment?: NarrativeAudioMoment;
   careerMomentCue?: CareerMomentCue;
   isTraveling?: boolean;
@@ -145,6 +146,14 @@ export function directAudioScene(input: AudioDirectorInput): AudioScene {
 
   // Task-specific focus takes precedence over ambient narrative events.
   if (screen === "match" || screen === "observation") {
+    if (screen === "observation" && input.ground) {
+      const { indoor, weather: localWeather, crowd } = input.ground;
+      const rain = !indoor && localWeather === "rain";
+      const gallery = crowd >= 60;
+      const bed = gallery ? (rain ? "rain-stadium" : "stadium-crowd") : rain ? "rain" : null;
+      return scene("liveObservation", "observation", bed, 0.64,
+        gallery ? Math.min(0.72, 0.22 + crowd / 900) : rain ? 0.45 : 0);
+    }
     const wetWeather = weather === "rain" || weather === "heavyRain" || weather === "snow";
     return scene(
       "liveObservation",

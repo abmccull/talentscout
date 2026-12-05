@@ -7,7 +7,8 @@ import type {
   ScoutingQuestionId,
 } from "./activities";
 import type { CareerSnapshot } from "./discovery";
-import type { AttributeDomain, Player, PlayerAttribute, Position, WonderkidTier } from "./player";
+import type { AgencyPlacementQuote } from "./agencyPlacement";
+import type { AttributeDomain, GameDate, Player, PlayerAttribute, Position, WonderkidTier } from "./player";
 import type { ConvictionLevel } from "./reports";
 import type { ScoutingEvidenceCard, ScoutingEvidenceDecision } from "./scouting";
 
@@ -32,6 +33,12 @@ export interface TouchlineDecision {
 }
 
 export interface UnsignedYouth {
+  /** One local coach's dated account of a drill, carried independently of who later scouts the player. */
+  localCoachNote?: GameDate & {
+    action: "recover" | "intercept" | "receive" | "finish";
+    succeeded: number;
+    attempts: number;
+  };
   lastTouchlineDecision?: TouchlineDecision;
   id: string;
   player: Player;
@@ -48,7 +55,46 @@ export interface UnsignedYouth {
   retired: boolean;
 }
 
+export type PlacementFamilyPriority = "minutes" | "coaching" | "home";
+export type PlacementAdvice = { kind: "recommend"; offerId: string } | { kind: "wait" | "decline" };
+export type PlacementMandate = { path: "independent" } | { path: "club"; clubId: string; contractId?: string; briefId?: string } | { path: "unverified" };
+
+export interface PlacementOffer {
+  /** Dated independent terms. Null means a new unpaid offer; absent preserves an older offer's settlement. */
+  agencyTerms?: { quotes: AgencyPlacementQuote[]; selected: AgencyPlacementQuote["choice"] } | null;
+  status: "open" | "signed" | "declined" | "expired" | "withdrawn";
+  openedWeek: number;
+  openedSeason: number;
+  expiresWeek: number;
+  expiresSeason: number;
+  priority: PlacementFamilyPriority;
+  terms: {
+    route: "academy" | "seniorBench";
+    position: Position;
+    competingPlayers: number;
+    coachingRating: number;
+    domestic: boolean;
+    support: string;
+    /** Review is binding. Playing time is a projection, never guaranteed. */
+    reviewAfterSeasons: 1;
+    expectedMinutes: number;
+    targetSeason: number;
+    wage: number;
+  };
+  /** First time the scout advised the family to wait; later advice can change. */
+  advisedWaitingAt?: GameDate;
+  clubReasons?: string[];
+  scoreBreakdown?: import("./reports").ClubDecision["scoreBreakdown"];
+  advice?: PlacementAdvice & { week: number; season: number };
+  reason?: string;
+}
+
 export interface PlacementReport {
+  signingCredit?: import("./signingCredit").SigningCredit;
+  /** Dated family introduction from an expired offer on which the scout advised waiting. */
+  familyIntroduction?: PlacementAftercareRecord["familyIntroduction"];
+  proposalMandate?: PlacementMandate;
+  offer?: PlacementOffer;
   id: string;
   /** Legacy adapter: the authored report and causal case behind this pitch. */
   reportId?: string;
@@ -63,7 +109,7 @@ export interface PlacementReport {
   supportCondition?: PlacementSupportCondition;
   scoutId: string;
   conviction: ConvictionLevel;
-  clubResponse?: "pending" | "accepted" | "rejected" | "trial" | "followUpRequested";
+  clubResponse?: "pending" | "accepted" | "rejected" | "closed" | "trial" | "followUpRequested";
   placementType?: "academyIntake" | "youthContract";
   qualityScore: number;    // 0-100
   week: number;
@@ -135,6 +181,26 @@ export interface ReflectionFlaggedMomentRecord {
 }
 
 export interface ReflectionJournalEntry {
+  filedAsRoutine?: true;
+  /** Public source information pinned when the scout visited each pitch. */
+  fieldSources?: Record<string, { country: string; publishedSheet?: string }>;
+  /** Subsequent identification enquiries. The original anonymous note stays as witnessed. */
+  fieldIdentifications?: import("../../fieldwork/identificationTypes").FieldIdentification[];
+  /** Immutable accounts of the spells actually witnessed. */
+  fieldAccounts?: import("../../fieldwork/account").WitnessedFieldAccount[];
+  /** Private reconciliation for an anonymous shirt actually seen at a real rostered visit. */
+  fieldIdentityIndex?: Record<string,string>;
+  recordedForStaff?: boolean;
+  filmOpinions?: import("../../finance/colleagueFilm").ColleagueFilmOpinion[];
+  /** Named shirts identifiable in the passages attended. Kept separate from personally marked players. */
+  fieldworkRoster?: string[];
+  /** Original fixture passage indices actually watched or read in full. */
+  attendedPassages?: number[];
+  watchedDayIndex?: number;
+  eyeTestFollowUp?: import("./scouting").EyeTestFollowUpReview;
+  watchSourceId?: string;
+  eyeTestMarks?: import("./scouting").EyeTestMark[];
+  eyeTestClips?: import("../../observation/eyeTestPossessions").EyeTestClip[];
   id: string;
   sessionId: string;
   activityType: ActivityType;
@@ -213,6 +279,10 @@ export interface AlumniCareerUpdate {
 }
 
 export interface AlumniSeasonStats {
+  /** Actual tracked senior minutes in this season; absent on older summaries. */
+  minutesPlayed?: number;
+  /** Dated senior minutes strictly after placement, excluding earlier fixtures from the signing season. */
+  postPlacementMinutes?: number;
   season: number;
   appearances: number;
   goals: number;
@@ -223,7 +293,33 @@ export interface AlumniSeasonStats {
   source?: "canonicalCompetition" | "legacyEstimate";
 }
 
+export interface PlacementAftercareRecord {
+  managerAtSigning?: string;
+  regionAtSigning?: string;
+  countryAtSigning?: string;
+  familyIntroduction?: { playerId: string; name: string; date: GameDate };
+  check?: {
+    id: string;
+    opened: GameDate;
+    reason: "managerChanged" | "competition" | "minutes";
+    detail: string;
+    closed?: GameDate;
+    outcome?: "checked" | "filed";
+    author?: string;
+    findings?: string;
+  };
+}
+
 export interface AlumniRecord {
+  aftercare?: PlacementAftercareRecord;
+  /** Each scout-owned placement has at most three sporting checkpoints and one forecast. */
+  learningCredits?: {
+    debut?: boolean;
+    oneSeason?: boolean;
+    twoSeasons?: boolean;
+    forecast?: boolean;
+    lastReviewedRevisionId?: string;
+  };
   id: string;
   caseId?: string;
   placementReportId?: string;

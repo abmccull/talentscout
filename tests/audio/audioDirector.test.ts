@@ -43,6 +43,13 @@ describe("audio director", () => {
     expect(result.musicGain).toBeLessThan(0.5);
   });
 
+  it("follows the recorded ground when the wider football world has different weather", () => {
+    const screen = "observation";
+    expect(directAudioScene({ screen, weather: "rain", ground: { indoor: true, weather: "clear", crowd: 28 } }).ambience).toBeNull();
+    expect(directAudioScene({ screen, ground: { indoor: false, weather: "rain", crowd: 5 } }).ambience).toBe("rain");
+    expect(directAudioScene({ screen, ground: { indoor: false, weather: "rain", crowd: 500 } }).ambience).toBe("rain-stadium");
+  });
+
   it("uses ambience only on dense reading screens", () => {
     expect(directAudioScene({ screen: "reportHistory" })).toMatchObject({
       context: "readingRoom",

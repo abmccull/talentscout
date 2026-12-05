@@ -340,10 +340,10 @@ export function NewGameScreen() {
   );
   const effectiveOpeningMode: "auto" | VeteranOpeningMode = isExperiencedYouthPlayer
     ? openingMode === "auto" ? "dynamic" : openingMode
-    : "auto";
+    : openingMode === "desk" ? "desk" : "auto";
   const [guideFirstHour, setGuideFirstHour] = useState(!isExperiencedYouthPlayer);
   const showGuidedHourChoice = IS_YOUTH_EARLY_ACCESS
-    && (!isExperiencedYouthPlayer || effectiveOpeningMode === "tutorial");
+    && (effectiveOpeningMode === "auto" || effectiveOpeningMode === "tutorial");
 
   const togglePerk = (perkId: string) => {
     setSelectedPerkIds((prev) => {
@@ -1015,12 +1015,14 @@ export function NewGameScreen() {
                           <h2 className="font-editorial mt-2 text-3xl leading-tight text-[color:var(--foreground)]">
                             {isExperiencedYouthPlayer
                               ? "Choose how this career begins."
-                              : "A trusted contact has spotted someone."}
+                              : effectiveOpeningMode === "desk" ? "Plan your first week." : "A trusted contact has spotted someone."}
                           </h2>
                           <p className="mt-1 max-w-2xl text-sm leading-relaxed text-zinc-300">
                             {isExperiencedYouthPlayer
                               ? "Follow a fresh lead, plan your first week yourself, or replay the guided school-match assignment."
-                              : "A school match is underway. Watch the player your contact noticed, then decide whether to return."}
+                              : effectiveOpeningMode === "desk"
+                                ? "Open the Youth Desk to choose a client brief or book your first scouting visit."
+                                : "A school match is underway. Watch the player your contact noticed, then decide whether to return."}
                           </p>
                         </div>
 
@@ -1035,6 +1037,15 @@ export function NewGameScreen() {
                             if (next === "tutorial") setGuideFirstHour(true);
                           }}
                         />
+                      )}
+
+                      {!isExperiencedYouthPlayer && (
+                        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
+                          <input type="checkbox" className="h-5 w-5 accent-[var(--primary)]"
+                            checked={effectiveOpeningMode === "desk"}
+                            onChange={event => setOpeningMode(event.target.checked ? "desk" : "auto")} />
+                          Start at the Youth Desk and plan my own week
+                        </label>
                       )}
 
                       {showGuidedHourChoice && (
@@ -1102,7 +1113,7 @@ export function NewGameScreen() {
                             ? "Enter your name, then choose a scouting instinct."
                             : selectedSkillPreset === "custom"
                               ? "Choose one of the four scouting instincts above."
-                              : "Ready. Take the call below, or customize your scout first.")}
+                              : effectiveOpeningMode === "desk" ? "Ready to open your Youth Desk." : "Ready. Take the call below, or customize your scout first.")}
                         </p>
                       </div>
                     </div>

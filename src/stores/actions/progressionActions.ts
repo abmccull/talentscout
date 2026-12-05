@@ -6,6 +6,11 @@
  * NPC scout territory assignment, manager/board meetings,
  * specialization unlocks, international travel, and narrative events.
  */
+import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
+import { isWeekPlanningLocked } from "@/engine/core/quickScout";
+import { DEVELOPMENT_FOCUSES } from "@/engine/scout/development";
+import { planCasePractice } from "@/engine/scout/developmentPractice";
+import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { isSpecializationAvailableForBuild } from "../gameScreenScope";
 import type { GetState, SetState } from "./types";
 import { clearTerminalNarrativeInboxActions } from "./narrativeInboxState";
@@ -13,6 +18,7 @@ import type {
   GameState,
   InboxMessage,
   Specialization,
+  ScoutSkill,
   ActionableGossipItem,
   GossipAction,
   ChainConsequence,
@@ -118,17 +124,16 @@ function consequenceFailureMessages(
  * Apply ChainConsequence[] to a GameState, returning a new GameState.
  * Pure helper for A5 chain consequence system.
  */
-export function applyConsequences(state: GameState, consequences: ChainConsequence[]): GameState {
+export function applyConsequences(state: GameState, consequences: ChainConsequence[], cause?: { id: string; title: string }): GameState {
   let updated = state;
-  for (const c of consequences) {
+  for (const [index, c] of consequences.entries()) {
     switch (c.type) {
       case "reputation":
         updated = {
           ...updated,
-          scout: {
-            ...updated.scout,
-            reputation: Math.min(100, Math.max(0, updated.scout.reputation + c.value)),
-          },
+          scout: cause ? recordReputationChange(updated.scout, {
+            ...careerDate(updated), id: `follow-up:${cause.id}:${index}`, label: cause.title,
+          }, c.value) : { ...updated.scout, reputation: Math.max(0, Math.min(100, updated.scout.reputation + c.value)) },
         };
         break;
       case "clubTrust":
@@ -508,6 +513,28 @@ export function applyRivalPoachBidConcession(
 
 export function createProgressionActions(get: GetState, set: SetState) {
   return {
+    setScoutDevelopmentFocus: (skill: ScoutSkill) => {
+      const state = get().gameState;
+      if (!state || isWeekPlanningLocked(state) || state.scout.development?.focus === skill
+        || !DEVELOPMENT_FOCUSES.some((focus) => focus.skill === skill)) return;
+      const development = { lessons: [], ...state.scout.development, focus: skill };
+      set({ gameState: { ...state, scout: { ...state.scout, development } } });
+    },
+    scheduleScoutPractice: (playerId: string, dayIndex: number, exercise?: import("@/engine/scout/practiceExercises").PracticeCommitment, skill?: ScoutSkill) => {
+      const state = get().gameState;
+      if (!state || !Number.isInteger(dayIndex) || dayIndex < 0 || dayIndex >= 7
+        || isWeekPlanningLocked(state) || state.schedule.activities[dayIndex]) return false;
+      const entity = resolvePlayerEntity(state, playerId);
+      const focus = DEVELOPMENT_FOCUSES.find((item) => item.skill === (skill ?? state.scout.development?.focus));
+      if (!entity || !focus) return false;
+      const activity = planCasePractice(state, {
+        type: "study", slots: 1, targetId: entity.playerId,
+        description: `Case study · ${entity.player.firstName} ${entity.player.lastName} · ${focus.label}`,
+      }, exercise, focus.skill);
+      if (!activity.scoutPractice) return false;
+      get().scheduleActivity(activity, dayIndex);
+      return get().gameState?.schedule.activities[dayIndex]?.scoutPractice?.observationId === activity.scoutPractice.observationId;
+    },
     resolveRivalOrganizationOpportunity: (
       opportunityId: string,
       response: "exploit" | "decline",
@@ -526,11 +553,9 @@ export function createProgressionActions(get: GetState, set: SetState) {
           ...gameState,
           rivalOrganizationState: result.state,
           scout: {
-            ...gameState.scout,
-            reputation: Math.max(
-              0,
-              Math.min(100, gameState.scout.reputation + result.reputationDelta),
-            ),
+            ...recordReputationChange(gameState.scout, { ...careerDate(gameState), id: opportunityId,
+              label: result.message?.title ?? "A decision about a rival scouting agency",
+            }, result.reputationDelta),
             fatigue: Math.max(
               0,
               Math.min(100, gameState.scout.fatigue + result.fatigueDelta),
@@ -1010,7 +1035,7 @@ export function createProgressionActions(get: GetState, set: SetState) {
         ),
       };
       if (event?.consequences && event.consequences.length > 0 && (!event.choices || event.choices.length === 0)) {
-        updatedState = applyConsequences(updatedState, event.consequences);
+        updatedState = applyConsequences(updatedState, event.consequences, event);
       }
       set({ gameState: updatedState });
     },
@@ -1039,8 +1064,7 @@ export function createProgressionActions(get: GetState, set: SetState) {
       const processed = processDueConsequences(selected.state, now, seasonLength);
 
       let projected = projectConsequenceMetrics(
-        { ...gameState, consequenceState: processed.state },
-        processed.state,
+        gameState, processed.state, processed.appliedConsequenceIds,
       );
       if (decision.source.kind === "worldConditionArc") {
         projected = {
@@ -1227,9 +1251,7 @@ export function createProgressionActions(get: GetState, set: SetState) {
         getSeasonLength(gameState.fixtures),
       );
 
-      const newReputation = Math.round(
-        processedOutcome.state.metrics[reputationMetric],
-      );
+      const newReputation = processedOutcome.state.metrics[reputationMetric];
       const newFatigue = Math.round(
         processedOutcome.state.metrics[fatigueMetric],
       );
@@ -1241,8 +1263,9 @@ export function createProgressionActions(get: GetState, set: SetState) {
         eventChains: updatedChains,
         activeStorylines: updatedStorylines,
         scout: {
-          ...gameState.scout,
-          reputation: newReputation,
+          ...recordReputationChange(gameState.scout, { ...careerDate(gameState), id: `event:${eventId}`,
+            label: event.title,
+          }, newReputation - gameState.scout.reputation),
           fatigue: newFatigue,
         },
         inbox: [
@@ -1258,7 +1281,7 @@ export function createProgressionActions(get: GetState, set: SetState) {
       // A5: Apply consequences if the resolved event has them
       const resolvedEvent = finalState.narrativeEvents.find((e) => e.id === eventId);
       if (resolvedEvent?.consequences && resolvedEvent.consequences.length > 0) {
-        finalState = applyConsequences(finalState, resolvedEvent.consequences);
+        finalState = applyConsequences(finalState, resolvedEvent.consequences, resolvedEvent);
       }
 
       // ── Special handling for rivalPoachBid events ────────────────────────
@@ -1317,7 +1340,9 @@ export function createProgressionActions(get: GetState, set: SetState) {
 
             finalState = {
               ...withLifecycleWorld(finalState, bidResult.lifecycle),
-              scout: { ...finalState.scout, reputation: bidRep },
+              scout: recordReputationChange(finalState.scout, { ...careerDate(finalState), id: outcomeMessage.id,
+                label: outcomeMessage.title, playerId,
+              }, bidRep - finalState.scout.reputation),
               rivalScouts: updatedRivals,
               inbox: [...finalState.inbox, outcomeMessage],
             };

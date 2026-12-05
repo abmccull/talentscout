@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { GameLayout } from "./GameLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import {
   Wrench,
   Building2,
@@ -20,15 +21,17 @@ import { OfficeTab } from "./agency/OfficeTab";
 import { ClientsTab } from "./agency/ClientsTab";
 import { EventsTab } from "./agency/EventsTab";
 import { OfficesTab } from "./agency/OfficesTab";
+import { TerritoryTrialPanel } from "./agency/TerritoryTrialPanel";
 import { deriveRegionalPresence } from "@/engine/world/regionalPresence";
 import { getScoutHomeCountry } from "@/engine/world/travel";
 import { LegacyTab } from "./agency/LegacyTab";
+import { eligibleForIndustryAwards } from "@/engine/finance/awards";
 import { AgencyStrategyPanel } from "./agency/AgencyStrategyPanel";
 import { canChangeAgencyOperatingPolicy } from "@/engine/finance/agencyStrategy";
 
 // ─── Tab system ──────────────────────────────────────────────────────────────
 
-type TabId = "infrastructure" | "office" | "clients" | "events" | "satellites" | "legacy";
+type TabId = "infrastructure" | "office" | "clients" | "events" | "satellites" | "territories" | "legacy";
 
 interface TabDef {
   id: TabId;
@@ -42,9 +45,9 @@ interface TabDef {
 // ─── Roadmap data ────────────────────────────────────────────────────────────
 
 const ROADMAP_TIERS = [
-  { tier: 1, name: "Freelance Scout", desc: "Sell reports on the marketplace. Build your reputation one assignment at a time.", unlocks: ["Report marketplace", "Manual report sales"] },
+  { tier: 1, name: "Freelance Scout", desc: "Scout independently and supervise a trainee from home.", unlocks: ["Report marketplace", "One trainee"] },
   { tier: 2, name: "Established Freelancer", desc: "Clubs start noticing your work. Your first retainer contract slot opens.", unlocks: ["1 retainer slot", "Agency preview access", "Client pitching"] },
-  { tier: 3, name: "Agency Founder", desc: "Open an office. Hire your first employee. Your agency is born.", unlocks: ["Office upgrades", "Hire employees", "3 retainer slots", "Full agency management"] },
+  { tier: 3, name: "Agency Founder", desc: "Lease an office, recruit specialists and promote a trained scout.", unlocks: ["Office upgrades", "Specialist hires", "3 retainer slots", "Full agency management"] },
   { tier: 4, name: "Professional Agency", desc: "Consulting contracts. International expansion. Your name carries weight.", unlocks: ["Consulting contracts", "6 retainer slots", "Satellite offices", "Relationship managers"] },
   { tier: 5, name: "Elite Firm", desc: "Industry leader. Awards ceremonies. Platinum-tier clients. Legacy.", unlocks: ["Unlimited retainers", "12 employees", "Industry awards", "Mentee system", "Platinum clients"] },
 ];
@@ -53,6 +56,7 @@ const ROADMAP_TIERS = [
 
 export function AgencyScreen({ initialTab = "infrastructure" }: { initialTab?: TabId } = {}) {
   const gameState = useGameStore((s) => s.gameState);
+  const setScreen = useGameStore((s) => s.setScreen);
   const setAgencyOperatingPolicy = useGameStore((s) => s.setAgencyOperatingPolicy);
   const [activeTab, setActiveTab] = useState<TabId>(initialTab);
   const [roadmapOpen, setRoadmapOpen] = useState(false);
@@ -60,7 +64,6 @@ export function AgencyScreen({ initialTab = "infrastructure" }: { initialTab?: T
   const pendingEvents = gameState?.finances?.pendingEmployeeEvents ?? [];
   const clientRelationships = gameState?.finances?.clientRelationships ?? [];
   const satelliteOffices = gameState?.finances?.satelliteOffices ?? [];
-  const awards = gameState?.finances?.awards ?? [];
   const countries = gameState?.countries ?? [];
 
   if (!gameState?.finances) return null;
@@ -83,7 +86,8 @@ export function AgencyScreen({ initialTab = "infrastructure" }: { initialTab?: T
   // ── Tab definitions ────────────────────────────────────────────────────────
   const tabs: TabDef[] = [
     { id: "infrastructure", label: "Infrastructure", icon: Wrench, minTier: 1, independentOnly: false },
-    { id: "office", label: "Office & Staff", icon: Building2, minTier: 3, independentOnly: true },
+    { id: "office", label: "Office & Staff", icon: Building2, minTier: 1, independentOnly: true },
+    { id: "territories", label: "Territories", icon: Globe, minTier: 1, independentOnly: true },
     { id: "clients", label: "Clients", icon: DollarSign, minTier: 3, independentOnly: true },
     {
       id: "events",
@@ -99,6 +103,8 @@ export function AgencyScreen({ initialTab = "infrastructure" }: { initialTab?: T
 
   // Filter tabs by tier and career path
   const visibleTabs = tabs.filter((t) => {
+    if (t.id === "legacy" && isIndependent) return eligibleForIndustryAwards(scout) || finances.awards.length > 0;
+    if (t.id === "events" && isIndependent && pendingEvents.length > 0) return true;
     // Independent-only tabs use independentTier and require independent path
     if (t.independentOnly) {
       return isIndependent && independentTier >= t.minTier;
@@ -125,7 +131,10 @@ export function AgencyScreen({ initialTab = "infrastructure" }: { initialTab?: T
       <div className="game-workspace relative">
 
         <div className="relative z-10">
-        <h1 className="dossier-title mb-2">Agency</h1>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h1 className="dossier-title">Agency</h1>
+          <Button variant="outline" onClick={() => setScreen("alumniDashboard")}>Player portfolio</Button>
+        </div>
         <p className="text-sm text-zinc-400 mb-4">
           {isIndependent
             ? "Build a durable scouting practice without sacrificing the standard that made your name."
@@ -222,8 +231,7 @@ export function AgencyScreen({ initialTab = "infrastructure" }: { initialTab?: T
           <div data-tutorial-id="agency-overview">
             <AgencyStrategyPanel
               finances={finances}
-              scout={scout}
-              clubs={gameState.clubs}
+              state={gameState}
               onSelectPolicy={setAgencyOperatingPolicy}
               policyChangeLocked={policyChangeLocked}
             />
@@ -277,6 +285,7 @@ export function AgencyScreen({ initialTab = "infrastructure" }: { initialTab?: T
           aria-labelledby={`tab-${resolvedTab}`}
         >
           {resolvedTab === "infrastructure" && <InfrastructureTab />}
+          {resolvedTab === "territories" && <TerritoryTrialPanel />}
 
           {resolvedTab === "office" && <OfficeTab />}
 
@@ -315,9 +324,8 @@ export function AgencyScreen({ initialTab = "infrastructure" }: { initialTab?: T
 
           {resolvedTab === "legacy" && (
             <LegacyTab
-              awards={awards}
+              state={gameState}
               finances={finances}
-              currentSeason={gameState.currentSeason}
             />
           )}
         </div>

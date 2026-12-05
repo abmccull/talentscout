@@ -1,9 +1,159 @@
 {
   "schemaVersion": 1,
   "status": "legacy-owner-attestation-plus-documented-original-generation",
-  "lastReviewed": "2026-11-28",
+  "lastReviewed": "2026-11-30",
   "reviewInstructions": "The release owner attested commercial ownership on 2026-07-13. Re-review any replaced or newly added asset and attach its source evidence before release.",
   "assetGroups": [
+    {
+      "id": "authored-glancing-header",
+      "paths": [
+        "src/components/game/observation/touchline/glancingHeader.json"
+      ],
+      "source": [
+        "scripts/art/bake-moving-strike.py"
+      ],
+      "generator": "Project-authored Blender glancing header retimed to the approach, plant, impact and recovery on the fitted match rig.",
+      "rightsStatus": "approved",
+      "evidence": [
+        "docs/release/touchline-footballer-provenance.md"
+      ],
+      "sha256": {
+        "src/components/game/observation/touchline/glancingHeader.json": "7d3924356e148f7de7afc757f71b502bca964201eaa6754319b3d7a590c6fe00"
+      }
+    },
+    {
+      "id": "authored-receiving-shoulder-check",
+      "paths": [
+        "src/components/game/observation/touchline/shoulderCheck.json"
+      ],
+      "source": [
+        "scripts/art/bake-shoulder-check.py"
+      ],
+      "generator": "Original Blender animation curves for two receiving shoulder checks, layered over the licensed walk and jog during playback.",
+      "rightsStatus": "approved",
+      "evidence": [
+        "scripts/art/bake-shoulder-check.py"
+      ],
+      "sha256": {
+        "src/components/game/observation/touchline/shoulderCheck.json": "11e1f6a0d016fa0b5f00dde2775c1a6b35f82f95ea7018ac310c382f54fca87b"
+      }
+    },
+    {
+      "id": "original-touchline-impact-sounds",
+      "paths": [
+        "public/audio/contacts/*.wav"
+      ],
+      "source": [
+        "scripts/art/render-touchline-sounds.py"
+      ],
+      "generator": "Project-authored additive synthesis and seeded noise. No sampled recordings or external inputs.",
+      "rightsStatus": "approved",
+      "evidence": [
+        "scripts/art/render-touchline-sounds.py"
+      ],
+      "sha256": {
+        "public/audio/contacts/board.wav": "e471f1d74670bfd872b3b1d2308c6d1ae96fd55e3496e8bea282f3ae7e24103d",
+        "public/audio/contacts/boot.wav": "8a6801aa40b6cfd32b6942b6be2dadc51a7fbd3ff6520dc26091012b8dac1d1a",
+        "public/audio/contacts/floor.wav": "060f837e6d990c4354101d0f138219a5a32040f99e989da830b6a8a53cad116b",
+        "public/audio/contacts/frame.wav": "31a5db7ad073f2574f040002af6ecbf06a97da5485cbdc1d609e926bf5e9d8b6",
+        "public/audio/contacts/glove.wav": "312d1b5dfd9f5c5ba0cd7502c265b690f979aa29ca6d34ad34fbee1378dcfdc7",
+        "public/audio/contacts/grass.wav": "32868e9c97d5f74d3a507efcf108fc839172828e10d9682aa4f4e4a609654b12",
+        "public/audio/contacts/hardcourt.wav": "1c71a626cfb88d0f8ec3ea97da9558b9cbf62ca6c4e264033879611d75b5e9b9",
+        "public/audio/contacts/header.wav": "e7b0afaefda26e6e8fbf735e5d7b59ff2205d4ec568fcc690dfbc56ca0105f16",
+        "public/audio/contacts/net.wav": "0a2c55120b0ff93d45b7d9618af16f0232fa8dd9d630534b4842ee69301003fa",
+        "public/audio/contacts/wall.wav": "52a419110a991c92af38436abf4b97d02cee4413574672186cd1a5cc5288fa31"
+      }
+    },
+    {
+      "id": "touchline-broadleaf",
+      "paths": ["public/images/backgrounds/touchline-broadleaf.webp"],
+      "source": [
+        "https://polyhaven.com/a/tree_small_02",
+        "scripts/art/bake-touchline-broadleaf.py",
+        "scripts/art/pack-touchline-broadleaf.py"
+      ],
+      "generator": "Three Blender Cycles views of Rico Cilliers' CC0 Tree Small 02 and three hedgerows composed from their crowns",
+      "rightsStatus": "approved",
+      "evidence": ["docs/release/touchline-turf-provenance.md"],
+      "sha256": {"public/images/backgrounds/touchline-broadleaf.webp": "a731d6352313c5a36f369aa9b1c731842e6c2dcf995bfdec2f5a52e6a6325608"}
+    },
+    {
+      "id": "touchline-natural-turf",
+      "paths": ["public/images/backgrounds/touchline-grass.webp"],
+      "source": [
+        "https://polyhaven.com/a/grass_ground",
+        "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grass_ground/grass_ground_diff_1k.jpg",
+        "scripts/art/prepare-touchline-turf.py"
+      ],
+      "generator": "Charlotte Baglioni's CC0 Grass Ground diffuse texture, color graded and downsampled for a football pitch",
+      "rightsStatus": "approved",
+      "evidence": ["docs/release/touchline-turf-provenance.md"],
+      "sha256": {"public/images/backgrounds/touchline-grass.webp": "86c28cc258c6b10382bfe20160386e6cc4522483d0bddf6415060cabb09b6296"}
+    },
+    {
+      "id": "touchline-photographic-skies",
+      "paths": ["public/models/touchline/skies/*.webp"],
+      "source": [
+        "https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky",
+        "https://polyhaven.com/a/kloofendal_overcast_puresky",
+        "https://polyhaven.com/a/qwantani_dusk_2_puresky"
+      ],
+      "generator": "Tone-mapped and resized from Poly Haven CC0 sky photography. Source HDR checksums and exposure are pinned in the bake script.",
+      "rightsStatus": "approved",
+      "evidence": ["https://polyhaven.com/license", "scripts/art/bake-touchline-skies.py"],
+      "sha256": {
+        "public/models/touchline/skies/daylight.webp": "4b8dab5bf2173c48b956b63597a31cba36f25dd23a388d91a08165405070f3ff",
+        "public/models/touchline/skies/overcast.webp": "0927a9736f232cdf7c3e2b40421f4d9922b6672a837b291e1bdbb8189c0af7df",
+        "public/models/touchline/skies/dusk.webp": "014daf3c1a82c2d20099574c4a080e454bc24bceee07895b03f00c405946b229"
+      }
+    },
+    {
+      "id": "touchline-original-3d",
+      "paths": ["public/models/touchline/footballer-v1.glb"],
+      "source": [
+        "src/components/game/observation/touchline/footballerMesh.mjs",
+        "src/components/game/observation/touchline/shirtPattern.mjs",
+        "src/components/game/observation/touchline/stockingSections.json",
+        "src/components/game/observation/touchline/matchGarment.mjs",
+        "scripts/art/fit-touchline-athlete.py",
+        "scripts/art/touchline-athlete-surfaces.json.gz",
+        "https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/3dobjs/base.obj",
+        "https://static.makehumancommunity.org/about/license.html",
+        "scripts/build-touchline-footballer.mjs",
+        "scripts/art/retarget-touchline-motion.py",
+        "scripts/art/import-cmu-capture.py",
+        "scripts/art/touchline-motion-library.json.gz",
+        "https://andersonrohr.gumroad.com/l/mocap_pack5",
+        "https://mocap.cs.cmu.edu/search.php?subjectnumber=16"
+      ],
+      "generator": "Original sewn match kit and Blender-fitted CC0 MakeHuman anatomy with retargeted Anderson Rohr football and CMU locomotion captures",
+      "rightsStatus": "approved",
+      "evidence": ["docs/release/touchline-footballer-provenance.md"],
+      "sha256": {
+        "public/models/touchline/footballer-v1.glb": "0f4481c79b47357c91217934d9b738187b47cea5f60d5a4b970d2c91c3ff40f5"
+      }
+    },
+    {
+      "id": "touchline-sideline-3d",
+      "paths": ["public/models/touchline/sideline-v1.glb"],
+      "source": [
+        "src/components/game/observation/touchline/footballerMesh.mjs",
+        "scripts/art/sideline-clothes.mjs",
+        "scripts/build-touchline-footballer.mjs",
+        "scripts/art/retarget-touchline-motion.py",
+        "scripts/art/retarget-sideline-motion.py",
+        "scripts/art/sideline-motion-library.json.gz",
+        "src/components/game/observation/touchline/sidelineSeat.json",
+        "https://andersonrohr.gumroad.com/l/mocap_pack3",
+        "https://andersonrohr.gumroad.com/l/mocap_pack4"
+      ],
+      "generator": "Original Talent Scout sideline character with four edited Anderson Rohr performances retargeted in Blender",
+      "rightsStatus": "approved",
+      "evidence": ["docs/release/touchline-footballer-provenance.md"],
+      "sha256": {
+        "public/models/touchline/sideline-v1.glb": "bb8982c0eee47aeb488954737291b7f92af35dbe6fc7b63313c0858c3de2cfb5"
+      }
+    },
     {
       "id": "openai-scouting-interiors",
       "paths": [

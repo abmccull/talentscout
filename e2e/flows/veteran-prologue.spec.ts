@@ -7,7 +7,7 @@ test.describe("veteran career prologue", () => {
   test("starts a generated case without replaying tutorial UI and preserves its choice", async ({
     page,
     gamePage,
-  }) => {
+  }, testInfo) => {
     await gamePage.goto();
     await page.getByRole("button", { name: /Start Youth Scout Career|New Game/ }).first().click();
 
@@ -56,7 +56,7 @@ test.describe("veteran career prologue", () => {
       (violation) => violation.impact === "serious" || violation.impact === "critical",
     )).toEqual([]);
     await page.screenshot({
-      path: "artifacts/veteran-opening-ux/dynamic-prologue-setup-desktop.png",
+      path: testInfo.outputPath("dynamic-prologue-setup-desktop.png"),
       fullPage: true,
     });
 
@@ -69,7 +69,7 @@ test.describe("veteran career prologue", () => {
       (violation) => violation.impact === "serious" || violation.impact === "critical",
     )).toEqual([]);
     await page.screenshot({
-      path: "artifacts/veteran-opening-ux/dynamic-prologue-decision-desktop.png",
+      path: testInfo.outputPath("dynamic-prologue-decision-desktop.png"),
       fullPage: true,
     });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -86,7 +86,7 @@ test.describe("veteran career prologue", () => {
       "The mobile reveal should flow directly into the decision instead of a blank scroll gap",
     ).toBeLessThan(180);
     await page.screenshot({
-      path: "artifacts/veteran-opening-ux/dynamic-prologue-decision-mobile.png",
+      path: testInfo.outputPath("dynamic-prologue-decision-mobile.png"),
       fullPage: true,
     });
 
@@ -143,7 +143,7 @@ test.describe("veteran career prologue", () => {
     await page.getByRole("button", { name: /Replay guided assignment/ }).click();
 
     await gamePage.waitForScreen("observation", 60_000);
-    await expect(page.getByRole("heading", { name: "The match started early." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your first look" })).toBeVisible();
     const replayState = await page.evaluate(() => {
       const game = (window as any).__GAME_STORE__.getState();
       const tutorial = (window as any).__TUTORIAL_STORE__.getState();

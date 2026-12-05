@@ -1,11 +1,13 @@
 "use client";
 
+import { formatStanding, signedStanding } from "@/engine/career/standingDisplay";
 import { JudgmentTimeline } from "./career/JudgmentTimeline";
+import { IndustryAwardList } from "./agency/IndustryAwardList";
 
 import { useGameStore } from "@/stores/gameStore";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, Award, ChevronDown } from "lucide-react";
-import { VALUE_SCOUT_AWARD_ID, VALUE_SCOUT_AWARD_NAME } from "@/engine/core/seasonAwards";
+import { seasonStandingRecord, VALUE_SCOUT_AWARD_ID, VALUE_SCOUT_AWARD_NAME } from "@/engine/core/seasonAwards";
 import type { LeagueAward, SeasonAward, SeasonStats } from "@/engine/core/types";
 import { resolvePlayerDisplayName, resolvePlayerEntity } from "@/lib/playerResolution";
 
@@ -185,9 +187,9 @@ function SeasonStatistics({ stats }: { stats: SeasonStats }) {
     {
       title: "Reputation",
       rows: [
-        ["At season start", stats.reputationStart],
-        ["At season end", stats.reputationEnd],
-        ["Change", `${stats.reputationChange >= 0 ? "+" : ""}${stats.reputationChange}`],
+        ["At season start", stats.reputationStart === undefined ? "Unrecorded" : formatStanding(stats.reputationStart)],
+        ["At season end", stats.reputationEnd === undefined ? "Unrecorded" : formatStanding(stats.reputationEnd)],
+        ["Change", stats.reputationChange === undefined ? "Unrecorded" : signedStanding(stats.reputationChange)],
       ],
     },
     {
@@ -253,7 +255,11 @@ export function SeasonAwardsScreen() {
   }
 
   const { seasonAwardsData } = gameState;
-  const { season, clubName, stats, scoutAwards, leagueAwards } = seasonAwardsData;
+  const { season, clubName, stats: savedStats, scoutAwards, leagueAwards } = seasonAwardsData;
+  const industryAwards = gameState.finances?.awards.filter((award) => award.season === season) ?? [];
+  const stats = savedStats.reputationBasis === "recorded" ? savedStats : {
+    ...savedStats, ...seasonStandingRecord(gameState.scout, season, savedStats.reputationEnd),
+  };
 
   const handleContinue = () => {
     dismissSeasonAwards();
@@ -281,7 +287,7 @@ export function SeasonAwardsScreen() {
             <div>
               <dt className="text-sm text-[var(--muted-foreground)]">Reputation change</dt>
               <dd className="mt-1 text-2xl font-medium tabular-nums">
-                {stats.reputationChange >= 0 ? "+" : ""}{stats.reputationChange}
+                {stats.reputationChange === undefined ? "Unrecorded" : signedStanding(stats.reputationChange)}
               </dd>
             </div>
           </dl>
@@ -290,6 +296,12 @@ export function SeasonAwardsScreen() {
             <ArrowRight aria-hidden="true" size={18} />
           </Button>
         </header>
+        {industryAwards.length > 0 && (
+          <section aria-label="Industry awards" className="border-t border-[var(--border)] py-6">
+            <h2 className="font-editorial text-2xl">Industry awards</h2>
+            <IndustryAwardList awards={industryAwards} />
+          </section>
+        )}
         <JudgmentTimeline state={gameState} season={season} />
         <ScoutAwards awards={scoutAwards} />
         <LeagueAwards awards={leagueAwards} />

@@ -1,3 +1,4 @@
+import { filedPublicSheetContext } from "@/engine/match/officialFieldworkTypes";
 /**
  * Report writing & submission actions extracted from gameStore.
  *
@@ -5,14 +6,27 @@
  * quality scoring, club response generation, discovery recording,
  * prediction auto-generation, and retainer/client delivery tracking.
  */
+import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
 import { createScoutingDecisionReceipt, reconcileScoutingDecisionReviews } from "@/engine/youth/decisionReviews";
+import { sendSeniorIntroduction } from "@/engine/reports/seniorIntroductions";
+import { closeSeniorScoutingCall, endorseVacancyFieldReport } from "@/engine/finance/seniorVacancy";
+import type { GameState } from "@/engine/core/types";
+import type { TrialComparisonInput } from "@/engine/finance/trialComparisonRecords";
+import type { TrialEnquiryTopic } from "@/engine/finance/trialEnquiries";
+import type { ProspectBackingDecision } from "@/engine/core/types/prospectBacking";
+import { isWeekPlanningLocked } from "@/engine/core/quickScout";
+import { deliverUrgentAssessment } from "@/engine/reports/urgentAssessment";
+import { conflictsWithGoalkeeperFirstCall } from "@/engine/finance/goalkeeperFirstCall";
 import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import type { GetState, SetState } from "./types";
+import { employerRecommendation } from "@/engine/reports/employerRecommendation";
 import {
   queueGameplayAutosave,
   snapshotPersistedGameState,
 } from "./persistGameplayAutosave";
 import { bookOpeningFollowUp, reconcileOpeningReportStage } from "@/engine/youth/openingFollowUp";
+import { archiveCitedFilm, illustrateFrame } from "@/engine/observation/frameComparison";
+import { availableReportEvidence } from "@/engine/reports/bookedFieldEvidence";
 import type {
   ConvictionLevel,
   FinancialRecord,
@@ -20,6 +34,7 @@ import type {
   InboxMessage,
   Player,
   ScoutReport,
+  SeniorReportFiling,
   StructuredReportInput,
   YouthRecruitmentBrief,
 } from "@/engine/core/types";
@@ -29,6 +44,7 @@ import {
   calculateAssessmentPracticeXp,
 } from "@/engine/scout/evidenceModel";
 import { applyScoutSkillXp } from "@/engine/scout/progression";
+import { forecastWatchSources } from "@/engine/scout/placementLearning";
 import { createRNG } from "@/engine/rng";
 import {
   calculatePublicRevisionReputationCost,
@@ -46,6 +62,7 @@ import {
   getFreshReportObservationIds,
   getLatestReportInScope,
 } from "@/engine/reports/reportAccountability";
+import { positionWhenPassing } from "@/engine/reports/prospectReturns";
 import {
   applyStructuredReportInput,
   validateStructuredReportInput,
@@ -105,7 +122,85 @@ function recordRetainerReportDelivery(
 }
 
 export function createReportActions(get: GetState, set: SetState) {
+  // A lazy workspace may finish loading after the owner has advanced or switched careers.
+  async function applyTrialDecision(load: () => Promise<(state: GameState) => GameState>) {
+    const initial = get().gameState;
+    if (!initial || get().weekSimulation || isWeekPlanningLocked(initial)) return;
+    const decide = await load();
+    const current = get();
+    const state = current.gameState;
+    if (!state || current.weekSimulation || isWeekPlanningLocked(state) ||
+      state.scout.id !== initial.scout.id || state.seed !== initial.seed ||
+      state.currentSeason !== initial.currentSeason || state.currentWeek !== initial.currentWeek) return;
+    const next = decide(state);
+    if (next === state) return;
+    set({ gameState: next });
+    queueGameplayAutosave(snapshotPersistedGameState(next, current.activeSession), set);
+  }
   return {
+    applyProspectBackingDecision: (caseId: string, decision: ProspectBackingDecision) =>
+      applyTrialDecision(async () => {
+        const { applyProspectBackingDecision } = await import("@/engine/reports/prospectBacking");
+        return state => get().activeMatch ? state : applyProspectBackingDecision(state, caseId, decision);
+      }),
+    bookBackingVisit: (caseId: string, fixtureId: string, observerId: string) =>
+      applyTrialDecision(async () => {
+        const [{ bookBackingVisit }, { bookDelegateTeamSheet, dateScheduleGrounds }] = await Promise.all([
+          import("@/engine/finance/backingWatchFixtures"), import("./bookObservationSchedule"),
+        ]);
+        return state => get().activeMatch ? state : bookBackingVisit(state, caseId, fixtureId, observerId, {
+          teamSheet: bookDelegateTeamSheet, dateGrounds: dateScheduleGrounds,
+        });
+      }),
+    identifyFieldShirt: (entryId: string, markId: string, source: string) =>
+      applyTrialDecision(async () => {
+        const { identifyFieldShirt } = await import("@/engine/fieldwork/identification");
+        return state => identifyFieldShirt(state, entryId, markId, source);
+      }),
+    askTrialEnquiry: (vacancyId: string, playerId: string, topic: TrialEnquiryTopic) =>
+      applyTrialDecision(async () => {
+        const { askTrialEnquiry } = await import("@/engine/finance/trialEnquiries");
+        return state => askTrialEnquiry(state, vacancyId, playerId, topic);
+      }),
+    saveTrialComparison: (input: TrialComparisonInput) =>
+      applyTrialDecision(async () => {
+        const { saveTrialComparison } = await import("@/engine/finance/trialComparisons");
+        return state => saveTrialComparison(state, input);
+      }),
+    submitVacancyLoan: (callId: string, playerId: string, reportId: string, conditionId?: string) =>
+      applyTrialDecision(async () => {
+        const { submitVacancyLoan } = await import("@/engine/finance/vacancyLoanTrial");
+        return state => submitVacancyLoan(state, callId, playerId, reportId, conditionId);
+      }),
+    enquirePlacementMinutes: (playerId: string, clubId: string) =>
+      applyTrialDecision(async () => {
+        const { enquirePlacementMinutes } = await import("@/engine/finance/placementFollowThrough");
+        return state => enquirePlacementMinutes(state, playerId, clubId);
+      }),
+    endorseVacancyFieldReport: (callId: string, workId: string) => {
+      const current = get();
+      if (!current.gameState || current.weekSimulation || isWeekPlanningLocked(current.gameState)) return;
+      const next = endorseVacancyFieldReport(current.gameState, callId, workId);
+      if (next === current.gameState) return;
+      set({ gameState: next });
+      queueGameplayAutosave(snapshotPersistedGameState(next, current.activeSession), set);
+    },
+    closeSeniorScoutingCall: (id: string, reportId?: string) => {
+      const current = get();
+      if (!current.gameState || current.weekSimulation || isWeekPlanningLocked(current.gameState)) return;
+      const next = closeSeniorScoutingCall(current.gameState, id, reportId);
+      if (next === current.gameState) return;
+      set({ gameState: next });
+      queueGameplayAutosave(snapshotPersistedGameState(next, current.activeSession), set);
+    },
+    sendSeniorIntroduction: (playerId: string, clubId: string, choice: "guaranteed" | "upside", quoteId: string, reportId?: string, conditionId?: string) => {
+      const current = get();
+      if (!current.gameState || current.weekSimulation || isWeekPlanningLocked(current.gameState)) return;
+      const next = sendSeniorIntroduction(current.gameState, playerId, clubId, choice, quoteId, reportId, undefined, undefined, conditionId);
+      if (next === current.gameState) return;
+      set({ gameState: next });
+      queueGameplayAutosave(snapshotPersistedGameState(next, current.activeSession), set);
+    },
     startReport: (playerId: string) => {
       const current = get();
       if (current.gameState && resolvePlayerEntity(current.gameState, playerId)?.isRetired) return;
@@ -127,6 +222,8 @@ export function createReportActions(get: GetState, set: SetState) {
       weaknesses: string[],
       structured?: StructuredReportInput,
       initialAssessment?: InitialAssessmentInput,
+      seniorAction?: "pass" | SeniorReportFiling,
+      urgentRequestId?: string,
     ) => {
       const { gameState, selectedPlayerId } = get();
       if (!gameState || !selectedPlayerId) return;
@@ -136,9 +233,11 @@ export function createReportActions(get: GetState, set: SetState) {
 
       const player = resolvedPlayer.player;
       const canonicalPlayerId = resolvedPlayer.playerId;
-      const availableEvidenceCards = Object.values(gameState.reflectionJournal ?? {})
-        .flatMap((entry) => entry.evidenceCards ?? [])
-        .filter((card) => card.playerId === canonicalPlayerId);
+      const seniorReport = !structured && !initialAssessment && !resolvedPlayer.isUnsignedYouth && player.age >= 18;
+      const seniorFiling = typeof seniorAction === "object" ? seniorAction : undefined;
+      if (seniorFiling && (!seniorReport || (seniorFiling.estimatedWeeklyWage !== null &&
+        (!Number.isSafeInteger(seniorFiling.estimatedWeeklyWage) || seniorFiling.estimatedWeeklyWage <= 0)))) return;
+      const availableEvidenceCards = availableReportEvidence(gameState, canonicalPlayerId);
       const initialAssessmentResult = initialAssessment
         ? buildInitialAssessment(
             initialAssessment,
@@ -204,8 +303,20 @@ export function createReportActions(get: GetState, set: SetState) {
       }
       const evidenceAssessment = initialAssessmentResult?.assessment
         ?? formalAssessmentResult?.assessment;
+      if (evidenceAssessment) {
+        const film = archiveCitedFilm(evidenceAssessment, gameState.reflectionJournal ?? {});
+        if (film.length) evidenceAssessment.filedFilm = film;
+      }
+      if (evidenceAssessment?.frameComparison) {
+        const comparison = evidenceAssessment.frameComparison;
+        const journal = gameState.reflectionJournal;
+        comparison.original = illustrateFrame(comparison.original, journal);
+        if (comparison.support) comparison.support = illustrateFrame(comparison.support, journal);
+        if (comparison.challenge) comparison.challenge = illustrateFrame(comparison.challenge, journal);
+      }
       const authoritativeSummary = evidenceAssessment?.generatedSummary ?? summary;
-      const isPass = (evidenceAssessment?.recommendation ?? structured?.recommendedAction) === "pass";
+      const seniorPass = (seniorAction === "pass" || seniorFiling?.action === "pass") && !structured && !initialAssessment && player.age >= 18;
+      const isPass = seniorPass || (evidenceAssessment?.recommendation ?? structured?.recommendedAction) === "pass";
       // Passing is a private allocation of attention, never a table-pound or
       // an implicit request to recruit the player.
       if (isPass) conviction = "note";
@@ -339,6 +450,11 @@ export function createReportActions(get: GetState, set: SetState) {
         analystReviewBonus: analystReview?.craftQualityBonus,
       });
       let report = prepared.report;
+      const wageEstimate = seniorFiling ? seniorFiling.estimatedWeeklyWage : previousReport?.estimatedWeeklyWage;
+      if (seniorReport && wageEstimate != null && Number.isSafeInteger(wageEstimate) && wageEstimate > 0) {
+        report = { ...report, estimatedWeeklyWage: wageEstimate };
+      }
+      if (seniorPass) report = { ...report, recommendedAction: "pass" };
       if (evidenceAssessment) {
         const claim = evidenceAssessment.claims[0];
         const unknown = evidenceAssessment.unknowns[0];
@@ -431,6 +547,14 @@ export function createReportActions(get: GetState, set: SetState) {
       }
 
       report = attachReportEvidence(report, observations, previousReport);
+      if (seniorReport) {
+        const publicMatchSheet = filedPublicSheetContext(gameState,report.playerId);
+        if (publicMatchSheet.length) report = { ...report, publicMatchSheet };
+      }
+      if (isPass) report = { ...report, positionAtPass: positionWhenPassing(gameState, player, report) };
+      if (report.seniorMinutesForecast) {
+        report = { ...report, forecastWatchSourceIds: forecastWatchSources(report, availableEvidenceCards) };
+      }
       // Immutable revision IDs also make stale concurrent submissions safe.
       if (gameState.reports[report.id]) {
         set({ currentScreen: "reportHistory" });
@@ -457,7 +581,7 @@ export function createReportActions(get: GetState, set: SetState) {
       const practicedScout = evidenceAssessment && !isPass
         ? applyScoutSkillXp(
             baseUpdatedScout,
-            calculateAssessmentPracticeXp(evidenceAssessment),
+            calculateAssessmentPracticeXp(evidenceAssessment, availableEvidenceCards),
           )
         : baseUpdatedScout;
       // Difficulty is sign-aware: easier modes improve gains and soften
@@ -473,9 +597,13 @@ export function createReportActions(get: GetState, set: SetState) {
           + scaleReputationChange(repDelta, gameState.difficulty)
           - publicRevisionCost,
       ));
+      const reportSubject = `${player.firstName} ${player.lastName}`;
+      const reportStanding = recordReputationChange({ ...practicedScout, reputation: repBefore }, {
+        ...careerDate(gameState), id: `report-standing:${report.id}`, playerId: canonicalPlayerId,
+        label: publicRevisionCost ? `Revised public judgment on ${reportSubject}` : `Filed a firsthand report on ${reportSubject}`,
+      }, adjustedRep - repBefore);
       const updatedScout = {
-        ...practicedScout,
-        reputation: adjustedRep,
+        ...reportStanding,
         reportsSubmitted: isFirstProfessionalReport
           ? practicedScout.reportsSubmitted + 1
           : practicedScout.reportsSubmitted,
@@ -488,7 +616,7 @@ export function createReportActions(get: GetState, set: SetState) {
             }
           : {}),
       };
-      const reputationDelta = +(updatedScout.reputation - repBefore).toFixed(1);
+      const reputationDelta = +(updatedScout.reputation - repBefore).toFixed(6);
       let scoredReport: ScoutReport = {
         ...report,
         preparationWorkItemId: preparedWorkItem?.id,
@@ -529,6 +657,7 @@ export function createReportActions(get: GetState, set: SetState) {
 
       // First-team: evaluate report against directives and generate club response
       let updatedClubResponses = gameState.clubResponses;
+      let employerDelivery: ReturnType<typeof employerRecommendation>;
       let responseInboxMessage: InboxMessage | null = null;
       let updatedScoutAfterResponse = updatedScout;
       let firstTeamAhaTriggered = false;
@@ -590,7 +719,9 @@ export function createReportActions(get: GetState, set: SetState) {
             ).recruitmentScoreAdjustment,
           );
 
-          updatedClubResponses = [...gameState.clubResponses, clubResponse];
+          const heard = { ...clubResponse,clubId:responseClub.id };
+          updatedClubResponses = [...gameState.clubResponses, heard];
+          employerDelivery = employerRecommendation(scoredReport,heard,responseClub.id);
           const reportResponse = new Set(["interested", "trial"]).has(clubResponse.response)
             ? "shortlisted"
             : "ignored";
@@ -606,14 +737,11 @@ export function createReportActions(get: GetState, set: SetState) {
           }
 
           // Apply reputation delta from club response
-          const repAfterResponse = Math.max(
-            0,
-            Math.min(100, updatedScoutAfterResponse.reputation + clubResponse.reputationDelta),
-          );
-          updatedScoutAfterResponse = {
-            ...updatedScoutAfterResponse,
-            reputation: repAfterResponse,
-          };
+          updatedScoutAfterResponse = recordReputationChange(updatedScout, {
+            ...careerDate(gameState), id: `club-response:${scoredReport.id}`, playerId: canonicalPlayerId,
+            clubId: responseClub.id, label: `${responseClub.name} responded to the report on ${reportSubject}`,
+          }, clubResponse.reputationDelta);
+          const appliedResponse = +(updatedScoutAfterResponse.reputation - updatedScout.reputation).toFixed(3);
 
           responseInboxMessage = {
             id: `club-response-${scoredReport.id}`,
@@ -621,7 +749,7 @@ export function createReportActions(get: GetState, set: SetState) {
             season: gameState.currentSeason,
             type: "feedback" as const,
             title: `Club Response: ${responsePlayer.firstName} ${responsePlayer.lastName}`,
-            body: `${clubResponse.feedback}\n\nReputation change: ${clubResponse.reputationDelta >= 0 ? "+" : ""}${clubResponse.reputationDelta}`,
+            body: `${clubResponse.feedback}\n\nReputation change: ${appliedResponse >= 0 ? "+" : ""}${appliedResponse}`,
             read: false,
             actionRequired: false,
             relatedId: canonicalPlayerId,
@@ -668,7 +796,8 @@ export function createReportActions(get: GetState, set: SetState) {
         gameState.scout.primarySpecialization === "youth" ? undefined : player.clubId,
       );
       const commissioned = findReportCommission(gameState, canonicalPlayerId, scoredReport.briefId, scoredReport.intendedClubId);
-      if (isFirstProfessionalReport && updatedFinances && intendedClientClubId && !commissioned) {
+      if (isFirstProfessionalReport && updatedFinances && intendedClientClubId && !commissioned
+        && !conflictsWithGoalkeeperFirstCall(gameState,canonicalPlayerId,intendedClientClubId)) {
         // W3a: record report-credit deliverables against the intended client,
         // not the current registration of the player.
         updatedFinances = recordRetainerReportDelivery(
@@ -738,6 +867,7 @@ export function createReportActions(get: GetState, set: SetState) {
 
       const committedState = reconcileScoutingDecisionReviews(synchronizeInternationalAssignmentProgress({
         ...gameState,
+        ...(employerDelivery && { reportDeliveries:{ ...gameState.reportDeliveries,[employerDelivery.id]:employerDelivery } }),
         reportWorkItems: preparedWorkItem
           ? Object.fromEntries(
               Object.entries(gameState.reportWorkItems ?? {}).map(([id, item]) => [
@@ -778,14 +908,16 @@ export function createReportActions(get: GetState, set: SetState) {
           }] : []),
         ],
       }));
+      const deliveredState = deliverUrgentAssessment(committedState, urgentRequestId, committedState.reports[scoredReport.id]);
       const nextState = isOpeningReport
         ? isPass
-          ? reconcileOpeningReportStage(committedState)
-          : bookOpeningFollowUp(reconcileOpeningReportStage(committedState))
-        : committedState;
+          ? reconcileOpeningReportStage(deliveredState)
+          : bookOpeningFollowUp(reconcileOpeningReportStage(deliveredState))
+        : deliveredState;
       set({
         gameState: nextState,
         currentScreen: isOpeningReport && !isPass ? "calendar" : "reportHistory",
+        justFiledReportId: scoredReport.id,
         ...(isPass ? { pendingListingReportId: null } : shouldOfferMarketplaceListing ? { pendingListingReportId: scoredReport.id } : {}),
       });
       queueGameplayAutosave(snapshotPersistedGameState(nextState), set);

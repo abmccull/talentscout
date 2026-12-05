@@ -523,9 +523,8 @@ export function chooseLateCareerDilemmaOption(
   if (selected.error) return { state, changed: false, error: selected.error };
   if (!selected.changed) return { state, changed: false };
   const processed = processDueConsequences(selected.state, now, seasonLength);
-  const withConsequences = { ...state, consequenceState: processed.state };
   return {
-    state: projectConsequenceMetrics(withConsequences, processed.state),
+    state: projectConsequenceMetrics(state, processed.state, processed.appliedConsequenceIds),
     decision: processed.state.decisions[decisionId],
     changed: true,
     error: processed.errors.length > 0 ? processed.errors.join("; ") : undefined,

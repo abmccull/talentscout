@@ -15,6 +15,7 @@ export interface ReportWriterStatusInput {
   initialAssessmentReady?: boolean;
   openingDecisionCount?: number;
   youthValidationErrors?: string[];
+  seniorWageError?: string;
 }
 
 export interface ReportWriterStatus {
@@ -129,6 +130,10 @@ export function buildReportWriterStatus(
       stepId: "final",
       message: "Add your private scout note before filing the report.",
     });
+  }
+
+  if (input.mode === "general" && input.seniorWageError) {
+    addBlocker(blockers, { id: "senior-wage-estimate", stepId: "final", message: input.seniorWageError });
   }
 
   const countsByStep: Record<ReportWriterStepId, number> = {

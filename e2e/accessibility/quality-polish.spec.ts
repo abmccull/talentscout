@@ -86,7 +86,9 @@ test("report comparison leads with a decision and preserves every supporting vie
     const details = page.getByTestId(id);
     await details.locator("summary").click();
     await expect(details).toHaveAttribute("open", "");
-    if (id === "comparison-earlier-estimates") await expect(details.getByLabel("Radar chart comparing player attributes")).toBeVisible();
+    if (id === "comparison-earlier-estimates") {
+      await expect(details.getByRole("img", { name: "Radar chart comparing observed player attributes", exact: true })).toBeVisible();
+    }
     if (id === "comparison-strengths") await expect(details.getByText("Away adaptation remains untested.")).toBeVisible();
     if (id === "comparison-reference") await expect(details.getByRole("cell", { name: "Open Unknowns", exact: true })).toBeVisible();
     await details.locator("summary").click();

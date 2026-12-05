@@ -20,6 +20,7 @@ import type {
   LoanDeal,
   LoanOutcome,
   LoanRecommendation,
+  Player,
 } from "../types";
 import type {
   InjuryResult,
@@ -55,6 +56,7 @@ export function runWeeklyLoanPhase(
   rng: RNG,
   fixturesPlayed: SimulatedFixture[],
   transferWindowOpen: boolean,
+  activePlayers?: readonly Player[],
 ): WeeklyLoanPhaseResult {
   const activeSeasonLength = getSeasonLength(state.fixtures, state.currentSeason);
   const updatedActiveLoans = processLoanPerformance(
@@ -79,6 +81,7 @@ export function runWeeklyLoanPhase(
         state.currentSeason,
         rng,
         activeSeasonLength,
+        activePlayers,
       )
     : {
         deals: [],

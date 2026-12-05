@@ -188,7 +188,7 @@ function emptySignal(): Record<AttributeDomain, number> {
 
 function weatherClass(weather?: string): string {
   if (weather === "heavy_rain" || weather === "snow" || weather === "windy") return "adverse";
-  if (weather === "light_rain" || weather === "cold" || weather === "hot") return "testing";
+  if (weather === "rain" || weather === "light_rain" || weather === "cold" || weather === "hot") return "testing";
   return "standard";
 }
 
@@ -388,6 +388,13 @@ export function createObservationSituation(
     input,
     resolveSituationBaseline(input.activityType, input.seed),
   );
+}
+
+/** A booked practice game has observable ground and opposition conditions before kick-off. */
+export function createReturnGameSituation(input: ObservationSituationInput, match: "smallSided" | "fullPitch") {
+  const baseline = resolveSituationBaseline(input.activityType, input.seed);
+  return buildObservationSituation({ ...input, venueType: match === "smallSided" ? "small-sided pitch" : "full pitch" },
+    baseline, { competitionLevel: "community", stakes: "routine", tacticalFrame: match === "smallSided" ? "pressing" : "structured" });
 }
 
 /** Rebuild the persisted snapshot after atmosphere and phase events are known. */
