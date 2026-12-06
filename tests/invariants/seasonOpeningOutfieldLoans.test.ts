@@ -189,7 +189,8 @@ it("can decline, fund or leave uncovered a role-only outfield vacancy without ma
   state.players.spare = { ...state.players["host-keeper"], id: "spare" };
   host.playerIds.push("spare");
   expect(repairCompetitiveRosterGaps(state, accepting(), true)).toBe(state);
-  const player = { ...state.players["host-0"], id: "agent", clubId: "", contractClubId: undefined, currentAbility: 60 };
+  const player = { ...state.players["host-0"], id: "agent", firstName: "Lee", lastName: "Young",
+    clubId: "", contractClubId: undefined, currentAbility: 60 };
   state.players[player.id] = player;
   state.freeAgentPool.agents = [{ playerId: player.id, status: "available", weeksInPool: 2,
     releasedFrom: "former", releasedSeason: 2, country: "england", discoveredByScout: false, discoverySource: null,
@@ -205,4 +206,13 @@ it("can decline, fund or leave uncovered a role-only outfield vacancy without ma
   expect(outfield(funded, host.id)).toHaveLength(10);
   expect(funded.players.agent.contractClubId).toBe(host.id);
   expect(funded.clubs.host.budget).toBe(host.budget - 100);
+  expect(funded.inbox).toEqual([]);
+  state.freeAgentPool.agents[0].discoveredByScout = true;
+  expect(repairCompetitiveRosterGaps(state, declining, true).inbox).toEqual([]);
+  const knownSigning = repairCompetitiveRosterGaps(state, accepting(), true);
+  expect(knownSigning.inbox).toEqual([expect.objectContaining({
+    week: state.currentWeek, season: state.currentSeason, title: "Lee Young Signs with host",
+    relatedEntityType: "player", relatedId: "agent",
+  })]);
+  expect(repairCompetitiveRosterGaps(knownSigning, accepting(), true).inbox).toEqual(knownSigning.inbox);
 });

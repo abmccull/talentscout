@@ -23,6 +23,7 @@ import {
 } from "@/engine/match/eligibleRoster";
 import { getSeasonLength } from "@/engine/core/gameDate";
 import { NPC_ACCEPTANCE_CHANCE } from "./pool";
+import { committedFreeAgentSigningNews } from "./signingNews";
 import {
   getLifecycleWorld,
   resolvePlayerMovements,
@@ -234,6 +235,7 @@ export function repairCompetitiveRosterGaps(state: GameState, rng: RNG, openingW
 
   return {
     ...state,
+    inbox: [...(state.inbox ?? []), ...committedFreeAgentSigningNews(state, resolution.applied)],
     players: resolution.state.players,
     clubs: resolution.state.clubs,
     freeAgentPool: resolution.state.freeAgentPool,

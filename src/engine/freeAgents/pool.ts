@@ -17,7 +17,6 @@ import type {
   GameState,
   Player,
   Club,
-  InboxMessage,
   Position,
 } from "@/engine/core/types";
 import {
@@ -71,19 +70,6 @@ const MID_SEASON_RELEASE_CA_CEILING = 60;
 const EMERGENCY_OUTFIELD_ORDER: readonly Position[] = [
   "CB", "CM", "ST", "LB", "RB", "CDM", "CAM", "LW", "RW",
 ];
-
-// =============================================================================
-// ID GENERATION
-// =============================================================================
-
-function makeMessageId(prefix: string, rng: RNG): string {
-  const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
-  let id = "";
-  for (let i = 0; i < 8; i++) {
-    id += chars[rng.nextInt(0, chars.length - 1)];
-  }
-  return `${prefix}_${id}`;
-}
 
 function resolveFreeAgentCountryKey(
   player: Player,
@@ -167,8 +153,6 @@ export interface PoolTickResult {
   }>;
   /** Player IDs of free agents who retired or dropped out. */
   removedPlayerIds: string[];
-  /** Inbox messages about NPC signings of tracked free agents. */
-  messages: InboxMessage[];
   /** New mid-season releases to add to pool. */
   midSeasonReleases: FreeAgent[];
   /**
@@ -213,7 +197,6 @@ export function tickFreeAgentPool(
   const pool = state.freeAgentPool;
   const npcSignedPlayerIds: PoolTickResult["npcSignedPlayerIds"] = [];
   const removedPlayerIds: string[] = [];
-  const messages: InboxMessage[] = [];
   const midSeasonReleases: FreeAgent[] = [];
   let affordabilityContext: ClubAffordabilityContext | undefined;
   const getAffordability = () => affordabilityContext ??= buildClubAffordabilityContext(
@@ -339,23 +322,6 @@ export function tickFreeAgentPool(
           contractLength: player && player.age >= 32 ? 1 : player && player.age >= 29 ? 2 : 3,
         });
         updated.status = "signed";
-        // If the scout had discovered this player, notify them
-        if (agent.discoveredByScout) {
-          const npcClub = state.clubs[interest.clubId];
-          const p = state.players[agent.playerId];
-          if (p && npcClub) {
-            messages.push({
-              id: makeMessageId("fa_npc_sign", rng),
-              week: state.currentWeek,
-              season: state.currentSeason,
-              type: "event",
-              title: `${p.firstName} ${p.lastName} Signs with ${npcClub.name}`,
-              body: `Free agent ${p.firstName} ${p.lastName} has signed with ${npcClub.name}. He is no longer available.`,
-              read: false,
-              actionRequired: false,
-            });
-          }
-        }
         break;
       }
       newInterest.push(interest);
@@ -604,7 +570,6 @@ export function tickFreeAgentPool(
     updatedPool,
     npcSignedPlayerIds,
     removedPlayerIds,
-    messages,
     midSeasonReleases,
     spawnedPlayers,
   };
