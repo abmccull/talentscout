@@ -11,6 +11,7 @@ export interface SteamCloudSlotMeta {
   contentDigest: string;
   requiresReview?: boolean;
   deleted?: boolean;
+  unavailable?: { reason: "future-version" | "incompatible-schema"; message: string };
 }
 
 /** Stable contract shared by platform adapters and the runtime factory. */

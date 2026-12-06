@@ -53,6 +53,7 @@ interface SaveSlotMetaRow {
   specialization: string;
   reputation: number | string; // numeric comes back as string in some drivers
   saved_at: number | string;   // bigint comes back as string
+  save_schema?: string | number | null;
 }
 
 interface SaveSlotStateRow extends SaveSlotMetaRow {
@@ -219,7 +220,7 @@ export class SupabaseCloudSaveProvider implements CloudSaveProvider {
     const userId = await this.requireAuthenticatedUserId();
     const { data, error } = await supabase
       .from("save_slots")
-      .select("slot, name, scout_name, season, week, specialization, reputation, saved_at")
+      .select("slot, name, scout_name, season, week, specialization, reputation, saved_at, save_schema:state->>schemaVersion")
       .eq("user_id", userId)
       .order("saved_at", { ascending: false });
 
@@ -234,6 +235,7 @@ export class SupabaseCloudSaveProvider implements CloudSaveProvider {
       specialization: row.specialization,
       reputation: Number(row.reputation),
       savedAt: Number(row.saved_at),
+      schemaVersion: row.save_schema == null ? undefined : Number(row.save_schema),
     }));
   }
 

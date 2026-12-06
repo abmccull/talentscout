@@ -34,6 +34,18 @@ function week(store: Account, id?: string) {
   return save && JSON.parse(gunzipSync(save).toString()).week;
 }
 describe("Steam careers changed on two devices", () => {
+  it("lists a newer-build revision in its real slot and blocks its older branch", () => {
+    const cloud = account();
+    const ancestor = upload(cloud, 2, "empty");
+    const futureId = "a".repeat(64);
+    cloud.files.set(`tsv8_0_s_${futureId}_${ancestor}.json`, "new format");
+    expect(native.listRevisions(cloud)).toMatchObject([{
+      slot: 0, digest: futureId, unavailable: { reason: "future-version" },
+    }]);
+    expect(() => week(cloud)).toThrow(/newer version/);
+    expect(() => upload(cloud, 3, ancestor)).toThrow(/newer version/);
+  });
+
   it.each(["upload", "delete"])("rejects an ordinary %s based on a superseded generation", operation => {
     const cloud = account();
     const common = upload(cloud, 2, "empty");

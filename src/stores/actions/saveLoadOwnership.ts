@@ -1,4 +1,5 @@
 import type { GetState, SetState } from "./types";
+import { isPortraitOnlyStateChange } from "@/engine/players/portraits/gameIntegration";
 
 let saveLoadSequence = 0;
 
@@ -7,22 +8,34 @@ export async function runOwnedSaveLoad(
   get: GetState,
   set: SetState,
   kind: "load" | "conflict",
-  work: (isCurrent: () => boolean) => Promise<void>,
+  work: (isCurrent: () => boolean, assertCurrent: () => void) => Promise<void>,
 ): Promise<void> {
   const requestId = ++saveLoadSequence;
-  const isCurrent = () => get().activeSaveLoadId === requestId;
+  const source = get().gameState;
+  const ownsRequest = () => get().activeSaveLoadId === requestId;
+  const isCurrent = () => {
+    if (!ownsRequest()) return false;
+    const current = get().gameState;
+    if (current === source) return true;
+    // Save receipts and portrait allocations may arrive while a slot is loading.
+    return !!source && !!current && isPortraitOnlyStateChange(
+      { ...source, lastSaved: current.lastSaved }, current,
+    );
+  };
   set({
     activeSaveLoadId: requestId,
     isLoadingSave: kind === "load",
     isResolvingSaveConflict: kind === "conflict",
   });
   try {
-    await work(isCurrent);
+    await work(isCurrent, () => {
+      if (!isCurrent()) throw new Error("The active career changed while the save request was pending.");
+    });
   } catch (error) {
     // A superseded request no longer owns the active screen's failure feedback.
     if (isCurrent()) throw error;
   } finally {
-    if (isCurrent()) {
+    if (ownsRequest()) {
       set({ activeSaveLoadId: null, isLoadingSave: false, isResolvingSaveConflict: false });
     }
   }

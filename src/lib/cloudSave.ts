@@ -26,6 +26,7 @@ export interface CloudSaveSlot {
   specialization: string;
   reputation: number;
   savedAt: number; // Unix ms timestamp
+  schemaVersion?: number;
 }
 
 /**

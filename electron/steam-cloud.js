@@ -289,7 +289,7 @@ function revisionInventory(cloud) {
   const files = inventory(cloud);
   const revisions = [];
   const hidden = new Set();
-  const newerSlots = new Set();
+  const newerSlots = new Map();
   const cache = readCache(cloud, files);
   for (const [name, bytes] of files) {
     const base = LEGACY_BASE.exec(name);
@@ -297,7 +297,10 @@ function revisionInventory(cloud) {
     const match = REVISION_NAME.exec(name);
     if (!match) continue;
     const [, version, slot, kind, id, parentIds] = match;
-    if (!supportsSaveSchema(Number(version))) { newerSlots.add(Number(slot)); continue; }
+    if (!supportsSaveSchema(Number(version))) {
+      newerSlots.set(Number(slot), { version: Number(version), id });
+      continue;
+    }
     const parents = parentIds === "root" ? [] : parentIds.split("-");
     for (const parent of parents) hidden.add(slot + ":" + parent);
     revisions.push({ slot: Number(slot), name, bytes, kind, id, parents, version: Number(version) });
@@ -362,7 +365,15 @@ function listRevisions(cloud) {
       } catch { /* A full or read-only cloud can still be browsed. */ }
     }
   }
-  return result;
+  // The revision filename identifies an unreadable slot without downloading its payload.
+  const visible = result.filter(row => !state.newerSlots.has(row.slot));
+  for (const [slot, { version, id }] of state.newerSlots) {
+    visible.push({ slot, digest: id, contentDigest: "", name: "Steam career", scoutName: "", savedAt: 0,
+      season: 0, week: 0, reputation: 0, specialization: "", unavailable: version > CURRENT_SAVE_SCHEMA_VERSION
+        ? { reason: "future-version", message: "This Steam career requires a newer version of Talent Scout." }
+        : { reason: "incompatible-schema", message: "Open this Steam career with its original build." } });
+  }
+  return visible;
 }
 
 function readRevision(cloud, slot, reserve = () => {}, expectedDigest) {

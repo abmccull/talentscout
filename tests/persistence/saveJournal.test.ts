@@ -136,6 +136,58 @@ describe.sequential("transactional save journal", () => {
     await Promise.all([0, 1, 2, 3, 4, 5].map((slot) => deleteSave(slot)));
   });
 
+  it("exposes an unsupported indexed head before attempting to decode its payload", async () => {
+    await deleteSave(5);
+    await saveGame(5, "From the next build", stateAt(7));
+    const meta = await readRawStoreValue("saveMetadata", 5) as SaveRecord;
+    await putRawStoreValue("saveMetadata", { ...meta, schemaVersion: CURRENT_SAVE_SCHEMA_VERSION + 1 });
+    expect((await listSaves()).find(entry => entry.slot === 5)?.unavailable).toMatchObject({ reason: "future-version" });
+    await deleteSave(5);
+  });
+
+  it("rolls back a cancelled recovery or conflict decision with its original head and archives", async () => {
+    await deleteSave(5);
+    await saveGame(5, "Earlier", stateAt(7));
+    const local = await saveGame(5, "Current", stateAt(8));
+    const [earlier] = await listSaveArchives(5);
+    const before = await readRawStoreValue("saves", 5);
+    const cancel = () => { throw new Error("The save dialog closed"); };
+    await expect(restoreSaveArchive(earlier.id, cancel)).rejects.toThrow("dialog closed");
+    const remote = remoteRecord(5, stateAt(11), local.savedAt + 1, "Remote");
+    await expect(commitConflictResolution({
+      slot: 5, conflictId: "cancelled", expectedLocalTimestamp: local.savedAt,
+      selectedSource: "steam", losingSource: "local", selected: remote, losing: local,
+    }, cancel)).rejects.toThrow("dialog closed");
+    expect(await readRawStoreValue("saves", 5)).toEqual(before);
+    expect(await listSaveArchives(5)).toEqual([earlier]);
+    expect((await listSaveSyncQueue()).some(task => task.slot === 5)).toBe(false);
+  });
+
+  it("preserves newer-format recovery bytes when pruning or recovering a corrupt head", async () => {
+    await deleteSave(5);
+    await saveGame(5, "Week 7", stateAt(7));
+    await saveGame(5, "Week 8", stateAt(8));
+    const [archive] = await listSaveArchives(5);
+    const row = await readRawStoreValue("saveArchives", archive.id) as { record: SaveRecord };
+    const future = { ...row, record: { ...row.record, schemaVersion: CURRENT_SAVE_SCHEMA_VERSION + 1 } };
+    const summary = await readRawStoreValue("archiveMetadata", archive.id) as { schemaVersion?: number };
+    const { schemaVersion: _oldVersion, ...legacySummary } = summary;
+    await putRawStoreValue("saveArchives", future);
+    await putRawStoreValue("archiveMetadata", legacySummary);
+    const head = await readRawStoreValue("saves", 5);
+    setArchiveLogicalByteBudgetForTests(1);
+    try {
+      await expect(saveGame(5, "Week 9", stateAt(9))).rejects.toMatchObject({ code: "FUTURE_VERSION" });
+      expect(await readRawStoreValue("saves", 5)).toEqual(head);
+      expect(await readRawStoreValue("saveArchives", archive.id)).toEqual(future);
+      await overwriteHeadWithCorruptRecord(5);
+      await expect(loadGameWithRecovery(5)).rejects.toMatchObject({ code: "FUTURE_VERSION" });
+    } finally {
+      setArchiveLogicalByteBudgetForTests(null);
+      await deleteSave(5);
+    }
+  });
+
   it("rolls back both archive and head when a write is interrupted", async () => {
     const original = await saveGame(1, "Original", stateAt(7));
     setPersistenceFaultInjectorForTests((stage) => {
