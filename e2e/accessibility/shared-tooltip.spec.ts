@@ -41,7 +41,7 @@ test("Planner help stays with its trigger through hover, focus, clipping and Esc
   })).toBe(true);
 
   const region = page.getByTestId("planner-scroll-region");
-  await region.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  await region.evaluate((element) => element.scrollIntoView({ block: "end" }));
   await expect(help).toBeHidden();
   await advance.scrollIntoViewIfNeeded();
   await expect(help).toBeVisible();

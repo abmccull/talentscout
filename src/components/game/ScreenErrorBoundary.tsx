@@ -37,7 +37,7 @@ export class ScreenErrorBoundary extends Component<Props, State> {
             Something went wrong on this screen
           </h2>
           <p className="max-w-md text-sm text-zinc-400">
-            Return to the dashboard to try again. Reloading restores your last
+            Return to the dashboard to try again. If you reload, open your last
             successful save. Changes since that save may be lost.
           </p>
           <button type="button" onClick={this.handleRecover}
