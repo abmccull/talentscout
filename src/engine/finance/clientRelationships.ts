@@ -7,6 +7,8 @@ import { economicEventPriceFactor } from "../events/economicEvents";
 import type { RNG } from "../rng/index";
 import type {
   FinancialRecord,
+  GameState,
+  ScoutReport,
   ClientRelationship,
   RetainerContract,
   Scout,
@@ -23,10 +25,22 @@ import {
   LEGACY_SEASON_LENGTH_WEEKS,
 } from "../core/gameDate";
 import { buildYouthRetainerBrief } from "./retainerBriefs";
+import { backingReportEvidenceAllowed } from "./backingEvidenceRights";
 import { MAX_RETAINERS_BY_TIER } from "./agencyCapacity";
 
 export const CLIENT_PITCH_COST = 25;
 export const CLIENT_PITCH_FATIGUE = 4;
+export const SHOWCASE_MIN_QUALITY = 65;
+
+export function selectShowcaseReport(state: GameState, clubId: string): ScoutReport | undefined {
+  const date = { season: state.currentSeason, week: state.currentWeek };
+  return Object.values(state.reports ?? {}).filter(report =>
+    report.scoutId === state.scout.id && report.qualityScore >= SHOWCASE_MIN_QUALITY
+    && !report.staffVacancySource && report.decisionReceipt?.action !== "pass"
+    && isGameDateAtOrAfter(date, { season: report.submittedSeason, week: report.submittedWeek })
+  ).sort((a, b) => b.qualityScore - a.qualityScore || a.id.localeCompare(b.id))
+    .find(report => backingReportEvidenceAllowed(state, report, clubId));
+}
 
 // ---------------------------------------------------------------------------
 // Satisfaction helpers
@@ -119,7 +133,7 @@ export function pitchToClub(
   finances: FinancialRecord,
   club: Club,
   pitchType: "coldCall" | "referral" | "showcase",
-  context: { date: GameDate; seasonLength: number; contacts: Record<string, Contact>; players: Record<string, Player> },
+  context: { date: GameDate; seasonLength: number; contacts: Record<string, Contact>; players: Record<string, Player>; gameState?: GameState },
 ): PitchResult & { finances: FinancialRecord } {
   const { date, seasonLength, contacts, players } = context;
   const refused = (message: string) => ({ success: false, finances, message });
@@ -140,6 +154,12 @@ export function pitchToClub(
   if (pitchType === "referral" && !Object.values(contacts).some(contact =>
     canIntroduceAtClub(contact, club, date)
   )) return refused("A referral requires an active contact at the selected club.");
+  if (scout.fatigue > 100 - CLIENT_PITCH_FATIGUE) return refused("Rest before taking on another client pitch.");
+  const showcase = pitchType === "showcase" && context.gameState
+    ? selectShowcaseReport(context.gameState, club.id) : undefined;
+  if (pitchType === "showcase" && !showcase) {
+    return refused(`Showcase requires one of your completed reports with quality ${SHOWCASE_MIN_QUALITY}+ that you can share with this club.`);
+  }
   if (finances.balance < CLIENT_PITCH_COST) return refused(`A pitch costs £${CLIENT_PITCH_COST}.`);
   const alreadyRetained = finances.retainerContracts.some(
     (contract) => contract.clubId === club.id && contract.status === "active",
@@ -154,7 +174,10 @@ export function pitchToClub(
     ...finances,
     actionSequence,
     balance: finances.balance - CLIENT_PITCH_COST,
-    clientPitchHistory: [...recentPitches, { clubId: club.id, pitchedAt: date, eligibleAt: addGameWeeksWithSeasonLength(date, 6, seasonLength) }],
+    clientPitchHistory: [...recentPitches, {
+      clubId: club.id, pitchedAt: date, eligibleAt: addGameWeeksWithSeasonLength(date, 6, seasonLength),
+      ...(showcase && { evidenceId: showcase.id }),
+    }],
     transactions: [...finances.transactions, {
       ...date, amount: -CLIENT_PITCH_COST, category: "operatingCost", counterpartyId: club.id,
       referenceId: `client-pitch:${club.id}:s${date.season}w${date.week}:a${actionSequence}`,

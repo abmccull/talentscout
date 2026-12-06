@@ -144,6 +144,9 @@ describe("preserved decisions and non-placement career reviews", () => {
 
   it("excludes private passes from career rewards while retaining their history and later reconsideration", () => {
     const original = report();
+    const immutablePass = { ...original, decisionReceipt: createScoutingDecisionReceipt(original), recommendedAction: "inviteForTrial" as const };
+    expect(selectLatestReportsByCase([immutablePass])).toEqual([]);
+    expect(selectMatureReportCasesForValidation([immutablePass], 5)).toEqual([]);
     expect(selectLatestReportsByCase([original])).toEqual([]);
     expect(selectMatureReportCasesForValidation([original], 5)).toEqual([]);
     const linked = ensureScoutingCaseForReport({}, original);

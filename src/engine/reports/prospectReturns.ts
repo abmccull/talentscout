@@ -1,7 +1,7 @@
 import type { GameDate, GameState, Player, Position, ScoutReport } from "../core/types";
 import { gameDateOrdinal, gameWeeksBetween } from "../core/gameDate";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
-import { indexLatestPlayerReports } from "./reportAccountability";
+import { getFiledReportAction, indexLatestPlayerReports } from "./reportAccountability";
 import { buildPlayerMovementPresentation } from "../transfers/presentation";
 
 interface Pass {
@@ -71,7 +71,7 @@ function currentPasses(state: GameState): Map<string, Pass> {
     gameDateOrdinal({ season: r.submittedSeason, week: r.submittedWeek }) <= now), state.scout.id);
   const passes = new Map<string, Pass>();
   for (const [playerId, report] of latest) {
-    if ((report.recommendedAction ?? report.evidenceAssessment?.recommendation ?? report.decisionReceipt?.action) !== "pass") continue;
+    if (getFiledReportAction(report) !== "pass") continue;
     passes.set(playerId, { id: report.id, at: { season: report.submittedSeason, week: report.submittedWeek },
       report, position: report.positionAtPass ?? positionOnRecord(state, state.players[playerId], { season: report.submittedSeason, week: report.submittedWeek }, report),
       note: report.decisionReceipt?.summary || report.summary || "You recommended passing." });

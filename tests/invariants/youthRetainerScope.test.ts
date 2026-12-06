@@ -238,7 +238,26 @@ describe("Youth Early Access retainer scope", () => {
     const actions = createFinanceActions(() => store, set);
     actions.pitchToClient(target.id, "referral");
     expect(store.gameState?.finances).toBe(finances);
+    const report = { id: "showcase-evidence", playerId: player.id, scoutId: scout.id, qualityScore: 65,
+      submittedSeason: 1, submittedWeek: 1 } as ScoutReport;
+    const privatePass = { ...report, recommendedAction: "inviteForTrial", decisionReceipt: { action: "pass" } } as ScoutReport;
+    for (const ineligible of [undefined, privatePass, { ...report, qualityScore: 64 }, { ...report, scoutId: "other" },
+      { ...report, submittedWeek: 2 }, { ...report, intendedClubId: "another-academy" },
+      { ...report, staffVacancySource: { callId: "call", workProductId: "staff-work" } }]) {
+      store = { ...store, gameState: { ...store.gameState!, reports: ineligible ? { [report.id]: ineligible } : {} } };
+      const before = store.gameState;
+      actions.pitchToClient(target.id, "showcase");
+      expect(store.gameState).toBe(before);
+    }
+    store = { ...store, gameState: { ...store.gameState!, reports: { [report.id]: { ...report, recommendedAction: "pass" } } } };
+    const ready = store.gameState!;
+    store = { ...store, gameState: { ...ready, scout: { ...scout, fatigue: 100 } } };
+    const exhausted = store.gameState;
     actions.pitchToClient(target.id, "showcase");
+    expect(store.gameState).toBe(exhausted);
+    store = { ...store, gameState: ready };
+    actions.pitchToClient(target.id, "showcase");
+    expect(store.gameState?.finances?.clientPitchHistory?.at(-1)).toMatchObject({ evidenceId: report.id });
     expect(store.gameState?.scout.fatigue).toBe(scout.fatigue + CLIENT_PITCH_FATIGUE);
     expect(store.gameState?.finances?.transactions.at(-1)).toMatchObject({ category: "operatingCost", amount: -CLIENT_PITCH_COST, counterpartyId: target.id });
     const paid = store.gameState;

@@ -845,6 +845,7 @@ export function createFinanceActions(get: GetState, set: SetState) {
           seasonLength: getSeasonLength(gameState.fixtures, gameState.currentSeason),
           players: gameState.players,
           contacts: gameState.contacts,
+          gameState,
         },
       );
       if (result.finances !== gameState.finances) {

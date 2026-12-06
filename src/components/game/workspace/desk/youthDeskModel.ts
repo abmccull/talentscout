@@ -1,7 +1,7 @@
 "use client";
 
 import type { Observation, ReportRecommendedAction, ScoutReport } from "@/engine/core/types";
-import { getFreshReportObservationIds } from "@/engine/reports/reportAccountability";
+import { getFiledReportAction, getFreshReportObservationIds } from "@/engine/reports/reportAccountability";
 
 /** The latest authored choice controls nudges; new evidence permits reconsideration. */
 export function buildYouthDeskDecisionIndex(
@@ -26,9 +26,9 @@ export function buildYouthDeskDecisionIndex(
     byPlayer.set(observation.playerId, playerObservations);
   }
   return new Map([...latest].map(([playerId, report]) => [playerId, {
-    filedAction: report.recommendedAction,
-    passedForNow: report.recommendedAction === "pass",
-    canReconsider: report.recommendedAction === "pass"
+    filedAction: getFiledReportAction(report),
+    passedForNow: getFiledReportAction(report) === "pass",
+    canReconsider: getFiledReportAction(report) === "pass"
       && getFreshReportObservationIds(byPlayer.get(playerId) ?? [], report).length > 0,
   }]));
 }

@@ -22,7 +22,7 @@ function preparedSubject(state: GameState, targetId?: string) {
       .filter(o => o?.scoutId === state.scout.id && o.playerId === item.playerId);
     if (!retained.length) continue;
     const previous = getLatestReportInScope(Object.values(state.reports), state.scout.id, item.playerId);
-    if (!getFreshReportObservationIds(retained, previous).length) continue;
+    if (!getFreshReportObservationIds(retained, previous, Object.values(state.reports)).length) continue;
     const entity = resolvePlayerEntity(state, item.playerId);
     if (entity && !entity.isRetired && !entity.unsignedYouth?.placed) return entity;
   }

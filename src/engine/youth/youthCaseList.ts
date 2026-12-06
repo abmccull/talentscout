@@ -4,7 +4,7 @@ import type {
   ReflectionJournalEntry,
   UnsignedYouth,
 } from "@/engine/core/types";
-import { getFreshReportObservationIds } from "@/engine/reports/reportAccountability";
+import { getFiledReportAction, getFreshReportObservationIds } from "@/engine/reports/reportAccountability";
 import { collectYouthCasePlayerIds } from "./youthCaseFocus";
 
 export type YouthRivalHeat = "quiet" | "watching" | "contested" | "imminent";
@@ -83,7 +83,7 @@ export function buildYouthCaseListItem(
     .sort((left, right) => right.submittedSeason - left.submittedSeason
       || right.submittedWeek - left.submittedWeek || (right.revision ?? 0) - (left.revision ?? 0))[0];
   const assessment = report?.evidenceAssessment;
-  const passedForNow = (report?.recommendedAction ?? assessment?.recommendation) === "pass";
+  const passedForNow = getFiledReportAction(report) === "pass";
   // Report evidence IDs distinguish a genuinely new same-week observation
   // from simply reopening the existing journal or another scout's evidence.
   const canReconsider = Boolean(passedForNow && report

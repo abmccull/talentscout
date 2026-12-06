@@ -21,6 +21,11 @@ describe("returning prospects", () => {
     const state = career();
     expect(returningProspect(state)).toMatchObject({ playerId: "winger", signal: { id: "registration", week: 2 },
       pass: { id: "original", at: { season: 1, week: 21 }, note: "Could not beat the full-back on the outside." } });
+    state.reports.original.decisionReceipt = {
+      action: "pass", summary: state.reports.original.summary,
+    } as NonNullable<typeof state.reports.original.decisionReceipt>;
+    state.reports.original.recommendedAction = "inviteForTrial";
+    expect(returningProspect(state)?.pass.id).toBe("original");
     expect(acknowledgeProspectReturn(state, "winger", "wrong", "stand")).toBe(state);
     const next = acknowledgeProspectReturn(state, "winger", "registration", "stand");
     expect(returningProspect(JSON.parse(JSON.stringify(next)))).toBeUndefined();
