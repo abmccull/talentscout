@@ -1,5 +1,5 @@
 /**
- * Game Loop â€” the central weekly tick processor for TalentScout.
+ * Game Loop — the central weekly tick processor for TalentScout.
  *
  * Design philosophy:
  *  - Pure functions: every function takes state + RNG in, returns new state out.
@@ -9,8 +9,8 @@
  *    an independent function that can be tested in isolation.
  *
  * The main entry points are:
- *   processWeeklyTick(state, rng) â†’ TickResult
- *   advanceWeek(state, tickResult) â†’ GameState
+ *   processWeeklyTick(state, rng) → TickResult
+ *   advanceWeek(state, tickResult) → GameState
  */
 
 import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
@@ -282,7 +282,7 @@ const SERIOUS_INJURY_THRESHOLD = 4;
 // =============================================================================
 
 /**
- * Generate a new unique ID string (not cryptographically secure â€” used for
+ * Generate a new unique ID string (not cryptographically secure — used for
  * game entity IDs only where determinism matters more than security).
  */
 function generateId(prefix: string, rng: RNG): string {
@@ -504,7 +504,7 @@ function generateAttendance(
   rng: RNG,
 ): number {
   // Base attendance scales with club reputation
-  const base = homeClub.reputation * 400; // rep 50 â†’ ~20 000
+  const base = homeClub.reputation * 400; // rep 50 → ~20 000
   const variance = rng.gaussian(0, base * 0.1);
   return Math.round(clamp(base + variance, 500, 90000));
 }
@@ -1306,11 +1306,11 @@ function makeMessageId(prefix: string, rng: RNG): string {
 
 /**
  * Generate an assignment message from the scout's club.
- * Triggered probabilistically â€” not every week has an assignment.
+ * Triggered probabilistically — not every week has an assignment.
  *
  * Assignments are filtered by the scout's primary specialization:
- *  - youth:     only players aged â‰¤ 21 (prospects / academy players)
- *  - firstTeam: only players aged â‰¥ 20 (senior professionals)
+ *  - youth:     only players aged ≤ 21 (prospects / academy players)
+ *  - firstTeam: only players aged ≥ 20 (senior professionals)
  *  - regional:  any age, but prefer the scout's home country
  *  - data:      any age (data analysts work across all profiles)
  */
@@ -1320,7 +1320,7 @@ function maybeGenerateAssignment(
 ): InboxMessage | null {
   // Only employed scouts receive assignments
   if (!state.scout.currentClubId) return null;
-  // Youth scouts discover talent organically â€” they don't receive
+  // Youth scouts discover talent organically — they don't receive
   // club-driven scouting assignments for signed players.
   if (state.scout.primarySpecialization === "youth") return null;
   // ~30% chance per week of receiving a new assignment
@@ -1375,7 +1375,7 @@ function generateNewsMessages(
 ): InboxMessage[] {
   const messages: InboxMessage[] = [];
 
-  // Transfer news (only for notable players â€” high CA)
+  // Transfer news (only for notable players — high CA)
   const trackedTransferPlayerIds = new Set([
     ...Object.values(state.reports).map((report) => report.playerId),
     ...Object.values(state.observations).map((observation) => observation.playerId),
@@ -1394,8 +1394,8 @@ function generateNewsMessages(
     const fromCountry = fromClub ? state.leagues[fromClub.leagueId]?.country : undefined;
     const toCountry = toClub ? state.leagues[toClub.leagueId]?.country : undefined;
     const fee = transfer.fee >= 1_000_000
-      ? `Â£${(transfer.fee / 1_000_000).toFixed(1)}M`
-      : `Â£${Math.round(transfer.fee / 1_000)}K`;
+      ? `£${(transfer.fee / 1_000_000).toFixed(1)}M`
+      : `£${Math.round(transfer.fee / 1_000)}K`;
     const route = fromCountry && toCountry && fromCountry !== toCountry
       ? ` The move takes him from ${fromCountry} to ${toCountry}.`
       : "";
@@ -1433,7 +1433,7 @@ function generateNewsMessages(
       week: state.currentWeek,
       season: state.currentSeason,
       type: "news",
-      title: `Injury: ${player.firstName} ${player.lastName} â€” ${typeLabel} (${injSeverity})`,
+      title: `Injury: ${player.firstName} ${player.lastName} — ${typeLabel} (${injSeverity})`,
       body: `${player.firstName} ${player.lastName} has suffered a ${injSeverity} ${injType} injury and will be sidelined for approximately ${injury.weeksOut} weeks. Any current reports on this player may need revising.`,
       read: false,
       actionRequired: false,
@@ -1566,27 +1566,27 @@ export function maybeGenerateYouthTip(
     ? `Open International and plan a trip to ${countryLabel} if you want to see ${player.firstName} in person.`
     : "Consider scheduling a school match or grassroots tournament to spot this player.";
 
-  // Tip templates â€” varied flavour
+  // Tip templates — varied flavour
   const tips = [
     {
       title: `Tip: Promising youngster in ${countryLabel}`,
-      body: `${sourceName} (${sourceRole}) mentioned a ${player.age}-year-old ${player.position} named ${player.firstName} ${player.lastName} who's been turning heads at local matches. "${player.firstName} has something special â€” you should take a look." ${travelHint}`,
+      body: `${sourceName} (${sourceRole}) mentioned a ${player.age}-year-old ${player.position} named ${player.firstName} ${player.lastName} who's been turning heads at local matches. "${player.firstName} has something special — you should take a look." ${travelHint}`,
     },
     {
       title: `Tip: Academy buzz about ${player.firstName} ${player.lastName}`,
-      body: `${sourceName} (${sourceRole}) says there's growing buzz around ${player.firstName} ${player.lastName}, a ${player.age}-year-old ${player.position} based in ${countryLabel}. "Clubs are starting to notice â€” if you want first look, go soon." ${travelHint}`,
+      body: `${sourceName} (${sourceRole}) says there's growing buzz around ${player.firstName} ${player.lastName}, a ${player.age}-year-old ${player.position} based in ${countryLabel}. "Clubs are starting to notice — if you want first look, go soon." ${travelHint}`,
     },
     {
       title: `Tip: Hidden gem spotted in ${countryLabel}`,
-      body: `${sourceName} (${sourceRole}) passed along a lead: "${player.firstName} ${player.lastName} is the real deal â€” raw but incredibly talented for ${player.age}." The youngster plays ${player.position} and has been under the radar so far. ${travelHint}`,
+      body: `${sourceName} (${sourceRole}) passed along a lead: "${player.firstName} ${player.lastName} is the real deal — raw but incredibly talented for ${player.age}." The youngster plays ${player.position} and has been under the radar so far. ${travelHint}`,
     },
     {
-      title: `Tip: Tournament standout â€” ${player.firstName} ${player.lastName}`,
-      body: `${sourceName} (${sourceRole}) flagged a standout from a recent youth event in ${countryLabel}: ${player.firstName} ${player.lastName} (${player.position}, ${player.age}). "Dominated the tournament â€” every touch was quality." ${travelHint}`,
+      title: `Tip: Tournament standout — ${player.firstName} ${player.lastName}`,
+      body: `${sourceName} (${sourceRole}) flagged a standout from a recent youth event in ${countryLabel}: ${player.firstName} ${player.lastName} (${player.position}, ${player.age}). "Dominated the tournament — every touch was quality." ${travelHint}`,
     },
     {
       title: `Tip: School talent worth watching`,
-      body: `${sourceName} (${sourceRole}) reached out about ${player.firstName} ${player.lastName}, a ${player.age}-year-old ${player.position} based in ${countryLabel}. "This kid is outgrowing school football fast â€” won't stay hidden much longer." ${travelHint}`,
+      body: `${sourceName} (${sourceRole}) reached out about ${player.firstName} ${player.lastName}, a ${player.age}-year-old ${player.position} based in ${countryLabel}. "This kid is outgrowing school football fast — won't stay hidden much longer." ${travelHint}`,
     },
   ];
 
@@ -1642,7 +1642,7 @@ function generateInboxMessages(
  *
  * Assumption: the caller passes the total fatigue cost of all activities
  * the scout performed this week. The game loop doesn't execute the schedule
- * itself â€” that's handled by the UI layer before calling processWeeklyTick.
+ * itself — that's handled by the UI layer before calling processWeeklyTick.
  * This function applies the end-of-week natural recovery.
  */
 function computeFatigueRecovery(scout: { attributes: { endurance: number } }): number {
@@ -1699,7 +1699,7 @@ const IDLE_WEEK_PENALTY = -1;
  * Driven by: reports submitted (quality), table-pounds, successful finds,
  * idle-week penalties, board directives, etc.
  *
- * This is a lightweight heuristic â€” full reputation calculation happens
+ * This is a lightweight heuristic — full reputation calculation happens
  * at the end of season performance review. Weekly changes are small.
  */
 function computeReputationChangeDetailed(
@@ -1709,7 +1709,7 @@ function computeReputationChangeDetailed(
   const week = state.currentWeek;
   const season = state.currentSeason;
 
-  // â”€â”€ Reports submitted last week â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Reports submitted last week ─────────────────────────────────────────
   const recentReports = selectLatestReportsByCaseOpenedInRange(
     Object.values(state.reports).filter((report) => report.scoutId === state.scout.id),
     {
@@ -1754,7 +1754,7 @@ function computeReputationChangeDetailed(
     });
   }
 
-  // â”€â”€ Missed directive deadline â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Missed directive deadline ────────────────────────────────────────────
   if (state.scout.careerTier >= 5) {
     const overdueDirectives = state.scout.boardDirectives.filter(
       (d) => !d.completed && d.deadline <= season && state.currentWeek >= 36,
@@ -1811,10 +1811,10 @@ function processNPCScouts(
     }
 
     if (npcScout.territoryId) {
-      // Scout is assigned to a territory â€” generate reports for this week
+      // Scout is assigned to a territory — generate reports for this week
       const territory = state.territories[npcScout.territoryId];
       if (!territory) {
-        // Territory reference is dangling â€” treat as unassigned (rest)
+        // Territory reference is dangling — treat as unassigned (rest)
         results.push({
           npcScoutId: npcScout.id,
           updatedNPCScout: restNPCScout(npcScout),
@@ -1839,7 +1839,7 @@ function processNPCScouts(
         reportsGenerated: reports,
       });
     } else {
-      // Unassigned â€” apply rest recovery so scouts don't decay while idle
+      // Unassigned — apply rest recovery so scouts don't decay while idle
       results.push({
         npcScoutId: npcScout.id,
         updatedNPCScout: restNPCScout(npcScout),
@@ -1964,14 +1964,14 @@ function evaluateBoardDirectivesForTick(
  * apply the TickResult to produce a new GameState.
  *
  * @param state  The current game state (not mutated).
- * @param rng    The seeded PRNG (IS mutated â€” advances its internal state).
+ * @param rng    The seeded PRNG (IS mutated — advances its internal state).
  * @returns      A TickResult describing all events that occurred this week.
  */
 export function processWeeklyTick(state: GameState, rng: RNG, openingFatigue = state.scout.fatigue): TickResult {
   // A one-week ban excludes the player from the week they have yet to serve.
   const currentDisciplinary = state.disciplinaryRecords ?? {};
 
-  // 1. Simulate fixtures with this weekâ€™s eligibility.
+  // 1. Simulate fixtures with this week’s eligibility.
   const allCardEvents: CardEvent[] = [];
   const detailedFixturesPlayed = simulateWeekFixtures(state, allCardEvents, currentDisciplinary);
   const abstractWeek = simulateAbstractCompetitionWeek({
@@ -2061,7 +2061,7 @@ export function processWeeklyTick(state: GameState, rng: RNG, openingFatigue = s
     newMessages.push(generateEndOfSeasonMessage(state, rng));
   }
 
-  // 7. Reputation change (with itemised deltas for transparency UI â€” A4)
+  // 7. Reputation change (with itemised deltas for transparency UI — A4)
   const { total: baseReputationChange, deltas: satisfactionDeltas, backingOnly } =
     computeReputationChangeDetailed(state, openingFatigue);
   if (loanPhase.loanDealResult.reputationDelta !== 0) {
@@ -2103,7 +2103,7 @@ export function processWeeklyTick(state: GameState, rng: RNG, openingFatigue = s
   const satisfactionId = ordinaryDelta !== 0 ? makeMessageId("satisfaction", rng)
     : `msg_satisfaction_s${state.currentSeason}_w${state.currentWeek}`;
   if (netSatisfactionDelta !== 0) {
-    const breakdown = satisfactionDeltas.map(item => item.reason).join(" Â· ");
+    const breakdown = satisfactionDeltas.map(item => item.reason).join(" · ");
     newMessages.push({
       id: satisfactionId,
       week: state.currentWeek,
@@ -2328,7 +2328,7 @@ export function processWeeklyTick(state: GameState, rng: RNG, openingFatigue = s
   const negotiationResult = processActiveNegotiations(state, rng);
   newMessages.push(...negotiationResult.messages);
 
-  // 18. F3: Contact Network Depth â€” gossip, referrals, trust decay, betrayal, exclusives
+  // 18. F3: Contact Network Depth — gossip, referrals, trust decay, betrayal, exclusives
   const contactNetworkPhase = runWeeklyContactNetworkPhase(state, rng);
   newMessages.push(...contactNetworkPhase.messages);
   const f3UpdatedContacts = contactNetworkPhase.updatedContacts;
@@ -2571,7 +2571,7 @@ export function advanceWeek(
   // ---- Transfers: update club rosters and player clubId ----
   let updatedClubs = { ...state.clubs };
 
-  // Deduplicate transfers â€” a player can only move once per week
+  // Deduplicate transfers — a player can only move once per week
   // ---- NPC scouts: apply updated states and accumulate new reports ----
   const updatedNPCScouts = { ...state.npcScouts };
   const updatedNPCReports = { ...state.npcReports };
@@ -3109,7 +3109,7 @@ export function advanceWeek(
   if (loanClosureSettlement.reputationDelta) activityReasons.push("Completed loan assessment");
   const reputationUpdatedScout = recordReputationChange(seasonScout, {
     ...careerDate(state), id: `weekly-standing:${state.currentSeason}:${state.currentWeek}`,
-    label: activityReasons.join(" Â· ") || "Weekly scouting work",
+    label: activityReasons.join(" · ") || "Weekly scouting work",
   }, scaledRepChange);
   let updatedScout = applyScoutSkillXp(
     reputationUpdatedScout,
