@@ -318,7 +318,8 @@ export function validateMatureReportCasesAtSeasonEnd(
         playerId: accountableReport.playerId, label: "Filed assessment reviewed · " + displayName,
       }, projected.reputation - before);
       const comparison = originalAbilityComparison(accountableReport);
-      if (comparison) accuracyHistory.push({ week: state.currentWeek, season: state.currentSeason, ...comparison });
+      if (comparison) accuracyHistory.push({ week: state.currentWeek, season: state.currentSeason,
+        ...comparison, assessmentBasis: "submission" });
     }
     const accuracyReputationDelta = +(validationScout.reputation - before).toFixed(1);
     updatedReports[reviewed.id] = { ...reviewed, accuracyReputationDelta };
