@@ -4,6 +4,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, cpus, totalmem } from "node:os";
 import { dirname, resolve } from "node:path";
 import { acquireSoakWriters } from "./soak-evidence-writers.mjs";
+import { validateReleaseCalendarReceipt } from "./release-calendar-receipt.mjs";
 
 const CHECKPOINT_PROTOCOL_VERSION = 1;
 const seedCount = Number.parseInt(process.env.SOAK_SEEDS ?? "20", 10);
@@ -157,6 +158,10 @@ function validateWorkerResult(result, seedIndex, requireCheckpoint) {
     return failures;
   }
   const run = result.runs[0];
+  if (seasonCount >= 30) {
+    failures.push(...validateReleaseCalendarReceipt(run, seasonCount));
+    if (result.persistenceReplay != null) failures.push(...validateReleaseCalendarReceipt(result.persistenceReplay, seasonCount));
+  }
   if (run.seed !== seed) failures.push(`worker seed must be ${seed}`);
   if (run.reachedSeason !== seasonCount + 1) {
     failures.push(`worker did not cross the season ${seasonCount} boundary`);

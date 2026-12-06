@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { acquireSoakWriters } from "./soak-evidence-writers.mjs";
+import { validateReleaseCalendarReceipt } from "./release-calendar-receipt.mjs";
 
 const seedCount = Number.parseInt(process.env.SOAK_SEEDS ?? "20", 10);
 const seasonCount = Number.parseInt(process.env.SOAK_SEASONS ?? "30", 10);
@@ -73,6 +74,7 @@ async function aggregate() {
       || document.candidateTreeSha !== candidateTreeSha
       || document.profile?.seedCount !== 1
       || document.profile?.seasonCount !== seasonCount
+      || document.runs?.length !== 1
       || document.profile?.processIsolation !== "one-seeded-career-per-process"
       || document.profile?.v8HeapLimitBytes !== certifiedWorkerHeapLimitBytes
       || !run?.seed
@@ -86,6 +88,11 @@ async function aggregate() {
       || JSON.stringify(identity?.workerNodeArguments) !== JSON.stringify(certifiedWorkerNodeArguments)
     ) {
       throw new Error(`Invalid release soak shard: ${shard.file}`);
+    }
+    if (seasonCount >= 30) {
+      const failures = validateReleaseCalendarReceipt(run, seasonCount);
+      if (document.persistenceReplay != null) failures.push(...validateReleaseCalendarReceipt(document.persistenceReplay, seasonCount));
+      if (failures.length) throw new Error(`Invalid release soak shard ${shard.file}: ${failures.join("; ")}`);
     }
     if (shardBySeed.has(run.seed)) {
       throw new Error(`Duplicate release soak shard for ${run.seed}`);
