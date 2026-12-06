@@ -37,8 +37,8 @@ export class ScreenErrorBoundary extends Component<Props, State> {
             Something went wrong on this screen
           </h2>
           <p className="max-w-md text-sm text-zinc-400">
-            An unexpected error occurred. Your game data is safe — autosave
-            runs every week advance.
+            Return to the dashboard to try again. Reloading restores your last
+            successful save. Changes since that save may be lost.
           </p>
           <button type="button" onClick={this.handleRecover}
             className="min-h-11 rounded bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)] hover:bg-[var(--primary)]/90">
