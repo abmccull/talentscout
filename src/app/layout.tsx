@@ -3,11 +3,11 @@ import localFont from "next/font/local";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "TalentScout â€” Football Scout Career Simulator",
+  title: "TalentScout — Football Scout Career Simulator",
   description:
     "Follow young footballers from their first touch at a local match to their first contract. Watch them play, write your report and stake your reputation on the call.",
   openGraph: {
-    title: "TalentScout â€” Football Scout Career Simulator",
+    title: "TalentScout — Football Scout Career Simulator",
     description: "Build a football scouting career. Watch prospects, follow up on hunches and make your case to clubs.",
     type: "website",
   },
