@@ -202,7 +202,7 @@ export function selectLatestReportsByCase(
   const latest = new Map<string, ScoutReport>();
   for (const report of reports) {
     // A private pass earns no credit and cannot erase an earlier public stake.
-    if (getFiledReportAction(report) === "pass") continue;
+    if (isFiledPrivatePass(report)) continue;
     const key = getReportCaseKey(report);
     const current = latest.get(key);
     if (!current || compareReportDate(report, current) > 0) latest.set(key, report);
@@ -223,7 +223,7 @@ export function selectLatestReportsByCaseOpenedInRange(
   const allReports = [...reports];
   const openingByCase = new Map<string, ScoutReport>();
   for (const report of allReports) {
-    if (getFiledReportAction(report) === "pass") continue;
+    if (isFiledPrivatePass(report)) continue;
     const key = getReportCaseKey(report);
     const current = openingByCase.get(key);
     if (!current || compareReportDate(report, current) < 0) {
@@ -281,7 +281,7 @@ export function groupReportRevisionsByCase(
  * cases: a transfer is an outcome, not a prerequisite for accountability.
  */
 export function isReportOutcomeValidatable(report: ScoutReport): boolean {
-  return getFiledReportAction(report) !== "pass" && report.attributeAssessments.length > 0;
+  return !isFiledPrivatePass(report) && report.attributeAssessments.length > 0;
 }
 
 /**
@@ -295,7 +295,7 @@ export function selectMatureReportCasesForValidation(
   scoutId?: string,
 ): ReportRevisionCase[] {
   return groupReportRevisionsByCase(
-    [...reports].filter((report) => getFiledReportAction(report) !== "pass"),
+    [...reports].filter((report) => !isFiledPrivatePass(report)),
   ).filter(({ revisions }) => revisions.some((report) =>
     (report.attributeAccuracyRating === undefined || report.postTransferRating === undefined)
     && (scoutId === undefined || report.scoutId === scoutId)

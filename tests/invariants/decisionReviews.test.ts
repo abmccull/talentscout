@@ -17,8 +17,8 @@ function report(overrides: Partial<ScoutReport> = {}): ScoutReport {
   };
 }
 function state(original = report()): GameState {
-  const linked = ensureScoutingCaseForReport({}, original);
-  const preserved = { ...linked.report, decisionReceipt: createScoutingDecisionReceipt(linked.report) };
+  const linked = ensureScoutingCaseForReport({}, { ...original, decisionReceipt: createScoutingDecisionReceipt(original) });
+  const preserved = linked.report;
   return {
     currentWeek: 4, currentSeason: 1,
     players: {}, unsignedYouth: {}, retiredPlayers: {},

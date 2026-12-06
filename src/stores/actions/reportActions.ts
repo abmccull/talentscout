@@ -638,12 +638,9 @@ export function createReportActions(get: GetState, set: SetState) {
       };
       const caseLink = ensureScoutingCaseForReport(
         gameState.scoutingCases ?? {},
-        scoredReport,
+        { ...scoredReport, decisionReceipt: createScoutingDecisionReceipt(scoredReport) },
       );
-      scoredReport = {
-        ...caseLink.report,
-        decisionReceipt: createScoutingDecisionReceipt(caseLink.report),
-      };
+      scoredReport = caseLink.report;
 
       // Record discovery if this player has not been tracked before
       const alreadyDiscovered = gameState.discoveryRecords.some(

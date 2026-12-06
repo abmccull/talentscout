@@ -42,4 +42,3 @@ it("rejects short careers, incomplete final weeks and mismatched release calenda
     expect(validateReleaseCalendarReceipt({ ...run, ...defect }, 30).length).toBeGreaterThan(0);
   }
 });
-

@@ -70,7 +70,7 @@ it("shares one exact byte allowance across progress markers, workers and channel
   const relay = createWorkerOutputRelay({ stdout: out.stream, stderr: err.stream, maxOutputBytes: 7 });
   await relay.line("stdout", "go");
   await relay.watch(child("process.stdout.write('ab'); process.stderr.write('cd')"), "one");
-  await expect(relay.watch(child("process.stderr.write('over')"), "two")).rejects.toThrow(/allowance.*\nover/s);
+  await expect(relay.watch(child("process.stderr.write('over')"), "two")).rejects.toThrow(/allowance[^\n]*\nover/);
   await expect(relay.finish()).rejects.toThrow(/allowance/);
   expect(out.read().toString()).toBe("go\nab");
   expect(err.read().toString()).toBe("cd");
