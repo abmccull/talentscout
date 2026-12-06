@@ -1,7 +1,7 @@
 "use client";
 
 import type { SaveConflict } from "@/lib/saveProvider";
-import { saveConflictCopy } from "./saveConflictCopy";
+import { saveConflictCopy, unavailableSaveLabel } from "./saveConflictCopy";
 
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useGameStore, type SaveSlotSummary } from "@/stores/gameStore";
@@ -72,9 +72,9 @@ function SlotInfo({ slot }: { slot: SlotMeta }) {
     <div className="min-w-0 flex-1">
       <div className="flex items-center gap-2">
         <p className="truncate text-sm font-medium text-white">{slot.name}</p>
-        <Badge variant="secondary" className="shrink-0 text-xs">
+        {slot.season > 0 && <Badge variant="secondary" className="shrink-0 text-xs">
           S{slot.season} W{slot.week}
-        </Badge>
+        </Badge>}
         <Badge variant="outline" className="shrink-0 text-[10px] uppercase">
           {getSaveSourceLabel(slot.source)}
         </Badge>
@@ -85,7 +85,7 @@ function SlotInfo({ slot }: { slot: SlotMeta }) {
         )}
         {slot.unavailable && (
           <Badge className="shrink-0 border-red-500/40 bg-red-500/10 text-[10px] text-red-300">
-            Damaged
+            {unavailableSaveLabel(slot.unavailable)}
           </Badge>
         )}
         {slot.localUnavailable && (
@@ -94,10 +94,10 @@ function SlotInfo({ slot }: { slot: SlotMeta }) {
           </Badge>
         )}
       </div>
-      <p className="truncate text-xs text-zinc-500">
+      {slot.season > 0 && <p className="truncate text-xs text-zinc-500">
         {slot.scoutName} &middot; Rep {Math.round(slot.reputation)} &middot;{" "}
         {formatDate(slot.savedAt)}
-      </p>
+      </p>}
       {slot.recovery && (
         <p className="mt-1 text-xs text-amber-300">
           Newest generation damaged; this row is the last verified recovery copy.
@@ -419,6 +419,10 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
         return;
       }
       const existing = findSlot(slot);
+      if (existing?.unavailable?.reason === "future-version") {
+        setLoadError(existing.unavailable.message);
+        return;
+      }
       if (existing) {
         setConfirm({ type: "overwrite", slot });
         return;
@@ -669,7 +673,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
                             size="sm"
                             variant="outline"
                             onClick={() => void handleSave(slot)}
-                            disabled={isSaving || isConfirming || isReserved}
+                            disabled={isSaving || isConfirming || isReserved || existing?.unavailable?.reason === "future-version"}
                             className="h-8"
                           >
                             {isSaving && isConfirming ? (
@@ -746,12 +750,12 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
                           <p className="truncate text-sm font-medium text-white">
                             Autosave
                           </p>
-                          <Badge
+                          {autosave.season > 0 && <Badge
                             variant="secondary"
                             className="shrink-0 text-xs"
                           >
                             S{autosave.season} W{autosave.week}
-                          </Badge>
+                          </Badge>}
                           <Badge
                             variant="outline"
                             className="shrink-0 text-[10px] uppercase"
@@ -765,7 +769,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
                           )}
                           {autosave.unavailable && (
                             <Badge className="border-red-500/40 bg-red-500/10 text-[10px] text-red-300">
-                              Damaged
+                              {unavailableSaveLabel(autosave.unavailable)}
                             </Badge>
                           )}
                           {autosave.localUnavailable && (
@@ -774,11 +778,11 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
                             </Badge>
                           )}
                         </div>
-                        <p className="truncate text-xs text-zinc-500">
+                        {autosave.season > 0 && <p className="truncate text-xs text-zinc-500">
                           {autosave.scoutName} &middot; Rep{" "}
                           {Math.round(autosave.reputation)} &middot;{" "}
                           {formatDate(autosave.savedAt)}
-                        </p>
+                        </p>}
                         {autosave.recovery && (
                           <p className="mt-1 text-xs text-amber-300">
                             Newest autosave damaged; this is the last verified copy.

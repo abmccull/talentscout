@@ -63,6 +63,31 @@ describe("save load ownership", () => {
     }
   });
 
+  it.each(["dismiss", "edit"] as const)("preserves the live career after %s during a slot read", async action => {
+    const read = deferred<LoadResult>();
+    provider.load.mockReturnValueOnce(read.promise);
+    const pending = useGameStore.getState().loadFromSlot(1);
+    await vi.waitFor(() => expect(provider.load).toHaveBeenCalled());
+    if (action === "dismiss") useGameStore.getState().dismissSaveConflict();
+    else useGameStore.setState(state => ({ gameState: { ...state.gameState!, watchlist: ["still-watching"] } }));
+    const expected = useGameStore.getState().gameState;
+    read.resolve(result(9));
+    await pending;
+    expect(useGameStore.getState().gameState).toBe(expected);
+    expect(useGameStore.getState().isLoadingSave).toBe(false);
+  });
+
+  it("accepts a slot read when only a save receipt changed", async () => {
+    const read = deferred<LoadResult>();
+    provider.load.mockReturnValueOnce(read.promise);
+    const pending = useGameStore.getState().loadFromSlot(1);
+    await vi.waitFor(() => expect(provider.load).toHaveBeenCalled());
+    useGameStore.setState(state => ({ gameState: { ...state.gameState!, lastSaved: Date.now() } }));
+    read.resolve(result(9));
+    await pending;
+    expect(useGameStore.getState().gameState?.currentWeek).toBe(9);
+  });
+
   it("discloses the selected backup on first recovery and clears the notice on a healthy load", async () => {
     const recovery = { archiveId: "last-good", slot: 1, recoveredSavedAt: 2, reason: "newest-corrupt" as const, message: "The newest local save was damaged." };
     provider.load.mockResolvedValueOnce({ ...result(2), recovery });

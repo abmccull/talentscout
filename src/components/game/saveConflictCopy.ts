@@ -1,4 +1,10 @@
 import type { SaveConflict } from "@/lib/saveProvider";
+import type { SaveUnavailableNotice } from "@/lib/db";
+
+export function unavailableSaveLabel(notice: SaveUnavailableNotice) {
+  if (notice.reason === "future-version") return "Update required";
+  return notice.reason === "incompatible-schema" ? "Earlier build" : "Damaged";
+}
 
 export function saveConflictCopy({ local, cloud }: SaveConflict, cloudName: string) {
   if (cloud.digest === "empty") {

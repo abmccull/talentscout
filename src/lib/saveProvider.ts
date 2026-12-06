@@ -67,7 +67,7 @@ import type { SaveHeadMetadata } from "./localSaveCodec";
 import type { GameState } from "@/engine/core/types";
 import { reportRendererError as captureException } from "@/lib/reportRendererError";
 import { mergePersistedPlayerExperience } from "@/lib/playerExperience";
-import { SaveMigrationError } from "@/lib/saveEnvelope";
+import { CURRENT_SAVE_SCHEMA_VERSION, SaveMigrationError } from "@/lib/saveEnvelope";
 import { serializeSaveEnvelope } from "@/lib/saveEnvelope";
 
 // ---------------------------------------------------------------------------
@@ -235,15 +235,16 @@ export interface SaveProvider {
     slotName: string,
     preferredSource: SaveSource,
     reviewed?: SaveConflict,
+    assertCurrent?: () => void,
   ): Promise<ConflictResolutionResult>;
 
-  resolveBranchChoice(slotName: string, preferred: SaveSource, reviewed: SaveConflict): Promise<LoadResult | null>;
+  resolveBranchChoice(slotName: string, preferred: SaveSource, reviewed: SaveConflict, assertCurrent?: () => void): Promise<LoadResult | null>;
 
   /** Player-visible immutable recovery copies, newest first. */
   listRecoveryCopies(slotName?: string): Promise<SaveArchiveSummary[]>;
 
   /** Restore a journal generation locally while preserving the displaced head. */
-  restoreRecoveryCopy(archiveId: string): Promise<LoadResult>;
+  restoreRecoveryCopy(archiveId: string, assertCurrent?: () => void): Promise<LoadResult>;
 
   /** Persistent offline queue state; unlike the legacy status it survives reloads. */
   getSyncStatus(): Promise<PersistentCloudSyncStatus>;
@@ -869,6 +870,8 @@ class SaveProviderImpl implements SaveProvider {
       let digest = expectedDigest;
       if (!digest && steam.listCloudSaveMetadata) {
         const rows = (await steam.listCloudSaveMetadata()).filter(row => row.slot === slot);
+        const unavailable = rows.find(row => row.unavailable)?.unavailable;
+        if (unavailable) throw new SaveMigrationError(unavailable.reason === "future-version" ? "FUTURE_VERSION" : "UNSUPPORTED_VERSION", unavailable.message);
         if (rows.length > 1) throw new Error("STEAM_CLOUD_CONFLICT: Choose a branch before loading.");
         if (rows[0]?.deleted) return null;
         digest = rows[0]?.digest;
@@ -1002,6 +1005,8 @@ class SaveProviderImpl implements SaveProvider {
           specialization: m.specialization,
           reputation: m.reputation,
           savedAt: m.savedAt,
+          ...(m.schemaVersion !== undefined && m.schemaVersion > CURRENT_SAVE_SCHEMA_VERSION
+            ? { unavailable: { reason: "future-version" as const, message: "This cloud career requires a newer version of Talent Scout." } } : {}),
         };
       }),
     );
@@ -1025,6 +1030,8 @@ class SaveProviderImpl implements SaveProvider {
         continue;
       }
       const rows = source.value.filter(row => row.slot === slot).sort((a, b) => (a.digest ?? "").localeCompare(b.digest ?? ""));
+      const future = rows.find(row => row.unavailable?.reason === "future-version");
+      if (future?.unavailable) throw new SaveMigrationError("FUTURE_VERSION", future.unavailable.message);
       const steam = index === 0;
       const pending = steam ? await getSaveSyncTask("steam", slot) : null;
       if (pending?.steamAccount && pending.steamAccount !== await this.steamAccount()) continue;
@@ -1076,6 +1083,7 @@ class SaveProviderImpl implements SaveProvider {
     slotName: string,
     preferredSource: SaveSource,
     reviewed?: SaveConflict,
+    assertCurrent?: () => void,
   ): Promise<ConflictResolutionResult> {
     const slot = slotNameToNumber(slotName);
     const conflict = await this.checkConflict(slotName);
@@ -1111,7 +1119,7 @@ class SaveProviderImpl implements SaveProvider {
       // A conflict decision must never operate against corrupt head bytes.
       // Promote the verified generation first, then re-check the remote branch
       // before atomically archiving whichever valid branch the player rejects.
-      const restored = await restoreSaveArchive(local.recovery.archiveId);
+      const restored = await restoreSaveArchive(local.recovery.archiveId, assertCurrent);
       const refreshedCloud = await this._loadRecordFromSource(
         slot,
         conflict.cloud.source,
@@ -1143,7 +1151,7 @@ class SaveProviderImpl implements SaveProvider {
       losingSource: losing.source,
       selected: selected.record,
       losing: losing.record,
-    });
+    }, assertCurrent);
 
     // Resolve only the branch the player reviewed. A second divergent remote
     // remains untouched and will receive its own conflict prompt.
@@ -1158,7 +1166,7 @@ class SaveProviderImpl implements SaveProvider {
     ) as ConflictResolutionResult;
   }
 
-  async resolveBranchChoice(slotName: string, preferred: SaveSource, reviewed: SaveConflict): Promise<LoadResult | null> {
+  async resolveBranchChoice(slotName: string, preferred: SaveSource, reviewed: SaveConflict, assertCurrent?: () => void): Promise<LoadResult | null> {
     const slot = slotNameToNumber(slotName);
     const latest = await this.checkConflict(slotName);
     const account = await this.steamAccount();
@@ -1175,7 +1183,7 @@ class SaveProviderImpl implements SaveProvider {
     const task = await commitSteamBranchChoice({ slot, account, guard: `review:${latest.reviewedSteamHeads.join(",")}`,
       expectedLocalRevision: latest.local.storageRevision, expectedDeleteIntent: latest.local.deleteIntent,
       selected: selected?.record ?? null, losing: losing?.record ?? null, losingSource: losing?.source === "local" ? "local" : "steam",
-      selectedDeletedAt: preferred === "local" ? latest.local.timestamp : latest.cloud.timestamp });
+      selectedDeletedAt: preferred === "local" ? latest.local.timestamp : latest.cloud.timestamp }, assertCurrent);
     if (!await this.processQueuedTask(task)) throw new Error("Your choice is preserved locally. Review the Steam sync status.");
     if (!selected) return null;
     return candidateToLoadResult(selected, this.deferPlayerExperience);
@@ -1187,8 +1195,8 @@ class SaveProviderImpl implements SaveProvider {
     );
   }
 
-  async restoreRecoveryCopy(archiveId: string): Promise<LoadResult> {
-    const record = await restoreSaveArchive(archiveId);
+  async restoreRecoveryCopy(archiveId: string, assertCurrent?: () => void): Promise<LoadResult> {
+    const record = await restoreSaveArchive(archiveId, assertCurrent);
     // Restoring selects canonical history. Queue that exact record for each
     // configured remote so an older cloud branch cannot silently reappear.
     // The local restore remains successful while an offline mirror is retried.

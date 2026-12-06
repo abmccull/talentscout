@@ -508,7 +508,8 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
     }
 
     for (const group of bySlot.values()) {
-      const entry = group.find((candidate) => !candidate.unavailable) ?? group[0];
+      const entry = group.find((candidate) => candidate.unavailable?.reason === "future-version")
+        ?? group.find((candidate) => !candidate.unavailable) ?? group[0];
       if (!entry) continue;
       const damagedLocal = group.find(
         (candidate) => candidate.source === "local" && candidate.unavailable,
@@ -539,10 +540,10 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
 
   restoreSaveRecoveryCopy: async (archiveId) => {
     if (newGameStartInFlight) return;
-    await runOwnedSaveLoad(get, set, "load", async (isCurrent) => {
+    await runOwnedSaveLoad(get, set, "load", async (isCurrent, assertCurrent) => {
       const provider = await getActiveSaveProvider();
       if (!isCurrent()) return;
-      const restored = await provider.restoreRecoveryCopy(archiveId);
+      const restored = await provider.restoreRecoveryCopy(archiveId, assertCurrent);
       if (!isCurrent()) return;
       if (!await restoreOwnedCareer(get, restored, isCurrent)) return;
       await get().refreshSaveSlots();
@@ -568,20 +569,20 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
   },
 
   dismissSaveConflict: () => {
-    set({ saveConflict: null });
+    set({ saveConflict: null, activeSaveLoadId: null, isLoadingSave: false, isResolvingSaveConflict: false });
   },
 
   resolveSaveConflict: async (slot, preferredSource) => {
     if (newGameStartInFlight) return;
-    await runOwnedSaveLoad(get, set, "conflict", async (isCurrent) => {
+    await runOwnedSaveLoad(get, set, "conflict", async (isCurrent, assertCurrent) => {
       const provider = await getActiveSaveProvider();
       if (!isCurrent()) return;
       const slotName = slotNumberToSaveName(slot);
       const prompt = get().saveConflict;
       const reviewed = prompt?.slot === slot ? prompt.conflict : undefined;
       const resolved = reviewed && (reviewed.local.deleted || reviewed.cloud.deleted || reviewed.local.steamDigest)
-        ? await provider.resolveBranchChoice(slotName, preferredSource, reviewed)
-        : await provider.resolveConflict(slotName, preferredSource, reviewed);
+        ? await provider.resolveBranchChoice(slotName, preferredSource, reviewed, assertCurrent)
+        : await provider.resolveConflict(slotName, preferredSource, reviewed, assertCurrent);
       if (!isCurrent()) return;
       if (resolved) {
         if (!await restoreOwnedCareer(get, resolved, isCurrent)) return;
