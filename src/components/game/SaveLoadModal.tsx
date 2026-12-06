@@ -3,7 +3,7 @@
 import type { SaveConflict } from "@/lib/saveProvider";
 import { saveConflictCopy, unavailableSaveLabel } from "./saveConflictCopy";
 
-import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useGameStore, type SaveSlotSummary } from "@/stores/gameStore";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -299,6 +299,22 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
   const successTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const dialogRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
+  const replacementSequence = useRef(0);
+  const pendingStoreLoad = useRef<number | null>(null);
+
+  const cancelReplacement = useCallback(() => {
+    ++replacementSequence.current;
+    pendingStoreLoad.current = null;
+    dismissSaveConflict();
+  }, [dismissSaveConflict]);
+
+  useLayoutEffect(() => () => {
+    ++replacementSequence.current;
+    if (pendingStoreLoad.current !== null && useGameStore.getState().activeSaveLoadId === pendingStoreLoad.current) {
+      dismissSaveConflict();
+    }
+    pendingStoreLoad.current = null;
+  }, [isOpen, dismissSaveConflict]);
 
   useEffect(() => () => clearTimeout(successTimerRef.current), []);
 
@@ -331,7 +347,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        dismissSaveConflict();
+        cancelReplacement();
         onClose();
         return;
       }
@@ -362,7 +378,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
       document.removeEventListener("keydown", handleKey, true);
       returnFocusRef.current?.focus();
     };
-  }, [isOpen, onClose, dismissSaveConflict]);
+  }, [isOpen, onClose, cancelReplacement]);
 
   const { compatibleSaveSlots, reservedSlots, unsupportedSaveCount } = useMemo(() => {
     const compatible = IS_YOUTH_EARLY_ACCESS
@@ -448,19 +464,26 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
     [],
   );
 
-  const confirmLoad = useCallback(async () => {
-    if (!confirm || confirm.type !== "load") return;
+  const replaceCareer = useCallback(async (action: () => Promise<void>, failure: string) => {
+    const request = ++replacementSequence.current;
     try {
       setLoadError(null);
-      await loadFromSlot(confirm.slot);
+      const pending = action();
+      pendingStoreLoad.current = useGameStore.getState().activeSaveLoadId;
+      await pending;
+      if (replacementSequence.current !== request) return;
       setConfirm(null);
-      if (!useGameStore.getState().saveConflict) {
-        onClose();
-      }
+      if (!useGameStore.getState().saveConflict) onClose();
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Unable to load this save.");
+      if (replacementSequence.current === request) setLoadError(error instanceof Error ? error.message : failure);
+    } finally {
+      if (replacementSequence.current === request) pendingStoreLoad.current = null;
     }
-  }, [confirm, loadFromSlot, onClose]);
+  }, [onClose]);
+
+  const confirmLoad = () => {
+    if (confirm?.type === "load") return replaceCareer(() => loadFromSlot(confirm.slot), "Unable to load this save.");
+  };
 
   // ── Delete handler ────────────────────────────────────────────────────────
 
@@ -477,34 +500,12 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
     setConfirm(null);
   }, [confirm, deleteSlot]);
 
-  const confirmRestore = useCallback(async () => {
-    if (!confirm || confirm.type !== "restore") return;
-    try {
-      setLoadError(null);
-      await restoreSaveRecoveryCopy(confirm.archiveId);
-      setConfirm(null);
-      onClose();
-    } catch (error) {
-      setLoadError(
-        error instanceof Error ? error.message : "Unable to restore this recovery copy.",
-      );
-    }
-  }, [confirm, onClose, restoreSaveRecoveryCopy]);
+  const confirmRestore = () => {
+    if (confirm?.type === "restore") return replaceCareer(() => restoreSaveRecoveryCopy(confirm.archiveId), "Unable to restore this recovery copy.");
+  };
 
-  const handleResolveConflict = useCallback(
-    async (slot: number, preferredSource: SlotMeta["source"]) => {
-      try {
-        setLoadError(null);
-        await resolveSaveConflict(slot, preferredSource);
-        if (!useGameStore.getState().saveConflict) {
-          onClose();
-        }
-      } catch (error) {
-        setLoadError(error instanceof Error ? error.message : "Unable to resolve this save.");
-      }
-    },
-    [resolveSaveConflict, onClose],
-  );
+  const handleResolveConflict = (slot: number, preferredSource: SlotMeta["source"]) =>
+    replaceCareer(() => resolveSaveConflict(slot, preferredSource), "Unable to resolve this save.");
 
   const conflictForSlot = useCallback(
     (slot: number) => (saveConflict?.slot === slot ? saveConflict.conflict : null),
@@ -522,7 +523,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
       aria-label="Save and Load Game"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
-          dismissSaveConflict();
+          cancelReplacement();
           onClose();
         }
       }}
@@ -534,7 +535,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
           </CardTitle>
           <button
             onClick={() => {
-              dismissSaveConflict();
+              cancelReplacement();
               onClose();
             }}
             className="rounded p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
@@ -553,7 +554,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
               onClick={() => {
                 setActiveTab("save");
                 setConfirm(null);
-                dismissSaveConflict();
+                cancelReplacement();
               }}
               className={`flex flex-1 items-center justify-center gap-1.5 rounded px-3 py-2 text-sm font-medium transition ${
                 activeTab === "save"
@@ -570,7 +571,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
               onClick={() => {
                 setActiveTab("load");
                 setConfirm(null);
-                dismissSaveConflict();
+                cancelReplacement();
               }}
               className={`flex flex-1 items-center justify-center gap-1.5 rounded px-3 py-2 text-sm font-medium transition ${
                 activeTab === "load"
@@ -587,7 +588,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
               onClick={() => {
                 setActiveTab("recovery");
                 setConfirm(null);
-                dismissSaveConflict();
+                cancelReplacement();
               }}
               className={`flex flex-1 items-center justify-center gap-1.5 rounded px-3 py-2 text-sm font-medium transition ${
                 activeTab === "recovery"
@@ -849,7 +850,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
                     onUseCloud={() =>
                       void handleResolveConflict(AUTOSAVE_SLOT, autosaveConflict.cloud.source)
                     }
-                    onCancel={dismissSaveConflict}
+                    onCancel={cancelReplacement}
                   />
                 )}
                     </>
@@ -941,7 +942,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
                           onUseCloud={() =>
                             void handleResolveConflict(slot, slotConflict.cloud.source)
                           }
-                          onCancel={dismissSaveConflict}
+                          onCancel={cancelReplacement}
                         />
                       )}
 
