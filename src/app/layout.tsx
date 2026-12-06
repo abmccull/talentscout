@@ -3,11 +3,11 @@ import localFont from "next/font/local";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "TalentScout — Football Scout Career Simulator",
+  title: "TalentScout â€” Football Scout Career Simulator",
   description:
     "Follow young footballers from their first touch at a local match to their first contract. Watch them play, write your report and stake your reputation on the call.",
   openGraph: {
-    title: "TalentScout — Football Scout Career Simulator",
+    title: "TalentScout â€” Football Scout Career Simulator",
     description: "Build a football scouting career. Watch prospects, follow up on hunches and make your case to clubs.",
     type: "website",
   },
@@ -17,6 +17,8 @@ const caveat = localFont({
   src: "./fonts/Caveat-Variable.ttf",
   weight: "400 700",
   style: "normal",
+  // The handwritten face is used by the occasional career consequence screen.
+  preload: false,
   variable: "--font-caveat",
   display: "swap",
 });
