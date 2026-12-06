@@ -135,7 +135,9 @@ describe("Pass for now submission authority", () => {
     const filed = { ...edited, evidenceWatchSourceIds: [] };
     expect(getFreshReportObservationIds([sameFixture], undefined, [filed])).toEqual([]);
     expect(getFreshReportObservationIds([{ ...sameFixture, playerId: "other-player" }], undefined, [filed])).toEqual(["second-card"]);
-    expect(getFreshReportObservationIds([sameFixture], undefined, [{ ...filed, decisionReceipt: undefined }])).toEqual(["second-card"]);
+    const legacy = { ...filed, decisionReceipt: undefined, intendedClubId: "academy",
+      creditedClientClubId: "academy", evidenceAssessment: { recommendation: "pass" } } as typeof filed;
+    expect(getFreshReportObservationIds([sameFixture], undefined, [legacy])).toEqual(["second-card"]);
     expect(getFreshReportObservationIds([observation], undefined,
       [{ ...edited, scoutId: "another-scout" }])).toEqual([observation.id]);
     expect(getFreshReportObservationIds([observation], undefined,

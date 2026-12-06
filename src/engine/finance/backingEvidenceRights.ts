@@ -1,6 +1,6 @@
 import type { GameState, ScoutReport } from "../core/types";
 import { getCommissionDisclosureRisk } from "../youth/caseWork";
-import { canPitchPlacementReport } from "../youth/placementOffers";
+import { canPitchPlacementReport } from "../reports/reportAudience";
 import { reportVisitKeys } from "./clientAdviceHistory";
 
 function reportSources(state: GameState, report: ScoutReport) {

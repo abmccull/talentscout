@@ -23,7 +23,7 @@ import {
   isValidYouthRetainerBrief,
   normalizeYouthRetainerContracts,
 } from "@/engine/finance/retainerBriefs";
-import { CLIENT_PITCH_COST, CLIENT_PITCH_FATIGUE, pitchToClub } from "@/engine/finance/clientRelationships";
+import { CLIENT_PITCH_COST, CLIENT_PITCH_FATIGUE, pitchToClub, selectShowcaseReport } from "@/engine/finance/clientRelationships";
 import { createFinanceActions } from "@/stores/actions/financeActions";
 import type { GameStoreState, SetState } from "@/stores/actions/types";
 import { RNG } from "@/engine/rng";
@@ -251,6 +251,10 @@ describe("Youth Early Access retainer scope", () => {
     }
     store = { ...store, gameState: { ...store.gameState!, reports: { [report.id]: { ...report, recommendedAction: "pass" } } } };
     const ready = store.gameState!;
+    const legacy = { ...report, estimatedValue: 1_500, qualityScore: 73, intendedClubId: target.id,
+      creditedClientClubId: target.id, evidenceAssessment: { recommendation: "pass" } } as ScoutReport;
+    const legacyState = { ...ready, reports: { [legacy.id]: legacy } };
+    expect(selectShowcaseReport(legacyState, target.id)?.id).toBe(legacy.id);
     store = { ...store, gameState: { ...ready, scout: { ...scout, fatigue: 100 } } };
     const exhausted = store.gameState;
     actions.pitchToClient(target.id, "showcase");

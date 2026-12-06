@@ -1,32 +1,14 @@
-import { isClubBlacklisted } from "../network/clubAccess";
 import type {
   Club, GameState, PlacementAdvice, PlacementMandate,
-  PlacementOffer, PlacementReport, ScoutReport, UnsignedYouth,
+  PlacementOffer, PlacementReport, UnsignedYouth,
 } from "../core/types";
 import { placementFamilyPriority } from "./placementFamilyPriority";
 import { normalizeCountryKey } from "../../lib/country";
-import { getReportMarketAudience, type ReportMarketAudience } from "../reports/reportAudience";
+export { getPlacementReportAudience, canPitchPlacementReport } from "../reports/reportAudience";
 import { quoteAgencyPlacement } from "../finance/agencyPlacementAgreements";
 import type { AgencyPlacementQuote } from "../core/types/agencyPlacement";
 import { isLiveEmployerVacancy } from "./employerVacancy";
 import { addGameWeeks, normalizeAcademyRecruitmentBrief } from "./recruitmentBriefs";
-
-export function getPlacementReportAudience(state: GameState, report: ScoutReport): ReportMarketAudience {
-  const rights = getReportMarketAudience(state, report, undefined, false);
-  if (rights.restriction) return rights;
-  const exclusive = state.finances?.reportListings?.find(listing =>
-    listing.reportId === report.id && listing.isExclusive && (listing.status === "active" || listing.status === "sold"));
-  if (!exclusive) return rights;
-  const recipient = exclusive.status === "sold" ? exclusive.buyerClubId : exclusive.targetClubId;
-  if (!recipient || (rights.targetClubId && rights.targetClubId !== recipient)) return { restriction: "This version is reserved for an exclusive buyer." };
-  return { targetClubId: recipient };
-}
-
-export function canPitchPlacementReport(state: GameState, report: ScoutReport, clubId: string): boolean {
-  if (state.scout?.careerPath === "independent" && isClubBlacklisted(state.finances, clubId)) return false;
-  const rights = getPlacementReportAudience(state, report);
-  return !rights.restriction && (!rights.targetClubId || rights.targetClubId === clubId);
-}
 
 export function countPlacementPositionCompetition(state: GameState, club: Club, position: UnsignedYouth["player"]["position"]): number {
   const unique = new Set([...club.playerIds, ...(club.academyPlayerIds ?? [])]);

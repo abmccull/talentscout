@@ -15,6 +15,11 @@ export const CONVICTION_EXPECTATION: Record<ConvictionLevel, number> = {
   tablePound: 90,
 };
 
+/** Receiptless declines predate private passes and were filed as professional recommendations. */
+export function isFiledPrivatePass(report: ScoutReport): boolean {
+  return report.decisionReceipt?.action === "pass";
+}
+
 /** A filed decision survives later edits to presentation fields in a saved dossier. */
 export function getFiledReportAction(report: ScoutReport | undefined) {
   return report?.decisionReceipt?.action ?? report?.recommendedAction ?? report?.evidenceAssessment?.recommendation;
@@ -149,7 +154,7 @@ export function getFreshReportObservationIds(
   }
   if (previousReport) consume(previousReport);
   for (const report of decisionHistory) {
-    if (report !== previousReport && report.decisionReceipt?.action === "pass") consume(report);
+    if (report !== previousReport && isFiledPrivatePass(report)) consume(report);
   }
   return ordered.filter(row => {
     const consumed = scopes.get(scope(row.scoutId, row.playerId))!.consumed;
