@@ -126,6 +126,8 @@ import {
 import type { RelegationResult } from "../world/relegation";
 import { processContractExpiries } from "../freeAgents/expiry";
 import { tickFreeAgentPool } from "../freeAgents/pool";
+import { committedFreeAgentSigningNews } from "../freeAgents/signingNews";
+import { buildAcademyPromotionNews } from "../youth/academyPromotionNews";
 import { discoverFreeAgents } from "../freeAgents/discovery";
 import { processFreeAgentNegotiationDeadlines } from "../freeAgents/negotiation";
 import type { FreeAgentPool } from "./types";
@@ -2416,7 +2418,6 @@ export function processWeeklyTick(state: GameState, rng: RNG, openingFatigue = s
     emergencySpawnedPlayers = poolResult.spawnedPlayers.length > 0
       ? poolResult.spawnedPlayers
       : undefined;
-    newMessages.push(...poolResult.messages);
 
     // Discovery runs against the final pool for this tick.
     const discoveryResult = discoverFreeAgents(
@@ -3178,7 +3179,8 @@ export function advanceWeek(
   );
 
   // ---- Inbox ----
-  const updatedInbox = [...state.inbox, ...tickResult.newMessages, ...seasonContractMessages, ...loanClosureSettlement.messages];
+  const updatedInbox = [...state.inbox, ...tickResult.newMessages, ...seasonContractMessages,
+    ...loanClosureSettlement.messages, ...committedFreeAgentSigningNews(state, lifecycleResolution.applied)];
 
   // ---- Advance week or season ----
   let nextWeek = state.currentWeek + 1;
@@ -3308,6 +3310,7 @@ export function advanceWeek(
       };
     }
     const reconciledClubs = reconcileClubRosters(updatedClubs, updatedPlayers);
+    updatedInbox.push(...buildAcademyPromotionNews(state, updatedClubs, reconciledClubs, updatedPlayers, nextWeek, nextSeason));
     const retainedFixtures = retainRequiredFixtureHistory(
       {
         ...state,
@@ -3388,6 +3391,7 @@ export function advanceWeek(
     };
   }
   const reconciledClubs = reconcileClubRosters(updatedClubs, updatedPlayers, state);
+  updatedInbox.push(...buildAcademyPromotionNews(state, updatedClubs, reconciledClubs, updatedPlayers, nextWeek, nextSeason));
 
   return openContinentalCompetitions({
     ...state,

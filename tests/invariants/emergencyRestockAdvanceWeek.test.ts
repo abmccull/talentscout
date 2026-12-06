@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { advanceWeek, processWeeklyTick } from "@/engine/core/gameLoop";
 import { repairCompetitiveRosterGaps } from "@/engine/freeAgents/emergencyRestock";
+import { NPC_ACCEPTANCE_CHANCE } from "@/engine/freeAgents/pool";
+import { getSeasonLength } from "@/engine/core/gameDate";
 import { createRNG } from "@/engine/rng";
 import {
   COMPETITIVE_REGISTERED_FLOOR,
@@ -23,6 +25,56 @@ vi.mock("@/lib/db", () => ({
 }));
 
 describe("emergency restock through advanceWeek", () => {
+  it.each([false, true])("delivers only completed scouting news through a career week (rollover=%s)", async rollover => {
+    const { useGameStore } = await import("@/stores/gameStore");
+    await useGameStore.getState().startNewGame({
+      scoutFirstName: "Scout", scoutLastName: "News", scoutAge: 28,
+      specialization: "youth", difficulty: "normal", worldSeed: "committed-registration-news",
+      selectedCountries: ["england"], startingCountry: "england", nationality: "English",
+      skillAllocations: { technicalEye: 2, psychologicalRead: 2, playerJudgment: 2, potentialAssessment: 2 },
+      originId: "academy-apprentice", flawId: "fragile-network", doctrineIds: ["evidence-first"],
+    });
+    const state = structuredClone(useGameStore.getState().gameState!);
+    if (rollover) state.currentWeek = getSeasonLength(state.fixtures, state.currentSeason);
+    const club = Object.values(state.clubs)[0];
+    const template = state.players[club.playerIds[0]];
+    const academy = { ...template, id: "known-graduate", firstName: "Alex", lastName: "Walker",
+      age: rollover ? 17 : 18, clubId: club.id, contractClubId: club.id, contractExpiry: state.currentSeason + 4 };
+    state.players[academy.id] = academy;
+    club.academyPlayerIds = [...(club.academyPlayerIds ?? []), academy.id];
+    state.watchlist = [academy.id];
+    const player = { ...template, id: "known-free-agent", firstName: "Lee", lastName: "Young",
+      clubId: "", contractClubId: undefined, wage: 0, contractExpiry: 0 };
+    state.players[player.id] = player;
+    state.freeAgentPool.agents = [{
+      playerId: player.id, country: "england", releasedFrom: "old", releasedSeason: 1,
+      weeksInPool: 0, maxWeeksInPool: 100, wageExpectation: 500, signingBonusExpectation: 100,
+      discoverySource: "contactTip", discoveredByScout: true, status: "available",
+      npcInterest: [{ clubId: club.id, offerWeek: state.currentWeek, accepted: false }],
+    }];
+    club.weeklyWageBudget = 10_000_000;
+    club.budget = 10_000_000;
+    const rng = createRNG("committed-registration-news");
+    const ordinaryChance = rng.chance.bind(rng);
+    rng.chance = probability => probability === NPC_ACCEPTANCE_CHANCE || ordinaryChance(probability);
+    const tick = processWeeklyTick(state, rng);
+    expect(tick.endOfSeasonTriggered).toBe(rollover);
+    const offer = tick.freeAgentNPCSignings?.find(candidate => candidate.playerId === player.id);
+    expect(offer?.clubId).toBe(club.id);
+    expect(tick.newMessages.some(message => message.title === `Lee Young Signs with ${club.name}`)).toBe(false);
+    const accepted = advanceWeek(state, tick);
+    expect(accepted.clubs[club.id].playerIds).toContain(academy.id);
+    expect(accepted.inbox.filter(message => message.id.startsWith("academy-senior:") && message.relatedId === academy.id))
+      .toEqual([expect.objectContaining({ week: accepted.currentWeek, season: accepted.currentSeason })]);
+    expect(accepted.players[player.id].clubId).toBe(club.id);
+    expect(accepted.inbox.filter(message => message.relatedId === player.id && message.title.includes("Signs with")))
+      .toEqual([expect.objectContaining({ week: state.currentWeek, season: state.currentSeason,
+        title: `Lee Young Signs with ${club.name}` })]);
+    const refused = advanceWeek(state, { ...tick, freeAgentNPCSignings: [{ ...offer!, signingBonus: 1_000_000_000 }] });
+    expect(refused.players[player.id].clubId).toBe("");
+    expect(refused.inbox.filter(message => message.title === `Lee Young Signs with ${club.name}`)).toEqual([]);
+  }, 120_000);
+
   it("restocks a funded club that lost every registered keeper", async () => {
     const { useGameStore } = await import("@/stores/gameStore");
     await useGameStore.getState().startNewGame({
