@@ -1,3 +1,4 @@
+import { isClubBlacklisted } from "../network/clubAccess";
 import type { GameState, ScoutReport } from "../core/types";
 import { getCommissionDisclosureRisk } from "../youth/caseWork";
 import { reportVisitKeys } from "../finance/clientAdviceHistory";
@@ -43,4 +44,21 @@ export function getReportMarketAudience(state: GameState, report: ScoutReport, t
   const target = scoped[0];
   if (target && getCommissionDisclosureRisk(state, report.playerId, target)) return { restriction: "A confidentiality commitment protects this case." };
   return { targetClubId: target };
+}
+
+export function getPlacementReportAudience(state: GameState, report: ScoutReport): ReportMarketAudience {
+  const rights = getReportMarketAudience(state, report, undefined, false);
+  if (rights.restriction) return rights;
+  const exclusive = state.finances?.reportListings?.find(listing =>
+    listing.reportId === report.id && listing.isExclusive && (listing.status === "active" || listing.status === "sold"));
+  if (!exclusive) return rights;
+  const recipient = exclusive.status === "sold" ? exclusive.buyerClubId : exclusive.targetClubId;
+  if (!recipient || (rights.targetClubId && rights.targetClubId !== recipient)) return { restriction: "This version is reserved for an exclusive buyer." };
+  return { targetClubId: recipient };
+}
+
+export function canPitchPlacementReport(state: GameState, report: ScoutReport, clubId: string): boolean {
+  if (state.scout?.careerPath === "independent" && isClubBlacklisted(state.finances, clubId)) return false;
+  const rights = getPlacementReportAudience(state, report);
+  return !rights.restriction && (!rights.targetClubId || rights.targetClubId === clubId);
 }

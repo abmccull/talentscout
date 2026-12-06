@@ -25,6 +25,7 @@ import {
   LEGACY_SEASON_LENGTH_WEEKS,
 } from "../core/gameDate";
 import { buildYouthRetainerBrief } from "./retainerBriefs";
+import { isFiledPrivatePass } from "../reports/reportAccountability";
 import { backingReportEvidenceAllowed } from "./backingEvidenceRights";
 import { MAX_RETAINERS_BY_TIER } from "./agencyCapacity";
 
@@ -36,7 +37,7 @@ export function selectShowcaseReport(state: GameState, clubId: string): ScoutRep
   const date = { season: state.currentSeason, week: state.currentWeek };
   return Object.values(state.reports ?? {}).filter(report =>
     report.scoutId === state.scout.id && report.qualityScore >= SHOWCASE_MIN_QUALITY
-    && !report.staffVacancySource && report.decisionReceipt?.action !== "pass"
+    && !report.staffVacancySource && !isFiledPrivatePass(report)
     && isGameDateAtOrAfter(date, { season: report.submittedSeason, week: report.submittedWeek })
   ).sort((a, b) => b.qualityScore - a.qualityScore || a.id.localeCompare(b.id))
     .find(report => backingReportEvidenceAllowed(state, report, clubId));
