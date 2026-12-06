@@ -285,7 +285,7 @@ describe("youth case loop", () => {
         placedClubId: "club-1",
         currentClubId: "club-1",
         milestones: [{
-          type: "firstTeamDebut",
+          type: "firstTeamDebut", sourceId: "senior-match",
           week: 20,
           season: 2,
           description: "Debuted for the first team.",

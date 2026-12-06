@@ -233,6 +233,8 @@ export type AlumniMilestoneType =
   | "transfer";
 
 export interface AlumniMilestone {
+  /** The fixture, movement, selection or injury that produced the entry. */
+  sourceId?: string;
   type: AlumniMilestoneType;
   week: number;
   season: number;
@@ -273,6 +275,8 @@ export type AlumniCareerUpdateType =
   | "captaincy";
 
 export interface AlumniCareerUpdate {
+  /** The fixture, movement, selection or injury that produced the entry. */
+  sourceId?: string;
   week: number;
   season: number;
   type: AlumniCareerUpdateType;

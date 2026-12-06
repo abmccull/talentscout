@@ -1,3 +1,4 @@
+import { describeAlumniHistory } from "@/engine/youth/alumniEvidence";
 import type {
   AlumniCareerUpdateType,
   GameState,
@@ -422,7 +423,7 @@ export function buildScoutingCaseTimeline(
         week: milestone.week,
         season: milestone.season,
         title: humanize(milestone.type),
-        description: milestone.description,
+        description: describeAlumniHistory(milestone),
         alumniRecordId: alumni.id,
       });
     }
@@ -437,7 +438,7 @@ export function buildScoutingCaseTimeline(
         week: update.week,
         season: update.season,
         title: alumniUpdateTitle(update.type),
-        description: update.description,
+        description: describeAlumniHistory(update),
         alumniRecordId: alumni.id,
       });
     }

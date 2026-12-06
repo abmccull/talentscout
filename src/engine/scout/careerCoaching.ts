@@ -1,3 +1,4 @@
+import { isSourcedAlumniEvent } from "@/engine/youth/alumniEvidence";
 import type { GameState, PlayerMovementEvent, Position, ScoutSkill } from "../core/types";
 import type { AcademyRecommendationReview } from "../youth/recommendationReviews";
 import { eyeTestFrameAt, isPlayableEyeTestClip, playEyeTestClip, type EyeTestClip, type EyeTestPossession } from "../observation/eyeTestPossessions";
@@ -61,7 +62,7 @@ export function getReviewedCalls(state: GameState): ReviewedCall[] {
     const seasons = record.seasonStats.filter(s => s.season >= record.placedSeason && s.season <= lastSeason
       && s.clubId === record.placedClubId && s.source === "canonicalCompetition" && s.postPlacementMinutes != null && attributablePlacementSeason(record, s.season, movements));
     const maxMinutes = Math.max(0, ...seasons.map(s => s.postPlacementMinutes!));
-    const debut = record.milestones.some(m => m.type === "firstTeamDebut" &&
+    const debut = record.milestones.some(m => m.type === "firstTeamDebut" && isSourcedAlumniEvent(m) &&
       (m.season > record.placedSeason || (m.season === record.placedSeason && m.week > record.placedWeek)) &&
       playedForPlacementClub(record, m, movements) &&
       (m.season < record.placedSeason + 2 || (m.season === record.placedSeason + 2 && m.week <= record.placedWeek)) &&

@@ -1,5 +1,7 @@
 "use client";
 
+import { deriveAlumniDisplayStatus, isSourcedAlumniEvent, describeAlumniHistory } from "@/engine/youth/alumniEvidence";
+
 import { resolvePlayerDisplayName } from "@/lib/playerResolution";
 
 import { useState } from "react";
@@ -33,7 +35,7 @@ import type {
   AlumniStatus,
   GameState,
 } from "@/engine/core/types";
-import { calculatePlacementSuccessRate } from "@/engine/youth/alumni";
+import { calculatePlacementSuccessRate, projectAlumniLegacyScore } from "@/engine/youth/alumni";
 import {
   buildScoutingCaseTimeline,
   type ScoutingCaseTimeline,
@@ -179,9 +181,9 @@ function AlumniCard({
 }: AlumniCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [activeTab, setActiveTab] = useState<"casebook" | "milestones" | "timeline" | "stats">("milestones");
-  const milestoneCount = record.milestones.length;
+  const milestoneCount = record.milestones.filter(isSourcedAlumniEvent).length;
   const latestRecordedEvent = alumniRecordHeadline(record);
-  const status = record.currentStatus ?? "academy";
+  const status = deriveAlumniDisplayStatus(record);
   const caseTimeline = expanded && activeTab === "casebook" && caseId
     ? getCaseTimeline(caseId)
     : null;
@@ -212,7 +214,7 @@ function AlumniCard({
                 variant="secondary"
                 className="shrink-0 text-xs"
               >
-                {milestoneCount} milestone{milestoneCount !== 1 ? "s" : ""}
+                {milestoneCount} verified milestone{milestoneCount !== 1 ? "s" : ""}
               </Badge>
             )}
           </div>
@@ -319,7 +321,7 @@ function AlumniCard({
                             </span>
                           </div>
                           <p className="text-xs text-zinc-400">
-                            {milestone.description}
+                            {describeAlumniHistory(milestone)}
                           </p>
                         </div>
                       </div>
@@ -363,7 +365,7 @@ function AlumniCard({
                               </span>
                             </div>
                             <p className="mt-0.5 text-xs text-zinc-400">
-                              {update.description}
+                              {describeAlumniHistory(update)}
                             </p>
                           </div>
                         </div>
@@ -416,7 +418,8 @@ export function AlumniDashboard() {
 
 function AlumniHistory({ gameState }: { gameState: GameState }) {
   const setScreen = useGameStore((store) => store.setScreen);
-  const { alumniRecords, legacyScore, clubs } = gameState;
+  const { alumniRecords, clubs } = gameState;
+  const legacyScore = projectAlumniLegacyScore(gameState.legacyScore, alumniRecords);
 
   const getPlayerName = (playerId: string): string => {
     return resolvePlayerDisplayName(gameState, playerId);

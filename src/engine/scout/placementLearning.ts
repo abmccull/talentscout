@@ -1,3 +1,4 @@
+import { isSourcedAlumniEvent } from "@/engine/youth/alumniEvidence";
 import type {
   AlumniRecord, GameState, PlacementReport, PlayerMovementEvent, Scout, ScoutReport, ScoutSkill, ScoutingEvidenceCard,
 } from "../core/types";
@@ -81,9 +82,9 @@ export function settleAlumniDebuts(
   let records = next;
   for (const [index, record] of next.entries()) {
     const old = prior.get(record.id);
-    const debut = record.milestones.find((event) => event.type === "firstTeamDebut");
+    const debut = record.milestones.find((event) => event.type === "firstTeamDebut" && isSourcedAlumniEvent(event));
     if (!debut || record.learningCredits?.debut || !old || old.learningCredits?.debut
-      || old.milestones.some((event) => event.type === "firstTeamDebut")
+      || old.milestones.some((event) => event.type === "firstTeamDebut" && isSourcedAlumniEvent(event))
       || debut.season !== state.currentSeason || debut.week !== state.currentWeek) continue;
     const report = signingReport(updatedScout, state, record);
     if (!report) continue;
@@ -134,7 +135,7 @@ function qualifyingRevision(
   original: ScoutReport, revisions: readonly ScoutReport[], review: AcademyRecommendationReview, record: AlumniRecord,
 ): ScoutReport | undefined {
   // A legacy season total may include appearances from before the scout placed the player.
-  const playedSincePlacement = record.milestones.some((milestone) => milestone.type === "firstTeamDebut"
+  const playedSincePlacement = record.milestones.some((milestone) => milestone.type === "firstTeamDebut" && isSourcedAlumniEvent(milestone)
     && (milestone.season > record.placedSeason || (milestone.season === record.placedSeason && milestone.week > record.placedWeek))
     && (milestone.season < review.dueSeason || (milestone.season === review.dueSeason && milestone.week <= review.dueWeek)))
     || record.seasonStats.some((stats) => stats.source === "canonicalCompetition" && (stats.postPlacementMinutes ?? 0) > 0

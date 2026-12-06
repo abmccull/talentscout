@@ -52,7 +52,7 @@ describe("scout coaching", () => {
     const player = state.alumniRecords[0];
     state.reports.one.seniorMinutesForecast = "debut";
     Object.assign(player, { placedWeek: 20, currentClubId: "other", seasonStats: [],
-      milestones: [{ type:"firstTeamDebut", season:3, week:10, notified:true, description:"First competitive appearance" }] });
+      milestones: [{ type:"firstTeamDebut", sourceId:"late-appearance", season:3, week:10, notified:true, description:"First competitive appearance" }] });
     state.recommendationReviews.one.completedWeek = 20;
     state.playerMovementHistory = [{ id:"transfer-after", playerId:"one", type:"permanentTransfer", season:3, week:14, fromClubId:"a", toClubId:"other" }];
     const verdict = () => getReviewedCalls(state).find(c=>c.playerId === "one")?.verdict;

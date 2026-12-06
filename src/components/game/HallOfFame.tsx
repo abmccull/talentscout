@@ -1,5 +1,6 @@
 "use client";
 
+import { projectAlumniLegacyScore } from "@/engine/youth/alumni";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useGameStore } from "@/stores/gameStore";
@@ -166,7 +167,8 @@ function TopDiscoveries({ state }: { state: GameState }) {
   );
 }
 
-export function HallOfFame({ legacyScore, scout, gameState }: HallOfFameProps) {
+export function HallOfFame({ legacyScore: storedScore, scout, gameState }: HallOfFameProps) {
+  const legacyScore = projectAlumniLegacyScore(storedScore, gameState?.alumniRecords);
   const setScreen = useGameStore((state) => state.setScreen);
   const completeLegacyCareer = useGameStore((state) => state.completeLegacyCareer);
   const retireLegacyCareer = useGameStore((state) => state.retireLegacyCareer);

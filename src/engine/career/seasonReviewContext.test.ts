@@ -121,7 +121,7 @@ test("deriveSeasonReviewMetrics uses season activity instead of global country s
         placedSeason: 2,
         milestones: [
           {
-            type: "firstTeamDebut",
+            type: "firstTeamDebut", sourceId: "debut-match",
             season: 2,
           },
           {

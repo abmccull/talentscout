@@ -1,5 +1,6 @@
 "use client";
 
+import { isSourcedAlumniEvent } from "@/engine/youth/alumniEvidence";
 import { useState } from "react";
 import type { GameDate, GameState } from "@/engine/core/types";
 import type { AgencyPlacementAgreement } from "@/engine/core/types/agencyPlacement";
@@ -69,7 +70,7 @@ export function PlacementFollowThrough({ state, player, agreements }: { state: G
     if (alum.playerId !== player.playerId) continue;
     const signed = { season: alum.placedSeason, week: alum.placedWeek };
     const twin = notes.find(note => note.clubId === alum.placedClubId && gameDateOrdinal(note.signed) === gameDateOrdinal(signed));
-    const debut = alum.milestones?.find(m => m.type === "firstTeamDebut" && gameDateOrdinal(m) >= gameDateOrdinal(signed));
+    const debut = alum.milestones?.find(m => m.type === "firstTeamDebut" && isSourcedAlumniEvent(m) && gameDateOrdinal(m) > gameDateOrdinal(signed));
     if (twin) { if (!twin.outcome && debut) twin.outcome = debut.description; continue; }
     const pitch = alum.placementReportId && state.placementReports?.[alum.placementReportId];
     const source = alum.originatingReportId ? state.reports?.[alum.originatingReportId] : undefined;

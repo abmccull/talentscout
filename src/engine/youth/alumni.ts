@@ -17,6 +17,7 @@
 
 import type { RNG } from "@/engine/rng";
 import { getCountryDisplayName } from "@/lib/country";
+import { hasRecordedSeniorAppearance, isSourcedAlumniEvent } from "./alumniEvidence";
 import { selectSeniorSquads } from "./nationalSelections";
 import type {
   AlumniRecord,
@@ -69,7 +70,7 @@ function makeAlumniMessageId(rng: RNG): string {
  * Return true if the alumni record already has a milestone of the given type.
  */
 function hasMilestone(record: AlumniRecord, type: AlumniMilestoneType): boolean {
-  return record.milestones.some((m) => m.type === type);
+  return record.milestones.some((m) => m.type === type && isSourcedAlumniEvent(m));
 }
 
 /**
@@ -94,7 +95,25 @@ function hasCareerUpdate(
   record: AlumniRecord,
   type: AlumniCareerUpdateType,
 ): boolean {
-  return record.careerUpdates.some((u) => u.type === type);
+  return record.careerUpdates.some((u) => u.type === type && isSourcedAlumniEvent(u));
+}
+
+function reconcileDatedFacts<T extends { type: string; season: number; week: number; sourceId?: string }>(
+  existing: T[], facts: T[],
+): { history: T[]; newFacts: T[] } {
+  const history = [...existing];
+  const newFacts: T[] = [];
+  for (const fact of facts) {
+    const index = history.findIndex(entry => entry.type === fact.type && entry.season === fact.season
+      && entry.week === fact.week && !isSourcedAlumniEvent(entry));
+    if (index >= 0) {
+      history[index] = { ...history[index], sourceId: fact.sourceId };
+    } else {
+      history.push(fact);
+      newFacts.push(fact);
+    }
+  }
+  return { history, newFacts };
 }
 
 function getSeasonPlayerTotals(
@@ -159,20 +178,10 @@ function deriveAlumniStatus(
   if (retiredPlayerIds.includes(player.id)) {
     return "retired";
   }
-  // Player was released (no club or club differs and CA dropped significantly)
-  if (!player.clubId) {
-    return "released";
-  }
-  // Transferred — player at a different club from where they were originally placed
-  // AND they moved away from the current tracked club
-  if (player.clubId !== record.placedClubId && player.clubId !== record.currentClubId) {
-    return "transferred";
-  }
-  if (player.loanParentClubId) return "loaned";
-  // A recorded senior appearance, including retained historical milestones.
-  if (hasMilestone(record, "firstTeamDebut")) {
-    return "firstTeam";
-  }
+  if (!player.clubId) return "released";
+  if (player.onLoan || player.loanParentClubId) return "loaned";
+  if (hasRecordedSeniorAppearance(record)) return "firstTeam";
+  if (player.clubId !== record.placedClubId && record.currentStatus === "transferred") return "transferred";
   // Still in academy
   return "academy";
 }
@@ -312,37 +321,7 @@ export function processAlumniWeek(
     // Accumulate any new milestones discovered this tick.
     const tickMilestones: AlumniMilestone[] = [];
     const tickCareerUpdates: AlumniCareerUpdate[] = [];
-    let currentClubId = record.currentClubId;
-
-    // -----------------------------------------------------------------------
-    // Transfer check — must run first so currentClubId is up to date for
-    // subsequent milestone descriptions.
-    // -----------------------------------------------------------------------
-    if (!hasMilestone(record, "transfer") || player.clubId !== currentClubId) {
-      // We allow multiple transfer milestones (each represents a new move), so
-      // re-check even if one was already recorded.
-      if (player.clubId && clubs[player.clubId] && player.clubId !== currentClubId) {
-        const newClubName = clubs[player.clubId]?.name ?? "a new club";
-        const milestone: AlumniMilestone = {
-          type: "transfer",
-          week,
-          season,
-          description: `${player.firstName} ${player.lastName} has moved to ${newClubName}.`,
-          notified: false,
-        };
-        tickMilestones.push(milestone);
-
-        tickCareerUpdates.push({
-          week,
-          season,
-          type: "transfer",
-          description: `Transferred to ${newClubName}.`,
-        });
-
-        // Update tracked club immediately so descriptions below are accurate.
-        currentClubId = player.clubId;
-      }
-    }
+    const currentClubId = player.clubId;
 
     // First *tracked* senior appearance/goal since placement. The source
     // fixture date is preserved; we do not invent a prior career debut or age.
@@ -351,10 +330,10 @@ export function processAlumniWeek(
       const fixture = firstAppearance.fixture;
       const description = `${player.firstName} ${player.lastName} has a first tracked senior appearance since your placement (Season ${fixture.season}, Week ${fixture.week}).`;
       tickMilestones.push({ type: "firstTeamDebut", week: fixture.week,
-        season: fixture.season!, description, notified: false });
+        season: fixture.season!, sourceId: fixture.id, description, notified: false });
       if (!hasCareerUpdate(record, "debut")) {
         tickCareerUpdates.push({ type: "debut", week: fixture.week,
-          season: fixture.season!, description });
+          season: fixture.season!, sourceId: fixture.id, description });
       }
     }
     const firstGoal = performances.find(({ rating }) => Number.isInteger(rating.stats.goals)
@@ -363,10 +342,10 @@ export function processAlumniWeek(
       const fixture = firstGoal.fixture;
       const description = `${player.firstName} ${player.lastName} has a first tracked senior goal since your placement (Season ${fixture.season}, Week ${fixture.week}).`;
       tickMilestones.push({ type: "firstGoal", week: fixture.week,
-        season: fixture.season!, description, notified: false });
+        season: fixture.season!, sourceId: fixture.id, description, notified: false });
       if (!hasCareerUpdate(record, "firstGoal")) {
         tickCareerUpdates.push({ type: "firstGoal", week: fixture.week,
-          season: fixture.season!, description });
+          season: fixture.season!, sourceId: fixture.id, description });
       }
     }
 
@@ -374,19 +353,30 @@ export function processAlumniWeek(
     // post-placement rated appearances averaging at least 7.5 in one season.
     // This recognition describes achieved performance, not a future ceiling.
     if (!hasMilestone(record, "wonderkidStatus") && player.age <= 21) {
-      const seasons = new Map<number, { appearances: number; ratingTotal: number }>();
+      const seasons = new Map<number, { appearances: number; ratingTotal: number; lastFixtureId: string }>();
       for (const { fixture, rating } of performances) {
         if (!Number.isFinite(rating.rating) || rating.rating < 1 || rating.rating > 10) continue;
-        const total = seasons.get(fixture.season!) ?? { appearances: 0, ratingTotal: 0 };
+        const total = seasons.get(fixture.season!) ?? { appearances: 0, ratingTotal: 0, lastFixtureId: fixture.id };
         total.appearances += 1;
         total.ratingTotal += rating.rating;
+        total.lastFixtureId = fixture.id;
         seasons.set(fixture.season!, total);
       }
       const standout = [...seasons].find(([, total]) => total.appearances >= 20
         && total.ratingTotal / total.appearances >= 7.5);
       if (standout) {
         const [performanceSeason, total] = standout;
-        tickMilestones.push({ type: "wonderkidStatus", week, season, notified: false,
+        // On upgrading a current career, an earlier unlinked recognition may
+        // already describe this same run. Verify the sample as of that date.
+        const previous = record.milestones.find(m => m.type === "wonderkidStatus" && m.season === performanceSeason
+          && Number.isInteger(m.week) && m.week > 0 && (m.season < season || m.week <= week));
+        const priorSample = previous ? performances.filter(({ fixture, rating }) => fixture.season === performanceSeason
+          && fixture.week <= previous.week && Number.isFinite(rating.rating) && rating.rating >= 1 && rating.rating <= 10) : [];
+        const provenEarlier = previous && priorSample.length >= 20
+          && priorSample.reduce((sum, game) => sum + game.rating.rating, 0) >= 7.5 * priorSample.length;
+        tickMilestones.push({ type: "wonderkidStatus", week: provenEarlier ? previous.week : week,
+          season: provenEarlier ? previous.season : season, notified: false,
+          sourceId: provenEarlier ? priorSample[priorSample.length - 1].fixture.id : total.lastFixtureId,
           description: `${player.firstName} ${player.lastName} has delivered a standout young-player season: ${total.appearances} rated appearances averaging ${(total.ratingTotal / total.appearances).toFixed(1)} in Season ${performanceSeason}, all since your placement.` });
       }
     }
@@ -395,14 +385,15 @@ export function processAlumniWeek(
     if (nationalSelection && performances.length && !hasMilestone(record, "internationalCallUp")) {
       const country = getCountryDisplayName(nationalSelection.country);
       const description = `${country} selected ${player.firstName} ${player.lastName} for its senior squad after ${nationalSelection.appearances} rated appearances and ${nationalSelection.minutes} minutes this season.`;
-      tickMilestones.push({ type: "internationalCallUp", week, season, description, notified: false, nationalSelection });
-      tickCareerUpdates.push({ type: "internationalCall", week, season, description });
+      const sourceId = `senior-selection:${nationalSelection.country}:${season}:${week}:${player.id}`;
+      tickMilestones.push({ type: "internationalCallUp", week, season, description, notified: false, nationalSelection, sourceId });
+      tickCareerUpdates.push({ type: "internationalCall", week, season, description, sourceId });
     }
 
     // Injury update — if player is currently injured and we haven't noted it
     // this season
     if (
-      player.injured &&
+      player.injured && player.currentInjury &&
       !hasCareerUpdateInSeason(record, "injury", season)
     ) {
       const weeksStr = player.injuryWeeksRemaining > 0
@@ -412,14 +403,19 @@ export function processAlumniWeek(
         week,
         season,
         type: "injury",
+        sourceId: player.currentInjury.id,
         description: `Picked up an injury.${weeksStr}`,
       });
     }
 
+    // A matching prior entry already told the player about this event. Attach
+    // the surviving source without replaying the notice, XP or reputation.
+    const reconciledMilestones = reconcileDatedFacts(record.milestones, tickMilestones);
+    const reconciledUpdates = reconcileDatedFacts(record.careerUpdates, tickCareerUpdates);
     // -----------------------------------------------------------------------
     // F12: Status derivation
     // -----------------------------------------------------------------------
-    const newStatus = deriveAlumniStatus({ ...record, milestones: [...record.milestones, ...tickMilestones] }, player, retired);
+    const newStatus = deriveAlumniStatus({ ...record, milestones: reconciledMilestones.history }, player, retired);
 
     // -----------------------------------------------------------------------
     // F12: Alumni-to-contact promotion
@@ -467,7 +463,7 @@ export function processAlumniWeek(
     // -----------------------------------------------------------------------
     // Generate inbox messages for every new milestone.
     // -----------------------------------------------------------------------
-    for (const milestone of tickMilestones) {
+    for (const milestone of reconciledMilestones.newFacts) {
       const milestoneLabel: Record<AlumniMilestoneType, string> = {
         firstTeamDebut: "recorded their first tracked senior appearance",
         firstGoal: "recorded their first tracked senior goal",
@@ -497,8 +493,8 @@ export function processAlumniWeek(
     const updatedRecord: AlumniRecord = {
       ...record,
       currentClubId,
-      milestones: [...record.milestones, ...tickMilestones],
-      careerUpdates: [...record.careerUpdates, ...tickCareerUpdates],
+      milestones: reconciledMilestones.history,
+      careerUpdates: reconciledUpdates.history,
       currentStatus: newStatus,
       becameContact,
     };
@@ -614,11 +610,11 @@ export function generateAlumniSeasonSummary(
  */
 export function isEligibleForContactPromotion(record: AlumniRecord): boolean {
   if (record.becameContact) return false;
-  if (record.currentStatus !== "firstTeam") return false;
+  if (record.currentStatus !== "firstTeam" || !hasRecordedSeniorAppearance(record)) return false;
 
   return (
     record.milestones.some(
-      (m) => m.type === "internationalCallUp" || m.type === "wonderkidStatus",
+      (m) => (m.type === "internationalCallUp" || m.type === "wonderkidStatus") && isSourcedAlumniEvent(m),
     )
   );
 }
@@ -626,18 +622,13 @@ export function isEligibleForContactPromotion(record: AlumniRecord): boolean {
 /**
  * F12: Compute placement success rate for all alumni.
  *
- * Success is defined as reaching firstTeam status or having achieved
- * the firstTeamDebut milestone.
+ * Count alumni with evidence of senior minutes after placement.
  */
 export function calculatePlacementSuccessRate(
   alumniRecords: AlumniRecord[],
 ): number {
   if (alumniRecords.length === 0) return 0;
-  const successes = alumniRecords.filter(
-    (r) =>
-      r.currentStatus === "firstTeam" ||
-      r.milestones.some((m) => m.type === "firstTeamDebut"),
-  ).length;
+  const successes = alumniRecords.filter(hasRecordedSeniorAppearance).length;
   return Math.round((successes / alumniRecords.length) * 100);
 }
 
@@ -653,17 +644,9 @@ export function calculatePlacementSuccessRate(
 export function calculateLegacyScore(alumniRecords: AlumniRecord[]): LegacyScore {
   const youthFound = alumniRecords.length;
 
-  const firstTeamBreakthroughs = alumniRecords.filter((r) =>
-    r.milestones.some((m) => m.type === "firstTeamDebut"),
-  ).length;
-
-  const internationalCapsFromFinds = alumniRecords.filter((r) =>
-    r.milestones.some((m) => m.type === "internationalCallUp"),
-  ).length;
-
-  const wonderkidCount = alumniRecords.filter((r) =>
-    r.milestones.some((m) => m.type === "wonderkidStatus"),
-  ).length;
+  const firstTeamBreakthroughs = alumniRecords.filter(hasRecordedSeniorAppearance).length;
+  const internationalCapsFromFinds = alumniRecords.filter(record => hasMilestone(record, "internationalCallUp")).length;
+  const wonderkidCount = alumniRecords.filter(record => hasMilestone(record, "wonderkidStatus")).length;
 
   const totalScore =
     youthFound * 5 +
@@ -686,6 +669,13 @@ export function calculateLegacyScore(alumniRecords: AlumniRecord[]): LegacyScore
     bestDiscoveryPA: 0,
     scenariosCompleted: 0,
   };
+}
+
+/** Update the four alumni tallies while retaining the rest of the career. */
+export function projectAlumniLegacyScore(stored: LegacyScore, alumniRecords?: AlumniRecord[]): LegacyScore {
+  if (!alumniRecords) return stored;
+  const { youthFound, firstTeamBreakthroughs, internationalCapsFromFinds, totalScore } = calculateLegacyScore(alumniRecords);
+  return { ...stored, youthFound, firstTeamBreakthroughs, internationalCapsFromFinds, totalScore };
 }
 
 /**
@@ -721,7 +711,7 @@ export function getAlumniSummary(
       }
     }
 
-    milestoneCount += record.milestones.length;
+    milestoneCount += record.milestones.filter(isSourcedAlumniEvent).length;
   }
 
   return { totalPlaced, activeAlumni, highestCA, milestoneCount };

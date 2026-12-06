@@ -78,6 +78,7 @@ import {
   reconcileYouthSigningPlacements,
   UNSIGNED_YOUTH_MAX_COMPLETED_SEASONS,
 } from "../youth/generation";
+import { projectAlumniMovements } from "../youth/alumniMovements";
 import { processAlumniWeek, generateAlumniSeasonSummary } from "../youth/alumni";
 import { getRegionalYouthCountries, regionalIntakeForNextWeek } from "../youth/regionalIntake";
 import { generateSeasonEvents, getActiveSeasonEvents } from "./seasonEvents";
@@ -3070,7 +3071,9 @@ export function advanceWeek(
   ];
 
   // ---- Alumni records update (F12: contact promotions + season summaries) ----
-  let updatedAlumniRecords = (tickResult.alumniRecords ?? state.alumniRecords).map(
+  const alumniMovements = projectAlumniMovements(tickResult.alumniRecords ?? state.alumniRecords,
+    updatedPlayerMovementHistory ?? [], updatedClubs, state.currentSeason, state.currentWeek);
+  let updatedAlumniRecords = alumniMovements.records.map(
     (record) => updatedRetiredPlayerIds.includes(record.playerId)
       ? { ...record, currentStatus: "retired" as const }
       : record,
@@ -3117,7 +3120,7 @@ export function advanceWeek(
   );
 
   if (tickResult.alumniMilestones?.some((event) => event.type === "firstTeamDebut")) {
-    const settled = settleAlumniDebuts(updatedScout, state, updatedAlumniRecords);
+    const settled = settleAlumniDebuts(updatedScout, { ...state, playerMovementHistory: updatedPlayerMovementHistory }, updatedAlumniRecords);
     updatedScout = settled.scout;
     updatedAlumniRecords = settled.records;
   }
@@ -3178,7 +3181,7 @@ export function advanceWeek(
   );
 
   // ---- Inbox ----
-  const updatedInbox = [...state.inbox, ...tickResult.newMessages, ...seasonContractMessages, ...loanClosureSettlement.messages];
+  const updatedInbox = [...state.inbox, ...tickResult.newMessages, ...seasonContractMessages, ...loanClosureSettlement.messages, ...alumniMovements.messages];
 
   // ---- Advance week or season ----
   let nextWeek = state.currentWeek + 1;

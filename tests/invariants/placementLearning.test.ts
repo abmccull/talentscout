@@ -32,7 +32,7 @@ function stats(season: number, minutesPlayed?: number) {
 }
 function debut(original = alumni, filed = report, submitted = pitch, season = 1, week = 8) {
   const after: AlumniRecord = { ...original, milestones: [...original.milestones, {
-    type: "firstTeamDebut", season, week, description: "Played in a senior fixture", notified: true,
+    type: "firstTeamDebut", sourceId: `senior-match-${season}-${week}`, season, week, description: "Played in a senior fixture", notified: true,
   }] };
   return settleAlumniDebuts(scout, {
     currentSeason: season, currentWeek: week, alumniRecords: [original],

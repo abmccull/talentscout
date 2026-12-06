@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AlumniRecord, Club, Fixture, GameState, Player, PlayerMatchRating } from "@/engine/core/types";
 import { createRNG } from "@/engine/rng";
-import { calculateLegacyScore, generateAlumniSeasonSummary, processAlumniWeek } from "@/engine/youth/alumni";
+import { projectAlumniMovements } from "@/engine/youth/alumniMovements";
+import { calculatePlacementSuccessRate, calculateLegacyScore, generateAlumniSeasonSummary, processAlumniWeek } from "@/engine/youth/alumni";
 import { processWeeklyPostTickSystems } from "@/stores/actions/weeklyPostTickSystems";
 import { advanceWeek, processWeeklyTick } from "@/engine/core/gameLoop";
 import { getSteam } from "@/lib/steam/steamInterface";
@@ -46,6 +47,55 @@ function tick(record = alumnus(), matches = ledger(), subject = player(), week =
 }
 
 describe("factual alumni milestones", () => {
+  it("only awards earned credit and reconciles an old dated appearance without repeating its notice", () => {
+    const initial = alumnus();
+    initial.currentStatus = "firstTeam";
+    initial.milestones = [
+      { type: "firstTeamDebut", week: 3, season: 1, description: "Original senior appearance.", notified: true },
+      { type: "internationalCallUp", week: 4, season: 1, description: "Old call-up claim.", notified: true },
+    ];
+    initial.seasonStats.push({ season: 1, clubId: "club", appearances: 3, postPlacementMinutes: 0,
+      goals: 0, assists: 0, avgRating: 7, source: "canonicalCompetition" });
+    expect(calculatePlacementSuccessRate([initial])).toBe(0);
+    expect(tick(initial, ledger()).updatedAlumni[0].currentStatus).toBe("academy");
+    expect(tick(initial, ledger()).contactPromotions).toEqual([]);
+    const confirmed = tick(initial, ledger(1));
+    expect(confirmed.updatedAlumni[0].milestones[0]).toMatchObject({ sourceId: "match-0", description: "Original senior appearance." });
+    expect(confirmed.updatedAlumni[0].milestones).toHaveLength(3);
+    expect(confirmed.newMilestones.map(m => m.type)).toEqual(["firstGoal"]);
+    expect(confirmed.newMessages).toHaveLength(1);
+    expect(calculateLegacyScore(confirmed.updatedAlumni)).toMatchObject({ firstTeamBreakthroughs: 1, internationalCapsFromFinds: 0 });
+    expect(tick(JSON.parse(JSON.stringify(confirmed.updatedAlumni[0])), ledger(1)).newMessages).toEqual([]);
+    const original = tick(alumnus(), ledger(20), player(), 22).updatedAlumni[0];
+    original.milestones.forEach(entry => { delete entry.sourceId; });
+    original.careerUpdates.forEach(entry => { delete entry.sourceId; });
+    const later = tick(original, ledger(21), player(), 30);
+    expect(later.newMessages).toEqual([]);
+    expect(later.updatedAlumni[0].milestones.find(m => m.type === "wonderkidStatus")).toMatchObject({ week: 22, sourceId: "match-19" });
+  });
+
+  it("distinguishes committed loans, permanent moves and release, and ignores an unexplained change of club", () => {
+    const initial = alumnus();
+    const otherClub = { ...clubs, other: { ...clubs.club, id: "other", name: "Other" } };
+    const unexplained = processAlumniWeek(createRNG("move"), [initial], { player: { ...player(), clubId: "other" } },
+      otherClub, 4, 1, [], ledger());
+    expect(unexplained.newMilestones).toEqual([]);
+    for (const type of ["loanStart", "loanReturn", "loanRecall", "permanentTransfer", "loanBuyOption", "freeAgentSigning", "release"] as const) {
+      const movement = { id: `movement-${type}`, type, playerId: initial.playerId, week: 4, season: 1,
+        fromClubId: "club", ...(type === "release" ? {} : { toClubId: "other" }) };
+      const moved = projectAlumniMovements([initial], [movement, movement], otherClub, 1, 4);
+      const record = moved.records[0];
+      expect(record.currentStatus).toBe(type === "loanStart" ? "loaned" : type === "release" ? "released" :
+        type === "loanReturn" || type === "loanRecall" ? "academy" : "transferred");
+      expect(record.milestones).toHaveLength(type === "permanentTransfer" || type === "loanBuyOption" ? 1 : 0);
+      expect(record.careerUpdates).toHaveLength(1);
+      expect(record.careerUpdates[0].sourceId).toBe(movement.id);
+      expect(moved.messages).toHaveLength(1);
+      expect(projectAlumniMovements(JSON.parse(JSON.stringify(moved.records)), [movement], otherClub, 1, 4).messages).toEqual([]);
+      expect(projectAlumniMovements([initial], [{ ...movement, week: 2 }], otherClub, 1, 2).messages).toEqual([]);
+    }
+  });
+
   it("cannot manufacture achievements, first-team status or contacts from hidden CA/PA alone", () => {
     const baseline = tick(alumnus(), ledger(), { ...player(), currentAbility: 30, potentialAbility: 40 });
     const high = tick();
@@ -265,6 +315,17 @@ describe("factual alumni milestones", () => {
       expect(record.milestones.some((m) => m.type === "firstTeamDebut")).toBe(actual);
       expect(after.alumniRecords.find((alumnus) => alumnus.id === record.id)?.learningCredits?.debut === true).toBe(actual);
     }
+    const subject = appeared[0].playerId;
+    const transfer = { playerId: subject, fromClubId: club.id, toClubId: fixture.awayClubId, fee: 0, week: 2, season: 1 };
+    const moved = advanceWeek(before, { ...result, transfers: [transfer], injuries: [] });
+    const movement = moved.playerMovementHistory?.find(m => m.playerId === subject && m.type === "permanentTransfer");
+    expect(movement).toBeDefined();
+    expect(moved.alumniRecords.find(r => r.playerId === subject)?.careerUpdates).toContainEqual(expect.objectContaining({
+      type: "transfer", sourceId: movement!.id,
+    }));
+    expect(moved.inbox.filter(message => message.id === `alumni-movement:alumni-${subject}:${movement!.id}`)).toHaveLength(1);
+    const rejected = advanceWeek(before, { ...result, transfers: [{ ...transfer, toClubId: "absent-club" }] });
+    expect(rejected.alumniRecords.find(r => r.playerId === subject)?.milestones.some(m => m.type === "transfer")).toBe(false);
     for (const milestone of result.alumniMilestones ?? []) {
       expect(result.newMessages.filter((m) => m.body === milestone.description)).toHaveLength(1);
     }

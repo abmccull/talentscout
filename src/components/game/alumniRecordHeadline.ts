@@ -1,3 +1,4 @@
+import { describeAlumniHistory } from "@/engine/youth/alumniEvidence";
 import { gameDateOrdinal } from "@/engine/core/gameDate";
 import type { AlumniRecord, GameDate } from "@/engine/core/types";
 import { formatSeasonWeekLabel } from "./player-profile/playerProfileFormatting";
@@ -20,5 +21,5 @@ export function alumniRecordHeadline(
 
   const label = record.currentStatus === "retired" ? "Archived update" : "Latest update";
   const date = hasRecordedDate(event) ? formatSeasonWeekLabel(event.season, event.week) : "Date unknown";
-  return [label, date, event.description].join(" · ");
+  return [label, date, describeAlumniHistory(event)].join(" · ");
 }

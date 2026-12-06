@@ -243,7 +243,7 @@ describe("narrative truth contracts", () => {
         id: "alumni-1",
         playerId: "player-1",
         milestones: [{
-          type: "firstTeamDebut",
+          type: "firstTeamDebut", sourceId: "debut-fixture",
           week: 19,
           season: 1,
           description: "Senior debut",
