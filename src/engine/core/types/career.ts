@@ -229,7 +229,7 @@ export interface Scout {
 
   // --- Deep Systems Overhaul ---
   /** Rolling accuracy tracking for recent reports. */
-  accuracyHistory?: { week: number; season: number; predictedCA: number; actualCA: number }[];
+  accuracyHistory?: { week: number; season: number; predictedCA: number; actualCA: number; assessmentBasis?: "submission" }[];
   /** Monthly performance pulse grades. */
   performancePulses?: PerformancePulse[];
 }
@@ -341,6 +341,8 @@ export interface PerformancePulse {
   reportsSubmitted: number;
   reportQualityAvg: number;
   accuracyRate: number;
+  /** Verified submission-time comparisons underlying the rate; absent on older pulses. */
+  accuracySampleSize?: number;
   signingSuccess: number;
   fatigueAvg: number;
   /** Formal study kept the period professionally productive despite low case volume. */

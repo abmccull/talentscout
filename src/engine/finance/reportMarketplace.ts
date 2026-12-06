@@ -1,4 +1,5 @@
 import { isClubBlacklisted } from "../network/clubAccess";
+import { isSubmissionAccuracy } from "../scout/accuracyHistory";
 import { listingBidCount, marketplaceBidId, readListingBids } from "./settledBids";
 /**
  * Report Marketplace — independent scouts list reports for sale. AI clubs
@@ -138,13 +139,13 @@ const ADJACENT_POSITIONS: Record<Position, Position[]> = {
 /**
  * Compute a scout's accuracy score from their recent prediction history.
  * Same formula as performancePulse.ts: 100 - |predictedCA - actualCA| * 2,
- * averaged over the last 20 entries. Returns 50 (neutral) when no data.
+ * averaged over the last 20 verified comparisons. Returns 50 (neutral) when no data.
  */
 function computeAccuracyScore(
-  accuracyHistory: { predictedCA: number; actualCA: number }[] | undefined,
+  accuracyHistory: Scout["accuracyHistory"],
 ): number {
-  if (!accuracyHistory || accuracyHistory.length === 0) return 50;
-  const recent = accuracyHistory.slice(-20);
+  const recent = (accuracyHistory ?? []).filter(isSubmissionAccuracy).slice(-20);
+  if (recent.length === 0) return 50;
   return (
     recent.reduce((sum, a) => {
       const diff = Math.abs(a.predictedCA - a.actualCA);
