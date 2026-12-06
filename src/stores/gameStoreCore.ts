@@ -95,6 +95,8 @@ import type { EmployeeAssignment, ClientRelationship } from "@/engine/core/types
 import { migrateSaveState } from "@/lib/localSaveCodec";
 import { AUTOSAVE_SLOT } from "@/lib/saveDatabase";
 import { loadResultGameState } from "@/lib/saveReadResult";
+import { mergePersistedPlayerExperience } from "@/lib/playerExperience";
+import type { LoadResult } from "@/lib/saveProvider";
 import { getActiveSaveProvider } from "@/lib/activeSaveProvider";
 import {
   flushGameplayAutosave,
@@ -204,10 +206,11 @@ function needsMatchRuntime(raw: unknown): boolean {
 }
 
 /** Acquire gameplay before committing a suspended fixture. A newer load or career can supersede this one during import. */
-async function restoreOwnedCareer(get: () => GameStoreState, raw: unknown, isCurrent: () => boolean, notice?: string) {
+async function restoreOwnedCareer(get: () => GameStoreState, result: LoadResult, isCurrent: () => boolean, notice?: string) {
+  const raw = loadResultGameState(result);
   if (needsMatchRuntime(raw)) await import("./gameStore");
   if (!isCurrent()) return false;
-  await get().loadGame(raw, notice);
+  await get().loadGame(raw, notice, result.playerExperience);
   return true;
 }
 
@@ -321,7 +324,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
     }
   },
 
-  loadGame: (rawState, recoveryNotice) => {
+  loadGame: (rawState, recoveryNotice, playerExperience) => {
     // Every runtime entrypoint, including direct test/import loads, passes
     // through the same pure and idempotent migration used by save providers.
     const migratedState = reconcileOpeningReportStage(migrateSaveState(rawState));
@@ -334,7 +337,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
     if (needsMatchRuntime(scenarioSafeState)) {
       return runOwnedSaveLoad(get, set, "load", async isCurrent => {
         await import("./gameStore");
-        if (isCurrent()) get().loadGame(rawState, recoveryNotice);
+        if (isCurrent()) get().loadGame(rawState, recoveryNotice, playerExperience);
       });
     }
     terminateWeeklySimulationWorker();
@@ -385,6 +388,8 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
       lastWeeklyWorkerTelemetry: null,
       weeklyTransactionError: null,
     });
+
+    if (playerExperience) mergePersistedPlayerExperience(playerExperience);
 
     const watch = scenarioSafeState.activeFixtureWatch;
     if (!resumableSession && watch) {
@@ -478,10 +483,10 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
       }
 
       set({ saveConflict: null });
-      const loaded = await provider.load(slotName);
+      const loaded = await provider.load(slotName, { deferSteamAcknowledgement: true });
       if (!isCurrent() || !loaded) return;
 
-      await restoreOwnedCareer(get, loadResultGameState(loaded), isCurrent, loaded.recovery?.message);
+      if (await restoreOwnedCareer(get, loaded, isCurrent, loaded.recovery?.message)) await loaded.acknowledgeSteamLoad?.();
     });
   },
 
@@ -503,7 +508,8 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
     }
 
     for (const group of bySlot.values()) {
-      const entry = group.find((candidate) => !candidate.unavailable) ?? group[0];
+      const entry = group.find((candidate) => candidate.unavailable?.reason === "future-version")
+        ?? group.find((candidate) => !candidate.unavailable) ?? group[0];
       if (!entry) continue;
       const damagedLocal = group.find(
         (candidate) => candidate.source === "local" && candidate.unavailable,
@@ -534,12 +540,12 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
 
   restoreSaveRecoveryCopy: async (archiveId) => {
     if (newGameStartInFlight) return;
-    await runOwnedSaveLoad(get, set, "load", async (isCurrent) => {
+    await runOwnedSaveLoad(get, set, "load", async (isCurrent, assertCurrent) => {
       const provider = await getActiveSaveProvider();
       if (!isCurrent()) return;
-      const restored = await provider.restoreRecoveryCopy(archiveId);
+      const restored = await provider.restoreRecoveryCopy(archiveId, assertCurrent);
       if (!isCurrent()) return;
-      if (!await restoreOwnedCareer(get, loadResultGameState(restored), isCurrent)) return;
+      if (!await restoreOwnedCareer(get, restored, isCurrent)) return;
       await get().refreshSaveSlots();
     });
   },
@@ -563,23 +569,23 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
   },
 
   dismissSaveConflict: () => {
-    set({ saveConflict: null });
+    set({ saveConflict: null, activeSaveLoadId: null, isLoadingSave: false, isResolvingSaveConflict: false });
   },
 
   resolveSaveConflict: async (slot, preferredSource) => {
     if (newGameStartInFlight) return;
-    await runOwnedSaveLoad(get, set, "conflict", async (isCurrent) => {
+    await runOwnedSaveLoad(get, set, "conflict", async (isCurrent, assertCurrent) => {
       const provider = await getActiveSaveProvider();
       if (!isCurrent()) return;
       const slotName = slotNumberToSaveName(slot);
       const prompt = get().saveConflict;
       const reviewed = prompt?.slot === slot ? prompt.conflict : undefined;
       const resolved = reviewed && (reviewed.local.deleted || reviewed.cloud.deleted || reviewed.local.steamDigest)
-        ? await provider.resolveBranchChoice(slotName, preferredSource, reviewed)
-        : await provider.resolveConflict(slotName, preferredSource, reviewed);
+        ? await provider.resolveBranchChoice(slotName, preferredSource, reviewed, assertCurrent)
+        : await provider.resolveConflict(slotName, preferredSource, reviewed, assertCurrent);
       if (!isCurrent()) return;
       if (resolved) {
-        if (!await restoreOwnedCareer(get, loadResultGameState(resolved), isCurrent)) return;
+        if (!await restoreOwnedCareer(get, resolved, isCurrent)) return;
       } else set({ saveConflict: null });
       await get().refreshSaveSlots();
       const next = await provider.checkConflict(slotName);

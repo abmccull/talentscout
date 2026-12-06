@@ -721,7 +721,7 @@ export interface FinancialRecord {
   // Pending offers (generated weekly, accepted/declined by player)
   pendingRetainerOffers: RetainerContract[];
   /** Recent paid pitches, retained until their six-week cooldown expires. */
-  clientPitchHistory?: { clubId: string; pitchedAt: GameDate; eligibleAt: GameDate }[];
+  clientPitchHistory?: { clubId: string; pitchedAt: GameDate; eligibleAt: GameDate; evidenceId?: string }[];
   pendingConsultingOffers: ConsultingContract[];
 
   // Market state

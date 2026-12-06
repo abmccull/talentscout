@@ -45,7 +45,7 @@ function state(): GameState {
       placedClubId: "club-1",
       currentClubId: "club-2",
       milestones: [{
-        type: "internationalCallUp",
+        type: "internationalCallUp", sourceId: "portugal-senior-squad",
         week: 9,
         season: 1,
         description: "Called into the Portugal squad.",

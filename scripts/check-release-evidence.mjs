@@ -5,6 +5,7 @@ import { access, mkdir, readFile, realpath, stat, writeFile } from "node:fs/prom
 import { dirname, extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { verifyAcceptedSourceSoak } from "./stage-accepted-source-soak.mjs";
+import { validateReleaseCalendarReceipt } from "./release-calendar-receipt.mjs";
 import { validateSentryProviderReceipt } from "./validate-sentry-provider-receipt.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -740,6 +741,13 @@ async function validateGeneratedGateEvidence(gateId, policy, windowsRuntime) {
   }
 
   const runs = Array.isArray(evidence.runs) ? evidence.runs : [];
+  if (seasonCount >= 30) {
+    for (const run of runs) result.failures.push(...validateReleaseCalendarReceipt(run, seasonCount));
+    if (policy.requireDeterministicReplay === true || evidence.persistenceReplay != null) {
+      result.failures.push(...validateReleaseCalendarReceipt(evidence.persistenceReplay, seasonCount)
+        .map(failure => `persistence replay: ${failure}`));
+    }
+  }
   if (!Number.isInteger(seedCount) || runs.length !== seedCount) {
     result.failures.push("soak evidence run count does not match its profile");
   }

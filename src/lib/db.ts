@@ -95,7 +95,7 @@ export interface SaveRecoveryNotice {
 }
 
 export interface SaveUnavailableNotice {
-  reason: "unrecoverable-corruption" | "incompatible-schema";
+  reason: "unrecoverable-corruption" | "incompatible-schema" | "future-version";
   message: string;
 }
 
@@ -176,7 +176,7 @@ export interface ModRecord {
 
 
 type StoredSaveArchive = Omit<SaveArchiveRecord, "record"> & { record: StoredSaveRecord };
-type ArchiveMetadata = SaveArchiveSummary & { recordRevision: number };
+type ArchiveMetadata = SaveArchiveSummary & { recordRevision: number; schemaVersion?: number };
 
 const db = new Dexie(SAVE_DATABASE_NAME) as Dexie & {
   saves: EntityTable<StoredSaveRecord, "slot">;
@@ -269,10 +269,36 @@ db.version(10).stores({ saves: "fieldworkSlot, &headToken, slot" }).upgrade(asyn
 db.version(11).stores({ fieldworkUpgrade: null });
 
 
-export async function rememberSteamBase(slot: number, account: string, digest: string): Promise<void> {
-  await db.steamSyncBases.put({ slot, account, digest });
+/** The local slot and cloud parent a Steam read began against. */
+export interface SteamReadSnapshot {
+  account: string;
+  slot: number;
+  previousBase?: SteamSyncBase;
+  localRevision?: number;
+  localSavedAt?: number;
 }
 
+async function steamReadSnapshot(slot: number, account: string): Promise<SteamReadSnapshot | undefined> {
+  const [pending, previousBase, head] = await Promise.all([
+    db.saveSyncIntents.get(syncTaskId("steam", slot)), db.steamSyncBases.get(slot), db.saveMetadata.get(slot),
+  ]);
+  if (pending) return;
+  return { slot, account, previousBase, localRevision: head?.storageRevision, localSavedAt: head?.savedAt };
+}
+
+export function captureSteamReadSnapshot(slot: number, account: string): Promise<SteamReadSnapshot | undefined> {
+  return db.transaction("r", [db.saveSyncIntents, db.steamSyncBases, db.saveMetadata], () => steamReadSnapshot(slot, account));
+}
+
+/** A delayed read cannot replace a queued write, newer local head or acknowledged cloud parent. */
+export async function rememberSteamRead(expected: SteamReadSnapshot, digest: string): Promise<void> {
+  await db.transaction("rw", [db.saveSyncIntents, db.steamSyncBases, db.saveMetadata], async () => {
+    const current = await steamReadSnapshot(expected.slot, expected.account);
+    if (!current || current.localRevision !== expected.localRevision || current.localSavedAt !== expected.localSavedAt
+      || current.previousBase?.account !== expected.previousBase?.account || current.previousBase?.digest !== expected.previousBase?.digest) return;
+    await db.steamSyncBases.put({ slot: expected.slot, account: expected.account, digest });
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -398,7 +424,7 @@ async function putArchive(
   record: StoredSaveRecord,
 ): Promise<ArchiveMetadata> {
   const row = { ...info, record, logicalBytes: record.logicalBytes, recordRevision: record.storageRevision ?? 0, verified: true };
-  const summary = { ...archiveSummary(row), recordRevision: row.recordRevision };
+  const summary = { ...archiveSummary(row), recordRevision: row.recordRevision, schemaVersion: record.schemaVersion };
   await db.saveArchives.put(row);
   await db.archiveMetadata.put(summary);
   return summary;
@@ -480,6 +506,12 @@ async function pruneArchives(slot: number): Promise<void> {
   }
   if (deleteIds.size) {
     const ids = [...deleteIds];
+    for (const archive of archives) {
+      if (!deleteIds.has(archive.id)) continue;
+      // Older summaries predate this metadata. Inspect only the rows selected for removal.
+      const version = archive.schemaVersion ?? (await db.saveArchives.get(archive.id))?.record.schemaVersion;
+      if (version !== undefined && version > CURRENT_SAVE_SCHEMA_VERSION) assertSaveSchemaVersion(version);
+    }
     await db.saveArchives.bulkDelete(ids);
     await db.archiveMetadata.bulkDelete(ids);
   }
@@ -637,13 +669,19 @@ export async function loadGame(slot: number): Promise<GameState | null> {
 export async function loadGameWithRecovery(
   slot: number,
 ): Promise<LocalSaveLoadResult | null> {
+  const loaded = await readLocalSaveCandidate(slot);
+  if (loaded) mergePersistedPlayerExperience(loaded.record.playerExperience);
+  return loaded;
+}
+
+/** Inspect a possible career without changing the active player's tutorial or opening history. */
+export async function readLocalSaveCandidate(slot: number): Promise<LocalSaveLoadResult | null> {
   const rawRecord = await db.saves.get(slot);
   if (!rawRecord) return null;
 
   try {
     const record = await unpackSave(rawRecord);
     if (rawRecord.week === record.state.currentWeek && rawRecord.season === record.state.currentSeason) rememberVerifiedHead(rawRecord);
-    mergePersistedPlayerExperience(record.playerExperience);
     return { state: record.state, record };
   } catch (headError) {
     if (!supportsSaveSchema(rawRecord.schemaVersion) || (headError instanceof SaveMigrationError && headError.code === "FUTURE_VERSION")) throw headError;
@@ -660,7 +698,6 @@ export async function loadGameWithRecovery(
         const row = await db.saveArchives.get(archive.id);
         if (!row) continue;
         const record = await unpackSave(row.record);
-        mergePersistedPlayerExperience(record.playerExperience);
         const recovery: SaveRecoveryNotice = {
             archiveId: archive.id,
             slot,
@@ -672,7 +709,8 @@ export async function loadGameWithRecovery(
         const { state, ...metadata } = record;
         await updateReadStatus(rawRecord, { ...metadata, recovery });
         return { state, record, recovery };
-      } catch {
+      } catch (error) {
+        if (error instanceof SaveMigrationError && error.code === "FUTURE_VERSION") throw error;
         // Continue to the next immutable generation.
       }
     }
@@ -746,6 +784,11 @@ function unavailableSaveEntry(
 
 export async function listSaves(): Promise<SaveListEntry[]> {
   const entries = await db.saveMetadata.toArray();
+  for (const entry of entries) {
+    if (entry.schemaVersion > CURRENT_SAVE_SCHEMA_VERSION) {
+      entry.unavailable = { reason: "future-version", message: "This career requires a newer version of Talent Scout." };
+    }
+  }
   return entries.sort((a, b) => b.savedAt - a.savedAt);
 }
 
@@ -822,6 +865,7 @@ export interface ConflictResolutionCommitResult {
  */
 export async function commitConflictResolution(
   input: ConflictResolutionCommit,
+  assertCurrent?: () => void,
 ): Promise<ConflictResolutionCommitResult> {
   const archiveId = `conflict:${input.conflictId}`;
   const selected = migrateSaveRecord({ ...input.selected, slot: input.slot });
@@ -876,6 +920,7 @@ export async function commitConflictResolution(
     await putSave(packed);
     const sync = input.steam ? await enqueueSaveSync(promoted, "steam", input.steam.guard, input.steam.account) : undefined;
     await pruneArchives(input.slot);
+    assertCurrent?.();
 
     return {
       applied: true,
@@ -887,7 +932,7 @@ export async function commitConflictResolution(
 }
 
 /** Restore a recovery generation while preserving the displaced current row. */
-export async function restoreSaveArchive(id: string): Promise<SaveRecord> {
+export async function restoreSaveArchive(id: string, assertCurrent?: () => void): Promise<SaveRecord> {
   const snapshot = await db.archiveMetadata.get(id);
   if (!snapshot) throw new Error("That recovery copy is no longer available.");
   return orderedSlotWrite(snapshot.slot, () => db.transaction("rw", [db.saves, db.saveMetadata, db.saveArchives, db.archiveMetadata, db.saveSyncIntents], async () => {
@@ -924,6 +969,7 @@ export async function restoreSaveArchive(id: string): Promise<SaveRecord> {
     restored.schemaVersion = packed.schemaVersion;
     await putSave(packed);
     await pruneArchives(archive.slot);
+    assertCurrent?.();
     return restored;
   }));
 }
@@ -1255,7 +1301,7 @@ export async function commitSteamBranchChoice(input: {
   expectedLocalRevision?: number; expectedDeleteIntent?: string;
   selected: SaveRecord | null; losing: SaveRecord | null; losingSource: "local" | "steam";
   selectedDeletedAt: number;
-}): Promise<SaveSyncQueueRecord> {
+}, assertCurrent?: () => void): Promise<SaveSyncQueueRecord> {
   const { slot } = input;
   return orderedSlotWrite(slot, () => db.transaction("rw",
     [db.saves, db.saveMetadata, db.saveArchives, db.archiveMetadata, db.saveSyncIntents], async () => {
@@ -1290,6 +1336,7 @@ export async function commitSteamBranchChoice(input: {
       }
       await db.saveSyncIntents.put(task);
       await pruneArchives(slot);
+      assertCurrent?.();
       return task;
     }));
 }

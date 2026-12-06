@@ -11,7 +11,7 @@ import { TrialEnquiries } from "./calendar/TrialEnquiries";
 import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
 import { playerFilmNotebook } from "@/engine/observation/frameComparison";
 import { useGameStore } from "@/stores/gameStore";
-import { getFreshReportObservationIds } from "@/engine/reports/reportAccountability";
+import { getFiledReportAction, getFreshReportObservationIds } from "@/engine/reports/reportAccountability";
 import { GameLayout } from "./GameLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -464,9 +464,9 @@ export function PlayerProfile() {
     return (right.submittedWeek ?? 0) - (left.submittedWeek ?? 0)
       || (right.revision ?? 1) - (left.revision ?? 1);
   })[0];
-  const latestIsPass = String(latestReport?.recommendedAction) === "pass";
+  const latestIsPass = getFiledReportAction(latestReport) === "pass";
   const passHasFreshEvidence = latestIsPass
-    && getFreshReportObservationIds(observations, latestReport).length > 0;
+    && getFreshReportObservationIds(observations, latestReport, reports, relatedPlayerIds).length > 0;
   const relevantBriefs = unsignedYouthRecord
     ? Object.values(gameState.youthRecruitmentBriefs)
         .filter((brief) =>

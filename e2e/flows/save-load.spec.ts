@@ -57,6 +57,37 @@ test.describe("Save and Load", () => {
     gamePage.expectNoConsoleErrors();
   });
 
+  test("a dismissed load cannot close the reopened save manager", async ({ gamePage }) => {
+    const page = gamePage.page;
+    await page.getByRole("button", { name: "Quick Save", exact: true }).click();
+    await expect(page.getByText("Saved to slot 1", { exact: true })).toBeVisible();
+    await page.evaluate(() => {
+      const session = window as typeof window & { __finishDismissedLoad?: () => void };
+      (window as any).__GAME_STORE__.setState({ loadFromSlot: () => new Promise<void>(resolve => {
+        session.__finishDismissedLoad = resolve;
+      }) });
+    });
+
+    const open = page.getByRole("button", { name: "Manage Saves", exact: true });
+    const dialog = page.getByRole("dialog", { name: "Save and Load Game" });
+    await open.click();
+    await dialog.getByRole("tab", { name: "Load" }).click();
+    await dialog.getByRole("button", { name: "Load save slot 1" }).click();
+    await dialog.getByRole("button", { name: "Confirm" }).click();
+    await page.waitForFunction(() => typeof (window as any).__finishDismissedLoad === "function");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await open.click();
+    await expect(dialog).toBeVisible();
+    await page.evaluate(async () => {
+      (window as any).__finishDismissedLoad();
+      await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+    });
+    await expect(dialog.getByRole("tab", { name: "Save", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(dialog).toBeVisible();
+    gamePage.expectNoConsoleErrors();
+  });
+
   test("autosave stays in slot 0 while manual saves load and delete independently", async ({ gamePage }) => {
     const manualWeek = await gamePage.getCurrentWeek();
 

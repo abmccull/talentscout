@@ -1,9 +1,9 @@
 "use client";
 
 import type { SaveConflict } from "@/lib/saveProvider";
-import { saveConflictCopy } from "./saveConflictCopy";
+import { saveConflictCopy, unavailableSaveLabel } from "./saveConflictCopy";
 
-import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useGameStore, type SaveSlotSummary } from "@/stores/gameStore";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -72,9 +72,9 @@ function SlotInfo({ slot }: { slot: SlotMeta }) {
     <div className="min-w-0 flex-1">
       <div className="flex items-center gap-2">
         <p className="truncate text-sm font-medium text-white">{slot.name}</p>
-        <Badge variant="secondary" className="shrink-0 text-xs">
+        {slot.season > 0 && <Badge variant="secondary" className="shrink-0 text-xs">
           S{slot.season} W{slot.week}
-        </Badge>
+        </Badge>}
         <Badge variant="outline" className="shrink-0 text-[10px] uppercase">
           {getSaveSourceLabel(slot.source)}
         </Badge>
@@ -85,7 +85,7 @@ function SlotInfo({ slot }: { slot: SlotMeta }) {
         )}
         {slot.unavailable && (
           <Badge className="shrink-0 border-red-500/40 bg-red-500/10 text-[10px] text-red-300">
-            Damaged
+            {unavailableSaveLabel(slot.unavailable)}
           </Badge>
         )}
         {slot.localUnavailable && (
@@ -94,10 +94,10 @@ function SlotInfo({ slot }: { slot: SlotMeta }) {
           </Badge>
         )}
       </div>
-      <p className="truncate text-xs text-zinc-500">
+      {slot.season > 0 && <p className="truncate text-xs text-zinc-500">
         {slot.scoutName} &middot; Rep {Math.round(slot.reputation)} &middot;{" "}
         {formatDate(slot.savedAt)}
-      </p>
+      </p>}
       {slot.recovery && (
         <p className="mt-1 text-xs text-amber-300">
           Newest generation damaged; this row is the last verified recovery copy.
@@ -299,6 +299,22 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
   const successTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const dialogRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
+  const replacementSequence = useRef(0);
+  const pendingStoreLoad = useRef<number | null>(null);
+
+  const cancelReplacement = useCallback(() => {
+    ++replacementSequence.current;
+    pendingStoreLoad.current = null;
+    dismissSaveConflict();
+  }, [dismissSaveConflict]);
+
+  useLayoutEffect(() => () => {
+    ++replacementSequence.current;
+    if (pendingStoreLoad.current !== null && useGameStore.getState().activeSaveLoadId === pendingStoreLoad.current) {
+      dismissSaveConflict();
+    }
+    pendingStoreLoad.current = null;
+  }, [isOpen, dismissSaveConflict]);
 
   useEffect(() => () => clearTimeout(successTimerRef.current), []);
 
@@ -331,7 +347,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        dismissSaveConflict();
+        cancelReplacement();
         onClose();
         return;
       }
@@ -362,7 +378,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
       document.removeEventListener("keydown", handleKey, true);
       returnFocusRef.current?.focus();
     };
-  }, [isOpen, onClose, dismissSaveConflict]);
+  }, [isOpen, onClose, cancelReplacement]);
 
   const { compatibleSaveSlots, reservedSlots, unsupportedSaveCount } = useMemo(() => {
     const compatible = IS_YOUTH_EARLY_ACCESS
@@ -419,6 +435,10 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
         return;
       }
       const existing = findSlot(slot);
+      if (existing?.unavailable?.reason === "future-version") {
+        setLoadError(existing.unavailable.message);
+        return;
+      }
       if (existing) {
         setConfirm({ type: "overwrite", slot });
         return;
@@ -444,19 +464,26 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
     [],
   );
 
-  const confirmLoad = useCallback(async () => {
-    if (!confirm || confirm.type !== "load") return;
+  const replaceCareer = useCallback(async (action: () => Promise<void>, failure: string) => {
+    const request = ++replacementSequence.current;
     try {
       setLoadError(null);
-      await loadFromSlot(confirm.slot);
+      const pending = action();
+      pendingStoreLoad.current = useGameStore.getState().activeSaveLoadId;
+      await pending;
+      if (replacementSequence.current !== request) return;
       setConfirm(null);
-      if (!useGameStore.getState().saveConflict) {
-        onClose();
-      }
+      if (!useGameStore.getState().saveConflict) onClose();
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Unable to load this save.");
+      if (replacementSequence.current === request) setLoadError(error instanceof Error ? error.message : failure);
+    } finally {
+      if (replacementSequence.current === request) pendingStoreLoad.current = null;
     }
-  }, [confirm, loadFromSlot, onClose]);
+  }, [onClose]);
+
+  const confirmLoad = () => {
+    if (confirm?.type === "load") return replaceCareer(() => loadFromSlot(confirm.slot), "Unable to load this save.");
+  };
 
   // ── Delete handler ────────────────────────────────────────────────────────
 
@@ -473,34 +500,12 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
     setConfirm(null);
   }, [confirm, deleteSlot]);
 
-  const confirmRestore = useCallback(async () => {
-    if (!confirm || confirm.type !== "restore") return;
-    try {
-      setLoadError(null);
-      await restoreSaveRecoveryCopy(confirm.archiveId);
-      setConfirm(null);
-      onClose();
-    } catch (error) {
-      setLoadError(
-        error instanceof Error ? error.message : "Unable to restore this recovery copy.",
-      );
-    }
-  }, [confirm, onClose, restoreSaveRecoveryCopy]);
+  const confirmRestore = () => {
+    if (confirm?.type === "restore") return replaceCareer(() => restoreSaveRecoveryCopy(confirm.archiveId), "Unable to restore this recovery copy.");
+  };
 
-  const handleResolveConflict = useCallback(
-    async (slot: number, preferredSource: SlotMeta["source"]) => {
-      try {
-        setLoadError(null);
-        await resolveSaveConflict(slot, preferredSource);
-        if (!useGameStore.getState().saveConflict) {
-          onClose();
-        }
-      } catch (error) {
-        setLoadError(error instanceof Error ? error.message : "Unable to resolve this save.");
-      }
-    },
-    [resolveSaveConflict, onClose],
-  );
+  const handleResolveConflict = (slot: number, preferredSource: SlotMeta["source"]) =>
+    replaceCareer(() => resolveSaveConflict(slot, preferredSource), "Unable to resolve this save.");
 
   const conflictForSlot = useCallback(
     (slot: number) => (saveConflict?.slot === slot ? saveConflict.conflict : null),
@@ -518,7 +523,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
       aria-label="Save and Load Game"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
-          dismissSaveConflict();
+          cancelReplacement();
           onClose();
         }
       }}
@@ -530,7 +535,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
           </CardTitle>
           <button
             onClick={() => {
-              dismissSaveConflict();
+              cancelReplacement();
               onClose();
             }}
             className="rounded p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
@@ -549,7 +554,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
               onClick={() => {
                 setActiveTab("save");
                 setConfirm(null);
-                dismissSaveConflict();
+                cancelReplacement();
               }}
               className={`flex flex-1 items-center justify-center gap-1.5 rounded px-3 py-2 text-sm font-medium transition ${
                 activeTab === "save"
@@ -566,7 +571,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
               onClick={() => {
                 setActiveTab("load");
                 setConfirm(null);
-                dismissSaveConflict();
+                cancelReplacement();
               }}
               className={`flex flex-1 items-center justify-center gap-1.5 rounded px-3 py-2 text-sm font-medium transition ${
                 activeTab === "load"
@@ -583,7 +588,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
               onClick={() => {
                 setActiveTab("recovery");
                 setConfirm(null);
-                dismissSaveConflict();
+                cancelReplacement();
               }}
               className={`flex flex-1 items-center justify-center gap-1.5 rounded px-3 py-2 text-sm font-medium transition ${
                 activeTab === "recovery"
@@ -669,7 +674,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
                             size="sm"
                             variant="outline"
                             onClick={() => void handleSave(slot)}
-                            disabled={isSaving || isConfirming || isReserved}
+                            disabled={isSaving || isConfirming || isReserved || existing?.unavailable?.reason === "future-version"}
                             className="h-8"
                           >
                             {isSaving && isConfirming ? (
@@ -746,12 +751,12 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
                           <p className="truncate text-sm font-medium text-white">
                             Autosave
                           </p>
-                          <Badge
+                          {autosave.season > 0 && <Badge
                             variant="secondary"
                             className="shrink-0 text-xs"
                           >
                             S{autosave.season} W{autosave.week}
-                          </Badge>
+                          </Badge>}
                           <Badge
                             variant="outline"
                             className="shrink-0 text-[10px] uppercase"
@@ -765,7 +770,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
                           )}
                           {autosave.unavailable && (
                             <Badge className="border-red-500/40 bg-red-500/10 text-[10px] text-red-300">
-                              Damaged
+                              {unavailableSaveLabel(autosave.unavailable)}
                             </Badge>
                           )}
                           {autosave.localUnavailable && (
@@ -774,11 +779,11 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
                             </Badge>
                           )}
                         </div>
-                        <p className="truncate text-xs text-zinc-500">
+                        {autosave.season > 0 && <p className="truncate text-xs text-zinc-500">
                           {autosave.scoutName} &middot; Rep{" "}
                           {Math.round(autosave.reputation)} &middot;{" "}
                           {formatDate(autosave.savedAt)}
-                        </p>
+                        </p>}
                         {autosave.recovery && (
                           <p className="mt-1 text-xs text-amber-300">
                             Newest autosave damaged; this is the last verified copy.
@@ -845,7 +850,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
                     onUseCloud={() =>
                       void handleResolveConflict(AUTOSAVE_SLOT, autosaveConflict.cloud.source)
                     }
-                    onCancel={dismissSaveConflict}
+                    onCancel={cancelReplacement}
                   />
                 )}
                     </>
@@ -937,7 +942,7 @@ export function SaveLoadModal({ isOpen, onClose }: SaveLoadModalProps) {
                           onUseCloud={() =>
                             void handleResolveConflict(slot, slotConflict.cloud.source)
                           }
-                          onCancel={dismissSaveConflict}
+                          onCancel={cancelReplacement}
                         />
                       )}
 

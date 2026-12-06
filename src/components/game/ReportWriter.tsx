@@ -52,7 +52,7 @@ import { YouthPortraitWithFallback } from "@/components/game/YouthPortrait";
 import { useAudio } from "@/lib/audio/useAudio";
 import { useTranslations } from "next-intl";
 import { ARCHETYPE_LABELS, ARCHETYPE_DESCRIPTIONS } from "@/engine/players/personalityEffects";
-import { resolvePlayerEntity } from "@/lib/playerResolution";
+import { getResolvedPlayerIds, resolvePlayerEntity } from "@/lib/playerResolution";
 import { useTutorialStore } from "@/stores/tutorialStore";
 import { ROLE_DEFINITIONS } from "@/engine/players/roles";
 import { validateStructuredReportInput } from "@/engine/reports/structuredYouthReport";
@@ -361,8 +361,10 @@ export function ReportWriter() {
     (!/^\d+$/.test(wageText) || !Number.isSafeInteger(seniorWage) || seniorWage <= 0);
   const seniorWageError = wageInvalid ? "Enter a positive whole amount in pounds, or leave it blank." : undefined;
   const freshObservationIds = useMemo(
-    () => getFreshReportObservationIds(observations, previousReport),
-    [observations, previousReport],
+    () => gameState && canonicalPlayerId
+      ? getFreshReportObservationIds(observations, previousReport, Object.values(gameState.reports), new Set(getResolvedPlayerIds(gameState, canonicalPlayerId)))
+      : [],
+    [observations, previousReport, gameState, canonicalPlayerId],
   );
   const preparedWorkItem = useMemo(
     () => gameState && canonicalPlayerId

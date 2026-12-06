@@ -14,7 +14,7 @@ import { createFreeAgentFromPlayer, type ContractExpiryResult } from "./expiry";
 export function settleSeasonContracts(
   initial: LifecycleResolution,
   decisions: Pick<ContractExpiryResult, "renewals" | "releasedPlayers"> | undefined,
-  context: Pick<GameState, "currentWeek" | "currentSeason" | "leagues">,
+  context: Pick<GameState, "currentWeek" | "currentSeason" | "leagues"> & Partial<Pick<GameState, "watchlist">>,
   seasonLength: number,
 ): LifecycleResolution & { messages: InboxMessage[] } {
   let result = initial;
@@ -67,7 +67,7 @@ export function settleSeasonContracts(
   } } };
   const messages: InboxMessage[] = added.flatMap((agent) => {
     const player = result.state.players[agent.playerId];
-    if (player.currentAbility <= 65) return [];
+    if (player.currentAbility <= 65 && !context.watchlist?.includes(player.id)) return [];
     return [{
       id: `contract-release:${context.currentSeason}:${context.currentWeek}:${player.id}`,
       week: context.currentWeek, season: context.currentSeason, type: "event",

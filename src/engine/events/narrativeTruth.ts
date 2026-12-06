@@ -1,3 +1,4 @@
+import { isSourcedAlumniEvent } from "@/engine/youth/alumniEvidence";
 import type {
   GameDate,
   GameState,
@@ -180,6 +181,9 @@ function performanceCallbackSignals(state: GameState): NarrativeCallbackSignal[]
     };
     if (!callbackIsRecent(state, occurredAt)) return [];
     const reportLabel = pulse.reportsSubmitted === 1 ? "report" : "reports";
+    const accuracy = (pulse.accuracySampleSize ?? 0) > 0
+      ? `Verified assessments recorded ${pulse.accuracyRate}% accuracy.`
+      : "Accuracy is awaiting verified assessments.";
     const development = pulse.professionalDevelopment
       ? " Formal study also counted toward the period's professional development."
       : "";
@@ -187,7 +191,7 @@ function performanceCallbackSignals(state: GameState): NarrativeCallbackSignal[]
       domain: "career" as const,
       fingerprint: `performance-pulse:${state.scout.id}:${pulse.season}:${pulse.period}`,
       title: `Your latest professional review: Grade ${pulse.grade}`,
-      summary: `Your form is ${pulse.trend}. The review covers ${pulse.reportsSubmitted} ${reportLabel}, ${pulse.reportQualityAvg}% average report quality, and ${pulse.accuracyRate}% recorded accuracy.${development}`,
+      summary: `Your form is ${pulse.trend}. The review covers ${pulse.reportsSubmitted} ${reportLabel} with ${pulse.reportQualityAvg}% average report quality. ${accuracy}${development}`,
       occurredAt,
       evidence: {
         source: "performance-pulse" as const,
@@ -458,7 +462,7 @@ function findAlumniDebut(
 ): NarrativeEvidenceReference | null {
   for (const alumni of state.alumniRecords ?? []) {
     const milestone = (alumni.milestones ?? []).find(
-      (item) => item.type === "firstTeamDebut",
+      (item) => item.type === "firstTeamDebut" && isSourcedAlumniEvent(item),
     );
     if (!milestone) continue;
     const player = state.players?.[alumni.playerId]

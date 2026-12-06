@@ -20,7 +20,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { ScreenBackground } from "@/components/ui/screen-background";
-import { saveConflictCopy } from "./saveConflictCopy";
+import { saveConflictCopy, unavailableSaveLabel } from "./saveConflictCopy";
 import { APP_VERSION_LABEL } from "@/config/version";
 import { AuthModal } from "./AuthModal";
 import { hasNoLocalSaveDatabase } from "@/lib/saveDatabase";
@@ -781,7 +781,7 @@ function SaveSlotCard({
             )}
             {save.unavailable && (
               <Badge className="border border-red-400/30 bg-red-400/10 text-[10px] text-red-300">
-                Damaged
+                {unavailableSaveLabel(save.unavailable)}
               </Badge>
             )}
             {save.localUnavailable && (
@@ -790,13 +790,13 @@ function SaveSlotCard({
               </Badge>
             )}
           </div>
-          <p className="text-xs text-zinc-400">
+          {save.season > 0 && <p className="text-xs text-zinc-400">
             {save.scoutName} &middot; {save.specialization} &middot; S
             {save.season} W{save.week}
-          </p>
-          <p className="text-xs text-zinc-500">
+          </p>}
+          {save.season > 0 && <p className="text-xs text-zinc-500">
             Rep: {Math.round(save.reputation)} &middot; {formatDate(save.savedAt)}
-          </p>
+          </p>}
           {(save.recovery || save.unavailable || save.localUnavailable) && (
             <span
               id={statusId}

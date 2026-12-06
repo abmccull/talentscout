@@ -10,6 +10,7 @@ import type { GameState } from "@/engine/core/types";
 import { generatePlayer } from "@/engine/players/generation";
 import { RNG } from "@/engine/rng";
 import { deleteSave, migrateSaveRecord, migrateSaveState } from "@/lib/db";
+import * as experience from "@/lib/playerExperience";
 import * as saveCodec from "@/lib/localSaveCodec";
 import { createSaveEnvelope } from "@/lib/saveEnvelope";
 
@@ -134,6 +135,36 @@ describe.sequential("save provider resilience", () => {
     } finally {
       clock.mockRestore();
       steamState.available = true;
+      await deleteSave(slot);
+      steamState.blobs.delete(slot);
+    }
+  });
+
+  it("keeps conflicting and unselected careers out of the active tutorial profile", async () => {
+    const slot = 1;
+    const slotName = "slot_1";
+    const provider = createSaveProvider();
+    const published = vi.spyOn(experience, "mergePersistedPlayerExperience");
+    try {
+      const local = await provider.saveState(slotName, stateAt(2), "Local", { waitForCloud: true });
+      const remote = asRemoteRecord(slot, stateAt(4), local.record.savedAt + 1000);
+      remote.playerExperience = experience.migratePlayerExperience({
+        dismissed: true, recentVeteranPrologueTemplateIds: ["remote-opening"],
+      });
+      steamState.blobs.set(slot, JSON.stringify(remote));
+      published.mockClear();
+
+      expect(await provider.checkConflict(slotName)).toMatchObject({ cloud: { source: "steam" } });
+      expect(published).not.toHaveBeenCalled();
+
+      const pending = await createSaveProvider({ deferPlayerExperience: true }).load(slotName);
+      expect(pending?.playerExperience).toEqual(remote.playerExperience);
+      expect(published).not.toHaveBeenCalled();
+
+      expect((await provider.load(slotName))?.source).toBe("steam");
+      expect(published.mock.calls).toEqual([[remote.playerExperience]]);
+    } finally {
+      published.mockRestore();
       await deleteSave(slot);
       steamState.blobs.delete(slot);
     }

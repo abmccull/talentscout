@@ -59,4 +59,5 @@ runNode(resolve(repositoryRoot, "scripts/seal-renderer-csp.mjs"));
 runNode(resolve(repositoryRoot, "scripts/assert-shipping-provenance.mjs"), [
   `--expected=${configuredBuildVersion}`,
 ]);
+runNode(resolve(repositoryRoot, "scripts/assert-shipping-font.mjs"));
 runNode(resolve(repositoryRoot, "scripts/assert-shipping-bundle-budget.mjs"));

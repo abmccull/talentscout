@@ -340,6 +340,7 @@ export interface ScoutingDecisionReceipt {
   projectedRole?: PlayerRole;
   potentialRange?: [number, number];
   evidenceObservationIds: string[];
+  evidenceWatchSourceIds?: string[];
   evidenceCardIds: string[];
   /** Public evidence-backed interpretation at the time of the decision. */
   summary: string;

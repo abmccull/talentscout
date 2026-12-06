@@ -4,8 +4,16 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, cpus, totalmem } from "node:os";
 import { dirname, resolve } from "node:path";
 import { acquireSoakWriters } from "./soak-evidence-writers.mjs";
+import { validateReleaseCalendarReceipt } from "./release-calendar-receipt.mjs";
+
+import { createWorkerOutputRelay } from "./relay-child-output.mjs";
 
 const CHECKPOINT_PROTOCOL_VERSION = 1;
+const outputLimit = process.env.SOAK_MAX_OUTPUT_BYTES ?? String(64 * 1024 * 1024);
+const maxOutputBytes = Number(outputLimit);
+if (!Number.isSafeInteger(maxOutputBytes) || maxOutputBytes <= 0 || String(maxOutputBytes) !== outputLimit) {
+  throw new Error("SOAK_MAX_OUTPUT_BYTES must be a canonical positive safe integer");
+}
 const seedCount = Number.parseInt(process.env.SOAK_SEEDS ?? "20", 10);
 const seedStart = Number.parseInt(process.env.SOAK_SEED_START ?? "1", 10);
 const seasonCount = Number.parseInt(process.env.SOAK_SEASONS ?? "30", 10);
@@ -90,6 +98,7 @@ const executionIdentity = {
   seasonCount,
   concurrency,
   maxSerializedBytes,
+  maxOutputBytes,
   profileKind: "full-canonical-weekly-career",
   processIsolation: "one-seeded-career-per-process",
   workerNodeArguments,
@@ -157,6 +166,10 @@ function validateWorkerResult(result, seedIndex, requireCheckpoint) {
     return failures;
   }
   const run = result.runs[0];
+  if (seasonCount >= 30) {
+    failures.push(...validateReleaseCalendarReceipt(run, seasonCount));
+    if (result.persistenceReplay != null) failures.push(...validateReleaseCalendarReceipt(result.persistenceReplay, seasonCount));
+  }
   if (run.seed !== seed) failures.push(`worker seed must be ${seed}`);
   if (run.reachedSeason !== seasonCount + 1) {
     failures.push(`worker did not cross the season ${seasonCount} boundary`);
@@ -279,7 +292,7 @@ async function writeJsonAtomic(path, value) {
   }
 }
 
-async function runSoak() {
+async function runSoak(output) {
   const inspections = await Promise.all(
     requestedSeedIndices.map((seedIndex) => readReusableWorker(seedIndex)),
   );
@@ -310,12 +323,12 @@ async function runSoak() {
   };
 
   if (planOnly) {
-    console.info(`SOAK_RELEASE_PLAN ${JSON.stringify(plan)}`);
+    await output.line("stdout", `SOAK_RELEASE_PLAN ${JSON.stringify(plan)}`);
     return;
   }
 
   await mkdir(workerDirectory, { recursive: true });
-  console.info(`SOAK_RELEASE_PLAN ${JSON.stringify(plan)}`);
+  await output.line("stdout", `SOAK_RELEASE_PLAN ${JSON.stringify(plan)}`);
 
   const runs = new Array(seedCount);
   let profile;
@@ -378,74 +391,49 @@ async function runSoak() {
     const workerOutput = workerOutputPath(seedIndex, suffix);
     const temporaryWorkerOutput = `${workerOutput}.partial-${process.pid}-${randomUUID()}.json`;
     const startedAt = Date.now();
-    console.info(
+    await output.line("stdout",
       `SOAK_WORKER_START seed=${seedIndex}/${seedCount} suffix=${suffix} active=${[
         ...seedStates.values(),
       ].filter((state) => state === "Active").length}`,
     );
     try {
-      let workerStdout = "";
-      let workerStderr = "";
-      const retainDiagnosticTail = (current, chunk) =>
-        `${current}${chunk}`.slice(-32_768);
-      await new Promise((resolveWorker, rejectWorker) => {
-        const child = spawn(
-          process.execPath,
-          [
-            ...workerNodeArguments,
-            vitestEntry,
-            "run",
-            "--config",
-            "vitest.release-soak.config.ts",
-          ],
-          {
-            cwd: process.cwd(),
-            env: {
-              ...process.env,
-              SOAK_SEEDS: "1",
-              SOAK_SEED_START: String(seedIndex),
-              // A single requested diagnostic path belongs to the reference seed.
-              SOAK_DIAGNOSTIC_CHECKPOINT_PATH: seedIndex === seedStart
-                ? process.env.SOAK_DIAGNOSTIC_CHECKPOINT_PATH ?? "" : "",
-              SOAK_SEASONS: String(seasonCount),
-              SOAK_OUTPUT: temporaryWorkerOutput,
-              SOAK_WORKER_MODE: "true",
-              SOAK_DIAGNOSTIC_ONLY: "false",
-              SOAK_BALANCE_DIAGNOSTICS_ONLY: "false",
-              SOAK_CANDIDATE_SHA: currentHeadSha,
-              SOAK_CANDIDATE_TREE_SHA: currentTreeSha,
-              SOAK_SOURCE_TREE_CLEAN: String(sourceTreeClean),
-              // One declared reference seed supplies authentic S1/S10/S30 saves.
-              // Every seed still records portrait demand and continuity diagnostics.
-              // Replay has its own path and cannot overwrite the accepted inputs.
-              SOAK_STORAGE_CHECKPOINT_DIRECTORY: seedIndex === seedStart
-                ? resolve(workerDirectory, "storage-inputs", currentHeadSha, `seed-${seedIndex}-${suffix}`)
-                : "",
-            },
-            stdio: ["ignore", "pipe", "pipe"],
+      const child = spawn(
+        process.execPath,
+        [
+          ...workerNodeArguments,
+          vitestEntry,
+          "run",
+          "--config",
+          "vitest.release-soak.config.ts",
+        ],
+        {
+          cwd: process.cwd(),
+          env: {
+            ...process.env,
+            SOAK_SEEDS: "1",
+            SOAK_SEED_START: String(seedIndex),
+            // A single requested diagnostic path belongs to the reference seed.
+            SOAK_DIAGNOSTIC_CHECKPOINT_PATH: seedIndex === seedStart
+              ? process.env.SOAK_DIAGNOSTIC_CHECKPOINT_PATH ?? "" : "",
+            SOAK_SEASONS: String(seasonCount),
+            SOAK_OUTPUT: temporaryWorkerOutput,
+            SOAK_WORKER_MODE: "true",
+            SOAK_DIAGNOSTIC_ONLY: "false",
+            SOAK_BALANCE_DIAGNOSTICS_ONLY: "false",
+            SOAK_CANDIDATE_SHA: currentHeadSha,
+            SOAK_CANDIDATE_TREE_SHA: currentTreeSha,
+            SOAK_SOURCE_TREE_CLEAN: String(sourceTreeClean),
+            // One declared reference seed supplies authentic S1/S10/S30 saves.
+            // Every seed still records portrait demand and continuity diagnostics.
+            // Replay has its own path and cannot overwrite the accepted inputs.
+            SOAK_STORAGE_CHECKPOINT_DIRECTORY: seedIndex === seedStart
+              ? resolve(workerDirectory, "storage-inputs", currentHeadSha, `seed-${seedIndex}-${suffix}`)
+              : "",
           },
-        );
-        child.stdout?.on("data", (chunk) => {
-          const text = chunk.toString();
-          workerStdout = retainDiagnosticTail(workerStdout, text);
-          process.stdout.write(text);
-        });
-        child.stderr?.on("data", (chunk) => {
-          const text = chunk.toString();
-          workerStderr = retainDiagnosticTail(workerStderr, text);
-          process.stderr.write(text);
-        });
-        child.once("error", rejectWorker);
-        child.once("exit", (code, signal) => {
-          if (code === 0) resolveWorker();
-          else {
-            const diagnostic = (workerStderr || workerStdout).trim();
-            rejectWorker(new Error(
-              `Soak worker ${seedIndex} failed (${signal ?? code})${diagnostic ? `\n${diagnostic}` : ""}`,
-            ));
-          }
-        });
-      });
+          stdio: ["ignore", "pipe", "pipe"],
+        },
+      );
+      await output.watch(child, `Soak worker ${seedIndex}`);
       const result = JSON.parse(await readFile(temporaryWorkerOutput, "utf8"));
       const failures = validateWorkerResult(result, seedIndex, false);
       if (failures.length > 0) {
@@ -467,7 +455,7 @@ async function runSoak() {
       };
       await writeJsonAtomic(workerOutput, completedResult);
       await rm(workerOutput.replace(/\.json$/, "-failure.json"), { force: true });
-      console.info(
+      await output.line("stdout",
         `SOAK_WORKER_COMPLETE seed=${seedIndex}/${seedCount} suffix=${suffix} elapsedMinutes=${(
           (Date.now() - startedAt) / 60_000
         ).toFixed(2)}`,
@@ -621,9 +609,10 @@ async function runSoak() {
       persistenceReplay,
     };
 
+    await output.line("stdout", `LONG_CAREER_RELEASE_GATE ${JSON.stringify(summary.aggregate)}`);
+    await output.flush();
     await writeJsonAtomic(outputPath, summary);
     await writeProgress("Passed");
-    console.info(`LONG_CAREER_RELEASE_GATE ${JSON.stringify(summary.aggregate)}`);
   } catch (error) {
     await writeProgress("Failed", error instanceof Error ? error.message : String(error));
     throw error;
@@ -640,9 +629,21 @@ if (process.env.SOAK_GAME_SYSTEMS_DIAGNOSTICS_DIRECTORY) {
 if (process.env.SOAK_MATURE_FIXTURE_DIRECTORY && requestedSeedIndices.includes(16) && seasonCount >= 30) {
   resources.push(resolve(process.env.SOAK_MATURE_FIXTURE_DIRECTORY, "ordinary.json.gz"));
 }
-const release = planOnly ? undefined : acquireSoakWriters(resources);
+const output = createWorkerOutputRelay({ stdout: process.stdout, stderr: process.stderr, maxOutputBytes });
+let release;
 try {
-  await runSoak();
+  release = planOnly ? undefined : acquireSoakWriters(resources);
+  await runSoak(output);
+} catch (error) {
+  process.exitCode = 1;
+  // The console allowance also covers a failing runner's diagnostic. Detailed
+  // worker errors remain in the existing checkpoint and worker failure files.
+  if (!output.failure) {
+    try { await output.line("stderr", error instanceof Error ? error.stack : String(error)); }
+    catch { /* A closed destination or exhausted allowance cannot carry another message. */ }
+  }
 } finally {
+  try { await output.finish(); }
+  catch { process.exitCode = 1; }
   release?.();
 }

@@ -4,6 +4,7 @@
  */
 
 import { registrationCredits } from "../reports/registrationCreditRecords";
+import { isSubmissionAccuracy } from "../scout/accuracyHistory";
 import type {
   Scout,
   PerformancePulse,
@@ -81,7 +82,7 @@ export function generatePerformancePulse(
   // Accuracy rate from recent accuracy history
   const recentAccuracy = (scout.accuracyHistory ?? []).filter(
     (a) =>
-      a.season === state.currentSeason &&
+      isSubmissionAccuracy(a) && a.season === state.currentSeason &&
       a.week <= state.currentWeek &&
       a.week > state.currentWeek - PULSE_INTERVAL_WEEKS,
   );
@@ -140,6 +141,7 @@ export function generatePerformancePulse(
     reportsSubmitted,
     reportQualityAvg: Math.round(reportQualityAvg),
     accuracyRate: Math.round(accuracyRate),
+    accuracySampleSize: recentAccuracy.length,
     signingSuccess,
     fatigueAvg: Math.round(fatigueAvg),
     professionalDevelopment,
@@ -190,7 +192,7 @@ export function applyPulseConsequences(
     season,
     type: "performance" as any,
     title: `Monthly Review: Grade ${pulse.grade}`,
-    body: `${gradeMessages[pulse.grade]}\n\nReports: ${pulse.reportsSubmitted} | Quality: ${pulse.reportQualityAvg}% | Accuracy: ${pulse.accuracyRate}% | Registrations: ${pulse.signingSuccess} | Trend: ${pulse.trend}${pulse.professionalDevelopment ? " | Professional development: active" : ""}${repChange !== 0 ? `\nReputation ${repChange > 0 ? "+" : ""}${repChange}` : ""}`,
+    body: `${gradeMessages[pulse.grade]}\n\nReports: ${pulse.reportsSubmitted} | Quality: ${pulse.reportQualityAvg}% | Accuracy: ${(pulse.accuracySampleSize ?? 0) > 0 ? `${pulse.accuracyRate}%` : "Awaiting verified assessments"} | Registrations: ${pulse.signingSuccess} | Trend: ${pulse.trend}${pulse.professionalDevelopment ? " | Professional development: active" : ""}${repChange !== 0 ? `\nReputation ${repChange > 0 ? "+" : ""}${repChange}` : ""}`,
     read: false,
     actionRequired: pulse.grade === "D" || pulse.grade === "F",
     relatedId: "performance",
@@ -284,7 +286,7 @@ function calculateTrend(
   const lastScore = calculateCompositeScore(
     lastPulse.reportsSubmitted,
     lastPulse.reportQualityAvg,
-    lastPulse.accuracyRate,
+    (lastPulse.accuracySampleSize ?? 0) > 0 ? lastPulse.accuracyRate : 50,
     lastPulse.signingSuccess,
     lastPulse.fatigueAvg,
     lastPulse.professionalDevelopment,

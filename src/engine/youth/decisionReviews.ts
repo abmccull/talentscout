@@ -47,6 +47,7 @@ export function createScoutingDecisionReceipt(report: ScoutReport): ScoutingDeci
     projectedRole: report.projectedRole,
     potentialRange: report.perceivedPARange ? [...report.perceivedPARange] : undefined,
     evidenceObservationIds: [...(report.evidenceObservationIds ?? [])],
+    ...(report.recommendedAction === "pass" && report.evidenceWatchSourceIds && { evidenceWatchSourceIds: [...report.evidenceWatchSourceIds] }),
     evidenceCardIds: [...(report.evidenceAssessment?.evidenceIds ?? [])],
     summary: report.summary,
   };

@@ -129,6 +129,16 @@ describe("report case accountability", () => {
 
     expect(pulse.reportsSubmitted).toBe(1);
     expect(pulse.reportQualityAvg).toBe(72);
+    const legacy = { season: 1, week: 7, predictedCA: 91, actualCA: 91 };
+    const oldScout = { ...scout, accuracyHistory: [legacy] };
+    const oldPulse = generatePerformancePulse(state, oldScout);
+    expect(oldPulse).toMatchObject({ accuracyRate: 50, accuracySampleSize: 0 });
+    expect(applyPulseConsequences(oldScout, oldPulse, 8, 1).messages[0].body).toContain("Awaiting verified assessments");
+    const verified = { ...legacy, actualCA: 96, assessmentBasis: "submission" as const };
+    const mixedScout = { ...scout, accuracyHistory: [legacy, verified, { ...verified, week: 9 }] };
+    const currentPulse = generatePerformancePulse(state, mixedScout);
+    expect(currentPulse).toMatchObject({ accuracyRate: 90, accuracySampleSize: 1 });
+    expect(applyPulseConsequences(mixedScout, currentPulse, 8, 1).messages[0].body).toContain("Accuracy: 90%");
   });
 
   it("treats scheduled professional study as neutral work rather than inactivity", () => {
@@ -405,7 +415,7 @@ describe("report case accountability", () => {
     const reviewed = validateMatureReportCasesAtSeasonEnd(state, 3);
     expect(reviewed.state.reports.unsigned).toMatchObject({ attributeAccuracyRating: 100, accuracyReputationDelta: 3 });
     expect(reviewed.state.reports.unsigned.postTransferRating).toBeUndefined();
-    expect(reviewed.state.scout.accuracyHistory).toEqual([{ week: 1, season: 4, predictedCA: 67, actualCA: 67 }]);
+    expect(reviewed.state.scout.accuracyHistory).toEqual([{ week: 1, season: 4, predictedCA: 67, actualCA: 67, assessmentBasis: "submission" }]);
     expect(reviewed.messages).toHaveLength(1);
     expect(validateMatureReportCasesAtSeasonEnd(reviewed.state, 3)).toEqual({ state: reviewed.state, messages: [] });
 
@@ -511,7 +521,7 @@ describe("report case accountability", () => {
     expect(first.state.reports.placed.accuracyReviewDate).toEqual({ season: 3, week: 38 });
     expect(first.state.reports.later.accuracyReviewDate).toEqual(first.state.reports.placed.accuracyReviewDate);
     expect(first.state.reports.later.attributeAccuracyRating).toBe(100);
-    expect(first.state.scout.accuracyHistory).toEqual([{ week: 1, season: 4, predictedCA: 67, actualCA: 67 }]);
+    expect(first.state.scout.accuracyHistory).toEqual([{ week: 1, season: 4, predictedCA: 67, actualCA: 67, assessmentBasis: "submission" }]);
     const second = validateMatureReportCasesAtSeasonEnd(first.state, 4);
     expect(second.state.reports.placed.accuracyReviewDate).toEqual(first.state.reports.placed.accuracyReviewDate);
     expect(second.state.reports.placed.attributeAccuracyRating).toBe(100);

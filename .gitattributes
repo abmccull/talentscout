@@ -1,1 +1,3 @@
 *.vdf text eol=lf
+public/licenses/Caveat-OFL.txt text eol=lf whitespace=-blank-at-eol
+scripts/generate-achievement-icons.mjs text eol=lf

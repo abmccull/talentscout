@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
-import { deleteSave, getSaveSyncTask, loadGame, migrateSaveState } from "@/lib/db";
+import { db, deleteSave, getSaveSyncTask, loadGame, migrateSaveState } from "@/lib/db";
 import { createSaveProvider } from "@/lib/saveProvider";
 import type { SteamCloudSlotMeta } from "@/lib/steam/steamContract";
 import { createPlacementOffer, advisePlacement } from "@/engine/youth/placementOffers";
@@ -16,7 +16,7 @@ import { recordJudgmentPractice } from "@/engine/scout/development";
 import { useGameStore } from "@/stores/gameStore";
 import type { AlumniRecord, GameState, PlacementReport } from "@/engine/core/types";
 
-const runtime = vi.hoisted(() => ({ online: true, account: "account-A" }));
+const runtime = vi.hoisted(() => ({ online: true, account: "account-A", onRead: undefined as (() => Promise<void>) | undefined }));
 vi.mock("@/lib/steam/steamInterface", () => ({
   isSteamRuntimeConfigured: () => true,
   getSteam: () => ({
@@ -25,6 +25,7 @@ vi.mock("@/lib/steam/steamInterface", () => ({
     listCloudSaveMetadata: async () => driver.listRevisions(cloud),
     getCloudSave: async (slot: number, digest?: string) => {
       const bytes = driver.readRevision(cloud, slot, undefined, digest);
+      await runtime.onRead?.();
       return bytes && gunzipSync(bytes).toString();
     },
     setCloudSave: async (slot: number, data: string, guard: string) =>
@@ -56,6 +57,81 @@ function otherDevice(slot: number, base: string, store = cloud) {
   return driver.commitRevision(store, slot, Buffer.from(JSON.stringify(branch)), "utf8", base);
 }
 describe.sequential("player recovery after Steam reconnects", () => {
+  it.each(["cancelled", "accepted"] as const)("preserves the correct cloud parent after a %s career load", async (outcome) => {
+    const slot = 4;
+    const slotName = "slot_4";
+    const provider = createSaveProvider();
+    cloud.files.clear();
+    try {
+      await provider.saveState(slotName, stateAt(8), "Other computer", { waitForCloud: true });
+      const head = driver.listRevisions(cloud).find(row => row.slot === slot)!.digest;
+      await deleteSave(slot);
+      const store = useGameStore.getState;
+      await store().loadGame(stateAt(2));
+      let release!: () => void;
+      const gate = new Promise<void>(done => { release = done; });
+      let started!: () => void;
+      const read = new Promise<void>(done => { started = done; });
+      runtime.onRead = () => { started(); return gate; };
+      const loading = store().loadFromSlot(slot);
+      await read;
+      if (outcome === "cancelled") await store().loadGame(stateAt(3));
+      release();
+      await loading;
+      runtime.onRead = undefined;
+      expect(store().gameState?.currentWeek).toBe(outcome === "accepted" ? 8 : 3);
+      expect((await db.steamSyncBases.get(slot))?.digest).toBe(outcome === "accepted" ? head : undefined);
+
+      await provider.saveState(slotName, { ...store().gameState!, currentWeek: 10 }, "Next save", { awaitCloudBestEffort: true });
+      const remote = driver.listRevisions(cloud).find(row => row.slot === slot)!;
+      if (outcome === "accepted") {
+        expect(remote.week).toBe(10);
+        expect(await getSaveSyncTask("steam", slot)).toBeNull();
+      } else {
+        expect(remote.digest).toBe(head);
+        expect((await provider.checkConflict(slotName))?.cloud.digest).toBe(head);
+      }
+    } finally {
+      runtime.onRead = undefined;
+      await deleteSave(slot);
+      cloud.files.clear();
+    }
+  });
+
+  it("ignores delayed read acknowledgements after an account change, a newer acknowledged head or queued work", async () => {
+    const provider = createSaveProvider();
+    const slot = 4;
+    const slotName = "slot_4";
+    cloud.files.clear();
+    try {
+      await provider.saveState(slotName, stateAt(2), "Other computer", { waitForCloud: true });
+      const first = driver.listRevisions(cloud).find(row => row.slot === slot)!.digest!;
+      await deleteSave(slot);
+      const stale = (await provider.load(slotName, { deferSteamAcknowledgement: true }))!;
+      runtime.account = "account-B";
+      await stale.acknowledgeSteamLoad!();
+      expect(await db.steamSyncBases.get(slot)).toBeUndefined();
+      runtime.account = "account-A";
+      const second = otherDevice(slot, first);
+      await provider.loadFromSource(slotName, "steam");
+      await stale.acknowledgeSteamLoad!();
+      expect((await db.steamSyncBases.get(slot))?.digest).toBe(second);
+      await deleteSave(slot);
+      const pending = (await provider.load(slotName, { deferSteamAcknowledgement: true }))!;
+      runtime.online = false;
+      await provider.saveState(slotName, stateAt(12), "Offline", { awaitCloudBestEffort: true });
+      runtime.online = true;
+      await pending.acknowledgeSteamLoad!();
+      expect(await db.steamSyncBases.get(slot)).toBeUndefined();
+      expect((await getSaveSyncTask("steam", slot))?.expectedSteamDigest).toBeUndefined();
+    } finally {
+      runtime.online = true;
+      runtime.account = "account-A";
+      await deleteSave(slot);
+      cloud.files.clear();
+    }
+  });
+
   it("preserves the marked frame, family advice and consumed practice across both save backends", async () => {
     const store = useGameStore.getState;
     const provider = createSaveProvider();
@@ -134,7 +210,7 @@ describe.sequential("player recovery after Steam reconnects", () => {
       const schedule = { ...state.schedule, activities: [...state.schedule.activities] };
       schedule.activities[1] = study;
       state = resolveCasePractice({ ...state, schedule });
-      const settled = settleAlumniDebuts(state.scout, state, [{ ...record, milestones: [{ type: "firstTeamDebut",
+      const settled = settleAlumniDebuts(state.scout, state, [{ ...record, milestones: [{ type: "firstTeamDebut", sourceId: "senior-debut-fixture",
         week: state.currentWeek, season: state.currentSeason, description: "Senior debut", notified: true }] }]);
       state = { ...state, scout: settled.scout, alumniRecords: settled.records };
       expect(state.scout.development?.lessons.map(lesson => lesson.source)).toEqual(["outcome", "study"]);

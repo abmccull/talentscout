@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Users, Send } from "lucide-react";
 import type { ClientRelationship, Club } from "@/engine/core/types";
 import { canIntroduceAtClub, isClubBlacklisted } from "@/engine/network/clubAccess";
-import { CLIENT_PITCH_COST, CLIENT_PITCH_FATIGUE } from "@/engine/finance/clientRelationships";
+import { resolvePlayerDisplayName } from "@/lib/playerResolution";
+import { CLIENT_PITCH_COST, CLIENT_PITCH_FATIGUE, selectShowcaseReport, SHOWCASE_MIN_QUALITY } from "@/engine/finance/clientRelationships";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -67,6 +68,9 @@ export function ClientsTab({ clientRelationships, clubs }: ClientsTabProps) {
   const selectedClub = availableClubs.find(club => club.id === pitchClubId);
   const referrer = selectedClub && state && Object.values(state.contacts).find(contact =>
     canIntroduceAtClub(contact, selectedClub, { season: state.currentSeason, week: state.currentWeek }));
+
+  const showcase = useMemo(() => state && selectedClub ? selectShowcaseReport(state, selectedClub.id) : undefined, [state, selectedClub]);
+  const cannotPitch = !state || state.scout.fatigue > 100 - CLIENT_PITCH_FATIGUE;
 
   function handlePitch() {
     if (!pitchClubId) return;
@@ -216,7 +220,7 @@ export function ClientsTab({ clientRelationships, clubs }: ClientsTabProps) {
                         type="radio"
                         name="pitchType"
                         value={opt.value}
-                        disabled={opt.value === "referral" && !referrer}
+                        disabled={(opt.value === "referral" && !referrer) || (opt.value === "showcase" && !showcase)}
                         checked={pitchType === opt.value}
                         onChange={() => setPitchType(opt.value)}
                         className="mt-0.5 accent-emerald-500"
@@ -228,7 +232,11 @@ export function ClientsTab({ clientRelationships, clubs }: ClientsTabProps) {
                         </div>
                         <p className="text-[10px] text-zinc-500 mt-0.5">{opt.value === "referral" && selectedClub
                           ? referrer ? referrer.name + " can make the introduction." : "You need an active club-side contact here."
-                          : opt.desc}</p>
+                          : opt.value === "showcase" && selectedClub && state
+                            ? showcase
+                              ? `Report on ${resolvePlayerDisplayName(state, showcase.playerId)} · quality ${Math.round(showcase.qualityScore)} · season ${showcase.submittedSeason}, week ${showcase.submittedWeek}`
+                              : `File a report with quality ${SHOWCASE_MIN_QUALITY}+ that you can share with this club.`
+                            : opt.desc}</p>
                       </div>
                     </label>
                   ))}
@@ -238,10 +246,10 @@ export function ClientsTab({ clientRelationships, clubs }: ClientsTabProps) {
               <Button
                 size="sm"
                 onClick={handlePitch}
-                disabled={!selectedClub || (pitchType === "referral" && !referrer)}
+                disabled={!selectedClub || cannotPitch || (pitchType === "referral" && !referrer) || (pitchType === "showcase" && !showcase)}
                 className="w-full"
               >
-                Pitch · £{CLIENT_PITCH_COST} · +{CLIENT_PITCH_FATIGUE} fatigue
+                {cannotPitch ? "Rest before another pitch" : `Pitch · £${CLIENT_PITCH_COST} · +${CLIENT_PITCH_FATIGUE} fatigue`}
               </Button>
             </>
           )}

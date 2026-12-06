@@ -17,8 +17,8 @@ function report(overrides: Partial<ScoutReport> = {}): ScoutReport {
   };
 }
 function state(original = report()): GameState {
-  const linked = ensureScoutingCaseForReport({}, original);
-  const preserved = { ...linked.report, decisionReceipt: createScoutingDecisionReceipt(linked.report) };
+  const linked = ensureScoutingCaseForReport({}, { ...original, decisionReceipt: createScoutingDecisionReceipt(original) });
+  const preserved = linked.report;
   return {
     currentWeek: 4, currentSeason: 1,
     players: {}, unsignedYouth: {}, retiredPlayers: {},
@@ -137,13 +137,27 @@ describe("preserved decisions and non-placement career reviews", () => {
 
   it("does not let a later private pass erase an earlier accountable recommendation", () => {
     const publicReport = report({ recommendedAction: "offerAcademyPlace", conviction: "tablePound" });
-    const laterPass = report({ id: "report-b", submittedWeek: 10, revision: 2 });
+    const draft = report({ id: "report-b", submittedWeek: 10, revision: 2 });
+    const laterPass = { ...draft, decisionReceipt: createScoutingDecisionReceipt(draft) };
     expect(selectLatestReportsByCase([publicReport, laterPass])).toEqual([publicReport]);
     expect(selectMatureReportCasesForValidation([publicReport, laterPass], 5)[0].latestReport).toEqual(publicReport);
   });
 
+  it("keeps a pre-receipt professional decline in its original accountable case", () => {
+    const legacy = report({ creditedClientClubId: "client" });
+    expect(selectLatestReportsByCase([legacy])).toEqual([legacy]);
+    expect(selectMatureReportCasesForValidation([legacy], 5)[0]?.latestReport).toBe(legacy);
+    const linked = ensureScoutingCaseForReport({}, legacy);
+    expect(linked.scoutingCase.status).toBe("reported");
+    expect(linked.report.decisionReceipt).toBeUndefined();
+  });
+
   it("excludes private passes from career rewards while retaining their history and later reconsideration", () => {
-    const original = report();
+    const draft = report();
+    const original = { ...draft, decisionReceipt: createScoutingDecisionReceipt(draft) };
+    const immutablePass = { ...original, decisionReceipt: createScoutingDecisionReceipt(original), recommendedAction: "inviteForTrial" as const };
+    expect(selectLatestReportsByCase([immutablePass])).toEqual([]);
+    expect(selectMatureReportCasesForValidation([immutablePass], 5)).toEqual([]);
     expect(selectLatestReportsByCase([original])).toEqual([]);
     expect(selectMatureReportCasesForValidation([original], 5)).toEqual([]);
     const linked = ensureScoutingCaseForReport({}, original);

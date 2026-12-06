@@ -4,6 +4,7 @@ import { copyFile, lstat, mkdir, readFile, readdir, writeFile } from "node:fs/pr
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
+import { validateReleaseCalendarReceipt } from "./release-calendar-receipt.mjs";
 
 const generated = "artifacts/release/generated";
 const certifications = `${generated}/certifications`;
@@ -132,8 +133,8 @@ export async function stageAcceptedSourceSoak({ root, candidateRoot, downloadRoo
         && document.checkpoint?.executionIdentity?.seedStart === index
         && document.profile?.kind === "full-canonical-weekly-career" && document.profile?.skippedOrdinaryWeeks === false
         && document.profile?.maxSerializedBytes === 80 * 1024 * 1024
-        && Number.isInteger(run.canonicalTicks) && run.canonicalTicks === run.calendarWeeksSpanned
-        && run.canonicalTicks >= 900 && run.reachedSeason >= 31,
+        && validateReleaseCalendarReceipt(run, 30).length === 0
+        && (document.persistenceReplay == null || validateReleaseCalendarReceipt(document.persistenceReplay, 30).length === 0),
       `Source shard does not match its seed or canonical policy: ${artifact.name}`);
     }
     for (const path of paths) {

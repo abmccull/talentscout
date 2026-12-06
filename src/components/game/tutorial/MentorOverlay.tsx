@@ -50,6 +50,14 @@ function getInitials(name: string): string {
 
 const TARGET_SELECTOR_SEPARATOR = "\u001f";
 
+const GAME_DIALOG = 'dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]';
+
+function hasActiveGameDialog(): boolean {
+  return [...document.querySelectorAll<HTMLElement>(GAME_DIALOG)].some((dialog) =>
+    !dialog.closest('#mentor-help-panel, [hidden], [inert], [aria-hidden="true"]')
+    && dialog.getClientRects().length > 0 && getComputedStyle(dialog).visibility === "visible");
+}
+
 function findVisibleTutorialTarget(selectorKey: string): HTMLElement | null {
   if (!selectorKey) return null;
 
@@ -114,6 +122,7 @@ export function MentorOverlay() {
   const [compactPos, setCompactPos] = useState<PopupPosition>({ top: 8, left: 8 });
   const [needsCompact, setNeedsCompact] = useState(false);
   const [manuallyCollapsed, setManuallyCollapsed] = useState(false);
+  const [gameDialogOpen, setGameDialogOpen] = useState(false);
   const [forceExpanded, setForceExpanded] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const continueRef = useRef<HTMLButtonElement>(null);
@@ -178,7 +187,7 @@ export function MentorOverlay() {
     setForceExpanded(false);
   }, [currentGuidedTask, currentSequence, currentStep]);
 
-  useDialogFocusTrap(cardRef, trapFocus, {
+  useDialogFocusTrap(cardRef, trapFocus && !gameDialogOpen, {
     initialFocusRef: continueRef,
   });
 
@@ -217,6 +226,9 @@ export function MentorOverlay() {
   // ---------------------------------------------------------------------------
 
   const measure = useCallback(() => {
+    const dialogOpen = hasActiveGameDialog();
+    setGameDialogOpen(dialogOpen);
+    if (dialogOpen) return;
     const el = findVisibleTutorialTarget(targetSelectorKey);
     const domRect = el?.getBoundingClientRect();
     const rect: TargetRect | null = domRect ? {
@@ -258,7 +270,7 @@ export function MentorOverlay() {
     const observer = new ResizeObserver(() => measure());
     observer.observe(card);
     return () => observer.disconnect();
-  }, [activeMode.kind, measure]);
+  }, [activeMode.kind, measure, gameDialogOpen]);
 
   useEffect(() => {
     if (activeMode.kind === "none") return;
@@ -266,11 +278,19 @@ export function MentorOverlay() {
     window.addEventListener("scroll", measure, true);
 
     let frame = 0;
-    const observer = new MutationObserver(() => {
+    const observer = new MutationObserver((records) => {
+      if (!records.some((record) => record.type === "childList" || (
+        record.target instanceof Element && !record.target.closest("#mentor-help-panel")
+        && (record.attributeName === "role" || record.target.matches('dialog, [role="dialog"], [role="alertdialog"]')
+          || record.target.querySelector(GAME_DIALOG))
+      ))) return;
       window.cancelAnimationFrame(frame);
       frame = window.requestAnimationFrame(measure);
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, {
+      childList: true, subtree: true, attributes: true,
+      attributeFilter: ["open", "role", "aria-modal", "aria-hidden", "hidden", "inert", "style", "class"],
+    });
 
     return () => {
       window.removeEventListener("resize", measure);
@@ -285,6 +305,7 @@ export function MentorOverlay() {
 
     let settleId: number | null = null;
     const id = window.setTimeout(() => {
+      if (hasActiveGameDialog()) return;
       const target = findVisibleTutorialTarget(targetSelectorKey);
       if (!target) return;
 
@@ -322,7 +343,7 @@ export function MentorOverlay() {
     if (activeMode.kind === "none") return;
 
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (e.key !== "Escape" || e.defaultPrevented || hasActiveGameDialog()) return;
       const target = e.target instanceof Element ? e.target : null;
       const targetDialog = target?.closest('dialog, [role="dialog"], [role="alertdialog"]');
       if (targetDialog && targetDialog !== cardRef.current) return;
@@ -346,7 +367,7 @@ export function MentorOverlay() {
   // Early exit
   // ---------------------------------------------------------------------------
 
-  if (activeMode.kind === "none" || leftTutorialScreen) return null;
+  if (activeMode.kind === "none" || leftTutorialScreen || gameDialogOpen) return null;
   if (!gameState || NON_GAME_SCREENS.has(currentGameScreen)) return null;
   if (activeMode.kind === "guided" && allowsFiledCaseReview(activeMode.milestone.id, Object.values(gameState.reports ?? {}).some(report => report.scoutId === gameState.scout.id), currentGameScreen)) return null;
   if (activeMode.kind === "guided") {

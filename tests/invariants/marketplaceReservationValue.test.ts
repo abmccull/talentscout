@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Club, FinancialRecord, NewGameConfig, Player, ScoutReport } from "@/engine/core/types";
+import type { Club, FinancialRecord, NewGameConfig, Player, Scout, ScoutReport } from "@/engine/core/types";
 import { RNG } from "@/engine/rng";
 import { createScout } from "@/engine/scout/creation";
 import { initializeFinances } from "@/engine/finance/expenses";
@@ -27,8 +27,10 @@ function market() {
   return { scout, club, player, report, finances, suggested };
 }
 
-function offered(ask: number, options: { exclusive?: boolean; ordinary?: boolean; upgrade?: boolean; budget?: number } = {}) {
+function offered(ask: number, options: { exclusive?: boolean; ordinary?: boolean; upgrade?: boolean;
+  budget?: number; accuracyHistory?: Scout["accuracyHistory"] } = {}) {
   const data = market();
+  data.scout.accuracyHistory = options.accuracyHistory;
   if (options.budget !== undefined) data.club.scoutingBudget = options.budget;
   let listed = listReport(data.finances, data.report.id, ask, options.exclusive ?? false, undefined, 1, 1);
   if (options.ordinary || options.upgrade) listed = { ...listed, reportSalesRevenue: 50 };
@@ -52,6 +54,20 @@ function offered(ask: number, options: { exclusive?: boolean; ordinary?: boolean
 }
 
 describe("club report reservation values", () => {
+  it("prices the same offer from verified filing evidence while keeping undated legacy readings neutral", () => {
+    const ask = market().suggested;
+    const legacy = { week: 1, season: 1, predictedCA: 100, actualCA: 100 };
+    const verified = { ...legacy, assessmentBasis: "submission" as const };
+    const bid = (history: Scout["accuracyHistory"]) => offered(ask, { ordinary: true, accuracyHistory: history }).bid!.amount;
+    const neutral = bid([]);
+    expect(bid([legacy])).toBe(neutral);
+    expect(bid([{ ...verified, actualCA: NaN }])).toBe(neutral);
+    const proven = bid([verified]);
+    expect(proven).toBeGreaterThan(neutral);
+    expect(bid([{ ...verified, actualCA: 150 }])).toBeLessThan(neutral);
+    expect(bid([verified, ...Array(20).fill({ ...legacy, actualCA: 150 })])).toBe(proven);
+  });
+
   it("bounds new deadline-week quotes by tier and rights, including a regional specialist's preview", () => {
     const { report, scout, club } = market();
     const excellent = { ...report, conviction: "tablePound" as const, qualityScore: 100 };

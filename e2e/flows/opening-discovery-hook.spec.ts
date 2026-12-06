@@ -308,6 +308,25 @@ test.describe("guided opening discovery hook", () => {
     expect(latestReport.summary).not.toMatch(/\bthe game\b/i);
     expect(latestReport.briefId ?? null).toBeNull();
     expect(missingResources, "The opening flow requested missing production assets").toEqual([]);
+    const plannerMentor = page.getByLabel("Mentor: Let the world answer back", { exact: true });
+    const advance = page.getByRole("button", { name: "Advance Week", exact: true });
+    const warning = page.getByRole("dialog", { name: "Unplanned Days", exact: true });
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(plannerMentor).toBeVisible();
+      await advance.click();
+      await expect(warning).toBeVisible();
+      await expect(plannerMentor).toBeHidden();
+      const cancel = warning.getByRole("button", { name: "Go Back", exact: true });
+      await expect(cancel).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      await expect(warning.getByRole("button", { name: "Advance", exact: true })).toBeFocused();
+      if (width === 390) await cancel.click();
+      else await page.keyboard.press("Escape");
+      await expect(warning).toBeHidden();
+      await expect(advance).toBeFocused();
+      await expect(plannerMentor).toBeVisible();
+    }
     await telemetry.finish();
     gamePage.expectNoConsoleErrors();
   });

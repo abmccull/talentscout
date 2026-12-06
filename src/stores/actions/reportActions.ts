@@ -59,6 +59,7 @@ import {
 } from "@/engine/reports/scoutingCases";
 import {
   attachReportEvidence,
+  getFiledReportAction,
   getFreshReportObservationIds,
   getLatestReportInScope,
 } from "@/engine/reports/reportAccountability";
@@ -401,7 +402,7 @@ export function createReportActions(get: GetState, set: SetState) {
             previousReport,
           )
         : undefined;
-      const freshObservationIds = getFreshReportObservationIds(observations, previousReport);
+      const freshObservationIds = getFreshReportObservationIds(observations, previousReport, Object.values(gameState.reports), playerIds);
       const preparedWorkItem = Object.values(gameState.reportWorkItems ?? {})
         .filter((item) =>
           item.status === "ready"
@@ -532,9 +533,10 @@ export function createReportActions(get: GetState, set: SetState) {
                   week: gameState.currentWeek,
                   season: gameState.currentSeason,
                   type: "feedback",
-                  title: previousReport ? "Report revision needs new evidence" : "Observe before reporting",
+                  title: previousReport ? "Report revision needs new evidence" : observations.length ? "Reconsideration needs new evidence" : "Observe before reporting",
                   body: previousReport
                     ? "This case has no unreported evidence. Observe the player again in a meaningful context before filing a revision; rewriting the same evidence cannot create reputation, client credit, or assignment progress."
+                    : observations.length ? "Your earlier pass already used this evidence. Watch the player in a new fixture or session before filing under another brief."
                     : "A professional report needs at least one first-hand observation. Schedule a match, training visit, video review, or another valid observation context first.",
                   read: false,
                   actionRequired: true,
@@ -565,7 +567,7 @@ export function createReportActions(get: GetState, set: SetState) {
         candidate.scoutId === report.scoutId
         && candidate.playerId === report.playerId
         && candidate.briefId === report.briefId
-        && candidate.recommendedAction !== "pass",
+        && getFiledReportAction(candidate) !== "pass",
       );
 
       const qualityDetailed = prepared.quality;
@@ -587,7 +589,7 @@ export function createReportActions(get: GetState, set: SetState) {
       // Difficulty is sign-aware: easier modes improve gains and soften
       // losses, while harder modes do the reverse.
       const repDelta = baseUpdatedScout.reputation - gameState.scout.reputation;
-      const publicRevisionCost = isPass || previousReport?.recommendedAction === "pass" ? 0 : calculatePublicRevisionReputationCost(
+      const publicRevisionCost = isPass || getFiledReportAction(previousReport) === "pass" ? 0 : calculatePublicRevisionReputationCost(
         previousReport,
         report,
         gameState.difficulty,
@@ -636,12 +638,9 @@ export function createReportActions(get: GetState, set: SetState) {
       };
       const caseLink = ensureScoutingCaseForReport(
         gameState.scoutingCases ?? {},
-        scoredReport,
+        { ...scoredReport, decisionReceipt: createScoutingDecisionReceipt(scoredReport) },
       );
-      scoredReport = {
-        ...caseLink.report,
-        decisionReceipt: createScoutingDecisionReceipt(caseLink.report),
-      };
+      scoredReport = caseLink.report;
 
       // Record discovery if this player has not been tracked before
       const alreadyDiscovered = gameState.discoveryRecords.some(

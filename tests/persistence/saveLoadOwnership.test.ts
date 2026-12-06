@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as experience from "@/lib/playerExperience";
 import type { LoadResult } from "@/lib/saveProvider";
 
 const provider = vi.hoisted(() => ({
@@ -36,6 +37,82 @@ afterEach(() => {
 });
 
 describe("save load ownership", () => {
+  it("applies tutorial history only after the selected career passes validation and takes the screen", async () => {
+    const profile = experience.migratePlayerExperience({ dismissed: true, updatedAt: 100 });
+    const published = vi.spyOn(experience, "mergePersistedPlayerExperience");
+    const acknowledgeSteamLoad = vi.fn(async () => undefined);
+    try {
+      const pending = deferred<LoadResult>();
+      provider.load.mockReturnValueOnce(pending.promise);
+      const obsolete = useGameStore.getState().loadFromSlot(1);
+      await vi.waitFor(() => expect(provider.load).toHaveBeenCalled());
+      useGameStore.getState().loadGame(result(8).state);
+      pending.resolve({ ...result(3), playerExperience: profile, acknowledgeSteamLoad });
+      await obsolete;
+      expect(published).not.toHaveBeenCalledWith(profile);
+      expect(acknowledgeSteamLoad).not.toHaveBeenCalled();
+
+      provider.load.mockResolvedValueOnce({ ...result(3), state: {}, playerExperience: profile, acknowledgeSteamLoad });
+      await expect(useGameStore.getState().loadFromSlot(1)).rejects.toThrow();
+      expect(published).not.toHaveBeenCalledWith(profile);
+      expect(acknowledgeSteamLoad).not.toHaveBeenCalled();
+
+      provider.load.mockResolvedValueOnce({ ...result(3), playerExperience: profile, acknowledgeSteamLoad });
+      await useGameStore.getState().loadFromSlot(1);
+      expect(useGameStore.getState().gameState?.currentWeek).toBe(3);
+      expect(published).toHaveBeenCalledWith(profile);
+      expect(acknowledgeSteamLoad).toHaveBeenCalledOnce();
+    } finally {
+      published.mockRestore();
+    }
+  });
+
+  it("keeps a scouting choice made during a pending read in the day-by-day simulation", async () => {
+    const initial = useGameStore.getState().gameState!;
+    useGameStore.setState({ gameState: { ...initial, schedule: { ...initial.schedule, decisionProgress: undefined,
+      activities: [{ type: "networkMeeting", slots: 1, description: "Meet a local contact" }, null, null, null, null, null, null],
+    } } });
+    useGameStore.getState().startWeekSimulation();
+    const career = useGameStore.getState().gameState;
+    const read = deferred<LoadResult>();
+    provider.load.mockReturnValueOnce(read.promise);
+    const pending = useGameStore.getState().loadFromSlot(1);
+    await vi.waitFor(() => expect(provider.load).toHaveBeenCalled());
+    useGameStore.getState().chooseSimulationInteraction("scan");
+    const week = useGameStore.getState().weekSimulation;
+    expect(week?.dayResults[0].interaction?.selectedOptionId).toBe("scan");
+    expect(useGameStore.getState().gameState).toBe(career);
+    read.resolve(result(9));
+    await pending;
+    expect(useGameStore.getState().weekSimulation).toBe(week);
+    expect(useGameStore.getState().isLoadingSave).toBe(false);
+  });
+
+  it.each(["dismiss", "edit"] as const)("preserves the live career after %s during a slot read", async action => {
+    const read = deferred<LoadResult>();
+    provider.load.mockReturnValueOnce(read.promise);
+    const pending = useGameStore.getState().loadFromSlot(1);
+    await vi.waitFor(() => expect(provider.load).toHaveBeenCalled());
+    if (action === "dismiss") useGameStore.getState().dismissSaveConflict();
+    else useGameStore.setState(state => ({ gameState: { ...state.gameState!, watchlist: ["still-watching"] } }));
+    const expected = useGameStore.getState().gameState;
+    read.resolve(result(9));
+    await pending;
+    expect(useGameStore.getState().gameState).toBe(expected);
+    expect(useGameStore.getState().isLoadingSave).toBe(false);
+  });
+
+  it("accepts a slot read when only a save receipt changed", async () => {
+    const read = deferred<LoadResult>();
+    provider.load.mockReturnValueOnce(read.promise);
+    const pending = useGameStore.getState().loadFromSlot(1);
+    await vi.waitFor(() => expect(provider.load).toHaveBeenCalled());
+    useGameStore.setState(state => ({ gameState: { ...state.gameState!, lastSaved: Date.now() } }));
+    read.resolve(result(9));
+    await pending;
+    expect(useGameStore.getState().gameState?.currentWeek).toBe(9);
+  });
+
   it("discloses the selected backup on first recovery and clears the notice on a healthy load", async () => {
     const recovery = { archiveId: "last-good", slot: 1, recoveredSavedAt: 2, reason: "newest-corrupt" as const, message: "The newest local save was damaged." };
     provider.load.mockResolvedValueOnce({ ...result(2), recovery });

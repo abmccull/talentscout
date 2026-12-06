@@ -15,6 +15,16 @@ export const CONVICTION_EXPECTATION: Record<ConvictionLevel, number> = {
   tablePound: 90,
 };
 
+/** Receiptless declines predate private passes and were filed as professional recommendations. */
+export function isFiledPrivatePass(report: ScoutReport): boolean {
+  return report.decisionReceipt?.action === "pass";
+}
+
+/** A filed decision survives later edits to presentation fields in a saved dossier. */
+export function getFiledReportAction(report: ScoutReport | undefined) {
+  return report?.decisionReceipt?.action ?? report?.recommendedAction ?? report?.evidenceAssessment?.recommendation;
+}
+
 function compareReportDate(left: ScoutReport, right: ScoutReport): number {
   return left.submittedSeason - right.submittedSeason
     || left.submittedWeek - right.submittedWeek
@@ -105,33 +115,54 @@ export function getLatestReportInScope(
 export function getFreshReportObservationIds(
   observations: Iterable<Observation>,
   previousReport?: ScoutReport,
+  decisionHistory: Iterable<ScoutReport> = [],
+  playerAliases?: ReadonlySet<string>,
 ): string[] {
+  const scope = (scoutId: string, playerId: string) =>
+    JSON.stringify([scoutId, playerAliases?.has(playerId) ? null : playerId]);
+  const previousScope = previousReport && scope(previousReport.scoutId, previousReport.playerId);
   const ordered = [...observations]
-    .filter((row) => !previousReport || (row.scoutId === previousReport.scoutId && row.playerId === previousReport.playerId))
+    .filter(row => !previousScope || scope(row.scoutId, row.playerId) === previousScope)
     .sort((left, right) =>
       left.season - right.season
       || left.week - right.week
       || left.id.localeCompare(right.id)
     );
-  const priorIds = new Set(previousReport?.evidenceObservationIds ?? []);
-  const consumed = new Set(previousReport?.evidenceWatchSourceIds ?? []);
-  // Older v5 reports recorded row IDs or only the filing date. Recover fixture
-  // identity from retained rows when possible, including rows with a legacy matchId.
-  if (previousReport) {
-    for (const row of ordered) {
-      const predatesFiling = previousReport.evidenceObservationIds === undefined && !observationIsAfterReport(row, previousReport);
-      if (predatesFiling || priorIds.has(row.id)) consumed.add(getScoutingSourceKey(row) ?? `observation:${row.id}`);
+  const scopes = new Map<string, { rows: Observation[]; consumed: Set<string> }>();
+  for (const row of ordered) {
+    const key = scope(row.scoutId, row.playerId);
+    if (!scopes.has(key)) scopes.set(key, { rows: [], consumed: new Set() });
+    scopes.get(key)!.rows.push(row);
+  }
+  if (!scopes.size) return [];
+  const sourceOf = (row: Observation) => getScoutingSourceKey(row) ?? `observation:${row.id}`;
+  // A professional filing spends its sources within its own brief. A private
+  // pass spends them for this scout and player across briefs until a new watch.
+  function consume(report: ScoutReport) {
+    const group = scopes.get(scope(report.scoutId, report.playerId));
+    if (!group) return;
+    const receipt = report.decisionReceipt;
+    const privateReceipt = receipt?.action === "pass" ? receipt : undefined;
+    const ids = privateReceipt?.evidenceObservationIds ?? report.evidenceObservationIds;
+    for (const source of privateReceipt?.evidenceWatchSourceIds ?? report.evidenceWatchSourceIds ?? []) group.consumed.add(source);
+    const priorIds = new Set(ids);
+    for (const row of group.rows) {
+      if (priorIds.has(row.id) || (ids === undefined && !observationIsAfterReport(row, report))) {
+        group.consumed.add(sourceOf(row));
+      }
     }
   }
-  const fresh: string[] = [];
-  for (const row of ordered) {
-    const source = getScoutingSourceKey(row) ?? `observation:${row.id}`;
-    const key = previousReport ? source : JSON.stringify([row.scoutId, row.playerId, source]);
-    if (consumed.has(key)) continue;
-    fresh.push(row.id);
-    consumed.add(key);
+  if (previousReport) consume(previousReport);
+  for (const report of decisionHistory) {
+    if (report !== previousReport && isFiledPrivatePass(report)) consume(report);
   }
-  return fresh;
+  return ordered.filter(row => {
+    const consumed = scopes.get(scope(row.scoutId, row.playerId))!.consumed;
+    const source = sourceOf(row);
+    if (consumed.has(source)) return false;
+    consumed.add(source);
+    return true;
+  }).map(row => row.id);
 }
 
 /** Attach auditable evidence provenance and immutable revision metadata. */
@@ -171,7 +202,7 @@ export function selectLatestReportsByCase(
   const latest = new Map<string, ScoutReport>();
   for (const report of reports) {
     // A private pass earns no credit and cannot erase an earlier public stake.
-    if (report.recommendedAction === "pass") continue;
+    if (isFiledPrivatePass(report)) continue;
     const key = getReportCaseKey(report);
     const current = latest.get(key);
     if (!current || compareReportDate(report, current) > 0) latest.set(key, report);
@@ -192,7 +223,7 @@ export function selectLatestReportsByCaseOpenedInRange(
   const allReports = [...reports];
   const openingByCase = new Map<string, ScoutReport>();
   for (const report of allReports) {
-    if (report.recommendedAction === "pass") continue;
+    if (isFiledPrivatePass(report)) continue;
     const key = getReportCaseKey(report);
     const current = openingByCase.get(key);
     if (!current || compareReportDate(report, current) < 0) {
@@ -250,7 +281,7 @@ export function groupReportRevisionsByCase(
  * cases: a transfer is an outcome, not a prerequisite for accountability.
  */
 export function isReportOutcomeValidatable(report: ScoutReport): boolean {
-  return report.recommendedAction !== "pass" && report.attributeAssessments.length > 0;
+  return !isFiledPrivatePass(report) && report.attributeAssessments.length > 0;
 }
 
 /**
@@ -264,7 +295,7 @@ export function selectMatureReportCasesForValidation(
   scoutId?: string,
 ): ReportRevisionCase[] {
   return groupReportRevisionsByCase(
-    [...reports].filter((report) => report.recommendedAction !== "pass"),
+    [...reports].filter((report) => !isFiledPrivatePass(report)),
   ).filter(({ revisions }) => revisions.some((report) =>
     (report.attributeAccuracyRating === undefined || report.postTransferRating === undefined)
     && (scoutId === undefined || report.scoutId === scoutId)

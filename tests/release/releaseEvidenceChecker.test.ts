@@ -612,8 +612,8 @@ describe("release evidence checker", () => {
     const runs = Array.from({ length: 20 }, (_, index) => ({
       seed: `release-soak-${String(index + 1).padStart(2, "0")}`,
       reachedSeason: 31,
-      canonicalTicks: 1140,
-      calendarWeeksSpanned: 1140,
+      reachedWeek: 1, canonicalTicks: 1380, calendarWeeksSpanned: 1380,
+      calendarAdmission: { kind: "fresh-builtin-england-v1", leagueClubCounts: [20, 24, 24, 24], weeksPerSeason: 46, maxCanonicalTicks: 1380 },
       digest: `digest-${index + 1}`,
     }));
     const executionIdentity = {
@@ -669,7 +669,7 @@ describe("release evidence checker", () => {
         v8HeapLimitBytes: 1536 * 1024 * 1024,
       },
       runs,
-      persistenceReplay: { seed: runs[0].seed, digest: runs[0].digest },
+      persistenceReplay: runs[0],
     });
 
     const passed = check(cwd);

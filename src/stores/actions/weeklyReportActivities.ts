@@ -58,7 +58,7 @@ export function processWeeklyReportActivities(
       input.state.scout.id,
       playerId,
     );
-    const freshObservationIds = getFreshReportObservationIds(observations, previousReport);
+    const freshObservationIds = getFreshReportObservationIds(observations, previousReport, Object.values(input.state.reports));
     if (freshObservationIds.length === 0) {
       messages.push({
         id: `report-no-new-evidence-${playerId}-s${input.state.currentSeason}w${input.state.currentWeek}`,

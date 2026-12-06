@@ -73,7 +73,8 @@ function fixture() {
       maxSerializedBytes: 80 * 1024 * 1024, profileKind: "full-canonical-weekly-career",
       processIsolation: "one-seeded-career-per-process", workerHeapLimitBytes: 1536 * 1024 * 1024,
       workerNodeArguments: ["--max-old-space-size=1440", "--max-semi-space-size=32", "--expose-gc"] };
-    const sample = { seed, reachedSeason: 31, canonicalTicks: 1140, calendarWeeksSpanned: 1140,
+    const sample = { seed, reachedSeason: 31, reachedWeek: 1, canonicalTicks: 1380, calendarWeeksSpanned: 1380,
+      calendarAdmission: { kind: "fresh-builtin-england-v1", leagueClubCounts: [20, 24, 24, 24], weeksPerSeason: 46, maxCanonicalTicks: 1380 },
       digest: hash(seed), peakBytes: 1000, finalToInitialRatio: 2,
       memory: { peakRuntimeHeapUsedBytes: 2000, peakHeapUsedBytes: 1000, peakRssBytes: 3000 },
       seasonGrowth: [{ growthBytes: 10 }], compaction: { totalRemovedBytes: 20, collectionDeltas: { players: 20 } },
@@ -85,7 +86,7 @@ function fixture() {
       profile: { seedCount: 1, seasonCount: 30, concurrency: 1, kind: "full-canonical-weekly-career",
         skippedOrdinaryWeeks: false, processIsolation: "one-seeded-career-per-process", v8HeapLimitBytes: 1536 * 1024 * 1024,
         maxSerializedBytes: 80 * 1024 * 1024, collectionByteBudgets: { players: 32 * 1024 * 1024 } },
-      runs: [sample], persistenceReplay: index === 1 ? { seed, digest: sample.digest } : null };
+      runs: [sample], persistenceReplay: index === 1 ? sample : null };
     const name = `long-career-release-summary-seed-${index}.json`;
     write(join(downloadRoot, `release-soak-shard-${index}`, name), document);
     write(join(workspaceRoot, "source-shards", name), document);

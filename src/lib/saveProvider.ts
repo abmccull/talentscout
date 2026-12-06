@@ -37,12 +37,14 @@ import { packRatingState, packLegacyRatings, ratingStateSchemaVersion } from "..
 import {
   saveGameWithResult,
   saveCapturedGameplay,
-  loadGameWithRecovery,
+  readLocalSaveCandidate,
   listSaves,
   deleteSaveAndEnqueueRemoteDeletes,
   commitConflictResolution,
   commitSteamBranchChoice,
-  rememberSteamBase,
+  captureSteamReadSnapshot,
+  rememberSteamRead,
+  type SteamReadSnapshot,
   type ExecutableSaveSyncTask,
   type SteamSyncBase,
   enqueueSaveSync,
@@ -67,7 +69,7 @@ import type { SaveHeadMetadata } from "./localSaveCodec";
 import type { GameState } from "@/engine/core/types";
 import { reportRendererError as captureException } from "@/lib/reportRendererError";
 import { mergePersistedPlayerExperience } from "@/lib/playerExperience";
-import { SaveMigrationError } from "@/lib/saveEnvelope";
+import { CURRENT_SAVE_SCHEMA_VERSION, SaveMigrationError } from "@/lib/saveEnvelope";
 import { serializeSaveEnvelope } from "@/lib/saveEnvelope";
 
 // ---------------------------------------------------------------------------
@@ -111,6 +113,9 @@ export interface SaveEntry {
  * an older integration explicitly reads it.
  */
 export interface LoadResult extends Required<SaveReadPayload> {
+  /** Commit the Steam parent only after this career has taken the screen. */
+  acknowledgeSteamLoad?: () => Promise<void>;
+  playerExperience?: SaveRecord["playerExperience"];
   source: SaveSource;
   name: string;
   timestamp: number; // Unix ms
@@ -197,7 +202,7 @@ export interface SaveProvider {
    * Queries all available backends in parallel and returns the entry with
    * the newest timestamp.  Returns null when the slot is empty everywhere.
    */
-  load(slotName: string): Promise<LoadResult | null>;
+  load(slotName: string, options?: { deferSteamAcknowledgement?: boolean }): Promise<LoadResult | null>;
 
   /**
    * Load a specific backend copy for the slot instead of automatically
@@ -234,15 +239,16 @@ export interface SaveProvider {
     slotName: string,
     preferredSource: SaveSource,
     reviewed?: SaveConflict,
+    assertCurrent?: () => void,
   ): Promise<ConflictResolutionResult>;
 
-  resolveBranchChoice(slotName: string, preferred: SaveSource, reviewed: SaveConflict): Promise<LoadResult | null>;
+  resolveBranchChoice(slotName: string, preferred: SaveSource, reviewed: SaveConflict, assertCurrent?: () => void): Promise<LoadResult | null>;
 
   /** Player-visible immutable recovery copies, newest first. */
   listRecoveryCopies(slotName?: string): Promise<SaveArchiveSummary[]>;
 
   /** Restore a journal generation locally while preserving the displaced head. */
-  restoreRecoveryCopy(archiveId: string): Promise<LoadResult>;
+  restoreRecoveryCopy(archiveId: string, assertCurrent?: () => void): Promise<LoadResult>;
 
   /** Persistent offline queue state; unlike the legacy status it survives reloads. */
   getSyncStatus(): Promise<PersistentCloudSyncStatus>;
@@ -285,6 +291,8 @@ export { loadResultGameState } from "./saveReadResult";
 // ---------------------------------------------------------------------------
 
 export interface SaveProviderOptions {
+  /** The career store applies the profile once the pending load still owns the screen. */
+  deferPlayerExperience?: boolean;
   /**
    * The authenticated Supabase user ID.
    * When provided (and `supabase` is configured), Supabase will be included
@@ -414,13 +422,16 @@ interface RecordCandidate {
   record: SaveRecord;
   source: SaveSource;
   steamDigest?: string;
+  steamRead?: SteamReadSnapshot;
   recovery?: SaveRecoveryNotice;
 }
 
-function candidateToLoadResult(candidate: RecordCandidate): LoadResult {
+function candidateToLoadResult(candidate: RecordCandidate, deferPlayerExperience: boolean): LoadResult {
+  if (!deferPlayerExperience) mergePersistedPlayerExperience(candidate.record.playerExperience);
   let serializedState: string | undefined;
   const result: Omit<LoadResult, "data"> = {
     state: candidate.record.state,
+    playerExperience: candidate.record.playerExperience,
     source: candidate.source,
     name: candidate.record.name,
     timestamp: candidate.record.savedAt,
@@ -495,7 +506,10 @@ class SaveProviderImpl implements SaveProvider {
   private readonly userId: string | null;
   private readonly includeSteam: boolean;
 
+  private readonly deferPlayerExperience: boolean;
+
   constructor(options: SaveProviderOptions) {
+    this.deferPlayerExperience = options.deferPlayerExperience ?? false;
     this.userId = options.userId ?? null;
     this.includeSteam = options.includeSteam ?? true;
   }
@@ -775,7 +789,7 @@ class SaveProviderImpl implements SaveProvider {
   // load
   // -------------------------------------------------------------------------
 
-  async load(slotName: string): Promise<LoadResult | null> {
+  async load(slotName: string, options?: { deferSteamAcknowledgement?: boolean }): Promise<LoadResult | null> {
     const slot = slotNameToNumber(slotName);
 
     // Gather candidates from all available backends in parallel.
@@ -795,9 +809,7 @@ class SaveProviderImpl implements SaveProvider {
     }
 
     if (!best) return null;
-    await this.acknowledgeLoadedSteam(best);
-    mergePersistedPlayerExperience(best.record.playerExperience);
-    return candidateToLoadResult(best);
+    return this.finishRead(best, options?.deferSteamAcknowledgement);
   }
 
   async loadFromSource(
@@ -807,17 +819,26 @@ class SaveProviderImpl implements SaveProvider {
     const slot = slotNameToNumber(slotName);
     const candidate = await this._loadRecordFromSource(slot, source);
     if (!candidate) return null;
-    await this.acknowledgeLoadedSteam(candidate);
-    mergePersistedPlayerExperience(candidate.record.playerExperience);
-    return candidateToLoadResult(candidate);
+    return this.finishRead(candidate);
   }
 
-  private async acknowledgeLoadedSteam(candidate: RecordCandidate) {
-    if (candidate.source !== "steam" || !candidate.steamDigest) return;
-    const account = await this.steamAccount();
-    if (account && !await getSaveSyncTask("steam", candidate.record.slot)) {
-      await rememberSteamBase(candidate.record.slot, account, candidate.steamDigest);
+  private async finishRead(candidate: RecordCandidate, deferAcknowledgement = false): Promise<LoadResult> {
+    const { steamRead, steamDigest } = candidate;
+    if (!deferAcknowledgement && steamRead && steamDigest) await this.rememberSteamRead(steamRead, steamDigest);
+    const result = candidateToLoadResult(candidate, this.deferPlayerExperience);
+    if (deferAcknowledgement && steamRead && steamDigest) {
+      result.acknowledgeSteamLoad = () => this.rememberSteamRead(steamRead, steamDigest);
     }
+    return result;
+  }
+
+  private async captureSteamRead(slot: number): Promise<SteamReadSnapshot | undefined> {
+    const account = await this.steamAccount();
+    return account && getSteam().isAvailable() ? captureSteamReadSnapshot(slot, account) : undefined;
+  }
+
+  private async rememberSteamRead(snapshot: SteamReadSnapshot, digest: string): Promise<void> {
+    if (await this.steamAccount() === snapshot.account) await rememberSteamRead(snapshot, digest);
   }
 
   private _loadRecordFromSource(
@@ -837,7 +858,7 @@ class SaveProviderImpl implements SaveProvider {
 
   private async _loadLocalRecord(slot: number): Promise<RecordCandidate | null> {
     try {
-      const loaded = await loadGameWithRecovery(slot);
+      const loaded = await readLocalSaveCandidate(slot);
       if (!loaded) return null;
       return {
         source: "local",
@@ -860,9 +881,12 @@ class SaveProviderImpl implements SaveProvider {
     if (!steam.isAvailable()) return null;
 
     try {
+      const steamRead = await this.captureSteamRead(slot);
       let digest = expectedDigest;
       if (!digest && steam.listCloudSaveMetadata) {
         const rows = (await steam.listCloudSaveMetadata()).filter(row => row.slot === slot);
+        const unavailable = rows.find(row => row.unavailable)?.unavailable;
+        if (unavailable) throw new SaveMigrationError(unavailable.reason === "future-version" ? "FUTURE_VERSION" : "UNSUPPORTED_VERSION", unavailable.message);
         if (rows.length > 1) throw new Error("STEAM_CLOUD_CONFLICT: Choose a branch before loading.");
         if (rows[0]?.deleted) return null;
         digest = rows[0]?.digest;
@@ -873,6 +897,7 @@ class SaveProviderImpl implements SaveProvider {
       return {
         source: "steam",
         steamDigest: digest,
+        steamRead,
         record,
       };
     } catch (err) {
@@ -996,6 +1021,8 @@ class SaveProviderImpl implements SaveProvider {
           specialization: m.specialization,
           reputation: m.reputation,
           savedAt: m.savedAt,
+          ...(m.schemaVersion !== undefined && m.schemaVersion > CURRENT_SAVE_SCHEMA_VERSION
+            ? { unavailable: { reason: "future-version" as const, message: "This cloud career requires a newer version of Talent Scout." } } : {}),
         };
       }),
     );
@@ -1011,6 +1038,7 @@ class SaveProviderImpl implements SaveProvider {
   async checkConflict(slotName: string): Promise<SaveConflict | null> {
     const slot = slotNameToNumber(slotName);
 
+    const steamRead = await this.captureSteamRead(slot);
     const local = await this._loadLocalRecord(slot);
     const sources = await Promise.allSettled([this._listFromSteam(true), this._listFromSupabase()]);
     sourcesLoop: for (const [index, source] of sources.entries()) {
@@ -1019,6 +1047,8 @@ class SaveProviderImpl implements SaveProvider {
         continue;
       }
       const rows = source.value.filter(row => row.slot === slot).sort((a, b) => (a.digest ?? "").localeCompare(b.digest ?? ""));
+      const future = rows.find(row => row.unavailable?.reason === "future-version");
+      if (future?.unavailable) throw new SaveMigrationError("FUTURE_VERSION", future.unavailable.message);
       const steam = index === 0;
       const pending = steam ? await getSaveSyncTask("steam", slot) : null;
       if (pending?.steamAccount && pending.steamAccount !== await this.steamAccount()) continue;
@@ -1038,10 +1068,7 @@ class SaveProviderImpl implements SaveProvider {
           if (row.deleted || row.savedAt !== local.record.savedAt) continue;
           if (row.contentDigest && !await matchesCloudContent(local.record, row.contentDigest)) continue;
           if (rows.length === 1 && !row.requiresReview && !(steam && pending && !pending.steamAccount)) {
-            if (row.digest && !pending) {
-              const account = await this.steamAccount();
-              if (account) await rememberSteamBase(slot, account, row.digest);
-            }
+            if (steam && steamRead && row.digest && !pending) await this.rememberSteamRead(steamRead, row.digest);
             continue sourcesLoop;
           }
           leftHead = row.digest;
@@ -1070,6 +1097,7 @@ class SaveProviderImpl implements SaveProvider {
     slotName: string,
     preferredSource: SaveSource,
     reviewed?: SaveConflict,
+    assertCurrent?: () => void,
   ): Promise<ConflictResolutionResult> {
     const slot = slotNameToNumber(slotName);
     const conflict = await this.checkConflict(slotName);
@@ -1105,7 +1133,7 @@ class SaveProviderImpl implements SaveProvider {
       // A conflict decision must never operate against corrupt head bytes.
       // Promote the verified generation first, then re-check the remote branch
       // before atomically archiving whichever valid branch the player rejects.
-      const restored = await restoreSaveArchive(local.recovery.archiveId);
+      const restored = await restoreSaveArchive(local.recovery.archiveId, assertCurrent);
       const refreshedCloud = await this._loadRecordFromSource(
         slot,
         conflict.cloud.source,
@@ -1137,7 +1165,7 @@ class SaveProviderImpl implements SaveProvider {
       losingSource: losing.source,
       selected: selected.record,
       losing: losing.record,
-    });
+    }, assertCurrent);
 
     // Resolve only the branch the player reviewed. A second divergent remote
     // remains untouched and will receive its own conflict prompt.
@@ -1146,14 +1174,13 @@ class SaveProviderImpl implements SaveProvider {
     } else if (!steam) {
       await this.mirrorRecord(commit.selected, true, [conflict.cloud.source]);
     }
-    mergePersistedPlayerExperience(commit.selected.playerExperience);
     return Object.assign(
-      candidateToLoadResult({ source: "local", record: commit.selected }),
+      candidateToLoadResult({ source: "local", record: commit.selected }, this.deferPlayerExperience),
       { archived: commit.archive },
     ) as ConflictResolutionResult;
   }
 
-  async resolveBranchChoice(slotName: string, preferred: SaveSource, reviewed: SaveConflict): Promise<LoadResult | null> {
+  async resolveBranchChoice(slotName: string, preferred: SaveSource, reviewed: SaveConflict, assertCurrent?: () => void): Promise<LoadResult | null> {
     const slot = slotNameToNumber(slotName);
     const latest = await this.checkConflict(slotName);
     const account = await this.steamAccount();
@@ -1170,11 +1197,10 @@ class SaveProviderImpl implements SaveProvider {
     const task = await commitSteamBranchChoice({ slot, account, guard: `review:${latest.reviewedSteamHeads.join(",")}`,
       expectedLocalRevision: latest.local.storageRevision, expectedDeleteIntent: latest.local.deleteIntent,
       selected: selected?.record ?? null, losing: losing?.record ?? null, losingSource: losing?.source === "local" ? "local" : "steam",
-      selectedDeletedAt: preferred === "local" ? latest.local.timestamp : latest.cloud.timestamp });
+      selectedDeletedAt: preferred === "local" ? latest.local.timestamp : latest.cloud.timestamp }, assertCurrent);
     if (!await this.processQueuedTask(task)) throw new Error("Your choice is preserved locally. Review the Steam sync status.");
     if (!selected) return null;
-    mergePersistedPlayerExperience(selected.record.playerExperience);
-    return candidateToLoadResult(selected);
+    return candidateToLoadResult(selected, this.deferPlayerExperience);
   }
 
   async listRecoveryCopies(slotName?: string): Promise<SaveArchiveSummary[]> {
@@ -1183,14 +1209,13 @@ class SaveProviderImpl implements SaveProvider {
     );
   }
 
-  async restoreRecoveryCopy(archiveId: string): Promise<LoadResult> {
-    const record = await restoreSaveArchive(archiveId);
+  async restoreRecoveryCopy(archiveId: string, assertCurrent?: () => void): Promise<LoadResult> {
+    const record = await restoreSaveArchive(archiveId, assertCurrent);
     // Restoring selects canonical history. Queue that exact record for each
     // configured remote so an older cloud branch cannot silently reappear.
     // The local restore remains successful while an offline mirror is retried.
     await this.mirrorRecord(record, false);
-    mergePersistedPlayerExperience(record.playerExperience);
-    return candidateToLoadResult({ source: "local", record });
+    return candidateToLoadResult({ source: "local", record }, this.deferPlayerExperience);
   }
 
   async getSyncStatus(): Promise<PersistentCloudSyncStatus> {

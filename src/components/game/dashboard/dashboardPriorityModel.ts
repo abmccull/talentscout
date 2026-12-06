@@ -14,6 +14,8 @@ import type {
   DashboardPrioritySeverity,
   DashboardPrioritySourceSystem,
 } from "@/engine/dashboard/types";
+import { findReportCommission } from "@/engine/finance/clientFieldwork";
+import { indexLatestPlayerReports } from "@/engine/reports/reportAccountability";
 import { migrateDashboardState } from "@/engine/dashboard/state";
 import {
   buildCareerStageQueue,
@@ -866,12 +868,48 @@ function collectReportCandidates(
     }
   }
 
-  for (const scoutingCase of Object.values(state.scoutingCases ?? {})) {
-    if (scoutingCase.scoutId !== state.scout.id) continue;
+  const caseReports = Object.values(state.scoutingCases ?? {}).flatMap(item => {
+    if (item.scoutId !== state.scout.id) return [];
+    const report = getReportForCase(state, item);
+    return report?.scoutId === state.scout.id ? [{ item, report }] : [];
+  });
+  const shared = new Set([
+    ...(state.finances?.reportListings ?? []).map(listing => listing.reportId),
+    ...Object.values(state.reportDeliveries ?? {}).map(delivery => delivery.reportId),
+  ]);
+  const personalReports = state.scout.careerPath === "independent" ? caseReports.filter(({ item, report }) =>
+    !item.briefId && !report.briefId && !report.intendedClubId && !report.decisionReceipt?.intendedClubId
+    && !item.professionalContext && !item.listingIds?.length && !item.deliveryIds?.length
+    && !item.decisionIds?.length && !item.placementReportIds?.length && !shared.has(report.id)
+    && !report.creditedClientClubId && !report.retainerDelivery && !report.urgentAssessmentDelivery
+    && !report.seniorPassDeliveries?.length && !report.staffVacancySource
+    && !findReportCommission(state, report.playerId)
+  ).map(row => row.report) : [];
+  const personalIds = new Set(personalReports.map(report => report.id));
+  const latestPersonal = indexLatestPlayerReports(personalReports, state.scout.id);
+
+  for (const { item: scoutingCase, report } of caseReports) {
     if (scoutingCase.status !== "reported" || scoutingCase.deliveryIds.length > 0) continue;
-    const report = getReportForCase(state, scoutingCase);
-    if (!report) continue;
     const playerName = getPlayerName(state, scoutingCase.playerId);
+    const action = report.decisionReceipt?.action ?? report.recommendedAction ?? report.evidenceAssessment?.recommendation;
+    if (action === "monitor" && personalIds.has(report.id)) {
+      if (latestPersonal.get(report.playerId)?.id !== report.id) continue;
+      candidates.push(normalizeCandidate({
+        id: `dashboard-report-monitor-${scoutingCase.id}`,
+        collector: "reports",
+        category: "opportunity",
+        title: `Take another look at ${playerName}`,
+        explanation: "You chose to keep monitoring this prospect.",
+        consequence: report.evidenceAssessment?.nextTest?.description ?? "Another visit can help you decide whether to recommend the player.",
+        relatedEntityIds: [scoutingCase.id, report.id, scoutingCase.playerId],
+        sourceSystem: "reports",
+        actionLabel: "Open player profile",
+        actionTarget: { screen: "playerProfile", playerId: scoutingCase.playerId },
+        canonicalKey: `report-monitor:${scoutingCase.id}`,
+        aliasKeys: [`report:${report.id}`],
+      }));
+      continue;
+    }
     const due = report.decisionDeadlineWeek != null && report.decisionDeadlineSeason != null
       ? { week: report.decisionDeadlineWeek, season: report.decisionDeadlineSeason }
       : null;

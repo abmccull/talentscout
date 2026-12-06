@@ -280,7 +280,7 @@ export interface GameStoreState {
   dismissSeasonAwards: () => void;
 
   startNewGame: (config: NewGameConfig) => Promise<void>;
-  loadGame: (state: unknown, recoveryNotice?: string) => void | Promise<void>;
+  loadGame: (state: unknown, recoveryNotice?: string, playerExperience?: import("@/lib/playerExperience").PlayerExperienceRecord) => void | Promise<void>;
   saveGame: () => GameState | null;
   flushGameplaySave: () => Promise<void>;
 
