@@ -37,7 +37,7 @@ import { packRatingState, packLegacyRatings, ratingStateSchemaVersion } from "..
 import {
   saveGameWithResult,
   saveCapturedGameplay,
-  loadGameWithRecovery,
+  readLocalSaveCandidate,
   listSaves,
   deleteSaveAndEnqueueRemoteDeletes,
   commitConflictResolution,
@@ -111,6 +111,7 @@ export interface SaveEntry {
  * an older integration explicitly reads it.
  */
 export interface LoadResult extends Required<SaveReadPayload> {
+  playerExperience?: SaveRecord["playerExperience"];
   source: SaveSource;
   name: string;
   timestamp: number; // Unix ms
@@ -285,6 +286,8 @@ export { loadResultGameState } from "./saveReadResult";
 // ---------------------------------------------------------------------------
 
 export interface SaveProviderOptions {
+  /** The career store applies the profile once the pending load still owns the screen. */
+  deferPlayerExperience?: boolean;
   /**
    * The authenticated Supabase user ID.
    * When provided (and `supabase` is configured), Supabase will be included
@@ -417,10 +420,12 @@ interface RecordCandidate {
   recovery?: SaveRecoveryNotice;
 }
 
-function candidateToLoadResult(candidate: RecordCandidate): LoadResult {
+function candidateToLoadResult(candidate: RecordCandidate, deferPlayerExperience: boolean): LoadResult {
+  if (!deferPlayerExperience) mergePersistedPlayerExperience(candidate.record.playerExperience);
   let serializedState: string | undefined;
   const result: Omit<LoadResult, "data"> = {
     state: candidate.record.state,
+    playerExperience: candidate.record.playerExperience,
     source: candidate.source,
     name: candidate.record.name,
     timestamp: candidate.record.savedAt,
@@ -495,7 +500,10 @@ class SaveProviderImpl implements SaveProvider {
   private readonly userId: string | null;
   private readonly includeSteam: boolean;
 
+  private readonly deferPlayerExperience: boolean;
+
   constructor(options: SaveProviderOptions) {
+    this.deferPlayerExperience = options.deferPlayerExperience ?? false;
     this.userId = options.userId ?? null;
     this.includeSteam = options.includeSteam ?? true;
   }
@@ -796,8 +804,7 @@ class SaveProviderImpl implements SaveProvider {
 
     if (!best) return null;
     await this.acknowledgeLoadedSteam(best);
-    mergePersistedPlayerExperience(best.record.playerExperience);
-    return candidateToLoadResult(best);
+    return candidateToLoadResult(best, this.deferPlayerExperience);
   }
 
   async loadFromSource(
@@ -808,8 +815,7 @@ class SaveProviderImpl implements SaveProvider {
     const candidate = await this._loadRecordFromSource(slot, source);
     if (!candidate) return null;
     await this.acknowledgeLoadedSteam(candidate);
-    mergePersistedPlayerExperience(candidate.record.playerExperience);
-    return candidateToLoadResult(candidate);
+    return candidateToLoadResult(candidate, this.deferPlayerExperience);
   }
 
   private async acknowledgeLoadedSteam(candidate: RecordCandidate) {
@@ -837,7 +843,7 @@ class SaveProviderImpl implements SaveProvider {
 
   private async _loadLocalRecord(slot: number): Promise<RecordCandidate | null> {
     try {
-      const loaded = await loadGameWithRecovery(slot);
+      const loaded = await readLocalSaveCandidate(slot);
       if (!loaded) return null;
       return {
         source: "local",
@@ -1146,9 +1152,8 @@ class SaveProviderImpl implements SaveProvider {
     } else if (!steam) {
       await this.mirrorRecord(commit.selected, true, [conflict.cloud.source]);
     }
-    mergePersistedPlayerExperience(commit.selected.playerExperience);
     return Object.assign(
-      candidateToLoadResult({ source: "local", record: commit.selected }),
+      candidateToLoadResult({ source: "local", record: commit.selected }, this.deferPlayerExperience),
       { archived: commit.archive },
     ) as ConflictResolutionResult;
   }
@@ -1173,8 +1178,7 @@ class SaveProviderImpl implements SaveProvider {
       selectedDeletedAt: preferred === "local" ? latest.local.timestamp : latest.cloud.timestamp });
     if (!await this.processQueuedTask(task)) throw new Error("Your choice is preserved locally. Review the Steam sync status.");
     if (!selected) return null;
-    mergePersistedPlayerExperience(selected.record.playerExperience);
-    return candidateToLoadResult(selected);
+    return candidateToLoadResult(selected, this.deferPlayerExperience);
   }
 
   async listRecoveryCopies(slotName?: string): Promise<SaveArchiveSummary[]> {
@@ -1189,8 +1193,7 @@ class SaveProviderImpl implements SaveProvider {
     // configured remote so an older cloud branch cannot silently reappear.
     // The local restore remains successful while an offline mirror is retried.
     await this.mirrorRecord(record, false);
-    mergePersistedPlayerExperience(record.playerExperience);
-    return candidateToLoadResult({ source: "local", record });
+    return candidateToLoadResult({ source: "local", record }, this.deferPlayerExperience);
   }
 
   async getSyncStatus(): Promise<PersistentCloudSyncStatus> {

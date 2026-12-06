@@ -637,13 +637,19 @@ export async function loadGame(slot: number): Promise<GameState | null> {
 export async function loadGameWithRecovery(
   slot: number,
 ): Promise<LocalSaveLoadResult | null> {
+  const loaded = await readLocalSaveCandidate(slot);
+  if (loaded) mergePersistedPlayerExperience(loaded.record.playerExperience);
+  return loaded;
+}
+
+/** Inspect a possible career without changing the active player's tutorial or opening history. */
+export async function readLocalSaveCandidate(slot: number): Promise<LocalSaveLoadResult | null> {
   const rawRecord = await db.saves.get(slot);
   if (!rawRecord) return null;
 
   try {
     const record = await unpackSave(rawRecord);
     if (rawRecord.week === record.state.currentWeek && rawRecord.season === record.state.currentSeason) rememberVerifiedHead(rawRecord);
-    mergePersistedPlayerExperience(record.playerExperience);
     return { state: record.state, record };
   } catch (headError) {
     if (!supportsSaveSchema(rawRecord.schemaVersion) || (headError instanceof SaveMigrationError && headError.code === "FUTURE_VERSION")) throw headError;
@@ -660,7 +666,6 @@ export async function loadGameWithRecovery(
         const row = await db.saveArchives.get(archive.id);
         if (!row) continue;
         const record = await unpackSave(row.record);
-        mergePersistedPlayerExperience(record.playerExperience);
         const recovery: SaveRecoveryNotice = {
             archiveId: archive.id,
             slot,

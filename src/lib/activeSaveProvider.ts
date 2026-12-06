@@ -13,6 +13,7 @@ export async function getActiveSaveProvider() {
         ? userId
         : null,
     includeSteam: true,
+    deferPlayerExperience: true,
   });
 }
 

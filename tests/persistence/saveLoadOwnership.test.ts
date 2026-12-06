@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as experience from "@/lib/playerExperience";
 import type { LoadResult } from "@/lib/saveProvider";
 
 const provider = vi.hoisted(() => ({
@@ -36,6 +37,32 @@ afterEach(() => {
 });
 
 describe("save load ownership", () => {
+  it("applies tutorial history only after the selected career passes validation and takes the screen", async () => {
+    const profile = experience.migratePlayerExperience({ dismissed: true, updatedAt: 100 });
+    const published = vi.spyOn(experience, "mergePersistedPlayerExperience");
+    try {
+      const pending = deferred<LoadResult>();
+      provider.load.mockReturnValueOnce(pending.promise);
+      const obsolete = useGameStore.getState().loadFromSlot(1);
+      await vi.waitFor(() => expect(provider.load).toHaveBeenCalled());
+      useGameStore.getState().loadGame(result(8).state);
+      pending.resolve({ ...result(3), playerExperience: profile });
+      await obsolete;
+      expect(published).not.toHaveBeenCalledWith(profile);
+
+      provider.load.mockResolvedValueOnce({ ...result(3), state: {}, playerExperience: profile });
+      await expect(useGameStore.getState().loadFromSlot(1)).rejects.toThrow();
+      expect(published).not.toHaveBeenCalledWith(profile);
+
+      provider.load.mockResolvedValueOnce({ ...result(3), playerExperience: profile });
+      await useGameStore.getState().loadFromSlot(1);
+      expect(useGameStore.getState().gameState?.currentWeek).toBe(3);
+      expect(published).toHaveBeenCalledWith(profile);
+    } finally {
+      published.mockRestore();
+    }
+  });
+
   it("discloses the selected backup on first recovery and clears the notice on a healthy load", async () => {
     const recovery = { archiveId: "last-good", slot: 1, recoveredSavedAt: 2, reason: "newest-corrupt" as const, message: "The newest local save was damaged." };
     provider.load.mockResolvedValueOnce({ ...result(2), recovery });
