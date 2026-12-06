@@ -64,6 +64,43 @@ function createBaseState(): GameState {
 }
 
 describe("dashboardPriorityModel", () => {
+  it("keeps an independent scout's latest private monitor optional while retaining each club obligation", () => {
+    const state = createBaseState();
+    state.currentSeason = 2;
+    state.scout = { ...state.scout, careerPath: "independent", primarySpecialization: "youth", careerTier: 1, independentTier: 1 };
+    const add = (id: string, season: number, week: number, report: Partial<ScoutReport> = {}, item: Partial<ScoutingCase> = {}) => {
+      state.reports[id] = { id, playerId: "player-1", scoutId: state.scout.id, caseId: id,
+        submittedSeason: season, submittedWeek: week, recommendedAction: "monitor", ...report } as ScoutReport;
+      state.scoutingCases[id] = { id, playerId: state.reports[id].playerId, scoutId: state.scout.id,
+        status: "reported", activeReportId: id, reportIds: [id], listingIds: [], decisionIds: [],
+        placementReportIds: [], deliveryIds: [], ...item } as ScoutingCase;
+    };
+    add("old", 1, 45);
+    add("private", 2, 2);
+    add("first-brief", 2, 1, { briefId: "a" });
+    add("second-brief", 2, 1, {}, { briefId: "b" });
+    add("named-client", 1, 40, { intendedClubId: "club-1" });
+    add("listed", 1, 30, {}, { listingIds: ["active-listing"] });
+    add("recommendation", 1, 20, { recommendedAction: "inviteForTrial", playerId: "player-2" });
+    add("other-prospect", 2, 1, { playerId: "player-3" });
+    const reports = () => buildDashboardPriorityCandidates({ gameState: state, maxItems: 30 })
+      .filter(candidate => candidate.collector === "reports");
+    const reminders = reports();
+    expect(reminders.find(row => row.relatedEntityIds.includes("private"))).toMatchObject({
+      category: "opportunity", actionTarget: { screen: "playerProfile", playerId: "player-1" }, mustResolve: false,
+    });
+    expect(reminders.some(row => row.relatedEntityIds.includes("old"))).toBe(false);
+    expect(reminders.filter(row => row.category === "opportunity")).toHaveLength(2);
+    for (const id of ["first-brief", "second-brief", "named-client", "listed", "recommendation"]) {
+      expect(reminders.find(row => row.id === "dashboard-report-delivery-" + id)?.actionTarget.screen).toBe("reportHistory");
+    }
+    expect(state.scoutingCases.old.activeReportId).toBe("old");
+    add("passed-after-revisit", 2, 3, { recommendedAction: "pass" }, { status: "closed" });
+    expect(reports().some(row => row.id === "dashboard-report-monitor-private")).toBe(false);
+    state.scout.careerPath = "club";
+    expect(reports().some(row => row.id === "dashboard-report-delivery-old")).toBe(true);
+  });
+
   it("does not allow a due-now critical planner gap to be snoozed past its deadline", () => {
     const state = createBaseState();
     const plannerId = "dashboard-planner-gap-s1w4";
