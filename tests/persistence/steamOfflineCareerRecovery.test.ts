@@ -134,7 +134,7 @@ describe.sequential("player recovery after Steam reconnects", () => {
       const schedule = { ...state.schedule, activities: [...state.schedule.activities] };
       schedule.activities[1] = study;
       state = resolveCasePractice({ ...state, schedule });
-      const settled = settleAlumniDebuts(state.scout, state, [{ ...record, milestones: [{ type: "firstTeamDebut",
+      const settled = settleAlumniDebuts(state.scout, state, [{ ...record, milestones: [{ type: "firstTeamDebut", sourceId: "senior-debut-fixture",
         week: state.currentWeek, season: state.currentSeason, description: "Senior debut", notified: true }] }]);
       state = { ...state, scout: settled.scout, alumniRecords: settled.records };
       expect(state.scout.development?.lessons.map(lesson => lesson.source)).toEqual(["outcome", "study"]);

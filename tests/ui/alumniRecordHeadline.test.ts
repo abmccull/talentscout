@@ -6,17 +6,17 @@ const injury: AlumniCareerUpdate = {
   type: "injury", season: 17, week: 27, description: "Picked up an injury. Expected 2 weeks out.",
 };
 const goal: AlumniMilestone = {
-  type: "firstGoal", season: 7, week: 3, description: "First tracked senior goal.", notified: true,
+  type: "firstGoal", sourceId: "first-goal-match", season: 7, week: 3, description: "First tracked senior goal.", notified: true,
 };
 
 describe("alumni card headlines", () => {
   it("dates a retired player's historical injury while retaining its original wording", () => {
     const record = { careerUpdates: [injury], milestones: [goal] };
     expect(alumniRecordHeadline({ ...record, currentStatus: "retired" })).toBe(
-      "Archived update · Season 17, Week 27 · Picked up an injury. Expected 2 weeks out.",
+      "Archived update · Season 17, Week 27 · Legacy entry (source unavailable): Picked up an injury. Expected 2 weeks out.",
     );
     expect(alumniRecordHeadline({ ...record, currentStatus: "firstTeam" })).toBe(
-      "Latest update · Season 17, Week 27 · Picked up an injury. Expected 2 weeks out.",
+      "Latest update · Season 17, Week 27 · Legacy entry (source unavailable): Picked up an injury. Expected 2 weeks out.",
     );
   });
 
@@ -30,7 +30,7 @@ describe("alumni card headlines", () => {
     const undated = { type: "injury", description: injury.description } as AlumniCareerUpdate;
     expect(alumniRecordHeadline({
       currentStatus: "retired", careerUpdates: [undated], milestones: [goal],
-    })).toBe("Archived update · Date unknown · Picked up an injury. Expected 2 weeks out.");
+    })).toBe("Archived update · Date unknown · Legacy entry (source unavailable): Picked up an injury. Expected 2 weeks out.");
     expect(alumniRecordHeadline({ currentStatus: "retired", careerUpdates: [], milestones: [] })).toBeNull();
   });
 });

@@ -1,3 +1,4 @@
+import { isSourcedAlumniEvent } from "@/engine/youth/alumniEvidence";
 /**
  * Achievement definitions and check logic for TalentScout.
  *
@@ -450,7 +451,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     icon: "🌍",
     check: (state) =>
       state.alumniRecords.some((record) =>
-        record.milestones.some((m) => m.type === "internationalCallUp"),
+        record.milestones.some((m) => m.type === "internationalCallUp" && isSourcedAlumniEvent(m)),
       ),
   },
   {
