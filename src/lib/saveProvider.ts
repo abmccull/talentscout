@@ -42,7 +42,9 @@ import {
   deleteSaveAndEnqueueRemoteDeletes,
   commitConflictResolution,
   commitSteamBranchChoice,
-  rememberSteamBase,
+  captureSteamReadSnapshot,
+  rememberSteamRead,
+  type SteamReadSnapshot,
   type ExecutableSaveSyncTask,
   type SteamSyncBase,
   enqueueSaveSync,
@@ -111,6 +113,8 @@ export interface SaveEntry {
  * an older integration explicitly reads it.
  */
 export interface LoadResult extends Required<SaveReadPayload> {
+  /** Commit the Steam parent only after this career has taken the screen. */
+  acknowledgeSteamLoad?: () => Promise<void>;
   playerExperience?: SaveRecord["playerExperience"];
   source: SaveSource;
   name: string;
@@ -198,7 +202,7 @@ export interface SaveProvider {
    * Queries all available backends in parallel and returns the entry with
    * the newest timestamp.  Returns null when the slot is empty everywhere.
    */
-  load(slotName: string): Promise<LoadResult | null>;
+  load(slotName: string, options?: { deferSteamAcknowledgement?: boolean }): Promise<LoadResult | null>;
 
   /**
    * Load a specific backend copy for the slot instead of automatically
@@ -418,6 +422,7 @@ interface RecordCandidate {
   record: SaveRecord;
   source: SaveSource;
   steamDigest?: string;
+  steamRead?: SteamReadSnapshot;
   recovery?: SaveRecoveryNotice;
 }
 
@@ -784,7 +789,7 @@ class SaveProviderImpl implements SaveProvider {
   // load
   // -------------------------------------------------------------------------
 
-  async load(slotName: string): Promise<LoadResult | null> {
+  async load(slotName: string, options?: { deferSteamAcknowledgement?: boolean }): Promise<LoadResult | null> {
     const slot = slotNameToNumber(slotName);
 
     // Gather candidates from all available backends in parallel.
@@ -804,8 +809,7 @@ class SaveProviderImpl implements SaveProvider {
     }
 
     if (!best) return null;
-    await this.acknowledgeLoadedSteam(best);
-    return candidateToLoadResult(best, this.deferPlayerExperience);
+    return this.finishRead(best, options?.deferSteamAcknowledgement);
   }
 
   async loadFromSource(
@@ -815,16 +819,26 @@ class SaveProviderImpl implements SaveProvider {
     const slot = slotNameToNumber(slotName);
     const candidate = await this._loadRecordFromSource(slot, source);
     if (!candidate) return null;
-    await this.acknowledgeLoadedSteam(candidate);
-    return candidateToLoadResult(candidate, this.deferPlayerExperience);
+    return this.finishRead(candidate);
   }
 
-  private async acknowledgeLoadedSteam(candidate: RecordCandidate) {
-    if (candidate.source !== "steam" || !candidate.steamDigest) return;
-    const account = await this.steamAccount();
-    if (account && !await getSaveSyncTask("steam", candidate.record.slot)) {
-      await rememberSteamBase(candidate.record.slot, account, candidate.steamDigest);
+  private async finishRead(candidate: RecordCandidate, deferAcknowledgement = false): Promise<LoadResult> {
+    const { steamRead, steamDigest } = candidate;
+    if (!deferAcknowledgement && steamRead && steamDigest) await this.rememberSteamRead(steamRead, steamDigest);
+    const result = candidateToLoadResult(candidate, this.deferPlayerExperience);
+    if (deferAcknowledgement && steamRead && steamDigest) {
+      result.acknowledgeSteamLoad = () => this.rememberSteamRead(steamRead, steamDigest);
     }
+    return result;
+  }
+
+  private async captureSteamRead(slot: number): Promise<SteamReadSnapshot | undefined> {
+    const account = await this.steamAccount();
+    return account && getSteam().isAvailable() ? captureSteamReadSnapshot(slot, account) : undefined;
+  }
+
+  private async rememberSteamRead(snapshot: SteamReadSnapshot, digest: string): Promise<void> {
+    if (await this.steamAccount() === snapshot.account) await rememberSteamRead(snapshot, digest);
   }
 
   private _loadRecordFromSource(
@@ -867,6 +881,7 @@ class SaveProviderImpl implements SaveProvider {
     if (!steam.isAvailable()) return null;
 
     try {
+      const steamRead = await this.captureSteamRead(slot);
       let digest = expectedDigest;
       if (!digest && steam.listCloudSaveMetadata) {
         const rows = (await steam.listCloudSaveMetadata()).filter(row => row.slot === slot);
@@ -882,6 +897,7 @@ class SaveProviderImpl implements SaveProvider {
       return {
         source: "steam",
         steamDigest: digest,
+        steamRead,
         record,
       };
     } catch (err) {
@@ -1022,6 +1038,7 @@ class SaveProviderImpl implements SaveProvider {
   async checkConflict(slotName: string): Promise<SaveConflict | null> {
     const slot = slotNameToNumber(slotName);
 
+    const steamRead = await this.captureSteamRead(slot);
     const local = await this._loadLocalRecord(slot);
     const sources = await Promise.allSettled([this._listFromSteam(true), this._listFromSupabase()]);
     sourcesLoop: for (const [index, source] of sources.entries()) {
@@ -1051,10 +1068,7 @@ class SaveProviderImpl implements SaveProvider {
           if (row.deleted || row.savedAt !== local.record.savedAt) continue;
           if (row.contentDigest && !await matchesCloudContent(local.record, row.contentDigest)) continue;
           if (rows.length === 1 && !row.requiresReview && !(steam && pending && !pending.steamAccount)) {
-            if (row.digest && !pending) {
-              const account = await this.steamAccount();
-              if (account) await rememberSteamBase(slot, account, row.digest);
-            }
+            if (steam && steamRead && row.digest && !pending) await this.rememberSteamRead(steamRead, row.digest);
             continue sourcesLoop;
           }
           leftHead = row.digest;

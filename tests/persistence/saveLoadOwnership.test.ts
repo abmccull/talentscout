@@ -40,24 +40,28 @@ describe("save load ownership", () => {
   it("applies tutorial history only after the selected career passes validation and takes the screen", async () => {
     const profile = experience.migratePlayerExperience({ dismissed: true, updatedAt: 100 });
     const published = vi.spyOn(experience, "mergePersistedPlayerExperience");
+    const acknowledgeSteamLoad = vi.fn(async () => undefined);
     try {
       const pending = deferred<LoadResult>();
       provider.load.mockReturnValueOnce(pending.promise);
       const obsolete = useGameStore.getState().loadFromSlot(1);
       await vi.waitFor(() => expect(provider.load).toHaveBeenCalled());
       useGameStore.getState().loadGame(result(8).state);
-      pending.resolve({ ...result(3), playerExperience: profile });
+      pending.resolve({ ...result(3), playerExperience: profile, acknowledgeSteamLoad });
       await obsolete;
       expect(published).not.toHaveBeenCalledWith(profile);
+      expect(acknowledgeSteamLoad).not.toHaveBeenCalled();
 
-      provider.load.mockResolvedValueOnce({ ...result(3), state: {}, playerExperience: profile });
+      provider.load.mockResolvedValueOnce({ ...result(3), state: {}, playerExperience: profile, acknowledgeSteamLoad });
       await expect(useGameStore.getState().loadFromSlot(1)).rejects.toThrow();
       expect(published).not.toHaveBeenCalledWith(profile);
+      expect(acknowledgeSteamLoad).not.toHaveBeenCalled();
 
-      provider.load.mockResolvedValueOnce({ ...result(3), playerExperience: profile });
+      provider.load.mockResolvedValueOnce({ ...result(3), playerExperience: profile, acknowledgeSteamLoad });
       await useGameStore.getState().loadFromSlot(1);
       expect(useGameStore.getState().gameState?.currentWeek).toBe(3);
       expect(published).toHaveBeenCalledWith(profile);
+      expect(acknowledgeSteamLoad).toHaveBeenCalledOnce();
     } finally {
       published.mockRestore();
     }
