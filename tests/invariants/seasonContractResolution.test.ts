@@ -28,6 +28,19 @@ const context: Pick<GameState, "currentWeek" | "currentSeason" | "leagues"> = {
 const renewal = { playerId: "p", clubId: "a", contractLength: 4, wage: 3_397 };
 
 describe("season-end contract settlement", () => {
+  it("alerts the scout once when a watched lower-rated player becomes available", () => {
+    const input = world();
+    input.players.p.currentAbility = 35;
+    const released = createFreeAgentFromPlayer(input.players.p, input.clubs.a, 2, "ivorycoast");
+    const proposed = resolvePlayerMovements(input, [{ type: "release", playerId: "p", fromClubId: "a" }], 46, 2, 46);
+    const decisions = { renewals: [], releasedPlayers: [released] };
+    expect(settleSeasonContracts(proposed, decisions, context, 46).messages).toEqual([]);
+    const watchContext = { ...context, watchlist: ["p"] };
+    const settled = settleSeasonContracts(proposed, decisions, watchContext, 46);
+    expect(settled.messages).toEqual([expect.objectContaining({ relatedId: "p", relatedEntityType: "player" })]);
+    expect(settleSeasonContracts(settled, decisions, watchContext, 46).messages).toEqual([]);
+  });
+
   it("releases an unaffordable renewal once instead of carrying expired ownership into a new season", () => {
     const input = world();
     const proposed = resolvePlayerMovements(input, [{ ...renewal, type: "contractRenewal" }], 46, 2, 46);
