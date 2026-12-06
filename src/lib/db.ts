@@ -269,10 +269,36 @@ db.version(10).stores({ saves: "fieldworkSlot, &headToken, slot" }).upgrade(asyn
 db.version(11).stores({ fieldworkUpgrade: null });
 
 
-export async function rememberSteamBase(slot: number, account: string, digest: string): Promise<void> {
-  await db.steamSyncBases.put({ slot, account, digest });
+/** The local slot and cloud parent a Steam read began against. */
+export interface SteamReadSnapshot {
+  account: string;
+  slot: number;
+  previousBase?: SteamSyncBase;
+  localRevision?: number;
+  localSavedAt?: number;
 }
 
+async function steamReadSnapshot(slot: number, account: string): Promise<SteamReadSnapshot | undefined> {
+  const [pending, previousBase, head] = await Promise.all([
+    db.saveSyncIntents.get(syncTaskId("steam", slot)), db.steamSyncBases.get(slot), db.saveMetadata.get(slot),
+  ]);
+  if (pending) return;
+  return { slot, account, previousBase, localRevision: head?.storageRevision, localSavedAt: head?.savedAt };
+}
+
+export function captureSteamReadSnapshot(slot: number, account: string): Promise<SteamReadSnapshot | undefined> {
+  return db.transaction("r", [db.saveSyncIntents, db.steamSyncBases, db.saveMetadata], () => steamReadSnapshot(slot, account));
+}
+
+/** A delayed read cannot replace a queued write, newer local head or acknowledged cloud parent. */
+export async function rememberSteamRead(expected: SteamReadSnapshot, digest: string): Promise<void> {
+  await db.transaction("rw", [db.saveSyncIntents, db.steamSyncBases, db.saveMetadata], async () => {
+    const current = await steamReadSnapshot(expected.slot, expected.account);
+    if (!current || current.localRevision !== expected.localRevision || current.localSavedAt !== expected.localSavedAt
+      || current.previousBase?.account !== expected.previousBase?.account || current.previousBase?.digest !== expected.previousBase?.digest) return;
+    await db.steamSyncBases.put({ slot: expected.slot, account: expected.account, digest });
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Public API

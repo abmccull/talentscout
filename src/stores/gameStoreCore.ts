@@ -483,10 +483,10 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
       }
 
       set({ saveConflict: null });
-      const loaded = await provider.load(slotName);
+      const loaded = await provider.load(slotName, { deferSteamAcknowledgement: true });
       if (!isCurrent() || !loaded) return;
 
-      await restoreOwnedCareer(get, loaded, isCurrent, loaded.recovery?.message);
+      if (await restoreOwnedCareer(get, loaded, isCurrent, loaded.recovery?.message)) await loaded.acknowledgeSteamLoad?.();
     });
   },
 
