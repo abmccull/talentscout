@@ -11,10 +11,10 @@ export async function runOwnedSaveLoad(
   work: (isCurrent: () => boolean, assertCurrent: () => void) => Promise<void>,
 ): Promise<void> {
   const requestId = ++saveLoadSequence;
-  const source = get().gameState;
+  const { gameState: source, weekSimulation: sourceWeek } = get();
   const ownsRequest = () => get().activeSaveLoadId === requestId;
   const isCurrent = () => {
-    if (!ownsRequest()) return false;
+    if (!ownsRequest() || get().weekSimulation !== sourceWeek) return false;
     const current = get().gameState;
     if (current === source) return true;
     // Save receipts and portrait allocations may arrive while a slot is loading.

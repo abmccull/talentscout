@@ -63,6 +63,27 @@ describe("save load ownership", () => {
     }
   });
 
+  it("keeps a scouting choice made during a pending read in the day-by-day simulation", async () => {
+    const initial = useGameStore.getState().gameState!;
+    useGameStore.setState({ gameState: { ...initial, schedule: { ...initial.schedule, decisionProgress: undefined,
+      activities: [{ type: "networkMeeting", slots: 1, description: "Meet a local contact" }, null, null, null, null, null, null],
+    } } });
+    useGameStore.getState().startWeekSimulation();
+    const career = useGameStore.getState().gameState;
+    const read = deferred<LoadResult>();
+    provider.load.mockReturnValueOnce(read.promise);
+    const pending = useGameStore.getState().loadFromSlot(1);
+    await vi.waitFor(() => expect(provider.load).toHaveBeenCalled());
+    useGameStore.getState().chooseSimulationInteraction("scan");
+    const week = useGameStore.getState().weekSimulation;
+    expect(week?.dayResults[0].interaction?.selectedOptionId).toBe("scan");
+    expect(useGameStore.getState().gameState).toBe(career);
+    read.resolve(result(9));
+    await pending;
+    expect(useGameStore.getState().weekSimulation).toBe(week);
+    expect(useGameStore.getState().isLoadingSave).toBe(false);
+  });
+
   it.each(["dismiss", "edit"] as const)("preserves the live career after %s during a slot read", async action => {
     const read = deferred<LoadResult>();
     provider.load.mockReturnValueOnce(read.promise);
