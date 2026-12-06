@@ -11,6 +11,7 @@ import type { GameState } from "@/engine/core/types";
 import { createSaveEnvelope } from "@/lib/saveEnvelope";
 import type { SaveGameCommit } from "@/lib/db";
 import { getSeasonLength } from "@/engine/core/gameDate";
+import { admitEnglandReleaseCalendar } from "./releaseCareerCalendar";
 import {
   observeWeeklySimulationTelemetry,
   type WeeklySimulationTelemetry,
@@ -174,6 +175,8 @@ interface MemorySample {
 interface RunEvidence {
   seed: string;
   reachedSeason: number;
+  reachedWeek: number;
+  calendarAdmission?: ReturnType<typeof admitEnglandReleaseCalendar>["receipt"];
   canonicalTicks: number;
   calendarWeeksSpanned: number;
   initialBytes: number;
@@ -758,6 +761,7 @@ async function simulateCareer(
   seasonCount: number,
   chooserProfile: AutonomousCareerChooserProfileId = "commercial",
   observeBalance?: ReturnType<typeof createCareerBalanceDiagnostics>["observe"],
+  verifyEnglandCalendar = false,
 ): Promise<RunEvidence> {
   const { useGameStore } = await import("@/stores/gameStore");
   await useGameStore.getState().startNewGame({
@@ -784,6 +788,7 @@ async function simulateCareer(
 
   const initial = useGameStore.getState().gameState;
   if (!initial) throw new Error(`Failed to initialize release soak seed ${seed}`);
+  const calendar = verifyEnglandCalendar ? admitEnglandReleaseCalendar(initial, seasonCount) : undefined;
   const initialBytes = serializedBytes(initial);
   requestGarbageCollection();
   const initialMemory = collectMemorySample(initial.currentSeason);
@@ -838,6 +843,7 @@ async function simulateCareer(
   while ((useGameStore.getState().gameState?.currentSeason ?? 0) <= seasonCount) {
     const before = useGameStore.getState().gameState;
     if (!before) throw new Error(`Seed ${seed} lost game state`);
+    calendar?.assertDate(before, canonicalTicks);
     const fixtureDirectory = process.env.SOAK_MATURE_FIXTURE_DIRECTORY;
     if (fixtureDirectory && seed === "release-soak-16" && before.currentSeason === 30) {
       const rollover = getSeasonLength(before.fixtures, before.currentSeason);
@@ -859,6 +865,7 @@ async function simulateCareer(
     // soak measures its own synchronous harness rather than game heap.
     await flushAsyncPersistenceQueue();
     const after = useGameStore.getState().gameState;
+    if (after) calendar?.assertDate(after, canonicalTicks + 1);
     const advanced = Boolean(
       after && (
         after.currentSeason !== before.currentSeason
@@ -1006,6 +1013,7 @@ async function simulateCareer(
   stabilizeAutonomousCareerState(careerTelemetry);
   const stabilizedFinalState = useGameStore.getState().gameState;
   if (!stabilizedFinalState) throw new Error(`Seed ${seed} lost its stabilized final state`);
+  calendar?.assertComplete(stabilizedFinalState, canonicalTicks);
   observeBalance?.(stabilizedFinalState, careerTelemetry, canonicalTicks);
   const finalBytes = assertReleaseInvariants(stabilizedFinalState, initialBytes).totalBytes;
   peakBytes = Math.max(peakBytes, finalBytes);
@@ -1047,6 +1055,8 @@ async function simulateCareer(
   return {
     seed,
     reachedSeason: finalState.currentSeason,
+    reachedWeek: finalState.currentWeek,
+    ...(calendar && { calendarAdmission: calendar.receipt }),
     canonicalTicks,
     calendarWeeksSpanned,
     initialBytes,
@@ -1145,11 +1155,13 @@ describe("full canonical-week release soak", () => {
       (_, index) => `release-soak-${String(index + RELEASE_SEED_START).padStart(2, "0")}`,
     );
     const runs: RunEvidence[] = [];
-    for (const seed of seeds) runs.push(await simulateCareer(seed, RELEASE_SEASON_COUNT));
+    const runReleaseCareer = (seed: string) => simulateCareer(seed, RELEASE_SEASON_COUNT, "commercial",
+      undefined, !DIAGNOSTIC_ONLY && RELEASE_SEASON_COUNT >= 30);
+    for (const seed of seeds) runs.push(await runReleaseCareer(seed));
 
     const persistenceReplay = DIAGNOSTIC_ONLY || WORKER_MODE
       ? runs[0]
-      : await simulateCareer(seeds[0], RELEASE_SEASON_COUNT);
+      : await runReleaseCareer(seeds[0]);
     if (!DIAGNOSTIC_ONLY && !WORKER_MODE) {
       expect(persistenceReplay.digest, "same seed changed deterministic outcome").toBe(runs[0].digest);
     }

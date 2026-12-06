@@ -21,7 +21,7 @@ function fixture(requireSentry = false) {
   copyFileSync(resolve("src/lib/rendererDiagnosticRules.mjs"), join(root, "src/lib/rendererDiagnosticRules.mjs"));
   mkdirSync(join(root, "docs/release"), { recursive: true });
   mkdirSync(join(root, "artifacts/release/generated"), { recursive: true });
-  for (const script of ["validate-release-candidate.mjs", "check-release-evidence.mjs", "stage-accepted-source-soak.mjs", "validate-sentry-provider-receipt.mjs"]) {
+  for (const script of ["validate-release-candidate.mjs", "check-release-evidence.mjs", "stage-accepted-source-soak.mjs", "validate-sentry-provider-receipt.mjs", "release-calendar-receipt.mjs"]) {
     copyFileSync(resolve("scripts", script), join(root, "scripts", script));
   }
   writeFileSync(join(root, ".gitignore"), "artifacts/\n");
