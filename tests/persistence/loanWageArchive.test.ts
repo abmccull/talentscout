@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import type { Club, ClubFinancialObligation, GameState, LoanDeal } from "@/engine/core/types";
 import { buildLoanWageContributionObligation, settleWeeklyClubObligations } from "@/engine/finance/clubEconomics";
 import { readArchivedLoanWageContribution } from "@/engine/world/loanWageArchive";
+import { readStoredLoanDeal } from "@/engine/world/archivedLoanHistory";
 import { compactLongCareerHistory } from "@/engine/world/saveRetention";
 import { db, loadGame, migrateSaveState, saveGame } from "@/lib/db";
 
@@ -27,11 +28,11 @@ function savedCareer() {
     performanceRecord: { appearances: 9, goals: 3, assists: 2, avgRating: 7.2, developmentDelta: 2,
       parentClubSatisfaction: 70, loanClubSatisfaction: 80 } };
   const active: LoanDeal = { ...historical, id: "active-deal", playerId: "second-player", startWeek: 1,
-    startSeason: 5, endWeek: 9, endSeason: 5, status: "active", outcome: undefined, performanceRecord: undefined };
+    startSeason: 4, endWeek: 9, endSeason: 4, status: "active", outcome: undefined, performanceRecord: undefined };
   const settled: ClubFinancialObligation = { ...loanWage(historical), amount: 0, remainingWeeks: 0,
     status: "settled", lastProcessedWeek: 8, lastProcessedSeason: 2 };
   const activeWages = loanWage(active);
-  const before: GameState = { ...legacy, currentSeason: 5, currentWeek: 2, activeLoans: [active], loanHistory: [historical],
+  const before: GameState = { ...legacy, currentSeason: 4, currentWeek: 2, activeLoans: [active], loanHistory: [historical],
     clubs: { borrower: club("borrower", [settled, activeWages]), owner: club("owner", []) } };
   return { before, historical, settled, activeWages };
 }
@@ -39,7 +40,7 @@ function savedCareer() {
 it("keeps a compact wage receipt and independent active cash exact through IndexedDB and save decoding", async () => {
   const { before, historical, settled, activeWages } = savedCareer();
   const compacted = compactLongCareerHistory(before);
-  expect(compacted.loanHistory![0].archivedWageContribution).toEqual([1, 750, 8, 2]);
+  expect(readStoredLoanDeal(compacted.loanHistory![0]).archivedWageContribution).toEqual([1, 750, 8, 2]);
   await saveGame(1, "Loan archive career", compacted);
   expect((await db.saves.get(1))?.schemaVersion).toBe(8);
   expect((await db.saves.get(1))?.compressedState?.byteLength).toBeGreaterThan(0);
@@ -50,8 +51,8 @@ it("keeps a compact wage receipt and independent active cash exact through Index
   expect(loaded.loanHistory).toEqual([{ ...historical, archivedWageContribution: [1, 750, 8, 2] }]);
   expect(readArchivedLoanWageContribution(loaded.loanHistory![0])).toEqual(settled);
   expect(loaded.clubs.borrower.financialObligations).toEqual([activeWages]);
-  const originalCash = settleWeeklyClubObligations(before.clubs, 2, 5);
-  const reloadedCash = settleWeeklyClubObligations(loaded.clubs, 2, 5);
+  const originalCash = settleWeeklyClubObligations(before.clubs, 2, 4);
+  const reloadedCash = settleWeeklyClubObligations(loaded.clubs, 2, 4);
   expect(reloadedCash.processedObligationIds).toEqual([activeWages.id]);
   expect(reloadedCash.clubs.borrower.budget).toBe(originalCash.clubs.borrower.budget);
   expect(reloadedCash.clubs.owner.budget).toBe(originalCash.clubs.owner.budget);
@@ -74,7 +75,7 @@ it.each([
 it("loads unrelated legacy deals sharing an ID without changing either dated wage origin", () => {
   const { before, settled } = savedCareer();
   const compacted = compactLongCareerHistory(before);
-  const original = compacted.loanHistory![0];
+  const original = readStoredLoanDeal(compacted.loanHistory![0]);
   const unrelated: LoanDeal = {
     ...original, playerId: "another-player", parentClubId: "another-owner", loanClubId: "another-borrower",
     startSeason: 29, startWeek: 8, endSeason: 29, endWeek: 24, archivedWageContribution: undefined,
@@ -91,7 +92,7 @@ it("preserves omitted legacy archives and rejects ambiguous or active archival o
   expect(migrateSaveState(before).loanHistory).toEqual([historical]);
   expect(migrateSaveState({ ...before, activeLoans: undefined, loanHistory: undefined }).loanHistory).toBeUndefined();
   const compacted = compactLongCareerHistory(before);
-  const archive = compacted.loanHistory![0];
+  const archive = readStoredLoanDeal(compacted.loanHistory![0]);
   expect(() => migrateSaveState({ ...compacted, activeLoans: [{ ...archive, status: "active" }] }))
     .toThrow(/archived loan wage obligation/);
   expect(() => migrateSaveState({ ...compacted, loanHistory: [archive, { ...historical, id: "second-deal-same-origin" }] }))

@@ -21,6 +21,7 @@ import {
   type ScoutingCaseUnknownSummary,
 } from "@/engine/reports/scoutingCases";
 import type { FollowUpObservationComparison } from "@/engine/observation/informationGain";
+import { readStoredLoanDeal, storedLoanId } from "@/engine/world/archivedLoanHistory";
 
 export type ScoutingCaseTimelineEntryKind =
   | "discovery"
@@ -370,7 +371,8 @@ export function buildScoutingCaseTimeline(
     const presentation = buildPlayerMovementPresentation({
       movement,
       loanDeal: movement.loanDealId
-        ? [...(state.activeLoans ?? []), ...(state.loanHistory ?? [])].find((deal) => deal.id === movement.loanDealId)
+        ? readStoredLoanDeal([...(state.activeLoans ?? []), ...(state.loanHistory ?? [])]
+          .find((deal) => storedLoanId(deal) === movement.loanDealId))
         : undefined,
       resolveClubName: (clubId) => clubId ? clubName(state, clubId) : undefined,
     });

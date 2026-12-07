@@ -13,6 +13,7 @@ import { compactSeasonRatings } from "@/engine/players/seasonRatings";
 import { compactArchivedClubProfiles } from "./worldHistoryClubProfiles";
 import { archiveSettledBids } from "../finance/settledBids";
 import { compactSettledLoanWages } from "./loanWageArchive";
+import { compactArchivedLoanHistory } from "./archivedLoanHistory";
 import { packArchivedMovement, readArchivedMovement, readArchivedMovements } from "./archivedMovements";
 import {
   archivedPlayerSeasonId,
@@ -570,8 +571,9 @@ export function collectCausallyReferencedPlayerIds(state: GameState): Set<string
     .filter((record) => record.scoutId !== undefined)
     .forEach((record) => add(record.playerId));
   (state.loanHistory ?? [])
-    .filter((record) => record.scoutId !== undefined)
-    .forEach((record) => add(record.playerId));
+    .forEach((record) => {
+      if (!Array.isArray(record) && record.scoutId !== undefined) add(record.playerId);
+    });
   (state.loanRecommendations ?? []).forEach((record) => add(record.playerId));
   Object.values(state.contacts ?? {}).forEach((contact) => contact.knownPlayerIds.forEach(add));
   Object.values(state.contacts ?? {}).forEach((contact) => {
@@ -1197,9 +1199,16 @@ export function compactLongCareerHistory(state: GameState): GameState {
     retiredPlayers[playerId] !== undefined,
   );
 
+  const settledLoanWages = compactSettledLoanWages(state);
+  const loanHistory = compactArchivedLoanHistory({
+    loanHistory: settledLoanWages.loanHistory ?? state.loanHistory,
+    loanRecommendations: state.loanRecommendations,
+    currentSeason: state.currentSeason,
+  });
   const compacted: GameState = {
     ...state,
-    ...compactSettledLoanWages(state),
+    ...settledLoanWages,
+    ...(loanHistory !== undefined && { loanHistory }),
     players,
     observations,
     archivedObservationText,

@@ -1,5 +1,6 @@
-import type { ClubFinancialObligation, GameState, LoanDeal } from "../core/types";
+import type { ClubFinancialObligation, GameState, LoanDeal, StoredLoanDeal } from "../core/types";
 import { buildLoanWageContributionObligation } from "../finance/clubEconomics";
+import { isValidStoredLoanHistory, readStoredLoanDeal } from "./archivedLoanHistory";
 
 function initialWageObligation(deal: LoanDeal, weeklyAmount: number): ClubFinancialObligation {
   return buildLoanWageContributionObligation({
@@ -31,7 +32,8 @@ function validId(value: unknown): value is string {
 const closedOutcomes = new Set(["successful", "neutral", "unsuccessful", "buy-option-exercised"]);
 
 /** Reconstruct the original ledger row. The containing loan owns the debtor club. */
-export function readArchivedLoanWageContribution(deal: LoanDeal): ClubFinancialObligation | undefined {
+export function readArchivedLoanWageContribution(storedDeal: StoredLoanDeal): ClubFinancialObligation | undefined {
+  const deal = readStoredLoanDeal(storedDeal);
   const archive = deal.archivedWageContribution;
   if (!Array.isArray(archive) || archive.length !== 4 || archive[0] !== 1 || deal.status !== "completed"
     || !deal.outcome || !closedOutcomes.has(deal.outcome)
@@ -61,12 +63,11 @@ type LoanWageArchiveState = Pick<GameState, "clubs" | "loanHistory" | "activeLoa
 /** Validate compact obligations without rewriting legacy loans or live accounts. */
 export function isValidLoanWageArchiveState(state: LoanWageArchiveState): boolean {
   const { activeLoans, loanHistory } = state;
-  if ((activeLoans !== undefined && !Array.isArray(activeLoans))
-    || (loanHistory !== undefined && !Array.isArray(loanHistory))) return false;
-  const history = loanHistory ?? [];
+  if ((activeLoans !== undefined && !Array.isArray(activeLoans)) || !isValidStoredLoanHistory(loanHistory)) return false;
   const active = activeLoans ?? [];
   const invalidRow = (loan: LoanDeal) => loan === null || typeof loan !== "object" || Array.isArray(loan);
-  if (history.some(invalidRow) || active.some((loan) => invalidRow(loan) || loan.archivedWageContribution !== undefined)) return false;
+  if (active.some((loan) => invalidRow(loan) || loan.archivedWageContribution !== undefined)) return false;
+  const history = (loanHistory ?? []).map((loan) => readStoredLoanDeal(loan));
   const archived = history.filter((loan) => loan.archivedWageContribution !== undefined);
   if (archived.length === 0) return true;
 
@@ -106,7 +107,8 @@ export function compactSettledLoanWages(state: LoanWageState): Partial<Pick<Loan
   const authoredLoans = new Set((state.loanRecommendations ?? []).map((recommendation) => recommendation.loanDealId));
   const closedLoanByObligation = new Map<string, number | null>();
   const loanIdCounts = new Map<string, number>();
-  for (const [index, loan] of history.entries()) {
+  for (const [index, row] of history.entries()) {
+    const loan = readStoredLoanDeal(row);
     const origin = wageOrigin(loan.loanClubId, initialWageObligation(loan, 0).id);
     closedLoanByObligation.set(origin, closedLoanByObligation.has(origin) ? null : index);
     loanIdCounts.set(loan.id, (loanIdCounts.get(loan.id) ?? 0) + 1);
@@ -131,7 +133,7 @@ export function compactSettledLoanWages(state: LoanWageState): Partial<Pick<Loan
       const index = closedLoanByObligation.get(wageOrigin(clubId, obligation.id));
       if (index == null) return true;
       const loan = history[index];
-      if (loan.status !== "completed" || !loan.outcome || loan.scoutId || authoredLoans.has(loan.id)
+      if (Array.isArray(loan) || loan.status !== "completed" || !loan.outcome || loan.scoutId || authoredLoans.has(loan.id)
         || loanIdCounts.get(loan.id) !== 1 || loan.archivedWageContribution !== undefined
         || !positiveInteger(loan.endSeason) || !positiveInteger(loan.endWeek) || loan.endSeason >= cutoff
         || loan.endSeason < loan.startSeason || (loan.endSeason === loan.startSeason && loan.endWeek < loan.startWeek)) return true;

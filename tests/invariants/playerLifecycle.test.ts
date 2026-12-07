@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readStoredLoanDeal } from "@/engine/world/archivedLoanHistory";
 import type {
   Club,
   FreeAgent,
@@ -205,7 +206,7 @@ describe("authoritative player lifecycle", () => {
       status: "expired",
     });
     expect(bought.state.activeLoans).toEqual([]);
-    expect(bought.state.loanHistory[0].outcome).toBe("buy-option-exercised");
+    expect(readStoredLoanDeal(bought.state.loanHistory[0]).outcome).toBe("buy-option-exercised");
   });
 
   it("allows the owning club to renew a player while he remains on loan", () => {

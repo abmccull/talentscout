@@ -32,6 +32,7 @@ import { knownScoutingIds, resolvePlayerDisplayName } from "@/lib/playerResoluti
 import { privateRatingSources } from "@/lib/privateProspectRatings";
 import { buildLoanWageContributionObligation, getClubWeeklyObligationCommitment, settleWeeklyClubObligations } from "@/engine/finance/clubEconomics";
 import { readArchivedLoanWageContribution } from "@/engine/world/loanWageArchive";
+import { readStoredLoanDeal } from "@/engine/world/archivedLoanHistory";
 
 function fixture(id: string, season: number): Fixture {
   return {
@@ -121,7 +122,7 @@ describe("long-career save retention", () => {
     expect(input.clubs.borrower.financialObligations).toEqual([oldSettlement, ...liveObligations]);
     expect(compact.clubs.borrower.financialObligations).toEqual(liveObligations);
     expect(compact.loanHistory?.slice(1)).toEqual(input.loanHistory?.slice(1));
-    const archived = compact.loanHistory![0];
+    const archived = readStoredLoanDeal(compact.loanHistory![0]);
     expect(archived).toMatchObject(historic);
     expect(archived.archivedWageContribution).toEqual([1, 950, 19, 2]);
     expect(readArchivedLoanWageContribution(archived)).toEqual(oldSettlement);
