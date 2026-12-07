@@ -11,6 +11,7 @@ import type {
   ScoutReport,
   Club,
   JobOffer,
+  ScoutEmploymentContract,
   PerformanceReview,
   CareerTier,
   ConvictionLevel,
@@ -966,12 +967,40 @@ export function expireJobOffersAtWeekEnd(
   return { active, expired };
 }
 
+/** Resolve the same contract for a preview and for acceptance, including legacy offer defaults. */
+export function buildEmploymentContract(
+  scout: Pick<Scout, "primarySpecialization">,
+  offer: JobOffer,
+  currentSeason: number,
+): ScoutEmploymentContract {
+  return {
+    id: offer.renewalOfContractId ?? `scout-contract:${offer.id}`,
+    clubId: offer.clubId,
+    role: offer.role,
+    tier: offer.tier,
+    weeklySalary: offer.salary,
+    startSeason: currentSeason,
+    endSeason: currentSeason + Math.max(1, offer.contractLength),
+    status: "active",
+    objectives: offer.objectives ?? deriveContractObjectivesForRole({
+      specialization: scout.primarySpecialization,
+      tier: offer.tier,
+    }),
+    signingBonus: offer.signingBonus ?? 0,
+    performanceBonusRate: offer.performanceBonusRate ?? 0.05,
+    severanceWeeks: offer.severanceWeeks ?? 4,
+    educationBudget: offer.educationBudget ?? 0,
+    travelBudget: offer.travelBudget ?? getContractTravelAllowance(offer.tier),
+    territory: offer.territory,
+  };
+}
+
 /**
  * Apply an accepted job offer to the scout and return the updated Scout.
  * Does not mutate the input.
  */
 export function acceptJobOffer(scout: Scout, offer: JobOffer, currentSeason: number): Scout {
-  const endSeason = currentSeason + Math.max(1, offer.contractLength);
+  const contract = buildEmploymentContract(scout, offer, currentSeason);
   return {
     ...scout,
     careerPath: "club",
@@ -979,28 +1008,9 @@ export function acceptJobOffer(scout: Scout, offer: JobOffer, currentSeason: num
     independentTier: undefined,
     careerTier: offer.tier,
     currentClubId: offer.clubId,
-    contractEndSeason: endSeason,
-    salary: offer.salary,
-    employmentContract: {
-      id: offer.renewalOfContractId ?? `scout-contract:${offer.id}`,
-      clubId: offer.clubId,
-      role: offer.role,
-      tier: offer.tier,
-      weeklySalary: offer.salary,
-      startSeason: currentSeason,
-      endSeason,
-      status: "active",
-      objectives: offer.objectives ?? deriveContractObjectivesForRole({
-        specialization: scout.primarySpecialization,
-        tier: offer.tier,
-      }),
-      signingBonus: offer.signingBonus ?? 0,
-      performanceBonusRate: offer.performanceBonusRate ?? 0.05,
-      severanceWeeks: offer.severanceWeeks ?? 4,
-      educationBudget: offer.educationBudget ?? 0,
-      travelBudget: offer.travelBudget ?? getContractTravelAllowance(offer.tier),
-      territory: offer.territory,
-    },
+    contractEndSeason: contract.endSeason,
+    salary: contract.weeklySalary,
+    employmentContract: contract,
     clubTrust: 50, // Start with neutral trust at a new employer
   };
 }

@@ -4,9 +4,11 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { formatStanding } from "@/engine/career/standingDisplay";
 import type { GameState, JobOffer } from "@/engine/core/types";
 import { getCareerPathRequirements, getClubPathOpening } from "@/engine/career/pathChoice";
+import { buildEmploymentContract } from "@/engine/career/progression";
 import { getScoutHomeCountry } from "@/engine/world/travel";
 import { getCountryDisplayName, normalizeCountryKey } from "@/lib/country";
 import { JobOfferPerformanceTerms } from "./CareerScreenShared";
+import { contractCurrency } from "./careerScreenModel";
 
 const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 });
 
@@ -40,7 +42,9 @@ export function CareerPathChoicePanel({ gameState, eligible, onClub, onIndepende
   const { references, youthDepth } = requirements;
   const workingTowardsTierTwo = scout.careerTier < 2;
   const offer = eligible ? getClubPathOpening(gameState).offer : undefined;
-  const club = offer ? gameState.clubs[offer.clubId] : undefined;
+  const contract = offer && buildEmploymentContract(scout, offer, gameState.currentSeason);
+  const seasons = contract && contract.endSeason - contract.startSeason;
+  const club = contract ? gameState.clubs[contract.clubId] : undefined;
   const country = normalizeCountryKey(club ? gameState.leagues[club.leagueId]?.country : undefined);
   const homeCountry = country ? normalizeCountryKey(getScoutHomeCountry(scout)) : undefined;
   return <>
@@ -72,18 +76,18 @@ export function CareerPathChoicePanel({ gameState, eligible, onClub, onIndepende
       {eligible && <div className="grid items-start gap-3 pt-1 sm:grid-cols-2">
         <div className="space-y-2 rounded-md border border-sky-400/30 p-3">
           <h3 className="font-semibold text-sky-200">Club Scout</h3>
-          {offer && club ? (
+          {offer && contract && club ? (
             <>
               <div id="career-path-club-terms" className="space-y-1 text-sm text-zinc-300">
                 <p className="font-medium text-zinc-100">{club.name}{country && <> · {getCountryDisplayName(country)}</>}</p>
-                <p>{offer.role} · {pounds.format(offer.salary)} per week · {offer.contractLength} season{offer.contractLength === 1 ? "" : "s"}</p>
-                {offer.travelBudget !== undefined && <p>{pounds.format(offer.travelBudget)} club travel allowance</p>}
+                <p>{contract.role} · {contractCurrency.format(contract.weeklySalary)} per week · {seasons} season{seasons === 1 ? "" : "s"}</p>
+                {contract.travelBudget !== undefined && <p>{contractCurrency.format(contract.travelBudget)} club travel allowance</p>}
                 {homeCountry && homeCountry !== country && <p>Your base stays in {getCountryDisplayName(homeCountry)}.</p>}
-                {offer.territory && <p>Territory · {offer.territory}</p>}
+                {contract.territory && <p>Territory · {contract.territory}</p>}
               </div>
               <details className="text-sm">
                 <summary className="min-h-11 cursor-pointer py-2">Objectives and benefits</summary>
-                <JobOfferPerformanceTerms offer={offer} />
+                <JobOfferPerformanceTerms terms={contract} />
               </details>
               <button
                 type="button"

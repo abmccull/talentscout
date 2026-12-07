@@ -137,6 +137,13 @@ export function getCareerCourseSummary(input: {
   return `${status.progressLabel} - Planner study required`;
 }
 
+export const contractCurrency = new Intl.NumberFormat("en-GB", {
+  style: "currency",
+  currency: "GBP",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+});
+
 export function formatSalary(salary: number): string {
   if (salary >= 1000) return `\u00a3${(salary / 1000).toFixed(1)}K/wk`;
   return `\u00a3${salary}/wk`;

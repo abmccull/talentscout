@@ -259,6 +259,11 @@ describe("organic career journey", () => {
     expect(getClubPathOpening(withExistingOffer)).toEqual({ offer: existingOffer, generatedOffers: [] });
     expect(choosePathThroughStore(withExistingOffer, "club", offer)).toBe(withExistingOffer);
     expect(choosePathThroughStore(withExistingOffer, "club", existingOffer).scout.salary).toBe(901);
+    const noExtras = { ...existingOffer, performanceBonusRate: 0, severanceWeeks: 0, educationBudget: 0, travelBudget: 0 };
+    const withNoExtras = { ...choicePoint, jobOffers: [noExtras] };
+    expect(choosePathThroughStore(withNoExtras, "club", noExtras).scout.employmentContract).toMatchObject({
+      performanceBonusRate: 0, severanceWeeks: 0, educationBudget: 0, travelBudget: 0,
+    });
 
     expect(independent.scout).toMatchObject({
       careerPath: "independent",

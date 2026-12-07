@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CareerPathChoicePanel } from "@/components/game/career/CareerPathChoicePanel";
-import type { AlumniRecord, GameState, PlacementReport, PlayerMovementEvent, ScoutReport } from "@/engine/core/types";
+import type { AlumniRecord, GameState, JobOffer, PlacementReport, PlayerMovementEvent, ScoutReport } from "@/engine/core/types";
 import { attemptCareerTierAdvancement, canChooseCareerPath, getProfessionalPlacementReferences } from "@/engine/career/pathChoice";
+import { acceptJobOffer } from "@/engine/career/progression";
 import { initializeFinances } from "@/engine/finance/expenses";
 import { RNG } from "@/engine/rng";
 import { createScout } from "@/engine/scout/creation";
@@ -161,6 +162,10 @@ describe("career references from professional placements", () => {
 
 it("shows both earned paths and their live qualifying references in Career", () => {
   const state = eligibleReferences();
+  const legacyOffer: JobOffer = {
+    id: "rive-offer", clubId: "rive", tier: 2, role: "Youth Scout", salary: 836,
+    contractLength: 2, expiresWeek: 46,
+  };
   const renderAt = (candidate: typeof scout, accounts = finances, portfolio = state) => {
     const eligible = canChooseCareerPath(candidate, accounts, portfolio);
     return renderToStaticMarkup(createElement(CareerPathChoicePanel, {
@@ -177,10 +182,7 @@ it("shows both earned paths and their live qualifying references in Career", () 
           rive: { id: "rive", name: "Rive Sporting", shortName: "RIV", leagueId: "cameroon", reputation: 42, budget: 500_000,
             scoutingPhilosophy: "academyFirst", managerId: "manager", playerIds: [], youthAcademyRating: 12 },
         },
-        jobOffers: [{
-          id: "rive-offer", clubId: "rive", tier: 2, role: "Youth Scout", salary: 836, travelBudget: 2_000,
-          contractLength: 2, expiresWeek: 46,
-        }],
+        jobOffers: [legacyOffer],
       },
       eligible,
       onClub: () => false,
@@ -200,7 +202,8 @@ it("shows both earned paths and their live qualifying references in Career", () 
   const shortOfCash = renderAt({ ...newcomer, careerTier: 2 }, { ...finances, balance: 499 });
   expect(shortOfCash).toContain("Cash on hand £499 · £500 needed to choose a path");
   expect(shortOfCash).not.toContain("<button");
-  const earned = renderAt({ ...newcomer, careerTier: 2, reportsSubmitted: 4 });
+  const earnedScout = { ...newcomer, careerTier: 2 as const, reportsSubmitted: 4 };
+  const earned = renderAt(earnedScout);
   expect(earned).toContain("Club Scout");
   expect(earned).toContain("Rive Sporting");
   expect(earned).toContain("Cameroon");
@@ -208,5 +211,22 @@ it("shows both earned paths and their live qualifying references in Career", () 
   expect(earned).toContain("£2,000 club travel allowance");
   expect(earned).toContain("Accept club role");
   expect(earned).toContain("Independent Scout");
+  const accepted = acceptJobOffer(earnedScout, legacyOffer, state.currentSeason).employmentContract!;
+  expect(accepted).toMatchObject({
+    weeklySalary: 836,
+    startSeason: 2,
+    endSeason: 4,
+    performanceBonusRate: 0.05,
+    educationBudget: 0,
+    severanceWeeks: 4,
+    travelBudget: 2_000,
+  });
+  expect(earned).toContain(`${accepted.objectives.reportsPerSeason} new cases with filed reports`);
+  expect(earned).toContain(`${accepted.objectives.minimumAverageQuality}+ quality`);
+  const signings = accepted.objectives.successfulRecommendations;
+  expect(earned).toContain(`${signings} signing${signings === 1 ? "" : "s"}`);
+  expect(earned).toContain("5% contract performance rate");
+  expect(earned).toContain("No education budget");
+  expect(earned).toContain("4 weeks severance");
   expect(renderAt({ ...newcomer, careerPathChosen: true })).toBe("");
 });

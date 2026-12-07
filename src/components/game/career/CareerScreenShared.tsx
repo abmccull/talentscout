@@ -15,7 +15,9 @@ import type {
   CareerTimelineEntry,
   getOverseasEmploymentContext,
 } from "./careerScreenModel";
-import { formatBalance, formatSalary } from "./careerScreenModel";
+import { contractCurrency, formatBalance, formatSalary } from "./careerScreenModel";
+
+const contractPercent = new Intl.NumberFormat("en-GB", { style: "percent", maximumFractionDigits: 2 });
 
 export function OverseasEmploymentNotice({ employment, onOpenWorld }: {
   employment: NonNullable<ReturnType<typeof getOverseasEmploymentContext>>;
@@ -116,19 +118,22 @@ interface JobOfferCardProps {
   onDecline: () => void;
 }
 
-export function JobOfferPerformanceTerms({ offer }: { offer: JobOffer }) {
+type JobOfferPerformanceFields = Pick<JobOffer, "objectives" | "signingBonus" | "performanceBonusRate" | "educationBudget" | "severanceWeeks">;
+
+export function JobOfferPerformanceTerms({ terms }: { terms: JobOfferPerformanceFields }) {
+  const { objectives, signingBonus, performanceBonusRate, educationBudget, severanceWeeks } = terms;
   return (
     <div className="space-y-2 text-sm text-zinc-300">
-      {offer.objectives && (
+      {objectives && (
         <p>
-          {offer.objectives.reportsPerSeason} new cases with filed reports · {offer.objectives.minimumAverageQuality}+ quality · {offer.objectives.successfulRecommendations} signings
+          {objectives.reportsPerSeason} new cases with filed reports · {objectives.minimumAverageQuality}+ quality · {objectives.successfulRecommendations} signing{objectives.successfulRecommendations === 1 ? "" : "s"}
         </p>
       )}
       <p className="flex flex-wrap gap-x-3 gap-y-1">
-        {(offer.signingBonus ?? 0) > 0 && <span>{formatBalance(offer.signingBonus ?? 0)} signing bonus</span>}
-        {offer.performanceBonusRate !== undefined && <span>{Math.round(offer.performanceBonusRate * 100)}% performance upside</span>}
-        {offer.educationBudget !== undefined && <span>{formatBalance(offer.educationBudget)} education budget</span>}
-        {offer.severanceWeeks !== undefined && <span>{offer.severanceWeeks} weeks severance</span>}
+        {signingBonus !== undefined && signingBonus > 0 && <span>{contractCurrency.format(signingBonus)} signing bonus</span>}
+        {performanceBonusRate !== undefined && <span>{contractPercent.format(performanceBonusRate)} contract performance rate</span>}
+        {educationBudget !== undefined && <span>{educationBudget > 0 ? `${contractCurrency.format(educationBudget)} education budget` : "No education budget"}</span>}
+        {severanceWeeks !== undefined && <span>{severanceWeeks} weeks severance</span>}
       </p>
     </div>
   );
@@ -179,7 +184,7 @@ export function JobOfferCard({
           <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
             Success measures
           </p>
-          <JobOfferPerformanceTerms offer={offer} />
+          <JobOfferPerformanceTerms terms={offer} />
           {offer.travelBudget !== undefined && <p className="mt-2 text-sm text-zinc-300">{formatBalance(offer.travelBudget)} travel allowance</p>}
         </div>
       )}
