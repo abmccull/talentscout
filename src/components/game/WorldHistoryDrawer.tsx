@@ -18,6 +18,7 @@ import type {
 } from "@/engine/world/worldHistory";
 import { WorldHistoryComparison } from "@/components/game/WorldHistoryComparison";
 import { readArchivedClubProfile } from "@/engine/world/worldHistoryClubProfiles";
+import { dossierMarketValue } from "@/components/game/player-profile/playerProfileFormatting";
 
 interface WorldHistoryDrawerProps {
   history?: WorldHistoryState;
@@ -27,15 +28,6 @@ interface WorldHistoryDrawerProps {
   players: Record<string, Player>;
   retiredPlayers: Record<string, Player>;
   onOpenPlayer?: (playerId: string) => void;
-}
-
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-GB", {
-    style: "currency",
-    currency: "GBP",
-    notation: "compact",
-    maximumFractionDigits: 1,
-  }).format(value);
 }
 
 function clubName(clubs: Record<string, Club>, clubId: string): string {
@@ -416,7 +408,7 @@ export function WorldHistoryDrawer({
                                 </p>
                               )}
                               <p className="text-[11px] text-zinc-500">
-                                {player.position} · {player.status} · {formatMoney(player.marketValue)}
+                                {player.position} · {player.status} · {dossierMarketValue(player.age, false, player.marketValue)}
                               </p>
                             </div>
                             <span className="shrink-0 text-sm font-semibold text-blue-200">

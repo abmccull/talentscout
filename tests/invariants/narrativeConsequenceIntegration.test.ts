@@ -15,7 +15,7 @@ import {
 } from "@/engine/consequences";
 import { createRunManifest } from "@/engine/run";
 import { RNG } from "@/engine/rng";
-import { generateNarrativeEventOfType } from "@/engine/events";
+import { checkStorylineTriggers, generateNarrativeEventOfType, processActiveStorylines } from "@/engine/events";
 import { createProgressionActions } from "@/stores/actions/progressionActions";
 import { projectExpiredNarrativeDefaults } from "@/stores/actions/weeklyNarrativeConsequences";
 import type {
@@ -126,6 +126,28 @@ function progressionHarness(initialState: GameState): {
     actions: createProgressionActions(get, set),
     state: () => store.gameState as GameState,
   };
+}
+
+function corruptAgentChoice(id: string) {
+  const storyline: StorylineState = {
+    id: "storyline-corrupt-agent", templateId: "corruptAgent", name: "The Corrupt Agent", stages: [],
+    currentStage: 1, nextStageWeek: 6, nextStageSeason: 1, startedWeek: 2, startedSeason: 1, resolved: false,
+    context: { agentId: CONTACT_ID, agentName: "Isaura Carrabine", playerChoice: null },
+    awaitingChoice: { eventId: id, stageIndex: 1, nextStageIndex: 2, nextStageWeek: 10, nextStageSeason: 1, terminal: false },
+  };
+  const event = narrativeEvent({
+    id, storylineId: storyline.id, storylineStage: 1, type: "agentDoubleDealing", title: "Agent Inflating Player Statistics",
+    choices: [
+      { label: "Expose publicly", effect: "agentExpose" },
+      { label: "Use the evidence privately", effect: "agentLeverage" },
+    ],
+  });
+  const state = gameState({
+    seed: "quality-balance-discovery-v1-01", narrativeEvents: [event], activeStorylines: [storyline],
+    countries: ["england"], reports: {},
+  });
+  state.contacts[CONTACT_ID] = { ...state.contacts[CONTACT_ID], name: "Isaura Carrabine", type: "agent" };
+  return { event, state };
 }
 
 describe("narrative decision integration", () => {
@@ -570,6 +592,89 @@ describe("narrative decision integration", () => {
       title: "The Wonderkid Chase: Decision Recorded",
       relatedId: event.id,
     });
+  });
+
+  it.each([
+    { eventId: "evt_rfnb87u22tl2", delta: -3, outcome: "leverageDiscovered", title: "Agent Leverage Exposed", laterRoll: 0.99 },
+    { eventId: "evt_0omgehh5zfoo", delta: 0, outcome: "leverageSecured", title: "Agent Arrangement Stays Private", laterRoll: 0.01 },
+  ])("keeps the committed $outcome result through the delayed beat and older saves", ({ eventId, delta, outcome, title, laterRoll }) => {
+    const { event, state } = corruptAgentChoice(eventId);
+    const harness = progressionHarness(state);
+    harness.actions.resolveNarrativeEventChoice(event.id, 1);
+    const committed: GameState = JSON.parse(JSON.stringify(harness.state()));
+    expect(committed.scout.reputation).toBe(state.scout.reputation + delta);
+    expect(committed.contacts[CONTACT_ID]).toEqual(state.contacts[CONTACT_ID]);
+    const story = committed.activeStorylines[0];
+    expect(story).toMatchObject({ nextStageWeek: 10, context: { corruptAgentOutcome: outcome } });
+    expect(processActiveStorylines({ ...committed, currentWeek: 9 }, { next: () => laterRoll }).events).toEqual([]);
+    const due = { ...committed, currentWeek: 10 };
+    const result = processActiveStorylines(due, { next: () => laterRoll });
+    expect(result.events).toMatchObject([{ title }]);
+    expect(result.updatedStorylines[0].resolved).toBe(true);
+
+    const oldContext = { ...story.context };
+    delete oldContext.corruptAgentOutcome;
+    const oldState = { ...due, activeStorylines: [{ ...story, context: oldContext }] };
+    const repaired = processActiveStorylines(oldState, { next: () => laterRoll });
+    expect(repaired.events).toMatchObject([{ title }]);
+    expect(repaired.updatedStorylines[0].context.corruptAgentOutcome).toBe(outcome);
+    const noHistory = { ...oldState, consequenceState: createConsequenceEngineState() };
+    expect(processActiveStorylines(noHistory, { next: () => laterRoll }).events).toMatchObject([{ title: "Agent Case Closed" }]);
+  });
+
+  it("ends the exposed relationship once and does not bring the same agent back into the storyline", () => {
+    const { event, state } = corruptAgentChoice("evt_fkqsdfzcnxka");
+    const harness = progressionHarness(state);
+    harness.actions.resolveNarrativeEventChoice(event.id, 0);
+    const committed: GameState = JSON.parse(JSON.stringify(harness.state()));
+    expect(committed.scout.reputation).toBe(45);
+    expect(committed.contacts[CONTACT_ID]).toMatchObject({ relationship: 0, trustLevel: 0, loyalty: 60, dormant: true });
+    expect(committed.consequenceState.memories[`memory:${narrativeDecisionId(event.id)}:${CONTACT_ID}`]?.tags)
+      .toContain("endedWorkingRelationship");
+    const replay = progressionHarness(committed);
+    replay.actions.resolveNarrativeEventChoice(event.id, 0);
+    replay.actions.resolveNarrativeEventChoice(event.id, 1);
+    expect(replay.state()).toBe(committed);
+
+    const final = processActiveStorylines({ ...committed, currentWeek: 10 }, { next: () => 0.01 });
+    expect(final.events[0].description).toContain("Your working relationship with the agent ended.");
+    const next = { ...committed, activeStorylines: final.updatedStorylines,
+      scout: { ...committed.scout, reputation: 25 } };
+    expect(checkStorylineTriggers(next, { next: () => 0.01 })).toBeNull();
+    const other = { ...next.contacts[CONTACT_ID], id: "other-agent", name: "Another Agent", relationship: 60, dormant: false };
+    expect(checkStorylineTriggers({ ...next, contacts: { ...next.contacts, [other.id]: other } }, { next: () => 0.01 }))
+      .toMatchObject({ templateId: "corruptAgent", context: { agentId: other.id } });
+  });
+
+  it("commits the authored leverage default without changing its deadline or applying it twice", () => {
+    const { event, state } = corruptAgentChoice("evt_rfnb87u22tl2");
+    const registered = ensureNarrativeDecision(state, event);
+    const date = { season: 1, week: 10 };
+    const expired = expireDueDecisions(registered.consequenceState, date, 38);
+    const resolved = projectExpiredNarrativeDefaults({ ...registered, currentWeek: date.week, consequenceState: expired.state }, expired.expiredDecisionIds);
+    expect(expired.expiredDecisionIds).toEqual([narrativeDecisionId(event.id)]);
+    expect(resolved.narrativeEvents[0].selectedChoice).toBe(1);
+    expect(resolved.scout.reputation).toBe(37);
+    expect(resolved.activeStorylines[0]).toMatchObject({ nextStageWeek: 10, context: { corruptAgentOutcome: "leverageDiscovered" } });
+    expect(resolved.contacts[CONTACT_ID]).toEqual(state.contacts[CONTACT_ID]);
+    const reloaded: GameState = JSON.parse(JSON.stringify(resolved));
+    expect(projectExpiredNarrativeDefaults(reloaded, expired.expiredDecisionIds)).toBe(reloaded);
+    expect(processActiveStorylines(reloaded, { next: () => 0.99 }).events).toMatchObject([{ title: "Agent Leverage Exposed" }]);
+  });
+
+  it("restores the choice gate for an older storyline that advanced before its choice was resolved", () => {
+    const { event, state } = corruptAgentChoice("evt_rfnb87u22tl2");
+    const oldStory = { ...state.activeStorylines[0], currentStage: 2, nextStageWeek: 10, awaitingChoice: undefined };
+    const legacy = { ...state, currentWeek: 10, activeStorylines: [oldStory] };
+    const repaired = processActiveStorylines(legacy, { next: () => 0.99 });
+    expect(repaired.events).toEqual([]);
+    expect(repaired.updatedStorylines[0].awaitingChoice).toMatchObject({ eventId: event.id, nextStageWeek: 10 });
+    const registered = ensureNarrativeDecision({ ...legacy, activeStorylines: repaired.updatedStorylines }, event);
+    const expired = expireDueDecisions(registered.consequenceState, { season: 1, week: 10 }, 38);
+    const resolved = projectExpiredNarrativeDefaults({ ...registered, consequenceState: expired.state }, expired.expiredDecisionIds);
+    expect(resolved.activeStorylines[0].awaitingChoice).toBeUndefined();
+    expect(processActiveStorylines(resolved, { next: () => 0.99 }).events)
+      .toMatchObject([{ title: "Agent Leverage Exposed" }]);
   });
 
   it("routes and applies a terminal storyline choice before completion", () => {

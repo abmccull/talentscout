@@ -21,10 +21,18 @@ export function revealGamePortraits(
       ?? entityId,
   ))];
   // Loaded/domain-owned bindings are already validated and immutable. Revisiting
-  // a photographed player should not clone a lifetime of retained reservations.
+  // an unchanged reservation should not clone a lifetime of retained data.
+  const ledger = state.playerPortraits;
+  let availableLineage: boolean | undefined;
   if (playerIds.every((id) => {
-    const reservation = state.playerPortraits?.reservations["person:v1:" + id];
-    if (!reservation?.binding) return false;
+    const reservation = ledger?.reservations["person:v1:" + id];
+    if (!reservation) return false;
+    if (!reservation.binding) {
+      availableLineage ??= Array.from(catalog.values()).some(
+        (entry) => entry.allocationAllowed !== false && !ledger?.faceOwners[entry.canonicalFaceSha256],
+      );
+      if (availableLineage) return false;
+    }
     if (reservation.displayName) return true;
     const player = state.players?.[id] ?? state.retiredPlayers?.[id]
       ?? state.unsignedYouth?.[id]?.player

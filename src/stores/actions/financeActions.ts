@@ -1401,7 +1401,7 @@ export function createFinanceActions(get: GetState, set: SetState) {
       if (!player) return;
       const club = gameState.clubs[gameState.scout.currentClubId];
       if (!club) return;
-      if (wage < 100 || bonus < 0 || bonus > club.budget || contractLength < 1) return;
+      if (wage < 100 || bonus < 0 || contractLength < 1) return;
       const affordability = assessClubAffordability({
         club,
         players: gameState.players,
@@ -1420,7 +1420,7 @@ export function createFinanceActions(get: GetState, set: SetState) {
                 season: gameState.currentSeason,
                 type: "financial",
                 title: "Package Exceeds Club Budget",
-                body: `This offer would leave ${club.name} with ${Math.max(0, affordability.remainingWeeklyHeadroom).toLocaleString()} in weekly wage headroom and ${Math.max(0, affordability.remainingBudget).toLocaleString()} in transfer cash. Reduce the wage or bonus before opening talks.`,
+                body: `${club.name} cannot cover the player's wage or signing bonus within its current budget.`,
                 read: false,
                 actionRequired: false,
               },

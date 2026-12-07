@@ -12,6 +12,7 @@ import { getRecommendedOffer, getPersonalityDescription } from "@/engine/firstTe
 import { PlayerAvatar } from "@/components/game/PlayerAvatar";
 import { ClubCrest } from "@/components/game/ClubCrest";
 import { ScreenBackground } from "@/components/ui/screen-background";
+import { dossierMarketValue } from "@/components/game/player-profile/playerProfileFormatting";
 import {
   assessClubAffordability,
   buildTransferAddOnObligations,
@@ -372,7 +373,7 @@ export function NegotiationScreen() {
                       <span>Age {player.age}</span>
                     </div>
                     <p className="mt-1 text-sm text-emerald-400 font-medium">
-                      Market Value: {formatCurrency(player.marketValue)}
+                      Market Value: {dossierMarketValue(player.age, false, player.marketValue)}
                     </p>
                   </div>
                 </div>

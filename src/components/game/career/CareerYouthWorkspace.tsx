@@ -6,7 +6,7 @@ import { CareerPathChoicePanel } from "./CareerPathChoicePanel";
 import { ScoutDevelopmentPanel } from "./ScoutDevelopmentPanel";
 import { useGameStore } from "@/stores/gameStore";
 
-import type { ComponentProps } from "react";
+import { type ComponentProps, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CasePromiseAction } from "./CasePromiseAction";
@@ -50,6 +50,7 @@ import {
   type AgencyStrategicPressure,
 } from "@/engine/finance/agencyStrategy";
 import { PersonalStandingHistory } from "./PersonalStandingHistory";
+import { PROMOTION_WORK_LABELS, PromotionReceiptList } from "./PromotionReceiptList";
 import { formatStanding } from "@/engine/career/standingDisplay";
 import { attemptCareerTierAdvancement } from "@/engine/career/pathChoice";
 import { LIFESTYLE_TIERS } from "@/engine/finance/lifestyle";
@@ -180,16 +181,19 @@ export function CareerYouthWorkspace({
   youthPlacementReportCount,
 }: CareerYouthWorkspaceProps) {
   const requestedClientWork = useGameStore(s => s.requestedClientWork);
+  const openFiledReport = useGameStore(s => s.openFiledReport);
+  const [promotionReceiptsOpen, setPromotionReceiptsOpen] = useState(false);
   const reviewedSeason = gameState.currentSeason > 1
     ? gameState.currentSeason - 1
     : gameState.currentSeason;
   const seasonCaseReview = IS_YOUTH_EARLY_ACCESS
     ? deriveYouthSeasonCaseReview(gameState, reviewedSeason)
     : null;
-  const advancement = scout.careerPath === "club" || scout.careerPathChosen
+  const advancement = useMemo(() => scout.careerPath === "club" || scout.careerPathChosen
     ? attemptCareerTierAdvancement(scout, finances ?? undefined,
-      scout.careerPath === "club" ? "performanceReview" : "independentMilestone", gameState).decision
-    : undefined;
+      scout.careerPath === "club" ? "performanceReview" : "independentMilestone", gameState,
+      { includePromotionReceipts: promotionReceiptsOpen }).decision
+    : undefined, [scout, finances, gameState, promotionReceiptsOpen]);
   const promotionPortfolio = advancement?.promotionPortfolio;
 
   return (
@@ -263,10 +267,30 @@ export function CareerYouthWorkspace({
                     {" · "}{promotionPortfolio.categories}/{promotionPortfolio.requiredCategories} kinds of work
                   </p>
                   <p className="mt-2 text-sm leading-6 text-zinc-400">
-                    In the last {promotionPortfolio.reviewWeeks} weeks, each prospect contributes their strongest outcome.
+                    In the last {promotionPortfolio.reviewWeeks} weeks, each prospect earns points for their strongest outcome.
                     Earn one point for work delivered under a brief or to a paying client, two for a judgment supported by a later review,
-                    or three for a recorded academy signing or a subsequent breakthrough.
+                    or three for a recorded academy signing or a subsequent breakthrough. Breadth requires a different prospect for each credited kind of work.
                   </p>
+                  {promotionPortfolio.coveredKinds.length > 0 && (
+                    <p className="mt-2 text-sm text-zinc-300">
+                      Work kinds covered · {promotionPortfolio.coveredKinds.map(kind => PROMOTION_WORK_LABELS[kind]).join(", ")}
+                    </p>
+                  )}
+                  {scout.careerPath === "club" && !scout.currentClubId ? (
+                    <p className="mt-2 text-sm text-zinc-300">Employer work appears once you join a club.</p>
+                  ) : (
+                    <details open={promotionReceiptsOpen}
+                      onToggle={(event) => setPromotionReceiptsOpen(event.currentTarget.open)}
+                      className="mt-3 rounded-lg border border-white/10">
+                      <summary className="min-h-11 cursor-pointer px-3 py-3 text-sm font-semibold text-zinc-100 focus-visible:outline focus-visible:outline-2">
+                        View work counted for promotion
+                      </summary>
+                      {promotionPortfolio.receipts && (
+                        <PromotionReceiptList gameState={gameState} receipts={promotionPortfolio.receipts}
+                          onOpenPlayer={onOpenPlayerProfile} onOpenReport={openFiledReport} />
+                      )}
+                    </details>
+                  )}
                   {advancement.eligible && (
                     <p className="mt-2 text-sm text-emerald-300">
                       {scout.careerPath === "club" ? "Requirements met for the next performance review." : "Requirements met for the next weekly review."}

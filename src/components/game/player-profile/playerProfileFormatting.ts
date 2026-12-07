@@ -67,7 +67,9 @@ export function compareSeasonWeekDesc(
 
 /** Keep a prospect's model price private. Recorded fees can still appear in movement history. */
 export function publicMarketValue(age: number, isUnsigned: boolean, marketValue: number): number | null {
-  return isUnsigned || age <= 21 ? null : marketValue;
+  return !isUnsigned && Number.isFinite(age) && age > 21 && Number.isFinite(marketValue)
+    ? marketValue
+    : null;
 }
 
 export function dossierMarketValue(age: number, isUnsigned: boolean, marketValue: number): string {

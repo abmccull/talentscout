@@ -6,8 +6,11 @@ import { createCareerBalanceDiagnostics } from "./careerBalanceDiagnostics";
 function state() {
   return {
     currentSeason: 1, currentWeek: 1,
-    scout: { reputation: 10, careerTier: 1, careerPath: "independent" },
+    scout: { id: "scout", primarySpecialization: "youth", clubTrust: 50, reportsSubmitted: 0,
+      reputation: 10, careerTier: 1, careerPath: "independent" },
     contacts: { contact: { id: "contact", relationship: 50 } }, rivalScouts: {},
+    reports: {}, placementReports: {}, alumniRecords: [], playerMovementHistory: [],
+    performanceReviews: [], inbox: [],
     finances: { balance: 100, transactions: [{ week: 1, season: 1, amount: 100, description: "Opening", kind: "openingBalance" }], loans: [] },
     consequenceState: { decisions: {}, consequences: {}, callbacks: {}, facts: {}, memories: {}, obligations: {}, opportunityLocks: {}, metrics: {}, appliedEffects: {}, history: [] },
     narrativeEvents: [], clubDecisions: {},
@@ -27,6 +30,36 @@ describe("career balance diagnostic measurement", () => {
     expect(collector.finish().choices).toMatchObject({ policyActions: 0, acknowledgements: 1,
       maximumPolicyActionFreeWeeks: 1, policyActionFreeWeeks: 1 });
     expect(collector.finish().weekly).toHaveLength(2);
+  });
+
+  it("captures the recorded review and post-rollover promotion blockers independently", () => {
+    const collector = createCareerBalanceDiagnostics();
+    const value = state();
+    value.scout = { ...value.scout, careerPath: "club", careerPathChosen: true, careerTier: 2,
+      currentClubId: "club", reputation: 55 };
+    collector.observe(value, telemetry(), 0);
+
+    const review = { season: 1, outcome: "retained" as const, reportsSubmitted: 12, averageQuality: 80,
+      successfulRecommendations: 1, tablePoundsUsed: 0, tablePoundsSuccessful: 0, reputationChange: 0 };
+    const notice = { id: "promotion-blocked-s1", title: "Career Tier Unchanged", body: "Outcome portfolio shortfall.",
+      season: 2, week: 1, type: "feedback" as const, read: false, actionRequired: false };
+    value.currentSeason = 2;
+    value.performanceReviews.push(review);
+    value.inbox.push(notice);
+    collector.observe(value, telemetry(), 1);
+    expect(value.scout.careerTier).toBe(2);
+    value.inbox = [];
+    collector.observe(value, telemetry(), 1);
+
+    expect(collector.finish().careerReviews).toEqual([expect.objectContaining({
+      completedSeason: 1, observedAt: { season: 2, week: 1 }, review,
+      recordedPromotionNotice: { id: notice.id, title: notice.title, body: notice.body },
+      careerAtObservation: expect.objectContaining({ tier: 2, path: "club", clubId: "club" }),
+      nextTierAtObservation: expect.objectContaining({
+        source: "performanceReview", currentTier: 2, targetTier: 3, eligible: false,
+        blockers: ["outcomePortfolio"], portfolio: expect.objectContaining({ points: 0, requiredPoints: 6 }),
+      }),
+    })]);
   });
   it("records an actual later applied consequence once even after its live record is compacted", () => {
     const collector = createCareerBalanceDiagnostics();
@@ -60,11 +93,15 @@ describe("career balance diagnostic measurement", () => {
       { week: 2, season: 1, amount: 200, description: "Loan", category: "debt", referenceId: "loan" },
       { week: 2, season: 1, amount: 30, description: "Sale", category: "clientRevenue", referenceId: "sale" },
       { week: 2, season: 1, amount: 30, description: "Duplicate sale", category: "clientRevenue", referenceId: "sale" },
+      { week: 2, season: 1, amount: 400, description: "Monthly salary" },
+      { week: 2, season: 1, amount: 300, description: "Starter scouting stipend" },
+      { week: 2, season: 1, amount: 1_200, description: "Seasonal football-market dividend" },
     );
-    value.finances!.balance = 360;
+    value.finances!.balance = 2_260;
     collector.observe(value, telemetry(), 1);
-    expect(collector.finish().finance).toMatchObject({ initialBalance: 100, finalBalance: 360,
-      grossCashInExcludingOpening: 260, earnedClassifiedReceipts: 60,
+    expect(collector.finish().finance).toMatchObject({ initialBalance: 100, finalBalance: 2_260,
+      grossCashInExcludingOpening: 2_160, earnedClassifiedReceipts: 460, unclassifiedPositiveCash: 1_500,
+      ledgerBalanceDifference: 0,
       duplicateTransactionReferences: [{ referenceId: "sale", count: 2 }] });
   });
   it("counts each narrative ID once and exposes exact wording repeated across distinct events", () => {

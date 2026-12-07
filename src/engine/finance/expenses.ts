@@ -526,6 +526,7 @@ export function processWeeklyFinances(
     season: currentSeason,
     amount: monthlyIncome,
     description: "Monthly salary",
+    ...(monthlyIncome > 0 && { category: "salary" }),
     referenceId: `${payrollReference}:scout-income`,
   });
 

@@ -91,10 +91,10 @@ test.describe("World archive", () => {
             ],
             players: [{
               playerId: player.id,
-              age: player.age,
+              age: 19,
               position: player.position,
               currentAbility: player.currentAbility,
-              marketValue: player.marketValue,
+              marketValue: 975_000,
               registeredClubId: champion.id,
               contractClubId: champion.id,
               status: "contracted",
@@ -133,6 +133,8 @@ test.describe("World archive", () => {
     await expect(archive).toContainText(names.player);
     await expect(archive).toContainText("Avery Morgan");
     await expect(archive).not.toContainText(/current ability/i);
+    await expect(archive.getByText(/contracted · Unvalued/)).toBeVisible();
+    await expect(archive).not.toContainText("£975K");
     const dismissAchievement = gamePage.page.getByRole("button", {
       name: "Dismiss achievement notification",
     });

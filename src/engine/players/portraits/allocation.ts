@@ -1,8 +1,8 @@
 import { pendingVisualDNA, portraitCheckpoint, sameDNA, withVisualIdentity } from "./identity";
 import { canonicalPlayers, portraitDisplayName, validatePortraitState } from "./state";
-import type { CatalogEntry, GameDate, PlayerPortraitState, PlayerVisualIdentity, PortraitCatalog, PortraitPlayer, PortraitReservation, PortraitResolution, PortraitWorld, VisibilityReason } from "./types";
-function affinity(identity: PlayerVisualIdentity, entry: CatalogEntry): number {
-  const dna = pendingVisualDNA(identity);
+import type { CatalogEntry, GameDate, PlayerPortraitState, PlayerVisualIdentity, PortraitCatalog, PortraitPlayer, PortraitReservation, PortraitResolution, PortraitWorld, VisibilityReason, VisualDNA } from "./types";
+
+function affinity(dna: VisualDNA, entry: CatalogEntry): number {
   // Preference only. Authored catalog adoption is not exact generated DNA fidelity.
   return Number(dna.skinTone === entry.anchors.skinTone) * 8
     + Number(dna.hairTexture === entry.anchors.hairTexture) * 4
@@ -11,18 +11,22 @@ function affinity(identity: PlayerVisualIdentity, entry: CatalogEntry): number {
 }
 function choose(reservation: PortraitReservation, ledger: PlayerPortraitState, catalog: PortraitCatalog): CatalogEntry | undefined {
   const identity = reservation.identity;
-  return [...catalog.values()].filter((entry) => {
-    if (entry.allocationAllowed === false) return false;
-    if (ledger.faceOwners[entry.canonicalFaceSha256]) return false;
-    if (entry.provenance === "identity-generated") {
-      return entry.targetIdentityId === identity.identityId && entry.targetSeed === identity.seed
-        && sameDNA(entry.anchors, pendingVisualDNA(identity));
+  let dna: VisualDNA | undefined;
+  let best: CatalogEntry | undefined;
+  let bestScore = -1;
+  for (const entry of catalog.values()) {
+    if (entry.allocationAllowed === false || ledger.faceOwners[entry.canonicalFaceSha256]) continue;
+    const targeted = entry.provenance === "identity-generated";
+    if (targeted && (entry.targetIdentityId !== identity.identityId || entry.targetSeed !== identity.seed)) continue;
+    dna ??= pendingVisualDNA(identity);
+    if (targeted && !sameDNA(entry.anchors, dna)) continue;
+    const score = targeted ? Number.POSITIVE_INFINITY : affinity(dna, entry);
+    if (!best || score > bestScore || (score === bestScore && entry.lineageId.localeCompare(best.lineageId) < 0)) {
+      best = entry;
+      bestScore = score;
     }
-    return true;
-  }).sort((left, right) => {
-    const targeted = Number(right.provenance === "identity-generated") - Number(left.provenance === "identity-generated");
-    return targeted || affinity(identity, right) - affinity(identity, left) || left.lineageId.localeCompare(right.lineageId);
-  })[0];
+  }
+  return best;
 }
 function bind(ledger: PlayerPortraitState, reservation: PortraitReservation, catalog: PortraitCatalog): void {
   if (reservation.binding) return;

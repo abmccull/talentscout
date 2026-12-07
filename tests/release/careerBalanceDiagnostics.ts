@@ -1,11 +1,14 @@
 import { createHash } from "node:crypto";
+import { attemptCareerTierAdvancement } from "@/engine/career/pathChoice";
+import type { CareerPromotionPortfolioSource } from "@/engine/career/promotionPortfolio";
 import type { GameState } from "@/engine/core/types";
+import { ledgerTransactionCategory } from "@/engine/finance/dashboard";
 import type { AutonomousCareerTelemetry } from "./autonomousYouthCareerDriver";
 
 type SampleState = Pick<GameState,
   "currentSeason" | "currentWeek" | "scout" | "finances" | "contacts" |
-  "rivalScouts" | "narrativeEvents" | "consequenceState" | "clubDecisions"
->;
+  "rivalScouts" | "narrativeEvents" | "consequenceState" | "clubDecisions" | "performanceReviews" | "inbox"
+> & CareerPromotionPortfolioSource;
 type Decision = GameState["consequenceState"]["decisions"][string];
 type Consequence = GameState["consequenceState"]["consequences"][string];
 
@@ -17,12 +20,38 @@ const countBy = (values: string[]) => values.reduce<Record<string, number>>((cou
   return counts;
 }, {});
 
+function observeCareerReview(state: SampleState) {
+  const completedSeason = state.currentSeason - 1;
+  const review = state.performanceReviews.find((item) => item.season === completedSeason);
+  const notice = state.inbox.find((item) => item.id === `promotion-blocked-s${completedSeason}`);
+  const { scout, finances } = state;
+  const source = scout.careerPath === "club" ? "performanceReview" : "independentMilestone";
+  const { decision } = attemptCareerTierAdvancement(scout, finances, source, state);
+  return {
+    completedSeason,
+    observedAt: { season: state.currentSeason, week: state.currentWeek },
+    review: review ? clone(review) : null,
+    recordedPromotionNotice: notice ? { id: notice.id, title: notice.title, body: notice.body } : null,
+    careerAtObservation: {
+      path: scout.careerPath, tier: scout.careerTier, reputation: scout.reputation,
+      clubId: scout.currentClubId ?? null, clubTrust: scout.clubTrust,
+      employmentStatus: scout.employmentContract?.status ?? null,
+    },
+    nextTierAtObservation: {
+      source: decision.source, currentTier: decision.currentTier, targetTier: decision.targetTier ?? null,
+      eligible: decision.eligible, blockers: decision.blockers,
+      portfolio: decision.promotionPortfolio ?? null,
+    },
+  };
+}
+
 /** Read-only diagnostics. Nothing here selects actions, changes rules or supplies human verdicts. */
 export function createCareerBalanceDiagnostics() {
   const decisions = new Map<string, Decision>();
   const consequences = new Map<string, Consequence>();
   const narratives = new Map<string, GameState["narrativeEvents"][number]>();
   const clubDecisions = new Map<string, GameState["clubDecisions"][string]>();
+  const careerReviews: Array<ReturnType<typeof observeCareerReview>> = [];
   const weekly = new Map<number, {
     tick: number; season: number; week: number; policyActions: number;
     acknowledgements: number; balance: number | null; debt: number;
@@ -39,6 +68,7 @@ export function createCareerBalanceDiagnostics() {
   let initialMetrics: Record<string, number> | undefined;
   let initialBalance: number | null = null;
   let latestTick = 0;
+  let latestSeason: number | undefined;
   let finalConsequenceIds = new Set<string>();
 
   function observe(state: SampleState, telemetry: AutonomousCareerTelemetry, tick: number): void {
@@ -46,6 +76,10 @@ export function createCareerBalanceDiagnostics() {
       initialBalance = state.finances?.balance ?? null;
       initialMetrics = { ...state.consequenceState.metrics };
     }
+    if (latestSeason !== undefined && state.currentSeason > latestSeason) {
+      careerReviews.push(observeCareerReview(state));
+    }
+    latestSeason = state.currentSeason;
     latestTick = tick;
     for (const value of Object.values(state.consequenceState.decisions)) decisions.set(value.id, clone(value));
     for (const value of Object.values(state.consequenceState.consequences)) consequences.set(value.id, clone(value));
@@ -132,6 +166,7 @@ export function createCareerBalanceDiagnostics() {
           "Positive cash includes debt/asset movements; earned classified receipts are reported separately.",
           "Matched policy outcomes are descriptive; no equal-outcome or invented balance threshold is applied.",
           "The underlying canonical harness retains its existing correctness, economy, memory and serialization assertions.",
+          "Next-tier blockers are sampled after rollover; the retained review and promotion notice describe what was actually recorded.",
         ],
       },
       canonicalTicksObserved: latestTick,
@@ -176,8 +211,8 @@ export function createCareerBalanceDiagnostics() {
         grossCashInExcludingOpening: sum(cashMovements.filter((value) => value.amount > 0).map((value) => value.amount)),
         grossCashOut: -sum(cashMovements.filter((value) => value.amount < 0).map((value) => value.amount)),
         earnedClassifiedReceipts: sum(cashMovements.filter((value) => value.amount > 0 &&
-          ["salary", "clientRevenue", "placement", "bonus"].includes(value.category ?? "")).map((value) => value.amount)),
-        unclassifiedPositiveCash: sum(cashMovements.filter((value) => value.amount > 0 && !value.category).map((value) => value.amount)),
+          ["salary", "clientRevenue", "placement", "bonus"].includes(ledgerTransactionCategory(value) ?? "")).map((value) => value.amount)),
+        unclassifiedPositiveCash: sum(cashMovements.filter((value) => value.amount > 0 && !ledgerTransactionCategory(value)).map((value) => value.amount)),
         duplicateTransactionReferences,
         transactionCount: transactions.length,
         ledgerBalanceDifference: final?.balance === null || final?.balance === undefined
@@ -195,6 +230,7 @@ export function createCareerBalanceDiagnostics() {
       reportOutcomes: countBy([...clubDecisions.values()].map((decision) => decision.outcome)),
       finalCareer: final ? { reputation: final.reputation, tier: final.careerTier,
         path: final.careerPath, rivalWins: final.rivalWins, rivalLosses: final.rivalLosses } : null,
+      careerReviews,
       // These are actual persisted, generated records, retained for reviewing counterexamples.
       weekly: samples, decisionRecords: allDecisions, consequenceRecords: allConsequences,
       narrativeRecords: allNarratives, clubDecisionRecords: [...clubDecisions.values()],

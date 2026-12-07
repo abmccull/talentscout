@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ScreenBackground } from "@/components/ui/screen-background";
 import { useGameStore } from "@/stores/gameStore";
@@ -24,6 +24,9 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
   const game = useGameStore((s) => s.gameState);
   const [diagram, setDiagram] = useFieldDiagram();
   const surface = useFieldworkController();
+  const markButton = useRef<HTMLButtonElement>(null);
+  const readingSummary = useRef<HTMLElement>(null);
+  const moveFocusAfterMark = useRef(false);
   const [selection, setSelection] = useState<string>();
   const [message, setMessage] = useState("");
   const visit = session.fieldAccount!;
@@ -50,6 +53,11 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
   const background = fieldGroundArt(ground);
   const savedMark = marks.find((m) => m.factId === fact?.factId);
   const marked = Boolean(savedMark);
+  useLayoutEffect(() => {
+    if (!moveFocusAfterMark.current) return;
+    moveFocusAfterMark.current = false;
+    (marked ? readingSummary.current : markButton.current)?.focus();
+  }, [marked]);
   const draft =
     session.fieldReadingDraft?.factId === fact?.factId ? session.fieldReadingDraft?.reading : undefined;
   const reading = {
@@ -142,18 +150,29 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
               {fact.subject && (
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <Button
+                    ref={markButton}
                     data-testid="fieldwork-mark"
                     data-tutorial-id="fieldwork-mark"
                     variant="outline"
                     className="min-h-11"
                     disabled={marked}
-                    onClick={() => {
+                    onClick={(event) => {
+                      moveFocusAfterMark.current = event.detail === 0;
                       if (store().fileFieldFact(fact.factId)) setMessage("Observation saved in your notebook.");
+                      else moveFocusAfterMark.current = false;
                     }}
                   >
                     {marked ? "Marked in notebook" : "Mark observation"}
                   </Button>
-                {marked && <Button variant="outline" className="min-h-11" onClick={()=>{if(store().undoFieldMark(fact.factId))setMessage("Mark removed. The witnessed passage remains available.");}}>Undo mark</Button>}
+                  {marked && (
+                    <Button variant="outline" className="min-h-11" onClick={(event) => {
+                      moveFocusAfterMark.current = event.detail === 0;
+                      if (store().undoFieldMark(fact.factId)) setMessage("Mark removed. The witnessed passage remains available.");
+                      else moveFocusAfterMark.current = false;
+                    }}>
+                      Undo mark
+                    </Button>
+                  )}
                   {area && (
                     <button
                       type="button"
@@ -170,7 +189,7 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
               <FieldTerms text={fact.text} />
               {marked && (
                 <details className="mt-4">
-                  <summary className="min-h-11 cursor-pointer py-2 text-sm">Add your reading</summary>
+                  <summary ref={readingSummary} className="min-h-11 cursor-pointer py-2 text-sm">Add your reading</summary>
                   <div className="grid max-w-lg gap-3">
                     <label className="text-sm">
                       Your assessment

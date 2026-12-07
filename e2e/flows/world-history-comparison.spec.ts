@@ -104,10 +104,10 @@ test.describe("World archive comparisons", () => {
             firstName: firstPlayer.firstName,
             lastName: firstPlayer.lastName,
             nationality: firstPlayer.nationality,
-            age: firstPlayer.age - (2 - season),
+            age: 18 + season,
             position: firstPlayer.position,
             currentAbility: firstPlayer.currentAbility - (2 - season) * 5,
-            marketValue: Math.max(1, firstPlayer.marketValue - (2 - season) * 50_000),
+            marketValue: 975_000,
             registeredClubId: firstClub.id,
             contractClubId: firstClub.id,
             status: "contracted",
@@ -128,10 +128,10 @@ test.describe("World archive comparisons", () => {
             firstName: secondPlayer.firstName,
             lastName: secondPlayer.lastName,
             nationality: secondPlayer.nationality,
-            age: secondPlayer.age - (2 - season),
+            age: 26 + season,
             position: secondPlayer.position,
             currentAbility: secondPlayer.currentAbility,
-            marketValue: secondPlayer.marketValue,
+            marketValue: 3_200_000,
             registeredClubId: secondClub.id,
             contractClubId: secondClub.id,
             status: "contracted",
@@ -175,6 +175,11 @@ test.describe("World archive comparisons", () => {
     await expect(archive.getByRole("table")).toContainText(names.firstPlayer);
     await expect(archive.getByRole("table")).toContainText(names.secondPlayer);
     await expect(archive).not.toContainText(/current ability|potential ability|report influence|internal reputation/i);
+    await archive.locator("details").filter({ hasText: "Age 19" }).locator("summary").click();
+    await expect(archive.getByText("Age 19 · Contracted · Unvalued")).toBeVisible();
+    await expect(archive).not.toContainText("£975K");
+    await archive.locator("details").filter({ hasText: "Age 27" }).locator("summary").click();
+    await expect(archive.getByText("Age 27 · Contracted · £3.2M")).toBeVisible();
 
     await archive.getByRole("button", { name: "Clubs" }).click();
     await expect(archive.getByRole("table")).toContainText(names.firstClub);

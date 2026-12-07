@@ -239,6 +239,7 @@ export function attemptCareerTierAdvancement(
   finances: FinancialRecord | undefined,
   source: CareerTierAdvancementSource,
   portfolio?: CareerPromotionPortfolioSource,
+  options?: { includePromotionReceipts?: boolean },
 ): CareerTierAdvancementResult {
   const currentTier = getAdvancementCurrentTier(scout, finances, source);
   const currentRole = deriveCareerRoleProfile({ scout, finances, tier: currentTier });
@@ -272,7 +273,8 @@ export function attemptCareerTierAdvancement(
   let agencyHealth: CareerTierAdvancementDecision["agencyHealth"];
   const promotionPortfolio = scout.primarySpecialization === "youth" && targetTier >= 3
     ? careerPromotionWork(portfolio?.scout.id === scout.id ? portfolio : undefined, finances, targetTier as 3 | 4 | 5,
-      source === "performanceReview" ? scout.currentClubId : undefined)
+      source === "performanceReview" ? scout.currentClubId : undefined,
+      options?.includePromotionReceipts && (source !== "performanceReview" || Boolean(scout.currentClubId)))
     : undefined;
 
   if (!hasRequiredCoursesForTier(

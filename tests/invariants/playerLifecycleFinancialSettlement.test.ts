@@ -4,6 +4,7 @@ import type {
   ClubFinancialObligation,
   FreeAgent,
   FreeAgentPool,
+  GameState,
   LoanDeal,
   Player,
 } from "@/engine/core/types";
@@ -12,6 +13,8 @@ import {
   resolvePlayerMovements,
   type LifecycleWorldState,
 } from "@/engine/world/playerLifecycle";
+import { createFinanceActions } from "@/stores/actions/financeActions";
+import type { GameStoreState } from "@/stores/gameStoreTypes";
 
 vi.mock("@/lib/activeSaveProvider", () => ({
   getActiveSaveProvider: async () => ({ save: async () => undefined }),
@@ -117,6 +120,50 @@ function emptyTick(): TickResult {
 }
 
 describe("player lifecycle financial settlement", () => {
+  it("records an unaffordable free-agent offer without changing the club budget or market", () => {
+    const freeAgent: FreeAgent = {
+      playerId: "p1",
+      country: "england",
+      releasedFrom: "a",
+      releasedSeason: 2,
+      weeksInPool: 1,
+      maxWeeksInPool: 12,
+      wageExpectation: 800,
+      signingBonusExpectation: 1_300,
+      discoverySource: "contactTip",
+      discoveredByScout: true,
+      npcInterest: [],
+      status: "available",
+    };
+    const initial = {
+      ...world(
+        { p1: player({ clubId: undefined, contractClubId: undefined, wage: 0 }) },
+        { b: club("b", { budget: 500 }) },
+        { freeAgentPool: emptyPool([freeAgent]) },
+      ),
+      scout: { currentClubId: "b" },
+      currentSeason: 2,
+      currentWeek: 3,
+      freeAgentNegotiations: [],
+      inbox: [],
+    } as unknown as GameState;
+    let store = { gameState: initial } as GameStoreState;
+    const actions = createFinanceActions(() => store, (patch) => {
+      store = { ...store, ...(typeof patch === "function" ? patch(store) : patch) };
+    });
+
+    actions.initiateFreeAgentNegotiation("p1", 800, 1_300, 3);
+
+    const result = store.gameState!;
+    expect(result.inbox).toEqual([
+      expect.objectContaining({ type: "financial", title: "Package Exceeds Club Budget" }),
+    ]);
+    expect(result.clubs.b.budget).toBe(500);
+    expect(result.players.p1.clubId).toBeUndefined();
+    expect(result.freeAgentPool).toBe(initial.freeAgentPool);
+    expect(result.freeAgentNegotiations).toEqual([]);
+  });
+
   it("charges only the loan fee upfront and persists weekly wage contributions as obligations", () => {
     const input = world(
       {

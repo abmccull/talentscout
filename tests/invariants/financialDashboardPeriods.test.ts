@@ -56,7 +56,7 @@ describe("financial dashboard period semantics", () => {
           week: 4,
           season: 1,
           amount: 2_400,
-          description: "Monthly salary",
+          description: "Scout payroll",
           referenceId: "monthly-finance:s1w4:scout-income",
         },
         {
@@ -64,8 +64,9 @@ describe("financial dashboard period semantics", () => {
           season: 1,
           amount: 2_400,
           description: "Monthly salary",
-          referenceId: "monthly-finance:s1w8:scout-income",
         },
+        { week: 1, season: 1, amount: 300, description: "Starter scouting stipend" },
+        { week: 1, season: 1, amount: 1_200, description: "Seasonal football-market dividend" },
       ],
     };
 

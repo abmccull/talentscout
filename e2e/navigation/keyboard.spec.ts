@@ -3,28 +3,33 @@ import { KEY_TO_SCREEN } from "../helpers/selectors";
 
 const IS_YOUTH_EARLY_ACCESS = process.env.NEXT_PUBLIC_YOUTH_EARLY_ACCESS !== "false";
 
-test.describe("Planned full-game keyboard shortcuts", () => {
+test.describe("Full-edition keyboard shortcuts", () => {
   test.skip(
     IS_YOUTH_EARLY_ACCESS,
-    "The old numbered full-game shortcut map is not part of the six-workspace Youth Scout EA shell.",
+    "This suite exercises full-edition workspace routes.",
   );
   test.beforeEach(async ({ gamePage }) => {
     await gamePage.goto();
     await gamePage.injectMidGameState("youth");
   });
 
-  test.describe("Number keys 1-8", () => {
+  test.describe("Number keys 1–6", () => {
     for (const [key, screen] of Object.entries(KEY_TO_SCREEN)) {
       test(`pressing ${key} navigates to ${screen}`, async ({ gamePage }) => {
         // Start from dashboard
         await gamePage.setScreen("dashboard");
         await gamePage.page.keyboard.press(key);
-        await gamePage.page.waitForTimeout(300);
-
-        const current = await gamePage.getCurrentScreen();
-        expect(current).toBe(screen);
+        await expect.poll(() => gamePage.getCurrentScreen()).toBe(screen);
       });
     }
+
+    test("unassigned number keys leave the current workspace in place", async ({ gamePage }) => {
+      await gamePage.setScreen("dashboard");
+      for (const key of ["7", "8"]) {
+        await gamePage.page.keyboard.press(key);
+        expect(await gamePage.getCurrentScreen()).toBe("dashboard");
+      }
+    });
   });
 
   test.describe("Escape key", () => {

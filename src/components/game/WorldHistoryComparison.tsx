@@ -10,6 +10,7 @@ import {
   type PlayerArchiveTimeline,
 } from "@/engine/world/historyComparison";
 import type { WorldHistoryState } from "@/engine/world/worldHistory";
+import { dossierMarketValue } from "@/components/game/player-profile/playerProfileFormatting";
 
 type ComparisonKind = "player" | "club" | "manager";
 type ArchiveTimeline = PlayerArchiveTimeline | ClubArchiveTimeline | ManagerArchiveTimeline;
@@ -41,15 +42,6 @@ const KIND_OPTIONS = [
   { id: "club", label: "Clubs", Icon: Building2 },
   { id: "manager", label: "Managers", Icon: UsersRound },
 ] as const;
-
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-GB", {
-    style: "currency",
-    currency: "GBP",
-    notation: "compact",
-    maximumFractionDigits: 1,
-  }).format(value);
-}
 
 function formatStatus(value: string): string {
   return value.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (letter) => letter.toUpperCase());
@@ -182,7 +174,7 @@ function PlayerTimelinePanel({
                   </span>
                 </summary>
                 <div className="border-t border-zinc-800 px-3 py-3 text-xs text-zinc-300">
-                  <p>Age {season.age} · {formatStatus(season.status)} · {formatMoney(season.marketValue)}</p>
+                  <p>Age {season.age} · {formatStatus(season.status)} · {dossierMarketValue(season.age, false, season.marketValue)}</p>
                   {season.performance && (
                     <p className="mt-1">{season.performance.starts} starts · {season.performance.goals} goals · {season.performance.assists} assists</p>
                   )}

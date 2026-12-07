@@ -129,7 +129,7 @@ describe("opening discovery case", () => {
       fieldAccount: { witnessed: [] },
       fieldPitches: [{ ground: firstPitch, account: { witnessed: [{ facts: [fact] }] } }],
       eyeTestMarks: [{ id: "note:first-pitch", playerId: lead, factId: fact.factId }],
-    } as ObservationSession;
+    } as unknown as ObservationSession;
     state.veteranPrologue = { activityType: "academyTrialDay" } as GameState["veteranPrologue"];
 
     const resolved = claimMarkedOpeningDiscovery(state, session, lead);

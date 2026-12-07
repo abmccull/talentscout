@@ -280,6 +280,18 @@ export function applyNarrativeRelationshipChoice(
       memoryValence = -75;
       memoryIntensity = 90;
       break;
+    case "agentExpose": {
+      const committed = state.activeStorylines.find((storyline) => storyline.id === event.storylineId
+        && storyline.templateId === "corruptAgent" && storyline.context.agentId === contactId
+        && storyline.context.corruptAgentOutcome === "publicExposure" && storyline.context.corruptAgentChoiceEventId === event.id);
+      if (!committed || state.consequenceState.appliedEffects[`effect:${narrativeDecisionId(event.id)}:relationship:relationship`]) return state;
+      relationshipDelta = -contact.relationship;
+      trustDelta = -(contact.trustLevel ?? contact.relationship);
+      memoryTags = ["exposedMisconduct", "endedWorkingRelationship"];
+      memoryValence = -80;
+      memoryIntensity = 90;
+      break;
+    }
     case "doubleDealLeverage":
       trustDelta = -5;
       loyaltyDelta = -5;
