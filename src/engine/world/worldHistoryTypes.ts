@@ -8,8 +8,6 @@ import type {
 } from "@/engine/core/types";
 import type { ClubRecruitmentDoctrine } from "./recruitmentDoctrineTypes";
 
-export const WORLD_HISTORY_VERSION = 1 as const;
-
 export type PlayerCareerStatus =
   | "contracted"
   | "onLoan"
@@ -196,7 +194,7 @@ export interface WorldSeasonHistory {
 }
 
 export interface WorldHistoryState {
-  version: typeof WORLD_HISTORY_VERSION;
+  version: 1;
   /** Highest completed season ever accepted, including trimmed seasons. */
   latestRecordedSeason: number;
   seasons: WorldSeasonHistory[];

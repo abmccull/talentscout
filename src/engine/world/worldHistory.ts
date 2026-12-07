@@ -38,12 +38,12 @@ import type {
   WorldSeasonHistory,
 } from "@/engine/world/worldHistoryTypes";
 import {
-  WORLD_HISTORY_VERSION,
   sortPlayerMovementArchiveSummaries,
   summarizePlayerMovement,
 } from "@/engine/world/worldHistoryTypes";
-import { deriveClubRecruitmentDoctrine } from "@/engine/world/recruitmentIdentity";
-export { WORLD_HISTORY_VERSION } from "@/engine/world/worldHistoryTypes";
+import {
+  deriveClubRecruitmentDoctrine,
+} from "@/engine/world/recruitmentIdentity";
 export type {
   ArchivedClubProfile,
   ArchivedDoctrineValues,
@@ -60,6 +60,7 @@ export type {
   WorldSeasonHistory,
 } from "@/engine/world/worldHistoryTypes";
 
+export const WORLD_HISTORY_VERSION: WorldHistoryState["version"] = 1;
 export const WORLD_HISTORY_MAX_SEASONS = 30;
 
 /** Minimal authoritative snapshot needed to write a season record. */
