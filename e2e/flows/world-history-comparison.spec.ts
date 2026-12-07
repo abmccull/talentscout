@@ -235,6 +235,7 @@ test.describe("World archive comparisons", () => {
     );
     expect(overflow).toBeLessThanOrEqual(1);
     await expect(archive.getByLabel("First comparison subject")).toBeVisible();
+    await expect(archive.getByRole("row", { name: /Archived seasons/ })).toBeInViewport({ ratio: 1 });
     const mobileAxe = await new AxeBuilder({ page: gamePage.page })
       .include("#world-history-drawer")
       .analyze();

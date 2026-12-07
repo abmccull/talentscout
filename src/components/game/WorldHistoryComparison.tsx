@@ -385,8 +385,7 @@ export function WorldHistoryComparison({
   return (
     <section data-testid="world-history-comparison" aria-labelledby="world-history-comparison-title" className="mt-3">
       <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3">
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-amber-300">Observable comparison</p>
-        <h3 id="world-history-comparison-title" className="mt-1 text-base font-semibold text-white">Compare careers across seasons</h3>
+        <h3 id="world-history-comparison-title" className="text-base font-semibold text-white">Compare careers across seasons</h3>
         <p className="mt-1 text-xs leading-relaxed text-zinc-400">
           Built from played results, explicit appearances, public values, and resolved movements—never hidden ability.
         </p>
@@ -411,26 +410,26 @@ export function WorldHistoryComparison({
 
       {options.length > 0 ? (
         <>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <label>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:gap-3">
+            <label className="min-w-0">
               <span className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">First subject</span>
               <select
                 aria-label="First comparison subject"
                 value={leftId}
                 onChange={(event) => updateSelection(0, event.target.value)}
-                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-sm text-zinc-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
+                className="mt-1 min-h-11 w-full truncate rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-sm text-zinc-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
               >
                 {options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
               </select>
             </label>
-            <label>
+            <label className="min-w-0">
               <span className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">Second subject</span>
               <select
                 aria-label="Second comparison subject"
                 value={rightId ?? ""}
                 disabled={options.length < 2}
                 onChange={(event) => updateSelection(1, event.target.value)}
-                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-sm text-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
+                className="mt-1 min-h-11 w-full truncate rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-sm text-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
               >
                 {options.length < 2 && <option value="">Archive another subject to compare</option>}
                 {options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
