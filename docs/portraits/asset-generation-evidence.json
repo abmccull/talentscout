@@ -318,6 +318,1028 @@
       "deliveredLineages": 112,
       "ageImages": 896,
       "portraitBytes": 3385966
+    },
+    {
+      "date": "2026-12-07",
+      "generator": "OpenAI built-in image generation",
+      "deliverable": "30-season retained portrait capacity",
+      "sourceMasters": [
+        {
+          "atlas": "atlas-32",
+          "sourceAtlasId": "s30-root-01",
+          "sha256": "f0931e238fd360962c04b62c3580e8e834e6ba8b9179a4f46504137999c03407",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 7,
+              "reason": "The blond wave, high forehead and cheek geometry overlap the second lineage too closely in a thumbnail."
+            },
+            {
+              "row": 5,
+              "reason": "Too close to installed lead-atlas-5-r7 in the brow, deep-set eyes, angular lower face and crown."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-33",
+          "sourceAtlasId": "s30-root-02",
+          "sha256": "20634140e13b7533642f830a1f421c13db5b3a310df69bc4d786a187faf1d3b2",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 5,
+              "reason": "The first tile reads like a young adult due to its mature jaw and upper-lip shadow."
+            },
+            {
+              "row": 6,
+              "reason": "The high coiled hair, nose and lower-face shape too closely overlap s30-root-01-r7 across the teen and prime portraits."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-34",
+          "sourceAtlasId": "s30-root-03",
+          "sha256": "bb5e3e3b826430f907fadfb226eeffd8f7630c30546cf804fb6b2b04bc7a6b3b",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 6,
+              "reason": "Dark wave, narrow lips and adult jaw are too similar to other already approved narrow-faced rows in this group."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-35",
+          "sourceAtlasId": "s30-root-04",
+          "sha256": "bd8280486f985e3484e47cb5b9f9e4e1efb4e3d5c3e90b23f8a4de683b99c9ae",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 4,
+              "reason": "The dark middle part and tall bone structure overlap the first lineage too strongly in a narrow layout."
+            },
+            {
+              "row": 1,
+              "reason": "The brow and wide nose, rectangular opening face and adult jaw read too similarly to s30-root-11-r8."
+            },
+            {
+              "row": 3,
+              "reason": "The prominent curly crown, rounded teen face and mouth shape overlap existing team-atlas-03-r01."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-36",
+          "sourceAtlasId": "s30-root-05",
+          "sha256": "6e85c719bc778b5d0ccc3e2f80f1b89c88533229c3299fbbd0b508225d8b3e9c",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 7,
+              "reason": "The sharply bunched high crop and lower jaw overlap the second lineage and other short-coil shapes in this batch."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-37",
+          "sourceAtlasId": "s30-root-06",
+          "sha256": "3decfcbf5669f427cf4b9fd41b960581c504a191666324ddf67dc1c30ba50ab9",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 0,
+              "reason": "Deep brow furrow, hard jaw and full adult proportions weaken the credibility of the first age-15 tile."
+            },
+            {
+              "row": 3,
+              "reason": "The tightly curled silhouette and broad face are too close to installed lead-atlas-5-r7 at the 15 and 27 checkpoints."
+            },
+            {
+              "row": 7,
+              "reason": "The young and prime short black crop, square lower face and eye geometry are too close to s30-team-05-r8 in the cross-group thumbnail comparison."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-38",
+          "sourceAtlasId": "s30-root-07",
+          "sha256": "a08d9c914eff3087646eb992b08b031f4971316e7d14fddbb4d60d72f414d6ee",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": []
+        },
+        {
+          "atlas": "atlas-39",
+          "sourceAtlasId": "s30-root-08",
+          "sha256": "7e460a6f80fd173bf663eb3cc26b5035b2a6cef99ae37db46f3d337c5d72d71e",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 1,
+              "reason": "The narrow close-cropped profile is too similar to a previously admitted dark cropped lineage."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-40",
+          "sourceAtlasId": "s30-root-09",
+          "sha256": "1026abcc4d5204c11a82b19606e0515c56e330e91ab1eb0c6c196b2fb83e3ae6",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 4,
+              "reason": "Short high coils and adult face silhouette are too similar to the second lineage on this sheet."
+            },
+            {
+              "row": 6,
+              "reason": "The eye and nose placement, lower face, hair silhouette and expression closely overlap s30-team-05-r8."
+            },
+            {
+              "row": 7,
+              "reason": "The outer eye angle, narrow lips, central facial proportion and loose curls resemble installed lead-atlas-5-r4 across ages."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-41",
+          "sourceAtlasId": "s30-root-10",
+          "sha256": "8db5c8daa5c0cc53ce21ba6fc09ad9c8f1f4d0bc6d9bcee130100b017c7f3749",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 2,
+              "reason": "The blond wave, creased adult eye and narrow chin overlap earlier approved faces."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-42",
+          "sourceAtlasId": "s30-root-11",
+          "sha256": "dfde28f18dbfadfdaab09f151b2de0b79c341ce0ca3432f36c7f7dfd40a719ce",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 0,
+              "reason": "Straight rounded fringe and face proportions overlap the distinctive same-style lineage from the preceding set."
+            },
+            {
+              "row": 1,
+              "reason": "The heavy center curl, cheek and lip shapes are too close to s30-root-11-r8 in both age landmarks."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-43",
+          "sourceAtlasId": "s30-root-12",
+          "sha256": "6dca3336fe22998ef5a124a747ca063bdec08d55783242c3025950500ac7ca3a",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 5,
+              "reason": "Medium straight-hair round-jaw variants in the preceding set already have closely similar features."
+            },
+            {
+              "row": 6,
+              "reason": "The narrow eye line, squared lower face and nose across both checkpoints reproduce s30-root-10-r4 too closely."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-44",
+          "sourceAtlasId": "s30-root-13",
+          "sha256": "035026fdc7c79c2578375dc26fd9c14cb7fc1f0ea3d1e02982d6ce88e4df6061",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 0,
+              "reason": "The short black fringe and jaw proportions are too similar to the last lineage on this sheet."
+            },
+            {
+              "row": 3,
+              "reason": "The teen’s dense curls, rounded brow and prominent lower lip resemble installed team-atlas-03-r01 too closely."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-45",
+          "sourceAtlasId": "s30-root-14",
+          "sha256": "e5a8eb3575e5ca036d7042ce33542d6d208cd0ab2b686506813affad69871b1e",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 0,
+              "reason": "The young sandy-blond wave and expressive adult jaw are too similar to other rows in the wave."
+            },
+            {
+              "row": 5,
+              "reason": "Closely similar lip and brow proportions and curled fringe match installed team-atlas-02-r01 at both landmarks."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-46",
+          "sourceAtlasId": "s30-team-01",
+          "sha256": "5fbf131a5323ceb5999db85beca8f0f22e88b275feefa76d8e6aa7c12b6e7aab",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 6,
+              "reason": "The youngest shots have adult cheek planes and too little readable teenage change."
+            },
+            {
+              "row": 3,
+              "reason": "Existing group-b-01-r08 shows a closely matching swept brown crop, teen eye line and broad mature jaw."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-47",
+          "sourceAtlasId": "s30-team-02",
+          "sha256": "53c6d940c346c14aced13174ab470c3dbf545e91cbef07468147d546c9d765b6",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 4,
+              "reason": "Both supposed teenage anchors already have the mature heavy jaw and adult shading."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-48",
+          "sourceAtlasId": "s30-team-03",
+          "sha256": "c03a2dc53127c3516a8db47599327767494e30b5b44ff6193ae14b536bb5dab7",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 0,
+              "reason": "The 15-to-35 sequence reads as roughly a single age with almost no maturity progression."
+            },
+            {
+              "row": 6,
+              "reason": "The center-parted profile approaches the older team-atlas-02 row 4 and s30-team-01 row 3 too closely."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-49",
+          "sourceAtlasId": "s30-team-04",
+          "sha256": "045882f17858cf2c9ecef97c681ecb70c69cfe5fecfafcf965f301a7d8e6916f",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 5,
+              "reason": "The first two anchors carry adult jaw/stubble cues."
+            },
+            {
+              "row": 6,
+              "reason": "The tight curl, gaze and facial contours are too close to row 3 of this atlas."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-50",
+          "sourceAtlasId": "s30-team-05",
+          "sha256": "dfed23d609a66417df1cf3a61a2c2a6d24d7e5c6fbbc0adf3f4ced0f9a9c72ee",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 2,
+              "reason": "The 15 and 18 photographs are already visibly adult."
+            },
+            {
+              "row": 1,
+              "reason": "The nose length, cheek plane and small mouth closely match installed team-atlas-04-r04 even as the hair shifts."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-51",
+          "sourceAtlasId": "s30-team-06",
+          "sha256": "26c4b61dedcf1835999523a73558e69a6217d0521d59a96b51ad4fd94cb5db65",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 0,
+              "reason": "The long dark curly crop and tapered face are too close to s30-team-02 row 1."
+            },
+            {
+              "row": 6,
+              "reason": "The first anchors have an already-weathered adult jaw; later ages add little visual progression."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-52",
+          "sourceAtlasId": "s30-team-07",
+          "sha256": "af50f54deefabbd993837382a998ad64c37559527f4dbe96a35a3ca95fd1418c",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 2,
+              "reason": "The curtained head shape and long pointed nose are too close to s30-team-01 row 3."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-53",
+          "sourceAtlasId": "s30-team-08",
+          "sha256": "759ae33bffe62e7c96629c2db6704248e6dc06ae790f8db97c91c430d8ad024a",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 0,
+              "reason": "The angular cheek and close haircut read too close to s30-team-05 row 2 and already mature at 15."
+            },
+            {
+              "row": 2,
+              "reason": "The copper-curled freckled portrait closely echoes an existing atlas-15 identity."
+            },
+            {
+              "row": 4,
+              "reason": "The right-turned narrow face and close-cropped hair closely match s30-team-03 row 3."
+            },
+            {
+              "row": 3,
+              "reason": "The side-swept dark crop, cheek plane and mouth shape too closely resemble previously installed team-atlas-04-r05."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-54",
+          "sourceAtlasId": "s30-team-09",
+          "sha256": "94cedd10cad37a7374775bb16a43eb87698077d30d2759bbb48d864b399a5910",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 4,
+              "reason": "The first two anchors already show fully adult jaw geometry and upper cheek shading."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-55",
+          "sourceAtlasId": "s30-team-10",
+          "sha256": "0f24daac06a6d57183c83d0ec900a9af07ecc6e28b8d4b59db82b58c51794a2d",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 2,
+              "reason": "The close fade and mature right-turned eye, nose and jaw shape are too close to s30-team-03 row 3."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-56",
+          "sourceAtlasId": "s30-team-11",
+          "sha256": "40951f83fc949170f1438257d56cba6214d088c08898fe583c888e492b6c575b",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 0,
+              "reason": "Even the first portrait has an unmistakably adult jaw and beard shadow."
+            },
+            {
+              "row": 3,
+              "reason": "The first anchor reads as an adult. The youngest and third anchors also share an almost identical face age."
+            },
+            {
+              "row": 6,
+              "reason": "The visible shoulder and lower-face maturity are too strong in both teen slots."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-57",
+          "sourceAtlasId": "s30-team-12",
+          "sha256": "d2fa0429eb141a1b47c873bdd0b94c1464578cdd6cd575c81c2af75b4cf8399c",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 6,
+              "reason": "The sandy side fringe and broad brow-to-chin proportions are too close to s30-team-09 row 1."
+            },
+            {
+              "row": 7,
+              "reason": "The side view and dark ear-length silhouette are too close to s30-team-01 row 3 at young and prime ages."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-58",
+          "sourceAtlasId": "s30-team-14",
+          "sha256": "dc75c644f30c51afb8c56b1f0f1c24563ac1807017401491105b55982a74689a",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 0,
+              "reason": "The long dark wavy profile, cheek contour and apparent eye structure overlap s30-team-01 row 3."
+            },
+            {
+              "row": 3,
+              "reason": "Both teen anchors show the boxy jaw and heavy upper cheek geometry of the adult version."
+            },
+            {
+              "row": 7,
+              "reason": "Too close in its side-swept fringe and narrow cheek silhouette to s30-team-15 row 3."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-59",
+          "sourceAtlasId": "s30-team-15",
+          "sha256": "2dd29745d12c98e9f9324c6d354ad96b20a9ac9be208453a3d1b43a47655d09f",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 6,
+              "reason": "The young and prime crop and square jaw are too close to row 5 of the same atlas."
+            },
+            {
+              "row": 7,
+              "reason": "The slick side part, head angle and youth face closely resemble s30-team-16 row 3."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-60",
+          "sourceAtlasId": "s30-team-16",
+          "sha256": "1692d508054e5df4bd9cb1c292ee5baf8583dfcd98f6ad17e980d2d23e5c1228",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 7,
+              "reason": "The narrow brown crop, forehead and long jaw overlap s30-team-12 row 4."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-61",
+          "sourceAtlasId": "s30-ux-01",
+          "sha256": "bf7c3b475a807c4674581599841b61384dcbcdab3c1e0f45c1644ce4e31225d2",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 2,
+              "reason": "The first anchor reads as adult from its wide squared lower jaw and developed neck."
+            },
+            {
+              "row": 5,
+              "reason": "The loose center-split curls and chin fall inside an already dense set of similar anchors."
+            },
+            {
+              "row": 6,
+              "reason": "The first crop starts with mature lower-face proportions and a pronounced adult neck."
+            },
+            {
+              "row": 0,
+              "reason": "The close crop, brow, broad nose and overall face silhouette are too close to installed hornbeam."
+            },
+            {
+              "row": 7,
+              "reason": "The eye geometry, straight brows and proportional nose and mouth are too close to installed lead-atlas-9-r1."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-62",
+          "sourceAtlasId": "s30-ux-02",
+          "sha256": "aebebb84bf609c30039c705a86291847db4fbb6a26f7d599725848af5810c5ef",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 0,
+              "reason": "The first anchor already reads as an adult with strongly developed brow and lower jaw."
+            },
+            {
+              "row": 5,
+              "reason": "The pink oval face and short brown wave closely overlap the existing catalog set."
+            },
+            {
+              "row": 6,
+              "reason": "The straight fringe and narrow brow-to-chin shape resemble existing rows without an independent anchor."
+            },
+            {
+              "row": 7,
+              "reason": "Close face and hair match to s30-ux-01-r08."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-63",
+          "sourceAtlasId": "s30-ux-03",
+          "sha256": "ba940e05aa5784acf689b03fe674592b08d20f885b4975ec532575c603561a23",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 0,
+              "reason": "The first anchor overlaps the adjacent dark short-curl youth lineage in 02r03."
+            },
+            {
+              "row": 2,
+              "reason": "Very close to the broad adult-looking side-cut anchor in 01r03 and its young-appearing-first-age constraint is weak."
+            },
+            {
+              "row": 3,
+              "reason": "Strong visual overlap with 01r04 in projecting ears, long bridge and lower-face shape."
+            },
+            {
+              "row": 4,
+              "reason": "The long narrow face and twist silhouette overlap the already admitted 02r05 when downscaled."
+            },
+            {
+              "row": 5,
+              "reason": "The first crop looks too mature, especially in the jaw and neck."
+            },
+            {
+              "row": 6,
+              "reason": "The close upswept quiff, set jaw and cheek texture make the first crop read older than fourteen-to-sixteen."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-64",
+          "sourceAtlasId": "s30-ux-04",
+          "sha256": "9fe14f0df6bf2bb6ffabda0160b818beb1a4b414b55d223285a7b9f03c27f25d",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 1,
+              "reason": "Narrow fair freckled face and straight lifted fringe overlap the admitted 02r02 at UI headshot scale."
+            },
+            {
+              "row": 3,
+              "reason": "The short dark wave and compact cheeks are not sufficiently independent from the 04r01 group and existing pack."
+            },
+            {
+              "row": 6,
+              "reason": "Rigid neck and pronounced lower jaw make the earliest anchor read as adult."
+            },
+            {
+              "row": 7,
+              "reason": "Taper, brow line and swept crop overlap familiar catalog faces; the first reading has strong adult shadows."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-65",
+          "sourceAtlasId": "s30-ux-05",
+          "sha256": "5d7a7aa71eb8a90ad6bc0cfa596a782c0e26deeaac8c0e4e09e3c97c61ecfb92",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 0,
+              "reason": "Heavy straight crop, ears and set jaw are too close to 03r08 when reduced."
+            },
+            {
+              "row": 3,
+              "reason": "The curved middle-part silhouette and elongated face resemble 04r05 at the crop scale."
+            },
+            {
+              "row": 5,
+              "reason": "The short soft crop and plain facial silhouette offer little catalogue separation."
+            },
+            {
+              "row": 6,
+              "reason": "Medium brown compact curl silhouette overlaps the existing pack and other candidates with more stable eyelid geometry."
+            },
+            {
+              "row": 2,
+              "reason": "The shape of the hairline, flattened eye line and broad mouth are too similar to s30-root-10-r2."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-66",
+          "sourceAtlasId": "s30-ux-06",
+          "sha256": "74f43f811d7d2ce054672da67fea207ee666777a206e85f55533fbf4ad488ba4",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 0,
+              "reason": "Dark short curls, head angle and jaw outline are too close to 07r04."
+            },
+            {
+              "row": 4,
+              "reason": "Narrow twist silhouette and long-set lower face overlap 02r05."
+            },
+            {
+              "row": 6,
+              "reason": "Copper curls and dense fair freckles closely repeat admitted 05r02."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-67",
+          "sourceAtlasId": "s30-ux-07",
+          "sha256": "f05a62abf584a8669cfdb5263f499debbc54c935279a8f8b77220858b10a6ed5",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 0,
+              "reason": "Dense dark curl cap and oval features read too close to the current montage at portrait size."
+            },
+            {
+              "row": 1,
+              "reason": "Bright speckled irises in the mature anchors create an unnatural low-contrast pupil effect."
+            },
+            {
+              "row": 5,
+              "reason": "Dark high brow, long bridge and compact curls converge on several existing olive and tan faces."
+            },
+            {
+              "row": 6,
+              "reason": "Short low coil profile and broad compact face closely resemble 05r07 with no new distinctive anchor."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-68",
+          "sourceAtlasId": "s30-ux-08",
+          "sha256": "d497a6eaba74c70571e2f53a26336329a7d2f3cff21794e9e6747cb69341687e",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 1,
+              "reason": "Tall curly crown and the angular narrowed jaw read too close to several dark-wave portraits already in the pack."
+            },
+            {
+              "row": 3,
+              "reason": "Shares the small-scale rounded coil and brow motif with 08r01 and 08r06."
+            },
+            {
+              "row": 4,
+              "reason": "Fair copper side-cut, freckle pattern and elongated face add limited separation from 02r02 and 05r02."
+            },
+            {
+              "row": 6,
+              "reason": "Soft round youth face and dark forehead fringe resemble 06r06 and existing early-teen anchors."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-69",
+          "sourceAtlasId": "s30-ux-09",
+          "sha256": "2d3c54d8d71c7e5e0606497a9445db35bb542a98b22b3cf83ec8b6e1426a43ee",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 1,
+              "reason": "Dark dangles at the ear read as jewelry in all columns."
+            },
+            {
+              "row": 2,
+              "reason": "The first and second age anchors have a stylized dark soul patch."
+            },
+            {
+              "row": 3,
+              "reason": "Heavy midface definition makes the first anchor look older, and the severe part resembles 02r02."
+            },
+            {
+              "row": 4,
+              "reason": "The short frontal coils and round face overlap 08r06 and existing young anchors."
+            },
+            {
+              "row": 6,
+              "reason": "The black chin spot reads as early facial hair and the slim front-facing braids resemble 05r05."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-70",
+          "sourceAtlasId": "s30-ux-10",
+          "sha256": "62bc6d09c344a03f6b11e3a74e6fe5c67d93ee56362bc4a0bf4b0846538974d0",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 1,
+              "reason": "The front-facing short-crop silhouette and very dark coloring strongly overlap 01r01 and 05r03."
+            },
+            {
+              "row": 3,
+              "reason": "The first face reads older and the high dark curl crown repeats 08r02 with limited shape separation."
+            },
+            {
+              "row": 4,
+              "reason": "Freckled long blond face repeats 02r02 and looks older around the eye at the first anchor."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-71",
+          "sourceAtlasId": "s30-ux-11",
+          "sha256": "88f2b20d06e85dde88b7a5bc48dcd61f7aca66c9dc0d0e96b309d652994de29c",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 1,
+              "reason": "Strong facial musculature and very similar first through third anchors make the initial age read older."
+            },
+            {
+              "row": 2,
+              "reason": "The broad frontal blond face closely overlaps retained 08r03 and 07r03."
+            },
+            {
+              "row": 5,
+              "reason": "The brown wave and clean frontal face closely match the existing pack and 06r02."
+            },
+            {
+              "row": 7,
+              "reason": "The first anchor already has adult jaw and neck proportions, with a limited gap to the next ages."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-72",
+          "sourceAtlasId": "s30-ux-12",
+          "sha256": "c59e017ed4883e147625703f171d0c918c02db45c3282719450d0aab2cc56d5b",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 2,
+              "reason": "Its short frontal coils and compact lower face overlap several existing younger anchors and 06r03."
+            },
+            {
+              "row": 7,
+              "reason": "Heavy jaw and neck musculature make the first anchor appear too close to adulthood."
+            },
+            {
+              "row": 5,
+              "reason": "Too close to installed lead-atlas-9-r8 in the light-eyed angular teen face, close-cropped hair and adult jaw."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-73",
+          "sourceAtlasId": "s30-ux-13",
+          "sha256": "3e3696878516c6f696ca09de920caaf08f50b93ea7d77e2822ca5138b587de4d",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 1,
+              "reason": "Centered compact black curls and broad nose overlap 05r03 and existing set at thumbnail size."
+            },
+            {
+              "row": 3,
+              "reason": "Broad forehead and jaw with a short curl roof remain close to 06r03 despite the tilt."
+            },
+            {
+              "row": 5,
+              "reason": "Facial depth is adult-looking at the first anchor, especially around the eye and neck."
+            },
+            {
+              "row": 6,
+              "reason": "The rightward copper curls and freckles closely resemble the stronger young anchor in 10r01."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-74",
+          "sourceAtlasId": "s30-ux-14",
+          "sha256": "38c4700a8264f4e53a4eb96419a98ad3d5e9aab5c907d31df3d74ed1b53e70ba",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 1,
+              "reason": "Fair face with muted brown waves resembles 06r02 and the current catalog at thumbnail scale."
+            },
+            {
+              "row": 3,
+              "reason": "Dark curls and broad eyes fall within a recurring olive short-curl anchor family."
+            },
+            {
+              "row": 4,
+              "reason": "Short flat frontal dark crop lacks useful visual separation from retained 05r03 and 08r06."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-75",
+          "sourceAtlasId": "s30-ux-15",
+          "sha256": "95d31c11b257571496b2eec080c3e9973029ce0a20473e0ddb22eb7925bad3e4",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 0,
+              "reason": "Front-facing cropped coils duplicate a well-populated existing silhouette with little independent shape."
+            },
+            {
+              "row": 1,
+              "reason": "Angled brown-copper curls and freckles are too close to the clearer and younger 10r01."
+            },
+            {
+              "row": 3,
+              "reason": "Frontal blond crop and strong neck distort the first age read and resemble 07r03."
+            },
+            {
+              "row": 5,
+              "reason": "The heavy brow, scowl and developed jaw make the first anchor look adult."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-76",
+          "sourceAtlasId": "s30-ux-16",
+          "sha256": "06582300a4d4731856cb02b9caa18413712d5169547025d0036389ee876e0a54",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 0,
+              "reason": "Unnaturally wide pale irises and exaggerated brow angle persist across the anchors."
+            },
+            {
+              "row": 2,
+              "reason": "The first head already has near-adult jaw definition, and the close straight crop overlaps newer angled faces."
+            },
+            {
+              "row": 3,
+              "reason": "Dark front-facing close coils and broad face strongly resemble several retained catalog and wave-1 anchors."
+            },
+            {
+              "row": 5,
+              "reason": "Early cheek and neck mass are too developed and the short waved hairstyle repeats an existing dense group."
+            }
+          ]
+        }
+      ],
+      "deliveredLineages": 241,
+      "ageImages": 1928,
+      "portraitBytes": 7334726,
+      "review": {
+        "demand": 391,
+        "previousEligible": 166,
+        "newEligible": 241,
+        "totalEligible": 407,
+        "rowHolds": 119,
+        "sourceAtlasCount": 45,
+        "wholeSourceHolds": 1,
+        "criteria": "Single fictional subject through eight credible age checkpoints, clean crop geometry, no distractors or intended real identifiers, cross-catalog two-age comparison for close resemblance.",
+        "crossCatalogHolds": [
+          {
+            "lineageId": "s30-root-06-r8",
+            "sourceAtlasId": "s30-root-06",
+            "row": 7,
+            "reason": "The young and prime short black crop, square lower face and eye geometry are too close to s30-team-05-r8 in the cross-group thumbnail comparison."
+          },
+          {
+            "lineageId": "s30-root-06-r4",
+            "sourceAtlasId": "s30-root-06",
+            "row": 3,
+            "reason": "The tightly curled silhouette and broad face are too close to installed lead-atlas-5-r7 at the 15 and 27 checkpoints."
+          },
+          {
+            "lineageId": "s30-team-08-r4",
+            "sourceAtlasId": "s30-team-08",
+            "row": 3,
+            "reason": "The side-swept dark crop, cheek plane and mouth shape too closely resemble previously installed team-atlas-04-r05."
+          },
+          {
+            "lineageId": "s30-team-01-r4",
+            "sourceAtlasId": "s30-team-01",
+            "row": 3,
+            "reason": "Existing group-b-01-r08 shows a closely matching swept brown crop, teen eye line and broad mature jaw."
+          },
+          {
+            "lineageId": "s30-root-02-r7",
+            "sourceAtlasId": "s30-root-02",
+            "row": 6,
+            "reason": "The high coiled hair, nose and lower-face shape too closely overlap s30-root-01-r7 across the teen and prime portraits."
+          },
+          {
+            "lineageId": "s30-root-04-r4",
+            "sourceAtlasId": "s30-root-04",
+            "row": 3,
+            "reason": "The prominent curly crown, rounded teen face and mouth shape overlap existing team-atlas-03-r01."
+          },
+          {
+            "lineageId": "s30-root-12-r7",
+            "sourceAtlasId": "s30-root-12",
+            "row": 6,
+            "reason": "The narrow eye line, squared lower face and nose across both checkpoints reproduce s30-root-10-r4 too closely."
+          },
+          {
+            "lineageId": "s30-root-11-r2",
+            "sourceAtlasId": "s30-root-11",
+            "row": 1,
+            "reason": "The heavy center curl, cheek and lip shapes are too close to s30-root-11-r8 in both age landmarks."
+          },
+          {
+            "lineageId": "s30-root-01-r6",
+            "sourceAtlasId": "s30-root-01",
+            "row": 5,
+            "reason": "Too close to installed lead-atlas-5-r7 in the brow, deep-set eyes, angular lower face and crown."
+          },
+          {
+            "lineageId": "s30-ux-05-r03",
+            "sourceAtlasId": "s30-ux-05",
+            "row": 2,
+            "reason": "The shape of the hairline, flattened eye line and broad mouth are too similar to s30-root-10-r2."
+          },
+          {
+            "lineageId": "s30-root-04-r2",
+            "sourceAtlasId": "s30-root-04",
+            "row": 1,
+            "reason": "The brow and wide nose, rectangular opening face and adult jaw read too similarly to s30-root-11-r8."
+          },
+          {
+            "lineageId": "s30-root-09-r7",
+            "sourceAtlasId": "s30-root-09",
+            "row": 6,
+            "reason": "The eye and nose placement, lower face, hair silhouette and expression closely overlap s30-team-05-r8."
+          },
+          {
+            "lineageId": "s30-ux-01-r08",
+            "sourceAtlasId": "s30-ux-01",
+            "row": 7,
+            "reason": "The eye geometry, straight brows and proportional nose and mouth are too close to installed lead-atlas-9-r1."
+          },
+          {
+            "lineageId": "s30-root-09-r8",
+            "sourceAtlasId": "s30-root-09",
+            "row": 7,
+            "reason": "The outer eye angle, narrow lips, central facial proportion and loose curls resemble installed lead-atlas-5-r4 across ages."
+          },
+          {
+            "lineageId": "s30-root-13-r4",
+            "sourceAtlasId": "s30-root-13",
+            "row": 3,
+            "reason": "The teen’s dense curls, rounded brow and prominent lower lip resemble installed team-atlas-03-r01 too closely."
+          },
+          {
+            "lineageId": "s30-ux-01-r01",
+            "sourceAtlasId": "s30-ux-01",
+            "row": 0,
+            "reason": "The close crop, brow, broad nose and overall face silhouette are too close to installed hornbeam."
+          },
+          {
+            "lineageId": "s30-root-14-r6",
+            "sourceAtlasId": "s30-root-14",
+            "row": 5,
+            "reason": "Closely similar lip and brow proportions and curled fringe match installed team-atlas-02-r01 at both landmarks."
+          },
+          {
+            "lineageId": "s30-team-05-r2",
+            "sourceAtlasId": "s30-team-05",
+            "row": 1,
+            "reason": "The nose length, cheek plane and small mouth closely match installed team-atlas-04-r04 even as the hair shifts."
+          },
+          {
+            "lineageId": "s30-ux-12-r06",
+            "sourceAtlasId": "s30-ux-12",
+            "row": 5,
+            "reason": "Too close to installed lead-atlas-9-r8 in the light-eyed angular teen face, close-cropped hair and adult jaw."
+          }
+        ]
+      }
     }
-  ]
+  ],
+  "currentPack": {
+    "deliveredLineages": 413,
+    "eligibleLineages": 407,
+    "ageImages": 3304,
+    "portraitBytes": 13936744
+  }
 }
