@@ -1099,7 +1099,9 @@ async function simulateCareer(
     worldHealth,
     gameSystemsHealth,
     careerTelemetry,
-    digest: finalDigest,
+    // A second career with the same seed receives a different durable attempt ID.
+    // Save round trips above still compare the actual ID.
+    digest: deterministicDigest({ ...stabilizedFinalState, careerAttemptId: undefined }),
   };
 }
 
