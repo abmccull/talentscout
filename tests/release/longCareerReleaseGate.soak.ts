@@ -11,6 +11,7 @@ import type { GameState } from "@/engine/core/types";
 import { createSaveEnvelope } from "@/lib/saveEnvelope";
 import type { SaveGameCommit } from "@/lib/db";
 import { getSeasonLength } from "@/engine/core/gameDate";
+import { assertTerminalSaveCodecRoundTrip } from "./terminalSaveCodecCheck";
 import { admitEnglandReleaseCalendar } from "./releaseCareerCalendar";
 import {
   observeWeeklySimulationTelemetry,
@@ -681,9 +682,12 @@ async function assertReleaseSaveBoundary(
   state: GameState,
   initialBytes: number,
   canonicalTicks: number,
+  verifyLocalSaveCodec = false,
 ): Promise<SaveRetentionFootprint> {
   try {
-    return assertReleaseInvariants(state, initialBytes);
+    const footprint = assertReleaseInvariants(state, initialBytes);
+    if (verifyLocalSaveCodec) await assertTerminalSaveCodecRoundTrip(state);
+    return footprint;
   } catch (failure) {
     const directory = process.env.SOAK_BOUNDARY_FAILURE_DIRECTORY;
     const workerDirectory = process.env.SOAK_WORKER_DIRECTORY;
@@ -802,7 +806,7 @@ async function simulateCareer(
   seasonCount: number,
   chooserProfile: AutonomousCareerChooserProfileId = "commercial",
   observeBalance?: ReturnType<typeof createCareerBalanceDiagnostics>["observe"],
-  verifyEnglandCalendar = false,
+  canonicalRelease = false,
 ): Promise<RunEvidence> {
   const { useGameStore } = await import("@/stores/gameStore");
   await useGameStore.getState().startNewGame({
@@ -829,7 +833,7 @@ async function simulateCareer(
 
   const initial = useGameStore.getState().gameState;
   if (!initial) throw new Error(`Failed to initialize release soak seed ${seed}`);
-  const calendar = verifyEnglandCalendar ? admitEnglandReleaseCalendar(initial, seasonCount) : undefined;
+  const calendar = canonicalRelease ? admitEnglandReleaseCalendar(initial, seasonCount) : undefined;
   const initialBytes = serializedBytes(initial);
   requestGarbageCollection();
   const initialMemory = collectMemorySample(initial.currentSeason);
@@ -1056,7 +1060,7 @@ async function simulateCareer(
   if (!stabilizedFinalState) throw new Error(`Seed ${seed} lost its stabilized final state`);
   calendar?.assertComplete(stabilizedFinalState, canonicalTicks);
   observeBalance?.(stabilizedFinalState, careerTelemetry, canonicalTicks);
-  const finalBytes = (await assertReleaseSaveBoundary(stabilizedFinalState, initialBytes, canonicalTicks)).totalBytes;
+  const finalBytes = (await assertReleaseSaveBoundary(stabilizedFinalState, initialBytes, canonicalTicks, canonicalRelease)).totalBytes;
   peakBytes = Math.max(peakBytes, finalBytes);
   const history = stabilizedFinalState.worldHistory;
   expect(history, `seed ${seed} has no world history after ${seasonCount} seasons`).toBeDefined();

@@ -70,17 +70,16 @@ export function isValidLoanWageArchiveState(state: LoanWageArchiveState): boolea
   const archived = history.filter((loan) => loan.archivedWageContribution !== undefined);
   if (archived.length === 0) return true;
 
-  const knownIds = new Map<string, number>();
+  // A settled wage belongs to one dated player/creditor obligation at the
+  // borrower. Older careers can reuse a deal ID for a different obligation.
   const knownOrigins = new Map<string, number>();
   for (const loan of [...history, ...active]) {
-    knownIds.set(loan.id, (knownIds.get(loan.id) ?? 0) + 1);
     const origin = wageOrigin(loan.loanClubId, initialWageObligation(loan, 0).id);
     knownOrigins.set(origin, (knownOrigins.get(origin) ?? 0) + 1);
   }
   for (const loan of archived) {
     const obligation = readArchivedLoanWageContribution(loan);
-    if (!obligation || knownIds.get(loan.id) !== 1
-      || before(state.currentSeason, state.currentWeek, loan.endSeason, loan.endWeek)) return false;
+    if (!obligation || before(state.currentSeason, state.currentWeek, loan.endSeason, loan.endWeek)) return false;
 
     const origin = wageOrigin(loan.loanClubId, obligation.id);
     const liveObligations = state.clubs[loan.loanClubId]?.financialObligations;

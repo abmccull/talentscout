@@ -71,6 +71,21 @@ it.each([
   expect(() => migrateSaveState(invalid)).toThrow(/archived loan wage obligation/);
 });
 
+it("loads unrelated legacy deals sharing an ID without changing either dated wage origin", () => {
+  const { before, settled } = savedCareer();
+  const compacted = compactLongCareerHistory(before);
+  const original = compacted.loanHistory![0];
+  const unrelated: LoanDeal = {
+    ...original, playerId: "another-player", parentClubId: "another-owner", loanClubId: "another-borrower",
+    startSeason: 29, startWeek: 8, endSeason: 29, endWeek: 24, archivedWageContribution: undefined,
+  };
+  const history = [original, unrelated];
+  const loaded = migrateSaveState({ ...compacted, currentSeason: 31, currentWeek: 1, loanHistory: history });
+  expect(loaded.loanHistory).toStrictEqual(history);
+  expect(readArchivedLoanWageContribution(loaded.loanHistory![0])).toStrictEqual(settled);
+  expect(readArchivedLoanWageContribution(loaded.loanHistory![1])).toBeUndefined();
+});
+
 it("preserves omitted legacy archives and rejects ambiguous or active archival ownership", () => {
   const { before, historical } = savedCareer();
   expect(migrateSaveState(before).loanHistory).toEqual([historical]);
