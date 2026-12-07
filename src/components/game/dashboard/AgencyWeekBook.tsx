@@ -58,7 +58,7 @@ export function AgencyWeekBook({ state, navigate }: { state: GameState; navigate
   }, [state.scout, state.fixtures, state.currentWeek, state.currentSeason, finance]);
   const hasWork = Boolean(book.known || clubWork || retainer || awaitingClub.length || openOffers.length);
 
-  return <section aria-label="Agency week" className="mb-6 border-y border-[var(--border)] py-3">
+  return <section aria-label="Agency week" className="my-6 border-y border-[var(--border)] py-3">
     <div className="flex flex-wrap items-center justify-between gap-x-4">
       <h2 className="font-editorial text-xl font-semibold">Prospect book</h2>
       <button className={actionStyle} onClick={() => openBook("all")}>Open prospect book</button>
