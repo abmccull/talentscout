@@ -29,11 +29,11 @@ function account() {
 
 function report(id: string, submittedSeason = 2): ScoutReport {
   const observationIds = ["dated-archival-observation-future-star-123", "different-verified-visit-equal-value", "dated-archival-observation-future-star-123"];
-  const receipt = { id: `${id}-decision`, action: "pass", week: 5, season: submittedSeason, conviction: "medium",
+  const receipt = { id: `${id}-decision`, action: "pass", week: 5, season: submittedSeason, conviction: "note",
     evidenceCardIds: [], evidenceObservationIds: [...observationIds], summary: "Wait for an independent visit." } satisfies ScoutingDecisionReceipt;
   return { id, playerId: "academy-player", scoutId: "scout", submittedWeek: 5, submittedSeason,
     evidenceObservationIds: observationIds, decisionReceipt: receipt,
-    attributeAssessments: [], strengths: [], weaknesses: [], conviction: "medium", qualityScore: 71,
+    attributeAssessments: [], strengths: [], weaknesses: [], conviction: "note", qualityScore: 71,
     summary: "May be ready after a second independent visit.", estimatedValue: 0 };
 }
 
