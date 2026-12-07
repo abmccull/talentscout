@@ -3,12 +3,14 @@ import { createRequire } from "node:module";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { expect, it } from "vitest";
 import type { GameState, ScoutReport, ScoutingDecisionReceipt } from "@/engine/core/types";
+import { generatePlayer } from "@/engine/players/generation";
+import { RNG } from "@/engine/rng";
 import {
   compactArchivedDecisionEvidence,
   readDecisionEvidenceObservationIds,
   readScoutingDecisionReceipt,
 } from "@/engine/reports/archivedDecisionEvidence";
-import { db, listSaveArchives, saveGameWithResult } from "@/lib/db";
+import { db, listSaveArchives, loadGame, saveGameWithResult } from "@/lib/db";
 import { createSaveRecord, migrateSaveRecord } from "@/lib/localSaveCodec";
 import { serializeSaveEnvelope } from "@/lib/saveEnvelope";
 import { encodeSaveStateDirect } from "@/lib/saveStateEncoding";
@@ -58,7 +60,19 @@ it("shares only an old receipt's exactly equal ordered evidence and retains all 
 it("requires v10, preserves the exact v9 predecessor and rejects malformed shared evidence", async () => {
   const slot = 4;
   const base = migrateSaveRecord(golden).state;
-  const old: GameState = { ...base, currentSeason: 10, reports: { test: report("test") } };
+  const rng = new RNG("report-upgrade-generated-signed-zero");
+  const player = Array.from({ length: 32 }, () => generatePlayer(rng, {
+    nationality: "English", clubId: "", position: "CM", ageRange: [25, 25], abilityRange: [100, 100],
+  })).find(({ personalityProfile }) =>
+    Object.is(personalityProfile?.bigMatchModifier, -0) || Object.is(personalityProfile?.dressingRoomImpact, -0)
+  );
+  if (!player) throw new Error("The upgrade fixture needs a generated signed-zero personality modifier.");
+  const old: GameState = {
+    ...base,
+    currentSeason: 10,
+    players: { ...base.players, [player.id]: player },
+    reports: { test: report("test") },
+  };
   const updated = { ...old, reports: compactArchivedDecisionEvidence(old.reports, old.currentSeason) };
   const previous = { ...createSaveRecord(slot, "Previous v9", old, 120), schemaVersion: 9 };
   const { state: previousBody, ...metadata } = previous;
@@ -69,6 +83,8 @@ it("requires v10, preserves the exact v9 predecessor and rejects malformed share
   }
   const retained = (await listSaveArchives(slot)).find(row => row.reason === "Original career before the loan and report archive upgrade");
   expect((await db.saveArchives.get(retained!.id))?.record).toMatchObject({ schemaVersion: 9, compressedState: head.compressedState });
+  expect((await loadGame(slot))?.players[player.id].personalityProfile)
+    .toEqual(JSON.parse(JSON.stringify(player.personalityProfile)));
 
   const cloud = account();
   const original = steam.commitRevision(cloud, slot, gzipSync(serializeSaveEnvelope(previous)), "gzip", "empty");

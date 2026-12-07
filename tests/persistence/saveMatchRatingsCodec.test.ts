@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRequire } from "node:module";
 import { packRatingState, packSaveFileText, packSaveRecord, ratingStateSchemaVersion, serializeRatingState, unpackRatingState } from "../../electron/save-rating-codec";
-import { areEquivalentSaveStates } from "@/lib/saveStateComparison";
+import { areEquivalentSaveStates, areEquivalentWorkerValues } from "@/lib/saveStateComparison";
 
 const { packCareerTables } = createRequire(import.meta.url)("../../electron/save-career-tables.js") as {
   packCareerTables: (state: Record<string, unknown>) => Record<string, unknown>;
@@ -12,6 +12,14 @@ function appearances(id: string, player: string, rating: number) {
 }
 
 describe("lossless v5 match-rating persistence", () => {
+  it("accepts the JSON form of signed zero while preserving strict worker comparisons", () => {
+    const generated = { personalityProfile: { bigMatchModifier: -0 } };
+    const decoded = JSON.parse(JSON.stringify(generated));
+    expect(areEquivalentSaveStates(generated, decoded)).toBe(true);
+    expect(areEquivalentWorkerValues(generated, decoded)).toBe(false);
+    expect(areEquivalentSaveStates({ rating: NaN }, { rating: null })).toBe(false);
+  });
+
   it("preserves every appearance and the original JSON order across all fixture storage forms", () => {
     const shared = appearances("shared", "ace", 7.5);
     const copied = appearances("copied", "ace", 6.2);
