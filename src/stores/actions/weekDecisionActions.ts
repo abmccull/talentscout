@@ -1,7 +1,7 @@
 import { decisionCheckpoint, canMarkPersonalVisit, nextWeekDecision, weekBookingChanged, weekOwnerDecision, bookedDayDecision } from "@/engine/core/weekDecisions";
 import { normalizeWeeklyStrategyState, resolveDelegatedDayInteraction } from "@/engine/core/weeklyStrategy";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
-import { isElapsedScheduleSlot } from "@/engine/core/calendar";
+import { getScheduledActivityInstances, isElapsedScheduleSlot } from "@/engine/core/calendar";
 import type { GameState, WeekSimulationState } from "@/engine/core/types";
 import type { GetState, SetState } from "./types";
 import { queueGameplayAutosave } from "./persistGameplayAutosave";
@@ -18,8 +18,13 @@ export function createWeekDecisionActions(get: GetState, set: SetState) {
       const { gameState: state, weekSimulation, isAdvancingWeek } = get();
       if (!state || isAdvancingWeek || weekSimulation || isWeekPlanningLocked(state) || !Number.isInteger(day)) return;
       const activity = state.schedule.activities[day];
-      if (!activity || isElapsedScheduleSlot(state.schedule, day) || !canMarkPersonalVisit(activity) || Boolean(activity.attendPersonally) === attend) return;
-      const activities = state.schedule.activities.map((a, i) => i === day ? { ...activity, attendPersonally: attend ? true as const : undefined } : a);
+      if (!activity || isElapsedScheduleSlot(state.schedule, day) || !canMarkPersonalVisit(activity)) return;
+      const booking = getScheduledActivityInstances(state.schedule).find(instance => instance.slotIndexes.includes(day));
+      if (!booking) return;
+      const attendPersonally = activity.type === "attendMatch" ? attend : attend || undefined;
+      if (booking.slotIndexes.every(index => state.schedule.activities[index]?.attendPersonally === attendPersonally)) return;
+      const activities = state.schedule.activities.map((slot, index) => slot && booking.slotIndexes.includes(index)
+        ? { ...slot, attendPersonally } : slot);
       const next = { ...state, schedule: { ...state.schedule, activities } };
       set({ gameState: next });
       queueGameplayAutosave(next, set);

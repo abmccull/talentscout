@@ -45,7 +45,7 @@ import {
   getCurrentTransferWindow,
   isDeadlineDayPressure,
 } from "@/engine/core/transferWindow";
-import { canScheduleActivity, countOpenScheduleDays, isElapsedScheduleSlot, isForcedRestRequired, isPlacementAudienceEdit, removeActivity } from "@/engine/core/calendar";
+import { canScheduleActivity, countOpenScheduleDays, getScheduledActivityInstances, isElapsedScheduleSlot, isForcedRestRequired, isPlacementAudienceEdit, removeActivity } from "@/engine/core/calendar";
 import { canBookGroundTarget, otherActivityGrounds } from "@/engine/world/observationBooking";
 import { ACTIVITY_DISPLAY } from "./calendar/ActivityCard";
 import { ActivityPanel } from "./calendar/ActivityPanel";
@@ -345,6 +345,7 @@ export function CalendarScreen() {
   );
   const seasonLength = getSeasonLength(gameState.fixtures, currentSeason);
   const activities = schedule.activities ?? [];
+  const activityStartDays = new Set(getScheduledActivityInstances(schedule).map(booking => booking.dayIndex));
   const openingShell = isYouthOpeningShell(gameState);
   const bookedPlayerNames: Record<string, string> = {};
   for (const activity of activities) {
@@ -880,6 +881,7 @@ export function CalendarScreen() {
           <PlannerWeekStrip
             dayKeys={DAY_KEYS}
             activities={activities}
+            activityStartDays={activityStartDays}
             selectedActivity={selectedActivity}
             dragOverDay={dragOverDay}
             hoverDay={hoverDay}

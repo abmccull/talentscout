@@ -106,6 +106,10 @@ export function createWeeklyAsyncActions(
         }
         const execution = await runWeeklyWorkerTransaction(input);
         if (!ownsOperation()) return;
+        if (!sourceIsCurrent()) {
+          rejectStaleResult();
+          return;
+        }
         const commit = execution.materializedCommit
           ?? (await import("./weeklyHeadlessTransaction")).materializeWeeklyWorkerCommit(sourceState, execution.commit);
         if (!ownsOperation()) return;

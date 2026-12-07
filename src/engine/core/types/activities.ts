@@ -76,8 +76,8 @@ export interface TargetOption {
 }
 
 export interface Activity {
-  /** The owner explicitly wants decision-led advancement to stop at this visit. */
-  attendPersonally?: true;
+  /** True stops for the owner. False explicitly delegates a fixture, even on manual advance. */
+  attendPersonally?: boolean;
   /**
    * Unique schedule instance identifier.
    * Multi-slot activities share the same instanceId across occupied slots.

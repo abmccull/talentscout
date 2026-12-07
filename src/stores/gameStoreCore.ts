@@ -680,7 +680,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
     for (const activity of gameState.schedule.activities) {
       if (
         activity?.type === "attendMatch" &&
-        (!personalOnly || activity.attendPersonally) &&
+        (personalOnly ? activity.attendPersonally === true : activity.attendPersonally !== false) &&
         activity.targetId &&
         !gameState.playedFixtures.includes(activity.targetId) &&
         getAttendableFixture(gameState, activity.targetId) &&

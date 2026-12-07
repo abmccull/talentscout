@@ -11,6 +11,7 @@ import { PersonalVisitToggle } from "./WeekDecisionControls";
 interface PlannerWeekStripProps {
   dayKeys: readonly string[];
   activities: Array<Activity | null>;
+  activityStartDays: ReadonlySet<number>;
   selectedActivity: Activity | null;
   receiptMessage?: string | null;
   dragOverDay: number | null;
@@ -41,6 +42,7 @@ interface PlannerWeekStripProps {
 export function PlannerWeekStrip({
   dayKeys,
   activities,
+  activityStartDays,
   selectedActivity,
   receiptMessage,
   dragOverDay,
@@ -265,7 +267,7 @@ export function PlannerWeekStrip({
                   <p className="text-meta text-zinc-400">
                     Occupies {activity.slots} day{activity.slots === 1 ? "" : "s"}.
                   </p>
-                  {!planningLocked && !elapsed && <PersonalVisitToggle activity={activity} day={dayIndex} />}
+                  {!planningLocked && !elapsed && activityStartDays.has(dayIndex) && <PersonalVisitToggle activity={activity} day={dayIndex} />}
                 </div>
               ) : elapsed ? <p className="mt-4 text-sm text-zinc-300">Day complete</p> : (
                 <button
