@@ -5,6 +5,7 @@ import { validateFieldworkSave } from "./fieldworkSaveValidation";
 import { validSettledBidArchive } from "@/engine/finance/settledBids";
 import { isPackedSeasonRating } from "@/engine/players/seasonRatings";
 import { isValidLoanWageArchiveState } from "@/engine/world/loanWageArchive";
+import { isValidArchivedSeasonSnapshots } from "@/engine/world/archivedSeasonSnapshots";
 import { isValidArchivedObservationText } from "@/engine/observation/archivedSituationText";
 import { readObservationSnapshot, type ObservationSaveSnapshot } from "./observationSaveSnapshot";
 import { WATCHLIST_TAGS } from "@/engine/core/types";
@@ -255,6 +256,7 @@ function normalizeSaveState(raw: unknown, ownsData: boolean, schemaVersion?: num
   }
   const state = raw as unknown as GameState;
   if (!isValidLoanWageArchiveState(state)) return invalidState("invalid archived loan wage obligation");
+  if (!isValidArchivedSeasonSnapshots(state.worldHistory)) return invalidState("invalid archived world history snapshot");
   if (!isValidArchivedObservationText(state.observations, state.archivedObservationText)) {
     return invalidState("invalid archived observation text");
   }

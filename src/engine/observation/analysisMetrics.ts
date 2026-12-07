@@ -2,6 +2,7 @@ import type { GameState, Player, PlayerMatchRating } from "@/engine/core/types";
 import { createRNG, type RNG } from "@/engine/rng";
 import { isFixtureInSeason } from "@/engine/world/fixtures";
 import { readArchivedMovements } from "@/engine/world/archivedMovements";
+import { archivedPlayerSeasonId, readArchivedClubSeason, readArchivedPlayerSeason } from "@/engine/world/archivedSeasonSnapshots";
 import { readSeasonRatings } from "@/engine/players/seasonRatings";
 
 type CountedEvent = "goals" | "assists" | "shots" | "keyPasses" | "dribbles" | "tackles" | "interceptions" | "crosses" | "aerialDuelsWon";
@@ -75,13 +76,15 @@ export function collectAnalysisSubjects(
   for (const year of state.worldHistory?.seasons ?? []) {
     if (year.season >= state.currentSeason) continue;
     for (const move of readArchivedMovements(year)) recordFee(move, year.season);
-    const clubs = new Map(year.clubs.map((club) => [club.clubId, club]));
+    const clubs = new Map(year.clubs.map(readArchivedClubSeason).map((club) => [club.clubId, club]));
     const leagues = new Map(year.leagues.map((league) => [league.leagueId, league]));
-    for (const row of year.players) {
-      const subject = byPlayerId.get(row.playerId);
+    for (const stored of year.players) {
+      const subject = byPlayerId.get(archivedPlayerSeasonId(stored));
+      if (!subject) continue;
+      const row = readArchivedPlayerSeason(stored);
       const club = row.registeredClubId && clubs.get(row.registeredClubId);
       const league = club && leagues.get(club.leagueId);
-      if (subject && league) subject.leagues.push({ season: year.season, country: league.country, tier: league.tier });
+      if (league) subject.leagues.push({ season: year.season, country: league.country, tier: league.tier });
     }
   }
   for (const move of state.playerMovementHistory ?? []) recordFee(move, move.season);

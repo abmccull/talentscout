@@ -12,6 +12,7 @@
 import type { RNG } from "@/engine/rng";
 import { readUpsideHunch } from "@/engine/scout/upsideHunch";
 import { readArchivedMovements } from "@/engine/world/archivedMovements";
+import { findArchivedPlayerSeason, readArchivedClubSeason, readArchivedPlayerSeason } from "@/engine/world/archivedSeasonSnapshots";
 import type {
   GameState,
   GutFeeling,
@@ -42,10 +43,11 @@ function achievedTier(currentAbility: number): WonderkidTier {
 export function evaluateMatureGutFeelings(state: GameState, completedSeason: number): GameState {
   if (!state.gutFeelings?.some((hunch) => hunch.perceivedTier && hunch.wasAccurate === undefined && !hunch.reviewOutcome)) return state;
   const archive = state.worldHistory?.seasons.find((season) => season.season === completedSeason);
-  const players = new Map((archive?.players ?? []).map((player) => [player.playerId, player]));
+  const players = new Map((archive?.players ?? []).map(readArchivedPlayerSeason).map((player) => [player.playerId, player]));
   const upperLeagues = new Set((archive?.leagues ?? []).filter((league) => league.tier > 0 && league.tier <= 2)
     .map((league) => league.leagueId));
-  const upperClubs = new Set((archive?.clubs ?? []).filter((club) => upperLeagues.has(club.leagueId)).map((club) => club.clubId));
+  const upperClubs = new Set((archive?.clubs ?? []).map(readArchivedClubSeason)
+    .filter((club) => upperLeagues.has(club.leagueId)).map((club) => club.clubId));
   const signingWeeks = new Map<string, number>();
   for (const move of (archive ? readArchivedMovements(archive) : [])) {
     if (move.toClubId && upperClubs.has(move.toClubId)
@@ -64,7 +66,7 @@ export function evaluateMatureGutFeelings(state: GameState, completedSeason: num
       const seasons = state.worldHistory?.seasons.filter((s) =>
         s.season >= hunch.season && s.season <= completedSeason) ?? [];
       const samples = seasons.flatMap((s) => {
-        const row = s.players.find((candidate) => candidate.playerId === hunch.playerId);
+        const row = findArchivedPlayerSeason(s.players, hunch.playerId);
         return row?.performance && Number.isFinite(row.currentAbility) ? [{ season: s.season, row }] : [];
       });
       const fullRecord = new Set(samples.map((sample) => sample.season)).size === completedSeason - hunch.season + 1;

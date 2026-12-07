@@ -1,6 +1,7 @@
 import type { GameDate, GameState } from "../core/types";
 import type { ProspectBackingCase } from "../core/types/prospectBacking";
 import { gameDateOrdinal } from "../core/gameDate";
+import { findArchivedPlayerSeason } from "../world/archivedSeasonSnapshots";
 import { backingPlayingTime } from "./prospectBackingMinutes";
 
 const stamp = (season: number, week: number): GameDate => ({ season, week });
@@ -13,7 +14,7 @@ export function prospectBackingSummary(state: GameState, item: ProspectBackingCa
   const { minutes, appearances, lastAppearance } = backingPlayingTime(state,item);
   const arch = state.worldHistory?.seasons ?? [];
   const archived = arch.filter(year => year.season > item.opened.season && year.season < state.currentSeason)
-    .map(year => ({ season: year.season, stats: year.players?.find(p => p.playerId === item.playerId)?.performance }))
+    .map(year => ({ season: year.season, stats: findArchivedPlayerSeason(year.players, item.playerId)?.performance }))
     .filter(year => count(year.stats?.minutesPlayed)).sort((a,b) => b.season - a.season)[0];
   const agreement = item.referralId && item.movementId ? state.finances?.agencyPlacementAgreements?.find(a =>
     a.sourceId === item.referralId && a.movementId === item.movementId && a.playerId === item.playerId

@@ -5,6 +5,7 @@ import { getSeasonLength } from "@/engine/core/gameDate";
 import type { WorldSeasonHistory } from "@/engine/world/worldHistory";
 import { evaluateMatureGutFeelings } from "@/engine/youth/gutFeeling";
 import { packArchivedMovement } from "@/engine/world/archivedMovements";
+import { readArchivedPlayerSeason } from "@/engine/world/archivedSeasonSnapshots";
 import { useGameStore } from "@/stores/gameStore";
 import { processWeeklySeasonRollover } from "@/stores/actions/weeklySeasonRollover";
 
@@ -100,7 +101,8 @@ describe("retrospective youth hunches", () => {
 
 it("closes the hunch on confirmed retirement even when the record cannot support a verdict", () => {
   const state = reviewState(5, 31, 65, 0);
-  state.worldHistory.seasons[0].players[0].status = "retired";
+  const [archived] = state.worldHistory.seasons[0].players;
+  state.worldHistory.seasons[0].players[0] = { ...readArchivedPlayerSeason(archived), status: "retired" };
   const first = evaluateMatureGutFeelings(state, 5);
   expect(first.gutFeelings[0].reviewOutcome).toBe("inconclusive");
   expect(first.gutFeelings[0].wasAccurate).toBeUndefined();
@@ -113,7 +115,9 @@ it("records a missed generational prediction once when every season shows zero s
   const state = reviewState(4, 31, 65, 0);
   const finalSeason = state.worldHistory.seasons[0];
   state.worldHistory.seasons = [1, 2, 3, 4].map((season) => ({
-    ...finalSeason, season, players: finalSeason.players.map((p) => ({ ...p, status: season === 4 ? "retired" : "contracted" })),
+    ...finalSeason, season, players: finalSeason.players.map((row) => ({
+      ...readArchivedPlayerSeason(row), status: season === 4 ? "retired" : "contracted",
+    })),
   }));
   const first = evaluateMatureGutFeelings(state, 4);
   expect(first.gutFeelings[0]).toMatchObject({ reviewOutcome: "missed", wasAccurate: false });

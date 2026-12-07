@@ -26,6 +26,7 @@ import {
 } from "@/engine/world/saveRetention";
 import type { PlayerSeasonHistory } from "@/engine/world/worldHistory";
 import { packArchivedMovement, readArchivedMovements, type StoredMovementSummary } from "@/engine/world/archivedMovements";
+import { readArchivedPlayerSeason } from "@/engine/world/archivedSeasonSnapshots";
 import { readPlayerDevelopmentHistory } from "@/engine/world/developmentEnvironment";
 import { knownScoutingIds, resolvePlayerDisplayName } from "@/lib/playerResolution";
 import { privateRatingSources } from "@/lib/privateProspectRatings";
@@ -328,7 +329,7 @@ describe("long-career save retention", () => {
     expect(compacted.playerMovementHistory.map((movement) => movement.id)).toEqual([
       "recent-renewal",
     ]);
-    expect(compacted.worldHistory?.seasons[0].players[0].movementEventIds).toEqual(["transfer"]);
+    expect(readArchivedPlayerSeason(compacted.worldHistory!.seasons[0].players[0]).movementEventIds).toEqual(["transfer"]);
     expect(compacted.worldHistory?.seasons[0].playerMovementSummaries).toEqual([{
       id: "transfer",
       playerId: "player",

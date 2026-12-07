@@ -3,6 +3,9 @@ import path from "node:path";
 import { expect, test } from "../fixtures";
 import AxeBuilder from "@axe-core/playwright";
 import { getVisualEvidenceDirectory } from "../helpers/releaseEvidencePath";
+import { compactArchivedSeasonSnapshots } from "../../src/engine/world/archivedSeasonSnapshots";
+import { compactArchivedClubProfiles } from "../../src/engine/world/worldHistoryClubProfiles";
+import type { WorldHistoryState, WorldSeasonHistory } from "../../src/engine/world/worldHistory";
 
 const evidenceDir = getVisualEvidenceDirectory("world-history-comparison");
 
@@ -17,7 +20,7 @@ test.describe("World archive comparisons", () => {
       scout: { careerTier: 3, primarySpecialization: "youth" },
     });
 
-    const names = await gamePage.page.evaluate(() => {
+    const { names, history } = await gamePage.page.evaluate(() => {
       const store = (window as any).__GAME_STORE__;
       const state = store.getState().gameState;
       const clubs = Object.values(state.clubs) as any[];
@@ -30,7 +33,7 @@ test.describe("World archive comparisons", () => {
         throw new Error("Comparison fixture requires two clubs and two players");
       }
       const league = state.leagues[firstClub.leagueId];
-      const seasonRecord = (season: number) => ({
+      const seasonRecord = (season: number): WorldSeasonHistory => ({
         season,
         recordedAfterTotalWeeks: season * 38,
         leagues: [{
@@ -92,7 +95,7 @@ test.describe("World archive comparisons", () => {
             manager: {
               managerId: "manager-casey",
               managerName: "Casey Singh",
-              scoutingPreference: "dataDriven",
+              scoutingPreference: "dataFirst",
               reportInfluence: 0.7,
               preferredFormation: "4-2-3-1",
             },
@@ -111,7 +114,7 @@ test.describe("World archive comparisons", () => {
             registeredClubId: firstClub.id,
             contractClubId: firstClub.id,
             status: "contracted",
-            movementEventIds: season === 1 ? ["move-first"] : [],
+            movementEventIds: season === 2 ? ["move-first"] : [],
             performance: {
               appearances: 18 + season * 4,
               starts: 15 + season * 3,
@@ -148,23 +151,37 @@ test.describe("World archive comparisons", () => {
             },
           },
         ],
+        playerMovementSummaries: season === 2 ? [{
+          id: "move-first",
+          playerId: firstPlayer.id,
+          type: "permanentTransfer",
+          week: 8,
+          fromClubId: secondClub.id,
+          toClubId: firstClub.id,
+        }] : [],
       });
-      store.getState().loadGame({
-        ...state,
-        currentSeason: 3,
-        worldHistory: {
+      return {
+        names: {
+          firstPlayer: `${firstPlayer.firstName} ${firstPlayer.lastName}`,
+          secondPlayer: `${secondPlayer.firstName} ${secondPlayer.lastName}`,
+          firstClub: firstClub.name,
+          secondClub: secondClub.name,
+        },
+        history: {
           version: 1,
           latestRecordedSeason: 2,
           seasons: [seasonRecord(1), seasonRecord(2)],
-        },
-      });
-      return {
-        firstPlayer: `${firstPlayer.firstName} ${firstPlayer.lastName}`,
-        secondPlayer: `${secondPlayer.firstName} ${secondPlayer.lastName}`,
-        firstClub: firstClub.name,
-        secondClub: secondClub.name,
+        } satisfies WorldHistoryState,
       };
     });
+    const packed = compactArchivedSeasonSnapshots(compactArchivedClubProfiles(history));
+    expect(packed.seasons[1].clubs.every(Array.isArray)).toBe(true);
+    expect(packed.seasons[1].players.every(Array.isArray)).toBe(true);
+    // A previously written season can coexist with the new packed representation.
+    await gamePage.page.evaluate((worldHistory) => {
+      const store = (window as any).__GAME_STORE__;
+      store.getState().loadGame({ ...store.getState().gameState, worldHistory });
+    }, { ...packed, seasons: [history.seasons[0], packed.seasons[1]] });
 
     await gamePage.navigateTo("internationalView");
     await gamePage.page.getByRole("button", { name: /World Archive/ }).click();
@@ -174,12 +191,19 @@ test.describe("World archive comparisons", () => {
     await expect(archive.getByRole("heading", { name: "Compare careers across seasons" })).toBeVisible();
     await expect(archive.getByRole("table")).toContainText(names.firstPlayer);
     await expect(archive.getByRole("table")).toContainText(names.secondPlayer);
+    const appearances = archive.getByRole("row", { name: /Explicit appearances/ });
+    await expect(appearances).toContainText("48");
+    await expect(appearances).toContainText("33");
     await expect(archive).not.toContainText(/current ability|potential ability|report influence|internal reputation/i);
     await archive.locator("details").filter({ hasText: "Age 19" }).locator("summary").click();
     await expect(archive.getByText("Age 19 · Contracted · Unvalued")).toBeVisible();
     await expect(archive).not.toContainText("£975K");
-    await archive.locator("details").filter({ hasText: "Age 27" }).locator("summary").click();
-    await expect(archive.getByText("Age 27 · Contracted · £3.2M")).toBeVisible();
+    const packedYouthSeason = archive.locator("details").filter({ hasText: "Age 20" });
+    await packedYouthSeason.locator("summary").click();
+    await expect(packedYouthSeason.getByText("Age 20 · Contracted · Unvalued")).toBeVisible();
+    await expect(packedYouthSeason.getByText("1 resolved movement", { exact: true })).toBeVisible();
+    await archive.locator("details").filter({ hasText: "Age 28" }).locator("summary").click();
+    await expect(archive.getByText("Age 28 · Contracted · £3.2M")).toBeVisible();
 
     await archive.getByRole("button", { name: "Clubs" }).click();
     await expect(archive.getByRole("table")).toContainText(names.firstClub);

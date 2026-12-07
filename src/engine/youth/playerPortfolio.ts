@@ -1,5 +1,6 @@
 import type { AlumniRecord, Club, Fixture, GameState, Player, PlayerMatchRating, Position } from "@/engine/core/types";
 import type { PlayerSeasonHistory } from "@/engine/world/worldHistoryTypes";
+import { archivedPlayerSeasonId, readArchivedPlayerSeason } from "@/engine/world/archivedSeasonSnapshots";
 import { readSeasonRatings } from "@/engine/players/seasonRatings";
 import { getFixtureSeason } from "@/engine/world/fixtures";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
@@ -97,7 +98,9 @@ function readSubjects(state: GameState) {
   }
   for (const year of state.worldHistory?.seasons ?? []) {
     if (year.season >= state.currentSeason) continue;
-    for (const player of year.players ?? []) subjects.get(player.playerId)?.archive.set(year.season, player);
+    for (const row of year.players ?? []) {
+      subjects.get(archivedPlayerSeasonId(row))?.archive.set(year.season, readArchivedPlayerSeason(row));
+    }
   }
   return subjects;
 }

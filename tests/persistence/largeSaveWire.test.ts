@@ -10,8 +10,8 @@ import { captureObservationWorld } from "@/lib/observationSaveSnapshot";
 import { gzipBytes } from "@/lib/saveCompression";
 import { serializeSaveEnvelope } from "@/lib/saveEnvelope";
 
-it.each([7, 8])("keeps slot format %s through smaller saves, the gameplay worker, interruption and portable export", async (schemaVersion) => {
-  const slot = schemaVersion - 4;
+it.each([7, 8, 9])("keeps slot format %s through smaller saves, the gameplay worker, interruption and portable export", async (schemaVersion) => {
+  const slot = schemaVersion - 7;
   const state = migrateSaveRecord(golden).state;
   const previous = createSaveRecord(slot, "My career", state, 121);
   const { state: body, ...meta } = previous;

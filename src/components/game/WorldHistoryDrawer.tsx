@@ -17,6 +17,7 @@ import type {
   WorldSeasonHistory,
 } from "@/engine/world/worldHistory";
 import { WorldHistoryComparison } from "@/components/game/WorldHistoryComparison";
+import { readArchivedClubSeason, readArchivedPlayerSeason } from "@/engine/world/archivedSeasonSnapshots";
 import { readArchivedClubProfile } from "@/engine/world/worldHistoryClubProfiles";
 import { dossierMarketValue } from "@/components/game/player-profile/playerProfileFormatting";
 
@@ -59,8 +60,10 @@ function buildSeasonStory(
   leagues: Record<string, League>,
   history: WorldHistoryState | undefined,
 ): SeasonStory {
+  const clubs = season.clubs.map(readArchivedClubSeason);
+  const players = season.players.map(readArchivedPlayerSeason);
   const champions = season.leagues.flatMap((league) => {
-    const winner = season.clubs.find((club) =>
+    const winner = clubs.find((club) =>
       club.leagueId === league.leagueId && club.standing?.position === 1,
     );
     if (!winner) return [];
@@ -69,7 +72,7 @@ function buildSeasonStory(
       club: { ...winner, ...readArchivedClubProfile(history, winner) },
     }];
   });
-  const performers = season.players
+  const performers = players
     .filter((player) => (player.performance?.appearances ?? 0) >= 3)
     .sort((left, right) =>
       (right.performance?.averageRating ?? 0) - (left.performance?.averageRating ?? 0)
@@ -79,8 +82,8 @@ function buildSeasonStory(
     .slice(0, 5);
   return {
     champions,
-    promoted: season.clubs.filter((club) => club.leagueMovement === "promoted"),
-    relegated: season.clubs.filter((club) => club.leagueMovement === "relegated"),
+    promoted: clubs.filter((club) => club.leagueMovement === "promoted"),
+    relegated: clubs.filter((club) => club.leagueMovement === "relegated"),
     performers,
   };
 }
@@ -144,8 +147,8 @@ export function WorldHistoryDrawer({
   const season = seasons.find((candidate) => candidate.season === selectedSeason)
     ?? seasons[seasons.length - 1];
   const story = useMemo(
-    () => season ? buildSeasonStory(season, leagues, history) : undefined,
-    [season, leagues, history],
+    () => open && archiveView === "season" && season ? buildSeasonStory(season, leagues, history) : undefined,
+    [open, archiveView, season, leagues, history],
   );
 
   useEffect(() => {

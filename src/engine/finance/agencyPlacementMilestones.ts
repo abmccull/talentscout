@@ -3,6 +3,7 @@ import type { AgencyPlacementAgreement, AgencyPlacementClause } from "@/engine/c
 import { getWeekFixtureIds } from "@/engine/core/gameDate";
 import type { TickResult } from "@/engine/core/weekly/types";
 import { getFixtureSeason } from "@/engine/world/fixtures";
+import { findArchivedClubSeason } from "@/engine/world/archivedSeasonSnapshots";
 import { continentalRegistration } from "@/engine/world/continentalCompetition";
 import {
   agencyTeamContributionMinutes, closeAgencyResale, collectAgencyPlacementPayments, expireAgencyPlacementClause,
@@ -95,7 +96,7 @@ function finalTableClaim(before: GameState, after: GameState, tick: Events, deal
     currentClub.playerIds.includes(player.id) || currentClub.academyPlayerIds?.includes(player.id)
   )) return;
   const league = before.leagues[oldClub.leagueId];
-  const history = after.worldHistory?.seasons.find(year => year.season === date.season)?.clubs.find(club => club.clubId === deal.clubId);
+  const history = findArchivedClubSeason(after.worldHistory?.seasons.find(year => year.season === date.season)?.clubs, deal.clubId);
   if (!league || league.coverageTier === "contactOnly" || !history?.standing || history.leagueId !== league.id
     || history.standing.played !== (league.clubIds.length - 1) * 2) return;
   const requiredMinutes = clause.contributionMinutes ?? agencyTeamContributionMinutes(league.clubIds.length);

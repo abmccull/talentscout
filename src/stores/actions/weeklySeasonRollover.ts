@@ -1,6 +1,7 @@
 import { recruitOpeningLoans } from "@/engine/freeAgents/openingLoans";
 import { readSeasonRatings } from "@/engine/players/seasonRatings";
 import { repairCompetitiveRosterGaps } from "@/engine/freeAgents/emergencyRestock";
+import { findArchivedClubSeason, findArchivedPlayerSeason } from "@/engine/world/archivedSeasonSnapshots";
 import type {
   DiscoveryRecord,
   GameState,
@@ -160,7 +161,7 @@ function getReportCareerPerformance(
   }
   for (const season of state.worldHistory?.seasons ?? []) {
     if (season.season <= startSeason || season.season > completedSeason) continue;
-    const history = season.players.find((entry) => entry.playerId === player.id);
+    const history = findArchivedPlayerSeason(season.players, player.id);
     if (history?.performance) bySeason.set(season.season, history.performance);
   }
   return [...bySeason.values()];
@@ -242,8 +243,10 @@ function getMatureCareerOutcome(
   // evidence. An absent or unsimulated competition ledger is not.
   if (!performance.some((row) => row.appearances > 0 || row.minutesPlayed !== undefined)) return undefined;
   const playerClub = state.clubs?.[player.clubId];
-  const destinationAtSigning = signing && state.worldHistory?.seasons
-    .find((season) => season.season === signing.season)?.clubs.find((club) => club.clubId === signing.clubId);
+  const destinationAtSigning = signing && findArchivedClubSeason(
+    state.worldHistory?.seasons.find((season) => season.season === signing.season)?.clubs,
+    signing.clubId,
+  );
   const targetRep = destinationAtSigning?.reputation
     ?? (signing ? state.clubs?.[signing.clubId]?.reputation : undefined)
     ?? report.clubReputationAtSubmission ?? 50;

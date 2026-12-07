@@ -24,6 +24,7 @@ import { buildStandingsByLeague, continentalChampions } from "@/engine/core/stan
 import { isFixtureInSeason } from "@/engine/world/fixtures";
 import type { RelegationResult } from "@/engine/world/relegation";
 import type { StoredMovementSummary } from "./archivedMovements";
+import { packArchivedPlayerSeason, type StoredClubSeasonHistory, type StoredPlayerSeasonHistory } from "./archivedSeasonSnapshots";
 import { packSeasonRating, seasonRatingYear } from "../players/seasonRatings";
 import {
   isMaterialHistoricalMovement,
@@ -129,8 +130,8 @@ export interface WorldSeasonHistory {
   /** Deterministic simulation clock, not wall-clock time. */
   recordedAfterTotalWeeks: number;
   leagues: LeagueSeasonHistory[];
-  clubs: ClubSeasonHistory[];
-  players: PlayerSeasonHistory[];
+  clubs: StoredClubSeasonHistory[];
+  players: StoredPlayerSeasonHistory[];
   /**
    * Compact projection of every material player movement resolved this season.
    *
@@ -498,7 +499,7 @@ function buildSeasonRecord(
     recordedAfterTotalWeeks: snapshot.totalWeeksPlayed + 1,
     leagues,
     clubs,
-    players: retainedPlayers,
+    players: retainedPlayers.map(packArchivedPlayerSeason),
     ...(materialMovements.length > 0
       ? {
           playerMovementSummaries: sortPlayerMovementArchiveSummaries(

@@ -30,6 +30,7 @@ import type {
   SaveRetentionFootprint,
 } from "@/engine/world/saveRetention";
 import { WORLD_HISTORY_MAX_SEASONS } from "@/engine/world/worldHistory";
+import { archivedPlayerSeasonId, readArchivedPlayerSeason } from "@/engine/world/archivedSeasonSnapshots";
 import {
   collectAutonomousWorldHealth,
   createAutonomousCareerTelemetry,
@@ -576,8 +577,8 @@ function describePlacedYouthFailures(
         worldHistory: playerId
           ? (state.worldHistory?.seasons ?? []).flatMap((season) =>
               season.players
-                .filter((player) => player.playerId === playerId)
-                .map((player) => ({ season: season.season, player })),
+                .filter((row) => archivedPlayerSeasonId(row) === playerId)
+                .map((row) => ({ season: season.season, player: readArchivedPlayerSeason(row) })),
             )
           : [],
       };

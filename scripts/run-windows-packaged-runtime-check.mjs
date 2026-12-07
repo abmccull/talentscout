@@ -31,6 +31,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import saveCodec from "../electron/save-rating-codec.js";
 
 const ROOT = process.cwd();
 const DIST_DIR = path.resolve(ROOT, "dist");
@@ -522,7 +523,7 @@ async function overwriteFirstSlot(page) {
 }
 
 async function inspectPersistence(page, knownDamagedHead = null) {
-  return page.evaluate(async (expectedDamage) => {
+  return page.evaluate(async ({ expectedDamage, supportedSchemas }) => {
     const database = await new Promise((resolvePromise, reject) => {
       const request = indexedDB.open("TalentScoutDB");
       request.onerror = () => reject(request.error);
@@ -550,7 +551,7 @@ async function inspectPersistence(page, knownDamagedHead = null) {
         .toUpperCase();
     };
     const decodeRecord = async (row) => {
-      if (!row || ![5, 6, 7, 8].includes(row.schemaVersion) || !(row.compressedState instanceof Uint8Array)) {
+      if (!row || !supportedSchemas.includes(row.schemaVersion) || !(row.compressedState instanceof Uint8Array)) {
         throw new Error("Expected a supported compressed save journal row");
       }
       const { compressedState, headToken: _headToken, ...metadata } = row;
@@ -560,7 +561,7 @@ async function inspectPersistence(page, knownDamagedHead = null) {
       return { ...metadata, state: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) };
     };
     const manual = saves.find((record) => record.slot === 1);
-    const retainedDamagedHead = Boolean(expectedDamage && manual && [5, 6, 7, 8].includes(manual.schemaVersion)
+    const retainedDamagedHead = Boolean(expectedDamage && manual && supportedSchemas.includes(manual.schemaVersion)
       && manual.savedAt === expectedDamage.savedAt && manual.storageRevision === expectedDamage.storageRevision
       && manual.scoutName === expectedDamage.scoutName && manual.compressedState instanceof Uint8Array
       && manual.compressedState.length === 1 && manual.compressedState[0] === 0);
@@ -632,7 +633,7 @@ async function inspectPersistence(page, knownDamagedHead = null) {
         lastError: entry.lastError ?? null,
       })),
     };
-  }, knownDamagedHead);
+  }, { expectedDamage: knownDamagedHead, supportedSchemas: saveCodec.SUPPORTED_SAVE_SCHEMA_VERSIONS });
 }
 
 async function corruptNewestHead(page) {

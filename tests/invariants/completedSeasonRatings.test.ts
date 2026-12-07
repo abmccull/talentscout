@@ -5,6 +5,7 @@ import { advanceWeek, processWeeklyTick } from "@/engine/core/gameLoop";
 import type { DisciplinaryRecord, Fixture, PlayerMatchRating } from "@/engine/core/types";
 import { createRNG } from "@/engine/rng";
 import { isPackedSeasonRating, readSeasonRatings } from "@/engine/players/seasonRatings";
+import { archivedPlayerSeasonId, readArchivedPlayerSeason } from "@/engine/world/archivedSeasonSnapshots";
 import { useGameStore } from "@/stores/gameStore";
 import { processWeeklySeasonRollover } from "@/stores/actions/weeklySeasonRollover";
 
@@ -68,8 +69,8 @@ it("closes player and archive totals from played matches before fixture retentio
   expect(closed.fixtures.earlier).toBeUndefined();
   expect(closed.fixtures.pinned).toBeDefined();
   const totals = { appearances: 3, goals: 3, assists: 3, cleanSheets: 1 };
-  const archive = result.worldHistory!.seasons[0].players.find((row) => row.playerId === playerId);
-  expect(archive?.performance).toMatchObject({ ...totals, averageRating: 7.1 });
+  const archive = result.worldHistory!.seasons[0].players.find((row) => archivedPlayerSeasonId(row) === playerId);
+  expect(archive && readArchivedPlayerSeason(archive).performance).toMatchObject({ ...totals, averageRating: 7.1 });
   const expected = [{ ...totals, season: 1, avgRating: 7.1 }];
   expect(isPackedSeasonRating(result.players[playerId].seasonRatings[0])).toBe(true);
   expect(readSeasonRatings(result.players[playerId])).toEqual(expected);

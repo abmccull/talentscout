@@ -9,6 +9,7 @@
  */
 
 import { readArchivedClubDoctrine } from "./worldHistoryClubProfiles";
+import { findArchivedClubSeason } from "./archivedSeasonSnapshots";
 import type {
   Club,
   GameState,
@@ -726,7 +727,7 @@ function resolveHistoricalRecruitmentContext(
   const archivedSeason = Array.isArray(state.worldHistory?.seasons)
     ? state.worldHistory.seasons.find((candidate) => candidate.season === season)
     : undefined;
-  const archivedClub = archivedSeason?.clubs.find((candidate) => candidate.clubId === club.id);
+  const archivedClub = findArchivedClubSeason(archivedSeason?.clubs, club.id);
   if (archivedClub && isScoutingPhilosophy(archivedClub.scoutingPhilosophy)) {
     return {
       philosophy: archivedClub.scoutingPhilosophy,
