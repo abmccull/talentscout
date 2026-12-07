@@ -129,10 +129,8 @@ export function YouthDeskDashboard({
             </div>
           </header>
 
-          <AgencyWeekBook state={gameState} navigate={setScreen} />
           <MandateDeskNotice state={gameState} open={() => setScreen("calendar")} />
           <ReserveDeadlineEntry state={gameState} />
-          <LastFiledCaseLink state={gameState} exceptPlayerId={casePlayer?.id} onOpen={id => onDashboardAction({ screen: "playerProfile", playerId: id })} />
 
           <section aria-labelledby="dashboard-active-case-title" className="mt-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3">
@@ -173,6 +171,8 @@ export function YouthDeskDashboard({
             />
           </section>
 
+          <LastFiledCaseLink state={gameState} exceptPlayerId={casePlayer?.id} onOpen={id => onDashboardAction({ screen: "playerProfile", playerId: id })} />
+          <AgencyWeekBook state={gameState} navigate={setScreen} />
           <PersonalStandingHistory scout={scout} showScore />
           <PlacementAftercare state={gameState} />
           {!firstHour && dashboardWorkspace && (

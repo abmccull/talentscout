@@ -726,12 +726,28 @@ test('assessment selection survives desktop and phone layouts through a real fir
   await page.waitForTimeout(250);
   // Automatic help must be absent, while an explicit Ask remains available.
   await expectManualHelpAvailable(page, 'dashboard', 'Your Reputation');
+  const activeCase = page.getByRole('region', { name: 'Active case', exact: true });
+  const openPlanner = activeCase.getByRole('button', { name: 'Open planner', exact: true });
+  const mandate = page.getByRole('region', { name: 'Scouting calendar decision', exact: true });
+  const weekBook = page.getByRole('region', { name: 'Agency week', exact: true });
+  await expect(mandate.getByRole('button', { name: 'Open scouting calendar' })).toBeEnabled();
+  await expect(weekBook.getByRole('button', { name: 'Open prospect book' })).toBeEnabled();
+  await expect.soft(openPlanner).toBeInViewport({ ratio: 1 });
+  const desktopPlanner = await openPlanner.boundingBox();
   await page.screenshot({ path: testInfo.outputPath('week2-desk-desktop-viewport.png') });
   await page.screenshot({ path: testInfo.outputPath('week2-desk-desktop-fullpage.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await desk.scrollIntoViewIfNeeded();
   await page.waitForTimeout(250);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const mobilePlanner = await openPlanner.boundingBox();
+  const mobileNav = await page.getByRole('navigation', { name: 'Youth Scout workspace' }).boundingBox();
+  await testInfo.attach('week2-desk-action-bounds.json', {
+    body: JSON.stringify({ desktopPlanner, mobilePlanner, mobileNav }, null, 2), contentType: 'application/json',
+  });
+  await expect.soft(openPlanner).toBeInViewport({ ratio: 1 });
+  expect.soft(Boolean(mobilePlanner && mobileNav && mobilePlanner.y + mobilePlanner.height <= mobileNav.y),
+    'The active case action must sit above the fixed phone navigation').toBe(true);
   await page.screenshot({ path: testInfo.outputPath('week2-desk-mobile-viewport.png') });
   await page.screenshot({ path: testInfo.outputPath('week2-desk-mobile-fullpage.png'), fullPage: true });
   // Filing reached Planner directly; now exercise its first real nav click.
@@ -758,5 +774,7 @@ test('assessment selection survives desktop and phone layouts through a real fir
   expect(missingAssets).toEqual([]);
   await telemetry.mark("week-two-after-persisted-restarts");
   await telemetry.finish();
+  await openPlanner.click();
+  await gamePage.waitForScreen('calendar');
   gamePage.expectNoConsoleErrors();
 });
