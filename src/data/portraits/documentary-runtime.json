@@ -438,6 +438,79 @@
     ]
   },
   {
+    "lineageId": "brackenfold",
+    "revision": 1,
+    "canonicalFaceSha256": "5fcf860dcffe1290c7a327663ff62ce5decdab9318b80e238f753a59c64b99ce",
+    "anchors": {
+      "skinTone": "tan",
+      "faceShape": "round",
+      "eyeShape": "almond",
+      "eyeColor": "brown",
+      "noseStructure": "softBridge",
+      "mouthStructure": "balanced",
+      "jawStructure": "soft",
+      "hairColor": "darkBrown",
+      "hairTexture": "wavy",
+      "baselineHairline": "low",
+      "facialHairTendency": "medium",
+      "build": "average",
+      "distinctiveFeature": "none",
+      "cameraAngle": "front"
+    },
+    "provenance": "authored-catalog",
+    "packId": "documentary-v1",
+    "assets": [
+      {
+        "age": 15,
+        "path": "/images/portraits/documentary-v1/brackenfold/age-15.webp",
+        "width": 218,
+        "height": 217
+      },
+      {
+        "age": 18,
+        "path": "/images/portraits/documentary-v1/brackenfold/age-18.webp",
+        "width": 218,
+        "height": 217
+      },
+      {
+        "age": 22,
+        "path": "/images/portraits/documentary-v1/brackenfold/age-22.webp",
+        "width": 217,
+        "height": 217
+      },
+      {
+        "age": 27,
+        "path": "/images/portraits/documentary-v1/brackenfold/age-27.webp",
+        "width": 218,
+        "height": 217
+      },
+      {
+        "age": 31,
+        "path": "/images/portraits/documentary-v1/brackenfold/age-31.webp",
+        "width": 218,
+        "height": 217
+      },
+      {
+        "age": 35,
+        "path": "/images/portraits/documentary-v1/brackenfold/age-35.webp",
+        "width": 218,
+        "height": 217
+      },
+      {
+        "age": 39,
+        "path": "/images/portraits/documentary-v1/brackenfold/age-39.webp",
+        "width": 217,
+        "height": 217
+      },
+      {
+        "age": 45,
+        "path": "/images/portraits/documentary-v1/brackenfold/age-45.webp",
+        "width": 218,
+        "height": 217
+      }
+    ]
+  },
+  {
     "lineageId": "cairn",
     "revision": 1,
     "canonicalFaceSha256": "62175a0583fe85dec5aaff49c70dee92427a5d70c6d9ccca0aa9894a2c3677e4",
@@ -657,6 +730,79 @@
     ]
   },
   {
+    "lineageId": "cloverbank",
+    "revision": 1,
+    "canonicalFaceSha256": "2d7f3ddedc8589c6efb1ccc3e30f7f7c1b9cad62db8c66fe90911b67bfcd660f",
+    "anchors": {
+      "skinTone": "veryLight",
+      "faceShape": "round",
+      "eyeShape": "hooded",
+      "eyeColor": "blue",
+      "noseStructure": "softBridge",
+      "mouthStructure": "balanced",
+      "jawStructure": "soft",
+      "hairColor": "auburn",
+      "hairTexture": "curly",
+      "baselineHairline": "even",
+      "facialHairTendency": "medium",
+      "build": "average",
+      "distinctiveFeature": "freckles",
+      "cameraAngle": "front"
+    },
+    "provenance": "authored-catalog",
+    "packId": "documentary-v1",
+    "assets": [
+      {
+        "age": 15,
+        "path": "/images/portraits/documentary-v1/cloverbank/age-15.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 18,
+        "path": "/images/portraits/documentary-v1/cloverbank/age-18.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 22,
+        "path": "/images/portraits/documentary-v1/cloverbank/age-22.webp",
+        "width": 217,
+        "height": 218
+      },
+      {
+        "age": 27,
+        "path": "/images/portraits/documentary-v1/cloverbank/age-27.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 31,
+        "path": "/images/portraits/documentary-v1/cloverbank/age-31.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 35,
+        "path": "/images/portraits/documentary-v1/cloverbank/age-35.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 39,
+        "path": "/images/portraits/documentary-v1/cloverbank/age-39.webp",
+        "width": 217,
+        "height": 218
+      },
+      {
+        "age": 45,
+        "path": "/images/portraits/documentary-v1/cloverbank/age-45.webp",
+        "width": 218,
+        "height": 218
+      }
+    ]
+  },
+  {
     "lineageId": "copper",
     "revision": 1,
     "canonicalFaceSha256": "6a6bdf9b4a4629af87a2ce6e52e71fa14e64e5b9ba9b9eef4a494aceec965282",
@@ -724,6 +870,79 @@
       {
         "age": 45,
         "path": "/images/portraits/documentary-v1/copper/age-45.webp",
+        "width": 218,
+        "height": 218
+      }
+    ]
+  },
+  {
+    "lineageId": "cutlerbank",
+    "revision": 1,
+    "canonicalFaceSha256": "4c365d58c570449e54594188e303e59e430584936c334cf5d84b60af8f75c728",
+    "anchors": {
+      "skinTone": "light",
+      "faceShape": "square",
+      "eyeShape": "almond",
+      "eyeColor": "hazel",
+      "noseStructure": "softBridge",
+      "mouthStructure": "narrow",
+      "jawStructure": "broad",
+      "hairColor": "brown",
+      "hairTexture": "wavy",
+      "baselineHairline": "high",
+      "facialHairTendency": "light",
+      "build": "average",
+      "distinctiveFeature": "freckles",
+      "cameraAngle": "front"
+    },
+    "provenance": "authored-catalog",
+    "packId": "documentary-v1",
+    "assets": [
+      {
+        "age": 15,
+        "path": "/images/portraits/documentary-v1/cutlerbank/age-15.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 18,
+        "path": "/images/portraits/documentary-v1/cutlerbank/age-18.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 22,
+        "path": "/images/portraits/documentary-v1/cutlerbank/age-22.webp",
+        "width": 217,
+        "height": 218
+      },
+      {
+        "age": 27,
+        "path": "/images/portraits/documentary-v1/cutlerbank/age-27.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 31,
+        "path": "/images/portraits/documentary-v1/cutlerbank/age-31.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 35,
+        "path": "/images/portraits/documentary-v1/cutlerbank/age-35.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 39,
+        "path": "/images/portraits/documentary-v1/cutlerbank/age-39.webp",
+        "width": 217,
+        "height": 218
+      },
+      {
+        "age": 45,
+        "path": "/images/portraits/documentary-v1/cutlerbank/age-45.webp",
         "width": 218,
         "height": 218
       }
@@ -1825,6 +2044,152 @@
     ]
   },
   {
+    "lineageId": "hollyhock",
+    "revision": 1,
+    "canonicalFaceSha256": "4457f008c852aaf94c6b4acd543c5d208e6c22256f360ea756dd1f9050d7f2ec",
+    "anchors": {
+      "skinTone": "tan",
+      "faceShape": "oblong",
+      "eyeShape": "deepSet",
+      "eyeColor": "brown",
+      "noseStructure": "broad",
+      "mouthStructure": "balanced",
+      "jawStructure": "angular",
+      "hairColor": "black",
+      "hairTexture": "straight",
+      "baselineHairline": "low",
+      "facialHairTendency": "medium",
+      "build": "lean",
+      "distinctiveFeature": "none",
+      "cameraAngle": "front"
+    },
+    "provenance": "authored-catalog",
+    "packId": "documentary-v1",
+    "assets": [
+      {
+        "age": 15,
+        "path": "/images/portraits/documentary-v1/hollyhock/age-15.webp",
+        "width": 218,
+        "height": 217
+      },
+      {
+        "age": 18,
+        "path": "/images/portraits/documentary-v1/hollyhock/age-18.webp",
+        "width": 218,
+        "height": 217
+      },
+      {
+        "age": 22,
+        "path": "/images/portraits/documentary-v1/hollyhock/age-22.webp",
+        "width": 217,
+        "height": 217
+      },
+      {
+        "age": 27,
+        "path": "/images/portraits/documentary-v1/hollyhock/age-27.webp",
+        "width": 218,
+        "height": 217
+      },
+      {
+        "age": 31,
+        "path": "/images/portraits/documentary-v1/hollyhock/age-31.webp",
+        "width": 218,
+        "height": 217
+      },
+      {
+        "age": 35,
+        "path": "/images/portraits/documentary-v1/hollyhock/age-35.webp",
+        "width": 218,
+        "height": 217
+      },
+      {
+        "age": 39,
+        "path": "/images/portraits/documentary-v1/hollyhock/age-39.webp",
+        "width": 217,
+        "height": 217
+      },
+      {
+        "age": 45,
+        "path": "/images/portraits/documentary-v1/hollyhock/age-45.webp",
+        "width": 218,
+        "height": 217
+      }
+    ]
+  },
+  {
+    "lineageId": "hornbeam",
+    "revision": 1,
+    "canonicalFaceSha256": "29356950d4fb623980b41717fd3e203d68d0fda63029aeb5c619cd5114b957a2",
+    "anchors": {
+      "skinTone": "deep",
+      "faceShape": "square",
+      "eyeShape": "hooded",
+      "eyeColor": "darkBrown",
+      "noseStructure": "broad",
+      "mouthStructure": "full",
+      "jawStructure": "broad",
+      "hairColor": "black",
+      "hairTexture": "coily",
+      "baselineHairline": "even",
+      "facialHairTendency": "light",
+      "build": "broad",
+      "distinctiveFeature": "none",
+      "cameraAngle": "front"
+    },
+    "provenance": "authored-catalog",
+    "packId": "documentary-v1",
+    "assets": [
+      {
+        "age": 15,
+        "path": "/images/portraits/documentary-v1/hornbeam/age-15.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 18,
+        "path": "/images/portraits/documentary-v1/hornbeam/age-18.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 22,
+        "path": "/images/portraits/documentary-v1/hornbeam/age-22.webp",
+        "width": 217,
+        "height": 218
+      },
+      {
+        "age": 27,
+        "path": "/images/portraits/documentary-v1/hornbeam/age-27.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 31,
+        "path": "/images/portraits/documentary-v1/hornbeam/age-31.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 35,
+        "path": "/images/portraits/documentary-v1/hornbeam/age-35.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 39,
+        "path": "/images/portraits/documentary-v1/hornbeam/age-39.webp",
+        "width": 217,
+        "height": 218
+      },
+      {
+        "age": 45,
+        "path": "/images/portraits/documentary-v1/hornbeam/age-45.webp",
+        "width": 218,
+        "height": 218
+      }
+    ]
+  },
+  {
     "lineageId": "ink",
     "revision": 1,
     "canonicalFaceSha256": "80d46a55746c8e685bd536e0a8d3ad154080dbf58536674b7e4c094459b92691",
@@ -2257,6 +2622,79 @@
       {
         "age": 45,
         "path": "/images/portraits/documentary-v1/marl/age-45.webp",
+        "width": 218,
+        "height": 218
+      }
+    ]
+  },
+  {
+    "lineageId": "marshwood",
+    "revision": 1,
+    "canonicalFaceSha256": "dd9a1921280207e0fac0614c7d199124d5daa245492374c09a9843172dffdd0b",
+    "anchors": {
+      "skinTone": "brown",
+      "faceShape": "oval",
+      "eyeShape": "almond",
+      "eyeColor": "darkBrown",
+      "noseStructure": "narrow",
+      "mouthStructure": "narrow",
+      "jawStructure": "tapered",
+      "hairColor": "black",
+      "hairTexture": "coily",
+      "baselineHairline": "even",
+      "facialHairTendency": "light",
+      "build": "lean",
+      "distinctiveFeature": "none",
+      "cameraAngle": "front"
+    },
+    "provenance": "authored-catalog",
+    "packId": "documentary-v1",
+    "assets": [
+      {
+        "age": 15,
+        "path": "/images/portraits/documentary-v1/marshwood/age-15.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 18,
+        "path": "/images/portraits/documentary-v1/marshwood/age-18.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 22,
+        "path": "/images/portraits/documentary-v1/marshwood/age-22.webp",
+        "width": 217,
+        "height": 218
+      },
+      {
+        "age": 27,
+        "path": "/images/portraits/documentary-v1/marshwood/age-27.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 31,
+        "path": "/images/portraits/documentary-v1/marshwood/age-31.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 35,
+        "path": "/images/portraits/documentary-v1/marshwood/age-35.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 39,
+        "path": "/images/portraits/documentary-v1/marshwood/age-39.webp",
+        "width": 217,
+        "height": 218
+      },
+      {
+        "age": 45,
+        "path": "/images/portraits/documentary-v1/marshwood/age-45.webp",
         "width": 218,
         "height": 218
       }
@@ -2993,6 +3431,79 @@
     ]
   },
   {
+    "lineageId": "rushlight",
+    "revision": 1,
+    "canonicalFaceSha256": "7520f1fe5a7ab516bf9d25c8d37ab8ab25b3f3dad2b71fdcc851f3459097c9ae",
+    "anchors": {
+      "skinTone": "veryLight",
+      "faceShape": "oblong",
+      "eyeShape": "deepSet",
+      "eyeColor": "green",
+      "noseStructure": "narrow",
+      "mouthStructure": "balanced",
+      "jawStructure": "angular",
+      "hairColor": "darkBlond",
+      "hairTexture": "straight",
+      "baselineHairline": "even",
+      "facialHairTendency": "medium",
+      "build": "lean",
+      "distinctiveFeature": "freckles",
+      "cameraAngle": "front"
+    },
+    "provenance": "authored-catalog",
+    "packId": "documentary-v1",
+    "assets": [
+      {
+        "age": 15,
+        "path": "/images/portraits/documentary-v1/rushlight/age-15.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 18,
+        "path": "/images/portraits/documentary-v1/rushlight/age-18.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 22,
+        "path": "/images/portraits/documentary-v1/rushlight/age-22.webp",
+        "width": 217,
+        "height": 218
+      },
+      {
+        "age": 27,
+        "path": "/images/portraits/documentary-v1/rushlight/age-27.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 31,
+        "path": "/images/portraits/documentary-v1/rushlight/age-31.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 35,
+        "path": "/images/portraits/documentary-v1/rushlight/age-35.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 39,
+        "path": "/images/portraits/documentary-v1/rushlight/age-39.webp",
+        "width": 217,
+        "height": 218
+      },
+      {
+        "age": 45,
+        "path": "/images/portraits/documentary-v1/rushlight/age-45.webp",
+        "width": 218,
+        "height": 218
+      }
+    ]
+  },
+  {
     "lineageId": "sable",
     "revision": 1,
     "canonicalFaceSha256": "4ce6cfca4db58eacc6572b5433e1d299cee67878c84eb92387caecb24a064903",
@@ -3279,6 +3790,79 @@
       {
         "age": 45,
         "path": "/images/portraits/documentary-v1/solstice/age-45.webp",
+        "width": 218,
+        "height": 218
+      }
+    ]
+  },
+  {
+    "lineageId": "tarrock",
+    "revision": 1,
+    "canonicalFaceSha256": "58f7ec10b77e16fd51630332e881b32fac625b3a61cf132a4765ec5811925f42",
+    "anchors": {
+      "skinTone": "medium",
+      "faceShape": "oblong",
+      "eyeShape": "hooded",
+      "eyeColor": "darkBrown",
+      "noseStructure": "straight",
+      "mouthStructure": "full",
+      "jawStructure": "angular",
+      "hairColor": "black",
+      "hairTexture": "straight",
+      "baselineHairline": "even",
+      "facialHairTendency": "light",
+      "build": "lean",
+      "distinctiveFeature": "none",
+      "cameraAngle": "front"
+    },
+    "provenance": "authored-catalog",
+    "packId": "documentary-v1",
+    "assets": [
+      {
+        "age": 15,
+        "path": "/images/portraits/documentary-v1/tarrock/age-15.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 18,
+        "path": "/images/portraits/documentary-v1/tarrock/age-18.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 22,
+        "path": "/images/portraits/documentary-v1/tarrock/age-22.webp",
+        "width": 217,
+        "height": 218
+      },
+      {
+        "age": 27,
+        "path": "/images/portraits/documentary-v1/tarrock/age-27.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 31,
+        "path": "/images/portraits/documentary-v1/tarrock/age-31.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 35,
+        "path": "/images/portraits/documentary-v1/tarrock/age-35.webp",
+        "width": 218,
+        "height": 218
+      },
+      {
+        "age": 39,
+        "path": "/images/portraits/documentary-v1/tarrock/age-39.webp",
+        "width": 217,
+        "height": 218
+      },
+      {
+        "age": 45,
+        "path": "/images/portraits/documentary-v1/tarrock/age-45.webp",
         "width": 218,
         "height": 218
       }
