@@ -17,10 +17,6 @@ export function readScoutingDecisionReceipt(report: ReportEvidence): ScoutingDec
   return { ...fields, evidenceObservationIds: report.evidenceObservationIds };
 }
 
-export function usesArchivedDecisionEvidence(reports: Record<string, ScoutReport> | undefined): boolean {
-  return Object.values(reports ?? {}).some((report) => report?.decisionReceipt?.sharesReportObservationIds === true);
-}
-
 export function isValidArchivedDecisionEvidence(reports: Record<string, ScoutReport> | undefined): boolean {
   return Object.values(reports ?? {}).every((report) => {
     const receipt = report?.decisionReceipt;
