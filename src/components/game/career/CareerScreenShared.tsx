@@ -116,6 +116,24 @@ interface JobOfferCardProps {
   onDecline: () => void;
 }
 
+export function JobOfferPerformanceTerms({ offer }: { offer: JobOffer }) {
+  return (
+    <div className="space-y-2 text-sm text-zinc-300">
+      {offer.objectives && (
+        <p>
+          {offer.objectives.reportsPerSeason} new cases with filed reports · {offer.objectives.minimumAverageQuality}+ quality · {offer.objectives.successfulRecommendations} signings
+        </p>
+      )}
+      <p className="flex flex-wrap gap-x-3 gap-y-1">
+        {(offer.signingBonus ?? 0) > 0 && <span>{formatBalance(offer.signingBonus ?? 0)} signing bonus</span>}
+        {offer.performanceBonusRate !== undefined && <span>{Math.round(offer.performanceBonusRate * 100)}% performance upside</span>}
+        {offer.educationBudget !== undefined && <span>{formatBalance(offer.educationBudget)} education budget</span>}
+        {offer.severanceWeeks !== undefined && <span>{offer.severanceWeeks} weeks severance</span>}
+      </p>
+    </div>
+  );
+}
+
 export function JobOfferCard({
   clubName,
   offer,
@@ -161,24 +179,8 @@ export function JobOfferCard({
           <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
             Success measures
           </p>
-          <div className="grid grid-cols-3 gap-2 text-[10px] text-zinc-300">
-            <span>{offer.objectives.reportsPerSeason} new cases with filed reports</span>
-            <span>{offer.objectives.minimumAverageQuality}+ quality</span>
-            <span>{offer.objectives.successfulRecommendations} signings</span>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-zinc-500">
-            {(offer.signingBonus ?? 0) > 0 && (
-              <span>{formatBalance(offer.signingBonus ?? 0)} signing bonus</span>
-            )}
-            <span>{Math.round((offer.performanceBonusRate ?? 0) * 100)}% performance upside</span>
-            <span>
-              {offer.educationBudget
-                ? `${formatBalance(offer.educationBudget)} education`
-                : "No education budget"}
-            </span>
-            <span>{offer.severanceWeeks ?? 0} weeks severance</span>
-            {offer.travelBudget !== undefined && <span>{formatBalance(offer.travelBudget)} travel allowance</span>}
-          </div>
+          <JobOfferPerformanceTerms offer={offer} />
+          {offer.travelBudget !== undefined && <p className="mt-2 text-sm text-zinc-300">{formatBalance(offer.travelBudget)} travel allowance</p>}
         </div>
       )}
       <div className="flex gap-2">

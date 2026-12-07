@@ -17,6 +17,7 @@ import type {
   Fixture,
   FocusSelection,
   GameState,
+  JobOffer,
   WatchlistTag,
   Position,
   ShadowSquadRole,
@@ -459,7 +460,7 @@ export interface GameStoreState {
   sellEquipItem: (itemId: EquipmentItemId) => void;
   equipEquipItem: (itemId: EquipmentItemId) => void;
 
-  chooseCareerPath: (path: CareerPath) => void;
+  chooseCareerPath: (path: CareerPath, reviewedOffer?: JobOffer) => void;
   setAgencyOperatingPolicy: (
     policy: import("@/engine/finance").AgencyOperatingPolicy,
     focusRegionId?: string,

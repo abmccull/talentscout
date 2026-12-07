@@ -5,6 +5,7 @@ import type {
   Club,
   FinancialRecord,
   GameState,
+  JobOffer,
   NewGameConfig,
   Player,
   RetainerContract,
@@ -23,6 +24,7 @@ import {
   transitionToClubEmployment,
   updateReputation,
 } from "@/engine/career";
+import { getClubPathOpening } from "@/engine/career/pathChoice";
 import { monthlyEquivalentOfWeeklyAmount } from "@/engine/core/annualization";
 import {
   applyLegacyPerks,
@@ -204,14 +206,14 @@ function careerState(scout: Scout, finances: FinancialRecord): GameState {
   } as unknown as GameState;
 }
 
-function choosePathThroughStore(state: GameState, path: "club" | "independent"): GameState {
+function choosePathThroughStore(state: GameState, path: "club" | "independent", reviewedOffer?: JobOffer): GameState {
   let store = { gameState: state } as unknown as GameStoreState;
   const get: GetState = () => store;
   const set: SetState = (partial) => {
     const update = typeof partial === "function" ? partial(store) : partial;
     store = { ...store, ...update };
   };
-  createFinanceActions(get, set).chooseCareerPath(path);
+  createFinanceActions(get, set).chooseCareerPath(path, reviewedOffer);
   return store.gameState as GameState;
 }
 
@@ -246,6 +248,17 @@ describe("organic career journey", () => {
     const choicePoint = careerState(tierTwo.scout, tierTwo.finances);
     const independent = choosePathThroughStore(structuredClone(choicePoint), "independent");
     const employed = choosePathThroughStore(structuredClone(choicePoint), "club");
+    const { offer, generatedOffers } = getClubPathOpening(choicePoint);
+    expect(choicePoint.jobOffers).toEqual([]);
+    expect(choicePoint.scout.careerPathChosen).toBe(false);
+    expect(offer).toBeDefined();
+    expect(choosePathThroughStore(choicePoint, "club", offer)).toEqual(employed);
+    expect(choosePathThroughStore(choicePoint, "club", { ...generatedOffers[0], salary: 1 })).toBe(choicePoint);
+    const existingOffer = { ...generatedOffers[0], id: "available-club-offer", salary: 901 };
+    const withExistingOffer = { ...choicePoint, jobOffers: [existingOffer] };
+    expect(getClubPathOpening(withExistingOffer)).toEqual({ offer: existingOffer, generatedOffers: [] });
+    expect(choosePathThroughStore(withExistingOffer, "club", offer)).toBe(withExistingOffer);
+    expect(choosePathThroughStore(withExistingOffer, "club", existingOffer).scout.salary).toBe(901);
 
     expect(independent.scout).toMatchObject({
       careerPath: "independent",

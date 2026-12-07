@@ -31,6 +31,7 @@ import type {
   LoanType,
   LifestyleLevel,
   CareerPath,
+  JobOffer,
   DataSubscriptionTier,
   TravelBudgetTier,
   OfficeEquipmentTier,
@@ -85,15 +86,11 @@ import { getClubScoutingBudget } from "@/engine/finance/reportMarketplace";
 import { hireRecruitmentCandidate, promoteAgencyTrainee } from "@/engine/finance/agency";
 import { getAgencyRecruitmentCandidates } from "@/engine/finance/employeeRecruitment";
 import { CLIENT_PITCH_FATIGUE } from "@/engine/finance/clientRelationships";
-import { canChooseCareerPath } from "@/engine/career/pathChoice";
+import { canChooseCareerPath, getClubPathOpening } from "@/engine/career/pathChoice";
 import {
   applyCareerPathTransition,
   applyClubEmploymentTransition,
 } from "@/engine/career/transitions";
-import {
-  canAcceptJobOffer,
-  generateJobOffersForTier,
-} from "@/engine/career/progression";
 import { enrollInCourse } from "@/engine/career/courses";
 import {
   generateLoanRecommendation,
@@ -322,34 +319,14 @@ export function createFinanceActions(get: GetState, set: SetState) {
 
     // Economics actions
 
-    chooseCareerPath: (path: CareerPath) => {
+    chooseCareerPath: (path: CareerPath, reviewedOffer?: JobOffer) => {
       const { gameState } = get();
       if (!gameState || !gameState.finances) return;
       if (!canChooseCareerPath(gameState.scout, gameState.finances, gameState)) return;
 
       if (path === "club") {
-        const currentTierOffers = gameState.jobOffers.filter(
-          (offer) =>
-            offer.tier === gameState.scout.careerTier
-            && canAcceptJobOffer(
-              offer,
-              gameState.currentWeek,
-              gameState.currentSeason,
-            ),
-        );
-        const generatedOffers = currentTierOffers.length > 0
-          ? []
-          : generateJobOffersForTier(
-              createRNG(
-                `${gameState.seed}-career-path-club-s${gameState.currentSeason}w${gameState.currentWeek}`,
-              ),
-              gameState.scout,
-              gameState.clubs,
-              gameState.currentSeason,
-              gameState.scout.careerTier,
-              getSeasonLength(gameState.fixtures, gameState.currentSeason),
-            );
-        const offer = currentTierOffers[0] ?? generatedOffers[0];
+        const { offer, generatedOffers } = getClubPathOpening(gameState);
+        if (reviewedOffer && JSON.stringify(reviewedOffer) !== JSON.stringify(offer)) return;
         if (!offer) {
           set({
             gameState: {

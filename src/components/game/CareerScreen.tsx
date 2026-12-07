@@ -59,7 +59,7 @@ import {
 } from "@/engine/career/politicalMeetings";
 import { LIFESTYLE_TIERS } from "@/engine/finance/lifestyle";
 import { calculateMonthlyRunRate } from "@/engine/finance/dashboard";
-import type { CareerPath, LifestyleLevel } from "@/engine/core/types";
+import type { LifestyleLevel } from "@/engine/core/types";
 import { ScreenBackground } from "@/components/ui/screen-background";
 import { getSeasonLength } from "@/engine/core/gameDate";
 import { deriveCareerRolePackage } from "@/engine/career/rolePackages";
@@ -325,6 +325,13 @@ function JobOfferCard({ offer, clubName, onAccept, onDecline }: JobOfferCardProp
 }
 
 // ─── CareerScreen ─────────────────────────────────────────────────────────────
+
+function acceptReviewedClubPath(offer: JobOffer): boolean {
+  const { gameState, chooseCareerPath } = useGameStore.getState();
+  chooseCareerPath("club", offer);
+  const updated = useGameStore.getState().gameState;
+  return updated !== gameState && updated?.scout.currentClubId === offer.clubId;
+}
 
 export function CareerScreen() {
   const gameState = useGameStore((state) => state.gameState);
@@ -721,8 +728,8 @@ export function CareerScreen() {
         onCareerPoliticsToggle={setCareerPoliticsOpen}
         onChangeLifestyle={(level) => useGameStore.getState().changeLifestyle(level as LifestyleLevel)}
         onChooseCareerRecovery={chooseCareerRecovery}
-        onChooseClubPath={() => useGameStore.getState().chooseCareerPath("club" as CareerPath)}
-        onChooseIndependentPath={() => useGameStore.getState().chooseCareerPath("independent" as CareerPath)}
+        onChooseClubPath={acceptReviewedClubPath}
+        onChooseIndependentPath={() => useGameStore.getState().chooseCareerPath("independent")}
         onOpenPlayerProfile={(playerId) => {
           selectPlayer(playerId);
           setScreen("playerProfile");
@@ -775,7 +782,7 @@ export function CareerScreen() {
         <CareerPathChoicePanel
           gameState={gameState}
           eligible={showPathChoice}
-          onClub={() => useGameStore.getState().chooseCareerPath("club")}
+          onClub={acceptReviewedClubPath}
           onIndependent={() => useGameStore.getState().chooseCareerPath("independent")}
         />
 

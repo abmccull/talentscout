@@ -13,12 +13,16 @@ import type {
   IndependentTier,
   CareerTier,
   GameState,
+  JobOffer,
 } from "@/engine/core/types";
+import { getSeasonLength } from "@/engine/core/gameDate";
+import { createRNG } from "@/engine/rng";
 import {
   transitionToClubCareer,
   transitionToIndependentCareer,
 } from "./transitions";
 import { hasRequiredCoursesForTier } from "./courses";
+import { canAcceptJobOffer, generateJobOffersForTier } from "./progression";
 import {
   deriveCareerOperatingModel,
   deriveCareerRoleProfile,
@@ -139,6 +143,29 @@ export function canChooseCareerPath(
 // ---------------------------------------------------------------------------
 // Path selection
 // ---------------------------------------------------------------------------
+
+type ClubPathMarket = Pick<GameState, "clubs" | "currentSeason" | "currentWeek" | "fixtures" | "jobOffers" | "scout" | "seed">;
+
+export function getClubPathOpening(state: ClubPathMarket): {
+  offer: JobOffer | undefined;
+  generatedOffers: JobOffer[];
+} {
+  const { currentSeason, currentWeek, scout } = state;
+  const existing = state.jobOffers.find(
+    (offer) => offer.tier === scout.careerTier && canAcceptJobOffer(offer, currentWeek, currentSeason),
+  );
+  if (existing) return { offer: existing, generatedOffers: [] };
+
+  const generatedOffers = generateJobOffersForTier(
+    createRNG(`${state.seed}-career-path-club-s${currentSeason}w${currentWeek}`),
+    scout,
+    state.clubs,
+    currentSeason,
+    scout.careerTier,
+    getSeasonLength(state.fixtures, currentSeason),
+  );
+  return { offer: generatedOffers[0], generatedOffers };
+}
 
 /**
  * Apply the chosen career path to the scout and financial record.

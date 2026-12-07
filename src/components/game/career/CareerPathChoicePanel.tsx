@@ -1,23 +1,49 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { formatStanding } from "@/engine/career/standingDisplay";
-import type { FinancialRecord } from "@/engine/core/types";
-import { getCareerPathRequirements } from "@/engine/career/pathChoice";
+import type { GameState, JobOffer } from "@/engine/core/types";
+import { getCareerPathRequirements, getClubPathOpening } from "@/engine/career/pathChoice";
+import { getScoutHomeCountry } from "@/engine/world/travel";
+import { getCountryDisplayName, normalizeCountryKey } from "@/lib/country";
+import { JobOfferPerformanceTerms } from "./CareerScreenShared";
 
 const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 });
 
 interface Props {
-  gameState: NonNullable<Parameters<typeof getCareerPathRequirements>[1]> & { finances?: FinancialRecord };
+  gameState: GameState;
   eligible: boolean;
-  onClub: () => void;
+  onClub: (offer: JobOffer) => boolean;
   onIndependent: () => void;
 }
 
 export function CareerPathChoicePanel({ gameState, eligible, onClub, onIndependent }: Props) {
   const { scout, finances } = gameState;
-  if (scout.careerPathChosen || !finances) return null;
+  const [acceptedOffer, setAcceptedOffer] = useState<JobOffer>();
+  const [updated, setUpdated] = useState(false);
+  const moveFocus = useRef(false);
+  const receipt = useRef<HTMLParagraphElement>(null);
+  const accepted = acceptedOffer && scout.careerPathChosen && scout.currentClubId === acceptedOffer.clubId
+    ? acceptedOffer
+    : undefined;
+  useLayoutEffect(() => {
+    if (accepted && moveFocus.current) {
+      moveFocus.current = false;
+      receipt.current?.focus();
+    }
+  }, [accepted]);
+
+  if (!finances) return null;
   const requirements = getCareerPathRequirements(scout, gameState);
   const { references, youthDepth } = requirements;
   const workingTowardsTierTwo = scout.careerTier < 2;
-  return (
+  const offer = eligible ? getClubPathOpening(gameState).offer : undefined;
+  const club = offer ? gameState.clubs[offer.clubId] : undefined;
+  const country = normalizeCountryKey(club ? gameState.leagues[club.leagueId]?.country : undefined);
+  const homeCountry = country ? normalizeCountryKey(getScoutHomeCountry(scout)) : undefined;
+  return <>
+    <p ref={receipt} role="status" tabIndex={-1} className={accepted ? "mb-5 text-sm text-zinc-200" : "sr-only"}>
+      {accepted && `You joined ${gameState.clubs[accepted.clubId]?.name ?? "the club"} as ${accepted.role}.`}
+    </p>
+    {!scout.careerPathChosen && (
     <section aria-label="Career path" className="mb-5 space-y-2 rounded-lg border border-white/15 bg-black/20 p-4">
       <h2 className="text-base font-semibold">{eligible ? "Choose your career path" : "Working towards a career path"}</h2>
       <p className="text-sm text-zinc-300">
@@ -39,16 +65,47 @@ export function CareerPathChoicePanel({ gameState, eligible, onClub, onIndepende
             : ` · ${pounds.format(requirements.minChoiceBalance)} needed to choose a path`}
         </p>
       )}
-      {eligible && <div className="grid gap-3 pt-1 sm:grid-cols-2">
-        <button type="button" onClick={onClub} className="min-h-16 rounded-md border border-sky-400/30 p-3 text-left hover:border-sky-300 focus-visible:outline">
-          <span className="block font-semibold text-sky-200">Club Scout</span>
-          <span className="text-sm text-zinc-300">Earn a salary and recruit for one club.</span>
-        </button>
+      {eligible && <div className="grid items-start gap-3 pt-1 sm:grid-cols-2">
+        <div className="space-y-2 rounded-md border border-sky-400/30 p-3">
+          <h3 className="font-semibold text-sky-200">Club Scout</h3>
+          {offer && club ? (
+            <>
+              <div id="career-path-club-terms" className="space-y-1 text-sm text-zinc-300">
+                <p className="font-medium text-zinc-100">{club.name}{country && <> · {getCountryDisplayName(country)}</>}</p>
+                <p>{offer.role} · {pounds.format(offer.salary)} per week · {offer.contractLength} season{offer.contractLength === 1 ? "" : "s"}</p>
+                {offer.travelBudget !== undefined && <p>{pounds.format(offer.travelBudget)} club travel allowance</p>}
+                {homeCountry && homeCountry !== country && <p>Your base stays in {getCountryDisplayName(homeCountry)}.</p>}
+                {offer.territory && <p>Territory · {offer.territory}</p>}
+              </div>
+              <details className="text-sm">
+                <summary className="min-h-11 cursor-pointer py-2">Objectives and benefits</summary>
+                <JobOfferPerformanceTerms offer={offer} />
+              </details>
+              <button
+                type="button"
+                aria-describedby="career-path-club-terms"
+                onClick={(event) => {
+                  if (onClub(offer)) {
+                    moveFocus.current = event.detail === 0;
+                    setAcceptedOffer(offer);
+                  } else {
+                    setUpdated(true);
+                  }
+                }}
+                className="min-h-11 w-full rounded-md border border-sky-400/40 px-3 py-1.5 font-semibold text-sky-100 hover:border-sky-300 focus-visible:outline"
+              >
+                Accept club role
+              </button>
+              {updated && <p role="status" className="text-sm text-amber-200">The opening has changed. Review the current terms before accepting.</p>}
+            </>
+          ) : <p className="text-sm text-zinc-300">No suitable club opening this week.</p>}
+        </div>
         <button type="button" onClick={onIndependent} className="min-h-16 rounded-md border border-emerald-400/30 p-3 text-left hover:border-emerald-300 focus-visible:outline">
           <span className="block font-semibold text-emerald-200">Independent Scout</span>
           <span className="text-sm text-zinc-300">Place prospects across clubs, sell reports and build your own agency.</span>
         </button>
       </div>}
     </section>
-  );
+    )}
+  </>;
 }

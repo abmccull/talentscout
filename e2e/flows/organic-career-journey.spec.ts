@@ -488,10 +488,26 @@ test.describe("Organic career journey", () => {
     });
     await gamePage.setScreen("career");
     await dismissCareerMomentOverlays(gamePage.page);
-    await gamePage.page.getByRole("button", { name: "Club Scout" }).first().click();
+    const careerPath = gamePage.page.getByRole("region", { name: "Career path" });
+    const acceptClubRole = careerPath.getByRole("button", { name: "Accept club role" });
+    const clubTerms = careerPath.locator("#career-path-club-terms");
+    await expect(acceptClubRole).toHaveAccessibleDescription(/£[\d,]+ per week/);
+    await expect(clubTerms).toContainText("club travel allowance");
+    const reviewedTerms = await clubTerms.innerText();
+    expect(await gamePage.getGameStateValue("scout.careerPathChosen")).toBe(false);
+    await acceptClubRole.press("Enter");
     await expect.poll(() => gamePage.getGameStateValue("scout.careerPath")).toBe("club");
-    expect(await gamePage.getGameStateValue("scout.currentClubId")).toBeTruthy();
-    expect(await gamePage.getGameStateValue("scout.salary")).toBeGreaterThan(0);
+    await expect(gamePage.page.getByRole("status").filter({ hasText: "You joined" })).toBeFocused();
+    const acceptedClubId = await gamePage.getGameStateValue("scout.currentClubId");
+    const acceptedSalary = await gamePage.getGameStateValue("scout.salary");
+    const acceptedClubName = await gamePage.getGameStateValue(`clubs.${acceptedClubId}.name`);
+    const acceptedTravelBudget = await gamePage.getGameStateValue("scout.employmentContract.travelBudget");
+    expect(acceptedClubId).toBeTruthy();
+    expect(acceptedClubName).toBeTruthy();
+    expect(acceptedSalary).toBeGreaterThan(0);
+    expect(reviewedTerms).toContain(String(acceptedClubName));
+    expect(reviewedTerms).toContain(`£${Number(acceptedSalary).toLocaleString("en-GB")} per week`);
+    expect(reviewedTerms).toContain(`£${Number(acceptedTravelBudget).toLocaleString("en-GB")} club travel allowance`);
 
     await gamePage.page.evaluate(async () => {
       const store = (window as any).__GAME_STORE__;
