@@ -1,12 +1,19 @@
 import { ALL_POSITIONS } from "@/engine/core/types/player";
-import type { PlayerSeasonHistory, PlayerSeasonPerformance } from "./worldHistoryTypes";
 import type {
   ArchivedDoctrineValues,
-  ClubLeagueMovement,
   ClubSeasonHistory,
   ClubSeasonStanding,
+  PackedClubSeason,
+  PackedPerformance,
+  PackedPlayerSeason,
+  PackedStanding,
+  PlayerSeasonHistory,
+  PlayerSeasonPerformance,
+  StoredClubSeasonHistory,
+  StoredPlayerSeasonHistory,
   WorldHistoryState,
-} from "./worldHistory";
+} from "./worldHistoryTypes";
+export type { StoredClubSeasonHistory, StoredPlayerSeasonHistory } from "./worldHistoryTypes";
 
 const clubFields = [
   "clubId", "leagueId", "standing", "leagueMovement", "nextLeagueId",
@@ -31,29 +38,6 @@ const movementKinds = new Set(["promoted", "relegated", "stayed"]);
 const scoutingPhilosophies = new Set(["academyFirst", "winNow", "marketSmart", "globalRecruiter"]);
 const positions = new Set<string>(ALL_POSITIONS);
 const careerStatuses = new Set(["contracted", "onLoan", "freeAgent", "retired", "exitedFootball"]);
-
-type PackedStanding = [
-  position: number, tableSize: number, played: number, won: number, drawn: number, lost: number,
-  goalsFor: number, goalsAgainst: number, goalDifference: number, points: number,
-];
-type PackedPerformance = [
-  appearances: number, starts: number, minutesPlayed: number | null, appearancesWithoutMinutes: number,
-  averageRating: number, goals: number, assists: number, cleanSheets: number,
-];
-type PackedClubSeason = [
-  version: 1, clubId: string, leagueId: string, standing: PackedStanding | null, leagueMovement: ClubLeagueMovement | null,
-  nextLeagueId: string | null, reputation: number, budget: number, scoutingPhilosophy: ClubSeasonHistory["scoutingPhilosophy"],
-  profileIndex: number | null, doctrineValues: ArchivedDoctrineValues | null,
-];
-type PackedPlayerSeason = [
-  version: 1, playerId: string, firstName: string | null, lastName: string | null, nationality: string | null,
-  age: number, position: PlayerSeasonHistory["position"], currentAbility: number, marketValue: number,
-  registeredClubId: string | null, contractClubId: string | null, loanParentClubId: string | null,
-  status: PlayerSeasonHistory["status"], movementEventIds: string[], performance: PackedPerformance | null,
-];
-
-export type StoredClubSeasonHistory = ClubSeasonHistory | PackedClubSeason;
-export type StoredPlayerSeasonHistory = PlayerSeasonHistory | PackedPlayerSeason;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);

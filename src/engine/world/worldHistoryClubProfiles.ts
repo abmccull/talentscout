@@ -1,10 +1,5 @@
-import type { GameState } from "@/engine/core/types";
 import { readArchivedClubSeason } from "./archivedSeasonSnapshots";
-import type { ClubSeasonHistory } from "./worldHistory";
-
-type WorldHistoryState = NonNullable<GameState["worldHistory"]>;
-type ArchivedClubProfile = NonNullable<WorldHistoryState["clubProfiles"]>[number];
-type ArchivedDoctrineValues = NonNullable<ClubSeasonHistory["doctrineValues"]>;
+import type { ArchivedClubProfile, ArchivedDoctrineValues, ClubSeasonHistory, WorldHistoryState } from "./worldHistoryTypes";
 type Doctrine = NonNullable<ClubSeasonHistory["recruitmentDoctrine"]>;
 
 // Persisted column order for version 1. A future order requires its own decoder.

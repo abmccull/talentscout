@@ -16,142 +16,51 @@ import type {
   PlayerMatchRating,
   PlayerMovementEvent,
   RunManifest,
-  ScoutingPhilosophy,
   StandingEntry,
   TacticalStyle,
 } from "@/engine/core/types";
 import { buildStandingsByLeague, continentalChampions } from "@/engine/core/standings";
 import { isFixtureInSeason } from "@/engine/world/fixtures";
 import type { RelegationResult } from "@/engine/world/relegation";
-import type { StoredMovementSummary } from "./archivedMovements";
-import { packArchivedPlayerSeason, type StoredClubSeasonHistory, type StoredPlayerSeasonHistory } from "./archivedSeasonSnapshots";
+import { packArchivedPlayerSeason } from "./archivedSeasonSnapshots";
 import { packSeasonRating, seasonRatingYear } from "../players/seasonRatings";
 import {
   isMaterialHistoricalMovement,
   selectWorldHistoryPlayers,
 } from "@/engine/world/saveRetention";
 import type {
+  ClubSeasonHistory,
+  LeagueSeasonHistory,
   PlayerCareerStatus,
   PlayerSeasonHistory,
   PlayerSeasonPerformance,
+  WorldHistoryState,
+  WorldSeasonHistory,
 } from "@/engine/world/worldHistoryTypes";
 import {
+  WORLD_HISTORY_VERSION,
   sortPlayerMovementArchiveSummaries,
   summarizePlayerMovement,
 } from "@/engine/world/worldHistoryTypes";
-import {
-  deriveClubRecruitmentDoctrine,
-  type ClubRecruitmentDoctrine,
-} from "@/engine/world/recruitmentIdentity";
+import { deriveClubRecruitmentDoctrine } from "@/engine/world/recruitmentIdentity";
+export { WORLD_HISTORY_VERSION } from "@/engine/world/worldHistoryTypes";
 export type {
+  ArchivedClubProfile,
+  ArchivedDoctrineValues,
+  ClubLeagueMovement,
+  ClubSeasonHistory,
+  ClubSeasonStanding,
+  LeagueSeasonHistory,
+  ManagerSeasonIdentity,
   PlayerCareerStatus,
   PlayerMovementArchiveSummary,
   PlayerSeasonHistory,
   PlayerSeasonPerformance,
+  WorldHistoryState,
+  WorldSeasonHistory,
 } from "@/engine/world/worldHistoryTypes";
 
-export const WORLD_HISTORY_VERSION = 1 as const;
 export const WORLD_HISTORY_MAX_SEASONS = 30;
-
-export type ClubLeagueMovement = "promoted" | "relegated" | "stayed";
-
-export interface ClubSeasonStanding {
-  position: number;
-  tableSize: number;
-  played: number;
-  won: number;
-  drawn: number;
-  lost: number;
-  goalsFor: number;
-  goalsAgainst: number;
-  goalDifference: number;
-  points: number;
-}
-
-export interface ManagerSeasonIdentity {
-  managerId: string;
-  managerName: string;
-  scoutingPreference: ManagerProfile["preference"];
-  reportInfluence: number;
-  preferredFormation: string;
-}
-
-export interface ClubSeasonHistory {
-  clubId: string;
-  leagueId: string;
-  /** Present only when this league produced supported played results. */
-  standing?: ClubSeasonStanding;
-  /** Present only when the authoritative movement resolver ran this season. */
-  leagueMovement?: ClubLeagueMovement;
-  nextLeagueId?: string;
-  reputation: number;
-  budget: number;
-  scoutingPhilosophy: ScoutingPhilosophy;
-  /** Player-safe doctrine snapshot explains why this season's club acted differently. */
-  recruitmentDoctrine?: Pick<
-    ClubRecruitmentDoctrine,
-    | "version"
-    | "archetype"
-    | "preferredSeniorAgeRange"
-    | "evidencePreference"
-    | "riskTolerance"
-    | "geographicReach"
-    | "adaptationTolerance"
-    | "pathwayPatience"
-    | "tacticalRoleRigidity"
-    | "sellingPressure"
-    | "managerInfluence"
-    | "directorInfluence"
-    | "seasonalObjective"
-  >;
-  tacticalStyle?: TacticalStyle;
-  manager?: ManagerSeasonIdentity;
-  /** Index into the parent archive's immutable historical profiles. */
-  profileIndex?: number;
-  /** Compact v1 doctrine. Older and custom snapshots can still carry recruitmentDoctrine. */
-  doctrineValues?: ArchivedDoctrineValues;
-}
-
-export interface LeagueSeasonHistory {
-  leagueId: string;
-  country: string;
-  tier: number;
-  clubCount: number;
-  playedFixtures: number;
-}
-
-export type ArchivedClubProfile = Pick<ClubSeasonHistory, "tacticalStyle" | "manager">;
-type ArchivedDoctrine = NonNullable<ClubSeasonHistory["recruitmentDoctrine"]>;
-export type ArchivedDoctrineValues = Array<ArchivedDoctrine[keyof ArchivedDoctrine]>;
-
-export interface WorldSeasonHistory {
-  season: number;
-  continentalHonours?: { competition: string; champions: string[] }[];
-  /** Deterministic simulation clock, not wall-clock time. */
-  recordedAfterTotalWeeks: number;
-  leagues: LeagueSeasonHistory[];
-  clubs: StoredClubSeasonHistory[];
-  players: StoredPlayerSeasonHistory[];
-  /**
-   * Compact projection of every material player movement resolved this season.
-   *
-   * This is deliberately independent of the bounded public `players` rows, so
-   * archive compaction can safely release raw ledger entries even for players
-   * that were not selected into a season comparison row.
-   *
-   * Optional for legacy saves; migration fills it from the raw ledger when
-   * that source is still available.
-   */
-  playerMovementSummaries?: StoredMovementSummary[];
-}
-
-export interface WorldHistoryState {
-  version: typeof WORLD_HISTORY_VERSION;
-  /** Highest completed season ever accepted, including trimmed seasons. */
-  latestRecordedSeason: number;
-  seasons: WorldSeasonHistory[];
-  clubProfiles?: ArchivedClubProfile[];
-}
 
 /** Minimal authoritative snapshot needed to write a season record. */
 export interface WorldHistorySnapshot {

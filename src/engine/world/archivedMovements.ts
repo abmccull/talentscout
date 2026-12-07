@@ -1,13 +1,6 @@
 import type { PlayerMovementType } from "@/engine/core/types";
-import type { PlayerMovementArchiveSummary } from "./worldHistoryTypes";
-
-// Version 1 stores the event sequence in place of its reproducible ledger ID.
-// Null slots denote omitted optional fields. A zero fee is a recorded fact.
-type MovementTupleV1 = [
-  version: 1, sequence: number, playerId: string, type: PlayerMovementType, week: number,
-  fromClubId?: string | null, toClubId?: string | null, contractClubId?: string | null, fee?: number,
-];
-export type StoredMovementSummary = PlayerMovementArchiveSummary | MovementTupleV1;
+import type { MovementTupleV1, PlayerMovementArchiveSummary, StoredMovementSummary } from "./worldHistoryTypes";
+export type { StoredMovementSummary } from "./worldHistoryTypes";
 
 const fields = new Set(["id", "playerId", "type", "week", "fromClubId", "toClubId", "contractClubId", "fee"]);
 const clubFields = ["fromClubId", "toClubId", "contractClubId"] as const;
