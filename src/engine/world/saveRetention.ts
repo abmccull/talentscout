@@ -8,6 +8,7 @@ import type {
 } from "@/engine/core/types";
 import type { ObservationSituationSnapshot } from "@/engine/observation/situations";
 import { compactArchivedObservationText } from "@/engine/observation/archivedSituationText";
+import { compactArchivedDecisionEvidence } from "@/engine/reports/archivedDecisionEvidence";
 import { compactPlayerDevelopmentHistory } from "@/engine/world/developmentEnvironment";
 import { compactSeasonRatings } from "@/engine/players/seasonRatings";
 import { compactArchivedClubProfiles } from "./worldHistoryClubProfiles";
@@ -1203,6 +1204,7 @@ export function compactLongCareerHistory(state: GameState): GameState {
     players,
     observations,
     archivedObservationText,
+    ...(state.reports && { reports: compactArchivedDecisionEvidence(state.reports, state.currentSeason) }),
     finances,
     playerMovementHistory,
     worldHistory: worldHistory && compactArchivedSeasonSnapshots(compactArchivedClubProfiles(worldHistory)),

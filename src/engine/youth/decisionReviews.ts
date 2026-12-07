@@ -4,6 +4,7 @@
  * Reviews read only dated performance and movement records, never ability/PA.
  */
 import { readSeasonRatings } from "@/engine/players/seasonRatings";
+import { readScoutingDecisionReceipt } from "@/engine/reports/archivedDecisionEvidence";
 import type {
   ClubDecision,
   GameState,
@@ -37,7 +38,8 @@ function atOrAfter(
 }
 
 export function createScoutingDecisionReceipt(report: ScoutReport): ScoutingDecisionReceipt {
-  if (report.decisionReceipt) return report.decisionReceipt;
+  const filedReceipt = readScoutingDecisionReceipt(report);
+  if (filedReceipt) return filedReceipt;
   return {
     id: `scouting_decision_${report.id}`,
     action: report.recommendedAction ?? "monitor",

@@ -4,6 +4,7 @@ import { getScoutingSourceKey } from "../scout/abilityProjection";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { normalizeCountryKey } from "@/lib/country";
 import { canPitchPlacementReport } from "../youth/placementOffers";
+import { readDecisionEvidenceObservationIds } from "../reports/archivedDecisionEvidence";
 import { getCommissionDisclosureRisk } from "../youth/caseWork";
 import { ensureClientRelationship, recordClientDelivery } from "./clientRelationships";
 import { isValidYouthRetainerBrief } from "./retainerBriefs";
@@ -12,7 +13,7 @@ import { adviceVisitKey } from "./clientAdviceHistory";
 
 function citedSources(state: GameState, report: ScoutReport, playerId: string) {
   const filed = gameDateOrdinal({ season: report.submittedSeason, week: report.submittedWeek });
-  const ids = [...(report.evidenceObservationIds ?? []), ...(report.decisionReceipt?.evidenceObservationIds ?? [])];
+  const ids = [...(report.evidenceObservationIds ?? []), ...(readDecisionEvidenceObservationIds(report) ?? [])];
   return ids.flatMap(id => {
     const observation = state.observations[id];
     if (!observation || observation.scoutId !== report.scoutId || gameDateOrdinal(observation) > filed

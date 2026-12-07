@@ -371,6 +371,7 @@ const SAVE_UPGRADE_BACKUPS = new Map([
   [6, "Original career before the large-save upgrade"],
   [7, "Original career before the archive upgrade"],
   [8, "Original career before the world history upgrade"],
+  [9, "Original career before the loan and report archive upgrade"],
 ]);
 export const MAX_PREVIOUS_GENERATIONS_PER_SLOT = 3;
 export const MAX_CONFLICT_ARCHIVES_PER_SLOT = 10;

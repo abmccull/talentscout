@@ -3,8 +3,8 @@
 // Pure JSON codec shared by the renderer and Electron. Per-match property order is
 // retained so restoring a save reproduces its original JSON, including custom stats.
 const { packCareerTables, unpackCareerTables, ratingStateSchemaVersion } = require("./save-career-tables");
-const CURRENT_SAVE_SCHEMA_VERSION = 9;
-const SUPPORTED_SAVE_SCHEMA_VERSIONS = Object.freeze([5, 6, 7, 8, 9]);
+const CURRENT_SAVE_SCHEMA_VERSION = 10;
+const SUPPORTED_SAVE_SCHEMA_VERSIONS = Object.freeze([5, 6, 7, 8, 9, 10]);
 // Desktop transport and local gzip both cap logical bytes at 96 MiB. Leave room for the enclosing slot header.
 const MAX_LEGACY_BODY_BYTES = 96 * 1024 * 1024 - 64 * 1024;
 // The envelope is additive. Older clip formats retain their own independent recording version.
@@ -36,6 +36,13 @@ function hasArchivedCareerFacts(state) {
 
 /** Envelope floor for expanded data. Table packing has its own independent version. */
 function saveStateSchemaVersion(state) {
+  if (Array.isArray(state?.loanHistory) && state.loanHistory.some(Array.isArray)) return 10;
+  const reports = state?.reports;
+  if (isObject(reports)) {
+    for (const id in reports) {
+      if (Object.hasOwn(reports, id) && Object.hasOwn(reports[id]?.decisionReceipt ?? {}, "sharesReportObservationIds")) return 10;
+    }
+  }
   const seasons = state?.worldHistory?.seasons;
   if (Array.isArray(seasons) && seasons.some(year => [year?.clubs, year?.players].some(rows =>
     Array.isArray(rows) && rows.some(Array.isArray)))) return 9;
