@@ -12,7 +12,7 @@ import { isHalfTimePhase } from "@/engine/observation/session";
 import { fieldworkDays } from "@/engine/observation/fieldworkPlanning";
 import { practiceConditions, questionPracticeFormat } from "@/engine/observation/watchQuestionDefinitions";
 import { findTouchlineEncounter } from "@/engine/rivals/touchlineEncounter";
-import { loadGame, saveGame } from "@/lib/db";
+import { db, loadGame, saveGame } from "@/lib/db";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { executeInsightAction } from "@/engine/insight/actions";
@@ -33,13 +33,18 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import type { ObservationSession } from "@/engine/observation/types";
 import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
+import type { PlayerPortraitState } from "@/engine/players/portraits/types";
 
 const store = useGameStore.getState;
 // Actual v5 session records captured by running this journey on 880b188, before the fieldwork cutover.
 // New visits exercise the stock field reader in visitAccount.test.ts. This suite exercises retained archives.
 const frozen = JSON.parse(gunzipSync(readFileSync("tests/fixtures/fieldwork-v5/sessions-880b188.json.gz")).toString("utf8")) as Record<string,ObservationSession>;
-function restoreHistoricalWatch() {
-  const game=store().gameState!, current=store().activeSession!;
+// These portrait bindings were captured from the same 880b188 Irwell opening as the v3 footage.
+const irwellPortraits = JSON.parse(readFileSync("tests/fixtures/fieldwork-v5/irwell-portrait-ledger-880b188.json", "utf8")) as PlayerPortraitState;
+function restoreHistoricalWatch(capturedPortraits?: PlayerPortraitState) {
+  const currentGame = store().gameState!;
+  const game = capturedPortraits ? { ...currentGame, playerPortraits: capturedPortraits } : currentGame;
+  const current = store().activeSession!;
   if(current.mode!=="fullObservation") return;
   const oldVersion=process.env.NEXT_PUBLIC_OBSERVATION_RECORDING_VERSION==="3" ? 3 : 2;
   const key=JSON.stringify([game.seed,current.id,oldVersion]);
@@ -54,7 +59,7 @@ function restoreReturningWatch(...args: Parameters<ReturnType<typeof useGameStor
   store().startObservationSession(...args);
   restoreHistoricalWatch();
 }
-async function open(mode: "tutorial" | "dynamic" = "tutorial", worldSeed = "field-notebook-six") {
+async function open(mode: "tutorial" | "dynamic" = "tutorial", worldSeed = "field-notebook-six", capturedPortraits?: PlayerPortraitState) {
   await store().startNewGame({
     scoutFirstName: "Remy", scoutLastName: "Holt", scoutAge: 27, specialization: "youth",
     worldSeed, selectedCountries: ["england"], startingCountry: "england",
@@ -62,7 +67,7 @@ async function open(mode: "tutorial" | "dynamic" = "tutorial", worldSeed = "fiel
     flawId: "fragile-network", doctrineIds: ["evidence-first"], skillAllocations: { technicalEye: 2, psychologicalRead: 2, playerJudgment: 2, potentialAssessment: 2 },
     openingMode: mode, guideFirstHour: mode === "tutorial",
   });
-  restoreHistoricalWatch();
+  restoreHistoricalWatch(capturedPortraits);
   store().beginSession();
   return store().activeSession!;
 }
@@ -699,13 +704,16 @@ describe("field notebook", () => {
   it("keeps a two-visit Irwell report replayable after the source decision comes due across three live career weeks", async () => {
     vi.stubEnv("NEXT_PUBLIC_OBSERVATION_RECORDING_VERSION", "3");
     try {
-      const opening = await open("tutorial", "irwell-fixture-605");
+      const opening = await open("tutorial", "irwell-fixture-605", irwellPortraits);
       const film = getEyeTestPossession(opening, 0)!.clip;
       if (film.v !== 3 || !film.pressureReception) throw Error("Expected the opening Irwell visit");
       const player = opening.players.find(subject => subject.playerId === film.pressureReception!.receiverId)!;
       const ledger = store().gameState!.playerPortraits;
-      const binding = ledger?.reservations["person:v1:" + player.playerId]?.binding;
-      expect(binding?.canonicalFaceSha256).toMatch(/^[a-f0-9]{64}$/);
+      const identityId = "person:v1:" + player.playerId;
+      const reservation = irwellPortraits.reservations[identityId];
+      const binding = reservation?.binding;
+      if (!binding) throw Error("Expected the dated Irwell portrait binding");
+      expect(ledger?.reservations[identityId]).toEqual(reservation);
       const appearance = filmPortraitAppearance(ledger, player.playerId, player.age);
       if (!appearance) throw Error("Expected the named prospect's bound portrait to have a film sample");
       expect(Object.keys(appearance).sort()).toEqual(["cut", "hair", "skin"]);
@@ -781,9 +789,11 @@ describe("field notebook", () => {
       }
       const later = store().gameState!;
       expect(scheduledIds.some(id => later.consequenceState.consequences[id]?.status === "applied")).toBe(true);
-      await saveGame(4, "Irwell after three weeks", later);
+      const saved = await saveGame(4, "Irwell after three weeks", later);
+      expect(await db.saves.get(4)).toMatchObject({ schemaVersion: saved.schemaVersion, compressedState: expect.any(Uint8Array) });
       const restored = (await loadGame(4))!;
-      expect(restored.playerPortraits!.reservations["person:v1:" + player.playerId].binding).toEqual(binding);
+      expect(restored.playerPortraits?.reservations[identityId]).toEqual(reservation);
+      expect(restored.playerPortraits?.faceOwners[binding.canonicalFaceSha256]).toBe(identityId);
       expect(restored.reports[privatePass.id]).toEqual(privatePass);
       const firstFiled = restored.reports[privatePass.id].evidenceAssessment!.filedFilm!;
       expect(firstFiled.map(clip => clip.id)).toEqual([film.id]);

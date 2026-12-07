@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "reservations": {
+    "person:v1:unsigned_initial_england_s1_w5_9dfd7509-1541-4e30-9e24-036e6a4e58e7": {
+      "identity": {
+        "version": 1,
+        "identityId": "person:v1:unsigned_initial_england_s1_w5_9dfd7509-1541-4e30-9e24-036e6a4e58e7",
+        "seed": "face:v1:unsigned_initial_england_s1_w5_9dfd7509-1541-4e30-9e24-036e6a4e58e7"
+      },
+      "playerId": "unsigned_initial_england_s1_w5_9dfd7509-1541-4e30-9e24-036e6a4e58e7",
+      "firstSeen": {
+        "season": 1,
+        "week": 1
+      },
+      "firstSeenAge": 17,
+      "reason": "opening",
+      "displayName": "Dylan Taverner",
+      "binding": {
+        "lineageId": "opal",
+        "packId": "documentary-v1",
+        "revision": 1,
+        "canonicalFaceSha256": "40ef84c959f36c66f67e44c754036bf227fe076055a1adb1d256f53f3503dd85",
+        "provenance": "catalog-adopted",
+        "anchors": {
+          "skinTone": "deep",
+          "faceShape": "oval",
+          "eyeShape": "almond",
+          "eyeColor": "darkBrown",
+          "noseStructure": "broad",
+          "mouthStructure": "full",
+          "jawStructure": "broad",
+          "hairColor": "black",
+          "hairTexture": "coily",
+          "baselineHairline": "high",
+          "facialHairTendency": "medium",
+          "build": "average",
+          "distinctiveFeature": "none",
+          "cameraAngle": "front"
+        }
+      }
+    },
+    "person:v1:unsigned_initial_england_s1_w3_54c6c1f1-e1fd-4f01-8ddf-9a9cd8c8331b": {
+      "identity": {
+        "version": 1,
+        "identityId": "person:v1:unsigned_initial_england_s1_w3_54c6c1f1-e1fd-4f01-8ddf-9a9cd8c8331b",
+        "seed": "face:v1:unsigned_initial_england_s1_w3_54c6c1f1-e1fd-4f01-8ddf-9a9cd8c8331b"
+      },
+      "playerId": "unsigned_initial_england_s1_w3_54c6c1f1-e1fd-4f01-8ddf-9a9cd8c8331b",
+      "firstSeen": {
+        "season": 1,
+        "week": 1
+      },
+      "firstSeenAge": 14,
+      "reason": "observed",
+      "displayName": "Mason Walden",
+      "binding": {
+        "lineageId": "hollow",
+        "packId": "documentary-v1",
+        "revision": 1,
+        "canonicalFaceSha256": "ae8b575a16889caf133eb7799c91f41a3d5e980073baadc089e76146f9ddb38f",
+        "provenance": "catalog-adopted",
+        "anchors": {
+          "skinTone": "deep",
+          "faceShape": "heart",
+          "eyeShape": "round",
+          "eyeColor": "darkBrown",
+          "noseStructure": "broad",
+          "mouthStructure": "full",
+          "jawStructure": "tapered",
+          "hairColor": "black",
+          "hairTexture": "coily",
+          "baselineHairline": "even",
+          "facialHairTendency": "light",
+          "build": "lean",
+          "distinctiveFeature": "none",
+          "cameraAngle": "front"
+        }
+      }
+    },
+    "person:v1:unsigned_initial_england_s1_w3_8e5a0b3c-9ea6-436d-807c-94dce1634b08": {
+      "identity": {
+        "version": 1,
+        "identityId": "person:v1:unsigned_initial_england_s1_w3_8e5a0b3c-9ea6-436d-807c-94dce1634b08",
+        "seed": "face:v1:unsigned_initial_england_s1_w3_8e5a0b3c-9ea6-436d-807c-94dce1634b08"
+      },
+      "playerId": "unsigned_initial_england_s1_w3_8e5a0b3c-9ea6-436d-807c-94dce1634b08",
+      "firstSeen": {
+        "season": 1,
+        "week": 1
+      },
+      "firstSeenAge": 16,
+      "reason": "observed",
+      "displayName": "Sebastian Orme",
+      "binding": {
+        "lineageId": "ochre",
+        "packId": "documentary-v1",
+        "revision": 1,
+        "canonicalFaceSha256": "beec5fdafaa224b72faf29b4f82bebe7a351d40eaa2483c8c7c0b1c21001b283",
+        "provenance": "catalog-adopted",
+        "anchors": {
+          "skinTone": "deep",
+          "faceShape": "square",
+          "eyeShape": "deepSet",
+          "eyeColor": "darkBrown",
+          "noseStructure": "broad",
+          "mouthStructure": "full",
+          "jawStructure": "broad",
+          "hairColor": "black",
+          "hairTexture": "coily",
+          "baselineHairline": "even",
+          "facialHairTendency": "dense",
+          "build": "broad",
+          "distinctiveFeature": "none",
+          "cameraAngle": "front"
+        }
+      }
+    },
+    "person:v1:unsigned_initial_england_s1_w3_8fa773e3-b4b4-4362-af91-05f844519de4": {
+      "identity": {
+        "version": 1,
+        "identityId": "person:v1:unsigned_initial_england_s1_w3_8fa773e3-b4b4-4362-af91-05f844519de4",
+        "seed": "face:v1:unsigned_initial_england_s1_w3_8fa773e3-b4b4-4362-af91-05f844519de4"
+      },
+      "playerId": "unsigned_initial_england_s1_w3_8fa773e3-b4b4-4362-af91-05f844519de4",
+      "firstSeen": {
+        "season": 1,
+        "week": 1
+      },
+      "firstSeenAge": 17,
+      "reason": "observed",
+      "displayName": "Aidan Orme",
+      "binding": {
+        "lineageId": "agate",
+        "packId": "documentary-v1",
+        "revision": 1,
+        "canonicalFaceSha256": "60eca77736ac7f4daed8ebba99f997319e30c5857159a5100d6ecab2d7819fb2",
+        "provenance": "catalog-adopted",
+        "anchors": {
+          "skinTone": "medium",
+          "faceShape": "oblong",
+          "eyeShape": "almond",
+          "eyeColor": "brown",
+          "noseStructure": "straight",
+          "mouthStructure": "balanced",
+          "jawStructure": "tapered",
+          "hairColor": "black",
+          "hairTexture": "straight",
+          "baselineHairline": "even",
+          "facialHairTendency": "light",
+          "build": "lean",
+          "distinctiveFeature": "none",
+          "cameraAngle": "front"
+        }
+      }
+    }
+  },
+  "faceOwners": {
+    "40ef84c959f36c66f67e44c754036bf227fe076055a1adb1d256f53f3503dd85": "person:v1:unsigned_initial_england_s1_w5_9dfd7509-1541-4e30-9e24-036e6a4e58e7",
+    "ae8b575a16889caf133eb7799c91f41a3d5e980073baadc089e76146f9ddb38f": "person:v1:unsigned_initial_england_s1_w3_54c6c1f1-e1fd-4f01-8ddf-9a9cd8c8331b",
+    "beec5fdafaa224b72faf29b4f82bebe7a351d40eaa2483c8c7c0b1c21001b283": "person:v1:unsigned_initial_england_s1_w3_8e5a0b3c-9ea6-436d-807c-94dce1634b08",
+    "60eca77736ac7f4daed8ebba99f997319e30c5857159a5100d6ecab2d7819fb2": "person:v1:unsigned_initial_england_s1_w3_8fa773e3-b4b4-4362-af91-05f844519de4"
+  }
+}
