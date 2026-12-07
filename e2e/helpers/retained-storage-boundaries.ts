@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import type { Page } from "@playwright/test";
 import type { GameState } from "@/engine/core/types";
-import { migrateSaveState } from "@/lib/db";
+import { migrateSaveState } from "@/lib/localSaveCodec";
 import { isValidYouthRetainerBrief } from "@/engine/finance/retainerBriefs";
 import { createDashboardActions } from "@/stores/actions/dashboardActions";
 import type { GameStoreState, SetState } from "@/stores/actions/types";
