@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { availableParallelism, cpus, totalmem } from "node:os";
 import { dirname, resolve } from "node:path";
 import { acquireSoakWriters } from "./soak-evidence-writers.mjs";
@@ -41,6 +41,7 @@ const workerHeapLimitBytes = 1536 * 1024 * 1024;
 const planOnly = process.env.SOAK_PLAN_ONLY === "true";
 const resumeRequested = process.env.SOAK_RESUME !== "false";
 const skipDeterminismReplay = process.env.SOAK_SKIP_DETERMINISM_REPLAY === "true";
+const captureBoundaryFailures = process.env.SOAK_CAPTURE_BOUNDARY_FAILURES === "true";
 const maxSerializedBytes = Number.parseInt(
   process.env.SOAK_MAX_SERIALIZED_BYTES ?? String(80 * 1024 * 1024),
   10,
@@ -390,6 +391,7 @@ async function runSoak(output) {
     assertCandidateUnchanged();
     const workerOutput = workerOutputPath(seedIndex, suffix);
     const temporaryWorkerOutput = `${workerOutput}.partial-${process.pid}-${randomUUID()}.json`;
+    const failureDirectory = captureBoundaryFailures ? `${temporaryWorkerOutput}.boundary-failure` : "";
     const startedAt = Date.now();
     await output.line("stdout",
       `SOAK_WORKER_START seed=${seedIndex}/${seedCount} suffix=${suffix} active=${[
@@ -418,6 +420,8 @@ async function runSoak(output) {
             SOAK_SEASONS: String(seasonCount),
             SOAK_OUTPUT: temporaryWorkerOutput,
             SOAK_WORKER_MODE: "true",
+            SOAK_WORKER_DIRECTORY: workerDirectory,
+            SOAK_BOUNDARY_FAILURE_DIRECTORY: failureDirectory,
             SOAK_DIAGNOSTIC_ONLY: "false",
             SOAK_BALANCE_DIAGNOSTICS_ONLY: "false",
             SOAK_CANDIDATE_SHA: currentHeadSha,
@@ -462,6 +466,10 @@ async function runSoak(output) {
       );
       return completedResult;
     } catch (error) {
+      const captureReceipt = failureDirectory ? resolve(failureDirectory, "receipt.json") : undefined;
+      const captureExists = captureReceipt
+        ? await stat(captureReceipt).then((entry) => entry.isFile(), () => false)
+        : false;
       await writeJsonAtomic(
         workerOutput.replace(/\.json$/, "-failure.json"),
         {
@@ -475,6 +483,7 @@ async function runSoak(output) {
           seed: expectedSeed(seedIndex),
           seasonCount,
           message: error instanceof Error ? error.message : String(error),
+          ...(captureExists ? { boundaryFailureReceipt: captureReceipt } : {}),
         },
       );
       throw error;
