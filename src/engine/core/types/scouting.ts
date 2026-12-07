@@ -101,7 +101,7 @@ export interface Observation {
    * Persisted, player-visible conditions that shaped this evidence. Optional
    * for legacy saves and deliberately contains no hidden player truth.
    */
-  situation?: import("../../observation/situations").ObservationSituationSnapshot;
+  situation?: import("../../observation/archivedSituationText").StoredObservationSituation;
   abilityReading?: AbilityReading;
   /**
    * A personality trait uncovered during this observation session.

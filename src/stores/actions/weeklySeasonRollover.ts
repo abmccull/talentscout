@@ -1,4 +1,5 @@
 import { recruitOpeningLoans } from "@/engine/freeAgents/openingLoans";
+import { readSeasonRatings } from "@/engine/players/seasonRatings";
 import { repairCompetitiveRosterGaps } from "@/engine/freeAgents/emergencyRestock";
 import type {
   DiscoveryRecord,
@@ -152,7 +153,7 @@ function getReportCareerPerformance(
 
   // Use complete seasons after filing to exclude pre-report performances.
   const bySeason = new Map<number, ReportSeasonPerformance>();
-  for (const season of player.seasonRatings ?? []) {
+  for (const season of readSeasonRatings(player)) {
     if (season.season > startSeason && season.season <= completedSeason) {
       bySeason.set(season.season, { appearances: season.appearances, averageRating: season.avgRating });
     }
@@ -709,7 +710,7 @@ export function processWeeklySeasonRollover(
         title: `Season ${completedSeason} Performance Review`,
         body: [
           youthCaseReview ? formatYouthSeasonReviewBody(youthCaseReview) : null,
-          `Reports submitted: ${review.reportsSubmitted} | Avg craft: ${review.averageQuality}/100`,
+          `New cases filed ${review.reportsSubmitted} · Average craft ${review.averageQuality}/100`,
           `Successful recommendations: ${review.successfulRecommendations}`,
           reportAccountability.validatedCases > 0
             ? `Validated cases: ${reportAccountability.validatedCases} | Accuracy: ${reportAccountability.averageAccuracy}/100 | Decision value: ${reportAccountability.averageDecisionValue === undefined ? "pending" : `${reportAccountability.averageDecisionValue}/100`}`
@@ -836,7 +837,7 @@ export function processWeeklySeasonRollover(
       const recoveryTrigger = {
         triggerReportId: recoveryTriggerReport?.id,
         triggerPlayerId: recoveryTriggerReport?.playerId,
-        triggerSummary: `the Season ${completedSeason} review (${effectiveReview.outcome} after ${effectiveReview.reportsSubmitted} reports at ${effectiveReview.averageQuality}/100 average quality)`,
+        triggerSummary: `the Season ${completedSeason} review (${effectiveReview.outcome} after ${effectiveReview.reportsSubmitted} new cases filed at ${effectiveReview.averageQuality}/100 average quality)`,
         affectedStakeholders: [
           ...(recoveryClubId ? [{ kind: "board" as const, id: recoveryClubId }] : []),
           ...(recoveryManager ? [recoveryManager] : []),
@@ -913,7 +914,7 @@ export function processWeeklySeasonRollover(
           week: newState.currentWeek,
           season: newState.currentSeason,
           title: `Contract Renewal: ${newState.clubs[renewalOffer.clubId]?.name ?? "Current Club"}`,
-          body: `Your club has offered £${renewalOffer.salary.toLocaleString()}/week for ${renewalOffer.contractLength} season${renewalOffer.contractLength === 1 ? "" : "s"}. The new targets are ${renewalOffer.objectives?.reportsPerSeason} reports at ${renewalOffer.objectives?.minimumAverageQuality}+ average quality. Decide by week ${renewalOffer.expiresWeek}.`,
+          body: `Your club has offered £${renewalOffer.salary.toLocaleString()}/week for ${renewalOffer.contractLength} season${renewalOffer.contractLength === 1 ? "" : "s"}. File reports on ${renewalOffer.objectives?.reportsPerSeason} new scouting cases at ${renewalOffer.objectives?.minimumAverageQuality}+ average quality. Decide by week ${renewalOffer.expiresWeek}.`,
           type: "jobOffer" as const,
           read: false,
           actionRequired: true,
@@ -939,7 +940,7 @@ export function processWeeklySeasonRollover(
             week: newState.currentWeek,
             season: newState.currentSeason,
             title: `Job Offer: ${club?.name ?? "Unknown"}`,
-            body: `You've been offered a ${offer.role} position. Salary: £${offer.salary.toLocaleString()}/week. Contract: ${offer.contractLength} season${offer.contractLength !== 1 ? "s" : ""}. Targets: ${offer.objectives?.reportsPerSeason ?? "—"} reports at ${offer.objectives?.minimumAverageQuality ?? "—"}+ quality. Expires week ${offer.expiresWeek}.`,
+            body: `You've been offered a ${offer.role} position paying £${offer.salary.toLocaleString()}/week for ${offer.contractLength} season${offer.contractLength !== 1 ? "s" : ""}. File reports on ${offer.objectives?.reportsPerSeason ?? "—"} new scouting cases at ${offer.objectives?.minimumAverageQuality ?? "—"}+ average quality. Decide by week ${offer.expiresWeek}.`,
             type: "jobOffer" as const,
             read: false,
             actionRequired: true,

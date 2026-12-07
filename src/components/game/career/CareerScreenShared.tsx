@@ -13,8 +13,26 @@ import type { JobOffer, PerformanceReview } from "@/engine/core/types";
 import type {
   CareerMetricTileProps,
   CareerTimelineEntry,
+  getOverseasEmploymentContext,
 } from "./careerScreenModel";
 import { formatBalance, formatSalary } from "./careerScreenModel";
+
+export function OverseasEmploymentNotice({ employment, onOpenWorld }: {
+  employment: NonNullable<ReturnType<typeof getOverseasEmploymentContext>>;
+  onOpenWorld: () => void;
+}) {
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="overseas-employment-context">
+      <p className="text-sm text-zinc-300">
+        Employer in {employment.employerCountry} · Based in {employment.homeCountry}
+        {employment.remainingTravelBudget !== null && (
+          <> · £{employment.remainingTravelBudget.toLocaleString("en-GB")} club travel allowance remaining</>
+        )}
+      </p>
+      <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={onOpenWorld}>Open World</Button>
+    </div>
+  );
+}
 
 function metricToneClass(tone: CareerMetricTileProps["tone"]): string {
   switch (tone) {
@@ -144,7 +162,7 @@ export function JobOfferCard({
             Success measures
           </p>
           <div className="grid grid-cols-3 gap-2 text-[10px] text-zinc-300">
-            <span>{offer.objectives.reportsPerSeason} reports</span>
+            <span>{offer.objectives.reportsPerSeason} new cases with filed reports</span>
             <span>{offer.objectives.minimumAverageQuality}+ quality</span>
             <span>{offer.objectives.successfulRecommendations} signings</span>
           </div>

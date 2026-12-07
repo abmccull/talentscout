@@ -24,6 +24,7 @@ import { buildStandingsByLeague, continentalChampions } from "@/engine/core/stan
 import { isFixtureInSeason } from "@/engine/world/fixtures";
 import type { RelegationResult } from "@/engine/world/relegation";
 import type { StoredMovementSummary } from "./archivedMovements";
+import { packSeasonRating, seasonRatingYear } from "../players/seasonRatings";
 import {
   isMaterialHistoricalMovement,
   selectWorldHistoryPlayers,
@@ -558,15 +559,15 @@ export function recordPlayerSeasonRatings(
     const player = players[playerId];
     if (!player) continue;
     if (updated === players) updated = { ...players };
-    const prior = (player.seasonRatings ?? []).filter((record) => record.season !== season);
+    const prior = (player.seasonRatings ?? []).filter((record) => seasonRatingYear(record) !== season);
     updated[playerId] = {
       ...player,
-      seasonRatings: [...prior, {
+      seasonRatings: [...prior, packSeasonRating({
         season, avgRating: performance.averageRating, appearances: performance.appearances,
         ...(trackedMinuteIds?.has(playerId) && performance.minutesPlayed !== undefined
           ? { minutesPlayed: performance.minutesPlayed } : {}),
         goals: performance.goals, assists: performance.assists, cleanSheets: performance.cleanSheets,
-      }],
+      })],
     };
   }
   return updated;

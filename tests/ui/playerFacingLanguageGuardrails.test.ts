@@ -93,6 +93,8 @@ describe("player-facing language guardrails", () => {
 
     expect(careerScreen).not.toContain("Full-Time Club Scout");
     expect(careerScreen).toContain("Own practice");
+    expect(careerScreen).toContain("new cases with filed reports");
+    expect(careerScreen).toContain("New cases filed");
     expect(careerScreen).not.toMatch(/seed-locked/i);
 
     expect(handbookNavigation).not.toContain("Search Scout wiki");

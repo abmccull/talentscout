@@ -16,6 +16,7 @@ import { createFinanceActions } from "@/stores/actions/financeActions";
 import { createDurableGameplaySetter } from "@/stores/actions/durableGameplayCommit";
 import { queueGameplayAutosave } from "@/stores/actions/persistGameplayAutosave";
 import { createVisualIdentity } from "@/engine/players/portraits/identity";
+import { revealLoadedGamePortraits } from "@/engine/players/portraits/gameIntegration";
 
 function player(id: string): Player {
   // These paths consume identity/age only; full football fixtures belong to their own tests.
@@ -44,6 +45,23 @@ function harness(gameState = world()) {
 beforeEach(() => vi.clearAllMocks());
 
 describe("live portrait ownership in domain actions", () => {
+  it("can fill an old archive reservation without introducing unobserved players", () => {
+    const existing = world();
+    const identity = createVisualIdentity("pruned");
+    const reservation = {
+      identity, playerId: "pruned", displayName: "Lane Moss",
+      firstSeen: { season: 1, week: 1 }, firstSeenAge: 15, reason: "observed" as const,
+    };
+    existing.playerPortraits = { version: 1, reservations: { [identity.identityId]: reservation }, faceOwners: {} };
+
+    const loaded = revealLoadedGamePortraits(existing);
+    const photographed = loaded.playerPortraits!.reservations[identity.identityId];
+    expect(photographed).toMatchObject(reservation);
+    expect(photographed.binding).toBeDefined();
+    expect(Object.keys(loaded.playerPortraits!.reservations)).toEqual([identity.identityId]);
+    expect(revealLoadedGamePortraits(loaded)).toBe(loaded);
+  });
+
   it("successful match focus reserves once; another phase retains the same face without another save", () => {
     const store = harness();
     const actions = createMatchActions(store.get, store.set);

@@ -6,6 +6,7 @@ import type {
 } from "@/engine/core/types";
 import type { RNG } from "@/engine/rng";
 import { gameWeeksBetween } from "@/engine/core/gameDate";
+import { readSeasonRating } from "@/engine/players/seasonRatings";
 
 const MIN_ABILITY = 1;
 const MAX_ABILITY = 200;
@@ -46,7 +47,7 @@ function recentRating(player: Player): number {
   if (ratings.length > 0) {
     return ratings.reduce((sum, entry) => sum + entry.rating, 0) / ratings.length;
   }
-  const latestSeason = (player.seasonRatings ?? []).at(-1);
+  const latestSeason = readSeasonRating(player.seasonRatings?.at(-1));
   return latestSeason?.avgRating ?? 6.5;
 }
 
@@ -126,7 +127,7 @@ export function getRivalSpecialtyFit(
     }
     case "data": {
       const recentSamples = (player.recentMatchRatings ?? []).length;
-      const historicalSamples = (player.seasonRatings ?? []).at(-1)?.appearances ?? 0;
+      const historicalSamples = readSeasonRating(player.seasonRatings?.at(-1))?.appearances ?? 0;
       return recentSamples >= 3 || historicalSamples >= 8 ? 1.2 : recentSamples > 0 ? 1.05 : 0.85;
     }
     default:

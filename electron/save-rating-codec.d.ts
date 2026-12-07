@@ -1,9 +1,11 @@
-export const CURRENT_SAVE_SCHEMA_VERSION: 7;
+export const CURRENT_SAVE_SCHEMA_VERSION: 8;
+export const SUPPORTED_SAVE_SCHEMA_VERSIONS: readonly [5, 6, 7, 8];
 export function supportsSaveSchema(version: unknown): boolean;
 export function packRatingState(state: unknown): unknown;
 export function packLegacyRatings(state: unknown): unknown;
-export function serializeRatingState(state: unknown): { text: string; schemaVersion: 6 | 7 };
+export function serializeRatingState(state: unknown): { text: string; schemaVersion: 6 | 7 | 8 };
 export function ratingStateSchemaVersion(packedState: unknown): 6 | 7;
+export function saveStateSchemaVersion(state: unknown): 6 | 7 | 8;
 export function unpackRatingState(state: unknown): unknown;
 export function packSaveRecord(record: unknown): unknown;
 export function packSaveFileText(text: string): string;

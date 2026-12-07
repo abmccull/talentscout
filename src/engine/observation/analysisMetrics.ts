@@ -2,6 +2,7 @@ import type { GameState, Player, PlayerMatchRating } from "@/engine/core/types";
 import { createRNG, type RNG } from "@/engine/rng";
 import { isFixtureInSeason } from "@/engine/world/fixtures";
 import { readArchivedMovements } from "@/engine/world/archivedMovements";
+import { readSeasonRatings } from "@/engine/players/seasonRatings";
 
 type CountedEvent = "goals" | "assists" | "shots" | "keyPasses" | "dribbles" | "tackles" | "interceptions" | "crosses" | "aerialDuelsWon";
 export type PlayerMetric = CountedEvent | "rating" | "passing" | "duels" | "aerialDuels"
@@ -108,7 +109,8 @@ export function measureAnalysisMetric(metric: PlayerMetric, subject: AnalysisSub
   const { player, ratings, season } = subject;
   const played = ratings.filter((rating) => (rating.minutesPlayed ?? 0) > 0);
   const minutes = played.reduce((sum, rating) => sum + rating.minutesPlayed!, 0);
-  const record = player.seasonRatings.find((entry) => entry.season === season && entry.appearances > 0);
+  const seasonRatings = readSeasonRatings(player);
+  const record = seasonRatings.find((entry) => entry.season === season && entry.appearances > 0);
   if (countedEvents.has(metric)) {
     if (!minutes) return { missing: "No recorded minutes" };
     const event = metric as CountedEvent;
@@ -144,7 +146,7 @@ export function measureAnalysisMetric(metric: PlayerMetric, subject: AnalysisSub
       return [...subject.minutesByTier].sort(([a], [b]) => a - b)
         .map(([tier, total]) => `Tier ${tier} · ${total} min`).join(", ");
     case "ratingTrend": {
-      const records = player.seasonRatings.filter((row) => row.appearances > 0)
+      const records = seasonRatings.filter((row) => row.appearances > 0)
         .sort((a, b) => a.season - b.season).slice(-2);
       if (records.length < 2) return { missing: "Needs two rated seasons" };
       return records.map((row) => `S${row.season} · ${round(row.avgRating)}`).join(" → ");

@@ -101,6 +101,7 @@ import { deriveSeasonReviewMetrics } from "@/engine/career/seasonReviewContext";
 import { formatStanding } from "@/engine/career/standingDisplay";
 import { PersonalStandingHistory } from "./career/PersonalStandingHistory";
 import { CareerYouthWorkspace } from "./career/CareerYouthWorkspace";
+import { OverseasEmploymentNotice } from "./career/CareerScreenShared";
 import {
   ATTRIBUTE_LABELS,
   type CareerMetricTileProps,
@@ -111,6 +112,7 @@ import {
   derivePredictionCareerStats,
   deriveTransferCareerStats,
   getCareerCourseSummary as getCareerCourseSummaryModel,
+  getOverseasEmploymentContext,
 } from "./career/careerScreenModel";
 
 // ─── Labels ──────────────────────────────────────────────────────────────────
@@ -297,7 +299,7 @@ function JobOfferCard({ offer, clubName, onAccept, onDecline }: JobOfferCardProp
             Success measures
           </p>
           <div className="grid grid-cols-3 gap-2 text-[10px] text-zinc-300">
-            <span>{offer.objectives.reportsPerSeason} reports</span>
+            <span>{offer.objectives.reportsPerSeason} new cases with filed reports</span>
             <span>{offer.objectives.minimumAverageQuality}+ quality</span>
             <span>{offer.objectives.successfulRecommendations} signings</span>
           </div>
@@ -634,6 +636,10 @@ export function CareerScreen() {
     boardProfile: gameState.boardProfile,
     latestTrackedPlayerTitle,
   });
+  const overseasEmployment = getOverseasEmploymentContext(gameState);
+  const employmentContext = overseasEmployment && (
+    <OverseasEmploymentNotice employment={overseasEmployment} onOpenWorld={() => setScreen("internationalView")} />
+  );
 
   if (scout.primarySpecialization === "youth") {
     return (
@@ -655,6 +661,7 @@ export function CareerScreen() {
           careerTier: scout.careerTier,
           viewModel: careerWorkspaceViewModel,
           fingerprint: careerFingerprint,
+          employmentContext,
           onPlanWeek: () => setScreen("calendar"),
           ...(openRivalOpportunityCount > 0
             ? {
@@ -756,6 +763,7 @@ export function CareerScreen() {
         <div className="mb-6">
           <h1 className="text-2xl font-bold">Career</h1>
           <p className="text-sm text-zinc-400">Season {currentSeason}</p>
+          {employmentContext}
         </div>
 
         {gameState.careerRecovery?.current && (
@@ -897,7 +905,7 @@ export function CareerScreen() {
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-zinc-500">Season target</span>
                       <span className="text-zinc-200">
-                        {scout.employmentContract.objectives.reportsPerSeason} reports
+                        {scout.employmentContract.objectives.reportsPerSeason} new cases with filed reports
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-xs">
@@ -1578,7 +1586,7 @@ export function CareerScreen() {
                           </div>
                         </div>
                         <div className="grid grid-cols-2 gap-1 text-xs text-zinc-400">
-                          <span>Reports: {review.reportsSubmitted}</span>
+                          <span>New cases filed {review.reportsSubmitted}</span>
                           <span>Avg Quality: {review.averageQuality}</span>
                           <span>Recs: {review.successfulRecommendations}</span>
                           <span>
@@ -1589,7 +1597,7 @@ export function CareerScreen() {
                         </div>
                         {review.contractSummary && (
                           <p className={`mt-2 text-[10px] ${review.contractSummary.objectivesMet === review.contractSummary.objectivesTotal ? "text-emerald-300" : "text-amber-300"}`}>
-                            Contract objectives: {review.contractSummary.objectivesMet}/{review.contractSummary.objectivesTotal} met · targets {review.contractSummary.reportsTarget} reports, {review.contractSummary.qualityTarget} quality, {review.contractSummary.recommendationsTarget} signings
+                            Contract objectives {review.contractSummary.objectivesMet}/{review.contractSummary.objectivesTotal} met · targets {review.contractSummary.reportsTarget} new cases with filed reports, {review.contractSummary.qualityTarget} quality, {review.contractSummary.recommendationsTarget} signings
                           </p>
                         )}
                         {review.developmentSummary && (

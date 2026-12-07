@@ -7,9 +7,12 @@ import type {
   PlayerMovementEvent,
 } from "@/engine/core/types";
 import type { ObservationSituationSnapshot } from "@/engine/observation/situations";
+import { compactArchivedObservationText } from "@/engine/observation/archivedSituationText";
 import { compactPlayerDevelopmentHistory } from "@/engine/world/developmentEnvironment";
+import { compactSeasonRatings } from "@/engine/players/seasonRatings";
 import { compactArchivedClubProfiles } from "./worldHistoryClubProfiles";
 import { archiveSettledBids } from "../finance/settledBids";
+import { compactSettledLoanWages } from "./loanWageArchive";
 import { packArchivedMovement, readArchivedMovement, readArchivedMovements } from "./archivedMovements";
 import {
   sortPlayerMovementArchiveSummaries,
@@ -107,12 +110,17 @@ function serializedByteLength(value: unknown): number {
   return serialized === undefined ? 0 : utf8Encoder.encode(serialized).byteLength;
 }
 
+function retentionCollectionBytes(state: GameState, key: SaveRetentionCollectionKey): number {
+  const bytes = serializedByteLength(state[key]);
+  return key === "observations" ? bytes + serializedByteLength(state.archivedObservationText) : bytes;
+}
+
 /** Exact UTF-8 attribution used by release-soak diagnostics, never persisted. */
 export function measureSaveRetentionFootprint(state: GameState): SaveRetentionFootprint {
   const collections = Object.fromEntries(
     SAVE_RETENTION_COLLECTION_KEYS.map((key) => [
       key,
-      serializedByteLength(state[key]),
+      retentionCollectionBytes(state, key),
     ]),
   ) as Record<SaveRetentionCollectionKey, number>;
 
@@ -149,8 +157,8 @@ function publishCompactionSample(
     SAVE_RETENTION_COLLECTION_KEYS.map((key) => [key, 0]),
   ) as Record<SaveRetentionCollectionKey, number>;
   for (const key of measuredKeys) {
-    collectionDeltas[key] = serializedByteLength(beforeState[key])
-      - serializedByteLength(afterState[key]);
+    collectionDeltas[key] = retentionCollectionBytes(beforeState, key)
+      - retentionCollectionBytes(afterState, key);
   }
   saveRetentionObserver({
     phase,
@@ -295,6 +303,7 @@ function compactPlayerRecord(
   currentSeason: number,
   preserveFullDossierHistory = false,
 ): Player {
+  const seasonRatings = compactSeasonRatings(player.seasonRatings);
   const developmentHistory = player.developmentHistory
     ? compactPlayerDevelopmentHistory(
       player.id,
@@ -330,6 +339,7 @@ function compactPlayerRecord(
   if (
     developmentHistory === player.developmentHistory
     && compactedInjuryHistory === player.injuryHistory
+    && seasonRatings === player.seasonRatings
   ) {
     return player;
   }
@@ -337,6 +347,7 @@ function compactPlayerRecord(
     ...player,
     ...(developmentHistory ? { developmentHistory } : {}),
     ...(compactedInjuryHistory ? { injuryHistory: compactedInjuryHistory } : {}),
+    ...(seasonRatings && seasonRatings !== player.seasonRatings && { seasonRatings }),
   };
 }
 
@@ -409,7 +420,7 @@ function compactHistoricalObservation(
     culturalCalendarWindowIds: _sourceCalendarWindowIds,
     ...visibleSituation
   } = observation.situation;
-  const situation: ObservationSituationSnapshot = {
+  const situation: NonNullable<Observation["situation"]> = {
     ...visibleSituation,
     atmosphereEventIds: [],
     signalByDomain: {} as ObservationSituationSnapshot["signalByDomain"],
@@ -984,11 +995,16 @@ export function compactLongCareerHistory(state: GameState): GameState {
     state.currentSeason - PLAYER_MOVEMENT_DETAIL_RETENTION_SEASONS + 1,
   );
   const causalPlayerIds = collectCausallyReferencedPlayerIds(state);
-  const observations = Object.fromEntries(
+  const compactedObservations = Object.fromEntries(
     Object.entries(state.observations ?? {}).map(([observationId, observation]) => [
       observationId,
       compactHistoricalObservation(observation, state.currentSeason),
     ]),
+  );
+  const { observations, archivedObservationText } = compactArchivedObservationText(
+    compactedObservations,
+    state.archivedObservationText,
+    Math.max(1, state.currentSeason - OBSERVATION_DETAIL_RETENTION_SEASONS + 1),
   );
   const finances = compactFinancialRecord(state.finances, state.currentSeason);
   const referencedYouthIds = collectReferencedUnsignedYouthIds(state, causalPlayerIds);
@@ -1175,8 +1191,10 @@ export function compactLongCareerHistory(state: GameState): GameState {
 
   const compacted: GameState = {
     ...state,
+    ...compactSettledLoanWages(state),
     players,
     observations,
+    archivedObservationText,
     finances,
     playerMovementHistory,
     worldHistory: worldHistory && compactArchivedClubProfiles(worldHistory),

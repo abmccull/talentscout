@@ -5,7 +5,7 @@ import { withActivityGround } from "@/engine/world/observationBooking";
 import { hasSchoolMatchEntrants } from "@/engine/world/schoolMatch";
 import { availableStaffReferrals } from "@/engine/finance/staffReferralWatch";
 import { reportRendererError } from "@/lib/reportRendererError";
-import { revealKnownGamePortraits } from "@/engine/players/portraits/gameIntegration";
+import { revealLoadedGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import { create } from "zustand";
 import { createNavigationActions } from "./actions/navigationActions";
 import { fileRoutineVisit } from "./actions/routineFieldwork";
@@ -337,7 +337,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
     normalizeSavedPlayerDiscipline(migratedState);
     assertEarlyAccessSaveCompatibility(migratedState);
     const commitLoaded = () => {
-      const scenarioSafeState = revealKnownGamePortraits(migratedState);
+      const scenarioSafeState = revealLoadedGamePortraits(migratedState);
       const allocatedPortraitsOnLoad = scenarioSafeState !== migratedState;
       terminateWeeklySimulationWorker();
       const resumableSession = scenarioSafeState.activeObservationSession ?? null;

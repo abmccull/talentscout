@@ -5,7 +5,7 @@ import { gzipBytes } from "./saveCompression";
 export interface EncodedSaveState {
   compressedState: Uint8Array<ArrayBuffer>;
   logicalBytes: number;
-  schemaVersion: 6 | 7;
+  schemaVersion: ReturnType<typeof serializeRatingState>["schemaVersion"];
 }
 
 export type SaveEncodingReply =

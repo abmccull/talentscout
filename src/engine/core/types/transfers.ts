@@ -6,6 +6,9 @@ import type { ClubFinancialObligationType } from "./world";
 
 export type LoanDealStatus = "active" | "completed" | "recalled" | "terminated";
 
+/** The remaining fields of a settled wage obligation are fixed or owned by its loan. */
+export type ArchivedLoanWageContribution = [version: 1, weeklyAmount: number, settledWeek: number, settledSeason: number];
+
 export interface LoanDeal {
   id: string;
   playerId: string;
@@ -38,6 +41,7 @@ export interface LoanDeal {
   /** Scout who recommended this loan, if any. */
   scoutId?: string;
   performanceRecord?: LoanPerformanceRecord;
+  archivedWageContribution?: ArchivedLoanWageContribution;
 }
 
 export interface LoanPerformanceRecord {

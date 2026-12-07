@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readSeasonRating, readSeasonRatings } from "@/engine/players/seasonRatings";
 import type {
   Club,
   Fixture,
@@ -297,19 +298,19 @@ describe("authoritative world history", () => {
     const omitted = Object.keys(snapshot.players).find((id) => id.startsWith("background-") && !publicIds.has(id));
     expect(omitted).toBeDefined();
     const active = recordPlayerSeasonRatings(snapshot.players, closed.performances, 1);
-    expect(active[omitted!].seasonRatings).toEqual([
+    expect(readSeasonRatings(active[omitted!])).toEqual([
       { season: 1, appearances: 1, goals: 0, assists: 1, cleanSheets: 0, avgRating: 7 },
     ]);
     expect(active.unsupported.seasonRatings).toEqual([]);
     const retired = recordPlayerSeasonRatings(snapshot.retiredPlayers, closed.performances, 1);
-    expect(retired.veteran.seasonRatings).toEqual([
+    expect(readSeasonRatings(retired.veteran)).toEqual([
       { season: 1, appearances: 1, goals: 1, assists: 0, cleanSheets: 0, avgRating: 7 },
     ]);
     const tracked = new Set(["veteran", omitted!]);
     const trackedRetiree = recordPlayerSeasonRatings(snapshot.retiredPlayers, closed.performances, 1, tracked);
-    expect(trackedRetiree.veteran.seasonRatings[0].minutesPlayed).toBe(20);
+    expect(readSeasonRating(trackedRetiree.veteran.seasonRatings[0])?.minutesPlayed).toBe(20);
     const trackedActive = recordPlayerSeasonRatings(snapshot.players, closed.performances, 1, tracked);
-    expect(trackedActive[omitted!].seasonRatings[0].minutesPlayed).toBeUndefined();
+    expect(readSeasonRating(trackedActive[omitted!].seasonRatings[0])?.minutesPlayed).toBeUndefined();
     const replay = recordCompletedSeason(closed.worldHistory, { ...snapshot, matchRatings: {} }, 1);
     expect(recordPlayerSeasonRatings(active, replay.performances, 1)).toBe(active);
     expect(recordPlayerSeasonRatings(retired, replay.performances, 1)).toBe(retired);

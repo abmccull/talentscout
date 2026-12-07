@@ -1,9 +1,16 @@
 import type { GameState, Player } from "@/engine/core/types";
 import { bundledPortraitCatalog } from "./bundledCatalog";
-import { revealPortraits } from "./allocation";
+import { allocateWaitingPortraits, revealPortraits } from "./allocation";
 import { knownPortraitPlayerIds } from "./migration";
 import { portraitDisplayName, validatePortraitState } from "./state";
-import type { PortraitCatalog, VisibilityReason } from "./types";
+import type { PlayerPortraitState, PortraitCatalog, VisibilityReason } from "./types";
+
+function hasUnownedLineage(catalog: PortraitCatalog, ledger: PlayerPortraitState | undefined): boolean {
+  for (const entry of catalog.values()) {
+    if (entry.allocationAllowed !== false && !ledger?.faceOwners[entry.canonicalFaceSha256]) return true;
+  }
+  return false;
+}
 
 /** Domain boundary only. A repeat view returns the original state and needs no new save. */
 export function revealGamePortraits(
@@ -28,9 +35,7 @@ export function revealGamePortraits(
     const reservation = ledger?.reservations["person:v1:" + id];
     if (!reservation) return false;
     if (!reservation.binding) {
-      availableLineage ??= Array.from(catalog.values()).some(
-        (entry) => entry.allocationAllowed !== false && !ledger?.faceOwners[entry.canonicalFaceSha256],
-      );
+      availableLineage ??= hasUnownedLineage(catalog, ledger);
       if (availableLineage) return false;
     }
     if (reservation.displayName) return true;
@@ -56,6 +61,21 @@ export function revealKnownGamePortraits(
   catalog: PortraitCatalog = bundledPortraitCatalog,
 ): GameState {
   return revealGamePortraits(state, knownPortraitPlayerIds(state), "observed", [], catalog);
+}
+
+/** Active cases get first choice. An expanded pack can also fill old archive reservations. */
+export function revealLoadedGamePortraits(
+  state: GameState,
+  catalog: PortraitCatalog = bundledPortraitCatalog,
+): GameState {
+  const known = revealKnownGamePortraits(state, catalog);
+  const ledger = known.playerPortraits;
+  if (!ledger || !hasUnownedLineage(catalog, ledger)
+    || !Object.values(ledger.reservations).some((reservation) => !reservation.binding)) return known;
+  const next = allocateWaitingPortraits(ledger, catalog);
+  return Object.keys(next.faceOwners).length === Object.keys(ledger.faceOwners).length
+    ? known
+    : { ...known, playerPortraits: next };
 }
 
 /** Only the portrait ledger may have changed while a football worker was running. */

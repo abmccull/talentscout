@@ -1,9 +1,10 @@
 import { MAX_SAVE_LOGICAL_BYTES } from "./saveCompression";
 import { prepareGameplaySave, type GameplaySavePreparation, type PreparedSave } from "./localSaveCodec";
+import { supportsSaveSchema } from "./saveEnvelope";
 
 function usableResult(result: PreparedSave | undefined, input: GameplaySavePreparation): result is PreparedSave {
   if (!result?.record || result.record.slot !== input.slot || typeof result.previousValid !== "boolean") return false;
-  if ((result.record.schemaVersion !== 6 && result.record.schemaVersion !== 7)
+  if (!supportsSaveSchema(result.record.schemaVersion) || result.record.schemaVersion < 6
     || result.record.schemaVersion < (input.previous?.schemaVersion ?? 0)) return false;
   if (!result.packed) {
     return Boolean(result.previousValid && input.previous && result.record.savedAt === input.previous.savedAt

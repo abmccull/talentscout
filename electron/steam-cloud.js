@@ -2,7 +2,7 @@
 
 const { createHash } = require("node:crypto");
 const { gzipSync, gunzipSync } = require("node:zlib");
-const { CURRENT_SAVE_SCHEMA_VERSION, supportsSaveSchema, packSaveRecord } = require("./save-rating-codec");
+const { CURRENT_SAVE_SCHEMA_VERSION, SUPPORTED_SAVE_SCHEMA_VERSIONS, supportsSaveSchema, packSaveRecord } = require("./save-rating-codec");
 const { MAX_SAVE_PAYLOAD_BYTES, decodeUtf8SavePayload } = require("./save-transfer");
 
 const STEAM_USER_QUOTA_BYTES = 12 * 1024 * 1024;
@@ -274,7 +274,7 @@ const ACCOUNT_FILES = 64;
 const REVISION_INDEX = "talentscout_revisions.json";
 const HEX = "[a-f0-9]{64}";
 const REVISION_NAME = new RegExp(`^tsv([1-9][0-9]*)_([0-5])_([sd])_(${HEX})_(root|${HEX}(?:-${HEX})?)\\.json$`);
-const LEGACY_BASE = new RegExp(`^tsv[567]_base_([0-5])_(${HEX})\\.json$`);
+const LEGACY_BASE = new RegExp(`^tsv(?:${SUPPORTED_SAVE_SCHEMA_VERSIONS.join("|")})_base_([0-5])_(${HEX})\\.json$`);
 
 function readCache(cloud, files) {
   try {
@@ -474,8 +474,8 @@ function commitRevision(cloud, slot, binary, encoding, guard, deletedAt) {
     // descendant until the marker exists so replay cannot resurrect that root.
     const needsLegacyMarker = node.parents.some(parent => published.revisions.some(base =>
       base.slot === slot && base.kind === "legacy" && base.id === parent) &&
-      ![5, 6, 7].some(v => published.files.has(`tsv${v}_base_${slot}_${parent}.json`)));
-    const upgradeSource = [6, 7].some(v => v > (node.version ?? 0) && published.files.has(`tsv${v}_base_${slot}_${node.id}.json`));
+      !SUPPORTED_SAVE_SCHEMA_VERSIONS.some(v => published.files.has(`tsv${v}_base_${slot}_${parent}.json`)));
+    const upgradeSource = SUPPORTED_SAVE_SCHEMA_VERSIONS.some(v => v > (node.version ?? 5) && published.files.has(`tsv${v}_base_${slot}_${node.id}.json`));
     if (!needsLegacyMarker && !upgradeSource && node.slot === slot && node.kind !== "legacy" && obsolete.has(node.id) &&
         !published.heads.some(head => head === node || head.parents.includes(node.id))) cloud.deleteFile(node.name);
   }

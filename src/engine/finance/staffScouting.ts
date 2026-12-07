@@ -1,7 +1,8 @@
-import type { AgencyEmployee, GameDate, Player, StaffScoutingSignal, StaffScoutingWorkProduct, UnsignedYouth } from "../core/types";
+import type { AgencyEmployee, GameDate, Player, SeasonRatingRecord, StaffScoutingSignal, StaffScoutingWorkProduct, UnsignedYouth } from "../core/types";
 import { gameDateOrdinal } from "../core/gameDate";
 import { createRNG, type RNG } from "../rng";
 import { normalizeCountryKey } from "@/lib/country";
+import { readSeasonRatings } from "../players/seasonRatings";
 
 export function staffFieldSkills(employee: AgencyEmployee, country?: string) {
   const region = normalizeCountryKey(country);
@@ -40,7 +41,7 @@ export function describeCoachDrill(note: NonNullable<UnsignedYouth["localCoachNo
 function assessCandidate(
   player: Player, youth: UnsignedYouth | undefined, skills: ReturnType<typeof staffFieldSkills>, date: GameDate,
 ): StaffEvidence {
-  const seasonRecord = (player.seasonRatings ?? []).reduce<typeof player.seasonRatings[number] | undefined>((best, row) =>
+  const seasonRecord = readSeasonRatings(player).reduce<SeasonRatingRecord | undefined>((best, row) =>
     row.season <= date.season && row.appearances > 0 && (!best || row.season > best.season) ? row : best, undefined);
   const recent = (player.recentMatchRatings ?? []).filter(row => row.season === date.season && row.week <= date.week);
   const useRecent = recent.length > 0 && seasonRecord?.season !== date.season;

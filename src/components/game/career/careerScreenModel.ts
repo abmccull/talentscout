@@ -1,6 +1,8 @@
 "use client";
 
 import { getCoursePlannerStatusModel } from "@/engine/career/courses";
+import { getEmployerTravelBudget, getScoutHomeCountry } from "@/engine/world/travel";
+import { getCountryDisplayName, normalizeCountryKey } from "@/lib/country";
 import type {
   CourseEnrollment,
   DiscoveryRecord,
@@ -10,6 +12,22 @@ import type {
   ScoutAttribute,
   ScoutSkill,
 } from "@/engine/core/types";
+
+export function getOverseasEmploymentContext(state: Pick<GameState, "scout" | "clubs" | "leagues">) {
+  const { scout } = state;
+  if (scout.careerPath !== "club" || !scout.currentClubId) return null;
+  const club = state.clubs[scout.currentClubId];
+  const employerCountry = normalizeCountryKey(club ? state.leagues[club.leagueId]?.country : undefined);
+  const homeCountry = normalizeCountryKey(getScoutHomeCountry(scout));
+  if (!employerCountry || !homeCountry || employerCountry === homeCountry) return null;
+  const contract = scout.employmentContract;
+  if (contract && (contract.clubId !== scout.currentClubId || contract.status === "expired" || contract.status === "terminated")) return null;
+  return {
+    employerCountry: getCountryDisplayName(employerCountry),
+    homeCountry: getCountryDisplayName(homeCountry),
+    remainingTravelBudget: contract ? getEmployerTravelBudget(scout) : null,
+  };
+}
 
 export const SKILL_LABELS: Record<ScoutSkill, string> = {
   technicalEye: "Technical Eye",

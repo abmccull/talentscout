@@ -84,6 +84,7 @@ export const SHARED_CAREER_STATE_KEYS = [
   "territories",
   "finances",
   "observations",
+  "archivedObservationText",
   "reports",
   "reportWorkItems",
   "scoutingCases",

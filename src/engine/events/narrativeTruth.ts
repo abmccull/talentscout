@@ -1,4 +1,5 @@
 import { isSourcedAlumniEvent } from "@/engine/youth/alumniEvidence";
+import { readSeasonRatings } from "@/engine/players/seasonRatings";
 import type {
   GameDate,
   GameState,
@@ -344,7 +345,7 @@ function reportIsBeforeMovement(
 }
 
 function recordedAppearances(player: Player): number {
-  return (player.seasonRatings ?? []).reduce(
+  return readSeasonRatings(player).reduce(
     (total, season) => total + season.appearances,
     0,
   );

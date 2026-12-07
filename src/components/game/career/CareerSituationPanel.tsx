@@ -118,7 +118,7 @@ function currentBrief(
       value: employerNeed?.label ?? contract?.role ?? "Deliver defensible decisions",
       detail: employerNeed?.reason
         ?? (contract
-          ? `${contract.objectives.reportsPerSeason} reports, ${contract.objectives.minimumAverageQuality}+ quality, and ${contract.objectives.successfulRecommendations} successful recommendations this season.`
+          ? `${contract.objectives.reportsPerSeason} new cases with filed reports, ${contract.objectives.minimumAverageQuality}+ quality, and ${contract.objectives.successfulRecommendations} successful recommendations this season.`
           : "Answer the club's current brief with evidence that can survive challenge."),
       tone: "blue",
     };

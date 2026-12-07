@@ -120,6 +120,8 @@ export interface GameState {
 
   // Scout's personal working data keyed by entity ID
   observations: Record<string, Observation>;
+  /** Shared text for archived observation situations. Recent observations keep their own text. */
+  archivedObservationText?: import("../../observation/archivedSituationText").ArchivedObservationText;
   reports: Record<string, ScoutReport>;
   /** Pending desk preparation that still requires a player-authored judgment. */
   reportWorkItems: Record<string, ReportWorkItem>;

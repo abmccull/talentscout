@@ -3,6 +3,7 @@ import type { DisciplinaryRecord, Player } from "@/engine/core/types";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { hasObservableRecurringInjuryConcern } from "@/engine/scout/playerFacingIntel";
+import { readSeasonRatings } from "@/engine/players/seasonRatings";
 import { buildRetirementOutlookPresentation } from "@/engine/transfers";
 
 function formLabel(form: number): { text: string; color: string; arrow: string } {
@@ -144,7 +145,7 @@ export function InjuryStatusCard({ player }: { player: Player }) {
 
 export function FormPerformanceCard({ player }: { player: Player }) {
   const recentRatings = player.recentMatchRatings ?? [];
-  const seasonRatings = player.seasonRatings ?? [];
+  const seasonRatings = readSeasonRatings(player);
   const form = formLabel(player.form);
 
   const avgRating = recentRatings.length > 0

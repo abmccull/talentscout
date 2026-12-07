@@ -1,5 +1,6 @@
 import type { AlumniRecord, Club, Fixture, GameState, Player, PlayerMatchRating, Position } from "@/engine/core/types";
 import type { PlayerSeasonHistory } from "@/engine/world/worldHistoryTypes";
+import { readSeasonRatings } from "@/engine/players/seasonRatings";
 import { getFixtureSeason } from "@/engine/world/fixtures";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { registeredAgencyLoans } from "../finance/agencyLoanPlacements";
@@ -150,7 +151,7 @@ function indexSeason(state: GameState, subjects: ReadonlyMap<string, Subject>) {
 function historyFor(subject: Subject, player: Player | undefined, currentSeason: number): PortfolioSeasonStats[] {
   const seasons = new Map<number, PortfolioSeasonStats>();
   // Dossier totals are persisted even for players omitted from the bounded world archive.
-  for (const past of player?.seasonRatings ?? []) {
+  for (const past of readSeasonRatings(player)) {
     if (count(past.appearances) === null || past.appearances <= 0) continue;
     seasons.set(past.season, { season: past.season, coverage: "partial", appearances: past.appearances,
       starts: null, minutes: count(past.minutesPlayed), goals: count(past.goals), assists: count(past.assists) });

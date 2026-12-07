@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import type { SteamCloudSlotMeta } from "@/lib/steam/steamContract";
+import { CURRENT_SAVE_SCHEMA_VERSION } from "@/lib/saveEnvelope";
 
 function account() {
   const files = new Map<string, string>();
@@ -38,7 +39,7 @@ describe("Steam careers changed on two devices", () => {
     const cloud = account();
     const ancestor = upload(cloud, 2, "empty");
     const futureId = "a".repeat(64);
-    cloud.files.set(`tsv8_0_s_${futureId}_${ancestor}.json`, "new format");
+    cloud.files.set(`tsv${CURRENT_SAVE_SCHEMA_VERSION + 1}_0_s_${futureId}_${ancestor}.json`, "new format");
     expect(native.listRevisions(cloud)).toMatchObject([{
       slot: 0, digest: futureId, unavailable: { reason: "future-version" },
     }]);
@@ -106,8 +107,29 @@ describe("Steam careers changed on two devices", () => {
     const restored = native.readRevision(cloud, 0, undefined, upgraded);
     expect(JSON.parse(gunzipSync(restored!).toString())).toMatchObject({ schemaVersion: 6, week: 4 });
     expect(cloud.files.has("talentscout_0.json")).toBe(true);
-    expect(() => native.commitRevision(cloud, 0, gzipSync(record(5, 0, 8)), "gzip", upgraded)).toThrow();
+    expect(() => native.commitRevision(cloud, 0, gzipSync(record(5, 0, CURRENT_SAVE_SCHEMA_VERSION + 1)), "gzip", upgraded)).toThrow();
     expect(week(cloud)).toBe(4);
+  });
+
+  it("publishes compact history as v8 and retains the v7 source after later saves", () => {
+    const cloud = account();
+    const source = native.commitRevision(cloud, 0, record(3, 0, 7), "utf8", "empty");
+    const seasonRatings = [[1, 1, 7.1, 14, 3, 2, 0], [1, 2, 6.4, 2, 1, 0, 0, 0]];
+    const loanHistory = [{ id: "loan", archivedWageContribution: [1, 500, 4, 2] }];
+    const write = (at: number, parent: string) => {
+      const raw = JSON.parse(record(at, 0, 7).toString());
+      raw.state = { ...raw.state, players: { scoutTarget: { seasonRatings } }, loanHistory };
+      return native.commitRevision(cloud, 0, gzipSync(JSON.stringify(raw)), "gzip", parent);
+    };
+    const first = write(4, source);
+    const next = write(5, first);
+    const last = write(6, next);
+    expect([...cloud.files.keys()].some(name => name.startsWith(`tsv7_0_s_${source}_`))).toBe(true);
+    expect(cloud.files.has(`tsv8_base_0_${source}.json`)).toBe(true);
+    expect([...cloud.files.keys()].some(name => name.startsWith(`tsv8_0_s_${last}_`))).toBe(true);
+    const restored = JSON.parse(gunzipSync(native.readRevision(cloud, 0, undefined, last)!).toString());
+    expect(restored).toMatchObject({ schemaVersion: 8, state: { players: { scoutTarget: { seasonRatings } }, loanHistory } });
+    expect(() => upload(cloud, 7, last)).toThrow(/newer save format/);
   });
 
   it("keeps both downgrade checkpoints and a v7 tombstone after mature Steam generations", () => {

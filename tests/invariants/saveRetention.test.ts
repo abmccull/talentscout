@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { readSeasonRatings } from "@/engine/players/seasonRatings";
+import { readArchivedObservationSituation } from "@/engine/observation/archivedSituationText";
 import type {
+  Club,
   FinancialRecord,
   Fixture,
   GameState,
+  LoanDeal,
   Observation,
   Player,
   UnsignedYouth,
@@ -25,6 +29,8 @@ import { packArchivedMovement, readArchivedMovements, type StoredMovementSummary
 import { readPlayerDevelopmentHistory } from "@/engine/world/developmentEnvironment";
 import { knownScoutingIds, resolvePlayerDisplayName } from "@/lib/playerResolution";
 import { privateRatingSources } from "@/lib/privateProspectRatings";
+import { buildLoanWageContributionObligation, getClubWeeklyObligationCommitment, settleWeeklyClubObligations } from "@/engine/finance/clubEconomics";
+import { readArchivedLoanWageContribution } from "@/engine/world/loanWageArchive";
 
 function fixture(id: string, season: number): Fixture {
   return {
@@ -75,6 +81,60 @@ function state(overrides: Partial<GameState> = {}): GameState {
 }
 
 describe("long-career save retention", () => {
+  it("archives matched old loan wage settlements losslessly and preserves live liabilities", () => {
+    const deal = (id: string, endSeason = 2, playerId = id): LoanDeal => ({
+      id, playerId, parentClubId: "owner", loanClubId: "borrower", startWeek: 2, startSeason: endSeason,
+      endWeek: 20, endSeason, loanFee: 3000, wageContribution: 30, recallClause: true,
+      status: "completed", outcome: "successful",
+      performanceRecord: { appearances: 9, goals: 2, assists: 1, avgRating: 7, developmentDelta: 2,
+        parentClubSatisfaction: 72, loanClubSatisfaction: 70 },
+    });
+    const original = (loan: LoanDeal) => buildLoanWageContributionObligation({
+      playerId: loan.playerId, creditorClubId: loan.parentClubId, weeklyAmount: 950, remainingWeeks: 4,
+      currentWeek: loan.startWeek, currentSeason: loan.startSeason,
+    });
+    const settled = (loan: LoanDeal) => ({ ...original(loan), amount: 0, remainingWeeks: 0,
+      status: "settled" as const, lastProcessedWeek: 19, lastProcessedSeason: loan.endSeason });
+
+    const historic = deal("historic");
+    const renewed = deal("renewed");
+    const undated = deal("undated");
+    const recent = deal("recent", 7);
+    const authored = { ...deal("scout-work"), scoutId: "scout" };
+    const ambiguous = deal("ambiguous");
+    const extended = deal("historical-exception");
+    const active = { ...deal("active", 8), status: "active" as const, outcome: undefined };
+    const continued = { ...deal("renewal", 8, renewed.playerId), status: "active" as const, outcome: undefined };
+    const oldSettlement = settled(historic);
+    const liveObligations = [settled(renewed), { ...settled(undated), lastProcessedWeek: undefined }, settled(recent),
+      settled(authored), settled(ambiguous), original(active), { ...settled(deal("legacy")), id: "legacy-id" },
+      { ...settled(extended), trigger: "Legacy make-up payment" },
+      { ...settled(deal("other")), type: "performanceBonus" as const }];
+    const input = state({ currentSeason: 8, loanHistory: [historic, renewed, undated, recent, authored, ambiguous,
+      { ...ambiguous, id: "ambiguous-duplicate" }, extended], activeLoans: [active, continued], clubs: {
+        borrower: { id: "borrower", budget: 30_000, financialObligations: [oldSettlement, ...liveObligations] } as Club,
+        owner: { id: "owner", budget: 30_000, financialObligations: [] } as unknown as Club,
+      } });
+
+    const compact = compactLongCareerHistory(input);
+    expect(input.clubs.borrower.financialObligations).toEqual([oldSettlement, ...liveObligations]);
+    expect(compact.clubs.borrower.financialObligations).toEqual(liveObligations);
+    expect(compact.loanHistory?.slice(1)).toEqual(input.loanHistory?.slice(1));
+    const archived = compact.loanHistory![0];
+    expect(archived).toMatchObject(historic);
+    expect(archived.archivedWageContribution).toEqual([1, 950, 19, 2]);
+    expect(readArchivedLoanWageContribution(archived)).toEqual(oldSettlement);
+    expect(getClubWeeklyObligationCommitment(compact.clubs.borrower)).toEqual(getClubWeeklyObligationCommitment(input.clubs.borrower));
+    const priorPayment = settleWeeklyClubObligations(input.clubs, 3, 8);
+    const compactPayment = settleWeeklyClubObligations(compact.clubs, 3, 8);
+    expect(compactPayment.processedObligationIds).toEqual(priorPayment.processedObligationIds);
+    expect(compactPayment.clubs.borrower.budget).toBe(priorPayment.clubs.borrower.budget);
+    expect(compactPayment.clubs.owner.budget).toBe(priorPayment.clubs.owner.budget);
+    const reloaded = compactLongCareerHistory(JSON.parse(JSON.stringify(compact)));
+    expect(reloaded.loanHistory).toEqual(compact.loanHistory);
+    expect(readArchivedLoanWageContribution(reloaded.loanHistory![0])).toEqual(oldSettlement);
+  });
+
   it("preserves a fee-only placement dossier across compaction and reload without awarding football evidence", () => {
     const retired = (id: string) => ({ id, firstName: "Morgan", lastName: id, clubId: "", recentMatchRatings: [],
       seasonRatings: [] } as unknown as Player);
@@ -561,12 +621,13 @@ describe("long-career save retention", () => {
     expect(Object.keys(compacted.retiredPlayers).sort()).toEqual(["causal", "recent"]);
     expect(compacted.retiredPlayerIds.sort()).toEqual(["causal", "recent"]);
     expect(compacted.retiredPlayers.recent.recentMatchRatings).toEqual([]);
-    expect(compacted.retiredPlayers.recent.seasonRatings?.map((rating) => rating.season)).toEqual([4, 5, 6]);
+    expect(readSeasonRatings(compacted.retiredPlayers.recent).map(rating => rating.season)).toEqual([4, 5, 6]);
     expect(compacted.retiredPlayers.recent.currentInjury).toBeUndefined();
     expect(compacted.retiredPlayers.recent.injured).toBe(false);
     expect(compacted.retiredPlayers.recent.injuryWeeksRemaining).toBe(0);
     expect(compacted.retiredPlayers.recent.disciplinaryRecord).toBeUndefined();
-    expect(compacted.retiredPlayers.causal).toEqual(legacy.retiredPlayers.causal);
+    expect({ ...compacted.retiredPlayers.causal, seasonRatings: readSeasonRatings(compacted.retiredPlayers.causal) })
+      .toEqual(legacy.retiredPlayers.causal);
   });
 
   it("compacts completed observation calculations without erasing scouting evidence", () => {
@@ -680,7 +741,7 @@ describe("long-career save retention", () => {
       ...historical.regionalContext,
       explanation: "Historical regional context.",
     });
-    expect(retained.situation).toMatchObject({
+    expect(readArchivedObservationSituation(retained.situation, compacted.archivedObservationText)).toMatchObject({
       id: historical.situation!.id,
       competitionLevel: historical.situation!.competitionLevel,
       stakes: historical.situation!.stakes,

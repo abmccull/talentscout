@@ -1,5 +1,6 @@
 import type { GameState, LeagueAward } from "./types";
 import { readArchivedMovements } from "../world/archivedMovements";
+import { readSeasonRating, seasonRatingYear } from "../players/seasonRatings";
 import { collectSeasonPerformances } from "../world/worldHistory";
 import type { PlayerMovementArchiveSummary, PlayerSeasonPerformance } from "../world/worldHistoryTypes";
 
@@ -27,7 +28,7 @@ export function generateRecordedLeagueAwards(state: GameState, season: number, y
   // Only a still-live season can use raw fixtures, since old fixtures may already have been pruned.
   const performances = new Map<string, Performance>();
   for (const player of Object.values(players)) {
-    const row = player.seasonRatings?.find(record => record.season === season);
+    const row = readSeasonRating(player.seasonRatings?.find(record => seasonRatingYear(record) === season));
     if (row) performances.set(player.id, { ...row, averageRating: row.avgRating });
   }
   for (const row of archive?.players ?? []) {

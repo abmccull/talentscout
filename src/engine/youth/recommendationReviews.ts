@@ -7,6 +7,7 @@
  * scouting case.
  */
 
+import { readSeasonRatings } from "@/engine/players/seasonRatings";
 import type {
   AlumniSeasonStats,
   ClubDecision,
@@ -1148,7 +1149,7 @@ export function completeAcademyRecommendationReview(
 
   const horizon = checkpointHorizon(existing.checkpoint);
   const placementDate = { week: placementMovement.week, season: placementMovement.season };
-  const ratings = canonicalRatings(input.player.seasonRatings ?? [], placementMovement.season, horizon);
+  const ratings = canonicalRatings(readSeasonRatings(input.player), placementMovement.season, horizon);
   const injuries = injuriesInWindow(
     input.player.injuryHistory?.injuries ?? [],
     placementDate,

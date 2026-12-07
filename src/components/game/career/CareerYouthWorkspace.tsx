@@ -397,7 +397,7 @@ export function CareerYouthWorkspace({
                               <span className="text-xs text-zinc-500">Season {review.season}</span>
                             </div>
                             <p className="mt-2 text-xs leading-5 text-zinc-400">
-                              {review.reportsSubmitted} reports · {Math.round(review.averageQuality)} average craft · {review.successfulRecommendations} successful recommendations
+                              {review.reportsSubmitted} new cases filed · {Math.round(review.averageQuality)} average craft · {review.successfulRecommendations} successful recommendations
                             </p>
                             {review.developmentSummary && (
                               <p className="mt-2 text-xs leading-5 text-amber-200">

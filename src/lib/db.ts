@@ -367,6 +367,7 @@ export async function rememberSteamRead(expected: SteamReadSnapshot, digest: str
 // ---------------------------------------------------------------------------
 
 const LARGE_CAREER_UPGRADE_BACKUP = "Original career before the large-save upgrade";
+const CAREER_ARCHIVE_UPGRADE_BACKUP = "Original career before the archive upgrade";
 const FIELDWORK_UPGRADE_BACKUP = "Original career before the fieldwork upgrade";
 export const MAX_PREVIOUS_GENERATIONS_PER_SLOT = 3;
 export const MAX_CONFLICT_ARCHIVES_PER_SLOT = 10;
@@ -543,8 +544,8 @@ async function archivePendingSupabaseHead(slot: number, pins: Set<string>): Prom
 async function pruneArchives(slot: number): Promise<void> {
   const archives = await db.archiveMetadata.where("slot").equals(slot).toArray();
   const protectedIds = await queuedSupabaseArchives(slot);
-  // Retain the last verified pre-fieldwork source even after several new autosaves.
-  for (const reason of [FIELDWORK_UPGRADE_BACKUP, LARGE_CAREER_UPGRADE_BACKUP]) {
+  // Retain the verified source of each format upgrade after later autosaves.
+  for (const reason of [FIELDWORK_UPGRADE_BACKUP, LARGE_CAREER_UPGRADE_BACKUP, CAREER_ARCHIVE_UPGRADE_BACKUP]) {
     const preUpgrade = archives.filter(row => row.reason === reason).sort(newestArchiveFirst)[0];
     if (preUpgrade) protectedIds.add(preUpgrade.id);
   }
@@ -685,7 +686,8 @@ async function commitPrepared<R extends SaveHeadMetadata>(
         const archive = await putArchive({
           id: archiveIdForPrevious(previous), slot, kind: "previous-generation", source: "local",
           createdAt: record.savedAt, reason: previous.schemaVersion === 5 ? FIELDWORK_UPGRADE_BACKUP
-            : previous.schemaVersion < packed.schemaVersion ? LARGE_CAREER_UPGRADE_BACKUP : "Replaced by a newer local save",
+            : previous.schemaVersion === 6 && packed.schemaVersion > 6 ? LARGE_CAREER_UPGRADE_BACKUP
+              : previous.schemaVersion === 7 && packed.schemaVersion > 7 ? CAREER_ARCHIVE_UPGRADE_BACKUP : "Replaced by a newer local save",
         }, previous);
         archivedBytes = archive.logicalBytes ?? 0;
         persistenceFaultInjector?.("after-archive-before-head");
