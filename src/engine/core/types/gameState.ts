@@ -56,6 +56,7 @@ import type {
   LoanDeal,
   LoanRecommendation,
   PlayerMovementEvent,
+  StoredLoanDeal,
   SystemFitResult,
   TransferRecord,
 } from "./transfers";
@@ -425,7 +426,7 @@ export interface GameState {
   /** Currently active loan deals across the league. */
   activeLoans?: LoanDeal[];
   /** Completed/terminated loan deals for history. */
-  loanHistory?: LoanDeal[];
+  loanHistory?: StoredLoanDeal[];
   /** Loan recommendations made by the scout. */
   loanRecommendations?: LoanRecommendation[];
 }
