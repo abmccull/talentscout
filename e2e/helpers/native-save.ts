@@ -3,7 +3,7 @@ import type { GameState } from "../../src/engine/core/types";
 
 /** Read a physical v5 row without invoking the store or triggering a save. */
 export async function readNativeSave(page: Page, slot: number, fields?: (keyof GameState)[]) {
-  return page.evaluate(async ({ slot, fields }) => {
+  const saved = await page.evaluate(async ({ slot, fields }) => {
     const row = await new Promise<any>((resolve, reject) => {
       const open = indexedDB.open("TalentScoutDB");
       open.onerror = () => reject(open.error);
@@ -22,7 +22,12 @@ export async function readNativeSave(page: Page, slot: number, fields?: (keyof G
     const decoded = new Blob([new Uint8Array(compressedState)]).stream().pipeThrough(new DecompressionStream("gzip"));
     const bytes = await new Response(decoded).arrayBuffer();
     if (bytes.byteLength !== metadata.logicalBytes) throw new Error("Invalid save length");
-    const state = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-    return { ...metadata, state: fields ? Object.fromEntries(fields.map(key => [key, state[key]])) : state };
+    const json = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    if (!fields) return { ...metadata, state: json };
+    const state = JSON.parse(json);
+    return { ...metadata, state: Object.fromEntries(fields.map(key => [key, state[key]])) };
   }, { slot, fields });
+  // Full career rows already contain JSON. Carry the text through Playwright
+  // without expanding every property into a separate protocol value.
+  return saved && typeof saved.state === "string" ? { ...saved, state: JSON.parse(saved.state) } : saved;
 }

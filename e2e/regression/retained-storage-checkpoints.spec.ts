@@ -102,11 +102,11 @@ test.describe("retained career checkpoints through the real browser save provide
         // This is the only fixture injection. Capture the synchronous load result
         // before React's dashboard effects, not the later state after an await.
         phase = "synchronous input hydration";
-        const immediateHydrated = await gamePage.page.evaluate((checkpointJson) => {
+        const immediateHydrated = JSON.parse(await gamePage.page.evaluate((checkpointJson) => {
           const store = (window as any).__GAME_STORE__;
           store.getState().loadGame(JSON.parse(checkpointJson));
-          return JSON.parse(JSON.stringify(store.getState().gameState));
-        }, JSON.stringify(input));
+          return JSON.stringify(store.getState().gameState);
+        }, JSON.stringify(input))) as GameState;
         lastObserved = immediateHydrated;
         assertCompleteCheckpoint(immediateHydrated, expectedHydrated, "immediate input hydration");
         expect(immediateHydrated.lastSaved).toBe(input.lastSaved);
@@ -115,19 +115,20 @@ test.describe("retained career checkpoints through the real browser save provide
           await (window as any).__GAME_STORE__.getState().flushGameplaySave();
         });
         phase = "native save invocation and commit";
-        const saved = await gamePage.page.evaluate(async () => {
+        const savedCapture = await gamePage.page.evaluate(async () => {
           const store = (window as any).__GAME_STORE__;
           const recorder = (window as any).__RETAINED_STORAGE_TRACE__;
           // Restoring wrappers and capturing/invoking saveToSlot are synchronous.
           // saveToSlot takes this same gameState/activeSession before its first await.
           recorder.stop();
-          const snapshot = JSON.parse(JSON.stringify({ ...store.getState().gameState,
-            activeObservationSession: store.getState().activeSession }));
+          const snapshot = JSON.stringify({ ...store.getState().gameState,
+            activeObservationSession: store.getState().activeSession });
           const startedAt = Date.now();
           await store.getState().saveToSlot(1, "Retained release checkpoint");
           const completedAt = Date.now();
           return { snapshot, startedAt, completedAt, presentation: await recorder.collect() };
         });
+        const saved = { ...savedCapture, snapshot: JSON.parse(savedCapture.snapshot) as GameState };
         presentationEvidence.beforeSave = saved.presentation as PresentationReceipt[];
         lastObserved = saved.snapshot;
         const preSaveExpected = replayPresentation(expectedHydrated, saved.presentation as PresentationReceipt[]);
@@ -157,20 +158,24 @@ test.describe("retained career checkpoints through the real browser save provide
         phase = "fresh-process provider restore";
         gamePage = await launch();
         await installPresentationRecorder(gamePage.page);
-        const restored = await gamePage.page.evaluate(async () => {
+        const restoredCapture = await gamePage.page.evaluate(async () => {
           const store = (window as any).__GAME_STORE__;
           if (store.getState().gameState) throw new Error("Fresh process unexpectedly has an active career");
-          let immediate: any = null;
+          let immediate: string | null = null;
           const unsubscribe = store.subscribe((next: any, previous: any) => {
             if (!immediate && next.isLoaded && next.gameState && next.gameState !== previous.gameState) {
               // The Zustand notification runs synchronously inside loadGame.set,
               // before React effects can turn restoration into presentation work.
-              immediate = JSON.parse(JSON.stringify(next.gameState));
+              immediate = JSON.stringify(next.gameState);
             }
           });
           try { await store.getState().loadFromSlot(1); } finally { unsubscribe(); }
           return { immediate, conflict: store.getState().saveConflict };
         });
+        const restored = {
+          ...restoredCapture,
+          immediate: restoredCapture.immediate ? JSON.parse(restoredCapture.immediate) : null,
+        };
         expect(restored.conflict).toBeNull();
         expect(restored.immediate, "Observe the actual first hydrated state from native provider load").toBeTruthy();
         lastObserved = restored.immediate;
@@ -178,13 +183,14 @@ test.describe("retained career checkpoints through the real browser save provide
         assertCompleteCheckpoint(restored.immediate, expectedRestored, "fresh-process immediate restore");
         expect(restored.immediate).toEqual(committed.state);
         phase = "fresh-process presentation and retained native row";
-        const afterRestart = await gamePage.page.evaluate(async () => {
+        const afterRestartCapture = await gamePage.page.evaluate(async () => {
           await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
           const recorder = (window as any).__RETAINED_STORAGE_TRACE__;
           recorder.stop();
-          const state = JSON.parse(JSON.stringify((window as any).__GAME_STORE__.getState().gameState));
+          const state = JSON.stringify((window as any).__GAME_STORE__.getState().gameState);
           return { state, presentation: await recorder.collect() };
         });
+        const afterRestart = { ...afterRestartCapture, state: JSON.parse(afterRestartCapture.state) as GameState };
         presentationEvidence.afterRestart = afterRestart.presentation as PresentationReceipt[];
         lastObserved = afterRestart.state;
         expectedAtBoundary = replayPresentation(expectedRestored, afterRestart.presentation as PresentationReceipt[]);
