@@ -113,7 +113,7 @@ export interface ScoutReport {
   projectedRole?: PlayerRole;
   recommendedAction?: ReportRecommendedAction;
   /** Immutable player-authored decision, preserved independently of later outcomes. */
-  decisionReceipt?: ScoutingDecisionReceipt;
+  decisionReceipt?: StoredScoutingDecisionReceipt;
   riskFactors?: string[];
   riskAssessments?: ReportRiskAssessment[];
   estimatedWeeklyWage?: number;
@@ -345,6 +345,14 @@ export interface ScoutingDecisionReceipt {
   /** Public evidence-backed interpretation at the time of the decision. */
   summary: string;
 }
+
+/** An archive reference to the unchanged evidence list of the same filed report. */
+export type StoredScoutingDecisionReceipt =
+  | (ScoutingDecisionReceipt & { sharesReportObservationIds?: never })
+  | (Omit<ScoutingDecisionReceipt, "evidenceObservationIds"> & {
+      sharesReportObservationIds: true;
+      evidenceObservationIds?: never;
+    });
 
 export interface ReportCategoryVerdict {
   verdict: string;

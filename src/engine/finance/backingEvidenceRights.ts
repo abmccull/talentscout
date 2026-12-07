@@ -1,11 +1,12 @@
 import type { GameState, ScoutReport } from "../core/types";
 import { getCommissionDisclosureRisk } from "../youth/caseWork";
 import { canPitchPlacementReport } from "../reports/reportAudience";
+import { readDecisionEvidenceObservationIds } from "../reports/archivedDecisionEvidence";
 import { reportVisitKeys } from "./clientAdviceHistory";
 
 function reportSources(state: GameState, report: ScoutReport) {
   const ids = new Set([report.id,...reportVisitKeys(state,report),...(report.evidenceObservationIds ?? []),
-    ...(report.decisionReceipt?.evidenceObservationIds ?? []),...(report.evidenceAssessment?.evidenceIds ?? [])]);
+    ...(readDecisionEvidenceObservationIds(report) ?? []),...(report.evidenceAssessment?.evidenceIds ?? [])]);
   for (const id of [...ids]) {
     const observation = state.observations?.[id];
     if (observation?.scoutId !== report.scoutId || observation.playerId !== report.playerId) continue;

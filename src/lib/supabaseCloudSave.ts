@@ -143,6 +143,7 @@ export class SupabaseCloudSaveProvider implements CloudSaveProvider {
         ...(wire.schemaVersion >= 7 ? { large_save_previous: null } : {}),
         ...(wire.schemaVersion >= 8 ? { archive_save_previous: null } : {}),
         ...(wire.schemaVersion >= 9 ? { world_history_save_previous: null } : {}),
+        ...(wire.schemaVersion >= 10 ? { loan_report_save_previous: null } : {}),
         state: wire as unknown as Record<string, unknown>,
       },
       { onConflict: "user_id,slot" },
@@ -189,10 +190,11 @@ export class SupabaseCloudSaveProvider implements CloudSaveProvider {
       large_save_previous?: Record<string, unknown> | null;
       archive_save_previous?: Record<string, unknown> | null;
       world_history_save_previous?: Record<string, unknown> | null;
+      loan_report_save_previous?: Record<string, unknown> | null;
     };
     const selectBackups = (fields: string) => supabase!.from("save_slots").select(fields)
       .eq("user_id", userId).eq("slot", slot).maybeSingle<Backup>();
-    const sources = ["world_history_save_previous", "archive_save_previous", "large_save_previous", "fieldwork_previous"] as const;
+    const sources = ["loan_report_save_previous", "world_history_save_previous", "archive_save_previous", "large_save_previous", "fieldwork_previous"] as const;
     let { data, error } = await selectBackups(sources.join(","));
     for (let index = 1; index < sources.length && (error?.code === "42703" || error?.code === "PGRST204"); index++) {
       ({ data, error } = await selectBackups(sources.slice(index).join(",")));

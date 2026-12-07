@@ -1,11 +1,12 @@
 import type { GameState, Observation, ScoutReport } from "../core/types";
 import { getScoutingSourceKey } from "../scout/abilityProjection";
+import { readDecisionEvidenceObservationIds } from "../reports/archivedDecisionEvidence";
 
 export const adviceVisitKey = (obs: Observation) => getScoutingSourceKey(obs) ?? `visit:${obs.season}:${obs.week}:${obs.context}`;
 
 export function reportVisitKeys(state: GameState, report: ScoutReport) {
   const sources = new Set(report.evidenceWatchSourceIds ?? []);
-  for (const id of [...(report.evidenceObservationIds ?? []), ...(report.decisionReceipt?.evidenceObservationIds ?? [])]) {
+  for (const id of [...(report.evidenceObservationIds ?? []), ...(readDecisionEvidenceObservationIds(report) ?? [])]) {
     const obs = state.observations?.[id];
     if (obs && obs.scoutId === report.scoutId) sources.add(adviceVisitKey(obs));
   }

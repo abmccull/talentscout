@@ -1,6 +1,7 @@
 import { ATTRIBUTE_DOMAINS, type ClientAdviceInput, type ClientFieldwork, type ClientQuestion, type GameDate, type GameState, type Position, type ScoutReport } from "../core/types";
 import { addGameWeeksWithSeasonLength, gameDateOrdinal, getSeasonLength } from "../core/gameDate";
 import { placementReferralOffers } from "../youth/placementAftercare";
+import { readDecisionEvidenceObservationIds } from "../reports/archivedDecisionEvidence";
 import { readListingBids } from "./settledBids";
 import { ensureClientRelationship } from "./clientRelationships";
 import { recordRetainerDelivery } from "./retainers";
@@ -430,8 +431,8 @@ function independentCheck(state: GameState, job: ClientFieldwork, report: ScoutR
   const from = job.verifyingFrom;
   return (
     from &&
-    report.decisionReceipt?.evidenceObservationIds
-      .map((id) => state.observations[id])
+    readDecisionEvidenceObservationIds(report)
+      ?.map((id) => state.observations[id])
       .find(
         (o) =>
           o?.playerId === job.playerId &&
@@ -465,8 +466,8 @@ export function fieldworkReports(state: GameState, job: ClientFieldwork): ScoutR
       r.scoutId === state.scout.id &&
       !r.retainerDelivery &&
       r.qualityScore >= 50 &&
-      (!roleSources || r.decisionReceipt?.evidenceObservationIds.some(id => roleSources.has(id))) &&
-      (job.question?.minimumSources !== 2 || new Set((r.decisionReceipt?.evidenceObservationIds ?? []).flatMap(id => {
+      (!roleSources || readDecisionEvidenceObservationIds(r)?.some(id => roleSources.has(id))) &&
+      (job.question?.minimumSources !== 2 || new Set((readDecisionEvidenceObservationIds(r) ?? []).flatMap(id => {
         const obs = state.observations[id];
         return obs && obs.playerId === r.playerId && obs.scoutId === state.scout.id && isFirsthandVisit(obs) && !later(obs, { season: r.submittedSeason, week: r.submittedWeek })
           ? [adviceVisitKey(obs)] : [];
@@ -481,7 +482,7 @@ export function fieldworkReports(state: GameState, job: ClientFieldwork): ScoutR
       (!job.verifyingFrom || Boolean(independentCheck(state, job, r))) &&
       !later(job.opened, { season: r.submittedSeason, week: r.submittedWeek }) &&
       !later({ season: r.submittedSeason, week: r.submittedWeek }, today(state)) &&
-      (r.decisionReceipt?.evidenceObservationIds ?? []).some((id) => {
+      (readDecisionEvidenceObservationIds(r) ?? []).some((id) => {
         const o = state.observations[id];
         return o?.playerId === r.playerId && o.scoutId === state.scout.id && !later(o, { season: r.submittedSeason, week: r.submittedWeek })
           && (job.question?.evidenceRule !== "commissionVisit" || isCommissionVisitSource(state, job, id)) && !previous.has(adviceVisitKey(o));

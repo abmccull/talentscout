@@ -6,6 +6,7 @@ import { getFixtureSeason } from "../world/fixtures";
 import { normalizeCountryKey } from "@/lib/country";
 import { officialSheets, hostRating } from "../finance/agencyPlacementMilestones";
 import { signingReport, SUSTAINED_SENIOR_MINUTES } from "./placementLearning";
+import { readDecisionEvidenceObservationIds } from "../reports/archivedDecisionEvidence";
 
 type Registration = {
   playerId: string;
@@ -82,7 +83,7 @@ function originalLiveObservation(s: GameState, registration: Registration) {
       return;
     evidenceCutoff = gameDateOrdinal({ season: report.submittedSeason, week: report.submittedWeek });
     ids = [
-      ...new Set([...(report.evidenceObservationIds ?? []), ...(report.decisionReceipt?.evidenceObservationIds ?? [])]),
+      ...new Set([...(report.evidenceObservationIds ?? []), ...(readDecisionEvidenceObservationIds(report) ?? [])]),
     ];
   }
   return ids

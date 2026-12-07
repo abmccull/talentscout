@@ -5,6 +5,7 @@ import type {
 } from "@/engine/core/types";
 
 import { getScoutingSourceKey } from "@/engine/scout/abilityProjection";
+import { readDecisionEvidenceObservationIds } from "./archivedDecisionEvidence";
 
 export const REPORT_VALIDATION_HORIZON_SEASONS = 2;
 
@@ -143,7 +144,7 @@ export function getFreshReportObservationIds(
     if (!group) return;
     const receipt = report.decisionReceipt;
     const privateReceipt = receipt?.action === "pass" ? receipt : undefined;
-    const ids = privateReceipt?.evidenceObservationIds ?? report.evidenceObservationIds;
+    const ids = (privateReceipt ? readDecisionEvidenceObservationIds(report) : undefined) ?? report.evidenceObservationIds;
     for (const source of privateReceipt?.evidenceWatchSourceIds ?? report.evidenceWatchSourceIds ?? []) group.consumed.add(source);
     const priorIds = new Set(ids);
     for (const row of group.rows) {
