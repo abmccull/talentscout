@@ -344,18 +344,45 @@ test.describe("normal-motion mobile workspace anchoring", () => {
     });
   }
 
-  test("mobile reader advances by touch while the game header remains anchored", async ({ gamePage }, testInfo) => {
-    const page=gamePage.page;
+  test("mobile reader keeps Next spell reachable beside the open pitch", async ({ gamePage }, testInfo) => {
+    const page = gamePage.page;
     await gamePage.startObservationSession("schoolMatch");
     await page.getByTestId("fieldwork-begin").tap();
-    const reader=page.getByTestId("fieldwork-reader");
-    await reader.getByTestId("fieldwork-focus").scrollIntoViewIfNeeded();
-    await expect(reader.getByTestId("fieldwork-focus")).toBeInViewport();
-    await testInfo.attach("touchline-before-advance",{body:await page.screenshot(),contentType:"image/png"});
-    expectViewportAnchor(await bounds(page.getByRole("banner")),"top");
-    const before=(await gamePage.getActiveSession())!.currentPhaseIndex;
-    await reader.getByTestId("fieldwork-next").tap();
-    await expect.poll(async()=>(await gamePage.getActiveSession())!.currentPhaseIndex).toBe(before+1);
+    const reader = page.getByTestId("fieldwork-reader");
+    const next = reader.getByTestId("fieldwork-next");
+    const finish = reader.getByTestId("fieldwork-finish");
+    const attention = reader.getByTestId("fieldwork-focus");
+    const centerIsReachable = (control: Locator) => control.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+    });
+
+    await reader.getByTestId("fieldwork-mark").tap();
+    await reader.getByRole("button", { name: "Show pitch area", exact: true }).tap();
+    await expect(reader.getByRole("figure", { name: "Recorded pitch area" })).toBeVisible();
+    await expect(next).toHaveCount(1);
+    await expect(next).toBeInViewport({ ratio: 1 });
+    expect(await centerIsReachable(next)).toBe(true);
+    const expanded = await bounds(next);
+    await testInfo.attach("touchline-before-advance", { body: await page.screenshot(), contentType: "image/png" });
+    expectViewportAnchor(await bounds(page.getByRole("banner")), "top");
+
+    await finish.scrollIntoViewIfNeeded();
+    await expect(finish).toBeInViewport({ ratio: 1 });
+    expect(await centerIsReachable(finish)).toBe(true);
+    expect((await bounds(next)).bottom).toBeLessThan((await bounds(finish)).y);
+    await attention.scrollIntoViewIfNeeded();
+    await attention.focus();
+    await expect(attention).toBeFocused();
+    expect(await centerIsReachable(attention)).toBe(true);
+
+    const before = (await gamePage.getActiveSession())!.currentPhaseIndex;
+    await next.tap();
+    await expect.poll(async () => (await gamePage.getActiveSession())!.currentPhaseIndex).toBe(before + 1);
+    await testInfo.attach("expanded-pitch-control-geometry", {
+      body: JSON.stringify({ expanded, before, after: (await gamePage.getActiveSession())!.currentPhaseIndex }, null, 2),
+      contentType: "application/json",
+    });
     gamePage.expectNoConsoleErrors();
   });
   test("normal motion keeps mobile workspace header and navigation anchored while content scrolls", async ({ gamePage }, testInfo) => {

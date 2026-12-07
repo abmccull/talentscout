@@ -138,7 +138,7 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
         current &&
         fact && (
           <div className="grid items-start gap-x-10 lg:grid-cols-[minmax(0,2fr)_minmax(240px,1fr)]">
-            <article className="min-w-0 py-6">
+            <article className="min-w-0 py-6 max-sm:[&_:is(button,input,select,summary,textarea)]:scroll-mb-[calc(4rem+env(safe-area-inset-bottom))]">
               <p className="text-sm tabular-nums text-[var(--muted-foreground)]">
                 {fact.minute}′ · Spell {phase + 1} of {session.phases.length}
               </p>
@@ -324,7 +324,7 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                       </select>
                     </label>
                   ) : null}
-                  {encounter ? (
+                  {encounter && (
                     <div role="region" aria-label="Touchline decision" className="mt-4">
                       <p>
                         {encounter.rivalName} is approaching {encounter.youth.player.lastName}’s family.
@@ -336,20 +336,23 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                         Stay and watch
                       </Button>
                     </div>
-                  ) : (
-                    <Button
-                      className="mt-4 min-h-11"
-                      data-testid="fieldwork-next"
-                      data-tutorial-id="fieldwork-next"
-                      onClick={() => {
-                        setMessage("");
-                        store().advanceSessionPhase();
-                      }}
-                    >
-                      Next spell
-                    </Button>
                   )}
                 </section>
+              )}
+              {!last && !encounter && (
+                <div className="mt-4 max-sm:pointer-events-none max-sm:sticky max-sm:bottom-[calc(0.5rem+env(safe-area-inset-bottom))] max-sm:z-10 max-sm:flex max-sm:justify-end">
+                  <Button
+                    className="min-h-11 max-sm:pointer-events-auto"
+                    data-testid="fieldwork-next"
+                    data-tutorial-id="fieldwork-next"
+                    onClick={() => {
+                      setMessage("");
+                      store().advanceSessionPhase();
+                    }}
+                  >
+                    Next spell
+                  </Button>
+                </div>
               )}
             </article>
             <aside
