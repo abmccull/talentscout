@@ -650,6 +650,31 @@ test('assessment selection survives desktop and phone layouts through a real fir
   });
   await expect(opportunities).toBeVisible();
   await expect(opportunities.getByRole('button', { name: 'Choose Day for School Match', exact: true })).toBeEnabled();
+  const opportunityBoard = page.getByRole('region', { name: 'Available opportunities', exact: true });
+  await expect(opportunityBoard).toHaveCount(1);
+  const boardHeadingCount = await opportunityBoard.evaluate(board => {
+    const headingId = board.getAttribute('aria-labelledby');
+    return [...document.querySelectorAll('[id]')].filter(element => element.id === headingId).length;
+  });
+  const opportunityLinks = await opportunities.evaluate(sheet => {
+    const tabs = [...sheet.querySelectorAll<HTMLElement>('[role="tab"]')];
+    const panel = sheet.querySelector<HTMLElement>('[role="tabpanel"]');
+    const activeTab = tabs.find(tab => tab.getAttribute('aria-selected') === 'true');
+    const sheetIds = new Set([...tabs.map(tab => tab.id), panel?.id]);
+    const ids = [...document.querySelectorAll('[id]')].map(element => element.id);
+    return {
+      duplicateIds: [...sheetIds].filter(id => ids.filter(candidate => candidate === id).length > 1),
+      controlsResolve: Boolean(panel && tabs.length && tabs.every(tab =>
+        document.getElementById(tab.getAttribute('aria-controls') ?? '') === panel)),
+      selectedLabelResolves: Boolean(panel && activeTab &&
+        document.getElementById(panel.getAttribute('aria-labelledby') ?? '') === activeTab),
+    };
+  });
+  await testInfo.attach('week1-opportunity-relationships.json', {
+    body: JSON.stringify({ boardHeadingCount, ...opportunityLinks }, null, 2), contentType: 'application/json',
+  });
+  expect.soft(boardHeadingCount, 'The opportunity region must have exactly one labelling heading').toBe(1);
+  expect.soft(opportunityLinks).toEqual({ duplicateIds: [], controlsResolve: true, selectedLabelResolves: true });
   await page.screenshot({ path: testInfo.outputPath('week1-available-work-phone.png') });
   await opportunities.getByRole('button', { name: 'Close opportunity sheet', exact: true }).click();
   await expect(opportunities).toBeHidden();

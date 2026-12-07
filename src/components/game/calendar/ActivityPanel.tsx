@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import type { Activity, League, Specialization } from "@/engine/core/types";
@@ -54,6 +54,8 @@ export function ActivityPanel({
   openDayCount,
 }: ActivityPanelProps) {
   const theme = SPECIALIZATION_THEMES[specialization];
+  const opportunityId = useId();
+  const categoryPanelId = `${opportunityId}-opportunity-category-panel`;
   const [activeCategory, setActiveCategory] = useState<ActivityCategory>("scouting");
 
   const enrichedActivities = useMemo(() => {
@@ -190,11 +192,11 @@ export function ActivityPanel({
             return (
               <button
                 key={category}
-                id={`opportunity-tab-${category}`}
+                id={`${opportunityId}-opportunity-tab-${category}`}
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                aria-controls="opportunity-category-panel"
+                aria-controls={categoryPanelId}
                 onClick={() => setActiveCategory(category)}
                 className={`min-h-11 shrink-0 rounded-lg border px-3 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 ${
                   selected
@@ -211,9 +213,9 @@ export function ActivityPanel({
 
       <CardContent className="pt-1">
         <section
-          id="opportunity-category-panel"
+          id={categoryPanelId}
           role="tabpanel"
-          aria-labelledby={`opportunity-tab-${activeCategory}`}
+          aria-labelledby={`${opportunityId}-opportunity-tab-${activeCategory}`}
         >
           <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
