@@ -650,6 +650,41 @@ test('assessment selection survives desktop and phone layouts through a real fir
   });
   await expect(opportunities).toBeVisible();
   await expect(opportunities.getByRole('button', { name: 'Choose Day for School Match', exact: true })).toBeEnabled();
+  const firstWorkItem = opportunities.getByRole('tabpanel').getByRole('article').first();
+  const chooseFirstDay = firstWorkItem.getByRole('button', { name: /^Choose Day(?: and Target)? for /i });
+  const decisionFacts = [
+    chooseFirstDay.locator('h3'),
+    chooseFirstDay.getByText(/^(?:Uses \d+ of \d+ open days?|Needs \d+ days?; none open)$/),
+    chooseFirstDay.getByText(/^(?:\+\d+ fatigue|\d+ fatigue recovered)$/),
+    chooseFirstDay.getByText(/^(?:\d+ start windows|Open .* only|No open window this week)$/),
+  ];
+  const sheetViewport = await opportunities.evaluate(sheet => {
+    const scrollBody = [...sheet.children].find((child): child is HTMLElement =>
+      child instanceof HTMLElement && getComputedStyle(child).overflowY === 'auto');
+    if (!scrollBody) return null;
+    const sheetRect = sheet.getBoundingClientRect();
+    const bodyTop = scrollBody.getBoundingClientRect().top + scrollBody.clientTop;
+    return {
+      scrollTop: scrollBody.scrollTop,
+      top: Math.max(0, sheetRect.top, bodyTop),
+      bottom: Math.min(window.innerHeight, sheetRect.bottom, bodyTop + scrollBody.clientHeight),
+    };
+  });
+  const firstActionBounds = await chooseFirstDay.boundingBox();
+  const firstFactBounds = await Promise.all(decisionFacts.map(async fact => ({
+    text: await fact.innerText(), bounds: await fact.boundingBox(),
+  })));
+  await testInfo.attach('week1-opportunity-first-view.json', {
+    body: JSON.stringify({ sheetViewport, firstActionBounds, firstFactBounds }, null, 2),
+    contentType: 'application/json',
+  });
+  expect.soft(sheetViewport?.scrollTop, 'The first work item is evaluated before scrolling').toBe(0);
+  expect.soft(firstActionBounds?.height ?? 0).toBeGreaterThanOrEqual(44);
+  for (const { text, bounds } of firstFactBounds) {
+    expect.soft(Boolean(sheetViewport && bounds && bounds.y >= sheetViewport.top &&
+      bounds.y + bounds.height <= sheetViewport.bottom), text + ' must fit in the initial opportunity sheet').toBe(true);
+  }
+  await expect.soft(chooseFirstDay).toBeInViewport({ ratio: 1 });
   const opportunityBoard = page.getByRole('region', { name: 'Available opportunities', exact: true });
   await expect(opportunityBoard).toHaveCount(1);
   const boardHeadingCount = await opportunityBoard.evaluate(board => {

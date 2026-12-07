@@ -902,6 +902,7 @@ export function CalendarScreen() {
                   onClose={() => setShowMobileOpportunitySheet(false)}
                 >
                   <ActivityPanel
+                    compact
                     getGroundOptions={activity => otherActivityGrounds(gameState, activity)}
                     activities={engineActivities}
                     specialization={scout.primarySpecialization}
