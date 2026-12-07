@@ -184,7 +184,8 @@ test.describe("World archive comparisons", () => {
     }, { ...packed, seasons: [history.seasons[0], packed.seasons[1]] });
 
     await gamePage.navigateTo("internationalView");
-    await gamePage.page.getByRole("button", { name: /World Archive/ }).click();
+    const archiveTrigger = gamePage.page.getByRole("button", { name: /World Archive/ });
+    await archiveTrigger.click();
     const archive = gamePage.page.getByRole("dialog", { name: "The seasons beyond your desk" });
     await archive.getByRole("button", { name: "Compare careers" }).click();
 
@@ -212,8 +213,20 @@ test.describe("World archive comparisons", () => {
     await archive.getByRole("button", { name: "Managers" }).click();
     await expect(archive.getByRole("table")).toContainText("Avery Morgan");
     await expect(archive.getByRole("table")).toContainText("Casey Singh");
-    await archive.getByText("S1", { exact: true }).first().click();
-    await expect(archive.getByRole("button", { name: "Open Season 1 story" }).first()).toBeVisible();
+    const firstTimelineSummary = archive.locator("details > summary").first();
+    const lastTimelineSummary = archive.locator("details > summary").last();
+    const closeArchive = archive.getByRole("button", { name: "Close world archive" });
+    await archive.getByLabel("Second comparison subject").focus();
+    await gamePage.page.keyboard.press("Tab");
+    await expect(firstTimelineSummary).toBeFocused();
+    await closeArchive.focus();
+    await gamePage.page.keyboard.press("Shift+Tab");
+    await expect(lastTimelineSummary).toBeFocused();
+    await gamePage.page.keyboard.press("Tab");
+    await expect(closeArchive).toBeFocused();
+    await firstTimelineSummary.press("Enter");
+    const openFirstStory = archive.getByRole("button", { name: "Open Season 1 story" }).first();
+    await expect(openFirstStory).toBeVisible();
 
     const axe = await new AxeBuilder({ page: gamePage.page })
       .include("#world-history-drawer")
@@ -246,6 +259,19 @@ test.describe("World archive comparisons", () => {
       path: path.join(evidenceDir, "mobile-world-history-comparison.png"),
       fullPage: true,
     });
+
+    await firstTimelineSummary.focus();
+    await gamePage.page.keyboard.press("Tab");
+    await expect(openFirstStory).toBeFocused();
+    await gamePage.page.keyboard.press("Enter");
+    const seasonStory = archive.getByRole("button", { name: "Season story", exact: true });
+    await expect(seasonStory).toHaveAttribute("aria-pressed", "true");
+    await expect(seasonStory).toBeFocused();
+    await gamePage.page.getByRole("link", { name: "Skip to game content", exact: true }).focus();
+    await expect(seasonStory).toBeFocused();
+    await gamePage.page.keyboard.press("Escape");
+    await expect(archive).toBeHidden();
+    await expect(archiveTrigger).toBeFocused();
     gamePage.expectNoConsoleErrors();
   });
 });
