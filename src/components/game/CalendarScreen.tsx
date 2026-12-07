@@ -977,24 +977,19 @@ export function CalendarScreen() {
           aria-labelledby="planner-opportunity-heading"
           className={`mb-4 grid gap-4 ${openingShell ? "" : "xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)]"}`}
         >
-          <div ref={opportunityBoardRef} className="space-y-4">
-            <div className="lg:hidden">
-              <h2 id="planner-opportunity-heading" className="sr-only">
-                Available opportunities
-              </h2>
+          <div ref={opportunityBoardRef} className="lg:space-y-3">
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h2 id="planner-opportunity-heading" className="sr-only text-base font-semibold text-white lg:not-sr-only">
+                  Available opportunities
+                </h2>
+                <p className="hidden text-sm leading-6 text-zinc-400 lg:block">
+                  Compare live opportunities against fatigue, travel room, and your existing commitments before filling the week.
+                </p>
+              </div>
             </div>
 
-            <div className="hidden lg:block space-y-3">
-              <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-                <div>
-                  <h2 id="planner-opportunity-heading" className="text-base font-semibold text-white">
-                    Available opportunities
-                  </h2>
-                  <p className="text-sm leading-6 text-zinc-400">
-                    Compare live opportunities against fatigue, travel room, and your existing commitments before filling the week.
-                  </p>
-                </div>
-              </div>
+            <div className="hidden lg:block">
               <ActivityPanel
                   getGroundOptions={activity => otherActivityGrounds(gameState, activity)}
                 activities={engineActivities}
