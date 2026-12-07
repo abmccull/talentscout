@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "status": "15 delivered atlases; 60 preserved lineages; 54 eligible for new allocation after editorial review",
+  "status": "31 delivered atlases; 172 preserved lineages; 166 eligible for new allocation after editorial review",
   "createdAt": "2026-09-04",
   "tool": "built-in image_gen.imagegen",
   "generationMode": "four distinct fictional footballers per atlas, eight photographic ages each; offline proposed assets",
@@ -18,14 +18,15 @@
     39,
     45
   ],
-  "photoCount": 480,
-  "lineageCount": 60,
+  "photoCount": 1376,
+  "lineageCount": 172,
   "consumptionNotes": [
-    "All outputs are actual1774x887; requested size was not delivered by built-in tool.",
+    "Atlas 01 through 15 generated at 1774×887 pixels. Later atlases use their recorded square master dimensions.",
     "Use recorded rowBoundariesPx to extract each lineage; atlases2and4 have unequal row heights, accepted for crop-based packaging per root instruction.",
     "columnBoundariesPx use rounded eighths; avoid seam pixels when cropping.",
     "Subject identity/age QA is editorial judgment, not biometric certification. Root integrator should independently inspect before shipping.",
-    "First column must remain teen; no runtime regeneration or annual image calls. No nationality assigned to appearance lineages."
+    "First column must remain teen; no runtime regeneration or annual image calls. No nationality assigned to appearance lineages.",
+    "Each source row has an accepted lineage or an explicit editorial hold. Held rows contribute no assets to the pack."
   ],
   "atlases": [
     {
@@ -1964,6 +1965,3040 @@
       "qa": {
         "status": "accepted-candidate",
         "notes": "Inspected the four fictional faces and all eight age columns. Age-15 tiles show adolescent features. Mature forms and kit maintain the same geometry, complexion and documentary framing. No visible logos, identifying real-person references, or overlapping cells."
+      }
+    },
+    {
+      "id": "atlas-16",
+      "path": "../../../Deliverables/Youth-nine-2026-12-06/portrait-expansion/lead-atlas-1.png",
+      "sourcePath": "C:/Users/hands/.codex/generated_images/01a24d2c-23f1-70d2-99cc-da2cb7df79af/exec-e7ec4b5c-acff-4de8-b932-96e7e29d4ce8.png",
+      "sha256": "A1FCFCC5A4920353E1D5F092D44FE905047334BBD10C42B4389D5E3B557A35D4",
+      "width": 1254,
+      "height": 1254,
+      "rowBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "columnBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "prompt": "Create one high-resolution SQUARE documentary photo sprite sheet for the original fictional football scouting game Talent Scout. HARD GRID: exactly EIGHT equal columns by exactly EIGHT equal rows, 64 square head-and-shoulder photos with no margins, text, lines, borders or logos. Each row depicts exactly the SAME recognizably distinct fictional male person at 8 ages in exactly this left to right order: 15,18,22,27,31,35,39,45. The first column always reads age fifteen: young softer jaw, slight shoulders, clean-shaven, credible academy youth. 18 still young, 22 young adult, 27–39 believable active footballer, 45 fit middle adult with modest aging. Keep face identity across age including ears, jaw, eyebrows, eye shape, nose, lips, complexion. Natural gradual adult changes and no deep aging before 39. All 64 photos identical visual direction, front-on eye level, head and shoulders with entire hair visible, dark charcoal blank crew neck kit, no ornaments, accurate documentary skin texture, soft overcast daylight, low saturation, dark blurred football field trees, no artificial bokeh pattern. Independent face structures, no real or celebrity players. Row 1: deep dark brown complexion, strong oblong jaw, high forehead, glossy short coily flat top, large low-set dark eyes, thin lips, subtle dimples. Row 2: pale skin, short square face, near-black straight hair brushed side and widened face, small light brown eyes, slightly curved nose and thin upper lip. Row 3: olive complexion, narrow heart-shaped face, dark brown long wavy hair shortens over years, narrow mouth, strongly arched eyebrows and close-set hooded brown eyes. Row 4: clear even warm tan complexion, very round face and broad cheekbones, dark short curly hair, big round dark eyes and broad nose, always clean shaven. Row 5: light rosy skin with sparse visible freckles, oblong face, sandy dark blonde curls, protruding ears, long thin nose, grey-blue eyes and wide light mouth. Row 6: rich medium brown warm complexion, almond eyes, broad square chin with close-shaved naturally coily dark hair and long eyelashes, wide lips. Row 7: medium tan complexion, narrow long face and small eyes, straight charcoal hair with irregular hairline, eyes gently downturned, angular nose and a small chin. Row 8: pale neutral skin, round face with wide nose and relatively deep-set eyes, dense straight dark red hair, scattered freckles, a small soft jaw as teen. Retain every one of the eight distinct persons within their own row. Tenaciously adhere to 8×8 edge-to-edge grid.",
+      "editPrompts": [],
+      "lineages": [
+        {
+          "id": "lead-atlas-1-r1",
+          "row": 0,
+          "reviewedAnchors": {
+            "skinTone": "deep",
+            "faceShape": "oblong",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "straight",
+            "mouthStructure": "narrow",
+            "jawStructure": "angular",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-1-r2",
+          "row": 1,
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "square",
+            "eyeShape": "hooded",
+            "eyeColor": "brown",
+            "noseStructure": "straight",
+            "mouthStructure": "balanced",
+            "jawStructure": "broad",
+            "hairColor": "darkBrown",
+            "hairTexture": "straight",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-1-r3",
+          "row": 2,
+          "reviewedAnchors": {
+            "skinTone": "tan",
+            "faceShape": "heart",
+            "eyeShape": "deepSet",
+            "eyeColor": "brown",
+            "noseStructure": "narrow",
+            "mouthStructure": "narrow",
+            "jawStructure": "tapered",
+            "hairColor": "darkBrown",
+            "hairTexture": "wavy",
+            "baselineHairline": "high",
+            "facialHairTendency": "medium",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-1-r4",
+          "row": 3,
+          "reviewedAnchors": {
+            "skinTone": "brown",
+            "faceShape": "round",
+            "eyeShape": "round",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "broad",
+            "hairColor": "black",
+            "hairTexture": "curly",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-1-r5",
+          "row": 4,
+          "reviewedAnchors": {
+            "skinTone": "veryLight",
+            "faceShape": "oblong",
+            "eyeShape": "hooded",
+            "eyeColor": "blue",
+            "noseStructure": "narrow",
+            "mouthStructure": "balanced",
+            "jawStructure": "angular",
+            "hairColor": "darkBlond",
+            "hairTexture": "curly",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "freckles",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-1-r6",
+          "row": 5,
+          "reviewedAnchors": {
+            "skinTone": "brown",
+            "faceShape": "square",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "broad",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-1-r7",
+          "row": 6,
+          "reviewedAnchors": {
+            "skinTone": "tan",
+            "faceShape": "oblong",
+            "eyeShape": "hooded",
+            "eyeColor": "darkBrown",
+            "noseStructure": "straight",
+            "mouthStructure": "narrow",
+            "jawStructure": "angular",
+            "hairColor": "black",
+            "hairTexture": "straight",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-1-r8",
+          "row": 7,
+          "reviewedAnchors": {
+            "skinTone": "veryLight",
+            "faceShape": "round",
+            "eyeShape": "deepSet",
+            "eyeColor": "blue",
+            "noseStructure": "broad",
+            "mouthStructure": "balanced",
+            "jawStructure": "broad",
+            "hairColor": "auburn",
+            "hairTexture": "curly",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "freckles",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        }
+      ],
+      "qa": {
+        "status": "approved",
+        "heldRows": []
+      }
+    },
+    {
+      "id": "atlas-17",
+      "path": "../../../Deliverables/Youth-nine-2026-12-06/portrait-expansion/lead-atlas-2.png",
+      "sourcePath": "C:/Users/hands/.codex/generated_images/01a24d2c-23f1-70d2-99cc-da2cb7df79af/exec-308d0777-d3ec-4ab8-bec2-4065d3ff941f.png",
+      "sha256": "B723642125A4E287D6D5D4816C3C168AD1DCD980F5573F999E2D59E233149E76",
+      "width": 1254,
+      "height": 1254,
+      "rowBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "columnBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "prompt": "Create exactly one high-resolution SQUARE photograph contact sheet for an original fictional youth football scouting game. Exactly EIGHT equal rows × EIGHT equal columns of 64 equal SQUARE photo tiles with no margin/gutter/text/border/logo. Across a row depict the SAME fictional male character at exactly ages 15, 18, 22, 27, 31, 35, 39, 45 in the eight columns. Eight different fictional characters across rows, no real or famous likeness. Adolescent first-column faces are youthful slight narrow shoulder academy boys, clean shaven with soft jaw; age 18 still young, 22 young adult, 27–39 fit professional athlete, 45 fit middle-aged. No great age leaps, preserve underlying facial structures, skin color, eye and lip shape, eyebrow, ears, nose pattern and forehead, and natural hairstyles for same identity each row. Accurate full hair and ears plus a little headroom, centered front-on eye-level head and shoulders. Unbranded charcoal sports top on all people, dark blurred grass and trees in overcast daylight, neutral quiet documentary realism, no glamoring or smooth CGI.\nDistinct fictional rows top to bottom. Row 1 light neutral freckled skin, short triangular face, dark blond crop with a part and large brows, small grey-green eyes, straight small nose. Row 2 deep dark skin and wide oval jaw, tender large wide-set brown eyes, flat broad nose, short natural mini-twists, full pronounced upper lip. Row 3 medium skin with gold undertone, oblong slender face, dark straight bowl fringe teen and cropped below ears as adult, hooded spaced black eyes and prominent nose tip, very slight adult stubble. Row 4 pale cool skin, heart-shaped face, tiny pointed chin, auburn straight hair with a high hairline, striking asymmetric blue eyes and a slim curved nose. Row 5 warm brown complexion, short wide face, very short dark wavy side-cut, languid dark brown eyes beneath wide upper lids, low nose bridge, clean-shaven. Row 6 light olive complexion, longer rectangular brow, broad mouth and eyes small, dark brown hair short waves and cropped sides, nose slightly hooked, very subtle adult features. Row 7 dark rich brown skin, round jaw with prominent ears, short coily black fade, middle eyebrow arch, large near-black eyes and thin lips. Row 8 light golden skin, prominent angular jaw, hazel close-set eyes, thick dark blond hair tightly curly in teenager, high nose bridge, soft freckles only.\nRespect the exact 8×8 photographic grid.",
+      "editPrompts": [],
+      "lineages": [
+        {
+          "id": "lead-atlas-2-r1",
+          "row": 0,
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "heart",
+            "eyeShape": "hooded",
+            "eyeColor": "hazel",
+            "noseStructure": "straight",
+            "mouthStructure": "narrow",
+            "jawStructure": "angular",
+            "hairColor": "brown",
+            "hairTexture": "wavy",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "freckles",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-2-r2",
+          "row": 1,
+          "reviewedAnchors": {
+            "skinTone": "deep",
+            "faceShape": "oval",
+            "eyeShape": "round",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "broad",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-2-r3",
+          "row": 2,
+          "reviewedAnchors": {
+            "skinTone": "medium",
+            "faceShape": "oblong",
+            "eyeShape": "hooded",
+            "eyeColor": "darkBrown",
+            "noseStructure": "straight",
+            "mouthStructure": "balanced",
+            "jawStructure": "tapered",
+            "hairColor": "black",
+            "hairTexture": "straight",
+            "baselineHairline": "low",
+            "facialHairTendency": "medium",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-2-r4",
+          "row": 3,
+          "reviewedAnchors": {
+            "skinTone": "veryLight",
+            "faceShape": "heart",
+            "eyeShape": "round",
+            "eyeColor": "blue",
+            "noseStructure": "narrow",
+            "mouthStructure": "narrow",
+            "jawStructure": "tapered",
+            "hairColor": "auburn",
+            "hairTexture": "straight",
+            "baselineHairline": "high",
+            "facialHairTendency": "medium",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-2-r5",
+          "row": 4,
+          "reviewedAnchors": {
+            "skinTone": "tan",
+            "faceShape": "square",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "softBridge",
+            "mouthStructure": "balanced",
+            "jawStructure": "broad",
+            "hairColor": "black",
+            "hairTexture": "wavy",
+            "baselineHairline": "low",
+            "facialHairTendency": "medium",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-2-r6",
+          "row": 5,
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "oblong",
+            "eyeShape": "hooded",
+            "eyeColor": "brown",
+            "noseStructure": "straight",
+            "mouthStructure": "balanced",
+            "jawStructure": "angular",
+            "hairColor": "darkBrown",
+            "hairTexture": "wavy",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        }
+      ],
+      "qa": {
+        "status": "approved",
+        "heldRows": [
+          {
+            "row": 6,
+            "reason": "Similar to tall close-coiled faces already approved."
+          },
+          {
+            "row": 7,
+            "reason": "The graduation portraits converge with another light curly-haired lineage."
+          }
+        ]
+      }
+    },
+    {
+      "id": "atlas-18",
+      "path": "../../../Deliverables/Youth-nine-2026-12-06/portrait-expansion/lead-atlas-3.png",
+      "sourcePath": "C:/Users/hands/.codex/generated_images/01a24d2c-23f1-70d2-99cc-da2cb7df79af/exec-e6800996-65e4-47c8-93a3-a5fd2da0b232.png",
+      "sha256": "A07CDEFD695DBA414A6D354B2F8A8C236EC5098577D71ABD3ED85675A8C2870D",
+      "width": 1254,
+      "height": 1254,
+      "rowBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "columnBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "prompt": "Create exactly one high-resolution SQUARE photograph contact sheet for an original fictional youth football scouting game. Exactly EIGHT equal rows × EIGHT equal columns of 64 equal SQUARE photo tiles with no margin/gutter/text/border/logo. Across a row depict the SAME fictional male character at exactly ages 15, 18, 22, 27, 31, 35, 39, 45 in the eight columns. Eight different fictional characters across rows, no real or famous likeness. Adolescent first-column faces are youthful slight narrow shoulder academy boys, clean shaven with soft jaw; age 18 still young, 22 young adult, 27–39 fit professional athlete, 45 fit middle-aged. No great age leaps, preserve underlying facial structures, skin color, eye and lip shape, eyebrow, ears, nose pattern and forehead, and natural hairstyles for same identity each row. Accurate full hair and ears plus a little headroom, centered front-on eye-level head and shoulders. Unbranded charcoal sports top on all people, dark blurred grass and trees in overcast daylight, neutral quiet documentary realism, no glamoring or smooth CGI.\nDistinct fictional rows top to bottom. Row 1 deep medium-brown skin with warm undertone, long oval head, broad chin, short curly black hair brushed forward, rounded brown eyes, long narrow nose and lower full lip. Row 2 fair thin freckling and light auburn flat short hair, short broad face, green eyes, medium nose curved down and small mouth. Row 3 olive tan, long diamond-shaped cheekbones with triangular jaw, narrow dark almond eyes and straight black tousled crop, high-bridge small nose, smooth skin. Row 4 warm rich brown complexion, low broad cheeks and broad bridge, wide rounded deep-set brown eyes, close-cropped tight black natural coils, short soft chin, neat subtle moustache after 31 only. Row 5 very light pink cool complexion, angular long face, sandy slightly textured hair, deep set blue-green eyes with lower asymmetry, protruding ears, medium lips. Row 6 mahogany complexion, heart-shaped short face, glossy short broad coils, bright wide-set near-black eyes and broad thin eyebrows, softly rounded chin and prominent lips, narrow nose. Row 7 light tan skin, dark black tight wavy short front fringe, narrow broad nose, tall high forehead, square angular jaw, hooded dark eyes. Row 8 medium golden tan skin, narrow oval face with long chin, medium brown wavy loose curls and a flat hairline, long narrow brown eyes, softly rounded nose and a small asymmetry to lips.\nRespect the exact 8×8 photographic grid.",
+      "editPrompts": [],
+      "lineages": [
+        {
+          "id": "lead-atlas-3-r1",
+          "row": 0,
+          "reviewedAnchors": {
+            "skinTone": "brown",
+            "faceShape": "oval",
+            "eyeShape": "round",
+            "eyeColor": "darkBrown",
+            "noseStructure": "narrow",
+            "mouthStructure": "full",
+            "jawStructure": "tapered",
+            "hairColor": "black",
+            "hairTexture": "curly",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-3-r3",
+          "row": 2,
+          "reviewedAnchors": {
+            "skinTone": "tan",
+            "faceShape": "heart",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "straight",
+            "mouthStructure": "narrow",
+            "jawStructure": "angular",
+            "hairColor": "black",
+            "hairTexture": "wavy",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-3-r4",
+          "row": 3,
+          "reviewedAnchors": {
+            "skinTone": "deep",
+            "faceShape": "round",
+            "eyeShape": "deepSet",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "soft",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-3-r5",
+          "row": 4,
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "oblong",
+            "eyeShape": "hooded",
+            "eyeColor": "blue",
+            "noseStructure": "straight",
+            "mouthStructure": "narrow",
+            "jawStructure": "angular",
+            "hairColor": "darkBlond",
+            "hairTexture": "wavy",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-3-r6",
+          "row": 5,
+          "reviewedAnchors": {
+            "skinTone": "deep",
+            "faceShape": "heart",
+            "eyeShape": "round",
+            "eyeColor": "darkBrown",
+            "noseStructure": "narrow",
+            "mouthStructure": "full",
+            "jawStructure": "tapered",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-3-r8",
+          "row": 7,
+          "reviewedAnchors": {
+            "skinTone": "medium",
+            "faceShape": "oval",
+            "eyeShape": "almond",
+            "eyeColor": "brown",
+            "noseStructure": "straight",
+            "mouthStructure": "balanced",
+            "jawStructure": "tapered",
+            "hairColor": "brown",
+            "hairTexture": "curly",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        }
+      ],
+      "qa": {
+        "status": "approved",
+        "heldRows": [
+          {
+            "row": 1,
+            "reason": "A close match to an existing ginger, freckled photographic binding."
+          },
+          {
+            "row": 6,
+            "reason": "Omitted for similarity to a short dark crop elsewhere in the expansion."
+          }
+        ]
+      }
+    },
+    {
+      "id": "atlas-19",
+      "path": "../../../Deliverables/Youth-nine-2026-12-06/portrait-expansion/lead-atlas-5.png",
+      "sourcePath": "C:/Users/hands/.codex/generated_images/01a24d2c-23f1-70d2-99cc-da2cb7df79af/exec-9b7dc35f-decc-4a4f-a78e-11fed5574771.png",
+      "sha256": "AEEBC35DEB2CFEFAE7B7ECEE5722F711E66922432A37F7C4629662C119C6A6EF",
+      "width": 1254,
+      "height": 1254,
+      "rowBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "columnBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "prompt": "High-resolution SQUARE FOOTBALL ACADEMY PLAYER CAST AGE-PROGRESSION PHOTO TEXTURE ATLAS. Exactly 64 distinct photographic squares in an unambiguous seamless EIGHT rows and EIGHT columns (8 by 8, exact equal cells), no margins/gaps/lines/text. Each row is the same male fictional person photographed at these exact ages in each of the eight columns from left: 15, 18, 22, 27, 31, 35, 39, 45. Preserve facial architecture, stable complexion, lips, ear shape and nasal foundation across the whole row. Realistic age-15 academy youth, clean shaven, lean and slight, genuinely soft youthful cheeks. Mature 45 athletic middle-age, modest visible age. Varied independent faces with no intentional real players or recognizable public figure. Eye-level straight head and shoulders, complete hair and ears in frame in every square with headroom, charcoal solid crew neck football training tee and blurry subdued green pitch, realistic overcast soft light, low saturation but good facial separation, believable natural texture, neutral expression. 8 DIFFERENT fictional people in 8 rows. No visual recognition anchors duplicated between rows. Top to bottom row descriptions: 1. Light golden-olive, short low forehead, heart-shaped face, thick black straight hair kept short with a visible cowlick, small green-brown eyes, sharp jaw and a small slim nose. 2. Very deep glowy brown, full long oval face, broad mouth, close grey-brown eyes, round nose, notably tall dark coily short textured cap, deep smile lines only at 45. 3. Pale neutral skin, triangular soft jaw and short cheekbones, tall forehead and straight auburn soft fringe, large grey-blue eyes, small ear contours. 4. Warm medium tan, long rectangular face, wide-set almond dark-brown eyes, wide wings of nose and a rounded tip, cheek dimple and thick dark natural waves curled backward. 5. Light rose-fair, long face with broad chin, thick sandy blond short flattened straight cut, narrow hazel eyes, broad prominent ears, bushy brows. 6. Rich warm brown skin, short compact wide face with a high jaw, charcoal black short tapered crop and distinct evenly spaced thick brows, large grey-brown eyes, small narrow mouth and strong long nose. 7. Cool medium beige olive, expressive almond eyes, short square jaw, dark loose ringlets tight to crown, furrow only beyond 35, broad nose and thin lips. 8. Caramel brown warm complexion, long thin jaw, several short black twists on top above close sides, tapering earlobes and close-set brown eyes, very full lips.",
+      "editPrompts": [],
+      "lineages": [
+        {
+          "id": "lead-atlas-5-r1",
+          "row": 0,
+          "reviewedAnchors": {
+            "skinTone": "medium",
+            "faceShape": "heart",
+            "eyeShape": "almond",
+            "eyeColor": "brown",
+            "noseStructure": "straight",
+            "mouthStructure": "balanced",
+            "jawStructure": "angular",
+            "hairColor": "black",
+            "hairTexture": "wavy",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-5-r4",
+          "row": 3,
+          "reviewedAnchors": {
+            "skinTone": "tan",
+            "faceShape": "square",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "balanced",
+            "jawStructure": "broad",
+            "hairColor": "darkBrown",
+            "hairTexture": "wavy",
+            "baselineHairline": "high",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-5-r5",
+          "row": 4,
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "square",
+            "eyeShape": "deepSet",
+            "eyeColor": "hazel",
+            "noseStructure": "broad",
+            "mouthStructure": "narrow",
+            "jawStructure": "broad",
+            "hairColor": "darkBlond",
+            "hairTexture": "straight",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "broad",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-5-r6",
+          "row": 5,
+          "reviewedAnchors": {
+            "skinTone": "brown",
+            "faceShape": "oblong",
+            "eyeShape": "hooded",
+            "eyeColor": "darkBrown",
+            "noseStructure": "narrow",
+            "mouthStructure": "narrow",
+            "jawStructure": "angular",
+            "hairColor": "black",
+            "hairTexture": "straight",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-5-r7",
+          "row": 6,
+          "reviewedAnchors": {
+            "skinTone": "tan",
+            "faceShape": "square",
+            "eyeShape": "deepSet",
+            "eyeColor": "brown",
+            "noseStructure": "broad",
+            "mouthStructure": "narrow",
+            "jawStructure": "broad",
+            "hairColor": "black",
+            "hairTexture": "curly",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-5-r8",
+          "row": 7,
+          "reviewedAnchors": {
+            "skinTone": "brown",
+            "faceShape": "oblong",
+            "eyeShape": "hooded",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "angular",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "high",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        }
+      ],
+      "qa": {
+        "status": "approved",
+        "heldRows": [
+          {
+            "row": 1,
+            "reason": "Near-lookalike for an existing deep complexion and tall coil profile."
+          },
+          {
+            "row": 2,
+            "reason": "Adult jaw and close red-brown fringe match a stronger accepted row."
+          }
+        ]
+      }
+    },
+    {
+      "id": "atlas-20",
+      "path": "../../../Deliverables/Youth-nine-2026-12-06/portrait-expansion/lead-atlas-6.png",
+      "sourcePath": "C:/Users/hands/.codex/generated_images/01a24d2c-23f1-70d2-99cc-da2cb7df79af/exec-f7e666f8-3aa3-4a49-b69e-b53a71dfd1a8.png",
+      "sha256": "5E928113FBC5C1041B76D0B7CB6061A29D1622A14E8BAD442091C3D0359FE507",
+      "width": 1254,
+      "height": 1254,
+      "rowBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "columnBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "prompt": "High-resolution SQUARE FOOTBALL ACADEMY PLAYER CAST AGE-PROGRESSION PHOTO TEXTURE ATLAS. Exactly 64 distinct photographic squares in an unambiguous seamless EIGHT rows and EIGHT columns (8 by 8, exact equal cells), no margins/gaps/lines/text. Each row is the same male fictional person photographed at these exact ages in each of the eight columns from left: 15, 18, 22, 27, 31, 35, 39, 45. Preserve facial architecture, stable complexion, lips, ear shape and nasal foundation across the whole row. Realistic age-15 academy youth, clean shaven, lean and slight, genuinely soft youthful cheeks. Mature 45 athletic middle-age, modest visible age. Varied independent faces with no intentional real players or recognizable public figure. Eye-level straight head and shoulders, complete hair and ears in frame in every square with headroom, charcoal solid crew neck football training tee and blurry subdued green pitch, realistic overcast soft light, low saturation but good facial separation, believable natural texture, neutral expression. 8 DIFFERENT fictional people in 8 rows. No visual recognition anchors duplicated between rows. Top to bottom row descriptions: 1. Rose-light skin, broad forehead and gently tapered jaw, dark strawberry blond curly short crown, small grey eyes, thick eyebrows, fluted earlobes and very light freckles. 2. Brown medium-dark complexion, strong round cheekbones, cut straight medium black wavy short top, huge almond eyes widely set, slender narrow bridge and full mouth. 3. Deep cool brown skin, tall sharp brow and oblong face, crisp short coily rounded cropped hair, very wide small eyes and narrow grey-brown irises, full bottom lip and short nose. 4. Light warm beige complexion, compact soft rectangular face, large protruding ears, dark red-brown straight cropped side part, deep-set pale grey eyes and a long slender nose. 5. Olive caramel-light with dark freckles at cheeks, round chin, wavy light brown mop top at 15 matures into short waves, expressive brown eyes, short downturned tip of nose, lips full. 6. Dark bronze complexion, compact broad square chin, short dark twist braids close to scalp with short sides, small perky ears, close-set dark eyes, broad nose, asymmetric lower lip. 7. Light cool tan skin, tall oval face, high spike of short straight black hair, heavily hooded lids almond dark eyes, nose long and soft jaw, smooth lower edge. 8. Fair cool tan with pink undertones, round cheeks and upturned nose, short dark sandy straight hair with uneven V-line, vivid blue eyes and narrow lips.",
+      "editPrompts": [],
+      "lineages": [
+        {
+          "id": "lead-atlas-6-r1",
+          "row": 0,
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "heart",
+            "eyeShape": "round",
+            "eyeColor": "hazel",
+            "noseStructure": "straight",
+            "mouthStructure": "narrow",
+            "jawStructure": "tapered",
+            "hairColor": "brown",
+            "hairTexture": "curly",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-6-r2",
+          "row": 1,
+          "reviewedAnchors": {
+            "skinTone": "brown",
+            "faceShape": "round",
+            "eyeShape": "round",
+            "eyeColor": "brown",
+            "noseStructure": "narrow",
+            "mouthStructure": "full",
+            "jawStructure": "soft",
+            "hairColor": "black",
+            "hairTexture": "wavy",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-6-r3",
+          "row": 2,
+          "reviewedAnchors": {
+            "skinTone": "deep",
+            "faceShape": "oblong",
+            "eyeShape": "round",
+            "eyeColor": "blue",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "angular",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-6-r4",
+          "row": 3,
+          "reviewedAnchors": {
+            "skinTone": "veryLight",
+            "faceShape": "oblong",
+            "eyeShape": "deepSet",
+            "eyeColor": "blue",
+            "noseStructure": "narrow",
+            "mouthStructure": "narrow",
+            "jawStructure": "angular",
+            "hairColor": "brown",
+            "hairTexture": "straight",
+            "baselineHairline": "high",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-6-r5",
+          "row": 4,
+          "reviewedAnchors": {
+            "skinTone": "tan",
+            "faceShape": "round",
+            "eyeShape": "round",
+            "eyeColor": "brown",
+            "noseStructure": "straight",
+            "mouthStructure": "full",
+            "jawStructure": "soft",
+            "hairColor": "brown",
+            "hairTexture": "wavy",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "freckles",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-6-r7",
+          "row": 6,
+          "reviewedAnchors": {
+            "skinTone": "medium",
+            "faceShape": "oval",
+            "eyeShape": "hooded",
+            "eyeColor": "darkBrown",
+            "noseStructure": "straight",
+            "mouthStructure": "narrow",
+            "jawStructure": "angular",
+            "hairColor": "black",
+            "hairTexture": "straight",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-6-r8",
+          "row": 7,
+          "reviewedAnchors": {
+            "skinTone": "veryLight",
+            "faceShape": "round",
+            "eyeShape": "deepSet",
+            "eyeColor": "blue",
+            "noseStructure": "softBridge",
+            "mouthStructure": "balanced",
+            "jawStructure": "broad",
+            "hairColor": "brown",
+            "hairTexture": "straight",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "broad",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        }
+      ],
+      "qa": {
+        "status": "approved",
+        "heldRows": [
+          {
+            "row": 5,
+            "reason": "Youth and early prime faces read too close in age for the age-15 slot."
+          }
+        ]
+      }
+    },
+    {
+      "id": "atlas-21",
+      "path": "../../../Deliverables/Youth-nine-2026-12-06/portrait-expansion/lead-atlas-7.png",
+      "sourcePath": "C:/Users/hands/.codex/generated_images/01a24d2c-23f1-70d2-99cc-da2cb7df79af/exec-3b28dad2-07ab-4950-92a9-9d95009b3309.png",
+      "sha256": "55685A720698D8235D4CB63D99E54FD5FBC42689AEE5FAC2B3ABCF985F09858A",
+      "width": 1254,
+      "height": 1254,
+      "rowBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "columnBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "prompt": "High-resolution SQUARE FOOTBALL ACADEMY PLAYER CAST AGE-PROGRESSION PHOTO TEXTURE ATLAS. Exactly 64 distinct photographic squares in an unambiguous seamless EIGHT rows and EIGHT columns (8 by 8, exact equal cells), no margins/gaps/lines/text. Each row is the same male fictional person photographed at these exact ages in each of the eight columns from left: 15, 18, 22, 27, 31, 35, 39, 45. Preserve facial architecture, stable complexion, lips, ear shape and nasal foundation across the whole row. Realistic age-15 academy youth, clean shaven, lean and slight, genuinely soft youthful cheeks. Mature 45 athletic middle-age, modest visible age. Varied independent faces with no intentional real players or recognizable public figure. Eye-level straight head and shoulders, complete hair and ears in frame in every square with headroom, charcoal solid crew neck football training tee and blurry subdued green pitch, realistic overcast soft light, low saturation but good facial separation, believable natural texture, neutral expression. 8 DIFFERENT fictional people in 8 rows. No visual recognition anchors duplicated between rows. Top to bottom row descriptions: 1. Very very light warm beige, high broad forehead and small chin, straight pale blond messy crop, wide grey-green eyes, small narrow nose, tiny freckles. 2. Dark warm mahogany with strong angular cheekbones, close-cut tight black coils with a broad flat front, deep-set slightly downturned small shiny dark eyes, dark full mouth and short wide nose. 3. Medium olive tawny skin, short broad square face and large eyes, nose long and small, tousled thick dark brown waves, tiny dimple, retain layers through adult. 4. Rich amber brown, pronounced wide bulbous nose with low bridge, full compact cheeks and narrow small dark eyes, dark black short defined twists with open temples, small lips. 5. Pale light beige with freckles, exceptionally long lean face with prominent large ears, tiny mouth and deep narrow hazel eyes, thin sandy brown cropped wavy hair, softly angled nose. 6. Golden dark tan with slightly rosy sides, dark swept compact straight hair and asymmetric forelock, broad almond eyes, long heart-shaped jaw, prominent angular nose, broad thin mouth. 7. Very dark neutral brown, narrow long face with very long neck and protruding ears, very short naturally coily fade, broad eyebrow and shallow rounded black eyes, small nose and deep full mouth. 8. Fair reddish skin with freckles, very round face with baby soft jaw, soft ginger chunky coils at top short sides, small blue eyes, broad upturned nose and full lips.",
+      "editPrompts": [],
+      "lineages": [
+        {
+          "id": "lead-atlas-7-r1",
+          "row": 0,
+          "reviewedAnchors": {
+            "skinTone": "veryLight",
+            "faceShape": "heart",
+            "eyeShape": "round",
+            "eyeColor": "green",
+            "noseStructure": "narrow",
+            "mouthStructure": "narrow",
+            "jawStructure": "tapered",
+            "hairColor": "blond",
+            "hairTexture": "wavy",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "freckles",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-7-r2",
+          "row": 1,
+          "reviewedAnchors": {
+            "skinTone": "deep",
+            "faceShape": "oblong",
+            "eyeShape": "deepSet",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "angular",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-7-r3",
+          "row": 2,
+          "reviewedAnchors": {
+            "skinTone": "tan",
+            "faceShape": "square",
+            "eyeShape": "almond",
+            "eyeColor": "brown",
+            "noseStructure": "narrow",
+            "mouthStructure": "narrow",
+            "jawStructure": "broad",
+            "hairColor": "darkBrown",
+            "hairTexture": "wavy",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-7-r4",
+          "row": 3,
+          "reviewedAnchors": {
+            "skinTone": "brown",
+            "faceShape": "round",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "narrow",
+            "jawStructure": "broad",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-7-r5",
+          "row": 4,
+          "reviewedAnchors": {
+            "skinTone": "veryLight",
+            "faceShape": "oblong",
+            "eyeShape": "almond",
+            "eyeColor": "hazel",
+            "noseStructure": "narrow",
+            "mouthStructure": "narrow",
+            "jawStructure": "tapered",
+            "hairColor": "darkBlond",
+            "hairTexture": "straight",
+            "baselineHairline": "high",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "freckles",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-7-r6",
+          "row": 5,
+          "reviewedAnchors": {
+            "skinTone": "tan",
+            "faceShape": "heart",
+            "eyeShape": "deepSet",
+            "eyeColor": "brown",
+            "noseStructure": "straight",
+            "mouthStructure": "balanced",
+            "jawStructure": "tapered",
+            "hairColor": "black",
+            "hairTexture": "straight",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        }
+      ],
+      "qa": {
+        "status": "approved",
+        "heldRows": [
+          {
+            "row": 6,
+            "reason": "Similar face and crop to the second row of this master."
+          },
+          {
+            "row": 7,
+            "reason": "Freckled red-curled face is close to an already accepted youth identity."
+          }
+        ]
+      }
+    },
+    {
+      "id": "atlas-22",
+      "path": "../../../Deliverables/Youth-nine-2026-12-06/portrait-expansion/lead-atlas-8.png",
+      "sourcePath": "C:/Users/hands/.codex/generated_images/01a24d2c-23f1-70d2-99cc-da2cb7df79af/exec-61f58127-d798-40ea-8ae0-910ae05c0661.png",
+      "sha256": "7E1D09251320EE0D1BD11C110A61CDC59C5F7980771AAB9784215CE3346B84C8",
+      "width": 1254,
+      "height": 1254,
+      "rowBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "columnBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "prompt": "Original photoreal documentary sprite atlas for a fictional football scouting simulator. Single square contact sheet perfectly tiled edge-to-edge with EXACTLY EIGHT columns and EIGHT rows of equal square cells. Count exactly 64 faces, exactly eight images per row. No borders, labels, digits or graphics. Each row is the same new fictional male footballer in 8 age checkpoints strictly from left to right: 15,18,22,27,31,35,39,45. Every row a different person, preserve face shape, ear, nose, eyes, complexion and hair type consistently within row, no recasts. 15 visibly adolescent, spotless clean-shaven narrow shoulders, soft jaw, realistic detail; 18 young adult transition. 45 mature fit adult with natural subtle hairline changes. Full intact hair and ears with headroom and shoulder edge, front-facing at eye level as for a restrained scouting database photo. Overcast realistic natural light, muted green and distant football field blurred naturally, simple charcoal blank athletic jersey. No celebrity, real person, club, sponsor or logo. Natural small imperfections. Allow restrained head shape variation across individual rows. Describe top-to-bottom eight independent portraits and maintain exact 8 columns: Row 1: light beige complexion, very broad ears, short square face and really thin upper lip, crop of ash-blond straight hair, wide-set pale hazel eyes, short slightly upturned nose and soft freckles. Row 2: dark brown smooth skin, low hairline with short brushed black coils and crown-forward texture, wide rounded cheeks, small dark hooded eyes, narrow nose, full pout lips. Row 3: medium warm tan skin, short broad lower face beneath a long nose with a narrow bridge, long brown wavy side part with few over forehead, big hazel eyes and dimple absent adult. Row 4: blueish pale skin, narrow face with long chin, black dense tight curly top, high hairline, sharp asymmetrical eyebrows and dark grey eyes, thin nose and widely curved mouth. Row 5: dark bronze brown skin, extremely slender oval chin and high tiny ears, dense short horizontal twists, close-set small dark eyes, low broad nose, narrow mouth. Row 6: light rosy beige, gently square padded cheeks, very delicate wispy red-blond hair with uneven forelock, thick black-tinged brows and big deep deep-set hazel eyes, round nose shape. Row 7: rich gold tan skin, asymmetric square chin, long narrow eyes and low brow, short straight black flat top, small slender nose and thin lips. Row 8: light medium neutral complexion, small long oval face with flat brow and wide ears, very dark brown straight short crop with a single curled fringe, wide brown eyes and short nose.",
+      "editPrompts": [],
+      "lineages": [
+        {
+          "id": "lead-atlas-8-r1",
+          "row": 0,
+          "reviewedAnchors": {
+            "skinTone": "veryLight",
+            "faceShape": "square",
+            "eyeShape": "round",
+            "eyeColor": "hazel",
+            "noseStructure": "softBridge",
+            "mouthStructure": "narrow",
+            "jawStructure": "broad",
+            "hairColor": "blond",
+            "hairTexture": "straight",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "freckles",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-8-r2",
+          "row": 1,
+          "reviewedAnchors": {
+            "skinTone": "deep",
+            "faceShape": "round",
+            "eyeShape": "hooded",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "broad",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "broad",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-8-r3",
+          "row": 2,
+          "reviewedAnchors": {
+            "skinTone": "tan",
+            "faceShape": "oblong",
+            "eyeShape": "round",
+            "eyeColor": "hazel",
+            "noseStructure": "straight",
+            "mouthStructure": "balanced",
+            "jawStructure": "angular",
+            "hairColor": "brown",
+            "hairTexture": "wavy",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-8-r4",
+          "row": 3,
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "heart",
+            "eyeShape": "deepSet",
+            "eyeColor": "hazel",
+            "noseStructure": "narrow",
+            "mouthStructure": "narrow",
+            "jawStructure": "tapered",
+            "hairColor": "darkBrown",
+            "hairTexture": "curly",
+            "baselineHairline": "high",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-8-r5",
+          "row": 4,
+          "reviewedAnchors": {
+            "skinTone": "brown",
+            "faceShape": "oblong",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "balanced",
+            "jawStructure": "angular",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-8-r6",
+          "row": 5,
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "square",
+            "eyeShape": "deepSet",
+            "eyeColor": "hazel",
+            "noseStructure": "softBridge",
+            "mouthStructure": "balanced",
+            "jawStructure": "broad",
+            "hairColor": "darkBlond",
+            "hairTexture": "wavy",
+            "baselineHairline": "high",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-8-r8",
+          "row": 7,
+          "reviewedAnchors": {
+            "skinTone": "medium",
+            "faceShape": "oval",
+            "eyeShape": "round",
+            "eyeColor": "brown",
+            "noseStructure": "softBridge",
+            "mouthStructure": "narrow",
+            "jawStructure": "tapered",
+            "hairColor": "darkBrown",
+            "hairTexture": "wavy",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        }
+      ],
+      "qa": {
+        "status": "approved",
+        "heldRows": [
+          {
+            "row": 6,
+            "reason": "Teen and adult crop and face shape are close to a prior line."
+          }
+        ]
+      }
+    },
+    {
+      "id": "atlas-23",
+      "path": "../../../Deliverables/Youth-nine-2026-12-06/portrait-expansion/lead-atlas-9.png",
+      "sourcePath": "C:/Users/hands/.codex/generated_images/01a24d2c-23f1-70d2-99cc-da2cb7df79af/exec-ae441e0c-d135-4c9d-9e9c-e1bdbd8c8948.png",
+      "sha256": "C4925C087999D88034B1705A308EB5385073EDD17E1FD5C687E1AAC73A109B4A",
+      "width": 1254,
+      "height": 1254,
+      "rowBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "columnBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "prompt": "Original photoreal documentary sprite atlas for a fictional football scouting simulator. Single square contact sheet perfectly tiled edge-to-edge with EXACTLY EIGHT columns and EIGHT rows of equal square cells. Count exactly 64 faces, exactly eight images per row. No borders, labels, digits or graphics. Each row is the same new fictional male footballer in 8 age checkpoints strictly from left to right: 15,18,22,27,31,35,39,45. Every row a different person, preserve face shape, ear, nose, eyes, complexion and hair type consistently within row, no recasts. 15 visibly adolescent, spotless clean-shaven narrow shoulders, soft jaw, realistic detail; 18 young adult transition. 45 mature fit adult with natural subtle hairline changes. Full intact hair and ears with headroom and shoulder edge, front-facing at eye level as for a restrained scouting database photo. Overcast realistic natural light, muted green and distant football field blurred naturally, simple charcoal blank athletic jersey. No celebrity, real person, club, sponsor or logo. Natural small imperfections. Allow restrained head shape variation across individual rows. Describe top-to-bottom eight independent portraits and maintain exact 8 columns: Row 1: medium brown neutral complexion, slim oblong face, pointy ears, almond dark eyes widely spaced, black short brushed back coils, broad nose with a narrow tip and downturned mouth. Row 2: fair slightly ruddy rounded face, low forehead, short and very straight strawberry blond hair, small green-hazel eyes and widely curved short nose, lower soft chin. Row 3: olive beige complexion, broad very square face with long forehead, curly dark brown shaggy short hair and tightly pursed lips, brown hooded angled eyes and broad flat nose. Row 4: very dark cool complexion, low soft round cheeks and a strong masculine taper from broad consistent jaw, tall layered ultra-short tidy twists, broad spaced dark eyes, very long narrow nose and full lower lip. Row 5: medium light golden tan complexion, gentle heart-shaped face, long straight black angled side fringe, tiny curved hooded dark eyes with small brows, prominent narrow nose tip and small narrow soft mouth. Row 6: pale chalky freckled complexion, oblong teen face with wide ears, very full dark sandy brown curly hair, wide deep blue eyes and broad very short nose; modest adult pink skin and tidy curls. Row 7: warm brown complexion, low oval jaw, wavy black short back/sides, thin eyebrows and long upturned expressive brown eyes, low-bridged nose and balanced wide lips. Row 8: very light pink fair complexion, dark auburn crew cut with uneven short hairline, compact heart jaw and small wide-set blue/grey eyes, long large prominent ears and large straight drop-shaped nose.",
+      "editPrompts": [],
+      "lineages": [
+        {
+          "id": "lead-atlas-9-r1",
+          "row": 0,
+          "reviewedAnchors": {
+            "skinTone": "brown",
+            "faceShape": "oblong",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "balanced",
+            "jawStructure": "angular",
+            "hairColor": "black",
+            "hairTexture": "wavy",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-9-r2",
+          "row": 1,
+          "reviewedAnchors": {
+            "skinTone": "veryLight",
+            "faceShape": "round",
+            "eyeShape": "hooded",
+            "eyeColor": "green",
+            "noseStructure": "softBridge",
+            "mouthStructure": "narrow",
+            "jawStructure": "broad",
+            "hairColor": "darkBlond",
+            "hairTexture": "straight",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "broad",
+            "distinctiveFeature": "freckles",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-9-r3",
+          "row": 2,
+          "reviewedAnchors": {
+            "skinTone": "tan",
+            "faceShape": "square",
+            "eyeShape": "hooded",
+            "eyeColor": "brown",
+            "noseStructure": "broad",
+            "mouthStructure": "narrow",
+            "jawStructure": "broad",
+            "hairColor": "darkBrown",
+            "hairTexture": "curly",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-9-r4",
+          "row": 3,
+          "reviewedAnchors": {
+            "skinTone": "deep",
+            "faceShape": "oval",
+            "eyeShape": "deepSet",
+            "eyeColor": "darkBrown",
+            "noseStructure": "narrow",
+            "mouthStructure": "full",
+            "jawStructure": "angular",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-9-r5",
+          "row": 4,
+          "reviewedAnchors": {
+            "skinTone": "medium",
+            "faceShape": "heart",
+            "eyeShape": "hooded",
+            "eyeColor": "darkBrown",
+            "noseStructure": "narrow",
+            "mouthStructure": "narrow",
+            "jawStructure": "tapered",
+            "hairColor": "black",
+            "hairTexture": "straight",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-9-r7",
+          "row": 6,
+          "reviewedAnchors": {
+            "skinTone": "brown",
+            "faceShape": "oval",
+            "eyeShape": "almond",
+            "eyeColor": "brown",
+            "noseStructure": "softBridge",
+            "mouthStructure": "full",
+            "jawStructure": "angular",
+            "hairColor": "black",
+            "hairTexture": "wavy",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        },
+        {
+          "id": "lead-atlas-9-r8",
+          "row": 7,
+          "reviewedAnchors": {
+            "skinTone": "veryLight",
+            "faceShape": "heart",
+            "eyeShape": "deepSet",
+            "eyeColor": "blue",
+            "noseStructure": "straight",
+            "mouthStructure": "narrow",
+            "jawStructure": "tapered",
+            "hairColor": "brown",
+            "hairTexture": "straight",
+            "baselineHairline": "high",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Read back the teen, young adult and late-age face, and checked alignment through eight photographs."
+        }
+      ],
+      "qa": {
+        "status": "approved",
+        "heldRows": [
+          {
+            "row": 5,
+            "reason": "Freckled tightly curly light face is close to a stronger accepted line."
+          }
+        ]
+      }
+    },
+    {
+      "id": "atlas-24",
+      "path": "../../../Deliverables/Youth-nine-2026-12-06/portrait-art/team-atlases/team-atlas-01.png",
+      "sourcePath": "C:/Users/hands/.codex/generated_images/01a24d2c-23f1-70d2-99cc-da2cb7df79af/exec-c7fc975f-7e1d-463a-b775-8dcbd96fc238.png",
+      "sha256": "ED6D26D2E7C9897ED440C33C6A1739473C33B1F75A9BC8A2923D0B1BB9FB7DF7",
+      "width": 1254,
+      "height": 1254,
+      "rowBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "columnBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "prompt": "Use case: photorealistic-natural\nAsset type: TalentScout offline fictional football player photo atlas\nGenerate a square 1254 × 1254 pixel contact sheet of 64 separate documentary portrait photographs. Render EXACTLY EIGHT horizontal rows and EXACTLY EIGHT vertical columns. Every photo fills one equal square cell. Use straight edge-to-edge cuts on a uniform eighths grid, no gutter, no outer border, no margins and no row or column labels. No text, digits, logo, lettering or watermark anywhere. The grid must be straightforward to slice by exact coordinates.\nEach row is one independent, completely fictional footballer across a lifetime. In EACH row, from left to right, show the very same human at ages precisely 15, 18, 22, 27, 31, 35, 39, then 45. First photo unmistakably an adolescent with appropriate youthful facial volume and clean upper lip. Second still a teenager. Columns three to eight progress naturally with age. Keep unique facial bone structure, eye and nose shape and skin tone continuous across the row. Gradually mature facial proportions, subtle lines and possible temple greying by 39–45. Do not make the older adult elderly. No masks, hats, sunglasses, jewelry, makeup, costume or celebrity likeness.\nCamera: centered forward-facing chest-up view for every cell with ordinary natural expressions. Modest headroom, crown and chin entirely inside cell, dark charcoal crew-neck football training jersey with no logo. Soft bright overcast outdoor light, muted grass training-ground background, blurred tree line; emphasize realistic skin texture and clearly expose every skin tone. Consistent focal length and exposure over the entire atlas. Professional local club photo day, ordinary and unposed. No glam retouching and no AI hyper-gloss.\nDistinct fictional facial anchors from top to bottom. Preserve them as recognizable structure, not identical pixel crops. Each new row visibly contrasts from all others.\nRow 1: deep umber skin, long rectangular face, broad cheekbones, slightly wide-set dark eyes, neat low black coils, broad nose bridge.\nRow 2: very fair lightly freckled skin, narrow face with pointed chin, hazel eyes, straight dark brown fringe, long slender nose.\nRow 3: warm medium tan skin, rounded face, stocky jaw, wide dark eyebrows, thick brushed-back black waves, small round chin.\nRow 4: light olive skin, diamond face, raised left brow, close-cropped black hair, fine lips, softly hooked nose.\nRow 5: light golden brown skin, high forehead, oval face, straight near-black hair in a center part, close-set almond eyes, short nose.\nRow 6: medium ruddy brown skin, wide round cheeks, prominent ears, compact tight black curls, brown eyes, full lips.\nRow 7: very pale pink skin, cool blue-gray eyes, sandy blond close side part, square forehead, cleft and broad chin, long ears.\nRow 8: warm deep brown skin, thin long oval face, low black hairline with short twists, dark eyes, rounded nose tip, high temples.\nFinal format check: square composition, all eight people present, eight ages per person, equal-size square cells, full readable faces, no decorations and no partial extra tiles.",
+      "editPrompts": [],
+      "lineages": [
+        {
+          "id": "team-atlas-01-r01",
+          "row": 0,
+          "reviewedAnchors": {
+            "skinTone": "deep",
+            "faceShape": "oblong",
+            "eyeShape": "hooded",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "angular",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Long eye line, close coils and rectangular jaw carry through all ages."
+        },
+        {
+          "id": "team-atlas-01-r02",
+          "row": 1,
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "oblong",
+            "eyeShape": "deepSet",
+            "eyeColor": "brown",
+            "noseStructure": "narrow",
+            "mouthStructure": "narrow",
+            "jawStructure": "tapered",
+            "hairColor": "darkBrown",
+            "hairTexture": "straight",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "freckles",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Youthful freckled cheeks and dark straight fringe give way to a longer version of the same face."
+        },
+        {
+          "id": "team-atlas-01-r03",
+          "row": 2,
+          "reviewedAnchors": {
+            "skinTone": "tan",
+            "faceShape": "square",
+            "eyeShape": "hooded",
+            "eyeColor": "brown",
+            "noseStructure": "broad",
+            "mouthStructure": "balanced",
+            "jawStructure": "broad",
+            "hairColor": "black",
+            "hairTexture": "wavy",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "broad",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Swept waves, wide brows and broad jaw stay distinct from the large-curl rows."
+        },
+        {
+          "id": "team-atlas-01-r05",
+          "row": 4,
+          "reviewedAnchors": {
+            "skinTone": "medium",
+            "faceShape": "oval",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "straight",
+            "mouthStructure": "balanced",
+            "jawStructure": "tapered",
+            "hairColor": "black",
+            "hairTexture": "straight",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Center-part and tapered profile stay consistent from both teen images to the older portraits."
+        },
+        {
+          "id": "team-atlas-01-r06",
+          "row": 5,
+          "reviewedAnchors": {
+            "skinTone": "brown",
+            "faceShape": "round",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "broad",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "broad",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Rounded cheek volume and tight short curls distinguish this row throughout."
+        },
+        {
+          "id": "team-atlas-01-r07",
+          "row": 6,
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "square",
+            "eyeShape": "deepSet",
+            "eyeColor": "blue",
+            "noseStructure": "straight",
+            "mouthStructure": "narrow",
+            "jawStructure": "angular",
+            "hairColor": "darkBlond",
+            "hairTexture": "straight",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Neat sandy side part and long rectangular jaw persist as the hair lightens."
+        },
+        {
+          "id": "team-atlas-01-r08",
+          "row": 7,
+          "reviewedAnchors": {
+            "skinTone": "deep",
+            "faceShape": "oblong",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "narrow",
+            "mouthStructure": "full",
+            "jawStructure": "tapered",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "high",
+            "facialHairTendency": "medium",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Long, tapered outline with distinct short, irregular twists, full lower lip and light adulthood beard."
+        }
+      ],
+      "qa": {
+        "status": "approved",
+        "heldRows": [
+          {
+            "row": 3,
+            "reason": "The first and second portraits jump in face contour and nose-to-jaw relationship."
+          }
+        ]
+      }
+    },
+    {
+      "id": "atlas-25",
+      "path": "../../../Deliverables/Youth-nine-2026-12-06/portrait-art/team-atlases/team-atlas-02.png",
+      "sourcePath": "C:/Users/hands/.codex/generated_images/01a24d2c-23f1-70d2-99cc-da2cb7df79af/exec-c5fdda2f-ca4b-4b16-91e8-abb6382f8a41.png",
+      "sha256": "80B57416362D7B98E0BAFBF36DD5D58065895072DBB3BC29CEE530500BFB7EF4",
+      "width": 1254,
+      "height": 1254,
+      "rowBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "columnBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "prompt": "Use case: photorealistic-natural\nAsset type: TalentScout offline fictional football player photo atlas\nGenerate a square 1254 × 1254 pixel contact sheet of 64 separate documentary portrait photographs. Render EXACTLY EIGHT horizontal rows and EXACTLY EIGHT vertical columns. Every photo fills one equal square cell. Use straight edge-to-edge cuts on a uniform eighths grid, no gutter, no outer border, no margins and no row or column labels. No text, digits, logo, lettering or watermark anywhere. The grid must be straightforward to slice by exact coordinates.\nEach row is one independent, completely fictional footballer across a lifetime. In EACH row, from left to right, show the very same human at ages precisely 15, 18, 22, 27, 31, 35, 39, then 45. First photo unmistakably an adolescent with appropriate youthful facial volume and clean upper lip. Second still a teenager. Columns three to eight progress naturally with age. Keep unique facial bone structure, eye and nose shape and skin tone continuous across the row. Gradually mature facial proportions, subtle lines and possible temple greying by 39–45. Do not make the older adult elderly. No masks, hats, sunglasses, jewelry, makeup, costume or celebrity likeness.\nCamera: centered forward-facing chest-up view for every cell with ordinary natural expressions. Modest headroom, crown and chin entirely inside cell, dark charcoal crew-neck football training jersey with no logo. Soft bright overcast outdoor light, muted grass training-ground background, blurred tree line; emphasize realistic skin texture and clearly expose every skin tone. Consistent focal length and exposure over the entire atlas. Professional local club photo day, ordinary and unposed. No glam retouching and no AI hyper-gloss.\nDistinct fictional facial anchors from top to bottom. Preserve them as recognizable structure, not identical pixel crops. Each new row visibly contrasts from all others.\nRow 1: cool tan skin, broad heart-shaped jaw, dense dark wavy hair pushed forward, deep-set brown eyes, rounded wide nose.\nRow 2: light neutral pink skin, chestnut-brown curls, triangular face, narrow gray-green eyes, pointed nose and jaw.\nRow 3: deep warm brown skin, soft round cheekbones and chin, closely cropped rough black coils, strong wide jaw, dark eyes.\nRow 4: deep olive skin, long face, pronounced bony nose, black center-parted straight hair, heavy slanting brows, full lips.\nRow 5: fair honey skin, thick flax blond waves swept right, broad oval face, gray eyes, compact mouth, clearly visible ears.\nRow 6: dark bronze brown skin, wide cheekbones and narrow pointed chin, dense black hair in low neat rows, gently protruding ears, dark eyes.\nRow 7: light warm beige skin, straight glossy black hair with tight bangs, broad square face, wider nose, narrow undereye and strong chin.\nRow 8: medium warm beige skin marked by sparse freckles, curly copper-brown hair, vertical long oval face, deep hazel eyes, wide mouth.\nFinal format check: square composition, all eight people present, eight ages per person, equal-size square cells, full readable faces, no decorations and no partial extra tiles.",
+      "editPrompts": [],
+      "lineages": [
+        {
+          "id": "team-atlas-02-r01",
+          "row": 0,
+          "reviewedAnchors": {
+            "skinTone": "tan",
+            "faceShape": "square",
+            "eyeShape": "deepSet",
+            "eyeColor": "brown",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "broad",
+            "hairColor": "darkBrown",
+            "hairTexture": "curly",
+            "baselineHairline": "low",
+            "facialHairTendency": "medium",
+            "build": "broad",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Low, full dark curl crown and a wider cheek and jaw profile remain visible."
+        },
+        {
+          "id": "team-atlas-02-r03",
+          "row": 2,
+          "reviewedAnchors": {
+            "skinTone": "brown",
+            "faceShape": "round",
+            "eyeShape": "hooded",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "broad",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "broad",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Broad cheeks and short coils remain consistent even after more substantial facial hair appears."
+        },
+        {
+          "id": "team-atlas-02-r04",
+          "row": 3,
+          "reviewedAnchors": {
+            "skinTone": "medium",
+            "faceShape": "oblong",
+            "eyeShape": "deepSet",
+            "eyeColor": "darkBrown",
+            "noseStructure": "straight",
+            "mouthStructure": "balanced",
+            "jawStructure": "angular",
+            "hairColor": "black",
+            "hairTexture": "straight",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Long middle-parted hair, heavy brows and sharp cheeks form a stable silhouette."
+        },
+        {
+          "id": "team-atlas-02-r05",
+          "row": 4,
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "square",
+            "eyeShape": "hooded",
+            "eyeColor": "hazel",
+            "noseStructure": "straight",
+            "mouthStructure": "narrow",
+            "jawStructure": "broad",
+            "hairColor": "blond",
+            "hairTexture": "wavy",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "broad",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Swept flax waves and a broad chin distinguish the two teens and their adult counterparts."
+        },
+        {
+          "id": "team-atlas-02-r06",
+          "row": 5,
+          "reviewedAnchors": {
+            "skinTone": "brown",
+            "faceShape": "heart",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "tapered",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Visible neat cornrow pattern, large eyes and narrowing lower face persist."
+        },
+        {
+          "id": "team-atlas-02-r07",
+          "row": 6,
+          "reviewedAnchors": {
+            "skinTone": "medium",
+            "faceShape": "square",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "balanced",
+            "jawStructure": "broad",
+            "hairColor": "black",
+            "hairTexture": "straight",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "broad",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Even dark fringe and compact, square facial structure remain consistent."
+        },
+        {
+          "id": "team-atlas-02-r08",
+          "row": 7,
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "oblong",
+            "eyeShape": "deepSet",
+            "eyeColor": "hazel",
+            "noseStructure": "narrow",
+            "mouthStructure": "balanced",
+            "jawStructure": "angular",
+            "hairColor": "brown",
+            "hairTexture": "curly",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "lean",
+            "distinctiveFeature": "freckles",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Warm curly hair with freckled nose and longer, thinner brow-to-chin profile."
+        }
+      ],
+      "qa": {
+        "status": "approved",
+        "heldRows": [
+          {
+            "row": 1,
+            "reason": "Closest visual neighbor is row 8 of this atlas. The same brunette curl silhouette and lower-face crops look too similar at interface size."
+          }
+        ]
+      }
+    },
+    {
+      "id": "atlas-26",
+      "path": "../../../Deliverables/Youth-nine-2026-12-06/portrait-art/team-atlases/team-atlas-03.png",
+      "sourcePath": "C:/Users/hands/.codex/generated_images/01a24d2c-23f1-70d2-99cc-da2cb7df79af/exec-16cf68a2-f48b-487e-8f5d-03b0b6367d32.png",
+      "sha256": "0D2EBB612FB709E52A43C937D3018FDB1246CA1B4CADBED8A9BFD7B06CCEE5D8",
+      "width": 1254,
+      "height": 1254,
+      "rowBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "columnBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "prompt": "Use case: photorealistic-natural\nAsset type: TalentScout offline fictional football player photo atlas\nGenerate a square 1254 × 1254 pixel contact sheet of 64 separate documentary portrait photographs. Render EXACTLY EIGHT horizontal rows and EXACTLY EIGHT vertical columns. Every photo fills one equal square cell. Use straight edge-to-edge cuts on a uniform eighths grid, no gutter, no outer border, no margins and no row or column labels. No text, digits, logo, lettering or watermark anywhere. The grid must be straightforward to slice by exact coordinates.\nEach row is one independent, completely fictional footballer across a lifetime. In EACH row, from left to right, show the very same human at ages precisely 15, 18, 22, 27, 31, 35, 39, then 45. First photo unmistakably an adolescent with appropriate youthful facial volume and clean upper lip. Second still a teenager. Columns three to eight progress naturally with age. Keep unique facial bone structure, eye and nose shape and skin tone continuous across the row. Gradually mature facial proportions, subtle lines and possible temple greying by 39–45. Do not make the older adult elderly. No masks, hats, sunglasses, jewelry, makeup, costume or celebrity likeness.\nCamera: centered forward-facing chest-up view for every cell with ordinary natural expressions. Modest headroom, crown and chin entirely inside cell, dark charcoal crew-neck football training jersey with no logo. Soft bright overcast outdoor light, muted grass training-ground background, blurred tree line; emphasize realistic skin texture and clearly expose every skin tone. Consistent focal length and exposure over the entire atlas. Professional local club photo day, ordinary and unposed. No glam retouching and no AI hyper-gloss.\nDistinct fictional facial anchors from top to bottom. Preserve them as recognizable structure, not identical pixel crops. Each new row visibly contrasts from all others.\nRow 1: light caramel skin, smooth dark curls in a large loose crown, low wide forehead, prominent broad nose and narrow dark eyes.\nRow 2: very fair skin with cool undertones, faint freckles over a straight prominent nose, jaw ending in a small dimple, straight reddish brown hair, pale green eyes.\nRow 3: deep brown skin, triangular face, low skin fade with short tight black curls, round dark eyes, pronounced cheekbones.\nRow 4: light ochre-tan skin, short straight jet-black crew cut, boxy jaw, wide mouth, almond brown eyes, prominent earlobes.\nRow 5: medium warm olive skin, soft swept brown hair, long narrow face and nose, distinctive asymmetrical eyebrow heights, hazel eyes.\nRow 6: deep brown skin with cool undertone, high hairline and tiny close black coils, wide face, heavy brow, strong rounded chin.\nRow 7: light golden skin, dark curly shoulder-free top with shaved sides, short wide jaw, large dark eyes, straight nose, small tidy ears.\nRow 8: light beige skin, dark blond wavy scalp hair, thin gray eyes, flat high cheekbones and a strong broad chin, distinct ears.\nFinal format check: square composition, all eight people present, eight ages per person, equal-size square cells, full readable faces, no decorations and no partial extra tiles.",
+      "editPrompts": [],
+      "lineages": [
+        {
+          "id": "team-atlas-03-r01",
+          "row": 0,
+          "reviewedAnchors": {
+            "skinTone": "medium",
+            "faceShape": "heart",
+            "eyeShape": "hooded",
+            "eyeColor": "brown",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "tapered",
+            "hairColor": "darkBrown",
+            "hairTexture": "curly",
+            "baselineHairline": "low",
+            "facialHairTendency": "medium",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Largest loose curl crown, full lips and tapered outlined cheek-to-jaw relationship."
+        },
+        {
+          "id": "team-atlas-03-r02",
+          "row": 1,
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "oblong",
+            "eyeShape": "deepSet",
+            "eyeColor": "green",
+            "noseStructure": "straight",
+            "mouthStructure": "balanced",
+            "jawStructure": "angular",
+            "hairColor": "auburn",
+            "hairTexture": "wavy",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "freckles",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Fine freckles and soft reddish sideswept hair with an angular nose and face."
+        },
+        {
+          "id": "team-atlas-03-r03",
+          "row": 2,
+          "reviewedAnchors": {
+            "skinTone": "deep",
+            "faceShape": "heart",
+            "eyeShape": "hooded",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "tapered",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "low",
+            "facialHairTendency": "medium",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Close fade, high cheeks and triangular outline distinguish the younger and adult shots."
+        },
+        {
+          "id": "team-atlas-03-r04",
+          "row": 3,
+          "reviewedAnchors": {
+            "skinTone": "medium",
+            "faceShape": "square",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "balanced",
+            "jawStructure": "angular",
+            "hairColor": "black",
+            "hairTexture": "straight",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "broad",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Short crew cut, clearly visible ears and square jaw follow the same teen face."
+        },
+        {
+          "id": "team-atlas-03-r05",
+          "row": 4,
+          "reviewedAnchors": {
+            "skinTone": "medium",
+            "faceShape": "oblong",
+            "eyeShape": "deepSet",
+            "eyeColor": "hazel",
+            "noseStructure": "narrow",
+            "mouthStructure": "narrow",
+            "jawStructure": "tapered",
+            "hairColor": "brown",
+            "hairTexture": "wavy",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Long narrow face and gently asymmetrical brows under a soft brown sweep."
+        },
+        {
+          "id": "team-atlas-03-r06",
+          "row": 5,
+          "reviewedAnchors": {
+            "skinTone": "deep",
+            "faceShape": "round",
+            "eyeShape": "hooded",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "broad",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "high",
+            "facialHairTendency": "medium",
+            "build": "broad",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Noticeably high hairline, broad lower face and hooded eyes maintain continuity."
+        },
+        {
+          "id": "team-atlas-03-r07",
+          "row": 6,
+          "reviewedAnchors": {
+            "skinTone": "medium",
+            "faceShape": "oval",
+            "eyeShape": "round",
+            "eyeColor": "darkBrown",
+            "noseStructure": "straight",
+            "mouthStructure": "balanced",
+            "jawStructure": "angular",
+            "hairColor": "darkBrown",
+            "hairTexture": "curly",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "High compact curl top over tight sides and visible dark round eyes."
+        },
+        {
+          "id": "team-atlas-03-r08",
+          "row": 7,
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "square",
+            "eyeShape": "hooded",
+            "eyeColor": "hazel",
+            "noseStructure": "straight",
+            "mouthStructure": "narrow",
+            "jawStructure": "broad",
+            "hairColor": "darkBlond",
+            "hairTexture": "wavy",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Short dark-blond waves and broad angular jaw differ from straighter sandy hair in atlas 01."
+        }
+      ],
+      "qa": {
+        "status": "approved",
+        "heldRows": []
+      }
+    },
+    {
+      "id": "atlas-27",
+      "path": "../../../Deliverables/Youth-nine-2026-12-06/portrait-art/team-atlases/team-atlas-04.png",
+      "sourcePath": "C:/Users/hands/.codex/generated_images/01a24d2c-23f1-70d2-99cc-da2cb7df79af/exec-5c0dbc75-914f-41f4-8119-e41aa0e2d24c.png",
+      "sha256": "C05B714BD90BC5B7B7187CA319B4A4352E39C927EA3569AC379A0613A21C0CEB",
+      "width": 1254,
+      "height": 1254,
+      "rowBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "columnBoundariesPx": [
+        0,
+        157,
+        314,
+        470,
+        627,
+        784,
+        941,
+        1097,
+        1254
+      ],
+      "prompt": "Use case: photorealistic-natural\nAsset type: TalentScout offline fictional football player photo atlas\nGenerate a square 1254 × 1254 pixel contact sheet of 64 separate documentary portrait photographs. Render EXACTLY EIGHT horizontal rows and EXACTLY EIGHT vertical columns. Every photo fills one equal square cell. Use straight edge-to-edge cuts on a uniform eighths grid, no gutter, no outer border, no margins and no row or column labels. No text, digits, logo, lettering or watermark anywhere. The grid must be straightforward to slice by exact coordinates.\nEach row is one independent, completely fictional footballer across a lifetime. In EACH row, from left to right, show the very same human at ages precisely 15, 18, 22, 27, 31, 35, 39, then 45. First photo unmistakably an adolescent with appropriate youthful facial volume and clean upper lip. Second still a teenager. Columns three to eight progress naturally with age. Keep unique facial bone structure, eye and nose shape and skin tone continuous across the row. Gradually mature facial proportions, subtle lines and possible temple greying by 39–45. Do not make the older adult elderly. No masks, hats, sunglasses, jewelry, makeup, costume or celebrity likeness.\nCamera: centered forward-facing chest-up view for every cell with ordinary natural expressions. Modest headroom, crown and chin entirely inside cell, dark charcoal crew-neck football training jersey with no logo. Soft bright overcast outdoor light, muted grass training-ground background, blurred tree line; emphasize realistic skin texture and clearly expose every skin tone. Consistent focal length and exposure over the entire atlas. Professional local club photo day, ordinary and unposed. No glam retouching and no AI hyper-gloss.\nDistinct fictional facial anchors from top to bottom. Preserve them as recognizable structure, not identical pixel crops. Each new row visibly contrasts from all others.\nRow 1: medium red-brown skin, pronounced angular cheekbones, small round dark eyes, wide-set ears, close-cropped irregular black curls, small mouth.\nRow 2: warm fair skin, subtle freckles, dense brown waves with sideburns only in adulthood, wide bright eyes, rounded nose, soft square jaw.\nRow 3: deep chestnut skin, tight tapered black twists with visible hairline, stretched oval face, narrow top lip, straight broad nose, almond dark eyes.\nRow 4: light olive skin, thick black eyebrows, deep-set hazel eyes, long face narrowing to a flat pointed chin, straighter glossy dark brown hair.\nRow 5: golden beige skin, medium black side-swept straight hair, short round face, close-set dark eyes, high forehead, slightly broad nose.\nRow 6: fair golden skin, short copper curls, balanced oval face, green eyes, thin lips, noticeably broad rounded chin, no resemblance to a public figure.\nRow 7: medium golden brown skin, collar-free short dark messy curls, wide-set deep dark eyes, cheek dimple and oval jaw, softly arched eyebrows.\nRow 8: dark brown skin, very short black hair, full lower lip, tall rectangular face, dark eyes with low flat brows, high broad forehead and small ears.\nFinal format check: square composition, all eight people present, eight ages per person, equal-size square cells, full readable faces, no decorations and no partial extra tiles.",
+      "editPrompts": [],
+      "lineages": [
+        {
+          "id": "team-atlas-04-r01",
+          "row": 0,
+          "reviewedAnchors": {
+            "skinTone": "brown",
+            "faceShape": "heart",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "narrow",
+            "mouthStructure": "balanced",
+            "jawStructure": "tapered",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Outward ears and tight curls distinguish the narrow, angular face at all eight ages."
+        },
+        {
+          "id": "team-atlas-04-r02",
+          "row": 1,
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "heart",
+            "eyeShape": "round",
+            "eyeColor": "hazel",
+            "noseStructure": "softBridge",
+            "mouthStructure": "balanced",
+            "jawStructure": "soft",
+            "hairColor": "brown",
+            "hairTexture": "curly",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Wide eyes, rounded nose and soft jaw distinguish this youthful compact curly lineage."
+        },
+        {
+          "id": "team-atlas-04-r04",
+          "row": 3,
+          "reviewedAnchors": {
+            "skinTone": "medium",
+            "faceShape": "oblong",
+            "eyeShape": "deepSet",
+            "eyeColor": "darkBrown",
+            "noseStructure": "straight",
+            "mouthStructure": "narrow",
+            "jawStructure": "tapered",
+            "hairColor": "darkBrown",
+            "hairTexture": "straight",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Pronounced tidy side part and narrow mouth remain on the same long dark-browed face."
+        },
+        {
+          "id": "team-atlas-04-r05",
+          "row": 4,
+          "reviewedAnchors": {
+            "skinTone": "medium",
+            "faceShape": "round",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "balanced",
+            "jawStructure": "soft",
+            "hairColor": "black",
+            "hairTexture": "straight",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Short round face with a diagonal left-to-right fringe and pronounced nose contrast with centered hair in atlas 01."
+        },
+        {
+          "id": "team-atlas-04-r08",
+          "row": 7,
+          "reviewedAnchors": {
+            "skinTone": "deep",
+            "faceShape": "oblong",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "angular",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          },
+          "reviewNote": "Very short close hair, tall rectangular outline and full lower lip remain stable."
+        }
+      ],
+      "qa": {
+        "status": "approved",
+        "heldRows": [
+          {
+            "row": 2,
+            "reason": "Strong resemblance to approved 01 row 8 and the earlier atlas-15 twist-haired lineage."
+          },
+          {
+            "row": 5,
+            "reason": "Strong resemblance to the earlier atlas-15 row 1 red-curled, freckled lineage."
+          },
+          {
+            "row": 6,
+            "reason": "Rounded dark-curl silhouette and facial pattern are too close to approved 02 row 1 and 03 row 7 at thumbnail size."
+          }
+        ]
+      }
+    },
+    {
+      "id": "atlas-28",
+      "path": "../../../Deliverables/Youth-nine-2026-12-06/portrait-expansion/second-team/group-b-01.png",
+      "sourcePath": "C:/Users/hands/.codex/generated_images/01a25125-4c66-7020-8e01-4dab89481f37/exec-57e577ec-9acd-4f83-9847-dd108474746b.png",
+      "sha256": "00CF0F07A21605C0EC8B8ACC3DCC87AE651EBE7039A889AAB2A9C0075EDDC5FB",
+      "width": 1254,
+      "height": 1254,
+      "rowBoundariesPx": [
+        0,
+        157,
+        313,
+        470,
+        627,
+        784,
+        940,
+        1097,
+        1254
+      ],
+      "columnBoundariesPx": [
+        0,
+        156,
+        314,
+        471,
+        628,
+        783,
+        941,
+        1098,
+        1254
+      ],
+      "prompt": "Use case: photorealistic-natural. Generate one square source atlas for a football scouting game with exactly 64 photographic passport-style player headshots. This is a production sprite atlas with exactly eight equal straight columns and eight equal straight rows. Tile the images edge-to-edge with no outer margins, bleed, gutter, framing marks, grid lines or padding. Every column break and row break has perfectly straight alignment. Place one centered head per tile. Strict layout: each row is a DISTINCT fictional male person, and all eight pictures from the same row are the SAME person's actual face visibly aging across the chronological sequence. Top-to-bottom follows the numbered character roster, left-to-right is exactly age 15, 18, 22, 27, 31, 35, 39, 45. Row one has eight faces changing from 15 to 45 and so does every other row. Do not depict eight different people within a row. Every age-15 portrait shows a believable 15-year-old youth footballer with an intact natural youthful hairline and clean-shaven face. Maintain recognizable nose bridge, eye spacing, ear shape, face shape and expression from 15 to 45. Add realistic slow changes in jaw development and fine age lines. Mild greying or stubble in older stages only, optional and individual. Retain distinctive original haircut silhouettes and anatomical signatures. Unique fictional faces with ordinary asymmetries, no resemblance to public figures.\nEach image is a cropped eye-level looking into the lens documentary team photograph with head and top shoulders, always a plain blank charcoal black football training shirt, a naturally muted out-of-focus green football training ground and the same soft cloudy overcast daylight. Use a visible small green margin over the highest hair and around the sides. Face center exactly centered horizontally in the tile, hair fully inside tile starting about 10% from top, eyes about 43% down the tile, chin around 76% down, shoulders below it. Relaxed neutral expressions and no major head angle changes. Fine photographic skin texture, true optics, human ordinary features, neutral whites, no beauty retouching. No numbers, text, typography, badges, symbols, advertisements, frames, stylized illustration, hidden fifth rows, repeated lookalikes across rows, doubled faces or extra panels. The full square itself is the edge-to-edge, 8-by-8 sprite atlas. Render at the highest available square resolution.\n\nFictional player rows, top to bottom:\n1. Deep brown skin, compact square face, short carefully shaped flat-top small coils, wide cheekbones, broad round nose tip, slightly upturned eyes, high small ears.\n2. Very fair sun-sensitive skin with sparse freckles, auburn tight curls, long oval lean face, narrow hazel eyes, long thin nose, rounded ear lobes.\n3. Light warm East Asian complexion, dense black hair side swept with a subtle cowlick; wide lower face, single-fold dark eyes, straight small nose, low nearly flat ears.\n4. Olive skin, dark close-cropped wavy hair with a pronounced widow's peak, angular diamond face, big pale grey-green eyes under thick level brows, slightly crooked nose.\n5. Medium brown skin, button nose, low rounded cheekbones and wide jaw, black finger twists cut short, large close-set dark eyes and rounded outward ears.\n6. Tan light-brown skin, coarse straight dark mop curving across the forehead, a very narrow jaw, low straight eyebrows over warm almond eyes, tall ears.\n7. Pale pink-toned skin, bleached-looking natural flax blond cropped hair, broad oval face, prominent high nose and light blue deep-set eyes, asymmetric slightly smaller left ear.\n8. Dark tan complexion, wavy dark chestnut side part, prominent chin dimple, long square face, short hooked nose, one eyebrow higher than the other.",
+      "editPrompts": [],
+      "lineages": [
+        {
+          "id": "group-b-01-r01",
+          "row": 0,
+          "description": "Tidy flat-top coils and level temples. Broad square cheeks, full lower lip and narrow hooded eyes hold from the softer teen face to the mature face.",
+          "reviewedAnchors": {
+            "skinTone": "deep",
+            "faceShape": "square",
+            "eyeShape": "hooded",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "broad",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "broad",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-01-r02",
+          "row": 1,
+          "description": "Pale freckled skin, tight copper curls and prominent rounded ears. The long nose and slim lower face stay consistent as the curls soften and grey.",
+          "reviewedAnchors": {
+            "skinTone": "veryLight",
+            "faceShape": "oblong",
+            "eyeShape": "deepSet",
+            "eyeColor": "hazel",
+            "noseStructure": "narrow",
+            "mouthStructure": "narrow",
+            "jawStructure": "tapered",
+            "hairColor": "auburn",
+            "hairTexture": "curly",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "freckles",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-01-r03",
+          "row": 2,
+          "description": "Heavy black side-swept fringe over a broad lower face. Narrow inner eyelid folds and a short soft-bridged nose remain visible as the side part matures.",
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "oval",
+            "eyeShape": "hooded",
+            "eyeColor": "darkBrown",
+            "noseStructure": "softBridge",
+            "mouthStructure": "balanced",
+            "jawStructure": "soft",
+            "hairColor": "black",
+            "hairTexture": "straight",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-01-r04",
+          "row": 3,
+          "description": "High angular cheek planes and pale green-grey eyes under straight dark brows. The central dark wave and long straight nose stay distinctive.",
+          "reviewedAnchors": {
+            "skinTone": "medium",
+            "faceShape": "oblong",
+            "eyeShape": "deepSet",
+            "eyeColor": "green",
+            "noseStructure": "straight",
+            "mouthStructure": "narrow",
+            "jawStructure": "angular",
+            "hairColor": "darkBrown",
+            "hairTexture": "wavy",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-01-r05",
+          "row": 4,
+          "description": "Short separated finger twists surround an open forehead. Outturned round ears, straight brow and full even lips distinguish this rounder face across the row.",
+          "reviewedAnchors": {
+            "skinTone": "brown",
+            "faceShape": "round",
+            "eyeShape": "round",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "broad",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-01-r06",
+          "row": 5,
+          "description": "Uneven side-tousled dark fringe, tall ears, dark almond eyes and a narrower lower face. The nose bridge and ear angle retain their shape from 15 to 45.",
+          "reviewedAnchors": {
+            "skinTone": "tan",
+            "faceShape": "oval",
+            "eyeShape": "almond",
+            "eyeColor": "brown",
+            "noseStructure": "narrow",
+            "mouthStructure": "balanced",
+            "jawStructure": "tapered",
+            "hairColor": "darkBrown",
+            "hairTexture": "wavy",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-01-r07",
+          "row": 6,
+          "description": "Short pale-blond textured fringe and light eyes under low impact brows. Pink-toned pale cheeks and tall nose remain visible as the jaw firms.",
+          "reviewedAnchors": {
+            "skinTone": "veryLight",
+            "faceShape": "oval",
+            "eyeShape": "deepSet",
+            "eyeColor": "blue",
+            "noseStructure": "straight",
+            "mouthStructure": "balanced",
+            "jawStructure": "angular",
+            "hairColor": "blond",
+            "hairTexture": "wavy",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "average",
+            "distinctiveFeature": "freckles",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-01-r08",
+          "row": 7,
+          "description": "Wide chin under settled brows, distinctive dark side wave and a strong straight nose. The narrower teen cheeks broaden gradually, with late temple grey.",
+          "reviewedAnchors": {
+            "skinTone": "tan",
+            "faceShape": "square",
+            "eyeShape": "hooded",
+            "eyeColor": "brown",
+            "noseStructure": "straight",
+            "mouthStructure": "balanced",
+            "jawStructure": "angular",
+            "hairColor": "darkBrown",
+            "hairTexture": "wavy",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        }
+      ],
+      "qa": {
+        "status": "approved",
+        "heldRows": []
+      }
+    },
+    {
+      "id": "atlas-29",
+      "path": "../../../Deliverables/Youth-nine-2026-12-06/portrait-expansion/second-team/group-b-02.png",
+      "sourcePath": "C:/Users/hands/.codex/generated_images/01a25125-4c66-7020-8e01-4dab89481f37/exec-3b86e2af-b60d-4f82-a4f1-28a9ec6b2705.png",
+      "sha256": "C88A484AFAD196F4D425706C4C327E67D20AA58AB228C9B463A54EE784284502",
+      "width": 1254,
+      "height": 1254,
+      "rowBoundariesPx": [
+        0,
+        157,
+        313,
+        470,
+        627,
+        784,
+        940,
+        1097,
+        1254
+      ],
+      "columnBoundariesPx": [
+        0,
+        157,
+        313,
+        470,
+        627,
+        784,
+        940,
+        1097,
+        1254
+      ],
+      "prompt": "Use case: photorealistic-natural. Generate one square source atlas for a football scouting game with exactly 64 photographic passport-style player headshots. This is a production sprite atlas with exactly eight equal straight columns and eight equal straight rows. Tile the images edge-to-edge with no outer margins, bleed, gutter, framing marks, grid lines or padding. Every column break and row break has perfectly straight alignment. Place one centered head per tile. Strict layout: each row is a DISTINCT fictional male person, and all eight pictures from the same row are the SAME person's actual face visibly aging across the chronological sequence. Top-to-bottom follows the numbered character roster, left-to-right is exactly age 15, 18, 22, 27, 31, 35, 39, 45. Row one has eight faces changing from 15 to 45 and so does every other row. Do not depict eight different people within a row. Every age-15 portrait shows a believable 15-year-old youth footballer with an intact natural youthful hairline and clean-shaven face. Maintain recognizable nose bridge, eye spacing, ear shape, face shape and expression from 15 to 45. Add realistic slow changes in jaw development and fine age lines. Mild greying or stubble in older stages only, optional and individual. Retain distinctive original haircut silhouettes and anatomical signatures. Unique fictional faces with ordinary asymmetries, no resemblance to public figures.\nEach image is a cropped eye-level looking into the lens documentary team photograph with head and top shoulders, always a plain blank charcoal black football training shirt, a naturally muted out-of-focus green football training ground and the same soft cloudy overcast daylight. Use a visible small green margin over the highest hair and around the sides. Face center exactly centered horizontally in the tile, hair fully inside tile starting about 10% from top, eyes about 43% down the tile, chin around 76% down, shoulders below it. Relaxed neutral expressions and no major head angle changes. Fine photographic skin texture, true optics, human ordinary features, neutral whites, no beauty retouching. No numbers, text, typography, badges, symbols, advertisements, frames, stylized illustration, hidden fifth rows, repeated lookalikes across rows, doubled faces or extra panels. The full square itself is the edge-to-edge, 8-by-8 sprite atlas. Render at the highest available square resolution.\n\nFictional player rows, top to bottom:\n1. Rich dark umber skin, tall oblong face, few tidy short locs gathering down toward the brow, narrow nose and curved eyebrow, narrow dark eyes, high cheek planes.\n2. Fair yellow-toned skin, wide sapphire eyes, dark brown tumbly curls and a low hairline, round jaw and strong cheek dimples, narrow little ears.\n3. Warm tan skin, angular long jaw with a wide mouth, straight raven black cropped fringe, defined angular nose, thick brows and big deep-set brown eyes.\n4. Golden deep brown skin, angular triangular chin, very short rounded afro with visible texture, small close-set eyes, long thin lower nose, small ears tucked close.\n5. White freckled skin, ginger side-swept shag, high forehead with full follicles, wide square face, shallow green eyes, a small round nub nose above a wide mouth.\n6. Cool olive complexion, long dark loose wave pushed back gently, prominent broad cheekbones and rounded chin, brown hooded eyes, thin natural upper lip.\n7. Medium warm brown complexion, black side-parted undercut with short top, flattened oval face, narrow concave nose and broad horizontal brow line, protruding large ears.\n8. Light ivory complexion, gentle ash-brown close combed crop, heart-shaped face, prominent blue-gray eyes with one upper eyelid lower than the other, long straight nose and deep chin crease.",
+      "editPrompts": [],
+      "lineages": [
+        {
+          "id": "group-b-02-r01",
+          "row": 0,
+          "description": "Long individual locs fall onto the brow. Tall face, small rounded ears, long nose and full asymmetric lips distinguish this younger and older identity.",
+          "reviewedAnchors": {
+            "skinTone": "deep",
+            "faceShape": "oblong",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "narrow",
+            "mouthStructure": "full",
+            "jawStructure": "tapered",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-02-r02",
+          "row": 1,
+          "description": "Springy dark curls, rounded jaw and unusually clear blue eyes. The smile dimples are visible in middle stages without changing face geometry.",
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "round",
+            "eyeShape": "round",
+            "eyeColor": "blue",
+            "noseStructure": "softBridge",
+            "mouthStructure": "balanced",
+            "jawStructure": "soft",
+            "hairColor": "darkBrown",
+            "hairTexture": "curly",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "dimple",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-02-r03",
+          "row": 2,
+          "description": "Coarse straight black fringe and heavy straight dark brows. The jaw squares, but the deep eyes, wide mouth and long defined nose remain recognizable.",
+          "reviewedAnchors": {
+            "skinTone": "tan",
+            "faceShape": "square",
+            "eyeShape": "deepSet",
+            "eyeColor": "darkBrown",
+            "noseStructure": "straight",
+            "mouthStructure": "balanced",
+            "jawStructure": "angular",
+            "hairColor": "black",
+            "hairTexture": "straight",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-02-r04",
+          "row": 3,
+          "description": "Rounded fine coils, tall ears held close and a narrow long nose. Almond lids and the triangular lower face remain present as the hair grows grey.",
+          "reviewedAnchors": {
+            "skinTone": "deep",
+            "faceShape": "heart",
+            "eyeShape": "hooded",
+            "eyeColor": "darkBrown",
+            "noseStructure": "narrow",
+            "mouthStructure": "full",
+            "jawStructure": "tapered",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-02-r05",
+          "row": 4,
+          "description": "Side-swept copper shag and abundant nose freckles. A square jaw, short rounded nose and low light eyes show consistent maturation.",
+          "reviewedAnchors": {
+            "skinTone": "veryLight",
+            "faceShape": "square",
+            "eyeShape": "hooded",
+            "eyeColor": "blue",
+            "noseStructure": "softBridge",
+            "mouthStructure": "balanced",
+            "jawStructure": "broad",
+            "hairColor": "auburn",
+            "hairTexture": "wavy",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "broad",
+            "distinctiveFeature": "freckles",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-02-r06",
+          "row": 5,
+          "description": "Long dark waves are gently pushed away from the center part. Prominent cheek planes, narrower upper lip and hooded dark eyes remain through late stubble.",
+          "reviewedAnchors": {
+            "skinTone": "medium",
+            "faceShape": "oblong",
+            "eyeShape": "hooded",
+            "eyeColor": "brown",
+            "noseStructure": "straight",
+            "mouthStructure": "narrow",
+            "jawStructure": "angular",
+            "hairColor": "darkBrown",
+            "hairTexture": "wavy",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-02-r07",
+          "row": 6,
+          "description": "Neat black side part with short sides, flaring upper ears and straight brows. The soft-bridge nose and lower lip stay stable as the face matures.",
+          "reviewedAnchors": {
+            "skinTone": "tan",
+            "faceShape": "oval",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "softBridge",
+            "mouthStructure": "balanced",
+            "jawStructure": "soft",
+            "hairColor": "black",
+            "hairTexture": "straight",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-02-r08",
+          "row": 7,
+          "description": "Short neat ash-brown hair, flat low brows and visibly asymmetrical upper eyelids. The slim face and prominent nose persist through older stages.",
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "oblong",
+            "eyeShape": "deepSet",
+            "eyeColor": "blue",
+            "noseStructure": "straight",
+            "mouthStructure": "narrow",
+            "jawStructure": "tapered",
+            "hairColor": "brown",
+            "hairTexture": "straight",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        }
+      ],
+      "qa": {
+        "status": "approved",
+        "heldRows": []
+      }
+    },
+    {
+      "id": "atlas-30",
+      "path": "../../../Deliverables/Youth-nine-2026-12-06/portrait-expansion/second-team/group-b-03.png",
+      "sourcePath": "C:/Users/hands/.codex/generated_images/01a25125-4c66-7020-8e01-4dab89481f37/exec-6359cef6-4519-4594-bce2-ba47a6666eec.png",
+      "sha256": "399A9FA139E8427F5E36730AE4F62AF2356DE4E55FE15DF2A3EC0D0AEE66F6E0",
+      "width": 1254,
+      "height": 1254,
+      "rowBoundariesPx": [
+        0,
+        157,
+        313,
+        470,
+        627,
+        784,
+        940,
+        1097,
+        1254
+      ],
+      "columnBoundariesPx": [
+        0,
+        156,
+        313,
+        471,
+        628,
+        783,
+        941,
+        1098,
+        1254
+      ],
+      "prompt": "Use case: photorealistic-natural. Generate one square source atlas for a football scouting game with exactly 64 photographic passport-style player headshots. This is a production sprite atlas with exactly eight equal straight columns and eight equal straight rows. Tile the images edge-to-edge with no outer margins, bleed, gutter, framing marks, grid lines or padding. Every column break and row break has perfectly straight alignment. Place one centered head per tile. Strict layout: each row is a DISTINCT fictional male person, and all eight pictures from the same row are the SAME person's actual face visibly aging across the chronological sequence. Top-to-bottom follows the numbered character roster, left-to-right is exactly age 15, 18, 22, 27, 31, 35, 39, 45. Row one has eight faces changing from 15 to 45 and so does every other row. Do not depict eight different people within a row. Every age-15 portrait shows a believable 15-year-old youth footballer with an intact natural youthful hairline and clean-shaven face. Maintain recognizable nose bridge, eye spacing, ear shape, face shape and expression from 15 to 45. Add realistic slow changes in jaw development and fine age lines. Mild greying or stubble in older stages only, optional and individual. Retain distinctive original haircut silhouettes and anatomical signatures. Unique fictional faces with ordinary asymmetries, no resemblance to public figures.\nEach image is a cropped eye-level looking into the lens documentary team photograph with head and top shoulders, always a plain blank charcoal black football training shirt, a naturally muted out-of-focus green football training ground and the same soft cloudy overcast daylight. Use a visible small green margin over the highest hair and around the sides. Face center exactly centered horizontally in the tile, hair fully inside tile starting about 10% from top, eyes about 43% down the tile, chin around 76% down, shoulders below it. Relaxed neutral expressions and no major head angle changes. Fine photographic skin texture, true optics, human ordinary features, neutral whites, no beauty retouching. No numbers, text, typography, badges, symbols, advertisements, frames, stylized illustration, hidden fifth rows, repeated lookalikes across rows, doubled faces or extra panels. The full square itself is the edge-to-edge, 8-by-8 sprite atlas. Render at the highest available square resolution.\n\nFictional player rows, top to bottom:\n1. Warm light East Asian complexion, soft black mid-length layered hair brushed back, thin triangular face and narrow pinched chin, wide nose bridge, slightly narrow dark brown eyes, freckle on the right cheek.\n2. Dark brown complexion, black thick short corkscrew curls brushed forward, wide rectangular face and rounded chin, tall narrow nose, high gently arching brows and defined outer ears.\n3. Fair ruddy complexion, dark brown straight bangs with a pronounced central V, coarse heavy brows, cheek hollows, heart-shaped face and narrow sleepy blue eyes.\n4. Warm walnut-brown complexion, soft short wavy hair combed across, round strong jaw with a subtle underbite, fox-like hooded dark eyes, thin bridge and round nostrils.\n5. Pale cool ivory complexion, wheat-blond thick curly crop, boxy chin and broad jaw, high craggy nose bridge, gray small eyes and an unusually thin short right ear.\n6. Medium-dark cocoa complexion, rounded fine-coil afro with slightly fuller sides, narrow cheekbones, ears projecting from midline, very broad nose, large dark nearly round eyes.\n7. Olive tan and freckles across the nose, near-black loose curls in side part, deep green narrow eyes, slender cheek and pointed nose, cleft chin.\n8. Light golden complexion, fine straight black neat low center part, round apple cheeks and strong chin, slight asymmetric narrow eyes, high straight brows and a small flat nose.",
+      "editPrompts": [],
+      "lineages": [
+        {
+          "id": "group-b-03-r01",
+          "row": 0,
+          "description": "Loose brushed-back dark layers, thin chin and a cheek mark below the eye. Warm light skin, narrow eyes and a broad upper bridge persist with modest temple grey.",
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "oblong",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "softBridge",
+            "mouthStructure": "balanced",
+            "jawStructure": "tapered",
+            "hairColor": "black",
+            "hairTexture": "wavy",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "freckles",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-03-r02",
+          "row": 1,
+          "description": "Compact forward corkscrew coils and tall rectangular cheek planes. High dark brows and full mouth stay consistent through gradual beard and jaw maturation.",
+          "reviewedAnchors": {
+            "skinTone": "deep",
+            "faceShape": "square",
+            "eyeShape": "deepSet",
+            "eyeColor": "darkBrown",
+            "noseStructure": "straight",
+            "mouthStructure": "full",
+            "jawStructure": "broad",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "broad",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-03-r03",
+          "row": 2,
+          "description": "Dark short pointed bangs, sharp cheek hollows and low pale narrow eyes. The face stays visibly lean as the teen jaw gains definition.",
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "heart",
+            "eyeShape": "hooded",
+            "eyeColor": "blue",
+            "noseStructure": "narrow",
+            "mouthStructure": "narrow",
+            "jawStructure": "angular",
+            "hairColor": "darkBrown",
+            "hairTexture": "straight",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-03-r04",
+          "row": 3,
+          "description": "Forward side-combed dark wave over compact round cheeks, dark hooded eyes and rounded nostrils. The distinctive low broad jaw stays broad rather than lengthening.",
+          "reviewedAnchors": {
+            "skinTone": "brown",
+            "faceShape": "round",
+            "eyeShape": "hooded",
+            "eyeColor": "darkBrown",
+            "noseStructure": "softBridge",
+            "mouthStructure": "balanced",
+            "jawStructure": "broad",
+            "hairColor": "black",
+            "hairTexture": "wavy",
+            "baselineHairline": "low",
+            "facialHairTendency": "medium",
+            "build": "broad",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-03-r05",
+          "row": 4,
+          "description": "Fine pale curls and high nose bridge, compact boxy chin, slight ear asymmetry. The eye spacing and light coloring stay aligned as the face grows more angular.",
+          "reviewedAnchors": {
+            "skinTone": "veryLight",
+            "faceShape": "square",
+            "eyeShape": "deepSet",
+            "eyeColor": "blue",
+            "noseStructure": "straight",
+            "mouthStructure": "narrow",
+            "jawStructure": "broad",
+            "hairColor": "blond",
+            "hairTexture": "curly",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "broad",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-03-r06",
+          "row": 5,
+          "description": "Rounded full Afro silhouette, open eyes and expressive broad nose. The jaw matures while the softer brow and outer ear shape remain distinctive.",
+          "reviewedAnchors": {
+            "skinTone": "deep",
+            "faceShape": "oval",
+            "eyeShape": "round",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "soft",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-03-r07",
+          "row": 6,
+          "description": "Loose swept curls, nose freckles and narrow green-grey eyes. A narrower face and pointed bridge distinguish this person from the other dark-haired rows.",
+          "reviewedAnchors": {
+            "skinTone": "medium",
+            "faceShape": "heart",
+            "eyeShape": "deepSet",
+            "eyeColor": "green",
+            "noseStructure": "narrow",
+            "mouthStructure": "balanced",
+            "jawStructure": "tapered",
+            "hairColor": "darkBrown",
+            "hairTexture": "curly",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "lean",
+            "distinctiveFeature": "freckles",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-03-r08",
+          "row": 7,
+          "description": "Near-center black part, broad apple cheeks and shallow narrow eyes. Small straight nose and rounded chin remain visible at later ages.",
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "round",
+            "eyeShape": "hooded",
+            "eyeColor": "darkBrown",
+            "noseStructure": "softBridge",
+            "mouthStructure": "balanced",
+            "jawStructure": "soft",
+            "hairColor": "black",
+            "hairTexture": "straight",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        }
+      ],
+      "qa": {
+        "status": "approved",
+        "heldRows": []
+      }
+    },
+    {
+      "id": "atlas-31",
+      "path": "../../../Deliverables/Youth-nine-2026-12-06/portrait-expansion/second-team/group-b-04.png",
+      "sourcePath": "C:/Users/hands/.codex/generated_images/01a25125-4c66-7020-8e01-4dab89481f37/exec-c2f0a500-8c65-4651-886e-7d0a7eda4a7e.png",
+      "sha256": "F1894946335F5D83AE378787689A2F26D4184CF620D130F9E0AA1F47D5CD9CFF",
+      "width": 1254,
+      "height": 1254,
+      "rowBoundariesPx": [
+        0,
+        157,
+        313,
+        470,
+        627,
+        784,
+        940,
+        1097,
+        1254
+      ],
+      "columnBoundariesPx": [
+        0,
+        156,
+        314,
+        471,
+        628,
+        785,
+        941,
+        1098,
+        1254
+      ],
+      "prompt": "Use case: photorealistic-natural. Generate one square source atlas for a football scouting game with exactly 64 photographic passport-style player headshots. This is a production sprite atlas with exactly eight equal straight columns and eight equal straight rows. Tile the images edge-to-edge with no outer margins, bleed, gutter, framing marks, grid lines or padding. Every column break and row break has perfectly straight alignment. Place one centered head per tile. Strict layout: each row is a DISTINCT fictional male person, and all eight pictures from the same row are the SAME person's actual face visibly aging across the chronological sequence. Top-to-bottom follows the numbered character roster, left-to-right is exactly age 15, 18, 22, 27, 31, 35, 39, 45. Row one has eight faces changing from 15 to 45 and so does every other row. Do not depict eight different people within a row. Every age-15 portrait shows a believable 15-year-old youth footballer with an intact natural youthful hairline and clean-shaven face. Maintain recognizable nose bridge, eye spacing, ear shape, face shape and expression from 15 to 45. Add realistic slow changes in jaw development and fine age lines. Mild greying or stubble in older stages only, optional and individual. Retain distinctive original haircut silhouettes and anatomical signatures. Unique fictional faces with ordinary asymmetries, no resemblance to public figures.\nEach image is a cropped eye-level looking into the lens documentary team photograph with head and top shoulders, always a plain blank charcoal black football training shirt, a naturally muted out-of-focus green football training ground and the same soft cloudy overcast daylight. Use a visible small green margin over the highest hair and around the sides. Face center exactly centered horizontally in the tile, hair fully inside tile starting about 10% from top, eyes about 43% down the tile, chin around 76% down, shoulders below it. Relaxed neutral expressions and no major head angle changes. Fine photographic skin texture, true optics, human ordinary features, neutral whites, no beauty retouching. No numbers, text, typography, badges, symbols, advertisements, frames, stylized illustration, hidden fifth rows, repeated lookalikes across rows, doubled faces or extra panels. The full square itself is the edge-to-edge, 8-by-8 sprite atlas. Render at the highest available square resolution.\n\nFictional player rows, top to bottom:\n1. Medium-dark brown skin, short chunky freeform curls, stout round jaw, tall cheekbones, flared nose, two naturally arched brows, wide-spaced eyes, close-set ears.\n2. Pale warm skin with faint freckles, light sandy-brown flat crop and short brow-length fringe, long slightly crooked nose, deep grey-green eyes, long oval face, ears visibly angled forward.\n3. Warm copper-brown skin, thick swept tight black waves, cheekbones high above a narrow angular jaw, dark eyes close together, round nose bridge and broad chin dimple.\n4. Dark ebony skin, extremely short dark coils with a soft rounded baby hairline, heart-shaped face, full rounded lips, thin long nose and medium dark eyes, tall ears.\n5. Fair neutral skin, bright copper curled crop slightly raised at front, broad low face, hooded round pale blue eyes, soft angled eyebrows and a stubby strong nose.\n6. Light beige East Asian complexion, straight midnight-black swept fringe, long narrow face with a square chin, petite dark eyes, pronounced ears and small narrow nose.\n7. Golden tan complexion with broad freckles, short black brush cut, rounded compact face with full cheeks, big dark expressive eyes, short deep-set nose and wide ears.\n8. Light olive complexion, textured dark brown hair with a subtle high left-sided crest, prominent angular nose with slight bump, narrow raised chin and a visible left-cheek dimple, pale amber eyes.",
+      "editPrompts": [],
+      "lineages": [
+        {
+          "id": "group-b-04-r01",
+          "row": 0,
+          "description": "Upright chunky short twists, wider cheeks, lower heavy brow and wide-spaced eyes. Full lip shape and broad nose retain their proportions while the hair greys.",
+          "reviewedAnchors": {
+            "skinTone": "brown",
+            "faceShape": "square",
+            "eyeShape": "hooded",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "full",
+            "jawStructure": "broad",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "broad",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-04-r02",
+          "row": 1,
+          "description": "Short straight sandy fringe and angular forward-set ears. The long slightly crooked bridge and close lips make the age progression easy to follow.",
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "oblong",
+            "eyeShape": "deepSet",
+            "eyeColor": "hazel",
+            "noseStructure": "straight",
+            "mouthStructure": "narrow",
+            "jawStructure": "tapered",
+            "hairColor": "darkBlond",
+            "hairTexture": "straight",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "freckles",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-04-r03",
+          "row": 2,
+          "description": "Thick swept tight black wave and strong dark brows. Thin cheek planes, close-set eyes and a squarer lower face distinguish the adult from the rounder crop-haired rows.",
+          "reviewedAnchors": {
+            "skinTone": "tan",
+            "faceShape": "oblong",
+            "eyeShape": "deepSet",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "balanced",
+            "jawStructure": "angular",
+            "hairColor": "black",
+            "hairTexture": "wavy",
+            "baselineHairline": "low",
+            "facialHairTendency": "medium",
+            "build": "average",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-04-r04",
+          "row": 3,
+          "description": "Low close crop with fine coils and full rounded lips. Long narrow bridge and large eyes remain in the subtly grey older athlete.",
+          "reviewedAnchors": {
+            "skinTone": "deep",
+            "faceShape": "heart",
+            "eyeShape": "round",
+            "eyeColor": "darkBrown",
+            "noseStructure": "narrow",
+            "mouthStructure": "full",
+            "jawStructure": "tapered",
+            "hairColor": "black",
+            "hairTexture": "coily",
+            "baselineHairline": "even",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-04-r05",
+          "row": 4,
+          "description": "Short raised copper curls surround a compact broad face. Heavy eyelids and a shorter rounded nose are distinguishable from the longer pale red-haired identities.",
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "square",
+            "eyeShape": "hooded",
+            "eyeColor": "blue",
+            "noseStructure": "softBridge",
+            "mouthStructure": "balanced",
+            "jawStructure": "broad",
+            "hairColor": "auburn",
+            "hairTexture": "curly",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "broad",
+            "distinctiveFeature": "freckles",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-04-r06",
+          "row": 5,
+          "description": "Straight black swept fringe, tall outward ears and an elongated compact chin. The long nose bridge and narrow eyes remain stable across the row.",
+          "reviewedAnchors": {
+            "skinTone": "light",
+            "faceShape": "oblong",
+            "eyeShape": "hooded",
+            "eyeColor": "darkBrown",
+            "noseStructure": "narrow",
+            "mouthStructure": "balanced",
+            "jawStructure": "angular",
+            "hairColor": "black",
+            "hairTexture": "straight",
+            "baselineHairline": "low",
+            "facialHairTendency": "light",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-04-r07",
+          "row": 6,
+          "description": "Short near-black brush cut above a compact freckled round face with wide ears. The large dark eyes and blunt nose retain their shape as the jaw matures.",
+          "reviewedAnchors": {
+            "skinTone": "tan",
+            "faceShape": "round",
+            "eyeShape": "almond",
+            "eyeColor": "darkBrown",
+            "noseStructure": "broad",
+            "mouthStructure": "balanced",
+            "jawStructure": "broad",
+            "hairColor": "black",
+            "hairTexture": "straight",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "average",
+            "distinctiveFeature": "freckles",
+            "cameraAngle": "front"
+          }
+        },
+        {
+          "id": "group-b-04-r08",
+          "row": 7,
+          "description": "Asymmetric raised hair crest, narrow cheeks, prominent nose bridge and pale amber eyes. The same jaw and lip line continue through later greying.",
+          "reviewedAnchors": {
+            "skinTone": "medium",
+            "faceShape": "oblong",
+            "eyeShape": "deepSet",
+            "eyeColor": "hazel",
+            "noseStructure": "straight",
+            "mouthStructure": "balanced",
+            "jawStructure": "angular",
+            "hairColor": "darkBrown",
+            "hairTexture": "wavy",
+            "baselineHairline": "even",
+            "facialHairTendency": "medium",
+            "build": "lean",
+            "distinctiveFeature": "none",
+            "cameraAngle": "front"
+          }
+        }
+      ],
+      "qa": {
+        "status": "approved",
+        "heldRows": []
       }
     }
   ],

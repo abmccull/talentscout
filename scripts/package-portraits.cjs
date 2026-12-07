@@ -65,14 +65,30 @@ async function prepareAtlas(atlas, manifestDirectory, packId, api) {
   const metadata = await api.sharp(source, { limitInputPixels: 100_000_000 }).metadata();
   if (metadata.width !== atlas.width || metadata.height !== atlas.height) throw new Error("Source atlas dimensions changed: " + atlas.id);
   boundaries(atlas.columnBoundariesPx, api.AGE_CHECKPOINTS.length, metadata.width, atlas.id + " columns");
-  boundaries(atlas.rowBoundariesPx, 4, metadata.height, atlas.id + " rows");
-  if (!Array.isArray(atlas.lineages) || atlas.lineages.length !== 4) throw new Error("Expected four reviewed source lineages: " + atlas.id);
+  const rowCount = Array.isArray(atlas.rowBoundariesPx) ? atlas.rowBoundariesPx.length - 1 : 0;
+  if (rowCount !== 4 && rowCount !== 8) throw new Error("Expected four or eight source rows: " + atlas.id);
+  boundaries(atlas.rowBoundariesPx, rowCount, metadata.height, atlas.id + " rows");
+  const heldRows = atlas.qa.heldRows ?? [];
+  if (!Array.isArray(heldRows) || !Array.isArray(atlas.lineages) || atlas.lineages.length === 0
+    || heldRows.length + atlas.lineages.length !== rowCount) {
+    throw new Error("Every source row needs a review decision: " + atlas.id);
+  }
   const rows = new Set();
+  const claimRow = (index) => {
+    if (!Number.isInteger(index) || index < 0 || index >= rowCount || rows.has(index)) {
+      throw new Error("Invalid or duplicate source lineage row: " + atlas.id);
+    }
+    rows.add(index);
+  };
+  for (const hold of heldRows) {
+    if (typeof hold?.reason !== "string" || !hold.reason.trim()) throw new Error("A held source row needs an editorial reason: " + atlas.id);
+    claimRow(hold.row);
+  }
   const prepared = [];
   for (const lineage of [...atlas.lineages].sort((a, b) => a.row - b.row)) {
-    if (!ID.test(lineage.id) || !Number.isInteger(lineage.row) || lineage.row < 0 || lineage.row > 3 || rows.has(lineage.row)) throw new Error("Invalid or duplicate source lineage row");
+    if (!ID.test(lineage.id)) throw new Error("Invalid source lineage ID: " + atlas.id);
+    claimRow(lineage.row);
     if (!api.isVisualDNA(lineage.reviewedAnchors)) throw new Error("Reviewed structured anchors are missing or invalid: " + lineage.id);
-    rows.add(lineage.row);
     const assets = [];
     const files = [];
     const tileEvidence = [];

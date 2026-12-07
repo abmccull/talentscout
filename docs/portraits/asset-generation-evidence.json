@@ -122,6 +122,202 @@
       "deliveredLineages": 8,
       "ageImages": 64,
       "portraitBytes": 348554
+    },
+    {
+      "date": "2026-12-07",
+      "generator": "OpenAI built-in image generation",
+      "deliverable": "Long-career portrait expansion",
+      "sourceMasters": [
+        {
+          "atlas": "atlas-16",
+          "sha256": "A1FCFCC5A4920353E1D5F092D44FE905047334BBD10C42B4389D5E3B557A35D4",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": []
+        },
+        {
+          "atlas": "atlas-17",
+          "sha256": "B723642125A4E287D6D5D4816C3C168AD1DCD980F5573F999E2D59E233149E76",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 6,
+              "reason": "Similar to tall close-coiled faces already approved."
+            },
+            {
+              "row": 7,
+              "reason": "The graduation portraits converge with another light curly-haired lineage."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-18",
+          "sha256": "A07CDEFD695DBA414A6D354B2F8A8C236EC5098577D71ABD3ED85675A8C2870D",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 1,
+              "reason": "A close match to an existing ginger, freckled photographic binding."
+            },
+            {
+              "row": 6,
+              "reason": "Omitted for similarity to a short dark crop elsewhere in the expansion."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-19",
+          "sha256": "AEEBC35DEB2CFEFAE7B7ECEE5722F711E66922432A37F7C4629662C119C6A6EF",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 1,
+              "reason": "Near-lookalike for an existing deep complexion and tall coil profile."
+            },
+            {
+              "row": 2,
+              "reason": "Adult jaw and close red-brown fringe match a stronger accepted row."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-20",
+          "sha256": "5E928113FBC5C1041B76D0B7CB6061A29D1622A14E8BAD442091C3D0359FE507",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 5,
+              "reason": "Youth and early prime faces read too close in age for the age-15 slot."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-21",
+          "sha256": "55685A720698D8235D4CB63D99E54FD5FBC42689AEE5FAC2B3ABCF985F09858A",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 6,
+              "reason": "Similar face and crop to the second row of this master."
+            },
+            {
+              "row": 7,
+              "reason": "Freckled red-curled face is close to an already accepted youth identity."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-22",
+          "sha256": "7E1D09251320EE0D1BD11C110A61CDC59C5F7980771AAB9784215CE3346B84C8",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 6,
+              "reason": "Teen and adult crop and face shape are close to a prior line."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-23",
+          "sha256": "C4925C087999D88034B1705A308EB5385073EDD17E1FD5C687E1AAC73A109B4A",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 5,
+              "reason": "Freckled tightly curly light face is close to a stronger accepted line."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-24",
+          "sha256": "ED6D26D2E7C9897ED440C33C6A1739473C33B1F75A9BC8A2923D0B1BB9FB7DF7",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 3,
+              "reason": "The first and second portraits jump in face contour and nose-to-jaw relationship."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-25",
+          "sha256": "80B57416362D7B98E0BAFBF36DD5D58065895072DBB3BC29CEE530500BFB7EF4",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 1,
+              "reason": "Closest visual neighbor is row 8 of this atlas. The same brunette curl silhouette and lower-face crops look too similar at interface size."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-26",
+          "sha256": "0D2EBB612FB709E52A43C937D3018FDB1246CA1B4CADBED8A9BFD7B06CCEE5D8",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": []
+        },
+        {
+          "atlas": "atlas-27",
+          "sha256": "C05B714BD90BC5B7B7187CA319B4A4352E39C927EA3569AC379A0613A21C0CEB",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": [
+            {
+              "row": 2,
+              "reason": "Strong resemblance to approved 01 row 8 and the earlier atlas-15 twist-haired lineage."
+            },
+            {
+              "row": 5,
+              "reason": "Strong resemblance to the earlier atlas-15 row 1 red-curled, freckled lineage."
+            },
+            {
+              "row": 6,
+              "reason": "Rounded dark-curl silhouette and facial pattern are too close to approved 02 row 1 and 03 row 7 at thumbnail size."
+            }
+          ]
+        },
+        {
+          "atlas": "atlas-28",
+          "sha256": "00CF0F07A21605C0EC8B8ACC3DCC87AE651EBE7039A889AAB2A9C0075EDDC5FB",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": []
+        },
+        {
+          "atlas": "atlas-29",
+          "sha256": "C88A484AFAD196F4D425706C4C327E67D20AA58AB228C9B463A54EE784284502",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": []
+        },
+        {
+          "atlas": "atlas-30",
+          "sha256": "399A9FA139E8427F5E36730AE4F62AF2356DE4E55FE15DF2A3EC0D0AEE66F6E0",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": []
+        },
+        {
+          "atlas": "atlas-31",
+          "sha256": "F1894946335F5D83AE378787689A2F26D4184CF620D130F9E0AA1F47D5CD9CFF",
+          "width": 1254,
+          "height": 1254,
+          "heldRows": []
+        }
+      ],
+      "deliveredLineages": 112,
+      "ageImages": 896,
+      "portraitBytes": 3385966
     }
   ]
 }
