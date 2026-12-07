@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
-import { ArrowRight, Pencil, Search, Star } from "lucide-react";
+import { ArrowRight, Pencil, Search, SlidersHorizontal, Star } from "lucide-react";
 import { useGameStore } from "@/stores/gameStore";
 import type { WatchlistTag } from "@/engine/core/types";
 import { Button } from "@/components/ui/button";
@@ -90,6 +90,8 @@ export function ProspectLedger({ view }: { view: "watchlist" | "scoutedArchive" 
   const [editing, setEditing] = useState<string | null>(null);
   const [rating, setRating] = useState<string | null>(null);
   const [limit, setLimit] = useState(40);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterCount = Number(Boolean(tag)) + Number(Boolean(status)) + Number(sort !== "recentSource" || tie !== "name");
   const watchlist = view === "watchlist";
   const players = useMemo(() => gameState ? collectKnownScoutedPlayers(gameState) : [], [gameState]);
   const scoped = useMemo(() => watchlist ? players.filter((player) => player.watched) : players, [players, watchlist]);
@@ -112,11 +114,15 @@ export function ProspectLedger({ view }: { view: "watchlist" | "scoutedArchive" 
     <GameLayout>
       <section data-tutorial-id="prospect-ledger" aria-label={watchlist ? "Watchlist workspace" : "Scouted archive workspace"} className="game-workspace mx-auto w-full px-4 pb-12 pt-5 sm:px-7 lg:px-10">
         <ProspectWorkspaceTabs active={view} />
-        <header className="flex flex-wrap items-end justify-between gap-3 py-6">
-          <div><h1 className="font-editorial text-4xl text-[var(--foreground)]">{watchlist ? "Watchlist" : "Scouted archive"}</h1>
-            <p className="mt-1 text-sm text-[var(--muted-foreground)]">{scoped.length} {scoped.length === 1 ? "prospect" : "prospects"} {watchlist ? "on your list" : "in your records"}</p>
+        <header className="flex flex-wrap items-end justify-between gap-3 py-4 sm:py-6">
+          <div><h1 className="dossier-title">{watchlist ? "Watchlist" : "Scouted archive"}</h1>
+            <p className="mt-1 text-sm text-quiet">{scoped.length} {scoped.length === 1 ? "prospect" : "prospects"} {watchlist ? "on your list" : "in your records"}</p>
           </div>
-          <Button variant="outline" disabled={selected.length < 2} onClick={() => setScreen("playerComparison")}>Compare selected ({selected.length}/3)<ArrowRight size={16} aria-hidden="true" /></Button>
+          {selected.length > 0 && (
+            <Button variant="outline" disabled={selected.length < 2} onClick={() => setScreen("playerComparison")}>
+              Compare selected ({selected.length}/3)<ArrowRight size={16} aria-hidden="true" />
+            </Button>
+          )}
         </header>
         {!watchlist && <div role="group" aria-label="Prospect book view" className="mb-3 flex flex-wrap gap-x-2">
           {(["all", "unassessed", "lastVisit"] as const).map(value => <Button key={value} type="button"
@@ -129,23 +135,41 @@ export function ProspectLedger({ view }: { view: "watchlist" | "scoutedArchive" 
           <p className="text-[var(--muted-foreground)]">{watchlist ? "Star a prospect to follow their career and keep notes here." : "Players appear here when you discover, follow or record evidence about them."}</p>
           {watchlist && <Button variant="outline" className="mt-4" onClick={() => setScreen("scoutedArchive")}>Browse scouted archive</Button>}
         </div> : <>
-          <div className="flex flex-wrap items-end gap-3 border-y border-[var(--border)] py-4">
-            <label className={label + " min-w-44 flex-1"}>Search prospects
+
+          <div className="flex flex-wrap items-end gap-3 border-y border-[var(--border)] py-3">
+            <label className={label + " min-w-0 flex-1 sm:min-w-44"}>
+              Search prospects
               <span className="relative"><Search size={16} aria-hidden="true" className="absolute left-3 top-3.5"/>
                 <input type="search" className={field + " w-full pl-9"} value={search} onChange={(event) => { setSearch(event.target.value); setLimit(40); }} placeholder="Name, club or position" />
               </span>
             </label>
-            <label className={label}>Status<select className={field} value={status} onChange={(event) => { setStatus(event.target.value); setLimit(40); }}>
-              <option value="">All statuses</option>{["Unsigned", "Placed", "Signed", "Retired"].map((item) => <option key={item}>{item}</option>)}
-            </select></label>
-            <label className={label}>Tag<select className={field} value={tag} onChange={(event) => { setTag(event.target.value); setLimit(40); }}>
-              <option value="">All tags</option><TagOptions />
-            </select></label>
-            {(["Sort by", "Then by"] as const).map((title, index) => <label key={title} className={label}>{title}
-              <select className={field} value={index === 0 ? sort : tie} onChange={(event) => (index === 0 ? setSort : setTie)(event.target.value as Sort)}>
-                {Object.entries(SORTS).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-              </select>
-            </label>)}
+            <Button
+              type="button"
+              variant="outline"
+              className="shrink-0 px-3 md:hidden"
+              aria-expanded={filtersOpen}
+              aria-controls="prospect-ledger-filters"
+              onClick={() => setFiltersOpen(!filtersOpen)}
+            >
+              <SlidersHorizontal size={16} aria-hidden="true" />
+              Filters{filterCount > 0 ? ` (${filterCount})` : ""}
+            </Button>
+            <div
+              id="prospect-ledger-filters"
+              className={`${filtersOpen ? "grid" : "hidden"} w-full grid-cols-2 gap-3 md:flex md:w-auto md:flex-wrap`}
+            >
+              <label className={label}>Status<select className={field + " w-full"} value={status} onChange={(event) => { setStatus(event.target.value); setLimit(40); }}>
+                <option value="">All statuses</option>{["Unsigned", "Placed", "Signed", "Retired"].map((item) => <option key={item}>{item}</option>)}
+              </select></label>
+              <label className={label}>Tag<select className={field + " w-full"} value={tag} onChange={(event) => { setTag(event.target.value); setLimit(40); }}>
+                <option value="">All tags</option><TagOptions />
+              </select></label>
+              {(["Sort by", "Then by"] as const).map((title, index) => <label key={title} className={label}>{title}
+                <select className={field + " w-full"} value={index === 0 ? sort : tie} onChange={(event) => (index === 0 ? setSort : setTie)(event.target.value as Sort)}>
+                  {Object.entries(SORTS).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+                </select>
+              </label>)}
+            </div>
           </div>
           {!filtered.length ? <p role="status" className="py-6 text-sm text-[var(--muted-foreground)]">No prospects match these filters.</p> :
             <div className="overflow-x-auto">

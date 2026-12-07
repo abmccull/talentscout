@@ -1,3 +1,7 @@
+import type { ActivityType } from "../core/types/activities";
+import type { GroundSnapshot } from "../world/observationGroundTypes";
+import type { WitnessedGround } from "../fieldwork/witnessedGround";
+
 export type OpeningCaseStage =
   | "observation"
   | "decision"
@@ -26,6 +30,11 @@ export interface OpeningCaseState {
   discoveryRecordCreated: boolean;
   selectedChoiceId?: OpeningCaseChoiceId;
   decisionId?: string;
+  witnessedVisit?: {
+    activityType: ActivityType;
+    markId: string;
+    ground?: WitnessedGround & Pick<GroundSnapshot, "setting" | "indoor" | "weather" | "crowd">;
+  };
 }
 
 export interface OpeningCaseProjection {

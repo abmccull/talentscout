@@ -8,7 +8,7 @@
  * provides position-aware, form-aware, and scouting-relevant descriptions.
  */
 
-import { samplePoisson, type RNG } from "@/engine/rng";
+import type { RNG } from "@/engine/rng";
 import {
   type Fixture,
   type Weather,
@@ -24,13 +24,14 @@ import {
   type TacticalMatchup,
 } from "@/engine/core/types";
 import { generateCommentary } from "./recordedCommentary";
-import { applyTacticalModifiers, getTacticalQualityModifier } from "./tactics";
+import { applyTacticalModifiers, calculateTacticalMatchup, getTacticalQualityModifier } from "./tactics";
 
 import { generateCardEvents } from "./discipline";
 import { getFieldworkProblem } from "../fieldwork/incidents";
 import { trialRoutes } from "../reports/trialFootball";
 import { describeOfficialEvent, officialPassages, type OfficialMatchSheet } from "./officialPassages";
-import { playGoals, starter, type MatchAppearance } from "./simulatedEvents";
+import { starter, type MatchAppearance } from "./simulatedEvents";
+import { CAUSAL_FIXTURE_RULES, simulateFixtureChances } from "./causalFixture";
 
 export interface MatchContext {
   official?: OfficialMatchSheet;
@@ -769,7 +770,10 @@ export function generateMatchPhases(rng: RNG, context: MatchContext): MatchPhase
     phases.push(adjudicated);
   }
 
-  const goals = attendedScoring(rng, home, away);
+  const { homeScorers, awayScorers } = simulateFixtureChances(
+    rng.fork(CAUSAL_FIXTURE_RULES), home, away, context.weather, undefined, context.tacticalMatchup,
+  );
+  const goals = [...homeScorers, ...awayScorers].sort((a, b) => a.minute - b.minute);
   for (const goal of goals) {
     const phase = phases.slice().reverse().find((p) => p.minute <= goal.minute) ?? phases[0];
     // The first passage can begin after an early goal. Include its true time.
@@ -855,23 +859,17 @@ function observeOfficialMatch(rng: RNG, context: MatchContext, sheet: OfficialMa
   });
 }
 
-function attendedScoring(rng: RNG, home: MatchAppearance[], away: MatchAppearance[]) {
-  const strength = (team: MatchAppearance[]) => {
-    const starters = team.filter((p) => p.started);
-    return starters.reduce((sum, p) => sum + p.player.currentAbility, 0) / Math.max(1, starters.length);
-  };
-  const homeStrength = strength(home) * 1.08;
-  const share = homeStrength / Math.max(1, homeStrength + strength(away));
-  return [
-    ...playGoals(rng, home, samplePoisson(2.45 * share, rng)),
-    ...playGoals(rng, away, samplePoisson(2.45 * (1 - share), rng)),
-  ].sort((a, b) => a.minute - b.minute);
-}
-
 /** Standalone result for callers without a watched event stream. */
-export function simulateMatchResult(rng: RNG, _home: Club, _away: Club, homePlayers: Player[], awayPlayers: Player[]) {
-  const scorers = attendedScoring(rng, homePlayers.map(starter), awayPlayers.map(starter));
-  const homeIds = new Set(homePlayers.map((p) => p.id));
-  const homeGoals = scorers.filter((g) => homeIds.has(g.playerId)).length;
-  return { homeGoals, awayGoals: scorers.length - homeGoals, scorers };
+export function simulateMatchResult(rng: RNG, home: Club, away: Club, homePlayers: Player[], awayPlayers: Player[]) {
+  const tactics = home.tacticalStyle && away.tacticalStyle
+    ? calculateTacticalMatchup(home.tacticalStyle, away.tacticalStyle)
+    : undefined;
+  const { homeScorers, awayScorers } = simulateFixtureChances(
+    rng.fork(CAUSAL_FIXTURE_RULES), homePlayers.map(starter), awayPlayers.map(starter), "clear", undefined, tactics,
+  );
+  return {
+    homeGoals: homeScorers.length,
+    awayGoals: awayScorers.length,
+    scorers: [...homeScorers, ...awayScorers].sort((a, b) => a.minute - b.minute),
+  };
 }

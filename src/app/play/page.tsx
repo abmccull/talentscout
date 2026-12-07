@@ -114,6 +114,47 @@ function ActiveScreen({ onSave }: { onSave: () => void }) {
     setScreen: state.setScreen,
   })));
   const resolvedScreen = resolveGameScreenForBuild(currentScreen, hasActiveCareer);
+  const screenRef = useRef<HTMLDivElement>(null);
+  const previousScreen = useRef(resolvedScreen);
+  const keyboardInput = useRef(false);
+
+  useEffect(() => {
+    const keyboard = () => { keyboardInput.current = true; };
+    const pointer = () => { keyboardInput.current = false; };
+    const click = (event: MouseEvent) => { keyboardInput.current = event.detail === 0; };
+    window.addEventListener("keydown", keyboard, true);
+    window.addEventListener("pointerdown", pointer, true);
+    window.addEventListener("click", click, true);
+    return () => {
+      window.removeEventListener("keydown", keyboard, true);
+      window.removeEventListener("pointerdown", pointer, true);
+      window.removeEventListener("click", click, true);
+    };
+  }, []);
+
+  useEffect(() => {
+    const changed = previousScreen.current !== resolvedScreen;
+    previousScreen.current = resolvedScreen;
+    const screen = screenRef.current;
+    if (!changed || !keyboardInput.current || !screen) return;
+
+    // Workspaces mount through dynamic imports. Follow the landmark into the
+    // new tree after its real contents arrive, and leave explicit focus alone.
+    const focusWorkspace = () => {
+      if (!keyboardInput.current || document.activeElement !== document.body) return true;
+      const target = screen.querySelector<HTMLElement>("main");
+      if (!target) return false;
+      if (target.tabIndex < 0) target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      return document.activeElement === target;
+    };
+    if (focusWorkspace()) return;
+    const observer = new MutationObserver(() => {
+      if (focusWorkspace()) observer.disconnect();
+    });
+    observer.observe(screen, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [resolvedScreen]);
 
   useEffect(() => {
     if (resolvedScreen !== currentScreen) {
@@ -128,9 +169,13 @@ function ActiveScreen({ onSave }: { onSave: () => void }) {
   return (
     <div
       key={resolvedScreen}
+      ref={screenRef}
       data-game-screen={resolvedScreen}
       className="game-screen-enter"
     >
+      {resolvedScreen === "openingDiscovery" && (
+        <div id="game-mentor-standalone" className="mx-auto max-w-6xl px-4 pt-3 empty:hidden sm:px-8" />
+      )}
       <ScreenContent currentScreen={resolvedScreen} />
     </div>
   );

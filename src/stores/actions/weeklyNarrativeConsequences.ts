@@ -36,6 +36,7 @@ import {
 } from "@/engine/world/worldConditionArcs";
 import { reconcileRivalCampaignDecisions } from "./weeklyRivalCampaigns";
 import { projectCurrentPlayerCareerEnvironment } from "@/engine/world/developmentEnvironment";
+import { offerVeteranCaseFollowThrough } from "@/engine/youth/veteranCaseFollowThrough";
 
 export function registerNarrativeDecisions(
   state: GameState,
@@ -466,6 +467,7 @@ export function processWeeklyConsequenceLifecycle(state: GameState): GameState {
   };
   updated = reconcileAgencyDilemmaDecisions(updated, date);
   updated = reconcileRivalCampaignDecisions(updated, date);
+  updated = offerVeteranCaseFollowThrough(updated);
   const synchronized = synchronizeConsequenceMetrics(
     updated,
     updated.consequenceState,

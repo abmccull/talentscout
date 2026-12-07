@@ -130,7 +130,7 @@ export function playDiscipline(rng: RNG, fixtureId: string, lineup: MatchAppeara
   return played;
 }
 
-function onPitch(appearance: MatchAppearance, minute: number): boolean {
+export function onPitch(appearance: MatchAppearance, minute: number): boolean {
   return minute > appearance.entered && (minute < appearance.left || (minute === 90 && appearance.left === 90 && !appearance.dismissed));
 }
 

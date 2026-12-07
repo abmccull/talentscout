@@ -31,7 +31,8 @@ export interface WeekDecision {
 }
 
 export function canMarkPersonalVisit(activity: Activity | null): boolean {
-  return Boolean(activity && activity.type !== "attendMatch" && activity.observationGround &&
+  if (activity?.type === "attendMatch") return Boolean(activity.targetId);
+  return Boolean(activity && activity.observationGround &&
     (activity.fieldVisitReturn || activity.eyeTestFollowUp || activity.commissionVisitId || activity.mandateVisit || activity.staffReferralWatch || ACTIVITY_MODE_MAP[activity.type] === "fullObservation"));
 }
 
@@ -93,7 +94,7 @@ export function bookedDayDecision(state: GameState, day: number, dayResult?: Day
   const activity = state.schedule.activities[day];
   if (!activity) return;
   const key = getInteractiveActivityCompletionKey(activity, day);
-  if (activity.attendPersonally && canMarkPersonalVisit(activity) && !deferred.includes("watch:" + key)
+  if (activity.type !== "attendMatch" && activity.attendPersonally && canMarkPersonalVisit(activity) && !deferred.includes("watch:" + key)
     && isCurrentOwnerCommissionSlot(state, activity, day) && canAttendBookedMandateVisit(state, activity, day) && canRunEmployerTrial(state, activity)
     && (!dayResult || buildInteractivePlayerPool(dayResult, state).length > 0)
     && !state.completedInteractiveSessions?.includes(key)) return { kind: "watch", id: "watch:" + key, day,

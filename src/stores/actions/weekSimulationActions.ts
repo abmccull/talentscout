@@ -102,7 +102,7 @@ export function createWeekSimulationActions(
     ...createWeekDecisionActions(get, set),
     // ── Day-by-day simulation actions ────────────────────────────────────────
 
-  startWeekSimulation: () => {
+  startWeekSimulation: (fixturePolicy?: "standing") => {
     const loadedGameState = get().gameState;
     if (!loadedGameState) return;
     let gameState = loadedGameState;
@@ -185,7 +185,7 @@ export function createWeekSimulationActions(
         gameState: resolvedExpiryState,
         weekSimulation: null,
       });
-      get().startWeekSimulation();
+      get().startWeekSimulation(fixturePolicy);
       return;
     }
 
@@ -195,10 +195,10 @@ export function createWeekSimulationActions(
       return;
     }
 
-    // Gate: play all scheduled attendMatch fixtures interactively first
-    // Youth scouts skip — they cannot attend first-team matches.
+    // Standing instructions resolve routine fixtures in the world tick.
+    // An explicitly personal fixture still opens the canonical Watch.
     if (gameState.scout.primarySpecialization !== "youth") {
-      const pendingFixtureIds = get().getPendingMatches();
+      const pendingFixtureIds = get().getPendingMatches(fixturePolicy === "standing");
       if (pendingFixtureIds.length > 0) {
         get().startMatch(pendingFixtureIds[0]);
         return;
@@ -624,6 +624,7 @@ export function createWeekSimulationActions(
 
     set({
       weekSimulation: restoreDecisionDays(gameState, {
+        ...(fixturePolicy === "standing" && { settleFixturesWithStandingInstructions: true }),
         dayResults,
         currentDay: 0,
         pendingWorldTick: false,

@@ -210,9 +210,9 @@ function CountryMarker({
 
   return (
     <g
-      role="button"
-      aria-label={`${country.label}${isCurrent ? " (current location)" : ""}${hasActiveAssignment ? ", active assignment" : ""}, ${WORLD_TERMS.familiarity.shortLabel.toLowerCase()} ${familiarity}%, ${WORLD_TERMS.regionalKnowledge.shortLabel.toLowerCase()} ${knowledgeLevel}%`}
-      tabIndex={onClick ? 0 : -1}
+      role={onClick ? "button" : undefined}
+      aria-label={onClick ? `${country.label}${isCurrent ? " (current location)" : ""}${hasActiveAssignment ? ", active assignment" : ""}, ${WORLD_TERMS.familiarity.shortLabel.toLowerCase()} ${familiarity}%, ${WORLD_TERMS.regionalKnowledge.shortLabel.toLowerCase()} ${knowledgeLevel}%` : undefined}
+      tabIndex={onClick ? 0 : undefined}
       style={{
         cursor: onClick ? "pointer" : "default",
         opacity: visible ? 1 : 0,
@@ -227,8 +227,8 @@ function CountryMarker({
       }}
       onFocus={() => setHovered(true)}
       onBlur={() => setHovered(false)}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onMouseEnter={onClick ? () => setHovered(true) : undefined}
+      onMouseLeave={onClick ? () => setHovered(false) : undefined}
     >
       {isCurrent && <CurrentLocationRing cx={x} cy={y} />}
 
@@ -415,9 +415,10 @@ export function WorldMap({
     <svg
       ref={ref}
       viewBox="0 0 800 450"
-      preserveAspectRatio="xMidYMid slice"
-      aria-label="World scouting map showing all scoutable countries"
-      role="group"
+      preserveAspectRatio={onCountryClick ? "xMidYMid meet" : "xMidYMid slice"}
+      aria-label={onCountryClick ? "World scouting map showing all scoutable countries" : undefined}
+      aria-hidden={!onCountryClick || undefined}
+      role={onCountryClick ? "group" : undefined}
       className="absolute inset-0 h-full w-full"
     >
       <GradientDefs />

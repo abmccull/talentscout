@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { GameLayout } from "./GameLayout";
 import { Button } from "@/components/ui/button";
-import { fieldAreaLabels, isFieldArea } from "@/engine/fieldwork/areas";
+import { fieldAreaLabels, isFieldArea, openingFieldArea } from "@/engine/fieldwork/areas";
 import { officialLineup } from "@/engine/match/officialFieldwork";
 import { BackingMatchBrief } from "./calendar/BackingWatchMatchBrief";
 import { FieldTerms } from "./observation/FieldTerms";
@@ -78,14 +78,14 @@ export function MatchScreen() {
         spell.subjectId ? "You kept watching " + name(spell.subjectId) + ". This spell gave you no clear action to file." : "There was no clear action to record in this spell."}</p>}
       <ul className="space-y-4">{spell.accounts.map(fact => {
         const marked = visit.marks.includes(fact.id);
+        const area = fact.publicSheet ? undefined : openingFieldArea(fact.problemId);
         return <li key={fact.id} className="border-l-2 border-[var(--border)] pl-3">
           <p className="text-sm font-semibold">{fact.minute}′ · {fact.playerName}{fact.publicSheet && " · Public match sheet"}</p>
           <p className="mt-1 leading-relaxed">{fact.detail}</p>
           {fact.people.length > 1 && <p className="mt-1 text-sm text-[var(--muted-foreground)]">
             {fact.people.map(person => person.job + " · " + person.name).join(" / ")}
           </p>}
-          {diagram && !fact.publicSheet && fact.people.length > 1 && <FieldDiagram problemId={fact.problemId} subject={fact.playerName}
-            others={fact.people.filter(p => p.id !== fact.playerId).map(p => p.job + " · " + p.name)} />}
+          {diagram && area && <FieldDiagram area={area} />}
           <Button size="sm" variant="outline" className="mt-2 min-h-11" disabled={marked} onClick={() => markMatchAccount(fact.id)}
             aria-label={(marked ? "Marked" : fact.publicSheet ? "Save sheet entry for" : "Mark") + " " + fact.playerName + " at " + fact.minute + " minutes"}>{marked ? "Marked in notebook" : fact.publicSheet ? "Save sheet entry" : "Mark observation"}</Button>
           {marked && !Object.values(game.reports).some(r => fact.publicSheet ? r.publicMatchSheet?.some(row=>row.factId===fact.id) : r.evidenceObservationIds?.includes("fieldmark/"+fixture.id+"/"+fact.playerId))
@@ -125,8 +125,8 @@ export function MatchScreen() {
         </div>}
       </>}
     </section>
-    {spell.accounts.some(a => a.people.length > 1) && <label className="inline-flex min-h-11 items-center gap-2 text-sm">
-      <input type="checkbox" checked={diagram} onChange={e => setDiagram(e.target.checked)} /> Show player relationships
+    {spell.accounts.some(fact => !fact.publicSheet && openingFieldArea(fact.problemId)) && <label className="inline-flex min-h-11 items-center gap-2 text-sm">
+      <input type="checkbox" checked={diagram} onChange={e => setDiagram(e.target.checked)} /> Show pitch areas
     </label>}
     <p className="text-sm" role="status" aria-live="polite">{visit.marks.length} {visit.marks.length === 1 ? "observation" : "observations"} marked</p>
     {visit.spells.length > 1 && <label className="block text-sm">Review a witnessed spell

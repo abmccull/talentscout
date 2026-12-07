@@ -126,6 +126,8 @@ export interface Fixture {
   scorers?: Array<{ playerId: string; minute: number; assistId?: string }>;
   weather?: Weather;
   simulationDetail?: "full" | "abstract";
+  /** Omitted for results settled by the original fixture rules. */
+  resolutionRules?: "causal.1";
 }
 
 /** A single club's row in a league standings table. */

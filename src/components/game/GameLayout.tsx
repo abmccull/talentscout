@@ -379,7 +379,6 @@ export function GameLayout({
   const sidebarRef = useRef<HTMLElement | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const sidebarCloseRef = useRef<HTMLButtonElement | null>(null);
-  const previousScreenRef = useRef<GameScreen | null>(null);
 
   useEffect(() => {
     const media = window.matchMedia("(max-width: 767px)");
@@ -417,11 +416,6 @@ export function GameLayout({
     // deeply placed action is brought into view. Reset both scroll owners so
     // the next workspace always opens with its title and primary context.
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-    if (previousScreenRef.current !== null && previousScreenRef.current !== currentScreen) {
-      main.focus({ preventScroll: true });
-    }
-
-    previousScreenRef.current = currentScreen;
   }, [currentScreen]);
 
   if (!hasGame) return null;
@@ -623,7 +617,7 @@ export function GameLayout({
         aria-hidden={mobileDrawerHidden || undefined}
         inert={mobileDrawerHidden || undefined}
         className={`
-        fixed inset-y-0 left-0 z-50 flex w-72 md:w-60 flex-col border-r border-white/10 bg-[#0b0e12]
+        fixed inset-y-0 left-0 z-50 flex w-72 md:w-48 lg:w-60 flex-col border-r border-white/10 bg-[#0b0e12]
         transform transition-transform duration-200 ease-in-out
         md:static md:translate-x-0
         ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}
@@ -730,7 +724,7 @@ export function GameLayout({
                       </span>
                     )}
                     {isNew && !isLocked && lockState !== "preview" && (
-                      <span className="rounded-full bg-[color:var(--success)]/20 px-1.5 py-0.5 text-eyebrow font-bold text-[color:var(--success)]">
+                      <span className="rounded-full bg-[color:var(--success)]/20 px-1.5 py-0.5 text-eyebrow font-bold text-[var(--foreground)]">
                         New
                       </span>
                     )}
@@ -883,6 +877,7 @@ export function GameLayout({
         )}
         {!watchChrome && guidedSessionActive && <div className="relative z-20 flex justify-end px-3"><GuidedChecklist /></div>}
         {!watchChrome && <AchievementToast />}
+        <div id="game-mentor-inline" className="mx-auto max-w-6xl px-4 pt-3 empty:hidden sm:px-8" />
         {children}
       </main>
     </div>

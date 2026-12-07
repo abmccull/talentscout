@@ -1,3 +1,4 @@
+import type { CareerDismissal } from "@/engine/career/careerAttempt";
 import type {
   ActionableGossipItem,
   Activity,
@@ -260,6 +261,8 @@ export interface GameStoreState {
   isResolvingSaveConflict: boolean;
   autosaveError: string | null;
   saveRecoveryNotice: string | null;
+  careerDismissal: CareerDismissal | null;
+  dismissCareerDismissal: () => void;
 
   selectedScenarioId: string | null;
   setSelectedScenario: (id: string | null) => void;
@@ -280,7 +283,7 @@ export interface GameStoreState {
   dismissSeasonAwards: () => void;
 
   startNewGame: (config: NewGameConfig) => Promise<void>;
-  loadGame: (state: unknown, recoveryNotice?: string, playerExperience?: import("@/lib/playerExperience").PlayerExperienceRecord) => void | Promise<void>;
+  loadGame: (state: unknown, recoveryNotice?: string, playerExperience?: import("@/lib/playerExperience").PlayerExperienceRecord, isCurrent?: () => boolean) => void | boolean | Promise<void | boolean>;
   saveGame: () => GameState | null;
   flushGameplaySave: () => Promise<void>;
 
@@ -300,7 +303,7 @@ export interface GameStoreState {
   unscheduleActivity: (dayIndex: number) => void;
   setWeeklyIntent: (intentId: WeeklyIntentId) => void;
   setDelegationPolicy: (policyId: DelegationPolicyId) => void;
-  requestWeekAdvance: () => void;
+  requestWeekAdvance: (fixturePolicy?: "standing") => void;
   advanceWeek: () => void;
   advanceWeekAsync: () => Promise<void>;
   isAdvancingWeek: boolean;
@@ -324,7 +327,7 @@ export interface GameStoreState {
   resolveSeasonEvent: (eventId: string, choiceIndex: number) => void;
 
   weekSimulation: WeekSimulationState | null;
-  startWeekSimulation: () => void;
+  startWeekSimulation: (fixturePolicy?: "standing") => void;
   continueToNextDecision: () => Promise<void>;
   deferWeekDecision: (id: string) => void;
   setPersonalVisit: (dayIndex: number, attend: boolean) => void;
@@ -608,7 +611,7 @@ export interface GameStoreState {
     selectedPerkIds: string[],
   ) => Promise<void>;
 
-  getPendingMatches: () => string[];
+  getPendingMatches: (personalOnly?: boolean) => string[];
   getPlayer: (id: string) => Player | undefined;
   getClub: (id: string) => Club | undefined;
   getLeague: (id: string) => League | undefined;

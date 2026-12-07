@@ -7,8 +7,8 @@ import { Clock3, LockKeyhole, Phone, Users } from "lucide-react";
 import { ChoiceCard } from "@/components/ui/ChoiceCard";
 import { YouthPortraitWithFallback } from "@/components/game/YouthPortrait";
 import { ScreenBackground } from "@/components/ui/screen-background";
-import { useAudio } from "@/lib/audio/useAudio";
 import { useGameStore } from "@/stores/gameStore";
+import { fieldGroundArt } from "./observation/fieldGroundArt";
 import {
   buildOpeningCaseProjection,
   getOpeningCaseChoices,
@@ -26,19 +26,20 @@ export function OpeningDiscoveryScreen() {
   const resolveChoice = useGameStore((state) => state.resolveOpeningDiscoveryChoice);
   const setScreen = useGameStore((state) => state.setScreen);
   const activeSession = useGameStore((state) => state.activeSession);
-  const { playStinger } = useAudio();
   const [pendingChoice, setPendingChoice] = useState<OpeningCaseChoiceId | null>(null);
   const projection = gameState ? buildOpeningCaseProjection(gameState) : null;
   const choices = gameState ? getOpeningCaseChoices(gameState) : [];
   const veteranPrologue = gameState?.veteranPrologue;
+  const visit = gameState?.openingCase?.witnessedVisit;
   const youth = gameState?.openingCase
     ? gameState.unsignedYouth[gameState.openingCase.youthId]
     : undefined;
-  const latestJournal = gameState && projection
-    ? Object.values(gameState.reflectionJournal ?? {})
-        .filter((entry) => entry.playerIds.includes(projection.playerId))
-        .sort((left, right) => right.createdAt - left.createdAt)[0]
-    : undefined;
+  const entries = gameState && projection ? Object.values(gameState.reflectionJournal ?? {})
+    .filter(entry => entry.playerIds.includes(projection.playerId)) : [];
+  const latestJournal = visit
+    ? entries.find(entry => entry.eyeTestMarks?.some(mark => mark.id === visit.markId))
+    : entries.sort((left, right) => right.createdAt - left.createdAt)[0];
+  const witnessedMark = visit && latestJournal?.eyeTestMarks?.find(mark => mark.id === visit.markId);
   const breakthrough = latestJournal?.flaggedMoments
     ?.find((moment) => moment.playerId === projection?.playerId);
   const hypothesis = latestJournal?.hypotheses
@@ -53,7 +54,8 @@ export function OpeningDiscoveryScreen() {
 
   if (!gameState || !projection || !youth) return null;
 
-  const background = veteranPrologue?.templateId === "data-anomaly"
+  const background = visit?.ground ? fieldGroundArt(visit.ground)
+    : veteranPrologue?.templateId === "data-anomaly"
     ? "/images/backgrounds/reports-desk.png"
     : veteranPrologue?.templateId === "international-limited-access"
       ? "/images/backgrounds/world-map.png"
@@ -61,12 +63,11 @@ export function OpeningDiscoveryScreen() {
         ? "/images/backgrounds/rivals-binoculars.png"
         : ["followUpSession", "parentCoachMeeting"].includes(veteranPrologue?.activityType ?? "")
           ? "/images/backgrounds/network-lounge.png"
-          : "/images/backgrounds/match-atmosphere.png";
+          : undefined;
 
   const handleChoice = (choiceId: OpeningCaseChoiceId) => {
     if (pendingChoice) return;
     setPendingChoice(choiceId);
-    playStinger("discovery");
     resolveChoice(choiceId);
   };
 
@@ -76,7 +77,7 @@ export function OpeningDiscoveryScreen() {
       aria-labelledby="opening-discovery-heading"
       data-testid="opening-discovery"
     >
-      <ScreenBackground src={background} opacity={0.9} />
+      {background && <ScreenBackground src={background} opacity={0.9} />}
       <div className="relative z-10 mx-auto w-full max-w-6xl px-4 py-5 sm:px-8 sm:py-8">
         <header className="mb-7 flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--border)] pb-4">
           <div>
@@ -130,7 +131,8 @@ export function OpeningDiscoveryScreen() {
               <div>
                 <h2 className="dossier-eyebrow">{projection.signalLabel}</h2>
                 <p className="mt-2 text-sm leading-6">
-                  {breakthrough?.description
+                  {witnessedMark?.description
+                    ?? breakthrough?.description
                     ?? veteranPrologue?.evidenceBeats[1].focused
                     ?? "No clear passage was retained. Keep the uncertainty in your report instead of inventing a strength."}
                 </p>

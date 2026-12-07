@@ -105,11 +105,11 @@ describe("career references from professional placements", () => {
     expect(earned.scout.careerTier).toBe(2);
     expect(canChooseCareerPath(earned.scout, { ...funded, balance: 500 }, state)).toBe(true);
     expect(canChooseCareerPath(working, funded, state)).toBe(false);
-    expect(canChooseCareerPath({ ...earned.scout, reportsSubmitted: 4 }, funded, state)).toBe(false);
+    expect(canChooseCareerPath({ ...earned.scout, reportsSubmitted: 3 }, funded, state)).toBe(false);
     expect(canChooseCareerPath(earned.scout, { ...funded, balance: 499 }, state)).toBe(false);
     expect(canChooseCareerPath({ ...earned.scout, careerPathChosen: true }, funded, state)).toBe(false);
     expect(canChooseCareerPath({ ...earned.scout, id: "another-scout" }, funded, state)).toBe(false);
-    expect(advance({ ...working, reportsSubmitted: 4 }).decision.blockers).toContain("reports");
+    expect(advance({ ...working, reportsSubmitted: 3 }).decision.blockers).toContain("reports");
     expect(advance(working, { ...funded, balance: 999 }).decision.blockers).toContain("balance");
     expect(advance({ ...working, careerPath: "club" }).decision.blockers).toContain("careerPath");
 
@@ -120,6 +120,29 @@ describe("career references from professional placements", () => {
     const ordinary = attemptCareerTierAdvancement(recognized, funded, "independentMilestone");
     expect(ordinary.decision.eligible).toBe(true);
     expect(canChooseCareerPath(ordinary.scout, funded)).toBe(true);
+  });
+
+  it("credits two completed Youth registrations once toward the report gate while preserving standing and cash", () => {
+    const state = referenceState(signing("keeper", "city"), signing("wing", "city"));
+    const working = { ...scout, reportsSubmitted: 4, reputation: 20 };
+    const funded = { ...finances, balance: 1_000 };
+    const advance = (candidate = working, accounts = funded, portfolio = state) =>
+      attemptCareerTierAdvancement(candidate, accounts, "independentMilestone", portfolio);
+    const earned = advance();
+    expect(earned.decision.eligible).toBe(true);
+    expect(earned.scout.careerTier).toBe(2);
+    expect(canChooseCareerPath(earned.scout, { ...funded, balance: 500 }, state)).toBe(true);
+    expect(canChooseCareerPath(earned.scout, { ...funded, balance: 499 }, state)).toBe(false);
+    expect(advance(working, { ...funded, balance: 999 }).decision.blockers).toEqual(["balance"]);
+    expect(advance({ ...working, reportsSubmitted: 3 }).decision.blockers).toEqual(["reports"]);
+    expect(advance({ ...working, primarySpecialization: "firstTeam" }).decision.blockers).toEqual(["reports"]);
+    expect(advance({ ...working, reputation: 18 }).decision.blockers).toEqual(["reputation"]);
+    const duplicated = referenceState(signing("keeper", "city"));
+    duplicated.alumniRecords.push({ ...duplicated.alumniRecords[0], id: "duplicated-keeper" });
+    duplicated.playerMovementHistory.push({ ...duplicated.playerMovementHistory[0], id: "duplicated-registration" });
+    expect(advance(working, funded, duplicated).decision.blockers).toEqual(["reports"]);
+    expect(canChooseCareerPath(earned.scout, funded, duplicated)).toBe(false);
+    expect(advance(working, funded, { ...state, playerMovementHistory: [] }).decision.blockers).toEqual(["reports"]);
   });
 
   it("requires reputation, retainers and qualifications again on the established professional ladder", () => {
@@ -138,18 +161,26 @@ describe("career references from professional placements", () => {
 
 it("shows both earned paths and their live qualifying references in Career", () => {
   const state = eligibleReferences();
-  const renderAt = (candidate: typeof scout) => {
-    const eligible = canChooseCareerPath(candidate, finances, state);
+  const renderAt = (candidate: typeof scout, accounts = finances, portfolio = state) => {
+    const eligible = canChooseCareerPath(candidate, accounts, portfolio);
     return renderToStaticMarkup(createElement(CareerPathChoicePanel, {
-      gameState: { ...state, scout: candidate, finances }, eligible, onClub() {}, onIndependent() {},
+      gameState: { ...portfolio, scout: candidate, finances: accounts }, eligible, onClub() {}, onIndependent() {},
     }));
   };
   const newcomer = { ...scout, reportsSubmitted: 5, reputation: 12 };
-  const early = renderAt(newcomer);
+  const early = renderAt({ ...newcomer, reportsSubmitted: 4 }, { ...finances, balance: 800 });
   expect(early).toContain("Registered prospects 3/3");
   expect(early).toContain("Receiving clubs 2/2");
+  expect(early).toContain("Professional reports on different players 4/4");
+  expect(early).toContain("Cash on hand £800 · £1,000 needed to reach tier 2");
   expect(early).not.toContain("<button");
-  const earned = renderAt({ ...newcomer, careerTier: 2 });
+  const noRegistrations = renderAt({ ...newcomer, reportsSubmitted: 4 }, finances, referenceState());
+  expect(noRegistrations).toContain("Professional reports on different players 4/5");
+  expect(noRegistrations).toContain("When 2 of your recommended prospects complete registration, you can qualify with reports on 4 different players.");
+  const shortOfCash = renderAt({ ...newcomer, careerTier: 2 }, { ...finances, balance: 499 });
+  expect(shortOfCash).toContain("Cash on hand £499 · £500 needed to choose a path");
+  expect(shortOfCash).not.toContain("<button");
+  const earned = renderAt({ ...newcomer, careerTier: 2, reportsSubmitted: 4 });
   expect(earned).toContain("Club Scout");
   expect(earned).toContain("Independent Scout");
   expect(renderAt({ ...newcomer, careerPathChosen: true })).toBe("");

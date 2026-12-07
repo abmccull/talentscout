@@ -1,4 +1,6 @@
 import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
+import { createIronmanDismissal } from "@/engine/career/careerAttempt";
+import { careerDismissalPatch } from "./careerDismissal";
 import { canBookGroundTarget } from "@/engine/world/observationBooking";
 import { canScheduleFieldworkPlan, fieldworkDays, isVisitChoice } from "@/engine/observation/fieldworkPlanning";
 import { dateScheduleGrounds, bookDelegateTeamSheet } from "./bookObservationSchedule";
@@ -23,6 +25,7 @@ import { processWeeklyEconomy } from "./weeklyEconomy";
 import {
   flushGameplayAutosave,
   queueGameplayAutosave,
+  resetGameplayAutosaveWatermark,
   snapshotPersistedGameState,
 } from "./persistGameplayAutosave";
 import type {
@@ -522,7 +525,7 @@ export function createWeeklyActions(
   // Week Advancement (requestWeekAdvance, resolveSeasonEvent, advanceWeek)
   // ══════════════════════════════════════════════════════════════════════════
 
-  requestWeekAdvance: () => {
+  requestWeekAdvance: (fixturePolicy?: "standing") => {
     const { weekSimulation, gameState } = get();
     if (gameState?.finances?.agencySolvency?.status === "bankrupt") return;
     if (weekSimulation) {
@@ -530,7 +533,7 @@ export function createWeeklyActions(
       return;
     }
     runtime.getTutorialState().completeMilestone("advancedWeek");
-    get().startWeekSimulation();
+    get().startWeekSimulation(fixturePolicy);
   },
 
   resolveSeasonEvent: (eventId: string, choiceIndex: number) => {
@@ -557,7 +560,7 @@ export function createWeeklyActions(
 
     const simState = get().weekSimulation;
     const pendingFixtureIds = simState && gameState.scout.primarySpecialization !== "youth"
-      ? get().getPendingMatches()
+      ? get().getPendingMatches(simState.settleFixturesWithStandingInstructions)
       : [];
     const preflight = evaluateWeekAdvancePreflight({
       hasWeekSimulation: Boolean(simState),
@@ -582,10 +585,7 @@ export function createWeeklyActions(
       return;
     }
 
-    // ── Gate: play all scheduled attendMatch fixtures interactively first ───
-    // Find every attendMatch activity in this week's schedule that has a
-    // targetId (fixture ID) which hasn't been played via the MatchScreen yet.
-    // Youth scouts skip this gate — they cannot attend first-team matches.
+    // Personal fixture bookings open the live Watch before weekly settlement.
     if (preflight.kind === "start-pending-match") {
       if (pendingFixtureIds.length > 0) {
         // Launch the first unplayed fixture. The user will call endMatch(), which
@@ -1442,7 +1442,25 @@ export function createWeeklyActions(
       predictionAccuracyBonus: weekEquipBonuses?.predictionAccuracy ?? 0,
     });
     if (seasonRollover.terminal === "ironman-fired") {
-      set({ gameState: null, isLoaded: false, currentScreen: "mainMenu" });
+      const receipt = createIronmanDismissal(gameState);
+      if (!runtime.persistenceEnabled) {
+        set(careerDismissalPatch(receipt));
+        return;
+      }
+      set({ isAdvancingWeek: true });
+      void import("@/lib/careerDismissalPersistence")
+        .then(({ persistCareerDismissal }) => persistCareerDismissal(receipt))
+        .then(committed => {
+          if (get().gameState?.careerAttemptId !== gameState.careerAttemptId
+            || get().gameState?.createdAt !== gameState.createdAt) return;
+          resetGameplayAutosaveWatermark();
+          set({ ...careerDismissalPatch(committed), isAdvancingWeek: false });
+        })
+        .catch(error => {
+          if (get().gameState?.careerAttemptId !== gameState.careerAttemptId
+            || get().gameState?.createdAt !== gameState.createdAt) return;
+          set({ isAdvancingWeek: false, weeklyTransactionError: `Unable to record the Ironman dismissal. ${String(error)}` });
+        });
       return;
     }
     const openingWeek = tickResult.endOfSeasonTriggered

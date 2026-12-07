@@ -44,6 +44,7 @@ import type {
   GetState,
   SetState,
 } from "@/stores/actions/types";
+import { completedPromotionWork } from "../fixtures/careerPromotion";
 
 const CONFIG: NewGameConfig = {
   scoutFirstName: "Organic",
@@ -326,22 +327,26 @@ describe("organic career journey", () => {
     const tierThreeNumber = checkIndependentTierAdvancement(
       leadershipWork,
       leadershipFinances,
+      completedPromotionWork(leadershipWork, "client_1"),
     );
     expect(tierThreeNumber).toBe(3);
     const tierThree = advanceIndependentTier(
       leadershipWork,
       leadershipFinances,
       tierThreeNumber!,
+      completedPromotionWork(leadershipWork, "client_1"),
     );
     const tierFourNumber = checkIndependentTierAdvancement(
       tierThree.scout,
       tierThree.finances,
+      completedPromotionWork(tierThree.scout, "client_1"),
     );
     expect(tierFourNumber).toBe(4);
     const tierFour = advanceIndependentTier(
       tierThree.scout,
       tierThree.finances,
       tierFourNumber!,
+      completedPromotionWork(tierThree.scout, "client_1"),
     );
 
     const promotedState = careerState(tierFour.scout, tierFour.finances);
@@ -414,11 +419,13 @@ describe("organic career journey", () => {
     expect(checkIndependentTierAdvancement(
       independentScout,
       qualifiedBusiness,
+      completedPromotionWork(independentScout, "client_1"),
     )).toBeNull();
     expect(advanceIndependentTier(
       independentScout,
       qualifiedBusiness,
       4,
+      completedPromotionWork(independentScout, "client_1"),
     ).scout.careerTier).toBe(3);
 
     const withQualification = {
@@ -429,6 +436,7 @@ describe("organic career journey", () => {
       independentScout,
       withQualification,
       "independentMilestone",
+      completedPromotionWork(independentScout, "client_1"),
     );
     expect(independentPromotion.decision).toMatchObject({
       eligible: true,
@@ -450,6 +458,7 @@ describe("organic career journey", () => {
       clubScout,
       qualifiedBusiness,
       "performanceReview",
+      completedPromotionWork(clubScout, "academy_fc"),
     );
     expect(blockedClubReview.decision.blockers).toContain("qualification");
     expect(blockedClubReview.scout.careerTier).toBe(3);
@@ -458,6 +467,7 @@ describe("organic career journey", () => {
       clubScout,
       withQualification,
       "performanceReview",
+      completedPromotionWork(clubScout, "academy_fc"),
     );
     expect(clubPromotion.decision).toMatchObject({
       eligible: true,

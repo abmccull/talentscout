@@ -14,6 +14,7 @@ describe("playerProfilePresentation", () => {
     expect(prices[1]).toBeGreaterThan(prices[0]);
     for (const price of prices) {
       expect(dossierMarketValue(16, false, price)).toBe("Unvalued");
+      expect(dossierMarketValue(21, false, price)).toBe("Unvalued");
       expect(dossierMarketValue(19, true, price)).toBe("Unvalued");
     }
     expect(dossierMarketValue(24, false, 750_000)).toBe("£750K");

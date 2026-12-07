@@ -38,6 +38,7 @@ export function emitProfessionalCaseCallbacks(state: GameState): GameState {
       option.id === decision.selectedOptionId,
     );
     const isSetback = fact.metadata?.outcome === "setback" || fact.value === "setback";
+    const isVeteranFollowThrough = fact.metadata?.veteranOpening === true;
     const outcomeDetail = typeof fact.metadata?.detail === "string"
       ? fact.metadata.detail
       : undefined;
@@ -55,10 +56,14 @@ export function emitProfessionalCaseCallbacks(state: GameState): GameState {
       week: state.currentWeek,
       season: state.currentSeason,
       type: "feedback",
-      title: isSetback
+      title: isVeteranFollowThrough && typeof fact.metadata?.title === "string"
+        ? `${name}: ${fact.metadata.title}`
+        : isSetback
         ? `${name}: the accepted risk came due`
         : `${name}: the earlier judgment mattered`,
-      body: isSetback
+      body: isVeteranFollowThrough && outcomeDetail
+        ? `${outcomeDetail}${accountabilityLine}`
+        : isSetback
         ? `${title} has exposed the downside you accepted.${outcomeDetail ? ` ${outcomeDetail}.` : ""} ${actionLine}remains part of the permanent case record.${accountabilityLine}`
         : `${title} has produced a concrete opening.${outcomeDetail ? ` ${outcomeDetail}.` : ""} ${actionLine}${selected
           ? "is now part of why the case moved."

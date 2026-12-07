@@ -37,7 +37,8 @@ export function ScreenMusicRuntime() {
     })?.cue;
   });
 
-  const observationGround = useGameStore(state => state.activeSession?.observationGround);
+  const observationGround = useGameStore(state => state.currentScreen === "openingDiscovery"
+    ? state.gameState?.openingCase?.witnessedVisit?.ground : state.activeSession?.observationGround);
   useScreenMusic({
     screen: currentScreen,
     weather: matchWeather,

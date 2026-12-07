@@ -183,6 +183,8 @@ export interface ReflectionFlaggedMomentRecord {
 
 export interface ReflectionJournalEntry {
   filedAsRoutine?: true;
+  /** Booking linked to this notebook receipt, including visits that generated no observation. */
+  activityInstanceId?: string;
   /** Public source information pinned when the scout visited each pitch. */
   fieldSources?: Record<string, { country: string; publishedSheet?: string }>;
   /** Subsequent identification enquiries. The original anonymous note stays as witnessed. */

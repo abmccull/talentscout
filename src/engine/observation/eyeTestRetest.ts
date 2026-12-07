@@ -70,3 +70,26 @@ export const FOLLOW_UP_REVIEW_LABELS: Record<EyeTestFollowUpReview["outcome"], s
   revised: "Your recorded read changed on this visit.",
   withheld: "You saw the condition and left your conclusion open.",
 };
+
+/** A quiet visit or a bookmark alone cannot establish an answer. */
+export function describeFieldVisitResult(session: ObservationSession): string | undefined {
+  const account = session.fieldAccount;
+  if (!account || !session.fieldwork?.completedPassages?.length) return;
+
+  const facts = [account, ...(session.fieldPitches ?? []).map(pitch => pitch.account)]
+    .flatMap(visit => visit.witnessed.flatMap(spell => spell.facts));
+  const review = reviewEyeTestFollowUp(session);
+  if (review?.outcome === "retained" || review?.outcome === "revised" || review?.outcome === "withheld") {
+    return FOLLOW_UP_REVIEW_LABELS[review.outcome];
+  }
+  if (review && !facts.some(fact => fact.subject?.playerId === review.playerId)) {
+    return "Still open. You saw no clear action from the player you came to watch.";
+  }
+  if (review) return "Still open. The action you saw did not give you a filed answer to this question.";
+  if (!facts.some(fact => fact.subject)) return "Inconclusive. No clear action was visible from the positions you watched.";
+  const filedReading = session.eyeTestMarks?.some(mark => !mark.contextual
+    && mark.interpretation !== "noConclusion" && mark.supported.includes(mark.interpretation));
+  return filedReading
+    ? "You recorded a supported reading. Keep it with the witnessed passage."
+    : "Inconclusive. You have a witnessed account, but left the individual judgment open.";
+}

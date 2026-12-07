@@ -27,6 +27,7 @@ import type {
 } from "@/engine/observation/types";
 import { generateMoments, sampleSessionPerformance } from "@/engine/observation/moments";
 import { createRNG } from "@/engine/rng";
+import { witnessedGround, witnessedGroundLabel } from "@/engine/fieldwork/witnessedGround";
 import { composeOpeningCaseDirectorOptions } from "./openingCaseDirector";
 import { openingCallRecipient } from "./openingCallRecipient";
 import type {
@@ -220,7 +221,8 @@ export function buildOpeningCaseProjection(
     stage: openingCase.stage,
     selectedChoiceId: openingCase.selectedChoiceId,
     eyebrow: prologue?.presentation.eyebrow ?? "Your first live lead",
-    venueLabel: prologue?.presentation.venue ?? "School ground",
+    venueLabel: openingCase.witnessedVisit?.ground ? witnessedGroundLabel(openingCase.witnessedVisit.ground)
+      : prologue?.presentation.venue ?? "Opening visit",
     headline: prologue?.presentation.headline ?? "A name worth making a decision about",
     uncertainty: prologue?.presentation.uncertainty
       ?? "The watch is evidence, not a verdict. Decide whether this lead deserves more time, an independent view, or recruitment attention.",
@@ -273,7 +275,8 @@ export function claimMarkedOpeningDiscovery(
 ): GameState {
   const opening = state.openingCase;
   if (!opening || opening.stage !== "observation") return state;
-  const marked = new Set((session.eyeTestMarks ?? []).map((mark) => mark.playerId));
+  const ownMarks = (session.eyeTestMarks ?? []).filter(mark => !mark.contextual);
+  const marked = new Set(ownMarks.map(mark => mark.playerId));
   const eligible = Object.values(state.unsignedYouth).filter((candidate) =>
     marked.has(candidate.player.id) && opening.playerPoolIds.includes(candidate.player.id)
     && !candidate.placed && !candidate.retired);
@@ -292,9 +295,28 @@ export function claimMarkedOpeningDiscovery(
     };
   }
   // Alternative leads are independent of a veteran brief about the contact's original prospect.
-  const selected = opening.playerId === playerId ? state : {
-    ...state, veteranPrologue: undefined,
-    openingCase: { ...opening, youthId: youth.id, playerId: youth.player.id, briefId: undefined, clubId: undefined },
+  const diverted = opening.playerId !== youth.player.id;
+  const mark = ownMarks.find(item => item.playerId === youth.player.id)!;
+  const accountContainsMark = (account?: ObservationSession["fieldAccount"]) => account?.witnessed.some(window =>
+    window.facts.some(fact => fact.factId === mark.factId));
+  const ground = session.fieldAccount
+    ? accountContainsMark(session.fieldAccount) ? session.observationGround
+      : session.fieldPitches?.find(pitch => accountContainsMark(pitch.account))?.ground
+    : session.observationGround;
+  const selected = {
+    ...state,
+    ...(diverted && { veteranPrologue: undefined }),
+    openingCase: {
+      ...opening,
+      ...(diverted && { youthId: youth.id, playerId: youth.player.id, briefId: undefined, clubId: undefined }),
+      witnessedVisit: {
+        activityType: session.activityType,
+        markId: mark.id,
+        ...(ground && { ground: {
+          ...witnessedGround(ground), setting: ground.setting, indoor: ground.indoor, weather: ground.weather, crowd: ground.crowd,
+        } }),
+      },
+    },
   };
   return claimOpeningDiscovery(selected);
 }
@@ -308,7 +330,7 @@ export function claimOpeningDiscovery(state: GameState): GameState {
   const discoveredBy = youth.discoveredBy.includes(state.scout.id)
     ? youth.discoveredBy
     : [...youth.discoveredBy, state.scout.id];
-  const openingVenue = openingYouthVenue(state.veteranPrologue?.activityType);
+  const openingVenue = openingYouthVenue(openingCase.witnessedVisit?.activityType ?? state.veteranPrologue?.activityType);
   const venueAppearances = youth.venueAppearances.includes(openingVenue)
     ? youth.venueAppearances
     : [...youth.venueAppearances, openingVenue];

@@ -50,7 +50,7 @@ export function createWeekDecisionActions(get: GetState, set: SetState) {
           set({ currentScreen: "calendar" });
           return;
         }
-        get().requestWeekAdvance();
+        get().requestWeekAdvance("standing");
         sim = get().weekSimulation;
       }
       const current = get().gameState;

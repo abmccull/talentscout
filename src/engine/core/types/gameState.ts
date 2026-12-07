@@ -248,7 +248,7 @@ export interface GameState {
    */
   activeObservationSession?: import("../../observation/types").ObservationSession | null;
   /** The watched passages regenerate from the official fixture and the career seed on load. */
-  activeFixtureWatch?: { commentaryOnly?: true; commentaryTargetId?: string | null; fixtureId: string; currentPhase: number; focusSelections: import("./scouting").FocusSelection[]; fieldwork?: import("../../match/officialFieldworkTypes").OfficialFieldworkProgress };
+  activeFixtureWatch?: { commentaryOnly?: true; commentaryTargetId?: string | null; fixtureId: string; currentPhase: number; focusSelections: import("./scouting").FocusSelection[]; fieldwork?: import("../../match/officialFieldworkTypes").OfficialFieldworkProgress; resolutionRules?: Fixture["resolutionRules"] };
   /** Private working intentions from a completed visit, pending a real planner slot. */
   fieldworkPlans?: { sessionId: string; activity: import("./activities").Activity }[];
 
@@ -367,6 +367,8 @@ export interface GameState {
 
   /** Unix timestamp (ms) when this game save was created. */
   createdAt: number;
+  /** Unique playthrough identity, independent of the deterministic run manifest. */
+  careerAttemptId?: string;
   /** Unix timestamp (ms) of the most recent save. */
   lastSaved: number;
   /** Total weeks played across all sessions for this save. */

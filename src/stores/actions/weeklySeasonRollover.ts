@@ -612,6 +612,7 @@ export function processWeeklySeasonRollover(
           newState.scout,
           newState.finances,
           "performanceReview",
+          newState,
         );
         if (!advancement.decision.eligible) {
           effectiveReview = {
@@ -629,6 +630,7 @@ export function processWeeklySeasonRollover(
           const qualificationBlocked = advancement.decision.blockers.includes("qualification");
           const independentCareer = advancement.decision.blockers.includes("careerPath")
             && newState.scout.careerPath === "independent";
+          const promotionPortfolio = advancement.decision.promotionPortfolio;
           seasonEndMessages.push({
             id: `promotion-blocked-s${completedSeason}`,
             week: newState.currentWeek,
@@ -639,7 +641,9 @@ export function processWeeklySeasonRollover(
               ? "Your performance merited a promotion, but you lack the required course qualifications for the next tier. Complete the necessary courses to advance."
               : independentCareer
                 ? "Your annual review recognized promotion-level work. Independent career tiers advance through the agency's business milestones and qualification gate, so this review retained your current tier."
-                : "Your performance merited a promotion, but advancement requires an active club employer and the shared qualification gate.",
+                : promotionPortfolio && advancement.decision.blockers.includes("outcomePortfolio")
+                  ? `You earned ${promotionPortfolio.points}/${promotionPortfolio.requiredPoints} outcome points across ${promotionPortfolio.categories}/${promotionPortfolio.requiredCategories} kinds of work. See Promotion record in Career for the next requirements.`
+                  : "Your performance merited a promotion, but advancement requires an active club employer and sufficient club trust.",
             read: false,
             actionRequired: false,
           });
@@ -659,6 +663,7 @@ export function processWeeklySeasonRollover(
           newState.scout,
           newState.finances,
           "performanceReview",
+          newState,
         );
         const newTier = advancement.decision.targetTier;
         if (!advancement.decision.eligible || newTier === undefined) {

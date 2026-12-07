@@ -150,10 +150,12 @@ describe("Electron desktop trust boundary", () => {
       "steam:getPlayerName",
       "steam:isAvailable",
       "steam:listCloudSaveMetadata",
+      "steam:readCareerDismissal",
       "steam:readCloudLoadChunk",
       "steam:resetAllAchievements",
       "steam:setRichPresence",
       "steam:unlockAchievement",
+      "steam:writeCareerDismissal",
       "window:isFullScreen",
       "window:setFullScreen",
     ]);

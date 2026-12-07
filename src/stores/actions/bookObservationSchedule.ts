@@ -30,7 +30,11 @@ function bookReturnTeams(state: GameState, activity: Activity) {
   const source = booking && findEyeTestSourceMark(state, target.id, booking.markId);
   if (booking && !source) return;
   const match = booking ? booking.match ?? suggestedReturnMatch(booking.condition) : activity.fieldVisitReturn!.match;
-  const opponent = getReturnMatchOpponents(state, target.id, booking?.markId)[match];
+  const priorVisitId = activity.fieldworkPlanId ?? activity.fieldVisitReturn?.sourceSessionId;
+  const priorVisit = priorVisitId ? state.reflectionJournal?.[priorVisitId]?.eyeTestFollowUp : undefined;
+  const opponent = getReturnMatchOpponents(state, target.id, booking?.markId, {
+    previousOpponent: priorVisit?.playerId === target.id ? priorVisit.opponent?.clubId : undefined,
+  })[match];
   if (!opponent) return;
   const awayClub = state.clubs[opponent.clubId];
   const oldOpponents = new Set(source?.opposingIds);

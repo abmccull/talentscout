@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import type { SteamCloudSlotMeta } from "@/lib/steam/steamContract";
+import type { CareerDismissal } from "@/engine/career/careerAttempt";
 
 function storage() {
   const files = new Map<string, string>();
@@ -21,6 +22,8 @@ const driver = createRequire(import.meta.url)(resolve("electron/steam-cloud.js")
   commitSlot(cloud: Cloud, slot: number, bytes: Buffer | null, encoding?: string, expected?: string): void;
   listMetadata(cloud: Cloud): SteamCloudSlotMeta[];
   readSlot(cloud: Cloud, slot: number, reserve?: (size: number) => void, expected?: string): Buffer | null;
+  writeCareerDismissal(cloud: Cloud, receipt: CareerDismissal): CareerDismissal;
+  readCareerDismissal(cloud: Cloud, attemptId: string): CareerDismissal | null;
   INDEX_FILE: string;
   STEAM_USER_QUOTA_BYTES: number;
 };
@@ -45,6 +48,25 @@ function resume(cloud: Cloud) {
 }
 
 describe("Steam Cloud v5 wire and bounded metadata journal", () => {
+  it("keeps verified Ironman dismissals independent of individual save slots", () => {
+    const cloud = storage();
+    const receipt: CareerDismissal = {
+      attemptId: "career_0123456789abcdef0123456789abcdef", reason: "ironman-fired",
+      scoutName: "A Scout", clubName: "Riverside", season: 2, week: 46,
+    };
+    write(cloud, 1, 10);
+    expect(driver.readCareerDismissal(cloud, receipt.attemptId)).toBeNull();
+    expect(driver.writeCareerDismissal(cloud, receipt)).toEqual(receipt);
+    expect(driver.writeCareerDismissal(cloud, { ...receipt, week: 45 })).toEqual(receipt);
+    driver.commitSlot(cloud, 1, null);
+    expect(driver.readCareerDismissal(cloud, receipt.attemptId)).toEqual(receipt);
+    cloud.readFile.mockImplementationOnce(() => { throw new Error("Cloud read interrupted."); });
+    expect(() => driver.readCareerDismissal(cloud, receipt.attemptId)).toThrow("Cloud read interrupted.");
+    cloud.isEnabledForAccount.mockReturnValueOnce(false);
+    expect(driver.readCareerDismissal(cloud, receipt.attemptId)).toBeNull();
+    expect(driver.readCareerDismissal(cloud, "legacy_0123456789abcdef")).toBeNull();
+    expect(() => driver.readCareerDismissal(cloud, "../../other")).toThrow(/attempt identity/);
+  });
   it("keeps the in-progress index under 4 KiB with six maximally escaped labels", () => {
     const cloud = storage();
     const sizes: number[] = [];

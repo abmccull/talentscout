@@ -1,3 +1,4 @@
+import { careerAttemptIdOf, isCareerAttemptId } from "@/engine/career/careerAttempt";
 import { restoreConfirmedFieldNotes } from "@/engine/fieldwork/confirmedNotes";
 import { reconcileSavedYouthOpportunities } from "./migrations/youthOpportunities";
 import { validateFieldworkSave } from "./fieldworkSaveValidation";
@@ -273,6 +274,13 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
     return invalidState("invalid country list");
   }
   if (!["casual", "normal", "hard", "ironman"].includes(state.difficulty)) return invalidState("invalid difficulty");
+  if (state.careerAttemptId !== undefined && !isCareerAttemptId(state.careerAttemptId)) {
+    return invalidState("invalid career attempt identity");
+  }
+  if (state.difficulty === "ironman" && state.careerAttemptId === undefined
+    && (!Number.isSafeInteger(state.createdAt) || state.createdAt < 0)) {
+    return invalidState("missing legacy Ironman career creation date");
+  }
   const scout = state.scout;
   if (raw.regionalYouthCountries !== undefined && (!isObjectRecord(raw.regionalYouthCountries)
     || Object.entries(raw.regionalYouthCountries).some(([key, profile]) => {
@@ -365,6 +373,9 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
     loaded = ownsData ? state : structuredClone(state);
   } catch {
     return invalidState("game state is not cloneable");
+  }
+  if (loaded.difficulty === "ironman" && loaded.careerAttemptId === undefined) {
+    loaded.careerAttemptId = careerAttemptIdOf(loaded);
   }
   // Legacy windows issued advisory mail without a stored recipient, deadline or settlement.
   for (const message of loaded.inbox) {

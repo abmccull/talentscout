@@ -4,6 +4,7 @@ import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { useTutorialStore, resolveOnboardingSequence } from "@/stores/tutorialStore";
 import { useAudio } from "@/lib/audio/useAudio";
+import { useDialogFocusTrap } from "@/lib/a11y/useDialogFocusTrap";
 import { GameLayout } from "./GameLayout";
 import { Globe2, MapPin, Wallet, Plane, Search, X, ChevronDown } from "lucide-react";
 import { getCountryData, getCountryOptions, getSecondaryCountryOptions } from "@/data/index";
@@ -214,7 +215,7 @@ function CountryBrowser({
   const [query, setQuery] = useState("");
   const triggerRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const panelRef = useRef<HTMLElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const activeAssignments = useMemo(
     () => new Set(activeAssignmentCountries),
     [activeAssignmentCountries],
@@ -225,27 +226,18 @@ function CountryBrowser({
     requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
   }, []);
 
+  useDialogFocusTrap(panelRef, open, { initialFocusRef: searchRef, restoreFocus: false });
+
   useEffect(() => {
     if (!open) return;
-
-    const focusFrame = requestAnimationFrame(() => {
-      searchRef.current?.focus({ preventScroll: true });
-    });
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      // A country dossier may be opened from this persistent browser. Its
-      // own Escape contract takes precedence and restores focus to the row.
-      if (!panelRef.current?.contains(document.activeElement)) return;
+      if (event.key !== "Escape" || !panelRef.current?.contains(document.activeElement)) return;
       event.preventDefault();
-      event.stopPropagation();
       event.stopImmediatePropagation();
       close();
     };
     window.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      cancelAnimationFrame(focusFrame);
-      window.removeEventListener("keydown", onKeyDown, true);
-    };
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [close, open]);
 
   const visibleCountries = useMemo(() => {
@@ -272,6 +264,7 @@ function CountryBrowser({
     <>
       <button
         ref={triggerRef}
+        id="country-browser-trigger"
         type="button"
         aria-expanded={open}
         aria-controls="country-browser"
@@ -285,22 +278,21 @@ function CountryBrowser({
         </span>
       </button>
 
-      {open && (
-        <aside
+      {open && <>
+        <div aria-hidden="true" className="absolute inset-0 z-30 bg-black/25" onClick={close} />
+        <div
           ref={panelRef}
           id="country-browser"
-          role="region"
+          role="dialog"
+          aria-modal="true"
           aria-labelledby="country-browser-title"
           aria-describedby="country-browser-description"
           data-testid="country-browser"
-          className="absolute inset-x-3 bottom-3 top-[10.75rem] z-40 flex flex-col overflow-hidden rounded border border-[var(--border)] bg-[var(--surface)] shadow-xl md:inset-x-auto md:right-3 md:top-[10.75rem] md:w-[min(380px,calc(100%-1.5rem))]"
+          className="absolute inset-3 z-40 flex flex-col overflow-hidden rounded border border-[var(--border)] bg-[var(--surface)] shadow-xl md:inset-x-auto md:right-3 md:top-[10.75rem] md:w-[min(380px,calc(100%-1.5rem))]"
         >
           <div className="flex items-start justify-between gap-3 border-b border-zinc-800 px-4 py-3">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-blue-300">
-                World access
-              </p>
-              <h2 id="country-browser-title" className="mt-1 font-editorial text-2xl text-white">
+              <h2 id="country-browser-title" className="font-editorial text-2xl text-white">
                 Browse active countries
               </h2>
               <p id="country-browser-description" className="mt-1 text-xs leading-relaxed text-zinc-400">
@@ -326,11 +318,11 @@ function CountryBrowser({
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search country or region"
-                className="min-h-11 w-full rounded-lg border border-zinc-700 bg-zinc-900 py-2 pl-10 pr-3 text-sm text-zinc-100 placeholder:text-zinc-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-300"
+                className="min-h-11 w-full rounded-lg border border-zinc-700 bg-zinc-900 py-2 pl-10 pr-3 text-sm text-zinc-100 placeholder:text-[var(--muted-foreground)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-300"
               />
             </label>
-            <p className="mt-2 text-[10px] text-zinc-500" aria-live="polite">
-              {visibleCountries.length} destination{visibleCountries.length === 1 ? "" : "s"} shown · Live-calendar countries track fixtures week by week; scouting-network countries focus on prospects and local intelligence.
+            <p className="mt-2 text-meta text-quiet" role="status">
+              {visibleCountries.length} destination{visibleCountries.length === 1 ? "" : "s"} shown
             </p>
           </div>
 
@@ -360,7 +352,7 @@ function CountryBrowser({
                         <p className="truncate text-sm font-semibold text-zinc-100">{countryName}</p>
                         <p className="mt-1 text-xs leading-relaxed text-zinc-300">{continent} · {countryCoverageSummary(country)}</p>
                       </div>
-                      <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                      <span className={`max-w-[48%] shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium ${
                         country.contentTier === "fullWorld"
                           ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-200"
                           : "border-indigo-500/35 bg-indigo-500/10 text-indigo-200"
@@ -368,11 +360,11 @@ function CountryBrowser({
                         {contentTierLabel}
                       </span>
                     </div>
-                    <div className="mt-2 flex items-center justify-between gap-3 text-[10px]">
+                    <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-meta">
                       <span className="text-purple-200" title={worldTermSummary()}>
                         {WORLD_TERMS.regionalKnowledge.shortLabel} {knowledge}/100 · {WORLD_TERMS.operationalPresence.shortLabel} {presenceScores[country.countryKey] ?? 0}/100
                       </span>
-                      <span className={isCurrent ? "font-medium text-blue-200" : hasAssignment ? "font-medium text-amber-200" : "text-zinc-500"}>
+                      <span className={isCurrent ? "font-medium text-blue-200" : hasAssignment ? "font-medium text-amber-200" : "text-quiet"}>
                         {isCurrent ? "Current location" : hasAssignment ? "Live assignment" : "Open dossier"}
                       </span>
                     </div>
@@ -385,13 +377,13 @@ function CountryBrowser({
           {visibleCountries.length === 0 && (
             <div className="border-t border-zinc-800 px-4 py-5 text-center">
               <p className="text-sm font-medium text-zinc-200">No country matches that search.</p>
-              <p className="mt-1 text-xs leading-relaxed text-zinc-500">
+              <p className="mt-1 text-xs leading-relaxed text-quiet">
                 Try a country name, continent, or coverage type.
               </p>
             </div>
           )}
-        </aside>
-      )}
+        </div>
+      </>}
     </>
   );
 }
@@ -620,6 +612,7 @@ export function InternationalScreen() {
   // SVG ref for coordinate conversion
   const svgRef = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
   const bookTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const focusRestoreRafRef = useRef<number | null>(null);
   const popupTriggerRef = useRef<HTMLElement | SVGElement | null>(null);
@@ -631,6 +624,21 @@ export function InternationalScreen() {
       cancelAnimationFrame(focusRestoreRafRef.current);
     }
   }, []);
+
+  const hasGame = Boolean(gameState);
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const measure = () => {
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      setContainerSize((prior) => prior.width === width && prior.height === height ? prior : { width, height });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [hasGame]);
 
   // Popup state
   const [hiddenLeagueFeedback, setHiddenLeagueFeedback] = useState<{ id: string; message: string } | null>(null);
@@ -662,16 +670,16 @@ export function InternationalScreen() {
 
     const trigger = popupTriggerRef.current;
     popupTriggerRef.current = null;
-    if (!trigger) return;
-
     if (focusRestoreRafRef.current !== null) {
       cancelAnimationFrame(focusRestoreRafRef.current);
     }
     focusRestoreRafRef.current = requestAnimationFrame(() => {
       focusRestoreRafRef.current = null;
-      if (trigger.isConnected) {
-        trigger.focus({ preventScroll: true });
-      }
+      const fallback = document.getElementById("country-browser-trigger");
+      const triggerVisible = trigger?.isConnected && trigger.getClientRects().length > 0
+        && (!(trigger instanceof SVGElement) || trigger.getAttribute("tabindex") === "0");
+      const target = triggerVisible ? trigger : fallback;
+      target?.focus({ preventScroll: true });
     });
   }, []);
 
@@ -793,9 +801,9 @@ export function InternationalScreen() {
     setPendingInternationalCountry(null);
   }, [gameState, openCountryPopup, pendingInternationalCountry, setPendingInternationalCountry]);
 
-  // Recalculate popup position on resize
+  // Re-anchor when the map changes size or interaction mode.
   useEffect(() => {
-    if (!selectedCountry || !popupPos || popupAnchor !== "map") return;
+    if (!selectedCountry || popupAnchor !== "map") return;
     const handler = () => {
       const svg = svgRef.current;
       const container = containerRef.current;
@@ -813,9 +821,8 @@ export function InternationalScreen() {
 
       setPopupPos({ x: screenX, y: screenY });
     };
-    window.addEventListener("resize", handler);
-    return () => window.removeEventListener("resize", handler);
-  }, [popupAnchor, popupPos, selectedCountry]);
+    handler();
+  }, [popupAnchor, selectedCountry, containerSize]);
 
   // ── Tutorial triggers on first visit ─────────────────────────────────────
   useEffect(() => {
@@ -1000,10 +1007,9 @@ export function InternationalScreen() {
       )
       .slice(0, 3)
     : [];
-  // Container rect for popup clamping
-  const containerEl = containerRef.current;
-  const cRect = containerEl
-    ? { width: containerEl.clientWidth, height: containerEl.clientHeight }
+  const interactiveMap = containerSize.width >= 720;
+  const cRect = containerSize.width && containerSize.height
+    ? containerSize
     : { width: 1200, height: 800 };
 
   return (
@@ -1021,7 +1027,7 @@ export function InternationalScreen() {
         }}
         onClick={(e) => {
           // Click on empty map space closes popup
-          if (e.target === e.currentTarget || (e.target as HTMLElement).tagName === "svg") {
+          if (selectedCountry && (e.target === e.currentTarget || (e.target as HTMLElement).tagName === "svg")) {
             handleClose();
           }
         }}
@@ -1035,7 +1041,7 @@ export function InternationalScreen() {
           currentLocation={currentCountry ?? homeCountry}
           activeAssignments={assignmentCountries}
           travelDestination={booking && !booking.isAbroad ? booking.destinationCountry : undefined}
-          onCountryClick={handleCountrySelect}
+          onCountryClick={interactiveMap ? handleCountrySelect : undefined}
           svgRef={svgRef}
         />
         </div>
@@ -1098,6 +1104,9 @@ export function InternationalScreen() {
         />
 
         {/* ── Country Popup ────────────────────────────────────── */}
+        {selectedCountry && popupPos && selectedMeta && cRect.width < 640 && (
+          <div aria-hidden="true" className="absolute inset-0 z-40 bg-black/35" onClick={handleClose} />
+        )}
         {selectedCountry && popupPos && selectedMeta && (
           <CountryPopup
             countryKey={selectedCountry}

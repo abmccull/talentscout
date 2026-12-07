@@ -342,6 +342,8 @@ export interface DayResult {
 }
 
 export interface WeekSimulationState {
+  /** Resolve unattended fixtures in the normal weekly simulation. */
+  settleFixturesWithStandingInstructions?: true;
   /** Results for each day processed so far. */
   dayResults: DayResult[];
   /** Current day: -1 = not started, 0-6 = in progress, 7 = all days done. */

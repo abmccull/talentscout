@@ -51,6 +51,7 @@ import {
 } from "@/engine/finance/agencyStrategy";
 import { PersonalStandingHistory } from "./PersonalStandingHistory";
 import { formatStanding } from "@/engine/career/standingDisplay";
+import { attemptCareerTierAdvancement } from "@/engine/career/pathChoice";
 import { LIFESTYLE_TIERS } from "@/engine/finance/lifestyle";
 import { TOTAL_ACHIEVEMENT_COUNT } from "@/stores/achievementStore";
 import {
@@ -185,6 +186,11 @@ export function CareerYouthWorkspace({
   const seasonCaseReview = IS_YOUTH_EARLY_ACCESS
     ? deriveYouthSeasonCaseReview(gameState, reviewedSeason)
     : null;
+  const advancement = scout.careerPath === "club" || scout.careerPathChosen
+    ? attemptCareerTierAdvancement(scout, finances ?? undefined,
+      scout.careerPath === "club" ? "performanceReview" : "independentMilestone", gameState).decision
+    : undefined;
+  const promotionPortfolio = advancement?.promotionPortfolio;
 
   return (
     <GameLayout>
@@ -248,6 +254,26 @@ export function CareerYouthWorkspace({
               </details>
 
               <PersonalStandingHistory scout={scout} />
+
+              {advancement && promotionPortfolio && (
+                <section aria-labelledby="promotion-record-title" className="rounded-xl border border-white/10 bg-black/20 p-4">
+                  <h3 id="promotion-record-title" className="text-lg font-semibold text-white">Promotion record</h3>
+                  <p className="mt-1 text-sm text-zinc-200">
+                    {promotionPortfolio.points}/{promotionPortfolio.requiredPoints} outcome points for {advancement.targetRole?.title}
+                    {" · "}{promotionPortfolio.categories}/{promotionPortfolio.requiredCategories} kinds of work
+                  </p>
+                  <p className="mt-2 text-sm leading-6 text-zinc-400">
+                    In the last {promotionPortfolio.reviewWeeks} weeks, each prospect contributes their strongest outcome.
+                    Earn one point for work delivered under a brief or to a paying client, two for a judgment supported by a later review,
+                    or three for a recorded academy signing or a subsequent breakthrough.
+                  </p>
+                  {advancement.eligible && (
+                    <p className="mt-2 text-sm text-emerald-300">
+                      {scout.careerPath === "club" ? "Requirements met for the next performance review." : "Requirements met for the next weekly review."}
+                    </p>
+                  )}
+                </section>
+              )}
 
               {scout.careerPath === "independent" && scout.careerTier >= 3 && finances && agencyPressure && (
                 <WorkspaceDisclosure

@@ -103,9 +103,9 @@ function state(): GameState {
 }
 
 describe("weekly post-tick role accountability", () => {
-  it("runs through the post-tick phase and records the completed-week role fact once", () => {
+  it.each([false, true])("records actual role work after the tick, with receipts present: %s", (completed) => {
     const beforeWeek = state();
-    const afterTick = {
+    const afterTick: GameState = {
       ...beforeWeek,
       currentWeek: 9,
       scout: {
@@ -113,6 +113,17 @@ describe("weekly post-tick role accountability", () => {
         fatigue: 22,
       },
     };
+    if (completed) {
+      afterTick.observations.observed = {
+        id: "observed", playerId: "player", scoutId: beforeWeek.scout.id, season: 2, week: 8,
+        context: "schoolMatch", watchSourceId: "school-fixture", notes: [], flaggedMoments: [], attributeReadings: [],
+      };
+      afterTick.contacts.contact = {
+        id: "contact", name: "Lee", organization: "A local school", type: "schoolCoach",
+        relationship: 60, reliability: 60, knownPlayerIds: ["player"],
+        interactionHistory: [{ occurredAt: { season: 2, week: 8 }, type: "meeting", trustDelta: 1 }],
+      };
+    }
 
     const processed = processWeeklyPostTickSystems({
       beforeWeek,
@@ -121,9 +132,10 @@ describe("weekly post-tick role accountability", () => {
     });
 
     expect(processed.scout.performancePulses?.at(-1)).toMatchObject({ season: 2, period: 2 });
-    expect(processed.scout.clubTrust).toBe(51);
-    expect(processed.scout.specializationReputation).toBe(41);
+    expect(processed.scout.clubTrust).toBe(completed ? 51 : 49);
+    expect(processed.scout.specializationReputation).toBe(completed ? 41 : 40);
     expect(processed.consequenceState.facts["fact:career-role:s2w8"]).toBeTruthy();
-    expect(processed.inbox.some((message) => message.title === "Territory ownership paid off")).toBe(true);
+    const title = completed ? "Territory ownership paid off" : "Territory lane went stale";
+    expect(processed.inbox.filter((message) => message.title === title)).toHaveLength(1);
   });
 });

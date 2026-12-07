@@ -1,4 +1,6 @@
 import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
+import { careerAttemptIdOf } from "@/engine/career/careerAttempt";
+import { careerDismissalPatch } from "./actions/careerDismissal";
 import { withActivityGround } from "@/engine/world/observationBooking";
 import { hasSchoolMatchEntrants } from "@/engine/world/schoolMatch";
 import { availableStaffReferrals } from "@/engine/finance/staffReferralWatch";
@@ -210,8 +212,7 @@ async function restoreOwnedCareer(get: () => GameStoreState, result: LoadResult,
   const raw = loadResultGameState(result);
   if (needsMatchRuntime(raw)) await import("./gameStore");
   if (!isCurrent()) return false;
-  await get().loadGame(raw, notice, result.playerExperience);
-  return true;
+  return (await get().loadGame(raw, notice, result.playerExperience, isCurrent)) === true;
 }
 
 export const useMenuGameStore = create<GameStore>((set, get) => ({
@@ -256,6 +257,8 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
   isResolvingSaveConflict: false,
   autosaveError: null,
   saveRecoveryNotice: null,
+  careerDismissal: null,
+  dismissCareerDismissal: () => set({ careerDismissal: null }),
 
   // Scenario transient state
   selectedScenarioId: null,
@@ -316,6 +319,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
       weeklyTransactionError: null,
     });
     newGameStartInFlight = true;
+    set({ careerDismissal: null });
     try {
       const [{ startNewCareer }] = await Promise.all([import("./startNewCareer"), import("./gameStore")]);
       await startNewCareer(config, get, set);
@@ -324,88 +328,107 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
     }
   },
 
-  loadGame: (rawState, recoveryNotice, playerExperience) => {
+  loadGame: (rawState, recoveryNotice, playerExperience, ownsLoad) => {
     // Every runtime entrypoint, including direct test/import loads, passes
     // through the same pure and idempotent migration used by save providers.
     const migratedState = reconcileOpeningReportStage(migrateSaveState(rawState));
     // Provider conflict checks fingerprint the original v5 save. Remove old
     // discipline mirrors only after the player has accepted a career to load.
     normalizeSavedPlayerDiscipline(migratedState);
-    const scenarioSafeState = revealKnownGamePortraits(migratedState);
-    const allocatedPortraitsOnLoad = scenarioSafeState !== migratedState;
-    assertEarlyAccessSaveCompatibility(scenarioSafeState);
-    if (needsMatchRuntime(scenarioSafeState)) {
-      return runOwnedSaveLoad(get, set, "load", async isCurrent => {
-        await import("./gameStore");
-        if (isCurrent()) get().loadGame(rawState, recoveryNotice, playerExperience);
+    assertEarlyAccessSaveCompatibility(migratedState);
+    const commitLoaded = () => {
+      const scenarioSafeState = revealKnownGamePortraits(migratedState);
+      const allocatedPortraitsOnLoad = scenarioSafeState !== migratedState;
+      terminateWeeklySimulationWorker();
+      const resumableSession = scenarioSafeState.activeObservationSession ?? null;
+      const resumedReflection = resumableSession?.state === "reflection"
+        ? createSessionReflectionResult(scenarioSafeState, resumableSession)
+        : null;
+      // Failed validation must leave the active career's queued save intact.
+      const hadPendingAutosave = resetGameplayAutosaveWatermark(scenarioSafeState);
+      const openingStage = scenarioSafeState.openingCase?.stage;
+      const restoreScreen = resumableSession
+        ? "observation"
+        : openingStage === "decision"
+          ? "openingDiscovery"
+          : openingStage === "report"
+            ? "reportWriter"
+            : "dashboard";
+      set({
+        comparisonPlayerIds: [],
+        gameState: scenarioSafeState,
+        saveRecoveryNotice: recoveryNotice ?? null,
+        careerDismissal: null,
+        isLoaded: true,
+        currentScreen: resolveGameScreenForBuild(restoreScreen, true),
+        selectedPlayerId: scenarioSafeState.openingCase?.playerId ?? null,
+        playerProfileOrigin: null,
+        portfolioReturnView: null,
+        scenarioProgress: null,
+        scenarioOutcome: null,
+        scenarioOutcomeScenarioId: null,
+        pendingCelebration: null,
+        activeMatch: null,
+        lastMatchResult: null,
+        activeSession: resumableSession,
+        lastReflectionResult: resumedReflection,
+        sessionReturnScreen: resumableSession
+          ? resolveGameScreenForBuild("dashboard", true)
+          : null,
+        weekSimulation: null,
+        lastWeekSummary: null,
+        batchSummary: null,
+        saveConflict: null,
+        activeSaveLoadId: null,
+        isLoadingSave: false,
+        isResolvingSaveConflict: false,
+        isAdvancingWeek: false,
+        activeWeeklyTransactionId: null,
+        lastWeeklyExecutionRoute: null,
+        lastWeeklyWorkerTelemetry: null,
+        weeklyTransactionError: null,
       });
-    }
-    terminateWeeklySimulationWorker();
-    const resumableSession = scenarioSafeState.activeObservationSession ?? null;
-    const resumedReflection = resumableSession?.state === "reflection"
-      ? createSessionReflectionResult(scenarioSafeState, resumableSession)
-      : null;
-    // Failed validation must leave the active career's queued save intact.
-    const hadPendingAutosave = resetGameplayAutosaveWatermark(scenarioSafeState);
-    const openingStage = scenarioSafeState.openingCase?.stage;
-    const restoreScreen = resumableSession
-      ? "observation"
-      : openingStage === "decision"
-        ? "openingDiscovery"
-        : openingStage === "report"
-          ? "reportWriter"
-          : "dashboard";
-    set({
-      comparisonPlayerIds: [],
-      gameState: scenarioSafeState,
-      saveRecoveryNotice: recoveryNotice ?? null,
-      isLoaded: true,
-      currentScreen: resolveGameScreenForBuild(restoreScreen, true),
-      selectedPlayerId: scenarioSafeState.openingCase?.playerId ?? null,
-      playerProfileOrigin: null,
-      portfolioReturnView: null,
-      scenarioProgress: null,
-      scenarioOutcome: null,
-      scenarioOutcomeScenarioId: null,
-      pendingCelebration: null,
-      activeMatch: null,
-      lastMatchResult: null,
-      activeSession: resumableSession,
-      lastReflectionResult: resumedReflection,
-      sessionReturnScreen: resumableSession
-        ? resolveGameScreenForBuild("dashboard", true)
-        : null,
-      weekSimulation: null,
-      lastWeekSummary: null,
-      batchSummary: null,
-      saveConflict: null,
-      activeSaveLoadId: null,
-      isLoadingSave: false,
-      isResolvingSaveConflict: false,
-      isAdvancingWeek: false,
-      activeWeeklyTransactionId: null,
-      lastWeeklyExecutionRoute: null,
-      lastWeeklyWorkerTelemetry: null,
-      weeklyTransactionError: null,
-    });
 
-    if (playerExperience) mergePersistedPlayerExperience(playerExperience);
+      if (playerExperience) mergePersistedPlayerExperience(playerExperience);
 
-    const watch = scenarioSafeState.activeFixtureWatch;
-    if (!resumableSession && watch) {
-      get().startMatch(watch.fixtureId);
-      if (!get().activeMatch) set({ gameState: { ...scenarioSafeState, activeFixtureWatch: undefined } });
-    }
+      const watch = scenarioSafeState.activeFixtureWatch;
+      if (!resumableSession && watch) {
+        get().startMatch(watch.fixtureId);
+        if (!get().activeMatch) set({ gameState: { ...scenarioSafeState, activeFixtureWatch: undefined } });
+      }
 
-    if (hadPendingAutosave || allocatedPortraitsOnLoad) {
-      // Newly visible legacy/pack bindings must persist with the same live ledger.
-      // An already-started old write cannot be cancelled. Commit the loaded
-      // career behind it so that old I/O can never become the final autosave.
-      const latest = get().gameState ?? scenarioSafeState;
-      queueGameplayAutosave(latest, set, latest);
-    }
+      if (hadPendingAutosave || allocatedPortraitsOnLoad) {
+        // Newly visible legacy/pack bindings must persist with the same live ledger.
+        // An already-started old write cannot be cancelled. Commit the loaded
+        // career behind it so that old I/O can never become the final autosave.
+        const latest = get().gameState ?? scenarioSafeState;
+        queueGameplayAutosave(latest, set, latest);
+      }
 
-    useTutorialStore.getState().resumeGuidedSession(scenarioSafeState);
+      useTutorialStore.getState().resumeGuidedSession(scenarioSafeState);
+      return true;
+    };
+
+    const ironman = migratedState.difficulty === "ironman";
+    if (!ironman && !needsMatchRuntime(migratedState)) return commitLoaded();
+
+    const checkAndLoad = async (isCurrent: () => boolean) => {
+      if (ironman) {
+        const { readCareerDismissal } = await import("@/lib/careerDismissalPersistence");
+        const ended = await readCareerDismissal(careerAttemptIdOf(migratedState));
+        if (!isCurrent()) return;
+        if (ended) {
+          resetGameplayAutosaveWatermark();
+          terminateWeeklySimulationWorker();
+          set({ ...careerDismissalPatch(ended), isAdvancingWeek: false, activeWeeklyTransactionId: null });
+          return;
+        }
+      }
+      if (needsMatchRuntime(migratedState)) await import("./gameStore");
+      if (isCurrent()) return commitLoaded();
+    };
+    if (ownsLoad) return checkAndLoad(ownsLoad);
+    return runOwnedSaveLoad(get, set, "load", async isCurrent => { await checkAndLoad(isCurrent); });
   },
 
   saveGame: () => {
@@ -498,6 +521,11 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
 
   refreshSaveSlots: async () => {
     const provider = await getActiveSaveProvider();
+    if (typeof window !== "undefined" && window.electronAPI?.steam) {
+      void import("@/lib/careerDismissalPersistence")
+        .then(({ retrySteamCareerDismissals }) => retrySteamCareerDismissals())
+        .catch(error => console.warn("Unable to retry Steam Ironman receipts:", error));
+    }
     const entries = await provider.listSaves();
     const slots: SaveSlotSummary[] = [];
     const bySlot = new Map<string, typeof entries>();
@@ -558,6 +586,11 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
 
   retryPendingSaveSync: async () => {
     const provider = await getActiveSaveProvider();
+    if (typeof window !== "undefined" && window.electronAPI?.steam) {
+      await import("@/lib/careerDismissalPersistence")
+        .then(({ retrySteamCareerDismissals }) => retrySteamCareerDismissals())
+        .catch(error => console.warn("Unable to retry Steam Ironman receipts:", error));
+    }
     const saveSyncStatus = await provider.retryPendingSync();
     set({ saveSyncStatus });
     const slot = saveSyncStatus.conflictSlots?.[0];
@@ -598,14 +631,14 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
   unscheduleActivity: (...args) => weekActions().unscheduleActivity(...args),
   setWeeklyIntent: (...args) => weekActions().setWeeklyIntent(...args),
   setDelegationPolicy: (...args) => weekActions().setDelegationPolicy(...args),
-  requestWeekAdvance: () => weekActions().requestWeekAdvance(),
+  requestWeekAdvance: (...args) => weekActions().requestWeekAdvance(...args),
   resolveSeasonEvent: (...args) => weekActions().resolveSeasonEvent(...args),
   advanceWeek: () => weekActions().advanceWeek(),
   autoSchedule: (...args) => weekActions().autoSchedule(...args),
   batchAdvance: (...args) => weekActions().batchAdvance(...args),
   delegateScouting: (...args) => weekActions().delegateScouting(...args),
   resolveLeadershipResponsibility: (...args) => weekActions().resolveLeadershipResponsibility(...args),
-  startWeekSimulation: () => weekActions().startWeekSimulation(),
+  startWeekSimulation: (...args) => weekActions().startWeekSimulation(...args),
   continueToNextDecision: () => weekActions().continueToNextDecision(),
   deferWeekDecision: (...args) => weekActions().deferWeekDecision(...args),
   setPersonalVisit: (...args) => weekActions().setPersonalVisit(...args),
@@ -638,7 +671,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
 
   // Helpers
 
-  getPendingMatches: () => {
+  getPendingMatches: (personalOnly = false) => {
     const { gameState } = get();
     if (!gameState) return [];
     // Collect unique fixture IDs from attendMatch activities in this week's
@@ -647,6 +680,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
     for (const activity of gameState.schedule.activities) {
       if (
         activity?.type === "attendMatch" &&
+        (!personalOnly || activity.attendPersonally) &&
         activity.targetId &&
         !gameState.playedFixtures.includes(activity.targetId) &&
         getAttendableFixture(gameState, activity.targetId) &&

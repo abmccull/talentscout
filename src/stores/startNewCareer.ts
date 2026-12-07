@@ -1,3 +1,4 @@
+import { createCareerAttemptId } from "@/engine/career/careerAttempt";
 import { openReputationJournal } from "@/engine/career/reputationJournal";
 import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import type {
@@ -513,6 +514,7 @@ export async function startNewCareer(config: NewGameConfig, get: GetState, set: 
     loanHistory: [],
     loanRecommendations: [],
     createdAt: Date.now(),
+    careerAttemptId: createCareerAttemptId(),
     lastSaved: Date.now(),
     totalWeeksPlayed: 0,
   };

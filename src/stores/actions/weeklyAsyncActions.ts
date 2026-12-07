@@ -1,4 +1,6 @@
 import { isPortraitOnlyStateChange, preparePortraitWeekCommit } from "@/engine/players/portraits/gameIntegration";
+import { careerAttemptIdOf } from "@/engine/career/careerAttempt";
+import { careerDismissalPatch } from "./careerDismissal";
 import { runWeeklyWorkerTransaction } from "@/lib/weeklySimulationWorkerClient";
 import { useTutorialStore } from "@/stores/tutorialStore";
 import type { GameStoreState } from "../gameStoreTypes";
@@ -8,6 +10,7 @@ import {
 } from "./weeklyActions";
 import {
   flushGameplayAutosave,
+  resetGameplayAutosaveWatermark,
   snapshotPersistedGameState,
 } from "./persistGameplayAutosave";
 import { applyWeeklyTutorialCommands } from "./weeklyTutorialBridge";
@@ -82,6 +85,20 @@ export function createWeeklyAsyncActions(
       });
 
       try {
+        if (sourceState.difficulty === "ironman") {
+          const { getLocalCareerDismissal } = await import("@/lib/db");
+          const ended = await getLocalCareerDismissal(careerAttemptIdOf(sourceState));
+          if (!ownsOperation()) return;
+          if (!sourceIsCurrent()) {
+            rejectStaleResult();
+            return;
+          }
+          if (ended) {
+            resetGameplayAutosaveWatermark();
+            set({ ...careerDismissalPatch(ended), isAdvancingWeek: false, activeWeeklyTransactionId: null });
+            return;
+          }
+        }
         if (!isBatchAdvanceInProgress()) {
           void flushGameplayAutosave(snapshotPersistedGameState(sourceState), set).catch((error) => {
             console.warn("Pre-advance checkpoint autosave failed:", error);
@@ -95,6 +112,25 @@ export function createWeeklyAsyncActions(
         const current = get();
         if (!sourceIsCurrent()) {
           rejectStaleResult();
+          return;
+        }
+
+        if (commit.patch.careerDismissal) {
+          const { persistCareerDismissal } = await import("@/lib/careerDismissalPersistence");
+          const receipt = await persistCareerDismissal(commit.patch.careerDismissal);
+          if (!ownsOperation()) return;
+          if (!sourceIsCurrent()) {
+            rejectStaleResult();
+            return;
+          }
+          resetGameplayAutosaveWatermark();
+          set({
+            ...careerDismissalPatch(receipt),
+            isAdvancingWeek: false,
+            activeWeeklyTransactionId: null,
+            lastWeeklyExecutionRoute: execution.route,
+            lastWeeklyWorkerTelemetry: execution.telemetry,
+          });
           return;
         }
 

@@ -29,6 +29,17 @@ test.describe("guided opening discovery hook", () => {
 
       const reader = page.getByTestId("fieldwork-reader");
       const { account } = await markNamedFieldAccount(page);
+      const groundName = await reader.getByTestId("fieldwork-ground").getByRole("heading", { level: 1 }).innerText();
+      const nextPerspective = reader.getByRole("group", { name: "Follow a shirt from this passage next" });
+      if (await nextPerspective.isVisible()) {
+        const before = await reader.locator("article").innerText();
+        const option = nextPerspective.getByRole("button").first();
+        await option.click();
+        await expect(option).toHaveAttribute("aria-pressed", "true");
+        const after = await reader.locator("article").innerText();
+        expect(after).toBe(before);
+        await expect(reader.getByTestId("fieldwork-next")).toBeEnabled();
+      }
       await expect(reader.getByRole("status")).toContainText(/saved|marked/i);
       await expect(page.getByTestId("touchline-film-canvas")).toHaveCount(0);
       const accessibility = await new AxeBuilder({ page }).include('[data-testid="fieldwork-reader"]').analyze();
@@ -36,13 +47,17 @@ test.describe("guided opening discovery hook", () => {
       await page.screenshot({ path: testInfo.outputPath("quick-observation.png") });
       await reader.getByTestId("fieldwork-finish").click();
       await gamePage.waitForScreen("openingDiscovery");
+      const decision = page.getByTestId("opening-discovery");
+      await expect(decision.locator("header")).toContainText(groundName);
+      await expect(decision.getByText(account, { exact: false })).toBeVisible();
+      await expect(decision.locator('img[src$="/match-atmosphere.png"]')).toHaveCount(0);
       await expect.poll(async () => {
         const save = await readNativeSave(page, 0, ["reflectionJournal"]);
         const journal: GameState["reflectionJournal"] = save?.state.reflectionJournal ?? {};
         return Object.values(journal).flatMap(entry => entry.eyeTestMarks ?? []);
       }, { timeout: 20_000 }).toEqual([expect.objectContaining({
         factId: expect.any(String), interpretation: "noConclusion", confidence: "tentative", nextTest: "",
-        description: expect.stringContaining(account),
+        description: expect.stringContaining(account), witnessedGround: expect.objectContaining({ groundName }),
       })]);
       gamePage.expectNoConsoleErrors();
     });
@@ -164,6 +179,8 @@ test.describe("guided opening discovery hook", () => {
     expect(mobileAxe.violations.filter(v => v.impact === "serious" || v.impact === "critical")).toEqual([]);
     await page.setViewportSize({ width: 1280, height: 720 });
     const { account:witnessed } = await markNamedFieldAccount(page, "Follow the return run in a second watch.");
+    const witnessedGround = await reader.getByTestId("fieldwork-ground").getByRole("heading", { level: 1 }).innerText();
+    const hasRecordedArea = await reader.getByRole("button", { name: "Show pitch area", exact: true }).isVisible();
     await expect(reader.getByRole("complementary", { name:"Your scouting notebook" })).toContainText("1 observation marked");
     await page.screenshot({ path: testInfo.outputPath("marked-field-account-desktop.png") });
     await reader.getByTestId("fieldwork-finish").click();
@@ -328,6 +345,17 @@ test.describe("guided opening discovery hook", () => {
       await expect(plannerMentor).toBeVisible();
     }
     await telemetry.finish();
+    await gamePage.setScreen("reportHistory");
+    const archive = page.locator("details").filter({ has: page.locator("summary").getByText("Archive and reference", { exact: true }) });
+    await archive.getByText("Archive and reference", { exact: true }).click();
+    await archive.getByRole("button", { name: "Details", exact: true }).click();
+    const notes = archive.getByRole("region", { name: "Field notes" });
+    await expect(notes).toContainText(witnessed);
+    await expect(notes).toContainText(witnessedGround);
+    if (hasRecordedArea) {
+      await notes.getByText("Show recorded pitch area", { exact: true }).click();
+      await expect(notes.getByRole("figure", { name: "Recorded pitch area" })).toBeVisible();
+    }
     gamePage.expectNoConsoleErrors();
   });
 });

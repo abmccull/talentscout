@@ -799,6 +799,18 @@ function assertSteamCloudAccount(expected) {
 
 handleTrustedIpc("steam:getCloudAccount", currentSteamCloudAccount);
 
+handleTrustedIpc("steam:readCareerDismissal", (_event, attemptId, account) => {
+  if (typeof account !== "string" || !account) throw new Error("Missing Steam account for this Ironman receipt.");
+  assertSteamCloudAccount(account);
+  return steamCloud.readCareerDismissal(steamClient?.cloud, attemptId);
+});
+
+handleTrustedIpc("steam:writeCareerDismissal", (_event, receipt, account) => {
+  if (typeof account !== "string" || !account) throw new Error("Missing Steam account for this Ironman receipt.");
+  assertSteamCloudAccount(account);
+  return steamCloud.writeCareerDismissal(steamClient?.cloud, receipt);
+});
+
 handleTrustedIpc("steam:getPlayerName", () => {
   if (!steamClient) return "Player";
 

@@ -7,11 +7,13 @@ import type {
 } from "@/engine/core/types";
 import { createConsequenceEngineState } from "@/engine/consequences";
 import type { ObservationSession } from "@/engine/observation/types";
+import { resolveGroundBooking } from "@/engine/world/observationGrounds";
 import {
   OPENING_CASE_CHOICES,
   getOpeningCaseChoices,
   buildOpeningCaseProjection,
   claimOpeningDiscovery,
+  claimMarkedOpeningDiscovery,
   createOpeningCase,
   resolveOpeningCaseChoice,
   shapeOpeningObservationSession,
@@ -112,6 +114,36 @@ function openingState(): GameState {
 }
 
 describe("opening discovery case", () => {
+  it("keeps the named lead's marked pitch when a veteran changes lead and pitch", () => {
+    const state = openingState();
+    const opening = state.openingCase!;
+    const lead = opening.playerPoolIds.find(id => id !== opening.playerId)!;
+    const ground = resolveGroundBooking({
+      country: "england", setting: "tournament", seed: "pitch-handoff", week: 1, season: 1, day: 0,
+    });
+    const firstPitch = { ...ground, groundName: "North Cross Fields", pitchName: "Pitch two", locality: "Salford", crowd: 26 };
+    const secondPitch = { ...ground, groundName: "South Stand", pitchName: "Main pitch", crowd: 240 };
+    const fact = { factId: "field:first-pitch:0:move" };
+    const session = {
+      activityType: "youthFestival", observationGround: secondPitch,
+      fieldAccount: { witnessed: [] },
+      fieldPitches: [{ ground: firstPitch, account: { witnessed: [{ facts: [fact] }] } }],
+      eyeTestMarks: [{ id: "note:first-pitch", playerId: lead, factId: fact.factId }],
+    } as ObservationSession;
+    state.veteranPrologue = { activityType: "academyTrialDay" } as GameState["veteranPrologue"];
+
+    const resolved = claimMarkedOpeningDiscovery(state, session, lead);
+    expect(resolved.veteranPrologue).toBeUndefined();
+    const saved = JSON.parse(JSON.stringify(resolved.openingCase));
+    expect(saved.witnessedVisit).toMatchObject({
+      activityType: "youthFestival", markId: "note:first-pitch",
+      ground: { groundName: "North Cross Fields", pitchName: "Pitch two", locality: "Salford", crowd: 26 },
+    });
+    expect(resolved.unsignedYouth[saved.youthId].venueAppearances).toContain("youthFestival");
+    expect(buildOpeningCaseProjection({ ...resolved, openingCase: saved })?.venueLabel).toBe("North Cross Fields · Pitch two · Salford");
+    expect(buildOpeningCaseProjection(claimOpeningDiscovery(openingState()))?.venueLabel).toBe("Opening visit");
+  });
+
   it("names the office before the call and records that same destination without assigning a brief or delivering a report", () => {
     const state = claimOpeningDiscovery(openingState());
     state.clubs = { town: { id: "town", name: "Hill Town", leagueId: "local" } as GameState["clubs"][string] };

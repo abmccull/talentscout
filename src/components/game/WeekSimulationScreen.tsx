@@ -169,18 +169,23 @@ function formatFatigueChange(change: number): { text: string; className: string 
 
 /** A completed personal watch supplants the delegated preview in the daily recap as well as at settlement. */
 export function completedFieldDay(day: DayResult, state: GameState): DayResult {
-  if (!day.activity?.identifiableYouthIds) return day;
+  if (!day.activity) return day;
   const key = getInteractiveActivityCompletionKey(day.activity, day.dayIndex);
   if (!state.completedInteractiveSessions?.includes(key)) return day;
+  const receipt = Object.values(state.reflectionJournal ?? {}).find(entry =>
+    entry.activityInstanceId === key && entry.week === state.currentWeek && entry.season === state.currentSeason);
+  if (!day.activity.identifiableYouthIds && !receipt) return day;
   const observations = Object.values(state.observations).filter(o => o.activityInstanceId === key && o.sourceSessionId
     && o.week === state.currentWeek && o.season === state.currentSeason).flatMap(observation => {
     const player = resolvePlayerEntity(state, observation.playerId)?.player;
     return player ? [{ playerId: player.id, playerName: player.firstName + " " + player.lastName,
       position: player.position, age: player.age, topAttributes: observation.notes.at(-1) ?? "Saved in your notebook." }] : [];
   });
-  return { ...day, observations, playersDiscovered: 0, narrative: observations.length
+  const fieldSheetSummary = day.activity.identifiableYouthIds && (observations.length
     ? "Your field sheet and personal observations are in the prospect ledger."
-    : "Your field sheet is in the prospect ledger. You left the visit without a personal observation." };
+    : "Your field sheet is in the prospect ledger. You left the visit without a personal observation.");
+  return { ...day, observations, playersDiscovered: 0, narrative:
+    [fieldSheetSummary, receipt?.summary].filter(Boolean).join(" ") || day.narrative };
 }
 
 // ---------------------------------------------------------------------------

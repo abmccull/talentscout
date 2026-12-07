@@ -73,13 +73,15 @@ test.describe("New Game Wizard", () => {
 
   for (const specialization of specializationsUnderTest) {
     test(`complete wizard with ${specialization} specialization`, async ({ gamePage }) => {
+      const expectedScreen = !youthEarlyAccess && specialization === "youth" ? "observation" : "dashboard";
       await gamePage.startNewGame({
         firstName: "E2E",
         lastName: `${specialization}Tester`,
         specialization,
+        expectedScreen,
       });
 
-      expect(await gamePage.getCurrentScreen()).toBe("dashboard");
+      expect(await gamePage.getCurrentScreen()).toBe(expectedScreen);
       expect(await gamePage.getSpecialization()).toBe(specialization);
       expect(await gamePage.getGameStateValue("scout.firstName")).toBe("E2E");
 

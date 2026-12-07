@@ -8,6 +8,7 @@ import { addToInjuryHistory, processFormMomentum, processInjuries, processPlayer
 import { applyWeeklyFixtureRatings, applyWeeklyFormAndAvailability } from "@/engine/core/weekly/stateApplication";
 import type { SimulatedFixture } from "@/engine/core/weekly/types";
 import { createFreeAgentFromPlayer, processContractExpiries } from "@/engine/freeAgents/expiry";
+import type { NonScoringShot } from "@/engine/match/causalFixture";
 import { generateSimulatedMatchRatings } from "@/engine/match/ratings";
 import { generatePlayer } from "@/engine/players/generation";
 import { RNG } from "@/engine/rng";
@@ -195,7 +196,7 @@ describe("core football and career realism", () => {
     expect(game().lastMatchResult?.continueScreen).toBe("calendar");
   });
 
-  it("saves exactly the goals, assists and minutes the scout witnessed", () => {
+  it("keeps watched shots, saves, goals, assists and minutes consistent with the official fixture", () => {
     const schedule = generateSeasonFixtures(new RNG("watched-timeline"), league, 1).slice(0, 12);
     useGameStore.setState({
       gameState: { ...initial, scout: { ...initial.scout, primarySpecialization: "firstTeam" }, fixtures: byId(schedule) },
@@ -203,19 +204,31 @@ describe("core football and career realism", () => {
     let goals = 0;
     let replacements = 0;
     for (const fixture of schedule) {
+      const stateBefore = useGameStore.getState().gameState!;
+      const openShots: NonScoringShot[] = [];
+      const background = resolveOfficialFixture(stateBefore, fixture);
+      expect(resolveOfficialFixture(stateBefore, fixture, { recordOpenShot: shot => openShots.push(shot) })).toEqual(background);
       useGameStore.getState().startMatch(fixture.id);
       const match = useGameStore.getState().activeMatch!;
+      expect(match.officialResult).toEqual(background);
       const events = match.phases.flatMap((p) => p.events);
+      expect(events.filter(e => e.type === "shot" || e.type === "save").map(e => [e.type, e.minute, e.playerId]))
+        .toEqual(openShots.flatMap(({ minute, playerId, savedById }) => [
+          ["shot", minute, playerId], ...(savedById ? [["save", minute, savedById]] : []),
+        ]));
       useGameStore.getState().endMatch();
       const state = useGameStore.getState().gameState!;
       const result = state.fixtures[fixture.id];
       const ratings = state.matchRatings[fixture.id];
+      expect(result.resolutionRules).toBe(background.resolutionRules);
+      expect(Object.keys(ratings).sort()).toEqual(Object.keys(background.playerRatings).sort());
       for (const clubId of [fixture.homeClubId, fixture.awayClubId]) {
         const teamGoals = events.filter((e) => e.type === "goal" && state.players[e.playerId].clubId === clubId);
         expect(teamGoals.length).toBe(clubId === fixture.homeClubId ? result.homeGoals : result.awayGoals);
         goals += teamGoals.length;
       }
       for (const rating of Object.values(ratings)) {
+        expect(rating).toEqual({ ...background.playerRatings[rating.playerId], source: "attended", witnessedStats: {} });
         const own = events.filter((e) => e.playerId === rating.playerId);
         const entered = events.find((e) => e.substituteId === rating.playerId)?.minute ?? 0;
         const departure = own.find((e) => e.type === "substitution" || e.card?.type === "red")?.minute ?? 90;
@@ -223,6 +236,7 @@ describe("core football and career realism", () => {
         expect(rating.minutesPlayed).toBe(departure - entered);
         expect(rating.stats.goals ?? 0).toBe(own.filter((e) => e.type === "goal").length);
         expect(rating.stats.shots ?? 0).toBe(own.filter((e) => e.type === "goal" || e.type === "shot").length);
+        expect(rating.stats.saves ?? 0).toBe(own.filter((e) => e.type === "save").length);
         expect(rating.stats.assists ?? 0).toBe(own.filter((e) => e.type === "assist").length);
         expect(own.every((e) => e.minute >= entered && e.minute <= departure)).toBe(true);
         if (entered) replacements++;

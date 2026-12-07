@@ -15,6 +15,7 @@
 
 import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
 import { recordedSubstitutions, playGoals, playDiscipline, planAppearances } from "../match/simulatedEvents";
+import { CAUSAL_FIXTURE_RULES, simulateFixtureChances, type NonScoringShot } from "../match/causalFixture";
 import { ALL_POSITIONS } from "./types";
 import { fixtureWeather } from "../world/fixtures";
 import { createRNG, samplePoisson, type RNG } from "../rng/index";
@@ -495,6 +496,26 @@ function weatherAbilityModifier(weather: Weather): number {
   return modifiers[weather];
 }
 
+/** Reconstruct sheets opened before fixture rules were stored with the watch. */
+function legacyFixtureChances(
+  rng: RNG,
+  home: readonly Player[],
+  away: readonly Player[],
+  weather: Weather,
+  tactics: TacticalMatchup | undefined,
+) {
+  const weatherMod = weatherAbilityModifier(weather);
+  const homeStrength = lineupAverageAbility(home) * (1 + (tactics?.homeModifier ?? 0) * 0.5);
+  const awayStrength = lineupAverageAbility(away) * (1 + (tactics?.awayModifier ?? 0) * 0.5);
+  const rawHomeShare = homeStrength / Math.max(1, homeStrength + awayStrength);
+  const homeShare = clamp(0.5 + (rawHomeShare - 0.5) * weatherMod + 0.055, 0.05, 0.95);
+  const goalTempo = 2.45 * (0.85 + 0.15 * weatherMod);
+  return {
+    home: home.length ? samplePoisson(goalTempo * homeShare, rng) : 0,
+    away: away.length ? samplePoisson(goalTempo * (1 - homeShare), rng) : 0,
+  };
+}
+
 /**
  * Generate an attendance figure for a fixture.
  * Better clubs and home advantage boost attendance.
@@ -517,8 +538,15 @@ function generateAttendance(
 export function resolveOfficialFixture(
   state: GameState,
   fixture: Fixture,
-  disciplinaryRecords = state.disciplinaryRecords ?? {},
-  loanSelectionPriorities = createLoanSelectionPriorityIndex(state.activeLoans ?? []),
+  {
+    disciplinaryRecords = state.disciplinaryRecords ?? {},
+    loanSelectionPriorities = createLoanSelectionPriorityIndex(state.activeLoans ?? []),
+    recordOpenShot,
+  }: {
+    disciplinaryRecords?: Record<string, DisciplinaryRecord>;
+    loanSelectionPriorities?: ReadonlyMap<string, LoanSelectionPriority>;
+    recordOpenShot?: (shot: NonScoringShot) => void;
+  } = {},
 ): OfficialFixture {
   const { clubs, managerProfiles, players, continentalCompetitions: editions } = state;
   const season = fixture.season ?? state.currentSeason;
@@ -529,7 +557,6 @@ export function resolveOfficialFixture(
   const awayClub = clubs[fixture.awayClubId];
 
   const weather = fixture.weather ?? fixtureWeather(rng, fixture.week, fixture.season ?? season, country);
-  const weatherMod = weatherAbilityModifier(weather);
   const matchPositions: Record<string, Position> = {};
   const lineUp = (club: Club | undefined) => {
     if (!club) return { starters: [], bench: [] };
@@ -543,8 +570,6 @@ export function resolveOfficialFixture(
   };
   const home = lineUp(homeClub);
   const away = lineUp(awayClub);
-  const homeAbility = lineupAverageAbility(home.starters);
-  const awayAbility = lineupAverageAbility(away.starters);
 
   // Calculate tactical matchup between the two clubs' styles
   let tacticalMatchup: TacticalMatchup | undefined;
@@ -555,30 +580,30 @@ export function resolveOfficialFixture(
     );
   }
 
-  const homeStrength = homeAbility * (1 + (tacticalMatchup?.homeModifier ?? 0) * 0.5);
-  const awayStrength = awayAbility * (1 + (tacticalMatchup?.awayModifier ?? 0) * 0.5);
-  const rawHomeShare = homeStrength / Math.max(1, homeStrength + awayStrength);
-  const homeShare = clamp(0.5 + (rawHomeShare - 0.5) * weatherMod + 0.055, 0.05, 0.95);
-  const goalTempo = 2.45 * (0.85 + 0.15 * weatherMod);
-  const homeChances = home.starters.length ? samplePoisson(goalTempo * homeShare, rng) : 0;
-  const awayChances = away.starters.length ? samplePoisson(goalTempo * (1 - homeShare), rng) : 0;
+  const openLegacyWatch = state.activeFixtureWatch?.fixtureId === fixture.id && !state.activeFixtureWatch.resolutionRules;
+  const legacy = openLegacyWatch
+    ? legacyFixtureChances(rng, home.starters, away.starters, weather, tacticalMatchup)
+    : undefined;
 
   const attendance = homeClub
     ? generateAttendance(homeClub, rng)
     : rng.nextInt(5000, 30000);
 
-  const homePlayed = playDiscipline(rng, fixture.id, planAppearances(home.starters, home.bench, rng), cards);
-  const awayPlayed = playDiscipline(rng, fixture.id, planAppearances(away.starters, away.bench, rng), cards);
-  const homeScorers = playGoals(rng, homePlayed, homeChances);
-  const awayScorers = playGoals(rng, awayPlayed, awayChances);
+  const lineupRng = legacy ? rng : rng.fork("lineups");
+  const homePlayed = playDiscipline(lineupRng, fixture.id, planAppearances(home.starters, home.bench, lineupRng), cards);
+  const awayPlayed = playDiscipline(lineupRng, fixture.id, planAppearances(away.starters, away.bench, lineupRng), cards);
+  const { homeScorers, awayScorers, playerTotals } = legacy
+    ? { homeScorers: playGoals(rng, homePlayed, legacy.home), awayScorers: playGoals(rng, awayPlayed, legacy.away), playerTotals: undefined }
+    : simulateFixtureChances(rng.fork(CAUSAL_FIXTURE_RULES), homePlayed, awayPlayed, weather, matchPositions, tacticalMatchup, recordOpenShot);
   const homeGoals = homeScorers.length;
   const awayGoals = awayScorers.length;
   const scorers = [...homeScorers, ...awayScorers].sort((a, b) => a.minute - b.minute);
-  const playerRatings = rateSimulatedAppearances(rng, homePlayed, awayPlayed, homeGoals, awayGoals, scorers, fixture.id, matchPositions, {
+  const substitutions = recordedSubstitutions(homePlayed, awayPlayed);
+  const playerRatings = rateSimulatedAppearances(legacy ? rng : rng.fork("ratings"), homePlayed, awayPlayed, homeGoals, awayGoals, scorers, fixture.id, matchPositions, {
     home: { formation: managerProfiles[fixture.homeClubId]?.preferredFormation, style: homeClub?.tacticalStyle?.tacticalIdentity },
     away: { formation: managerProfiles[fixture.awayClubId]?.preferredFormation, style: awayClub?.tacticalStyle?.tacticalIdentity },
-    occupiedMinutes: [...scorers, ...cards, ...recordedSubstitutions(homePlayed, awayPlayed)].map(event => event.minute),
-  });
+    occupiedMinutes: [...scorers, ...cards, ...substitutions].map(event => event.minute),
+  }, playerTotals);
 
   return {
     ...fixture,
@@ -589,9 +614,10 @@ export function resolveOfficialFixture(
     weather,
     scorers,
     playerRatings,
+    ...(!legacy && { resolutionRules: CAUSAL_FIXTURE_RULES }),
     officialEvents: {
       cards,
-      substitutions: recordedSubstitutions(homePlayed, awayPlayed),
+      substitutions,
     },
   };
 }
@@ -605,15 +631,15 @@ function simulateWeekFixtures(
   disciplinaryRecords?: Record<string, DisciplinaryRecord>,
 ): SimulatedFixture[] {
   const results: SimulatedFixture[] = [];
-  const records = disciplinaryRecords ?? state.disciplinaryRecords ?? {};
-  const loanSelectionPriorities = createLoanSelectionPriorityIndex(
-    state.activeLoans ?? [],
-  );
+  const options = {
+    disciplinaryRecords: disciplinaryRecords ?? state.disciplinaryRecords ?? {},
+    loanSelectionPriorities: createLoanSelectionPriorityIndex(state.activeLoans ?? []),
+  };
 
   for (const id of [...getWeekFixtureIds(state.fixtures, state.currentSeason, state.currentWeek)].sort()) {
     const fixture = state.fixtures[id];
     if (!fixture.played) {
-      const official = resolveOfficialFixture(state, fixture, records, loanSelectionPriorities);
+      const official = resolveOfficialFixture(state, fixture, options);
       results.push(official);
       cards.push(...official.officialEvents.cards);
     } else if (fixture.pendingWeeklyAccounting && fixture.officialEvents && fixture.homeGoals !== undefined

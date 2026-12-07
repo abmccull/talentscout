@@ -143,7 +143,7 @@ export function PlannerWeekStrip({
         className="flex snap-x gap-2 overflow-x-auto pb-1 [scrollbar-width:thin] xl:grid xl:grid-cols-4 2xl:grid-cols-7 xl:overflow-visible xl:pb-0"
         tabIndex={0}
         role="region"
-        aria-label="Your seven days days. Use left and right arrow keys to scroll."
+        aria-label="Your seven days. Use left and right arrow keys to scroll."
         onKeyDown={(event) => {
           if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
           event.preventDefault();

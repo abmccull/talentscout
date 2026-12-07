@@ -80,6 +80,7 @@ export interface WeeklyTransactionStorePatch {
   isLoaded?: boolean;
   currentScreen?: GameScreen;
   lastWeekSummary?: WeekSummary | null;
+  careerDismissal?: NonNullable<import("../gameStoreTypes").GameStoreState["careerDismissal"]>;
   scenarioProgress?: ScenarioProgress | null;
   scenarioOutcome?: "victory" | "failure" | null;
   scenarioOutcomeScenarioId?: string | null;

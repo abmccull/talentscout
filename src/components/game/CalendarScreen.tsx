@@ -833,27 +833,6 @@ export function CalendarScreen() {
                 </Tooltip>
               )}
             </div>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-            <ContinueDecisionButton />
-            <Tooltip content="Process all scheduled activities and advance to the next week." side="bottom">
-              <Button
-                ref={advanceWeekButtonRef}
-                onClick={() => {
-                  if (openDayCount > 0) {
-                    setShowEmptyDayWarning(true);
-                  } else {
-                    playSFX("calendar-slide");
-                    requestWeekAdvance();
-                  }
-                }}
-                variant={slotsUsed === maxSlots ? "default" : "outline"}
-                className="mt-2 min-h-11 w-full sm:w-auto"
-                data-tutorial-id="advance-week"
-              >
-                Advance Week
-              </Button>
-            </Tooltip>
-            </div>
           </div>
         </div>
 
@@ -896,77 +875,100 @@ export function CalendarScreen() {
           </div>
         )}
 
-        <ReserveDeadlineEntry state={gameState} />
-        <GoalkeeperMandatePanel state={gameState} />
-        <TerritoryCalendarNotice onSelect={setSelectedActivity} />
-        {gameState.scout.careerPath === "independent" && <details className="border-y border-zinc-800 text-sm" onToggle={e => setCoverageOpen(e.currentTarget.open)}>
-          <summary className="cursor-pointer py-3 font-medium text-zinc-100">Arrange fixture coverage{gameState.finances?.ordinaryFixtureBookings?.length ? " · " + gameState.finances.ordinaryFixtureBookings.length + " booked" : ""}</summary>
-          {coverageOpen && <Suspense fallback={<p>Loading this week’s fixtures…</p>}><FixtureCoverageChoices state={gameState} /></Suspense>}
-        </details>}
-        <ContinentalResults state={gameState} />
-        <FiledCaseReceipt />
-        <Suspense fallback={null}><ReturningProspectNotice state={gameState} onSelect={handleSelectActivity} /></Suspense>
-        {activeCommission?.visit && <CommissionCoverage state={gameState} job={activeCommission} />}
-        <FieldworkPlanQueue />
-        <CalendarWatchQuestions state={gameState} />
-        <WeekDecisionPrompt chooseAudience={chooseScheduledAudience} />
         <div className="planner-schedule-and-opportunities">
-        <PlannerWeekStrip
-          dayKeys={DAY_KEYS}
-          activities={activities}
-          selectedActivity={selectedActivity}
-          dragOverDay={dragOverDay}
-          hoverDay={hoverDay}
-          slotsUsed={slotsUsed}
-          openDayCount={openDayCount}
-          severity={severity}
-          upcomingEvent={upcomingEvents[0]}
-          isWeekBlank={slotsUsed === 0}
-          playerNames={bookedPlayerNames}
-          openingShell={openingShell}
-          prelude={(
-            <div className="grid gap-3 lg:hidden">
-              <PlannerOpportunitySheet
-                open={showMobileOpportunitySheet}
-                activityCount={engineActivities.length}
-                selectedLabel={selectedActivity ? ACTIVITY_DISPLAY[selectedActivity.type]?.label : undefined}
-                onOpen={handleOpenOpportunityBoard}
-                onClose={() => setShowMobileOpportunitySheet(false)}
+        <div className="min-w-0">
+          <PlannerWeekStrip
+            dayKeys={DAY_KEYS}
+            activities={activities}
+            selectedActivity={selectedActivity}
+            dragOverDay={dragOverDay}
+            hoverDay={hoverDay}
+            slotsUsed={slotsUsed}
+            openDayCount={openDayCount}
+            severity={severity}
+            upcomingEvent={upcomingEvents[0]}
+            isWeekBlank={slotsUsed === 0}
+            playerNames={bookedPlayerNames}
+            openingShell={openingShell}
+            prelude={(
+              <div className="grid gap-3 lg:hidden">
+                <PlannerOpportunitySheet
+                  open={showMobileOpportunitySheet}
+                  activityCount={engineActivities.length}
+                  selectedLabel={selectedActivity ? ACTIVITY_DISPLAY[selectedActivity.type]?.label : undefined}
+                  onOpen={handleOpenOpportunityBoard}
+                  onClose={() => setShowMobileOpportunitySheet(false)}
+                >
+                  <ActivityPanel
+                    getGroundOptions={activity => otherActivityGrounds(gameState, activity)}
+                    activities={engineActivities}
+                    specialization={scout.primarySpecialization}
+                    canScheduleAt={canScheduleAt}
+                    onSchedule={handleSchedule}
+                    leagueFilter={selectedLeagueId}
+                    allLeagues={allLeagues}
+                    fixtureLeagueById={fixtureLeagueById}
+                    onLeagueFilterChange={setSelectedLeagueId}
+                    resolveClubName={resolveClubName}
+                    highlightTargetId={pendingCalendarActivity?.targetId}
+                    selectedActivity={selectedActivity}
+                    openDayCount={openDayCount}
+                    onSelectActivity={handleSelectActivity}
+                  />
+                </PlannerOpportunitySheet>
+              </div>
+            )}
+            onClearSelection={clearSelectedActivity}
+            onRequestOpportunitySelection={handleOpenOpportunityBoard}
+            onDaySlotClick={handleDaySlotClick}
+            onUnscheduleActivity={handleUnscheduleActivity}
+            planningLocked={planningLocked}
+            isElapsed={dayIndex => isElapsedScheduleSlot(schedule, dayIndex)}
+            onChoosePlacementAudience={isForcedRestRequired(scout.fatigue) ? undefined : chooseScheduledAudience}
+            onDaySlotDrop={handleDaySlotDrop}
+            onDragEnterDay={setDragOverDay}
+            onDragLeaveDay={() => setDragOverDay(null)}
+            onHoverDay={setHoverDay}
+            canScheduleAt={canScheduleAt}
+            translateDay={translateDayLabel}
+            receiptMessage={plannerReceipt}
+          />
+          <WeekDecisionPrompt chooseAudience={chooseScheduledAudience} />
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <ContinueDecisionButton />
+            <Tooltip content="Process all scheduled activities and advance to the next week." side="bottom">
+              <Button
+                ref={advanceWeekButtonRef}
+                onClick={() => {
+                  if (openDayCount > 0) {
+                    setShowEmptyDayWarning(true);
+                  } else {
+                    playSFX("calendar-slide");
+                    requestWeekAdvance();
+                  }
+                }}
+                variant={slotsUsed === maxSlots ? "default" : "outline"}
+                className="min-h-11 w-full sm:w-auto"
+                data-tutorial-id="advance-week"
               >
-                <ActivityPanel
-                  getGroundOptions={activity => otherActivityGrounds(gameState, activity)}
-                  activities={engineActivities}
-                  specialization={scout.primarySpecialization}
-                  canScheduleAt={canScheduleAt}
-                  onSchedule={handleSchedule}
-                  leagueFilter={selectedLeagueId}
-                  allLeagues={allLeagues}
-                  fixtureLeagueById={fixtureLeagueById}
-                  onLeagueFilterChange={setSelectedLeagueId}
-                  resolveClubName={resolveClubName}
-                  highlightTargetId={pendingCalendarActivity?.targetId}
-                  selectedActivity={selectedActivity}
-                  openDayCount={openDayCount}
-                  onSelectActivity={handleSelectActivity}
-                />
-              </PlannerOpportunitySheet>
-            </div>
-          )}
-          onClearSelection={clearSelectedActivity}
-          onRequestOpportunitySelection={handleOpenOpportunityBoard}
-          onDaySlotClick={handleDaySlotClick}
-          onUnscheduleActivity={handleUnscheduleActivity}
-          planningLocked={planningLocked}
-          isElapsed={dayIndex => isElapsedScheduleSlot(schedule, dayIndex)}
-          onChoosePlacementAudience={isForcedRestRequired(scout.fatigue) ? undefined : chooseScheduledAudience}
-          onDaySlotDrop={handleDaySlotDrop}
-          onDragEnterDay={setDragOverDay}
-          onDragLeaveDay={() => setDragOverDay(null)}
-          onHoverDay={setHoverDay}
-          canScheduleAt={canScheduleAt}
-          translateDay={translateDayLabel}
-          receiptMessage={plannerReceipt}
-        />
+                Advance Week
+              </Button>
+            </Tooltip>
+          </div>
+          <ReserveDeadlineEntry state={gameState} />
+          <GoalkeeperMandatePanel state={gameState} />
+          <TerritoryCalendarNotice onSelect={setSelectedActivity} />
+          {gameState.scout.careerPath === "independent" && <details className="border-y border-zinc-800 text-sm" onToggle={e => setCoverageOpen(e.currentTarget.open)}>
+            <summary className="cursor-pointer py-3 font-medium text-zinc-100">Arrange fixture coverage{gameState.finances?.ordinaryFixtureBookings?.length ? " · " + gameState.finances.ordinaryFixtureBookings.length + " booked" : ""}</summary>
+            {coverageOpen && <Suspense fallback={<p>Loading this week’s fixtures…</p>}><FixtureCoverageChoices state={gameState} /></Suspense>}
+          </details>}
+          <ContinentalResults state={gameState} />
+          <FiledCaseReceipt />
+          <Suspense fallback={null}><ReturningProspectNotice state={gameState} onSelect={handleSelectActivity} /></Suspense>
+          {activeCommission?.visit && <CommissionCoverage state={gameState} job={activeCommission} />}
+          <FieldworkPlanQueue />
+          <CalendarWatchQuestions state={gameState} />
+        </div>
 
         <section
           data-tutorial-id="calendar-activities"

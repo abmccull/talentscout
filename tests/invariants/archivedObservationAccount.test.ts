@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { archivedAccount } from "@/engine/observation/archivedAccount";
+import { archivedAccount, recordedFieldPositions } from "@/engine/observation/archivedAccount";
 import { createTrainingFilm, eyeTestFrameAt, playEyeTestClip } from "@/engine/observation/eyeTestPossessions";
 import type { EyeTestClip } from "@/engine/observation/legacyEyeTestFilm";
 
@@ -35,5 +35,35 @@ describe("historical account authority", () => {
   it("keeps new field minutes distinct from historical seconds", () => {
     const mark = { clipId: "field:sample:2", frameIndex: 0, playerId: "p", witnessedMinute: 73, description: "Stayed goalside." };
     expect(archivedAccount(undefined, mark)).toEqual({ minute: 73, description: "Stayed goalside.", sourceAvailable: true });
+  });
+
+  it("preserves a field mark's known area and exact original pitch without projecting positions", () => {
+    const mark = { clipId: "field:sample:2", frameIndex: 0, playerId: "p", witnessedMinute: 73,
+      description: "Stayed goalside.", witnessedArea: "box" as const,
+      witnessedGround: { groundName: "Birch Park", pitchName: "Pitch three", locality: "Norwich" } };
+    expect(archivedAccount(undefined, mark)).toEqual({ minute: 73, description: "Stayed goalside.",
+      ground: "Birch Park · Pitch three · Norwich", area: "box", sourceAvailable: true });
+    expect(recordedFieldPositions(undefined, mark, [mark])).toEqual([]);
+  });
+
+  it("limits legacy positions to named subjects and distinct marks on the same recording", () => {
+    const training = createTrainingFilm("marked-v3", 0, 3);
+    const [first, ...rest] = training.actors;
+    const clip = { ...training, actors: [{ ...first, contextual: undefined }, ...rest] };
+    const one = { clipId: clip.id, playerId: first.id, frameIndex: 1, atSeconds: 2 };
+    const two = { ...one, frameIndex: 2, atSeconds: 4 };
+    const film = playEyeTestClip(clip);
+    expect(recordedFieldPositions(clip, one, [two, one])).toEqual([
+      { seconds: 2, point: eyeTestFrameAt(film, 2).positions[first.id] },
+      { seconds: 4, point: eyeTestFrameAt(film, 4).positions[first.id] },
+    ]);
+    expect(recordedFieldPositions(clip, one, [one, one])).toEqual([]);
+    expect(recordedFieldPositions(clip, one, [one, { ...two, playerId: rest[0].id }])).toEqual([]);
+    expect(recordedFieldPositions(clip, one, [one, { ...two, cameraTargetId: rest[0].id }])).toEqual([]);
+    expect(recordedFieldPositions(clip, one, [two])).toEqual([]);
+    expect(recordedFieldPositions(training, one, [one, two])).toEqual([]);
+    expect(recordedFieldPositions({ ...clip, officialFixture: {
+      id: "match", homeClubId: "home", awayClubId: "away", minute: 20, basis: "matchSheet",
+    } }, one, [one, two])).toEqual([]);
   });
 });
