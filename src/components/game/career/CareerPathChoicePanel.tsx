@@ -1,3 +1,5 @@
+"use client";
+
 import { useLayoutEffect, useRef, useState } from "react";
 import { formatStanding } from "@/engine/career/standingDisplay";
 import type { GameState, JobOffer } from "@/engine/core/types";
@@ -9,7 +11,9 @@ import { JobOfferPerformanceTerms } from "./CareerScreenShared";
 const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 });
 
 interface Props {
-  gameState: GameState;
+  gameState: NonNullable<Parameters<typeof getCareerPathRequirements>[1]>
+    & Parameters<typeof getClubPathOpening>[0]
+    & Pick<GameState, "finances" | "leagues">;
   eligible: boolean;
   onClub: (offer: JobOffer) => boolean;
   onIndependent: () => void;
@@ -31,7 +35,7 @@ export function CareerPathChoicePanel({ gameState, eligible, onClub, onIndepende
     }
   }, [accepted]);
 
-  if (!finances) return null;
+  if (!finances || (scout.careerPathChosen && !accepted)) return null;
   const requirements = getCareerPathRequirements(scout, gameState);
   const { references, youthDepth } = requirements;
   const workingTowardsTierTwo = scout.careerTier < 2;

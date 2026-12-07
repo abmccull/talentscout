@@ -164,7 +164,27 @@ it("shows both earned paths and their live qualifying references in Career", () 
   const renderAt = (candidate: typeof scout, accounts = finances, portfolio = state) => {
     const eligible = canChooseCareerPath(candidate, accounts, portfolio);
     return renderToStaticMarkup(createElement(CareerPathChoicePanel, {
-      gameState: { ...portfolio, scout: candidate, finances: accounts }, eligible, onClub() {}, onIndependent() {},
+      gameState: {
+        ...portfolio,
+        scout: candidate,
+        finances: accounts,
+        seed: "career-references",
+        fixtures: {},
+        leagues: {
+          cameroon: { id: "cameroon", country: "cameroon", name: "Cameroon league", shortName: "CM", tier: 1, clubIds: ["rive"], season: 1 },
+        },
+        clubs: {
+          rive: { id: "rive", name: "Rive Sporting", shortName: "RIV", leagueId: "cameroon", reputation: 42, budget: 500_000,
+            scoutingPhilosophy: "academyFirst", managerId: "manager", playerIds: [], youthAcademyRating: 12 },
+        },
+        jobOffers: [{
+          id: "rive-offer", clubId: "rive", tier: 2, role: "Youth Scout", salary: 836, travelBudget: 2_000,
+          contractLength: 2, expiresWeek: 46,
+        }],
+      },
+      eligible,
+      onClub: () => false,
+      onIndependent() {},
     }));
   };
   const newcomer = { ...scout, reportsSubmitted: 5, reputation: 12 };
@@ -182,6 +202,11 @@ it("shows both earned paths and their live qualifying references in Career", () 
   expect(shortOfCash).not.toContain("<button");
   const earned = renderAt({ ...newcomer, careerTier: 2, reportsSubmitted: 4 });
   expect(earned).toContain("Club Scout");
+  expect(earned).toContain("Rive Sporting");
+  expect(earned).toContain("Cameroon");
+  expect(earned).toContain("£836 per week");
+  expect(earned).toContain("£2,000 club travel allowance");
+  expect(earned).toContain("Accept club role");
   expect(earned).toContain("Independent Scout");
   expect(renderAt({ ...newcomer, careerPathChosen: true })).toBe("");
 });
