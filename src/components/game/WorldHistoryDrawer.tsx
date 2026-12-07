@@ -20,6 +20,7 @@ import { WorldHistoryComparison } from "@/components/game/WorldHistoryComparison
 import { readArchivedClubSeason, readArchivedPlayerSeason } from "@/engine/world/archivedSeasonSnapshots";
 import { readArchivedClubProfile } from "@/engine/world/worldHistoryClubProfiles";
 import { dossierMarketValue } from "@/components/game/player-profile/playerProfileFormatting";
+import { cycleDialogTab } from "@/lib/a11y/dialogFocus";
 
 interface WorldHistoryDrawerProps {
   history?: WorldHistoryState;
@@ -143,6 +144,7 @@ export function WorldHistoryDrawer({
   const [archiveView, setArchiveView] = useState<"season" | "comparison">("season");
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
+  const seasonViewRef = useRef<HTMLButtonElement>(null);
   const seasons = history?.seasons ?? [];
   const season = seasons.find((candidate) => candidate.season === selectedSeason)
     ?? seasons[seasons.length - 1];
@@ -152,7 +154,9 @@ export function WorldHistoryDrawer({
   );
 
   useEffect(() => {
-    if (!open) return;
+    const panel = panelRef.current;
+    if (!open || !panel) return;
+    let lastFocused = panel;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -162,31 +166,25 @@ export function WorldHistoryDrawer({
         requestAnimationFrame(() => triggerRef.current?.focus());
         return;
       }
-      if (event.key !== "Tab" || !panelRef.current) return;
-      const focusable = Array.from(
-        panelRef.current.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
-        ),
-      ).filter((element) => !element.hasAttribute("hidden") && element.getClientRects().length > 0);
-      if (focusable.length === 0) {
-        event.preventDefault();
-        panelRef.current.focus();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
-      if (event.shiftKey && (active === first || active === panelRef.current)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && active === last) {
-        event.preventDefault();
-        first.focus();
+      cycleDialogTab(event, panel);
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      if (!panel.isConnected || !(event.target instanceof HTMLElement)) return;
+      if (panel.contains(event.target)) {
+        lastFocused = event.target;
+      } else {
+        if (panel.contains(lastFocused)) lastFocused.focus({ preventScroll: true });
+        if (!panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
       }
     };
     window.addEventListener("keydown", onKeyDown, true);
-    requestAnimationFrame(() => panelRef.current?.focus({ preventScroll: true }));
-    return () => window.removeEventListener("keydown", onKeyDown, true);
+    window.addEventListener("focusin", onFocusIn, true);
+    const frame = requestAnimationFrame(() => panel.focus({ preventScroll: true }));
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("focusin", onFocusIn, true);
+    };
   }, [open]);
 
   const close = () => {
@@ -253,6 +251,7 @@ export function WorldHistoryDrawer({
           {seasons.length > 0 && (
             <div className="mt-2 grid grid-cols-2 gap-2" aria-label="Archive view">
               <button
+                ref={seasonViewRef}
                 type="button"
                 aria-pressed={archiveView === "season"}
                 onClick={() => setArchiveView("season")}
@@ -289,6 +288,7 @@ export function WorldHistoryDrawer({
               onInspectSeason={(targetSeason) => {
                 setSelectedSeason(targetSeason);
                 setArchiveView("season");
+                requestAnimationFrame(() => seasonViewRef.current?.focus());
               }}
               onOpenPlayer={onOpenPlayer ? (playerId) => {
                 close();
