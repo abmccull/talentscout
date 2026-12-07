@@ -16,6 +16,7 @@ import { activityPlanningKey } from "./activityPlanning";
 
 interface ActivityPanelProps {
   activities: Activity[];
+  compact?: boolean;
   getGroundOptions?: (activity: Activity) => GroundSnapshot[];
   specialization: Specialization;
   canScheduleAt: (activity: Activity, dayIndex: number) => boolean;
@@ -39,6 +40,7 @@ const CATEGORY_HELP: Record<ActivityCategory, string> = {
 
 export function ActivityPanel({
   activities,
+  compact = false,
   getGroundOptions,
   specialization,
   canScheduleAt,
@@ -157,11 +159,12 @@ export function ActivityPanel({
   const activeActivities = sortedGrouped[activeCategory] ?? [];
   const activeConfig = ACTIVITY_CATEGORY_CONFIG[activeCategory];
   const activeLabel = activeConfig.specLabel?.[specialization] ?? activeConfig.label;
+  const showMatchLeagueFilter = activeCategory === "scouting" && availableMatchLeagues.length > 1;
 
   return (
     <Card className="border-[#2a2a2f] bg-[#111111]/95 shadow-2xl shadow-black/20">
-      <CardHeader className="space-y-3 pb-3">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <CardHeader className={compact ? "p-3 pb-2" : "space-y-3 pb-3"}>
+        {!compact && <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <CardTitle className="text-lg text-white">Opportunity Board</CardTitle>
@@ -178,7 +181,7 @@ export function ActivityPanel({
           >
             {theme.label}
           </div>
-        </div>
+        </div>}
 
         <div
           role="tablist"
@@ -211,27 +214,27 @@ export function ActivityPanel({
         </div>
       </CardHeader>
 
-      <CardContent className="pt-1">
+      <CardContent className={compact ? "px-3 pb-3 pt-1" : "pt-1"}>
         <section
           id={categoryPanelId}
           role="tabpanel"
           aria-labelledby={`${opportunityId}-opportunity-tab-${activeCategory}`}
         >
-          <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div>
+          {(!compact || showMatchLeagueFilter) && <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            {!compact && <div>
               <h3 className="text-sm font-semibold uppercase tracking-[0.16em] text-zinc-200">
                 {activeLabel}
               </h3>
               <p className="mt-1 text-sm text-zinc-400">{CATEGORY_HELP[activeCategory]}</p>
-            </div>
+            </div>}
 
-            {activeCategory === "scouting" && availableMatchLeagues.length > 1 && (
-              <label className="flex min-w-48 flex-col gap-1 text-xs font-medium text-zinc-400">
+            {showMatchLeagueFilter && (
+              <label className={`flex flex-col gap-1 text-xs font-medium text-zinc-400 ${compact ? "w-full min-w-0" : "min-w-48"}`}>
                 Match League
                 <select
                   value={hasActiveLeagueFilter ? leagueFilter : "all"}
                   onChange={(event) => onLeagueFilterChange(event.target.value)}
-                  className="min-h-11 rounded-lg border border-[#2a2a2f] bg-[#0d0d0f] px-3 text-sm text-zinc-100 outline-none transition focus:border-emerald-500/40"
+                  className={`min-h-11 rounded-lg border border-[#2a2a2f] bg-[#0d0d0f] px-3 text-sm text-zinc-100 outline-none transition focus:border-emerald-500/40 ${compact ? "w-full min-w-0" : ""}`}
                 >
                   <option value="all">All Leagues</option>
                   {availableMatchLeagues.map((league) => (
@@ -242,7 +245,7 @@ export function ActivityPanel({
                 </select>
               </label>
             )}
-          </div>
+          </div>}
 
           <div className="space-y-2">
             {activeActivities.map((activity) => {
