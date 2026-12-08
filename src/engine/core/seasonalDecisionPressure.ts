@@ -20,7 +20,7 @@ export function readSeasonalCaseProgress(state: GameState, report: ScoutReport |
   const filedAt = report && gameDateOrdinal({ season: report.submittedSeason, week: report.submittedWeek });
   const afterFiling = (date: GameDate) => filedAt !== undefined && gameDateOrdinal(date) >= filedAt && gameDateOrdinal(date) <= now;
   const scoutingCase = report?.caseId ? state.scoutingCases?.[report.caseId] : undefined;
-  const ownedCase = scoutingCase?.scoutId === state.scout.id && scoutingCase.playerId === report?.playerId
+  const ownedCase = scoutingCase && scoutingCase.scoutId === state.scout.id && scoutingCase.playerId === report?.playerId
     ? scoutingCase : undefined;
   const settled = ownedCase?.status === "placed" || ownedCase?.status === "closed";
   const delivered = ownedCase?.deliveryIds?.some(id => {
