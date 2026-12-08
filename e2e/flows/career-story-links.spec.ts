@@ -235,7 +235,8 @@ test("a scout can browse a compacted season and read what changed", async ({ gam
     presentationSeed: "archived-crossroads-check",
     callbackFingerprints: [],
   };
-  await page.evaluate((record) => {
+  await page.evaluate((serialized) => {
+    const record = JSON.parse(serialized) as CareerStoryArchiveRecord;
     const store = (window as unknown as GameWindow).__GAME_STORE__;
     const state = store.getState().gameState!;
     store.setState({
@@ -244,7 +245,7 @@ test("a scout can browse a compacted season and read what changed", async ({ gam
         careerStoryArchive: { version: 1, order: [record.id], records: { [record.id]: record } },
       },
     });
-  }, oldDecision);
+  }, JSON.stringify(oldDecision));
 
   await page.getByRole("tab", { name: "Track Record" }).click();
   const archive = page.getByRole("combobox", { name: "Story archive", exact: true });
