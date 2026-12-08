@@ -18,7 +18,7 @@ function knownPlayerName(state: GameState, playerId: string): string | undefined
 
 function latestRelevantReport(state: GameState): ScoutReport | undefined {
   const recent = Object.values(state.reports ?? {}).filter(report => {
-    if (report.scoutId !== state.scout.id || report.submittedSeason < state.currentSeason - 1
+    if (report.scoutId !== state.scout.id || report.staffVacancySource || report.submittedSeason < state.currentSeason - 1
       || report.submittedSeason > state.currentSeason || !knownPlayerName(state, report.playerId)) return false;
     const age = gameWeeksBetween(state.fixtures, { season: report.submittedSeason, week: report.submittedWeek },
       { season: state.currentSeason, week: state.currentWeek });
@@ -43,7 +43,8 @@ function independentWatches(state: GameState, report: ScoutReport): number {
 export function seasonalContactIsAvailable(
   state: Pick<GameState, "currentSeason" | "currentWeek">, contact: Contact | undefined,
 ): contact is Contact {
-  return Boolean(contact && (!contact.accessSuspendedUntil
+  return Boolean(contact && !contact.dormant && Number.isFinite(contact.trustLevel ?? contact.relationship)
+    && (!contact.accessSuspendedUntil
     || isGameDateAtOrAfter({ season: state.currentSeason, week: state.currentWeek }, contact.accessSuspendedUntil)));
 }
 

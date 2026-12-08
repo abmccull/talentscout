@@ -114,7 +114,7 @@ export function SeasonEventDecision({
                 <p>{choice.description}</p>
                 <p>{effectSummary(choice.effects)}.</p>
                 <p>{cost ? `${pounds.format(cost)} paid when you choose.` : "No cash cost."}</p>
-                {trust && <p>{trust.name}'s trust can change by {trust.delta > 0 ? "+" : ""}{trust.delta} when you choose.</p>}
+                {trust && <p>{trust.name}&apos;s trust can change by {trust.delta > 0 ? "+" : ""}{trust.delta} when you choose.</p>}
                 {blocked && <p>{blocked}</p>}
               </div>
               <Button

@@ -123,6 +123,11 @@ describe("durable gameplay decision commits", () => {
     expect(saved.finances?.transactions.filter((entry) => entry.referenceId === `season-decision:${event.id}`))
       .toMatchObject([{ amount: -140, week: event.startWeek, season: state.currentSeason }]);
     expect(saved.seasonEvents[0]).toMatchObject({ resolved: true, choiceSelected: 2 });
+    expect(saved.seasonalDecisionMemory?.midSeasonReview).toMatchObject({
+      label: "Hire a second reader", posture: "share", season: state.currentSeason, week: event.startWeek,
+    });
+    useGameStore.getState().loadGame(saved);
+    expect(useGameStore.getState().gameState?.seasonalDecisionMemory).toEqual(saved.seasonalDecisionMemory);
     expect(saved.inbox.filter((message) => message.id === `season-decision-commit:${event.id}`)).toHaveLength(1);
     expect(provider.saveState).toHaveBeenCalledTimes(1);
   });

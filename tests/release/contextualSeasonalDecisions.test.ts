@@ -57,7 +57,8 @@ describe("contextual seasonal decisions", () => {
       evidenceAssessment: { frameComparison: { challenge: { id: "challenge" }, verdict: "open" } },
     } as unknown as ScoutReport;
     const foreign = { ...latest, id: "foreign", scoutId: "another scout" };
-    const offered = offerSeasonEventDecisions({ ...start, reports: { ...start.reports, latest, foreign } }).seasonEvents[0];
+    const delegated = { ...latest, id: "zz-staff", staffVacancySource: { workProductId: "staff", callId: "call" } };
+    const offered = offerSeasonEventDecisions({ ...start, reports: { ...start.reports, latest, foreign, delegated } }).seasonEvents[0];
     expect(offered.decisionContext?.evidence?.reportId).toBe("new-pass");
     expect(offered.decisionContext?.notes.join(" ")).toMatch(/call was to pass.*counterevidence/);
     expect(offered.choices?.[0].effects).toContainEqual({ type: "fatigueModifier", value: 0.5 });
@@ -72,6 +73,10 @@ describe("contextual seasonal decisions", () => {
     expect(offerSeasonEventDecisions(later)).toBe(later);
     const missingContact = { ...later, contacts: {} };
     expect(resolveSeasonEventChoice(missingContact, event.id, paid)).toBe(missingContact);
+    const dormant = { ...later, contacts: { mina: { ...offered.contacts.mina, dormant: true } } };
+    expect(resolveSeasonEventChoice(dormant, event.id, paid)).toBe(dormant);
+    expect(offerSeasonEventDecisions({ ...atDecision("midSeasonReview"), contacts: dormant.contacts })
+      .seasonEvents[0].decisionContext?.contact).toBeUndefined();
     const committed = resolveSeasonEventChoice(later, event.id, paid);
     expect(committed.finances?.balance).toBe(210);
     expect(committed.finances?.transactions).toMatchObject([{ amount: -90, referenceId: "season-decision:" + event.id }]);

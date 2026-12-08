@@ -414,7 +414,12 @@ export function resolveSeasonEventChoice(
   const finances = cost && state.finances ? applyBalanceTransaction(
     state.finances, -cost, state.currentWeek, state.currentSeason, `${event.name} · ${selected.label}`, `season-decision:${event.id}`,
   ) : state.finances;
-  if (!event.decisionPrompt) return { ...state, seasonEvents: updatedEvents, ...(cost && { finances }) };
+  const committed = {
+    ...state, seasonEvents: updatedEvents,
+    ...(cost && { finances }),
+    ...(contact && trustChange !== 0 && { contacts: { ...state.contacts, [contact.id]: { ...contact, trustLevel: trustAfter } } }),
+  };
+  if (!event.decisionPrompt) return committed;
 
   const paid = cost ? ` You paid £${cost.toLocaleString("en-GB")} on commitment.` : "";
   const relationship = trust
@@ -433,10 +438,7 @@ export function resolveSeasonEventChoice(
     relatedEntityType: "seasonEvent",
   };
   return {
-    ...state,
-    seasonEvents: updatedEvents,
-    finances,
-    ...(contact && trustChange !== 0 && { contacts: { ...state.contacts, [contact.id]: { ...contact, trustLevel: trustAfter } } }),
+    ...committed,
     ...(selected.posture && isSeasonalDecisionType(event.type) && { seasonalDecisionMemory: {
       ...state.seasonalDecisionMemory,
       [event.type]: {
