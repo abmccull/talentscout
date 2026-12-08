@@ -68,9 +68,9 @@ function getCountryMeta(key: string): { name: string; leagueCount: number; clubC
 
 function LocationHUD({ location, week }: { location: string; week: number }) {
   return (
-    <header className="absolute left-3 top-3 z-20 max-w-[calc(100%-8rem)] text-white">
+    <header className="min-w-0 text-white">
       <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-300">Scouting world · Week {week}</p>
-      <h1 className="mt-0.5 flex items-center gap-1.5 font-editorial text-[22px] leading-6">
+      <h1 className="mt-0.5 flex items-center gap-1.5 font-editorial text-lg leading-tight">
         <MapPin size={14} className="shrink-0 text-[var(--accent)]" aria-hidden="true" />
         <span className="truncate">{location}</span>
       </h1>
@@ -91,7 +91,7 @@ function BudgetHUD({ balance }: { balance: number }) {
         : "text-white";
 
   return (
-    <div className="absolute top-3 right-3 z-20 flex min-h-11 items-center gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
+    <div className="flex min-h-[44px] items-center gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
       <Wallet size={14} className="text-zinc-300" aria-hidden="true" />
       <span className={`text-sm font-semibold tabular-nums ${color}`} aria-label={`Available funds: £${balance.toLocaleString()}`}>
         £{balance.toLocaleString()}
@@ -269,17 +269,17 @@ function CountryBrowser({
         aria-expanded={open}
         aria-controls="country-browser"
         onClick={() => setOpen((value) => !value)}
-        className="absolute inset-x-3 top-[7.75rem] z-30 flex min-h-11 items-center justify-center gap-2 rounded border border-[var(--accent)] bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--accent-foreground)] transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] md:left-auto"
+        className="col-span-2 flex min-h-[44px]! min-w-0 items-center justify-center gap-2 rounded border border-[var(--accent)] bg-[var(--accent)] px-[8px] py-[8px] text-center text-xs font-semibold text-[var(--accent-foreground)] transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
       >
-        <Globe2 size={16} aria-hidden="true" />
-        Choose a scouting destination
-        <span className="border-l border-black/20 pl-2 text-xs tabular-nums">
+        <Globe2 size={16} className="hidden shrink-0 md:block" aria-hidden="true" />
+        <span className="[overflow-wrap:anywhere]">Choose a scouting destination</span>
+        <span className="hidden shrink-0 border-l border-black/20 pl-2 text-xs tabular-nums md:inline">
           {countries.filter((country) => country.travelEligible).length}
         </span>
       </button>
 
       {open && <>
-        <div aria-hidden="true" className="absolute inset-0 z-30 bg-black/25" onClick={close} />
+        <div aria-hidden="true" className="fixed inset-0 z-[35] bg-black/25" onClick={close} />
         <div
           ref={panelRef}
           id="country-browser"
@@ -288,21 +288,19 @@ function CountryBrowser({
           aria-labelledby="country-browser-title"
           aria-describedby="country-browser-description"
           data-testid="country-browser"
-          className="absolute inset-3 z-40 flex flex-col overflow-hidden rounded border border-[var(--border)] bg-[var(--surface)] shadow-xl md:inset-x-auto md:right-3 md:top-[10.75rem] md:w-[min(380px,calc(100%-1.5rem))]"
+          className="fixed inset-0 z-40 flex flex-col overflow-hidden border border-[var(--border)] bg-[var(--surface)] shadow-xl md:inset-y-3 md:left-auto md:right-3 md:w-[min(380px,calc(100%-1.5rem))] md:rounded-lg"
         >
           <div className="flex items-start justify-between gap-3 border-b border-zinc-800 px-4 py-3">
             <div>
-              <h2 id="country-browser-title" className="font-editorial text-2xl text-white">
+              <h2 id="country-browser-title" className="font-editorial text-lg leading-tight text-white">
                 Browse active countries
               </h2>
-              <p id="country-browser-description" className="mt-1 text-xs leading-relaxed text-zinc-400">
-                Only countries with active scouting opportunities in this career are listed.
-              </p>
+
             </div>
             <button
               type="button"
               onClick={close}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-zinc-700 text-zinc-300 transition hover:border-zinc-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-300"
+              className="flex size-[44px] min-h-[44px]! min-w-[44px]! shrink-0 items-center justify-center rounded-lg border border-zinc-700 text-zinc-300 transition hover:border-zinc-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-300"
               aria-label="Close country browser"
             >
               <X size={18} aria-hidden="true" />
@@ -310,6 +308,9 @@ function CountryBrowser({
           </div>
 
           <div className="border-b border-zinc-800 px-4 py-3">
+            <p id="country-browser-description" className="mb-2 text-meta text-quiet">
+              Only countries with active scouting opportunities in this career are listed.
+            </p>
             <label className="relative block">
               <span className="sr-only">Search active countries</span>
               <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" size={16} aria-hidden="true" />
@@ -1046,45 +1047,48 @@ export function InternationalScreen() {
         />
         </div>
 
-        {/* ── HUD Overlays ─────────────────────────────────────── */}
-        <div data-tutorial-id="travel-location-hud">
-        <LocationHUD location={locationName} week={currentWeek} />
-        </div>
-        <BudgetHUD balance={scoutBalance} />
-        <WorldHistoryDrawer
-          outlookControl={(
+        <div className="absolute inset-x-3 top-3 z-30">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0" data-tutorial-id="travel-location-hud">
+              <LocationHUD location={locationName} week={currentWeek} />
+            </div>
+            <BudgetHUD balance={scoutBalance} />
+          </div>
+          <div role="group" aria-label="World actions" className="mt-2 grid grid-cols-2 gap-2 md:flex md:flex-wrap md:justify-end">
             <button
               ref={worldOutlookTriggerRef}
               type="button"
               aria-expanded={worldOutlookOpen}
               aria-controls="world-outlook-drawer"
               onClick={() => setWorldOutlookOpen(true)}
-              className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-center text-xs font-semibold text-zinc-200 transition hover:bg-[var(--surface-interactive)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] md:flex-none"
+              className="flex min-h-[44px]! min-w-0 items-center justify-center gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-[8px] py-[8px] text-center text-xs font-semibold text-zinc-200 transition hover:bg-[var(--surface-interactive)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
               data-testid="open-world-outlook"
             >
-              <Globe2 size={16} className="shrink-0" aria-hidden="true" />
+              <Globe2 size={16} className="hidden shrink-0 md:block" aria-hidden="true" />
               <span className="[overflow-wrap:anywhere]">World outlook</span>
             </button>
-          )}
-          history={gameState.worldHistory}
-          currentSeason={gameState.currentSeason}
-          clubs={gameState.clubs}
-          leagues={gameState.leagues}
-          players={gameState.players}
-          retiredPlayers={gameState.retiredPlayers}
-          onOpenPlayer={(playerId) => {
-            selectPlayer(playerId);
-            setScreen("playerProfile");
-          }}
-        />
-        <CountryBrowser
-          countries={travelEligibleCountries}
-          currentCountry={effectiveLocation}
-          activeAssignmentCountries={assignmentCountries}
-          knowledgeLevels={knowledgeLevels}
-          presenceScores={presenceScores}
-          onOpenCountry={openCountryPopupFromBrowser}
-        />
+            <WorldHistoryDrawer
+              history={gameState.worldHistory}
+              currentSeason={gameState.currentSeason}
+              clubs={gameState.clubs}
+              leagues={gameState.leagues}
+              players={gameState.players}
+              retiredPlayers={gameState.retiredPlayers}
+              onOpenPlayer={(playerId) => {
+                selectPlayer(playerId);
+                setScreen("playerProfile");
+              }}
+            />
+            <CountryBrowser
+              countries={travelEligibleCountries}
+              currentCountry={effectiveLocation}
+              activeAssignmentCountries={assignmentCountries}
+              knowledgeLevels={knowledgeLevels}
+              presenceScores={presenceScores}
+              onOpenCountry={openCountryPopupFromBrowser}
+            />
+          </div>
+        </div>
         <LegendHUD />
         {booking && <BookingBanner booking={booking} homeName={homeMeta.name} />}
         <AssignmentPanel

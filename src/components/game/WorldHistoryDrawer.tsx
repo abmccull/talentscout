@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   ArrowDownRight,
@@ -23,7 +23,6 @@ import { dossierMarketValue } from "@/components/game/player-profile/playerProfi
 import { cycleDialogTab } from "@/lib/a11y/dialogFocus";
 
 interface WorldHistoryDrawerProps {
-  outlookControl: ReactNode;
   history?: WorldHistoryState;
   currentSeason: number;
   clubs: Record<string, Club>;
@@ -132,7 +131,6 @@ function ClubMovementList({
 }
 
 export function WorldHistoryDrawer({
-  outlookControl,
   history,
   currentSeason,
   clubs,
@@ -196,25 +194,22 @@ export function WorldHistoryDrawer({
 
   return (
     <>
-      <div className="absolute inset-x-3 top-16 z-30 flex flex-wrap justify-end gap-2">
-        {outlookControl}
-        <button
-          ref={triggerRef}
-          type="button"
-          aria-expanded={open}
-          aria-controls="world-history-drawer"
-          onClick={() => setOpen((value) => !value)}
-          className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 text-center md:flex-none rounded-lg border border-amber-500/30 bg-zinc-950/90 px-3 py-2 text-xs font-semibold text-amber-200 shadow-lg backdrop-blur-md transition hover:border-amber-400/60 hover:bg-zinc-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
-        >
-          <History size={16} className="shrink-0" aria-hidden="true" />
-          <span className="[overflow-wrap:anywhere]">World Archive</span>
-          {seasons.length > 0 && (
-            <span className="rounded-full bg-amber-400/15 px-1.5 py-0.5 text-eyebrow text-amber-100">
-              {seasons.length}
-            </span>
-          )}
-        </button>
-      </div>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-expanded={open}
+        aria-controls="world-history-drawer"
+        onClick={() => setOpen((value) => !value)}
+        className="flex min-h-[44px]! min-w-0 items-center justify-center gap-2 text-center rounded-lg border border-amber-500/30 bg-zinc-950/90 px-[8px] py-[8px] text-xs font-semibold text-amber-200 shadow-lg backdrop-blur-md transition hover:border-amber-400/60 hover:bg-zinc-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
+      >
+        <History size={16} className="hidden shrink-0 md:block" aria-hidden="true" />
+        <span className="[overflow-wrap:anywhere]">World Archive</span>
+        {seasons.length > 0 && (
+          <span className="hidden shrink-0 rounded-full bg-amber-400/15 px-1.5 py-0.5 text-eyebrow text-amber-100 md:inline-flex">
+            {seasons.length}
+          </span>
+        )}
+      </button>
 
       {open && (
         <>
@@ -231,15 +226,12 @@ export function WorldHistoryDrawer({
           aria-modal="true"
           aria-labelledby="world-history-title"
           aria-describedby="world-history-description"
-          className="fixed inset-x-3 bottom-[var(--game-mobile-nav-clearance,0.75rem)] top-[4.25rem] z-40 flex flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-overlay)] shadow-2xl focus:outline-none md:bottom-3 md:left-auto md:top-3 md:w-[min(34rem,calc(100%-1.5rem))]"
+          className="fixed inset-0 z-40 flex flex-col overflow-hidden border border-[var(--border)] bg-[var(--surface-overlay)] shadow-2xl focus:outline-none md:bottom-3 md:left-auto md:right-3 md:top-3 md:rounded-xl md:w-[min(34rem,calc(100%-1.5rem))]"
         >
           <header className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border)] px-4 py-3">
-            <div className="min-w-0">
-              <p className="dossier-eyebrow [overflow-wrap:anywhere]">
-                Living world record
-              </p>
-              <h2 id="world-history-title" className="mt-1 font-editorial text-lg leading-tight text-[var(--foreground)] [overflow-wrap:anywhere]">The seasons beyond your desk</h2>
-            </div>
+            <h2 id="world-history-title" className="min-w-0 font-editorial text-lg leading-tight text-[var(--foreground)]">
+              World Archive
+            </h2>
             <button
               type="button"
               onClick={close}
@@ -253,17 +245,17 @@ export function WorldHistoryDrawer({
             data-testid="world-history-scroll"
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pt-3 [scroll-padding-block:0.75rem]">
             <p id="world-history-description" className="text-meta text-quiet">
-              Only played results, explicit appearances, and resolved movements are archived.
+              Played results, recorded appearances and resolved moves.
             </p>
 
             {seasons.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Archive view">
+              <div className="world-archive-subjects mt-3 grid gap-2" role="group" aria-label="Archive view">
                 <button
                   ref={seasonViewRef}
                   type="button"
                   aria-pressed={archiveView === "season"}
                   onClick={() => setArchiveView("season")}
-                  className={`min-h-11 flex-1 rounded-lg border px-3 py-2 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 ${
+                  className={`min-h-11 min-w-0 rounded-lg border px-3 py-2 text-sm [overflow-wrap:anywhere] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 ${
                     archiveView === "season"
                       ? "border-amber-400/50 bg-amber-400/10 text-amber-100"
                       : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-600"
@@ -275,7 +267,7 @@ export function WorldHistoryDrawer({
                   type="button"
                   aria-pressed={archiveView === "comparison"}
                   onClick={() => setArchiveView("comparison")}
-                  className={`min-h-11 flex-1 rounded-lg border px-3 py-2 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 ${
+                  className={`min-h-11 min-w-0 rounded-lg border px-3 py-2 text-sm [overflow-wrap:anywhere] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 ${
                     archiveView === "comparison"
                       ? "border-amber-400/50 bg-amber-400/10 text-amber-100"
                       : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-600"
