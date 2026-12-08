@@ -66,12 +66,20 @@ test("a moment opens its archived story and the original owned report", async ({
     return player.firstName + " " + player.lastName;
   }, { target: targetMoment, originalReportSummary, newerTitle });
 
+  await page.setViewportSize({ width: 390, height: 844 });
   const overlay = page.getByRole("dialog", { name: targetMoment.title });
   await overlay.getByRole("button", { name: "Open career archive" }).press("Enter");
   await expect(page.getByRole("tab", { name: "Track Record" })).toHaveAttribute("aria-selected", "true");
   const reel = page.getByTestId("consequence-cinema");
   const selected = page.getByRole("region", { name: "Selected career story: " + targetMoment.title });
   await expect(selected).toBeFocused();
+  const selectedTitle = selected.getByRole("heading", { name: targetMoment.title, exact: true });
+  await expect(selectedTitle).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => selectedTitle.evaluate((title) => {
+    const box = title.getBoundingClientRect();
+    const target = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return title.contains(target);
+  })).toBe(true);
   await expect(page.getByTestId("career-moment-overlay")).toHaveCount(0);
 
   await reel.getByRole("button", { name: new RegExp(newerTitle) }).click();

@@ -424,7 +424,8 @@ export function ConsequenceCinema({
     setSelectedStoryId(requestedStoryId);
     const focusFrame = requestAnimationFrame(() => {
       const destination = requestedStoryId ? storyStageRef.current : headingRef.current;
-      destination?.focus();
+      destination?.focus({ preventScroll: true });
+      destination?.scrollIntoView({ block: "start" });
     });
     return () => cancelAnimationFrame(focusFrame);
   }, [requestedMomentId, requestedStoryId]);
@@ -578,7 +579,7 @@ export function ConsequenceCinema({
             role="region"
             tabIndex={-1}
             aria-label={`Selected career story: ${selectedStory.title}`}
-            className="p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-300 sm:p-5"
+            className="scroll-mt-20 p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-300 sm:p-5"
           >
             <StoryFrame key={selectedStory.id} story={selectedStory} />
             <CareerCallback story={selectedStory} />
