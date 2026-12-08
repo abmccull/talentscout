@@ -63,12 +63,12 @@ test.describe("Workspace semantic quality", () => {
   const focusVisible = expectVisibleFocusMatcher();
 
   test("enlarged mobile workspace labels fit without splitting words", async ({ gamePage, page }) => {
+    test.skip(process.env.NEXT_PUBLIC_YOUTH_EARLY_ACCESS === "false", "Youth workspace navigation is edition-specific");
     await gamePage.goto();
     await gamePage.injectLateGameState("youth");
-    const navigation = page.getByRole("navigation", { name: "Youth Scout workspace" });
-    // The Full edition uses the shared sidebar at this size.
     await page.setViewportSize({ width: 320, height: 568 });
-    test.skip(await navigation.count() === 0, "Youth workspace navigation is edition-specific");
+    await gamePage.setScreen("dashboard");
+    const navigation = page.getByRole("navigation", { name: "Youth Scout workspace" });
     await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
 
     await expect(navigation).toBeVisible();

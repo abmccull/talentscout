@@ -61,7 +61,7 @@ export function WikiSearchResults({
         {results.length} result{results.length !== 1 ? "s" : ""} for &ldquo;
         {query}&rdquo;
       </p>
-      <div className="space-y-2">
+      <div className="space-y-2" role="group" aria-label="Handbook search results">
         {results.map((result) => {
           const category = CATEGORY_BY_SLUG.get(result.category);
           const matchConfig = MATCH_TYPE_CONFIG[result.matchType];

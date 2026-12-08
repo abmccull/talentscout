@@ -190,7 +190,6 @@ export function WikiScreen() {
     focusHeading.current = true;
     setHistory((prev) => [...prev, view]);
     setMobileDrawerOpen(false);
-    mainRef.current?.scrollTo({ top: 0, behavior: "auto" });
   }, []);
 
   useEffect(() => {
@@ -205,12 +204,15 @@ export function WikiScreen() {
   const goBack = useCallback(() => {
     focusHeading.current = true;
     setHistory((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
-    mainRef.current?.scrollTo({ top: 0, behavior: "auto" });
   }, []);
 
   useEffect(() => {
     if (!focusHeading.current) return;
     focusHeading.current = false;
+    // The document owns scrolling on narrow layouts.
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    mainRef.current?.closest("main")?.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    mainRef.current?.scrollTo({ top: 0, left: 0, behavior: "auto" });
     mainRef.current?.querySelector("h1")?.focus({ preventScroll: true });
   }, [currentView]);
 

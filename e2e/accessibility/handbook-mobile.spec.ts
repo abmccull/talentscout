@@ -61,6 +61,7 @@ test.describe("Scout Handbook on a narrow screen", () => {
     const articleTitle = page.getByRole("heading", { name: "Scheduling Your Week", exact: true, level: 1 });
     await expect(articleTitle).toBeVisible();
     await expect(articleTitle).toBeFocused();
+    await expect(articleTitle).toBeInViewport({ ratio: 1 });
     await expect(search).toHaveValue("");
     await expect(page.getByText("No results for", { exact: false })).toHaveCount(0);
 
@@ -69,5 +70,16 @@ test.describe("Scout Handbook on a narrow screen", () => {
     await search.fill("zzzzhandbooksentinel");
     await page.clock.runFor(310);
     await expect(page.getByRole("status").filter({ hasText: "No results for" })).toContainText("Try a different keyword");
+
+    await search.fill("conviction");
+    await page.clock.runFor(310);
+    const lateResult = page.getByRole("group", { name: "Handbook search results" }).getByRole("button").last();
+    const nextTitle = await lateResult.locator("span").first().innerText();
+    await lateResult.scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await lateResult.press("Enter");
+    const nextArticle = page.getByRole("heading", { name: nextTitle, exact: true, level: 1 });
+    await expect(nextArticle).toBeFocused();
+    await expect(nextArticle).toBeInViewport({ ratio: 1 });
   });
 });
