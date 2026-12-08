@@ -163,3 +163,46 @@ test("an older retained moment opens in the bounded archive", async ({ gamePage,
   await expect(page.getByRole("region", { name: "Selected career story: More recent case 24" })).toBeVisible();
   gamePage.expectNoConsoleErrors();
 });
+
+
+test("the archived voicemail headline clears the game chrome at doubled text size", async ({ gamePage, page }) => {
+  await gamePage.goto();
+  await gamePage.injectState({ currentSeason: 3, currentWeek: 27 });
+  await page.setViewportSize({ width: 320, height: 568 });
+  const moment: CareerMoment = {
+    ...targetMoment,
+    id: "archived-voicemail",
+    title: "Unusually Good Deal on Player Access",
+    category: "betrayal",
+    cue: "betrayal",
+    reportId: undefined,
+  };
+  await page.evaluate((pending) => {
+    document.documentElement.style.fontSize = "32px";
+    const store = (window as unknown as GameWindow).__GAME_STORE__;
+    const state = store.getState().gameState!;
+    store.setState({
+      gameState: { ...state, careerMoments: { version: 1, pending: [pending], history: [] } },
+    });
+  }, moment);
+
+  await page.getByRole("dialog", { name: moment.title }).getByRole("button", { name: "Open career archive" }).press("Enter");
+  const story = page.getByRole("region", { name: "Selected career story: " + moment.title });
+  const title = story.getByRole("heading", { level: 3, name: moment.title, exact: true });
+  await expect(story).toBeFocused();
+  await expect.poll(() => title.evaluate((heading) => {
+    const stage = heading.closest("#career-story-stage");
+    const header = document.querySelector('[aria-label="Open navigation menu"]')?.closest("header");
+    const navigation = document.querySelector('nav[aria-label="Youth Scout workspace"]');
+    const box = heading.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return {
+      readableWidth: !!stage && box.width >= stage.getBoundingClientRect().width * 0.75,
+      visible: box.top >= (header?.getBoundingClientRect().bottom ?? 0)
+        && box.bottom <= (navigation?.getBoundingClientRect().top ?? window.innerHeight)
+        && heading.contains(hit),
+      horizontalOverflow: stage ? stage.scrollWidth - stage.clientWidth : null,
+    };
+  })).toEqual({ readableWidth: true, visible: true, horizontalOverflow: 0 });
+  gamePage.expectNoConsoleErrors();
+});
