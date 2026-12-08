@@ -28,6 +28,7 @@ import { useAudio } from "@/lib/audio/useAudio";
 import { careerMomentSfx } from "@/lib/audio/audioDirector";
 import { useSettingsStore } from "@/stores/settingsStore";
 import {
+  buildArchivedDecisionStory,
   buildCareerStoryReel,
   type CareerStory,
   type CareerStoryContext,
@@ -421,11 +422,27 @@ export function ConsequenceCinema({
   const stories = useMemo(() => buildCareerStoryReel(source, undefined, requestedStoryKey), [source, requestedStoryKey]);
   const requestedStoryId = stories.find((story) => story.id === requestedStoryKey)?.id ?? null;
   const [selectedStoryId, setSelectedStoryId] = useState<string | null>(requestedStoryId ?? stories[0]?.id ?? null);
+  const [archiveChoice, setArchiveChoice] = useState<{ season: number; recordId?: string } | null>(null);
+  const archive = source.careerStoryArchive;
+  const liveDecisions = source.consequenceState.decisions;
+  const archivedRecords = useMemo(() => archive?.order.flatMap((id) => {
+    const record = archive.records[id];
+    return record && !liveDecisions[record.decisionId] ? [{ id, record }] : [];
+  }).sort((left, right) =>
+    right.record.terminalAt.season - left.record.terminalAt.season
+    || right.record.terminalAt.week - left.record.terminalAt.week
+    || left.id.localeCompare(right.id),
+  ) ?? [], [archive, liveDecisions]);
+  const archivedSeasons = [...new Set(archivedRecords.map(({ record }) => record.terminalAt.season))];
+  const archiveSeason = archiveChoice && archivedSeasons.includes(archiveChoice.season) ? archiveChoice.season : null;
+  const seasonDecisions = archivedRecords.filter(({ record }) => record.terminalAt.season === archiveSeason);
+  const selectedArchiveId = seasonDecisions.find(({ id }) => id === archiveChoice?.recordId)?.id ?? seasonDecisions[0]?.id;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const storyStageRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!requestedMomentId) return;
+    setArchiveChoice(null);
     setSelectedStoryId(requestedStoryId);
     const focusFrame = requestAnimationFrame(() => {
       const destination = requestedStoryId ? storyStageRef.current : headingRef.current;
@@ -450,7 +467,9 @@ export function ConsequenceCinema({
     }
   }, [selectedStoryId, stories]);
 
-  const selectedStory = stories.find((story) => story.id === selectedStoryId) ?? stories[0];
+  const selectedStory = selectedArchiveId
+    ? buildArchivedDecisionStory(source, selectedArchiveId)
+    : stories.find((story) => story.id === selectedStoryId) ?? stories[0];
   const reportId = selectedStory?.reportId;
   const originalReportId = reportId && source.reports[reportId]?.scoutId === scoutId ? reportId : undefined;
 
@@ -512,19 +531,51 @@ export function ConsequenceCinema({
             Revisit what you believed, what you chose, and what the football world made of it later.
           </p>
         </div>
-        {stories.length > 0 && (
-          <p className="text-[0.625rem] font-semibold uppercase tracking-[0.15em] text-zinc-400">
-            {stories.length} archived {stories.length === 1 ? "story" : "stories"}
-          </p>
-        )}
       </div>
+
+      {archivedSeasons.length > 0 && (
+        <div className="grid gap-3 border-b border-white/10 px-[min(1rem,4cqi)] py-3 @min-[32rem]:grid-cols-2">
+          <label className="grid min-w-0 gap-1 text-sm text-quiet">
+            Story archive
+            <select
+              className="min-h-11 w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-[var(--foreground)]"
+              value={archiveSeason ?? ""}
+              onChange={(event) => {
+                const value = event.target.value;
+                setArchiveChoice(value ? { season: Number(value) } : null);
+              }}
+            >
+              <option value="">Recent stories</option>
+              {archivedSeasons.map((season) => (
+                <option key={season} value={season}>Season {season} decisions</option>
+              ))}
+            </select>
+          </label>
+          {archiveSeason !== null && (
+            <label className="grid min-w-0 gap-1 text-sm text-quiet">
+              Archived decision
+              <select
+                className="min-h-11 w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-[var(--foreground)]"
+                value={selectedArchiveId}
+                onChange={(event) => setArchiveChoice({ season: archiveSeason, recordId: event.target.value })}
+              >
+                {seasonDecisions.map(({ id, record }) => (
+                  <option key={id} value={id}>
+                    Week {record.terminalAt.week} · {record.title}{record.selectedOptionLabel ? ` · ${record.selectedOptionLabel}` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
 
       {requestedMomentId && !requestedStoryId && (
         <p id="career-story-request-note" className="px-4 pt-3 text-sm text-quiet sm:px-5">
           This moment’s story is unavailable. Browse the other archived stories below.
         </p>
       )}
-      {stories.length === 0 || !selectedStory ? (
+      {!selectedStory ? (
         <div className="px-4 py-10 text-center sm:px-6">
           <FileSearch size={28} className="mx-auto text-zinc-600" aria-hidden="true" />
           <h3 className="mt-3 text-sm font-semibold text-zinc-200">No complete causal stories yet</h3>
@@ -534,50 +585,52 @@ export function ConsequenceCinema({
         </div>
       ) : (
         <>
-          <div className="border-b border-white/10 bg-black/15 px-[min(.75rem,3cqi)] py-3 @min-[32rem]:px-4">
-            <div className="mb-2 flex items-center justify-between gap-2 text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-zinc-400">
-              <span>Select an archived story</span>
-              <span className="hidden items-center gap-1 sm:flex"><ChevronLeft size={11} aria-hidden="true" /> Arrow keys <ChevronRight size={11} aria-hidden="true" /></span>
-            </div>
-            <ul
-              ref={selectorRef}
-              className="flex snap-x snap-mandatory gap-2 overflow-x-auto pb-1"
-              aria-label="Career story reel selections"
-            >
-              {stories.map((story, index) => {
-                const Icon = TEMPLATE_ICONS[story.template];
-                const selected = story.id === selectedStory.id;
-                return (
-                  <li key={story.id} className="min-w-0 max-w-[18rem] flex-[1_0_min(100%,15rem)] snap-start">
-                    <button
-                      type="button"
-                      data-story-selector
-                      onClick={() => selectStory(story)}
-                      onKeyDown={(event) => handleSelectorKeyDown(event, index)}
-                      aria-pressed={selected}
-                      aria-controls="career-story-stage"
-                      className={`flex min-h-[5.6rem] w-full items-start gap-2 rounded-xl border p-[min(.75rem,3cqi)] text-left @min-[32rem]:gap-3 transition motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
-                        selected
-                          ? "border-emerald-300/40 bg-emerald-300/[0.08]"
-                          : "border-white/10 bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.045]"
-                      }`}
-                    >
-                      <span className="relative hidden h-9 w-9 shrink-0 @min-[14rem]:flex items-center justify-center rounded-lg bg-black/25 text-zinc-300">
-                        <Icon size={17} aria-hidden="true" />
-                        <span className={`absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-[#11161c] ${toneDot(story)}`} aria-hidden="true" />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-[0.5625rem] font-bold uppercase tracking-[0.13em] text-zinc-400">
-                          {TEMPLATE_LABELS[story.template]} · S{story.season} W{story.week}
+          {archiveSeason === null && (
+            <div className="border-b border-white/10 bg-black/15 px-[min(.75rem,3cqi)] py-3 @min-[32rem]:px-4">
+              <div className="mb-2 flex items-center justify-between gap-2 text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                <span>Select a recent story</span>
+                <span className="hidden items-center gap-1 sm:flex"><ChevronLeft size={11} aria-hidden="true" /> Arrow keys <ChevronRight size={11} aria-hidden="true" /></span>
+              </div>
+              <ul
+                ref={selectorRef}
+                className="flex snap-x snap-mandatory gap-2 overflow-x-auto pb-1"
+                aria-label="Career story reel selections"
+              >
+                {stories.map((story, index) => {
+                  const Icon = TEMPLATE_ICONS[story.template];
+                  const selected = story.id === selectedStory.id;
+                  return (
+                    <li key={story.id} className="min-w-0 max-w-[18rem] flex-[1_0_min(100%,15rem)] snap-start">
+                      <button
+                        type="button"
+                        data-story-selector
+                        onClick={() => selectStory(story)}
+                        onKeyDown={(event) => handleSelectorKeyDown(event, index)}
+                        aria-pressed={selected}
+                        aria-controls="career-story-stage"
+                        className={`flex min-h-[5.6rem] w-full items-start gap-2 rounded-xl border p-[min(.75rem,3cqi)] text-left @min-[32rem]:gap-3 transition motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                          selected
+                            ? "border-emerald-300/40 bg-emerald-300/[0.08]"
+                            : "border-white/10 bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.045]"
+                        }`}
+                      >
+                        <span className="relative hidden h-9 w-9 shrink-0 @min-[14rem]:flex items-center justify-center rounded-lg bg-black/25 text-zinc-300">
+                          <Icon size={17} aria-hidden="true" />
+                          <span className={`absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-[#11161c] ${toneDot(story)}`} aria-hidden="true" />
                         </span>
-                        <span className="mt-1 block text-sm @min-[32rem]:line-clamp-2 font-semibold leading-5 text-zinc-100">{story.title}</span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+                        <span className="min-w-0">
+                          <span className="block text-[0.5625rem] font-bold uppercase tracking-[0.13em] text-zinc-400">
+                            {TEMPLATE_LABELS[story.template]} · S{story.season} W{story.week}
+                          </span>
+                          <span className="mt-1 block text-sm @min-[32rem]:line-clamp-2 font-semibold leading-5 text-zinc-100">{story.title}</span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
           <p className="sr-only" aria-live="polite" aria-atomic="true">
             Selected {TEMPLATE_LABELS[selectedStory.template]} story: {selectedStory.title}
