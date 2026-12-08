@@ -1,4 +1,5 @@
 import { test, expect } from "../fixtures";
+import type { useGameStore } from "../../src/stores/gameStore";
 
 test.describe("Calendar Screen", () => {
   test.beforeEach(async ({ gamePage }) => {
@@ -153,5 +154,86 @@ test.describe("Calendar Screen", () => {
     }));
     expect(overflow.document).toBeLessThanOrEqual(1);
     expect(overflow.main).toBeLessThanOrEqual(1);
+  });
+
+  test("Planner reflows filtered fixtures and keeps keyboard focus at 200% text size", async ({ gamePage }) => {
+    const { page } = gamePage;
+    const fixture = await page.evaluate(() => {
+      // Use genuine week fixtures. The E2E bridge supplies the First Team
+      // specialization even when the candidate is the Youth-only edition.
+      const store = (window as Window & { __GAME_STORE__?: typeof useGameStore }).__GAME_STORE__;
+      const state = store?.getState().gameState;
+      if (!store || !state) throw new Error("Planner test needs an initialized E2E game");
+      const fixtures = Object.values(state.fixtures);
+      const available = fixtures.filter((fixture) => fixture.week === state.currentWeek && !fixture.played);
+      const [first, second] = new Map(available.map((fixture) => [fixture.leagueId, fixture])).values();
+      if (!first || !second) throw new Error("Planner filter fixture needs two generated leagues");
+      store.setState({gameState: {
+        ...state,
+        scout: { ...state.scout, primarySpecialization: "firstTeam" },
+        fixtures: Object.fromEntries([first, second, ...fixtures.filter((fixture) => fixture.id !== first.id && fixture.id !== second.id)]
+          .map((fixture) => [fixture.id, fixture])),
+      }});
+      return {
+        leagueId: second.leagueId,
+        league: state.leagues[second.leagueId].name,
+        matchup: `${state.clubs[second.homeClubId].name} vs ${state.clubs[second.awayClubId].name}`,
+        fixtureId: second.id,
+      };
+    });
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.evaluate(() => document.documentElement.style.fontSize = "32px");
+    await gamePage.setScreen("calendar");
+
+    const trigger = page.getByTestId("planner-mobile-opportunities-trigger");
+    await trigger.click();
+    const sheet = page.getByRole("dialog", { name: /Select one live opportunity/ });
+    const tabs = sheet.getByRole("tablist", { name: "Opportunity categories" });
+    const scouting = tabs.getByRole("tab", { name: /Scouting & First Team/ });
+    await scouting.focus();
+    await scouting.press("ArrowRight");
+    await expect(tabs.getByRole("tab", { selected: true })).not.toHaveText(/Scouting & First Team/);
+    await expect(tabs.getByRole("tab", { selected: true })).toBeFocused();
+    await page.keyboard.press("Home");
+    await expect(scouting).toBeFocused();
+    await expect(scouting).toHaveAttribute("aria-selected", "true");
+    expect(await tabs.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+
+    const league = sheet.getByRole("combobox", { name: "Match league" });
+    await league.focus();
+    await league.selectOption(fixture.leagueId);
+    await expect(league).toBeFocused();
+    await expect(sheet.getByRole("status")).toHaveText(`1 match · ${fixture.league}`);
+    const choice = sheet.getByRole("button", { name: /^Choose Day for Attend Match:/ });
+    await expect(choice).toHaveCount(1);
+    await expect(choice).toHaveAccessibleName(`Choose Day for Attend Match: ${fixture.matchup}`);
+    const matchDescription = choice.getByText(fixture.matchup, { exact: false });
+    const descriptionBounds = await matchDescription.evaluate((element) => ({
+      width: element.clientWidth,
+      overflow: element.scrollWidth - element.clientWidth,
+    }));
+    expect(descriptionBounds.width).toBeGreaterThan(150);
+    expect(descriptionBounds.overflow).toBeLessThanOrEqual(1);
+    await choice.click();
+    await expect(sheet).toBeHidden();
+
+    await trigger.click();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(page.getByTestId("planner-compare-tray")).toContainText(fixture.matchup);
+    const monday = page.getByRole("button", { name: "Place Attend Match on mon" });
+    await monday.focus();
+    await expect(monday).toBeInViewport({ ratio: 0.95 });
+    await monday.press("Enter");
+    await expect(page.locator('[data-tutorial-id="calendar-grid"]').getByRole("status")).toContainText(/Attend Match scheduled for Mon/i);
+    await expect.poll(() => gamePage.getGameStateValue("schedule.activities.0.targetId")).toBe(fixture.fixtureId);
+
+    // The large-text desktop board must also fit beside the navigation pane.
+    await page.setViewportSize({ width: 1024, height: 900 });
+    const board = page.locator('[data-tutorial-id="calendar-activities"]');
+    await expect(board.getByRole("combobox", { name: "Match league" })).toHaveValue(fixture.leagueId);
+    expect(await page.locator("#game-main").evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+    gamePage.expectNoConsoleErrors();
   });
 });

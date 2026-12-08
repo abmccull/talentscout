@@ -50,7 +50,7 @@ import { canBookGroundTarget, otherActivityGrounds } from "@/engine/world/observ
 import { ACTIVITY_DISPLAY } from "./calendar/ActivityCard";
 import { ActivityPanel } from "./calendar/ActivityPanel";
 import { PlannerCompareTray } from "./calendar/PlannerCompareTray";
-import { PlannerOpportunitySheet } from "./calendar/PlannerOpportunitySheet";
+import { PLANNER_DESKTOP_QUERY, PlannerOpportunitySheet } from "./calendar/PlannerOpportunitySheet";
 import { resolvePendingFeaturedActivity } from "./calendar/pendingFocus";
 import { FieldworkPlanQueue } from "./calendar/FieldworkPlanQueue";
 import { CalendarWatchQuestions } from "./calendar/CalendarWatchQuestions";
@@ -181,6 +181,7 @@ export function CalendarScreen() {
   const [placementPitchPosture, setPlacementPitchPosture] = useState<PlacementPitchPosture>("evidenceLed");
   const [placementSupportCondition, setPlacementSupportCondition] = useState<PlacementSupportCondition>("none");
   const [showMobileOpportunitySheet, setShowMobileOpportunitySheet] = useState(false);
+  const closeOpportunitySheet = useCallback(() => setShowMobileOpportunitySheet(false), []);
   const [plannerReceipt, setPlannerReceipt] = useState<string | null>(null);
 
   // Drag-and-drop state
@@ -276,7 +277,7 @@ export function CalendarScreen() {
   useEffect(() => {
     if (!selectedActivity) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.defaultPrevented && !showMobileOpportunitySheet) {
         setSelectedActivity(null);
         setPlacementYouthId(null);
         setHoverDay(null);
@@ -284,7 +285,7 @@ export function CalendarScreen() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [selectedActivity]);
+  }, [selectedActivity, showMobileOpportunitySheet]);
 
   useEffect(() => {
     if (!plannerReceipt) return;
@@ -522,9 +523,7 @@ export function CalendarScreen() {
     setSelectedPendingDay(null);
     setPlacementYouthId(null);
     setHoverDay(null);
-    if (typeof window !== "undefined" && window.innerWidth < 1024) {
-      setShowMobileOpportunitySheet(false);
-    }
+    closeOpportunitySheet();
   };
 
   const openDayCount = countOpenScheduleDays(gameState.schedule);
@@ -544,7 +543,7 @@ export function CalendarScreen() {
   };
   const weeklyIntent = WEEKLY_INTENTS.find((entry) => entry.id === weeklyStrategy.intentId);
   const handleOpenOpportunityBoard = () => {
-    if (typeof window !== "undefined" && window.innerWidth < 1024) {
+    if (!window.matchMedia(PLANNER_DESKTOP_QUERY).matches) {
       setShowMobileOpportunitySheet(true);
       return;
     }
@@ -899,7 +898,7 @@ export function CalendarScreen() {
                   activityCount={engineActivities.length}
                   selectedLabel={selectedActivity ? ACTIVITY_DISPLAY[selectedActivity.type]?.label : undefined}
                   onOpen={handleOpenOpportunityBoard}
-                  onClose={() => setShowMobileOpportunitySheet(false)}
+                  onClose={closeOpportunitySheet}
                 >
                   <ActivityPanel
                     compact
@@ -976,9 +975,9 @@ export function CalendarScreen() {
         <section
           data-tutorial-id="calendar-activities"
           aria-labelledby="planner-opportunity-heading"
-          className={`mb-4 grid gap-4 ${openingShell ? "" : "xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)]"}`}
+          className={`mb-4 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 ${openingShell ? "" : "xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]"}`}
         >
-          <div ref={opportunityBoardRef} className="lg:space-y-3">
+          <div ref={opportunityBoardRef} className="min-w-0 lg:space-y-3">
             <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <h2 id="planner-opportunity-heading" className="sr-only text-base font-semibold text-white lg:not-sr-only">
@@ -1010,7 +1009,7 @@ export function CalendarScreen() {
             </div>
           </div>
 
-          {!openingShell && <div className="space-y-4">
+          {!openingShell && <div className="min-w-0 space-y-4">
             <div className="hidden lg:block">
               <PlannerWeeklyStanceCard
                 strategy={weeklyStrategy}
@@ -1208,15 +1207,15 @@ export function CalendarScreen() {
         {/* Upcoming season events */}
         {upcomingEvents.length > 0 && (
           <div className="mb-4 rounded-xl border border-[#27272a] bg-[#141414] p-3">
-            <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500">
-              <CalendarDays size={12} aria-hidden="true" />
+            <div className="mb-2 flex items-start gap-1.5 text-meta font-semibold text-quiet">
+              <CalendarDays size={12} className="mt-1 shrink-0" aria-hidden="true" />
               Upcoming Events
             </div>
             <ul className="space-y-1">
               {upcomingEvents.map((event) => (
-                <li key={event.id} className="flex items-center justify-between text-xs">
-                  <span className="text-zinc-300">{event.name}</span>
-                  <span className="text-zinc-500">
+                <li key={event.id} className="flex flex-wrap items-center justify-between gap-x-2 text-meta [overflow-wrap:anywhere]">
+                  <span className="min-w-0 text-zinc-300">{event.name}</span>
+                  <span className="min-w-0 text-quiet">
                     Week {event.startWeek}
                     {event.endWeek !== event.startWeek ? `–${event.endWeek}` : ""}
                   </span>
@@ -1228,7 +1227,7 @@ export function CalendarScreen() {
 
         {/* Fatigue meter */}
         <div className="mb-4 rounded-xl border border-[#27272a] bg-[#141414] p-4">
-          <div className="mb-2 flex items-center justify-between">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2">
             <span className="text-sm font-medium">Fatigue</span>
             <span
               className={
@@ -1273,11 +1272,11 @@ export function CalendarScreen() {
           <span className="text-sm font-medium text-zinc-300">
             Slots used: {slotsUsed} / {maxSlots}
           </span>
-          <div className="flex gap-1" role="img" aria-label={`${slotsUsed} of ${maxSlots} days committed`}>
+          <div className="flex w-36 min-w-0 max-w-full gap-[4px]" role="img" aria-label={`${slotsUsed} of ${maxSlots} days committed`}>
             {Array.from({ length: maxSlots }).map((_, i) => (
               <div
                 key={i}
-                className={`h-2 w-6 rounded-sm ${i < slotsUsed ? "bg-emerald-500" : "bg-[#27272a]"}`}
+                className={`h-2 min-w-0 flex-1 rounded-sm ${i < slotsUsed ? "bg-emerald-500" : "bg-[#27272a]"}`}
               />
             ))}
           </div>

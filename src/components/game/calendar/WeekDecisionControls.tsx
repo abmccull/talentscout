@@ -19,7 +19,7 @@ export function PersonalVisitToggle({ activity, day }: { activity: Activity; day
 export function ContinueDecisionButton() {
   const advance = useGameStore(s => s.continueToNextDecision);
   const disabled = useGameStore(s => Boolean(s.isAdvancingWeek || s.weeklyTransactionError || s.activeSession));
-  return <Button type="button" variant="outline" className="min-h-11" disabled={disabled}
+  return <Button type="button" variant="outline" className="min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]" disabled={disabled}
     onClick={() => void advance()}>Continue to next decision</Button>;
 }
 

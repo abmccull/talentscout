@@ -87,7 +87,7 @@ export function PlannerWeekStrip({
       id="planner-itinerary"
       data-tutorial-id="calendar-grid"
       aria-labelledby="itinerary-heading"
-      className="relative mb-6 border-y border-[var(--border)] py-5"
+      className="relative mb-6 min-w-0 border-y border-[var(--border)] py-5 [overflow-wrap:anywhere]"
     >
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
@@ -173,7 +173,7 @@ export function PlannerWeekStrip({
           return (
             <div
               key={dayKey}
-              className={`workspace-interactive relative min-h-11 min-w-[15rem] snap-start rounded border p-3 transition sm:min-h-[120px] sm:p-3 xl:min-h-[132px] xl:min-w-0 ${
+              className={`workspace-interactive relative min-h-11 min-w-[min(15rem,100%)] max-w-full snap-start rounded border p-3 transition sm:min-h-[120px] xl:min-h-[132px] xl:min-w-0 ${
                 activity
                   ? openingShell
                     ? "border-[color:var(--primary)]/30 bg-[color:var(--primary)]/[0.08]"
