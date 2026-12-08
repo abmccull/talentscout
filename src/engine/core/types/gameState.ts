@@ -214,6 +214,8 @@ export interface GameState {
   urgentAssessment?: import("./urgentAssessment").CareerUrgentAssessment;
   /** Pre-defined season calendar events. */
   seasonEvents: SeasonEvent[];
+  /** Latest committed seasonal decision of each authored type, bounded across rollovers. */
+  seasonalDecisionMemory?: Partial<Record<import("./calendar").SeasonalDecisionType, import("./calendar").SeasonalDecisionMemory>>;
   /** Daily schedule (used during transfer windows). */
   dailySchedule?: DaySchedule;
 

@@ -1,0 +1,170 @@
+import type { Contact, GameState, ScoutReport, SeasonEvent, SeasonEventChoice,
+  SeasonalDecisionMemory, SeasonalDecisionType } from "./types";
+import { gameWeeksBetween, isGameDateAtOrAfter } from "./gameDate";
+import { getFiledReportAction, indexLatestPlayerReports } from "@/engine/reports/reportAccountability";
+import { readDecisionEvidenceObservationIds } from "@/engine/reports/archivedDecisionEvidence";
+import { getScoutingSourceKey } from "@/engine/scout/abilityProjection";
+
+const TYPES = ["earlySeasonAssessment", "injuryCrisisPeriod", "midSeasonReview", "springRevival"] as const;
+
+export function isSeasonalDecisionType(type: SeasonEvent["type"]): type is SeasonalDecisionType {
+  return TYPES.some(candidate => candidate === type);
+}
+
+function knownPlayerName(state: GameState, playerId: string): string | undefined {
+  const player = state.players?.[playerId] ?? state.unsignedYouth?.[playerId]?.player;
+  return player && [player.firstName, player.lastName].filter(Boolean).join(" ");
+}
+
+function latestRelevantReport(state: GameState): ScoutReport | undefined {
+  const recent = Object.values(state.reports ?? {}).filter(report => {
+    if (report.scoutId !== state.scout.id || report.submittedSeason < state.currentSeason - 1
+      || report.submittedSeason > state.currentSeason || !knownPlayerName(state, report.playerId)) return false;
+    const age = gameWeeksBetween(state.fixtures, { season: report.submittedSeason, week: report.submittedWeek },
+      { season: state.currentSeason, week: state.currentWeek });
+    return age >= 0 && age <= 9;
+  });
+  return [...indexLatestPlayerReports(recent, state.scout.id).values()].sort((a, b) =>
+    b.submittedSeason - a.submittedSeason || b.submittedWeek - a.submittedWeek || a.id.localeCompare(b.id)
+  )[0];
+}
+
+function independentWatches(state: GameState, report: ScoutReport): number {
+  const sources = new Set(report.forecastWatchSourceIds ?? []);
+  for (const id of readDecisionEvidenceObservationIds(report) ?? report.evidenceObservationIds ?? []) {
+    const observation = state.observations?.[id];
+    if (observation?.scoutId !== state.scout.id || observation?.playerId !== report.playerId) continue;
+    const source = getScoutingSourceKey(observation);
+    if (source) sources.add(source);
+  }
+  return Math.min(3, sources.size);
+}
+
+export function seasonalContactIsAvailable(
+  state: Pick<GameState, "currentSeason" | "currentWeek">, contact: Contact | undefined,
+): contact is Contact {
+  return Boolean(contact && (!contact.accessSuspendedUntil
+    || isGameDateAtOrAfter({ season: state.currentSeason, week: state.currentWeek }, contact.accessSuspendedUntil)));
+}
+
+function contextContact(state: GameState, report: ScoutReport | undefined): Contact | undefined {
+  const linkedId = report?.briefId && state.youthRecruitmentBriefs?.[report.briefId]?.sourceContactId;
+  const playerId = report?.playerId;
+  const knowsPlayer = (contact: Contact) => Boolean(playerId && contact.knownPlayerIds?.includes(playerId));
+  return Object.values(state.contacts ?? {})
+    .filter(contact => seasonalContactIsAvailable(state, contact)
+      && ((contact.trustLevel ?? contact.relationship) >= 30)
+      && (contact.id === linkedId || (playerId ? knowsPlayer(contact) : contact.lastInteractionAt?.season === state.currentSeason)))
+    .sort((a, b) => Number(b.id === linkedId) - Number(a.id === linkedId)
+      || Number(knowsPlayer(b)) - Number(knowsPlayer(a))
+      || (b.trustLevel ?? b.relationship) - (a.trustLevel ?? a.relationship)
+      || a.id.localeCompare(b.id))[0];
+}
+
+function previousDecision(
+  state: GameState, type: SeasonalDecisionType, playerId: string | undefined, contactId: string | undefined,
+): SeasonalDecisionMemory | undefined {
+  return TYPES.flatMap(key => {
+    const record = state.seasonalDecisionMemory?.[key];
+    if (!record || record.season > state.currentSeason || state.currentSeason - record.season > 1
+      || (record.season === state.currentSeason && record.week >= state.currentWeek)) return [];
+    return key === type || (playerId && record.playerId === playerId) || (contactId && record.contactId === contactId)
+      ? [record] : [];
+  }).sort((a, b) => b.season - a.season || b.week - a.week)[0];
+}
+
+export function openContextualSeasonalDecision(state: GameState, event: SeasonEvent): SeasonEvent {
+  if (!isSeasonalDecisionType(event.type) || !event.decisionPrompt || event.decisionContext) return event;
+  const report = latestRelevantReport(state);
+  const evidence = report ? {
+    playerId: report.playerId, reportId: report.id, name: knownPlayerName(state, report.playerId)!,
+    independentWatches: independentWatches(state, report),
+  } : undefined;
+  const contact = contextContact(state, report);
+  const prior = previousDecision(state, event.type, evidence?.playerId, contact?.id);
+  const held = getFiledReportAction(report) === "pass";
+  const comparison = report?.evidenceAssessment?.frameComparison;
+  const openChallenge = Boolean(comparison?.challenge && comparison.verdict === "open");
+  const corroborated = (evidence?.independentWatches ?? 0) >= 2 && !openChallenge;
+  const publicFollowThrough = prior?.posture === "present";
+  const standingAtStake = evidence ? (held ? 1 : 2) : 0;
+  const trusted = contact && (contact.trustLevel ?? contact.relationship) >= 55;
+  const namedCheck = Boolean(contact && !corroborated);
+  const notes = [
+    evidence
+      ? evidence.name + "'s latest filed report cites " + (evidence.independentWatches > 2 ? "3+" : evidence.independentWatches)
+        + " distinct watch " + (evidence.independentWatches === 1 ? "source." : "sources.")
+        + (held ? " Your filed call was to pass." : "")
+      : "You have no recent filed case to bring to this decision.",
+    ...(openChallenge ? ["The report records counterevidence you left unresolved. Presenting it takes more preparation."] : []),
+    ...(contact ? [contact.name + (trusted ? " is ready to share some of the follow-up workload." : " can help if you are willing to spend some trust.")] : []),
+    ...(prior ? ["Your Week " + prior.week + " call in Season " + prior.season + " was “" + prior.label + "”. "
+      + (publicFollowThrough ? "Narrowing the brief now carries a credibility cost." : "You kept the earlier commitment limited.")] : []),
+  ];
+
+  function choice(label: string, description: string, posture: NonNullable<SeasonEventChoice["posture"]>,
+    reputation: number, fatigue: number, trust = 0, commitCost = 0): SeasonEventChoice {
+    return {
+      label, description, posture,
+      effects: [
+        ...(reputation ? [{ type: "reputationBonus" as const, value: reputation }] : []),
+        ...(fatigue ? [{ type: "fatigueModifier" as const, value: fatigue / 10 }] : []),
+      ],
+      ...(commitCost ? { commitCost } : {}),
+      ...(contact && trust ? { contactTrust: { contactId: contact.id, name: contact.name, delta: trust } } : {}),
+    };
+  }
+
+  const reserveStanding = publicFollowThrough ? -1 : 0;
+  const liaison = namedCheck ? -1 : 0;
+  const subject = evidence ? " on " + evidence.name : "";
+  let choices: SeasonEventChoice[];
+  switch (event.type) {
+    case "earlySeasonAssessment":
+      choices = [
+        choice("Defend your scouting calls", "Take questions" + subject + " and make the limits of your evidence clear.", "present",
+          evidence ? 2 + standingAtStake : 3, corroborated ? 1 : evidence ? 5 : 4, corroborated ? 2 : liaison),
+        choice("Keep time for an evidence check", "File a narrower review and keep energy for the next watch.", "reserve",
+          1 + reserveStanding, -3),
+      ];
+      break;
+    case "injuryCrisisPeriod":
+      choices = [
+        choice("Prepare an availability brief", "Explain what was actually observed" + subject + " and what still needs a new check.", "present",
+          corroborated ? 3 : evidence ? 2 : 1, corroborated ? 1 : 4, contact ? (corroborated ? 3 : 1) : 0),
+        choice("Protect time for replacements", "Step back from the wider briefing to preserve energy for replacement work. The reduced coverage costs standing.", "reserve",
+          -1 + reserveStanding, -4, evidence && contact ? -2 : 0),
+        ...(contact && namedCheck ? [
+          choice("Request a source check", "Ask " + contact.name + " to check availability without speaking for the whole shortlist.", "share", 1, -1, -1),
+        ] : []),
+      ];
+      break;
+    case "midSeasonReview":
+      choices = [
+        choice("Lead the review in person", "Defend the filed case" + subject + " and distinguish your judgment from what is still uncertain.", "present",
+          evidence ? 3 + standingAtStake : 4, corroborated ? 2 : evidence ? 6 : 5, corroborated ? 2 : liaison),
+        choice("Send a short written handover", "Keep the handover to the evidence you can defend and save time for other cases.", "reserve",
+          2 + reserveStanding, -3),
+        choice("Hire a second reader", trusted ? contact.name + " can handle part of the preparation at a lower rate." : "Pay for a second read of the available evidence.", "share",
+          evidence ? 3 + standingAtStake : 4, corroborated ? -2 : -1, trusted ? -1 : 0, trusted ? 90 : 140),
+      ];
+      break;
+    case "springRevival":
+      choices = [
+        choice("Brief contacts on the late movers", "Revisit the latest conclusions" + subject + " in a briefing for your network.", "present",
+          corroborated ? 3 : 2, corroborated ? 1 : 3, corroborated ? 2 : liaison),
+        choice("Set aside time for the run-in", "Keep the late briefing off your schedule and accept a smaller public contribution.", "reserve",
+          -1 + reserveStanding, -4),
+        choice("Share the briefing workload", trusted ? contact.name + " can prepare part of the background brief at a lower rate." : "Pay for help with the background work.", "share",
+          corroborated ? 2 : 1, -2, trusted ? -1 : 0, trusted ? 60 : 90),
+      ];
+      break;
+  }
+
+  return { ...event, choices, decisionContext: {
+    ...(evidence && { evidence }),
+    ...(contact && { contact: { id: contact.id, name: contact.name } }),
+    ...(prior && { prior: { season: prior.season, week: prior.week, label: prior.label, posture: prior.posture } }),
+    notes,
+  } };
+}

@@ -6,14 +6,25 @@ import type { useGameStore } from "../../src/stores/gameStore";
 
 type GameWindow = Window & { __GAME_STORE__: typeof useGameStore };
 
-async function loadBeforeGeneratedEvent(page: Page, type: SeasonEventType) {
-  return page.evaluate((type) => {
+async function loadBeforeGeneratedEvent(page: Page, type: SeasonEventType, withCase = false) {
+  return page.evaluate(({ type, withCase }) => {
     const store = (window as unknown as GameWindow).__GAME_STORE__;
     const state = store.getState().gameState!;
     const event = state.seasonEvents.find((candidate) => candidate.type === type)!;
     const currentWeek = event.startWeek - 1;
+    const player = withCase ? Object.values(state.players)[0] : undefined;
+    const contact = withCase ? Object.values(state.contacts)[0] : undefined;
+    if (withCase && (!player || !contact)) throw new Error("Context test needs a known player and contact");
     store.getState().loadGame({
       ...state,
+      ...(player && contact && {
+        reports: { ...state.reports, "context-test-file": {
+          id: "context-test-file", scoutId: state.scout.id, playerId: player.id,
+          submittedWeek: currentWeek, submittedSeason: state.currentSeason, recommendedAction: "inviteForTrial",
+          forecastWatchSourceIds: ["first-test-watch", "second-test-watch"],
+        } as GameState["reports"][string] },
+        contacts: { [contact.id]: { ...contact, trustLevel: 60, knownPlayerIds: [player.id] } },
+      }),
       currentWeek,
       schedule: {
         week: currentWeek,
@@ -22,8 +33,12 @@ async function loadBeforeGeneratedEvent(page: Page, type: SeasonEventType) {
         completed: false,
       },
     });
-    return { id: event.id, week: event.startWeek, endsAt: event.endWeek };
-  }, type);
+    return {
+      id: event.id, week: event.startWeek, endsAt: event.endWeek,
+      playerName: player ? `${player.firstName} ${player.lastName}` : "",
+      contactName: contact?.name ?? "", contactId: contact?.id ?? "",
+    };
+  }, { type, withCase });
 }
 
 async function enterEventWeek(page: Page) {
@@ -84,11 +99,11 @@ test("a generated season decision fits a short phone and records the selected ch
   }, { timeout: 20_000 }).toBe(true);
 });
 
-test("the authentic Inbox notice shows the same deadline and protects a paid commitment", async ({ gamePage, page }) => {
+test("Inbox names the case and contact and protects a paid commitment", async ({ gamePage, page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await gamePage.goto();
   await gamePage.injectState();
-  const target = await loadBeforeGeneratedEvent(page, "midSeasonReview");
+  const target = await loadBeforeGeneratedEvent(page, "midSeasonReview", true);
   await enterEventWeek(page);
   await gamePage.dismissBlockingDialogs();
   await gamePage.setScreen("inbox");
@@ -98,8 +113,12 @@ test("the authentic Inbox notice shows the same deadline and protects a paid com
   await expect(notice).toBeVisible();
   await notice.click();
   await expect(page.getByText(`Choose before you advance Week ${target.endsAt}.`, { exact: true })).toBeVisible();
-  const pay = page.getByRole("button", { name: "Hire a second reader · £140", exact: true });
-  await expect(pay).toHaveAccessibleDescription(/£140 paid when you choose/);
+  const context = page.getByRole("list", { name: "What shapes these choices" });
+  await expect(context).toContainText(target.playerName);
+  await expect(context).toContainText(target.contactName);
+  await expect(context).toContainText("2 distinct watch sources");
+  const pay = page.getByRole("button", { name: "Hire a second reader · £90", exact: true });
+  await expect(pay).toHaveAccessibleDescription(/£90 paid when you choose/);
   async function setTestBalance(balance: number) {
     await page.evaluate((balance) => {
       const store = (window as unknown as GameWindow).__GAME_STORE__;
@@ -107,13 +126,15 @@ test("the authentic Inbox notice shows the same deadline and protects a paid com
       store.setState({ gameState: { ...state, finances: { ...state.finances!, balance } } });
     }, balance);
   }
-  await setTestBalance(139);
+  await setTestBalance(89);
   await expect(pay).toBeDisabled();
   await expect(pay).toHaveAccessibleDescription(/Insufficient cash/);
   await setTestBalance(500);
   await expect(pay).toBeEnabled();
   await pay.press("Enter");
   await expect(page.getByRole("status").filter({ hasText: "Choice recorded: Hire a second reader" })).toBeFocused();
-  expect(await gamePage.getGameStateValue("finances.balance")).toBe(360);
+  expect(await gamePage.getGameStateValue("finances.balance")).toBe(410);
+  await expect(page.getByRole("status").filter({ hasText: "Choice recorded: Hire a second reader" }))
+    .toContainText(`${target.contactName}'s trust changed by -1`);
   await expect(page.getByRole("button", { name: /message: Mid-Season Review — Choice recorded/i })).toBeVisible();
 });

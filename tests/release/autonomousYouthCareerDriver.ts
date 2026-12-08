@@ -1,4 +1,4 @@
-import { canAffordSeasonEventChoice, canResolveSeasonEvent, getSeasonEventChoiceOptions } from "@/engine/core/seasonEventEffects";
+import { canResolveSeasonEvent, getSeasonEventChoiceOptions, getSupportedSeasonEventEffects, seasonEventChoiceBlockReason } from "@/engine/core/seasonEventEffects";
 import { canAcceptJobOffer } from "@/engine/career/progression";
 import { countPlacementPositionCompetition, getProspectOffers, hasPlacementMandate } from "@/engine/youth/placementOffers";
 import { createRNG } from "@/engine/rng";
@@ -20,6 +20,8 @@ import type {
   QuickScoutPriorities,
   ReportListing,
   ScoutReport,
+  SeasonEvent,
+  SeasonEventChoice,
 } from "@/engine/core/types";
 import type { DecisionOption, DecisionRecord } from "@/engine/consequences/types";
 import {
@@ -30,7 +32,7 @@ import type { DelegationPolicyId, WeeklyIntentId } from "@/engine/core/weeklyStr
 import { reconcileInboxActionRequirements } from "@/engine/world/inboxActionAuthority";
 import { useGameStore } from "@/stores/gameStore";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
-import { canScheduleActivity, getScheduledActivityInstances, removeActivity } from "@/engine/core/calendar";
+import { canScheduleActivity, getScheduledActivityInstances, isForcedRestRequired, removeActivity } from "@/engine/core/calendar";
 import { addGameWeeks, gameDateOrdinal, isGameDateAtOrAfter } from "@/engine/core/gameDate";
 import { getPlacementPitchOptions } from "@/engine/youth/placement";
 
@@ -232,6 +234,11 @@ export interface AutonomousCareerTelemetry {
   openingChoices: number;
   seasonEventChoices: number;
   seasonEventChoicesByLabel: Record<string, number>;
+  seasonEventChoiceReceipts: {
+    season: number; week: number; type: SeasonEvent["type"]; selected: string | null;
+    wordBasedSelection?: string; evidenceWatches: number; hasContact: boolean; priorPosture?: string;
+    options: Array<Pick<SeasonEventChoice, "label" | "effects" | "commitCost" | "posture"> & { trustDelta?: number }>;
+  }[];
   narrativeChoices: number;
   narrativeAcknowledgements: number;
   consequenceChoices: number;
@@ -335,6 +342,7 @@ function createTelemetry(
     openingChoices: 0,
     seasonEventChoices: 0,
     seasonEventChoicesByLabel: {},
+    seasonEventChoiceReceipts: [],
     narrativeChoices: 0,
     narrativeAcknowledgements: 0,
     consequenceChoices: 0,
@@ -1020,20 +1028,77 @@ function enrollCourseIfAffordable(telemetry: AutonomousCareerTelemetry): void {
   }
 }
 
+const SEASON_POLICY_WEIGHTS = {
+  commercial: { standing: 4, fatigue: 0.55, trust: 1.35, feeUnit: 28 },
+  cautious: { standing: 2.1, fatigue: 1.35, trust: 2.8, feeUnit: 25 },
+  aggressive: { standing: 6, fatigue: 0.65, trust: 0.9, feeUnit: 95 },
+} as const;
+
+/** Evaluate the displayed terms, including when leaving the calendar unchanged is preferable. */
+export function chooseContextualSeasonEvent(
+  state: GameState, event: SeasonEvent, profile: AutonomousCareerChooserProfileId,
+): { choice: SeasonEventChoice; index: number } | undefined {
+  const options = getSeasonEventChoiceOptions(event).filter(({ choice }) => !seasonEventChoiceBlockReason(state, choice));
+  if (options.length === 0) return undefined;
+  if (!event.decisionContext) return options[chooseAutonomousOptionIndex(options.map(({ choice }) => choice), profile)];
+
+  const weights = SEASON_POLICY_WEIGHTS[profile];
+  const { reputation, fatigue } = state.scout;
+  const clamp = (value: number) => Math.max(0, Math.min(100, value));
+  const value = (choice: Pick<SeasonEventChoice, "effects" | "contactTrust" | "commitCost">) => {
+    const effects = getSupportedSeasonEventEffects(choice.effects);
+    const standing = effects.find(effect => effect.type === "reputationBonus")?.value ?? 0;
+    const workload = Math.round((effects.find(effect => effect.type === "fatigueModifier")?.value ?? 0) * 10);
+    const endingFatigue = clamp(fatigue + workload);
+    const restRisk = Number(isForcedRestRequired(endingFatigue)) - Number(isForcedRestRequired(fatigue));
+    const trust = choice.contactTrust;
+    const contact = trust && state.contacts[trust.contactId];
+    const before = contact ? contact.trustLevel ?? contact.relationship : 0;
+    const trustDelta = contact && trust ? clamp(before + trust.delta) - before : 0;
+    const cost = choice.commitCost ?? 0;
+    return (clamp(reputation + standing) - reputation) * weights.standing
+      - (endingFatigue - fatigue) * (weights.fatigue + fatigue / 90)
+      - 8 * restRisk
+      + trustDelta * weights.trust
+      - cost / weights.feeUnit
+      - 12 * cost / Math.max(1, state.finances?.balance ?? 0);
+  };
+  let best = value({ effects: event.effects ?? [] });
+  let result: (typeof options)[number] | undefined;
+  for (const option of options) {
+    const score = value(option.choice);
+    if (score <= best) continue;
+    best = score;
+    result = option;
+  }
+  return result;
+}
+
 function resolveSeasonEvents(telemetry: AutonomousCareerTelemetry): void {
   const store = useGameStore.getState();
   for (const event of store.getActiveSeasonEvents()) {
     const state = useGameStore.getState().gameState;
     if (!state || !canResolveSeasonEvent(event, state.currentWeek, state.scout.primarySpecialization)) continue;
-    const options = getSeasonEventChoiceOptions(event)
-      .filter(({ choice }) => canAffordSeasonEventChoice(choice, state.finances?.balance));
-    if (options.length === 0) continue;
-    const selected = options[chooseAutonomousOptionIndex(options.map((option) => option.choice), telemetry.chooserProfile)];
-    store.resolveSeasonEvent(event.id, selected.index);
+    const options = getSeasonEventChoiceOptions(event).filter(({ choice }) => !seasonEventChoiceBlockReason(state, choice));
+    const selected = chooseContextualSeasonEvent(state, event, telemetry.chooserProfile);
+    if (selected) store.resolveSeasonEvent(event.id, selected.index);
     const persisted = useGameStore.getState().gameState?.seasonEvents.find((candidate) => candidate.id === event.id);
-    if (persisted?.resolved && persisted.choiceSelected === selected.index) {
+    const committed = selected && persisted?.resolved && persisted.choiceSelected === selected.index ? selected : undefined;
+    if (event.decisionContext) telemetry.seasonEventChoiceReceipts.push({
+      season: state.currentSeason, week: state.currentWeek, type: event.type,
+      selected: committed?.choice.label ?? null,
+      wordBasedSelection: options[chooseAutonomousOptionIndex(options.map(({ choice }) => choice), telemetry.chooserProfile)]?.choice.label,
+      evidenceWatches: event.decisionContext.evidence?.independentWatches ?? 0,
+      hasContact: Boolean(event.decisionContext.contact),
+      priorPosture: event.decisionContext.prior?.posture,
+      options: options.map(({ choice }) => ({
+        label: choice.label, effects: choice.effects, commitCost: choice.commitCost,
+        posture: choice.posture, trustDelta: choice.contactTrust?.delta,
+      })),
+    });
+    if (committed) {
       recordMeaningfulDecision(telemetry, "seasonEventChoices");
-      const label = `${event.name} · ${selected.choice.label}`;
+      const label = `${event.name} · ${committed.choice.label}`;
       telemetry.seasonEventChoicesByLabel[label] = (telemetry.seasonEventChoicesByLabel[label] ?? 0) + 1;
     }
   }

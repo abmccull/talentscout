@@ -226,6 +226,10 @@ export interface SeasonEvent {
   choices?: SeasonEventChoice[];
   /** Scouting decision context for authored events with an opening notice. */
   decisionPrompt?: string;
+  /** Player-visible facts fixed when this decision opens. */
+  decisionContext?: SeasonalDecisionContext;
+  /** The actual trust change at commitment, after applying the current contact's limits. */
+  appliedContactTrust?: number;
   /** Which scout specializations should actively make a decision here. */
   relevantSpecializations?: Specialization[];
   /** Whether the player has resolved this event's choices (if any). */
@@ -268,6 +272,27 @@ export interface SeasonEventChoice {
   effects: SeasonEventEffect[];
   /** Optional cash expense charged once when the scout commits. */
   commitCost?: number;
+  /** Named relationship consequence applied once when committing. */
+  contactTrust?: { contactId: string; name: string; delta: number };
+  posture?: "present" | "reserve" | "share";
+}
+
+export type SeasonalDecisionType = "earlySeasonAssessment" | "injuryCrisisPeriod" | "midSeasonReview" | "springRevival";
+
+export interface SeasonalDecisionContext {
+  evidence?: { playerId: string; reportId: string; name: string; independentWatches: number };
+  contact?: { id: string; name: string };
+  prior?: Pick<SeasonalDecisionMemory, "season" | "week" | "label" | "posture">;
+  notes: string[];
+}
+
+export interface SeasonalDecisionMemory {
+  season: number;
+  week: number;
+  label: string;
+  posture: NonNullable<SeasonEventChoice["posture"]>;
+  playerId?: string;
+  contactId?: string;
 }
 
 export type SeasonEventType =

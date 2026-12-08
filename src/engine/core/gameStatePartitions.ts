@@ -67,6 +67,7 @@ export const SHARED_CAREER_STATE_KEYS = [
   "observationRecordingVersion",
   "schedule",
   "weeklyStrategy",
+  "seasonalDecisionMemory",
   "dashboardState",
   "jobOffers",
   "performanceReviews",

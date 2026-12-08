@@ -3,9 +3,9 @@
 import { useId, useRef, useState } from "react";
 import { formatStanding } from "@/engine/career/standingDisplay";
 import {
-  canAffordSeasonEventChoice,
   getSeasonEventChoiceOptions,
   getSupportedSeasonEventEffects,
+  seasonEventChoiceBlockReason,
 } from "@/engine/core/seasonEventEffects";
 import type { SeasonEvent, SeasonEventEffect } from "@/engine/core/types";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
@@ -37,6 +37,9 @@ export function SeasonDecisionReceipt({ event }: { event: SeasonEvent }) {
     <p role="status" tabIndex={-1} className="text-sm leading-relaxed text-[var(--foreground)]">
       <strong>Choice recorded: {choice.label}.</strong>
       {choice.commitCost ? ` ${pounds.format(choice.commitCost)} paid.` : ""}
+      {choice.contactTrust && event.appliedContactTrust !== undefined
+        ? ` ${choice.contactTrust.name}'s trust changed by ${event.appliedContactTrust > 0 ? "+" : ""}${event.appliedContactTrust}.`
+        : ""}
       {" "}{effectSummary(choice.effects)}.
     </p>
   );
@@ -58,9 +61,10 @@ export function SeasonEventDecision({
   const [rejected, setRejected] = useState(false);
   const weekInProgress = useGameStore((state) => Boolean(state.isAdvancingWeek || state.weekSimulation
     || state.activeSession || state.activeMatch || (state.gameState && isWeekPlanningLocked(state.gameState))));
-  const balance = useGameStore((state) => state.gameState?.finances?.balance);
-  const reputation = useGameStore((state) => state.gameState?.scout.reputation);
-  const fatigue = useGameStore((state) => state.gameState?.scout.fatigue);
+  const state = useGameStore((store) => store.gameState);
+  const balance = state?.finances?.balance;
+  const reputation = state?.scout.reputation;
+  const fatigue = state?.scout.fatigue;
   const choices = getSeasonEventChoiceOptions(event);
   if (event.resolved) {
     return (
@@ -80,6 +84,11 @@ export function SeasonEventDecision({
   return (
     <div className="min-w-0 space-y-3 break-words">
       {event.decisionPrompt && <p className="text-sm leading-relaxed">{event.decisionPrompt}</p>}
+      {event.decisionContext?.notes.length ? (
+        <ul aria-label="What shapes these choices" className="space-y-1 text-meta text-quiet">
+          {event.decisionContext.notes.map((note) => <li key={note}>{note}</li>)}
+        </ul>
+      ) : null}
       <p className="text-sm font-semibold">Choose before you advance Week {event.endWeek}.</p>
       <p className="text-meta text-quiet">
         {singleWeek
@@ -97,20 +106,22 @@ export function SeasonEventDecision({
         {choices.map(({ choice, index }) => {
           const detailsId = `${id}-terms-${index}`;
           const cost = choice.commitCost ?? 0;
-          const unaffordable = !canAffordSeasonEventChoice(choice, balance);
+          const blocked = state ? seasonEventChoiceBlockReason(state, choice) : undefined;
+          const trust = choice.contactTrust;
           return (
             <li key={index} className="min-w-0 space-y-2 border-t border-[var(--border)] py-2">
               <div id={detailsId} className="text-meta text-quiet space-y-1">
                 <p>{choice.description}</p>
                 <p>{effectSummary(choice.effects)}.</p>
                 <p>{cost ? `${pounds.format(cost)} paid when you choose.` : "No cash cost."}</p>
-                {unaffordable && <p>Insufficient cash for this choice.</p>}
+                {trust && <p>{trust.name}'s trust can change by {trust.delta > 0 ? "+" : ""}{trust.delta} when you choose.</p>}
+                {blocked && <p>{blocked}</p>}
               </div>
               <Button
                 type="button"
                 variant="outline"
                 aria-describedby={detailsId}
-                disabled={weekInProgress || unaffordable}
+                disabled={weekInProgress || Boolean(blocked)}
                 className="h-auto min-h-11 w-full justify-start whitespace-normal break-words px-3 py-2 text-left"
                 onClick={(eventClick) => {
                   onChoose(index);
