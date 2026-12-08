@@ -830,7 +830,7 @@ export function GameLayout({
                 disabled={isTutorialLocked}
                 title={isTutorialLocked ? "Finish the highlighted tutorial step first" : undefined}
                 aria-current={isActive ? "page" : undefined}
-                className={`flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-md px-0.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 ${firstHourFocus} ${
+                className={`flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-1 rounded-md px-0.5 py-[4px] text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 ${firstHourFocus} ${
                   isTutorialLocked
                     ? "cursor-not-allowed text-zinc-600 opacity-40"
                     : isActive

@@ -70,9 +70,8 @@ test("a moment opens its archived story and the original owned report", async ({
   await overlay.getByRole("button", { name: "Open career archive" }).press("Enter");
   await expect(page.getByRole("tab", { name: "Track Record" })).toHaveAttribute("aria-selected", "true");
   const reel = page.getByTestId("consequence-cinema");
-  await expect(reel.getByRole("heading", { name: "Career story reel" })).toBeFocused();
   const selected = page.getByRole("region", { name: "Selected career story: " + targetMoment.title });
-  await expect(selected).toBeVisible();
+  await expect(selected).toBeFocused();
   await expect(page.getByTestId("career-moment-overlay")).toHaveCount(0);
 
   await reel.getByRole("button", { name: new RegExp(newerTitle) }).click();
@@ -138,9 +137,8 @@ test("an older retained moment opens in the bounded archive", async ({ gamePage,
   await page.getByRole("button", { name: "Open career archive" }).press("Enter");
   await expect(page.getByRole("tab", { name: "Track Record" })).toHaveAttribute("aria-selected", "true");
   const heading = page.getByRole("heading", { name: "Career story reel" });
-  await expect(heading).toBeFocused();
   const archivedStory = page.getByRole("region", { name: "Selected career story: " + targetMoment.title });
-  await expect(archivedStory).toBeVisible();
+  await expect(archivedStory).toBeFocused();
   await expect(page.locator("[data-story-selector]")).toHaveCount(24);
 
   await page.evaluate((momentId) => {
@@ -152,6 +150,7 @@ test("an older retained moment opens in the bounded archive", async ({ gamePage,
       careerMoments: { ...careerMoments, history: careerMoments.history.filter((entry) => entry.moment.id !== momentId) },
     } });
   }, targetMoment.id);
+  await expect(heading).toBeFocused();
   await expect(heading).toHaveAccessibleDescription("This moment’s story is unavailable. Browse the other archived stories below.");
   await expect(page.getByRole("region", { name: "Selected career story: More recent case 24" })).toBeVisible();
   gamePage.expectNoConsoleErrors();

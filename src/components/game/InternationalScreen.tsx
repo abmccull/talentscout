@@ -1047,14 +1047,14 @@ export function InternationalScreen() {
         />
         </div>
 
-        <div className="absolute inset-x-3 top-3 z-30">
-          <div className="flex items-start justify-between gap-2">
+        <div className="absolute inset-x-3 top-[8px] z-30">
+          <div className="flex items-start justify-between gap-[6px]">
             <div className="min-w-0" data-tutorial-id="travel-location-hud">
               <LocationHUD location={locationName} week={currentWeek} />
             </div>
             <BudgetHUD balance={scoutBalance} />
           </div>
-          <div role="group" aria-label="World actions" className="mt-2 grid grid-cols-2 gap-2 md:flex md:flex-wrap md:justify-end">
+          <div role="group" aria-label="World actions" className="mt-[8px] grid grid-cols-2 gap-[8px] md:flex md:flex-wrap md:justify-end">
             <button
               ref={worldOutlookTriggerRef}
               type="button"

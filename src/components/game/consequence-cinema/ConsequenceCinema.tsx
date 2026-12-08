@@ -417,11 +417,15 @@ export function ConsequenceCinema({
   const requestedStoryId = stories.find((story) => story.id === requestedStoryKey)?.id ?? null;
   const [selectedStoryId, setSelectedStoryId] = useState<string | null>(requestedStoryId ?? stories[0]?.id ?? null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const storyStageRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!requestedMomentId) return;
     setSelectedStoryId(requestedStoryId);
-    const focusFrame = requestAnimationFrame(() => headingRef.current?.focus());
+    const focusFrame = requestAnimationFrame(() => {
+      const destination = requestedStoryId ? storyStageRef.current : headingRef.current;
+      destination?.focus();
+    });
     return () => cancelAnimationFrame(focusFrame);
   }, [requestedMomentId, requestedStoryId]);
   const selectorRef = useRef<HTMLUListElement>(null);
@@ -568,7 +572,14 @@ export function ConsequenceCinema({
           <p className="sr-only" aria-live="polite" aria-atomic="true">
             Selected {TEMPLATE_LABELS[selectedStory.template]} story: {selectedStory.title}
           </p>
-          <div id="career-story-stage" role="region" aria-label={`Selected career story: ${selectedStory.title}`} className="p-3 sm:p-5">
+          <div
+            ref={storyStageRef}
+            id="career-story-stage"
+            role="region"
+            tabIndex={-1}
+            aria-label={`Selected career story: ${selectedStory.title}`}
+            className="p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-300 sm:p-5"
+          >
             <StoryFrame key={selectedStory.id} story={selectedStory} />
             <CareerCallback story={selectedStory} />
             {(selectedStory.playerId || originalReportId) && (
