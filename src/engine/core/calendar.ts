@@ -819,6 +819,9 @@ function observedUnsignedYouth(
     .sort((a, b) => b.observations - a.observations);
 }
 
+// Automatic planning and match alternatives retain their existing recommendation shortlist.
+export const SUGGESTED_MATCH_LIMIT = 5;
+
 /**
  * Build the list of activities the scout can currently schedule.
  *
@@ -886,11 +889,10 @@ export function getAvailableActivities(
     return activities;
   }
 
-  // Match attendance — current and upcoming fixtures
-  // First-team match attendance is not available for youth-only scouts
+  // First-team scouts can choose any unplayed match supplied for this week.
   if (scout.primarySpecialization !== "youth") {
-    const upcomingFixtures = fixtures.filter((f) => f.week === week && !f.played);
-    for (const fixture of upcomingFixtures.slice(0, 5)) {
+    for (const fixture of fixtures) {
+      if (fixture.week !== week || fixture.played) continue;
       activities.push({
         type: "attendMatch",
         slots: ACTIVITY_SLOT_COSTS.attendMatch,

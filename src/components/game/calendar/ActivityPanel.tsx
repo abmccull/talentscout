@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Activity, League, Specialization } from "@/engine/core/types";
 import {
@@ -15,6 +16,14 @@ import type { GroundSnapshot } from "@/engine/world/observationGroundTypes";
 import { ActivityCard } from "./ActivityCard";
 import { activityPlanningKey } from "./activityPlanning";
 
+const MATCHES_PER_PAGE = 8;
+
+export interface MatchBrowseState {
+  leagueId: string;
+  query: string;
+  page: number;
+}
+
 interface ActivityPanelProps {
   activities: Activity[];
   compact?: boolean;
@@ -22,10 +31,11 @@ interface ActivityPanelProps {
   specialization: Specialization;
   canScheduleAt: (activity: Activity, dayIndex: number) => boolean;
   onSchedule: (activity: Activity, dayIndex: number) => void;
-  leagueFilter: string;
-  allLeagues: League[];
+  matchBrowse: MatchBrowseState;
+  allLeagues: ReadonlyArray<Pick<League, "id" | "name">>;
   fixtureLeagueById: Record<string, string>;
-  onLeagueFilterChange: (leagueId: string) => void;
+  onMatchBrowseChange: (browse: MatchBrowseState) => void;
+  prepareMatchActivity: (activity: Activity) => Activity;
   resolveClubName: (id: string) => string;
   highlightTargetId?: string;
   selectedActivity?: Activity | null;
@@ -46,10 +56,11 @@ export function ActivityPanel({
   specialization,
   canScheduleAt,
   onSchedule,
-  leagueFilter,
+  matchBrowse,
   allLeagues,
   fixtureLeagueById,
-  onLeagueFilterChange,
+  onMatchBrowseChange,
+  prepareMatchActivity,
   resolveClubName,
   highlightTargetId,
   selectedActivity,
@@ -73,19 +84,20 @@ export function ActivityPanel({
     });
   }, [activities, resolveClubName]);
 
+  const matchLeagueById = useMemo(() => new Map(allLeagues.map(league => [league.id, league])), [allLeagues]);
   const availableMatchLeagues = useMemo(() => {
     const leagueIds = new Set<string>();
-
     for (const activity of enrichedActivities) {
-      if (activity.type !== "attendMatch") continue;
-      const leagueId = activity.targetId ? fixtureLeagueById[activity.targetId] : undefined;
+      if (activity.type !== "attendMatch" || !activity.targetId) continue;
+      const leagueId = fixtureLeagueById[activity.targetId];
       if (leagueId) leagueIds.add(leagueId);
     }
-
-    return allLeagues.filter((league) => leagueIds.has(league.id));
-  }, [allLeagues, enrichedActivities, fixtureLeagueById]);
-
-  const selectedMatchLeague = availableMatchLeagues.find((league) => league.id === leagueFilter);
+    return [...leagueIds].flatMap(id => {
+      const league = matchLeagueById.get(id);
+      return league ? [league] : [];
+    });
+  }, [enrichedActivities, fixtureLeagueById, matchLeagueById]);
+  const selectedMatchLeague = availableMatchLeagues.find((league) => league.id === matchBrowse.leagueId);
 
   const grouped = useMemo(() => {
     const groups: Record<ActivityCategory, Activity[]> = {
@@ -93,25 +105,22 @@ export function ActivityPanel({
       networking: [],
       recovery: [],
     };
+    const query = matchBrowse.query.trim().toLocaleLowerCase();
 
     for (const activity of enrichedActivities) {
-      const category = ACTIVITY_CATEGORIES[activity.type] ?? "scouting";
-
-      if (activity.type === "attendMatch" && selectedMatchLeague) {
-        const fixtureLeagueId = activity.targetId
-          ? fixtureLeagueById[activity.targetId]
-          : undefined;
-
-        if (fixtureLeagueId !== selectedMatchLeague.id) {
-          continue;
-        }
+      if (activity.type === "attendMatch") {
+        const leagueId = activity.targetId ? fixtureLeagueById[activity.targetId] : undefined;
+        if (selectedMatchLeague && leagueId !== selectedMatchLeague.id) continue;
+        const leagueName = leagueId ? matchLeagueById.get(leagueId)?.name : undefined;
+        const searchable = `${activity.description ?? ""} ${leagueName ?? ""}`.toLocaleLowerCase();
+        if (!searchable.includes(query)) continue;
       }
 
-      groups[category].push(activity);
+      groups[ACTIVITY_CATEGORIES[activity.type] ?? "scouting"].push(activity);
     }
 
     return groups;
-  }, [enrichedActivities, fixtureLeagueById, selectedMatchLeague]);
+  }, [enrichedActivities, fixtureLeagueById, matchBrowse.query, matchLeagueById, selectedMatchLeague]);
 
   const sortedGrouped = useMemo(() => {
     if (!highlightTargetId) return grouped;
@@ -157,8 +166,16 @@ export function ActivityPanel({
   const activeActivities = sortedGrouped[activeCategory] ?? [];
   const activeConfig = ACTIVITY_CATEGORY_CONFIG[activeCategory];
   const activeLabel = activeConfig.specLabel?.[specialization] ?? activeConfig.label;
-  const showMatchLeagueFilter = activeCategory === "scouting" && availableMatchLeagues.length > 1;
-  const visibleMatchCount = activeActivities.filter((activity) => activity.type === "attendMatch").length;
+  const showMatchFilters = activeCategory === "scouting" && enrichedActivities.some(activity => activity.type === "attendMatch");
+  const matches = activeActivities.filter(activity => activity.type === "attendMatch");
+  const lastMatchPage = Math.max(0, Math.ceil(matches.length / MATCHES_PER_PAGE) - 1);
+  const matchPage = Math.min(matchBrowse.page, lastMatchPage);
+  const firstMatchIndex = matchPage * MATCHES_PER_PAGE;
+  const lastMatchIndex = Math.min(matches.length, firstMatchIndex + MATCHES_PER_PAGE);
+  const shownMatches = new Set(matches.slice(firstMatchIndex, lastMatchIndex));
+  const shownActivities = activeActivities.filter(activity => activity.type !== "attendMatch" || shownMatches.has(activity));
+  const changeBrowse = (filters: Partial<MatchBrowseState>) => onMatchBrowseChange({ ...matchBrowse, ...filters });
+  const resultCount = `${matches.length} ${matches.length === 1 ? "match" : "matches"}`;
 
   return (
     <Tabs
@@ -231,7 +248,7 @@ export function ActivityPanel({
           role="tabpanel"
           aria-labelledby={`${opportunityId}-opportunity-tab-${activeCategory}`}
         >
-          {(!compact || showMatchLeagueFilter) && <div className="mb-3 flex min-w-0 flex-wrap items-end gap-3">
+          {(!compact || showMatchFilters) && <div className="mb-3 flex min-w-0 flex-wrap items-end gap-3">
             {!compact && <div>
               <h3 className="text-sm font-semibold text-[var(--foreground)]">
                 {activeLabel}
@@ -239,38 +256,78 @@ export function ActivityPanel({
               <p className="mt-1 text-sm text-quiet">{CATEGORY_HELP[activeCategory]}</p>
             </div>}
 
-            {showMatchLeagueFilter && (
-              <div className="w-full min-w-0">
-                <label className="block text-meta font-medium text-quiet">
-                  Match league
-                  <select
-                    value={selectedMatchLeague?.id ?? "all"}
-                    onChange={(event) => onLeagueFilterChange(event.target.value)}
-                    className="mt-1 block min-h-[44px] w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface-overlay)] px-2 py-1 text-sm text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
-                  >
-                    <option value="all">All Leagues</option>
-                    {availableMatchLeagues.map((league) => (
-                      <option key={league.id} value={league.id}>
-                        {league.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <p className="mt-1 text-meta text-quiet [overflow-wrap:anywhere]" role="status">
-                  {visibleMatchCount} {visibleMatchCount === 1 ? "match" : "matches"}
+            {showMatchFilters && (
+              <div className="w-full min-w-0 space-y-2">
+                <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr))]">
+                  {availableMatchLeagues.length > 1 && (
+                    <label className="min-w-0 text-meta font-medium text-quiet">
+                      Match league
+                      <select
+                        value={selectedMatchLeague?.id ?? "all"}
+                        onChange={event => changeBrowse({ leagueId: event.target.value, page: 0 })}
+                        className="mt-1 block min-h-[44px] w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface-overlay)] px-2 py-1 text-sm text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
+                      >
+                        <option value="all">All Leagues</option>
+                        {availableMatchLeagues.map(league => (
+                          <option key={league.id} value={league.id}>{league.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <label className="min-w-0 text-meta font-medium text-quiet">
+                    Search matches
+                    <input
+                      type="search"
+                      value={matchBrowse.query}
+                      onChange={event => changeBrowse({ query: event.target.value, page: 0 })}
+                      placeholder="Club or league"
+                      className="mt-1 block min-h-[44px] w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface-overlay)] px-2 py-1 text-sm text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
+                    />
+                  </label>
+                </div>
+                <p className="text-meta text-quiet [overflow-wrap:anywhere]" role="status">
+                  {matches.length === 0 ? "No matches found" : lastMatchPage > 0
+                    ? `Showing ${firstMatchIndex + 1}–${lastMatchIndex} of ${resultCount}`
+                    : resultCount}
                   {selectedMatchLeague ? ` · ${selectedMatchLeague.name}` : " across all leagues"}
                 </p>
+                {lastMatchPage > 0 && (
+                  <div role="group" aria-label="Match pages" className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-disabled={matchPage === 0}
+                      className="min-h-[44px] max-w-full whitespace-normal aria-disabled:opacity-50"
+                      onClick={() => { if (matchPage > 0) changeBrowse({ page: matchPage - 1 }); }}
+                    >
+                      Previous matches
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-disabled={matchPage === lastMatchPage}
+                      className="min-h-[44px] max-w-full whitespace-normal aria-disabled:opacity-50"
+                      onClick={() => { if (matchPage < lastMatchPage) changeBrowse({ page: matchPage + 1 }); }}
+                    >
+                      Next matches
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </div>}
 
           <div className="space-y-2">
-            {activeActivities.map((activity) => {
+            {shownActivities.map((activity) => {
               const key = activityPlanningKey(activity);
+              const shownActivity = selectedActivityKey === key && selectedActivity ? selectedActivity
+                : activity.type === "attendMatch" ? prepareMatchActivity(activity) : activity;
               return (
                 <ActivityCard
                   key={key}
-                  activity={selectedActivityKey === key && selectedActivity ? selectedActivity : activity}
+                  activity={shownActivity}
                   getGroundOptions={getGroundOptions}
                   canScheduleAt={canScheduleAt}
                   onSchedule={onSchedule}

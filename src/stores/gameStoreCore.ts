@@ -87,7 +87,8 @@ import { generateBoardProfile } from "@/engine/firstTeam/boardAI";
 import { createRNG } from "@/engine/rng";
 import { getActiveSeasonEvents } from "@/engine/core/seasonEvents";
 import { generateContactForType } from "@/engine/network/contacts";
-import { ACTIVITY_SLOT_COSTS, getAvailableActivities } from "@/engine/core/calendar";
+import { ACTIVITY_SLOT_COSTS, SUGGESTED_MATCH_LIMIT, getAvailableActivities } from "@/engine/core/calendar";
+import { getWeekFixtureIds } from "@/engine/core/gameDate";
 import { isLiveEmployerVacancy } from "@/engine/youth/employerVacancy";
 import { type DelegationPolicyId, type WeeklyIntentId } from "@/engine/core/weeklyStrategy";
 import { getUnlockedPerks } from "@/engine/specializations/perks";
@@ -870,18 +871,19 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
     return gameState.performanceHistory;
   },
 
-  getAvailableCalendarActivities: () => {
+  getAvailableCalendarActivities: (fixtureScope) => {
     const { gameState } = get();
     if (!gameState) return [];
+    const completeMatchList = fixtureScope === "planner";
+    const { fixtures, currentSeason, currentWeek } = gameState;
+    const weekFixtures = gameState.scout.primarySpecialization === "youth" ? []
+      : getWeekFixtureIds(fixtures, currentSeason, currentWeek)
+        .map(id => fixtures[id])
+        .filter(fixture => !fixture.played && (!completeMatchList || getAttendableFixture(gameState, fixture.id)));
     const basicActivities = getAvailableActivities(
       gameState.scout,
-      gameState.currentWeek,
-      Object.values(gameState.fixtures).filter(
-        (f) =>
-          isFixtureInSeason(f, gameState.currentSeason) &&
-          f.week === gameState.currentWeek &&
-          !f.played,
-      ),
+      currentWeek,
+      completeMatchList ? weekFixtures : weekFixtures.slice(0, SUGGESTED_MATCH_LIMIT),
       Object.values(gameState.contacts),
       gameState.subRegions,
       gameState.observations,
@@ -911,9 +913,17 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
         id: player.id, name: `${player.firstName} ${player.lastName}`, age: player.age, position: player.position,
       })),
     });
+    const reservedTargets = new Set(gameState.finances?.ordinaryFixtureBookings
+      ?.filter(booking => booking.mode !== "coAttend").map(booking => booking.eventId));
+    if (completeMatchList) {
+      for (const activity of gameState.schedule.activities) {
+        if (activity?.type === "attendMatch" && activity.targetId) reservedTargets.add(activity.targetId);
+      }
+    }
     const eligibleActivities = () => ordinary.filter(activity => activity.type !== "schoolMatch" || activity.targetId || hasSchoolMatchEntrants(gameState))
-      .filter(activity => !activity.targetId || !gameState.finances?.ordinaryFixtureBookings?.some(b => b.eventId === activity.targetId && b.mode !== "coAttend"))
-      .map(activity => withActivityGround(gameState, activity));
+      .filter(activity => !activity.targetId || !reservedTargets.has(activity.targetId))
+      // Match venue snapshots are needed only for displayed cards and committed bookings.
+      .map(activity => completeMatchList && activity.type === "attendMatch" ? activity : withActivityGround(gameState, activity));
     if (gameState.scout.careerPath !== "club") return eligibleActivities();
     for (const brief of Object.values(gameState.youthRecruitmentBriefs)) {
       const choice = brief.employerChoice;

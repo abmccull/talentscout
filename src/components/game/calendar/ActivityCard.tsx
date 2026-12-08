@@ -232,6 +232,8 @@ export function ActivityCard({
     ? `${displayName}: ${activity.description}`
     : displayName;
 
+  const unavailable = !isSelected && availableDays.length === 0 && (!onSelect || activity.type === "attendMatch");
+
   const handlePrimaryAction = useCallback(() => {
     if (onSelect) {
       onSelect(isSelected ? null : activity);
@@ -253,7 +255,7 @@ export function ActivityCard({
 
   return (
     <article
-      draggable
+      draggable={!unavailable}
       onDragStart={handleDragStart}
       aria-grabbed={isSelected}
       className={`@container min-w-0 overflow-hidden rounded-xl border transition ${
@@ -267,7 +269,7 @@ export function ActivityCard({
       <button
         type="button"
         onClick={handlePrimaryAction}
-        disabled={!onSelect && availableDays.length === 0}
+        disabled={unavailable}
         aria-expanded={!!isSelected}
         aria-label={isSelected
           ? `Cancel selection for ${actionSubject}`
