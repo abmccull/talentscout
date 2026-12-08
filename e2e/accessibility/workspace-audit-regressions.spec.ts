@@ -86,7 +86,12 @@ test("expanded opening mentor occupies a separate row from the evidence", async 
   for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
     const show = panel.getByRole("button", { name: "Show mentor help" });
-    if (await show.isVisible()) await show.click();
+    if (viewport.width < 768) {
+      await expect(show).toBeVisible();
+      await show.click();
+    } else if (await show.isVisible()) {
+      await show.click();
+    }
     await expect(panel.getByRole("button", { name: "Hide mentor help" })).toBeVisible();
     const [mentorBounds, evidenceBounds] = await Promise.all([panel.boundingBox(), evidence.boundingBox()]);
     expect(mentorBounds!.y + mentorBounds!.height).toBeLessThanOrEqual(evidenceBounds!.y);
