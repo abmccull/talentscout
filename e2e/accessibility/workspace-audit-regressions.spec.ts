@@ -96,6 +96,10 @@ test("expanded opening mentor occupies a separate row from the evidence", async 
     const [mentorBounds, evidenceBounds] = await Promise.all([panel.boundingBox(), evidence.boundingBox()]);
     expect(mentorBounds!.y + mentorBounds!.height).toBeLessThanOrEqual(evidenceBounds!.y);
     await page.screenshot({ path: testInfo.outputPath("mentor-" + viewport.width + ".png") });
+    if (viewport.width >= 768) {
+      await panel.getByRole("button", { name: "Hide mentor help" }).click();
+      await expect(show).toBeVisible();
+    }
   }
   gamePage.expectNoConsoleErrors();
 });

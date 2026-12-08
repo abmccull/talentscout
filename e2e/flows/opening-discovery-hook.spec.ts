@@ -693,16 +693,19 @@ test('assessment selection survives desktop and phone layouts through a real fir
   });
   const opportunityLinks = await opportunities.evaluate(sheet => {
     const tabs = [...sheet.querySelectorAll<HTMLElement>('[role="tab"]')];
-    const panel = sheet.querySelector<HTMLElement>('[role="tabpanel"]');
+    const panels = [...sheet.querySelectorAll<HTMLElement>('[role="tabpanel"]')];
+    const activePanel = panels.find(panel => !panel.hidden);
     const activeTab = tabs.find(tab => tab.getAttribute('aria-selected') === 'true');
-    const sheetIds = new Set([...tabs.map(tab => tab.id), panel?.id]);
+    const sheetIds = new Set([...tabs, ...panels].map(element => element.id));
     const ids = [...document.querySelectorAll('[id]')].map(element => element.id);
     return {
       duplicateIds: [...sheetIds].filter(id => ids.filter(candidate => candidate === id).length > 1),
-      controlsResolve: Boolean(panel && tabs.length && tabs.every(tab =>
-        document.getElementById(tab.getAttribute('aria-controls') ?? '') === panel)),
-      selectedLabelResolves: Boolean(panel && activeTab &&
-        document.getElementById(panel.getAttribute('aria-labelledby') ?? '') === activeTab),
+      controlsResolve: Boolean(tabs.length && tabs.length === panels.length && tabs.every(tab => {
+        const panel = panels.find(candidate => candidate.id === tab.getAttribute('aria-controls'));
+        return panel && panel.getAttribute('aria-labelledby') === tab.id && panel.hidden === (tab !== activeTab);
+      })),
+      selectedLabelResolves: Boolean(activePanel && activeTab &&
+        document.getElementById(activePanel.getAttribute('aria-labelledby') ?? '') === activeTab),
     };
   });
   await testInfo.attach('week1-opportunity-relationships.json', {
