@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from "react";
 import dynamic from "next/dynamic";
-import { canResolveSeasonEvent, getSeasonEventChoiceOptions } from "@/engine/core/seasonEventEffects";
+import { canResolveSeasonEvent } from "@/engine/core/seasonEventEffects";
 import { useGameStore } from "@/stores/gameStore";
 import { resolvePlayerDisplayName } from "@/lib/playerResolution";
 import type { GameScreen } from "@/stores/gameStore";
@@ -49,6 +49,7 @@ import { getActionableGossipItems } from "@/engine/network/gossip";
 import { ConsequenceDecisionCard } from "@/components/game/inbox/ConsequenceDecisionCard";
 import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
 import { ReserveDeadlineEntry } from "./agency/ProspectBackingEntry";
+import { SeasonEventDecision } from "./SeasonEventDecision";
 import { collectYouthCasePlayerIds, shouldShowYouthInboxMessage } from "@/engine/youth/youthCaseFocus";
 
 const ProspectBackingCase = dynamic(() => import("./agency/ProspectBackingCase").then(module => module.ProspectBackingCase));
@@ -567,9 +568,10 @@ function MessageItem({
   const Icon = config.icon;
   const actionableSeasonEvent = seasonEvent && canResolveSeasonEvent(seasonEvent, currentWeek,
     useGameStore.getState().gameState?.scout.primarySpecialization);
+  const isSeasonDecisionReceipt = message.id.startsWith("season-decision-commit:");
   const requiresAction = seasonEvent ? Boolean(actionableSeasonEvent) : message.actionRequired;
   const displayTitle = seasonEvent && !actionableSeasonEvent
-    ? message.title.replace(/\s+— Decision Required$/, "") : message.title;
+    ? message.title.replace(/\s+— (?:Decision Required|Choice available)$/, "") : message.title;
   const displayBody = seasonEvent && !actionableSeasonEvent && !seasonEvent.resolved
     ? `${seasonEvent.description}. Check your planner for scheduled activities.` : message.body;
   const relatedPlayerId = gossipItem?.playerId
@@ -793,26 +795,13 @@ function MessageItem({
                   </Button>
                 </div>
               )}
-              {message.relatedEntityType === "seasonEvent" && seasonEvent && (
+              {message.relatedEntityType === "seasonEvent" && seasonEvent && !isSeasonDecisionReceipt && (
                 <div className="mt-3" onClick={(e) => e.stopPropagation()}>
-                  {seasonEvent.resolved ? (
-                    <p className="text-xs text-zinc-500">
-                      Decision made: {seasonEvent.choices?.[seasonEvent.choiceSelected ?? -1]?.label ?? "Resolved"}
-                    </p>
-                  ) : actionableSeasonEvent && onResolveSeasonEvent ? (
-                    <div className="flex flex-wrap gap-2">
-                      {getSeasonEventChoiceOptions(seasonEvent).map(({ choice, index }) => (
-                        <Button
-                          key={`${seasonEvent.id}-${choice.label}`}
-                          size="sm"
-                          variant={index === 0 ? "secondary" : "outline"}
-                          className="text-xs h-7"
-                          onClick={() => onResolveSeasonEvent(seasonEvent.id, index)}
-                        >
-                          {choice.label}
-                        </Button>
-                      ))}
-                    </div>
+                  {(seasonEvent.resolved || actionableSeasonEvent) && onResolveSeasonEvent ? (
+                    <SeasonEventDecision event={seasonEvent} currentWeek={currentWeek}
+                      onChoose={(index) => onResolveSeasonEvent(seasonEvent.id, index)} />
+                  ) : message.id.startsWith("season-decision-open:") && currentWeek > seasonEvent.endWeek ? (
+                    <p className="text-sm text-quiet">The choice closed at the end of Week {seasonEvent.endWeek}. The usual calendar effect applied.</p>
                   ) : null}
                 </div>
               )}

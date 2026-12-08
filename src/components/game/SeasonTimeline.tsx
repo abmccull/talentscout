@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useGameStore } from "@/stores/gameStore";
-import { canResolveSeasonEvent, getSeasonEventChoiceOptions, getSupportedSeasonEventEffects, getActiveSeasonEventDisplayEffects } from "@/engine/core/seasonEventEffects";
+import { canResolveSeasonEvent, getActiveSeasonEventDisplayEffects } from "@/engine/core/seasonEventEffects";
+import { cycleDialogTab } from "@/lib/a11y/dialogFocus";
+import { Button } from "@/components/ui/button";
+import { SeasonDecisionReceipt, SeasonEventDecision, seasonEffectLabel } from "./SeasonEventDecision";
 import type {
   SeasonEvent,
   SeasonEventType,
@@ -64,13 +67,6 @@ const EVENT_TYPE_TEXT_COLORS: Record<SeasonEventType, string> = {
   europeanQuarterFinals: "text-blue-400",
 };
 
-/** Only effects with an authoritative weekly consumer are presented. */
-const EFFECT_TYPE_LABELS = { fatigueModifier: "Scout fatigue", reputationBonus: "Reputation" } as const;
-const EFFECT_TYPE_BADGE_COLORS = {
-  fatigueModifier: "bg-orange-900/60 text-orange-300 border-orange-700/50",
-  reputationBonus: "bg-purple-900/60 text-purple-300 border-purple-700/50",
-} as const;
-
 // =============================================================================
 // PROPS
 // =============================================================================
@@ -83,35 +79,17 @@ interface SeasonTimelineProps {
 }
 
 // =============================================================================
-// HELPERS
-// =============================================================================
-
-/**
- * Format an effect value as a human-readable string.
- * Positive modifiers show +, negative show -.
- */
-function formatEffectValue(effect: SeasonEventEffect): string {
-  const points = effect.type === "fatigueModifier" ? Math.round(effect.value * 10) : effect.value;
-  return `${points > 0 ? "+" : ""}${points} / week`;
-}
-
-// =============================================================================
 // SUB-COMPONENTS
 // =============================================================================
 
 /** Compact badge showing a single effect. */
 function EffectBadge({ effect }: { effect: SeasonEventEffect }) {
-  if (effect.type !== "reputationBonus" && effect.type !== "fatigueModifier") return null;
-  const label = EFFECT_TYPE_LABELS[effect.type];
-  const colorClass = EFFECT_TYPE_BADGE_COLORS[effect.type];
-  const valueStr = formatEffectValue(effect);
+  const label = seasonEffectLabel(effect);
+  if (!label) return null;
 
   return (
-    <span
-      className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium ${colorClass}`}
-      title={`${label}: ${valueStr}`}
-    >
-      {label} {valueStr}
+    <span className="text-meta inline-flex items-center rounded border border-[var(--border)] px-2 py-1 text-[var(--foreground)]">
+      {label}
     </span>
   );
 }
@@ -119,60 +97,60 @@ function EffectBadge({ effect }: { effect: SeasonEventEffect }) {
 /** Modal overlay for choosing a season event option. */
 function ChoiceModal({
   event,
+  currentWeek,
   onChoose,
   onClose,
+  onRecorded,
 }: {
   event: SeasonEvent;
+  currentWeek: number;
   onChoose: (choiceIndex: number) => void;
   onClose: () => void;
+  onRecorded: () => void;
 }) {
-  if (!event.choices) return null;
-  const textColorClass = EVENT_TYPE_TEXT_COLORS[event.type];
+  const dialog = useRef<HTMLDialogElement>(null);
+  const defer = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const panel = dialog.current;
+    if (!panel) return;
+    panel.showModal();
+    defer.current?.focus();
+    return () => panel.close();
+  }, []);
+
+  function close() {
+    dialog.current?.close();
+    onClose();
+  }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70"
-      onClick={onClose}
+    <dialog
+      ref={dialog}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="season-choice-title"
+      aria-describedby="season-choice-timing"
+      onCancel={(e) => { e.preventDefault(); close(); }}
+      onClick={(e) => { if (e.target === e.currentTarget) close(); }}
+      onKeyDown={(e) => cycleDialogTab(e.nativeEvent, e.currentTarget)}
+      className="fixed inset-0 m-auto max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-lg overflow-y-auto rounded-md border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--foreground)] backdrop:bg-black/70"
     >
-      <div
-        className="w-full max-w-md rounded-lg border border-zinc-700 bg-[#1a1a1a] p-6 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h3 className={`mb-1 text-sm font-bold ${textColorClass}`}>
-          {event.name}
-        </h3>
-        <p className="mb-4 text-xs text-zinc-400">{event.description}</p>
-
-        <div className="space-y-3">
-          {getSeasonEventChoiceOptions(event).map(({ choice, index: idx }) => (
-            <button
-              key={idx}
-              onClick={() => onChoose(idx)}
-              className="w-full rounded-md border border-zinc-600 bg-zinc-800 p-3 text-left transition-colors hover:border-zinc-500 hover:bg-zinc-700"
-            >
-              <div className="mb-1 text-xs font-semibold text-zinc-200">
-                {choice.label}
-              </div>
-              <div className="mb-2 text-[11px] text-zinc-400">
-                {choice.description}
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {getSupportedSeasonEventEffects(choice.effects).map((eff, effIdx) => (
-                  <EffectBadge key={effIdx} effect={eff} />
-                ))}
-              </div>
-            </button>
-          ))}
+      <div className="space-y-3 p-3 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h3 id="season-choice-title" className="break-words text-lg font-semibold">{event.name}</h3>
+            <p id="season-choice-timing" className="text-meta text-quiet">Season decision · Week {currentWeek}</p>
+          </div>
+          <Button ref={defer} type="button" variant="outline" onClick={close} className="h-auto min-h-11 whitespace-normal px-2 py-1">
+            Decide later
+          </Button>
         </div>
-
-        <button
-          onClick={onClose}
-          className="mt-4 w-full rounded-md border border-zinc-600 bg-zinc-800 py-1.5 text-xs text-zinc-400 transition-colors hover:bg-zinc-700"
-        >
-          Decide Later
-        </button>
+        <SeasonEventDecision event={event} currentWeek={currentWeek} onChoose={onChoose} onRecorded={() => {
+          dialog.current?.close();
+          onRecorded();
+        }} />
       </div>
-    </div>
+    </dialog>
   );
 }
 
@@ -186,8 +164,10 @@ export function SeasonTimeline({
   seasonLength,
   onResolveEvent,
 }: SeasonTimelineProps) {
-  const [choiceEvent, setChoiceEvent] = useState<SeasonEvent | null>(null);
+  const [choiceEventId, setChoiceEventId] = useState<string | null>(null);
   const specialization = useGameStore((state) => state.gameState?.scout.primarySpecialization);
+  const choiceEvent = seasonEvents.find((event) => event.id === choiceEventId);
+  const liveDecisions = seasonEvents.filter((event) => event.resolved || canResolveSeasonEvent(event, currentWeek, specialization));
   const activeEffects = getActiveSeasonEventDisplayEffects(seasonEvents.filter((event) =>
     event.startWeek <= currentWeek && currentWeek <= event.endWeek));
 
@@ -196,19 +176,37 @@ export function SeasonTimeline({
   const currentWeekPercent = getSeasonWeekProgressPercent(currentWeek, seasonLength);
   const labelWeeks = getSeasonTimelineLabelWeeks(seasonLength);
 
-  const handleChoose = (choiceIndex: number) => {
-    if (choiceEvent && onResolveEvent) {
-      onResolveEvent(choiceEvent.id, choiceIndex);
-    }
-    setChoiceEvent(null);
-  };
-
   return (
     <section aria-label="Season timeline" className="mb-6">
       <div className="rounded-lg border border-[#27272a] bg-[#141414] p-4">
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
           Season Calendar — Week {currentWeek} of {seasonLength}
         </h2>
+
+        {liveDecisions.length > 0 && onResolveEvent && (
+          <div className="mb-4 space-y-3 border-b border-[var(--border)] pb-4" aria-label="Season decisions" role="group">
+            {liveDecisions.map((event) => (
+              <div key={event.id} id={`season-decision-${event.id}`} className="min-w-0 space-y-1.5 break-words">
+                <h3 className="text-sm font-semibold">{event.name}</h3>
+                {event.resolved ? <SeasonDecisionReceipt event={event} /> : (
+                  <>
+                    <p className="text-meta text-quiet">Decision before you advance Week {event.endWeek}.</p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      aria-haspopup="dialog"
+                      aria-label={`Choose how to handle ${event.name}`}
+                      onClick={() => setChoiceEventId(event.id)}
+                      className="h-auto min-h-11 max-w-full whitespace-normal break-words px-3 py-2 text-left"
+                    >
+                      Review choices
+                    </Button>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Timeline bar */}
         <div className="relative">
@@ -267,8 +265,6 @@ export function SeasonTimeline({
             const isUpcoming = event.startWeek > currentWeek;
             const textColorClass = EVENT_TYPE_TEXT_COLORS[event.type];
             const dotColorClass = EVENT_TYPE_COLORS[event.type];
-            const hasUnresolvedChoice =
-              canResolveSeasonEvent(event, currentWeek, specialization);
 
             return (
               <div
@@ -292,19 +288,6 @@ export function SeasonTimeline({
                     </span>
                   )}
                 </span>
-                {hasUnresolvedChoice && onResolveEvent && (
-                  <button
-                    onClick={() => setChoiceEvent(event)}
-                    className="ml-1 rounded border border-amber-600/50 bg-amber-900/40 px-1.5 py-0.5 text-[10px] font-medium text-amber-300 transition-colors hover:bg-amber-800/50"
-                  >
-                    Choose
-                  </button>
-                )}
-                {isActive && event.resolved && event.choices && event.choiceSelected !== undefined && (
-                  <span className="ml-1 text-[10px] text-zinc-400">
-                    ({event.choices[event.choiceSelected]?.label})
-                  </span>
-                )}
               </div>
             );
           })}
@@ -324,11 +307,18 @@ export function SeasonTimeline({
       </div>
 
       {/* Choice modal */}
-      {choiceEvent && (
+      {choiceEvent && onResolveEvent && (
         <ChoiceModal
           event={choiceEvent}
-          onChoose={handleChoose}
-          onClose={() => setChoiceEvent(null)}
+          currentWeek={currentWeek}
+          onChoose={(choiceIndex) => onResolveEvent(choiceEvent.id, choiceIndex)}
+          onClose={() => setChoiceEventId(null)}
+          onRecorded={() => {
+            setChoiceEventId(null);
+            window.requestAnimationFrame(() => {
+              document.getElementById(`season-decision-${choiceEvent.id}`)?.querySelector<HTMLElement>('[role="status"]')?.focus();
+            });
+          }}
         />
       )}
     </section>
