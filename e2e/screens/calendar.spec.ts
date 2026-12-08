@@ -183,13 +183,27 @@ test.describe("Calendar Screen", () => {
         fixtureId: late.id,
       };
     });
-    await page.setViewportSize({ width: 320, height: 844 });
-    await page.evaluate(() => document.documentElement.style.fontSize = "32px");
+    await page.setViewportSize({ width: 390, height: 844 });
     await gamePage.setScreen("calendar");
 
     const trigger = page.getByTestId("planner-mobile-opportunities-trigger");
     await trigger.click();
     const sheet = page.getByRole("dialog", { name: "Choose an opportunity", exact: true });
+    const fixtures = sheet.getByRole("button", { name: /^Choose Day for Attend Match:/ });
+    await expect.poll(() => fixtures.evaluateAll((buttons) => buttons.filter((button) => {
+      const article = button.closest("article");
+      const scrollPanel = button.closest(".overflow-y-auto");
+      if (!article || !scrollPanel || scrollPanel.scrollTop !== 0) return false;
+      const bounds = article.getBoundingClientRect();
+      const visible = scrollPanel.getBoundingClientRect();
+      return bounds.top >= visible.top && bounds.bottom <= visible.bottom;
+    }).length)).toBeGreaterThanOrEqual(2);
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.evaluate(() => document.documentElement.style.fontSize = "32px");
+    await trigger.click();
     const title = sheet.getByRole("heading", { name: "Choose an opportunity" });
     await expect(title).toBeVisible();
     expect(await title.evaluate((element) => {
@@ -197,17 +211,17 @@ test.describe("Calendar Screen", () => {
       return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
     })).toBe(true);
     const tabs = sheet.getByRole("tablist", { name: "Opportunity categories" });
-    const scouting = tabs.getByRole("tab", { name: /Scouting & First Team/ });
+    const scouting = tabs.getByRole("tab", { name: /^Scouting\b/ });
+    const networking = tabs.getByRole("tab", { name: /^Networking\b/ });
     await scouting.focus();
     await scouting.press("ArrowRight");
-    await expect(tabs.getByRole("tab", { selected: true })).not.toHaveText(/Scouting & First Team/);
-    await expect(tabs.getByRole("tab", { selected: true })).toBeFocused();
+    await expect(networking).toHaveAttribute("aria-selected", "true");
+    await expect(networking).toBeFocused();
     await page.keyboard.press("Home");
     await expect(scouting).toBeFocused();
     await expect(scouting).toHaveAttribute("aria-selected", "true");
     expect(await tabs.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
 
-    const fixtures = sheet.getByRole("button", { name: /^Choose Day for Attend Match:/ });
     const status = sheet.getByRole("status");
     const nextMatches = sheet.getByRole("button", { name: "Next matches" });
     await expect(status).toHaveText(`Showing 1–8 of ${fixture.total} matches across all leagues`);
@@ -261,6 +275,54 @@ test.describe("Calendar Screen", () => {
     await expect(board.getByRole("searchbox", { name: "Search matches" })).toHaveValue(fixture.matchup.toUpperCase());
     await expect(board.getByRole("status")).toHaveText(`No matches found · ${fixture.league}`);
     expect(await page.locator("#game-main").evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+    gamePage.expectNoConsoleErrors();
+  });
+
+  test("Planner explains host-country travel and then exposes the Wednesday window", async ({ gamePage, page }) => {
+    const match = await page.evaluate(() => {
+      const store = (window as Window & { __GAME_STORE__?: typeof useGameStore }).__GAME_STORE__;
+      const state = store?.getState().gameState;
+      if (!store || !state) throw new Error("Planner test needs an initialized E2E game");
+      const fixture = Object.values(state.fixtures).find((candidate) =>
+        candidate.week === state.currentWeek && candidate.season === state.currentSeason && !candidate.played);
+      if (!fixture) throw new Error("Planner test needs a current fixture");
+      store.setState({ gameState: {
+        ...state,
+        scout: { ...state.scout, primarySpecialization: "firstTeam", homeCountry: "england" },
+        fixtures: { ...state.fixtures, [fixture.id]: { ...fixture, continentalHostCountry: "germany" } },
+      } });
+      return `${state.clubs[fixture.homeClubId].name} vs ${state.clubs[fixture.awayClubId].name}`;
+    });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await gamePage.setScreen("calendar");
+    await page.getByTestId("planner-mobile-opportunities-trigger").click();
+    const sheet = page.getByRole("dialog", { name: "Choose an opportunity", exact: true });
+    await sheet.getByRole("searchbox", { name: "Search matches" }).fill(match);
+    const blocked = sheet.getByRole("button", { name: `Attend Match: ${match} unavailable. Travel to the host country to attend.` });
+    await expect(blocked).toBeDisabled();
+    await expect(blocked.getByText("Travel required", { exact: true })).toBeVisible();
+
+    await page.evaluate(() => {
+      const store = (window as Window & { __GAME_STORE__?: typeof useGameStore }).__GAME_STORE__;
+      const state = store?.getState().gameState;
+      if (!store || !state) throw new Error("Planner test needs an initialized E2E game");
+      store.setState({ gameState: {
+        ...state,
+        scout: {
+          ...state.scout,
+          travelBooking: {
+            destinationCountry: "germany",
+            departureSeason: state.currentSeason, departureWeek: state.currentWeek,
+            returnSeason: state.currentSeason, returnWeek: state.currentWeek + 1,
+            isAbroad: true, cost: 0,
+          },
+        },
+      } });
+    });
+    const available = sheet.getByRole("button", { name: `Choose Day for Attend Match: ${match}`, exact: true });
+    await expect(available).toBeEnabled();
+    await expect(available.getByText("Open Wed only", { exact: true })).toBeVisible();
     gamePage.expectNoConsoleErrors();
   });
 });

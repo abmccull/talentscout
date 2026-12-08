@@ -47,6 +47,7 @@ import {
 } from "@/engine/core/transferWindow";
 import { canScheduleActivity, countOpenScheduleDays, getScheduledActivityInstances, isElapsedScheduleSlot, isForcedRestRequired, isPlacementAudienceEdit, removeActivity } from "@/engine/core/calendar";
 import { canBookGroundTarget, otherActivityGrounds, withActivityGround } from "@/engine/world/observationBooking";
+import { CONTINENTAL_MATCH_DAY, continentalVisitRestriction } from "@/engine/world/continentalCompetition";
 import { ACTIVITY_DISPLAY } from "./calendar/ActivityCard";
 import { ActivityPanel, type MatchBrowseState } from "./calendar/ActivityPanel";
 import { PlannerCompareTray } from "./calendar/PlannerCompareTray";
@@ -383,6 +384,11 @@ export function CalendarScreen() {
     if (fixture) fixtureLeagueById[fixture.id] = fixture.leagueId;
   }
   const prepareMatchActivity = (activity: Activity) => withActivityGround(gameState, activity);
+  const getMatchTravelRestriction = (activity: Activity) => {
+    if (activity.type !== "attendMatch" || !activity.targetId) return;
+    const fixture = gameState.fixtures[activity.targetId];
+    if (fixture) return continentalVisitRestriction(gameState, fixture, CONTINENTAL_MATCH_DAY);
+  };
   const pitchOptions = placementYouthId ? getPlacementPitchOptions(gameState, placementYouthId) : undefined;
   const placementClubShortlist = pitchOptions
     ? pitchOptions.clubs.map((club) => {
@@ -912,6 +918,7 @@ export function CalendarScreen() {
                     fixtureLeagueById={fixtureLeagueById}
                     onMatchBrowseChange={setMatchBrowse}
                     prepareMatchActivity={prepareMatchActivity}
+                    getMatchTravelRestriction={getMatchTravelRestriction}
                     resolveClubName={resolveClubName}
                     highlightTargetId={pendingCalendarActivity?.targetId}
                     selectedActivity={selectedActivity}
@@ -1002,6 +1009,7 @@ export function CalendarScreen() {
                 fixtureLeagueById={fixtureLeagueById}
                 onMatchBrowseChange={setMatchBrowse}
                 prepareMatchActivity={prepareMatchActivity}
+                getMatchTravelRestriction={getMatchTravelRestriction}
                 resolveClubName={resolveClubName}
                 highlightTargetId={pendingCalendarActivity?.targetId}
                 selectedActivity={selectedActivity}

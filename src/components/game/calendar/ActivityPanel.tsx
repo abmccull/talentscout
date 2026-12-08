@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,7 @@ interface ActivityPanelProps {
   fixtureLeagueById: Record<string, string>;
   onMatchBrowseChange: (browse: MatchBrowseState) => void;
   prepareMatchActivity: (activity: Activity) => Activity;
+  getMatchTravelRestriction: (activity: Activity) => string | undefined;
   resolveClubName: (id: string) => string;
   highlightTargetId?: string;
   selectedActivity?: Activity | null;
@@ -47,6 +49,12 @@ const CATEGORY_HELP: Record<ActivityCategory, string> = {
   scouting: "Where you gather evidence and decide who deserves the next look.",
   networking: "Private intel, background context, and future access to better leads.",
   recovery: "Protect your judgment, travel cleanly, and improve your own craft.",
+};
+
+const COMPACT_CATEGORY_LABELS: Record<ActivityCategory, string> = {
+  scouting: "Scouting",
+  networking: "Networking",
+  recovery: "Rest & travel",
 };
 
 export function ActivityPanel({
@@ -61,6 +69,7 @@ export function ActivityPanel({
   fixtureLeagueById,
   onMatchBrowseChange,
   prepareMatchActivity,
+  getMatchTravelRestriction,
   resolveClubName,
   highlightTargetId,
   selectedActivity,
@@ -218,6 +227,7 @@ export function ActivityPanel({
                 value={category}
                 id={`${opportunityId}-opportunity-tab-${category}`}
                 type="button"
+                title={compact ? label : undefined}
                 aria-controls={`${opportunityId}-opportunity-panel-${category}`}
                 className={`min-h-[44px] max-w-full gap-1.5 whitespace-normal rounded-lg border px-2.5 text-start text-sm font-semibold [overflow-wrap:anywhere] ${
                   selected
@@ -225,7 +235,7 @@ export function ActivityPanel({
                     : "border-[var(--border)] bg-[var(--surface-overlay)] text-quiet hover:bg-[var(--surface-interactive)]"
                 }`}
               >
-                <span className="min-w-0">{label}</span>
+                <span className="min-w-0">{compact ? COMPACT_CATEGORY_LABELS[category] : label}</span>
                 <span className="shrink-0 text-meta text-quiet">{sortedGrouped[category].length}</span>
               </TabsTrigger>
             );
@@ -248,7 +258,7 @@ export function ActivityPanel({
           role="tabpanel"
           aria-labelledby={`${opportunityId}-opportunity-tab-${activeCategory}`}
         >
-          {(!compact || showMatchFilters) && <div className="mb-3 flex min-w-0 flex-wrap items-end gap-3">
+          {(!compact || showMatchFilters) && <div className="mb-2 flex min-w-0 flex-wrap items-end gap-3">
             {!compact && <div>
               <h3 className="text-sm font-semibold text-[var(--foreground)]">
                 {activeLabel}
@@ -285,36 +295,40 @@ export function ActivityPanel({
                     />
                   </label>
                 </div>
-                <p className="text-meta text-quiet [overflow-wrap:anywhere]" role="status">
-                  {matches.length === 0 ? "No matches found" : lastMatchPage > 0
-                    ? `Showing ${firstMatchIndex + 1}–${lastMatchIndex} of ${resultCount}`
-                    : resultCount}
-                  {selectedMatchLeague ? ` · ${selectedMatchLeague.name}` : " across all leagues"}
-                </p>
-                {lastMatchPage > 0 && (
-                  <div role="group" aria-label="Match pages" className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      aria-disabled={matchPage === 0}
-                      className="min-h-[44px] max-w-full whitespace-normal aria-disabled:opacity-50"
-                      onClick={() => { if (matchPage > 0) changeBrowse({ page: matchPage - 1 }); }}
-                    >
-                      Previous matches
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      aria-disabled={matchPage === lastMatchPage}
-                      className="min-h-[44px] max-w-full whitespace-normal aria-disabled:opacity-50"
-                      onClick={() => { if (matchPage < lastMatchPage) changeBrowse({ page: matchPage + 1 }); }}
-                    >
-                      Next matches
-                    </Button>
-                  </div>
-                )}
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  <p className="min-w-0 flex-[1_1_8rem] text-meta text-quiet [overflow-wrap:anywhere]" role="status">
+                    {matches.length === 0 ? "No matches found" : lastMatchPage > 0
+                      ? `Showing ${firstMatchIndex + 1}–${lastMatchIndex} of ${resultCount}`
+                      : resultCount}
+                    {selectedMatchLeague ? ` · ${selectedMatchLeague.name}` : " across all leagues"}
+                  </p>
+                  {lastMatchPage > 0 && (
+                    <div role="group" aria-label="Match pages" className="flex max-w-full flex-wrap gap-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        aria-label="Previous matches"
+                        aria-disabled={matchPage === 0}
+                        className="size-[44px] aria-disabled:opacity-50"
+                        onClick={() => { if (matchPage > 0) changeBrowse({ page: matchPage - 1 }); }}
+                      >
+                        <ChevronLeft aria-hidden="true" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        aria-label="Next matches"
+                        aria-disabled={matchPage === lastMatchPage}
+                        className="size-[44px] aria-disabled:opacity-50"
+                        onClick={() => { if (matchPage < lastMatchPage) changeBrowse({ page: matchPage + 1 }); }}
+                      >
+                        <ChevronRight aria-hidden="true" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>}
@@ -330,6 +344,7 @@ export function ActivityPanel({
                   activity={shownActivity}
                   getGroundOptions={getGroundOptions}
                   canScheduleAt={canScheduleAt}
+                  travelRestriction={getMatchTravelRestriction(shownActivity)}
                   onSchedule={onSchedule}
                   highlighted={
                     !!highlightTargetId &&
