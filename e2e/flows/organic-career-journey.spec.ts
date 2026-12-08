@@ -517,7 +517,10 @@ test.describe("Organic career journey", () => {
     expect(await gamePage.getGameStateValue("scout.reportsSubmitted")).toBe(firstWork.reportCount);
     await gamePage.setScreen("career");
     await dismissCareerMomentOverlays(gamePage.page);
-    await gamePage.page.getByRole("button", { name: "Independent Scout" }).first().click();
+    const independent = gamePage.page.getByRole("button", { name: "Choose Independent Scout", exact: true });
+    await expect(independent).toHaveAccessibleDescription(/no club salary/i);
+    await independent.press("Enter");
+    await expect(gamePage.page.getByRole("status").filter({ hasText: "You chose the independent path" })).toBeFocused();
     await expect.poll(() => gamePage.getGameStateValue("scout.careerPathChosen")).toBe(true);
     expect(await gamePage.getGameStateValue("scout.careerPath")).toBe("independent");
 

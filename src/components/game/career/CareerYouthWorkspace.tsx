@@ -118,7 +118,7 @@ interface CareerYouthWorkspaceProps {
   onChangeLifestyle: (level: number) => void;
   onChooseCareerRecovery: ComponentProps<typeof CareerRecoveryPanel>["onChoose"];
   onChooseClubPath: (offer: JobOffer) => boolean;
-  onChooseIndependentPath: () => void;
+  onChooseIndependentPath: () => boolean;
   onOpenPlayerProfile: (playerId: string) => void;
   onSetScreen: (screen: string) => void;
   pendingPlacements: number;

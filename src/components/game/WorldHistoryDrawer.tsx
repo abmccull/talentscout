@@ -244,7 +244,7 @@ export function WorldHistoryDrawer({
               type="button"
               onClick={close}
               aria-label="Close world archive"
-              className="flex size-[44px] shrink-0 items-center justify-center rounded-lg border border-zinc-700 text-zinc-300 transition hover:border-zinc-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
+              className="flex size-[44px] min-h-[44px]! min-w-[44px]! shrink-0 items-center justify-center rounded-lg border border-zinc-700 text-zinc-300 transition hover:border-zinc-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
             >
               <X size={18} aria-hidden="true" />
             </button>

@@ -333,6 +333,14 @@ function acceptReviewedClubPath(offer: JobOffer): boolean {
   return updated !== gameState && updated?.scout.currentClubId === offer.clubId;
 }
 
+function acceptIndependentPath(): boolean {
+  const { gameState, chooseCareerPath } = useGameStore.getState();
+  chooseCareerPath("independent");
+  const updated = useGameStore.getState().gameState;
+  return updated !== gameState && updated?.scout.careerPathChosen === true
+    && updated.scout.careerPath === "independent";
+}
+
 export function CareerScreen() {
   const gameState = useGameStore((state) => state.gameState);
   const acceptJob = useGameStore((state) => state.acceptJob);
@@ -729,7 +737,7 @@ export function CareerScreen() {
         onChangeLifestyle={(level) => useGameStore.getState().changeLifestyle(level as LifestyleLevel)}
         onChooseCareerRecovery={chooseCareerRecovery}
         onChooseClubPath={acceptReviewedClubPath}
-        onChooseIndependentPath={() => useGameStore.getState().chooseCareerPath("independent")}
+        onChooseIndependentPath={acceptIndependentPath}
         onOpenPlayerProfile={(playerId) => {
           selectPlayer(playerId);
           setScreen("playerProfile");
@@ -783,7 +791,7 @@ export function CareerScreen() {
           gameState={gameState}
           eligible={showPathChoice}
           onClub={acceptReviewedClubPath}
-          onIndependent={() => useGameStore.getState().chooseCareerPath("independent")}
+          onIndependent={acceptIndependentPath}
         />
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3" data-tutorial-id="career-overview">
