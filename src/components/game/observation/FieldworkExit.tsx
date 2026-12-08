@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import type { Activity } from "@/engine/core/types";
 import type { ObservationSession } from "@/engine/observation/types";
 import { getReturnMatchOpponents, getReturnWatchAlternative, RETURN_MATCHES } from "@/engine/observation/eyeTestFollowUp";
@@ -17,6 +17,7 @@ export function FieldworkExit({ session, subjectId }: { session: ObservationSess
   const inWeek = useGameStore(s => Boolean(s.weekSimulation));
   const [chosenFormat, setFormat] = useState<{subjectId:string; match:keyof typeof RETURN_MATCHES}>();
   const [preferredDay, setDay] = useState<number>();
+  const conditionsId = useId();
   const available = useGameStore.getState().getAvailableCalendarActivities();
   const planned = session.eyeTestFollowUp;
   const targetId = planned?.playerId ?? subjectId;
@@ -29,6 +30,7 @@ export function FieldworkExit({ session, subjectId }: { session: ObservationSess
   const suggested = planned?.match ?? (commissioned ? questionPracticeFormat(commissioned)
     : pressure || session.scoutingQuestionId === "pressure" ? "smallSided" : "fullPitch");
   const match = subject && chosenFormat?.subjectId === subject.playerId ? chosenFormat.match : suggested;
+  const watchQuestion = mark?.nextTest.trim() || planned?.question;
   const markedClip = mark && session.recordedFilm?.[mark.phaseIndex];
   const earlierOpponent = session.eyeTestFollowUp?.opponent?.clubId;
   const opponent = useMemo(() => state && subject ? getReturnMatchOpponents(state, subject.playerId, basisMarkId,
@@ -70,12 +72,24 @@ export function FieldworkExit({ session, subjectId }: { session: ObservationSess
           {days.map(index => <option key={index} value={index}>{FIELDWORK_DAYS[index]}</option>)}
         </select></label>}
     </div>
-    {visit && <label className="flex flex-wrap items-center gap-2 text-sm">Return fixture
-      <select className="min-h-11 rounded border border-[var(--border)] bg-[var(--background)] px-2" value={match} onChange={event => subject && setFormat({subjectId:subject.playerId,match:event.target.value as typeof match})}>
-        {Object.entries(RETURN_MATCHES).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-      </select>{opponent?.name}</label>}
     <p className="my-1 text-sm">{describeFieldVisitResult(session)}</p>
-    {visit && <p className="my-1 text-sm">{mark?.nextTest.trim() || planned?.question || practiceConditions(match)}</p>}
+    {visit && <div className="my-2 space-y-1 text-sm">
+      {watchQuestion && <p>{watchQuestion}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex min-w-0 flex-wrap items-center gap-2">Return fixture
+          <select
+            aria-describedby={conditionsId}
+            className="min-h-11 min-w-0 max-w-full rounded border border-[var(--border)] bg-[var(--background)] px-2"
+            value={match}
+            onChange={event => subject && setFormat({subjectId:subject.playerId,match:event.target.value as typeof match})}
+          >
+            {Object.entries(RETURN_MATCHES).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+          </select>
+        </label>
+        {opponent && <span className="min-w-0 break-words">{opponent.name}</span>}
+      </div>
+      <p id={conditionsId} className="text-[var(--muted-foreground)]">{practiceConditions(match)}</p>
+    </div>}
     <p className="my-1 text-sm text-[var(--muted-foreground)]">{day === undefined
       ? "Keep an option for the planner. No day is booked until you choose an available slot."
       : `Book one day on ${FIELDWORK_DAYS[day]}, or finish with the day free.`}</p>

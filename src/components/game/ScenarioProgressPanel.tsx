@@ -3,7 +3,7 @@
 import { AlertTriangle, CheckCircle2, Circle, Target } from "lucide-react";
 import { useGameStore } from "@/stores/gameStore";
 import { getScenarioById } from "@/engine/scenarios/scenarioSetup";
-import type { ScenarioProgress } from "@/engine/scenarios";
+import type { ScenarioDef, ScenarioProgress } from "@/engine/scenarios";
 
 // =============================================================================
 // PROPS
@@ -12,6 +12,15 @@ import type { ScenarioProgress } from "@/engine/scenarios";
 interface ScenarioProgressPanelProps {
   scenarioId: string;
   progress: ScenarioProgress | null;
+}
+
+export function scenarioDeadlineLabel(scenario: ScenarioDef) {
+  const lastSeason = scenario.setup.startingSeason + scenario.estimatedSeasons - 1;
+  const windowDeadline = scenario.setup.constraints?.windowDeadlineWeek;
+  if (typeof windowDeadline === "number") {
+    return `Due by the end of Week ${windowDeadline}, Season ${scenario.setup.startingSeason}`;
+  }
+  return `Due by the end of Season ${lastSeason}`;
 }
 
 function InvalidScenarioNotice({
@@ -81,13 +90,13 @@ export function ScenarioProgressPanel({
       aria-label={`Scenario progress: ${scenario.name}`}
     >
       {/* Header */}
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <Target size={15} className="shrink-0 text-emerald-400" aria-hidden="true" />
-          <span className="text-sm font-semibold text-emerald-300">{scenario.name}</span>
+          <h2 className="break-words text-base font-semibold text-emerald-300">{scenario.name}</h2>
         </div>
         <span
-          className={`text-xs font-medium tabular-nums ${
+          className={`text-sm font-medium tabular-nums ${
             allDone ? "text-emerald-400" : "text-zinc-400"
           }`}
           aria-label={`${completedRequired} of ${totalRequired} required objectives complete`}
@@ -95,11 +104,12 @@ export function ScenarioProgressPanel({
           {completedRequired}/{totalRequired}
         </span>
       </div>
+      <p className="mb-3 mt-1 text-sm text-zinc-300">{scenarioDeadlineLabel(scenario)}</p>
 
       {/* Objectives */}
-      <ul className="space-y-1.5" aria-label="Objectives">
+      <ul className="space-y-2" aria-label="Objectives">
         {objectives.map((obj) => (
-          <li key={obj.id} className="flex items-start gap-2 text-xs">
+          <li key={obj.id} className="flex items-start gap-2 text-sm leading-5">
             {obj.completed ? (
               <CheckCircle2
                 size={13}
@@ -109,26 +119,16 @@ export function ScenarioProgressPanel({
             ) : (
               <Circle
                 size={13}
-                className="mt-0.5 shrink-0 text-zinc-500"
+                className="mt-0.5 shrink-0 text-zinc-400"
                 aria-hidden="true"
               />
             )}
-            <span
-              className={`leading-snug ${
-                obj.required
-                  ? obj.completed
-                    ? "text-emerald-300 line-through opacity-70"
-                    : "text-zinc-300"
-                  : obj.completed
-                  ? "text-zinc-500 line-through opacity-60"
-                  : "italic text-zinc-500"
-              }`}
-            >
-              {obj.description}
-              {!obj.required && (
-                <span className="ml-1 not-italic text-zinc-600">(bonus)</span>
-              )}
-            </span>
+            <div className="min-w-0 break-words text-zinc-300">
+              <span>{obj.description}</span>
+              <span className={obj.completed ? "text-emerald-300" : "text-zinc-400"}>
+                {" · "}{obj.required ? "Required" : "Bonus"}{" · "}{obj.completed ? "Complete" : "Open"}
+              </span>
+            </div>
           </li>
         ))}
       </ul>
