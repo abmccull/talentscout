@@ -46,7 +46,6 @@ import {
   type CareerRecoveryPlanId,
 } from "@/engine/career/recovery";
 import {
-  calculateSigningBonus,
   getContextualEquipmentBonuses,
   applyBalanceTransaction,
   reconcileAgencyDilemmaDecisions,
@@ -658,7 +657,7 @@ export function createProgressionActions(get: GetState, set: SetState) {
       // W3d: Signing bonus for tier 3+ club-path scouts
       const signingBonusMessages: InboxMessage[] = [];
       if (updatedFinances) {
-        const signingBonus = calculateSigningBonus(offer);
+        const signingBonus = updatedScout.employmentContract?.signingBonus ?? 0;
         if (signingBonus > 0) {
           updatedFinances = {
             ...updatedFinances,

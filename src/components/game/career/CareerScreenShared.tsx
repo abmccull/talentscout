@@ -10,6 +10,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import type { JobOffer, PerformanceReview } from "@/engine/core/types";
+import { calculateSigningBonus } from "@/engine/finance/clubBonuses";
 import type {
   CareerMetricTileProps,
   CareerTimelineEntry,
@@ -145,6 +146,7 @@ export function JobOfferCard({
   onAccept,
   onDecline,
 }: JobOfferCardProps) {
+  const signingBonus = calculateSigningBonus(offer);
   return (
     <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
       <div className="mb-3 flex items-start justify-between">
@@ -179,12 +181,14 @@ export function JobOfferCard({
           <span className="text-amber-400">Week {offer.expiresWeek}</span>
         </div>
       </div>
-      {offer.objectives && (
+      {(offer.objectives || signingBonus > 0) && (
         <div className="mb-3 rounded-md border border-white/10 bg-black/20 p-2.5">
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
-            Success measures
-          </p>
-          <JobOfferPerformanceTerms terms={offer} />
+          {offer.objectives && (
+            <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
+              Success measures
+            </p>
+          )}
+          <JobOfferPerformanceTerms terms={{ ...offer, signingBonus }} />
           {offer.travelBudget !== undefined && <p className="mt-2 text-sm text-zinc-300">{formatBalance(offer.travelBudget)} travel allowance</p>}
         </div>
       )}
