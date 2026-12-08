@@ -36,6 +36,7 @@ test("an agency owner privately sorts unsigned staff leads and deliberately sign
   await gamePage.setScreen("agency");
   await dismissCareerMomentOverlays(page);
   await page.getByRole("tab", { name: "Office & Staff" }).click();
+  await page.getByRole("button", { name: "Current staff", exact: true }).click();
   await page.getByRole("button", { name: /Staff scouting desk/ }).click();
   const desk = page.getByTestId("staff-work-review-queue");
   const lead = (index: number) => desk.getByRole("article", { name: "Staff lead for " + setup.names[index], exact: true });
