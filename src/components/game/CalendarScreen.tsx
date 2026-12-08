@@ -950,7 +950,7 @@ export function CalendarScreen() {
                   }
                 }}
                 variant={slotsUsed === maxSlots ? "default" : "outline"}
-                className="min-h-11 w-full sm:w-auto"
+                className="min-h-11 w-full max-w-full whitespace-normal sm:w-auto"
                 data-tutorial-id="advance-week"
               >
                 Advance Week

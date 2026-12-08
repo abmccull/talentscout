@@ -65,9 +65,9 @@ export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: 
     <RoleDemandLine demand={call.roleDemand} />
     {loan ? <VacancyLoanStatus recommendationId={loan.id} /> : call.closed ? <p className="mt-2 text-sm">{call.closed}</p> : nominee ? <SeniorIntroductionPanel playerId={nominee.playerId}
       reportId={nominee.source.kind === "report" ? nominee.source.id : undefined} preferredClubId={club.id} onlyPreferred /> : <>
-      {openVacancy && book.length > 0 && <label className="mt-3 grid max-w-md gap-1 text-sm">Choose a candidate
+      {openVacancy && book.length > 0 && <label className="mt-3 grid min-w-0 max-w-md grid-cols-[minmax(0,1fr)] gap-1 text-sm">Choose a candidate
         <select ref={candidatePicker} value={player?.id} onChange={e => { pick(e.target.value); setBookingFeedback(""); }}
-          className="min-h-11 rounded border border-[var(--border)] bg-[var(--background)] px-2">
+          className="min-h-11 w-full min-w-0 max-w-full rounded border border-[var(--border)] bg-[var(--background)] px-2">
           {book.map(p => <option key={p.id} value={p.id}>{p.firstName} {p.lastName} · {p.id === call.playerId ? "Director’s suggestion" : "Agency scouting book"}</option>)}
         </select></label>}
       {openVacancy && player && <TrialRoleCase state={state} playerId={player.id} position={call.position} name={name} />}
@@ -78,7 +78,8 @@ export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: 
       {openVacancy && player && filed && <VacancyLoanChoice callId={call.id} playerId={player.id} reportId={filed.id} />}
       {player && fixture && <div className="mt-2">
         <p className="mb-1 text-sm">{state.clubs[fixture.homeClubId]?.name} v {state.clubs[fixture.awayClubId]?.name} · W{fixture.week}. Check the team sheet for {name} at kickoff.</p>
-        <Button size="sm" variant="outline" disabled={isWeekPlanningLocked(state)} onClick={() => {
+        <Button size="sm" variant="outline" className="min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]"
+          disabled={isWeekPlanningLocked(state)} onClick={() => {
           const callId = player.id === call.playerId && call.fixtureIds.includes(fixture.id) ? call.id : undefined;
           if (booked) {
             openMatch(fixture.id, callId);
