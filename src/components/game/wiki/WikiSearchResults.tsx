@@ -44,12 +44,12 @@ export function WikiSearchResults({
 }: WikiSearchResultsProps) {
   if (results.length === 0) {
     return (
-      <div className="py-16 text-center">
-        <p className="text-sm text-zinc-500">
+      <div className="py-10 text-center" role="status">
+        <p className="break-words text-sm font-medium text-[var(--foreground)]">
           No results for &ldquo;{query}&rdquo;
         </p>
-        <p className="mt-1 text-xs text-zinc-600">
-          Try different keywords or browse the categories in the sidebar.
+        <p className="text-meta text-quiet mt-1">
+          Try a different keyword or browse the handbook topics.
         </p>
       </div>
     );
@@ -57,7 +57,7 @@ export function WikiSearchResults({
 
   return (
     <div>
-      <p className="mb-4 text-xs text-zinc-500">
+      <p className="text-meta text-quiet mb-4 break-words" role="status">
         {results.length} result{results.length !== 1 ? "s" : ""} for &ldquo;
         {query}&rdquo;
       </p>
@@ -75,23 +75,23 @@ export function WikiSearchResults({
               }
               className="block w-full rounded-lg border border-zinc-800 bg-zinc-900/50 p-3 text-left transition hover:border-zinc-700 hover:bg-zinc-800/50"
             >
-              <div className="mb-1 flex items-center gap-2">
+              <div className="mb-1 flex flex-wrap items-center gap-2">
                 <span className="text-sm font-semibold text-zinc-200">
                   {result.title}
                 </span>
                 <span
-                  className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium ${matchConfig.color}`}
+                  className={`text-meta inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-medium ${matchConfig.color}`}
                 >
-                  <MatchIcon size={9} />
+                  <MatchIcon size={12} aria-hidden="true" />
                   {matchConfig.label}
                 </span>
               </div>
               {category && (
-                <p className="mb-1 text-[10px] text-zinc-500">
+                <p className="text-meta text-quiet mb-1">
                   {category.title}
                 </p>
               )}
-              <p className="text-xs leading-relaxed text-zinc-400">
+              <p className="text-meta text-quiet">
                 {result.snippet ?? result.summary}
               </p>
             </button>

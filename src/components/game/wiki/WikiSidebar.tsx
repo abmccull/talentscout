@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Search, ChevronRight, X } from "lucide-react";
 import type { WikiArticle, WikiCategory, WikiView } from "./wikiTypes";
 
@@ -12,6 +12,7 @@ interface WikiSidebarProps {
   categories: WikiCategory[];
   articlesByCategory: Map<string, WikiArticle[]>;
   comingLaterCategories: WikiCategory[];
+  showSearch?: boolean;
 }
 
 export function WikiSidebar({
@@ -22,12 +23,11 @@ export function WikiSidebar({
   categories,
   articlesByCategory,
   comingLaterCategories,
+  showSearch = true,
 }: WikiSidebarProps) {
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(
     new Set(),
   );
-  const inputRef = useRef<HTMLInputElement>(null);
-
   useEffect(() => {
     if (currentView.mode === "category") {
       setExpandedCategories((prev) => new Set([...prev, currentView.category]));
@@ -55,36 +55,35 @@ export function WikiSidebar({
   }
 
   return (
-    <aside className="flex h-full w-72 shrink-0 flex-col border-r border-zinc-800 bg-zinc-950">
-      <div className="border-b border-zinc-800 p-3">
+    <aside className="flex h-full min-h-0 w-72 max-w-full flex-1 flex-col border-r border-[var(--border)] bg-[var(--surface)]">
+      {showSearch && <div className="shrink-0 border-b border-[var(--border)] p-3">
         <div className="relative">
           <Search
             size={14}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500"
+            className="text-quiet pointer-events-none absolute left-3 top-1/2 -translate-y-1/2"
             aria-hidden="true"
           />
           <input
-            ref={inputRef}
             type="search"
             placeholder="Search handbook..."
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             aria-label="Search handbook"
-            className="min-h-11 w-full rounded-lg border border-zinc-800 bg-zinc-900 py-2 pl-9 pr-11 text-sm text-zinc-200 placeholder-zinc-600 outline-none transition focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/30"
+            className="min-h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] py-2 pl-9 pr-11 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
           />
           {searchQuery && (
             <button
               onClick={() => onSearchChange("")}
-              className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-300"
+              className="text-quiet absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md transition hover:bg-[var(--surface-interactive)]"
               aria-label="Clear search"
             >
               <X size={12} />
             </button>
           )}
         </div>
-      </div>
+      </div>}
 
-      <nav className="flex-1 overflow-y-auto py-2" aria-label="Handbook chapters">
+      <nav className="min-h-0 flex-1 overflow-y-auto py-2" aria-label="Handbook chapters">
         {categories.map((cat) => {
           const articles = articlesByCategory.get(cat.slug) ?? [];
           const isExpanded = expandedCategories.has(cat.slug);
@@ -102,15 +101,15 @@ export function WikiSidebar({
                 aria-expanded={isExpanded}
                 className={`flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-sm transition hover:bg-zinc-800/50 ${
                   isActiveCategory
-                    ? "bg-zinc-800/50 text-emerald-400"
-                    : "text-zinc-300"
+                    ? "bg-[var(--surface-selected)] text-[var(--primary)]"
+                    : "text-[var(--foreground)]"
                 }`}
               >
                 <CatIcon size={14} className="shrink-0" aria-hidden="true" />
-                <span className="flex-1 truncate font-medium">{cat.title}</span>
+                <span className="min-w-0 flex-1 break-words font-medium">{cat.title}</span>
                 <ChevronRight
                   size={13}
-                  className={`shrink-0 text-zinc-600 transition-transform duration-150 ${
+                  className={`text-quiet shrink-0 transition-transform duration-150 ${
                     isExpanded ? "rotate-90" : ""
                   }`}
                   aria-hidden="true"
@@ -132,10 +131,10 @@ export function WikiSidebar({
                             slug: article.slug,
                           })
                         }
-                        className={`block min-h-10 w-full truncate py-2 pl-9 pr-3 text-left text-xs transition hover:bg-zinc-800/30 ${
+                        className={`text-meta block min-h-11 w-full break-words py-2 pl-9 pr-3 text-left transition hover:bg-[var(--surface-interactive)] ${
                           isActive
-                            ? "font-medium text-emerald-400"
-                            : "text-zinc-500 hover:text-zinc-300"
+                            ? "font-medium text-[var(--primary)]"
+                            : "text-quiet"
                         }`}
                       >
                         {article.title}
@@ -150,11 +149,11 @@ export function WikiSidebar({
       </nav>
 
       {comingLaterCategories.length > 0 && (
-        <div className="border-t border-zinc-800 p-3">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--muted-foreground)]">
+        <div className="shrink-0 border-t border-[var(--border)] p-3">
+          <p className="text-meta text-quiet font-semibold uppercase tracking-[0.2em]">
             Coming later
           </p>
-          <p className="mt-2 text-xs leading-relaxed text-[var(--muted-foreground)]">
+          <p className="text-meta text-quiet mt-2">
             {comingLaterCategories.map((category) => category.title).join(", ")}
           </p>
         </div>

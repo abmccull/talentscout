@@ -13,7 +13,7 @@ export function WikiArticlePage({ slug, onNavigate }: WikiArticlePageProps) {
   const article = ARTICLE_BY_SLUG.get(slug);
   if (!article) {
     return (
-      <div className="py-16 text-center text-sm text-zinc-500">
+      <div className="text-quiet py-16 text-center text-sm">
         Article not found.
       </div>
     );
@@ -28,12 +28,12 @@ export function WikiArticlePage({ slug, onNavigate }: WikiArticlePageProps) {
     <div className="mx-auto max-w-3xl">
       {/* Breadcrumb */}
       <nav
-        className="mb-4 flex items-center gap-1.5 text-xs text-zinc-500"
+        className="text-meta text-quiet mb-4 flex flex-wrap items-center gap-x-1.5"
         aria-label="Breadcrumb"
       >
         <button
           onClick={() => onNavigate({ mode: "index" })}
-          className="transition hover:text-zinc-300"
+          className="transition hover:text-[var(--foreground)]"
         >
           Handbook
         </button>
@@ -44,19 +44,19 @@ export function WikiArticlePage({ slug, onNavigate }: WikiArticlePageProps) {
               onClick={() =>
                 onNavigate({ mode: "category", category: article.category })
               }
-              className="transition hover:text-zinc-300"
+              className="transition hover:text-[var(--foreground)]"
             >
               {category.title}
             </button>
             <ChevronRight size={10} aria-hidden="true" />
           </>
         )}
-        <span className="text-zinc-300">{article.title}</span>
+        <span className="text-[var(--foreground)]" aria-current="page">{article.title}</span>
       </nav>
 
       {/* Title */}
-      <h1 className="mb-1 text-xl font-bold text-zinc-100">{article.title}</h1>
-      <p className="mb-6 text-xs text-zinc-500">{article.summary}</p>
+      <h1 tabIndex={-1} className="mb-1 text-xl font-bold text-[var(--foreground)]">{article.title}</h1>
+      <p className="text-quiet mb-6 text-sm leading-relaxed">{article.summary}</p>
 
       {/* Content */}
       <div className="wiki-article-content">{article.content}</div>
@@ -64,7 +64,7 @@ export function WikiArticlePage({ slug, onNavigate }: WikiArticlePageProps) {
       {/* Related articles */}
       {relatedArticles.length > 0 && (
         <div className="mt-8 border-t border-zinc-800 pt-6">
-          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500">
+          <h2 className="text-meta text-quiet mb-3 font-semibold uppercase tracking-wider">
             Related Articles
           </h2>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -79,15 +79,15 @@ export function WikiArticlePage({ slug, onNavigate }: WikiArticlePageProps) {
                   }
                   className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3 text-left transition hover:border-zinc-700 hover:bg-zinc-800/50"
                 >
-                  <p className="text-xs font-semibold text-zinc-200">
+                  <p className="text-sm font-semibold text-[var(--foreground)]">
                     {related.title}
                   </p>
                   {relCat && (
-                    <p className="mt-0.5 text-[10px] text-zinc-500">
+                    <p className="text-meta text-quiet mt-0.5">
                       {relCat.title}
                     </p>
                   )}
-                  <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+                  <p className="text-meta text-quiet mt-1">
                     {related.summary}
                   </p>
                 </button>
@@ -129,11 +129,11 @@ function CategoryNavigation({
   if (!prev && !next) return null;
 
   return (
-    <div className="mt-6 flex items-center justify-between border-t border-zinc-800 pt-4">
+    <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
       {prev ? (
         <button
           onClick={() => onNavigate({ mode: "article", slug: prev.slug })}
-          className="text-xs text-zinc-500 transition hover:text-emerald-400"
+          className="text-meta text-quiet min-h-11 text-left transition hover:text-[var(--primary)]"
         >
           &larr; {prev.title}
         </button>
@@ -143,7 +143,7 @@ function CategoryNavigation({
       {next ? (
         <button
           onClick={() => onNavigate({ mode: "article", slug: next.slug })}
-          className="text-xs text-zinc-500 transition hover:text-emerald-400"
+          className="text-meta text-quiet min-h-11 text-left transition hover:text-[var(--primary)]"
         >
           {next.title} &rarr;
         </button>
