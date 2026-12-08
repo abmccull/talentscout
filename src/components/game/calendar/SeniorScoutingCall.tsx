@@ -57,7 +57,7 @@ export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: 
   const loan = call.nominationId && state.loanRecommendations?.find(row => row.id === call.nominationId);
   const locked = busy || isWeekPlanningLocked(state);
   const openVacancy = call.kind === "openVacancy";
-  return <section aria-label="First-team scouting call" className="mb-5 border-b border-[var(--border)] pb-4">
+  return <section aria-label="First-team scouting call" className="mb-5 border-b border-[var(--border)] pb-4 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:[overflow-wrap:anywhere]">
     <h2 tabIndex={-1} ref={title} className="scroll-mt-28 font-semibold text-white">First-team call from {club.name}</h2>
     <p className="mt-1 text-sm">{call.reason}. {openVacancy ? <>One trial place for a {call.position} who can {vacancyBrief[call.position].request}.
       {named && <> The director has mentioned {named.firstName} {named.lastName}.</>} You can put forward someone your agency has watched.</>
@@ -78,7 +78,7 @@ export function SeniorScoutingCallPanel({ state, focusOnOpen, onFocusHandled }: 
       {openVacancy && player && filed && <VacancyLoanChoice callId={call.id} playerId={player.id} reportId={filed.id} />}
       {player && fixture && <div className="mt-2">
         <p className="mb-1 text-sm">{state.clubs[fixture.homeClubId]?.name} v {state.clubs[fixture.awayClubId]?.name} · W{fixture.week}. Check the team sheet for {name} at kickoff.</p>
-        <Button size="sm" variant="outline" className="min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]"
+        <Button size="sm" variant="outline" className="min-h-11"
           disabled={isWeekPlanningLocked(state)} onClick={() => {
           const callId = player.id === call.playerId && call.fixtureIds.includes(fixture.id) ? call.id : undefined;
           if (booked) {
