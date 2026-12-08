@@ -293,7 +293,7 @@ export function ActivityCard({
 
         <span className="min-w-0 [overflow-wrap:anywhere]">
           <span className="flex flex-wrap items-center gap-2">
-            <span className={`min-w-0 text-sm font-semibold ${fixtureName ? "text-[var(--foreground)]" : display.color}`}>{fixtureName || displayName}</span>
+            <h3 className={`min-w-0 text-sm font-semibold ${fixtureName ? "text-[var(--foreground)]" : display.color}`}>{fixtureName || displayName}</h3>
             {targetPoolLabel && (
               <Badge variant="secondary" className="max-w-full border-white/10 bg-white/5 text-xs text-zinc-300">
                 {targetPoolLabel}
