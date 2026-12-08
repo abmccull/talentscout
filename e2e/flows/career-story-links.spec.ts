@@ -1,3 +1,4 @@
+import type { CareerStoryArchiveRecord } from "../../src/engine/consequences/careerStoryArchive";
 import type { CareerMoment } from "../../src/engine/career/careerMoments";
 import type { ScoutReport } from "../../src/engine/core/types";
 import type { useGameStore } from "../../src/stores/gameStore";
@@ -204,5 +205,57 @@ test("the archived voicemail headline clears the game chrome at doubled text siz
       horizontalOverflow: stage ? stage.scrollWidth - stage.clientWidth : null,
     };
   })).toEqual({ readableWidth: true, visible: true, horizontalOverflow: 0 });
+  gamePage.expectNoConsoleErrors();
+});
+
+test("a scout can browse a compacted season and read what changed", async ({ gamePage, page }) => {
+  await gamePage.goto();
+  await gamePage.injectState({ currentSeason: 12, currentWeek: 24 });
+  await gamePage.setScreen("career");
+  const oldDecision: CareerStoryArchiveRecord = {
+    id: "archive:original-gamble",
+    decisionId: "original-gamble",
+    title: "Recommend the uncertain promotion",
+    source: { kind: "scout", id: "scout" },
+    status: "resolved",
+    offeredAt: { season: 2, week: 8 },
+    terminalAt: { season: 2, week: 11 },
+    selectedOptionLabel: "Back the recommendation",
+    knownTradeoffs: ["The decision carries a reputation risk."],
+    cast: [],
+    outcomeFacts: [{
+      id: "outcome:original-gamble",
+      kind: "CareerCrossroadsOutcome",
+      value: { succeeded: true, reputationDelta: 4 },
+      observedAt: { season: 2, week: 11 },
+    }],
+    stakeholderReactions: [],
+    obligations: [],
+    significance: 72,
+    presentationSeed: "archived-crossroads-check",
+    callbackFingerprints: [],
+  };
+  await page.evaluate((record) => {
+    const store = (window as unknown as GameWindow).__GAME_STORE__;
+    const state = store.getState().gameState!;
+    store.setState({
+      gameState: {
+        ...state,
+        careerStoryArchive: { version: 1, order: [record.id], records: { [record.id]: record } },
+      },
+    });
+  }, oldDecision);
+
+  await page.getByRole("tab", { name: "Track Record" }).click();
+  const archive = page.getByRole("combobox", { name: "Story archive", exact: true });
+  await expect(archive).toHaveValue("");
+  await archive.selectOption("2");
+  const decision = page.getByRole("combobox", { name: "Archived decision", exact: true });
+  await expect(decision).toHaveValue(oldDecision.id);
+  const story = page.getByRole("region", { name: "Selected career story: " + oldDecision.title });
+  await expect(story).toContainText("The recorded career gamble succeeded.");
+  await expect(story).toContainText("Reputation impact: +4");
+  await archive.selectOption("");
+  await expect(decision).toBeHidden();
   gamePage.expectNoConsoleErrors();
 });
