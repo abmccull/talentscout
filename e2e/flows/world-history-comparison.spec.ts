@@ -251,9 +251,7 @@ test.describe("World archive comparisons", () => {
     expect(overflow).toBeLessThanOrEqual(1);
     await expect(archive.getByLabel("First comparison subject")).toBeVisible();
     const archivedSeasons = archive.getByRole("row", { name: /Archived seasons/ });
-    await archivedSeasons.scrollIntoViewIfNeeded();
     await expect(archivedSeasons).toBeInViewport({ ratio: 1 });
-    await archive.getByTestId("world-history-scroll").evaluate((element) => { element.scrollTop = 0; });
     const mobileAxe = await new AxeBuilder({ page: gamePage.page })
       .include("#world-history-drawer")
       .analyze();
@@ -291,6 +289,27 @@ test.describe("World archive comparisons", () => {
     await expect(seasonStory).toBeFocused();
     await gamePage.page.keyboard.press("Escape");
     await expect(archive).toBeHidden();
+    await expect(archiveTrigger).toBeFocused();
+
+    // Reopen from the narrow, short layout. A clipped map can otherwise hide
+    // overlapping actions without ever growing the document scroll width.
+    await gamePage.page.setViewportSize({ width: 320, height: 568 });
+    const outlook = gamePage.page.getByRole("button", { name: "World outlook", exact: true });
+    for (const trigger of [outlook, archiveTrigger]) {
+      await expect.poll(() => trigger.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      })).toBe(true);
+    }
+    await archiveTrigger.click();
+    await expect(archive).toBeVisible();
+    const bodySize = await archive.getByTestId("world-history-scroll").evaluate((element) => ({
+      height: element.clientHeight,
+      overflow: element.scrollWidth - element.clientWidth,
+    }));
+    expect(bodySize.height).toBeGreaterThan(44);
+    expect(bodySize.overflow).toBeLessThanOrEqual(1);
+    await closeArchive.click();
     await expect(archiveTrigger).toBeFocused();
     gamePage.expectNoConsoleErrors();
   });
