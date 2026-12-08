@@ -633,7 +633,8 @@ export interface GameStoreState {
   getActiveSeasonEvents: () => SeasonEvent[];
   getDiscoveryRecords: () => DiscoveryRecord[];
   getPerformanceHistory: () => ScoutPerformanceSnapshot[];
-  getAvailableCalendarActivities: () => Activity[];
+  /** Manual Planner requests the complete match inventory. Other callers keep the recommendation shortlist. */
+  getAvailableCalendarActivities: (fixtureScope?: "planner") => Activity[];
   startTerritoryTrial: (contactId: string) => void;
   withdrawTerritoryTrial: (trialId: string) => void;
   buyTournamentAccreditation: (editionId: string) => void;

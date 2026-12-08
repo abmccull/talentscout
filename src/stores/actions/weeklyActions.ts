@@ -229,7 +229,6 @@ import { HIDDEN_LEAGUE_DEFINITIONS } from "@/engine/world/hiddenLeagues";
 import { prepareHiddenLeagueVisit } from "@/engine/world/hiddenLeagueVisits";
 import { processNewWeekConsequences, processWeeklyWorldProgression } from "./weeklyWorldProgression";
 import { settleAgencyPlacementWeek } from "@/engine/finance/agencyPlacementMilestones";
-import { continentalVisitRestriction } from "@/engine/world/continentalCompetition";
 import { processWeeklyTransferAccountability } from "./weeklyTransferAccountability";
 import { processWeeklySpecializationSystems } from "./weeklySpecializationSystems";
 import { processWeeklyPostTickSystems } from "./weeklyPostTickSystems";
@@ -292,8 +291,6 @@ export function createWeeklyActions(
   scheduleActivity: (activity: Activity, dayIndex: number) => {
     const { gameState } = get();
     if (!gameState || isWeekPlanningLocked(gameState)) return;
-    const fixture = activity.type === "attendMatch" && activity.targetId ? gameState.fixtures[activity.targetId] : undefined;
-    if (fixture && continentalVisitRestriction(gameState, fixture, dayIndex)) return;
     // The client invitation has exactly one dated place; its store action books only that slot.
     if (activity.mandateVisit) return;
     if (activity.targetId && gameState.finances?.ordinaryFixtureBookings?.some(b => b.eventId === activity.targetId && b.mode !== "coAttend")) return;
@@ -376,7 +373,7 @@ export function createWeeklyActions(
         };
       }
     }
-    if (!canBookGroundTarget(gameState, effectiveActivity)) return;
+    if (!canBookGroundTarget(gameState, effectiveActivity, dayIndex)) return;
     if (!canScheduleActivity(
       baseSchedule,
       effectiveActivity,

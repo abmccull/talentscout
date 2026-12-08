@@ -6,7 +6,8 @@ import { getObservationVenueCountry, getPlayerScoutingCountry } from "./regional
 import { getScoutHomeCountry, isScoutAbroad } from "./travel";
 import { availableStaffReferrals } from "../finance/staffReferralWatch";
 import { hasSchoolMatchEntrants } from "./schoolMatch";
-import { CONTINENTAL_MATCH_DAY } from "./continentalCompetition";
+import { CONTINENTAL_MATCH_DAY, continentalVisitRestriction } from "./continentalCompetition";
+import { getAttendableFixture } from "./fixtures";
 import {
   bookTournamentGround, listObservationGrounds, resolveGroundBooking,
   type GroundBookingInput, type GroundSetting, type GroundSnapshot,
@@ -31,7 +32,13 @@ export function groundActivityLabel(type: ActivityType, setting: GroundSetting):
   return groundSettingNames[setting];
 }
 
-export function canBookGroundTarget(state: GameState, activity: Activity): boolean {
+export function canBookGroundTarget(state: GameState, activity: Activity, dayIndex = CONTINENTAL_MATCH_DAY): boolean {
+  if (activity.type === "attendMatch") {
+    if (state.scout.primarySpecialization === "youth" || !activity.targetId) return false;
+    const fixture = getAttendableFixture(state, activity.targetId);
+    return !!fixture && !continentalVisitRestriction(state, fixture, dayIndex)
+      && !state.schedule.activities.some(booked => booked?.type === "attendMatch" && booked.targetId === fixture.id);
+  }
   if (activity.type === "schoolMatch" && !activity.targetId) return hasSchoolMatchEntrants(state);
   if (activity.staffReferralWatch) return activity.type === "followUpSession" && activity.slots === 1
     && !!activity.targetId && availableStaffReferrals(state).has(activity.targetId);

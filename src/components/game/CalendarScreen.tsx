@@ -46,9 +46,9 @@ import {
   isDeadlineDayPressure,
 } from "@/engine/core/transferWindow";
 import { canScheduleActivity, countOpenScheduleDays, getScheduledActivityInstances, isElapsedScheduleSlot, isForcedRestRequired, isPlacementAudienceEdit, removeActivity } from "@/engine/core/calendar";
-import { canBookGroundTarget, otherActivityGrounds } from "@/engine/world/observationBooking";
+import { canBookGroundTarget, otherActivityGrounds, withActivityGround } from "@/engine/world/observationBooking";
 import { ACTIVITY_DISPLAY } from "./calendar/ActivityCard";
-import { ActivityPanel } from "./calendar/ActivityPanel";
+import { ActivityPanel, type MatchBrowseState } from "./calendar/ActivityPanel";
 import { PlannerCompareTray } from "./calendar/PlannerCompareTray";
 import { PLANNER_DESKTOP_QUERY, PlannerOpportunitySheet } from "./calendar/PlannerOpportunitySheet";
 import { resolvePendingFeaturedActivity } from "./calendar/pendingFocus";
@@ -155,8 +155,9 @@ export function CalendarScreen() {
     cancel: cancelWeekAdvance,
   } = useGuardedWeekAdvance();
 
-  // League filter for fixture activities — must be called before early return
-  const [selectedLeagueId, setSelectedLeagueId] = useState<string>("all");
+  // The inline board and phone sheet share the same fixture browse position.
+  const [matchBrowse, setMatchBrowse] = useState<MatchBrowseState>({ leagueId: "all", query: "", page: 0 });
+  const engineActivities = useMemo(() => gameState ? getAvailableCalendarActivities("planner") : [], [gameState, getAvailableCalendarActivities]);
   const [coverageOpen, setCoverageOpen] = useState(false);
 
   // When navigating from PlayerProfile quick actions, clear pending on unmount
@@ -173,7 +174,7 @@ export function CalendarScreen() {
   // Click-to-place: selected activity + pending day for targetPool activities
   const [selectedActivity, setSelectedActivity] = useState<Activity | null>(() =>
     pendingCalendarActivity && ["followUpSession", "writePlacementReport", "academyTrialDay", "watchVideo", "study"].includes(pendingCalendarActivity.type)
-      ? resolvePendingFeaturedActivity(getAvailableCalendarActivities(), pendingCalendarActivity, gameState?.players)
+      ? resolvePendingFeaturedActivity(engineActivities, pendingCalendarActivity, gameState?.players)
       : null,
   );
   const [selectedPendingDay, setSelectedPendingDay] = useState<number | null>(null);
@@ -374,15 +375,14 @@ export function CalendarScreen() {
   const currentWindow = getCurrentTransferWindow(twArray, currentWeek);
   const isDeadlineDay = currentWindow ? isDeadlineDayPressure(currentWindow, currentWeek) : false;
 
-  const allLeagues = Object.values(gameState.leagues);
+  const allLeagues = [...Object.values(gameState.leagues), ...(gameState.continentalCompetitions ?? [])];
   const fixtureLeagueById: Record<string, string> = {};
-  for (const fixture of Object.values(gameState.fixtures)) {
-    fixtureLeagueById[fixture.id] = fixture.leagueId;
+  for (const activity of engineActivities) {
+    if (activity.type !== "attendMatch" || !activity.targetId) continue;
+    const fixture = gameState.fixtures[activity.targetId];
+    if (fixture) fixtureLeagueById[fixture.id] = fixture.leagueId;
   }
-
-  // Engine-driven activities — specialization-aware, properly gated
-  const availableActivities = getAvailableCalendarActivities();
-  const engineActivities = availableActivities;
+  const prepareMatchActivity = (activity: Activity) => withActivityGround(gameState, activity);
   const pitchOptions = placementYouthId ? getPlacementPitchOptions(gameState, placementYouthId) : undefined;
   const placementClubShortlist = pitchOptions
     ? pitchOptions.clubs.map((club) => {
@@ -438,7 +438,7 @@ export function CalendarScreen() {
 
   const planningLocked = isWeekPlanningLocked(gameState);
   const canScheduleAt = (activity: Activity, dayIndex: number): boolean => {
-    if (planningLocked || !canBookGroundTarget(gameState, activity)) return false;
+    if (planningLocked || !canBookGroundTarget(gameState, activity, dayIndex)) return false;
     const baseSchedule = isPlacementAudienceEdit(schedule.activities[dayIndex], activity)
       ? removeActivity(schedule, dayIndex)
       : schedule;
@@ -529,7 +529,7 @@ export function CalendarScreen() {
   const openDayCount = countOpenScheduleDays(gameState.schedule);
   const activeCommission = gameState.finances?.clientFieldwork?.find(job => job.status === "active");
   const suggestedDays = scout.primarySpecialization === "youth" && openDayCount > 0 && !selectedActivity
-    ? suggestYouthWeek(gameState, availableActivities)
+    ? suggestYouthWeek(gameState, engineActivities)
     : [];
   const suggestedWork = [...new Set(suggestedDays.filter(({ activity }) => activity.type !== "rest")
     .map(({ activity }) => ACTIVITY_DISPLAY[activity.type]?.label ?? activity.description))];
@@ -907,10 +907,11 @@ export function CalendarScreen() {
                     specialization={scout.primarySpecialization}
                     canScheduleAt={canScheduleAt}
                     onSchedule={handleSchedule}
-                    leagueFilter={selectedLeagueId}
+                    matchBrowse={matchBrowse}
                     allLeagues={allLeagues}
                     fixtureLeagueById={fixtureLeagueById}
-                    onLeagueFilterChange={setSelectedLeagueId}
+                    onMatchBrowseChange={setMatchBrowse}
+                    prepareMatchActivity={prepareMatchActivity}
                     resolveClubName={resolveClubName}
                     highlightTargetId={pendingCalendarActivity?.targetId}
                     selectedActivity={selectedActivity}
@@ -996,10 +997,11 @@ export function CalendarScreen() {
                 specialization={scout.primarySpecialization}
                 canScheduleAt={canScheduleAt}
                 onSchedule={handleSchedule}
-                leagueFilter={selectedLeagueId}
+                matchBrowse={matchBrowse}
                 allLeagues={allLeagues}
                 fixtureLeagueById={fixtureLeagueById}
-                onLeagueFilterChange={setSelectedLeagueId}
+                onMatchBrowseChange={setMatchBrowse}
+                prepareMatchActivity={prepareMatchActivity}
                 resolveClubName={resolveClubName}
                 highlightTargetId={pendingCalendarActivity?.targetId}
                 selectedActivity={selectedActivity}

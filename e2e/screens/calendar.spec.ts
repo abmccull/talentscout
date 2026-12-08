@@ -156,7 +156,7 @@ test.describe("Calendar Screen", () => {
     expect(overflow.main).toBeLessThanOrEqual(1);
   });
 
-  test("Planner reflows filtered fixtures and keeps keyboard focus at 200% text size", async ({ gamePage }) => {
+  test("Planner finds and books fixtures beyond the first five at 200% text size", async ({ gamePage }) => {
     const { page } = gamePage;
     const fixture = await page.evaluate(() => {
       // Use genuine week fixtures. The E2E bridge supplies the First Team
@@ -164,21 +164,23 @@ test.describe("Calendar Screen", () => {
       const store = (window as Window & { __GAME_STORE__?: typeof useGameStore }).__GAME_STORE__;
       const state = store?.getState().gameState;
       if (!store || !state) throw new Error("Planner test needs an initialized E2E game");
-      const fixtures = Object.values(state.fixtures);
-      const available = fixtures.filter((fixture) => fixture.week === state.currentWeek && !fixture.played);
-      const [first, second] = new Map(available.map((fixture) => [fixture.leagueId, fixture])).values();
-      if (!first || !second) throw new Error("Planner filter fixture needs two generated leagues");
-      store.setState({gameState: {
+      const available = Object.values(state.fixtures).filter((fixture) =>
+        fixture.week === state.currentWeek && (fixture.season ?? state.currentSeason) === state.currentSeason && !fixture.played);
+      const late = available.at(-1);
+      if (!late || available.length <= 8 || available.slice(0, 5).some(fixture => fixture.leagueId === late.leagueId)) {
+        throw new Error("Planner test needs a naturally offered league outside the first five fixtures");
+      }
+      store.setState({ gameState: {
         ...state,
         scout: { ...state.scout, primarySpecialization: "firstTeam" },
-        fixtures: Object.fromEntries([first, second, ...fixtures.filter((fixture) => fixture.id !== first.id && fixture.id !== second.id)]
-          .map((fixture) => [fixture.id, fixture])),
-      }});
+      } });
       return {
-        leagueId: second.leagueId,
-        league: state.leagues[second.leagueId].name,
-        matchup: `${state.clubs[second.homeClubId].name} vs ${state.clubs[second.awayClubId].name}`,
-        fixtureId: second.id,
+        leagueId: late.leagueId,
+        league: state.leagues[late.leagueId].name,
+        leagueMatches: available.filter(fixture => fixture.leagueId === late.leagueId).length,
+        total: available.length,
+        matchup: `${state.clubs[late.homeClubId].name} vs ${state.clubs[late.awayClubId].name}`,
+        fixtureId: late.id,
       };
     });
     await page.setViewportSize({ width: 320, height: 844 });
@@ -205,14 +207,31 @@ test.describe("Calendar Screen", () => {
     await expect(scouting).toHaveAttribute("aria-selected", "true");
     expect(await tabs.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
 
+    const fixtures = sheet.getByRole("button", { name: /^Choose Day for Attend Match:/ });
+    const status = sheet.getByRole("status");
+    const nextMatches = sheet.getByRole("button", { name: "Next matches" });
+    await expect(status).toHaveText(`Showing 1–8 of ${fixture.total} matches across all leagues`);
+    await expect(fixtures).toHaveCount(8);
+    await nextMatches.press("Enter");
+    await expect(nextMatches).toBeFocused();
+    await expect(status).toHaveText(`Showing 9–16 of ${fixture.total} matches across all leagues`);
+    await expect(fixtures).toHaveCount(8);
+
     const league = sheet.getByRole("combobox", { name: "Match league" });
     await league.focus();
     await league.selectOption(fixture.leagueId);
     await expect(league).toBeFocused();
-    await expect(sheet.getByRole("status")).toHaveText(`1 match · ${fixture.league}`);
-    const choice = sheet.getByRole("button", { name: /^Choose Day for Attend Match:/ });
-    await expect(choice).toHaveCount(1);
-    await expect(choice).toHaveAccessibleName(`Choose Day for Attend Match: ${fixture.matchup}`);
+    await expect(status).toContainText(`${fixture.leagueMatches} matches · ${fixture.league}`);
+    const search = sheet.getByRole("searchbox", { name: "Search matches" });
+    await search.fill("no matching club");
+    await expect(status).toHaveText(`No matches found · ${fixture.league}`);
+    await expect(fixtures).toHaveCount(0);
+    await search.fill(fixture.matchup.toUpperCase());
+    await expect(search).toBeFocused();
+    await expect(status).toHaveText(`1 match · ${fixture.league}`);
+    await expect(fixtures).toHaveCount(1);
+    const choice = sheet.getByRole("button", { name: `Choose Day for Attend Match: ${fixture.matchup}`, exact: true });
+    await expect(choice).toBeEnabled();
     const matchDescription = choice.getByText(fixture.matchup, { exact: false });
     const descriptionBounds = await matchDescription.evaluate((element) => ({
       width: element.clientWidth,
@@ -239,6 +258,8 @@ test.describe("Calendar Screen", () => {
     await page.setViewportSize({ width: 1024, height: 900 });
     const board = page.locator('[data-tutorial-id="calendar-activities"]');
     await expect(board.getByRole("combobox", { name: "Match league" })).toHaveValue(fixture.leagueId);
+    await expect(board.getByRole("searchbox", { name: "Search matches" })).toHaveValue(fixture.matchup.toUpperCase());
+    await expect(board.getByRole("status")).toHaveText(`No matches found · ${fixture.league}`);
     expect(await page.locator("#game-main").evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
     gamePage.expectNoConsoleErrors();
   });

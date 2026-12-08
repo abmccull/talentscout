@@ -28,6 +28,7 @@ import type {
 } from "./types";
 import {
   ACTIVITY_FATIGUE_COSTS,
+  SUGGESTED_MATCH_LIMIT,
   canAddActivity,
   addActivity,
   enforceForcedRestSchedule,
@@ -109,7 +110,7 @@ export function autoScheduleWeek(
         isFixtureInSeason(f, state.currentSeason) &&
         f.week === state.currentWeek &&
         !f.played,
-    ),
+    ).slice(0, SUGGESTED_MATCH_LIMIT),
     Object.values(state.contacts),
     state.subRegions,
     state.observations,
