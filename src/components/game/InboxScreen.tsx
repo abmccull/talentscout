@@ -28,7 +28,6 @@ import {
   XCircle,
   Target,
   ChevronDown,
-  Filter,
   DollarSign,
 } from "lucide-react";
 import type { InboxMessage, InboxMessageType, NarrativeEvent, NarrativeEventType, EventChain, ChainConsequence, GossipAction, ActionableGossipItem, SeasonEvent, Fixture } from "@/engine/core/types";
@@ -901,7 +900,6 @@ export function InboxScreen() {
   const [filterCategory, setFilterCategory] = useState<FilterCategory>("all");
   const [sortMode, setSortMode] = useState<SortMode>("newest");
   const [seasonFilter, setSeasonFilter] = useState<number | "all">("all");
-  const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
 
   const liveInboxActionMessages = useMemo(
     () => (gameState ? selectLiveInboxActionMessages(gameState) : []),
@@ -1128,7 +1126,7 @@ export function InboxScreen() {
                   >
                     {label}
                     {key === "unread" && count > 0 ? (
-                      <span className="ml-0.5 inline-flex items-center justify-center rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white min-w-[18px]">
+                      <span className="text-meta ml-0.5 inline-flex min-w-5 items-center justify-center rounded-full bg-[var(--accent)] px-1.5 py-0.5 font-semibold tabular-nums text-[var(--accent-foreground)]">
                         {count}
                       </span>
                     ) : (
@@ -1168,47 +1166,16 @@ export function InboxScreen() {
               </div>
             )}
 
-            {/* Sort dropdown */}
-            <div className="relative">
-              <button
-                onClick={() => setSortDropdownOpen(!sortDropdownOpen)}
-                className="flex items-center gap-1.5 rounded-md border border-[#27272a] bg-[#141414] px-3 py-1.5 text-xs text-zinc-400 hover:text-white transition"
-                aria-haspopup="listbox"
-                aria-expanded={sortDropdownOpen}
-                aria-label="Sort messages"
-              >
-                <Filter size={11} aria-hidden="true" />
-                {SORT_OPTIONS.find((o) => o.value === sortMode)?.label}
-                <ChevronDown size={11} aria-hidden="true" />
-              </button>
-              {sortDropdownOpen && (
-                <>
-                  {/* Backdrop to close dropdown */}
-                  <div
-                    className="fixed inset-0 z-10"
-                    onClick={() => setSortDropdownOpen(false)}
-                  />
-                  <div className="absolute right-0 top-full mt-1 z-20 rounded-md border border-[#27272a] bg-[#0c0c0c] py-1 shadow-xl min-w-[140px]">
-                    {SORT_OPTIONS.map((option) => (
-                      <button
-                        key={option.value}
-                        onClick={() => {
-                          setSortMode(option.value);
-                          setSortDropdownOpen(false);
-                        }}
-                        className={`w-full px-3 py-1.5 text-left text-xs transition ${
-                          sortMode === option.value
-                            ? "text-emerald-400 bg-emerald-500/10"
-                            : "text-zinc-400 hover:text-white hover:bg-zinc-800"
-                        }`}
-                      >
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
+            <select
+              aria-label="Sort messages"
+              value={sortMode}
+              onChange={(event) => setSortMode(event.target.value as SortMode)}
+              className="min-h-[44px] max-w-full cursor-pointer rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--foreground)]"
+            >
+              {SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
           </div>
         </div>
 
@@ -1217,7 +1184,7 @@ export function InboxScreen() {
           <Card>
             <CardContent className="flex flex-col items-center justify-center py-12 text-center">
               <MailOpen size={32} className="mb-3 text-zinc-700" aria-hidden="true" />
-              <p className="text-sm text-zinc-500">{getEmptyLabel()}</p>
+              <p role="status" className="text-sm text-quiet">{getEmptyLabel()}</p>
             </CardContent>
           </Card>
         ) : (
