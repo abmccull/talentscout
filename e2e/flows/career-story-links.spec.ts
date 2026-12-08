@@ -73,7 +73,7 @@ test("a moment opens its archived story and the original owned report", async ({
   const reel = page.getByTestId("consequence-cinema");
   const selected = page.getByRole("region", { name: "Selected career story: " + targetMoment.title });
   await expect(selected).toBeFocused();
-  const selectedTitle = selected.getByRole("heading", { name: targetMoment.title, exact: true });
+  const selectedTitle = selected.getByRole("heading", { level: 3, name: targetMoment.title, exact: true });
   await expect(selectedTitle).toBeInViewport({ ratio: 1 });
   await expect.poll(() => selectedTitle.evaluate((title) => {
     const box = title.getBoundingClientRect();
