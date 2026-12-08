@@ -17,6 +17,7 @@ export function FieldworkExit({ session, subjectId }: { session: ObservationSess
   const inWeek = useGameStore(s => Boolean(s.weekSimulation));
   const [chosenFormat, setFormat] = useState<{subjectId:string; match:keyof typeof RETURN_MATCHES}>();
   const [preferredDay, setDay] = useState<number>();
+  const fixtureId = useId();
   const conditionsId = useId();
   const available = useGameStore.getState().getAvailableCalendarActivities();
   const planned = session.eyeTestFollowUp;
@@ -76,16 +77,16 @@ export function FieldworkExit({ session, subjectId }: { session: ObservationSess
     {visit && <div className="my-2 space-y-1 text-sm">
       {watchQuestion && <p>{watchQuestion}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <label className="flex min-w-0 flex-wrap items-center gap-2">Return fixture
-          <select
-            aria-describedby={conditionsId}
-            className="min-h-11 min-w-0 max-w-full rounded border border-[var(--border)] bg-[var(--background)] px-2"
-            value={match}
-            onChange={event => subject && setFormat({subjectId:subject.playerId,match:event.target.value as typeof match})}
-          >
-            {Object.entries(RETURN_MATCHES).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-          </select>
-        </label>
+        <label htmlFor={fixtureId}>Return fixture</label>
+        <select
+          id={fixtureId}
+          aria-describedby={conditionsId}
+          className="min-h-11 min-w-0 max-w-full rounded border border-[var(--border)] bg-[var(--background)] px-2"
+          value={match}
+          onChange={event => subject && setFormat({subjectId:subject.playerId,match:event.target.value as typeof match})}
+        >
+          {Object.entries(RETURN_MATCHES).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+        </select>
         {opponent && <span className="min-w-0 break-words">{opponent.name}</span>}
       </div>
       <p id={conditionsId} className="text-[var(--muted-foreground)]">{practiceConditions(match)}</p>

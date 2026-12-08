@@ -186,7 +186,7 @@ test.describe("World archive comparisons", () => {
     await gamePage.navigateTo("internationalView");
     const archiveTrigger = gamePage.page.getByRole("button", { name: /World Archive/ });
     await archiveTrigger.click();
-    const archive = gamePage.page.getByRole("dialog", { name: "The seasons beyond your desk" });
+    const archive = gamePage.page.getByRole("dialog", { name: "World Archive", exact: true });
     await archive.getByRole("button", { name: "Compare careers" }).click();
 
     await expect(archive.getByRole("heading", { name: "Compare careers across seasons" })).toBeVisible();
@@ -295,7 +295,8 @@ test.describe("World archive comparisons", () => {
     // overlapping actions without ever growing the document scroll width.
     await gamePage.page.setViewportSize({ width: 320, height: 568 });
     const outlook = gamePage.page.getByRole("button", { name: "World outlook", exact: true });
-    for (const trigger of [outlook, archiveTrigger]) {
+    const destination = gamePage.page.getByRole("button", { name: /^Choose a scouting destination/ });
+    for (const trigger of [outlook, archiveTrigger, destination]) {
       await expect.poll(() => trigger.evaluate((element) => {
         const box = element.getBoundingClientRect();
         return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
@@ -309,6 +310,10 @@ test.describe("World archive comparisons", () => {
     }));
     expect(bodySize.height).toBeGreaterThan(44);
     expect(bodySize.overflow).toBeLessThanOrEqual(1);
+    await archive.getByRole("button", { name: "Season story", exact: true }).click();
+    const seasonPicker = archive.getByLabel("Jump to archived season");
+    await seasonPicker.scrollIntoViewIfNeeded();
+    await expect(seasonPicker).toBeInViewport({ ratio: 0.95 });
     await closeArchive.click();
     await expect(archiveTrigger).toBeFocused();
 

@@ -132,7 +132,7 @@ test.describe("World archive", () => {
     const trigger = gamePage.page.getByRole("button", { name: /World Archive/ });
     await trigger.click();
 
-    const archive = gamePage.page.getByRole("dialog", { name: "The seasons beyond your desk" });
+    const archive = gamePage.page.getByRole("dialog", { name: "World Archive", exact: true });
     await expect(archive).toBeVisible();
     await expect(archive).toBeFocused();
     await expect(archive.getByLabel("Jump to archived season")).toHaveValue("1");

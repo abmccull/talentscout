@@ -21,7 +21,7 @@ test("a named firsthand account can book one working day and survives reload", a
   });
   await reader.getByText("Plan the next working day",{exact:true}).click();
   const choice=reader.getByRole("region",{name:"Next working day"});
-  const fixture = choice.getByLabel("Return fixture", { exact: true });
+  const fixture = choice.getByRole("combobox", { name: "Return fixture", exact: true });
   await fixture.selectOption("fullPitch");
   await expect(fixture).toHaveAccessibleDescription(/Eleven-a-side practice/);
   await fixture.selectOption("smallSided");
