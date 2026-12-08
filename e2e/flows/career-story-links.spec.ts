@@ -83,10 +83,30 @@ test("a moment opens its archived story and the original owned report", async ({
   await selected.getByRole("button", { name: "Open original report" }).click();
 
   const next = page.getByRole("dialog", { name: "A second moment is waiting" });
-  await next.getByRole("button", { name: "Continue", exact: true }).click();
   const original = page.getByRole("dialog", { name: "Report for " + playerName });
+  const closeReport = original.getByRole("button", { name: "Close report" });
   await expect(original).toContainText(originalReportSummary);
   await expect(original.getByText("Week 4 — Season 2", { exact: true })).toBeVisible();
+  await expect(closeReport).toBeFocused();
+  await expect(next).toHaveCount(0);
+  await closeReport.press("Escape");
+  await expect(original).toHaveCount(0);
+  await next.getByRole("button", { name: "Continue", exact: true }).click();
+
+  const search = page.getByRole("searchbox", { name: "Search filed reports" });
+  await search.focus();
+  await page.evaluate((id) => {
+    (window as unknown as GameWindow).__GAME_STORE__.getState().openFiledReport(id);
+  }, targetMoment.reportId!);
+  await expect(original).toHaveCount(1);
+  await expect(closeReport).toBeFocused();
+  await closeReport.press("Shift+Tab");
+  await original.evaluate((dialog) => {
+    if (!dialog.contains(document.activeElement)) throw new Error("Focus left the report dialog");
+  });
+  await page.keyboard.press("Escape");
+  await expect(original).toHaveCount(0);
+  await expect(search).toBeFocused();
   gamePage.expectNoConsoleErrors();
 });
 

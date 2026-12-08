@@ -364,6 +364,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
         currentScreen: resolveGameScreenForBuild(restoreScreen, true),
         selectedPlayerId: scenarioSafeState.openingCase?.playerId ?? null,
         requestedCareerMomentId: null,
+        requestedReportId: null,
         playerProfileOrigin: null,
         portfolioReturnView: null,
         scenarioProgress: null,

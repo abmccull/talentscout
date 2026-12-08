@@ -4,10 +4,11 @@ import { SeniorIntroductionPanel } from "./agency/SeniorIntroductionPanel";
 import { listingBidCount, readListingBids } from "@/engine/finance/settledBids";
 import { reportSaleReceipt } from "@/engine/finance/reportMarketplace";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
 import { signedStanding } from "@/engine/career/standingDisplay";
+import { cycleDialogTab } from "@/lib/a11y/dialogFocus";
 import { useGameStore } from "@/stores/gameStore";
 import { ReportCirculationSummary } from "./reports/ReportCirculationSummary";
 import { FieldJournalNotes } from "./reports/FieldJournalNotes";
@@ -126,6 +127,7 @@ interface ReportDetailModalProps {
   clubName?: string;
   caseTimeline?: ScoutingCaseTimeline;
   opportunityHistory?: ReportOpportunityHistorySummary;
+  restoreFocusRef?: React.RefObject<HTMLElement | null>;
   onClose: () => void;
 }
 
@@ -140,8 +142,10 @@ export function ReportDetailModal({
   clubName,
   caseTimeline,
   opportunityHistory,
+  restoreFocusRef,
   onClose,
 }: ReportDetailModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const receiptState = useGameStore(s => s.gameState);
   const film = report.evidenceAssessment?.filedFilm ?? (report.evidenceAssessment ? archiveCitedFilm(report.evidenceAssessment, journal) : []);
@@ -154,19 +158,30 @@ export function ReportDetailModal({
     closeButtonRef.current?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.defaultPrevented) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      } else if (dialogRef.current) {
+        cycleDialogTab(event, dialogRef.current);
+      }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = previousOverflow;
-      previouslyFocused?.focus();
+      if (previouslyFocused?.isConnected && previouslyFocused !== document.body) {
+        previouslyFocused.focus();
+      } else {
+        restoreFocusRef?.current?.focus();
+      }
     };
-  }, [onClose]);
+  }, [onClose, restoreFocusRef]);
 
   return createPortal(
     <div
       className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-black/80 sm:flex sm:items-center sm:justify-center sm:p-4"
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={`Report for ${playerName}`}
@@ -849,7 +864,7 @@ export function ReportHistory() {
     listReportForSale, withdrawReportListing,
     acceptMarketplaceBid, declineMarketplaceBid, acceptExclusiveUpgradeBid,
     comparisonReportIds, addToComparison, removeFromComparison, clearComparison,
-    pendingListingReportId, dismissPendingListing, justFiledReportId,
+    pendingListingReportId, dismissPendingListing, justFiledReportId, requestedReportId,
   } = useGameStore(useShallow((state) => ({
     gameState: state.gameState,
     selectPlayer: state.selectPlayer,
@@ -864,13 +879,22 @@ export function ReportHistory() {
     removeFromComparison: state.removeFromComparison,
     clearComparison: state.clearComparison,
     pendingListingReportId: state.pendingListingReportId,
+    requestedReportId: state.requestedReportId,
     justFiledReportId: state.justFiledReportId,
     dismissPendingListing: state.dismissPendingListing,
   })));
-  const [selectedReport, setSelectedReport] = useState<ScoutReport | null>(() => {
-    const requested = useGameStore.getState().requestedReportId;
-    return requested ? gameState?.reports[requested] ?? null : null;
-  });
+  const [manuallySelectedReport, setSelectedReport] = useState<ScoutReport | null>(null);
+  const reportsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const requestedReport = requestedReportId ? gameState?.reports[requestedReportId] : undefined;
+  const selectedReport = requestedReport && requestedReport.scoutId === gameState?.scout.id
+    ? requestedReport
+    : manuallySelectedReport;
+  const closeSelectedReport = useCallback(() => {
+    setSelectedReport(null);
+    if (requestedReportId !== null && useGameStore.getState().requestedReportId === requestedReportId) {
+      useGameStore.setState({ requestedReportId: null });
+    }
+  }, [requestedReportId]);
   const [listingReport, setListingReport] = useState<ScoutReport | null>(null);
   const [expandedBidsListingId, setExpandedBidsListingId] = useState<string | null>(null);
   const [expandedJournalId, setExpandedJournalId] = useState<string | null>(null);
@@ -1359,7 +1383,7 @@ export function ReportHistory() {
       <div className="game-workspace relative min-h-full [&_.text-zinc-500]:text-zinc-400 [&_.text-zinc-600]:text-zinc-400">
         <div className="relative z-10">
         <div className="mb-6">
-          <h1 className="dossier-title">Reports</h1>
+          <h1 className="dossier-title" ref={reportsHeadingRef} tabIndex={-1}>Reports</h1>
           <p className="text-sm text-zinc-400">Your recommendations, club responses, and the players behind them.</p>
         </div>
 
@@ -2146,7 +2170,8 @@ export function ReportHistory() {
           clubName={selectedAudienceClubName}
           caseTimeline={selectedCaseTimeline}
           opportunityHistory={selectedOpportunityHistory}
-          onClose={() => setSelectedReport(null)}
+          restoreFocusRef={reportsHeadingRef}
+          onClose={closeSelectedReport}
         />
       )}
 

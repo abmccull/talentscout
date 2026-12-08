@@ -200,7 +200,10 @@ export default function Home() {
   const dismissCelebration = useGameStore((s) => s.dismissCelebration);
   const careerMoments = useGameStore((s) => s.gameState?.careerMoments);
   const hasCareerStoryArchive = useGameStore((s) => s.gameState?.scout.primarySpecialization === "youth");
-  const viewingCareerStory = useGameStore((s) => s.currentScreen === "career" && s.requestedCareerMomentId !== null);
+  const viewingArchiveLink = useGameStore((s) =>
+    (s.currentScreen === "career" && s.requestedCareerMomentId !== null)
+    || (s.currentScreen === "reportHistory" && s.requestedReportId !== null && !!s.gameState?.reports[s.requestedReportId]),
+  );
   const openCareerMomentArchive = useGameStore((s) => s.openCareerMomentArchive);
   const acknowledgeCareerMoment = useGameStore((s) => s.acknowledgeCareerMoment);
   const suppressCareerMoments = useGameStore((s) => s.suppressCareerMoments);
@@ -336,7 +339,7 @@ export default function Home() {
     && !showScenario,
   );
   const showCareerMoment = Boolean(
-    activeCareerId && nextCareerMoment && !viewingCareerStory
+    activeCareerId && nextCareerMoment && !viewingArchiveLink
     && !hasWeekSummary
     && !showCelebration
     && !showInsight
