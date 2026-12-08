@@ -220,7 +220,7 @@ export function WorldHistoryDrawer({
         <>
           <div
             aria-hidden="true"
-            className="absolute inset-0 z-[35] bg-black/25 backdrop-blur-[1px]"
+            className="fixed inset-0 z-[35] bg-black/25 backdrop-blur-[1px]"
             onMouseDown={close}
           />
         <section
@@ -231,7 +231,7 @@ export function WorldHistoryDrawer({
           aria-modal="true"
           aria-labelledby="world-history-title"
           aria-describedby="world-history-description"
-          className="absolute inset-x-3 bottom-3 top-3 z-40 flex flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-overlay)] shadow-2xl focus:outline-none md:left-auto md:w-[min(34rem,calc(100%-1.5rem))]"
+          className="fixed inset-x-3 bottom-[var(--game-mobile-nav-clearance,0.75rem)] top-[4.25rem] z-40 flex flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-overlay)] shadow-2xl focus:outline-none md:bottom-3 md:left-auto md:top-3 md:w-[min(34rem,calc(100%-1.5rem))]"
         >
           <header className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border)] px-4 py-3">
             <div className="min-w-0">

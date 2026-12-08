@@ -54,6 +54,7 @@
 }
 /* Evidence groups wrap at the text scale and available content width. */
 .dossier-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+.world-archive-subjects { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
 .world-archive-columns { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
 
 .game-workspace :where(h1, h2, h3) { text-wrap: balance; }

@@ -410,7 +410,7 @@ export function WorldHistoryComparison({
 
       {options.length > 0 ? (
         <>
-          <div className="world-archive-columns mt-3 grid gap-3">
+          <div className="world-archive-subjects mt-3 grid gap-3">
             <label className="min-w-0">
               <span className="text-meta font-semibold text-quiet">First subject</span>
               <select
