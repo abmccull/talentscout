@@ -33,7 +33,7 @@ import {
 } from "@/engine/career/careerMoments";
 
 export function createNavigationActions(get: GetState, set: SetState) {
-  const openScreen = (screen: GameScreen) => {
+  const openScreen = (screen: GameScreen, requestedCareerMomentId?: string) => {
     const { gameState: gs, currentScreen, playerProfileOrigin } = get();
     const resolvedScreen = resolveGameScreenForBuild(screen, Boolean(gs));
     const prospectWorkspace = currentScreen === "watchlist" || currentScreen === "scoutedArchive"
@@ -42,7 +42,11 @@ export function createNavigationActions(get: GetState, set: SetState) {
       currentScreen: resolvedScreen,
       ...(resolvedScreen !== "reportHistory" && { requestedReportId: null }),
       justFiledReportId: null,
-      ...(resolvedScreen !== "career" && { requestedClientWork: null }),
+      ...(resolvedScreen !== "career" && { requestedClientWork: null, requestedCareerMomentId: null }),
+      ...(resolvedScreen === "career" && requestedCareerMomentId && {
+        requestedClientWork: null,
+        requestedCareerMomentId,
+      }),
       ...(resolvedScreen !== "scoutedArchive" && { requestedProspectView: "all" as const }),
       ...(resolvedScreen !== "alumniDashboard" && resolvedScreen !== "playerProfile" && { portfolioReturnView: null }),
       playerProfileOrigin: resolvedScreen !== "playerProfile" ? null
@@ -237,9 +241,16 @@ export function createNavigationActions(get: GetState, set: SetState) {
     openCareerClientWork: (offerId?: string, playerId?: string) => {
       const state = get().gameState;
       if (!state || state.scout.primarySpecialization !== "youth" || state.scout.careerPath === "club") return;
-      set({ requestedClientWork: { offerId, playerId } });
+      set({ requestedClientWork: { offerId, playerId }, requestedCareerMomentId: null });
       openScreen("career");
     },
+    openCareerMomentArchive: (momentId: string) => {
+      const state = get().gameState;
+      if (!state?.careerMoments?.pending.some((moment) => moment.id === momentId)) return;
+      get().acknowledgeCareerMoment(momentId);
+      openScreen("career", state.scout.primarySpecialization === "youth" ? momentId : undefined);
+    },
+    clearCareerMomentArchiveRequest: () => set({ requestedCareerMomentId: null }),
     openFiledReport: (reportId: string) => {
       const state = get().gameState;
       if (!state || state.reports[reportId]?.scoutId !== state.scout.id) return;

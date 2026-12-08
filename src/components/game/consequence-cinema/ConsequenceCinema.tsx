@@ -40,8 +40,10 @@ import {
 
 interface ConsequenceCinemaProps {
   source: ConsequenceCinemaSource;
+  scoutId: string;
+  requestedMomentId?: string | null;
   onOpenPlayer: (playerId: string) => void;
-  onOpenReport: (reportId: string, playerId?: string) => void;
+  onOpenReport: (reportId: string) => void;
 }
 
 const TEMPLATE_LABELS: Record<CareerStoryTemplate, string> = {
@@ -403,13 +405,27 @@ function StoryFrame({ story }: { story: CareerStory }) {
 
 export function ConsequenceCinema({
   source,
+  scoutId,
+  requestedMomentId,
   onOpenPlayer,
   onOpenReport,
 }: ConsequenceCinemaProps) {
   const { playSFX } = useAudio();
   const emotionalAudioCues = useSettingsStore((state) => state.emotionalAudioCues);
   const stories = useMemo(() => buildCareerStoryReel(source), [source]);
-  const [selectedStoryId, setSelectedStoryId] = useState<string | null>(stories[0]?.id ?? null);
+  const requestedStory = requestedMomentId
+    ? stories.find((story) => story.id === `career-moment:${requestedMomentId}`)
+    : undefined;
+  const requestedStoryId = requestedStory?.id ?? null;
+  const [selectedStoryId, setSelectedStoryId] = useState<string | null>(requestedStoryId ?? stories[0]?.id ?? null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (!requestedMomentId) return;
+    setSelectedStoryId(requestedStoryId);
+    const focusFrame = requestAnimationFrame(() => headingRef.current?.focus());
+    return () => cancelAnimationFrame(focusFrame);
+  }, [requestedMomentId, requestedStoryId]);
   const selectorRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
@@ -423,6 +439,8 @@ export function ConsequenceCinema({
   }, [selectedStoryId, stories]);
 
   const selectedStory = stories.find((story) => story.id === selectedStoryId) ?? stories[0];
+  const reportId = selectedStory?.reportId;
+  const originalReportId = reportId && source.reports[reportId]?.scoutId === scoutId ? reportId : undefined;
 
   const selectStory = (story: CareerStory) => {
     if (story.id === selectedStoryId) return;
@@ -472,7 +490,11 @@ export function ConsequenceCinema({
         <div>
           <div className="flex items-center gap-2">
             <History size={17} className="text-emerald-300" aria-hidden="true" />
-            <h2 id="consequence-cinema-heading" className="text-base font-bold text-white">Career story reel</h2>
+            <h2 id="consequence-cinema-heading" ref={headingRef} tabIndex={-1}
+              className="text-base font-bold text-white focus-visible:rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
+              aria-describedby={requestedMomentId && !requestedStoryId ? "career-story-request-note" : undefined}>
+              Career story reel
+            </h2>
           </div>
           <p className="mt-1 max-w-2xl text-sm text-zinc-400">
             Revisit what you believed, what you chose, and what the football world made of it later.
@@ -485,6 +507,11 @@ export function ConsequenceCinema({
         )}
       </div>
 
+      {requestedMomentId && !requestedStoryId && (
+        <p id="career-story-request-note" className="px-4 pt-3 text-sm text-quiet sm:px-5">
+          This moment is outside the recent story reel. Browse the stories available below.
+        </p>
+      )}
       {stories.length === 0 || !selectedStory ? (
         <div className="px-4 py-10 text-center sm:px-6">
           <FileSearch size={28} className="mx-auto text-zinc-600" aria-hidden="true" />
@@ -546,7 +573,7 @@ export function ConsequenceCinema({
           <div id="career-story-stage" role="region" aria-label={`Selected career story: ${selectedStory.title}`} className="p-3 sm:p-5">
             <StoryFrame key={selectedStory.id} story={selectedStory} />
             <CareerCallback story={selectedStory} />
-            {(selectedStory.playerId || selectedStory.reportId) && (
+            {(selectedStory.playerId || originalReportId) && (
               <div className="mt-3 flex flex-col gap-2 rounded-xl border border-white/10 bg-black/20 p-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-zinc-400">Continue from this story into the full case file.</p>
                 <div className="flex flex-col gap-2 min-[430px]:flex-row">
@@ -556,10 +583,10 @@ export function ConsequenceCinema({
                       Open player dossier
                     </Button>
                   )}
-                  {selectedStory.reportId && (
-                    <Button size="sm" onClick={() => onOpenReport(selectedStory.reportId!, selectedStory.playerId)} className="min-h-11">
+                  {originalReportId && (
+                    <Button size="sm" onClick={() => onOpenReport(originalReportId)} className="min-h-11">
                       <FileSearch size={14} className="mr-2" aria-hidden="true" />
-                      Open report history
+                      Open original report
                     </Button>
                   )}
                 </div>

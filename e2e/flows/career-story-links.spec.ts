@@ -1,0 +1,125 @@
+import type { CareerMoment } from "../../src/engine/career/careerMoments";
+import type { ScoutReport } from "../../src/engine/core/types";
+import type { useGameStore } from "../../src/stores/gameStore";
+import { test, expect } from "../fixtures";
+
+type GameWindow = Window & { __GAME_STORE__: typeof useGameStore };
+
+const targetMoment: CareerMoment = {
+  id: "first-public-case",
+  source: { kind: "report", id: "original-case-report" },
+  occurredAt: { season: 2, week: 4 },
+  category: "conviction",
+  tone: "mixed",
+  magnitude: "major",
+  cue: "conviction",
+  title: "The case for the quiet midfielder",
+  summary: "Your recommendation put a player on the club's radar.",
+  presentationSeed: "career-archive-regression",
+  reportId: "original-case-report",
+  stakeholderIds: [],
+  tags: [],
+};
+
+test("a moment opens its archived story and the original owned report", async ({ gamePage, page }) => {
+  await gamePage.goto();
+  await gamePage.injectState({ currentSeason: 3, currentWeek: 27 });
+  await gamePage.setScreen("career");
+  await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+  const originalReportSummary = "A narrow first touch opened space for the second pass.";
+  const newerTitle = "A later lead arrived at the desk";
+
+  const playerName = await page.evaluate(({ target, originalReportSummary, newerTitle }) => {
+    const store = (window as unknown as GameWindow).__GAME_STORE__;
+    const state = store.getState().gameState!;
+    const player = Object.values(state.unsignedYouth)[0].player;
+    const report: ScoutReport = {
+      id: target.reportId!,
+      scoutId: state.scout.id,
+      playerId: player.id,
+      submittedWeek: 4,
+      submittedSeason: 2,
+      recommendedAction: "pass",
+      summary: originalReportSummary,
+      conviction: "note",
+      qualityScore: 67,
+      estimatedValue: 1000,
+      weaknesses: [],
+      strengths: [],
+      attributeAssessments: [],
+    };
+    store.setState({
+      gameState: {
+        ...state,
+        reports: { ...state.reports, [report.id]: report },
+        careerMoments: {
+          version: 1,
+          pending: [target, { ...target, id: "pending-second", title: "A second moment is waiting", occurredAt: { season: 3, week: 27 } }],
+          history: [{
+            moment: { ...target, id: "newer-archived", title: newerTitle, reportId: "missing-report", occurredAt: { season: 3, week: 22 } },
+            status: "presented",
+            deliveredAt: { season: 3, week: 22 },
+          }],
+        },
+      },
+    });
+    return player.firstName + " " + player.lastName;
+  }, { target: targetMoment, originalReportSummary, newerTitle });
+
+  const overlay = page.getByRole("dialog", { name: targetMoment.title });
+  await overlay.getByRole("button", { name: "Open career archive" }).press("Enter");
+  await expect(page.getByRole("tab", { name: "Track Record" })).toHaveAttribute("aria-selected", "true");
+  const reel = page.getByTestId("consequence-cinema");
+  await expect(reel.getByRole("heading", { name: "Career story reel" })).toBeFocused();
+  const selected = page.getByRole("region", { name: "Selected career story: " + targetMoment.title });
+  await expect(selected).toBeVisible();
+  await expect(page.getByTestId("career-moment-overlay")).toHaveCount(0);
+
+  await reel.getByRole("button", { name: new RegExp(newerTitle) }).click();
+  const newer = page.getByRole("region", { name: "Selected career story: " + newerTitle });
+  await expect(newer).toBeVisible();
+  await expect(newer.getByRole("button", { name: "Open original report" })).toHaveCount(0);
+  await reel.getByRole("button", { name: new RegExp(targetMoment.title) }).click();
+  await selected.getByRole("button", { name: "Open original report" }).click();
+
+  const next = page.getByRole("dialog", { name: "A second moment is waiting" });
+  await next.getByRole("button", { name: "Continue", exact: true }).click();
+  const original = page.getByRole("dialog", { name: "Report for " + playerName });
+  await expect(original).toContainText(originalReportSummary);
+  await expect(original.getByText("Week 4 — Season 2", { exact: true })).toBeVisible();
+  gamePage.expectNoConsoleErrors();
+});
+
+test("an older moment opens the bounded archive and explains what is shown", async ({ gamePage, page }) => {
+  await gamePage.goto();
+  await gamePage.injectState({ currentSeason: 3, currentWeek: 27 });
+  await page.evaluate((target) => {
+    const store = (window as unknown as GameWindow).__GAME_STORE__;
+    const state = store.getState().gameState!;
+    store.setState({
+      gameState: {
+        ...state,
+        careerMoments: {
+          version: 1,
+          pending: [target],
+          history: Array.from({ length: 24 }, (_, index) => {
+            const date = { season: 3, week: index + 1 };
+            return {
+              moment: { ...target, id: "recent-" + index, title: "More recent case " + (index + 1), occurredAt: date },
+              status: "presented",
+              deliveredAt: date,
+            };
+          }),
+        },
+      },
+    });
+  }, targetMoment);
+
+  await page.getByRole("button", { name: "Open career archive" }).press("Enter");
+  await expect(page.getByRole("tab", { name: "Track Record" })).toHaveAttribute("aria-selected", "true");
+  const heading = page.getByRole("heading", { name: "Career story reel" });
+  await expect(heading).toBeFocused();
+  await expect(heading).toHaveAccessibleDescription("This moment is outside the recent story reel. Browse the stories available below.");
+  await expect(page.getByRole("region", { name: "Selected career story: More recent case 24" })).toBeVisible();
+  gamePage.expectNoConsoleErrors();
+});

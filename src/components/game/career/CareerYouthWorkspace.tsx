@@ -181,6 +181,9 @@ export function CareerYouthWorkspace({
   youthPlacementReportCount,
 }: CareerYouthWorkspaceProps) {
   const requestedClientWork = useGameStore(s => s.requestedClientWork);
+  const requestedCareerMomentId = useGameStore(s => s.requestedCareerMomentId);
+  const clearCareerMomentArchiveRequest = useGameStore(s => s.clearCareerMomentArchiveRequest);
+  const [careerTab, setCareerTab] = useState(requestedClientWork ? "finances" : "overview");
   const openFiledReport = useGameStore(s => s.openFiledReport);
   const [promotionReceiptsOpen, setPromotionReceiptsOpen] = useState(false);
   const reviewedSeason = gameState.currentSeason > 1
@@ -203,7 +206,14 @@ export function CareerYouthWorkspace({
         <div className="relative z-10 mx-auto max-w-[1480px]">
           <CareerCommandBridge {...careerCommandBridgeProps} />
 
-          <Tabs defaultValue={requestedClientWork ? "finances" : "overview"}>
+          <Tabs
+            defaultValue="overview"
+            value={requestedCareerMomentId ? "trackRecord" : careerTab}
+            onValueChange={(value) => {
+              setCareerTab(value);
+              if (requestedCareerMomentId && value !== "trackRecord") clearCareerMomentArchiveRequest();
+            }}
+          >
             <TabsList className="mb-5 grid h-auto min-h-12 w-full grid-cols-2 gap-1 overflow-hidden rounded-xl border border-white/10 bg-[#11161c]/95 p-1 sm:grid-cols-4">
               {CAREER_TAB_ITEMS.map((item) => (
                 <TabsTrigger key={item.value} value={item.value} className="min-h-11 rounded-lg px-3 py-2.5">
@@ -638,7 +648,7 @@ export function CareerYouthWorkspace({
                 </div>
               </section>
               <JudgmentTimeline state={gameState} />
-              <ConsequenceCinema {...consequenceCinemaProps} />
+              <ConsequenceCinema {...consequenceCinemaProps} requestedMomentId={requestedCareerMomentId} />
               <div className="grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(300px,0.75fr)]">
                 <Card className="border-white/10 bg-[#11161c]/95">
                   <CardHeader className="pb-3">

@@ -742,6 +742,7 @@ export async function startNewCareer(config: NewGameConfig, get: GetState, set: 
     saveRecoveryNotice: null,
     currentScreen: "dashboard",
     selectedPlayerId: openingCase?.playerId ?? null,
+    requestedCareerMomentId: null,
     playerProfileOrigin: null,
     portfolioReturnView: null,
     selectedScenarioId: null,
