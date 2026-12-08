@@ -135,7 +135,7 @@ test.describe("World archive", () => {
     const archive = gamePage.page.getByRole("dialog", { name: "The seasons beyond your desk" });
     await expect(archive).toBeVisible();
     await expect(archive).toBeFocused();
-    await expect(archive).toContainText("Season 1");
+    await expect(archive.getByLabel("Jump to archived season")).toHaveValue("1");
     await expect(archive).toContainText(names.champion);
     await expect(archive).toContainText(names.relegated);
     await expect(archive).toContainText(names.player);

@@ -140,12 +140,12 @@ function PlayerTimelinePanel({
   canOpenPlayer: boolean;
 }) {
   return (
-    <article className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3">
-      <div className="flex items-start justify-between gap-3">
+    <article className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 [overflow-wrap:anywhere]">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-300">Player trajectory</p>
           <h4 className="mt-1 text-sm font-semibold text-white">{label}</h4>
-          <p className="mt-1 text-xs text-zinc-400">{timeline.position} · {timeline.nationality ?? "Nationality not archived"}</p>
+          <p className="mt-1 text-meta text-quiet">{timeline.position} · {timeline.nationality ?? "Nationality not archived"}</p>
         </div>
         {onOpenPlayer && canOpenPlayer && (
           <button
@@ -163,17 +163,17 @@ function PlayerTimelinePanel({
           return (
             <li key={season.season}>
               <details className="group rounded-lg border border-zinc-800 bg-zinc-900/70 open:border-blue-500/30">
-                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-300">
+                <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-300">
                   <span>
                     <span className="font-mono text-xs font-semibold text-blue-200">S{season.season}</span>
                     <span className="ml-2 text-xs text-zinc-300">{clubId ? clubs[clubId]?.shortName ?? "Historic club" : formatStatus(season.status)}</span>
                   </span>
-                  <span className="flex items-center gap-1 text-right text-xs text-zinc-400">
+                  <span className="flex items-center gap-1 text-right text-meta text-quiet">
                     {season.performance ? `${season.performance.appearances} apps · ${season.performance.averageRating.toFixed(1)}` : "No explicit sample"}
-                    <ChevronDown className="transition group-open:rotate-180" size={14} aria-hidden="true" />
+                    <ChevronDown className="shrink-0 transition group-open:rotate-180" size={14} aria-hidden="true" />
                   </span>
                 </summary>
-                <div className="border-t border-zinc-800 px-3 py-3 text-xs text-zinc-300">
+                <div className="border-t border-zinc-800 px-3 py-3 text-meta text-zinc-300">
                   <p>Age {season.age} · {formatStatus(season.status)} · {dossierMarketValue(season.age, false, season.marketValue)}</p>
                   {season.performance && (
                     <p className="mt-1">{season.performance.starts} starts · {season.performance.goals} goals · {season.performance.assists} assists</p>
@@ -210,22 +210,22 @@ function ClubTimelinePanel({
   onInspectSeason: (season: number) => void;
 }) {
   return (
-    <article className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3">
+    <article className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 [overflow-wrap:anywhere]">
       <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-300">Club trajectory</p>
       <h4 className="mt-1 text-sm font-semibold text-white">{label}</h4>
       <ol className="mt-3 space-y-2">
         {timeline.seasons.map((season) => (
           <li key={season.season}>
             <details className="group rounded-lg border border-zinc-800 bg-zinc-900/70 open:border-emerald-500/30">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">
+              <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">
                 <span className="font-mono text-xs font-semibold text-emerald-200">S{season.season}</span>
-                <span className="min-w-0 flex-1 truncate text-xs text-zinc-300">{leagues[season.leagueId]?.name ?? "Historic competition"}</span>
-                <span className="flex items-center gap-1 text-xs text-zinc-400">
+                <span className="min-w-0 flex-1 text-meta text-zinc-300 [overflow-wrap:anywhere]">{leagues[season.leagueId]?.name ?? "Historic competition"}</span>
+                <span className="flex items-center gap-1 text-meta text-quiet">
                   {season.standing ? `#${season.standing.position} · ${season.standing.points} pts` : "No table"}
-                  <ChevronDown className="transition group-open:rotate-180" size={14} aria-hidden="true" />
+                  <ChevronDown className="shrink-0 transition group-open:rotate-180" size={14} aria-hidden="true" />
                 </span>
               </summary>
-              <div className="border-t border-zinc-800 px-3 py-3 text-xs text-zinc-300">
+              <div className="border-t border-zinc-800 px-3 py-3 text-meta text-zinc-300">
                 {season.standing && <p>{season.standing.won}W {season.standing.drawn}D {season.standing.lost}L · {season.standing.goalDifference >= 0 ? "+" : ""}{season.standing.goalDifference} GD</p>}
                 <p className="mt-1">{formatStatus(season.leagueMovement ?? "movement not recorded")} · {formatStatus(season.scoutingPhilosophy)}</p>
                 {season.recruitmentDoctrine && (
@@ -246,7 +246,7 @@ function ClubTimelinePanel({
           </li>
         ))}
       </ol>
-      {clubs[timeline.id] === undefined && <p className="mt-3 text-xs text-zinc-400">This club survives only in the archive.</p>}
+      {clubs[timeline.id] === undefined && <p className="mt-3 text-meta text-quiet">This club survives only in the archive.</p>}
     </article>
   );
 }
@@ -265,22 +265,22 @@ function ManagerTimelinePanel({
   onInspectSeason: (season: number) => void;
 }) {
   return (
-    <article className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3">
+    <article className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 [overflow-wrap:anywhere]">
       <p className="text-xs font-semibold uppercase tracking-[0.14em] text-violet-300">Manager trajectory</p>
       <h4 className="mt-1 text-sm font-semibold text-white">{label}</h4>
       <ol className="mt-3 space-y-2">
         {timeline.seasons.map((season) => (
           <li key={`${season.season}:${season.clubId}`}>
             <details className="group rounded-lg border border-zinc-800 bg-zinc-900/70 open:border-violet-500/30">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300">
+              <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300">
                 <span className="font-mono text-xs font-semibold text-violet-200">S{season.season}</span>
-                <span className="min-w-0 flex-1 truncate text-xs text-zinc-300">{clubs[season.clubId]?.shortName ?? "Historic club"}</span>
-                <span className="flex items-center gap-1 text-xs text-zinc-400">
+                <span className="min-w-0 flex-1 text-meta text-zinc-300 [overflow-wrap:anywhere]">{clubs[season.clubId]?.shortName ?? "Historic club"}</span>
+                <span className="flex items-center gap-1 text-meta text-quiet">
                   {season.standing ? `#${season.standing.position} · ${season.standing.points} pts` : season.preferredFormation}
-                  <ChevronDown className="transition group-open:rotate-180" size={14} aria-hidden="true" />
+                  <ChevronDown className="shrink-0 transition group-open:rotate-180" size={14} aria-hidden="true" />
                 </span>
               </summary>
-              <div className="border-t border-zinc-800 px-3 py-3 text-xs text-zinc-300">
+              <div className="border-t border-zinc-800 px-3 py-3 text-meta text-zinc-300">
                 <p>{leagues[season.leagueId]?.name ?? "Historic competition"} · {season.preferredFormation}</p>
                 {season.standing && <p className="mt-1">{season.standing.played} played · {season.standing.goalDifference >= 0 ? "+" : ""}{season.standing.goalDifference} GD</p>}
                 <p className="mt-1">{formatStatus(season.leagueMovement ?? "movement not recorded")}</p>
@@ -384,19 +384,19 @@ export function WorldHistoryComparison({
 
   return (
     <section data-testid="world-history-comparison" aria-labelledby="world-history-comparison-title" className="mt-3">
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3">
+      <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
         <h3 id="world-history-comparison-title" className="text-base font-semibold text-white">Compare careers across seasons</h3>
-        <p className="mt-1 text-xs leading-relaxed text-zinc-400">
+        <p className="mt-1 text-meta text-quiet">
           Built from played results, explicit appearances, public values, and resolved movements—never hidden ability.
         </p>
-        <div className="mt-3 grid grid-cols-3 gap-2" aria-label="Comparison subject">
+        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Comparison subject">
           {KIND_OPTIONS.map(({ id, label, Icon }) => (
             <button
               key={id}
               type="button"
               aria-pressed={kind === id}
               onClick={() => setKind(id)}
-              className={`flex min-h-11 items-center justify-center gap-1 rounded-lg border px-2 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 ${
+              className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border px-2 py-2 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 ${
                 kind === id
                   ? "border-amber-400/50 bg-amber-400/10 text-amber-100"
                   : "border-zinc-700 bg-zinc-950/60 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200"
@@ -410,9 +410,9 @@ export function WorldHistoryComparison({
 
       {options.length > 0 ? (
         <>
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:gap-3">
+          <div className="world-archive-columns mt-3 grid gap-3">
             <label className="min-w-0">
-              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">First subject</span>
+              <span className="text-meta font-semibold text-quiet">First subject</span>
               <select
                 aria-label="First comparison subject"
                 value={leftId}
@@ -423,7 +423,7 @@ export function WorldHistoryComparison({
               </select>
             </label>
             <label className="min-w-0">
-              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">Second subject</span>
+              <span className="text-meta font-semibold text-quiet">Second subject</span>
               <select
                 aria-label="Second comparison subject"
                 value={rightId ?? ""}
@@ -438,29 +438,30 @@ export function WorldHistoryComparison({
           </div>
 
           {left && right ? (
-            <div className="mt-3 rounded-xl border border-zinc-800">
-              <table className="w-full table-fixed border-collapse text-left text-xs">
+            <div className="mt-3 overflow-x-auto rounded-lg border border-[var(--border)] focus-visible:outline-offset-[-3px]"
+              role="region" aria-label="Side-by-side career evidence" tabIndex={0}>
+              <table className="text-meta w-full min-w-[18em] table-fixed border-collapse text-left">
                 <caption className="sr-only">Comparison between {left.label} and {right.label}</caption>
                 <thead className="bg-zinc-900/90 text-zinc-300">
                   <tr>
                     <th scope="col" className="w-[34%] px-2 py-2 font-medium sm:px-3">Evidence</th>
-                    <th scope="col" className="w-[33%] break-words px-2 py-2 font-semibold text-white sm:px-3">{left.label}</th>
-                    <th scope="col" className="w-[33%] break-words px-2 py-2 font-semibold text-white sm:px-3">{right.label}</th>
+                    <th scope="col" className="w-[33%] [overflow-wrap:anywhere] px-2 py-2 font-semibold text-white sm:px-3">{left.label}</th>
+                    <th scope="col" className="w-[33%] [overflow-wrap:anywhere] px-2 py-2 font-semibold text-white sm:px-3">{right.label}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {metrics.map((metric) => (
                     <tr key={metric.label} className="border-t border-zinc-800">
-                      <th scope="row" className="break-words px-2 py-2 font-medium text-zinc-500 sm:px-3">{metric.label}</th>
-                      <td className="break-words px-2 py-2 text-zinc-200 sm:px-3">{metric.left}</td>
-                      <td className="break-words px-2 py-2 text-zinc-200 sm:px-3">{metric.right}</td>
+                      <th scope="row" className="[overflow-wrap:anywhere] px-2 py-2 font-medium text-quiet sm:px-3">{metric.label}</th>
+                      <td className="[overflow-wrap:anywhere] px-2 py-2 text-zinc-200 sm:px-3">{metric.left}</td>
+                      <td className="[overflow-wrap:anywhere] px-2 py-2 text-zinc-200 sm:px-3">{metric.right}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           ) : (
-            <p role="status" className="mt-3 rounded-xl border border-dashed border-zinc-700 p-4 text-xs text-zinc-500">
+            <p role="status" className="mt-3 rounded-xl border border-dashed border-zinc-700 p-4 text-meta text-quiet">
               One {kind} is archived. A second distinct history will unlock side-by-side evidence.
             </p>
           )}
@@ -471,7 +472,7 @@ export function WorldHistoryComparison({
           </div>
         </>
       ) : (
-        <p role="status" className="mt-3 rounded-xl border border-dashed border-zinc-700 p-4 text-xs leading-relaxed text-zinc-500">
+        <p role="status" className="mt-3 rounded-xl border border-dashed border-zinc-700 p-4 text-meta text-quiet">
           No {kind} timeline has enough archived evidence yet. Complete another season to extend the living record.
         </p>
       )}

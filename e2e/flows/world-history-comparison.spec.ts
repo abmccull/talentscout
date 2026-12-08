@@ -218,6 +218,8 @@ test.describe("World archive comparisons", () => {
     const closeArchive = archive.getByRole("button", { name: "Close world archive" });
     await archive.getByLabel("Second comparison subject").focus();
     await gamePage.page.keyboard.press("Tab");
+    await expect(archive.getByRole("region", { name: "Side-by-side career evidence" })).toBeFocused();
+    await gamePage.page.keyboard.press("Tab");
     await expect(firstTimelineSummary).toBeFocused();
     await closeArchive.focus();
     await gamePage.page.keyboard.press("Shift+Tab");
@@ -234,7 +236,7 @@ test.describe("World archive comparisons", () => {
     expect(axe.violations.filter((violation) =>
       violation.impact === "serious" || violation.impact === "critical"
     )).toEqual([]);
-    await archive.evaluate((element) => { element.scrollTop = 0; });
+    await archive.getByTestId("world-history-scroll").evaluate((element) => { element.scrollTop = 0; });
     await gamePage.page.screenshot({
       path: path.join(evidenceDir, "desktop-world-history-comparison.png"),
       fullPage: true,
@@ -242,13 +244,16 @@ test.describe("World archive comparisons", () => {
 
     await gamePage.page.setViewportSize({ width: 390, height: 844 });
     await gamePage.page.waitForTimeout(200);
-    await archive.evaluate((element) => { element.scrollTop = 0; });
+    await archive.getByTestId("world-history-scroll").evaluate((element) => { element.scrollTop = 0; });
     const overflow = await gamePage.page.evaluate(() =>
       document.documentElement.scrollWidth - window.innerWidth
     );
     expect(overflow).toBeLessThanOrEqual(1);
     await expect(archive.getByLabel("First comparison subject")).toBeVisible();
-    await expect(archive.getByRole("row", { name: /Archived seasons/ })).toBeInViewport({ ratio: 1 });
+    const archivedSeasons = archive.getByRole("row", { name: /Archived seasons/ });
+    await archivedSeasons.scrollIntoViewIfNeeded();
+    await expect(archivedSeasons).toBeInViewport({ ratio: 1 });
+    await archive.getByTestId("world-history-scroll").evaluate((element) => { element.scrollTop = 0; });
     const mobileAxe = await new AxeBuilder({ page: gamePage.page })
       .include("#world-history-drawer")
       .analyze();
@@ -258,6 +263,21 @@ test.describe("World archive comparisons", () => {
     await gamePage.page.screenshot({
       path: path.join(evidenceDir, "mobile-world-history-comparison.png"),
       fullPage: true,
+    });
+
+    // Double the root font to stress reflow separately from a narrow viewport.
+    await gamePage.page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+    await gamePage.page.setViewportSize({ width: 320, height: 780 });
+    const tableRegion = archive.getByRole("region", { name: "Side-by-side career evidence" });
+    const comparisonBounds = await tableRegion.evaluate((region) => ({
+      contained: document.documentElement.scrollWidth <= window.innerWidth + 1,
+      scrollable: region.scrollWidth > region.clientWidth,
+      rowTextSize: parseFloat(getComputedStyle(region.querySelector("tbody th")!).fontSize),
+    }));
+    expect(comparisonBounds).toEqual({ contained: true, scrollable: true, rowTextSize: 26 });
+    await expect(archive.getByRole("button", { name: "Close world archive" })).toBeInViewport({ ratio: 1 });
+    await gamePage.page.screenshot({
+      path: path.join(evidenceDir, "narrow-double-text-world-history-comparison.png"),
     });
 
     await firstTimelineSummary.focus();

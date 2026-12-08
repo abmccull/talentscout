@@ -75,12 +75,12 @@ export function CareerMetricTile({
   tone = "default",
 }: CareerMetricTileProps) {
   return (
-    <div className="rounded-2xl border border-white/8 bg-black/25 p-4">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+    <div className="min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
+      <p className="text-meta font-semibold text-quiet [overflow-wrap:anywhere]">
         {label}
       </p>
-      <p className={`mt-2 text-xl font-semibold ${metricToneClass(tone)}`}>{value}</p>
-      {helper && <p className="mt-1 text-xs text-zinc-400">{helper}</p>}
+      <p className={`mt-1 text-xl font-semibold tabular-nums [overflow-wrap:anywhere] ${metricToneClass(tone)}`}>{value}</p>
+      {helper && <p className="mt-1 text-meta text-quiet [overflow-wrap:anywhere]">{helper}</p>}
     </div>
   );
 }

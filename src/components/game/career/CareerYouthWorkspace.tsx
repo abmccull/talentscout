@@ -204,9 +204,9 @@ export function CareerYouthWorkspace({
           <CareerCommandBridge {...careerCommandBridgeProps} />
 
           <Tabs defaultValue={requestedClientWork ? "finances" : "overview"}>
-            <TabsList className="mb-5 grid h-auto min-h-12 w-full grid-cols-2 gap-1 overflow-hidden rounded-xl border border-white/10 bg-[#11161c]/95 p-1 sm:grid-cols-4">
+            <TabsList className="mb-5 grid h-auto min-h-12 w-full gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1 [grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr))]">
               {CAREER_TAB_ITEMS.map((item) => (
-                <TabsTrigger key={item.value} value={item.value} className="min-h-11 rounded-lg px-3 py-2.5">
+                <TabsTrigger key={item.value} value={item.value} className="min-h-11 min-w-0 whitespace-normal rounded-md px-2 py-2.5 text-center [overflow-wrap:anywhere]">
                   {item.label}
                 </TabsTrigger>
               ))}
@@ -221,7 +221,7 @@ export function CareerYouthWorkspace({
                   className="rounded-xl border border-white/10 bg-black/20 p-4"
                   data-testid="youth-season-case-review"
                 >
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+                  <p className="dossier-eyebrow">
                     Season {seasonCaseReview.season}
                   </p>
                   <h3 id="career-season-cases-title" className="mt-1 text-lg font-semibold text-white">
@@ -244,12 +244,12 @@ export function CareerYouthWorkspace({
                 open={careerMetricsOpen}
                 onToggle={(event) => onCareerMetricsToggle(event.currentTarget.open)}
               >
-                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-zinc-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">
+                <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-zinc-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">
                   Career record at a glance
-                  <span className="text-xs font-normal text-zinc-400 group-open:hidden">Show four measures</span>
-                  <span className="hidden text-xs font-normal text-zinc-400 group-open:inline">Hide measures</span>
+                  <span className="text-meta font-normal text-quiet group-open:hidden">Show four measures</span>
+                  <span className="hidden text-meta font-normal text-quiet group-open:inline">Hide measures</span>
                 </summary>
-                <div className="grid grid-cols-2 gap-3 border-t border-white/10 p-3 lg:grid-cols-4">
+                <div className="dossier-metrics grid gap-3 border-t border-[var(--border)] p-3">
                   <CareerMetricTile label="Reputation" value={`${formatStanding(scout.reputation)}/100`} helper="Trust earned through decisions" tone="emerald" />
                   <CareerMetricTile label="Placements" value={`${acceptedPlacements}`} helper={`${pendingPlacements} awaiting response`} tone="blue" />
                   <CareerMetricTile label="Discoveries" value={`${youthDiscoveryRecords.length}`} helper={`${scout.discoveryCredits.length} credited outcomes`} tone="amber" />
@@ -315,18 +315,18 @@ export function CareerYouthWorkspace({
                 >
                   <div className="grid gap-3 md:grid-cols-2">
                     <div className="rounded-xl border border-white/10 bg-black/20 p-4">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">Current pressure</p>
+                      <p className="dossier-eyebrow">Current pressure</p>
                       <p className="mt-2 text-sm font-semibold text-white">{agencyPressure.dominantRisk}</p>
-                      <p className="mt-1 text-xs leading-5 text-zinc-400">
+                      <p className="mt-1 text-sm text-quiet">
                         {agencyPressure.runwayWeeks != null
                           ? `${agencyPressure.runwayWeeks} runway weeks · ${Math.round(agencyPressure.capacityUtilization * 100)}% capacity utilization`
                           : `${Math.round(agencyPressure.capacityUtilization * 100)}% capacity utilization · ${Math.round(agencyPressure.clientConcentration * 100)}% concentration`}
                       </p>
                     </div>
                     <div className="rounded-xl border border-emerald-400/20 bg-emerald-400/[0.06] p-4">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-300">Recommended next</p>
+                      <p className="text-meta font-semibold text-emerald-300">Recommended next</p>
                       <p className="mt-2 text-sm font-semibold text-white">{AGENCY_POLICY_DEFINITIONS[agencyPressure.suggestedPolicy].label}</p>
-                      <p className="mt-1 text-xs leading-5 text-zinc-300">{agencyPressure.policyEffect.recommendedWhen}</p>
+                      <p className="mt-1 text-sm text-zinc-300">{agencyPressure.policyEffect.recommendedWhen}</p>
                     </div>
                   </div>
                   <Button className="min-h-11 w-full sm:w-auto" onClick={() => onSetScreen("agency" as never)}>
@@ -394,13 +394,13 @@ export function CareerYouthWorkspace({
                               <span className={`flex items-center gap-2 text-sm font-semibold ${outcomeColor(review.outcome)}`}>
                                 {outcomeIcon(review.outcome)} {review.outcome}
                               </span>
-                              <span className="text-xs text-zinc-500">Season {review.season}</span>
+                              <span className="text-meta text-quiet">Season {review.season}</span>
                             </div>
-                            <p className="mt-2 text-xs leading-5 text-zinc-400">
+                            <p className="mt-2 text-sm text-quiet">
                               {review.reportsSubmitted} new cases filed · {Math.round(review.averageQuality)} average craft · {review.successfulRecommendations} successful recommendations
                             </p>
                             {review.developmentSummary && (
-                              <p className="mt-2 text-xs leading-5 text-amber-200">
+                              <p className="mt-2 text-sm text-amber-200">
                                 Development pressure: -{review.developmentSummary.pressurePenalty} review points
                                 {review.developmentSummary.youthPayoffOffset > 0
                                   ? ` after ${review.developmentSummary.youthPayoffOffset} points of youth-outcome relief`
@@ -425,13 +425,13 @@ export function CareerYouthWorkspace({
                   <Shield size={18} aria-hidden="true" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-fuchsia-300">
+                  <span className="block text-meta font-semibold text-fuchsia-300">
                     World context
                   </span>
                   <span className="mt-1 block text-sm font-semibold text-white">
                     Open regional and football outlook
                   </span>
-                  <span className="mt-1 block text-xs leading-5 text-zinc-400">
+                  <span className="mt-1 block text-sm text-quiet">
                     World conditions, territorial position, and club recruitment identities live with the map. {rivalOrganizationCount} rival organization{rivalOrganizationCount === 1 ? "" : "s"} active.
                   </span>
                 </span>
@@ -522,7 +522,7 @@ export function CareerYouthWorkspace({
                           <span className="font-mono font-bold text-white">{value}/20</span>
                         </div>
                         <Progress aria-label={ATTRIBUTE_LABELS[attribute]} value={value} max={20} indicatorClassName="bg-violet-400" className="mt-3" />
-                        <p className="mt-2 text-[11px] text-zinc-400">{scout.attributeXp?.[attribute] ?? 0} XP banked</p>
+                        <p className="mt-2 text-meta text-quiet">{scout.attributeXp?.[attribute] ?? 0} XP banked</p>
                       </div>
                     ))}
                   </CardContent>
@@ -581,7 +581,7 @@ export function CareerYouthWorkspace({
 
             <TabsContent value="trackRecord" className="mt-0 space-y-5">
               <h2 className="sr-only">Career track record</h2>
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="dossier-metrics grid gap-3">
                 <CareerMetricTile label="Reports Filed" value={`${youthPlacementReportCount}`} helper="Placement recommendations" />
                 <CareerMetricTile label="Accepted" value={`${acceptedPlacements}`} helper="Trials and academy offers" tone="emerald" />
                 <CareerMetricTile label="Tracked Players" value={`${new Set(youthDiscoveryRecords.map((record) => record.playerId)).size}`} helper="Across full careers" tone="blue" />
@@ -624,10 +624,10 @@ export function CareerYouthWorkspace({
                             <Icon size={17} className="shrink-0 text-emerald-300" aria-hidden="true" />
                             {item.label}
                           </span>
-                          <span className="mt-2 block text-xs leading-5 text-zinc-400">
+                          <span className="mt-2 block text-sm text-quiet">
                             {item.description}
                           </span>
-                          <span className="mt-2 block text-[11px] font-medium text-emerald-200">
+                          <span className="mt-2 block text-meta font-medium text-emerald-200">
                             {status}
                           </span>
                         </span>
@@ -665,7 +665,7 @@ export function CareerYouthWorkspace({
                                 </Badge>
                               </div>
                               <p className="mt-1 text-sm text-zinc-300">{selected?.label ?? decision.selectedOptionId}</p>
-                              <p className="mt-2 text-[11px] text-zinc-500">
+                              <p className="mt-2 text-meta text-quiet">
                                 {formatWeekSeason(date.season, date.week)} &middot; {decision.selectionKind === "default" ? "Deadline decision" : "Chosen by you"} &middot; {Math.max(0, decision.options.length - 1)} alternatives closed
                               </p>
                             </li>
@@ -687,8 +687,8 @@ export function CareerYouthWorkspace({
                     ) : activeObligations.map((obligation) => (
                       <div key={obligation.id} className="rounded-xl border border-amber-400/20 bg-amber-400/[0.05] p-3">
                         <p className="text-sm font-semibold capitalize text-amber-100">{obligation.kind.replace(/([A-Z])/g, " $1")}</p>
-                        <p className="mt-1 text-xs leading-5 text-zinc-300">{obligation.terms}</p>
-                        <p className="mt-2 text-[11px] text-zinc-500">
+                        <p className="mt-1 text-sm text-zinc-300">{obligation.terms}</p>
+                        <p className="mt-2 text-meta text-quiet">
                           {obligation.dueAt ? `Due ${formatWeekSeason(obligation.dueAt.season, obligation.dueAt.week)}` : "Ongoing"}
                         </p>
                         <CasePromiseAction state={gameState} promise={obligation} />
@@ -718,12 +718,12 @@ export function CareerYouthWorkspace({
                           <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                             <div>
                               <div className="flex flex-wrap items-center gap-2">
-                                <Badge variant="outline" className="border-white/15 text-[10px] text-zinc-300">{entry.label}</Badge>
+                                <Badge variant="outline" className="border-white/15 text-meta text-quiet">{entry.label}</Badge>
                                 <h3 className="font-semibold text-white">{entry.title}</h3>
                               </div>
                               <p className="mt-2 text-sm leading-6 text-zinc-300">{entry.description}</p>
                             </div>
-                            <span className="text-[11px] text-zinc-500">{formatWeekSeason(entry.season, entry.week)}</span>
+                            <span className="text-meta text-quiet">{formatWeekSeason(entry.season, entry.week)}</span>
                           </div>
                         </li>
                       ))}
@@ -744,7 +744,7 @@ export function CareerYouthWorkspace({
                 </Card>
               ) : (
                 <>
-                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  <div className="dossier-metrics grid gap-3">
                     <CareerMetricTile label="Balance" value={formatBalance(finances.balance)} helper="Available cash" tone={finances.balance >= 0 ? "emerald" : "red"} />
                     <CareerMetricTile label="Monthly Income" value={formatBalance(monthlyIncome)} helper={scout.careerPath === "independent" ? "Committed retainers" : "Contract salary"} tone="emerald" />
                     <CareerMetricTile label="Monthly Costs" value={formatBalance(monthlyExpenses)} helper="Lifestyle, travel, and tools" tone="red" />

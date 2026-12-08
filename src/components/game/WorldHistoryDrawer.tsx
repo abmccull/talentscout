@@ -106,16 +106,16 @@ function ClubMovementList({
   const tone = direction === "up" ? "text-emerald-300" : "text-rose-300";
   return (
     <section className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3">
-      <h3 className={`flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] ${tone}`}>
+      <h3 className={`flex items-center gap-2 text-sm font-semibold ${tone}`}>
         <Icon size={15} aria-hidden="true" />
         {title}
       </h3>
       {entries.length > 0 ? (
         <ul className="mt-3 space-y-2">
           {entries.map((club) => (
-            <li key={club.clubId} className="flex items-center justify-between gap-3 text-sm">
-              <span className="font-medium text-zinc-100">{clubName(clubsById, club.clubId)}</span>
-              <span className="text-right text-xs text-zinc-500">
+            <li key={club.clubId} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
+              <span className="min-w-0 font-medium text-zinc-100 [overflow-wrap:anywhere]">{clubName(clubsById, club.clubId)}</span>
+              <span className="min-w-0 text-meta text-quiet [overflow-wrap:anywhere]">
                 {club.nextLeagueId
                   ? leaguesById[club.nextLeagueId]?.name ?? "Historic division"
                   : "Recorded move"}
@@ -124,7 +124,7 @@ function ClubMovementList({
           ))}
         </ul>
       ) : (
-        <p className="mt-3 text-xs text-zinc-500">No supported movement was recorded.</p>
+        <p className="mt-3 text-meta text-quiet">No supported movement was recorded.</p>
       )}
     </section>
   );
@@ -226,17 +226,14 @@ export function WorldHistoryDrawer({
           aria-modal="true"
           aria-labelledby="world-history-title"
           aria-describedby="world-history-description"
-          className="absolute inset-x-3 bottom-3 top-28 z-40 overflow-y-auto rounded-2xl border border-zinc-700 bg-zinc-950/95 p-4 shadow-2xl backdrop-blur-xl focus:outline-none md:left-auto md:w-[min(460px,calc(100%-1.5rem))]"
+          className="absolute inset-x-3 bottom-3 top-28 z-40 flex flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-overlay)] shadow-2xl focus:outline-none md:left-auto md:w-[min(34rem,calc(100%-1.5rem))]"
         >
-          <div className="sticky top-0 z-10 -mx-1 -mt-1 flex items-start justify-between gap-4 bg-zinc-950 px-1 pb-3">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-300">
+          <header className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border)] px-4 py-3">
+            <div className="min-w-0">
+              <p className="dossier-eyebrow">
                 Living world record
               </p>
-              <h2 id="world-history-title" className="mt-1 text-xl font-semibold text-white">The seasons beyond your desk</h2>
-              <p id="world-history-description" className="mt-1 text-xs leading-relaxed text-zinc-400">
-                Only played results, explicit appearances, and resolved movements are archived.
-              </p>
+              <h2 id="world-history-title" className="mt-1 font-editorial text-xl leading-tight text-[var(--foreground)]">The seasons beyond your desk</h2>
             </div>
             <button
               type="button"
@@ -246,201 +243,187 @@ export function WorldHistoryDrawer({
             >
               <X size={18} aria-hidden="true" />
             </button>
-          </div>
+          </header>
+          <div
+            data-testid="world-history-scroll"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pt-3 [scroll-padding-block:0.75rem]">
+            <p id="world-history-description" className="text-meta text-quiet">
+              Only played results, explicit appearances, and resolved movements are archived.
+            </p>
 
-          {seasons.length > 0 && (
-            <div className="mt-2 grid grid-cols-2 gap-2" aria-label="Archive view">
-              <button
-                ref={seasonViewRef}
-                type="button"
-                aria-pressed={archiveView === "season"}
-                onClick={() => setArchiveView("season")}
-                className={`min-h-11 rounded-lg border px-3 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 ${
-                  archiveView === "season"
-                    ? "border-amber-400/50 bg-amber-400/10 text-amber-100"
-                    : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-600"
-                }`}
-              >
-                Season story
-              </button>
-              <button
-                type="button"
-                aria-pressed={archiveView === "comparison"}
-                onClick={() => setArchiveView("comparison")}
-                className={`min-h-11 rounded-lg border px-3 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 ${
-                  archiveView === "comparison"
-                    ? "border-amber-400/50 bg-amber-400/10 text-amber-100"
-                    : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-600"
-                }`}
-              >
-                Compare careers
-              </button>
-            </div>
-          )}
-
-          {archiveView === "comparison" && history && seasons.length > 0 ? (
-            <WorldHistoryComparison
-              history={history}
-              clubs={clubs}
-              leagues={leagues}
-              players={players}
-              retiredPlayers={retiredPlayers}
-              onInspectSeason={(targetSeason) => {
-                setSelectedSeason(targetSeason);
-                setArchiveView("season");
-                requestAnimationFrame(() => seasonViewRef.current?.focus());
-              }}
-              onOpenPlayer={onOpenPlayer ? (playerId) => {
-                close();
-                onOpenPlayer(playerId);
-              } : undefined}
-            />
-          ) : season && story ? (
-            <>
-              <label className="mt-2 block sm:hidden">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
-                  Jump to archived season
-                </span>
-                <select
-                  value={season.season}
-                  onChange={(event) => setSelectedSeason(Number(event.target.value))}
-                  className="mt-2 min-h-11 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-sm font-semibold text-zinc-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
+            {seasons.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Archive view">
+                <button
+                  ref={seasonViewRef}
+                  type="button"
+                  aria-pressed={archiveView === "season"}
+                  onClick={() => setArchiveView("season")}
+                  className={`min-h-11 flex-1 rounded-lg border px-3 py-2 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 ${
+                    archiveView === "season"
+                      ? "border-amber-400/50 bg-amber-400/10 text-amber-100"
+                      : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-600"
+                  }`}
                 >
-                  {seasons.map((entry) => (
-                    <option key={entry.season} value={entry.season}>Season {entry.season}</option>
-                  ))}
-                </select>
-              </label>
-              <div className="mt-2 hidden gap-2 overflow-x-auto pb-2 sm:flex" aria-label="Archived seasons">
-                {seasons.map((entry) => {
-                  const selected = entry.season === season.season;
-                  return (
-                    <button
-                      key={entry.season}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => setSelectedSeason(entry.season)}
-                      className={`min-h-11 shrink-0 rounded-lg border px-3 py-2 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 ${
-                        selected
-                          ? "border-amber-400/60 bg-amber-400/15 text-amber-100"
-                          : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200"
-                      }`}
-                    >
-                      Season {entry.season}
-                    </button>
-                  );
-                })}
+                  Season story
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={archiveView === "comparison"}
+                  onClick={() => setArchiveView("comparison")}
+                  className={`min-h-11 flex-1 rounded-lg border px-3 py-2 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 ${
+                    archiveView === "comparison"
+                      ? "border-amber-400/50 bg-amber-400/10 text-amber-100"
+                      : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-600"
+                  }`}
+                >
+                  Compare careers
+                </button>
               </div>
+            )}
 
-              <div className="mt-3 grid grid-cols-3 gap-2">
-                <div className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-3">
-                  <p className="text-[10px] uppercase tracking-[0.16em] text-zinc-500">Leagues</p>
-                  <p className="mt-1 text-lg font-semibold text-white">{season.leagues.length}</p>
-                </div>
-                <div className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-3">
-                  <p className="text-[10px] uppercase tracking-[0.16em] text-zinc-500">Clubs</p>
-                  <p className="mt-1 text-lg font-semibold text-white">{season.clubs.length}</p>
-                </div>
-                <div className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-3">
-                  <p className="text-[10px] uppercase tracking-[0.16em] text-zinc-500">Players</p>
-                  <p className="mt-1 text-lg font-semibold text-white">{season.players.length}</p>
-                </div>
-              </div>
-
-              <section className="mt-3 rounded-xl border border-amber-500/20 bg-gradient-to-br from-amber-500/10 to-zinc-950 p-4">
-                <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-amber-200">
-                  <Trophy size={16} aria-hidden="true" />
-                  Champions
-                </h3>
-                {story.champions.length > 0 ? (
-                  <ul className="mt-3 space-y-3">
-                    {story.champions.map(({ leagueName, club }) => (
-                      <li key={`${club.leagueId}:${club.clubId}`}>
-                        <p className="text-sm font-semibold text-white">{clubName(clubs, club.clubId)}</p>
-                        <p className="mt-0.5 text-xs text-zinc-400">
-                          {leagueName}
-                          {club.standing ? ` · ${club.standing.points} points · ${club.standing.goalDifference >= 0 ? "+" : ""}${club.standing.goalDifference} GD` : ""}
-                        </p>
-                        {club.manager && (
-                          <p className="mt-1 text-[11px] text-zinc-500">
-                            {club.manager.managerName} · {club.manager.preferredFormation} · {club.manager.scoutingPreference}
-                          </p>
-                        )}
-                      </li>
+            {archiveView === "comparison" && history && seasons.length > 0 ? (
+              <WorldHistoryComparison
+                history={history}
+                clubs={clubs}
+                leagues={leagues}
+                players={players}
+                retiredPlayers={retiredPlayers}
+                onInspectSeason={(targetSeason) => {
+                  setSelectedSeason(targetSeason);
+                  setArchiveView("season");
+                  requestAnimationFrame(() => seasonViewRef.current?.focus());
+                }}
+                onOpenPlayer={onOpenPlayer ? (playerId) => {
+                  close();
+                  onOpenPlayer(playerId);
+                } : undefined}
+              />
+            ) : season && story ? (
+              <>
+                <label className="mt-3 block">
+                  <span className="text-meta font-semibold text-quiet">
+                    Jump to archived season
+                  </span>
+                  <select
+                    value={season.season}
+                    onChange={(event) => setSelectedSeason(Number(event.target.value))}
+                    className="mt-2 min-h-11 min-w-0 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-sm font-semibold text-zinc-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
+                  >
+                    {seasons.map((entry) => (
+                      <option key={entry.season} value={entry.season}>Season {entry.season}</option>
                     ))}
-                  </ul>
-                ) : (
-                  <p className="mt-3 text-xs text-zinc-500">No league had enough played results to name a champion.</p>
-                )}
-              </section>
+                  </select>
+                </label>
+                <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 border-y border-[var(--border)] py-3">
+                  <div className="flex items-baseline gap-2">
+                    <dt className="text-meta text-quiet">Leagues</dt>
+                    <dd className="text-sm font-semibold tabular-nums">{season.leagues.length}</dd>
+                  </div>
+                  <div className="flex items-baseline gap-2">
+                    <dt className="text-meta text-quiet">Clubs</dt>
+                    <dd className="text-sm font-semibold tabular-nums">{season.clubs.length}</dd>
+                  </div>
+                  <div className="flex items-baseline gap-2">
+                    <dt className="text-meta text-quiet">Players</dt>
+                    <dd className="text-sm font-semibold tabular-nums">{season.players.length}</dd>
+                  </div>
+                </dl>
 
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <ClubMovementList title="Promoted" clubs={story.promoted} clubsById={clubs} leaguesById={leagues} direction="up" />
-                <ClubMovementList title="Relegated" clubs={story.relegated} clubsById={clubs} leaguesById={leagues} direction="down" />
-              </div>
+                <section className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-amber-200">
+                    <Trophy size={16} aria-hidden="true" />
+                    Champions
+                  </h3>
+                  {story.champions.length > 0 ? (
+                    <ul className="mt-3 space-y-3">
+                      {story.champions.map(({ leagueName, club }) => (
+                        <li key={`${club.leagueId}:${club.clubId}`}>
+                          <p className="text-sm font-semibold text-white">{clubName(clubs, club.clubId)}</p>
+                          <p className="mt-0.5 text-meta text-quiet">
+                            {leagueName}
+                            {club.standing ? ` · ${club.standing.points} points · ${club.standing.goalDifference >= 0 ? "+" : ""}${club.standing.goalDifference} GD` : ""}
+                          </p>
+                          {club.manager && (
+                            <p className="mt-1 text-meta text-quiet">
+                              {club.manager.managerName} · {club.manager.preferredFormation} · {club.manager.scoutingPreference}
+                            </p>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-3 text-meta text-quiet">No league had enough played results to name a champion.</p>
+                  )}
+                </section>
 
-              <section className="mt-3 rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
-                <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-blue-300">
-                  <Activity size={16} aria-hidden="true" />
-                  Observable season performers
-                </h3>
-                {story.performers.length > 0 ? (
-                  <ol className="mt-3 space-y-3">
-                    {story.performers.map((player, index) => (
-                      <li key={player.playerId} className="flex items-start gap-3">
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-500/10 text-xs font-semibold text-blue-300">
-                          {index + 1}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-start justify-between gap-3">
-                            <div>
-                              {onOpenPlayer && players[player.playerId] ? (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    close();
-                                    onOpenPlayer(player.playerId);
-                                  }}
-                                  className="truncate text-left text-sm font-medium text-zinc-100 underline-offset-4 transition hover:text-blue-200 hover:underline focus-visible:rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-300"
-                                >
-                                  {playerName(players, retiredPlayers, player)}
-                                </button>
-                              ) : (
-                                <p className="truncate text-sm font-medium text-zinc-100">
-                                  {playerName(players, retiredPlayers, player)}
+                <div className="world-archive-columns mt-3 grid gap-3">
+                  <ClubMovementList title="Promoted" clubs={story.promoted} clubsById={clubs} leaguesById={leagues} direction="up" />
+                  <ClubMovementList title="Relegated" clubs={story.relegated} clubsById={clubs} leaguesById={leagues} direction="down" />
+                </div>
+
+                <section className="mt-3 rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-blue-300">
+                    <Activity size={16} aria-hidden="true" />
+                    Observable season performers
+                  </h3>
+                  {story.performers.length > 0 ? (
+                    <ol className="mt-3 space-y-3">
+                      {story.performers.map((player, index) => (
+                        <li key={player.playerId} className="flex items-start gap-3">
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-500/10 text-xs font-semibold text-blue-300">
+                            {index + 1}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                              <div className="min-w-0 [overflow-wrap:anywhere]">
+                                {onOpenPlayer && players[player.playerId] ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      close();
+                                      onOpenPlayer(player.playerId);
+                                    }}
+                                    className="text-left text-sm font-medium text-zinc-100 underline-offset-4 transition hover:text-blue-200 hover:underline focus-visible:rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-300"
+                                  >
+                                    {playerName(players, retiredPlayers, player)}
+                                  </button>
+                                ) : (
+                                  <p className="text-sm font-medium text-zinc-100">
+                                    {playerName(players, retiredPlayers, player)}
+                                  </p>
+                                )}
+                                <p className="text-meta text-quiet">
+                                  {player.position} · {player.status} · {dossierMarketValue(player.age, false, player.marketValue)}
                                 </p>
-                              )}
-                              <p className="text-[11px] text-zinc-500">
-                                {player.position} · {player.status} · {dossierMarketValue(player.age, false, player.marketValue)}
-                              </p>
+                              </div>
+                              <span className="shrink-0 text-sm font-semibold text-blue-200">
+                                {player.performance?.averageRating.toFixed(1)}
+                              </span>
                             </div>
-                            <span className="shrink-0 text-sm font-semibold text-blue-200">
-                              {player.performance?.averageRating.toFixed(1)}
-                            </span>
+                            <p className="mt-1 text-meta text-quiet">
+                              {player.performance?.appearances} apps · {player.performance?.starts} starts · {player.performance?.goals} goals · {player.performance?.assists} assists
+                            </p>
                           </div>
-                          <p className="mt-1 text-[11px] text-zinc-400">
-                            {player.performance?.appearances} apps · {player.performance?.starts} starts · {player.performance?.goals} goals · {player.performance?.assists} assists
-                          </p>
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                ) : (
-                  <p className="mt-3 text-xs leading-relaxed text-zinc-500">
-                    No player has three explicit appearances in this archived season.
-                  </p>
-                )}
-              </section>
-            </>
-          ) : (
-            <div className="mt-8 rounded-xl border border-dashed border-zinc-700 bg-zinc-900/50 p-6 text-center">
-              <History className="mx-auto text-zinc-600" size={28} aria-hidden="true" />
-              <h3 className="mt-3 text-sm font-semibold text-zinc-200">The archive starts after season one</h3>
-              <p className="mt-2 text-xs leading-relaxed text-zinc-500">
-                You are in season {currentSeason}. Final tables, movements, managers, and explicit performances will be sealed here at rollover.
-              </p>
-            </div>
-          )}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="mt-3 text-meta text-quiet">
+                      No player has three explicit appearances in this archived season.
+                    </p>
+                  )}
+                </section>
+              </>
+            ) : (
+              <div className="mt-8 rounded-xl border border-dashed border-zinc-700 bg-zinc-900/50 p-6 text-center">
+                <History className="mx-auto text-zinc-600" size={28} aria-hidden="true" />
+                <h3 className="mt-3 text-sm font-semibold text-zinc-200">The archive starts after season one</h3>
+                <p className="mt-2 text-meta text-quiet">
+                  You are in season {currentSeason}. Final tables, movements, managers, and explicit performances will be sealed here at rollover.
+                </p>
+              </div>
+            )}
+          </div>
         </section>
         </>
       )}
