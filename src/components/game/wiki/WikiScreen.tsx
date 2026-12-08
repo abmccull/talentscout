@@ -157,6 +157,7 @@ export function WikiScreen() {
 
   useEffect(() => {
     const dialog = topicsRef.current;
+    const trigger = topicsTrigger.current;
     if (!mobileDrawerOpen || !dialog) return;
     const desktop = window.matchMedia("(min-width: 64rem)");
     if (desktop.matches) {
@@ -169,7 +170,7 @@ export function WikiScreen() {
     return () => {
       desktop.removeEventListener("change", closeTopics);
       dialog.close();
-      if (!focusHeading.current && !desktop.matches) topicsTrigger.current?.focus();
+      if (!focusHeading.current && !desktop.matches && trigger?.isConnected) trigger.focus();
     };
   }, [closeTopics, mobileDrawerOpen]);
 
