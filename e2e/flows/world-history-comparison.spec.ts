@@ -216,7 +216,7 @@ test.describe("World archive comparisons", () => {
     const firstTimelineSummary = archive.locator("details > summary").first();
     const lastTimelineSummary = archive.locator("details > summary").last();
     const closeArchive = archive.getByRole("button", { name: "Close world archive" });
-    await archive.getByLabel("Second comparison subject").focus();
+    await archive.getByLabel("Second subject").focus();
     await gamePage.page.keyboard.press("Tab");
     await expect(archive.getByRole("region", { name: "Side-by-side career evidence" })).toBeFocused();
     await gamePage.page.keyboard.press("Tab");
@@ -249,7 +249,7 @@ test.describe("World archive comparisons", () => {
       document.documentElement.scrollWidth - window.innerWidth
     );
     expect(overflow).toBeLessThanOrEqual(1);
-    await expect(archive.getByLabel("First comparison subject")).toBeVisible();
+    await expect(archive.getByLabel("First subject")).toBeVisible();
     const archivedSeasons = archive.getByRole("row", { name: /Archived seasons/ });
     await expect(archivedSeasons).toBeInViewport({ ratio: 1 });
     const mobileAxe = await new AxeBuilder({ page: gamePage.page })

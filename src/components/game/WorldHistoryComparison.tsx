@@ -414,7 +414,6 @@ export function WorldHistoryComparison({
             <label className="min-w-0">
               <span className="text-meta font-semibold text-quiet">First subject</span>
               <select
-                aria-label="First comparison subject"
                 value={leftId}
                 onChange={(event) => updateSelection(0, event.target.value)}
                 className="mt-1 min-h-11 w-full truncate rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-sm text-zinc-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
@@ -425,7 +424,6 @@ export function WorldHistoryComparison({
             <label className="min-w-0">
               <span className="text-meta font-semibold text-quiet">Second subject</span>
               <select
-                aria-label="Second comparison subject"
                 value={rightId ?? ""}
                 disabled={options.length < 2}
                 onChange={(event) => updateSelection(1, event.target.value)}
