@@ -186,7 +186,7 @@ it("shows both earned paths and their live qualifying references in Career", () 
       },
       eligible,
       onClub: () => false,
-      onIndependent() {},
+      onIndependent: () => false,
     }));
   };
   const newcomer = { ...scout, reportsSubmitted: 5, reputation: 12 };
