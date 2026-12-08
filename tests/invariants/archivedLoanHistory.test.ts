@@ -46,11 +46,22 @@ describe("cold loan history", () => {
     const authored = settledLoan({ scoutId: "scout" });
     const referenced = settledLoan({ id: "recommendation-owned" });
     const legacy = { ...settledLoan(), customField: "legacy" };
+    const unknownUndefined = { ...settledLoan(), customField: undefined };
     const explicitNull = { ...settledLoan(), buyOptionFee: null } as unknown as LoanDeal;
-    const explicitUndefined = settledLoan({ buyOptionFee: undefined });
-    const history = [missingArchive, authored, referenced, legacy, explicitNull, explicitUndefined];
+    const history = [missingArchive, authored, referenced, legacy, unknownUndefined, explicitNull];
     const loanRecommendations = [{ loanDealId: referenced.id }] as Parameters<typeof compactArchivedLoanHistory>[0]["loanRecommendations"];
     expect(compactArchivedLoanHistory({ loanHistory: history, loanRecommendations, currentSeason: 5 })).toBe(history);
+  });
+
+  it("treats own undefined on understood optional fields as JSON omission", () => {
+    const live = settledLoan({
+      buyOptionFee: undefined, agreedPlayingTime: undefined, startCurrentAbility: undefined,
+      monitoringWeeks: undefined, performanceRecord: undefined,
+    });
+    const [packed] = compactArchivedLoanHistory({ loanHistory: [live], currentSeason: 5 })!;
+    expect(Array.isArray(packed)).toBe(true);
+    expect(readStoredLoanDeal(packed)).toStrictEqual(JSON.parse(JSON.stringify(live)));
+    expect(Object.hasOwn(live, "buyOptionFee")).toBe(true);
   });
 
   it("rejects malformed packed rows, while unrelated dated loans with a reused ID remain valid", () => {

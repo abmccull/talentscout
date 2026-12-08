@@ -96,10 +96,11 @@ export function readStoredLoanDeal(loan: StoredLoanDeal | undefined): LoanDeal |
 }
 
 function packClosedLoan(loan: LoanDeal): StoredLoanDeal {
+  // Live loan terms can own an undefined option. JSON already omits it; explicit null is legacy data.
   if (loan.status !== "completed" || !loan.outcome || !loan.archivedWageContribution
     || !requiredFields.every((field) => Object.hasOwn(loan, field))
     || Reflect.ownKeys(loan).some((field) => !loanFields.has(field))
-    || optionalFields.some((field) => Object.hasOwn(loan, field) && loan[field] == null)) return loan;
+    || optionalFields.some((field) => Object.hasOwn(loan, field) && loan[field] === null)) return loan;
 
   const performance = loan.performanceRecord;
   if (performance !== undefined && (!isRecord(performance) || Reflect.ownKeys(performance).length !== performanceFields.length

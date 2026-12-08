@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { Club, GameState, LoanDeal, Player } from "@/engine/core/types";
 import { generatePlayer } from "@/engine/players/generation";
 import { RNG } from "@/engine/rng";
-import { readStoredLoanDeal } from "@/engine/world/archivedLoanHistory";
-import { processLoanReturns } from "@/engine/world/loans";
+import { compactArchivedLoanHistory, readStoredLoanDeal } from "@/engine/world/archivedLoanHistory";
+import { compactSettledLoanWages } from "@/engine/world/loanWageArchive";
+import { buildLoanWageContributionObligation } from "@/engine/finance/clubEconomics";
+import { calculateLoanTerms, processLoanReturns } from "@/engine/world/loans";
 import { resolvePlayerMovements, type LifecycleWorldState, type PlayerMovementIntent } from "@/engine/world/playerLifecycle";
 
 function loanWorld(count = 1): LifecycleWorldState {
@@ -65,5 +67,33 @@ describe("mature loan settlement", () => {
     const settled = resolvePlayerMovements(source, [buy(0)], 1, 3);
     expect(settled.state.activeLoans).toHaveLength(0);
     expect(processLoanReturns({ ...state, ...settled.state }, 2, 3, new RNG("replay")).deals).toHaveLength(0);
+  });
+
+  it("archives a closed live world loan emitted without a buy option", () => {
+    const source = loanWorld();
+    const { parent, borrower } = source.clubs;
+    const terms = calculateLoanTerms(source.players.p0, parent, borrower, 1, 2, new RNG("live-closed-loan"));
+    expect(Object.hasOwn(terms, "buyOptionFee")).toBe(true);
+    expect(terms.buyOptionFee).toBeUndefined();
+    source.activeLoans[0] = { id: "loan0", status: "active", ...terms };
+    source.players.p0 = { ...source.players.p0, loanEndWeek: terms.endWeek, loanEndSeason: terms.endSeason };
+    const wage = buildLoanWageContributionObligation({
+      playerId: terms.playerId, creditorClubId: terms.parentClubId, weeklyAmount: 500,
+      remainingWeeks: 1, currentWeek: terms.startWeek, currentSeason: terms.startSeason,
+    });
+    borrower.financialObligations = [{ ...wage, amount: 0, remainingWeeks: 0, status: "settled",
+      lastProcessedWeek: terms.endWeek, lastProcessedSeason: terms.endSeason }];
+    const resolved = resolvePlayerMovements(source, [{
+      type: "loanEnd", playerId: "p0", dealId: "loan0", resolution: "return", outcome: "neutral",
+    }], terms.endWeek, terms.endSeason);
+    expect(resolved.applied.map(movement => movement.type)).toEqual(["loanReturn"]);
+    const currentSeason = terms.endSeason + 3;
+    const archived = compactSettledLoanWages({ ...resolved.state, currentSeason });
+    const wageArchived = archived.loanHistory?.[0];
+    expect(wageArchived).toBeDefined();
+    expect(Object.hasOwn(wageArchived!, "buyOptionFee")).toBe(true);
+    const [packed] = compactArchivedLoanHistory({ loanHistory: archived.loanHistory, currentSeason })!;
+    expect(Array.isArray(packed)).toBe(true);
+    expect(readStoredLoanDeal(packed)).toStrictEqual(JSON.parse(JSON.stringify(wageArchived)));
   });
 });
