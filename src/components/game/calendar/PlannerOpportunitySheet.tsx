@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useDialogFocusTrap } from "@/lib/a11y/useDialogFocusTrap";
 
@@ -42,6 +43,11 @@ export function PlannerOpportunitySheet({
     initialFocusRef: closeRef,
   });
 
+  // Keep the modal outside the Planner scene's stacking context while inheriting the layout's safe-area spacing.
+  const layout = open && typeof document !== "undefined"
+    ? document.getElementById("game-main")?.parentElement
+    : null;
+
   return (
     <>
       <button
@@ -60,7 +66,7 @@ export function PlannerOpportunitySheet({
         </span>
       </button>
 
-      {open && (
+      {layout && createPortal(
         <>
           <button
             type="button"
@@ -77,14 +83,12 @@ export function PlannerOpportunitySheet({
             aria-labelledby="planner-mobile-opportunity-sheet-title"
             className="fixed inset-x-[12px] bottom-[var(--game-mobile-nav-clearance,calc(5rem+env(safe-area-inset-bottom)))] z-50 flex max-h-[min(78dvh,calc(100dvh-var(--game-mobile-nav-clearance,calc(5rem+env(safe-area-inset-bottom)))-12px))] flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-overlay)] shadow-[0_24px_70px_rgba(0,0,0,0.65)] lg:hidden"
           >
-            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-3 py-2">
+            <div className="flex shrink-0 items-center justify-between gap-[12px] border-b border-white/10 px-[12px] py-2">
               <div className="min-w-0 [overflow-wrap:anywhere]">
-                <p className="text-meta font-semibold text-quiet">
-                  Opportunity list · {activityCount} live
-                </p>
-                <h2 id="planner-mobile-opportunity-sheet-title" className="mt-1 text-sm font-semibold text-white">
-                  Select one live opportunity, then place it on the strip
+                <h2 id="planner-mobile-opportunity-sheet-title" className="text-sm font-semibold text-white">
+                  Choose an opportunity
                 </h2>
+                <p className="text-meta text-quiet">{activityCount} available</p>
               </div>
               <button
                 type="button"
@@ -100,7 +104,7 @@ export function PlannerOpportunitySheet({
               {children}
             </div>
           </div>
-        </>
+        </>, layout
       )}
     </>
   );

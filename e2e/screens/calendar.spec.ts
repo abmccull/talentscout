@@ -120,7 +120,7 @@ test.describe("Calendar Screen", () => {
 
     await mobileTrigger.click();
     const mobileSheet = gamePage.page.getByRole("dialog", {
-      name: "Select one live opportunity, then place it on the strip",
+      name: "Choose an opportunity",
     });
     await expect(mobileSheet).toBeVisible();
 
@@ -187,7 +187,13 @@ test.describe("Calendar Screen", () => {
 
     const trigger = page.getByTestId("planner-mobile-opportunities-trigger");
     await trigger.click();
-    const sheet = page.getByRole("dialog", { name: /Select one live opportunity/ });
+    const sheet = page.getByRole("dialog", { name: "Choose an opportunity", exact: true });
+    const title = sheet.getByRole("heading", { name: "Choose an opportunity" });
+    await expect(title).toBeVisible();
+    expect(await title.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    })).toBe(true);
     const tabs = sheet.getByRole("tablist", { name: "Opportunity categories" });
     const scouting = tabs.getByRole("tab", { name: /Scouting & First Team/ });
     await scouting.focus();

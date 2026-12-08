@@ -646,7 +646,7 @@ test('assessment selection survives desktop and phone layouts through a real fir
   await page.setViewportSize({ width: 390, height: 844 });
   await itinerary.getByRole('button', { name: /^tue open day — choose work$/i }).click();
   const opportunities = page.getByRole('dialog', {
-    name: 'Select one live opportunity, then place it on the strip', exact: true,
+    name: 'Choose an opportunity', exact: true,
   });
   await expect(opportunities).toBeVisible();
   await expect(opportunities.getByRole('button', { name: 'Choose Day for School Match', exact: true })).toBeEnabled();
