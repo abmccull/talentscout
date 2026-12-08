@@ -153,6 +153,7 @@ export function ReportDetailModal({
 
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
+    const fallbackFocus = restoreFocusRef?.current;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     closeButtonRef.current?.focus();
@@ -172,8 +173,8 @@ export function ReportDetailModal({
       document.body.style.overflow = previousOverflow;
       if (previouslyFocused?.isConnected && previouslyFocused !== document.body) {
         previouslyFocused.focus();
-      } else {
-        restoreFocusRef?.current?.focus();
+      } else if (fallbackFocus?.isConnected) {
+        fallbackFocus.focus();
       }
     };
   }, [onClose, restoreFocusRef]);
