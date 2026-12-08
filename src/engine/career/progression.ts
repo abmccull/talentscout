@@ -22,6 +22,7 @@ import type {
 } from "@/engine/core/types";
 import { RNG } from "@/engine/rng";
 import { getContractTravelAllowance } from "@/engine/world/travel";
+import { calculateSigningBonus } from "@/engine/finance/clubBonuses";
 import {
   getSeasonEndWindow,
   LEGACY_SEASON_LENGTH_WEEKS,
@@ -834,7 +835,7 @@ function buildJobOffer(
       tier,
       club,
     }),
-    signingBonus: ({ 1: 0, 2: 0, 3: 2_000, 4: 5_000, 5: 10_000 } as const)[tier],
+    signingBonus: calculateSigningBonus({ tier }),
     performanceBonusRate: 0.05 + tier * 0.02,
     severanceWeeks: tier >= 5 ? 16 : tier >= 4 ? 10 : 4,
     educationBudget: tier * 750,
@@ -986,7 +987,7 @@ export function buildEmploymentContract(
       specialization: scout.primarySpecialization,
       tier: offer.tier,
     }),
-    signingBonus: offer.signingBonus ?? 0,
+    signingBonus: calculateSigningBonus(offer),
     performanceBonusRate: offer.performanceBonusRate ?? 0.05,
     severanceWeeks: offer.severanceWeeks ?? 4,
     educationBudget: offer.educationBudget ?? 0,

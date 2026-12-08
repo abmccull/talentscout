@@ -2,7 +2,8 @@ import "fake-indexeddb/auto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Club, GameState, NewGameConfig, ScoutReport } from "@/engine/core/types";
+import type { Club, GameState, JobOffer, NewGameConfig, ScoutReport } from "@/engine/core/types";
+import { buildEmploymentContract } from "@/engine/career/progression";
 
 const provider = vi.hoisted(() => ({ saveState: vi.fn() }));
 vi.mock("@/lib/activeSaveProvider", () => ({ getActiveSaveProvider: async () => provider }));
@@ -56,18 +57,37 @@ describe("durable gameplay decision commits", () => {
     expect(provider.saveState).toHaveBeenCalledTimes(1);
   });
 
-  it("persists accepted employment and consumed offers, and a double acceptance pays no second reward", async () => {
+  it.each([
+    { tier: 2, terms: {}, bonus: 0 },
+    { tier: 3, terms: {}, bonus: 2_000 },
+    { tier: 4, terms: {}, bonus: 5_000 },
+    { tier: 5, terms: {}, bonus: 10_000 },
+    { tier: 3, terms: { signingBonus: 0 }, bonus: 0 },
+  ] as const)("persists the accepted Tier $tier bonus of £$bonus once", async ({ tier, terms, bonus }) => {
     const state = useGameStore.getState().gameState!;
     const club: Club = { id: "club-durable", name: "Durable FC", shortName: "DFC", managerId: "manager", leagueId: "league", reputation: 50, budget: 1_000_000, scoutingPhilosophy: "academyFirst", playerIds: [], academyPlayerIds: [], youthAcademyRating: 12 };
-    useGameStore.setState({ gameState: { ...state, clubs: { [club.id]: club }, jobOffers: [{ id: "offer-durable", clubId: club.id, tier: 2, role: "Youth Scout", salary: 600, contractLength: 2, expiresWeek: 12 }] } });
-    useGameStore.getState().acceptJob("offer-durable");
+    const offer: JobOffer = { id: "offer-durable", clubId: club.id, tier, role: "Youth Scout", salary: 600, contractLength: 2, expiresWeek: 12, ...terms };
+    const imported = migrateSaveState({ ...state, clubs: { [club.id]: club }, jobOffers: [offer] });
+    useGameStore.setState({ gameState: imported });
+    const preview = buildEmploymentContract(imported.scout, imported.jobOffers[0], imported.currentSeason);
+    expect(preview.signingBonus).toBe(bonus);
+
+    useGameStore.getState().acceptJob(offer.id);
     const accepted = useGameStore.getState().gameState;
-    useGameStore.getState().acceptJob("offer-durable");
+    useGameStore.getState().acceptJob(offer.id);
     expect(useGameStore.getState().gameState).toBe(accepted);
+
     const saved = await waitForSave();
     expect(saved.scout.currentClubId).toBe(club.id);
     expect(saved.scout.careerPath).toBe("club");
+    expect(saved.scout.employmentContract).toEqual(preview);
     expect(saved.finances!.careerPath).toBe("club");
+    expect(saved.finances!.balance).toBe(imported.finances!.balance + bonus);
+    expect(saved.finances!.bonusRevenue).toBe(imported.finances!.bonusRevenue + bonus);
+    const rewards = saved.finances!.transactions.filter(
+      (transaction) => transaction.referenceId === "scout-signing-bonus:offer-durable",
+    );
+    expect(rewards.map((reward) => reward.amount)).toEqual(bonus > 0 ? [bonus] : []);
     expect(saved.jobOffers).toEqual([]);
     expect(provider.saveState).toHaveBeenCalledTimes(1);
   });

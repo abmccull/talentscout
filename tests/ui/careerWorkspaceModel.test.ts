@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { Club, League, Scout } from "@/engine/core/types";
+import type { Club, JobOffer, League, Scout } from "@/engine/core/types";
 import type { CareerRoleProfile } from "@/engine/career/roleProfile";
 import { buildCareerWorkspaceViewModel } from "@/components/game/career/careerWorkspaceModel";
 import { getOverseasEmploymentContext } from "@/components/game/career/careerScreenModel";
-import { OverseasEmploymentNotice } from "@/components/game/career/CareerScreenShared";
+import { JobOfferCard, OverseasEmploymentNotice } from "@/components/game/career/CareerScreenShared";
 
 const ROLE_PROFILE: CareerRoleProfile = {
   operatingModel: "club",
@@ -40,6 +40,21 @@ function scout(overrides: Partial<Scout> = {}): Scout {
 }
 
 describe("career workspace model", () => {
+  it("shows the legacy signing bonus even when the imported offer has no objectives", () => {
+    const offer: JobOffer = {
+      id: "legacy-offer", clubId: "club-1", tier: 3, role: "Senior Youth Scout",
+      salary: 900, contractLength: 2, expiresWeek: 12,
+    };
+    function renderOffer(terms: JobOffer) {
+      return renderToStaticMarkup(createElement(JobOfferCard, {
+        clubName: "Rive Sporting", offer: terms, onAccept() {}, onDecline() {},
+      }));
+    }
+
+    expect(renderOffer(offer)).toContain("£2,000 signing bonus");
+    expect(renderOffer({ ...offer, signingBonus: 0 })).not.toContain("signing bonus");
+  });
+
   it("builds a command bridge with security, recurring cast, and historical callback context", () => {
     const viewModel = buildCareerWorkspaceViewModel({
       scout: scout(),

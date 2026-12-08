@@ -1,5 +1,6 @@
 "use client";
 import { getEmployerTravelBudget } from "@/engine/world/travel";
+import { calculateSigningBonus } from "@/engine/finance/clubBonuses";
 
 import { useState } from "react";
 import { useGameStore } from "@/stores/gameStore";
@@ -259,6 +260,7 @@ interface JobOfferCardProps {
 }
 
 function JobOfferCard({ offer, clubName, onAccept, onDecline }: JobOfferCardProps) {
+  const signingBonus = calculateSigningBonus(offer);
   return (
     <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
       <div className="mb-3 flex items-start justify-between">
@@ -304,13 +306,16 @@ function JobOfferCard({ offer, clubName, onAccept, onDecline }: JobOfferCardProp
             <span>{offer.objectives.successfulRecommendations} signings</span>
           </div>
           <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-zinc-500">
-            {(offer.signingBonus ?? 0) > 0 && <span>{formatBalance(offer.signingBonus ?? 0)} signing bonus</span>}
+            {signingBonus > 0 && <span>{formatBalance(signingBonus)} signing bonus</span>}
             <span>{Math.round((offer.performanceBonusRate ?? 0) * 100)}% performance upside</span>
             <span>{offer.educationBudget ? `${formatBalance(offer.educationBudget)} education` : "No education budget"}</span>
             {offer.travelBudget !== undefined && <span>{formatBalance(offer.travelBudget)} travel allowance</span>}
             <span>{offer.severanceWeeks ?? 0} weeks severance</span>
           </div>
         </div>
+      )}
+      {!offer.objectives && signingBonus > 0 && (
+        <p className="mb-3 text-sm text-zinc-300">{formatBalance(signingBonus)} signing bonus</p>
       )}
       <div className="flex gap-2">
         <Button size="sm" className="flex-1" onClick={onAccept}>

@@ -86,7 +86,7 @@ export function calculatePerformanceBonusAmount(
  * Calculate the signing bonus for accepting a new job offer.
  * Only available at tier 3+.
  */
-export function calculateSigningBonus(offer: JobOffer): number {
+export function calculateSigningBonus(offer: Pick<JobOffer, "tier" | "signingBonus">): number {
   if (offer.tier < 3) return 0;
   if (offer.signingBonus !== undefined) return Math.max(0, offer.signingBonus);
 
