@@ -3,6 +3,7 @@
 import type { Activity } from "./activities";
 import type { ScoutSkill, Specialization } from "./careerProfile";
 import type { DiscoveryRecord } from "./discovery";
+import type { GameDate } from "./player";
 import type { Observation } from "./scouting";
 import type { UnsignedYouth } from "./youth";
 
@@ -283,8 +284,16 @@ export interface SeasonalDecisionContext {
   evidence?: { playerId: string; reportId: string; name: string; independentWatches: number };
   contact?: { id: string; name: string };
   prior?: Pick<SeasonalDecisionMemory, "season" | "week" | "label" | "posture">;
+  /** An exact scout-owned report that has already reached an audience or settled. */
+  caseDisposition?: "shared" | "settled";
+  deadline?: SeasonalDecisionDeadline;
+  monthlyCashCosts?: number;
   notes: string[];
 }
+
+export type SeasonalDecisionDeadline =
+  | { kind: "vacancy"; clubName: string; due: GameDate; reportAddressesVacancy: boolean }
+  | { kind: "retainer"; clubName: string; due: GameDate; reportsOwed: number; fee: number };
 
 export interface SeasonalDecisionMemory {
   season: number;
@@ -292,6 +301,7 @@ export interface SeasonalDecisionMemory {
   label: string;
   posture: NonNullable<SeasonEventChoice["posture"]>;
   playerId?: string;
+  reportId?: string;
   contactId?: string;
 }
 

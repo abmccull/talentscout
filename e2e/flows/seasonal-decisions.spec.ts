@@ -129,6 +129,10 @@ test("Inbox names the case and contact and protects a paid commitment", async ({
   await setTestBalance(89);
   await expect(pay).toBeDisabled();
   await expect(pay).toHaveAccessibleDescription(/Insufficient cash/);
+  await setTestBalance(100);
+  await expect(page.getByText(/Monthly costs at opening £/)).toBeVisible();
+  await expect(pay).toBeEnabled();
+  await expect(pay).toHaveAccessibleDescription(/leaves less cash than one month/);
   await setTestBalance(500);
   await expect(pay).toBeEnabled();
   await pay.press("Enter");

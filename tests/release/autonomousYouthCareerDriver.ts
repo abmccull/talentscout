@@ -237,6 +237,11 @@ export interface AutonomousCareerTelemetry {
   seasonEventChoiceReceipts: {
     season: number; week: number; type: SeasonEvent["type"]; selected: string | null;
     wordBasedSelection?: string; evidenceWatches: number; hasContact: boolean; priorPosture?: string;
+    baselineContextualSelection?: string | null;
+    caseDisposition?: NonNullable<SeasonEvent["decisionContext"]>["caseDisposition"];
+    deadline?: NonNullable<SeasonEvent["decisionContext"]>["deadline"];
+    monthlyCashCosts?: number;
+    cash: number; fatigue: number; reputation: number;
     options: Array<Pick<SeasonEventChoice, "label" | "effects" | "commitCost" | "posture"> & { trustDelta?: number }>;
   }[];
   narrativeChoices: number;
@@ -1037,6 +1042,7 @@ const SEASON_POLICY_WEIGHTS = {
 /** Evaluate the displayed terms, including when leaving the calendar unchanged is preferable. */
 export function chooseContextualSeasonEvent(
   state: GameState, event: SeasonEvent, profile: AutonomousCareerChooserProfileId,
+  scoring: "adaptive" | "previous" = "adaptive",
 ): { choice: SeasonEventChoice; index: number } | undefined {
   const options = getSeasonEventChoiceOptions(event).filter(({ choice }) => !seasonEventChoiceBlockReason(state, choice));
   if (options.length === 0) return undefined;
@@ -1045,6 +1051,13 @@ export function chooseContextualSeasonEvent(
   const weights = SEASON_POLICY_WEIGHTS[profile];
   const { reputation, fatigue } = state.scout;
   const clamp = (value: number) => Math.max(0, Math.min(100, value));
+  const cash = state.finances?.balance ?? 0;
+  const assessPressure = scoring === "adaptive" && profile !== "cautious";
+  const deadline = assessPressure ? event.decisionContext.deadline : undefined;
+  const competingWork = deadline && (deadline.kind === "retainer" || !deadline.reportAddressesVacancy);
+  const urgency = competingWork ? (profile === "commercial" ? 1.25 : 0.9) : 0;
+  const cashCosts = (assessPressure ? event.decisionContext.monthlyCashCosts : undefined) ?? 0;
+  const spendableCash = Math.max(0, cash - cashCosts);
   const value = (choice: Pick<SeasonEventChoice, "effects" | "contactTrust" | "commitCost">) => {
     const effects = getSupportedSeasonEventEffects(choice.effects);
     const standing = effects.find(effect => effect.type === "reputationBonus")?.value ?? 0;
@@ -1056,12 +1069,14 @@ export function chooseContextualSeasonEvent(
     const before = contact ? contact.trustLevel ?? contact.relationship : 0;
     const trustDelta = contact && trust ? clamp(before + trust.delta) - before : 0;
     const cost = choice.commitCost ?? 0;
+    const spendingIntoCashCosts = cashCosts > 0 ? Math.max(0, cost - spendableCash) : 0;
     return (clamp(reputation + standing) - reputation) * weights.standing
-      - (endingFatigue - fatigue) * (weights.fatigue + fatigue / 90)
+      - (endingFatigue - fatigue) * (weights.fatigue + fatigue / 90 + urgency)
       - 8 * restRisk
       + trustDelta * weights.trust
       - cost / weights.feeUnit
-      - 12 * cost / Math.max(1, state.finances?.balance ?? 0);
+      - (12 * cost / Math.max(1, cash))
+      - spendingIntoCashCosts / weights.feeUnit;
   };
   let best = value({ effects: event.effects ?? [] });
   let result: (typeof options)[number] | undefined;
@@ -1088,9 +1103,16 @@ function resolveSeasonEvents(telemetry: AutonomousCareerTelemetry): void {
       season: state.currentSeason, week: state.currentWeek, type: event.type,
       selected: committed?.choice.label ?? null,
       wordBasedSelection: options[chooseAutonomousOptionIndex(options.map(({ choice }) => choice), telemetry.chooserProfile)]?.choice.label,
+      baselineContextualSelection: chooseContextualSeasonEvent(state, event, telemetry.chooserProfile, "previous")?.choice.label ?? null,
       evidenceWatches: event.decisionContext.evidence?.independentWatches ?? 0,
       hasContact: Boolean(event.decisionContext.contact),
       priorPosture: event.decisionContext.prior?.posture,
+      caseDisposition: event.decisionContext.caseDisposition,
+      deadline: event.decisionContext.deadline,
+      monthlyCashCosts: event.decisionContext.monthlyCashCosts,
+      cash: state.finances?.balance ?? 0,
+      fatigue: state.scout.fatigue,
+      reputation: state.scout.reputation,
       options: options.map(({ choice }) => ({
         label: choice.label, effects: choice.effects, commitCost: choice.commitCost,
         posture: choice.posture, trustDelta: choice.contactTrust?.delta,

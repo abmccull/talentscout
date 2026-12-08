@@ -80,6 +80,7 @@ export function SeasonEventDecision({
   }
 
   const showBalance = choices.some(({ choice }) => Boolean(choice.commitCost));
+  const monthlyCashCosts = event.decisionContext?.monthlyCashCosts;
   const singleWeek = currentWeek === event.endWeek;
   return (
     <div className="min-w-0 space-y-3 break-words">
@@ -100,6 +101,7 @@ export function SeasonEventDecision({
         {reputation !== undefined && <span>Reputation {formatStanding(reputation)}</span>}
         {fatigue !== undefined && <span>Fatigue {Math.round(fatigue)}/100</span>}
         {showBalance && balance !== undefined && <span>Cash {pounds.format(balance)}</span>}
+        {showBalance && monthlyCashCosts !== undefined && <span>Monthly costs at opening {pounds.format(monthlyCashCosts)}</span>}
       </p>
       {weekInProgress && <p className="text-sm">Weekly planning is locked. This choice cannot be recorded now.</p>}
       <ul className="m-0 grid list-none gap-2 p-0" aria-label="Season decision choices">
@@ -108,12 +110,15 @@ export function SeasonEventDecision({
           const cost = choice.commitCost ?? 0;
           const blocked = state ? seasonEventChoiceBlockReason(state, choice) : undefined;
           const trust = choice.contactTrust;
+          const reducesReserve = cost > 0 && balance !== undefined && monthlyCashCosts !== undefined
+            && balance >= cost && balance - cost < monthlyCashCosts;
           return (
             <li key={index} className="min-w-0 space-y-2 border-t border-[var(--border)] py-2">
               <div id={detailsId} className="text-meta text-quiet space-y-1">
                 <p>{choice.description}</p>
                 <p>{effectSummary(choice.effects)}.</p>
                 <p>{cost ? `${pounds.format(cost)} paid when you choose.` : "No cash cost."}</p>
+                {reducesReserve && <p>This fee leaves less cash than one month of the costs shown above.</p>}
                 {trust && <p>{trust.name}&apos;s trust can change by {trust.delta > 0 ? "+" : ""}{trust.delta} when you choose.</p>}
                 {blocked && <p>{blocked}</p>}
               </div>
