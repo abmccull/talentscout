@@ -19,6 +19,7 @@ import { useSettingsStore } from "@/stores/settingsStore";
 
 export interface CareerMomentOverlayProps {
   moment: CareerMoment;
+  hasCareerStoryArchive: boolean;
   onDismiss: () => void;
   onOpenArchive: () => void;
 }
@@ -49,6 +50,7 @@ function humanize(value: string): string {
 /** Accessible, text-authoritative delivery for a persisted career moment. */
 export function CareerMomentOverlay({
   moment,
+  hasCareerStoryArchive,
   onDismiss,
   onOpenArchive,
 }: CareerMomentOverlayProps) {
@@ -160,7 +162,7 @@ export function CareerMomentOverlay({
               onClick={onOpenArchive}
               className="min-h-11 rounded-sm border border-[var(--border)] px-4 text-sm font-semibold transition hover:bg-[var(--surface-interactive)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--signal-focus)]"
             >
-              Open career archive
+              {hasCareerStoryArchive ? "Open career archive" : "Open Career"}
             </button>
             <button
               ref={continueRef}

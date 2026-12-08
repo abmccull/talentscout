@@ -348,6 +348,7 @@ export function CareerScreen() {
   const getClub = useGameStore((state) => state.getClub);
   const setScreen = useGameStore((state) => state.setScreen);
   const selectPlayer = useGameStore((state) => state.selectPlayer);
+  const openFiledReport = useGameStore((state) => state.openFiledReport);
   const unlockSecondarySpecialization = useGameStore(
     (state) => state.unlockSecondarySpecialization,
   );
@@ -706,7 +707,8 @@ export function CareerScreen() {
             selectPlayer(playerId);
             setScreen("playerProfile");
           },
-          onOpenReport: () => setScreen("reportHistory"),
+          scoutId: scout.id,
+          onOpenReport: openFiledReport,
         }}
         courseSummary={courseSummary}
         currentBuildAchievementCount={currentBuildAchievementCount}

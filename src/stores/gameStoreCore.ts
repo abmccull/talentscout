@@ -284,6 +284,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
   // Post-submit listing prompt (transient — not persisted)
   requestedReportId: null,
   requestedClientWork: null,
+  requestedCareerMomentId: null,
   requestedProspectView: "all",
   pendingListingReportId: null,
   dismissPendingListing: () => {
@@ -362,6 +363,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
         isLoaded: true,
         currentScreen: resolveGameScreenForBuild(restoreScreen, true),
         selectedPlayerId: scenarioSafeState.openingCase?.playerId ?? null,
+        requestedCareerMomentId: null,
         playerProfileOrigin: null,
         portfolioReturnView: null,
         scenarioProgress: null,

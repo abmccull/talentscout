@@ -574,6 +574,9 @@ export interface GameStoreState {
   setPendingInternationalCountry: (country: string | null) => void;
   requestedReportId: string | null;
   requestedClientWork: { offerId?: string; playerId?: string } | null;
+  requestedCareerMomentId: string | null;
+  openCareerMomentArchive: (momentId: string) => void;
+  clearCareerMomentArchiveRequest: () => void;
   requestedProspectView: "all" | "unassessed" | "lastVisit";
   openProspectBook: (view: "all" | "unassessed" | "lastVisit") => void;
   openCareerClientWork: (offerId?: string, playerId?: string) => void;

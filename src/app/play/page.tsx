@@ -199,6 +199,9 @@ export default function Home() {
   const hasWeekSummary = useGameStore((s) => s.lastWeekSummary !== null);
   const dismissCelebration = useGameStore((s) => s.dismissCelebration);
   const careerMoments = useGameStore((s) => s.gameState?.careerMoments);
+  const hasCareerStoryArchive = useGameStore((s) => s.gameState?.scout.primarySpecialization === "youth");
+  const viewingCareerStory = useGameStore((s) => s.currentScreen === "career" && s.requestedCareerMomentId !== null);
+  const openCareerMomentArchive = useGameStore((s) => s.openCareerMomentArchive);
   const acknowledgeCareerMoment = useGameStore((s) => s.acknowledgeCareerMoment);
   const suppressCareerMoments = useGameStore((s) => s.suppressCareerMoments);
   const suppressCareerMoment = useGameStore((s) => s.suppressCareerMoment);
@@ -333,7 +336,7 @@ export default function Home() {
     && !showScenario,
   );
   const showCareerMoment = Boolean(
-    activeCareerId && nextCareerMoment
+    activeCareerId && nextCareerMoment && !viewingCareerStory
     && !hasWeekSummary
     && !showCelebration
     && !showInsight
@@ -401,10 +404,8 @@ export default function Home() {
           <CareerMomentOverlay
             moment={nextCareerMoment}
             onDismiss={() => acknowledgeCareerMoment(nextCareerMoment.id)}
-            onOpenArchive={() => {
-              acknowledgeCareerMoment(nextCareerMoment.id);
-              setScreen("career");
-            }}
+            hasCareerStoryArchive={hasCareerStoryArchive}
+            onOpenArchive={() => openCareerMomentArchive(nextCareerMoment.id)}
           />
         )}
     </>
