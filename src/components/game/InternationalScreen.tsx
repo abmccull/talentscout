@@ -69,8 +69,8 @@ function getCountryMeta(key: string): { name: string; leagueCount: number; clubC
 function LocationHUD({ location, week }: { location: string; week: number }) {
   return (
     <header className="min-w-0 text-white">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-300">Scouting world · Week {week}</p>
-      <h1 className="mt-0.5 flex items-center gap-1.5 font-editorial text-lg leading-tight">
+      <p className="hidden text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-300 sm:block">Scouting world · Week {week}</p>
+      <h1 className="flex items-center gap-[6px] font-editorial text-sm leading-tight sm:mt-0.5 sm:text-lg">
         <MapPin size={14} className="shrink-0 text-[var(--accent)]" aria-hidden="true" />
         <span className="truncate">{location}</span>
       </h1>
@@ -91,9 +91,9 @@ function BudgetHUD({ balance }: { balance: number }) {
         : "text-white";
 
   return (
-    <div className="flex min-h-[44px] items-center gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
-      <Wallet size={14} className="text-zinc-300" aria-hidden="true" />
-      <span className={`text-sm font-semibold tabular-nums ${color}`} aria-label={`Available funds: £${balance.toLocaleString()}`}>
+    <div className="flex min-h-[44px] items-center gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-[8px] py-[4px] sm:px-3 sm:py-2">
+      <Wallet size={14} className="hidden text-zinc-300 sm:block" aria-hidden="true" />
+      <span className={`text-xs font-semibold tabular-nums sm:text-sm ${color}`} aria-label={`Available funds: £${balance.toLocaleString()}`}>
         £{balance.toLocaleString()}
       </span>
     </div>
@@ -1048,7 +1048,7 @@ export function InternationalScreen() {
         </div>
 
         <div className="absolute inset-x-3 top-[8px] z-30">
-          <div className="flex items-start justify-between gap-[6px]">
+          <div className="flex items-center justify-between gap-[6px] sm:items-start">
             <div className="min-w-0" data-tutorial-id="travel-location-hud">
               <LocationHUD location={locationName} week={currentWeek} />
             </div>
