@@ -311,6 +311,16 @@ test.describe("World archive comparisons", () => {
     expect(bodySize.overflow).toBeLessThanOrEqual(1);
     await closeArchive.click();
     await expect(archiveTrigger).toBeFocused();
+
+    await outlook.click();
+    const outlookDialog = gamePage.page.getByRole("dialog", { name: "World outlook" });
+    const closeOutlook = outlookDialog.getByRole("button", { name: "Close world outlook" });
+    await expect(closeOutlook).toBeFocused();
+    await expect(outlookDialog.getByText("Recruitment pressure", { exact: true })).toBeInViewport();
+    expect(await outlookDialog.getByTestId("world-outlook-scroll").evaluate((element) => element.clientHeight))
+      .toBeGreaterThan(44);
+    await closeOutlook.press("Escape");
+    await expect(outlook).toBeFocused();
     gamePage.expectNoConsoleErrors();
   });
 });
