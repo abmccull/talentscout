@@ -264,6 +264,16 @@ describe("organic career journey", () => {
     expect(choosePathThroughStore(withNoExtras, "club", noExtras).scout.employmentContract).toMatchObject({
       performanceBonusRate: 0, severanceWeeks: 0, educationBudget: 0, travelBudget: 0,
     });
+    const legacyOpening = {
+      ...choicePoint,
+      scout: { ...choicePoint.scout, careerTier: 3 as const },
+      jobOffers: [{ ...existingOffer, tier: 3 as const, signingBonus: undefined }],
+    };
+    const reviewedOpening = getClubPathOpening(legacyOpening).offer;
+    expect(reviewedOpening?.signingBonus).toBe(0);
+    const legacyEmployment = choosePathThroughStore(legacyOpening, "club", reviewedOpening);
+    expect(legacyEmployment.scout.employmentContract?.signingBonus).toBe(0);
+    expect(legacyEmployment.finances?.balance).toBe(legacyOpening.finances?.balance);
 
     expect(independent.scout).toMatchObject({
       careerPath: "independent",

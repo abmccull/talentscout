@@ -154,9 +154,7 @@ export function getClubPathOpening(state: ClubPathMarket): {
   const existing = state.jobOffers.find(
     (offer) => offer.tier === scout.careerTier && canAcceptJobOffer(offer, currentWeek, currentSeason),
   );
-  if (existing) return { offer: existing, generatedOffers: [] };
-
-  const generatedOffers = generateJobOffersForTier(
+  const generatedOffers = existing ? [] : generateJobOffersForTier(
     createRNG(`${state.seed}-career-path-club-s${currentSeason}w${currentWeek}`),
     scout,
     state.clubs,
@@ -164,7 +162,10 @@ export function getClubPathOpening(state: ClubPathMarket): {
     scout.careerTier,
     getSeasonLength(state.fixtures, currentSeason),
   );
-  return { offer: generatedOffers[0], generatedOffers };
+  const opening = existing ?? generatedOffers[0];
+  // Initial path choice has no signing payout, including in imported higher-tier careers.
+  const offer = opening && opening.tier >= 3 ? { ...opening, signingBonus: 0 } : opening;
+  return { offer, generatedOffers };
 }
 
 /**
