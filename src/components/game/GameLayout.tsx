@@ -817,7 +817,7 @@ export function GameLayout({
         <nav
           ref={mobileNavRef}
           aria-label="Youth Scout workspace"
-          className="fixed inset-x-0 bottom-0 z-30 grid min-h-[calc(4rem+env(safe-area-inset-bottom))] grid-cols-[repeat(auto-fit,minmax(min(100%,4.25em),1fr))] border-t border-white/10 bg-[#0b0e12]/98 px-[4px] pb-[env(safe-area-inset-bottom)] text-xs backdrop-blur md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 flex min-h-[calc(4rem+env(safe-area-inset-bottom))] flex-wrap border-t border-white/10 bg-[#0b0e12]/98 px-[4px] pb-[env(safe-area-inset-bottom)] text-xs backdrop-blur md:hidden"
         >
           {youthWorkspaceItems.map(({ screen, label, icon: Icon }) => {
             const isActive = activeNavScreen === screen;
@@ -830,7 +830,7 @@ export function GameLayout({
                 disabled={isTutorialLocked}
                 title={isTutorialLocked ? "Finish the highlighted tutorial step first" : undefined}
                 aria-current={isActive ? "page" : undefined}
-                className={`flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-1 rounded-md px-0.5 py-[4px] text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 ${firstHourFocus} ${
+                className={`flex min-h-[44px] min-w-[min(44px,100%)] max-w-full flex-[1_0_auto] flex-col items-center justify-center gap-1 rounded-md px-0.5 py-[4px] text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 ${firstHourFocus} ${
                   isTutorialLocked
                     ? "cursor-not-allowed text-zinc-600 opacity-40"
                     : isActive
@@ -839,7 +839,7 @@ export function GameLayout({
                 }`}
               >
                 <Icon size={18} aria-hidden="true" />
-                <span className="max-w-full text-center leading-tight [overflow-wrap:anywhere]">{label}</span>
+                <span className="max-w-full text-center leading-tight [overflow-wrap:break-word]">{label}</span>
               </button>
             );
           })}
