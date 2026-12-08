@@ -448,9 +448,15 @@ export function ConsequenceCinema({
       const destination = requestedStoryId ? storyStageRef.current : headingRef.current;
       destination?.focus({ preventScroll: true });
       destination?.scrollIntoView({ block: "start" });
-      if (requestedStoryId) {
-        // A masthead can push the headline below the fixed navigation when text is enlarged.
-        destination?.querySelector("h3")?.scrollIntoView({ block: "nearest" });
+      const title = requestedStoryId ? destination?.querySelector("h3") : undefined;
+      if (title) {
+        // The browser's nearest alignment does not account for fixed game chrome.
+        const bounds = title.getBoundingClientRect();
+        const margins = getComputedStyle(title);
+        if (bounds.top < parseFloat(margins.scrollMarginTop)
+          || bounds.bottom > window.innerHeight - parseFloat(margins.scrollMarginBottom)) {
+          title.scrollIntoView({ block: "start" });
+        }
       }
     });
     return () => cancelAnimationFrame(focusFrame);
