@@ -400,12 +400,12 @@ const RIVAL_CAMPAIGN_TOPICS: Readonly<Record<string, string>> = {
 const RIVAL_CAMPAIGN_OUTCOMES: Readonly<Record<string, OutcomePresentation>> = {
   success: {
     headline: "Rival campaign contained",
-    body: "Your response held. The rival lost traction and your access held.",
+    body: "Your response held. The rival lost traction in the contest.",
     tone: "positive",
   },
   failure: {
     headline: "Rival campaign gained ground",
-    body: "The rival gained ground after your response and your access weakened.",
+    body: "The rival gained ground after your response.",
     tone: "negative",
   },
   ignored: {
@@ -427,13 +427,18 @@ function outcomeFromFact({ kind, value: payload }: OutcomeFact): OutcomePresenta
     case "ScoutingSpecialEventOutcome": {
       const outcomeLabel = safeString(value, "outcomeLabel")?.trim();
       const branch = safeString(value, "branch");
-      if (!outcomeLabel && branch !== "success" && branch !== "failure") return undefined;
+      const branchSummary = branch === "success" ? "Your response succeeded."
+        : branch === "failure" ? "Your response failed."
+        : undefined;
+      const body = outcomeLabel || branchSummary;
+      if (!body) return undefined;
       return {
         headline: "Scouting event outcome",
-        body: outcomeLabel || (branch === "success"
-          ? "Your response achieved its intended result."
-          : "Your response did not achieve its intended result."),
-        details: recordedDelta("Recorded impact", safeNumber(value, "delta")),
+        body,
+        details: [
+          ...(outcomeLabel && branchSummary ? [branchSummary] : []),
+          ...recordedDelta("Recorded impact", safeNumber(value, "delta")),
+        ],
         tone: branch === "success" ? "positive" : branch === "failure" ? "negative" : "neutral",
       };
     }
@@ -1030,84 +1035,89 @@ function archivedPromiseDetails(record: CareerStoryArchiveRecord): string[] {
   });
 }
 
-function archivedDecisionStories(source: ConsequenceCinemaSource): CareerStory[] {
-  const archive = source.careerStoryArchive;
-  if (!archive) return [];
-  return archive.order.flatMap((recordId) => {
-    const record = archive.records[recordId];
-    if (!record || source.consequenceState.decisions[record.decisionId]) return [];
-    const { latest, earlier } = recordedOutcomes(record.outcomeFacts);
-    const presentation = latest?.outcome;
-    const outcomeDate = latest?.fact.observedAt ?? record.terminalAt;
-    const tone = presentation && presentation.tone !== "neutral" ? presentation.tone : archivedDecisionTone(record);
-    const castName = (entity: EntityRef) => record.cast.find((item) =>
-      item.entity.kind === entity.kind && item.entity.id === entity.id,
-    )?.label ?? humanize(entity.kind);
-    return [{
-      id: `decision:${record.decisionId}`,
-      kind: "resolvedDecision" as const,
-      template: selectCareerStoryTemplate(
-        source.rootSeed,
-        `archive:${record.decisionId}`,
-        "resolvedDecision",
-      ),
+export function buildArchivedDecisionStory(
+  source: ConsequenceCinemaSource,
+  recordId: string,
+): CareerStory | undefined {
+  const record = source.careerStoryArchive?.records[recordId];
+  if (!record || source.consequenceState.decisions[record.decisionId]) return undefined;
+  const { latest, earlier } = recordedOutcomes(record.outcomeFacts);
+  const presentation = latest?.outcome;
+  const outcomeDate = latest?.fact.observedAt ?? record.terminalAt;
+  const tone = presentation && presentation.tone !== "neutral" ? presentation.tone : archivedDecisionTone(record);
+  const castName = (entity: EntityRef) => record.cast.find((item) =>
+    item.entity.kind === entity.kind && item.entity.id === entity.id,
+  )?.label ?? humanize(entity.kind);
+  return {
+    id: `decision:${record.decisionId}`,
+    kind: "resolvedDecision" as const,
+    template: selectCareerStoryTemplate(
+      source.rootSeed,
+      `archive:${record.decisionId}`,
+      "resolvedDecision",
+    ),
+    tone,
+    season: record.terminalAt.season,
+    week: record.terminalAt.week,
+    eyebrow: record.selectionKind === "default" ? "Deadline decision" : "Career archive",
+    title: record.title,
+    subtitle: record.selectedOptionLabel
+      ? `${record.selectedOptionLabel} stayed on your career file.`
+      : "This material decision still lives in your career file.",
+    playerId: record.playerId,
+    reportId: record.reportId,
+    original: {
+      label: "Original judgment",
+      dateLabel: dateLabel(record.offeredAt.season, record.offeredAt.week),
+      headline: record.selectedOptionLabel ?? record.title,
+      body: record.status === "expired"
+        ? "The deadline passed, so the standing option became the decision."
+        : "That course was locked into your career file.",
+      details: record.knownTradeoffs,
+    },
+    outcome: {
+      label: "Archived consequence",
+      dateLabel: dateLabel(outcomeDate.season, outcomeDate.week),
+      headline: presentation?.headline ?? (record.status === "expired" ? "Decision expired" : "Decision resolved"),
+      body: presentation?.body ?? "The archive confirms the decision. The later case result remains unverified.",
+      details: [
+        ...(presentation?.details ?? []),
+        ...archivedReactionDetails(record, castName),
+        ...archivedPromiseDetails(record),
+      ],
+    },
+    memories: record.stakeholderReactions.map((reaction, index) => ({
+      id: `${record.id}:reaction:${index}`,
+      holder: castName(reaction.stakeholder),
+      summary: reaction.tags.map(humanize).join(" · ") || "Remembered the decision",
+      intensity: Math.min(100, Math.max(0, Math.abs(reaction.valence))),
+      salience: Math.min(100, Math.max(0, record.significance)),
+      tone: reaction.valence > 0 ? "positive" as const : reaction.valence < 0 ? "negative" as const : "neutral" as const,
+    })),
+    obligations: record.obligations.map((obligation) => ({
+      id: obligation.id,
+      parties: `${castName(obligation.debtor)} → ${castName(obligation.creditor)}`,
+      terms: obligation.terms,
+      status: obligation.status as Obligation["status"],
+      timing: obligation.resolvedAt
+        ? dateLabel(obligation.resolvedAt.season, obligation.resolvedAt.week)
+        : "Recorded",
+      resolution: obligation.resolutionNote,
+    })),
+    callbackLine: selectCareerStoryCallback(
+      source.rootSeed,
+      `archive:${record.decisionId}`,
+      "resolvedDecision",
       tone,
-      season: record.terminalAt.season,
-      week: record.terminalAt.week,
-      eyebrow: record.selectionKind === "default" ? "Deadline decision" : "Career archive",
-      title: record.title,
-      subtitle: record.selectedOptionLabel
-        ? `${record.selectedOptionLabel} stayed on your career file.`
-        : "This material decision still lives in your career file.",
-      playerId: record.playerId,
-      reportId: record.reportId,
-      original: {
-        label: "Original judgment",
-        dateLabel: dateLabel(record.offeredAt.season, record.offeredAt.week),
-        headline: record.selectedOptionLabel ?? record.title,
-        body: record.status === "expired"
-          ? "The deadline passed, so the standing option became the decision."
-          : "That course was locked into your career file.",
-        details: record.knownTradeoffs,
-      },
-      outcome: {
-        label: "Archived consequence",
-        dateLabel: dateLabel(outcomeDate.season, outcomeDate.week),
-        headline: presentation?.headline ?? (record.status === "expired" ? "Decision expired" : "Decision resolved"),
-        body: presentation?.body ?? "The archive confirms the decision. The later case result remains unverified.",
-        details: [
-          ...(presentation?.details ?? []),
-          ...archivedReactionDetails(record, castName),
-          ...archivedPromiseDetails(record),
-        ],
-      },
-      memories: record.stakeholderReactions.map((reaction, index) => ({
-        id: `${record.id}:reaction:${index}`,
-        holder: castName(reaction.stakeholder),
-        summary: reaction.tags.map(humanize).join(" · ") || "Remembered the decision",
-        intensity: Math.min(100, Math.max(0, Math.abs(reaction.valence))),
-        salience: Math.min(100, Math.max(0, record.significance)),
-        tone: reaction.valence > 0 ? "positive" as const : reaction.valence < 0 ? "negative" as const : "neutral" as const,
-      })),
-      obligations: record.obligations.map((obligation) => ({
-        id: obligation.id,
-        parties: `${castName(obligation.debtor)} → ${castName(obligation.creditor)}`,
-        terms: obligation.terms,
-        status: obligation.status as Obligation["status"],
-        timing: obligation.resolvedAt
-          ? dateLabel(obligation.resolvedAt.season, obligation.resolvedAt.week)
-          : "Recorded",
-        resolution: obligation.resolutionNote,
-      })),
-      callbackLine: selectCareerStoryCallback(
-        source.rootSeed,
-        `archive:${record.decisionId}`,
-        "resolvedDecision",
-        tone,
-      ),
-      secondaryEvents: earlier,
-    }];
-  });
+    ),
+    secondaryEvents: earlier,
+  };
+}
+
+function archivedDecisionStories(source: ConsequenceCinemaSource): CareerStory[] {
+  return (source.careerStoryArchive?.order ?? []).flatMap((recordId) =>
+    buildArchivedDecisionStory(source, recordId) ?? [],
+  );
 }
 
 export function buildCareerStoryReel(

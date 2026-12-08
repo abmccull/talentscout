@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildArchivedDecisionStory,
   buildCareerStoryReel,
   type ConsequenceCinemaSource,
 } from "@/components/game/consequence-cinema/consequenceCinemaModel";
@@ -88,9 +89,14 @@ function storyBeforeAndAfter(
   }).archive;
   const compacted = maintainConsequenceLifecycle(live, { season: 5, week: 1 }).state;
   expect(compacted.decisions[decision.id]).toBeUndefined();
+  const liveSource = cinemaSource(live, archive);
+  const compactedSource = cinemaSource(compacted, archive);
   return {
-    live: buildCareerStoryReel(cinemaSource(live, archive))[0],
-    archived: buildCareerStoryReel(cinemaSource(compacted, archive))[0],
+    live: buildCareerStoryReel(liveSource)[0],
+    archived: buildCareerStoryReel(compactedSource)[0],
+    liveSource,
+    compactedSource,
+    recordId: archive.order[0],
   };
 }
 
@@ -120,7 +126,7 @@ describe("career story archive and consequence cinema", () => {
     ["CareerCrossroadsOutcome", { succeeded: false, reputationDelta: -5 }, "Career crossroads outcome", "The recorded career gamble failed."],
     ["RivalOrganizationOpportunityResolved", { resolution: "success", reputationDelta: 3, fatigueDelta: 2 }, "Counter-scouting move succeeded", "Your move worked and the rival organization lost ground."],
     ["rivalCampaignResolved", { resolution: "success", campaignKind: "territoryLock" }, "Rival campaign contained", "The rival lost traction"],
-    ["rivalCampaignResolved", { resolution: "failure" }, "Rival campaign gained ground", "your access weakened"],
+    ["rivalCampaignResolved", { resolution: "failure" }, "Rival campaign gained ground", "The rival gained ground after your response."],
     ["rivalCampaignResolved", { resolution: "ignored" }, "Rival pressure left unanswered", "The rival kept the initiative"],
     ["rivalCampaignResolved", { resolution: "expired" }, "Rival response window closed", "The window closed before you acted"],
     ["professionalCaseCallback", "opening", "The case opened up", "created a later opportunity"],
@@ -140,6 +146,17 @@ describe("career story archive and consequence cinema", () => {
     expect(archived.outcome.details).toEqual(live.outcome.details);
     expect(archived.outcome.dateLabel).toBe("Season 1, week 4");
     if (headline === "Rival campaign contained") expect(archived.outcome.details).toEqual(["Territory access"]);
+    if (headline === "Scouting event outcome") expect(archived.outcome.details).toContain("Your response succeeded.");
+  });
+
+  it("opens a single compacted record using its archive ID", () => {
+    const { archived, liveSource, compactedSource, recordId } = storyBeforeAndAfter([
+      fixtureFact("ScoutingSpecialEventOutcome", { branch: "failure", outcomeLabel: "The embargo holds or unravels" }),
+    ]);
+    expect(archived.outcome.details).toEqual(["Your response failed."]);
+    expect(buildArchivedDecisionStory(compactedSource, recordId)).toEqual(archived);
+    expect(buildArchivedDecisionStory(compactedSource, "missing archive ID")).toBeUndefined();
+    expect(buildArchivedDecisionStory(liveSource, recordId)).toBeUndefined();
   });
 
   it("keeps dated follow-up outcomes in order and ignores later choice markers, raw fields and private facts", () => {
