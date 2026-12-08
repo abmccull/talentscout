@@ -949,8 +949,9 @@ function archivedDecisionStories(source: ConsequenceCinemaSource): CareerStory[]
 export function buildCareerStoryReel(
   source: ConsequenceCinemaSource,
   limit = 24,
+  includeStoryId?: string,
 ): CareerStory[] {
-  return [
+  const sortedStories = [
     ...recommendationStories(source),
     ...movementStories(source),
     ...decisionStories(source),
@@ -961,6 +962,11 @@ export function buildCareerStoryReel(
       right.season - left.season
       || right.week - left.week
       || left.id.localeCompare(right.id),
-    )
-    .slice(0, Math.max(0, limit));
+    );
+  const recentStories = sortedStories.slice(0, Math.max(0, limit));
+  if (!includeStoryId || recentStories.length === 0 || recentStories.some((story) => story.id === includeStoryId)) {
+    return recentStories;
+  }
+  const requestedStory = sortedStories.find((story) => story.id === includeStoryId);
+  return requestedStory ? [...recentStories.slice(0, -1), requestedStory] : recentStories;
 }

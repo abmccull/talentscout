@@ -412,11 +412,9 @@ export function ConsequenceCinema({
 }: ConsequenceCinemaProps) {
   const { playSFX } = useAudio();
   const emotionalAudioCues = useSettingsStore((state) => state.emotionalAudioCues);
-  const stories = useMemo(() => buildCareerStoryReel(source), [source]);
-  const requestedStory = requestedMomentId
-    ? stories.find((story) => story.id === `career-moment:${requestedMomentId}`)
-    : undefined;
-  const requestedStoryId = requestedStory?.id ?? null;
+  const requestedStoryKey = requestedMomentId ? `career-moment:${requestedMomentId}` : undefined;
+  const stories = useMemo(() => buildCareerStoryReel(source, undefined, requestedStoryKey), [source, requestedStoryKey]);
+  const requestedStoryId = stories.find((story) => story.id === requestedStoryKey)?.id ?? null;
   const [selectedStoryId, setSelectedStoryId] = useState<string | null>(requestedStoryId ?? stories[0]?.id ?? null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -509,7 +507,7 @@ export function ConsequenceCinema({
 
       {requestedMomentId && !requestedStoryId && (
         <p id="career-story-request-note" className="px-4 pt-3 text-sm text-quiet sm:px-5">
-          This moment is outside the recent story reel. Browse the stories available below.
+          This moment’s story is unavailable. Browse the other archived stories below.
         </p>
       )}
       {stories.length === 0 || !selectedStory ? (

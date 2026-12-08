@@ -110,7 +110,7 @@ test("a moment opens its archived story and the original owned report", async ({
   gamePage.expectNoConsoleErrors();
 });
 
-test("an older moment opens the bounded archive and explains what is shown", async ({ gamePage, page }) => {
+test("an older retained moment opens in the bounded archive", async ({ gamePage, page }) => {
   await gamePage.goto();
   await gamePage.injectState({ currentSeason: 3, currentWeek: 27 });
   await page.evaluate((target) => {
@@ -139,7 +139,20 @@ test("an older moment opens the bounded archive and explains what is shown", asy
   await expect(page.getByRole("tab", { name: "Track Record" })).toHaveAttribute("aria-selected", "true");
   const heading = page.getByRole("heading", { name: "Career story reel" });
   await expect(heading).toBeFocused();
-  await expect(heading).toHaveAccessibleDescription("This moment is outside the recent story reel. Browse the stories available below.");
+  const archivedStory = page.getByRole("region", { name: "Selected career story: " + targetMoment.title });
+  await expect(archivedStory).toBeVisible();
+  await expect(page.locator("[data-story-selector]")).toHaveCount(24);
+
+  await page.evaluate((momentId) => {
+    const store = (window as unknown as GameWindow).__GAME_STORE__;
+    const state = store.getState().gameState!;
+    const careerMoments = state.careerMoments!;
+    store.setState({ gameState: {
+      ...state,
+      careerMoments: { ...careerMoments, history: careerMoments.history.filter((entry) => entry.moment.id !== momentId) },
+    } });
+  }, targetMoment.id);
+  await expect(heading).toHaveAccessibleDescription("This moment’s story is unavailable. Browse the other archived stories below.");
   await expect(page.getByRole("region", { name: "Selected career story: More recent case 24" })).toBeVisible();
   gamePage.expectNoConsoleErrors();
 });
