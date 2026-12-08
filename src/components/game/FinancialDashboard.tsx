@@ -795,7 +795,7 @@ export function FinancialDashboard() {
                   <CardHeader className="pb-3">
                     <CardTitle as="h2" className="flex items-center gap-2 text-sm">
                       <FileText size={14} className="text-amber-400" aria-hidden="true" />
-                      Active Retainers
+                      Retainers
                       <span className="ml-auto text-xs text-zinc-500 font-normal">
                         {activeRetainers.length} active
                       </span>
@@ -873,8 +873,28 @@ export function FinancialDashboard() {
                               <Badge variant="warning" className="text-[10px]">Suspended</Badge>
                             </div>
                             <div className="text-zinc-500">
-                              Tier {r.tier} — {formatCurrency(r.monthlyFee)}/mo
+                              Tier {r.tier} · {formatCurrency(r.monthlyFee)}/mo · {r.reportsDeliveredThisMonth}/{r.requiredReportsPerMonth} reports
                             </div>
+                            <p className="my-1.5 leading-4 text-zinc-300">
+                              Meet the quota to restore the contract and receive payment
+                              {r.nextSettlementSeason !== undefined && r.nextSettlementWeek !== undefined
+                                ? ` at the close of Season ${r.nextSettlementSeason}, Week ${r.nextSettlementWeek}.`
+                                : " at the next settlement."}
+                            </p>
+                            {r.brief && (
+                              <p className="mb-2 text-[10px] leading-4 text-zinc-400">
+                                {r.brief.description} Quality floor {r.brief.minimumReportQuality}.
+                              </p>
+                            )}
+                            <RetainerReportDelivery contractId={r.id} clientName={getClubName(r.clubId)} />
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-6 text-[11px]"
+                              onClick={() => cancelRetainerContract(r.id)}
+                            >
+                              Cancel
+                            </Button>
                           </div>
                         ))}
                         {activeRetainers.length > 0 && (

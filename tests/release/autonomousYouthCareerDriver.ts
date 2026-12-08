@@ -1,9 +1,16 @@
 import { canResolveSeasonEvent, getSeasonEventChoiceOptions, getSupportedSeasonEventEffects, seasonEventChoiceBlockReason } from "@/engine/core/seasonEventEffects";
 import { canAcceptJobOffer } from "@/engine/career/progression";
 import { countPlacementPositionCompetition, getProspectOffers, hasPlacementMandate } from "@/engine/youth/placementOffers";
+import { candidateWatches, employerVacancyCandidates, isLiveEmployerVacancy } from "@/engine/youth/employerVacancy";
 import { createRNG } from "@/engine/rng";
 import { isCareerRecoveryBlockingOffers } from "@/engine/career/recovery";
 import { attemptCareerTierAdvancement, canChooseCareerPath } from "@/engine/career/pathChoice";
+import { eligibleRetainerOfferReports, eligibleRetainerReports, reportsMatchingRetainerBrief, retainerHasDeliveryWindow } from "@/engine/finance/authoredRetainerDelivery";
+import { CLIENT_PITCH_COST, selectShowcaseReport } from "@/engine/finance/clientRelationships";
+import { buildYouthRetainerBrief } from "@/engine/finance/retainerBriefs";
+import { canIntroduceAtClub, isClubBlacklisted } from "@/engine/network/clubAccess";
+import { resolvePlayerEntity } from "@/lib/playerResolution";
+import { normalizeCountryKey } from "@/lib/country";
 import {
   deriveCareerFingerprintAuthority,
   deriveCareerFingerprintProjection,
@@ -19,6 +26,8 @@ import type {
   Player,
   QuickScoutPriorities,
   ReportListing,
+  RetainerBrief,
+  RetainerContract,
   ScoutReport,
   SeasonEvent,
   SeasonEventChoice,
@@ -32,8 +41,8 @@ import type { DelegationPolicyId, WeeklyIntentId } from "@/engine/core/weeklyStr
 import { reconcileInboxActionRequirements } from "@/engine/world/inboxActionAuthority";
 import { useGameStore } from "@/stores/gameStore";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
-import { canScheduleActivity, getScheduledActivityInstances, isForcedRestRequired, removeActivity } from "@/engine/core/calendar";
-import { addGameWeeks, gameDateOrdinal, isGameDateAtOrAfter } from "@/engine/core/gameDate";
+import { ACTIVITY_SLOT_COSTS, canScheduleActivity, getScheduledActivityInstances, isForcedRestRequired, removeActivity } from "@/engine/core/calendar";
+import { addGameWeeks, gameDateOrdinal, gameWeeksBetween, isGameDateAtOrAfter } from "@/engine/core/gameDate";
 import { getPlacementPitchOptions } from "@/engine/youth/placement";
 
 const INTENT_ROTATION: WeeklyIntentId[] = [
@@ -244,6 +253,11 @@ export interface AutonomousCareerTelemetry {
     cash: number; fatigue: number; reputation: number;
     options: Array<Pick<SeasonEventChoice, "label" | "effects" | "commitCost" | "posture"> & { trustDelta?: number }>;
   }[];
+  retainerReportsSent: number;
+  clientPitchesMade: number;
+  employerTrialsBooked: number;
+  additionalWorkReceipts: Array<{ season: number; week: number; kind: "reportDelivery" | "pitch" | "academyTrial"; clubId: string;
+    contractId?: string; reportId?: string; offered?: boolean; briefId?: string; playerId?: string }>;
   narrativeChoices: number;
   narrativeAcknowledgements: number;
   consequenceChoices: number;
@@ -348,6 +362,10 @@ function createTelemetry(
     seasonEventChoices: 0,
     seasonEventChoicesByLabel: {},
     seasonEventChoiceReceipts: [],
+    retainerReportsSent: 0,
+    clientPitchesMade: 0,
+    employerTrialsBooked: 0,
+    additionalWorkReceipts: [],
     narrativeChoices: 0,
     narrativeAcknowledgements: 0,
     consequenceChoices: 0,
@@ -361,6 +379,9 @@ function recordMeaningfulDecision(
     | "acceptedMarketplaceBids"
     | "acceptedExclusiveUpgradeBids"
     | "acceptedRetainerOffers"
+    | "retainerReportsSent"
+    | "clientPitchesMade"
+    | "employerTrialsBooked"
     | "declinedRetainerOffers"
     | "declinedConsultingOffers"
     | "careerPathChoices"
@@ -407,8 +428,11 @@ function buildPriorities(
     if (observation.scoutId !== state.scout.id) continue;
     observedCounts.set(observation.playerId, (observedCounts.get(observation.playerId) ?? 0) + 1);
   }
+  const due = retainerWorkByDeadline(state)[0]?.brief;
+  const briefTargets = due ? new Set([...observedCounts.keys()].filter(id => fitsRetainerBrief(state, id, due))) : undefined;
   const targetPlayerIds = [...observedCounts.entries()]
-    .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
+    .sort((left, right) => Number(briefTargets?.has(right[0]) ?? false) - Number(briefTargets?.has(left[0]) ?? false)
+      || right[1] - left[1] || left[0].localeCompare(right[0]))
     .slice(0, 3)
     .map(([playerId]) => playerId);
   return {
@@ -759,6 +783,12 @@ function authorReports(telemetry: AutonomousCareerTelemetry): void {
 
   const maxReportsThisWeek = state.scout.careerPathChosen ? 2 : 1;
   const ready = getReportCandidates(state);
+  const due = retainerWorkByDeadline(state)[0]?.brief;
+  if (due) {
+    const current = state;
+    const inBrief = new Set(ready.filter(candidate => fitsRetainerBrief(current, candidate.playerId, due)).map(candidate => candidate.playerId));
+    ready.sort((a, b) => Number(inBrief.has(b.playerId)) - Number(inBrief.has(a.playerId)));
+  }
   if (needsBroaderEmploymentPortfolio(state, telemetry.chooserProfile)) {
     ready.sort((a, b) => Number(!!a.priorReport) - Number(!!b.priorReport));
   }
@@ -899,10 +929,8 @@ export function resolveCommercialInbox(telemetry: AutonomousCareerTelemetry): vo
       if (!choice) break;
       if (choice.exclusiveUpgrade) {
         store.acceptExclusiveUpgradeBid(choice.bid.id);
-        recordMeaningfulDecision(telemetry, "acceptedExclusiveUpgradeBids");
       } else {
         store.acceptMarketplaceBid(choice.bid.id);
-        recordMeaningfulDecision(telemetry, "acceptedMarketplaceBids");
       }
       const refreshedListing = useGameStore.getState().gameState?.finances?.reportListings.find(
         (listing) => listing.id === listingId,
@@ -911,7 +939,81 @@ export function resolveCommercialInbox(telemetry: AutonomousCareerTelemetry): vo
         (bid) => bid.status === "pending",
       ).length ?? 0;
       if (pendingAfter >= pendingBefore) break;
+      recordMeaningfulDecision(telemetry, choice.exclusiveUpgrade ? "acceptedExclusiveUpgradeBids" : "acceptedMarketplaceBids");
     }
+  }
+}
+
+function fitsRetainerBrief(state: GameState, playerId: string, brief: RetainerBrief): boolean {
+  const person = resolvePlayerEntity(state, playerId);
+  if (!person || person.isRetired || !brief.targetPositions.includes(person.player.position)
+    || person.player.age < brief.ageRange[0] || person.player.age > brief.ageRange[1]) return false;
+  if (!brief.country) return true;
+  const club = state.clubs[person.player.clubId];
+  const country = person.unsignedYouth?.country ?? (club && state.leagues[club.leagueId]?.country);
+  return normalizeCountryKey(country) === normalizeCountryKey(brief.country);
+}
+
+function retainerWorkByDeadline(state: GameState): RetainerContract[] {
+  const date = { season: state.currentSeason, week: state.currentWeek };
+  return (state.finances?.retainerContracts ?? []).filter(contract => retainerHasDeliveryWindow(contract, date)
+    && contract.reportsDeliveredThisMonth < contract.requiredReportsPerMonth)
+    .sort((a, b) => (a.nextSettlementSeason ?? Infinity) - (b.nextSettlementSeason ?? Infinity)
+      || (a.nextSettlementWeek ?? Infinity) - (b.nextSettlementWeek ?? Infinity)
+      || Number(b.status === "suspended") - Number(a.status === "suspended") || a.id.localeCompare(b.id));
+}
+
+export function deliverDueRetainerReports(telemetry: AutonomousCareerTelemetry): void {
+  const state = useGameStore.getState().gameState;
+  if (state?.scout.careerPath !== "independent" || state.scout.careerPathChosen !== true) return;
+  for (const contract of retainerWorkByDeadline(state)) {
+    const remaining = contract.requiredReportsPerMonth - contract.reportsDeliveredThisMonth;
+    for (let i = 0; i < remaining; i += 1) {
+      const current = useGameStore.getState().gameState;
+      if (!current) break;
+      const report = eligibleRetainerReports(current, contract.id)
+        .sort((a, b) => b.qualityScore - a.qualityScore || a.id.localeCompare(b.id))[0];
+      if (!report) break;
+      useGameStore.getState().deliverRetainerReport(contract.id, report.id);
+      const receipt = useGameStore.getState().gameState?.reports[report.id]?.retainerDelivery;
+      if (receipt?.contractId !== contract.id || receipt.week !== current.currentWeek || receipt.season !== current.currentSeason) break;
+      recordMeaningfulDecision(telemetry, "retainerReportsSent");
+      telemetry.additionalWorkReceipts.push({ ...receipt, reportId: report.id, kind: "reportDelivery" });
+    }
+  }
+}
+
+function pitchForServiceableRetainer(telemetry: AutonomousCareerTelemetry): void {
+  const store = useGameStore.getState();
+  const state = store.gameState;
+  const finances = state?.finances;
+  if (!state || !finances || !state.scout.careerPathChosen || state.scout.careerPath !== "independent"
+    || state.scout.careerTier !== 2 || (finances.pendingRetainerOffers?.length ?? 0)
+    || finances.retainerContracts.some(contract => contract.status !== "cancelled")
+    || isForcedRestRequired(state.scout.fatigue)
+    || finances.balance < chooserProfile(telemetry.chooserProfile).highTierCourseReserve + CLIENT_PITCH_COST) return;
+  const date = { season: state.currentSeason, week: state.currentWeek };
+  if (finances.clientPitchHistory?.some(pitch => !isGameDateAtOrAfter(date, pitch.eligibleAt))) return;
+  const contacts = Object.values(state.contacts);
+  const shareable = Object.values(state.reports).filter(report => report.scoutId === state.scout.id && !report.retainerDelivery
+    && !report.creditedClientClubId && !report.staffVacancySource && report.qualityScore >= 60);
+  if (!shareable.length) return;
+  const clubs = Object.values(state.clubs).filter(club => !isClubBlacklisted(finances, club.id))
+    .map(club => ({ club, referral: contacts.some(contact => canIntroduceAtClub(contact, club, date)) }))
+    .sort((a, b) => Number(b.referral) - Number(a.referral) || a.club.id.localeCompare(b.club.id));
+  for (const { club, referral } of clubs) {
+    const brief = buildYouthRetainerBrief(club, state.players, club.reputation >= 40 ? 2 : 1);
+    if (!shareable.some(report => fitsRetainerBrief(state, report.playerId, brief))
+      || !reportsMatchingRetainerBrief(state, club.id, brief).length) continue;
+    if (!referral && !selectShowcaseReport(state, club.id)) continue;
+    store.pitchToClient(club.id, referral ? "referral" : "showcase");
+    const next = useGameStore.getState().gameState?.finances;
+    if (!next?.clientPitchHistory?.some(pitch => pitch.clubId === club.id
+      && pitch.pitchedAt.week === date.week && pitch.pitchedAt.season === date.season)) return;
+    recordMeaningfulDecision(telemetry, "clientPitchesMade");
+    telemetry.additionalWorkReceipts.push({ ...date, kind: "pitch", clubId: club.id,
+      offered: next.pendingRetainerOffers.some(offer => offer.clubId === club.id) });
+    return;
   }
 }
 
@@ -922,25 +1024,71 @@ function resolveAgencyOffers(telemetry: AutonomousCareerTelemetry): void {
   const profile = chooserProfile(telemetry.chooserProfile);
 
   const finances = state.finances;
-  const activeRetainers = finances.retainerContracts.filter((contract) => contract.status === "active").length;
+  const activeRetainers = finances.retainerContracts.filter((contract) => contract.status !== "cancelled").length;
   const profileCap = state.scout.careerTier >= 4 ? 3 : state.scout.careerTier >= 3 ? 2 : 1;
   const maxRetainers = Math.max(1, profileCap + profile.retainerLimitOffset);
   let accepted = activeRetainers;
 
-  for (const contract of [...(finances.pendingRetainerOffers ?? [])]) {
-    if (accepted < maxRetainers) {
+  const independent = state.scout.careerPathChosen === true && state.scout.careerPath === "independent";
+  const offers = independent ? (finances.pendingRetainerOffers ?? []).map(contract => ({
+    contract, ready: eligibleRetainerOfferReports(state, contract).length,
+  })).sort((a, b) => b.ready - a.ready) : [];
+  for (const { contract, ready } of offers) {
+    if (accepted < maxRetainers && ready > 0) {
       store.acceptRetainerContract(contract);
-      accepted += 1;
-      recordMeaningfulDecision(telemetry, "acceptedRetainerOffers");
-    } else {
+      if (useGameStore.getState().gameState?.finances?.retainerContracts.some(current => current.id === contract.id)) {
+        accepted += 1;
+        recordMeaningfulDecision(telemetry, "acceptedRetainerOffers");
+      }
+    } else if (accepted >= maxRetainers) {
       store.declineRetainerOffer(contract.id);
-      recordMeaningfulDecision(telemetry, "declinedRetainerOffers");
+      if (!useGameStore.getState().gameState?.finances?.pendingRetainerOffers.some(offer => offer.id === contract.id)) {
+        recordMeaningfulDecision(telemetry, "declinedRetainerOffers");
+      }
     }
   }
 
   for (const contract of [...(finances.pendingConsultingOffers ?? [])]) {
     store.declineConsultingOffer(contract.id);
-    recordMeaningfulDecision(telemetry, "declinedConsultingOffers");
+    if (!useGameStore.getState().gameState?.finances?.pendingConsultingOffers.some(offer => offer.id === contract.id)) {
+      recordMeaningfulDecision(telemetry, "declinedConsultingOffers");
+    }
+  }
+}
+
+function bookOpenAcademyTrial(telemetry: AutonomousCareerTelemetry): void {
+  const store = useGameStore.getState();
+  const state = store.gameState;
+  if (state?.scout.careerPath !== "club" || state.scout.fatigue >= 65 || isWeekPlanningLocked(state)) return;
+  const footprint = { type: "academyTrialDay", slots: ACTIVITY_SLOT_COSTS.academyTrialDay, description: "Academy trial" } as const;
+  const day = state.schedule.activities.findIndex((_activity, index) =>
+    canScheduleActivity(state.schedule, footprint, index, state.scout));
+  if (day < 0) return;
+  const date = { season: state.currentSeason, week: state.currentWeek };
+  for (const brief of Object.values(state.youthRecruitmentBriefs)) {
+    if ((brief.employerChoice && brief.employerChoice.kind !== "trial") || !isLiveEmployerVacancy(state, brief)) continue;
+    const due = { season: brief.expiresSeason, week: brief.expiresWeek };
+    const lead = gameWeeksBetween(state.fixtures, date, due);
+    if (lead < 2 || lead > 4) continue;
+    const prospect = employerVacancyCandidates(state, brief).find(candidate =>
+      (!brief.employerChoice || brief.employerChoice.playerId === candidate.player.id)
+      && !brief.employerTrials?.[candidate.player.id] && candidateWatches(state, candidate.player.id).length > 0);
+    if (!prospect) continue;
+    if (state.finances?.ordinaryFixtureBookings?.some(booking =>
+      booking.eventId === prospect.player.id && booking.mode !== "coAttend")) continue;
+    store.chooseAcademyCandidate(brief.id, "trial", prospect.player.id);
+    const trial = store.getAvailableCalendarActivities().find(activity =>
+      activity.type === "academyTrialDay" && activity.employerTrialBriefId === brief.id && activity.targetId === prospect.player.id);
+    if (!trial) return;
+    store.scheduleActivity(trial, day);
+    const current = useGameStore.getState().gameState;
+    const booked = current?.schedule.activities[day];
+    if (booked?.employerTrialBriefId !== brief.id || booked.targetId !== prospect.player.id
+      || current?.youthRecruitmentBriefs[brief.id]?.employerChoice?.playerId !== prospect.player.id) return;
+    recordMeaningfulDecision(telemetry, "employerTrialsBooked");
+    telemetry.additionalWorkReceipts.push({ ...date, kind: "academyTrial", clubId: brief.clubId,
+      briefId: brief.id, playerId: prospect.player.id });
+    return;
   }
 }
 
@@ -1244,6 +1392,7 @@ export async function driveAutonomousYouthCareerWeek(
     if (options.planWeek) {
       options.planWeek(useGameStore.getState().gameState!);
     } else {
+      bookOpenAcademyTrial(telemetry);
       store.autoSchedule(buildPriorities(state, telemetry));
       completeScheduledPlacementDestinations();
       ensureCourseStudyScheduled();
@@ -1314,9 +1463,11 @@ export function stabilizeAutonomousCareerState(
   resolveNarrativeAndConsequenceChoices(telemetry);
   authorReports(telemetry);
   chooseCareerPathIfReady(telemetry);
+  pitchForServiceableRetainer(telemetry);
+  resolveAgencyOffers(telemetry);
+  deliverDueRetainerReports(telemetry);
   listFreshReports(telemetry);
   resolveCommercialInbox(telemetry);
-  resolveAgencyOffers(telemetry);
   enrollCourseIfAffordable(telemetry);
   reviewActionableInbox();
 }

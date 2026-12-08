@@ -276,6 +276,8 @@ export interface SeasonEventChoice {
   /** Named relationship consequence applied once when committing. */
   contactTrust?: { contactId: string; name: string; delta: number };
   posture?: "present" | "reserve" | "share";
+  /** This limited briefing communicates the filed evidence to its audience. */
+  sharedEvidence?: boolean;
 }
 
 export type SeasonalDecisionType = "earlySeasonAssessment" | "injuryCrisisPeriod" | "midSeasonReview" | "springRevival";
@@ -303,6 +305,7 @@ export interface SeasonalDecisionMemory {
   playerId?: string;
   reportId?: string;
   contactId?: string;
+  sharedEvidence?: boolean;
 }
 
 export type SeasonEventType =

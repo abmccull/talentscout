@@ -443,6 +443,7 @@ export function resolveSeasonEventChoice(
       ...state.seasonalDecisionMemory,
       [event.type]: {
         season: state.currentSeason, week: state.currentWeek, label: selected.label, posture: selected.posture,
+        ...(selected.sharedEvidence && { sharedEvidence: true }),
         ...(event.decisionContext?.evidence && {
           playerId: event.decisionContext.evidence.playerId, reportId: event.decisionContext.evidence.reportId,
         }),

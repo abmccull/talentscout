@@ -1,10 +1,11 @@
-import type { GameState, ScoutReport } from "../core/types";
+import type { GameDate, GameState, RetainerBrief, RetainerContract, ScoutReport } from "../core/types";
 import { gameDateOrdinal } from "../core/gameDate";
 import { getScoutingSourceKey } from "../scout/abilityProjection";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { normalizeCountryKey } from "@/lib/country";
 import { canPitchPlacementReport } from "../youth/placementOffers";
 import { readDecisionEvidenceObservationIds } from "../reports/archivedDecisionEvidence";
+import { getFiledReportAction } from "../reports/reportAccountability";
 import { getCommissionDisclosureRisk } from "../youth/caseWork";
 import { ensureClientRelationship, recordClientDelivery } from "./clientRelationships";
 import { isValidYouthRetainerBrief } from "./retainerBriefs";
@@ -22,18 +23,22 @@ function citedSources(state: GameState, report: ScoutReport, playerId: string) {
   });
 }
 
-/** Uses retained named evidence and the recipient's actual contract and disclosure rights. */
-export function eligibleRetainerReports(state: GameState, contractId: string): ScoutReport[] {
-  const finances = state.finances;
-  const contract = finances?.retainerContracts.find(item => item.id === contractId);
-  if (!finances || state.scout.careerPath !== "independent" || finances.careerPath !== "independent"
-    || !contract || contract.status !== "active" || !state.clubs[contract.clubId]
-    || contract.reportsDeliveredThisMonth >= contract.requiredReportsPerMonth
-    || !isValidYouthRetainerBrief(contract.brief)) return [];
-  const now = gameDateOrdinal({ week: state.currentWeek, season: state.currentSeason });
+/** Work can recover a suspended contract by its next invoice close. */
+export function retainerHasDeliveryWindow(contract: RetainerContract, date: GameDate): boolean {
+  if (contract.status !== "active" && contract.status !== "suspended") return false;
+  const now = gameDateOrdinal(date);
   if (contract.startSeason !== undefined && contract.startWeek !== undefined
-    && gameDateOrdinal({ season: contract.startSeason, week: contract.startWeek }) > now) return [];
-  const { brief, clubId } = contract;
+    && gameDateOrdinal({ season: contract.startSeason, week: contract.startWeek }) > now) return false;
+  return contract.nextSettlementSeason === undefined || contract.nextSettlementWeek === undefined
+    || gameDateOrdinal({ season: contract.nextSettlementSeason, week: contract.nextSettlementWeek }) >= now;
+}
+
+/** Shared evidence fit for a dated contract or prospective client brief. */
+export function reportsMatchingRetainerBrief(state: GameState, clubId: string, brief: RetainerBrief | undefined): ScoutReport[] {
+  const finances = state.finances;
+  if (!finances || state.scout.careerPath !== "independent" || finances.careerPath !== "independent"
+    || !state.clubs[clubId] || !isValidYouthRetainerBrief(brief)) return [];
+  const now = gameDateOrdinal({ week: state.currentWeek, season: state.currentSeason });
   const reports = Object.values(state.reports);
   const superseded = new Set(reports.map(report => report.supersedesReportId).filter(Boolean));
   const credited = new Set(finances.retainerContracts.filter(item => item.clubId === clubId)
@@ -66,7 +71,7 @@ export function eligibleRetainerReports(state: GameState, contractId: string): S
   }
   return reports.filter(report => {
     if (report.scoutId !== state.scout.id || report.retainerDelivery || report.creditedClientClubId || credited.has(report.id)
-      || superseded.has(report.id) || report.recommendedAction === "pass"
+      || superseded.has(report.id) || getFiledReportAction(report) === "pass"
       || !Number.isFinite(report.qualityScore) || report.qualityScore < brief.minimumReportQuality
       || gameDateOrdinal({ week: report.submittedWeek, season: report.submittedSeason }) > now
       || !canPitchPlacementReport(state, report, clubId)) return false;
@@ -85,6 +90,30 @@ export function eligibleRetainerReports(state: GameState, contractId: string): S
         <= gameDateOrdinal({ week: report.submittedWeek, season: report.submittedSeason }))))) return false;
     return citedSources(state, report, person.playerId).some(source => !usedSources.get(person.playerId)?.has(source));
   });
+}
+
+function reportsForRetainer(state: GameState, contract: RetainerContract): ScoutReport[] {
+  return contract.reportsDeliveredThisMonth < contract.requiredReportsPerMonth
+    ? reportsMatchingRetainerBrief(state, contract.clubId, contract.brief) : [];
+}
+
+/** Uses retained named evidence and the recipient's actual contract and disclosure rights. */
+export function eligibleRetainerReports(state: GameState, contractId: string): ScoutReport[] {
+  const contract = state.finances?.retainerContracts.find(item => item.id === contractId);
+  const date = { season: state.currentSeason, week: state.currentWeek };
+  return contract && retainerHasDeliveryWindow(contract, date) ? reportsForRetainer(state, contract) : [];
+}
+
+/** Preview existing evidence for a real pending offer without accepting it. */
+export function eligibleRetainerOfferReports(state: GameState, offer: Pick<RetainerContract, "id">): ScoutReport[] {
+  const pending = state.finances?.pendingRetainerOffers?.find(item => item.id === offer.id);
+  if (!pending || pending.status !== "active") return [];
+  const date = { season: state.currentSeason, week: state.currentWeek };
+  if (pending.offerExpiresSeason !== undefined && pending.offerExpiresWeek !== undefined
+    && gameDateOrdinal({ season: pending.offerExpiresSeason, week: pending.offerExpiresWeek }) <= gameDateOrdinal(date)) return [];
+  if (pending.offeredSeason !== undefined && pending.offeredWeek !== undefined
+    && gameDateOrdinal({ season: pending.offeredSeason, week: pending.offeredWeek }) > gameDateOrdinal(date)) return [];
+  return retainerHasDeliveryWindow(pending, date) ? reportsForRetainer(state, pending) : [];
 }
 
 export function deliverRetainerReport(state: GameState, contractId: string, reportId: string): GameState {

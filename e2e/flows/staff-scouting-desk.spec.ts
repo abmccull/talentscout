@@ -63,39 +63,45 @@ test("an agency owner privately sorts unsigned staff leads and deliberately sign
   gamePage.expectNoConsoleErrors();
 });
 
-test("a solo scout selects a filed report and delivers it to the named retainer", async ({ gamePage }, info) => {
-  await gamePage.goto();
-  await gamePage.injectLateGameState("youth");
-  const page = gamePage.page;
-  const setup = await page.evaluate(() => {
-    const api = (window as unknown as TestWindow).__GAME_STORE__;
-    const state = api.getState().gameState!;
-    const youth = Object.values(state.unsignedYouth).find(item => !item.placed && !item.retired && item.player.age >= 15 && item.player.age <= 20)!;
-    const client = Object.values(state.clubs)[0];
-    const note = { id: "retained-browser-watch", season: state.currentSeason, week: state.currentWeek,
-      scoutId: state.scout.id, playerId: youth.player.id } as Observation;
-    const report = { id: "retainer-browser-report", playerId: youth.player.id, scoutId: state.scout.id,
-      submittedWeek: state.currentWeek, submittedSeason: state.currentSeason, recommendedAction: "monitor",
-      qualityScore: 71, evidenceObservationIds: [note.id] } as ScoutReport;
-    api.setState({ gameState: { ...state, reports: { [report.id]: report }, observations: { [note.id]: note },
-      scout: { ...state.scout, careerPath: "independent", independentTier: 2, currentClubId: undefined },
-      finances: { ...state.finances!, careerPath: "independent", clientFieldwork: [], reportListings: [], retainerContracts: [{
-        id: "solo-browser-retainer", status: "active", clubId: client.id, tier: 1, monthlyFee: 900,
-        reportsDeliveredThisMonth: 0, requiredReportsPerMonth: 1, nextSettlementSeason: state.currentSeason,
-        nextSettlementWeek: state.currentWeek + 2, deliveredReportIds: [], brief: { focus: "academy",
-          targetPositions: [youth.player.position], ageRange: [15, 20], minimumReportQuality: 54, description: "Watch the academy role." },
-      }] } } });
-    return { client: client.name, reportId: report.id, balance: state.finances!.balance };
+for (const status of ["active", "suspended"] as const) {
+  test(`a solo scout sends a filed report to a named ${status} retainer`, async ({ gamePage }, info) => {
+    await gamePage.goto();
+    await gamePage.injectLateGameState("youth");
+    const page = gamePage.page;
+    const setup = await page.evaluate(status => {
+      const api = (window as unknown as TestWindow).__GAME_STORE__;
+      const state = api.getState().gameState!;
+      const youth = Object.values(state.unsignedYouth).find(item => !item.placed && !item.retired && item.player.age >= 15 && item.player.age <= 20)!;
+      const client = Object.values(state.clubs)[0];
+      const note = { id: "retained-browser-watch", season: state.currentSeason, week: state.currentWeek,
+        scoutId: state.scout.id, playerId: youth.player.id } as Observation;
+      const report = { id: "retainer-browser-report", playerId: youth.player.id, scoutId: state.scout.id,
+        submittedWeek: state.currentWeek, submittedSeason: state.currentSeason, recommendedAction: "monitor",
+        qualityScore: 71, evidenceObservationIds: [note.id] } as ScoutReport;
+      api.setState({ gameState: { ...state, reports: { [report.id]: report }, observations: { [note.id]: note },
+        scout: { ...state.scout, careerPath: "independent", independentTier: 2, currentClubId: undefined },
+        finances: { ...state.finances!, careerPath: "independent", clientFieldwork: [], reportListings: [], retainerContracts: [{
+          id: "solo-browser-retainer", status, clubId: client.id, tier: 1, monthlyFee: 900,
+          reportsDeliveredThisMonth: 0, requiredReportsPerMonth: 1, nextSettlementSeason: state.currentSeason,
+          nextSettlementWeek: state.currentWeek + 2, deliveredReportIds: [], brief: { focus: "academy",
+            targetPositions: [youth.player.position], ageRange: [15, 20], minimumReportQuality: 54, description: "Watch the academy role." },
+        }] } } });
+      return { client: client.name, reportId: report.id, balance: state.finances!.balance };
+    }, status);
+    await gamePage.setScreen("finances");
+    await dismissCareerMomentOverlays(page);
+    await page.getByRole("button", { name: /^Contracts\b/ }).click();
+    if (status === "suspended") {
+      await expect(page.getByText(/Meet the quota to restore the contract and receive payment/)).toBeVisible();
+    }
+    await page.getByLabel("Filed report for " + setup.client).selectOption(setup.reportId);
+    await info.attach(`solo-retainer-${status}-delivery`, { body: await page.getByRole("button", { name: "Send report to " + setup.client }).locator("..").screenshot(), contentType: "image/png" });
+    await page.getByRole("button", { name: "Send report to " + setup.client }).click();
+    await expect(page.getByText("This period’s report quota is complete.")).toBeVisible();
+    await expect(page.getByText(/\b1\/1 reports\b/)).toBeVisible();
+    await expect.poll(() => gamePage.getGameStateValue("finances.retainerContracts.0.deliveredReportIds")).toEqual([setup.reportId]);
+    await expect.poll(() => gamePage.getGameStateValue("finances.retainerContracts.0.status")).toBe(status);
+    await expect.poll(() => gamePage.getGameStateValue("finances.balance")).toBe(setup.balance);
+    gamePage.expectNoConsoleErrors();
   });
-  await gamePage.setScreen("finances");
-  await dismissCareerMomentOverlays(page);
-  await page.getByRole("button", { name: /^Contracts\b/ }).click();
-  await page.getByLabel("Filed report for " + setup.client).selectOption(setup.reportId);
-  await info.attach("solo-retainer-delivery", { body: await page.getByRole("button", { name: "Send report to " + setup.client }).locator("..").screenshot(), contentType: "image/png" });
-  await page.getByRole("button", { name: "Send report to " + setup.client }).click();
-  await expect(page.getByText("This period’s report quota is complete.")).toBeVisible();
-  await expect(page.getByText("1/1 reports", { exact: true })).toBeVisible();
-  await expect.poll(() => gamePage.getGameStateValue("finances.retainerContracts.0.deliveredReportIds")).toEqual([setup.reportId]);
-  await expect.poll(() => gamePage.getGameStateValue("finances.balance")).toBe(setup.balance);
-  gamePage.expectNoConsoleErrors();
-});
+}

@@ -100,6 +100,8 @@ export function openContextualSeasonalDecision(state: GameState, event: SeasonEv
   const deadline = readSeasonalDeadline(state, briefId, recruitmentReady && filedNextStep && corroborated);
   const fitsDeadline = deadline?.kind === "vacancy" && deadline.reportAddressesVacancy;
   const competingWork = Boolean(deadline && !fitsDeadline);
+  const canGiveAvailabilityUpdate = event.type === "injuryCrisisPeriod" && filedAction === "monitor"
+    && corroborated && !disposition && !competingWork;
   const monthlyCashCosts = event.type === "midSeasonReview" || event.type === "springRevival"
     ? readSeasonalMonthlyCashCosts(state) : undefined;
   const namedCheck = Boolean(contact && (!corroborated || competingWork || caseExhausted));
@@ -116,6 +118,7 @@ export function openContextualSeasonalDecision(state: GameState, event: SeasonEv
         + (held ? " Your filed call was to pass." : "")
       : "You have no recent filed case to bring to this decision.",
     ...(openChallenge ? ["The report records counterevidence you left unresolved. Presenting it takes more preparation."] : []),
+    ...(canGiveAvailabilityUpdate ? ["Your filed call is to keep watching. You can share the confirmed observations without endorsing a replacement."] : []),
     ...(caseExhausted ? ["This case has closed. Defending it still explains your judgment, with less credit for a new lead."]
       : disposition === "shared" ? ["This report has already been shared. Repeating the same evidence earns less standing."] : []),
     ...(deadline?.kind === "vacancy" ? [
@@ -169,6 +172,10 @@ export function openContextualSeasonalDecision(state: GameState, event: SeasonEv
         choice("Protect time for replacements", "Step back from the wider briefing to preserve energy for replacement work.", "reserve",
           -1 + reserveStanding + Number(competingWork) - Number(fitsDeadline), -4 - recovery,
           evidence && contact && !caseExhausted ? -2 : 0),
+        ...(canGiveAvailabilityUpdate ? [
+          { ...choice("Give an evidence-only update", "Share what your watches established" + subject + " and leave the replacement recommendation open.", "share",
+            1, -2), sharedEvidence: true },
+        ] : []),
         ...(contact && namedCheck ? [
           choice("Request a source check", "Ask " + contact.name + " to check availability without speaking for the whole shortlist.", "share", 1, -1, -1),
         ] : []),

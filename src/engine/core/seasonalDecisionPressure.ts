@@ -17,6 +17,8 @@ function inWindow(state: GameState, due: GameDate, exclusive = false): boolean {
 
 export function readSeasonalCaseProgress(state: GameState, report: ScoutReport | undefined) {
   const now = gameDateOrdinal(dateNow(state));
+  const filedAt = report && gameDateOrdinal({ season: report.submittedSeason, week: report.submittedWeek });
+  const afterFiling = (date: GameDate) => filedAt !== undefined && gameDateOrdinal(date) >= filedAt && gameDateOrdinal(date) <= now;
   const scoutingCase = report?.caseId ? state.scoutingCases?.[report.caseId] : undefined;
   const ownedCase = scoutingCase?.scoutId === state.scout.id && scoutingCase.playerId === report?.playerId
     ? scoutingCase : undefined;
@@ -24,15 +26,15 @@ export function readSeasonalCaseProgress(state: GameState, report: ScoutReport |
   const delivered = ownedCase?.deliveryIds?.some(id => {
     const delivery = state.reportDeliveries?.[id];
     if (delivery?.caseId !== ownedCase.id || !report || delivery.reportId !== report.id) return false;
-    const deliveredAt = gameDateOrdinal({ season: delivery.deliveredSeason, week: delivery.deliveredWeek });
-    return deliveredAt >= gameDateOrdinal({ season: report.submittedSeason, week: report.submittedWeek }) && deliveredAt <= now;
+    return afterFiling({ season: delivery.deliveredSeason, week: delivery.deliveredWeek });
   });
   const presented = Boolean(report && Object.values(state.seasonalDecisionMemory ?? {}).some(commitment =>
-    commitment.posture === "present" && commitment.reportId === report.id
+    (commitment.posture === "present" || commitment.sharedEvidence === true) && commitment.reportId === report.id
     && gameDateOrdinal(commitment) < now));
   return {
     briefId: report?.briefId ?? ownedCase?.briefId,
-    disposition: settled ? "settled" as const : delivered || presented ? "shared" as const : undefined,
+    disposition: settled ? "settled" as const
+      : delivered || presented || (report?.retainerDelivery && afterFiling(report.retainerDelivery)) ? "shared" as const : undefined,
   };
 }
 
