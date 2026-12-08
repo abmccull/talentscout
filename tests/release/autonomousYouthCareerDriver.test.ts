@@ -752,7 +752,7 @@ describe("season event promises follow actual consequences", () => {
       "earlySeasonAssessment", "injuryCrisisPeriod", "midSeasonReview", "springRevival",
     ]);
     const calendar = renderToStaticMarkup(createElement(SeasonTimeline, { seasonEvents: events, currentWeek: 2, seasonLength: 38, onResolveEvent: () => {} }));
-    expect(calendar).not.toContain(">Choose<");
+    expect(calendar).not.toContain("Review choices");
     for (const event of events.filter((candidate) => candidate.choices?.length && !candidate.decisionPrompt)) {
       const state = stateFor(event);
       state.scout.primarySpecialization = "firstTeam";
@@ -825,7 +825,7 @@ describe("season event promises follow actual consequences", () => {
     const state = stateFor(event);
     expect(resolveSeasonEventChoice(state, event.id, 1)).toBe(state);
     const rendered = renderToStaticMarkup(createElement(SeasonTimeline, { seasonEvents: [event], currentWeek: 2, seasonLength: 38, onResolveEvent: () => {} }));
-    expect(rendered).toContain(">Choose<");
+    expect(rendered).toContain("Choose how to handle Present findings");
     const resolved = resolveSeasonEventChoice(state, event.id, 0);
     expect(resolved.seasonEvents[0].choiceSelected).toBe(0);
     expect(applySeasonEventEffects(resolved, resolved.seasonEvents, new RNG("tradeoff")).state.scout)

@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { formatStanding } from "@/engine/career/standingDisplay";
 import {
+  canAffordSeasonEventChoice,
   getSeasonEventChoiceOptions,
   getSupportedSeasonEventEffects,
 } from "@/engine/core/seasonEventEffects";
@@ -54,7 +55,8 @@ export function SeasonEventDecision({
   const id = useId();
   const moveFocus = useRef(false);
   const [rejected, setRejected] = useState(false);
-  const weekInProgress = useGameStore((state) => Boolean(state.weekSimulation || state.gameState?.schedule.completed));
+  const weekInProgress = useGameStore((state) => Boolean(state.isAdvancingWeek || state.weekSimulation
+    || state.activeSession || state.activeMatch || state.gameState?.schedule.completed));
   const balance = useGameStore((state) => state.gameState?.finances?.balance);
   const reputation = useGameStore((state) => state.gameState?.scout.reputation);
   const fatigue = useGameStore((state) => state.gameState?.scout.fatigue);
@@ -94,7 +96,7 @@ export function SeasonEventDecision({
         {choices.map(({ choice, index }) => {
           const detailsId = `${id}-terms-${index}`;
           const cost = choice.commitCost ?? 0;
-          const unaffordable = cost > 0 && (balance === undefined || balance < cost);
+          const unaffordable = !canAffordSeasonEventChoice(choice, balance);
           return (
             <li key={index} className="min-w-0 space-y-2 border-t border-[var(--border)] py-2">
               <div id={detailsId} className="text-meta text-quiet space-y-1">
