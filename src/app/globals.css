@@ -117,7 +117,7 @@ body {
    fixed mobile workspace navigation, including iOS safe-area insets. */
 .game-mobile-safe-scroll {
   scroll-padding-top: 4rem;
-  scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  scroll-padding-bottom: var(--game-mobile-nav-clearance, calc(5rem + env(safe-area-inset-bottom)));
 }
 
 @media (min-width: 768px) {

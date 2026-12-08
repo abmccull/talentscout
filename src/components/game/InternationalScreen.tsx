@@ -1051,19 +1051,21 @@ export function InternationalScreen() {
         <LocationHUD location={locationName} week={currentWeek} />
         </div>
         <BudgetHUD balance={scoutBalance} />
-        <button
-          ref={worldOutlookTriggerRef}
-          type="button"
-          aria-expanded={worldOutlookOpen}
-          aria-controls="world-outlook-drawer"
-          onClick={() => setWorldOutlookOpen(true)}
-          className="absolute left-3 top-16 z-30 flex min-h-11 items-center gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold text-zinc-200 transition hover:bg-[var(--surface-interactive)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] md:left-auto md:right-[10.5rem]"
-          data-testid="open-world-outlook"
-        >
-          <Globe2 size={16} aria-hidden="true" />
-          World outlook
-        </button>
         <WorldHistoryDrawer
+          outlookControl={(
+            <button
+              ref={worldOutlookTriggerRef}
+              type="button"
+              aria-expanded={worldOutlookOpen}
+              aria-controls="world-outlook-drawer"
+              onClick={() => setWorldOutlookOpen(true)}
+              className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-center text-xs font-semibold text-zinc-200 transition hover:bg-[var(--surface-interactive)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] md:flex-none"
+              data-testid="open-world-outlook"
+            >
+              <Globe2 size={16} className="shrink-0" aria-hidden="true" />
+              <span className="[overflow-wrap:anywhere]">World outlook</span>
+            </button>
+          )}
           history={gameState.worldHistory}
           currentSeason={gameState.currentSeason}
           clubs={gameState.clubs}
