@@ -335,7 +335,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
     // Every runtime entrypoint, including direct test/import loads, passes
     // through the same pure and idempotent migration used by save providers.
     const decodedState = reconcileOpeningReportStage(migrateSaveState(rawState));
-    const seasonEvents = addCurrentSeasonDecisions(decodedState.seasonEvents, decodedState.currentWeek);
+    const seasonEvents = addCurrentSeasonDecisions(decodedState.seasonEvents, decodedState.currentWeek, decodedState.currentSeason);
     const migratedState = offerSeasonEventDecisions(seasonEvents === decodedState.seasonEvents
       ? decodedState : { ...decodedState, seasonEvents });
     // Provider conflict checks fingerprint the original v5 save. Remove old

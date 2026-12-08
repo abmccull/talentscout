@@ -8,6 +8,7 @@ import {
   getSupportedSeasonEventEffects,
 } from "@/engine/core/seasonEventEffects";
 import type { SeasonEvent, SeasonEventEffect } from "@/engine/core/types";
+import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { useGameStore } from "@/stores/gameStore";
 import { Button } from "@/components/ui/button";
 
@@ -56,7 +57,7 @@ export function SeasonEventDecision({
   const moveFocus = useRef(false);
   const [rejected, setRejected] = useState(false);
   const weekInProgress = useGameStore((state) => Boolean(state.isAdvancingWeek || state.weekSimulation
-    || state.activeSession || state.activeMatch || state.gameState?.schedule.completed));
+    || state.activeSession || state.activeMatch || (state.gameState && isWeekPlanningLocked(state.gameState))));
   const balance = useGameStore((state) => state.gameState?.finances?.balance);
   const reputation = useGameStore((state) => state.gameState?.scout.reputation);
   const fatigue = useGameStore((state) => state.gameState?.scout.fatigue);
@@ -91,7 +92,7 @@ export function SeasonEventDecision({
         {fatigue !== undefined && <span>Fatigue {Math.round(fatigue)}/100</span>}
         {showBalance && balance !== undefined && <span>Cash {pounds.format(balance)}</span>}
       </p>
-      {weekInProgress && <p className="text-sm">The week is in progress. Choices for this week are closed.</p>}
+      {weekInProgress && <p className="text-sm">Weekly planning is locked. This choice cannot be recorded now.</p>}
       <ul className="m-0 grid list-none gap-2 p-0" aria-label="Season decision choices">
         {choices.map(({ choice, index }) => {
           const detailsId = `${id}-terms-${index}`;

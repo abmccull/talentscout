@@ -75,6 +75,7 @@ interface SeasonTimelineProps {
   seasonEvents: SeasonEvent[];
   currentWeek: number;
   seasonLength: number;
+  decisionsOnly?: boolean;
   onResolveEvent?: (eventId: string, choiceIndex: number) => void;
 }
 
@@ -162,29 +163,33 @@ export function SeasonTimeline({
   seasonEvents,
   currentWeek,
   seasonLength,
+  decisionsOnly = false,
   onResolveEvent,
 }: SeasonTimelineProps) {
   const [choiceEventId, setChoiceEventId] = useState<string | null>(null);
   const specialization = useGameStore((state) => state.gameState?.scout.primarySpecialization);
   const choiceEvent = seasonEvents.find((event) => event.id === choiceEventId);
-  const liveDecisions = seasonEvents.filter((event) => event.resolved || canResolveSeasonEvent(event, currentWeek, specialization));
+  const liveDecisions = seasonEvents.filter((event) => event.resolved
+    ? event.choiceSelected !== undefined && Boolean(event.choices?.[event.choiceSelected])
+      && (!decisionsOnly || currentWeek <= event.endWeek)
+    : canResolveSeasonEvent(event, currentWeek, specialization));
   const activeEffects = getActiveSeasonEventDisplayEffects(seasonEvents.filter((event) =>
     event.startWeek <= currentWeek && currentWeek <= event.endWeek));
 
-  if (seasonEvents.length === 0) return null;
+  if (seasonEvents.length === 0 || (decisionsOnly && liveDecisions.length === 0)) return null;
 
   const currentWeekPercent = getSeasonWeekProgressPercent(currentWeek, seasonLength);
   const labelWeeks = getSeasonTimelineLabelWeeks(seasonLength);
 
   return (
-    <section aria-label="Season timeline" className="mb-6">
+    <section aria-label={decisionsOnly ? "Season decisions" : "Season timeline"} className="mb-6">
       <div className="rounded-lg border border-[#27272a] bg-[#141414] p-4">
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-          Season Calendar — Week {currentWeek} of {seasonLength}
+          {decisionsOnly ? "Season decisions" : `Season Calendar — Week ${currentWeek} of ${seasonLength}`}
         </h2>
 
         {liveDecisions.length > 0 && onResolveEvent && (
-          <div className="mb-4 space-y-3 border-b border-[var(--border)] pb-4" aria-label="Season decisions" role="group">
+          <div className={decisionsOnly ? "space-y-3" : "mb-4 space-y-3 border-b border-[var(--border)] pb-4"}>
             {liveDecisions.map((event) => (
               <div key={event.id} id={`season-decision-${event.id}`} className="min-w-0 space-y-1.5 break-words">
                 <h3 className="text-sm font-semibold">{event.name}</h3>
@@ -208,6 +213,7 @@ export function SeasonTimeline({
           </div>
         )}
 
+        {!decisionsOnly && <>
         {/* Timeline bar */}
         <div className="relative">
           {/* Background track */}
@@ -304,6 +310,7 @@ export function SeasonTimeline({
             </div>
           </div>
         )}
+        </>}
       </div>
 
       {/* Choice modal */}

@@ -569,11 +569,13 @@ function MessageItem({
   const actionableSeasonEvent = seasonEvent && canResolveSeasonEvent(seasonEvent, currentWeek,
     useGameStore.getState().gameState?.scout.primarySpecialization);
   const isSeasonDecisionReceipt = message.id.startsWith("season-decision-commit:");
+  const isSeasonDecisionOffer = message.id.startsWith("season-decision-open:");
   const requiresAction = seasonEvent ? Boolean(actionableSeasonEvent) : message.actionRequired;
-  const displayTitle = seasonEvent && !actionableSeasonEvent
+  const displayTitle = (seasonEvent || isSeasonDecisionOffer) && !actionableSeasonEvent
     ? message.title.replace(/\s+— (?:Decision Required|Choice available)$/, "") : message.title;
   const displayBody = seasonEvent && !actionableSeasonEvent && !seasonEvent.resolved
-    ? `${seasonEvent.description}. Check your planner for scheduled activities.` : message.body;
+    ? `${seasonEvent.description}. Check your planner for scheduled activities.`
+    : isSeasonDecisionOffer && !seasonEvent ? "This decision window has closed." : message.body;
   const relatedPlayerId = gossipItem?.playerId
     ?? (message.relatedEntityType === "player" ? message.relatedId : undefined);
   const backingCaseId = isExpanded ? backingCaseForMessage(message) : undefined;
@@ -946,7 +948,7 @@ export function InboxScreen() {
 
     // Category filter
     if (filterCategory === "unread") {
-      messages = messages.filter((m) => !m.read);
+      messages = messages.filter((m) => !m.read || m.id === expandedId);
     } else if (filterCategory !== "all") {
       const categoryDef = FILTER_CATEGORIES.find((c) => c.key === filterCategory);
       if (categoryDef?.types) {
@@ -956,7 +958,7 @@ export function InboxScreen() {
 
     // Sort
     return sortMessages(messages, sortMode);
-  }, [inbox, filterCategory, sortMode, seasonFilter]);
+  }, [inbox, filterCategory, sortMode, seasonFilter, expandedId]);
 
   // A7: Category counts for badges
   const categoryCounts = useMemo(() => {
@@ -1106,7 +1108,10 @@ export function InboxScreen() {
                     key={key}
                     role="tab"
                     aria-selected={isActive}
-                    onClick={() => setFilterCategory(key)}
+                    onClick={() => {
+                      if (!isActive) setExpandedId(null);
+                      setFilterCategory(key);
+                    }}
                     className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
                       isActive
                         ? "bg-emerald-500/20 text-emerald-400"

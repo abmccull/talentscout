@@ -805,13 +805,15 @@ describe("season event promises follow actual consequences", () => {
     const authored = generateSeasonEvents(3, 46).filter((event) => event.decisionPrompt);
     const legacy = authored.map(({ choices: _choices, decisionPrompt: _prompt, ...event }) => event);
     const alreadyResolved = { ...legacy[3], resolved: true, choiceSelected: 0 };
-    const before = [...legacy.slice(0, 3), alreadyResolved];
-    const after = addCurrentSeasonDecisions(before, legacy[1].startWeek);
+    const custom = { ...legacy[2], id: "custom-midseason-review" };
+    const before = [...legacy.slice(0, 3), alreadyResolved, custom];
+    const after = addCurrentSeasonDecisions(before, legacy[1].startWeek, 3);
     expect(after[0]).toBe(before[0]);
     expect(after[1]).toMatchObject({ id: before[1].id, startWeek: before[1].startWeek, choices: authored[1].choices });
     expect(after[2].choices).toEqual(authored[2].choices);
     expect(after[3]).toBe(alreadyResolved);
-    expect(addCurrentSeasonDecisions(after, legacy[1].startWeek)).toBe(after);
+    expect(after[4]).toBe(custom);
+    expect(addCurrentSeasonDecisions(after, legacy[1].startWeek, 3)).toBe(after);
   });
 
   it("keeps genuine reputation-for-fatigue tradeoffs while removing a dominated original index", () => {

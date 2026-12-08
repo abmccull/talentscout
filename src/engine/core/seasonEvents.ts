@@ -631,10 +631,11 @@ export function generateSeasonEvents(
 }
 
 /** Add newly authored decisions to eligible old calendars without rewriting past or custom records. */
-export function addCurrentSeasonDecisions(events: SeasonEvent[], currentWeek: number): SeasonEvent[] {
+export function addCurrentSeasonDecisions(events: SeasonEvent[], currentWeek: number, season: number): SeasonEvent[] {
   let changed = false;
   const updated = events.map((event) => {
-    if (!event || event.resolved || event.endWeek < currentWeek || event.decisionPrompt || event.choices?.length) return event;
+    if (!event || event.resolved || event.endWeek < currentWeek || event.decisionPrompt || event.choices?.length
+      || event.id !== `se_${season}_${event.type}_${event.startWeek}`) return event;
     const definition = EVENT_DEFINITIONS.find((candidate) => candidate.type === event.type && candidate.decisionPrompt);
     if (!definition?.choices) return event;
     changed = true;

@@ -74,7 +74,7 @@ test("a generated season decision fits a short phone and records the selected ch
   await open.press("Enter");
   await choice.press("Enter");
   await expect(dialog).toBeHidden();
-  const receipt = page.getByRole("region", { name: "Season timeline" }).getByRole("status")
+  const receipt = page.getByRole("region", { name: /^Season (timeline|decisions)$/ }).getByRole("status")
     .filter({ hasText: "Choice recorded: Defend your scouting calls" });
   await expect(receipt).toBeFocused();
   await expect(open).toHaveCount(0);
@@ -94,6 +94,7 @@ test("the authentic Inbox notice shows the same deadline and protects a paid com
   await gamePage.setScreen("inbox");
 
   const notice = page.getByRole("button", { name: /message: Mid-Season Review — Choice available/i });
+  await page.getByRole("tab", { name: /^Unread/ }).click();
   await expect(notice).toBeVisible();
   await notice.click();
   await expect(page.getByText(`Choose before you advance Week ${target.endsAt}.`, { exact: true })).toBeVisible();
