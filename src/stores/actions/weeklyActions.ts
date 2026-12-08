@@ -534,13 +534,14 @@ export function createWeeklyActions(
   },
 
   resolveSeasonEvent: (eventId: string, choiceIndex: number) => {
-    const { gameState } = get();
-    if (!gameState) return;
+    const { gameState, weekSimulation, isAdvancingWeek, activeSession, activeMatch } = get();
+    if (!gameState || weekSimulation || isAdvancingWeek || activeSession || activeMatch || isWeekPlanningLocked(gameState)) return;
     const newState = resolveSeasonEventChoice(gameState, eventId, choiceIndex);
-    set({
-      gameState: newState,
-      weekSimulation: null,
-    });
+    if (newState === gameState) return;
+    set({ gameState: newState });
+    if (runtime.persistenceEnabled && get().gameState === newState) {
+      queueGameplayAutosave(snapshotPersistedGameState(newState), set);
+    }
   },
 
   advanceWeek: () => {

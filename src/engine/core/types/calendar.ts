@@ -224,6 +224,8 @@ export interface SeasonEvent {
   effects?: SeasonEventEffect[];
   /** Player-facing choices that can be resolved once per event. */
   choices?: SeasonEventChoice[];
+  /** Scouting decision context for authored events with an opening notice. */
+  decisionPrompt?: string;
   /** Which scout specializations should actively make a decision here. */
   relevantSpecializations?: Specialization[];
   /** Whether the player has resolved this event's choices (if any). */
@@ -264,6 +266,8 @@ export interface SeasonEventChoice {
   label: string;
   description: string;
   effects: SeasonEventEffect[];
+  /** Optional cash expense charged once when the scout commits. */
+  commitCost?: number;
 }
 
 export type SeasonEventType =

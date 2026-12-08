@@ -31,6 +31,7 @@ interface EventDefinition {
   description: string;
   effects?: SeasonEventEffect[];
   choices?: SeasonEventChoice[];
+  decisionPrompt?: string;
   relevantSpecializations?: Specialization[];
 }
 
@@ -175,6 +176,19 @@ const EVENT_DEFINITIONS: readonly EventDefinition[] = [
     endWeek: 9,
     description:
       "Early-season scouting review: +2 reputation this week",
+    decisionPrompt: "The early review is your chance to stand behind your first calls. Preparing for questions takes energy you may need for the next observation.",
+    choices: [
+      {
+        label: "Defend your scouting calls",
+        description: "Take questions on your early calls and earn more standing for putting your name to the evidence.",
+        effects: [{ type: "reputationBonus", value: 3 }, { type: "fatigueModifier", value: 0.4 }],
+      },
+      {
+        label: "Keep time for an evidence check",
+        description: "File a shorter review and keep enough energy for a careful second look.",
+        effects: [{ type: "reputationBonus", value: 1 }, { type: "fatigueModifier", value: -0.3 }],
+      },
+    ],
     effects: [
       { type: "reputationBonus", value: 2, targetScope: "global" },
       { type: "attributeRevealBonus", value: 0.15, targetScope: "global" },
@@ -240,6 +254,19 @@ const EVENT_DEFINITIONS: readonly EventDefinition[] = [
     endWeek: 15,
     description:
       "A reminder to check recorded injuries before planning which players to watch",
+    decisionPrompt: "Recent injuries can make a shortlist stale. A brief for decision-makers earns credit for sorting through the uncertainty. Holding time back keeps the next week manageable.",
+    choices: [
+      {
+        label: "Prepare an availability brief",
+        description: "Take responsibility for checking availability and briefing the people who rely on your shortlist.",
+        effects: [{ type: "reputationBonus", value: 2 }, { type: "fatigueModifier", value: 0.5 }],
+      },
+      {
+        label: "Protect time for replacements",
+        description: "Keep space to work through replacements instead of taking on the extra briefing.",
+        effects: [{ type: "fatigueModifier", value: -0.4 }],
+      },
+    ],
   },
   {
     type: "fixtureCongestion",
@@ -312,6 +339,25 @@ const EVENT_DEFINITIONS: readonly EventDefinition[] = [
     endWeek: 19,
     description:
       "Mid-season scouting review: +3 reputation this week",
+    decisionPrompt: "The mid-season review asks how well your strongest conclusions hold up. You can do the preparation yourself, narrow the briefing, or pay someone to check your work.",
+    choices: [
+      {
+        label: "Lead the review in person",
+        description: "Present your findings and handle the questions yourself. Reserve energy for the preparation and the review.",
+        effects: [{ type: "reputationBonus", value: 4 }, { type: "fatigueModifier", value: 0.5 }],
+      },
+      {
+        label: "Send a short written handover",
+        description: "Summarize the calls you can defend and keep time to recover. The quieter handover carries less weight.",
+        effects: [{ type: "reputationBonus", value: 2 }, { type: "fatigueModifier", value: -0.3 }],
+      },
+      {
+        label: "Hire a second reader",
+        description: "Pay for a second read of your evidence so you can defend the same findings with less preparation on your own.",
+        commitCost: 140,
+        effects: [{ type: "reputationBonus", value: 4 }, { type: "fatigueModifier", value: -0.1 }],
+      },
+    ],
     effects: [
       { type: "reputationBonus", value: 3, targetScope: "global" },
     ],
@@ -472,6 +518,25 @@ const EVENT_DEFINITIONS: readonly EventDefinition[] = [
     endWeek: 31,
     description:
       "Review recent player performances as the season enters its later stages",
+    decisionPrompt: "Late performances are putting familiar prospects back in the conversation. Decide how much of your run-in you can afford to spend on a fresh briefing.",
+    choices: [
+      {
+        label: "Brief contacts on the late movers",
+        description: "Use the revived interest to put your recent scouting work in front of people making decisions.",
+        effects: [{ type: "reputationBonus", value: 2 }, { type: "fatigueModifier", value: 0.3 }],
+      },
+      {
+        label: "Set aside time for the run-in",
+        description: "Leave the extra briefing off your desk so you can begin the run-in fresher.",
+        effects: [{ type: "fatigueModifier", value: -0.4 }],
+      },
+      {
+        label: "Share the briefing workload",
+        description: "Pay someone to prepare the background while you provide a shorter assessment.",
+        commitCost: 90,
+        effects: [{ type: "reputationBonus", value: 1 }, { type: "fatigueModifier", value: -0.2 }],
+      },
+    ],
   },
   {
     type: "titleRacePressure",
@@ -555,19 +620,31 @@ export function generateSeasonEvents(
       endWeek,
       description: def.description,
       effects: def.effects ? [...def.effects] : undefined,
-      choices: def.choices
-        ? def.choices.map((c) => ({
-            label: c.label,
-            description: c.description,
-            effects: [...c.effects],
-          }))
-        : undefined,
+      choices: def.choices?.map((choice) => ({ ...choice, effects: [...choice.effects] })),
+      ...(def.decisionPrompt && { decisionPrompt: def.decisionPrompt }),
       relevantSpecializations: def.relevantSpecializations
         ? [...def.relevantSpecializations]
         : undefined,
       resolved: false,
     };
   });
+}
+
+/** Add newly authored decisions to eligible old calendars without rewriting past or custom records. */
+export function addCurrentSeasonDecisions(events: SeasonEvent[], currentWeek: number): SeasonEvent[] {
+  let changed = false;
+  const updated = events.map((event) => {
+    if (!event || event.resolved || event.endWeek < currentWeek || event.decisionPrompt || event.choices?.length) return event;
+    const definition = EVENT_DEFINITIONS.find((candidate) => candidate.type === event.type && candidate.decisionPrompt);
+    if (!definition?.choices) return event;
+    changed = true;
+    return {
+      ...event,
+      decisionPrompt: definition.decisionPrompt,
+      choices: definition.choices.map((choice) => ({ ...choice, effects: [...choice.effects] })),
+    };
+  });
+  return changed ? updated : events;
 }
 
 /**

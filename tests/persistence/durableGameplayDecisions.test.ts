@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Club, GameState, JobOffer, NewGameConfig, ScoutReport } from "@/engine/core/types";
 import { buildEmploymentContract } from "@/engine/career/progression";
+import { createWeekSchedule } from "@/engine/core/calendar";
+import { generateSeasonEvents } from "@/engine/core/seasonEvents";
 
 const provider = vi.hoisted(() => ({ saveState: vi.fn() }));
 vi.mock("@/lib/activeSaveProvider", () => ({ getActiveSaveProvider: async () => provider }));
@@ -89,6 +91,39 @@ describe("durable gameplay decision commits", () => {
     );
     expect(rewards.map((reward) => reward.amount)).toEqual(bonus > 0 ? [bonus] : []);
     expect(saved.jobOffers).toEqual([]);
+    expect(provider.saveState).toHaveBeenCalledTimes(1);
+  });
+
+  it("persists one paid seasonal decision and rejects unaffordable or in-progress attempts", async () => {
+    const state = useGameStore.getState().gameState!;
+    const event = generateSeasonEvents(state.currentSeason).find((item) => item.type === "midSeasonReview")!;
+    const legacyEvent = { ...event, choices: undefined, decisionPrompt: undefined };
+    const atReview = {
+      ...state, seasonEvents: [legacyEvent], currentWeek: event.startWeek,
+      schedule: createWeekSchedule(event.startWeek, state.currentSeason),
+      finances: { ...state.finances!, balance: 139 },
+    };
+    useGameStore.getState().loadGame(atReview);
+    const live = useGameStore.getState().gameState!;
+    expect(live.inbox.some((message) => message.id === `season-decision-open:${event.id}` && message.actionRequired)).toBe(true);
+    useGameStore.getState().resolveSeasonEvent(event.id, 2);
+    expect(useGameStore.getState().gameState).toBe(live);
+    useGameStore.setState({ gameState: { ...live, finances: { ...live.finances!, balance: 350 } }, isAdvancingWeek: true });
+    const advancing = useGameStore.getState().gameState!;
+    useGameStore.getState().resolveSeasonEvent(event.id, 2);
+    expect(useGameStore.getState().gameState).toBe(advancing);
+    expect(provider.saveState).not.toHaveBeenCalled();
+    useGameStore.setState({ isAdvancingWeek: false });
+    useGameStore.getState().resolveSeasonEvent(event.id, 2);
+    const committed = useGameStore.getState().gameState!;
+    useGameStore.getState().resolveSeasonEvent(event.id, 0);
+    expect(useGameStore.getState().gameState).toBe(committed);
+    const saved = await waitForSave();
+    expect(saved.finances?.balance).toBe(210);
+    expect(saved.finances?.transactions.filter((entry) => entry.referenceId === `season-decision:${event.id}`))
+      .toMatchObject([{ amount: -140, week: event.startWeek, season: state.currentSeason }]);
+    expect(saved.seasonEvents[0]).toMatchObject({ resolved: true, choiceSelected: 2 });
+    expect(saved.inbox.filter((message) => message.id === `season-decision-commit:${event.id}`)).toHaveLength(1);
     expect(provider.saveState).toHaveBeenCalledTimes(1);
   });
 

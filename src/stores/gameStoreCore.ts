@@ -85,7 +85,8 @@ import { getPlacementPitchOptions } from "@/engine/youth/placement";
 import { createLeaderboardEntry, submitLeaderboardEntry } from "@/lib/leaderboard";
 import { generateBoardProfile } from "@/engine/firstTeam/boardAI";
 import { createRNG } from "@/engine/rng";
-import { getActiveSeasonEvents } from "@/engine/core/seasonEvents";
+import { addCurrentSeasonDecisions, getActiveSeasonEvents } from "@/engine/core/seasonEvents";
+import { offerSeasonEventDecisions } from "@/engine/core/seasonEventEffects";
 import { generateContactForType } from "@/engine/network/contacts";
 import { ACTIVITY_SLOT_COSTS, SUGGESTED_MATCH_LIMIT, getAvailableActivities } from "@/engine/core/calendar";
 import { getWeekFixtureIds } from "@/engine/core/gameDate";
@@ -333,7 +334,10 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
   loadGame: (rawState, recoveryNotice, playerExperience, ownsLoad) => {
     // Every runtime entrypoint, including direct test/import loads, passes
     // through the same pure and idempotent migration used by save providers.
-    const migratedState = reconcileOpeningReportStage(migrateSaveState(rawState));
+    const decodedState = reconcileOpeningReportStage(migrateSaveState(rawState));
+    const seasonEvents = addCurrentSeasonDecisions(decodedState.seasonEvents, decodedState.currentWeek);
+    const migratedState = offerSeasonEventDecisions(seasonEvents === decodedState.seasonEvents
+      ? decodedState : { ...decodedState, seasonEvents });
     // Provider conflict checks fingerprint the original v5 save. Remove old
     // discipline mirrors only after the player has accepted a career to load.
     normalizeSavedPlayerDiscipline(migratedState);

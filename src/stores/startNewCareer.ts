@@ -49,6 +49,7 @@ import { createCareerStoryArchiveState } from "@/engine/consequences/careerStory
 import { createCareerChronologyState, recordCareerTierReached } from "@/engine/career/chronology";
 import { createCareerMomentState } from "@/engine/career/careerMoments";
 import { generateSeasonEvents } from "@/engine/core/seasonEvents";
+import { offerSeasonEventDecisions } from "@/engine/core/seasonEventEffects";
 import { createEmptyPool } from "@/engine/freeAgents/pool";
 import { createDashboardState } from "@/engine/dashboard/state";
 import {
@@ -737,7 +738,10 @@ export async function startNewCareer(config: NewGameConfig, get: GetState, set: 
 
   set({
     comparisonPlayerIds: [],
-    gameState: { ...finalGameState, scout: openReputationJournal(finalGameState.scout, finalGameState.currentSeason, true) },
+    gameState: offerSeasonEventDecisions({
+      ...finalGameState,
+      scout: openReputationJournal(finalGameState.scout, finalGameState.currentSeason, true),
+    }),
     isLoaded: true,
     saveRecoveryNotice: null,
     currentScreen: "dashboard",

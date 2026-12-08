@@ -1,4 +1,4 @@
-import { canResolveSeasonEvent, getSeasonEventChoiceOptions } from "@/engine/core/seasonEventEffects";
+import { canAffordSeasonEventChoice, canResolveSeasonEvent, getSeasonEventChoiceOptions } from "@/engine/core/seasonEventEffects";
 import { canAcceptJobOffer } from "@/engine/career/progression";
 import { countPlacementPositionCompetition, getProspectOffers, hasPlacementMandate } from "@/engine/youth/placementOffers";
 import { createRNG } from "@/engine/rng";
@@ -231,6 +231,7 @@ export interface AutonomousCareerTelemetry {
   coursesEnrolled: number;
   openingChoices: number;
   seasonEventChoices: number;
+  seasonEventChoicesByLabel: Record<string, number>;
   narrativeChoices: number;
   narrativeAcknowledgements: number;
   consequenceChoices: number;
@@ -333,6 +334,7 @@ function createTelemetry(
     coursesEnrolled: 0,
     openingChoices: 0,
     seasonEventChoices: 0,
+    seasonEventChoicesByLabel: {},
     narrativeChoices: 0,
     narrativeAcknowledgements: 0,
     consequenceChoices: 0,
@@ -1023,12 +1025,16 @@ function resolveSeasonEvents(telemetry: AutonomousCareerTelemetry): void {
   for (const event of store.getActiveSeasonEvents()) {
     const state = useGameStore.getState().gameState;
     if (!state || !canResolveSeasonEvent(event, state.currentWeek, state.scout.primarySpecialization)) continue;
-    const options = getSeasonEventChoiceOptions(event);
+    const options = getSeasonEventChoiceOptions(event)
+      .filter(({ choice }) => canAffordSeasonEventChoice(choice, state.finances?.balance));
+    if (options.length === 0) continue;
     const selected = options[chooseAutonomousOptionIndex(options.map((option) => option.choice), telemetry.chooserProfile)];
     store.resolveSeasonEvent(event.id, selected.index);
     const persisted = useGameStore.getState().gameState?.seasonEvents.find((candidate) => candidate.id === event.id);
     if (persisted?.resolved && persisted.choiceSelected === selected.index) {
       recordMeaningfulDecision(telemetry, "seasonEventChoices");
+      const label = `${event.name} · ${selected.choice.label}`;
+      telemetry.seasonEventChoicesByLabel[label] = (telemetry.seasonEventChoicesByLabel[label] ?? 0) + 1;
     }
   }
 }
